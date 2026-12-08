@@ -1,0 +1,43 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO scheduled_action_cascade_run\n            (id, cascade_id, parent_run_id, parent_action_id, action_id, depth, path, via,\n             event_id, outcome, last_event_id)\n        VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $9)\n        ON CONFLICT (parent_run_id, action_id, outcome) WHERE outcome <> 'admitted'\n        DO UPDATE SET blocked_count = scheduled_action_cascade_run.blocked_count + 1,\n                      last_event_id = EXCLUDED.last_event_id\n        WHERE scheduled_action_cascade_run.last_event_id IS DISTINCT FROM EXCLUDED.last_event_id\n           OR EXCLUDED.last_event_id IS NULL\n        RETURNING id, blocked_count, (xmax = 0) AS \"inserted!\"\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "blocked_count",
+        "type_info": "Int4"
+      },
+      {
+        "ordinal": 2,
+        "name": "inserted!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int2",
+        "UuidArray",
+        "Text",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null
+    ]
+  },
+  "hash": "69ff1597a4aca4127fc418b9d3149a2b7c653deebd8ef377b4c2a1c390e8a374"
+}

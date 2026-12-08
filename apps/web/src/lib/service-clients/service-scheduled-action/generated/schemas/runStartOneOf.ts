@@ -5,12 +5,14 @@
  * API for managing scheduled actions
  * OpenAPI spec version: 0.1.0
  */
+import type { RunStartOneOfCausedBy } from './runStartOneOfCausedBy';
 import type { RunStartOneOfKind } from './runStartOneOfKind';
 
 /**
  * One of its schedules came due.
  */
 export type RunStartOneOf = {
+  caused_by?: RunStartOneOfCausedBy;
   kind: RunStartOneOfKind;
   /** The cron expression. */
   schedule: string;

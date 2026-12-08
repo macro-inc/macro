@@ -194,9 +194,9 @@ pub trait ScheduledActionRepo: Send + Sync + 'static {
     fn record_blocked(
         &self,
         blocked: crate::event_runs::BlockedTrigger,
-    ) -> impl Future<Output = Result<()>> + Send {
+    ) -> impl Future<Output = Result<Option<crate::cascade::RefusalNotice>>> + Send {
         let _ = blocked;
-        async { Ok(()) }
+        async { Ok(None) }
     }
 
     /// The chain run `run_id` of `action_id` is part of: from its lineage
@@ -1539,6 +1539,12 @@ pub struct FinishedRoutineRun {
 /// Called on the run's task, so implementations must be quick or spawn.
 pub trait RoutineRunObserver: Send + Sync + 'static {
     fn run_finished(&self, run: FinishedRoutineRun);
+
+    /// A cycle or a cascade limit refused one of a routine's triggers, and
+    /// its owner should hear of it (at most once per routine a day).
+    fn trigger_refused(&self, notice: crate::cascade::RefusalNotice) {
+        let _ = notice;
+    }
 }
 
 impl RoutineRunObserver for () {
@@ -1547,6 +1553,11 @@ impl RoutineRunObserver for () {
 
 /// Tells both observers, in order.
 impl<First: RoutineRunObserver, Second: RoutineRunObserver> RoutineRunObserver for (First, Second) {
+    fn trigger_refused(&self, notice: crate::cascade::RefusalNotice) {
+        self.0.trigger_refused(notice.clone());
+        self.1.trigger_refused(notice);
+    }
+
     fn run_finished(&self, run: FinishedRoutineRun) {
         self.0.run_finished(run.clone());
         self.1.run_finished(run);

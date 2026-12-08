@@ -2,7 +2,10 @@
 //! `routine_run_finished` notification per run, saying whether it succeeded or
 //! failed, unless they stopped it. A run refused because an app the routine
 //! requires is disconnected names the apps to reconnect. These land in the inbox only: the app never
-//! pops them up as alerts, and they send no phone push.
+//! pops them up as alerts, and they send no phone push. A cycle or cascade
+//! limit refusing one of a routine's triggers sends one
+//! `routine_runs_not_started` notification, at most once per routine a day
+//! (the repository decides; see `RefusalNotice`).
 
 #[cfg(test)]
 mod test;
@@ -11,9 +14,13 @@ use std::collections::HashSet;
 use std::sync::Arc;
 
 use entity_kind::EntityType;
-use model_notifications::{RoutineRunFinishedMetadata, RoutineRunOutcome};
+use model_notifications::{
+    RoutineNotStartedReason, RoutineRunFinishedMetadata, RoutineRunOutcome,
+    RoutineRunsNotStartedMetadata,
+};
 use notification_core::models::SendNotificationRequestBuilder;
 use notification_core::service::NotificationIngress;
+use scheduled_action_core::cascade::{BlockReason, RefusalNotice};
 use tokio_util::task::TaskTracker;
 use tracing::Instrument;
 use {
@@ -81,7 +88,60 @@ impl<Ingress: NotificationIngress> RoutineRunNotifications<Ingress> {
     }
 }
 
+impl<Ingress: NotificationIngress> RoutineRunNotifications<Ingress> {
+    #[tracing::instrument(name = "routine.notify_refused", skip_all, fields(
+        routine_id = %notice.routine_id,
+        reason = %notice.reason,
+    ))]
+    async fn notify_refused(&self, notice: RefusalNotice) {
+        let Ok(owner) =
+            macro_user_id::user_id::MacroUserIdStr::<'static>::try_from(notice.owner.clone())
+        else {
+            tracing::warn!("a refused routine's owner is not a user; nobody to tell");
+            return;
+        };
+        let request = SendNotificationRequestBuilder {
+            notification_entity: EntityType::ScheduledAction
+                .with_entity_string(notice.routine_id.to_string()),
+            secondary_notification_entity: None,
+            notification: RoutineRunsNotStartedMetadata {
+                routine_id: notice.routine_id,
+                routine_name: notice.routine_name,
+                reason: not_started_reason(notice.reason),
+                run_id: notice.record_id,
+            },
+            sender_id: None,
+            recipient_ids: HashSet::from([owner]),
+        }
+        .into_request()
+        .with_conn_gateway();
+        let _ = self
+            .ingress
+            .send_notification(request)
+            .await
+            .inspect_err(|error| {
+                tracing::warn!(?error, "failed to enqueue a refused routine notification");
+            });
+    }
+}
+
+fn not_started_reason(reason: BlockReason) -> RoutineNotStartedReason {
+    match reason {
+        BlockReason::Cycle => RoutineNotStartedReason::Cycle,
+        BlockReason::Depth => RoutineNotStartedReason::Depth,
+        BlockReason::FanOut => RoutineNotStartedReason::FanOut,
+        BlockReason::CascadeSize => RoutineNotStartedReason::CascadeSize,
+        BlockReason::AutomatedBudget => RoutineNotStartedReason::AutomatedBudget,
+    }
+}
+
 impl<Ingress: NotificationIngress> RoutineRunObserver for RoutineRunNotifications<Ingress> {
+    fn trigger_refused(&self, notice: RefusalNotice) {
+        let notifications = self.clone();
+        self.tracker
+            .spawn(async move { notifications.notify_refused(notice).await }.in_current_span());
+    }
+
     fn run_finished(&self, run: FinishedRoutineRun) {
         let notifications = self.clone();
         // Parent on the run's span so the send stays in the run's trace.

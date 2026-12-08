@@ -777,7 +777,10 @@ impl<B: BotFacts + 'static> ScheduledActionRepo for PgScheduledActionRepo<B> {
         Ok(token)
     }
 
-    async fn record_blocked(&self, blocked: BlockedTrigger) -> Result<()> {
+    async fn record_blocked(
+        &self,
+        blocked: BlockedTrigger,
+    ) -> Result<Option<scheduled_action_core::cascade::RefusalNotice>> {
         crate::pg_cascade::record_blocked(&self.pool, blocked)
             .await
             .map_err(|error| anyhow::anyhow!("{error}"))

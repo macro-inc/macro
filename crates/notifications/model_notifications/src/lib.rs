@@ -27,7 +27,8 @@ pub use metadata::{
     MentionedInDocumentCommentMetadata, NewEmailMetadata, NotificationDocumentSubType,
     NotificationTitle, PasswordAccessRequestedMetadata, PingAgent, PingMessage, PingMetadata,
     ReminderMetadata, RepliedToDocumentCommentThreadMetadata, RequestedAccessLevel,
-    RoutineRunFinishedMetadata, RoutineRunOutcome, RuntimeAccessRemovedMetadata, StoppedAgent,
+    RoutineNotStartedReason, RoutineRunFinishedMetadata, RoutineRunOutcome,
+    RoutineRunsNotStartedMetadata, RuntimeAccessRemovedMetadata, StoppedAgent,
     TaskAssignedMetadata, channel_message_without_reply_quotes,
 };
 pub use unsubscribe::UserUnsubscribe;
@@ -258,6 +259,9 @@ define_notif_event!(
         PasswordAccessRequested(PasswordAccessRequestedMetadata),
         /// One of the user's routines finished a run, successfully or not.
         RoutineRunFinished(RoutineRunFinishedMetadata),
+        /// A cycle or a cascade limit kept one of the user's routines from
+        /// starting; at most once per routine a day.
+        RoutineRunsNotStarted(RoutineRunsNotStartedMetadata),
 
         /// An agent's sign-in on one of the team's Macro computers is about
         /// to expire, expired, or was rejected.
@@ -345,6 +349,7 @@ impl NotificationTitle for NotifEvent {
             }
             NotifEvent::AgentSessionSettled(m) => m.format_title(sender_id),
             NotifEvent::RoutineRunFinished(m) => m.format_title(sender_id),
+            NotifEvent::RoutineRunsNotStarted(m) => m.format_title(sender_id),
             NotifEvent::AgentSignInExpiry(m) => m.format_title(sender_id),
             NotifEvent::ComputerSetup(m) => m.format_title(sender_id),
             NotifEvent::Ping(m) => m.format_title(sender_id),
@@ -421,6 +426,7 @@ impl NotificationTitle for NotifEvent {
             NotifEvent::GithubPrReview(github_pr_review) => github_pr_review.format_body(sender_id),
             NotifEvent::AgentSessionSettled(m) => m.format_body(sender_id),
             NotifEvent::RoutineRunFinished(m) => m.format_body(sender_id),
+            NotifEvent::RoutineRunsNotStarted(m) => m.format_body(sender_id),
             NotifEvent::AgentSignInExpiry(m) => m.format_body(sender_id),
             NotifEvent::ComputerSetup(m) => m.format_body(sender_id),
             NotifEvent::Ping(m) => m.format_body(sender_id),

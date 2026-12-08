@@ -1548,11 +1548,20 @@ mod cascades {
             .child(generate_uuid_v7(), generate_uuid_v7())
             .unwrap();
         let second = new_event(generate_uuid_v7());
+        let mut notices = Vec::new();
         for event in [&first, &first, &second, &second] {
-            repo.record_blocked(blocked(a, Some(&from_b), BlockReason::Cycle, event))
-                .await
-                .unwrap();
+            notices.push(
+                repo.record_blocked(blocked(a, Some(&from_b), BlockReason::Cycle, event))
+                    .await
+                    .unwrap(),
+            );
         }
+        // The owner hears of the first refusal only.
+        let notice = notices[0].clone().unwrap();
+        assert_eq!(notice.routine_id, a);
+        assert_eq!(notice.reason, BlockReason::Cycle);
+        assert_eq!(notice.owner, USER);
+        assert!(notices[1..].iter().all(Option::is_none));
         let rows = sqlx::query!(
             "SELECT id, outcome, blocked_count, depth, run_id FROM scheduled_action_cascade_run WHERE action_id = $1",
             a,
@@ -1604,11 +1613,16 @@ mod cascades {
     #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
     async fn unstamped_refusals_fold_per_hour(pool: PgPool) {
         let (repo, a, event) = setup(&pool).await;
+        let mut notices = Vec::new();
         for _ in 0..3 {
-            repo.record_blocked(blocked(a, None, BlockReason::AutomatedBudget, &event))
-                .await
-                .unwrap();
+            notices.push(
+                repo.record_blocked(blocked(a, None, BlockReason::AutomatedBudget, &event))
+                    .await
+                    .unwrap(),
+            );
         }
+        assert!(notices[0].is_some());
+        assert!(notices[1..].iter().all(Option::is_none));
         let records = history(&pool, a).await;
         assert_eq!(records.len(), 1);
         assert_eq!(records[0]["blocked"]["reason"], "automated_budget");
@@ -1622,5 +1636,13 @@ mod cascades {
         .await
         .unwrap();
         assert_eq!(lineage, 0);
+        // Another refusal record within the day tells nobody.
+        let from_c = Cascade::root(generate_uuid_v7(), generate_uuid_v7());
+        assert_eq!(
+            repo.record_blocked(blocked(a, Some(&from_c), BlockReason::Depth, &event))
+                .await
+                .unwrap(),
+            None
+        );
     }
 }

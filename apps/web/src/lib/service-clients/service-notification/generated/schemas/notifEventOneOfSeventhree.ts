@@ -4,16 +4,17 @@
  * notification_service
  * OpenAPI spec version: 0.1.0
  */
-import type { AgentSignInExpiryMetadata } from './agentSignInExpiryMetadata';
+
 import type { NotifEventOneOfSeventhreeTag } from './notifEventOneOfSeventhreeTag';
+import type { RoutineRunsNotStartedMetadata } from './routineRunsNotStartedMetadata';
 
 /**
- * An agent's sign-in on one of the team's Macro computers is about
-to expire, expired, or was rejected.
+ * A cycle or a cascade limit kept one of the user's routines from
+starting; at most once per routine a day.
  */
 export type NotifEventOneOfSeventhree = {
-  /** An agent's sign-in on one of the team's Macro computers is about
-to expire, expired, or was rejected. */
-  content: AgentSignInExpiryMetadata;
+  /** A cycle or a cascade limit kept one of the user's routines from
+starting; at most once per routine a day. */
+  content: RoutineRunsNotStartedMetadata;
   tag: NotifEventOneOfSeventhreeTag;
 };

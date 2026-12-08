@@ -294,9 +294,12 @@ impl EventRunRepository for Repo {
         state.pending.push(pending);
         Ok(AdmissionResult::Admitted)
     }
-    async fn record_blocked(&self, blocked: BlockedTrigger) -> Result<(), Report> {
+    async fn record_blocked(
+        &self,
+        blocked: BlockedTrigger,
+    ) -> Result<Option<crate::cascade::RefusalNotice>, Report> {
         self.0.lock().unwrap().blocked.push(blocked);
-        Ok(())
+        Ok(None)
     }
     async fn recent_admissions(
         &self,

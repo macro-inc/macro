@@ -1,0 +1,27 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE scheduled_action\n            SET claimed = $1, claim_token = $4, updated_at = now()\n            WHERE id = $2\n              AND configuration_revision = $5\n              AND next_run_at IS NOT DISTINCT FROM $6\n              AND (claimed IS NULL OR claimed < $3)\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Timestamptz",
+        "Uuid",
+        "Timestamptz",
+        "Uuid",
+        "Int8",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "250dd1c7ba83b450722a60177d3b142db84fb900c069f93ab25f62ecfb24753f"
+}

@@ -255,11 +255,10 @@ where
             limit: reason.limit(&self.limits, self.limits.automated.runs),
             at: Utc::now(),
         });
-        if !matches!(
-            tokio::time::timeout(BOOKKEEPING_TIMEOUT, record).await,
-            Ok(Ok(()))
-        ) {
-            tracing::error!(action_id = %id, "failed to record a refused launch");
+        match tokio::time::timeout(BOOKKEEPING_TIMEOUT, record).await {
+            Ok(Ok(Some(notice))) => self.observer.trigger_refused(notice),
+            Ok(Ok(None)) => {}
+            _ => tracing::error!(action_id = %id, "failed to record a refused launch"),
         }
         if launch.via == crate::cascade::CascadeVia::Once
             && action.next_run_at.is_some_and(|at| at <= Utc::now())

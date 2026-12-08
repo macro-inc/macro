@@ -370,6 +370,22 @@ pub fn counted(children: u16, runs: u16, limits: &CascadeLimits) -> Result<(), B
     Ok(())
 }
 
+/// A refusal its routine's owner is told about: the first record of a
+/// refusal, at most once per routine a day.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct RefusalNotice {
+    /// The routine kept from starting.
+    pub routine_id: Uuid,
+    /// Its name.
+    pub routine_name: String,
+    /// Its owner's principal id.
+    pub owner: String,
+    /// Why.
+    pub reason: BlockReason,
+    /// The "Not started" history record.
+    pub record_id: Uuid,
+}
+
 /// A run's launch of a routine (run now, or arming its once trigger) that a
 /// cycle or a limit refused. Answered 409 with `code` `cascade_cycle` or
 /// `cascade_limit`, so the calling step's code or agent can read why.

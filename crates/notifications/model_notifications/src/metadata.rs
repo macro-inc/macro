@@ -1802,6 +1802,78 @@ pub struct RoutineRunFinishedMetadata {
     pub apps_to_connect: Vec<String>,
 }
 
+/// Why a routine's trigger didn't start a run: the cascade limit or cycle
+/// that refused it.
+#[derive(Serialize, Deserialize, Debug, Clone, Copy, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "snake_case")]
+pub enum RoutineNotStartedReason {
+    /// The routine was already part of the chain of routines that triggered it.
+    Cycle,
+    /// The chain of routines that triggered it was as deep as one may go.
+    Depth,
+    /// The run that triggered it had started as many runs as one run may.
+    FanOut,
+    /// The chain of routines that triggered it had run as many times as one may.
+    CascadeSize,
+    /// Agents and other routines had started it as many times this hour as it allows.
+    AutomatedBudget,
+}
+
+/// A cycle or a cascade limit kept one of the recipient's routines from
+/// starting. Sent at most once per routine a day; its history lists every
+/// refusal.
+#[derive(Serialize, Deserialize, Debug, Clone, PartialEq, Eq, ToSchema)]
+#[serde(rename_all = "camelCase")]
+pub struct RoutineRunsNotStartedMetadata {
+    /// The routine that wasn't started.
+    pub routine_id: Uuid,
+    /// The routine's name.
+    pub routine_name: String,
+    /// Why, for the refusal that sent this.
+    pub reason: RoutineNotStartedReason,
+    /// The "Not started" history record of that refusal, which opens its
+    /// chain (`GET /scheduled-actions/{id}/runs/{run_id}/cascade`).
+    pub run_id: Uuid,
+}
+
+impl Notification for RoutineRunsNotStartedMetadata {
+    const TYPE_NAME: &'static str = "routine_runs_not_started";
+}
+
+impl NotificationTitle for RoutineRunsNotStartedMetadata {
+    fn format_title(
+        &self,
+        _sender_id: Option<MacroUserIdStr<'_>>,
+    ) -> Result<String, rootcause::Report> {
+        Ok(format!(
+            "{}: some triggers were not started",
+            self.routine_name
+        ))
+    }
+
+    fn format_body(
+        &self,
+        _sender_id: Option<MacroUserIdStr<'_>>,
+    ) -> Result<String, rootcause::Report> {
+        Ok(match self.reason {
+            RoutineNotStartedReason::Cycle => {
+                "It was already part of the chain of routines that triggered it."
+            }
+            RoutineNotStartedReason::Depth => "The chain of routines that triggered it was too long.",
+            RoutineNotStartedReason::FanOut => {
+                "The run that triggered it had already started too many runs."
+            }
+            RoutineNotStartedReason::CascadeSize => {
+                "The chain of routines that triggered it had already run too many times."
+            }
+            RoutineNotStartedReason::AutomatedBudget => {
+                "Agents and other routines started it too often this hour. People's changes still start it."
+            }
+        }
+        .to_owned())
+    }
+}
+
 impl RoutineRunFinishedMetadata {
     /// `apps_to_connect` as a phrase: "Linear", "Linear and Slack",
     /// "Linear, Notion and Slack".

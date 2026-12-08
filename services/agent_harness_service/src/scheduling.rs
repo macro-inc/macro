@@ -811,16 +811,9 @@ where
         lifecycle.stop_workers.clone(),
     )
     .await;
-    let dispatcher_executor = InProcessExecutor::new(
-        Arc::clone(&repo),
-        runner,
-        live_updates,
-        lifecycle.executions.clone(),
-        lifecycle.stop_executions.clone(),
-    )
-    .with_stops(run_stops.clone())
-    .with_admission(Arc::clone(&ai_admission))
-    .with_observer(Arc::new((
+    // Told about every finished run and every refused trigger: analytics,
+    // and the owner's inbox.
+    let run_observer: Arc<dyn scheduled_action_core::ports::RoutineRunObserver> = Arc::new((
         routine_analytics::RoutineAnalytics(
             agent_harness_service::product_analytics::ProductAnalytics::new(
                 config.posthog_api_key.value(),
@@ -833,7 +826,17 @@ where
             notifications,
             lifecycle.executions.clone(),
         ),
-    )));
+    ));
+    let dispatcher_executor = InProcessExecutor::new(
+        Arc::clone(&repo),
+        runner,
+        live_updates,
+        lifecycle.executions.clone(),
+        lifecycle.stop_executions.clone(),
+    )
+    .with_stops(run_stops.clone())
+    .with_admission(Arc::clone(&ai_admission))
+    .with_observer(Arc::clone(&run_observer));
     let service_executor = Arc::new(dispatcher_executor.clone());
 
     let jwt_args = JwtValidationArgs::new_with_secret_manager(environment, &secretsmanager_client)
@@ -924,7 +927,8 @@ where
                 Arc::clone(&inbox_delegates),
                 PageSize::try_from(ADMISSION_PAGE_SIZE).expect("valid admission bound"),
             )
-            .with_session_cascades(Arc::clone(&session_causes)),
+            .with_session_cascades(Arc::clone(&session_causes))
+            .with_observer(Arc::clone(&run_observer)),
             owner_zones,
             whole_days: properties_outbound::whole_day_dates::whole_day_dates(
                 matches!(config.environment, macro_env::Environment::Local),
@@ -948,7 +952,8 @@ where
                 Arc::clone(&inbox_delegates),
                 PageSize::try_from(ADMISSION_PAGE_SIZE).expect("valid admission bound"),
             )
-            .with_session_cascades(Arc::clone(&session_causes));
+            .with_session_cascades(Arc::clone(&session_causes))
+            .with_observer(Arc::clone(&run_observer));
             let brokers = brokers.clone();
             let shutdown = intake_shutdown.clone();
             async move {

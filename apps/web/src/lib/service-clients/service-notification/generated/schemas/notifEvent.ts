@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { NotifEventOneOf } from './notifEventOneOf';
+import type { NotifEventOneOfEightone } from './notifEventOneOfEightone';
 import type { NotifEventOneOfFive } from './notifEventOneOfFive';
 import type { NotifEventOneOfFivefive } from './notifEventOneOfFivefive';
 import type { NotifEventOneOfFivenine } from './notifEventOneOfFivenine';
@@ -93,4 +94,5 @@ export type NotifEvent =
   | NotifEventOneOfSeventhree
   | NotifEventOneOfSevenfive
   | NotifEventOneOfSevenseven
-  | NotifEventOneOfSevennine;
+  | NotifEventOneOfSevennine
+  | NotifEventOneOfEightone;

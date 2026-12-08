@@ -455,10 +455,12 @@ pub trait EventRunRepository: Send + Sync + 'static {
     /// one routine for one run and reason fold into one record that counts
     /// them; a redelivered event is counted once. Refusals with no run fold
     /// into one record per routine per hour.
+    /// Returns the notice to send its owner when this refusal opened a new
+    /// record and they weren't told of one in the last day.
     fn record_blocked(
         &self,
         blocked: BlockedTrigger,
-    ) -> impl Future<Output = Result<(), Report>> + Send;
+    ) -> impl Future<Output = Result<Option<crate::cascade::RefusalNotice>, Report>> + Send;
 
     /// How many runs `action_id` has been admitted for events published at or
     /// after `since`, counting at most `limit`. Backs the automated run budget
