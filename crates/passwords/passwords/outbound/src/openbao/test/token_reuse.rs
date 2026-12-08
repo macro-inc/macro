@@ -1,4 +1,5 @@
 use super::*;
+use crate::openbao::signer::JwtSigner;
 use axum::{
     Router,
     extract::State,
