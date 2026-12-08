@@ -6,6 +6,10 @@ use aws_sdk_kms::{
     types::{MessageType, SigningAlgorithmSpec},
 };
 use sha2::{Digest, Sha256};
+use std::time::Duration;
+
+// Leave time for the OpenBao login within the JWT's 60-second lifetime.
+const SIGN_TIMEOUT: Duration = Duration::from_secs(15);
 
 /// A KMS key reference: a key ARN, or (local stacks only) an alias name.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -17,6 +21,9 @@ pub enum KmsKeyIdError {
     /// Not a KMS key ARN (`arn:aws:kms:<region>:<account>:key/<id>`).
     #[error("PASSWORDS_JWT_KMS_KEY_ID must be a KMS key ARN")]
     NotKeyArn,
+    /// The ARN must name a key in the KMS client's region.
+    #[error("PASSWORDS_JWT_KMS_KEY_ID region must match the KMS client region")]
+    RegionMismatch,
 }
 
 impl KmsKeyId {
@@ -50,9 +57,14 @@ pub struct KmsJwtSigner {
 }
 
 impl KmsJwtSigner {
-    /// A signer for `key` through `client`.
-    pub fn new(client: aws_sdk_kms::Client, key: KmsKeyId) -> Self {
-        Self { client, key }
+    /// A signer for `key` through `client`, rejecting ARNs in a different region.
+    pub fn new(client: aws_sdk_kms::Client, key: KmsKeyId) -> Result<Self, KmsKeyIdError> {
+        if let Some(region) = key.as_str().split(':').nth(3)
+            && client.config().region().map(|region| region.as_ref()) != Some(region)
+        {
+            return Err(KmsKeyIdError::RegionMismatch);
+        }
+        Ok(Self { client, key })
     }
 }
 
@@ -64,15 +76,20 @@ impl JwtSigner for KmsJwtSigner {
 
     async fn sign(&self, signing_input: &[u8]) -> Result<[u8; 64], SignError> {
         let digest = Sha256::digest(signing_input);
-        let response = self
+        let request = self
             .client
             .sign()
             .key_id(self.key.as_str())
             .message(Blob::new(digest.to_vec()))
             .message_type(MessageType::Digest)
             .signing_algorithm(SigningAlgorithmSpec::EcdsaSha256)
-            .send()
+            .send();
+        let response = tokio::time::timeout(SIGN_TIMEOUT, request)
             .await
+            .map_err(|_| {
+                tracing::warn!("KMS timed out signing the OpenBao login JWT");
+                SignError::Unavailable
+            })?
             .map_err(|error| {
                 tracing::warn!(
                     code = error.code(),

@@ -33,6 +33,17 @@ environment gets `OPENBAO_ADDRESS`, `PASSWORDS_JWT_KMS_KEY_ID` (that alias), and
 down replaces the key, so rerun the bootstrap below for each team afterwards.
 Generated environment files are ignored by git. Applications receive no OpenBao root token.
 
+## Retained-volume RSA-to-ES256 upgrade
+
+Keep the existing OpenBao and Postgres volumes. If the new
+`passwords-jwt.public.pem` is missing, run `cargo x localstack-provision` for
+the instance first. Then rerun `just passwords_provision` for the instance
+(`just passwords_provision --instance <name>` for a named one).
+Do this before exercising Passwords with the updated DSS. It switches existing
+team mounts, lifecycle auth, and the scoped provisioner to ES256 while preserving
+values, version history, and TOTP seeds. Run this explicitly after an update-only
+rebuild because `just stack update` does not bootstrap the vault.
+
 ## Team vaults
 
 Creating a team does not create its vault namespace. The document storage

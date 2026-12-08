@@ -102,7 +102,8 @@ fn malformed_der_is_an_invalid_signature() {
 async fn es256_jwt_verifies_against_the_public_key_only() {
     let key = fixed_key();
     let signer = LocalJwtSigner::new(key.clone());
-    let jwt = es256_jwt(&signer, &claims()).await.expect("JWT");
+    let original_claims = claims();
+    let jwt = es256_jwt(&signer, &original_claims).await.expect("JWT");
 
     let header = jsonwebtoken::decode_header(&jwt).expect("header");
     assert_eq!(header.alg, Algorithm::ES256);
@@ -114,7 +115,7 @@ async fn es256_jwt_verifies_against_the_public_key_only() {
         &validation(),
     )
     .expect("verifies with the public key");
-    assert_eq!(decoded.claims, claims());
+    assert_eq!(decoded.claims, original_claims);
 
     let other = SigningKey::from_bytes(&[9u8; 32].into()).expect("other scalar");
     assert!(
@@ -222,6 +223,7 @@ struct FakeKms {
     key: SigningKey,
     requests: Mutex<Vec<(String, serde_json::Value)>>,
     respond: Mutex<Option<(StatusCode, serde_json::Value)>>,
+    stall: Mutex<Option<tokio::sync::oneshot::Sender<()>>>,
 }
 
 async fn fake_kms(
@@ -238,7 +240,13 @@ async fn fake_kms(
     kms.requests
         .lock()
         .expect("requests")
-        .push((target, request.clone()));
+        .push((target.clone(), request.clone()));
+
+    let stall = kms.stall.lock().expect("stall").take();
+    if let Some(request_received) = stall {
+        let _ = request_received.send(());
+        std::future::pending::<()>().await;
+    }
 
     if let Some((status, body)) = kms.respond.lock().expect("respond").take() {
         return (status, axum::Json(body)).into_response();
@@ -276,6 +284,7 @@ async fn kms_signer() -> (Arc<FakeKms>, KmsJwtSigner, tokio::task::JoinHandle<()
         key: fixed_key(),
         requests: Mutex::new(Vec::new()),
         respond: Mutex::new(None),
+        stall: Mutex::new(None),
     });
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
         .await
@@ -298,8 +307,45 @@ async fn kms_signer() -> (Arc<FakeKms>, KmsJwtSigner, tokio::task::JoinHandle<()
     let signer = KmsJwtSigner::new(
         aws_sdk_kms::Client::from_conf(config),
         KmsKeyId::parse(KEY_ARN, false).expect("key ARN"),
-    );
+    )
+    .expect("matching KMS region");
     (kms, signer, server)
+}
+
+#[tokio::test]
+async fn kms_signer_rejects_a_key_arn_in_the_wrong_region_and_accepts_a_local_alias() {
+    let config = aws_sdk_kms::Config::builder()
+        .behavior_version(aws_sdk_kms::config::BehaviorVersion::latest())
+        .region(aws_sdk_kms::config::Region::new("us-west-2"))
+        .build();
+    let client = aws_sdk_kms::Client::from_conf(config);
+    let arn = KmsKeyId::parse(KEY_ARN, false).expect("key ARN");
+    assert!(matches!(
+        KmsJwtSigner::new(client.clone(), arn),
+        Err(KmsKeyIdError::RegionMismatch)
+    ));
+    let alias = KmsKeyId::parse("alias/macro-local-passwords-jwt", true).expect("local alias");
+    KmsJwtSigner::new(client, alias).expect("a local alias has no ARN region");
+}
+
+#[tokio::test]
+async fn stalled_kms_signing_becomes_unavailable_before_the_jwt_expires() {
+    let (kms, signer, server) = kms_signer().await;
+    let (received, request) = tokio::sync::oneshot::channel();
+    *kms.stall.lock().expect("stall") = Some(received);
+    let signing = tokio::spawn(async move { signer.sign(b"header.claims").await });
+    tokio::time::timeout(std::time::Duration::from_secs(5), request)
+        .await
+        .expect("KMS Sign reached the server in time")
+        .expect("KMS received Sign");
+
+    tokio::time::pause();
+    let result = tokio::time::timeout(std::time::Duration::from_secs(16), signing)
+        .await
+        .expect("Sign must time out within the JWT lifetime")
+        .expect("signing task");
+    assert_eq!(result, Err(SignError::Unavailable));
+    server.abort();
 }
 
 #[tokio::test]
@@ -452,7 +498,8 @@ async fn localstack_kms_key_signs_jwts_its_public_key_verifies() {
     let public = p256::PublicKey::from_public_key_der(&public_der).expect("SPKI DER");
     let pem = public.to_public_key_pem(LineEnding::LF).expect("PEM");
 
-    let signer = KmsJwtSigner::new(client, KmsKeyId::parse(&arn, false).expect("ARN"));
+    let signer = KmsJwtSigner::new(client, KmsKeyId::parse(&arn, false).expect("ARN"))
+        .expect("matching KMS region");
     let jwt = es256_jwt(&signer, &claims()).await.expect("JWT");
     jsonwebtoken::decode::<serde_json::Value>(
         &jwt,

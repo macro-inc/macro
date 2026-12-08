@@ -11,6 +11,7 @@ only what is missing, verifies what exists, and never writes to a healthy team.
 
 from dataclasses import dataclass, field
 import json
+import subprocess
 import time
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request
@@ -547,6 +548,21 @@ def bootstrap_root(client, public_keys, issuer, algorithms, provisioner_public_k
     storage service signs its provisioner JWTs with its Passwords KMS key (ES256).
     """
     lifecycle_config = jwt_config(public_keys, issuer, algorithms)
+    provisioner_config = None
+    if any(option is not None for option in
+           (provisioner_public_key, provisioner_issuer, provisioner_algorithms)):
+        if not (provisioner_public_key and provisioner_public_key.strip()
+                and provisioner_issuer and provisioner_issuer.strip() and provisioner_algorithms):
+            raise ValueError("provisioner setup requires a public key, issuer, and JWT algorithms")
+        provisioner_config = jwt_config([provisioner_public_key], provisioner_issuer, provisioner_algorithms)
+        checked_key = subprocess.run(
+            ["openssl", "pkey", "-pubin", "-pubcheck", "-noout"],
+            input=provisioner_public_key.encode(), capture_output=True,
+        )
+        if checked_key.returncode:
+            raise ValueError("invalid provisioner public key PEM")
+        provisioner_policy = render_provisioner_policy(issuer, public_keys, algorithms)
+
     require_redacting_audit(client)
     client.request("POST", "sys/config/auditing/request-headers/x-macro-audit-id", {"hmac": False})
     accessor = ensure_jwt_mount(client, LIFECYCLE_MOUNT)
@@ -555,15 +571,10 @@ def bootstrap_root(client, public_keys, issuer, algorithms, provisioner_public_k
         "policy": f'path "sys/namespaces/team-{{{{identity.entity.aliases.{accessor}.name}}}}" '
                   '{ capabilities = ["read", "delete"] }',
     })
-    if not provisioner_public_key:
+    if provisioner_config is None:
         return False
-    if not provisioner_issuer or not provisioner_algorithms:
-        raise ValueError("a provisioner public key needs its issuer and JWT algorithms")
     ensure_jwt_mount(client, PROVISIONER_MOUNT)
-    client.request("POST", f"auth/{PROVISIONER_MOUNT}/config",
-                   jwt_config([provisioner_public_key], provisioner_issuer, provisioner_algorithms))
-    client.request("PUT", f"sys/policies/acl/{PROVISIONER_POLICY}", {
-        "policy": render_provisioner_policy(issuer, public_keys, algorithms),
-    })
+    client.request("POST", f"auth/{PROVISIONER_MOUNT}/config", provisioner_config)
+    client.request("PUT", f"sys/policies/acl/{PROVISIONER_POLICY}", {"policy": provisioner_policy})
     client.request("POST", f"auth/{PROVISIONER_MOUNT}/role/{PROVISIONER_ROLE}", provisioner_role())
     return True

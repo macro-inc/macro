@@ -1095,7 +1095,7 @@ async fn run_server() -> anyhow::Result<()> {
                 Arc::new(passwords_outbound::openbao::signer::KmsJwtSigner::new(
                     aws_sdk_kms::Client::new(&aws_config),
                     settings.key,
-                )),
+                )?),
             ));
             (
                 Arc::new(

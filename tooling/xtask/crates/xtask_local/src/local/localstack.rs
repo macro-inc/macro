@@ -152,16 +152,20 @@ async fn create_passwords_jwt_key(
     use p256::pkcs8::{DecodePublicKey, EncodePublicKey, LineEnding};
 
     let alias = resources::PASSWORDS_JWT_KMS_ALIAS;
-    let existing = kms
-        .list_aliases()
-        .send()
-        .await
-        .context("listing kms aliases")?;
-    if !existing
-        .aliases()
-        .iter()
-        .any(|entry| entry.alias_name() == Some(alias))
-    {
+    let mut pages = kms.list_aliases().into_paginator().send();
+    let mut alias_exists = false;
+    while let Some(page) = pages.next().await {
+        let page = page.context("listing kms aliases")?;
+        if page
+            .aliases()
+            .iter()
+            .any(|entry| entry.alias_name() == Some(alias))
+        {
+            alias_exists = true;
+            break;
+        }
+    }
+    if !alias_exists {
         let key = kms
             .create_key()
             .key_spec(KeySpec::EccNistP256)

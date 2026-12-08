@@ -62,35 +62,62 @@ issuer=$(doppler secrets get PASSWORDS_JWT_ISSUER -p cloud-storage-service -c de
 
 ## Changing the signing key
 
-`--jwt-public-key` and `--jwt-alg` repeat, and each run replaces what the
-team roles and the `macro-lifecycle` mount trust, so a key change needs no
-outage for vault reads and writes. The scoped provisioner signs with the same
-key as the rest of the service, so every run also re-applies `bootstrap_root`
-with the new key as the provisioner's: its mount trusts the new key from the
-same step as the team mounts. Every step needs explicit permission:
+The team JWT mounts and the root `macro-lifecycle` mount can trust both
+signers during a rolling deploy. The root `macro-provisioner` mount trusts one
+key, and its policy pins the exact key and algorithm lists DSS can write to a
+team JWT config. Each DSS version writes a singleton list. Create-only setup
+also rejects an existing dual-key config. Keep automatic provisioning paused
+from before the first dual-key write until the active signer and all configs
+agree on a singleton. Every step needs explicit permission.
 
-1. Create the new key (a `pulumi up` of the openbao stack).
-2. Provision every team with both keys: `--jwt-public-key old.pem
-   --jwt-public-key new.pem`, with `--jwt-alg` for each key's algorithm
-   (`RS256` for the old RSA key, `ES256` for a KMS key). On every run add
-   `--provisioner-public-key new.pem --provisioner-issuer "$issuer"
-   --provisioner-alg ES256`, so `bootstrap_root` gets the KMS public key with
-   `provisioner_algorithms=["ES256"]` and re-renders the provisioner policy
-   with both team keys. For the one-time move off the RSA key, its public half
-   is `doppler secrets get PASSWORDS_JWT_SIGNING_KEY -p cloud-storage-service
+1. Prepare the new key and preflight the rollout. For RSA-to-ES256, use the
+   protected signing key from the openbao stack. Export its public PEM and ARN,
+   and verify that the actual DSS task role can call `kms:Sign` with
+   `ECDSA_SHA_256` and `kms:GetPublicKey`. For a later KMS rotation, declare
+   a second protected, retained `ECC_NIST_P256` / `SIGN_VERIFY` key in the stack
+   with its own ARN and public PEM outputs. Keep both keys and grant the DSS
+   role temporary permission in both key policies and its identity policy.
+   The environment alias can point at only one key. If using alias-based IAM
+   conditions, authorize a second rotation alias until the old key is retired.
+   Inventory existing vault namespaces and pending setups. Pause writes that
+   would start new setups and stop the DSS setup-resume worker. Drain in-flight
+   setups before continuing. If those controls are unavailable, keep DSS
+   traffic and workers stopped during config changes and use a controlled
+   instance for validation.
+2. Reapply every existing team and the lifecycle mount with both public keys.
+   Repeat `--jwt-public-key` for the two PEMs and `--jwt-alg` for each distinct
+   algorithm (RS256 and ES256 for the RSA transition, ES256 alone for KMS
+   rotation). Pass `--provisioner-public-key new.pem --provisioner-issuer "$issuer"
+   --provisioner-alg ES256` to switch the provisioner login and pin the dual-key
+   team config. Bootstrap checks the provisioner PEM with the local `openssl`
+   command before contacting OpenBao. For RSA-to-ES256, extract only the public
+   half with `doppler secrets get PASSWORDS_JWT_SIGNING_KEY -p cloud-storage-service
    -c dev --plain | openssl pkey -pubout`.
-3. Point the document storage service at the new key in Doppler
-   (`PASSWORDS_JWT_KMS_KEY_ID`; remove `PASSWORDS_JWT_SIGNING_KEY` if it is
-   still set) and deploy it.
-4. Check a vault read, a write and a verification code.
-5. Provision every team again with only the new key and its algorithm, and the
-   same provisioner flags, then schedule the old KMS key's deletion (or shred
-   the old RSA key).
+3. Set `PASSWORDS_JWT_KMS_KEY_ID` to the new key ARN and roll out DSS. Keep
+   `PASSWORDS_JWT_SIGNING_KEY` through the rollout and rollback window so the
+   previous image can still start. For later KMS rotations, retain the previous
+   ARN and its permissions for rollback. Verify fresh team and lifecycle logins,
+   a vault read and write, a TOTP code, and a provisioner login. Verify the
+   signing key and task role in CloudTrail.
+4. Keep dual trust during the rollback window. If rolling back, restore the
+   previous signer settings and image and reapply every team and lifecycle
+   config with the old key and algorithm alone. Restore the provisioner login
+   and pinned write policy for that same singleton (RS256 for RSA rollback).
+   Reconcile any new-key-only or partially configured namespaces and check
+   fresh logins and a new setup before resuming provisioning.
+5. After the rollback window, reapply every team and lifecycle config with
+   only the new public key and ES256. Use the same new provisioner flags so
+   its policy pins the singleton. Validate a new setup before resuming
+   automatic provisioning. Then remove `PASSWORDS_JWT_SIGNING_KEY`, or for
+   later rotations remove the old KMS permissions and schedule key retirement.
 
-From step 2 until step 3 the old service's provisioner logins are denied, and
-from step 3 until step 5 the policy pins both team keys while the provisioner
-writes only its own, so its writes are denied. New teams' setups wait in
-`setting_up` and retry with backoff, finishing once step 5 has run.
+For a greenfield production rollout, bootstrap the lifecycle and provisioner
+mounts and any existing teams with ES256 alone. Configure all three DSS settings
+together and verify logins and a new setup. To roll back to an RSA-only DSS
+image while leaving Passwords disabled, remove `OPENBAO_ADDRESS`,
+`PASSWORDS_JWT_ISSUER`, and `PASSWORDS_JWT_SIGNING_KEY` from that image's
+environment. With only some of those settings present, the old image refuses
+to start.
 
 ## Provisioning one team
 
