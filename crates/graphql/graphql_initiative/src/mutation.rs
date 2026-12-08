@@ -64,7 +64,7 @@ impl<E: SoupEntityEdges> InitiativeMutationRoot<E> {
         let detail = ctx
             .data::<InitiativeGraphqlContext>()?
             .0
-            .update(user.clone(), id, input.into())
+            .update(user.clone(), id, input.try_into()?)
             .await
             .map_err(graphql_error)?;
         load_from_soup(
@@ -91,6 +91,24 @@ impl<E: SoupEntityEdges> InitiativeMutationRoot<E> {
             .await
             .map_err(graphql_error)?;
         Ok(ID(id.to_string()))
+    }
+
+    /// Idempotently ensure a backing Drive folder exists for an initiative the viewer
+    /// can see, returning its folder id.
+    async fn ensure_initiative_folder(
+        &self,
+        ctx: &Context<'_>,
+        initiative_id: ID,
+    ) -> async_graphql::Result<ID> {
+        let user = require_authenticated_user(ctx)?;
+        let id = parse_id(initiative_id, "initiativeId")?;
+        let folder_id = ctx
+            .data::<InitiativeGraphqlContext>()?
+            .0
+            .ensure_folder(user, id)
+            .await
+            .map_err(graphql_error)?;
+        Ok(ID(folder_id.to_string()))
     }
 
     /// Delete an initiative after its owner capability has been verified.

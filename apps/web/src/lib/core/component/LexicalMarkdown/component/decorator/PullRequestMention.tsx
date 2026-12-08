@@ -614,11 +614,12 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
   const urlEntity = useGithubUrlMentionEntity(props, fetchEnabled);
   const idQuery = usePrMentionQuery(() => props.id, fetchEnabled);
   const entityId = () => props.id || urlEntity()?.id;
+  // The synced pull request this viewer could read, if any.
+  const syncedEntity = () =>
+    props.id ? (idQuery.isSuccess ? idQuery.data : undefined) : urlEntity();
   const githubUrl = () =>
     (props.url && isGithubPullRequestUrl(props.url) ? props.url : undefined) ??
-    pullRequestGithubUrl(
-      props.id ? (idQuery.isSuccess ? idQuery.data : undefined) : urlEntity()
-    );
+    pullRequestGithubUrl(syncedEntity());
 
   // When GitHub is not linked, render as a plain link instead of the fancy mention UI
   const shouldRenderAsPlainLink = () => {
@@ -634,15 +635,18 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
     );
   };
 
-  // PRs open on GitHub for now; the PR split is kept for a mention whose
-  // GitHub URL is not known yet.
+  // A pull request Macro has synced, and this viewer can read, opens in its
+  // PR view; the hover card keeps Open on GitHub one click away. One Macro
+  // has not synced (or the viewer cannot read) opens on GitHub, as does any
+  // mention shown as a plain GitHub link (Enter included).
   const open = (e: MouseEvent | KeyboardEvent | null) => {
+    const synced = syncedEntity();
     const url = githubUrl();
-    if (url) {
+    if ((!synced || shouldRenderAsPlainLink()) && url) {
       openExternalUrl(url);
       return;
     }
-    const id = entityId();
+    const id = synced?.id ?? entityId();
     if (!id) return;
     openWithSplit(
       { type: 'pr', id },
@@ -727,7 +731,7 @@ export function PullRequestMention(props: PullRequestMentionDecoratorProps) {
  * The mention's face for a pull request already in hand, outside any
  * editor: the status icon and `title #N` pill with the same hover preview,
  * opening the PR on GitHub on click. For surfaces that resolve the entity
- * themselves - a Magic Chip linking the PR its session opened - rather than
+ * themselves - a pull request shared on a channel message - rather than
  * carrying a mention node.
  */
 export function PullRequestEntityLink(props: {

@@ -32,7 +32,7 @@ import {
   EXTERNAL_HTML_TEXT_FORMAT_TRANSFORMERS,
   HTML_TEXT_FORMAT_TRANSFORMERS,
 } from './htmlTextFormats';
-import { I_IMAGE_CONSTRAINED, IMAGE } from './image';
+import { I_IMAGE_CONSTRAINED, IMAGE, INLINE_IMAGE } from './image';
 import {
   E_BLOCK_EQUATION_NODE,
   E_INLINE_EQUATION_NODE,
@@ -173,6 +173,7 @@ const internalTransformersWithinTables: Transformer[] = [
   I_EQUATION_NODE,
   I_IMAGE_CONSTRAINED,
   IMAGE,
+  INLINE_IMAGE,
   I_VIDEO,
   ...HTML_TEXT_FORMAT_TRANSFORMERS,
   ...STANDARD_TRANSFORMERS,
@@ -367,6 +368,7 @@ const internalChipTransformers: Transformer[] = [
   I_THEME_MENTION,
   I_CONNECT_APP,
   I_EQUATION_NODE,
+  INLINE_IMAGE,
 ];
 
 const externalTableImportTransformers: Transformer[] = [

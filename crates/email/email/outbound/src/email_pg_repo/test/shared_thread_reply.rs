@@ -94,6 +94,7 @@ fn reply_to(message: Uuid) -> CreateDraftInput {
         body_text: Some("Replying from my own inbox".to_string()),
         body_html: None,
         body_macro: None,
+        body_markdown: None,
         headers_json: None,
         send_time: None,
         include_signature: None,

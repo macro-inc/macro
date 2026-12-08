@@ -56,8 +56,8 @@ use tracing;
 use uuid::Uuid;
 
 use crate::models::{
-    ASSIGNEES_PROPERTY_ID, InitialLinkShare, NOT_STARTED_STATUS_OPTION_ID, PropertyInput,
-    STATUS_PROPERTY_ID,
+    ASSIGNEES_PROPERTY_ID, InitialLinkShare, NOT_STARTED_STATUS_OPTION_ID, PROJECT_PROPERTY_ID,
+    PropertyInput, STATUS_PROPERTY_ID,
 };
 
 use super::branch_name::{build_task_branch_name, user_branch_prefix};
@@ -1170,6 +1170,7 @@ impl<
         };
 
         let mut assigned = std::collections::HashSet::new();
+        let mut values = Vec::with_capacity(properties.len());
         for property_input in properties {
             let property_uuid = match uuid::Uuid::parse_str(&property_input.property_id) {
                 Ok(id) => id,
@@ -1180,26 +1181,27 @@ impl<
                 }
             };
             assigned.insert(property_uuid);
+            values.push((property_uuid, &property_input.value));
+        }
+        // The task joins its project last. Joining hands the project's agent
+        // to a task that has none (`agent_trigger`), so the task's own
+        // Assignees must already be stored when it joins, and nothing written
+        // afterwards may overwrite an agent it inherits.
+        let project = uuid::Uuid::parse_str(PROJECT_PROPERTY_ID)
+            .map_err(|error| DocumentError::Internal(error.into()))?;
+        let (project_values, own_values): (Vec<_>, Vec<_>) =
+            values.into_iter().partition(|(id, _)| *id == project);
 
-            let result = self
-                .task_properties_service
-                .set_entity_property(
-                    principal,
-                    document_id,
-                    property_uuid,
-                    Some(property_input.value.clone()),
-                )
-                .await;
-            if strict {
-                result.map_err(DocumentError::Internal)?;
-            } else if let Err(error) = result {
-                tracing::warn!(?error, ?property_uuid, "unable to set entity property");
-            }
+        for (property_uuid, value) in own_values {
+            self.write_task_property(principal, document_id, property_uuid, value, strict)
+                .await?;
         }
 
         // An empty selected field still belongs to the task. Persist its assignment
         // so every authorized viewer reads the definition through this entity,
-        // rather than depending on the creator's personal definition list.
+        // rather than depending on the creator's personal definition list. It
+        // is attached only where absent, so it never clears a value stored
+        // meanwhile, such as an agent inherited from the project.
         for definition_id in request.pinned_property_definition_ids.iter().flatten() {
             let property_uuid = match uuid::Uuid::parse_str(definition_id) {
                 Ok(id) => id,
@@ -1211,7 +1213,7 @@ impl<
             }
             let result = self
                 .task_properties_service
-                .set_entity_property(principal, document_id, property_uuid, None)
+                .attach_entity_property(principal, document_id, property_uuid)
                 .await;
             if strict {
                 result.map_err(DocumentError::Internal)?;
@@ -1220,6 +1222,33 @@ impl<
             }
         }
 
+        for (property_uuid, value) in project_values {
+            self.write_task_property(principal, document_id, property_uuid, value, strict)
+                .await?;
+        }
+
+        Ok(())
+    }
+
+    /// Write one of a new task's values; outside strict mode a failure is
+    /// logged and the task keeps the rest.
+    async fn write_task_property(
+        &self,
+        principal: &CreationPrincipal,
+        document_id: &str,
+        property_uuid: uuid::Uuid,
+        value: &SetPropertyValue,
+        strict: bool,
+    ) -> Result<(), DocumentError> {
+        let result = self
+            .task_properties_service
+            .set_entity_property(principal, document_id, property_uuid, Some(value.clone()))
+            .await;
+        if strict {
+            result.map_err(DocumentError::Internal)?;
+        } else if let Err(error) = result {
+            tracing::warn!(?error, ?property_uuid, "unable to set entity property");
+        }
         Ok(())
     }
 }
@@ -1285,6 +1314,21 @@ impl<
                 .to_string(),
             file_type: Some(FileType::Md.to_string()),
         }))
+    }
+
+    async fn check_task_property_values(
+        &self,
+        principal: &CreationPrincipal,
+        property_values: Option<&[PropertyInput]>,
+    ) -> Result<(), DocumentError> {
+        for input in property_values.into_iter().flatten() {
+            if input.property_id == ASSIGNEES_PROPERTY_ID {
+                self.task_properties_service
+                    .check_new_task_assignees(principal, &input.value)
+                    .await?;
+            }
+        }
+        Ok(())
     }
 
     async fn task_content_exists(&self, document_id: &str) -> Result<bool, DocumentError> {

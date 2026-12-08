@@ -1276,6 +1276,8 @@
         )
       );
 
+      qualifier = pkgs.callPackage ./_qualifier.nix { };
+
       shellTools =
         with pkgs;
         [
@@ -1283,6 +1285,7 @@
           daytona
           goalert-mcp
           goalert-mcp-macro
+          qualifier
           nsc
           parallel
           docker-compose

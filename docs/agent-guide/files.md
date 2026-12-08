@@ -374,6 +374,15 @@ Back and Forward restore the exact path saved with each entry, and renamed files
 update in mounted ancestor breadcrumbs without rewriting history. Cmd/Ctrl-clicking a
 row toggles selection; Shift-clicking a checkbox selects a range, and Shift+Enter
 opens the focused row in a new split.
+Deleting a file from its own page leaves it the way Back does, to what its
+split showed before it: the list it was opened from, the file before it, or
+another page such as Home. When nothing came before it, its split closes if
+others are open, so a file Shift-clicked beside My Files leaves one My Files
+list, and a lone split shows the list it was opened in. Neither the app's nor
+the browser's Back and Forward reopen it in any split (`leaveDeletedEntry`).
+Standalone markdown pages on phones keep their existing return destination: the
+most recent list, or Home when none precedes the document. Their deletion also
+removes the document's route aliases from app and browser history.
 Enter and Shift+Enter open the focused row unless a button or link outside the
 file rows has focus (the list controller's `element` option): Enter on a tab, a folder, **Filter**,
 **Sort**, **New**, **Search Drive**, a tutorial (the row above the files
@@ -665,3 +674,31 @@ existing workspace intact when the flag is off.
   the rename, so it opens on its actions next time.
 
 Verify persistence on a seeded local stack with `enable-drive-redesign` on and off.
+
+## Project folders (`enable-project-folders`)
+
+When `enable-project-folders` (`VITE_ENABLE_PROJECT_FOLDERS`) is enabled, every
+native Project (`initiative`) owns a 1:1 backing Drive folder (`"Project".initiative_id`):
+
+- **Projects in Drive**: Projects appear in Drive's sidebar, List, Grid, Type
+  filter (`Project`), and Move-to picker with their linked project icon and
+  custom appearance, and can nest inside Drive folders (or other projects).
+  Opening a project in Drive keeps Drive's sidebar and breadcrumbs intact and
+  exposes an inline **Files | Tasks | Overview** switcher plus **Open in
+  Projects**. **New → Project** opens the project composer pre-placed in the
+  current folder.
+- **Canonical sharing & deletion**: Sharing a project-backed folder opens the
+  project's canonical Share modal (collaborators, team share, channels, and
+  inheritance). Backing folders cannot be duplicated or dragged to Trash;
+  deleting a project explicitly moves direct files and subfolders up to the
+  project's parent folder and preserves its tasks.
+- **Per-item inheritance restriction**: Any item filed inside a folder or
+  project shows a **Parent access** card in the Share modal: **Inheriting
+  access from [parent]** or **Custom access**. The item's owner can click
+  **Stop inheriting** (`setEntityAccessInheritance`) to exclude a document or
+  subfolder from inheriting parent grants (removing inherited grants while
+  preserving direct shares) or **Restore inheritance** later; others see that
+  only the owner can change it.
+- **Flag-off isolation**: With `enable-project-folders` off, backing folders
+  are filtered out of Drive's sidebar, folder listings, and Move-to picker so
+  legacy behavior is unchanged.

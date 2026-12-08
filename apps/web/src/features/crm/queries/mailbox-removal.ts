@@ -229,7 +229,6 @@ async function refreshAfterRemoval(
     crmKeys.trash._def,
     crmKeys.trashRemoval._def,
     crmKeys.sharedMailboxes._def,
-    crmKeys.blockedDomains.queryKey,
     crmKeys.contactByEmail._def,
     crmKeys.quickAccessContacts.queryKey,
     ...(records.sharingChanged

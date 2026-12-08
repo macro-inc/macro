@@ -15,8 +15,9 @@ The `postmortem` skill walks through both.
 ## Format
 
 `postmortems/<YYYY>/<YYYY-MM-DD>-pr<N>-<slug>.md`, from [TEMPLATE.md](TEMPLATE.md).
-Write it before merge with the PR number and today's date; the date is the merge
-date once known. The slug is the PR summary in kebab case.
+Write it before merge with the PR number and today's date, and leave the date as
+written: the author cannot know the merge date, and the PR link shows it. The
+slug is the PR summary in kebab case.
 
 `checks/checks/python/postmortem_files.py` validates every file here: the name,
 the date, and the frontmatter below, with no template placeholder left. It runs
@@ -28,7 +29,7 @@ Frontmatter (a `paths_total` count may follow when `paths` was cut at 100):
 | --- | --- |
 | `pr` | PR number. |
 | `title` | The PR title. |
-| `date` | Merge date, `YYYY-MM-DD`. |
+| `date` | The day it was written, `YYYY-MM-DD`; backfilled files use the merge date. |
 | `area` | The Conventional Commit scope (`channels`, `sync-service`); `repo` when unscoped. |
 | `crates` | Crates, services, apps, and packages touched, by directory name. |
 | `paths` | Files changed (at most 100). |

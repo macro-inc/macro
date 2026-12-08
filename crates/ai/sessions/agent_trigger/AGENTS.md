@@ -39,5 +39,8 @@ state → `agent_session`. Layers: [`core`](core/AGENTS.md), [`outbound`](outbou
 - `FanoutGuard::admit` refuses task-assignment sessions only in chains rooted at an agent
   teammate and past `MAX_FANOUT_DEPTH`; the refusal is the agent's reply in the task's
   discussion (span `agent.fanout.admit_depth`).
-- A task joining a project inherits its agents under the moving invocation only when that
+- A task joining a project inherits the project's agent only when it has no agent of its
+  own (`properties`' `inherit_project_agent_assignees`); a project's own Assignees change
+  touches no task, and removing or replacing an agent never stops a session.
+- A task joining a project inherits under the moving invocation only when that
   invocation is in a teammate's chain (`FanoutGuard::teammate_invocation`).

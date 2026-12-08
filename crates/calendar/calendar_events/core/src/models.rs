@@ -1583,6 +1583,14 @@ impl CalendarEventMutationTarget {
             .unwrap_or(&self.provider_event_id)
     }
 
+    /// The stored source's own provider identifier when it is an expanded
+    /// instance standing in for its master.
+    pub fn stand_in_provider_event_id(&self) -> Option<&str> {
+        self.provider_recurring_event_id
+            .as_ref()
+            .map(|_| self.provider_event_id.as_str())
+    }
+
     /// Build the provider target for a mutation over the supplied window.
     pub fn provider_target(&self, range: OccurrenceRange) -> ProviderCalendarTarget {
         ProviderCalendarTarget {

@@ -1,4 +1,4 @@
-//! Inherit project agents when a task enters a project.
+//! Give a task entering a project the project's agent, unless it has its own.
 
 use std::collections::HashMap;
 
@@ -203,10 +203,11 @@ fn current_access<T>(result: Result<T, AccessError>) -> Result<Option<T>, Access
     }
 }
 
-/// The property domain's atomic merge of project agents into task assignees.
+/// The property domain's atomic hand-over of the project's agent to a task.
 #[cfg_attr(test, mockall::automock)]
 pub trait ProjectAgentInheritance: Send + Sync {
-    /// Preserve existing assignees and publish the committed assignment delta.
+    /// Add the project's agent unless the task already has one, preserving
+    /// existing assignees, and publish the committed assignment delta.
     fn inherit(
         &self,
         project: &ViewReceipt,

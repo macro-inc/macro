@@ -23,6 +23,10 @@ import {
 import { startDueEditorFor } from '@property/editors/popover/start-due-editor-for';
 import { useEntityProperties } from '@property/hooks';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
+import {
+  createTaskDependencyQuery,
+  TaskDependencyQueryContext,
+} from '@property/queries/task-dependencies';
 import { InlineFetchedEntityTagsPill } from '@property/tags';
 import type {
   DateProperty,
@@ -61,7 +65,7 @@ export function InlineTaskProperties() {
   const { displayName: documentName } = useMarkdownName();
   const entityType = documentKind === 'task' ? 'TASK' : 'DOCUMENT';
 
-  const { properties, refetch, addProperty, removeProperty } =
+  const { properties, isLoading, refetch, addProperty, removeProperty } =
     useEntityProperties(blockId, entityType, false);
   // With start dates, a task's Start Date pill sits right before its Due Date
   // pill, and the two pin together through the due date's pin.
@@ -216,129 +220,147 @@ export function InlineTaskProperties() {
     return field === 'start' ? t('taskDates.start') : t('taskDates.due');
   };
 
+  // Read the task's dependencies with its properties from the start, so the
+  // pills and Status beside them share this read when they mount.
+  const dependencies =
+    documentKind === 'task'
+      ? { taskId: blockId, query: createTaskDependencyQuery(() => blockId) }
+      : undefined;
   return (
-    <Suspense
-      fallback={
-        <Show when={documentKind === 'task' || documentKind === 'document'}>
-          <Skeleton.Root
-            label={t('documentLoading.properties')}
-            class="flex flex-wrap items-center gap-1.5"
-          >
-            <Skeleton.Box radius="full" class="h-6 w-20" />
-            <Skeleton.Box radius="full" class="h-6 w-24" />
-            <Skeleton.Box radius="full" class="h-6 w-16" />
-          </Skeleton.Root>
-        </Show>
-      }
-    >
-      <Show when={shouldShowRow()}>
-        <PropertiesProvider
-          entityId={blockId}
-          entityType={entityType}
-          canEdit={canEdit()}
-          documentName={documentName()}
-          properties={properties}
-          addProperty={addProperty}
-          removeProperty={removeProperty}
-          pinnedPropertyIds={titlePinnedIds}
-          onPropertyPinned={(id) => pins.pin(id, titleProperties())}
-          onPropertyUnpinned={(id, definitionId) =>
-            pins.unpin(id, titleProperties(), definitionId)
-          }
-          onRefresh={refetch}
-          onPropertyAdded={propertyAdded}
-          onPropertyAddFailed={clearPendingPin}
-          onPropertyDeleted={refetch}
-          saveHandler={saveHandler}
-          selectorHiddenDefinitionIds={() => [
-            ...crmRecordRows.hiddenDefinitionIds(),
-          ]}
-        >
-          <InlineFetchedEntityTagsPill
+    <TaskDependencyQueryContext.Provider value={dependencies}>
+      <Suspense
+        fallback={
+          <Show when={documentKind === 'task' || documentKind === 'document'}>
+            <Skeleton.Root
+              label={t('documentLoading.properties')}
+              class="flex flex-wrap items-center gap-1.5"
+            >
+              <Skeleton.Box radius="full" class="h-6 w-20" />
+              <Skeleton.Box radius="full" class="h-6 w-24" />
+              <Skeleton.Box radius="full" class="h-6 w-16" />
+            </Skeleton.Root>
+          </Show>
+        }
+      >
+        <Show when={shouldShowRow()}>
+          <PropertiesProvider
             entityId={blockId}
             entityType={entityType}
-            variant="secondary"
-            size="xs"
-            class={documentKind === 'task' ? 'touch:min-h-9' : undefined}
-            showAddButton={documentKind === 'document' && canEdit()}
-          />
-          <Show
-            when={
-              documentKind === 'task' &&
-              !inlineProperties().some(
-                (property) =>
-                  property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
-              )
+            canEdit={canEdit()}
+            documentName={documentName()}
+            properties={properties}
+            addProperty={addProperty}
+            removeProperty={removeProperty}
+            pinnedPropertyIds={titlePinnedIds}
+            onPropertyPinned={(id) => pins.pin(id, titleProperties())}
+            onPropertyUnpinned={(id, definitionId) =>
+              pins.unpin(id, titleProperties(), definitionId)
             }
+            onRefresh={refetch}
+            onPropertyAdded={propertyAdded}
+            onPropertyAddFailed={clearPendingPin}
+            onPropertyDeleted={refetch}
+            saveHandler={saveHandler}
+            selectorHiddenDefinitionIds={() => [
+              ...crmRecordRows.hiddenDefinitionIds(),
+            ]}
           >
-            <TaskDependencyPills
-              taskId={blockId}
-              properties={properties}
-              canEdit={canEdit()}
-              onSave={saveOne}
+            <InlineFetchedEntityTagsPill
+              entityId={blockId}
+              entityType={entityType}
+              variant="secondary"
+              size="xs"
+              class={documentKind === 'task' ? 'touch:min-h-9' : undefined}
+              showAddButton={documentKind === 'document' && canEdit()}
             />
-          </Show>
-          {/* A placeholder keeps its chip, and a pick in it, when saving assigns its ID. */}
-          <Key each={inlineProperties()} by="propertyDefinitionId">
-            {(property) => {
-              // Keyed by definition, so one editor serves the pill throughout.
-              const editor = datesEditor(
-                untrack(() => property().propertyDefinitionId)
-              );
-              return (
-                <>
-                  <InlinePropertyValue
-                    property={property()}
-                    entityId={blockId}
-                    showLabel={
-                      (documentKind === 'task' &&
-                        property().propertyDefinitionId ===
-                          SYSTEM_PROPERTY_IDS.DUE_DATE) ||
-                      datePrefix(property())
-                        ? false
-                        : undefined
-                    }
-                    canManage={
-                      !property().propertyId.startsWith('pending:') ||
-                      defaultDefinitionIds().includes(
-                        property().propertyDefinitionId
-                      ) ||
-                      !!datePrefix(property())
-                    }
-                    editor={editor}
-                    prefix={datePrefix(property())}
-                  />
-                  <Show
-                    when={
-                      documentKind === 'task' &&
-                      property().propertyDefinitionId ===
-                        SYSTEM_PROPERTY_IDS.STATUS
-                    }
-                  >
-                    <TaskDependencyPills
-                      taskId={blockId}
-                      properties={properties}
-                      canEdit={canEdit()}
-                      onSave={saveOne}
+            {/* Wait for the properties so the pills mount once: beside an inline
+              Status, or here when Status is not inline. */}
+            <Show
+              when={
+                documentKind === 'task' &&
+                !isLoading() &&
+                !inlineProperties().some(
+                  (property) =>
+                    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.STATUS
+                )
+              }
+            >
+              <TaskDependencyPills
+                taskId={blockId}
+                properties={properties}
+                canEdit={canEdit()}
+                onSave={saveOne}
+              />
+            </Show>
+            {/* A placeholder keeps its chip, and a pick in it, when saving assigns its ID. */}
+            <Key each={inlineProperties()} by="propertyDefinitionId">
+              {(property) => {
+                // Keyed by definition, so one editor serves the pill throughout.
+                const editor = datesEditor(
+                  untrack(() => property().propertyDefinitionId)
+                );
+                return (
+                  <>
+                    <InlinePropertyValue
+                      property={property()}
+                      entityId={blockId}
+                      showLabel={
+                        (documentKind === 'task' &&
+                          property().propertyDefinitionId ===
+                            SYSTEM_PROPERTY_IDS.DUE_DATE) ||
+                        datePrefix(property())
+                          ? false
+                          : undefined
+                      }
+                      canManage={
+                        !property().propertyId.startsWith('pending:') ||
+                        defaultDefinitionIds().includes(
+                          property().propertyDefinitionId
+                        ) ||
+                        !!datePrefix(property())
+                      }
+                      editor={editor}
+                      prefix={datePrefix(property())}
+                      agentHost={documentKind === 'task' ? 'TASK' : undefined}
                     />
-                  </Show>
-                </>
-              );
-            }}
-          </Key>
-          <Show when={documentKind === 'document' && canEdit()}>
-            <AddPropertyButton variant="secondary" size="xs" class="gap-1.5" />
-          </Show>
-          <Show when={documentKind === 'task' && state.editor.md.progressStats}>
-            {(progressStats) => (
-              <Show when={progressStats().total > 0}>
-                <ProgressChip stats={progressStats()} />
-              </Show>
-            )}
-          </Show>
-          <Modals />
-        </PropertiesProvider>
-      </Show>
-    </Suspense>
+                    <Show
+                      when={
+                        documentKind === 'task' &&
+                        property().propertyDefinitionId ===
+                          SYSTEM_PROPERTY_IDS.STATUS
+                      }
+                    >
+                      <TaskDependencyPills
+                        taskId={blockId}
+                        properties={properties}
+                        canEdit={canEdit()}
+                        onSave={saveOne}
+                      />
+                    </Show>
+                  </>
+                );
+              }}
+            </Key>
+            <Show when={documentKind === 'document' && canEdit()}>
+              <AddPropertyButton
+                variant="secondary"
+                size="xs"
+                class="gap-1.5"
+              />
+            </Show>
+            <Show
+              when={documentKind === 'task' && state.editor.md.progressStats}
+            >
+              {(progressStats) => (
+                <Show when={progressStats().total > 0}>
+                  <ProgressChip stats={progressStats()} />
+                </Show>
+              )}
+            </Show>
+            <Modals />
+          </PropertiesProvider>
+        </Show>
+      </Suspense>
+    </TaskDependencyQueryContext.Provider>
   );
 }

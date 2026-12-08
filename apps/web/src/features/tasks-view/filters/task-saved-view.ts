@@ -86,7 +86,7 @@ const startDateSchema = z.union([
     .strict(),
   dateRangeSchema,
 ]);
-const layoutSchema = z.enum(['list', 'board', 'gantt']);
+const layoutSchema = z.enum(['list', 'board', 'gantt', 'tree']);
 const groupBySchema = z.enum([
   'none',
   'status',

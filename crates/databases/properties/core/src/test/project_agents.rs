@@ -45,7 +45,7 @@ async fn inheritance_classifies_invalid_values_without_hiding_repository_failure
                     .return_once(|_, _, _| {
                         Box::pin(async { Ok(Some(PropertyValue::EntityRef(vec![agent()]))) })
                     });
-                repo.expect_add_entity_property_references()
+                repo.expect_add_agent_assignee_unless_assigned()
                     .once()
                     .return_once(|_, _, _, _| Box::pin(async move { Err(error) }));
             }
@@ -70,7 +70,7 @@ async fn inheritance_classifies_invalid_values_without_hiding_repository_failure
 }
 
 #[tokio::test]
-async fn inheritance_merges_only_agents_and_emits_attributed_delta() {
+async fn a_task_without_an_agent_gets_the_projects_agent_with_an_attributed_delta() {
     let task_id = Uuid::from_u128(1);
     let mut repo = task_repo(task_id);
     repo.expect_get_entity_property_value()
@@ -82,12 +82,12 @@ async fn inheritance_merges_only_agents_and_emits_attributed_delta() {
         .return_once(|_, _, _| {
             Box::pin(async { Ok(Some(PropertyValue::EntityRef(vec![human(), agent()]))) })
         });
-    repo.expect_add_entity_property_references()
-        .withf(move |id, kind, property, refs| {
+    repo.expect_add_agent_assignee_unless_assigned()
+        .withf(move |id, kind, property, added| {
             id == task_id.to_string()
                 && *kind == EntityType::Task
                 && *property == SystemPropertyKey::ASSIGNEES_UUID
-                && refs == &[agent()]
+                && *added == agent()
         })
         .return_once(|id, kind, property, _| {
             let snapshot = EntityPropertyMutationSnapshot {
@@ -99,7 +99,7 @@ async fn inheritance_merges_only_agents_and_emits_attributed_delta() {
                     Some(PropertyValue::EntityRef(vec![human(), agent()])),
                 )
             };
-            Box::pin(async move { Ok(snapshot) })
+            Box::pin(async move { Ok(Some(snapshot)) })
         });
     let events = RecordingEventBroker::default();
     let service = service_with_event_broker(repo, events.clone());
@@ -127,22 +127,16 @@ async fn inheritance_merges_only_agents_and_emits_attributed_delta() {
 }
 
 #[tokio::test]
-async fn repeated_inheritance_does_not_publish_another_assignment() {
+async fn a_task_that_already_has_an_agent_keeps_it_and_publishes_nothing() {
     let task_id = Uuid::from_u128(1);
     let mut repo = task_repo(task_id);
     repo.expect_get_entity_property_value()
         .return_once(|_, _, _| {
             Box::pin(async { Ok(Some(PropertyValue::EntityRef(vec![agent()]))) })
         });
-    repo.expect_add_entity_property_references()
-        .return_once(|id, kind, property, _| {
-            let value = Some(PropertyValue::EntityRef(vec![agent()]));
-            let snapshot = EntityPropertyMutationSnapshot {
-                previous_value: value.clone(),
-                ..entity_property_mutation(id, kind, property, value)
-            };
-            Box::pin(async move { Ok(snapshot) })
-        });
+    repo.expect_add_agent_assignee_unless_assigned()
+        .once()
+        .return_once(|_, _, _, _| Box::pin(async { Ok(None) }));
     let events = RecordingEventBroker::default();
     let service = service_with_event_broker(repo, events.clone());
     service
@@ -163,15 +157,15 @@ async fn inheritance_preserves_a_delegated_bot_actor() {
         .return_once(|_, _, _| {
             Box::pin(async { Ok(Some(PropertyValue::EntityRef(vec![agent()]))) })
         });
-    repo.expect_add_entity_property_references()
-        .return_once(|id, kind, property, references| {
+    repo.expect_add_agent_assignee_unless_assigned()
+        .return_once(|id, kind, property, added| {
             let snapshot = entity_property_mutation(
                 id,
                 kind,
                 property,
-                Some(PropertyValue::EntityRef(references)),
+                Some(PropertyValue::EntityRef(vec![added])),
             );
-            Box::pin(async move { Ok(snapshot) })
+            Box::pin(async move { Ok(Some(snapshot)) })
         });
     let bot_id = bot_id::MACRO_SYSTEM_BOT_ID;
     let scope = BotReceiptScope::User {
@@ -255,6 +249,38 @@ async fn inheritance_ignores_documents_that_are_no_longer_tasks() {
         .inherit_project_agent_assignees(
             &view_receipt("project", EntityType::Initiative),
             &edit_receipt(&Uuid::from_u128(1).to_string(), EntityType::Document),
+        )
+        .await
+        .unwrap();
+}
+
+#[tokio::test]
+async fn a_project_saved_with_several_agents_passes_on_the_last_listed() {
+    let task_id = Uuid::from_u128(1);
+    let first = EntityReference::new(
+        bot_id::MACRO_NEW_BOT_ID.into_storage_id().as_ref(),
+        EntityType::User,
+    );
+    let mut repo = task_repo(task_id);
+    repo.expect_get_entity_property_value()
+        .return_once(move |_, _, _| {
+            Box::pin(async move {
+                Ok(Some(PropertyValue::EntityRef(vec![
+                    first,
+                    agent(),
+                    human(),
+                ])))
+            })
+        });
+    repo.expect_add_agent_assignee_unless_assigned()
+        .once()
+        .withf(|_, _, _, added| *added == agent())
+        .return_once(|_, _, _, _| Box::pin(async { Ok(None) }));
+    let service = service_with_event_broker(repo, RecordingEventBroker::default());
+    service
+        .inherit_project_agent_assignees(
+            &view_receipt("project", EntityType::Initiative),
+            &edit_receipt(&task_id.to_string(), EntityType::Task),
         )
         .await
         .unwrap();

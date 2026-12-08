@@ -16,6 +16,7 @@ pub mod stripe_identity;
 pub mod subscription_checkout;
 pub mod team_channels;
 pub mod team_owned_entity_cleanup;
+pub mod token_subjects;
 pub mod user_deletion;
 
 pub mod subscription_billing;

@@ -174,6 +174,11 @@ through `POST /databases/{id}/ops`; the other routes are the database list and
 detail, create, duplicate, starter, CSV import, a board's card positions, a column's casts
 and type inference, awareness, permissions and saved queries.
 
+## Formula cell maintenance
+
+Use the [formula cell backfill](cli/AGENTS.md#formula-cell-backfill) to
+materialize values for formulas created before the cell store persisted them.
+
 ## Validation
 
 Run from the repository root inside Nix, with a migrated local PostgreSQL database

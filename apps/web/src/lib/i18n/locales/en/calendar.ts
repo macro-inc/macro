@@ -1,4 +1,9 @@
 export default {
+  addSidebarTask: 'Add a task',
+  searchSidebarTasks: 'Search tasks',
+  removeSidebarTask: 'Remove {{title}} from list',
+  noSidebarTasks: 'No tasks in this list',
+  noSidebarTaskMatches: 'No tasks match',
   dayEvents: 'Day events',
   openDayView: 'Open day view',
   createOnDay: 'Create event on selected day',

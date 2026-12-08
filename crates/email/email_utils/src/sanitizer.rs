@@ -350,10 +350,10 @@ fn build_cleaner(allow_editor_round_trip: bool) -> Builder<'static> {
         // `data-*` attributes are inert, and the composer round-trips through
         // them: document mentions, `data-lexical-indent`, html-render markers.
         cleaner.add_generic_attribute_prefixes(&["data-"]);
-        // Explicit list numbering and Lexical's checklist marker.
+        // HTML parsing lowercases attribute names, including Lexical's checklist marker.
         cleaner.add_tag_attributes("li", &["value"]);
-        cleaner.add_tag_attributes("ul", &["__lexicalListType"]);
-        cleaner.add_tag_attributes("ol", &["__lexicalListType"]);
+        cleaner.add_tag_attributes("ul", &["__lexicallisttype"]);
+        cleaner.add_tag_attributes("ol", &["__lexicallisttype"]);
     }
 
     cleaner

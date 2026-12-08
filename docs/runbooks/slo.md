@@ -3,8 +3,10 @@
 Runbook for the Grafana rules in the `SLOs` folder, built from
 [`slo/objectives.nix`](../../infra/stacks/observability/nixos/grafana-provisioning/slo/objectives.nix)
 ([table](../../infra/stacks/observability/nixos/grafana-provisioning/slo/SLO.md)).
-They are in shadow: they post to GoAlert's Notify service (the Macro Alerts
-channel) and never page.
+They are in shadow and never page. The fast-burn rule posts to GoAlert's Notify
+service (the Macro Alerts channel); the slow-burn rule posts nothing and only
+shows in the **On call** dashboard's "SLO burn" list and the SLOs dashboard's
+"SLO alert rules" link.
 
 Each user-facing service has two objectives over a rolling 28 days:
 availability (requests without a 5xx) and latency (requests answered within a
@@ -43,8 +45,9 @@ windows end three minutes ago, as CloudWatch publishes a minute or two late.
    Look for a slow dependency (database, another service) in the slow traces.
 
 A slow-burn warning with no fast burn is not an incident: the service is
-spending its budget faster than it can afford over weeks. Open an issue for
-its owners.
+spending its budget faster than it can afford over weeks. It posts nothing;
+check the dashboard's list when reviewing a service, and open an issue for its
+owners.
 
 ## Changing an objective
 

@@ -15,6 +15,9 @@ assignment with automatic commits and stores off.
 - Statistics observers must keep MSK IAM token refresh working, never block,
   and never log raw statistics. Callbacks run while polling, so health
   reporters must detect stale samples instead of repeating an old zero lag.
+- `from_env_with_statistics` samples every 10 s for grouped and ungrouped
+  consumers; a caught-up assignment can keep an invalid application position
+  until its first delivery, while its cached watermark changes.
 - `src/progress.rs` `assess` decides whether a consumer is progressing; the
   webhook stream's heartbeat and the notification consumer's health read it.
 - A grouped consumer reads all its partitions from one local queue, whose

@@ -108,6 +108,15 @@ struct ContactListCall {
 }
 
 impl CompaniesRepository for StubRepo {
+    async fn live_contact_interactions(
+        &self,
+        _: uuid::Uuid,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<Option<crate::email_policy_work::EmailPolicyInteraction>, CrmError> {
+        unimplemented!()
+    }
+
     async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
         Ok(None)
     }
@@ -268,9 +277,6 @@ impl CompaniesRepository for StubRepo {
         _domain: &str,
         _email: &str,
         _name: Option<&str>,
-        _first_at: DateTime<Utc>,
-        _last_at: DateTime<Utc>,
-        _is_sent: bool,
     ) -> Result<(), CrmError> {
         unimplemented!()
     }
@@ -516,6 +522,7 @@ impl CompaniesRepository for StubRepo {
     ) -> Result<Option<CrmContact>, CrmError> {
         let now = chrono::Utc::now();
         Ok(Some(CrmContact {
+            phones: vec![],
             id: *contact_id,
             company_id: None,
             email: None,
@@ -1566,4 +1573,75 @@ async fn company_search_matches_a_website_address_by_its_host() {
             .map(|(_, matched)| matched.map(str::to_owned))
             .collect::<Vec<_>>()
     );
+}
+
+impl crate::contact_phones::ContactPhonesRepository for StubRepo {
+    async fn contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _include_hidden: bool,
+    ) -> Result<Option<Vec<crate::contact_phones::ContactPhone>>, CrmError> {
+        unimplemented!("StubRepo.contact_phones")
+    }
+
+    async fn set_contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _phones: &[phone_number::PhoneNumber],
+        _include_hidden: bool,
+    ) -> Result<Option<Vec<crate::contact_phones::ContactPhone>>, CrmError> {
+        unimplemented!("StubRepo.set_contact_phones")
+    }
+
+    async fn add_contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _phones: &[(uuid::Uuid, phone_number::PhoneNumber)],
+        _source: crate::contact_phones::PhoneSource,
+        _include_hidden: bool,
+    ) -> Result<u64, CrmError> {
+        unimplemented!("StubRepo.add_contact_phones")
+    }
+}
+
+#[tokio::test]
+async fn phone_writes_stay_off_until_rollout_and_stop_again_when_disabled() {
+    let rollout = crate::contact_phones::ContactPhonesRollout::default();
+    let svc = service().with_phone_rollout(std::sync::Arc::new(rollout.clone()));
+    let cloned = svc.clone();
+    let team_id = uuid::Uuid::now_v7();
+    let contact = CrmContactReceipt::dangerously_internal(uuid::Uuid::now_v7(), team_id);
+    let team = CrmTeamReceipt::dangerously_internal(team_id);
+    let without_adapter = service();
+    for service in [&svc, &cloned, &without_adapter] {
+        assert!(matches!(
+            service.set_contact_phones(&contact, &[]).await,
+            Err(CrmError::ContactPhonesUnavailable)
+        ));
+        assert!(matches!(
+            service.append_contact_phones(&contact, &[]).await,
+            Err(CrmError::ContactPhonesUnavailable)
+        ));
+        assert!(matches!(
+            service.import_contact_phones(&team, &[]).await,
+            Err(CrmError::ContactPhonesUnavailable)
+        ));
+    }
+    rollout.set(true);
+    // An enabled write reaches validation after the existing contact read.
+    assert!(matches!(
+        cloned
+            .set_contact_phones(&contact, &["invalid".into()])
+            .await,
+        Err(CrmError::InvalidRequest(_))
+    ));
+    rollout.set(false);
+    assert!(matches!(
+        cloned
+            .set_contact_phones(&contact, &["invalid".into()])
+            .await,
+        Err(CrmError::ContactPhonesUnavailable)
+    ));
 }

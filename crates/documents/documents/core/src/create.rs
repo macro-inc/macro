@@ -738,6 +738,11 @@ where
             .document_service
             .existing_task(principal, &document_id)
             .await?;
+        if existing.is_none() {
+            self.document_service
+                .check_task_property_values(principal, request.property_values.as_deref())
+                .await?;
+        }
         let mut response = match existing {
             Some(response) => response,
             None => {
@@ -861,6 +866,12 @@ where
                 *team_id,
             )),
         };
+
+        if let Some((property_values, ..)) = &task {
+            self.document_service
+                .check_task_property_values(principal, property_values.as_deref())
+                .await?;
+        }
 
         let task_name = metadata.document_name.clone();
         let source_edited = match &content {

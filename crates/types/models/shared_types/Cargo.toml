@@ -13,6 +13,7 @@ axum = ["dep:axum"]
 sqlx = ["dep:sqlx", "document_sub_type/sqlx", "entity_basic_types/sqlx"]
 
 [dependencies]
+agent_attribution = { workspace = true }
 anyhow = { workspace = true }
 axum = { workspace = true, optional = true }
 chrono = { workspace = true }

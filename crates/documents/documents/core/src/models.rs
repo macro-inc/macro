@@ -17,6 +17,9 @@ pub const EMPTY_SHA256: &str = "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934c
 /// Assignee property id
 pub const ASSIGNEES_PROPERTY_ID: &str = "00000001-0000-0000-0000-000000000001";
 
+/// Project property id
+pub const PROJECT_PROPERTY_ID: &str = "00000001-0000-0000-0000-000000000014";
+
 /// Status property id
 pub const STATUS_PROPERTY_ID: &str = "00000001-0000-0000-0000-000000000002";
 

@@ -287,6 +287,7 @@ export function graphqlRecordToPreview(
         loading: false,
         rawName: name,
         name,
+        iconUrl: record.iconUrl,
       };
     }
     default:

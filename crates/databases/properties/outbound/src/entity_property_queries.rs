@@ -284,38 +284,69 @@ pub async fn upsert_entity_property_in_transaction(
     .await
 }
 
-/// Append references under the same locks as replacement writes so concurrent
-/// task assignments cannot overwrite each other's assignees.
-pub async fn add_entity_property_references(
+/// Attach a property to an entity with no value, only where the entity lacks
+/// it: a value another writer stored first is kept. Answers whether a row was
+/// added.
+pub async fn attach_entity_property_if_absent(
     pool: &Pool<Postgres>,
     entity_id: &str,
     entity_type: EntityType,
     property_definition_id: Uuid,
-    references: Vec<EntityReference>,
-) -> anyhow::Result<EntityPropertyMutationSnapshot> {
+) -> Result<bool, PropertyQueryError> {
+    let attached = sqlx::query!(
+        r#"
+        INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+        VALUES ($1, $2, $3, $4, NULL)
+        ON CONFLICT (entity_id, entity_type, property_definition_id) DO NOTHING
+        "#,
+        macro_uuid::generate_uuid_v7(),
+        entity_id,
+        entity_type as EntityType,
+        property_definition_id,
+    )
+    .execute(pool)
+    .await?
+    .rows_affected();
+    Ok(attached > 0)
+}
+
+/// Add `agent` to an Assignees value unless it already holds an agent (a
+/// `bot|` user), under the same locks as replacement writes, so a concurrent
+/// assignment is neither overwritten nor joined by a second agent. `None` when
+/// the value already holds an agent: nothing is written.
+pub async fn add_agent_assignee_unless_assigned(
+    pool: &Pool<Postgres>,
+    entity_id: &str,
+    entity_type: EntityType,
+    property_definition_id: Uuid,
+    agent: EntityReference,
+) -> anyhow::Result<Option<EntityPropertyMutationSnapshot>> {
     let mut tx = pool.begin().await?;
-    let snapshot = mutate_entity_property_in_transaction(
+    let previous =
+        lock_entity_property(&mut tx, entity_id, entity_type, property_definition_id).await?;
+    let mut current = match decode_stored_property_value(previous)? {
+        Some(PropertyValue::EntityRef(current)) => current,
+        None => Vec::new(),
+        Some(_) => return Err(InvalidStoredPropertyValue.into()),
+    };
+    let is_agent = |reference: &EntityReference| {
+        reference.entity_type == EntityType::User
+            && bot_id::BotIdStr::parse_from_str(&reference.entity_id).is_ok()
+    };
+    if current.iter().any(is_agent) {
+        return Ok(None);
+    }
+    current.push(agent);
+    let snapshot = write_locked_entity_property::<anyhow::Error>(
         &mut tx,
         entity_id,
         entity_type,
         property_definition_id,
-        |previous| -> anyhow::Result<Option<PropertyValue>> {
-            let mut current = match decode_stored_property_value(previous)? {
-                Some(PropertyValue::EntityRef(current)) => current,
-                None => Vec::new(),
-                Some(_) => return Err(InvalidStoredPropertyValue.into()),
-            };
-            for reference in references {
-                if !current.contains(&reference) {
-                    current.push(reference);
-                }
-            }
-            Ok(Some(PropertyValue::EntityRef(current)))
-        },
+        Some(PropertyValue::EntityRef(current)),
     )
     .await?;
     tx.commit().await?;
-    Ok(snapshot)
+    Ok(Some(snapshot))
 }
 
 async fn mutate_entity_property_in_transaction<Error>(
@@ -328,6 +359,19 @@ async fn mutate_entity_property_in_transaction<Error>(
 where
     Error: From<sqlx::Error> + From<serde_json::Error>,
 {
+    let previous = lock_entity_property(tx, entity_id, entity_type, property_definition_id).await?;
+    let value = update(previous)?;
+    write_locked_entity_property(tx, entity_id, entity_type, property_definition_id, value).await
+}
+
+/// Take the locks every writer of one entity property serializes on, and
+/// read its stored value under them. Held until the transaction ends.
+async fn lock_entity_property(
+    tx: &mut sqlx::PgConnection,
+    entity_id: &str,
+    entity_type: EntityType,
+    property_definition_id: Uuid,
+) -> Result<Option<serde_json::Value>, sqlx::Error> {
     // Serialize first assignments even when no row exists to lock yet. Keep
     // this separate from the UPSERT so its statement snapshot starts after
     // the preceding writer commits, rather than before waiting for that row.
@@ -353,9 +397,21 @@ where
     )
     .fetch_optional(&mut *tx)
     .await?;
+    Ok(previous.flatten())
+}
 
-    let value = update(previous.flatten())?;
-
+/// Store `value` once [`lock_entity_property`] holds the locks, returning it
+/// with the value it replaced.
+async fn write_locked_entity_property<Error>(
+    tx: &mut sqlx::PgConnection,
+    entity_id: &str,
+    entity_type: EntityType,
+    property_definition_id: Uuid,
+    value: Option<PropertyValue>,
+) -> Result<EntityPropertyMutationSnapshot, Error>
+where
+    Error: From<sqlx::Error> + From<serde_json::Error>,
+{
     let id = macro_uuid::generate_uuid_v7();
 
     // Serialize PropertyValue to JSONB (or NULL if None)

@@ -266,6 +266,7 @@ async fn scheduled_source_rejects_delete_and_migration_into_existing_reply(
         body_text: Some("stale autosave".to_string()),
         body_html: None,
         body_macro: None,
+        body_markdown: None,
         headers_json: None,
         send_time: None,
         include_signature: None,

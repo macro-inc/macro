@@ -15,6 +15,8 @@ WAL checkpoints and slow-SQL telemetry: [graphql-cache README](../../clients/AGE
 
 ## Gotchas
 
+- Run `clear_keeping_queue` with `Durability::Durable`: records, derived rows, queued-overlay retirement and the authority marker commit and flush together.
+
 - The key schema and payload encoding are frozen. An incompatible or uncertain
   file is classified for physical reset, never silently migrated.
 - Bumping `STORAGE_SCHEMA_VERSION` needs a one-transaction step in

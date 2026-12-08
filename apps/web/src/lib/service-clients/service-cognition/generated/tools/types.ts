@@ -6443,7 +6443,7 @@ export interface ConfigureAgent {
    */
   harnessId?: string | null;
   /**
-   * Model id the agent's new sessions should use, as the runtime names it (e.g. `claude-sonnet-4-5`). Valid ids depend on the runtime. Omit to keep the current model.
+   * Model id the agent's new sessions should use, as the runtime names it (e.g. `claude-sonnet-5-5`). Valid ids depend on the runtime. Omit to keep the current model.
    */
   defaultModel?: string | null;
   /**
@@ -7103,6 +7103,10 @@ export interface CrmCompanySearchResponseItem {
    * Display description from the primary domain's directory entry.
    */
   description?: string | null;
+  /**
+   * Logo URL resolved from the primary domain directory entry.
+   */
+  iconUrl?: string | null;
   /**
    * Whether the company is hidden from CRM listings.
    */
@@ -8523,6 +8527,10 @@ export interface CreateInitiative {
    * Defaults to true. False creates without an explicit team grant.
    */
   shareWithTeam?: boolean | null;
+  /**
+   * Optional parent Drive folder id to nest the project inside upon creation.
+   */
+  parentFolderId?: string | null;
 }
 /**
  * Current project state, including visibility-filtered task membership.
@@ -8540,6 +8548,14 @@ export interface ProjectDetails {
    * Project owner.
    */
   ownerId: string;
+  /**
+   * Backing Drive folder id storing documents and subfolders for this project, when provisioned.
+   */
+  folderId?: string | null;
+  /**
+   * Parent Drive folder id when this project is nested inside a Drive folder.
+   */
+  parentFolderId?: string | null;
   /**
    * Collaboration members, distinct from property assignees.
    */
@@ -8734,7 +8750,7 @@ export interface CreateProjectResponse {
  *
  * A routine is triggers plus steps. Pass `steps` as a JSON array encoded in a string.
  *
- * Triggers: `once` (future RFC3339 time), `cron` (six-field expression and IANA time zone), or `event` (activity such as `email.message_received`, `task.created` or `channel.message_posted`, or a task's date arriving with `task.due` and `task.starting`, optionally limited to item `ids` and gated by a yes/no `condition`; `email.labeled`, alone in its trigger, runs when a thread gains one of the label ids from ListLabels in `labels`, or any label without them). Activity starts routines only when people act, so labels a routine or an agent adds never start one; a task date arriving starts them whoever set the date.
+ * Triggers: `once` (future RFC3339 time), `cron` (six-field expression and IANA time zone), or `event` (activity such as `email.message_received`, `task.created` or `channel.message_posted`, or a task's date arriving with `task.due` and `task.starting`, optionally limited to item `ids` and gated by a yes/no `condition`; `email.labeled`, alone in its trigger, runs when a thread gains one of the label ids from ListLabels in `labels`, or any label without them). Activity by people, agents, bots and other routines starts routines, except that a routine's own writes never start it again and an agent working for the owner never starts the owner's routines; agents', bots' and routines' activity starts one routine at most 20 times an hour. A task date arriving starts them whoever set the date.
  *
  * Steps run in order and a failed step stops the run:
  * - `code`: TypeScript against Macro's SDK, for anything that acts or decides: labeling or archiving email, setting properties, creating tasks, posting messages, or judging items with `macro.ai.decide`. See Code steps at the end.
@@ -11049,6 +11065,10 @@ export interface CompanyContactItem {
    */
   linkedinUrl?: string | null;
   /**
+   * The contact's phone numbers in E.164.
+   */
+  phones?: string[];
+  /**
    * Most recent known interaction with this contact.
    */
   lastInteraction: string;
@@ -11511,6 +11531,10 @@ export interface ToolPipelineImport {
    * Rows without a domain or email.
    */
   skippedRows: number;
+  /**
+   * Phone cells containing a refused number; their rows were retained.
+   */
+  invalidCells?: number;
   /**
    * Pipeline fields the CSV filled.
    */
@@ -12271,6 +12295,10 @@ export interface ImportPipelineCsvResponse {
    * Rows without a domain or email.
    */
   skippedRows: number;
+  /**
+   * Phone cells containing a refused number; their rows were retained.
+   */
+  invalidCells?: number;
   /**
    * Pipeline fields the CSV filled.
    */
@@ -16749,7 +16777,7 @@ export interface SendEmail {
  * For multi-select properties — including tags — prefer add_option_ids / remove_option_ids over option_ids: they add or remove just those options atomically, composing with concurrent edits. option_ids replaces the entire value, so a stale read can silently drop options someone else just added; only use it when the user asks to set the value to exactly a given list. To apply a tag, pass the tag set's property_definition_id and the tag's option id (both from ListTags) in add_option_ids; to remove a tag, use remove_option_ids.
  *
  * Tasks always have these system properties (use these property_definition_id values directly):
- * - Assignees (00000001-0000-0000-0000-000000000001): entity type, multi-select. Use entity_refs with entity_type='user' and entity_id='macro|email@domain.com' for people or 'bot|<agent UUID>' for agents. Adding an agent starts its session and replies in the task discussion.
+ * - Assignees (00000001-0000-0000-0000-000000000001): entity type, multi-select. Use entity_refs with entity_type='user' and entity_id='macro|person@example.com' for people or 'bot|<agent UUID>' for agents. A task or project holds at most one agent, and only one the user can use (their own, their team's, or a built-in one); a second agent or anyone else's is refused, while replacing the agent in one write is allowed. Adding an agent starts it working on its own straight away, on the assigning user's AI allowance, replying in the task discussion; removing or replacing it never stops a session already running. Assign an agent only when asked.
  * - Status (00000001-0000-0000-0000-000000000002): select_string, single. Options: Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), In Review (...0003), Completed (...0004), Canceled (...0005).
  * - Priority (00000001-0000-0000-0000-000000000003): select_string, single. Options: Low (...0001), Medium (...0002), High (...0003), Urgent (...0004). Option IDs: 00000001-0000-0000-0003-0000000000XX.
  * - Due Date (00000001-0000-0000-0000-000000000004): date, single. Use date_value with ISO 8601, and date_has_time true when the user gave a time of day (see date_has_time for the time zone).
@@ -16761,7 +16789,7 @@ export interface SendEmail {
  * - Time logged (00000001-0000-0000-0000-000000000016) is the sum of the task's time entries in minutes, absent until time is logged, and cannot be set here: log time with LogTime.
  *
  * A task can belong to one project:
- * - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project, and the project's agents are assigned to the task.
+ * - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project. A task joining a project that has an agent is given that agent only if it has no agent of its own; it keeps its own. Changing a project's Assignees never changes the tasks already in it.
  *
  * CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) take the team's custom properties (a phone number, ...). Uncopied legacy company deal fields may still be returned by reads, but remain frozen; do not try to set them. Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
  *
@@ -17175,7 +17203,7 @@ export interface UpdateCallRecordResponse {
   summary: string;
 }
 /**
- * Rename a project with edit access, or replace its collaboration member list as the owner. Members control sharing independently of the assignee property. Assigning a user grants collaboration access; removing an assignment retains that access. For status, priority, assignees and due date use SetEntityProperty with entity_type='initiative'.
+ * Rename a project with edit access, or replace its collaboration member list as the owner. Members control sharing independently of the assignee property. Assigning a user grants collaboration access; removing an assignment retains that access. For status, priority, assignees and due date use SetEntityProperty with entity_type='initiative'. A project's assignees may include one agent, which is given to each task later created in or moved into the project that has no agent of its own; tasks already in the project are left as they are.
  */
 export interface UpdateInitiative {
   /**
@@ -17190,6 +17218,14 @@ export interface UpdateInitiative {
    * Owner-only complete replacement member list; omitted preserves existing members, [] clears it.
    */
   memberIds?: string[] | null;
+  /**
+   * Owner-only target parent Drive folder id to move the project into.
+   */
+  parentFolderId?: string | null;
+  /**
+   * Owner-only flag to move the project to Drive root (clears parentFolderId when true).
+   */
+  moveToRoot?: boolean | null;
 }
 /**
  * Change a project's team, link or channel sharing. Only the actual project owner may change sharing. Each omitted field remains unchanged; off disables that share. Project and description document permissions change together. Collaboration member changes use UpdateInitiative.

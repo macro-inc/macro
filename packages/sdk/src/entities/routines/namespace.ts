@@ -76,7 +76,11 @@ export interface CreatedEntity {
  * - In code, check the whole routine with `macro.routines.check` before creating it, naming in `created` what you created for it, and fix what it reports until `ok` is true.
  * - Only an Ask AI step reaches apps outside Macro (Linear, GitHub, Notion…); a code step never does. List in `apps` each one the step uses: a connected app from `macro.connectedApps.list(execution)` (`kind` `app`) as `{ slug: app.key, name: app.name }`. Saving refuses an app the user hasn't connected: tell them to connect it.
  *
- * Events an `events` trigger starts on (`EventName` lists every one):
+ * Events an `events` trigger starts on (`EventName` lists every one). People's,
+ * agents', bots' and other routines' changes all start routines, except that a
+ * routine's own changes never start it again and an agent working for you never
+ * starts your routines; agents', bots' and routines' changes start one routine
+ * at most 20 times an hour. An agent's channel reply counts once it is finished.
  *
  * - `channel.created`: a channel you can access is created.
  * - `channel.message_posted`: someone sends a message in a selected channel.
@@ -94,8 +98,7 @@ export interface CreatedEntity {
  * - `email.labeled`: a thread in one of those inboxes gains a Gmail label or
  *   Outlook category someone made, as mail arrives with it or later. Put the
  *   labels from `macro.email.labels()` in the filter's `labels`, alone in its
- *   filter, or leave them out for any label. Labels a routine or an agent adds
- *   never start a routine.
+ *   filter, or leave them out for any label.
  * - `call.started`: a call you start begins. The routine gets the call and who has joined so far.
  * - `call.ended`: a call you joined ends. The routine gets the call's participants and transcript.
  */

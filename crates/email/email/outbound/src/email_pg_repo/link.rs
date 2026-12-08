@@ -237,6 +237,7 @@ pub(super) async fn inbox_details_for_macro_id(
                 is_sync_active: link.is_sync_active,
                 needs_reauth: link.needs_reauth,
                 mailbox_unavailable: inbox.mailbox_unavailable,
+                removing: inbox.removing,
                 settings: UserEmailLinkSettings {
                     signature_on_replies_forwards: inbox.settings.signature_on_replies_forwards,
                     signature: inbox.settings.signature,

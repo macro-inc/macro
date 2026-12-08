@@ -152,6 +152,10 @@ pub struct AffectedOperationsResultWire {
 #[derive(Debug, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct EnqueueOptimisticMutationResultWire {
+    /// Optional email-only preimage, captured before the Trash's optimistic layer.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email_trash_restore:
+        Option<soup_filter_cache_adapter::mail::trash_restore::EmailTrashRestoreSnapshot>,
     /// Engine-assigned id; settle with commit/rollback. A string because JS
     /// numbers lose precision past 2^53 (same as the wasm shell).
     pub transaction_id: String,
@@ -586,7 +590,6 @@ impl EngineHandle {
                 .map_or(cache_core::engine::DEFAULT_HOT_CAPACITY, |c| c as usize),
             schema,
         )
-        .with_response_records(soup_filter_cache_adapter::permissions::response_property_owners)
         .with_optimistic_replay(soup_filter_cache_adapter::task_dependency::replay);
         let inner = Arc::new(EngineAccess::new(EngineState {
             engine,
@@ -1406,7 +1409,12 @@ impl EngineHandle {
     ) -> Result<EnqueueOptimisticMutationResultWire, String> {
         let mut state = self.inner.write().await;
         self.resume_retirement(&mut state).await?;
-        let EngineState { engine, ops, .. } = &mut *state;
+        let EngineState {
+            engine,
+            ops,
+            selections,
+            ..
+        } = &mut *state;
         let origin = origin_op_id.map(|name| ops.intern(&name));
         let client_metadata = soup_filter_cache_adapter::permissions::legacy_draft_metadata(
             client_metadata,
@@ -1429,6 +1437,28 @@ impl EngineHandle {
             .await?
         } else {
             Vec::new()
+        };
+        let email_trash_restore = if let (true, Some(generation)) = (admitted, self.generation) {
+            match soup_filter_cache_adapter::mail::trash_restore::capture(
+                engine,
+                selections,
+                generation,
+                &query,
+                operation_name.as_deref(),
+                &variables,
+            )
+            .await
+            {
+                Ok(snapshot) => snapshot,
+                Err(error @ cache_core::engine::EngineError::Storage(storage))
+                    if storage.requires_physical_reset() =>
+                {
+                    return Err(error.to_string());
+                }
+                Err(_) => None,
+            }
+        } else {
+            None
         };
         let input = BeginOptimisticWrite {
             task_dependency_recipe: task_dependency_recipe.as_ref(),
@@ -1477,6 +1507,14 @@ impl EngineHandle {
         let mut write = wire_write_result(ops, result.write_result);
         write.engine = Some(state.timing());
         Ok(EnqueueOptimisticMutationResultWire {
+            email_trash_restore: if matches!(
+                result.upsert_kind,
+                cache_core::queue::MutationUpsertKind::Inserted
+            ) {
+                email_trash_restore
+            } else {
+                None
+            },
             transaction_id: result.transaction_id.to_string(),
             upsert_kind: result.upsert_kind.into(),
             result: write,

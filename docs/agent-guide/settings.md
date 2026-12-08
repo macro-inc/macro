@@ -116,10 +116,7 @@ Type an unsaved Rich text draft and clear it, both with and without an existing
 saved signature. Reopen settings and confirm the editor stays empty and the
 composer no longer includes a signature. A delayed clear must preserve a newer
 draft, even if its text matches the old draft. HTML with `!important` styles must
-still ask before conversion to Rich text. The backend-free browser suite uses
-the real form, Quill, settings mutations, account-list remounts, query cache,
-and composer preview with fixture services:
-`bunx playwright test --config src/features/settings/browser-test/signatures/playwright.config.ts`.
+still ask before conversion to Rich text.
 Trace signature actions under `email.signature.save`, `email.signature.clear`,
 or `email.signature.import`; the REST write and `email.settings.refresh` run
 under that action, including the account catalog's durable refresh.
@@ -143,9 +140,7 @@ Below the tabs, an inert sample of two made-up rows (one unread, one read)
 shows the chosen style, drawn by the real Mail row; screen readers get a short
 description instead. The choice saves immediately and applies to every open
 Mail list. Phones always show Minimalist rows, so the section and its search
-entry are absent there. The backend-free desktop, tablet and phone
-regression, which also covers the sample (`?view=settings` in the fixture), is
-`bunx playwright test --config src/features/email-view/browser-test/playwright.config.ts row-styles.browser.e2e.ts`.
+entry are absent there.
 
 ### Mark email as read when opened
 
@@ -534,7 +529,9 @@ pills. Above 720px, **Hide navigation** beside the title collapses the sidebar;
 of the page, with no collapse control and no section pills. Below 720px the
 sidebar becomes an overlay that starts closed; narrow touch panes switch
 sections from pills at the top, led by **Show navigation**. `Cmd .` also
-toggles navigation. Escape closes a
+toggles navigation. Choosing a section or search result closes the narrow
+navigation overlay so the selected page is ready to use; docked navigation
+stays open. Escape closes a
 settings split that shares the layout, or steps back to the previous view when
 it is the only split (Home when there is none). Leave settings by picking any
 other rail item; there is no separate back or fullscreen control.
@@ -955,7 +952,7 @@ keys (up/down buttons on touch), delete (confirmed with `Delete`), `Add stage`, 
 confirmed change to the next stage's delete, `Reset to defaults` or `Customize`),
 editable by the role set as `edit_stages_role`; its edits change no existing pipeline and no company)
 
-`Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
+`Agents` unifies agent definitions and runtime configuration in one page, also used by the Agents workspace. Its first section, **Defaults** (behind `enable-conversation-defaults`; settings search finds it), has a Chat and a Code row, each with the composer's unified selector, so a row's default is either a model (Suggested, Recent or the agent's own models) or an agent: picking saves at once (`Default updated`), the row says where the agent runs (`Runs on <runtime>`) or why the default can't start, and **Reset** clears it. An unsaved row shows what a fresh account starts on and says new conversations use the last agent. See [AI chat](ai-chat.md) for how composers use it. Its `Agents` section lists team and private agents. `New agent` / `Edit <name>` open full-page forms grouped
 Profile, Behavior, Runtime, Connections, Channels, Share. Connections is a radio pair:
 `Use my connected apps` (default; the agent gets whatever the person running it has
 connected) or `Specific apps`, which reveals a `Search connectors` box over the whole

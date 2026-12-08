@@ -3,11 +3,11 @@
 One bare git repo per agent teammate, served over smart HTTP behind Macro auth.
 Create seeds it from `packages/starter-agent/` (embedded by `build.rs`). Brain
 migrations are only indexed here after each push, never run; operator CLI:
-`cargo run -p agent_git_cli --bin brain-migrations`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md), [`cli`](cli/AGENTS.md).
+`teammates_admin --env <local|dev|prod> brain-migrations`. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
 
-- `cargo test -p agent_git_core -p agent_git_inbound -p agent_git_outbound -p agent_git_cli` (`SQLX_OFFLINE` unset; `git` on `PATH`; point
+- `cargo test -p agent_git_core -p agent_git_inbound -p agent_git_outbound -p agent_git_integration_tests` (`SQLX_OFFLINE` unset; `git` on `PATH`; point
   `TMPDIR` at a roomy disk if `/tmp` is small).
 - `nix build .#checks.x86_64-linux.pruned-deploy-src-starter-agent`: keep the
   template in both Nix sources.

@@ -41,6 +41,7 @@ pub(crate) const MAIN_PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("crates/**"),
     xtask_paths::repo_glob!("services/**"),
     xtask_paths::repo_glob!("tooling/**"),
+    xtask_paths::repo_glob!("infra/stacks/internal-pki/**"),
     xtask_paths::repo_glob!("static_assets/**"),
     xtask_paths::repo_glob!("nix/**"),
     xtask_paths::repo_glob!("nix-support/**"),
