@@ -8,21 +8,27 @@ const REVEAL_MARGIN = '400px 0px';
 const RELEASE_MARGIN = '200% 0px';
 
 /**
- * Mounts each file body as its card approaches the stack viewport, and
- * releases it again once it has scrolled far away. A released body leaves
- * its measured height behind, so the page keeps its length and later cards
- * keep their positions.
+ * Mounts each file body as its card approaches the stack viewport, and, in a
+ * large stack, releases it again once it has scrolled far away. A released
+ * body leaves its measured height behind, so the page keeps its length and
+ * later cards keep their positions.
  */
 export function createDiffReveal(
   scroller: () => HTMLElement,
-  /** Bodies the host is holding in place, such as the file being jumped to. */
-  keep: (path: string) => boolean
+  options: {
+    /** Bodies the host is holding in place, such as the file being jumped to. */
+    keep: (path: string) => boolean;
+    /** Whether far bodies are released; a small stack keeps every body. */
+    release: () => boolean;
+  }
 ) {
   const queue = createRenderQueue();
   const [state, setState] = createStore<{
     mounted: Record<string, boolean>;
     heights: Record<string, number>;
-  }>({ mounted: {}, heights: {} });
+    /** Cards within the reveal margin, whose placeholder may be seen. */
+    near: Record<string, boolean>;
+  }>({ mounted: {}, heights: {}, near: {} });
   const cards = new Map<string, HTMLElement>();
   const bodies = new Map<string, HTMLElement>();
   // Bodies the person has interacted with: a selection, a focused control or
@@ -32,17 +38,28 @@ export function createDiffReveal(
   let nearObserver: IntersectionObserver | undefined;
   let farObserver: IntersectionObserver | undefined;
 
+  // A body that mounts while its card is already far away, or that was held
+  // when its card crossed the margin, gets no crossing of its own; observing
+  // its card again reports where it is now.
+  const recheck = (path: string) => {
+    const card = cards.get(path);
+    if (!card || !farObserver) return;
+    farObserver.unobserve(card);
+    farObserver.observe(card);
+  };
   const mount = (path: string) => {
     queue.enqueue(path, () => {
       requested.delete(path);
       setState('mounted', path, true);
+      recheck(path);
     });
   };
   // Measure every leaving body before unmounting any, so one layout serves
   // the whole batch instead of one per body.
   const release = (paths: string[]) => {
     const leaving = paths.flatMap((path) => {
-      if (!state.mounted[path] || pinned.has(path) || keep(path)) return [];
+      if (!options.release() || !state.mounted[path]) return [];
+      if (pinned.has(path) || options.keep(path)) return [];
       return [
         { path, height: bodies.get(path)?.getBoundingClientRect().height },
       ];
@@ -80,6 +97,7 @@ export function createDiffReveal(
         for (const entry of entries) {
           const path = pathOf(entry);
           if (!path) continue;
+          setState('near', path, entry.isIntersecting);
           // A fast scroll carries cards past before their turn in the queue.
           if (!entry.isIntersecting) {
             if (!requested.has(path)) queue.cancel(path);
@@ -114,6 +132,9 @@ export function createDiffReveal(
     visible: (path: string) => state.mounted[path] === true,
     /** The body's last measured height, while it is released. */
     height: (path: string): number | undefined => state.heights[path],
+    /** Whether the card is within the reveal margin, about to mount. */
+    near: (path: string) => state.near[path] === true,
+    recheck,
     /** Queues a body regardless of where its card is, such as a selected file. */
     reveal(path: string) {
       requested.add(path);

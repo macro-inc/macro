@@ -11,9 +11,10 @@ including when a host switches between split and full-width layouts.
 `Stack` keeps lightweight file headers and defers expanded diff bodies until their
 cards approach the scroll viewport. The render queue yields between file bodies;
 selecting a file also schedules its body, even outside the viewport, and a
-queued body whose card scrolls past before its turn is dropped. A body that
-scrolls about two viewports away is released and leaves a spacer at its measured
-height, so the page keeps its length; it mounts again on approach. Only vertical
+queued body whose card scrolls past before its turn is dropped. In a stack of
+more than 50 files, a body that scrolls about two viewports away is released and
+leaves a spacer at its measured height, so the page keeps its length; it shows a
+skeleton at that height as it approaches and mounts again. Only vertical
 distance releases: a hidden tab or a phone pager's side page keeps its bodies.
 A body the person has pressed or focused (a selection, a reply being written)
 and the file being jumped to stay mounted.

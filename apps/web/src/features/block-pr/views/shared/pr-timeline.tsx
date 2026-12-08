@@ -547,19 +547,31 @@ export function PrTimeline(props: {
   const measureStart = () => {
     const element = list();
     const scroller = props.scroller;
-    if (!element || !scroller) return;
+    if (!element || !scroller) return false;
     if (!element.offsetParent) {
       setStartMargin(scroller.scrollHeight);
-      return;
+      return false;
     }
-    setStartMargin(
+    const next =
       element.getBoundingClientRect().top -
-        scroller.getBoundingClientRect().top -
-        scroller.clientTop +
-        scroller.scrollTop
-    );
+      scroller.getBoundingClientRect().top -
+      scroller.clientTop +
+      scroller.scrollTop;
+    const moved = Math.abs(next - startMargin()) > 1;
+    setStartMargin(next);
+    return moved;
   };
-  createResizeObserver(list, measureStart);
+  // Content above the list (a late image in the description, a disclosure)
+  // moves it without a scroll. Virtua picks rows only on scroll or resize, so
+  // a moved list gets a scroll event once virtua has the new offset.
+  createResizeObserver(
+    () => [list(), ...(props.scroller ? [...props.scroller.children] : [])],
+    () => {
+      if (!measureStart()) return;
+      const scroller = props.scroller;
+      queueMicrotask(() => scroller?.dispatchEvent(new Event('scroll')));
+    }
+  );
   createEffect(() => {
     const scroller = props.scroller;
     if (!scroller) return;

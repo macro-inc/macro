@@ -176,6 +176,10 @@ type DiffListProps = {
 };
 
 const FLASH_MS = 900;
+/** Stacks with more files than this release bodies far from the viewport. */
+const RELEASE_FILE_COUNT = 50;
+/** Tries to find a windowed line's row after scrolling to its estimate. */
+const LINE_RETRIES = 10;
 
 function DefaultHeader() {
   return (
@@ -201,10 +205,10 @@ function Stack(props: DiffListProps) {
   const [flashing, setFlashing] = createSignal<string>();
   let stack!: HTMLDivElement;
   const scroller = () => props.scrollElement ?? stack;
-  const diffReveal = createDiffReveal(
-    scroller,
-    (path) => path === anchoredPath || path === pendingSelection
-  );
+  const diffReveal = createDiffReveal(scroller, {
+    keep: (path) => path === anchoredPath || path === pendingSelection,
+    release: () => view.entries().length > RELEASE_FILE_COUNT,
+  });
   // Pierre windows a long diff's lines against the scroll owner: it renders
   // the rows near the viewport and estimates, then measures, the rest. Only
   // long diffs connect, since every connected file is re-measured whenever
@@ -224,6 +228,7 @@ function Stack(props: DiffListProps) {
   let revealed: Element | undefined;
   // A line Pierre has not rendered yet, scrolled to from its estimated offset.
   let linePending: LineRange | undefined;
+  let lineRetries = 0;
   // A jump to a file, or to a line in it, is timed until the target has
   // rendered in place: a released or queued body mounts first, and a line in
   // a windowed diff renders only after the scroll to its estimated offset.
@@ -324,7 +329,14 @@ function Stack(props: DiffListProps) {
       Math.max(0, wanted),
       element.scrollHeight - element.clientHeight
     );
-    if (Math.abs(target - element.scrollTop) < 2) return true;
+    // Already there, but the row has not rendered yet: look again shortly.
+    if (Math.abs(target - element.scrollTop) < 2) {
+      if (lineRetries < LINE_RETRIES) {
+        lineRetries += 1;
+        settleAnchor();
+      } else endJump();
+      return true;
+    }
     scrollingToAnchor = true;
     element.scrollTo({ top: target, behavior: 'instant' });
     settleAnchor();
@@ -343,9 +355,13 @@ function Stack(props: DiffListProps) {
   }, 120);
   const releaseAnchor = () => {
     endJump('cancelled');
+    // The held body may now be far away; let the reveal decide again.
+    const held = anchoredPath;
     revealed = undefined;
     linePending = undefined;
+    lineRetries = 0;
     anchoredPath = undefined;
+    if (held) diffReveal.recheck(held);
     pendingSelection = undefined;
     scrollingToAnchor = false;
     resizePending = false;
@@ -399,7 +415,9 @@ function Stack(props: DiffListProps) {
           attributes: {
             'diff.file_count': view.entries().length,
             'diff.body_mounted': diffReveal.visible(path),
-            'diff.body_released': diffReveal.height(path) !== undefined,
+            'diff.body_released':
+              !diffReveal.visible(path) &&
+              diffReveal.height(path) !== undefined,
             'diff.line': props.reveal?.()?.path === path,
           },
         });
@@ -551,13 +569,30 @@ function Stack(props: DiffListProps) {
                             </Skeleton.Root>
                           }
                         >
-                          {/* A released body is far from the viewport; it keeps
-                              only its measured height until it comes back. */}
+                          {/* A released body keeps its measured height; as it
+                              comes back into view it shows a skeleton there. */}
                           {(height) => (
-                            <div
-                              aria-hidden="true"
-                              style={{ height: `${height()}px` }}
-                            />
+                            <div style={{ height: `${height()}px` }}>
+                              <Show when={diffReveal.near(path())}>
+                                <Skeleton.Root
+                                  label={`Loading diff for ${path()}`}
+                                  class="h-full overflow-hidden px-4 py-3"
+                                >
+                                  <Skeleton.Text
+                                    lines={6}
+                                    size="xs"
+                                    widths={[
+                                      '3/4',
+                                      '1/2',
+                                      '2/3',
+                                      '4/5',
+                                      '2/5',
+                                      '3/5',
+                                    ]}
+                                  />
+                                </Skeleton.Root>
+                              </Show>
+                            </div>
                           )}
                         </Show>
                       }
