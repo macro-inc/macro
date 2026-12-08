@@ -38,10 +38,9 @@ Photoshop). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`
   the transaction that writes `projectId`.
 - Imports keep source dates (`NewDocumentMetadata::builder(..).created_at(..).updated_at(..)`); folders widen to them.
 - [Markdown backfill](cli/AGENTS.md) uses environment-specific Just recipes.
-- The orphaned email attachment scan
-  (`cli/src/bin/enqueue_orphaned_email_attachments.rs`) runs in production only
-  after the released-attachment drain and bounded trash expiry ship. Dry-run
-  first with an absolute `--state-file`; keep its probe outside the `OFFSET 0`
-  fence or stale statistics read every Source row.
+- Run the [orphaned email attachment scan](cli/AGENTS.md#orphaned-email-attachment-scan)
+  in production after the released-attachment drain and bounded trash expiry
+  ship. Keep the scan's property definition check outside the `OFFSET 0` fence
+  or stale statistics read every Source row.
 - Realtime sync is `services/sync_service`; discussion comments are the
   `messages` toolset (only the mark-placing `CommentOnText` lives here).
