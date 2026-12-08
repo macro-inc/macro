@@ -1,4 +1,8 @@
 import { z } from 'zod';
+import {
+  owner as accountManagerOwner,
+  tokensDirectory as accountManagerTokens,
+} from '../capabilities/account-manager/config.ts';
 
 /**
  * What the agent's process is told as it starts, all from its environment
@@ -184,6 +188,7 @@ export const hiding = (
   workspace: string
 ): readonly string[] => {
   const git = `${workspace}/.git`;
+  const managedTokens = `${workspace}/state/run/${accountManagerOwner}/${accountManagerTokens}`;
   return [
     'bwrap',
     '--dev-bind',
@@ -194,6 +199,8 @@ export const hiding = (
     '--bind',
     workspace,
     workspace,
+    '--tmpfs',
+    managedTokens,
     '--bind',
     git,
     git,

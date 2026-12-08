@@ -1,0 +1,712 @@
+import 'temporal-polyfill/global';
+import { describe, expect, test } from 'bun:test';
+import { createHash } from 'node:crypto';
+import { Macro } from '@macro-inc/sdk';
+import { fakeContext } from '../../../../testing/index.ts';
+import { scrub } from '../../../agent/pi/scrub.ts';
+import { keyHeader, startRelay } from '../../../context/relay.ts';
+import { MacroUserId } from '../../../context/user-id.ts';
+import { accountManagerClient, accountManagerHandler } from '../bridge.ts';
+import { missingTokenHeader, revokedHeader, routeName } from '../config.ts';
+import {
+  accountAccessStatus,
+  approveAccountAccess,
+  claimAccountAccess,
+  declineAccountAccess,
+  listManagedAccounts,
+  managedMacro,
+  requestAccountAccess,
+  revokeAccountAccess,
+} from '../index.ts';
+import {
+  type AccountManagerBackend,
+  type AccountManagerLogEntry,
+  accountManagerRuntime,
+  type GrantSnapshot,
+} from '../runtime.ts';
+import { tokenStore } from '../store.ts';
+import { SdkApiErrorSchema } from '../wire.ts';
+
+const owner = MacroUserId.parse('macro|owner@example.com');
+const colleague = MacroUserId.parse('macro|colleague@example.com');
+const agent = MacroUserId.parse('macro|agent@example.com');
+const secretToken = 'mak_super_secret_account_manager_token_0123456789abcdef';
+const secondSecretToken =
+  'mak_second_account_manager_token_fedcba9876543210abcd';
+
+const sha256 = (value: string): string =>
+  createHash('sha256').update(value).digest('hex');
+
+const baseGrant = (over: Partial<GrantSnapshot> = {}): GrantSnapshot => ({
+  id: 'grant-1',
+  managedUserId: owner,
+  managerUserId: agent,
+  status: 'pending',
+  requestedBy: 'manager',
+  createdAt: '2026-12-01T10:00:00Z',
+  expiresAt: '2026-12-08T10:00:00Z',
+  claimedAt: null,
+  lastUsedAt: null,
+  ...over,
+});
+
+const makeHarness = (
+  over: {
+    readonly initial?: readonly GrantSnapshot[];
+    readonly tokens?: Readonly<Record<string, string>>;
+    readonly hosts?: Readonly<Record<string, string>>;
+    readonly send?: (request: Request) => Promise<Response>;
+    readonly claimError?: (grantId: string) => Error | undefined;
+  } = {}
+) => {
+  const context = fakeContext({ start: '2026-12-01T10:00:00Z' });
+  const grants = new Map<string, GrantSnapshot>(
+    (over.initial ?? []).map((grant) => [grant.id, grant])
+  );
+  const logs: AccountManagerLogEntry[] = [];
+  const calls: string[] = [];
+  let nextId = grants.size + 1;
+  const tokens: Record<string, string> = {
+    'grant-1': secretToken,
+    ...(over.tokens ?? {}),
+  };
+
+  const store = tokenStore({
+    disk: context.disk,
+    directory: context.join(context.state.run('account-manager'), 'tokens'),
+    join: context.join,
+    hash: sha256,
+  });
+
+  const latestBetween = (person: string): GrantSnapshot | undefined =>
+    [...grants.values()]
+      .filter((grant) => grant.managedUserId === person)
+      .at(-1);
+
+  const backend: AccountManagerBackend = {
+    askToManage: async (person) => {
+      calls.push(`askToManage:${person}`);
+      const existing = latestBetween(person);
+      if (
+        existing !== undefined &&
+        (existing.status === 'pending' ||
+          existing.status === 'approved' ||
+          existing.status === 'active')
+      )
+        return existing;
+      const created = baseGrant({
+        id: `grant-${nextId++}`,
+        managedUserId: person,
+        status: 'pending',
+        requestedBy: 'manager',
+      });
+      grants.set(created.id, created);
+      return created;
+    },
+    between: async (person) => {
+      calls.push(`between:${person}`);
+      return latestBetween(person);
+    },
+    byId: async (grantId) => {
+      calls.push(`byId:${grantId}`);
+      return grants.get(grantId);
+    },
+    approve: async (grantId) => {
+      calls.push(`approve:${grantId}`);
+      const current = grants.get(grantId);
+      if (current === undefined) throw new Error('not found');
+      const updated: GrantSnapshot = { ...current, status: 'approved' };
+      grants.set(grantId, updated);
+      return updated;
+    },
+    decline: async (grantId) => {
+      calls.push(`decline:${grantId}`);
+      const current = grants.get(grantId);
+      if (current === undefined) throw new Error('not found');
+      const updated: GrantSnapshot = { ...current, status: 'declined' };
+      grants.set(grantId, updated);
+      return updated;
+    },
+    claimToken: async (grantId) => {
+      calls.push(`claimToken:${grantId}`);
+      const fail = over.claimError?.(grantId);
+      if (fail !== undefined) throw fail;
+      const current = grants.get(grantId);
+      if (current === undefined || current.status !== 'approved')
+        throw new Error('conflict: cannot claim');
+      const updated: GrantSnapshot = {
+        ...current,
+        status: 'active',
+        claimedAt: '2026-12-01T10:05:00Z',
+      };
+      grants.set(grantId, updated);
+      return {
+        grant: updated,
+        token: tokens[grantId] ?? secretToken,
+      };
+    },
+    revoke: async (grantId) => {
+      calls.push(`revoke:${grantId}`);
+      const current = grants.get(grantId);
+      if (current === undefined || current.status === 'revoked')
+        return 'already_ended';
+      const updated: GrantSnapshot = { ...current, status: 'revoked' };
+      grants.set(grantId, updated);
+      return updated;
+    },
+  };
+
+  const runtime = accountManagerRuntime({
+    backend,
+    store,
+    hosts: async () => ({
+      storage: 'https://storage.test/dss',
+      email: 'https://email.test/email',
+      ...(over.hosts ?? {}),
+    }),
+    send:
+      over.send ?? (async () => Response.json({ ok: true }, { status: 200 })),
+    clock: context.clock,
+    trace: context.trace,
+    log: (entry) => logs.push(entry),
+  });
+
+  const ports = {
+    request: (person: string) => runtime.request(person),
+    status: (target: Parameters<typeof runtime.status>[0]) =>
+      runtime.status(target),
+    list: () => runtime.list(),
+    approve: (target: Parameters<typeof runtime.approve>[0]) =>
+      runtime.approve(target),
+    claim: (target: Parameters<typeof runtime.claim>[0]) =>
+      runtime.claim(target),
+    decline: (target: Parameters<typeof runtime.decline>[0]) =>
+      runtime.decline(target),
+    revoke: (target: Parameters<typeof runtime.revoke>[0]) =>
+      runtime.revoke(target),
+    hasToken: (person: string) => runtime.hasToken(person),
+    macroFor: async () => {
+      throw new Error('use relay test for managedMacro');
+    },
+  };
+
+  return {
+    context,
+    grants,
+    store,
+    runtime,
+    needs: { accountManager: ports },
+    logs,
+    calls,
+  };
+};
+
+describe('accountManager capability: request & inspect', () => {
+  test('requests access for a person, inspects by person and grantId, and rejects malformed ids', async () => {
+    const { needs, logs } = makeHarness();
+
+    expect(await accountAccessStatus(needs, { person: owner })).toBeNull();
+    expect(await accountAccessStatus(needs, { grantId: 'missing' })).toBeNull();
+
+    const requested = await requestAccountAccess(needs, { person: owner });
+    expect(requested).toEqual({
+      grantId: 'grant-1',
+      person: owner,
+      manager: agent,
+      status: 'pending',
+      requestedBy: 'manager',
+      createdAt: '2026-12-01T10:00:00Z',
+      expiresAt: '2026-12-08T10:00:00Z',
+      claimedAt: null,
+      lastUsedAt: null,
+      ready: false,
+    });
+    expect(await accountAccessStatus(needs, { person: owner })).toEqual(
+      requested
+    );
+    expect(
+      await accountAccessStatus(needs, { grantId: requested.grantId })
+    ).toEqual(requested);
+    expect(logs.some((entry) => entry.op === 'request')).toBe(true);
+
+    await expect(
+      requestAccountAccess(needs, { person: 'not-a-user' })
+    ).rejects.toThrow('Macro user id');
+    await expect(
+      accountAccessStatus(needs, { grantId: '   ' })
+    ).rejects.toThrow('grantId: empty');
+  });
+
+  test('status drops a stale local token when Macro reports the grant was revoked', async () => {
+    const { needs, store, grants } = makeHarness({
+      initial: [baseGrant({ status: 'approved', requestedBy: 'manager' })],
+    });
+    await claimAccountAccess(needs, { person: owner });
+    expect(await store.get(owner)).toBeDefined();
+
+    grants.set('grant-1', baseGrant({ status: 'revoked' }));
+    const checked = await accountAccessStatus(needs, { person: owner });
+    expect(checked?.status).toBe('revoked');
+    expect(checked?.ready).toBe(false);
+    expect(await store.get(owner)).toBeUndefined();
+    expect(await listManagedAccounts(needs)).toEqual([]);
+  });
+});
+
+describe('accountManager capability: Flow (a) owner-initiated request', () => {
+  test('approves and claims once, stores token privately, never leaks token, and is idempotent on repeat', async () => {
+    const { needs, store, logs, calls } = makeHarness({
+      initial: [
+        baseGrant({
+          id: 'grant-owner-ask',
+          requestedBy: 'managed',
+          status: 'pending',
+        }),
+      ],
+      tokens: { 'grant-owner-ask': secretToken },
+    });
+
+    const approved = await approveAccountAccess(needs, {
+      grantId: 'grant-owner-ask',
+    });
+    expect(approved.status).toBe('active');
+    expect(approved.ready).toBe(true);
+    expect(JSON.stringify(approved)).not.toContain(secretToken);
+    expect(JSON.stringify(logs)).not.toContain(secretToken);
+
+    const listed = await listManagedAccounts(needs);
+    expect(listed).toEqual([
+      {
+        person: owner,
+        grantId: 'grant-owner-ask',
+        claimedAt: '2026-12-01T10:05:00Z',
+      },
+    ]);
+    expect(JSON.stringify(listed)).not.toContain(secretToken);
+    expect((await store.get(owner))?.token).toBe(secretToken);
+
+    // Repeating approve on an already-active locally stored grant is idempotent and does not re-claim.
+    const again = await approveAccountAccess(needs, { person: owner });
+    expect(again.ready).toBe(true);
+    expect(calls.filter((call) => call.startsWith('claimToken:'))).toEqual([
+      'claimToken:grant-owner-ask',
+    ]);
+  });
+
+  test('refuses approving agent-initiated pending requests, expired grants, and active grants missing a local token', async () => {
+    const { needs, grants } = makeHarness({
+      initial: [baseGrant({ status: 'pending', requestedBy: 'manager' })],
+    });
+    await expect(
+      approveAccountAccess(needs, { grantId: 'grant-1' })
+    ).rejects.toThrow('cannot approve your own request');
+
+    grants.set(
+      'grant-1',
+      baseGrant({ status: 'expired', requestedBy: 'managed' })
+    );
+    await expect(
+      approveAccountAccess(needs, { grantId: 'grant-1' })
+    ).rejects.toThrow('expired');
+
+    grants.set(
+      'grant-1',
+      baseGrant({ status: 'active', requestedBy: 'managed' })
+    );
+    await expect(
+      approveAccountAccess(needs, { grantId: 'grant-1' })
+    ).rejects.toThrow('not stored here');
+  });
+
+  test('declines pending person-initiated requests and refuses declining agent-initiated ones', async () => {
+    const { needs } = makeHarness({
+      initial: [
+        baseGrant({
+          id: 'g-managed',
+          requestedBy: 'managed',
+          status: 'pending',
+        }),
+        baseGrant({
+          id: 'g-manager',
+          managedUserId: colleague,
+          requestedBy: 'manager',
+          status: 'pending',
+        }),
+      ],
+    });
+
+    const declined = await declineAccountAccess(needs, {
+      grantId: 'g-managed',
+    });
+    expect(declined.status).toBe('declined');
+    expect(declined.ready).toBe(false);
+
+    await expect(
+      declineAccountAccess(needs, { grantId: 'g-manager' })
+    ).rejects.toThrow('revokeAccountAccess');
+  });
+});
+
+describe('accountManager capability: Flow (b) owner-approved agent request', () => {
+  test('claims once after owner approval, is idempotent, and never leaks the token', async () => {
+    const { needs, store, logs, calls } = makeHarness({
+      initial: [baseGrant({ status: 'approved', requestedBy: 'manager' })],
+    });
+
+    const claimed = await claimAccountAccess(needs, { person: owner });
+    expect(claimed.status).toBe('active');
+    expect(claimed.ready).toBe(true);
+    expect(JSON.stringify(claimed)).not.toContain(secretToken);
+    expect(JSON.stringify(logs)).not.toContain(secretToken);
+    expect((await store.get(owner))?.token).toBe(secretToken);
+
+    const repeat = await claimAccountAccess(needs, { grantId: 'grant-1' });
+    expect(repeat.ready).toBe(true);
+    expect(calls.filter((call) => call.startsWith('claimToken:'))).toEqual([
+      'claimToken:grant-1',
+    ]);
+  });
+
+  test('gives clear guidance when claiming a pending or ended grant', async () => {
+    const { needs, grants } = makeHarness({
+      initial: [
+        baseGrant({ id: 'g-wait', requestedBy: 'manager', status: 'pending' }),
+        baseGrant({
+          id: 'g-ask',
+          managedUserId: colleague,
+          requestedBy: 'managed',
+          status: 'pending',
+        }),
+      ],
+    });
+
+    await expect(
+      claimAccountAccess(needs, { grantId: 'g-wait' })
+    ).rejects.toThrow('waiting for');
+    await expect(
+      claimAccountAccess(needs, { grantId: 'g-ask' })
+    ).rejects.toThrow('approveAccountAccess');
+
+    grants.set('g-wait', baseGrant({ id: 'g-wait', status: 'revoked' }));
+    await expect(
+      claimAccountAccess(needs, { grantId: 'g-wait' })
+    ).rejects.toThrow('revoked');
+  });
+});
+
+describe('accountManager capability: revoke & store security', () => {
+  test('revoke ends the grant, drops the stored token, and is safe to repeat', async () => {
+    const { needs, store } = makeHarness({
+      initial: [baseGrant({ status: 'approved' })],
+    });
+    await claimAccountAccess(needs, { person: owner });
+    expect(await store.get(owner)).toBeDefined();
+
+    const first = await revokeAccountAccess(needs, { person: owner });
+    expect(first).toEqual({
+      person: owner,
+      grantId: 'grant-1',
+      status: 'revoked',
+      tokenRemoved: true,
+    });
+    expect(await store.get(owner)).toBeUndefined();
+
+    const second = await revokeAccountAccess(needs, { grantId: 'grant-1' });
+    expect(second).toEqual({
+      person: owner,
+      grantId: 'grant-1',
+      status: 'revoked',
+      tokenRemoved: false,
+    });
+  });
+
+  test('token store ignores corrupt files, preserves newer grant on conditional remove, and feeds transcript scrubber', async () => {
+    const { context, store } = makeHarness();
+    const dir = context.join(context.state.run('account-manager'), 'tokens');
+
+    context.disk.seed(`${dir}/corrupt.json`, '{not json');
+    context.disk.seed(`${dir}/wrong.json`, JSON.stringify({ version: 2 }));
+    expect(await store.list()).toEqual([]);
+
+    await store.put({
+      grantId: 'grant-new',
+      person: owner,
+      token: secretToken,
+      claimedAt: '2026-12-01T10:05:00Z',
+    });
+    // Conditional removal for an older grant id does not clobber the newer token.
+    expect(await store.remove(owner, 'grant-old')).toBe(false);
+    expect((await store.get(owner))?.grantId).toBe('grant-new');
+
+    // Held secrets scrub the exact token from committed transcripts.
+    const secrets = await store.secrets();
+    expect(secrets).toEqual([
+      { name: 'ACCOUNT_MANAGER_TOKEN', value: secretToken },
+    ]);
+    const scrubbed = scrub(
+      { type: 'text', text: `leaked ${secretToken} here` },
+      { secrets, hash: () => 'h' }
+    );
+    expect(JSON.stringify(scrubbed.entry)).not.toContain(secretToken);
+    expect(scrubbed.redactions).toBe(1);
+  });
+
+  test('masks raw tokens even if a backend error message includes one', async () => {
+    const { needs, logs } = makeHarness({
+      initial: [baseGrant({ status: 'approved' })],
+      claimError: () =>
+        new Error(`upstream rejected x-macro-user-api-key: ${secretToken}`),
+    });
+
+    const thrown = await claimAccountAccess(needs, {
+      grantId: 'grant-1',
+    }).catch((error: unknown) =>
+      error instanceof Error ? error.message : String(error)
+    );
+    expect(thrown).not.toContain(secretToken);
+    expect(JSON.stringify(logs)).not.toContain(secretToken);
+  });
+});
+
+describe('accountManager relay & managedMacro end-to-end', () => {
+  test('proxies Macro SDK calls with the managed token, never exposes the token to scripts, scrubs echoed tokens, and drops on 401', async () => {
+    const upstreamRequests: {
+      readonly url: string;
+      readonly apiKey: string | null;
+      readonly auth: string | null;
+      readonly cookie: string | null;
+      readonly delivery: string | null;
+      readonly botToken: string | null;
+    }[] = [];
+    let upstreamRevoked = false;
+    let echoToken = false;
+
+    const fakeMacroServer = Bun.serve({
+      hostname: '127.0.0.1',
+      port: 0,
+      fetch: (request) => {
+        const url = new URL(request.url);
+        upstreamRequests.push({
+          url: url.pathname + url.search,
+          apiKey: request.headers.get(keyHeader),
+          auth: request.headers.get('authorization'),
+          cookie: request.headers.get('cookie'),
+          delivery: request.headers.get('x-macro-credential-delivery'),
+          botToken: request.headers.get('x-macro-bot-token'),
+        });
+        if (upstreamRevoked)
+          return Response.json({ message: 'invalid api key' }, { status: 401 });
+        if (url.pathname.startsWith('/auth/'))
+          return Response.json({
+            user_id: owner,
+            names: [
+              {
+                id: owner,
+                first_name: echoToken ? `Owner ${secretToken}` : 'Owner',
+                last_name: 'Person',
+              },
+            ],
+          });
+        return Response.json({ ok: true });
+      },
+    });
+
+    const upstreamBase = `http://127.0.0.1:${fakeMacroServer.port}`;
+    const harness = makeHarness({
+      initial: [baseGrant({ status: 'approved' })],
+      hosts: {
+        auth: `${upstreamBase}/auth`,
+        storage: `${upstreamBase}/dss`,
+      },
+      send: (request) => fetch(request),
+    });
+
+    const served = new Map([
+      [routeName, accountManagerHandler(harness.runtime)],
+    ]);
+    const relay = startRelay({
+      targets: {
+        auth: `${upstreamBase}/auth`,
+        storage: `${upstreamBase}/dss`,
+      },
+      speech: `${upstreamBase}/speech`,
+      apiKey: 'mak_agent_own_key_0123456789abcdef0123456789',
+      local: (name) => served.get(name),
+      gate: async () => undefined,
+    });
+
+    try {
+      const client = accountManagerClient({
+        relay: async () => ({ url: relay.url, token: relay.token }),
+        webAppUrl: async () => 'https://macro.example',
+        keyHeader,
+        send: (request) => fetch(request),
+        trace: harness.context.trace,
+        makeMacro: (opts) => new Macro(opts),
+      });
+      const scriptNeeds = { accountManager: client };
+
+      // Before claiming, managedMacro fails cleanly with no stored token.
+      await expect(
+        managedMacro(scriptNeeds, { person: owner })
+      ).rejects.toThrow('no stored account-manager access');
+
+      // Script claims over `/local/account-manager/claim`: never receives the token.
+      const claimed = await claimAccountAccess(scriptNeeds, { person: owner });
+      expect(claimed.status).toBe('active');
+      expect(claimed.ready).toBe(true);
+      expect(JSON.stringify(claimed)).not.toContain(secretToken);
+
+      // Script constructs a Macro SDK client acting as the managed account.
+      const asOwner = await managedMacro(scriptNeeds, { person: owner });
+      // The script-side Macro client holds ONLY the ephemeral relay token, never the managed token.
+      expect(JSON.stringify(asOwner._client.authConfig)).not.toContain(
+        secretToken
+      );
+      expect(asOwner._client.authConfig).toEqual({
+        type: 'user',
+        apiKey: relay.token,
+      });
+
+      const me = await asOwner.users.me();
+      expect(me.id).toBe(owner);
+      expect(await me.name()).toBe('Owner Person');
+      expect(upstreamRequests.at(-1)).toMatchObject({
+        apiKey: secretToken,
+        auth: null,
+        cookie: null,
+        delivery: null,
+        botToken: null,
+      });
+
+      // Even if a script sends forged auth/bot/cookie/delivery headers to the proxy, they are stripped.
+      const forged = await fetch(
+        `${relay.url}/local/${routeName}/as/${encodeURIComponent(owner)}/auth/users/me`,
+        {
+          headers: {
+            [keyHeader]: relay.token,
+            authorization: 'Bearer forged',
+            cookie: 'session=forged',
+            'x-macro-credential-delivery': '1',
+            'x-macro-bot-token': 'mbot_forged',
+          },
+        }
+      );
+      expect(forged.status).toBe(200);
+      expect(upstreamRequests.at(-1)).toMatchObject({
+        apiKey: secretToken,
+        auth: null,
+        cookie: null,
+        delivery: null,
+        botToken: null,
+      });
+
+      // Even if upstream echoes the managed token in JSON, the proxy scrubs it before returning.
+      echoToken = true;
+      const echoed = await fetch(
+        `${relay.url}/local/${routeName}/as/${encodeURIComponent(owner)}/auth/users/me`,
+        { headers: { [keyHeader]: relay.token } }
+      );
+      const echoedText = await echoed.text();
+      expect(echoedText).not.toContain(secretToken);
+      expect(echoedText).toContain('…[redacted ACCOUNT_MANAGER_TOKEN]');
+      echoToken = false;
+
+      // Path traversal through the proxy is refused.
+      const traversal = await fetch(
+        `${relay.url}/local/${routeName}/as/${encodeURIComponent(owner)}/auth/%2e%2e/secret`,
+        { headers: { [keyHeader]: relay.token } }
+      );
+      expect(traversal.status).toBe(404);
+
+      // Direct claimToken via the relay is refused with 403 so scripts can never obtain raw tokens.
+      const directClaim = await fetch(
+        `${relay.url}/storage/account-managers/grant-1/token`,
+        { method: 'POST', headers: { [keyHeader]: relay.token } }
+      );
+      expect(directClaim.status).toBe(403);
+
+      // When upstream returns 401 (revoked), the proxy drops the stored token and surfaces a clear error.
+      upstreamRevoked = true;
+      const revokedResponse = await fetch(
+        `${relay.url}/local/${routeName}/as/${encodeURIComponent(owner)}/auth/users/me`,
+        { headers: { [keyHeader]: relay.token } }
+      );
+      expect(revokedResponse.status).toBe(401);
+      expect(revokedResponse.headers.get(revokedHeader)).toBe('1');
+      expect(await revokedResponse.text()).toContain('revoked');
+      expect(await listManagedAccounts(scriptNeeds)).toEqual([]);
+
+      // Calling through the existing SDK handle after token drop gets a clear missing-token 401.
+      const missingResponse = await fetch(
+        `${relay.url}/local/${routeName}/as/${encodeURIComponent(owner)}/auth/users/me`,
+        { headers: { [keyHeader]: relay.token } }
+      );
+      expect(missingResponse.status).toBe(401);
+      expect(missingResponse.headers.get(missingTokenHeader)).toBe('1');
+
+      let sdkError: unknown;
+      try {
+        await asOwner.users.me();
+      } catch (error) {
+        sdkError = error;
+      }
+      expect(sdkError).toBeInstanceOf(Error);
+      expect(SdkApiErrorSchema.parse(sdkError).status).toBe(401);
+      expect(String(sdkError)).toContain('requestAccountAccess');
+      expect(String(sdkError)).not.toContain(secretToken);
+
+      // And re-claiming a fresh grant stores the new token cleanly.
+      harness.grants.set(
+        'grant-2',
+        baseGrant({ id: 'grant-2', status: 'approved' })
+      );
+      await harness.store.put({
+        grantId: 'grant-2',
+        person: owner,
+        token: secondSecretToken,
+        claimedAt: '2026-12-01T11:00:00Z',
+      });
+      upstreamRevoked = false;
+      const refreshed = await managedMacro(scriptNeeds, { person: owner });
+      expect((await refreshed.users.me()).id).toBe(owner);
+      expect(upstreamRequests.at(-1)?.apiKey).toBe(secondSecretToken);
+    } finally {
+      relay.stop();
+      fakeMacroServer.stop(true);
+    }
+  });
+});
+
+describe('relay direct-claim defense', () => {
+  test('blocks URL-encoded, uppercase, and alternate-service direct claim paths', async () => {
+    const relay = startRelay({
+      targets: {
+        storage: 'https://storage.test/dss',
+        properties: 'https://storage.test/dss',
+        search: 'https://storage.test/dss',
+      },
+      speech: 'https://speech.test',
+      apiKey: 'mak_agent_key',
+      gate: async () => undefined,
+    });
+    try {
+      for (const path of [
+        '/storage/account-managers/1234/token',
+        '/properties/account-managers/1234/token',
+        '/search/account-managers/1234/token',
+        '/storage/Account-Managers/1234/Token',
+        '/storage/account-managers/1234/%74oken',
+        '/storage//account-managers//1234//token',
+      ]) {
+        const res = await fetch(`${relay.url}${path}`, {
+          method: 'POST',
+          headers: { [keyHeader]: relay.token },
+        });
+        expect(res.status).toBe(403);
+      }
+    } finally {
+      relay.stop();
+    }
+  });
+});

@@ -159,6 +159,19 @@ const deniedFunctions: readonly (readonly [readonly string[], string])[] = [
     ['addServer', 'removeServer'],
     'a mail run changes none of your MCP servers',
   ],
+  [
+    [
+      'requestAccountAccess',
+      'accountAccessStatus',
+      'listManagedAccounts',
+      'approveAccountAccess',
+      'claimAccountAccess',
+      'declineAccountAccess',
+      'revokeAccountAccess',
+      'managedMacro',
+    ],
+    'a mail run touches no managed Macro account',
+  ],
 ];
 
 const denied = new Map(
@@ -177,12 +190,13 @@ const deniedPorts: ReadonlySet<string> = new Set([
   'chat',
   'secrets',
   'credentials',
+  'accountManager',
   'schedules',
   'calls',
   'mailbox',
 ]);
 const portsReason =
-  "a mail run calls capabilities by name, never your context's raw ports (chat, secrets, credentials, schedules, calls, mailbox)";
+  "a mail run calls capabilities by name, never your context's raw ports (chat, secrets, credentials, accountManager, schedules, calls, mailbox)";
 const hiddenReason =
   'a mail run imports the functions it calls by name: no `import *`, `import()` or `require`';
 const execReason =

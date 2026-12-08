@@ -5,6 +5,9 @@
  * teammate works inside those rules: its guiding principles
  * (`PRINCIPLES.md`), then its owner's standing instructions (`AGENT.md`).
  */
+import accountManagerGuidance from '../capabilities/account-manager/guidance.md' with {
+  type: 'text',
+};
 import browserGuidance from '../capabilities/browser/guidance.md' with {
   type: 'text',
 };
@@ -50,6 +53,7 @@ const before = [
   browserGuidance,
   captchaGuidance,
   secretsGuidance,
+  accountManagerGuidance,
   mailboxGuidance,
   mcpGuidance,
   workLogGuidance,

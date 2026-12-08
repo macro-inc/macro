@@ -63,8 +63,8 @@ import {
 import {
   type Addresses,
   addresses as addressesFrom,
+  allServices,
   type Hosts,
-  type ServiceName,
 } from './addresses.ts';
 import {
   anthropicKeys,
@@ -174,6 +174,8 @@ export type AgentSide = {
   ) => void;
   /** The harness's brain routes (`Addresses.brain`), which take the agent's Macro key. */
   readonly brain: () => Promise<string>;
+  /** Each Macro service's real upstream host (`Addresses.hosts`). */
+  readonly hosts: () => Promise<Hosts>;
 };
 
 /** A relay's address and the capability it takes. */
@@ -351,24 +353,6 @@ const logOwner = 'agent';
 
 /** How long the harness has to name a connected server for the relay's gate. */
 const serverNameTimeoutMs = 10_000;
-
-/** Every service the SDK knows, so a script's client sends none of them past the relay. */
-const allServices: readonly ServiceName[] = [
-  'agent-harness',
-  'storage',
-  'auth',
-  'email',
-  'calendar',
-  'cognition',
-  'notification',
-  'properties',
-  'search',
-  'scheduled-action',
-  'static-files',
-  'connection',
-  'contacts',
-  'unfurl',
-];
 
 const relayHosts = (url: string): Hosts =>
   Object.fromEntries(allServices.map((name) => [name, `${url}/${name}`]));
@@ -781,6 +765,7 @@ export const base = (
                 served.set(name, handler);
               },
               brain: async () => (await addresses()).brain,
+              hosts: async () => (await addresses()).hosts,
             }
           : { kind: 'script' },
     },

@@ -45,9 +45,9 @@ Every non-call wake is one Pi session in the teammate's process
 
 The composed charter (`behavior/prompt/charter.ts`) puts each area's
 `guidance.md` after its own sections (intro to the mention rules) and before
-`self.md`, in this order: calls, browser, captcha, secrets, mailbox, work
-log (`capabilities/work-log/guidance.md`: log what you did once per finished
-piece of work, for the Activity tab of your DM).
+`self.md`, in this order: calls, browser, captcha, secrets, account manager,
+mailbox, mcp, work log (`capabilities/work-log/guidance.md`: log what you did
+once per finished piece of work, for the Activity tab of your DM).
 
 6–9 are `preWake` hook additions, appended in handler registration order
 (`behavior/index.ts:96–118`); they are recomputed every wake, so they also

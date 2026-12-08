@@ -47,6 +47,7 @@ import { scriptChecker } from './behavior/agent/script-checker.ts';
 import { packagedSkills } from './behavior/agent/skills.ts';
 import { wakeIdAttribute } from './behavior/agent/wake.ts';
 import { wakes } from './behavior/agent/wakes.ts';
+import { accountManagerSecrets } from './behavior/capabilities/account-manager/context.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { receiptsDirectoryOf } from './behavior/capabilities/chat/context.ts';
 import {
@@ -532,7 +533,12 @@ const heldSecrets = async () => {
       value: await base.credentials.get(name),
     }))
   );
-  return [...held, { name: 'relay', value: (await base.relay()).token }];
+  const managed = await accountManagerSecrets(base);
+  return [
+    ...held,
+    ...managed,
+    { name: 'relay', value: (await base.relay()).token },
+  ];
 };
 
 const sessionCopies = transcripts({

@@ -81,6 +81,28 @@ test.each<[string, ToolCall, RegExp]>([
     /no secret/,
   ],
   [
+    'requesting managed account access',
+    from('account-manager', 'requestAccountAccess'),
+    /managed Macro account/,
+  ],
+  [
+    'approving managed account access',
+    from('account-manager', 'approveAccountAccess'),
+    /managed Macro account/,
+  ],
+  [
+    'using a managed Macro client',
+    from('account-manager', 'managedMacro'),
+    /managed Macro account/,
+  ],
+  [
+    'reaching raw accountManager port',
+    script(
+      'export const main = async ({ context }: Script) => context.accountManager.list();'
+    ),
+    /raw ports/,
+  ],
+  [
     'changing a schedule',
     from('schedules', 'setSchedule'),
     /changes no schedule/,

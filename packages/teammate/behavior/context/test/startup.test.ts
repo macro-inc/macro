@@ -207,6 +207,8 @@ describe('sandbox', () => {
       '--bind',
       '/w',
       '/w',
+      '--tmpfs',
+      '/w/state/run/account-manager/tokens',
       '--bind',
       '/w/.git',
       '/w/.git',
@@ -236,6 +238,15 @@ describe('sandbox', () => {
         const credentials = `${root}/credentials`;
         await output(shell, ['mkdir', '-p', credentials]);
         await Bun.write(`${credentials}/agent.env`, 'MACRO_REPO_TOKEN=t\n');
+        await output(shell, [
+          'mkdir',
+          '-p',
+          `${workspace}/state/run/account-manager/tokens`,
+        ]);
+        await Bun.write(
+          `${workspace}/state/run/account-manager/tokens/owner.json`,
+          '{"token":"mak_secret"}\n'
+        );
         await output(shell, ['git', 'init', '-q', '-b', 'main', workspace]);
         const identity = {
           GIT_AUTHOR_NAME: 't',
@@ -256,6 +267,7 @@ describe('sandbox', () => {
           'mv .git .git-moved',
           `mv ${workspace} ${workspace}-moved`,
           `cat ${credentials}/agent.env`,
+          `cat ${workspace}/state/run/account-manager/tokens/owner.json`,
         ])
           expect((await child(script)).code).not.toBe(0);
         expect(await Bun.file(`${workspace}/.git/config`).text()).toBe(config);
