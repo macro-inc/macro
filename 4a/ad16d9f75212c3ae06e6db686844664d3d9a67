@@ -1,0 +1,47 @@
+crates/ai/sessions/agent_harness/outbound/src/connected_apps/test.rs
+  s_5d1882011a9f38::t_438a92fa3848b2 16-17,27
+crates/ai/sessions/agent_harness/outbound/src/egress/test.rs
+  s_5d1882011a9f38::t_0faa159a1057dd 169-171,173,178,180-181
+docs/agent-guide/ai-chat.md
+  s_4a2189f91a8464::t_960b2be94cc98c 87-88
+docs/agent-guide/setup-cards.md
+  s_4a2189f91a8464::t_9c15a51e4e3fc0 18-19
+docs/runbooks/slack-live-channel-import.md
+  s_4a2189f91a8464::t_a927ce4df1509d 10
+services/agent_harness_service/src/code_mode/connected_apps/test.rs
+  s_f1a7123b5b138c::t_b272f25b9f48b1 178-179
+services/agent_harness_service/src/routine_sessions/test.rs
+  s_f1a7123b5b138c::t_280a7759ad9c1f 36,52,55,66-68,88
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "4aad16d9f75212c3ae06e6db686844664d3d9a67",
+  "prompts": {},
+  "sessions": {
+    "s_4a2189f91a8464": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "f1325091-76c9-4d8d-9d97-72977029968f",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5d1882011a9f38": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99e010f5-32a5-4e71-867a-34828b4ffc4c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f1a7123b5b138c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5035b29f-2c3e-4386-a693-01b0d9861f08",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
