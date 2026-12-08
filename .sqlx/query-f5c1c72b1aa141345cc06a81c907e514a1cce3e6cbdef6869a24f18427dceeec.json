@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"Chat\" SET \"projectId\" = $2, \"updatedAt\" = NOW() WHERE \"projectId\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f5c1c72b1aa141345cc06a81c907e514a1cce3e6cbdef6869a24f18427dceeec"
+}

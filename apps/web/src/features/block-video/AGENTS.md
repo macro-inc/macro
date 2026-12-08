@@ -46,5 +46,3 @@ optional `region`). Not here: thread and composer UI (`lib/core/messages`,
 From `apps/web`:
 
 - `bun run test -- src/features/block-video`
-- `bunx playwright test --config src/features/block-video/browser-test/playwright.config.ts`
-  (not run in CI; run it before you push)

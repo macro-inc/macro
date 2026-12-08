@@ -15,6 +15,7 @@ mod contact_filing;
 mod contact_listing;
 #[cfg(feature = "merge")]
 pub(crate) mod contact_merge;
+mod contact_phones;
 mod contact_update;
 mod email_policy;
 mod email_privacy;
@@ -757,6 +758,7 @@ impl CompaniesRepositoryImpl {
                     WHERE ce.contact_id = ct.id
                     ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT ce.email FROM crm_contact_emails ce
                     WHERE ce.contact_id = ct.id
@@ -1274,6 +1276,16 @@ impl CompaniesRepositoryImpl {
 }
 
 impl CompaniesRepository for CompaniesRepositoryImpl {
+    async fn live_contact_interactions(
+        &self,
+        team: uuid::Uuid,
+        link: uuid::Uuid,
+        email: &str,
+    ) -> Result<Option<crm_core::email_policy_work::EmailPolicyInteraction>, CrmError> {
+        self.population_interactions(team, link, &email.trim().to_ascii_lowercase(), None)
+            .await
+    }
+
     async fn reserve_import_request(
         &self,
         request: &ImportRequest,
@@ -1415,9 +1427,6 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         domain: &str,
         email: &str,
         name: Option<&str>,
-        _first_at: DateTime<Utc>,
-        _last_at: DateTime<Utc>,
-        _is_sent: bool,
     ) -> Result<(), CrmError> {
         self.populate_personal_contact(
             team_id,
@@ -3002,6 +3011,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     WHERE ce.contact_id = ct.id
                     ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT ce.email FROM crm_contact_emails ce
                     WHERE ce.contact_id = ct.id
@@ -3058,6 +3068,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 email: row.email,
                 name: row.name,
                 linkedin_url: row.linkedin_url,
+                phones: row.phones,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
                 last_interaction: row.last_interaction,
@@ -3098,6 +3109,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     WHERE ce.contact_id = ct.id
                     ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT ce.email FROM crm_contact_emails ce
                     WHERE ce.contact_id = ct.id
@@ -3137,6 +3149,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 email: row.email,
                 name: row.name,
                 linkedin_url: row.linkedin_url,
+                phones: row.phones,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
                 last_interaction: row.last_interaction,
@@ -3175,6 +3188,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     WHERE held.contact_id = ct.id
                     ORDER BY held.email <> LOWER(BTRIM(ct.email)), held.created_at, held.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT held.email FROM crm_contact_emails held
                     WHERE held.contact_id = ct.id
@@ -3214,6 +3228,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             email: row.email,
             name: row.name,
             linkedin_url: row.linkedin_url,
+            phones: row.phones,
             hidden: row.hidden,
             first_interaction: row.first_interaction,
             last_interaction: row.last_interaction,

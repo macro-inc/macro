@@ -19,6 +19,8 @@ pub struct CrmCompanyForSoup {
     pub name: Option<String>,
     /// Display description from the primary domain's directory entry.
     pub description: Option<String>,
+    /// Logo URL resolved from the primary domain directory entry.
+    pub icon_url: Option<String>,
     /// When the requesting user last viewed this company
     /// (`UserHistory.updatedAt`), or `None` if never viewed. Drives the
     /// soup `viewed_at` / `viewed_updated` sorts and the recently-viewed
@@ -197,6 +199,8 @@ pub struct CrmContact {
     /// Every address the contact is known by, lowercased: the primary
     /// (`email`) first, then the rest oldest first
     pub emails: Vec<String>,
+    /// Telephone numbers in E.164, oldest first.
+    pub phones: Vec<String>,
     /// The addresses on a domain of the contact's company. A contact with
     /// any is a company-domain contact: it cannot be unlinked or moved, and
     /// the last of these addresses cannot be removed
@@ -552,6 +556,9 @@ pub enum CrmError {
     /// The thread-exclusion rollout is disabled or its flag could not be loaded.
     #[error("thread exclusions are not available")]
     ThreadExclusionsUnavailable,
+    /// Phone writes are disabled while older servers may still delete phone-bearing records.
+    #[error("phone numbers are not available")]
+    ContactPhonesUnavailable,
     /// New policy authoring is disabled or the flag failed to load.
     #[error("selective email contribution is not available")]
     SelectiveEmailUnavailable,

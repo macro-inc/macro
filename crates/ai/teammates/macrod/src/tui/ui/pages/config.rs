@@ -124,7 +124,7 @@ fn runtime_lines(app: &App, width: u16) -> Vec<Line<'static>> {
                 "Permission bypass",
                 if harness.allow_permission_bypass {
                     Span::styled(
-                        "On · agents run commands and edit files without approval",
+                        "On · agents set to Always bypass act without approval",
                         Style::new().fg(WARN),
                     )
                 } else {

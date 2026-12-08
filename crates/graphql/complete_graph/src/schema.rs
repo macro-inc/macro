@@ -4,6 +4,9 @@ mod test;
 use email_thread_id::EmailThreadId;
 use std::{collections::HashMap, marker::PhantomData, sync::Arc};
 
+use crate::access_inheritance::{
+    AccessInheritanceMutationRoot, GraphqlAccessInheritanceState, resolve_access_inheritance,
+};
 use crate::edges::GraphqlAgentSessionLogEntry;
 use crate::realtime::{AgentSessionActivitySubscriptions, AgentSessionLogSubscriptions};
 use crate::saved_view::{GraphqlSavedView, GraphqlSavedViewPage, SavedViewMutationRoot};
@@ -135,6 +138,7 @@ pub struct CompleteMutationRoot<
     SavedViewMutationRoot,
     TaskMutationRoot<E>,
     graphql_passwords::PasswordsMutationRoot,
+    AccessInheritanceMutationRoot,
 );
 
 impl<
@@ -170,6 +174,7 @@ impl<
             SavedViewMutationRoot,
             TaskMutationRoot::<E>::default(),
             graphql_passwords::PasswordsMutationRoot,
+            AccessInheritanceMutationRoot,
         )
     }
 }
@@ -1102,6 +1107,18 @@ where
         ctx: &Context<'_>,
     ) -> async_graphql::Result<Vec<GraphqlSoupProject<SoupEdges<NR, PR, ER, FR, AR, AcR>>>> {
         resolve_folders(ctx, &self.user_id).await
+    }
+
+    /// Current parent-container access inheritance state for an entity the viewer can read.
+    ///
+    /// Parent container metadata is omitted when the viewer does not also have read access to the
+    /// parent container.
+    async fn access_inheritance(
+        &self,
+        ctx: &Context<'_>,
+        entity: graphql_entity_mutation::EntityRefInput,
+    ) -> async_graphql::Result<GraphqlAccessInheritanceState> {
+        resolve_access_inheritance(ctx, self.user_id.clone(), entity).await
     }
 
     /// A page of activity, newest first: by default the authenticated

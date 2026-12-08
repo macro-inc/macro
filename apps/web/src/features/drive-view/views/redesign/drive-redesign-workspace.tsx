@@ -2,7 +2,16 @@ import { CollectionPanes, ViewShell } from '@app/components/view-shell';
 import { FolderDropZone } from '@app/features/next-soup/actions';
 import { SplitRouter } from '@app/lib/split-router';
 import { SplitPanel } from '@components/app/split-panel';
-import { createMemo, type JSX, Match, Suspense, Switch } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  type JSX,
+  Match,
+  on,
+  Suspense,
+  Switch,
+} from 'solid-js';
 import { DriveFileDropzone } from '../../components/drive-file-dropzone';
 import { DriveDetailSkeleton } from '../../components/file-detail-skeleton';
 import { DriveContentSkeleton } from '../../components/redesign/drive-empty-state';
@@ -12,8 +21,12 @@ import { driveLocationBreadcrumbs } from '../../core/breadcrumbs';
 import { useDriveDetailNavigation } from '../../drive-detail-navigation';
 import { DriveCreateContextMenu } from '../../drive-redesign-create-menu';
 import { DriveBreadcrumbs } from '../drive-breadcrumbs';
+import { DriveProjectInlineView } from './drive-project-inline-view';
 import { DriveRedesignGrid } from './drive-redesign-grid';
-import { DriveRedesignHeader } from './drive-redesign-header';
+import {
+  type DriveHeaderProjectMode,
+  DriveRedesignHeader,
+} from './drive-redesign-header';
 import { DriveRedesignList } from './drive-redesign-list';
 import { DriveRedesignSidebar } from './drive-redesign-sidebar';
 import { DriveRedesignStarred } from './drive-redesign-starred';
@@ -25,9 +38,28 @@ import { DriveRedesignTrash } from './drive-redesign-trash';
  * views.
  */
 export function DriveRedesignWorkspace(props: { tour?: JSX.Element }) {
-  const { state, sidebar, actions } = useDriveView();
+  const { state, sidebar, actions, projectFoldersEnabled } = useDriveView();
   const { preferences, inlineEdit, host } = useDriveRedesign();
   const navigation = useDriveDetailNavigation();
+  const [projectMode, setProjectMode] =
+    createSignal<DriveHeaderProjectMode>('files');
+
+  createEffect(
+    on(
+      () => state.projectId(),
+      () => setProjectMode('files')
+    )
+  );
+
+  const activeProjectInitiativeId = createMemo(() => {
+    if (!projectFoldersEnabled?.()) return undefined;
+    const id = state.projectId();
+    if (!id) return undefined;
+    return (
+      sidebar.folders().find((folder) => folder.id === id)?.initiativeId ??
+      undefined
+    );
+  });
 
   const breadcrumbs = createMemo(() =>
     navigation.showsLocation()
@@ -80,6 +112,8 @@ export function DriveRedesignWorkspace(props: { tour?: JSX.Element }) {
                 <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
                   <DriveRedesignHeader
                     onStartInlineFolder={startInlineFolder}
+                    projectMode={projectMode}
+                    onProjectModeChange={setProjectMode}
                   />
                   {props.tour}
                   <ViewShell.Content>
@@ -107,6 +141,26 @@ export function DriveRedesignWorkspace(props: { tour?: JSX.Element }) {
                                   </Match>
                                   <Match when={isStarred()}>
                                     <DriveRedesignStarred />
+                                  </Match>
+                                  <Match
+                                    when={
+                                      activeProjectInitiativeId() &&
+                                      projectMode() !== 'files'
+                                        ? {
+                                            id: activeProjectInitiativeId()!,
+                                            mode: projectMode() as
+                                              | 'tasks'
+                                              | 'overview',
+                                          }
+                                        : undefined
+                                    }
+                                  >
+                                    {(inline) => (
+                                      <DriveProjectInlineView
+                                        initiativeId={inline().id}
+                                        mode={inline().mode}
+                                      />
+                                    )}
                                   </Match>
                                   <Match
                                     when={preferences.viewMode() === 'grid'}

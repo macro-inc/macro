@@ -6,6 +6,7 @@ import {
 import { queryClient } from '@queries/client';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
+import { refreshActiveGraphqlFoldersQueries } from '@queries/storage/graphql-folders';
 import { createTrailingRefetch } from '@queries/trailing-refetch';
 import {
   getGraphqlSoupCacheHost,
@@ -33,6 +34,7 @@ export async function refreshProjectQueries(
   const entities = projectIds === null ? null : new Set(projectIds);
   await Promise.all([
     refreshActiveGraphqlSoupQueries({ unmaintainedOnly: true }),
+    refreshActiveGraphqlFoldersQueries(),
     entities?.size === 0
       ? undefined
       : revalidateActivityQueries(client, entities),
