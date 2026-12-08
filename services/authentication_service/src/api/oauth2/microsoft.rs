@@ -11,7 +11,7 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use model::response::ErrorResponse;
+use shared_types::response::ErrorResponse;
 use uuid::Uuid;
 
 #[cfg(test)]

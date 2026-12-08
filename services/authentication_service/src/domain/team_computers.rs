@@ -7,13 +7,13 @@ pub trait TeamComputers: Send + Sync {
 }
 
 #[async_trait::async_trait]
-impl<Repo, Time> TeamComputers for hosted_runtimes::domain::service::TeamComputerRelease<Repo, Time>
+impl<Repo, Time> TeamComputers for hosted_runtimes_core::service::TeamComputerRelease<Repo, Time>
 where
-    Repo: hosted_runtimes::domain::ports::ComputerRepo,
-    Time: hosted_runtimes::domain::service::Clock,
+    Repo: hosted_runtimes_core::ports::ComputerRepo,
+    Time: hosted_runtimes_core::service::Clock,
 {
     async fn release_team(&self, team_id: uuid::Uuid) -> Result<(), rootcause::Report> {
-        hosted_runtimes::domain::service::TeamComputerRelease::release_team(self, team_id)
+        hosted_runtimes_core::service::TeamComputerRelease::release_team(self, team_id)
             .await
             .map_err(|error| rootcause::Report::new(error).into_dynamic())
     }

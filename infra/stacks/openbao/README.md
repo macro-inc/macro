@@ -77,7 +77,7 @@ config (`topology.ts`), and nothing branches on the stack name.
 | `openbao:deployRoleArn` | The bootstrap's deploy role, named as administrator in the key policies | `openbao-deploy-dev` | `openbao-deploy-prod` |
 | `openbao:hostname` | The name DSS calls; the ACM certificate covers it | `openbao-dev.macro-internal.com` | `openbao.macro-internal.com` |
 | `openbao:nodeCount` | Raft voters, one instance and volume each: 1, 3 or 5 | 3 | 3 |
-| `openbao:instanceType` | An x86_64 Nitro family from the allowlist in `topology.ts` (the image is `linux/amd64`; volumes are found as NVMe) | `t3.small` | `m7i.large` |
+| `openbao:instanceType` | An x86_64 Nitro family from the allowlist in `topology.ts` (the image is `linux/amd64`; volumes are found as NVMe) | `t3.small` | `t3.small` |
 | `openbao:vpcCidr` | A `10.x.0.0/16`, one `/24` per zone; never shared between environments | `10.89.0.0/16` | `10.90.0.0/16` |
 | `openbao:replicaRegion` | The disaster-recovery region: the seal and snapshot keys are multi-Region keys with a replica there, and snapshots replicate to a bucket there. Fixed at the first deploy | `us-west-2` | `us-west-2` |
 | `openbao:snapshotRetentionDays` | How long Object Lock keeps each Raft snapshot, 1 to 365 | 7 | 30 |
@@ -473,7 +473,7 @@ The legacy vault's, from its EFS backups.
 
 ## Prod
 
-Prod is `Pulumi.prod.yaml`: the account vault with three `m7i.large` nodes,
+Prod is `Pulumi.prod.yaml`: the account vault with three `t3.small` nodes,
 one per zone, `10.90.0.0/16`, `openbao.macro-internal.com`, `us-west-2` as the
 replica region and 30 days of snapshots. It has no legacy vault. Its data
 starts in this account and is never migrated, because a vault's data can't
@@ -519,7 +519,7 @@ only an SNS topic nobody subscribes to.
   (`jwt_validation_pubkeys` takes a list), so rotation needs no outage.
 - **Account:** CloudTrail alarms on `Sign` volume and on any other caller of
   the JWT signing key.
-- **Service URL:** `OPENBAO_ADDRESS` becomes a typed `macro_service_urls` entry.
+- **Service URL:** `OPENBAO_ADDRESS` becomes a typed `service_urls` entry.
 - **Audit retention:** audit logs kept in immutable storage beyond the log
   group's 30 days.
 - **DR drill:** restore a snapshot into a scratch stack in the replica region

@@ -144,56 +144,6 @@ export type AgentActor = {
 };
 
 /**
- * What an agent's computer starts its browser with.
- */
-export type AgentBrowserNetwork = {
-    /**
-     * Hosts the browser reaches directly: Macro's own, as the computer
-     * addresses them.
-     */
-    bypass: Array<string>;
-    /**
-     * Where the exit is: the proxy's country.
-     */
-    country: ProxyCountry;
-    /**
-     * The lease's generation, which the computer names with the proxy:
-     * a new lease or a new sign-in changes it.
-     */
-    generation: number;
-    /**
-     * The browser's locale, the country's.
-     */
-    locale: string;
-    mode: 'residential';
-    /**
-     * The leased proxy, which the computer names when it renews or
-     * reports it failing.
-     */
-    proxyId: string;
-    /**
-     * The browser's IANA time zone, the country's.
-     */
-    timeZone: string;
-    /**
-     * Where the forwarder connects.
-     */
-    upstream: ProxyUpstream;
-    /**
-     * Seconds the proxy may still be used, by its provider's expiry at
-     * Macro's clock; absent when the provider gave none. The computer
-     * stops using it then, whatever the network does.
-     */
-    validForSeconds?: number | null;
-} | {
-    mode: 'direct';
-    /**
-     * Why.
-     */
-    reason: DirectReason;
-};
-
-/**
  * Type-specific state for one agent session setting.
  */
 export type AgentConfigKindDto = {
@@ -1840,11 +1790,6 @@ export type CredentialRejectedResponse = {
 export type DecisionVia = 'card' | 'chat' | 'inbox';
 
 /**
- * Why an agent's browser runs directly from its computer.
- */
-export type DirectReason = 'noResidentialIp';
-
-/**
  * HTTP request selecting one provider to probe.
  */
 export type DiscoverAgentCapabilitiesRequest = {
@@ -2241,39 +2186,6 @@ export type ExtractInputResponse = InputSuggestions & {
 };
 
 /**
- * How a proxy failed on the computer.
- */
-export type FailureReason = 'probeFailed' | 'forwarderExited';
-
-/**
- * Why a computer runs its agent's browser directly though residential was
- * wanted, as it tells Macro.
- */
-export type FallbackReason = 'unreachable' | 'probeFailed' | 'forwarderExited';
-
-/**
- * A fallback to direct, as the computer reports it while it lasts.
- */
-export type FallbackReport = {
-    /**
-     * That lease's generation.
-     */
-    generation?: number | null;
-    /**
-     * Its id, made by the computer when it fell back: recorded once.
-     */
-    id: string;
-    /**
-     * The proxy it fell back from, if it held one.
-     */
-    proxyId?: string | null;
-    /**
-     * Why.
-     */
-    reason: FallbackReason;
-};
-
-/**
  * How the agent feels about someone, -100 to 100 on each dimension; or,
  * on an interaction, what its act moves.
  */
@@ -2466,26 +2378,6 @@ export type Interaction = {
      * One line; empty once forgotten, and for a private one.
      */
     summary: string;
-};
-
-/**
- * What a computer's lease renewal found.
- */
-export type LeaseRenewal = 'kept' | 'changed' | 'none';
-
-/**
- * The renewal's answer.
- */
-export type LeaseRenewed = {
-    /**
-     * What the renewal found.
-     */
-    lease: LeaseRenewal;
-    /**
-     * For a kept lease, the seconds the proxy may still be used by its
-     * provider's expiry at Macro's clock, if it gave one.
-     */
-    validForSeconds?: number | null;
 };
 
 /**
@@ -2949,7 +2841,7 @@ export type PresentView = {
 export type PreviewAgentSessionsRequest = {
     /**
      * The sessions to preview. Duplicates are collapsed server-side; at most
-     * [`MAX_PREVIEW_SESSION_IDS`](crate::domain::model::MAX_PREVIEW_SESSION_IDS)
+     * [`MAX_PREVIEW_SESSION_IDS`](agent_session_core::model::MAX_PREVIEW_SESSION_IDS)
      * distinct ids per request.
      */
     sessionIds: Array<string>;
@@ -3002,60 +2894,6 @@ export type PromptAttachment = {
  * Macro buys exits in, as its alpha-2 code.
  */
 export type ProxyCountry = 'AU' | 'BR' | 'CA' | 'DE' | 'ES' | 'FR' | 'GB' | 'IE' | 'IN' | 'IT' | 'JP' | 'MX' | 'NL' | 'SG' | 'US';
-
-/**
- * The computer's report that its proxy stopped working.
- */
-export type ProxyFailed = {
-    /**
-     * The id of the fallback it applied for it: recorded once.
-     */
-    fallbackId: string;
-    /**
-     * The lease generation it ran on; a report for an older one is
-     * ignored.
-     */
-    generation: number;
-    /**
-     * The proxy the browser ran on.
-     */
-    proxyId: string;
-    /**
-     * How it failed; the browser runs directly meanwhile.
-     */
-    reason: FailureReason;
-};
-
-/**
- * The protocol the computer's forwarder speaks to the pool.
- */
-export type ProxyScheme = 'http' | 'https' | 'socks5';
-
-/**
- * Where a leased proxy is and how to sign in to it.
- */
-export type ProxyUpstream = {
-    /**
-     * The proxy's host.
-     */
-    host: string;
-    /**
-     * The password.
-     */
-    password: string;
-    /**
-     * The proxy's port.
-     */
-    port: number;
-    /**
-     * How the forwarder talks to the proxy.
-     */
-    scheme: ProxyScheme;
-    /**
-     * The username.
-     */
-    username: string;
-};
 
 /**
  * Who associated a pull request with a session.
@@ -3296,22 +3134,6 @@ export type RenameAgentSessionRequest = {
 };
 
 /**
- * The computer's renewal: the proxy and generation it runs on, or none
- * while direct.
- */
-export type RenewLease = {
-    fallback?: null | FallbackReport;
-    /**
-     * The lease generation the browser runs on, or none.
-     */
-    generation?: number | null;
-    /**
-     * The proxy the browser runs on, or none.
-     */
-    proxyId?: string | null;
-};
-
-/**
  * The attempt the user saw and chose to retry; prevents double-click reruns.
  */
 export type RetryAgentConversationTurnRequest = {
@@ -3464,7 +3286,7 @@ export type RoutineCause = {
  * Named compute tier for a managed sandbox.
  *
  * The API and database store the name. CPU, RAM, and disk live in
- * `crates/agent_harness/sandbox_sizes.json`.
+ * `crates/ai/sessions/agent_harness/core/sandbox_sizes.json`.
  */
 export type SandboxSize = 'small' | 'default' | 'large';
 
@@ -5891,88 +5713,6 @@ export type ClaudeSignOutResponses = {
 };
 
 export type ClaudeSignOutResponse = ClaudeSignOutResponses[keyof ClaudeSignOutResponses];
-
-export type GetOwnTeamAgentBrowserNetworkData = {
-    body?: never;
-    headers: {
-        /**
-         * The computer's browser network key, issued with its enrollment
-         */
-        'x-macro-browser-network-key': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/team_agents/me/browser_network';
-};
-
-export type GetOwnTeamAgentBrowserNetworkErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type GetOwnTeamAgentBrowserNetworkError = GetOwnTeamAgentBrowserNetworkErrors[keyof GetOwnTeamAgentBrowserNetworkErrors];
-
-export type GetOwnTeamAgentBrowserNetworkResponses = {
-    200: AgentBrowserNetwork;
-};
-
-export type GetOwnTeamAgentBrowserNetworkResponse = GetOwnTeamAgentBrowserNetworkResponses[keyof GetOwnTeamAgentBrowserNetworkResponses];
-
-export type ReportOwnTeamAgentBrowserProxyFailedData = {
-    body: ProxyFailed;
-    headers: {
-        /**
-         * The computer's browser network key, issued with its enrollment
-         */
-        'x-macro-browser-network-key': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/team_agents/me/browser_network/failed';
-};
-
-export type ReportOwnTeamAgentBrowserProxyFailedErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type ReportOwnTeamAgentBrowserProxyFailedError = ReportOwnTeamAgentBrowserProxyFailedErrors[keyof ReportOwnTeamAgentBrowserProxyFailedErrors];
-
-export type ReportOwnTeamAgentBrowserProxyFailedResponses = {
-    202: unknown;
-};
-
-export type RenewOwnTeamAgentBrowserProxyData = {
-    body: RenewLease;
-    headers: {
-        /**
-         * The computer's browser network key, issued with its enrollment
-         */
-        'x-macro-browser-network-key': string;
-    };
-    path?: never;
-    query?: never;
-    url: '/team_agents/me/browser_network/renew';
-};
-
-export type RenewOwnTeamAgentBrowserProxyErrors = {
-    401: ErrorResponse;
-    403: ErrorResponse;
-    404: ErrorResponse;
-    500: ErrorResponse;
-};
-
-export type RenewOwnTeamAgentBrowserProxyError = RenewOwnTeamAgentBrowserProxyErrors[keyof RenewOwnTeamAgentBrowserProxyErrors];
-
-export type RenewOwnTeamAgentBrowserProxyResponses = {
-    200: LeaseRenewed;
-};
-
-export type RenewOwnTeamAgentBrowserProxyResponse = RenewOwnTeamAgentBrowserProxyResponses[keyof RenewOwnTeamAgentBrowserProxyResponses];
 
 export type ListTeamAgentBrowserNetworkEventsData = {
     body?: never;

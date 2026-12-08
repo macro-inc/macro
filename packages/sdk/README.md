@@ -644,9 +644,10 @@ inboxes; without it, it watches every inbox the owner reads. `routine.trigger()`
 returns picked inboxes as `Link` handles too. `email.labeled` runs when a thread
 gains one of the owner's Gmail labels or Outlook categories, as mail arrives or
 later; its filter can take `labels`, `Label` handles from `macro.email.labels()`,
-to run only on those. Labels a routine or an agent adds never start one, and
-neither do Gmail's system labels and categories (Inbox, Unread, Important, …),
-drafts, mail that arrives in spam or trash, or historical imports.
+to run only on those. Labels an agent or another routine adds start it too,
+but not a routine's own labels, an agent's labels in the owner's own mail, Gmail's
+system labels and categories (Inbox, Unread, Important, …), drafts, mail that
+arrives in spam or trash, or historical imports.
 Saving it needs the owner's `enable-email-labeled-trigger` PostHog flag on top
 of the `enable-event-routines` every event trigger needs; without it the save
 fails with a 400 (`email label triggers are not enabled`).
@@ -1334,7 +1335,7 @@ Event names and payloads are **generated from the backend**: the Rust webhook
 crate exposes a `WebhookEvent` union in the storage OpenAPI spec, and
 `src/events/types.ts` derives `EventName` / `EventPayload` from it. A family
 joins the union through `public_event_registry!` in
-`crates/event_stream/src/domain/catalog.rs`. `subscribe()`, SSE (`listen()`)
+`crates/platform/events/event_stream/core/src/catalog.rs`. `subscribe()`, SSE (`listen()`)
 and persisted webhooks (`webhook()`) dispatch the same union; one hydrator per
 family in `src/events/hydrate/` attaches handles, and a family without one is
 delivered raw.

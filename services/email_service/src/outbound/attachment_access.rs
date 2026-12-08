@@ -1,12 +1,12 @@
 //! Provider download and file-storage adapters for authorized attachment reads.
 use super::email_api::GmailAttachmentGateway;
-use email::domain::{
+use email_api_client_core::models::EmailApiError;
+use email_core::{
     attachment_access::*,
     draft_attachments::AttachmentError,
     mailbox::{MailboxError, projection::MailboxAttachmentAccess},
 };
-use email_api_client::domain::models::EmailApiError;
-use models_email::{
+use email_types::{
     db::address::EmailRecipientType,
     service::{
         attachment::{AttachmentUploadArgs, AttachmentUploadDestination},
@@ -17,7 +17,10 @@ use std::{
     sync::Arc,
     time::{SystemTime, UNIX_EPOCH},
 };
-use system_properties::{PgSystemPropertiesRepository, SystemPropertiesServiceImpl};
+use {
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 pub struct ProviderAttachmentBytes<
     A,
@@ -84,7 +87,7 @@ where
     async fn download(
         &self,
         provider: UserProvider,
-        mailbox: email::domain::mailbox::MailboxKey,
+        mailbox: email_core::mailbox::MailboxKey,
         message_id: &str,
         attachment_id: &str,
     ) -> Result<Vec<u8>, MailboxError> {

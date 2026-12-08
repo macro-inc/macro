@@ -51,6 +51,7 @@ import {
   taskDueFlagId,
   taskIdOfDueFlag,
 } from '../core/calendar-task';
+import { CALENDAR_SLOT_MINUTES } from '../core/composer-timing';
 import { DAY_DRAFT_ID, type DayDraftRangeBinding } from '../core/day-draft';
 import {
   type CalendarTaskDrop,
@@ -72,8 +73,10 @@ import {
 import { isSameLocalDate } from '../utils/calendar-date';
 import {
   type CalendarEventTimeChange,
+  type CalendarEventTimeLock,
   calendarEventRenderId,
   calendarEventRenderIds,
+  calendarEventTimeLock,
 } from '../utils/event-interaction';
 import { dayDraftSelectionPlugin } from '../utils/fullcalendar-day-draft';
 import {
@@ -90,6 +93,7 @@ import { TIME_GRID_OPENING_SCROLL_TIME } from '../utils/time-grid-scroller';
 import { mergeWorkingLocationEvents } from '../utils/working-location-events';
 import { DayDraftContent } from './DayDraftContent';
 import { EventContent } from './EventContent';
+import { LockedEventDragFeedback } from './LockedEventDragFeedback';
 import {
   SessionBlockContent,
   SessionDragPreview,
@@ -354,6 +358,8 @@ export interface CalendarGridProps {
   emphasizedEventIds?: ReadonlySet<string>;
   /** The unsaved phone Day-slot event is not part of persisted occurrence data. */
   dayDraft?: DayDraftRangeBinding;
+  /** The transient edited occurrence or new draft, never a persisted mutation target. */
+  composerPreviewId?: string;
   taskDues?: CalendarGridTaskDues;
   taskSessions?: CalendarGridTaskSessions;
   taskDrops?: CalendarGridTaskDrops;
@@ -372,6 +378,7 @@ function CalendarGridHost(props: {
   initialScrollTop?: number;
   eventElements: Map<string, HTMLElement>;
   chipMounts: Accessor<undefined>;
+  lockOf: (chip: HTMLElement) => CalendarEventTimeLock | undefined;
   children?: CalendarGridProps['children'];
 }) {
   const calendar = useFullCalendar();
@@ -402,6 +409,18 @@ function CalendarGridHost(props: {
           class="calendar-view-host size-full min-w-0 min-h-0 overflow-hidden"
         />
       </div>
+      <LockedEventDragFeedback
+        host={element()}
+        lockOf={props.lockOf}
+        longPressDelay={() => {
+          // The hold a finger takes to lift an event that moves.
+          const api = calendar.api();
+          return (
+            api?.getOption('eventLongPressDelay') ??
+            api?.getOption('longPressDelay')
+          );
+        }}
+      />
       {props.children?.(handle)}
     </>
   );
@@ -426,7 +445,11 @@ export function CalendarGrid(props: CalendarGridProps) {
       const emphasized = occurrenceIds.some((id) =>
         props.emphasizedEventIds?.has(id)
       );
+      const preview =
+        props.composerPreviewId !== undefined &&
+        occurrenceIds.includes(props.composerPreviewId);
       const classNames = [
+        ...(preview ? ['calendar-composer-preview'] : []),
         ...(emphasized ? ['calendar-event-emphasized'] : []),
         ...(event.eventType === 'out_of_office'
           ? ['calendar-event-out-of-office']
@@ -435,10 +458,10 @@ export function CalendarGrid(props: CalendarGridProps) {
       return {
         ...mapped,
         classNames: classNames.length > 0 ? classNames : undefined,
-        startEditable: props.onEventTimeChange ? mapped.startEditable : false,
-        durationEditable: props.onEventTimeChange
-          ? mapped.durationEditable
-          : false,
+        startEditable:
+          !preview && props.onEventTimeChange ? mapped.startEditable : false,
+        durationEditable:
+          !preview && props.onEventTimeChange ? mapped.durationEditable : false,
         extendedProps:
           occurrenceIds.length > 1
             ? { ...mapped.extendedProps, mergedOccurrenceIds: occurrenceIds }
@@ -598,8 +621,27 @@ export function CalendarGrid(props: CalendarGridProps) {
         ]
       : []),
   ]);
+  // Only a grid that moves events explains why one won't; the composer's
+  // preview is left alone, as it is on click.
+  const timeLockOf = (chip: HTMLElement) => {
+    if (
+      !props.onEventTimeChange ||
+      chip.classList.contains('fc-event-draggable') ||
+      chip.classList.contains('calendar-composer-preview')
+    )
+      return undefined;
+    const id = chipEventIds.get(chip);
+    if (id === undefined) return undefined;
+    const event = eventByRenderId(id);
+    return event ? calendarEventTimeLock(event) : undefined;
+  };
   const handleEventClick = ({ el, event, jsEvent }: EventClickArg) => {
     jsEvent.preventDefault();
+    if (
+      props.composerPreviewId !== undefined &&
+      calendarEventRenderIds(event).includes(props.composerPreviewId)
+    )
+      return;
     if (isSessionBlockId(event.id)) {
       props.taskSessions?.select(event.id, el);
       return;
@@ -730,7 +772,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       // A zero-distance selection lets a click create one snapped time slot,
       // while pointer movement still supports selecting a longer range.
       selectMinDistance={0}
-      snapDuration="00:30:00"
+      snapDuration={{ minutes: CALENDAR_SLOT_MINUTES }}
       select={(selection) => props.selection.onDateSelect?.(selection)}
       dateClick={(selection) => props.selection.onDateClick?.(selection)}
       eventClick={
@@ -890,6 +932,7 @@ export function CalendarGrid(props: CalendarGridProps) {
         initialScrollTop={props.initialScrollTop}
         eventElements={eventElements}
         chipMounts={chipMounts}
+        lockOf={timeLockOf}
         children={props.children}
       />
     </FullCalendar.Root>

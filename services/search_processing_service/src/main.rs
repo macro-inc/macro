@@ -26,12 +26,7 @@ use crate::{
 use anyhow::Context;
 use config::{Config, Environment};
 use lexical_client::LexicalClient;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationState, NoopMacroAuthJwtValidator,
-    PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
 use macro_entrypoint::MacroEntrypoint;
-use macro_event_broker::{KafkaEventPublisher, MacroEventBrokerService};
 use opensearch_client::OpensearchClient;
 #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
 use rust_embed::RustEmbed;
@@ -40,6 +35,17 @@ use sqlx::postgres::PgPoolOptions;
 #[cfg(feature = "processing")]
 use tokio_retry::{Retry, strategy::FixedInterval};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::NoopMacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {
+    macro_event_broker_core::MacroEventBrokerService,
+    macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher,
+};
 
 mod api;
 mod config;
@@ -59,11 +65,11 @@ pub type BackfillServiceImpl =
 
 /// Production wiring for the authoritative agent-session search projection.
 pub type AgentSessionIndexer = domain::agent_session_index::AgentSessionIndexService<
-    agent_session::domain::search::indexing::SearchSnapshotServiceImpl<
-        agent_session::outbound::postgres::search::PgSearchIndexingRepo,
-        agent_fold::domain::service::FoldedMessageService<
-            agent_session::outbound::postgres::PgAgentSessionRepo<
-                bots::outbound::pg_bots_repo::PgBotsRepo,
+    agent_session_core::search::indexing::SearchSnapshotServiceImpl<
+        agent_session_outbound::postgres::search::PgSearchIndexingRepo,
+        agent_fold_core::service::FoldedMessageService<
+            agent_session_outbound::postgres::PgAgentSessionRepo<
+                bots_outbound::pg_bots_repo::PgBotsRepo,
             >,
         >,
     >,
@@ -224,7 +230,7 @@ async fn main() -> anyhow::Result<()> {
             api_key: config.internal_api_key.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
     )));
 
@@ -264,12 +270,12 @@ async fn main() -> anyhow::Result<()> {
 
     let sqs_client = Arc::new(sqs_client);
 
-    let session_repo = agent_session::outbound::postgres::PgAgentSessionRepo::new(
+    let session_repo = agent_session_outbound::postgres::PgAgentSessionRepo::new(
         db.clone(),
         entity_registry_db_utils::OwnedEntityRegistrar::new(
-            entity_registry::OwnerGrantPolicy::new(bots::outbound::pg_bots_repo::PgBotsRepo::new(
-                db.clone(),
-            )),
+            entity_registry_core::OwnerGrantPolicy::new(
+                bots_outbound::pg_bots_repo::PgBotsRepo::new(db.clone()),
+            ),
         ),
     );
     // Waiting advisory locks must not exhaust the pool used to read ACP logs.
@@ -277,12 +283,12 @@ async fn main() -> anyhow::Result<()> {
         .max_connections(10)
         .connect_lazy(config.database_url.as_ref())?;
     let agent_session_indexer = Arc::new(AgentSessionIndexer::new(
-        agent_session::domain::search::indexing::SearchSnapshotServiceImpl::new(
-            agent_session::outbound::postgres::search::PgSearchIndexingRepo::new(
+        agent_session_core::search::indexing::SearchSnapshotServiceImpl::new(
+            agent_session_outbound::postgres::search::PgSearchIndexingRepo::new(
                 db.clone(),
                 session_lock_pool,
             ),
-            agent_fold::domain::service::FoldedMessageService::new(session_repo),
+            agent_fold_core::service::FoldedMessageService::new(session_repo),
         ),
         outbound::agent_session_search::OpenSearchAgentSessionIndex(opensearch_client.clone()),
     ));
@@ -356,7 +362,7 @@ async fn main() -> anyhow::Result<()> {
     let macro_event_broker = MacroEventBrokerService::new(
         KafkaEventPublisher::new(config.kafka_brokers.as_ref())
             .context("failed to create kafka event publisher")?,
-        event_broker_tracker.clone(),
+        macro_event_broker_outbound::spawner::TrackedSpawner::new(event_broker_tracker.clone()),
     );
 
     #[cfg(feature = "processing")]
@@ -377,7 +383,7 @@ async fn main() -> anyhow::Result<()> {
         ));
 
         let live_word = Arc::new(outbound::live_word::LiveWordReader::new(
-            macro_service_urls::DocumentStorageServiceUrl::new()?.to_string(),
+            service_urls::DocumentStorageServiceUrl::new()?.to_string(),
             config.internal_api_key.to_string(),
         )?);
 

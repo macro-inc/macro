@@ -6543,6 +6543,10 @@ export type CreateInitiativeRequest = {
      */
     name: string;
     /**
+     * Optional Drive folder (`"Project".id`) to nest this project inside on create.
+     */
+    parentFolderId?: string | null;
+    /**
      * Property values set as the owner within the create. A value the properties
      * service rejects fails the whole create; no initiative is left behind.
      */
@@ -8900,6 +8904,10 @@ export type DocumentUpdatedMetadata = {
      */
     document_name?: string | null;
     file_type?: null | FileTypeUpdate;
+    /**
+     * Task discriminator for neighbor fanout; absent on older publishers.
+     */
+    is_task?: boolean | null;
     on_behalf_of?: null | MacroUserIdStr;
     /**
      * The owner of the document.
@@ -15897,6 +15905,10 @@ export type InitiativeDetail = {
      */
     createdAt: string;
     /**
+     * Backing folder (`"Project".id`) storing files and subfolders for this project.
+     */
+    folderId?: string | null;
+    /**
      * Opaque identifier.
      */
     id: InitiativeId;
@@ -15912,6 +15924,10 @@ export type InitiativeDetail = {
      * Owner of the initiative.
      */
     ownerId: MacroUserIdStr;
+    /**
+     * Parent Drive folder (`"Project".id`) containing this project, if nested.
+     */
+    parentFolderId?: string | null;
     /**
      * Current share permission.
      */
@@ -17231,6 +17247,11 @@ export type MessageAttachmentCreatedMetadata = {
      * Root identifier for a reply; absent for a root.
      */
     thread_id?: string | null;
+    /**
+     * User whose invocation produced a bot's attachments: the message's
+     * `triggered_by` when its own bot sender added them.
+     */
+    triggered_by?: string | null;
 };
 
 /**
@@ -17492,6 +17513,11 @@ export type MessageMentionedMetadata = {
      * Root identifier for a reply; absent for a root.
      */
     thread_id?: string | null;
+    /**
+     * User whose invocation produced a bot's post; absent for a person's
+     * post, an autonomous bot's, and facts published before it was added.
+     */
+    triggered_by?: string | null;
 };
 
 /**
@@ -17644,6 +17670,12 @@ export type MessagePostedMetadata = {
      * Author, including bot principals.
      */
     sender: ChannelSender;
+    /**
+     * Posted without notifying anyone (`PostMessageNotificationPolicy::Silent`).
+     * An agent's silent post is not news yet: a placeholder or a step on the
+     * way, whose finished reply arrives later as `completed_reply`.
+     */
+    silent?: boolean;
     /**
      * Root identifier for a reply; absent for a new root.
      */
@@ -19819,7 +19851,7 @@ export type PasswordPatchItem = {
 };
 
 /**
- * Grant capability.
+ * Grant capability; stored and sent as its snake_case name.
  */
 export type PasswordPermission = 'view' | 'edit';
 
@@ -21208,6 +21240,10 @@ export type Project = {
      * The id of the project
      */
     id: string;
+    /**
+     * The user-facing project (`initiative.id`) backed by this folder, if any.
+     */
+    initiativeId?: string | null;
     /**
      * The name of the project
      */
@@ -25559,6 +25595,10 @@ export type SoupInitiativeSoupPropertiesField = {
      */
     createdAt: string;
     /**
+     * Backing Drive folder id (`"Project".id`), when provisioned.
+     */
+    folderId?: string | null;
+    /**
      * Initiative identifier.
      */
     id: string;
@@ -25570,6 +25610,10 @@ export type SoupInitiativeSoupPropertiesField = {
      * Initiative owner.
      */
     ownerId: string;
+    /**
+     * Immediate parent Drive folder id (`"Project".parentId`), when nested.
+     */
+    parentFolderId?: string | null;
     /**
      * Last modification timestamp.
      */
@@ -25820,6 +25864,7 @@ export type SoupProjectSoupPropertiesField = {
      */
     properties: Array<SoupProperty>;
 } & {
+    appearance?: null | EntityAppearance;
     /**
      * The time the project was created
      */
@@ -25832,6 +25877,10 @@ export type SoupProjectSoupPropertiesField = {
      * The id of the project
      */
     id: string;
+    /**
+     * Linked initiative (user-facing Project) id when this folder backs a Project.
+     */
+    initiativeId?: string | null;
     /**
      * The name of the project
      */
@@ -29252,6 +29301,11 @@ export type UpdateInitiativeRequest = {
      * Replacement name.
      */
     name?: string | null;
+    /**
+     * Optional parent folder update. Omitted leaves location unchanged; `Some(None)` moves to
+     * Drive root; `Some(Some(id))` moves into the target folder. Only the owner may send this.
+     */
+    parentFolderId?: string | null;
     sharePermission?: null | UpdateSharePermissionRequestV2;
 };
 

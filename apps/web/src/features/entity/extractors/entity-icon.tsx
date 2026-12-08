@@ -54,7 +54,9 @@ export function EntityIcon(props: EntityIconProps) {
         <CoreEntityIcon
           targetType={iconType()}
           appearance={
-            supportsEntityAppearance(props.entity)
+            supportsEntityAppearance(props.entity) ||
+            (props.entity.type === 'project' &&
+              Boolean(props.entity.initiativeId))
               ? props.entity.appearance
               : undefined
           }
@@ -70,10 +72,11 @@ export function EntityIcon(props: EntityIconProps) {
           <TaskStatusIcon
             statusId={getTaskStatusOptionId(entity())}
             completed={entity().subType.is_completed}
+            blocked={entity().isBlocked}
             size="fill"
-            class={props.class}
             weight={props.weight}
             theme={props.theme}
+            class={props.class}
           />
         )}
       </Match>

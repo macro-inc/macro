@@ -1,7 +1,7 @@
 use super::*;
-use feature_flags::{FlagSnapshot, FlagValue};
 use rootcause::Report;
 use std::sync::atomic::{AtomicUsize, Ordering};
+use {feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue};
 
 /// Answers every service read with `answer` and counts the reads.
 struct Flags {

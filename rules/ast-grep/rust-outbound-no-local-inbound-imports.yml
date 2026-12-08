@@ -1,0 +1,25 @@
+id: rust-outbound-no-local-inbound-imports
+language: rust
+severity: error
+message: Outbound modules must not import from crate::inbound — adapters depend on the domain, not on each other.
+note: |-
+  Define a port in domain and implement it in outbound. If outbound needs a
+  type defined in inbound, move the transport-independent type to domain.
+  Tests are exempt.
+files:
+  - crates/**/src/outbound/**
+  - services/**/src/outbound/**
+ignores:
+  - '**/test.rs'
+  - '**/tests.rs'
+  - '**/test/**'
+  - '**/tests/**'
+rule:
+  any:
+    - kind: scoped_identifier
+      regex: ^crate::inbound\b
+      not:
+        inside:
+          kind: scoped_identifier
+    - kind: use_declaration
+      regex: ^use crate::inbound\b
