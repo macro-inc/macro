@@ -113,7 +113,8 @@ export type EmailThreadState = {
     open: Accessor<boolean>;
     messageId: Accessor<string | undefined>;
     setOpen: (open: boolean) => void;
-    openForMessage: (id: string) => void;
+    openForMessage: (id: string, rewrite?: boolean) => void;
+    rewrite: Accessor<boolean>;
     close: () => void;
   };
   replyRequest: {
@@ -385,6 +386,7 @@ export function createEmailThreadState(
     if (messageId) setBottomReplyOn(messageId, open);
     else if (!open) setBottomReplies(undefined);
   };
+  const [rewriteMobileDraft, setRewriteMobileDraft] = createSignal(false);
   const [mobileReplyComposerOpen, setMobileReplyComposerOpen] =
     createSignal(false);
   const [mobileReplyComposerMessageId, setMobileReplyComposerMessageId] =
@@ -598,9 +600,11 @@ export function createEmailThreadState(
     },
     mobileReplyComposer: {
       open: mobileReplyComposerOpen,
+      rewrite: rewriteMobileDraft,
       messageId: mobileReplyComposerMessageId,
       setOpen: setMobileReplyComposerOpen,
-      openForMessage: (id: string) => {
+      openForMessage: (id: string, rewrite = false) => {
+        setRewriteMobileDraft(rewrite);
         setMobileReplyComposerMessageId(id);
         setMobileReplyComposerOpen(true);
       },

@@ -1080,6 +1080,7 @@ fn company(id: Uuid, name: Option<&str>, domain: &str) -> CrmCompanyForSoup {
         },
         name: name.map(str::to_owned),
         description: None,
+        icon_url: None,
         viewed_at: None,
     }
 }

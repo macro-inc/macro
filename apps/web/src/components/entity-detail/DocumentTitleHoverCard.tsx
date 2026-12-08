@@ -1,7 +1,6 @@
-import { UserIcon } from '@core/component/UserIcon';
 import { useQuickAccess } from '@core/context/quickAccess';
-import { getDisplayName, tryMacroId } from '@core/user';
 import { type DateValue, formatDate } from '@core/util/date';
+import { OwnerLabel } from '@entity/owner/owner-display';
 import { queryReadyGate } from '@queries/gate';
 import { useSoupItemsQuery } from '@queries/soup/items';
 import { HoverCard } from '@ui';
@@ -48,22 +47,17 @@ function DocumentTitleDetails(props: DocumentTitleProps) {
       role="group"
       aria-label={`Details for ${props.name}`}
     >
-      <div class="flex min-w-0 items-center gap-2.5 pb-3">
-        <Show when={ownerId()}>
+      <div class="flex min-h-6 min-w-0 items-center pb-3 text-xs">
+        <Show when={ownerId()} fallback="Not available">
           {(owner) => (
-            <UserIcon
-              id={owner()}
-              size="md"
+            <OwnerLabel
+              ownerId={owner()}
               suppressClick
               showTooltip={false}
+              iconSize="md"
             />
           )}
         </Show>
-        <div class="min-w-0 truncate text-xs">
-          <Show when={ownerId()} fallback="Not available">
-            {(owner) => getDisplayName(tryMacroId(owner())) || owner()}
-          </Show>
-        </div>
       </div>
       <dl class="grid grid-cols-[max-content_minmax(0,1fr)] items-baseline gap-x-[2em] gap-y-1.5 border-t border-edge-muted pt-2.5">
         <dt class="text-ink-muted">Created</dt>

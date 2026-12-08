@@ -234,7 +234,7 @@ export function AgentActivitySection() {
               list = element;
               queueMicrotask(updateEdges);
             }}
-            class="h-[300px] overflow-y-auto overscroll-contain [overflow-anchor:none]"
+            class="max-h-[300px] overflow-y-auto overscroll-contain [overflow-anchor:none]"
             style={{
               'mask-image': edgeMask(awayFromTop(), awayFromBottom()),
               '-webkit-mask-image': edgeMask(awayFromTop(), awayFromBottom()),

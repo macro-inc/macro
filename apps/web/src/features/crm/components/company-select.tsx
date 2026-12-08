@@ -1,5 +1,5 @@
 import { t } from '@app/lib/i18n';
-import BuildingsIcon from '@icon/system/regular/buildings.svg';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
@@ -118,7 +118,12 @@ export function CompanySelect(props: {
             class: 'max-w-full min-w-0 text-left',
           })}
         >
-          <BuildingsIcon class="size-3 shrink-0" />
+          <CrmRecordIcon
+            targetType="crm_company"
+            recordId={props.value?.id}
+            class="size-3 shrink-0"
+            size="fill"
+          />
           <Show
             when={props.value}
             fallback={

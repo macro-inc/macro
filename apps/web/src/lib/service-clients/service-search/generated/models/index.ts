@@ -131,6 +131,7 @@ export * from './crmCompanyFiltersHidden';
 export * from './crmCompanySearchDomain';
 export * from './crmCompanySearchResponseItem';
 export * from './crmCompanySearchResponseItemDescription';
+export * from './crmCompanySearchResponseItemIconUrl';
 export * from './crmCompanySearchResponseItemName';
 export * from './crmCompanySearchResponseItemNameHighlighted';
 export * from './dataType';
