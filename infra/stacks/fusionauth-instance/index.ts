@@ -95,12 +95,15 @@ const emailVerificationTemplate = new FusionAuthEMail(
 );
 
 // Webhooks
+// `user.create` is transactional and runs Stripe customer creation + MacroDB
+// writes synchronously; a 2 s read timeout caused FusionAuth to roll back slow
+// sign-ups while the webhook kept running and committed MacroDB rows.
 new FusionAuthWebhook(
   'create-user-webhook',
   {
     description: 'Create User Webhook',
-    connectTimeout: 1000,
-    readTimeout: 2000,
+    connectTimeout: 5000,
+    readTimeout: 15000,
     url: `${AUTHENTICATION_SERVICE_DOMAIN}/webhooks/user`,
     global: true,
     eventsEnabled: {
@@ -115,12 +118,14 @@ new FusionAuthWebhook(
   { provider: fusionAuthProvider }
 );
 
+// `user.delete.complete` is non-transactional and cleans up owning services,
+// teams, Stripe, and MacroDB synchronously; 30 s fits its normal runtime.
 new FusionAuthWebhook(
   'delete-user-webhook',
   {
     description: 'Delete User Webhook',
-    connectTimeout: 1000,
-    readTimeout: 2000,
+    connectTimeout: 5000,
+    readTimeout: 30000,
     url: `${AUTHENTICATION_SERVICE_DOMAIN}/webhooks/user/delete`,
     global: true,
     eventsEnabled: {

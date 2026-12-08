@@ -18,9 +18,10 @@ dependencies.
   importance through `And`. A new rule needs no storage version: Turso
   backfills only the rules a cache has not recorded.
 - CRM (`src/crm.rs`) compiles only CRM lists (other partitions pinned empty):
-  companies by ID with descending first pages of at least 20, contacts by
-  latest interaction only. Company and contact text search stays on the
-  network. `VIEWED_UPDATED` compiles only here.
+  active companies by explicit `hidden = false` (or default browse list) with
+  descending first pages of at least 20, contacts by latest interaction only.
+  Bare company/contact ID lookups and text search stay on the network.
+  `VIEWED_UPDATED` compiles only here.
 - Agent sessions compile only through `properties::compile_soup` and mirror
   `soup`'s `pg_soup_repo/agent_session.rs`. Only legs that require an owner
   compile; legs naming sessions by id, favorites, property filters and

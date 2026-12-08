@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE macro_user\n        SET signup_confirmed = TRUE\n        WHERE id = $1\n          AND NOT signup_confirmed\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aa63b66bcf1f75c07174c736ae81109b959fa654579dff6346e01e99c4b7ad88"
+}

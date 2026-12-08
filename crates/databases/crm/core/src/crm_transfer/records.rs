@@ -99,7 +99,7 @@ impl<Crm: CrmService, Access: EntityAccessService> TransferRecords
                     &team,
                     viewer.user_id.as_ref(),
                     &[],
-                    Some(false),
+                    crate::companies_repo::CrmCompanyHiddenFilter::VisibleOnly,
                     None,
                     CrmCompanyListSort::UpdatedAt,
                     cursor,

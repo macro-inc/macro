@@ -9,7 +9,7 @@ use axum::{
 use crm_core::{
     association::CrmAssociation,
     auth::CrmTeamReceipt,
-    companies_repo::CrmCompanyListSort,
+    companies_repo::{CrmCompanyHiddenFilter, CrmCompanyListSort},
     contact_listing::CrmContactListQuery,
     model::CrmError,
     search_service::{CrmSearchService, CrmSearchServiceImpl},
@@ -289,7 +289,7 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
                 &receipt,
                 MEMBER,
                 &[company],
-                None,
+                CrmCompanyHiddenFilter::VisibleOnly,
                 None,
                 CrmCompanyListSort::UpdatedAt,
                 None,
@@ -355,6 +355,209 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
             ));
         }
     }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn archived_company_soup_lookup_matches_single_company_role_rules(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, OWNER).await?;
+    let admin = "macro|admin@example.com";
+    for (user, role) in [(OWNER, "owner"), (admin, "admin"), (MEMBER, "member")] {
+        if user != OWNER {
+            let id = Uuid::now_v7();
+            sqlx::query!(
+                "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+                id,
+                user
+            )
+            .execute(&pool)
+            .await?;
+            sqlx::query!(
+                r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
+                user,
+                id
+            )
+            .execute(&pool)
+            .await?;
+        }
+        sqlx::query!(
+            "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, $3::team_role)",
+            team,
+            user,
+            role as _
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    let active = insert_company(&pool, team, true, &["active.example.com"]).await?;
+    let archived = insert_company(&pool, team, true, &["archived.example.com"]).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = TRUE WHERE id = $1",
+        archived
+    )
+    .execute(&pool)
+    .await?;
+
+    let service = CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(pool.clone()),
+        NoOpCompanyMetadataResolver,
+    );
+    let access = EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone()));
+    let receipt_for = |user: &'static str| {
+        let access = &access;
+        async move {
+            let viewer = MacroUserIdStr::parse_from_str(user)?;
+            CrmTeamReceipt::from_team_receipt(
+                access
+                    .generate_entity_access_receipt::<MemberTeamRole>(
+                        &viewer,
+                        None,
+                        &team.to_string(),
+                        entity_access_core::models::EntityType::Team,
+                    )
+                    .await?,
+            )
+            .map_err(anyhow::Error::from)
+        }
+    };
+    let owner_receipt = receipt_for(OWNER).await?;
+    let admin_receipt = receipt_for(admin).await?;
+    let member_receipt = receipt_for(MEMBER).await?;
+
+    for (user, receipt) in [(OWNER, &owner_receipt), (admin, &admin_receipt)] {
+        let exact = service
+            .list_companies_for_soup(
+                receipt,
+                user,
+                &[archived],
+                CrmCompanyHiddenFilter::IncludeHidden,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        assert_eq!(
+            exact.iter().map(|c| c.company.id).collect::<Vec<_>>(),
+            vec![archived],
+            "{user} exact-id IncludeHidden resolves archived company"
+        );
+
+        let visible_only = service
+            .list_companies_for_soup(
+                receipt,
+                user,
+                &[archived],
+                CrmCompanyHiddenFilter::VisibleOnly,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        assert!(
+            visible_only.is_empty(),
+            "{user} VisibleOnly excludes archived company"
+        );
+
+        let browse = service
+            .list_companies_for_soup(
+                receipt,
+                user,
+                &[],
+                CrmCompanyHiddenFilter::IncludeHidden,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        assert_eq!(
+            browse.iter().map(|c| c.company.id).collect::<Vec<_>>(),
+            vec![active],
+            "{user} empty-id IncludeHidden stays active-only"
+        );
+
+        let archived_tab = service
+            .list_companies_for_soup(
+                receipt,
+                user,
+                &[],
+                CrmCompanyHiddenFilter::HiddenOnly,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        assert_eq!(
+            archived_tab
+                .iter()
+                .map(|c| c.company.id)
+                .collect::<Vec<_>>(),
+            vec![archived],
+            "{user} HiddenOnly lists archived company"
+        );
+    }
+
+    let member_exact_archived = service
+        .list_companies_for_soup(
+            &member_receipt,
+            MEMBER,
+            &[archived],
+            CrmCompanyHiddenFilter::IncludeHidden,
+            None,
+            CrmCompanyListSort::UpdatedAt,
+            None,
+            50,
+        )
+        .await?;
+    assert!(
+        member_exact_archived.is_empty(),
+        "plain member exact-id IncludeHidden does not expose archived company"
+    );
+
+    let member_exact_active = service
+        .list_companies_for_soup(
+            &member_receipt,
+            MEMBER,
+            &[active],
+            CrmCompanyHiddenFilter::IncludeHidden,
+            None,
+            CrmCompanyListSort::UpdatedAt,
+            None,
+            50,
+        )
+        .await?;
+    assert_eq!(
+        member_exact_active
+            .iter()
+            .map(|c| c.company.id)
+            .collect::<Vec<_>>(),
+        vec![active],
+        "plain member exact-id IncludeHidden still sees active company"
+    );
+
+    assert!(matches!(
+        service
+            .list_companies_for_soup(
+                &member_receipt,
+                MEMBER,
+                &[],
+                CrmCompanyHiddenFilter::HiddenOnly,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await,
+        Err(CrmError::AdminRoleRequired)
+    ));
+
     Ok(())
 }
 
