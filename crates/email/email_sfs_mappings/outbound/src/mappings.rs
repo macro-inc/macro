@@ -4,7 +4,7 @@ use sqlx::PgPool;
 use std::collections::{HashMap, HashSet};
 
 /// Fetches a single mapping from source URL to destination URL
-#[tracing::instrument(skip(pool), err)]
+#[tracing::instrument(skip_all, err)]
 pub(crate) async fn fetch_sfs_mapping(
     pool: &PgPool,
     source: &str,
@@ -24,7 +24,7 @@ pub(crate) async fn fetch_sfs_mapping(
 }
 
 /// Fetches mappings from source URLs to destination URLs
-#[tracing::instrument(skip(pool), err)]
+#[tracing::instrument(skip_all, fields(sources = sources.len()), err)]
 pub(crate) async fn fetch_sfs_mappings(
     pool: &PgPool,
     sources: &HashSet<String>,
@@ -56,7 +56,7 @@ pub(crate) async fn fetch_sfs_mappings(
 }
 
 /// Inserts multiple source to destination URL mappings into the email_sfs_mappings table
-#[tracing::instrument(skip(pool, mappings), err)]
+#[tracing::instrument(skip_all, fields(mappings = mappings.len()), err)]
 pub(crate) async fn insert_sfs_mappings(
     pool: &PgPool,
     mappings: &HashMap<String, String>,

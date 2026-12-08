@@ -26,7 +26,7 @@ pub(crate) async fn get_sync_tokens_by_link_id(
 }
 
 /// Inserts or updates the sync tokens for a given link id
-#[tracing::instrument(skip(pool), err)]
+#[tracing::instrument(skip_all, fields(link_id = %sync_tokens.link_id), err)]
 pub(crate) async fn insert_sync_tokens(
     pool: &PgPool,
     sync_tokens: service::sync_token::SyncTokens,

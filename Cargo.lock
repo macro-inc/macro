@@ -11268,7 +11268,9 @@ dependencies = [
  "email_inbox_state_core",
  "email_types",
  "macro_db_migrator",
+ "rootcause",
  "sqlx",
+ "thiserror 2.0.18",
  "tracing",
  "uuid",
  "workspace-hack",
@@ -11635,7 +11637,9 @@ name = "email_sfs_mappings_outbound"
 version = "0.1.0"
 dependencies = [
  "email_sfs_mappings_core",
+ "rootcause",
  "sqlx",
+ "thiserror 2.0.18",
  "tracing",
  "workspace-hack",
 ]

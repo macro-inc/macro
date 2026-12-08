@@ -8,7 +8,9 @@ version = "0.1.0"
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 email_inbox_state_core = { workspace = true }
 email_types = { workspace = true }
+rootcause = { workspace = true }
 sqlx = { workspace = true }
+thiserror = { workspace = true }
 tracing = { workspace = true }
 uuid = { workspace = true }
 
