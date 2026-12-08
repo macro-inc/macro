@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_pipeline_entities SET last_activity_column_id = $2 WHERE id = $1 AND last_activity_column_id IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "05ce134cdb1580297703eedf75f96d42b9648faccd323856d55777394b699d5b"
+}

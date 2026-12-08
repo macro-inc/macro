@@ -203,6 +203,8 @@ documents_inbound = {workspace = true, features = ["ai_tools", "attachment", "sc
 documents_outbound = {workspace = true, features = ["ai_tools", "attachment", "schema", "document_create", "document_create_adapters", "markdown_init", "purge", "service"], default-features = true}
 
 [dev-dependencies]
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
+harnesses_core = { workspace = true, features = ["test-utils"] }
 wiremock = { workspace = true }
 aws-sdk-s3 = { workspace = true }
 macro_db_migrator = { workspace = true }

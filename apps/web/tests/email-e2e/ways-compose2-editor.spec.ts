@@ -76,6 +76,12 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
       ).toBeVisible();
       await page.keyboard.press('Enter');
       await page.keyboard.press('Enter');
+      await page.keyboard.type('[x] check the projector');
+      await expect(
+        editor.getByRole('checkbox', { name: 'check the projector' })
+      ).toBeChecked();
+      await page.keyboard.press('Enter');
+      await page.keyboard.press('Enter');
       await page.keyboard.type('``` ');
       did('AC-043');
       await page.keyboard.type('let x = 1;');
@@ -85,7 +91,10 @@ for (const provider of ['GMAIL', 'OUTLOOK'] as const) {
       const { html } = await sentCopy(mailbox, `Re: ${subject}`);
       expect(html).toContain('😄');
       expect(html).toMatch(
-        /<ul\b[^>]*\bmd-check\b[^>]*>\s*<li\b[^>]*>(?:\s*<(?!\/)[^>]*>)*book the room/
+        /<ul\b[^>]*\bmd-check\b[^>]*>\s*<li\b[^>]*>\s*<span\b[^>]*data-email-checkbox="unchecked"[^>]*>☐ <\/span>(?:\s*<(?!\/)[^>]*>)*book the room/
+      );
+      expect(html).toMatch(
+        /<li\b[^>]*>\s*<span\b[^>]*data-email-checkbox="checked"[^>]*>☑ <\/span>(?:\s*<(?!\/)[^>]*>)*check the projector/
       );
       expect(html).toMatch(
         /<(pre|code)\b[^>]*>(?:\s*<(?!\/)[^>]*>)*let x = 1;/

@@ -1,3 +1,4 @@
+import { proxyResource } from '@service-unfurl/client';
 import {
   afterEach,
   beforeEach,
@@ -250,4 +251,13 @@ describe('openExternalUrl', () => {
     expect(openSpy).toHaveBeenCalledWith('https://example.com', '_self');
     expect(invoke).not.toHaveBeenCalled();
   });
+});
+
+it('preserves the complete image URL inside the unfurl proxy parameter', () => {
+  const image =
+    'https://cdn.example/logo.png?size=32&signature=fixture+value#icon';
+  const proxied = new URL(proxyResource(image));
+  expect(proxied.searchParams.get('url')).toBe(image);
+  expect([...proxied.searchParams.keys()]).toEqual(['url']);
+  expect(proxied.hash).toBe('');
 });

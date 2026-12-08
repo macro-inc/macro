@@ -4,7 +4,8 @@ import { Telemetry } from '@macro-inc/observability';
 import { isCurrentQueryAccount } from '@queries/auth/account-scope';
 import { taskPolicyChange } from '@queries/properties/task-policy-changes';
 import {
-  TaskDependenciesDocument,
+  EntityPropertiesDocument,
+  type TaskDependencyStateFieldsFragment,
   TaskDependencyStatesDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
@@ -13,12 +14,15 @@ import {
 } from '@service-storage/graphql-soup';
 import {
   type Accessor,
+  createContext,
   createEffect,
   createMemo,
   createSignal,
   indexArray,
   on,
   onCleanup,
+  untrack,
+  useContext,
 } from 'solid-js';
 import { validate as validateUuid } from 'uuid';
 import {
@@ -28,15 +32,78 @@ import {
 } from '../core/task-dependencies';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 
-/** Task detail reads share the normalized dependency record used by list rows. */
-export function createTaskDependencyQuery(taskId: Accessor<string>) {
+/** The fields dependency readers use from a task's dependency query. */
+export type TaskDependencyQuery = Pick<
+  ReturnType<typeof createOwnTaskDependencyQuery>,
+  'data' | 'error' | 'isLoading' | 'refetch' | 'answered'
+>;
+
+/**
+ * A task host's dependency query, shared with the readers under it. The Soup
+ * cache cannot answer `soupEntity` reads, so a reader that started its own
+ * query after the host's read finished would read the task again.
+ */
+export const TaskDependencyQueryContext = createContext<{
+  taskId: string;
+  query: TaskDependencyQuery;
+}>();
+
+/**
+ * Task readers share the task's EntityProperties read, which the open task
+ * already makes: it carries the task's dependency state and the states of its
+ * visible blockers and readable dependents. Under a host that provides the
+ * task's query, a reader uses it; otherwise it joins any same-task read in
+ * flight, or reads the task.
+ */
+export function createTaskDependencyQuery(
+  taskId: Accessor<string>
+): TaskDependencyQuery {
+  const host = useContext(TaskDependencyQueryContext);
+  const shared = () => !!host && !!taskId() && host.taskId === taskId();
+  const own = createOwnTaskDependencyQuery(() => (shared() ? '' : taskId()));
+  const pick = () => (shared() && host ? host.query : own);
+  return {
+    get data() {
+      return pick().data;
+    },
+    get error() {
+      return pick().error;
+    },
+    get isLoading() {
+      return pick().isLoading;
+    },
+    refetch: (...args) => pick().refetch(...args),
+    answered: () => pick().answered(),
+  };
+}
+
+type TaskEntity = Pick<
+  NonNullable<ReturnType<typeof createOwnTaskDependencyQuery>['data']>,
+  'id' | 'taskDependencies' | 'blockerTasks' | 'dependentTasks'
+>;
+type TaskDependencyRecord = TaskEntity['taskDependencies'];
+
+/** Every task the record references, whether or not the viewer can read it. */
+function referencedTaskIds(record: TaskDependencyRecord): string[] {
+  return (record?.properties ?? []).flatMap((property) =>
+    property.value?.__typename === 'GraphqlEntityReferencePropertyValue'
+      ? property.value.references.map((reference) => reference.entityId)
+      : []
+  );
+}
+
+const NO_ANSWER = { key: '', ids: new Set<string>() as ReadonlySet<string> };
+
+function createOwnTaskDependencyQuery(taskId: Accessor<string>) {
   const [policyRefreshPaused, setPolicyRefreshPaused] = createSignal(false);
+  // The task whose completion policy changed; its readers read it again.
+  const [policyRefreshTask, setPolicyRefreshTask] = createSignal<string>();
   let disposed = false;
   onCleanup(() => {
     disposed = true;
   });
   const query = createLiveQuery(
-    TaskDependenciesDocument,
+    EntityPropertiesDocument,
     () =>
       taskId()
         ? {
@@ -46,7 +113,8 @@ export function createTaskDependencyQuery(taskId: Accessor<string>) {
     () => ({
       client: getGraphqlSoupClient(),
       enabled: !policyRefreshPaused(),
-      requestPolicy: 'cache-and-network',
+      requestPolicy:
+        policyRefreshTask() === taskId() ? 'cache-and-network' : 'cache-first',
       keepPreviousData: false,
       select: (data) => {
         const entity = data.user.soupEntity;
@@ -62,6 +130,7 @@ export function createTaskDependencyQuery(taskId: Accessor<string>) {
         // Release every shared primary subscription before reading again, so
         // urql cannot join the refresh onto a request sent before the write.
         setPolicyRefreshPaused(true);
+        setPolicyRefreshTask(taskId());
         queueMicrotask(() => {
           // Release this reader's pause even if its current session changed.
           if (!disposed) setPolicyRefreshPaused(false);
@@ -70,7 +139,83 @@ export function createTaskDependencyQuery(taskId: Accessor<string>) {
       { defer: true }
     )
   );
-  return query;
+  const answered = createAnsweredReferences(() =>
+    query.error ? undefined : query.data
+  );
+  return {
+    get data() {
+      return query.data;
+    },
+    get error() {
+      return query.error;
+    },
+    get isLoading() {
+      return query.isLoading;
+    },
+    refetch: query.refetch,
+    answered,
+  };
+}
+
+/**
+ * The references a task read answered for: all those the task's record held
+ * when its related lists arrived. Kept per read, not per reader: a write
+ * updates the record in place but not the lists, so a reader mounted after the
+ * write still reads what the write added.
+ */
+export function createAnsweredReferences(
+  entity: Accessor<TaskEntity | null | undefined>
+): Accessor<ReadonlySet<string>> {
+  const answered = createMemo<typeof NO_ANSWER>((previous) => {
+    const current = entity();
+    if (!current) return NO_ANSWER;
+    const key = [
+      current.id,
+      ...[...(current.blockerTasks ?? []), ...(current.dependentTasks ?? [])]
+        .map((state) => state.id)
+        .sort(),
+    ].join(' ');
+    if (previous.key === key) return previous;
+    return {
+      key,
+      ids: new Set(untrack(() => referencedTaskIds(current.taskDependencies))),
+    };
+  }, NO_ANSWER);
+  return () => answered().ids;
+}
+
+/**
+ * States of a task's related tasks. The task's own read lists its visible
+ * blockers and readable dependents; a reference absent from those lists when
+ * they arrived belongs to a task the viewer cannot read. Only a reference that
+ * appears later, added by a write, is read on its own.
+ */
+export function createRelatedTaskStates(
+  query: TaskDependencyQuery,
+  ids: Accessor<readonly string[]>
+) {
+  const listed = createMemo(() => {
+    const entity = query.error ? undefined : query.data;
+    return new Map<string, TaskDependencyStateFieldsFragment>(
+      [...(entity?.blockerTasks ?? []), ...(entity?.dependentTasks ?? [])].map(
+        (state) => [state.id, state] as const
+      )
+    );
+  });
+  const added = createTaskDependencyStatesSource(() =>
+    ids().filter((id) => !listed().has(id) && !query.answered().has(id))
+  );
+  const states = createMemo(() => {
+    const merged = new Map(listed());
+    for (const [id, state] of added.states()) merged.set(id, state);
+    return merged;
+  });
+  return {
+    states,
+    pending: () => added.pending(),
+    error: () => added.error(),
+    refresh: () => added.refresh(),
+  };
 }
 
 /** Search pages hydrate facts in bounded batches, not one request per task row. */
@@ -126,7 +271,7 @@ export function createTaskDependencyStatesSource(
     },
   };
 }
-/** One normalized primary record and bounded, authorized related-state batches. */
+/** One normalized primary record with its related states from the same read. */
 export function createTaskDependencyModel(
   taskId: Accessor<string>,
   direction?: 'blockers' | 'dependents'
@@ -142,7 +287,7 @@ export function createTaskDependencyModel(
       ? value.references
       : [];
   };
-  const related = createTaskDependencyStatesSource(() => {
+  const related = createRelatedTaskStates(query, () => {
     const ids: string[] = [];
     if (direction !== 'dependents') {
       ids.push(

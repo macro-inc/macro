@@ -1,5 +1,6 @@
 use super::*;
-use crate::models::{CHAT_MODELS, RETIRED_MODELS, current_model};
+use crate::models::CHAT_MODELS;
+use agent_loop::{current_model as current_in, line_of};
 
 const SONNET_5_5: &str = "anthropic/claude-sonnet-5-5";
 const OPUS_5_5: &str = "anthropic/claude-opus-5-5";
@@ -61,28 +62,36 @@ fn only_the_current_openai_generation_is_offered() {
     assert_eq!(openai, ["openai/gpt-6-astra", GPT_6_2_SOL, GPT_6_LUNA]);
 }
 
+fn current_model(model: &str) -> &str {
+    current_in(model, CHAT_MODELS)
+}
+
 #[test]
-fn every_retired_model_is_replaced_by_an_offered_one() {
-    for (retired, replacement) in RETIRED_MODELS {
-        assert!(!CHAT_MODELS.contains(retired), "{retired} is still offered");
-        assert!(
-            CHAT_MODELS.contains(replacement),
-            "{replacement} is not offered"
-        );
-        assert_eq!(current_model(retired), *replacement);
+fn every_offered_model_is_its_channels_current_release() {
+    for model in CHAT_MODELS {
+        assert_eq!(current_model(model), *model);
+        if let Some(channel) = line_of(model) {
+            assert_eq!(
+                agent_loop::latest_in_channel(channel, CHAT_MODELS),
+                Some(*model),
+                "{model} is not the newest {channel} offered"
+            );
+        }
     }
+}
+
+#[test]
+fn a_release_off_the_catalog_runs_on_an_offered_one() {
     assert_eq!(current_model(HAIKU_4_5), HAIKU_5_5);
+    assert_eq!(current_model("anthropic/claude-sonnet-4-5"), SONNET_5_5);
+    assert_eq!(current_model("anthropic/claude-opus-4-1"), OPUS_5_5);
     assert_eq!(current_model("openai/gpt-6.1-sol"), GPT_6_2_SOL);
-    assert_eq!(current_model("openai/gpt-5.6"), GPT_6_2_SOL);
-    assert_eq!(current_model("openai/gpt-5.6-mini"), GPT_6_LUNA);
+    assert_eq!(current_model("openai/gpt-5-mini"), GPT_6_LUNA);
     assert_eq!(current_model(GEMINI_3_8_FLASH), GEMINI_HYDROGEN);
 }
 
 #[test]
-fn current_and_unknown_models_are_kept() {
-    for model in CHAT_MODELS {
-        assert_eq!(current_model(model), *model);
-    }
+fn channelless_models_are_kept() {
     assert_eq!(current_model("fireworks/kimi-k3"), "fireworks/kimi-k3");
     assert_eq!(current_model("auto"), "auto");
 }

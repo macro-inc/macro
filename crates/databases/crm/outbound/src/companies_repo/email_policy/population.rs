@@ -27,25 +27,8 @@ impl EmailHistoryPopulationRepository for CompaniesRepositoryImpl {
         email: &str,
         authority: EmailHistoryAuthority,
     ) -> Result<Option<EmailPolicyInteraction>, CrmError> {
-        let mut tx = self
-            .pool
-            .begin()
+        self.population_interactions(team, link, email, Some(authority))
             .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let Some(interaction) = self
-            .eligible_interactions_with_authority(&mut tx, team, link, email, Some(authority))
-            .await?
-        else {
-            return Ok(None);
-        };
-        tx.commit()
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        Ok(Some(EmailPolicyInteraction {
-            first_at: interaction.first_at,
-            last_at: interaction.last_at,
-            is_sent: interaction.is_sent,
-        }))
     }
 
     async fn populate_history_contact(
@@ -84,5 +67,35 @@ impl EmailHistoryPopulationRepository for CompaniesRepositoryImpl {
                 .await
         };
         result.map_err(super::super::lock_timeout_as_contended)
+    }
+}
+
+impl CompaniesRepositoryImpl {
+    pub(crate) async fn population_interactions(
+        &self,
+        team: Uuid,
+        link: Uuid,
+        email: &str,
+        authority: Option<EmailHistoryAuthority>,
+    ) -> Result<Option<EmailPolicyInteraction>, CrmError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let Some(interaction) = self
+            .eligible_interactions_with_authority(&mut tx, team, link, email, authority)
+            .await?
+        else {
+            return Ok(None);
+        };
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(Some(EmailPolicyInteraction {
+            first_at: interaction.first_at,
+            last_at: interaction.last_at,
+            is_sent: interaction.is_sent,
+        }))
     }
 }

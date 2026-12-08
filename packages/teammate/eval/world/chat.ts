@@ -210,11 +210,17 @@ const noImages: Shrink = async () => {
   throw new Error('the eval world has no images');
 };
 
-/** One of a message's `attachments`: an email thread from the fixture; anything else isn't viewable here. */
+/**
+ * One of a message's `attachments`: an email thread from the fixture, or
+ * what the fixture says another attachment comes to when fetched; anything
+ * else isn't viewable here.
+ */
 export const viewAttachment = async (
   { world }: WorldContext,
   { type, id }: { readonly type: string; readonly id: string }
 ): Promise<Viewed> => {
+  const seeded = world.seed.attachments?.[id];
+  if (seeded !== undefined) return (await viewed(seeded, noImages)).viewed;
   if (type !== 'email_thread')
     return (await viewed({ kind: 'unsupported', type }, noImages)).viewed;
   const thread = world.seed.email[id];

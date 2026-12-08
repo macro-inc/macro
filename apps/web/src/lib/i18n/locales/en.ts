@@ -32,6 +32,7 @@ import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
 import documentLoading from './en/document-loading';
 import drive from './en/drive';
+import emailAccounts from './en/email-accounts';
 import emailConnect from './en/email-connect';
 import emailEmpty from './en/email-empty';
 import emailThread from './en/email-thread';
@@ -125,6 +126,7 @@ export default {
   dictation,
   documentLoading,
   drive,
+  emailAccounts,
   emailConnect,
   emailEmpty,
   emailThread,

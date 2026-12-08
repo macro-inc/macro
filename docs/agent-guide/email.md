@@ -157,6 +157,30 @@ the periodic poll.
 
 ### Settings → Email
 
+Removing an owned inbox keeps its row visible as **Removing…** until background
+deletion finishes. Its actions disappear, Mail lists it as disabled, and sender
+and other inbox pickers exclude it. Only the tab that successfully started the
+removal shows the completion toast, once; other tabs update their lists silently.
+While an owned inbox is removing, the open links query also checks every 30
+seconds so a missed completion event does not leave the row stuck. Recovery
+checks stop when no owned removal remains; shared removals do not start them.
+When a read confirms completion, it drains any older account-catalog request
+and then reads Mail's catalog afresh, so an earlier response cannot keep the row.
+Reloading that tab or changing sign-in drops the pending notice. Removing a
+delegated inbox still drops its row and shows its immediate confirmation.
+In the initiating session, a successful owned removal stays disabled even if
+an older server or cached catalog does not yet report its removal state. If
+the sender disappears while Send is saving the draft, the composer preserves
+the text, stops that send and asks the person to reconnect it to send the draft;
+it never substitutes another connected inbox.
+The original sender stays selected even when it was chosen implicitly. A saved
+draft whose inbox is unavailable keeps the existing sender-switch restriction:
+reconnect its original inbox before changing its sender. Its text remains intact.
+Edits made after Send is refused still save locally under that original inbox,
+even when another connected inbox has become primary. This also applies before
+the first Send: the first autosave retains the inbox and sender address together;
+a disconnected sender never takes its address from another usable inbox.
+
 Each inbox row shows import progress and **Reconnect** when sign-in is needed;
 a delegate of an IMAP inbox sees **Ask the inbox owner to reconnect.** instead,
 because the password is the owner's. When **Force sync** meets provider pacing
@@ -784,6 +808,10 @@ resolve. Verify a cold open and switching directly between threads with delayed
 cache reads: neither should flash "Sorry, an unexpected error has occurred" or
 show the previous email. A failed load must still show its error and Retry action;
 reconciling an already-open offline draft must preserve its composer and text.
+Hold the first cache identity lookup until a received thread has loaded, then go
+offline and release it: resolving the same thread ID must keep its loaded pages
+and reply composer. A typed access denial or missing-thread response still takes
+precedence over those retained pages; navigating elsewhere must not show them.
 While a saved draft is read back, the reply area and the standalone composer
 keep the composer's frame with the shared skeleton where the recipients and
 text will be, never bare text. The phone composers keep their header actions,
@@ -1399,15 +1427,24 @@ reply draft to the latest message of a thread in one of the viewer's own
 inboxes (where Forward shows). Desktop: the ghost button at the right of the
 collapsed **Reply…** bar, and the title menu after Ask Macro. Touch: the same
 button where the draft's card would be, at the end of the last message, and the
-title menu; the floating reply row has none. While it writes, the button reads
-**Writing a reply…** with a spinner; the draft then shows through the ordinary
+title menu; the floating reply row has none. Pressing it opens an inline,
+auto-growing instruction field. Enter submits (including an empty instruction),
+Shift+Enter adds a line, and Escape cancels and returns focus to the button.
+While it writes, the row reads **Writing a reply…** with a spinner and the
+instruction in muted quotes; the draft then shows through the ordinary
 draft handling (inline on desktop, the draft's card on touch) with the
-**Drafted by Macro** footer and Rewrite. It is hidden while the latest message
+**Drafted by Macro** footer and Rewrite. Rewrite opens the same instruction row
+under the composer, uses its current text including unsaved edits, and locks
+editing and sending until the whole replacement arrives. It saves through the
+same composer, retaining recipients and attachments. On touch, Rewrite from
+the draft preview opens that draft's composer with its instruction row. Errors
+keep the original text and instruction for Try again. No chat or split opens.
+The Draft reply button is hidden while the latest message
 has any reply draft or a reply is open, and disabled offline. A draft saved
 meanwhile wins: the toast **This thread already has a draft** and that draft
 shows. Failures
 show **Failed to draft a reply** with Try again; an AI usage limit (a chosen
-paid model) shows the usage-limit dialog instead. With **Draft replies to
+paid model) also shows the usage-limit dialog. With **Draft replies to
 Focus emails ahead of time** on (see [Settings](settings.md#email-draft-reply)),
 Focus threads that need a reply get a draft written in the background, shown
 like any other saved reply.
@@ -1660,7 +1697,10 @@ deletion. The composer must explain that it kept the newer text, and the thread
 must have one replacement draft after reopening. If the saved file was only
 available on the deleted draft, its chip disappears and the composer asks for
 the file again. If the original composer still has the bytes, the replacement
-uploads them again.
+uploads them again. Repeat with a draft present in the thread snapshot but
+missing from the separate draft lookup: the reply still opens from the snapshot,
+and a replacement save must show the same notices and reconcile its files.
+An explicitly queued draft's first server save must not show a replacement notice.
 
 A completed discard must not resurrect on reload. Nor may one cut short:
 discard while a slow save is still on its way, close the tab at once and
@@ -2345,6 +2385,16 @@ mousedown, so the selection changes before the click completes; a normal click
 still works. Tags are available in the filter controls, not the sidebar.
 Rows have trailing selection checkmarks; Close filters dismisses the sheet
 without resetting its selections.
+
+## Checklist email bodies
+
+Send a body containing both checked and unchecked items, including a checklist
+after an introductory paragraph and a nested checklist. Recipients should see
+☑ and ☐ in the HTML and plain-text parts. Check both a confirmed agent send and
+an email review card. Reopen a saved draft and reload a review card: the editor
+should keep the original checked states and text, and sending it again should
+produce one marker per item. Copying a checklist from the editor keeps the
+ordinary clipboard export.
 
 ## Email reminders
 

@@ -1,8 +1,6 @@
 # crm
 
-CRM (Sales): companies, contacts and deal pipelines, email-driven population,
-and their HTTP, AI-tool and GraphQL surfaces. Features `lookup`, `search` and
-`email_discovery` are read-only sqlx slices: give a new caller the narrowest. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+CRM: companies, contacts, pipelines, email population and HTTP/AI/GraphQL surfaces. `lookup`, `search`, `email_discovery`: give callers the narrowest read slice. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
 
@@ -38,12 +36,13 @@ and their HTTP, AI-tool and GraphQL surfaces. Features `lookup`, `search` and
   guard's lock and hang the request.
 - Pipeline `edit` refuses `sharing` from a scoped agent session
   (`refuse_sharing`); new sharing fields join it.
+- Phone rollout and rollback floor: [guide](../../../docs/agent-guide/crm.md#phone-rollout).
 - Sales migrations are forward-only. `team_crm_settings.default_stages` is
   template-only. Cleanup retries the copy, then deletes complete ledger/Stage-label
   matches in 100-company pages; any unproved field retains the whole deal.
   Restore copies archived deals transactionally. Keep definitions/options,
   ledger, retirement ids and pipeline pointers while archived values need them.
-- Keep duplicated SQL identical: `SoupItem::name` sort keys, the search
+- Keep duplicate SQL identical: `SoupItem::name` sort keys, the search
   predicate in both company list files, the company-domain contact expression.
 
 ## Related

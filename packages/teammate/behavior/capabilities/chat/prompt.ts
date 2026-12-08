@@ -3,6 +3,7 @@ import type { Conversation, Entry, Queued } from './entry.ts';
 import passedOnText from './passed-on.md' with { type: 'text' };
 import replyText from './reply.md' with { type: 'text' };
 import rescueText from './rescue.md' with { type: 'text' };
+import rescueLabelText from './rescue-label.md' with { type: 'text' };
 
 /** Where to show typing, and to reply: top level in a DM, else the message's thread. */
 export const threadOf = (
@@ -44,6 +45,13 @@ export const replyPrompt = (
           ].join('\n'),
         ]),
   ].join('\n\n');
+
+/**
+ * What the job that answers in a dead reply run's place is called. It is said
+ * to whoever wrote (a quiet run's notice, the fallback line, its Macro task),
+ * so it is in their words, never the runtime's.
+ */
+export const rescueLabel = rescueLabelText.trim();
 
 /** The task the agent hands itself when a reply run died before answering. */
 export const rescueTask = ({ messages }: Conversation, why: string): string =>

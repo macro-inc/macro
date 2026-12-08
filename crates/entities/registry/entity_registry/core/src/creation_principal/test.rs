@@ -21,6 +21,7 @@ fn user() -> MacroUserAuthentication {
         agent_id: None,
         agent_via: None,
         routine_id: None,
+        artifact_id: None,
         macro_user_id: user_id(),
         user_context: Default::default(),
     }

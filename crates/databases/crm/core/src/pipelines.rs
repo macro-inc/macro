@@ -1,5 +1,6 @@
 //! Company/contact pipelines: CRM policy over reusable database storage.
 
+mod activity;
 mod columns;
 pub mod records;
 mod references;
@@ -142,6 +143,9 @@ pub struct Pipeline {
     pub primary_column_id: ColumnId,
     /// Stable identities for Outcome and amount/currency fields.
     pub commercial_fields: super::pipeline_commercial::CommercialFields,
+    /// Internal identity retained even after the optional activity field is deleted.
+    #[serde(skip)]
+    pub last_activity_column_id: Option<ColumnId>,
     /// Whether the pipeline has a team grant.
     pub sharing: PipelineSharing,
     /// Creation time.
@@ -244,6 +248,8 @@ pub struct PipelineBlueprint {
     pub record_type: Option<PipelineRecordType>,
     /// Outcome and amount/currency fields provisioned with a tracked pipeline's table.
     pub commercial_fields: super::pipeline_commercial::CommercialFields,
+    /// Computed company activity field, absent for other pipeline kinds.
+    pub last_activity_column_id: Option<ColumnId>,
     /// Initial grants.
     pub sharing: PipelineSharing,
     /// Schema owned by the database domain.
@@ -435,6 +441,19 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         &self,
         id: Uuid,
     ) -> impl Future<Output = Result<Option<Self::Guard>, Self::Error>> + Send;
+    /// Record a newly provisioned activity column under the pipeline write guard.
+    fn set_activity_column(
+        &self,
+        guard: &mut Self::Guard,
+        id: Uuid,
+        column: ColumnId,
+    ) -> impl Future<Output = Result<(), Self::Error>> + Send;
+    /// Last email interaction for readable companies only. Denied records are absent.
+    fn company_activity(
+        &self,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, DateTime<Utc>>, Self::Error>> + Send;
     /// Read stage rules, keyed by stable column and option identities.
     fn stage_requirements(
         &self,
@@ -712,10 +731,9 @@ pub trait PipelineService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         query: StorageRowsQuery,
     ) -> impl Future<Output = Result<StorageRows, PipelineError>> + Send;
-    /// [`Self::read_rows`] for an import's resume: a lock wait past the
-    /// timeout, or a lost deadlock, is the retriable
-    /// [`super::model::CrmError::Contended`], not a storage failure.
-    fn read_import_rows(
+    /// Read committed stored cells for replay checks and write comparisons, without
+    /// computed activity. Lock contention is retriable, as for an import resume.
+    fn read_stored_rows(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[RowId],
@@ -938,7 +956,7 @@ pub(crate) fn pipeline_blueprint(
     let id = macro_uuid::generate_uuid_v7();
     let primary_column_id = ColumnId::generate();
     // Only a pipeline that tracks a record holds deals; a generic one is a free-form table.
-    let (columns, commercial_fields) = match input.record_type {
+    let (mut columns, commercial_fields) = match input.record_type {
         Some(record_type) => {
             let mut columns = tracked_columns(primary_column_id, record_type, labels);
             let commercial_fields = super::pipeline_commercial::provision(&mut columns);
@@ -946,8 +964,16 @@ pub(crate) fn pipeline_blueprint(
         }
         None => (generic_columns(primary_column_id), Default::default()),
     };
+    let last_activity_column_id =
+        (input.record_type == Some(PipelineRecordType::Company)).then(|| {
+            let column = activity::column();
+            let id = column.id;
+            columns.push(column);
+            id
+        });
     PipelineBlueprint {
         commercial_fields,
+        last_activity_column_id,
         id,
         team_id,
         record_type: input.record_type,
@@ -993,6 +1019,24 @@ pub fn import_blueprint(
     let mut blueprint = pipeline_blueprint(team_id, creator, input, stages);
     blueprint.id = import.record_id;
     blueprint.database.columns.extend(fields);
+    if let Some(activity) = blueprint.last_activity_column_id {
+        let name = activity::column_name(
+            blueprint
+                .database
+                .columns
+                .iter()
+                .filter(|column| column.id != activity)
+                .map(|column| column.name.as_str()),
+        );
+        if let Some(column) = blueprint
+            .database
+            .columns
+            .iter_mut()
+            .find(|column| column.id == activity)
+        {
+            column.name = name;
+        }
+    }
     blueprint.import = Some(import);
     blueprint
 }
@@ -1198,6 +1242,13 @@ where
                 }
             },
         };
+        let pipeline = self
+            .repo
+            .get_many(&[pipeline.id])
+            .await
+            .map_err(storage)?
+            .pop()
+            .ok_or(PipelineError::NotFound)?;
         Ok((pipeline, viewer, guard))
     }
 
@@ -1208,6 +1259,7 @@ where
         pipeline: &Pipeline,
         mut batch: OpBatch,
     ) -> Result<OpBatch, PipelineError> {
+        activity::validate_writes(pipeline.last_activity_column_id, &batch)?;
         // Insert defaults come first so they can satisfy a stage's required fields.
         // The table read for them also serves the stage rules.
         let mut table = None;
@@ -1619,10 +1671,19 @@ where
             .map(|table| (table.table, table))
             .collect();
         let mut entries = Vec::with_capacity(references.len());
+        let activity_request = Arc::new(activity::CompanyActivityRequest::new(
+            &self.repo,
+            viewer.as_ref(),
+            None,
+        ));
         for (pipeline, grant, group) in groups {
-            let Some(table) = tables.remove(&pipeline.table_id) else {
+            let Some(mut table) = tables.remove(&pipeline.table_id) else {
                 continue;
             };
+            activity::decorate_columns(pipeline, &mut table.columns);
+            let projection =
+                activity::CompanyActivity::for_pipeline(activity_request.clone(), pipeline);
+            table.project(&projection).await?;
             let cells: HashMap<_, _> = table
                 .rows
                 .into_iter()
@@ -1889,13 +1950,23 @@ where
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<TableDetail, PipelineError> {
-        let pipeline = self.pipeline(&receipt).await?;
+        let pipeline = self
+            .with_activity_column(self.pipeline(&receipt).await?)
+            .await;
         let _guard = self
             .repo
             .lock_live(pipeline.id)
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
+        // A concurrent first reader can commit while our failed upgrade waits for this guard.
+        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
+            && pipeline.last_activity_column_id.is_none()
+        {
+            self.pipeline(&receipt).await?
+        } else {
+            pipeline
+        };
         let mut table = self
             .databases
             .storage_tables(pipeline.database_id)
@@ -1912,6 +1983,7 @@ where
         for column in &mut table.columns {
             column.writable &= editable;
         }
+        activity::decorate_columns(&pipeline, &mut table.columns);
         Ok(table)
     }
 
@@ -1935,20 +2007,32 @@ where
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         query: StorageRowsQuery,
     ) -> Result<StorageRows, PipelineError> {
-        let pipeline = self.pipeline(&receipt).await?;
+        let pipeline = self
+            .with_activity_column(self.pipeline(&receipt).await?)
+            .await;
         let _guard = self
             .repo
             .lock_live(pipeline.id)
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
+        // A concurrent first reader can commit while our failed upgrade waits for this guard.
+        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
+            && pipeline.last_activity_column_id.is_none()
+        {
+            self.pipeline(&receipt).await?
+        } else {
+            pipeline
+        };
+        let viewer = actor(&receipt)?;
+        let projection = activity::CompanyActivity::new(&self.repo, &pipeline, viewer.as_ref());
         Ok(self
             .databases
-            .storage_rows(pipeline.database_id, pipeline.table_id, query)
+            .storage_rows_projected(pipeline.database_id, pipeline.table_id, query, &projection)
             .await?)
     }
 
-    async fn read_import_rows(
+    async fn read_stored_rows(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[RowId],
@@ -1962,9 +2046,7 @@ where
         {
             ImportReadLock::Locked(guard) => guard,
             ImportReadLock::Gone => return Err(PipelineError::NotFound),
-            ImportReadLock::Contended => {
-                return Err(super::model::CrmError::Contended.into());
-            }
+            ImportReadLock::Contended => return Err(super::model::CrmError::Contended.into()),
         };
         Ok(self
             .databases
@@ -1977,17 +2059,26 @@ where
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[RowId],
     ) -> Result<Vec<StorageRow>, PipelineError> {
-        let pipeline = self.pipeline(&receipt).await?;
+        let pipeline = self
+            .with_activity_column(self.pipeline(&receipt).await?)
+            .await;
         let _guard = self
             .repo
             .lock_live(pipeline.id)
             .await
             .map_err(storage)?
             .ok_or(PipelineError::NotFound)?;
-        Ok(self
-            .databases
-            .storage_row_cells(pipeline.database_id, pipeline.table_id, rows)
-            .await?)
+        // A concurrent first reader can commit while our failed upgrade waits for this guard.
+        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
+            && pipeline.last_activity_column_id.is_none()
+        {
+            self.pipeline(&receipt).await?
+        } else {
+            pipeline
+        };
+        let viewer = actor(&receipt)?;
+        self.read_projected_rows(&pipeline, viewer.as_ref(), rows)
+            .await
     }
 
     async fn record_rows(

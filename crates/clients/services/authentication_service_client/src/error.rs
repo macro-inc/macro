@@ -9,6 +9,8 @@ pub enum AuthServiceClientError {
     Forbidden,
     #[error("not found")]
     NotFound,
+    #[error("invalid request: {details}")]
+    InvalidRequest { details: String },
     #[error("internal server error: {details}")]
     InternalServerError { details: String },
     #[error("unable to build request: {details}")]

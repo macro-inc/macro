@@ -34,6 +34,8 @@ pub struct SoupCrmCompany<T = ()> {
     pub name: Option<String>,
     /// Display description from the primary domain's directory entry.
     pub description: Option<String>,
+    /// Logo URL resolved from the primary domain directory entry.
+    pub icon_url: Option<String>,
     /// Whether email sync is enabled for this company.
     pub email_sync: bool,
     /// Whether the company is hidden from CRM listings. Soup filters

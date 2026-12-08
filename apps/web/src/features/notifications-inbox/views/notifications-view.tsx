@@ -647,6 +647,22 @@ export function NotificationsView(props: NotificationsViewProps) {
     fireAndForget(afterFolding(leaving, remove), 'notifications-inbox');
   };
 
+  /**
+   * A done chosen inside the preview, such as an email's checkmark, is the
+   * shown row's Mark done: it archives an email's thread, and the preview and
+   * the list's focus move on from the row.
+   */
+  const markShownDone = () => {
+    const row = selection.selected();
+    if (!row) return false;
+    dropMove();
+    // The list's focus may have moved off the shown row with the pointer; it
+    // moves on from the row the done takes, as the preview does.
+    if (rowsById().has(row.id)) list.focus.set(row.id);
+    markDone([row]);
+    return true;
+  };
+
   /** What a card's menu does, on the card it was opened on. */
   const menuActions: InboxMenuActions = {
     markDone: ({ row, notification }) => {
@@ -1297,6 +1313,7 @@ export function NotificationsView(props: NotificationsViewProps) {
                                 navigationRequest={selection.navigationRequest()}
                                 focusRequest={previewComposerFocus()}
                                 onEscapeToList={focusList}
+                                onMarkDone={markShownDone}
                                 orchestrator={orchestrator}
                                 splitPanelContext={panel}
                               />

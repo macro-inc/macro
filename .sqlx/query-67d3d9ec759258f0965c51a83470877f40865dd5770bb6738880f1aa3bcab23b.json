@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload) SELECT id,$1,payload FROM UNNEST($2::uuid[],$3::jsonb[]) AS batch(id,payload)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "JsonbArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "67d3d9ec759258f0965c51a83470877f40865dd5770bb6738880f1aa3bcab23b"
+}

@@ -1,5 +1,6 @@
 import 'fake-indexeddb/auto';
 import { IDBFactory } from 'fake-indexeddb';
+import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { message } from '../../email-message/tests/messages';
 import type {
@@ -7,6 +8,7 @@ import type {
   EmailInbox,
   SaveEmailDraft,
 } from '../context/compose-capabilities';
+import { decodeBase64Utf8 } from '../core/decode-base64';
 import { createComposeContext } from '../tests/capabilities';
 import { mountEmailComposer } from '../tests/composer';
 import { mountReplyComposer } from '../tests/reply';
@@ -86,6 +88,114 @@ const directions = [
   ['Outlook', 'Gmail', outlook, gmail],
   ['Gmail', 'Outlook', gmail, outlook],
 ] as const;
+
+it('retains the autosaved inbox and sender when it disconnects before the first Send', async () => {
+  const context = createComposeContext();
+  const original = { ...gmail, id: 'inbox' };
+  const other = { ...outlook, id: 'other' };
+  const [inboxes, setInboxes] = createSignal([original, other]);
+  context.accounts.inboxes = inboxes;
+  context.accounts.primaryId = () => inboxes()[0]?.id;
+  context.drafts.saveLocalDraft = (input) =>
+    localDrafts.saveLocalDraft({
+      ...input,
+      inboxId: input.inboxId ?? context.accounts.primaryId(),
+    });
+  const saved = Promise.withResolvers<SaveEmailDraft>();
+  context.drafts.saveDraft = vi.fn(async (input) => {
+    saved.resolve(input);
+    return {
+      draftId: input.draft.db_id ?? input.clientHandles!.draftId,
+      threadId: input.draft.thread_db_id ?? input.clientHandles?.threadId,
+      inboxId: input.inboxId,
+    };
+  });
+  const root = mountEmailComposer(context);
+  try {
+    root.edit('Autosave before sending');
+    const input = await saved.promise;
+    const draftId = input.draft.db_id ?? input.clientHandles!.draftId;
+    expect(await localDrafts.readLocalDraft(draftId)).toMatchObject({
+      inboxId: original.id,
+      senderEmail: original.email_address,
+    });
+
+    setInboxes([other]);
+    root.edit('Keep the original envelope');
+    await root.state.flushLocal();
+    expect(await localDrafts.readLocalDraft(draftId)).toMatchObject({
+      inboxId: original.id,
+      senderEmail: original.email_address,
+      content: { sender_email: original.email_address },
+    });
+    root.state.context.onSend();
+    await root.state.flushLocal();
+    expect(context.delivery.sendMessage).not.toHaveBeenCalled();
+    expect(root.state.context.fromAddress?.()).toBe(original.email_address);
+  } finally {
+    root.dispose();
+  }
+});
+
+it.each([true, false])(
+  'keeps later local edits on the disconnected sender after Send is refused (explicit: %s)',
+  async (explicit) => {
+    const context = createComposeContext();
+    const original = { ...gmail, id: 'inbox' };
+    const other = { ...outlook, id: 'other' };
+    const [inboxes, setInboxes] = createSignal([original, other]);
+    context.accounts.inboxes = inboxes;
+    context.accounts.primaryId = () => inboxes()[0]?.id;
+    // Match the production adapter's fallback, and use the real working-copy store.
+    context.drafts.saveLocalDraft = (input) =>
+      localDrafts.saveLocalDraft({
+        ...input,
+        inboxId: input.inboxId ?? context.accounts.primaryId(),
+      });
+    const saving = Promise.withResolvers<SaveEmailDraft>();
+    const releaseSave = Promise.withResolvers<void>();
+    context.drafts.saveDraft = vi.fn(async (input) => {
+      saving.resolve(input);
+      await releaseSave.promise;
+      return {
+        draftId: input.draft.db_id ?? input.clientHandles!.draftId,
+        threadId: input.draft.thread_db_id ?? input.clientHandles?.threadId,
+        inboxId: input.inboxId,
+      };
+    });
+    const refused = Promise.withResolvers<void>();
+    context.notices.feedback.failure = vi.fn(() => {
+      refused.resolve();
+      return undefined;
+    });
+    const root = mountEmailComposer(context, undefined, {
+      initialInboxId: explicit ? original.id : undefined,
+    });
+    try {
+      root.edit('Before disconnect');
+      root.state.context.onSend();
+      const input = await saving.promise;
+      const draftId = input.draft.db_id ?? input.clientHandles!.draftId;
+      setInboxes([other]);
+      releaseSave.resolve();
+      await refused.promise;
+      expect(context.delivery.sendMessage).not.toHaveBeenCalled();
+
+      root.edit('Keep this edit on the original inbox');
+      await root.state.flushLocal();
+      const stored = await localDrafts.readLocalDraft(draftId);
+      expect(stored).toMatchObject({
+        inboxId: original.id,
+      });
+      expect(decodeBase64Utf8(stored?.content.body_html ?? '')).toContain(
+        'Keep this edit on the original inbox'
+      );
+    } finally {
+      releaseSave.resolve();
+      root.dispose();
+    }
+  }
+);
 
 it.each(directions)(
   'keeps saving a draft locally after its sender moves it from %s to %s',

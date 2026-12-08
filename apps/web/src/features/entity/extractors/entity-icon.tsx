@@ -53,6 +53,11 @@ export function EntityIcon(props: EntityIconProps) {
       fallback={
         <CoreEntityIcon
           targetType={iconType()}
+          iconUrl={
+            props.entity.type === 'crm_company'
+              ? props.entity.iconUrl
+              : undefined
+          }
           appearance={
             supportsEntityAppearance(props.entity) ||
             (props.entity.type === 'project' &&

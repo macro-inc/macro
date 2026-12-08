@@ -23,6 +23,8 @@ struct Fake {
     link: Option<Link>,
     listed: Vec<Link>,
     delegated: bool,
+    removing: bool,
+    mailbox_issue: Option<email_types::service::link::MailboxIssue>,
     fail: Option<&'static str>,
     calls: Arc<Mutex<Vec<Call>>>,
 }
@@ -74,7 +76,8 @@ impl InboxCatalogRepository for Fake {
                 calendar_disabled: false,
                 has_calendar_data: false,
                 mailbox_unavailable: false,
-                mailbox_issue: None,
+                removing: self.removing,
+                mailbox_issue: self.mailbox_issue,
                 unreadable_messages: 0,
             })
             .collect())
@@ -176,4 +179,19 @@ async fn listing_marks_only_the_callers_own_inboxes_as_owned() {
         access,
         vec![(OWN, InboxAccess::Own), (SHARED, InboxAccess::Delegated)]
     );
+}
+
+#[tokio::test]
+async fn removing_inbox_keeps_its_status_despite_a_mailbox_issue() {
+    let mut inbox = link(OWN, CALLER);
+    inbox.provider = UserProvider::Imap;
+    let fake = Fake {
+        listed: vec![inbox],
+        removing: true,
+        mailbox_issue: Some(email_types::service::link::MailboxIssue::CredentialsUnreadable),
+        ..Default::default()
+    };
+    let caller = MacroUserIdStr::try_from(CALLER.to_string()).unwrap();
+    let entries = service(fake).list(&caller).await.unwrap();
+    assert_eq!(entries[0].sync_status, EmailSyncStatus::Removing);
 }

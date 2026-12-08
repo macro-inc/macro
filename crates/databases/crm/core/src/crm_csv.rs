@@ -23,6 +23,14 @@ const COMPANY_KEY_HEADERS: &[&str] = &["domain", "domains", "website"];
 const CONTACT_NAME_HEADERS: &[&str] = &["contact", "name", "contact name"];
 /// Headers holding a contact's email.
 const CONTACT_KEY_HEADERS: &[&str] = &["email", "email address"];
+const CONTACT_PHONE_HEADERS: &[&str] = &[
+    "phone",
+    "phone number",
+    "mobile",
+    "mobile phone",
+    "work phone",
+    "telephone",
+];
 /// Company columns that pipeline entries hold now, rather than companies.
 pub const COMPANY_PIPELINE_FIELDS: &[&str] = &[
     "stage",
@@ -167,6 +175,8 @@ pub struct RecordRow {
     pub key: String,
     /// The row's other non-empty cells: header and value.
     pub values: Vec<(String, String)>,
+    /// Validated contact phone numbers, separate from pipeline fields.
+    pub phones: Vec<phone_number::PhoneNumber>,
 }
 
 /// The rows of a CSV that name a record.
@@ -174,8 +184,10 @@ pub struct RecordRow {
 pub struct RecordRows {
     /// Rows with a usable domain or email, in file order.
     pub rows: Vec<RecordRow>,
-    /// Rows without one.
+    /// Rows with no usable key.
     pub skipped: usize,
+    /// Phone cells containing a refused number; valid numbers are still kept.
+    pub invalid_cells: usize,
     /// Headers other than the record's name and key, in file order.
     pub other_headers: Vec<String>,
 }
@@ -186,6 +198,7 @@ pub struct RecordRows {
 pub fn record_rows(
     table: &CsvTable,
     record_type: PipelineRecordType,
+    phone_numbers_enabled: bool,
 ) -> Result<RecordRows, CsvError> {
     let (name_headers, key_headers) = match record_type {
         PipelineRecordType::Company => (COMPANY_NAME_HEADERS, COMPANY_KEY_HEADERS),
@@ -202,11 +215,28 @@ pub fn record_rows(
         })
     })?;
     let name_index = header_index(&table.headers, name_headers).filter(|&i| i != key_index);
+    let phone_columns: Vec<usize> = table
+        .headers
+        .iter()
+        .enumerate()
+        .filter(|(_, header)| {
+            phone_numbers_enabled
+                && record_type == PipelineRecordType::Contact
+                && CONTACT_PHONE_HEADERS.contains(&header.trim().to_ascii_lowercase().as_str())
+        })
+        .map(|(index, _)| index)
+        .collect();
     let other: Vec<usize> = (0..table.headers.len())
-        .filter(|&i| i != key_index && Some(i) != name_index && !table.headers[i].is_empty())
+        .filter(|&i| {
+            i != key_index
+                && Some(i) != name_index
+                && !phone_columns.contains(&i)
+                && !table.headers[i].is_empty()
+        })
         .collect();
     let mut rows = Vec::new();
     let mut skipped = 0;
+    let mut invalid_cells = 0;
     for row in &table.rows {
         let key = match record_type {
             PipelineRecordType::Company => first_domain(&row[key_index]),
@@ -220,16 +250,45 @@ pub fn record_rows(
             .map(|i| imported_text(&row[i]))
             .filter(|name| !name.is_empty())
             .unwrap_or_else(|| key.clone());
+        let mut phones = Vec::new();
+        for &column in &phone_columns {
+            let mut invalid = false;
+            for text in row[column]
+                .split([';', ','])
+                .map(imported_text)
+                .filter(|text| !text.is_empty())
+            {
+                let Some(phone) = phone_number::PhoneNumber::parse(&text) else {
+                    invalid = true;
+                    continue;
+                };
+                if phones.contains(&phone) {
+                    continue;
+                }
+                if phones.len() == super::contact_phones::MAX_CONTACT_PHONES {
+                    invalid = true;
+                    continue;
+                }
+                phones.push(phone);
+            }
+            invalid_cells += usize::from(invalid);
+        }
         let values = other
             .iter()
             .map(|&i| (table.headers[i].clone(), imported_text(&row[i])))
             .filter(|(_, value)| !value.is_empty())
             .collect();
-        rows.push(RecordRow { name, key, values });
+        rows.push(RecordRow {
+            name,
+            key,
+            values,
+            phones,
+        });
     }
     Ok(RecordRows {
         rows,
         skipped,
+        invalid_cells,
         other_headers: other.iter().map(|&i| table.headers[i].clone()).collect(),
     })
 }

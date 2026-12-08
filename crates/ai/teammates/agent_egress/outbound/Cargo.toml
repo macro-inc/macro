@@ -19,7 +19,7 @@ lru = { workspace = true }
 macro_auth = { workspace = true }
 macro_db_client = { workspace = true, default-features = true }
 macro_tower_layers = { workspace = true }
-macro_user_id = { workspace = true }
+macro_user_id = { workspace = true, features = ["sqlx"] }
 macro_uuid = { workspace = true }
 mcp_toolset = { workspace = true }
 model_owner = { workspace = true }
@@ -44,6 +44,7 @@ agent_runtime_protocol_core = {workspace = true, features = ["transport"], defau
 agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
 
 [dev-dependencies]
+connectors_outbound = { workspace = true, features = ["test-fakes"] }
 axum = { workspace = true }
 bot_id = { workspace = true, features = ["test-utils"] }
 bytes = { workspace = true }

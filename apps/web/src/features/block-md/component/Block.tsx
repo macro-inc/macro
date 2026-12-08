@@ -1,8 +1,13 @@
 import { markdownEntityFromMetadata } from '@app/features/entity-appearance/queries/document-appearance';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { useSplitRouter } from '@app/lib/split-router';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SidePanel } from '@components/app/side-panel';
-import { useCanAutofocusSplitContent } from '@components/app/split-layout/layoutUtils';
+import {
+  returnSplitToRecentListView,
+  useCanAutofocusSplitContent,
+  useSplitPanelOrThrow,
+} from '@components/app/split-layout/layoutUtils';
 import { useNavigatedFromJK } from '@components/app/useNavigatedFromJK';
 import { useBlockAliasedName, useBlockId, useIsNestedBlock } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
@@ -24,6 +29,7 @@ import {
   useIsDocumentOwner,
 } from '@core/signal/permissions';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { DocumentEntity } from '@entity';
 import { DocumentNotificationReadMarker } from '@notifications';
 import { Property } from '@property';
@@ -31,6 +37,7 @@ import { AssigneeEditorProvider } from '@property/agent-assignee/assignee-editor
 import { Show, Suspense } from 'solid-js';
 import { createMarkdownDocumentState } from '../context/markdown-document-state';
 import type { MarkdownData } from '../definition';
+import { leaveDeletedMarkdownBlock } from '../leave-deleted-markdown-block';
 import { createMarkdownRouteNavigation } from '../primitives/create-markdown-route-navigation';
 import { loadMarkdownCachedSnapshot } from '../queries/markdown-document-operations';
 import type { MarkdownDocumentKind, MarkdownDocumentSource } from '../types';
@@ -54,6 +61,15 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
   useBlockEntityCommands();
 
   const documentId = useBlockId();
+  const router = useSplitRouter();
+  const split = useSplitPanelOrThrow();
+  const leaveDeleted = () =>
+    fireAndForget(
+      leaveDeletedMarkdownBlock(router, documentId, (options) =>
+        returnSplitToRecentListView(split.handle, options)
+      ),
+      'block-md'
+    );
   const canAutofocus = useCanAutofocusSplitContent();
   const { navigatedFromJK } = useNavigatedFromJK();
   const currentBlockName = useBlockAliasedName();
@@ -166,6 +182,11 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
                       <MobileMarkdownHeader
                         collaborationStatus={collaborationStatus}
                         permissions={permissions()}
+                        onDelete={
+                          kind === 'document' || kind === 'task'
+                            ? leaveDeleted
+                            : undefined
+                        }
                       />
                     </Show>
                   </Suspense>
