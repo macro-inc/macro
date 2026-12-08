@@ -3,6 +3,8 @@
 
 use std::collections::BTreeMap;
 
+pub use super::view_sort::{PipelineSavedView, PipelineSortField, PipelineViewSortRequest};
+
 use chrono::{DateTime, Utc};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
@@ -245,6 +247,8 @@ pub struct PipelineFields {
     pub pipeline: AccessiblePipeline,
     /// Its fields in column order; a tracked pipeline's first names its record.
     pub fields: Vec<PipelineFieldSummary>,
+    /// Named views and their current sort; All records is browser-local.
+    pub views: Vec<PipelineSavedView>,
     /// Its table's version when read.
     pub version: i64,
 }
@@ -257,6 +261,11 @@ impl From<&PipelineOverview> for PipelineFields {
                 .fields
                 .iter()
                 .map(|field| PipelineFieldSummary::for_pipeline(field, overview))
+                .collect(),
+            views: overview
+                .views
+                .iter()
+                .map(|view| PipelineSavedView::new(view, overview))
                 .collect(),
             version: overview.version.0,
         }
@@ -706,7 +715,7 @@ pub struct OptionRemoval {
     pub label: String,
 }
 
-/// Changes to a pipeline's name, sharing, fields and options, applied
+/// Changes to a pipeline's name, sharing, fields, options and saved-view sort, applied
 /// together.
 #[derive(Debug, Clone, Default, Deserialize, utoipa::ToSchema)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -735,6 +744,9 @@ pub struct EditPipelineRequest {
     /// Options to delete.
     #[serde(default)]
     pub remove_options: Vec<OptionRemoval>,
+    /// Replace a named view's sort for everyone using it.
+    #[serde(default)]
+    pub view_sort: Option<PipelineViewSortRequest>,
 }
 
 /// A CSV to import: exactly one of its text or a CSV file in Macro.

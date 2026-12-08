@@ -1,4 +1,7 @@
-import { useCalendarPager } from '@app/features/calendar/components/CalendarPagerContext';
+import {
+  type CalendarPagerContextValue,
+  useCalendarPager,
+} from '@app/features/calendar/components/CalendarPagerContext';
 import {
   type CalendarNavigationContext,
   CalendarNavigationProvider,
@@ -8,7 +11,63 @@ import { SnapPager } from '@ui/components/SnapPager/SnapPager';
 import type { ParentProps } from 'solid-js';
 import { createEffect, on, onCleanup } from 'solid-js';
 import { useCalendarFocus } from '../calendar-focus-target';
-import { useCalendarViewport } from '../context/calendar-viewport-context';
+import {
+  type CalendarViewportContext,
+  useCalendarViewport,
+} from '../context/calendar-viewport-context';
+
+export function createCalendarGridNavigation(options: {
+  pager: CalendarPagerContextValue;
+  viewport: CalendarViewportContext;
+  focus: ReturnType<typeof useCalendarFocus>;
+  onAgendaSelect: (date: Date | undefined) => void;
+}): CalendarNavigationContext {
+  createEffect(
+    on(options.focus.pendingNavigationTarget, (target) => {
+      if (target) options.pager.navigateToDate(target.date);
+    })
+  );
+  onCleanup(
+    options.viewport.register(() => ({
+      date: options.pager.navigationDate().getTime(),
+      gridScrollTop: timeGridScroller(options.pager.activePage()?.element())
+        ?.scrollTop,
+    }))
+  );
+  return {
+    periodView: options.pager.periodView,
+    activeDate: options.pager.activeDate,
+    navigationDate: options.pager.navigationDate,
+    displayRange: () => {
+      const info = options.pager.activeDateInfo();
+      return info ? { start: info.start, end: info.end } : undefined;
+    },
+    weekRange: () => {
+      const info = options.pager.activeDateInfo();
+      return info?.view.type === 'timeGridWeek'
+        ? { start: info.start, end: info.end }
+        : undefined;
+    },
+    visibleRange: () => {
+      const range = options.pager.visibleRange();
+      return range
+        ? { start: new Date(range.start), end: new Date(range.end) }
+        : undefined;
+    },
+    gotoDate: options.pager.gotoDate,
+    navigateToDate: options.pager.navigateToDate,
+    navigateToToday: options.pager.navigateToToday,
+    previousPeriod: options.pager.previousPeriod,
+    nextPeriod: options.pager.nextPeriod,
+    changeView: (period) => {
+      if (period === 'agenda') {
+        options.onAgendaSelect(options.pager.navigationDate());
+        return;
+      }
+      options.pager.changeView(period);
+    },
+  };
+}
 
 /** Adapts the grid pager to workspace navigation without exposing its renderer. */
 export function CalendarGridNavigation(
@@ -19,51 +78,12 @@ export function CalendarGridNavigation(
   const calendarPager = useCalendarPager();
   const viewport = useCalendarViewport();
   const focus = useCalendarFocus();
-  createEffect(
-    on(focus.pendingNavigationTarget, (target) => {
-      if (target) calendarPager.navigateToDate(target.date);
-    })
-  );
-  onCleanup(
-    viewport.register(() => ({
-      date: calendarPager.navigationDate().getTime(),
-      gridScrollTop: timeGridScroller(calendarPager.activePage()?.element())
-        ?.scrollTop,
-    }))
-  );
-  const navigation: CalendarNavigationContext = {
-    periodView: calendarPager.periodView,
-    activeDate: calendarPager.activeDate,
-    navigationDate: calendarPager.navigationDate,
-    displayRange: () => {
-      const info = calendarPager.activeDateInfo();
-      return info ? { start: info.start, end: info.end } : undefined;
-    },
-    weekRange: () => {
-      const info = calendarPager.activeDateInfo();
-      return info?.view.type === 'timeGridWeek'
-        ? { start: info.start, end: info.end }
-        : undefined;
-    },
-    visibleRange: () => {
-      const range = calendarPager.visibleRange();
-      return range
-        ? { start: new Date(range.start), end: new Date(range.end) }
-        : undefined;
-    },
-    gotoDate: calendarPager.gotoDate,
-    navigateToDate: calendarPager.navigateToDate,
-    navigateToToday: calendarPager.navigateToToday,
-    previousPeriod: calendarPager.previousPeriod,
-    nextPeriod: calendarPager.nextPeriod,
-    changeView: (period) => {
-      if (period === 'agenda') {
-        props.onAgendaSelect(calendarPager.navigationDate());
-        return;
-      }
-      calendarPager.changeView(period);
-    },
-  };
+  const navigation = createCalendarGridNavigation({
+    pager: calendarPager,
+    viewport,
+    focus,
+    onAgendaSelect: (date) => props.onAgendaSelect(date),
+  });
 
   return (
     <CalendarNavigationProvider value={navigation}>

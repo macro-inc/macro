@@ -44,7 +44,3 @@ does not follow its text, or each trim narrows the row and trims again.
 
 - `bun run test src/features/entity src/lib/core/component/AI/primitives`
 - `bun run type-check`
-- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts search-snippet.browser.e2e.ts`
-  for search rows
-- `bunx playwright test --config src/features/entity/browser-test/playwright.config.ts member-address.browser.e2e.ts`
-  for where a channel row shows a member's address

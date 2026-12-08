@@ -3,7 +3,7 @@ edition = "2024"
 name = "connectors_e2e"
 publish = false
 version = "0.1.0"
-description = "Test support: drives Macro's connectors on dev through its public HTTP API and an agent session, as two test accounts, against real Pipedream, Macro Connect, a native MCP server and the GitHub link."
+description = "Test support: drives Macro's connectors on dev through its public HTTP API and an agent session, as two test accounts, against real Pipedream, a native MCP server and the GitHub link."
 
 [dependencies]
 lazy-regex = { workspace = true }

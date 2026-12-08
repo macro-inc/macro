@@ -1,4 +1,9 @@
 export default {
+  addSidebarTask: 'Add a task',
+  searchSidebarTasks: 'Search tasks',
+  removeSidebarTask: 'Remove {{title}} from list',
+  noSidebarTasks: 'No tasks in this list',
+  noSidebarTaskMatches: 'No tasks match',
   dayEvents: 'Day events',
   openDayView: 'Open day view',
   createOnDay: 'Create event on selected day',
@@ -575,6 +580,11 @@ export default {
   outOfOfficeDeclinesNone:
     'Your calendar will show you as away for this time; conflicting invitations are left untouched.',
   guestEditsRestricted: 'Only the organizer can change this event.',
+  timeLockCancelled: "Cancelled events can't be moved",
+  timeLockReadOnly: 'This calendar is read-only',
+  timeLockOrganizerOnly: 'Only the organizer can reschedule this event',
+  timeLockRepeating: "Repeating events can't be dragged",
+  timeLockOpenEvent: 'Open the event to change its time',
   macroCallNeedsDuration:
     'Give this event a duration before adding a Macro call.',
   callDetailsNotUpdated: 'Event saved, but call details could not be updated',

@@ -160,8 +160,9 @@ async fn run_server() -> anyhow::Result<()> {
     ));
     background_tracker.spawn(crate::outlook_flags::run(
         service_flags.clone(),
-        crate::outlook_flags::OutlookFlag {
+        crate::outlook_flags::ServiceFlag {
             key: crate::outlook_flags::NOTIFIED_MESSAGE_READS_FLAG,
+            context: crate::outlook_flags::OUTLOOK_SYNC_CONTEXT,
             name: "outlook notified message reads",
             set: {
                 let switch = notified_message_reads.clone();

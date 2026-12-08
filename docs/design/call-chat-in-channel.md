@@ -327,10 +327,10 @@ that reads `discussion` has reached people.
   normally.
 - `apps/web`: the reply table through real interactions; no path posts top-level from the panel; popup
   count rules; the record section with and without channel access.
-- Browser, backend-free, desktop and phone: blank slate fills the panel, a thread with messages opens
-  at the newest, history scrolls up, the popup opens the channel at the latest message, a draft survives
-  a target change, and a collapsed row does not jump when a message arrives. Extend
-  `lib/core/messages/browser-test`, which already covers discussion scrolling.
+  On desktop and phone, check that the blank slate fills the panel, a thread
+  opens at the newest message, history scrolls up, the popup opens the channel
+  at the latest message, a draft survives a target change, and a collapsed row
+  stays in place when a message arrives.
 - Live: a member outside the call replies from the channel and people in the call see it without a
   notification, and the reverse.
 

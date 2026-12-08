@@ -1,6 +1,8 @@
+import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { useProjectPropertyCreation } from '@app/features/projects/project-property-creation';
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { PopupPreview } from '@core/component/DocumentPreview';
 import {
   HoverCard,
@@ -31,8 +33,15 @@ import {
   Show,
   Suspense,
 } from 'solid-js';
+import {
+  agentAssigneeHost,
+  agentRowHint,
+  isAgentAssigneeId,
+  withOneAgentPicked,
+} from '../../agent-assignee/agent-assignee';
+import { useProjectAgentGuard } from '../../agent-assignee/project-agent-guard';
 import { useProperty } from '../../core/context';
-import { useAgentAssignees } from '../../queries/agent-assignees';
+import { useAssignableAgents } from '../../queries/agent-assignees';
 import type { EntityProperty, PropertyApiValues } from '../../types';
 import { isEntityProperty } from '../../utils';
 import { PickerRowsSkeleton } from '../picker-skeleton';
@@ -52,7 +61,11 @@ import {
 } from '../selectors/outside-assignees';
 import { getEntityName } from '../selectors/PropertyEntityRow';
 import { PropertyEntitySelector } from '../selectors/PropertyEntitySelector';
-import type { CreatedEntity, EntityPickerOptions } from '../selectors/types';
+import type {
+  AgentSectionConfig,
+  CreatedEntity,
+  EntityPickerOptions,
+} from '../selectors/types';
 import { EditorPopover } from './EditorPopover';
 
 const TaskShareInvite = lazyNamed(
@@ -155,6 +168,17 @@ export function EntityEditor(props: EntityEditorProps) {
 }
 
 /**
+ * Asked before a draft saves, with the value it would save; false keeps the
+ * saved value. It reads the open editor's state before its first `await`,
+ * since the editor closes then. A project's Assignees ask before a new agent
+ * joins.
+ */
+type DraftSaveGuard = (
+  before: readonly EntityReference[],
+  after: readonly EntityReference[]
+) => Promise<boolean>;
+
+/**
  * The staged selection for an ENTITY property, saved by `closeAndSave`. A
  * component calls it when its editor opens, so each opening starts from the
  * saved value.
@@ -169,6 +193,7 @@ function createEntityEditorDraft() {
   const [picked, setPicked] = createSignal<
     readonly { id: string; name: string }[]
   >([]);
+  let guard: DraftSaveGuard | undefined;
 
   const refsEqual = (a: EntityReference[], b: EntityReference[]) => {
     if (a.length !== b.length) return false;
@@ -186,9 +211,13 @@ function createEntityEditorDraft() {
     const changed = dirty() && !refsEqual(selectedRefs(), initialRefs);
     const refs = copyEntityReferences(selectedRefs());
     const pickedNames = new Map(picked().map(({ id, name }) => [id, name]));
+    // The guard reads what it needs while the editor is open; the editor
+    // then closes before any question, which it would sit under.
+    const answer = changed ? guard?.(initialRefs, refs) : undefined;
     setDirty(false);
     ctx.closeEditor();
     if (!changed) return;
+    if (answer && !(await answer)) return;
     const apiValues: PropertyApiValues = {
       valueType: 'ENTITY',
       refs: refs.length > 0 ? refs : null,
@@ -219,10 +248,28 @@ function createEntityEditorDraft() {
       setDirty(true);
     },
     closeAndSave,
+    /** Sets the question asked before the draft saves. */
+    guardSave: (next: DraftSaveGuard | undefined) => {
+      guard = next;
+    },
   };
 }
 
 type EntityEditorDraft = ReturnType<typeof createEntityEditorDraft>;
+
+/**
+ * A task's or project's Assignees (or a composer's, with no item yet) list
+ * agents in their own section and hold at most one.
+ */
+function listsAgents(
+  property: EntityProperty,
+  selfFilter: EntityEditorProps['selfFilter']
+): boolean {
+  return (
+    property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES &&
+    (!selfFilter || agentAssigneeHost(selfFilter.entityType) !== undefined)
+  );
+}
 
 /** The entity picker over a draft, with the project-agents note. */
 function EntityEditorSelector(
@@ -246,7 +293,14 @@ function EntityEditorSelector(
       props.draft.selectedRefs().map((ref) => ref.entity_id)
     );
   });
-  const agents = useAgentAssignees(() => isAssignees);
+  const host = agentAssigneeHost(props.selfFilter?.entityType);
+  const withAgents = listsAgents(property, props.selfFilter);
+  const assignable = useAssignableAgents(() => isAssignees);
+  const agents = assignable.agents;
+  const ownAgents = assignable.own;
+  // Opened from Assign to agent: the menu lists agents alone.
+  const agentsOnly =
+    withAgents && useProperty().editorSection() === 'agents-only';
   const team = useTeamMembers(() => isAssignees);
   const outside = useOutsideAssignees({
     enabled: () => isAssignees,
@@ -262,6 +316,7 @@ function EntityEditorSelector(
   const users = createMemo(
     () => {
       if (!isAssignees) return team.users();
+      if (agentsOnly) return [...agents()];
       const picked = pickedOutsiders(props.draft.picked(), {
         team: team.users(),
         viewerId: viewerId(),
@@ -279,15 +334,26 @@ function EntityEditorSelector(
     // A pick that lists nobody new keeps the rows in place.
     { equals: sameOptions }
   );
+  const ctx = useProperty();
+  const agentMenu = createAgentMenu({
+    enabled: withAgents,
+    agentsOnly,
+    host,
+    selfFilter: props.selfFilter,
+    dialogOwner: props.dialogOwner,
+    draft: props.draft,
+    named: () => [...users(), ...agents()],
+    ownAgents,
+  });
+
   const showRosterStatus = () => {
-    if (!isAssignees) return false;
+    if (!isAssignees || agentsOnly) return false;
 
     return team.isLoading() || team.isError();
   };
 
   // A task's Project picker can create the project it needs. One the
   // composer creates arrives after the picker closed, so it saves directly.
-  const ctx = useProperty();
   const saveCreated = async (project: CreatedEntity) => {
     try {
       await ctx.onSave?.(
@@ -320,10 +386,7 @@ function EntityEditorSelector(
         <PropertyEntitySelector
           config={{
             isMultiSelect: property.isMultiSelect,
-            placeholder:
-              props.entityPicker?.placeholder ??
-              `${property.isMultiSelect ? 'Add' : 'Change'} ${property.displayName.toLowerCase()}...`,
-            emptyMessage: props.entityPicker?.emptyMessage,
+            ...pickerWording(property, props.entityPicker, agentsOnly),
             specificEntityType:
               props.entityPicker?.entityTypes ?? property.specificEntityType,
             selfFilter: props.selfFilter,
@@ -336,21 +399,30 @@ function EntityEditorSelector(
             requireTaskEdit:
               property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.BLOCKING,
             users: isAssignees ? users : undefined,
-            addressLookup: isAssignees ? { invite: props.invite } : undefined,
-            outsideTeam: isAssignees ? outside.isOutside : undefined,
+            addressLookup:
+              isAssignees && !agentsOnly ? { invite: props.invite } : undefined,
+            outsideTeam:
+              isAssignees && !agentsOnly ? outside.isOutside : undefined,
             fillHeight: props.fillHeight,
             creation,
+            agents: agentMenu.section(),
           }}
           emptyState={showRosterStatus() ? null : undefined}
           selectedOptions={() =>
             entityReferencesToIdSet(props.draft.selectedRefs())
           }
-          setSelectedOptions={(newOptions, entityInfo) => {
+          setSelectedOptions={(picked, entityInfo) => {
+            const before = entityReferencesToIdSet(props.draft.selectedRefs());
+            // Picking an agent replaces the one there; the people stay.
+            const newOptions = withAgents
+              ? withOneAgentPicked(before, picked)
+              : picked;
             if (isAssignees) {
-              const before = entityReferencesToIdSet(
-                props.draft.selectedRefs()
+              outside.remember(
+                [...newOptions].filter(
+                  (id) => !before.has(id) && !isAgentAssigneeId(id)
+                )
               );
-              outside.remember([...newOptions].filter((id) => !before.has(id)));
             }
             props.draft.select(
               updateEntityReferences(
@@ -366,32 +438,104 @@ function EntityEditorSelector(
           onHighlightedEntity={props.onHighlightedEntity}
         />
       </Suspense>
-      <Show when={isAssignees && team.isLoading()}>
+      <Show when={isAssignees && !agentsOnly && team.isLoading()}>
         <PickerRowsSkeleton
           label={t('viewMenus.loadingTeamMembers')}
           leading="avatar"
           count={3}
         />
       </Show>
-      <Show when={isAssignees && team.isError()}>
+      <Show when={isAssignees && !agentsOnly && team.isError()}>
         <div role="status" class="shrink-0 px-3 py-2 text-sm text-ink-muted">
           {t('viewMenus.teamMembersUnavailable')}
         </div>
       </Show>
-      <Show
-        when={
-          props.selfFilter?.entityType === 'INITIATIVE' &&
-          property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES
-        }
-      >
-        <p class="border-t border-edge-muted px-3 py-2 text-xs text-ink-muted">
-          Agents assigned to this project automatically take on tasks created in
-          or moved into it. Use a shared team agent for tasks added by
-          teammates.
-        </p>
-      </Show>
     </>
   );
+}
+
+/** What an entity picker's search and empty list say. */
+function pickerWording(
+  property: EntityProperty,
+  entityPicker: EntityPickerOptions | undefined,
+  agentsOnly: boolean
+) {
+  if (agentsOnly) {
+    return {
+      placeholder: t('agentAssignee.searchAgents'),
+      emptyMessage: t('agentAssignee.noAgents'),
+    };
+  }
+  return {
+    placeholder:
+      entityPicker?.placeholder ??
+      `${property.isMultiSelect ? 'Add' : 'Change'} ${property.displayName.toLowerCase()}...`,
+    emptyMessage: entityPicker?.emptyMessage,
+  };
+}
+
+/**
+ * The Agents part of an Assignees menu: what each agent's row says, the
+ * Create an agent row, where the menu starts, and, on a project, the
+ * question asked before a new agent joins it.
+ */
+function createAgentMenu(options: {
+  enabled: boolean;
+  agentsOnly: boolean;
+  host: ReturnType<typeof agentAssigneeHost>;
+  selfFilter: EntityEditorProps['selfFilter'];
+  dialogOwner: Owner | null;
+  draft: EntityEditorDraft;
+  /** People and agents the menu can name. */
+  named: () => readonly { id: string; name: string }[];
+  /** The viewer's own and team agents, undefined until read. */
+  ownAgents: () => readonly unknown[] | undefined;
+}) {
+  const ctx = useProperty();
+  const layout = useSplitLayout();
+  const agentName = (id: string) =>
+    options.named().find((user) => user.id === id)?.name || 'Agent';
+  const projectId = options.selfFilter?.blockId;
+  // A project asks before a new agent joins it while tasks are already in
+  // it; a task never asks.
+  if (options.enabled && options.host === 'INITIATIVE' && projectId) {
+    options.draft.guardSave(
+      useProjectAgentGuard({
+        projectId,
+        agentName,
+        owner: options.dialogOwner,
+      })
+    );
+  }
+  const section = (): AgentSectionConfig | undefined => {
+    if (!options.enabled) return undefined;
+    return {
+      hint: (id) => {
+        const hint = agentRowHint(
+          id,
+          entityReferencesToIdSet(options.draft.selectedRefs()),
+          agentName
+        );
+        if (!hint) return undefined;
+        return hint.kind === 'works'
+          ? t('agentAssignee.worksAutomatically')
+          : t('agentAssignee.replaces', { name: hint.names.join(', ') });
+      },
+      // Built-in agents are everyone's; setting one up is for a person with
+      // none of their own or their team's.
+      create: () =>
+        options.ownAgents()?.length === 0
+          ? {
+              label: t('agentAssignee.createAgent'),
+              open: () =>
+                openAgentsPage(layout, 'agents', { createAgentKind: 'agent' }),
+            }
+          : undefined,
+      startAtAgents: ctx.editorSection() === 'agents' || options.agentsOnly,
+      only: options.agentsOnly,
+    };
+  };
+  return { section };
 }
 
 function EntityEditorBody(props: EntityEditorBodyProps) {
@@ -440,16 +584,21 @@ function EntityEditorBody(props: EntityEditorBodyProps) {
       onHighlightedEntity={isDependency ? onHighlightedEntity : undefined}
     />
   );
+  const popoverClass = () => {
+    if (isDependency) {
+      return 'w-80 max-w-[min(320px,var(--kb-popper-content-available-width),calc(100vw-1rem))]';
+    }
+    // Room for the Agents section's note and rows below the people.
+    if (listsAgents(draft.property, props.selfFilter)) {
+      return 'max-w-80 max-h-[30rem]';
+    }
+  };
   return (
     <EditorPopover
       onClose={draft.closeAndSave}
       contentRef={isDependency ? setMenu : undefined}
       additionalContentRef={isDependency ? previewContent : undefined}
-      class={
-        isDependency
-          ? 'w-80 max-w-[min(320px,var(--kb-popper-content-available-width),calc(100vw-1rem))]'
-          : undefined
-      }
+      class={popoverClass()}
     >
       <Show when={isDependency} fallback={selector}>
         <HoverCard
@@ -524,7 +673,12 @@ function EntitySheetBody(props: EntityEditorBodyProps) {
   return (
     <>
       <PickerSheet.Header
-        title={draft.property.displayName}
+        title={
+          ctx.editorSection() === 'agents-only' &&
+          listsAgents(draft.property, props.selfFilter)
+            ? t('agentAssignee.assignToAgent')
+            : draft.property.displayName
+        }
         onDone={() => fireAndForget(draft.closeAndSave(), 'property-editor')}
       />
       <PickerSheet.Body>

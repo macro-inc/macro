@@ -35,6 +35,7 @@ import type {
   ErrorBody,
   ErrorResponse,
   ExplicitMemory,
+  FinishConnectRequest,
   GenerateImageErrorBody,
   GenerateImageRequest,
   GenerateImageResponse,
@@ -61,6 +62,7 @@ import type {
   ReadActivityResponse,
   ReadMyActivityParams,
   RejectToolCallRequest,
+  RemovedConnector,
   RunImportOutcome,
   RunImportRequest,
   SendChatMessageResponse,
@@ -1413,6 +1415,81 @@ export const addConnectorServer = async (
 };
 
 /**
+ * @summary Finish a connect flow with the redirect the connector sent the browser
+back with: the web app's callback page posts it as received. Only the
+account the flow was started for, or the person managing it, finishes
+it; anyone else's flow is answered as unknown.
+ */
+export type finishConnectorCallbackResponse200 = {
+  data: Connector;
+  status: 200;
+};
+
+export type finishConnectorCallbackResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type finishConnectorCallbackResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type finishConnectorCallbackResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type finishConnectorCallbackResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type finishConnectorCallbackResponseSuccess =
+  finishConnectorCallbackResponse200 & {
+    headers: Headers;
+  };
+export type finishConnectorCallbackResponseError = (
+  | finishConnectorCallbackResponse400
+  | finishConnectorCallbackResponse401
+  | finishConnectorCallbackResponse404
+  | finishConnectorCallbackResponse500
+) & {
+  headers: Headers;
+};
+
+export type finishConnectorCallbackResponse =
+  | finishConnectorCallbackResponseSuccess
+  | finishConnectorCallbackResponseError;
+
+export const getFinishConnectorCallbackUrl = () => {
+  return `/connectors/callback`;
+};
+
+export const finishConnectorCallback = async (
+  finishConnectRequest: FinishConnectRequest,
+  options?: RequestInit
+): Promise<finishConnectorCallbackResponse> => {
+  const res = await fetch(getFinishConnectorCallbackUrl(), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(finishConnectRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: finishConnectorCallbackResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as finishConnectorCallbackResponse;
+};
+
+/**
  * @summary Browse or search the apps the user can connect, most popular first.
  */
 export type browseConnectorCatalogResponse200 = {
@@ -1488,9 +1565,9 @@ export const browseConnectorCatalog = async (
  * @summary Remove a connection, revoking it where its provider can. Removing GitHub
 unlinks the account.
  */
-export type removeConnectorResponse204 = {
-  data: void;
-  status: 204;
+export type removeConnectorResponse200 = {
+  data: RemovedConnector;
+  status: 200;
 };
 
 export type removeConnectorResponse400 = {
@@ -1518,7 +1595,7 @@ export type removeConnectorResponse500 = {
   status: 500;
 };
 
-export type removeConnectorResponseSuccess = removeConnectorResponse204 & {
+export type removeConnectorResponseSuccess = removeConnectorResponse200 & {
   headers: Headers;
 };
 export type removeConnectorResponseError = (
@@ -3948,9 +4025,9 @@ export const addManagedConnectorServer = async (
 /**
  * @summary Remove a managed account's connection, revoking it where its provider can.
  */
-export type removeManagedConnectorResponse204 = {
-  data: void;
-  status: 204;
+export type removeManagedConnectorResponse200 = {
+  data: RemovedConnector;
+  status: 200;
 };
 
 export type removeManagedConnectorResponse400 = {
@@ -3979,7 +4056,7 @@ export type removeManagedConnectorResponse500 = {
 };
 
 export type removeManagedConnectorResponseSuccess =
-  removeManagedConnectorResponse204 & {
+  removeManagedConnectorResponse200 & {
     headers: Headers;
   };
 export type removeManagedConnectorResponseError = (

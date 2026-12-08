@@ -1288,3 +1288,55 @@ async fn a_run_whose_record_holds_a_nul_finishes_with_it_replaced(pool: PgPool) 
         json!({ "type": "code", "output": { "note": "a\u{FFFD}b", "k\u{FFFD}": 1 } })
     );
 }
+
+fn event_published_at(at: DateTime<Utc>) -> EventReference {
+    let millis = u128::try_from(at.timestamp_millis()).unwrap();
+    let random = u128::from(generate_uuid_v7().as_u128() as u64 & 0x3fff_ffff_ffff_ffff);
+    serde_json::from_value(json!({
+        "event_id": Uuid::from_u128((millis << 80) | (0x7 << 76) | (0b10 << 62) | random),
+        "event_name": "document.updated",
+        "entity_id": generate_uuid_v7(),
+        "message_id": null,
+    }))
+    .unwrap()
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn recent_admissions_count_runs_for_events_since_a_time_up_to_a_limit(pool: PgPool) {
+    let (repo, id, _) = setup(&pool).await;
+    let other = action(&pool, json!([{"events": ["document.updated"]}])).await;
+    let now = Utc::now();
+    let window = now - chrono::Duration::hours(1);
+    admit(
+        &repo,
+        id,
+        &event_published_at(now - chrono::Duration::hours(2)),
+    )
+    .await;
+    for _ in 0..3 {
+        admit(
+            &repo,
+            id,
+            &event_published_at(now - chrono::Duration::minutes(5)),
+        )
+        .await;
+    }
+    admit(&repo, other, &event_published_at(now)).await;
+    // A finished run still counts.
+    let first = repo.pending_runs(page(10)).await.unwrap();
+    let mine = first.into_iter().find(|run| run.action_id == id).unwrap();
+    let run = claim(&repo, mine).await.unwrap();
+    repo.finalize(completion(&run, EventRunOutcome::Succeeded))
+        .await
+        .unwrap();
+
+    assert_eq!(repo.recent_admissions(id, window, 10).await.unwrap(), 3);
+    assert_eq!(repo.recent_admissions(id, window, 2).await.unwrap(), 2);
+    assert_eq!(
+        repo.recent_admissions(id, now - chrono::Duration::hours(3), 10)
+            .await
+            .unwrap(),
+        4
+    );
+    assert_eq!(repo.recent_admissions(other, window, 10).await.unwrap(), 1);
+}

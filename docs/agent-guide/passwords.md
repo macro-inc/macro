@@ -184,15 +184,5 @@ counts, format and import id only.
 
 ## Checks
 
-The backend-free desktop and phone interaction suite mounts the actual vault
-with an injected fake source:
-
-```sh
-bunx playwright test --config src/features/passwords/browser-test/playwright.config.ts
-```
-
-Set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` to the Nix Chrome binary when required.
-Its import case uses the real wasm parser: run `just ensure-password-import-wasm`
-in `apps/web` first.
-The fixture suite complements authenticated local-stack verification.
+Verify the vault on an authenticated local stack at desktop and phone widths.
 

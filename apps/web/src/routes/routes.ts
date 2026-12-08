@@ -192,6 +192,17 @@ export const githubConnectRoute = defineRoute({
   externalSearch: '*',
 });
 
+/**
+ * Where the connector service sends the browser back after consent: the one
+ * redirect URI registered for Macro's client. Its query is the OAuth
+ * response, taken out of the address bar at startup.
+ */
+export const connectorCallbackRoute = defineRoute({
+  id: 'connector-callback',
+  path: 'connectors/callback',
+  externalSearch: '*',
+});
+
 export const loginRoute = defineRoute({
   id: 'login',
   path: 'login',
@@ -766,7 +777,7 @@ export const projectDetailRoute = defineRoute({
   path: 'projects/:projectId/:section',
   params: z.object({
     projectId: z.string().uuid(),
-    section: z.enum(['overview', 'tasks', 'time']),
+    section: z.enum(['overview', 'tasks', 'files', 'time']),
   }),
   remountKey: ({ projectId }) => projectId,
   claim: ({ projectId }) => ({

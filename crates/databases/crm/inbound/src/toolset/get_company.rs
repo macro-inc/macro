@@ -35,6 +35,8 @@ pub struct CompanyContactItem {
     pub name: Option<String>,
     /// The contact's LinkedIn profile link, when one was set.
     pub linkedin_url: Option<String>,
+    /// The contact's phone numbers in E.164.
+    pub phones: Vec<String>,
     /// Most recent known interaction with this contact.
     pub last_interaction: DateTime<Utc>,
 }
@@ -46,6 +48,7 @@ impl From<CrmContact> for CompanyContactItem {
             email: contact.email,
             name: contact.name,
             linkedin_url: contact.linkedin_url,
+            phones: contact.phones,
             last_interaction: contact.last_interaction,
         }
     }

@@ -14,7 +14,7 @@ mod test;
 ///
 /// Sync reads Granola's REST API, so it follows only connections that give
 /// API access. A Granola connection held through a source that provides
-/// tools only (Macro Connect, for a user on it) gives none, so it is not
+/// tools only (the vendor's MCP server) gives none, so it is not
 /// synced.
 pub struct ConnectedAccounts<S>(pub Arc<S>);
 

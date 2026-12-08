@@ -56,6 +56,7 @@ export default {
 
   // File kind labels
   kindFolder: 'Folder',
+  kindProject: 'Project',
   kindMarkdown: 'Document',
   kindPdf: 'PDF',
   kindImage: 'Image',
@@ -96,6 +97,8 @@ export default {
 
   // Creation & inline editing
   newFolderInline: 'New folder',
+  newProject: 'New project',
+  newProjectDescription: 'Manage tasks, docs, and subfolders together',
   createSheetLabel: 'New',
   createSheetTitle: 'Create',
   newSubfolder: 'New subfolder',
@@ -130,6 +133,7 @@ export default {
   clearAllFilters: 'Clear all',
   activeFilterRemove: 'Remove {{label}} filter',
   filterTypeLabel: 'Type',
+  filterTypeProject: 'Project',
   filterTypeDatabase: 'Database',
   filterTypeForm: 'Form',
   filterTypeMarkdown: 'Markdown',
@@ -206,6 +210,50 @@ export default {
   openFullView: 'Open',
   openInNewSplit: 'Open in split',
   openFolder: 'Open folder',
+  openInProjects: 'Open in Projects',
+  openInDrive: 'Open in Drive',
+  projectModeLabel: 'Project view',
+  projectModeFiles: 'Files',
+  projectModeTasks: 'Tasks',
+  projectModeOverview: 'Overview',
+  projectInlineLoadFailed: 'Couldn’t load this project.',
+  deleteProject: 'Delete project…',
+  deleteProjectConfirmTitle: 'Delete project?',
+  deleteProjectConfirmDescription:
+    'The project will be deleted. Its tasks will stay in your workspace, and any files or subfolders inside it will move up to its parent folder.',
+  toastProjectDeleted: 'Project deleted',
+  toastProjectDeleteFailed: 'Could not delete project',
+  projectLocation: 'Location',
+  moveProjectToFolder: 'Move to folder…',
+  projectDriveRoot: 'My Drive',
+  projectFilesEmptyTitle: 'No files in this project yet',
+  projectFilesEmptyDescription:
+    'Create a document or subfolder, or drop files here to add them to this project.',
+  projectFilesLoading: 'Loading project files…',
+  accessInheritanceTitle: 'Parent access',
+  accessInheritingFrom: 'Inheriting access from {{parent}}',
+  accessInheritingGeneric: 'Inheriting access from its folder',
+  accessInheritingEffectFrom:
+    'Access to {{parent}} carries over here, on top of this item’s own sharing.',
+  accessInheritingEffectGeneric:
+    'Access to its folder carries over here, on top of this item’s own sharing.',
+  accessCustomTitle: 'Custom access',
+  accessCustomEffectFrom:
+    'Only this item’s own sharing applies. Access to {{parent}} doesn’t carry over.',
+  accessCustomEffect: 'Only this item’s own sharing applies.',
+  accessStopHintFrom:
+    'Stopping removes access that comes from {{parent}}. This item’s own sharing stays.',
+  accessStopHintGeneric:
+    'Stopping removes access that comes from its folder. This item’s own sharing stays.',
+  accessRestoreHintFrom:
+    'Restoring gives everyone with access to {{parent}} access here again.',
+  accessRestoreHintGeneric:
+    'Restoring lets access to any folder it’s in carry over here.',
+  accessOwnerOnly: 'Only the owner can change this.',
+  accessStopButton: 'Stop inheriting',
+  accessRestoreButton: 'Restore inheritance',
+  accessRestoredToast: 'Inheritance restored',
+  toastAccessInheritanceFailed: 'Could not update access inheritance',
   moreActions: 'More actions',
   moreActionsFor: 'More actions for {{name}}',
   backToDrive: 'Back to My Drive',

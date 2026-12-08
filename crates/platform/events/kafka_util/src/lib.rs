@@ -38,6 +38,7 @@ mod statistics;
 const UNGROUPED_GROUP_PREFIX: &str = "macro-event-broker-independent";
 const MESSAGE_TIMEOUT_MS: &str = "5000";
 const SEND_TIMEOUT: Duration = Duration::from_secs(5);
+const STATISTICS_INTERVAL_MS: &str = "10000";
 /// How long librdkafka waits to check again a partition it found over a
 /// [`Prefetch::Bounded`] queue. Its 1 s default holds every partition back that
 /// long, and caps how fast a partition of quick records drains to one fetch a
@@ -597,6 +598,17 @@ impl<T: GroupName> KafkaEventConsumer<T> {
         create_consumer_from_env(grouped_config::<T>(brokers), None)
     }
 
+    /// Creates a named-group consumer with statistics sampled every ten seconds.
+    /// The observer runs while polling and must not block or perform I/O.
+    pub fn from_env_with_statistics(
+        brokers: &str,
+        observer: ConsumerStatistics,
+    ) -> Result<Self, KafkaConsumerError> {
+        let mut config = grouped_config::<T>(brokers);
+        config.set("statistics.interval.ms", STATISTICS_INTERVAL_MS);
+        create_consumer_from_env(config, Some(observer))
+    }
+
     /// Subscribes the consumer to exactly the provided topics.
     pub fn subscribe(&self, topics: &[&str]) -> KafkaResult<()> {
         either::for_both!(&self.consumer.0, consumer => consumer.subscribe(topics))
@@ -642,7 +654,7 @@ impl KafkaEventConsumer<Ungrouped> {
         observer: ConsumerStatistics,
     ) -> Result<Self, KafkaConsumerError> {
         let mut config = ungrouped_config(brokers);
-        config.set("statistics.interval.ms", "10000");
+        config.set("statistics.interval.ms", STATISTICS_INTERVAL_MS);
         create_consumer_from_env(config, Some(observer))
     }
 

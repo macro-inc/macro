@@ -14,6 +14,7 @@ use bots_outbound::pg_bots_repo::PgBotsRepo;
 use channels_inbound::attachment::ChannelAttachmentService;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use connection_gateway::service::connection::ConnectionRepo;
+use connection_gateway_client::ConnectionGatewayClient;
 use document_storage_service_client::DocumentStorageServiceClient;
 use documents_inbound::attachment::DocumentAttachmentService;
 use email_inbound::attachment::EmailAttachmentService;
@@ -23,7 +24,6 @@ use entity_registry_core::NonUserOwners;
 use macro_auth::InternalApiKey;
 use notification_core::service::SqsNotificationIngress;
 use notification_outbound::queue::SqsQueue;
-use notification_outbound::websocket::ConnectionGatewayClient;
 use search_service_client::SearchServiceClient;
 use sqlx::PgPool;
 use static_file_inbound::attachment::StaticFileAttachmentService;
@@ -167,6 +167,9 @@ pub struct ApiContext {
     pub web_rate_limiter: WebRateLimiter,
     pub connectors_state: DcsConnectorsRouterState,
     pub callbacks_state: DcsCallbacksState,
+    /// The connector service's pushed grant events, when this process is its
+    /// client and holds its pinned keys.
+    pub connector_events: Option<connectors_outbound::connector::ConnectorEvents>,
     /// The process's connections, already decided by the rules: chat loads
     /// a user's MCP tools through them.
     pub connectors: connectors_outbound::composition::Connectors,

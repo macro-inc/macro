@@ -1103,6 +1103,10 @@ export type ToolFieldType =
   | 'relation'
   | 'formula';
 /**
+ * A sort direction. Empty cells sort last either way.
+ */
+export type SortDirection = 'ascending' | 'descending';
+/**
  * When a routine runs. Combine any schedules with any activity triggers.
  */
 export type RoutineTrigger =
@@ -4849,10 +4853,6 @@ export type ProjectItemType = 'document' | 'project' | 'chat';
  */
 export type RenameableEntityType = 'project' | 'chat';
 /**
- * A sort direction. Empty cells sort last either way.
- */
-export type SortDirection = 'ascending' | 'descending';
-/**
  * A layout as an op asks for it: a board or timeline may leave its title
  * out.
  */
@@ -6443,7 +6443,7 @@ export interface ConfigureAgent {
    */
   harnessId?: string | null;
   /**
-   * Model id the agent's new sessions should use, as the runtime names it (e.g. `claude-sonnet-4-5`). Valid ids depend on the runtime. Omit to keep the current model.
+   * Model id the agent's new sessions should use, as the runtime names it (e.g. `claude-sonnet-5-5`). Valid ids depend on the runtime. Omit to keep the current model.
    */
   defaultModel?: string | null;
   /**
@@ -7103,6 +7103,10 @@ export interface CrmCompanySearchResponseItem {
    * Display description from the primary domain's directory entry.
    */
   description?: string | null;
+  /**
+   * Logo URL resolved from the primary domain directory entry.
+   */
+  iconUrl?: string | null;
   /**
    * Whether the company is hidden from CRM listings.
    */
@@ -8523,6 +8527,10 @@ export interface CreateInitiative {
    * Defaults to true. False creates without an explicit team grant.
    */
   shareWithTeam?: boolean | null;
+  /**
+   * Optional parent Drive folder id to nest the project inside upon creation.
+   */
+  parentFolderId?: string | null;
 }
 /**
  * Current project state, including visibility-filtered task membership.
@@ -8540,6 +8548,14 @@ export interface ProjectDetails {
    * Project owner.
    */
   ownerId: string;
+  /**
+   * Backing Drive folder id storing documents and subfolders for this project, when provisioned.
+   */
+  folderId?: string | null;
+  /**
+   * Parent Drive folder id when this project is nested inside a Drive folder.
+   */
+  parentFolderId?: string | null;
   /**
    * Collaboration members, distinct from property assignees.
    */
@@ -8667,6 +8683,10 @@ export interface ToolPipeline {
    */
   fields: ToolField[];
   /**
+   * Saved views and current sort, shared by everyone using the view. All records is browser-local.
+   */
+  views: PipelineSavedView[];
+  /**
    * Its version now; pass as `baseVersion` to refuse an update if the
    * pipeline changed in between.
    */
@@ -8704,6 +8724,33 @@ export interface ToolField {
   currencyField?: string | null;
 }
 /**
+ * A named view the pipeline's editors can sort for everyone using it.
+ */
+export interface PipelineSavedView {
+  /**
+   * Pass as viewId when changing this view's sort.
+   */
+  id: string;
+  /**
+   * Its name.
+   */
+  name: string;
+  /**
+   * Its current sort keys, first key first; empty uses the table's order.
+   */
+  sort: PipelineSortField[];
+}
+/**
+ * One field in a saved view's sort, first key first.
+ */
+export interface PipelineSortField {
+  /**
+   * An existing field name from the pipeline's fields, ignoring case.
+   */
+  field: string;
+  direction: SortDirection;
+}
+/**
  * Create a project — shown as a folder in the app UI. Documents, email threads, and other projects can be placed inside it.
  */
 export interface CreateProject {
@@ -8734,7 +8781,7 @@ export interface CreateProjectResponse {
  *
  * A routine is triggers plus steps. Pass `steps` as a JSON array encoded in a string.
  *
- * Triggers: `once` (future RFC3339 time), `cron` (six-field expression and IANA time zone), or `event` (activity such as `email.message_received`, `task.created` or `channel.message_posted`, or a task's date arriving with `task.due` and `task.starting`, optionally limited to item `ids` and gated by a yes/no `condition`; `email.labeled`, alone in its trigger, runs when a thread gains one of the label ids from ListLabels in `labels`, or any label without them). Activity starts routines only when people act, so labels a routine or an agent adds never start one; a task date arriving starts them whoever set the date.
+ * Triggers: `once` (future RFC3339 time), `cron` (six-field expression and IANA time zone), or `event` (activity such as `email.message_received`, `task.created` or `channel.message_posted`, or a task's date arriving with `task.due` and `task.starting`, optionally limited to item `ids` and gated by a yes/no `condition`; `email.labeled`, alone in its trigger, runs when a thread gains one of the label ids from ListLabels in `labels`, or any label without them). Activity by people, agents, bots and other routines starts routines, except that a routine's own writes never start it again and an agent working for the owner never starts the owner's routines; agents', bots' and routines' activity starts one routine at most 20 times an hour. A task date arriving starts them whoever set the date.
  *
  * Steps run in order and a failed step stops the run:
  * - `code`: TypeScript against Macro's SDK, for anything that acts or decides: labeling or archiving email, setting properties, creating tasks, posting messages, or judging items with `macro.ai.decide`. See Code steps at the end.
@@ -9628,7 +9675,7 @@ export interface NewColumnDraft {
   options?: QuestionOption[];
 }
 /**
- * Change a CRM pipeline itself: rename it, share it with the team or make it private (owner only), add, rename or remove fields, and add, rename or remove stages and other select options. Stages are the options of the Stage field: to add a stage use addOptions on "Stage"; to rename one use renameOptions. Removing a field deletes its values from every entry, and removing a stage or option empties it on the entries holding it, so do that only when the user asked. New options go after the existing ones. Field changes apply together, all or nothing. Returns the pipeline with its fields as they are now.
+ * Change a CRM pipeline itself, including the sort of a saved view: rename it, share it with the team or make it private (owner only), add, rename or remove fields, and add, rename or remove stages and other select options. Stages are the options of the Stage field: to add a stage use addOptions on "Stage"; to rename one use renameOptions. Removing a field deletes its values from every entry, and removing a stage or option empties it on the entries holding it, so do that only when the user asked. New options go after the existing ones. Field changes apply together, all or nothing. Use viewSort with a saved view id from ListPipelines and existing field names to replace its sort, first key first; an empty sort clears it. Filters and layout stay unchanged. This changes the named view for everyone using it. All records is personal to the browser and cannot be sorted by this tool: say so plainly, and ask the user to choose or create a named view in the app. Do not claim All records changed. Returns the pipeline with its fields and saved views as they are now; check the returned sort before saying it saved.
  */
 export interface EditPipeline {
   /**
@@ -9667,6 +9714,10 @@ export interface EditPipeline {
    * Stages or other select options to delete.
    */
   removeOptions?: ToolRemoveOption[];
+  /**
+   * Replace the complete sort of one saved view, for everyone using it. Get its viewId and existing field names from ListPipelines. Empty sort clears it. All records (null viewId) cannot be changed here.
+   */
+  viewSort?: PipelineViewSortRequest | null;
 }
 /**
  * A field to rename.
@@ -9723,6 +9774,20 @@ export interface ToolRemoveOption {
    * The option to delete.
    */
   label: string;
+}
+/**
+ * Replace a saved view's sort; filters and layout stay as they are.
+ */
+export interface PipelineViewSortRequest {
+  /**
+   * A saved view id from the pipeline's views. Null means All records,
+   * which is browser-local and is refused with instructions to choose a named view.
+   */
+  viewId?: string | null;
+  /**
+   * The complete sort, first key first. An empty list clears it.
+   */
+  sort: PipelineSortField[];
 }
 /**
  * The pipeline after the change.
@@ -11049,6 +11114,10 @@ export interface CompanyContactItem {
    */
   linkedinUrl?: string | null;
   /**
+   * The contact's phone numbers in E.164.
+   */
+  phones?: string[];
+  /**
    * Most recent known interaction with this contact.
    */
   lastInteraction: string;
@@ -11511,6 +11580,10 @@ export interface ToolPipelineImport {
    * Rows without a domain or email.
    */
   skippedRows: number;
+  /**
+   * Phone cells containing a refused number; their rows were retained.
+   */
+  invalidCells?: number;
   /**
    * Pipeline fields the CSV filled.
    */
@@ -12271,6 +12344,10 @@ export interface ImportPipelineCsvResponse {
    * Rows without a domain or email.
    */
   skippedRows: number;
+  /**
+   * Phone cells containing a refused number; their rows were retained.
+   */
+  invalidCells?: number;
   /**
    * Pipeline fields the CSV filled.
    */
@@ -13482,7 +13559,7 @@ export interface NotificationItem {
   senderId?: string | null;
 }
 /**
- * List the user's CRM pipelines (deal pipelines, sales pipelines, hiring or partner pipelines) with their stages and fields. A pipeline holds entries (deals); each entry tracks one CRM company or contact and has its own fields, such as Stage, Outcome, Owner, Revenue and Revenue currency. Outcome is Open, Won, Lost or Declined independently of Stage: Declined is a deal the team turned down, closed but not lost, so leave it out of lost counts and win rates; monetary amounts use their paired currency field (USD by default). A generic pipeline has no `tracks`: its entries are free-form rows of fields, with no company or contact. Each pipeline lists its id, whether it tracks companies or contacts, the user's access, and its fields in order with their types; a select field lists its options, so Stage lists the pipeline's stages from first to last. Call this first whenever the user talks about deals, a pipeline, a stage, or moving a company or contact along, then use FindPipelineEntries, AddToPipeline and UpdatePipelineEntries with the returned pipelineId and field names. When the user names no pipeline and there is exactly one, use it; when several could match, ask which one.
+ * List the user's CRM pipelines (deal pipelines, sales pipelines, hiring or partner pipelines) with their stages and fields. A pipeline holds entries (deals); each entry tracks one CRM company or contact and has its own fields, such as Stage, Outcome, Owner, Revenue and Revenue currency. Outcome is Open, Won, Lost or Declined independently of Stage: Declined is a deal the team turned down, closed but not lost, so leave it out of lost counts and win rates; monetary amounts use their paired currency field (USD by default). A generic pipeline has no `tracks`: its entries are free-form rows of fields, with no company or contact. Each pipeline lists its id, whether it tracks companies or contacts, the user's access, and its fields in order with their types; a select field lists its options, so Stage lists the pipeline's stages from first to last. Call this first whenever the user talks about deals, a pipeline, a stage, or moving a company or contact along, then use FindPipelineEntries, AddToPipeline and UpdatePipelineEntries with the returned pipelineId and field names. Use EditPipeline with a returned saved view id to change its sort for everyone using that view. All records is a personal browser setting and is not a saved view; explain that limitation instead of claiming to change it. When the user names no pipeline and there is exactly one, use it; when several could match, ask which one.
  */
 export type ListPipelines = {};
 /**
@@ -16749,7 +16826,7 @@ export interface SendEmail {
  * For multi-select properties — including tags — prefer add_option_ids / remove_option_ids over option_ids: they add or remove just those options atomically, composing with concurrent edits. option_ids replaces the entire value, so a stale read can silently drop options someone else just added; only use it when the user asks to set the value to exactly a given list. To apply a tag, pass the tag set's property_definition_id and the tag's option id (both from ListTags) in add_option_ids; to remove a tag, use remove_option_ids.
  *
  * Tasks always have these system properties (use these property_definition_id values directly):
- * - Assignees (00000001-0000-0000-0000-000000000001): entity type, multi-select. Use entity_refs with entity_type='user' and entity_id='macro|email@domain.com' for people or 'bot|<agent UUID>' for agents. Adding an agent starts its session and replies in the task discussion.
+ * - Assignees (00000001-0000-0000-0000-000000000001): entity type, multi-select. Use entity_refs with entity_type='user' and entity_id='macro|person@example.com' for people or 'bot|<agent UUID>' for agents. A task or project holds at most one agent, and only one the user can use (their own, their team's, or a built-in one); a second agent or anyone else's is refused, while replacing the agent in one write is allowed. Adding an agent starts it working on its own straight away, on the assigning user's AI allowance, replying in the task discussion; removing or replacing it never stops a session already running. Assign an agent only when asked.
  * - Status (00000001-0000-0000-0000-000000000002): select_string, single. Options: Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), In Review (...0003), Completed (...0004), Canceled (...0005).
  * - Priority (00000001-0000-0000-0000-000000000003): select_string, single. Options: Low (...0001), Medium (...0002), High (...0003), Urgent (...0004). Option IDs: 00000001-0000-0000-0003-0000000000XX.
  * - Due Date (00000001-0000-0000-0000-000000000004): date, single. Use date_value with ISO 8601, and date_has_time true when the user gave a time of day (see date_has_time for the time zone).
@@ -16761,7 +16838,7 @@ export interface SendEmail {
  * - Time logged (00000001-0000-0000-0000-000000000016) is the sum of the task's time entries in minutes, absent until time is logged, and cannot be set here: log time with LogTime.
  *
  * A task can belong to one project:
- * - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project, and the project's agents are assigned to the task.
+ * - Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project. A task joining a project that has an agent is given that agent only if it has no agent of its own; it keeps its own. Changing a project's Assignees never changes the tasks already in it.
  *
  * CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) take the team's custom properties (a phone number, ...). Uncopied legacy company deal fields may still be returned by reads, but remain frozen; do not try to set them. Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
  *
@@ -17175,7 +17252,7 @@ export interface UpdateCallRecordResponse {
   summary: string;
 }
 /**
- * Rename a project with edit access, or replace its collaboration member list as the owner. Members control sharing independently of the assignee property. Assigning a user grants collaboration access; removing an assignment retains that access. For status, priority, assignees and due date use SetEntityProperty with entity_type='initiative'.
+ * Rename a project with edit access, or replace its collaboration member list as the owner. Members control sharing independently of the assignee property. Assigning a user grants collaboration access; removing an assignment retains that access. For status, priority, assignees and due date use SetEntityProperty with entity_type='initiative'. A project's assignees may include one agent, which is given to each task later created in or moved into the project that has no agent of its own; tasks already in the project are left as they are.
  */
 export interface UpdateInitiative {
   /**
@@ -17190,6 +17267,14 @@ export interface UpdateInitiative {
    * Owner-only complete replacement member list; omitted preserves existing members, [] clears it.
    */
   memberIds?: string[] | null;
+  /**
+   * Owner-only target parent Drive folder id to move the project into.
+   */
+  parentFolderId?: string | null;
+  /**
+   * Owner-only flag to move the project to Drive root (clears parentFolderId when true).
+   */
+  moveToRoot?: boolean | null;
 }
 /**
  * Change a project's team, link or channel sharing. Only the actual project owner may change sharing. Each omitted field remains unchanged; off disables that share. Project and description document permissions change together. Collaboration member changes use UpdateInitiative.

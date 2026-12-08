@@ -16,6 +16,10 @@ fn inventory_only_changes_run_live_config_validation() {
         condition.contains("doppler_candidates == 'true'"),
         "{condition}"
     );
+    assert!(
+        condition.contains("github.event.pull_request.head.repo.full_name == github.repository"),
+        "fork pull requests get no DOPPLER_TOKEN: {condition}"
+    );
 }
 
 /// Every trigger `xtask doppler-bins` checks must open the gate, or a config
@@ -25,25 +29,55 @@ fn doppler_gate_covers_the_bin_triggers() {
     let filters = serde_json::to_string(&paths_filter("").step().value.with).unwrap();
     for glob in [
         "**/src/config.rs",
+        "**/src/**/config.rs",
         "**/src/doppler_config.rs",
         "**/Cargo.toml",
+        "Cargo.lock",
+        "infra/stacks/internal-pki/**",
     ] {
         assert!(filters.contains(glob), "missing {glob}: {filters}");
     }
 }
 
-/// path-check stays compile-free on a warm cache: the Doppler bins moved to
-/// their own job, and validation no longer rides on clippy.
+/// path-check stays compile-free on a warm cache: the live Doppler bins moved
+/// to their own job, and live Doppler validation no longer rides on clippy.
+/// The offline `--check-rpc-ownership` gate runs in `check` without secrets so
+/// fork PRs and `services/**/src/**`-only edits cannot bypass ownership checks.
 #[test]
 fn doppler_work_is_off_path_check_and_check() {
-    for job in [path_check(), check()] {
-        let job = serde_json::to_string(&job).unwrap();
-        assert!(!job.contains("doppler-bins"), "{job}");
-        assert!(!job.contains("validate Doppler configs"), "{job}");
-    }
+    let path_check_job = serde_json::to_string(&path_check()).unwrap();
+    assert!(!path_check_job.contains("doppler-bins"), "{path_check_job}");
+    assert!(
+        !path_check_job.contains("validate Doppler configs"),
+        "{path_check_job}"
+    );
+
+    let check_job = serde_json::to_string(&check()).unwrap();
+    assert!(
+        !check_job.contains("validate Doppler configs"),
+        "{check_job}"
+    );
+    assert!(!check_job.contains("DOPPLER_TOKEN"), "{check_job}");
+    assert!(
+        check_job.contains("doppler-bins --check-rpc-ownership"),
+        "{check_job}"
+    );
+
     let job = serde_json::to_string(&doppler_config()).unwrap();
     assert!(job.contains("doppler-bins") && job.contains("validate Doppler configs"));
     assert!(job.contains("steps.doppler-bins.outputs.doppler_config_bins"));
+}
+
+#[test]
+fn rpc_validation_runs_even_without_a_service_config_bin() {
+    let step = serde_json::to_value(validate_doppler_configs()).unwrap();
+    assert!(step.get("if").is_none());
+    let script = step["run"].as_str().unwrap();
+    let rpc_check = script.find("--validate-rpc").unwrap();
+    let no_bins = script
+        .find("No Doppler config binaries to validate")
+        .unwrap();
+    assert!(rpc_check < no_bins);
 }
 
 /// The shared binary cache is only mounted for same-repo PRs.

@@ -1,0 +1,12 @@
+id: kms-unmigrated-context
+valid:
+  - |
+    fn context(bot: &str) -> Result<EncryptionContext, ContextError> { EncryptionContext::new(PURPOSE, VERSION, &[(BOT_ID, bot)]) }
+  - |
+    // EncryptionContext::unmigrated is named in a comment only.
+    fn f() {}
+invalid:
+  - |
+    fn context(map: HashMap<String, String>) -> Result<EncryptionContext, ContextError> { EncryptionContext::unmigrated(PURPOSE, VERSION, map, None) }
+  - |
+    fn context(map: HashMap<String, String>) { let _ = macro_kms::EncryptionContext::unmigrated(PURPOSE, VERSION, map, None); }

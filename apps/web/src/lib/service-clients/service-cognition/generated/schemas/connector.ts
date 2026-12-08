@@ -24,6 +24,10 @@ export interface Connector {
   mcp: boolean;
   /** The display name. */
   name: string;
+  /** Set when a call was refused for a scope the connection's grant lacks:
+connecting it again grants that access (a step-up merged into the
+same grant). It stays usable meanwhile. Absent when false. */
+  needsMoreAccess?: boolean;
   /** Where the user stands with it. */
   status: ConnectorStatus;
   /** What the key names. */

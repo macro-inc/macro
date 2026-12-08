@@ -12,7 +12,10 @@ import {
   isTimedPointEvent,
   multiDayTimedDisplayRange,
 } from './utils/calendar-date';
-import { canEditCalendarEventTime } from './utils/event-interaction';
+import {
+  calendarEventTimeLock,
+  canEditCalendarEventTime,
+} from './utils/event-interaction';
 
 /** Periods rendered by the FullCalendar grid. */
 export type CalendarGridPeriodView =
@@ -357,15 +360,16 @@ export function mapCalendarOccurrence(
 export function mapCalendarEventToFullCalendar(
   event: CalendarEvent
 ): EventInput {
-  const timeEditable = canEditCalendarEventTime(event);
   const allDayRange = event.allDay
     ? undefined
     : multiDayTimedDisplayRange(new Date(event.start), new Date(event.end));
   const isRenderedAllDay = event.allDay || allDayRange !== undefined;
   // FullCalendar reports interactions from the all-day row as true all-day
-  // ranges. Keep projected timed events fixed so their timestamps are not
-  // accidentally replaced with date-only API values.
-  const interactionEditable = timeEditable && allDayRange === undefined;
+  // ranges, so projected timed events stay fixed (`calendarEventTimeLock`):
+  // their timestamps must not be replaced with date-only API values.
+  const interactionEditable =
+    canEditCalendarEventTime(event) &&
+    calendarEventTimeLock(event) === undefined;
   // FullCalendar replaces an equal end with its default one-hour duration.
   // Give an instant a minimal rendering footprint without changing the model.
   // Point events cannot be dragged/resized, so this display end is never saved.

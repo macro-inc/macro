@@ -646,6 +646,8 @@ fn initiative_purge_cleanup_cannot_replace_the_deletion_in_either_event_order() 
     let purged = InitiativeTopicEvent::Purged {
         initiative_id: project_core::models::InitiativeId::from_uuid(id),
         audience_user_ids: Vec::new(),
+        folder_id: None,
+        parent_folder_id: None,
     };
     let cleanup = PropertyTopicEvent::EntityPropertiesCleared(EntityPropertiesClearedMetadata {
         entity_id: id.to_string(),
@@ -875,6 +877,7 @@ fn posted(
     mentions: Vec<SimpleMention>,
 ) -> MessagePostedMetadata {
     MessagePostedMetadata {
+        silent: false,
         parent,
         message_id,
         thread_id: None,
@@ -970,6 +973,7 @@ fn attachment_events_update_referenced_documents_for_channel_members() {
     let channel_id = Uuid::now_v7();
     let message_id = Uuid::now_v7();
     let event = MessageTopicEvent::AttachmentCreated(MessageAttachmentCreatedMetadata {
+        triggered_by: None,
         parent: MessageParent::Channel(channel_id),
         message_id,
         thread_id: None,
@@ -1405,12 +1409,18 @@ fn initiative_lifecycle_and_properties_refresh_the_soup_entity() {
             attribution: None,
             occurred_at: Utc::now(),
             lost_access: Vec::new(),
+            folder_id: None,
+            parent_folder_id: None,
+            previous_parent_folder_id: None,
         }),
         InitiativeTopicEvent::Updated(InitiativeChange {
             initiative_id: id,
             attribution: None,
             occurred_at: Utc::now(),
             lost_access: Vec::new(),
+            folder_id: None,
+            parent_folder_id: None,
+            previous_parent_folder_id: None,
         }),
     ] {
         assert_eq!(
@@ -1426,6 +1436,8 @@ fn initiative_lifecycle_and_properties_refresh_the_soup_entity() {
         patches_from_initiative_event(&InitiativeTopicEvent::Purged {
             initiative_id: id,
             audience_user_ids: Vec::new(),
+            folder_id: None,
+            parent_folder_id: None,
         }),
         vec![delete(EntityType::Initiative, id)]
     );
@@ -1444,6 +1456,9 @@ fn an_initiative_update_that_ended_access_removes_it_for_those_left_out() {
         attribution: None,
         occurred_at: Utc::now(),
         lost_access: removed.clone(),
+        folder_id: None,
+        parent_folder_id: None,
+        previous_parent_folder_id: None,
     });
 
     assert_eq!(
@@ -1475,6 +1490,61 @@ fn an_initiative_update_from_before_lost_access_existed_still_decodes() {
     };
     assert!(change.lost_access.is_empty());
     assert_eq!(patches_from_initiative_event(&event).len(), 1);
+}
+
+#[test]
+fn initiative_events_emit_backing_and_parent_folder_patches_for_drive() {
+    use project_core::{events::InitiativeChange, models::InitiativeId};
+
+    let init_id = InitiativeId::from_uuid(Uuid::from_u128(101));
+    let folder_id = Uuid::from_u128(102);
+    let old_parent = Uuid::from_u128(103);
+    let new_parent = Uuid::from_u128(104);
+    let removed = vec![
+        MacroUserIdStr::try_from("macro|removed@example.com".to_string()).expect("valid user id"),
+    ];
+
+    let moved = InitiativeTopicEvent::Updated(InitiativeChange {
+        initiative_id: init_id,
+        attribution: None,
+        occurred_at: Utc::now(),
+        lost_access: removed.clone(),
+        folder_id: Some(folder_id),
+        parent_folder_id: Some(new_parent),
+        previous_parent_folder_id: Some(old_parent),
+    });
+    assert_eq!(
+        patches_from_initiative_event(&moved),
+        vec![
+            update(EntityType::Initiative, init_id),
+            update(EntityType::Project, folder_id),
+            update(EntityType::Project, new_parent),
+            update(EntityType::Project, old_parent),
+            SoupRealtimePatch::only_for_former_accessors(
+                Patch::Deleted(entity(EntityType::Initiative, init_id)),
+                removed.clone(),
+            ),
+            SoupRealtimePatch::only_for_former_accessors(
+                Patch::Deleted(entity(EntityType::Project, folder_id)),
+                removed,
+            ),
+        ]
+    );
+
+    let purged = InitiativeTopicEvent::Purged {
+        initiative_id: init_id,
+        audience_user_ids: Vec::new(),
+        folder_id: Some(folder_id),
+        parent_folder_id: Some(new_parent),
+    };
+    assert_eq!(
+        patches_from_initiative_event(&purged),
+        vec![
+            delete(EntityType::Initiative, init_id),
+            delete(EntityType::Project, folder_id),
+            update(EntityType::Project, new_parent),
+        ]
+    );
 }
 
 #[test]

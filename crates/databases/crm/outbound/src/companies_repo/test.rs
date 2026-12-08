@@ -11,6 +11,7 @@ mod blocked_domains;
 mod company_domains;
 mod contact_emails;
 mod contact_filing;
+mod contact_phones;
 mod contact_update;
 mod create_company;
 mod create_contact;

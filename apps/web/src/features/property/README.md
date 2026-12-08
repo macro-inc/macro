@@ -63,13 +63,13 @@ Dependency pills and status badges reuse `extractors/PropertyTooltip.tsx` and it
 
 Completed and Canceled prerequisites resolve blockers consistently in server reads, completion admission, and application replay. Shared icon components receive status/blocked facts only; task hosts compose dependency hover cards.
 
-`queries/task-dependencies.ts` owns normalized primary task reads, related-state batches, and the dependency model. Related facts use deduplicated 500-ID arrival-order batches, preserving sealed batch identities as pages append; the batch source exposes a refresh that re-reads unchanged IDs and awaits every active batch. Do not truncate historical relationship IDs to impose a batch cap: complete relationship counts and removal controls require every stored member. Total related-state work follows task degree, not account size; new relationship writes cap each endpoint at 1,000 references. The existing `lib/queries/properties/graphql/task-dependency-source.test.ts` suite exercises bounded related-state batches and cancellation through real query observers and a controlled transport. Soup lists project dependency properties, completion, aggregate Blocked state, and authorized open blocker IDs through `lib/queries/soup/graphql/soup-entity.ts`; do not restore the retired REST item mapper.
+`queries/task-dependencies.ts` owns normalized primary task reads, related-state batches, and the dependency model. A task's dependency readers (status badges, pills, hover cards, status menus) share the task's `EntityProperties` read cache-first; it carries the task's state with `blockerTasks` and `dependentTasks`, so opening a task sends one dependency read and no related batch. The Soup cache cannot answer `soupEntity` reads, so a task host (`InlineTaskProperties`) starts the task's query at mount and provides it through `TaskDependencyQueryContext`; readers under it use that query instead of reading the task again when they mount. Only a reference added after that read (by a write) is read through `TaskDependencyStates`; a reference the read left unlisted is one the viewer cannot read. The read records which references it answered once, per query rather than per reader, because a write updates the task's record but not the read's lists: a reader that mounts after the write must still read the added task. Dependency pills do not hold the view open: they fill in from the properties read. Mount them once per host; a pill that remounts restarts its reads. Related facts use deduplicated 500-ID arrival-order batches, preserving sealed batch identities as pages append; the batch source exposes a refresh that re-reads unchanged IDs and awaits every active batch. Do not truncate historical relationship IDs to impose a batch cap: complete relationship counts and removal controls require every stored member. Total related-state work follows task degree, not account size; new relationship writes cap each endpoint at 1,000 references. The existing `lib/queries/properties/graphql/task-dependency-source.test.ts` suite exercises bounded related-state batches and cancellation through real query observers and a controlled transport. Soup lists project dependency properties, completion, aggregate Blocked state, and authorized open blocker IDs through `lib/queries/soup/graphql/soup-entity.ts`; do not restore the retired REST item mapper.
 
 Use canonical server definition labels at API conversion boundaries and in views; do not rename Depends On in shared display transforms. Preserve IDs and serialized keys.
 
 Task side-panel actions keep Status, Blocked by, and Blocking attached. Clear relationships through their editor instead of generic Remove from entity so reciprocal optimistic and canonical effects stay together. The existing status menu retains its search, touch behavior, options, icons, ordering, and selected presentation; only the blocker section and owner-policy Completed guard extend it. Removing a blocker is a separate tooltip-labeled button and never activates the task link. Its right-edge fade reuses `RowActionFade` from conversation rows, appears on hover/focus-within, and stays visible on touch without reserving row width.
 The Completed guard reads `completionPolicyEnabled` from authoritative dependency facts; never infer policy from the viewer's team or an owner ID. The task's creation-time binding pins its personal or team controller across later sharing and membership changes. Missing controllers default off without changing scope.
-Only primary dependency reads select completion policy; list/related batches and mutation receipts leave that metadata intact. Settings writes fence older responses and restart mounted primary readers after releasing shared subscriptions, without refreshing related batches, unrelated property queries, or disposed readers.
+Only primary dependency reads select completion policy; list/related batches and mutation receipts leave that metadata intact. Settings writes fence older responses and restart mounted primary readers (network-backed for that task from then on) after releasing shared subscriptions, without refreshing related batches, unrelated property queries, or disposed readers.
 
 `extractors/PropertyEmpty.tsx` shares empty-value glyphs across task list rows,
 board cards, group and column headers, and pickers: the wide ascending priority
@@ -204,16 +204,20 @@ open never carries over a highlight the person moved to.
 ## Select option names
 
 A select's value is option IDs. The GraphQL read of an item's properties
-carries only those IDs; Status and Priority get their options where they are
-mapped (`soupPropertyToProperty`), and the REST read carries every select's
-options. For the rest, `useEntityPropertiesQuery` adds each custom select's
-options from the list of every definition the viewer can see
-(`withDefinitionOptions`), and holds its answer until that list first loads,
-so the side panel, Record details, title pills and their cards never show an
-option ID. Item actions and hotkeys keep that list loaded, so it has usually
-answered before an item's properties do and the hold costs nothing; keep the
-read on that unfiltered key, since a per-type list is one more request after
-the properties answer. A failed list read shows the values as they are.
+carries only those IDs and omits definition ownership; Status and Priority get
+their options where they are mapped (`soupPropertyToProperty`), and the REST
+read carries both options and owners. For the rest, `useEntityPropertiesQuery`
+adds each custom select's options and each definition's `owner` from the list of
+every definition the viewer can see (`withDefinitionOptions`), and holds its
+answer until that list first loads, so the side panel, Record details, title
+pills and their cards never show an option ID or misclassify a team-owned field
+(such as a company's frozen legacy `Deal Stage`). Item actions and hotkeys keep
+that list loaded, so it has usually answered before an item's properties do and
+the hold costs nothing; keep the read on that unfiltered key, since a per-type
+list is one more request after the properties answer. A failed list read shows
+the values as they are, leaving non-system properties with GraphQL's placeholder
+system owner so a company `Deal Stage` stays read-only until ownership is
+confirmed as team- or user-owned.
 
 ## Adding a property
 
@@ -295,8 +299,6 @@ scope, outsider retention, and roster-status UI. Keep that policy out of
 picker ordering, with section boundaries composed by `assignee-options.ts`. The command-menu
 composer/bulk editor lives in `editor/entity-property-editor.tsx`; both editor compositions share
 `editors/selectors/scoped-user-options.ts`.
-The backend-free `browser-test/outside-assignee.browser.e2e.ts` covers typed
-addresses, sharing, server suggestions, selection and device recents after reload.
 
 `PropertyEntitySelector` handles keyboard navigation on its search input, before
 an enclosing dropdown consumes the event. Do not move that handler to `document`:
@@ -305,8 +307,7 @@ Ignore IME confirmation keys, including WebKit's key code 229; composing Escape
 must cancel composition without dismissing the popover.
 
 Its list is uncapped for kinds without an explicit pool (every channel, say), so
-it virtualizes and mounts only the rows in view (`PropertyEntityRow`). Browser
-tests reach a row further down with `browser-test/entity-list.ts`.
+it virtualizes and mounts only the rows in view (`PropertyEntityRow`).
 
 A picker given `config.creation` (`EntityCreation` in `editors/selectors/types.ts`)
 ends with a create row below its scroller (`EntityCreationRow`), last in keyboard

@@ -1,0 +1,26 @@
+id: kms-unmigrated-context
+language: rust
+severity: error
+message: Build encryption contexts with `EncryptionContext::new`; `unmigrated` is only for rows that predate it (CS-72).
+note: |-
+  `EncryptionContext::unmigrated` takes a hand-spelled KMS context and
+  associated data, so a feature can keep reading rows written before
+  `macro_kms` had one layout. Only the four features below have such rows,
+  and each keeps it in one function until a migration re-encrypts its rows and
+  deletes its line here. New code uses `EncryptionContext::new`.
+files:
+  - crates/**
+  - services/**
+ignores:
+  - '**/test.rs'
+  - '**/tests.rs'
+  - '**/test/**'
+  - '**/tests/**'
+  - crates/platform/auth/macro_kms/**
+  - services/authentication_service/src/microsoft_token_cipher.rs
+  - crates/ai/cloud_agents/codex_connection/outbound/src/cipher.rs
+  - crates/ai/teammates/team_agents/outbound/src/kms_proxy_credentials.rs
+  - crates/email/imap_engine/outbound/src/crypto.rs
+rule:
+  kind: scoped_identifier
+  regex: (^|::)EncryptionContext::unmigrated$

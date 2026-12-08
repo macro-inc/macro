@@ -9,7 +9,7 @@ use axum::{
 use crm_core::{
     association::CrmAssociation,
     auth::CrmTeamReceipt,
-    companies_repo::CrmCompanyListSort,
+    companies_repo::{CrmCompanyHiddenFilter, CrmCompanyListSort},
     contact_listing::CrmContactListQuery,
     model::CrmError,
     search_service::{CrmSearchService, CrmSearchServiceImpl},
@@ -69,6 +69,7 @@ impl JwtValidator for Credentials {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: user.into(),
                 fusion_user_id: "fixture".into(),
                 organization_id: None,
@@ -112,12 +113,20 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
     .await?;
     sqlx::query!("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'owner'), ($1, $3, 'member')", team, OWNER, MEMBER).execute(&pool).await?;
     let company = insert_company(&pool, team, true, &["company.example.com"]).await?;
+    sqlx::query!(
+        "INSERT INTO crm_domain_directory (domain, icon_url) VALUES ('company.example.com', 'https://example.com/logo.png')"
+    ).execute(&pool).await?;
     let contact = Uuid::now_v7();
     sqlx::query!("INSERT INTO crm_contacts (id, company_id, email, first_interaction, last_interaction) VALUES ($1, $2, 'contact@company.example.com', now(), now())", contact, company).execute(&pool).await?;
-    let service = Arc::new(CrmServiceImpl::new(
-        CompaniesRepositoryImpl::new(pool.clone()),
-        NoOpCompanyMetadataResolver,
-    ));
+    let phone_rollout = crm_core::contact_phones::ContactPhonesRollout::default();
+    phone_rollout.set(true);
+    let service = Arc::new(
+        CrmServiceImpl::new(
+            CompaniesRepositoryImpl::new(pool.clone()),
+            NoOpCompanyMetadataResolver,
+        )
+        .with_phone_rollout(std::sync::Arc::new(phone_rollout)),
+    );
     let access = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
         pool.clone(),
     )));
@@ -157,6 +166,11 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
         .route(
             "/crm/companies/{company_id}",
             get(axum_router::get_company::handler::<_, (), _, _>),
+        )
+        .route(
+            "/crm/contacts/{contact_id}/phones",
+            get(axum_router::contact_phones::get_handler::<_, (), _, _>)
+                .put(axum_router::contact_phones::set_handler::<_, (), _, _>),
         )
         .route(
             "/crm/contacts/{contact_id}",
@@ -207,9 +221,36 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
             serde_json::from_slice(&axum::body::to_bytes(authority.into_body(), 4096).await?)?;
         assert_eq!(authority["team_id"], team.to_string());
         assert_eq!(authority["allowed"], enabled);
+        for body in [
+            serde_json::json!({"phones": ["+12025550143"]}),
+            serde_json::json!({"phones": ["+12025550144"], "append": true}),
+            serde_json::json!({"phones": ["+12025550145"]}),
+            serde_json::json!({"phones": []}),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("PUT")
+                        .uri(format!("/crm/contacts/{contact}/phones"))
+                        .header("authorization", "Bearer member")
+                        .header("content-type", "application/json")
+                        .body(Body::from(body.to_string()))?,
+                )
+                .await?;
+            if enabled {
+                assert_eq!(response.status(), StatusCode::OK);
+            } else {
+                assert!(matches!(
+                    response.status(),
+                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+                ));
+            }
+        }
         for path in [
             format!("/crm/companies/{company}"),
             format!("/crm/contacts/{contact}"),
+            format!("/crm/contacts/{contact}/phones"),
             "/crm/contacts".into(),
             "/crm/settings".into(),
         ] {
@@ -242,29 +283,28 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
                 .is_empty(),
             !enabled
         );
-        assert_eq!(
-            search
-                .enrich_companies(&receipt, &[company])
-                .await?
-                .is_empty(),
-            !enabled
-        );
-        assert_eq!(
-            service
-                .list_companies_for_soup(
-                    &receipt,
-                    MEMBER,
-                    &[],
-                    None,
-                    None,
-                    CrmCompanyListSort::UpdatedAt,
-                    None,
-                    50
-                )
-                .await?
-                .is_empty(),
-            !enabled
-        );
+        let enriched = search.enrich_companies(&receipt, &[company]).await?;
+        let listed = service
+            .list_companies_for_soup(
+                &receipt,
+                MEMBER,
+                &[company],
+                CrmCompanyHiddenFilter::VisibleOnly,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        for records in [enriched, listed] {
+            assert_eq!(records.is_empty(), !enabled);
+            if enabled {
+                assert_eq!(
+                    records[0].icon_url.as_deref(),
+                    Some("https://example.com/logo.png")
+                );
+            }
+        }
         let contacts = service
             .list_contacts_for_soup(
                 MEMBER,
@@ -315,6 +355,209 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
             ));
         }
     }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn archived_company_soup_lookup_matches_single_company_role_rules(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, OWNER).await?;
+    let admin = "macro|admin@example.com";
+    for (user, role) in [(OWNER, "owner"), (admin, "admin"), (MEMBER, "member")] {
+        if user != OWNER {
+            let id = Uuid::now_v7();
+            sqlx::query!(
+                "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+                id,
+                user
+            )
+            .execute(&pool)
+            .await?;
+            sqlx::query!(
+                r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
+                user,
+                id
+            )
+            .execute(&pool)
+            .await?;
+        }
+        sqlx::query!(
+            "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, $3::team_role)",
+            team,
+            user,
+            role as _
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    let active = insert_company(&pool, team, true, &["active.example.com"]).await?;
+    let archived = insert_company(&pool, team, true, &["archived.example.com"]).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = TRUE WHERE id = $1",
+        archived
+    )
+    .execute(&pool)
+    .await?;
+
+    let service = CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(pool.clone()),
+        NoOpCompanyMetadataResolver,
+    );
+    let access = EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone()));
+    let receipt_for = |user: &'static str| {
+        let access = &access;
+        async move {
+            let viewer = MacroUserIdStr::parse_from_str(user)?;
+            CrmTeamReceipt::from_team_receipt(
+                access
+                    .generate_entity_access_receipt::<MemberTeamRole>(
+                        &viewer,
+                        None,
+                        &team.to_string(),
+                        entity_access_core::models::EntityType::Team,
+                    )
+                    .await?,
+            )
+            .map_err(anyhow::Error::from)
+        }
+    };
+    let owner_receipt = receipt_for(OWNER).await?;
+    let admin_receipt = receipt_for(admin).await?;
+    let member_receipt = receipt_for(MEMBER).await?;
+
+    for (user, receipt) in [(OWNER, &owner_receipt), (admin, &admin_receipt)] {
+        let exact = service
+            .list_companies_for_soup(
+                receipt,
+                user,
+                &[archived],
+                CrmCompanyHiddenFilter::IncludeHidden,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        assert_eq!(
+            exact.iter().map(|c| c.company.id).collect::<Vec<_>>(),
+            vec![archived],
+            "{user} exact-id IncludeHidden resolves archived company"
+        );
+
+        let visible_only = service
+            .list_companies_for_soup(
+                receipt,
+                user,
+                &[archived],
+                CrmCompanyHiddenFilter::VisibleOnly,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        assert!(
+            visible_only.is_empty(),
+            "{user} VisibleOnly excludes archived company"
+        );
+
+        let browse = service
+            .list_companies_for_soup(
+                receipt,
+                user,
+                &[],
+                CrmCompanyHiddenFilter::IncludeHidden,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        assert_eq!(
+            browse.iter().map(|c| c.company.id).collect::<Vec<_>>(),
+            vec![active],
+            "{user} empty-id IncludeHidden stays active-only"
+        );
+
+        let archived_tab = service
+            .list_companies_for_soup(
+                receipt,
+                user,
+                &[],
+                CrmCompanyHiddenFilter::HiddenOnly,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        assert_eq!(
+            archived_tab
+                .iter()
+                .map(|c| c.company.id)
+                .collect::<Vec<_>>(),
+            vec![archived],
+            "{user} HiddenOnly lists archived company"
+        );
+    }
+
+    let member_exact_archived = service
+        .list_companies_for_soup(
+            &member_receipt,
+            MEMBER,
+            &[archived],
+            CrmCompanyHiddenFilter::IncludeHidden,
+            None,
+            CrmCompanyListSort::UpdatedAt,
+            None,
+            50,
+        )
+        .await?;
+    assert!(
+        member_exact_archived.is_empty(),
+        "plain member exact-id IncludeHidden does not expose archived company"
+    );
+
+    let member_exact_active = service
+        .list_companies_for_soup(
+            &member_receipt,
+            MEMBER,
+            &[active],
+            CrmCompanyHiddenFilter::IncludeHidden,
+            None,
+            CrmCompanyListSort::UpdatedAt,
+            None,
+            50,
+        )
+        .await?;
+    assert_eq!(
+        member_exact_active
+            .iter()
+            .map(|c| c.company.id)
+            .collect::<Vec<_>>(),
+        vec![active],
+        "plain member exact-id IncludeHidden still sees active company"
+    );
+
+    assert!(matches!(
+        service
+            .list_companies_for_soup(
+                &member_receipt,
+                MEMBER,
+                &[],
+                CrmCompanyHiddenFilter::HiddenOnly,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await,
+        Err(CrmError::AdminRoleRequired)
+    ));
+
     Ok(())
 }
 

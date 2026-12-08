@@ -83,7 +83,7 @@ pub struct AgentAssignedToTaskEvent {
     pub actor: macro_user_id::user_id::MacroUserIdStr<'static>,
     /// Private startup prompt, never posted as a discussion message.
     pub prompt: String,
-    /// Who assigned it, and whether a project's agents were inherited.
+    /// Who assigned it, and whether it was the project's agent, inherited.
     /// `Unknown` on events from producers that predate it.
     #[serde(default, skip_serializing_if = "TriggerOrigin::is_unknown")]
     pub origin: TriggerOrigin,
@@ -614,6 +614,7 @@ impl MacroEvent for AgentSessionMacroEvent {
 #[must_use]
 pub fn posted_from_channel_event(posted: &ChannelMessagePostedMetadata) -> MessagePostedMetadata {
     MessagePostedMetadata {
+        silent: false,
         parent: MessageParent::Channel(posted.channel_id),
         message_id: posted.message_id,
         thread_id: posted.thread_id,

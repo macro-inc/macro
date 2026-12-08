@@ -116,7 +116,9 @@ alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
 open preview and the list's focus move to the next row, so `e` again completes
-that one and the arrows go on from it. A toast offers **Undo**, as does
+that one and the arrows go on from it. A previewed email's checkmark, and `e` inside
+the thread, are the row's Mark done: they archive the thread and move on the
+same way. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
 reads **You’re all caught up**; with nothing chosen the pane reads **No
 notification selected**.
@@ -703,12 +705,7 @@ items still arrive. The schedule is saved on this device with the sound
 settings, so a phone and a computer can differ. A sound preview still plays.
 Mobile push sent while the app is not open is unchanged.
 
-The backend-free desktop/phone regression drives the real settings section,
-persistence, previews, and delivery through a stand-in notification feed:
-`bunx playwright test --config src/features/notification-sounds/browser-test/playwright.config.ts`
-(from `apps/web`). It also checks that taps start no `AudioContext` while
-sounds are off, that one runs once they are on, and that it suspends while
-the page is hidden and when a stand-in call ends. To check real delivery, turn sounds on, click anywhere in
+To check delivery, turn sounds on, click anywhere in
 Macro, and trigger a mention from another session; then turn Mentions off and
 check that the next mention is quiet.
 

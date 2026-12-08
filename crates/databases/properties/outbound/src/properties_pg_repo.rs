@@ -462,20 +462,36 @@ impl PropertiesRepo for PropertiesPgRepo {
         .map_err(|error| super::query_error::task_write_error(anyhow::Error::from(error)))
     }
 
-    #[tracing::instrument(skip(self, references), err)]
-    async fn add_entity_property_references(
+    #[tracing::instrument(skip(self), err)]
+    async fn attach_entity_property_if_absent(
         &self,
         entity_id: &str,
         entity_type: EntityType,
         property_definition_id: Uuid,
-        references: Vec<EntityReference>,
-    ) -> Result<EntityPropertyMutationSnapshot, Self::Err> {
-        entity_property_queries::add_entity_property_references(
+    ) -> Result<bool, Self::Err> {
+        Ok(entity_property_queries::attach_entity_property_if_absent(
             &self.pool,
             entity_id,
             entity_type,
             property_definition_id,
-            references,
+        )
+        .await?)
+    }
+
+    #[tracing::instrument(skip(self, agent), err)]
+    async fn add_agent_assignee_unless_assigned(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_definition_id: Uuid,
+        agent: EntityReference,
+    ) -> Result<Option<EntityPropertyMutationSnapshot>, Self::Err> {
+        entity_property_queries::add_agent_assignee_unless_assigned(
+            &self.pool,
+            entity_id,
+            entity_type,
+            property_definition_id,
+            agent,
         )
         .await
         .map_err(super::query_error::task_write_error)

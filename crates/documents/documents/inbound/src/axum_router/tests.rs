@@ -669,6 +669,14 @@ impl DocumentCreationService for FakeDocumentService {
         panic!("unexpected task_content_exists call")
     }
 
+    async fn check_task_property_values(
+        &self,
+        _: &CreationPrincipal,
+        _: Option<&[documents_core::models::PropertyInput]>,
+    ) -> Result<(), DocumentError> {
+        Ok(())
+    }
+
     async fn apply_task_properties_strict(
         &self,
         _: &CreationPrincipal,
@@ -1078,6 +1086,7 @@ impl MacroAuthorizationService for FakeAuthorizationService {
                     agent_id: None,
                     agent_via: None,
                     routine_id: None,
+                    artifact_id: None,
                     macro_user_id: user(&user_id),
                     user_context: user_context(&user_id),
                 }),

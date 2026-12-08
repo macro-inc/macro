@@ -11,6 +11,7 @@ only what is missing, verifies what exists, and never writes to a healthy team.
 
 from dataclasses import dataclass, field
 import json
+import subprocess
 import time
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request
@@ -141,7 +142,16 @@ def require_redacting_audit(client):
         raise ValueError("Password audit device must redact sensitive values")
 
 
+JWT_ALGORITHMS = ("ES256", "RS256")
+
+
 def jwt_config(public_keys, issuer, algorithms):
+    """The trusted keys and algorithms. Passing the old and new key together keeps
+    logins working while the document storage service switches signers."""
+    if not public_keys or not algorithms:
+        raise ValueError("at least one JWT public key and algorithm is required")
+    if any(algorithm not in JWT_ALGORITHMS for algorithm in algorithms):
+        raise ValueError("JWT algorithms must be ES256 or RS256")
     return {
         "jwt_validation_pubkeys": [pem(key) for key in public_keys],
         "bound_issuer": issuer,
@@ -418,8 +428,8 @@ def provision_team(client, team_id, public_keys, issuer, algorithms, *, overwrit
     (operators, key rotation) re-applies the JWT config, policy, and roles.
     `deadline` (Unix seconds) is checked right before the namespace is created.
     """
-    require_redacting_audit(client)
     setup = TeamSetup(client, team_id, public_keys, issuer, algorithms)
+    require_redacting_audit(client)
     _, created = setup.run(apply=True, overwrite=overwrite, deadline=deadline)
     return ProvisionResult(setup.namespace, created)
 
@@ -535,25 +545,36 @@ def bootstrap_root(client, public_keys, issuer, algorithms, provisioner_public_k
     Idempotent; re-run it on a key rotation so the lifecycle mount and the
     provisioner policy trust the new keys. Without a provisioner key it skips
     the provisioner mount, role, and policy and returns False. The document
-    storage service signs its provisioner JWTs with its Passwords key (RS256).
+    storage service signs its provisioner JWTs with its Passwords KMS key (ES256).
     """
+    lifecycle_config = jwt_config(public_keys, issuer, algorithms)
+    provisioner_config = None
+    if any(option is not None for option in
+           (provisioner_public_key, provisioner_issuer, provisioner_algorithms)):
+        if not (provisioner_public_key and provisioner_public_key.strip()
+                and provisioner_issuer and provisioner_issuer.strip() and provisioner_algorithms):
+            raise ValueError("provisioner setup requires a public key, issuer, and JWT algorithms")
+        provisioner_config = jwt_config([provisioner_public_key], provisioner_issuer, provisioner_algorithms)
+        checked_key = subprocess.run(
+            ["openssl", "pkey", "-pubin", "-pubcheck", "-noout"],
+            input=provisioner_public_key.encode(), capture_output=True,
+        )
+        if checked_key.returncode:
+            raise ValueError("invalid provisioner public key PEM")
+        provisioner_policy = render_provisioner_policy(issuer, public_keys, algorithms)
+
     require_redacting_audit(client)
     client.request("POST", "sys/config/auditing/request-headers/x-macro-audit-id", {"hmac": False})
     accessor = ensure_jwt_mount(client, LIFECYCLE_MOUNT)
-    client.request("POST", f"auth/{LIFECYCLE_MOUNT}/config", jwt_config(public_keys, issuer, algorithms))
+    client.request("POST", f"auth/{LIFECYCLE_MOUNT}/config", lifecycle_config)
     client.request("PUT", f"sys/policies/acl/{LIFECYCLE_POLICY}", {
         "policy": f'path "sys/namespaces/team-{{{{identity.entity.aliases.{accessor}.name}}}}" '
                   '{ capabilities = ["read", "delete"] }',
     })
-    if not provisioner_public_key:
+    if provisioner_config is None:
         return False
-    if not provisioner_issuer or not provisioner_algorithms:
-        raise ValueError("a provisioner public key needs its issuer and JWT algorithms")
     ensure_jwt_mount(client, PROVISIONER_MOUNT)
-    client.request("POST", f"auth/{PROVISIONER_MOUNT}/config",
-                   jwt_config([provisioner_public_key], provisioner_issuer, provisioner_algorithms))
-    client.request("PUT", f"sys/policies/acl/{PROVISIONER_POLICY}", {
-        "policy": render_provisioner_policy(issuer, public_keys, algorithms),
-    })
+    client.request("POST", f"auth/{PROVISIONER_MOUNT}/config", provisioner_config)
+    client.request("PUT", f"sys/policies/acl/{PROVISIONER_POLICY}", {"policy": provisioner_policy})
     client.request("POST", f"auth/{PROVISIONER_MOUNT}/role/{PROVISIONER_ROLE}", provisioner_role())
     return True

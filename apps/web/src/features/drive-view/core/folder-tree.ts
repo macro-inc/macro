@@ -122,3 +122,33 @@ export function flatFolderList<T extends DriveFolder>(
     sharesName: (nameCounts.get(folder.name.toLocaleLowerCase()) ?? 0) > 1,
   }));
 }
+
+/**
+ * Returns true if `candidateId` equals `ancestorId` or has `ancestorId` in its
+ * ancestor chain. Used for cycle prevention before moving a folder or project.
+ */
+export function isDescendantFolder(
+  folders: readonly DriveFolder[],
+  ancestorId: string,
+  candidateId: string | null | undefined
+): boolean {
+  if (!candidateId) return false;
+  if (candidateId === ancestorId) return true;
+  const byId = new Map(folders.map((folder) => [folder.id, folder]));
+  const seen = new Set<string>();
+  let current = byId.get(candidateId);
+  while (current && !seen.has(current.id)) {
+    if (current.id === ancestorId) return true;
+    seen.add(current.id);
+    current = current.parentId ? byId.get(current.parentId) : undefined;
+  }
+  return false;
+}
+
+/** Hides project-backed folders when `enable-project-folders` is disabled. */
+export function filterBackingFolders<
+  T extends { initiativeId?: string | null },
+>(folders: readonly T[], projectFoldersEnabled: boolean): T[] {
+  if (projectFoldersEnabled) return [...folders];
+  return folders.filter((folder) => !folder.initiativeId);
+}

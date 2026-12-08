@@ -91,18 +91,30 @@ fn a_label_routine_can_watch_some_of_the_owners_inboxes() {
 }
 
 #[test]
-fn labels_the_thread_had_and_labels_a_program_added_start_nothing() {
+fn labels_the_thread_had_start_nothing() {
     assert_eq!(
         labels_updated(&[], false).normalize(),
         Err(EventRejection::UnsupportedEvent)
     );
-    assert_eq!(
-        labels_updated(&[LABEL], true).normalize(),
-        Err(EventRejection::UnsafeAttribution)
-    );
-    let mut by_routine = labels_updated(&[LABEL], false);
+}
+
+#[test]
+fn labels_a_program_added_start_routines_as_automated_changes() {
+    // An agent labeling: it works in the inbox owner's mail.
+    let by_agent = labels_updated(&[LABEL], true);
+    assert!(by_agent.normalize().is_ok());
+    assert!(by_agent.automated());
+    assert_eq!(by_agent.agent_acting_for(), Some(HUMAN));
+    // A routine labeling: its stamp, not its owner, keeps it from itself.
+    let mut by_routine = labels_updated(&[LABEL], true);
     by_routine.routine_id = Some(Uuid::now_v7());
-    assert_eq!(by_routine.normalize(), Err(EventRejection::RoutineWrite));
+    assert!(by_routine.normalize().is_ok());
+    assert!(by_routine.automated());
+    assert_eq!(by_routine.agent_acting_for(), None);
+    // A person's labels.
+    let by_person = labels_updated(&[LABEL], false);
+    assert!(!by_person.automated());
+    assert_eq!(by_person.agent_acting_for(), None);
 }
 
 #[test]

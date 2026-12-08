@@ -13,6 +13,11 @@ descriptions are `crates/projects/initiative_description`. Layers: [`core`](core
 
 - History requires current property-definition access as well as project access;
   inject the primary-backed properties port and preserve raw page cursors.
+- Each initiative owns a 1:1 backing Drive folder (`"Project".initiative_id`,
+  unique index `project_initiative_id_unique_idx`): create provisions it
+  atomically, rename/move/share stay in lockstep, delete reparents children up
+  before deleting the backing row, and legacy projects provision lazily via
+  `ensure_backing_folder` / `ensureInitiativeFolder`.
 
 - Reads check a project's tasks together through
   `InitiativeResources::view_documents`, never one task at a time.

@@ -10,7 +10,16 @@ import {
   mapCalendarOccurrence,
   NO_VIEWER_CAPABILITIES,
 } from './types';
-import { canEditCalendarEventTime } from './utils/event-interaction';
+import {
+  type CalendarEventTimeLock,
+  calendarEventTimeLock,
+  calendarEventTimeLockMessage,
+  canEditCalendarEventTime,
+  canRsvpToCalendarEvent,
+  GOOGLE_GROUP_CALENDAR_DOMAIN,
+  LOCKED_DRAG_LIMIT_PX,
+  lockedDragOffset,
+} from './utils/event-interaction';
 
 const PRIMARY: CalendarSource = {
   id: 'primary',
@@ -432,5 +441,401 @@ describe('mapCalendarEventToFullCalendar', () => {
     expect(rendered.id).toBe('["event","2026-09-10T13:00:00+00:00"]');
     expect(rendered.title).toBe('[teo] OOO');
     expect(rendered.extendedProps?.calendarEventId).toBe(rendered.id);
+  });
+});
+
+describe('calendarEventTimeLock', () => {
+  const event = (
+    change: (source: CalendarOccurrenceItem) => void = () => {}
+  ): CalendarEvent => {
+    const source = item([copy('primary')]);
+    // What the server gives the viewer on their own event.
+    source.event.viewerCan = organizer;
+    change(source);
+    return mapCalendarOccurrence(source, { sourceById: inboxSources });
+  };
+  const inboxSources = new Map([
+    [PRIMARY.id, { ...PRIMARY, emailAddress: 'teo@example.com' }],
+  ]);
+  const attendee = (email: string, isOrganizer = false) => ({
+    email,
+    isOptional: false,
+    isOrganizer,
+    isSelf: false,
+    responseStatus: 'needs_action' as const,
+  });
+  // Someone else's meeting the calendar's inbox is invited to under its own
+  // address.
+  const invitedAsGuest = (source: CalendarOccurrenceItem) => {
+    source.event.organizerEmail = 'alex@example.com';
+    source.event.attendees = [
+      attendee('alex@example.com', true),
+      attendee('Teo@Example.com'),
+    ];
+  };
+  // Someone else's meeting the calendar's inbox reached through a group: no
+  // row of its own, so the server gives the viewer nothing.
+  const throughGroup = (source: CalendarOccurrenceItem) => {
+    source.event.organizerEmail = 'alex@example.com';
+    source.event.attendees = [
+      attendee('alex@example.com', true),
+      attendee('team@example.com'),
+    ];
+    source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+  };
+  const organizer = {
+    editDetails: true,
+    inviteGuests: true,
+    removeGuests: true,
+    setGuestPolicy: true,
+    rsvp: false,
+    organize: true,
+  };
+  const guest = {
+    ...NO_VIEWER_CAPABILITIES,
+    inviteGuests: true,
+    rsvp: true,
+  };
+  const timed = (startsAt: string, endsAt: string) =>
+    event((source) => {
+      source.occurrence.time = { kind: 'timed', startsAt, endsAt };
+    });
+
+  it('gives no reason for an event the calendar moves', () => {
+    const movable = event();
+    expect(calendarEventTimeLock(movable)).toBeUndefined();
+    expect(mapCalendarEventToFullCalendar(movable).startEditable).toBe(true);
+  });
+
+  it('says why each event the calendar keeps in place won’t move', () => {
+    const cases: [CalendarEvent, CalendarEventTimeLock][] = [
+      [
+        event((source) => {
+          source.event.sources = [copy('primary', { isReadOnly: true })];
+        }),
+        'read-only',
+      ],
+      [
+        {
+          ...event(),
+          teamProjection: { ownerId: 'macro|sam@example.com', kind: 'details' },
+        },
+        'read-only',
+      ],
+      [
+        event((source) => {
+          source.event.viewerCan = guest;
+        }),
+        'organizer-only',
+      ],
+      [
+        event((source) => {
+          source.event.isSnapshot = true;
+        }),
+        'organizer-only',
+      ],
+      [event(throughGroup), 'organizer-only'],
+      [
+        event((source) => {
+          source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
+        }),
+        'repeating',
+      ],
+      [timed('2026-09-10T13:00:00Z', '2026-09-10T13:00:00Z'), 'open-event'],
+      [timed('2026-09-10T13:00:00Z', '2026-09-12T13:00:00Z'), 'open-event'],
+    ];
+    for (const [locked, lock] of cases) {
+      expect(calendarEventTimeLock(locked)).toBe(lock);
+      expect(mapCalendarEventToFullCalendar(locked).startEditable).toBe(false);
+    }
+  });
+
+  it('says a repeating event the viewer can’t change can’t be changed', () => {
+    const repeating = (
+      change: (source: CalendarOccurrenceItem) => void
+    ): CalendarEvent[] => [
+      // The series, and one of its occurrences.
+      event((source) => {
+        source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
+        change(source);
+      }),
+      event((source) => {
+        source.occurrence.recurrenceId = '20260910T130000Z';
+        change(source);
+      }),
+    ];
+    const cases: [CalendarEvent[], CalendarEventTimeLock][] = [
+      [
+        repeating((source) => {
+          source.event.sources = [copy('primary', { isReadOnly: true })];
+        }),
+        'read-only',
+      ],
+      [
+        repeating(() => {}).map((occurrence) => ({
+          ...occurrence,
+          teamProjection: { ownerId: 'macro|sam@example.com', kind: 'busy' },
+        })),
+        'read-only',
+      ],
+      [
+        repeating((source) => {
+          source.event.viewerCan = guest;
+        }),
+        'organizer-only',
+      ],
+      [
+        repeating((source) => {
+          source.event.isSnapshot = true;
+        }),
+        'organizer-only',
+      ],
+      [repeating(throughGroup), 'organizer-only'],
+      [repeating(() => {}), 'repeating'],
+    ];
+    for (const [occurrences, lock] of cases)
+      for (const occurrence of occurrences)
+        expect(calendarEventTimeLock(occurrence)).toBe(lock);
+  });
+
+  it('reads a guest’s rights from the meeting when none came with it', () => {
+    // The inbox's own primary calendar, linked so the server can't tie it to
+    // the viewer: no capability, not even the answer the guest check reads.
+    const meeting = (canModify: boolean) =>
+      [
+        (source: CalendarOccurrenceItem) => {
+          source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
+        },
+        (source: CalendarOccurrenceItem) => {
+          source.occurrence.recurrenceId = '20260910T130000Z';
+        },
+      ].map((repeat) =>
+        event((source) => {
+          repeat(source);
+          invitedAsGuest(source);
+          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+          source.event.guestPolicy = { ...DEFAULT_GUEST_POLICY, canModify };
+        })
+      );
+    for (const occurrence of meeting(false))
+      expect(calendarEventTimeLock(occurrence)).toBe('organizer-only');
+    for (const occurrence of meeting(true))
+      expect(calendarEventTimeLock(occurrence)).toBe('repeating');
+  });
+
+  it('leaves an inbox reached through a delegation to its calendar access', () => {
+    // The server gives such an inbox no capability, yet lets the viewer
+    // change its events by their calendar access.
+    const delegated = (change: (source: CalendarOccurrenceItem) => void) =>
+      event((source) => {
+        source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+        change(source);
+      });
+    const movable = [
+      // Its own event, with no guests.
+      delegated(() => {}),
+      // A meeting the inbox organizes.
+      delegated((source) => {
+        source.event.organizerEmail = 'teo@example.com';
+        source.event.attendees = [
+          attendee('teo@example.com', true),
+          attendee('alex@example.com'),
+        ];
+      }),
+      // A meeting it is invited to whose organizer lets guests modify it.
+      delegated((source) => {
+        invitedAsGuest(source);
+        source.event.guestPolicy = { ...DEFAULT_GUEST_POLICY, canModify: true };
+      }),
+      // A meeting made on one of its secondary calendars.
+      delegated((source) => {
+        source.event.organizerEmail = `c_0123abcd${GOOGLE_GROUP_CALENDAR_DOMAIN}`;
+        source.event.attendees = [attendee('alex@example.com')];
+      }),
+    ];
+    // A guest's meeting with a copy on the organizer's calendar too, shared
+    // with the viewer to edit: the server moves it through that copy.
+    movable.push(
+      mapCalendarOccurrence(
+        (() => {
+          const source = item([copy('primary'), copy('organizer')]);
+          invitedAsGuest(source);
+          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+          return source;
+        })(),
+        { sourceById: inboxSources }
+      )
+    );
+    // A guest's meeting on a calendar other than the inbox's primary.
+    movable.push(
+      mapCalendarOccurrence(
+        (() => {
+          const source = item([copy('colleague')]);
+          invitedAsGuest(source);
+          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+          return source;
+        })(),
+        {
+          sourceById: new Map([
+            [
+              'colleague',
+              {
+                id: 'colleague',
+                name: 'alex@example.com',
+                color: 'green',
+                emailAddress: 'teo@example.com',
+                isPrimary: false,
+              },
+            ],
+          ]),
+        }
+      )
+    );
+    // Someone else's meeting on a colleague's calendar shared with the
+    // viewer to edit, which Google lets its writers change.
+    movable.push(
+      mapCalendarOccurrence(
+        (() => {
+          const source = item([copy('colleague')]);
+          throughGroup(source);
+          return source;
+        })(),
+        {
+          sourceById: new Map([
+            [
+              'colleague',
+              {
+                id: 'colleague',
+                name: 'alex@example.com',
+                color: 'green',
+                emailAddress: 'teo@example.com',
+                isPrimary: false,
+              },
+            ],
+          ]),
+        }
+      )
+    );
+    for (const occurrence of movable) {
+      expect(calendarEventTimeLock(occurrence)).toBeUndefined();
+      expect(mapCalendarEventToFullCalendar(occurrence).startEditable).toBe(
+        true
+      );
+    }
+    // A calendar whose inbox is unknown can't tell, so it stays movable too.
+    const unknownInbox = mapCalendarOccurrence(
+      (() => {
+        const source = item([copy('primary')]);
+        throughGroup(source);
+        return source;
+      })(),
+      { sourceById }
+    );
+    expect(calendarEventTimeLock(unknownInbox)).toBeUndefined();
+  });
+
+  it('says a cancelled occurrence is cancelled, whatever else holds it', () => {
+    const cancelled = event((source) => {
+      source.occurrence.isCancelled = true;
+      source.event.recurrenceLines = ['RRULE:FREQ=WEEKLY'];
+    });
+    expect(calendarEventTimeLock(cancelled)).toBe('cancelled');
+    expect(mapCalendarEventToFullCalendar(cancelled).startEditable).toBe(false);
+  });
+
+  it('says each reason in one line', () => {
+    expect(calendarEventTimeLockMessage('cancelled')).toBe(
+      "Cancelled events can't be moved"
+    );
+    expect(calendarEventTimeLockMessage('read-only')).toBe(
+      'This calendar is read-only'
+    );
+    expect(calendarEventTimeLockMessage('organizer-only')).toBe(
+      'Only the organizer can reschedule this event'
+    );
+    expect(calendarEventTimeLockMessage('repeating')).toBe(
+      "Repeating events can't be dragged"
+    );
+    expect(calendarEventTimeLockMessage('open-event')).toBe(
+      'Open the event to change its time'
+    );
+  });
+});
+
+describe('lockedDragOffset', () => {
+  it('follows the pointer up to the drag threshold, then resists up to the limit', () => {
+    expect(lockedDragOffset(3, 0)).toEqual({ x: 3, y: 0 });
+    expect(lockedDragOffset(20, 0).x).toBeCloseTo(6, 0);
+    expect(lockedDragOffset(80, 0).x).toBeCloseTo(8, 0);
+    expect(lockedDragOffset(10_000, 0).x).toBeLessThanOrEqual(
+      LOCKED_DRAG_LIMIT_PX
+    );
+  });
+
+  it('keeps the direction of the pull', () => {
+    const up = lockedDragOffset(0, -20);
+    expect(up.x).toBe(0);
+    expect(up.y).toBeCloseTo(-6, 0);
+    const diagonal = lockedDragOffset(-60, 80);
+    expect(Math.hypot(diagonal.x, diagonal.y)).toBeCloseTo(
+      Math.hypot(lockedDragOffset(100, 0).x, 0)
+    );
+    expect(diagonal.x / diagonal.y).toBeCloseTo(-60 / 80);
+  });
+});
+
+describe('canRsvpToCalendarEvent', () => {
+  const invite = (change?: (source: CalendarOccurrenceItem) => void) => {
+    const source = item([copy('primary')]);
+    source.event.viewerCan = { ...NO_VIEWER_CAPABILITIES, rsvp: true };
+    source.event.attendees = [
+      {
+        email: 'host@example.com',
+        isOrganizer: true,
+        isOptional: false,
+        isSelf: false,
+        responseStatus: 'accepted',
+      },
+      {
+        email: 'teo@example.com',
+        isOrganizer: false,
+        isOptional: false,
+        isSelf: true,
+        responseStatus: 'needs_action',
+      },
+    ];
+    change?.(source);
+    return mapCalendarOccurrence(source, { sourceById });
+  };
+
+  it('allows RSVP only when the viewer can answer a live, own-calendar invitation', () => {
+    expect(canRsvpToCalendarEvent(invite())).toBe(true);
+    expect(
+      canRsvpToCalendarEvent(
+        invite((source) => {
+          source.event.viewerCan = NO_VIEWER_CAPABILITIES;
+        })
+      )
+    ).toBe(false);
+    expect(
+      canRsvpToCalendarEvent(
+        invite((source) => {
+          source.event.attendees = [source.event.attendees[0]];
+        })
+      )
+    ).toBe(false);
+    expect(
+      canRsvpToCalendarEvent(
+        invite((source) => {
+          source.occurrence.isCancelled = true;
+        })
+      )
+    ).toBe(false);
+    expect(
+      canRsvpToCalendarEvent({
+        ...invite(),
+        teamProjection: { ownerId: 'macro|sam@example.com', kind: 'details' },
+      })
+    ).toBe(false);
   });
 });

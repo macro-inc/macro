@@ -45,6 +45,7 @@
               ./modules/rds.nix
               ./modules/forgejo.nix
               ./modules/edge.nix
+              ./modules/private-ingest.nix
               ./modules/alarms.nix
               ./modules/firehose.nix
               ./modules/ecs-events.nix

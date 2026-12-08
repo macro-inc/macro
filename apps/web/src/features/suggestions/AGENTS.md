@@ -47,4 +47,3 @@ The desktop-only For you page (`/app/for-you`) over the suggestion feed
 From `apps/web`:
 
 - `bun run test src/features/suggestions`
-- `bunx playwright test --config src/features/suggestions/browser-test/playwright.config.ts`

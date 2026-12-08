@@ -1279,3 +1279,21 @@ html[data-touch-device="true"] .calendar-view-content {
 		display: inline;
 	}
 }
+
+/* An event whose time can't change follows a drag a few pixels, dimmed
+   (`LockedEventDragFeedback`), then springs back to its slot. Last in the
+   file, so a selected event dims too. */
+.calendar-view .fc .fc-event[data-locked-drag="pulled"] {
+	opacity: 0.5;
+	translate: var(--calendar-locked-drag-x, 0) var(--calendar-locked-drag-y, 0);
+}
+
+.calendar-view .fc .fc-event[data-locked-drag="settling"] {
+	transition: filter 120ms ease-out, opacity 150ms ease-out, translate 150ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+	.calendar-view .fc .fc-event[data-locked-drag="settling"] {
+		transition: none;
+	}
+}

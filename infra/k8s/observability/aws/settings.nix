@@ -258,6 +258,31 @@ rec {
     };
   };
 
+  # The private path into OTLP ingest for senders in other AWS accounts
+  # (modules/private-ingest.nix): an internal Network Load Balancer with a TLS
+  # listener (the stack's certificate, which covers `hosts.otlp.hostname`) in
+  # front of the edge nginx pods, offered as a PrivateLink endpoint service.
+  # Each connection is accepted by hand; only `allowedPrincipals` may ask, and
+  # from `supportedRegions` (cross-region PrivateLink) besides this one.
+  # Senders still authenticate with the OTLP bearer token at Alloy; the edge
+  # serves the same routes as through the ALB.
+  privateIngest = {
+    name = "obs-k8s-otlp-private";
+    targetGroup = "obs-k8s-otlp-private";
+    inherit (hosts.otlp) hostname;
+    # The load balancer's own subnets, one per edge zone (`existing.albZones`):
+    # NetworkPolicy admits the edge port from these addresses only, so they
+    # hold nothing else. Free in the VPC's 10.88.0.0/16 after privateSubnets.
+    subnets = {
+      a = "10.88.48.0/27";
+      b = "10.88.48.32/27";
+    };
+    # The connector service's account (Macro Connect).
+    allowedPrincipals = [ "arn:aws:iam::978285923813:root" ];
+    supportedRegions = [ "us-east-1" ];
+    sslPolicy = "ELBSecurityPolicy-TLS13-1-2-2021-06";
+  };
+
   # The switch (README "The switch"). True adds a listener rule per host and
   # the target-group alarms. The Pulumi stack's rule (priority 1) still wins
   # until it drops these hostnames, so applying this alone moves no traffic.

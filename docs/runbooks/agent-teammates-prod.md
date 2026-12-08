@@ -149,8 +149,8 @@ Already in the repository; check them against 1.1 and 1.2 before 1.4:
   `package` option), as the
   [provisioning guide](../guides/firecracker-host-provisioning.md) describes:
   `networking.hostName = "firecracker-prod-1"`, its own `networking.hostId`,
-  the disko layout (boot disk `google-persistent-disk-0`; `tank` on the whole of
-  `/dev/disk/by-id/google-durable` with `autoexpand=on`, so the pool grows
+  the disko layout (both disks by their `nvme-eui.*` links; `tank` on the
+  whole durable disk with `autoexpand=on`, so the pool grows
   online with the disk:
   [Grow a host's storage pool](firecracker-computers.md#grow-a-hosts-storage-pool)),
   and in `macro.firecrackerHost`:
@@ -190,11 +190,17 @@ the two IAM members (`logWriter`, `metricWriter`), and changes nothing else.
 
 ### 1.5 Install NixOS — **Needs approval**
 
-The disko layout names the disks `/dev/disk/by-id/google-persistent-disk-0`
-and `/dev/disk/by-id/google-durable`, which GCE's udev rules make. Run the
-kexec phase alone first (`--phases kexec`, same arguments) and check both
-exist in the installer with `ls -l /dev/disk/by-id`; if not, stop and change
-the layout before formatting anything. If the first boot's
+The disko layout names the disks by their `/dev/disk/by-id/nvme-eui.*` links:
+on a metal shape Hyperdisk is NVMe, and the installer lacks GCE's udev rules,
+so it has no `google-*` links (the installed system has
+`google-<disk name>`). Run the kexec phase alone first (`--phases kexec`,
+same arguments) and check `ls -l /dev/disk/by-id` and `lsblk -d -o NAME,SIZE`
+in the installer show the layout's two EUIs as the 100 GB boot disk and the
+durable disk; if not, stop and change the layout before formatting anything.
+The installer's root takes the SSH keys in the login user's
+`~/.ssh/authorized_keys`, which OS Login leaves empty: add your key there
+on the Ubuntu image before the kexec phase, or the installer is unreachable
+(recover with `gcloud compute instances reset`, which boots Ubuntu again). If the first boot's
 `zfs-import-tank` refuses the pool as in use by another system (the
 installer's host id), run `zpool import -f tank` once.
 

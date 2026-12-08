@@ -1040,6 +1040,14 @@ impl Stack {
         queues.depth(&queues.named(queue)?.url).await
     }
 
+    /// Messages the services have acknowledged on this queue. Unlike an empty
+    /// queue, an increased count proves a consumer has finished work.
+    pub fn handled_queue_messages(&self, queue: &str) -> Result<u64, Report> {
+        Ok(self
+            .recorder
+            .handled_queue_messages(&self.queues().named(queue)?.url))
+    }
+
     /// How many messages of a queue ended in its dead-letter queue.
     pub async fn dead_letters(&self, queue: &str) -> Result<u64, Report> {
         let queues = self.queues();

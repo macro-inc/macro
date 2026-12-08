@@ -15,7 +15,7 @@ source: written
 
 # fix(agents): make Back work on an Agents page with nothing behind it
 
-[#14021](https://github.com/macro-inc/macro/pull/14021), merged 2026-12-07.
+[#14021](https://github.com/macro-inc/macro/pull/14021).
 
 ## Symptom
 

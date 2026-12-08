@@ -35,7 +35,7 @@ export function ModelRows(props: {
         >
           <Show when={props.showLogos !== false}>
             <ModelIcon
-              model={option().id}
+              model={option().resolved ?? option().id}
               class={props.mobile ? 'size-[18px] shrink-0' : 'size-4 shrink-0'}
             />
           </Show>

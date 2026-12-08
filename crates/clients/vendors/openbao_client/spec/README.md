@@ -15,7 +15,7 @@ OpenBao on 2026-11-11. They contain schema descriptions, no credentials or value
 - Team engines: `passwords/` KV v2 (`cas_required=true`, `max_versions=100`),
   `totp/` TOTP. Namespace API is the root system backend.
 - Provisioning: `infra/local/openbao/bootstrap.py`, issuer `macro-local-passwords`,
-  fresh synthetic RSA public key, exact JWT subjects/audiences/team claims and
+  fresh synthetic P-256 (ES256) public key, exact JWT subjects/audiences/team claims and
   policies from that script; no runtime root token. Root declarative audit device
   `passwords` writes HMAC-protected events with `log_raw=false`.
 
@@ -32,14 +32,20 @@ spec capture and synthetic protocol probes. Applications receive only JWTs.
 ## Capture again
 
 Start a fresh isolated normal-mode 2.7.2 server with the configuration above and
-initialize it into a restricted local file. Generate a fresh RSA signing key and
-its public key outside the repository, and provision the synthetic team:
+initialize it into a restricted local file. In an existing restricted directory
+outside the repository, generate a fresh P-256 signing key and extract its public
+key. Use the public key to provision the synthetic team:
 
 ```sh
+umask 077
+openssl genpkey -algorithm EC -pkeyopt ec_paramgen_curve:P-256 \
+  -out /outside/repo/signing.pem
+openssl pkey -in /outside/repo/signing.pem -pubout -out /outside/repo/public.pem
 python3 infra/local/openbao/bootstrap.py \
   --address http://127.0.0.1:18272 --init-file /outside/repo/bootstrap.json \
   --team-id 00000000-0000-7000-8000-000000000272 \
-  --jwt-public-key /outside/repo/public.pem --jwt-issuer macro-local-passwords
+  --jwt-public-key /outside/repo/public.pem --jwt-alg ES256 \
+  --jwt-issuer macro-local-passwords
 python3 crates/clients/vendors/openbao_client/spec/capture.py \
   --address http://127.0.0.1:18272 --init-file /outside/repo/bootstrap.json
 python3 crates/clients/vendors/openbao_client/spec/patch.py

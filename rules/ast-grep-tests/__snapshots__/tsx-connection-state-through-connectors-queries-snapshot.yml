@@ -31,13 +31,6 @@ snapshots:
       start: 44
       end: 58
   ? |
-    const on = flags.isEnabled('macro-connect');
-  : labels:
-    - source: '''macro-connect'''
-      style: primary
-      start: 27
-      end: 42
-  ? |
     const servers = await cognitionApiServiceClient.listMcpServers();
   : labels:
     - source: cognitionApiServiceClient.listMcpServers
@@ -166,13 +159,13 @@ snapshots:
       start: 9
       end: 27
   ? |
-    import { isFeatureEnabled, macroConnect } from '@core/constant/featureFlags';
+    import { connectV2 } from '@core/constant/featureFlags';
   : labels:
-    - source: macroConnect
+    - source: connectV2
       style: primary
-      start: 27
-      end: 39
-    - source: macroConnect
+      start: 9
+      end: 18
+    - source: connectV2
       style: secondary
-      start: 27
-      end: 39
+      start: 9
+      end: 18

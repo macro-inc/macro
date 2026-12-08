@@ -43,5 +43,3 @@ the shared caller).
 From `apps/web`:
 
 - `bun run test src/features/agent-requests`
-- `tests/view-parity/isolated-network.sh "" bunx playwright test --config src/features/agent-requests/browser-test/playwright.config.ts`
-  (`AGENT_REQUESTS_SCREENSHOT_DIR` keeps screenshots of every state)

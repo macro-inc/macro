@@ -21,6 +21,7 @@ approval, with the steps under [First apply](#first-apply).
 | `modules/rds.nix` | Grafana's Postgres 17, db.t4g.small, Multi-AZ, 20 GiB gp3, reachable only from the cluster security group; its RDS-managed password rotates once a year (first Sunday of January, 05:00–06:00 UTC) instead of every 7 days. |
 | `modules/forgejo.nix` | Forgejo's Postgres 17 `observability-forgejo` (db.t4g.micro, single-AZ, 20 GiB gp3, TLS only by parameter group, 14-day backups, RDS-managed password rotated yearly like Grafana's), reachable only from the cluster security group; its secrets under `forgejo/`, created without a value ("Forgejo"); and an AWS Backup vault and plan (daily, kept 35 days) for every EBS volume tagged `kubernetes.io/created-for/pvc/namespace = forgejo` (the EBS CSI driver tags each volume it provisions), with its backup role. |
 | `modules/edge.nix` | IP target groups `obs-k8s-grafana`, `obs-k8s-otlp` and `obs-k8s-argocd` and the security group rules ALB → pods on port 8080; `obs-k8s-forgejo` (port 3000, `GET /api/healthz`) straight to the Forgejo pods, with its own rules on 3000. At the switch (`settings.switched`), listener rules for `grafana.`, `otlp.`, `argo.` and `git.macro-internal.com` (priorities 10 to 13). `argo.` and `git.` are new, not the stack's (`own`), so this layer also makes their alias records (A only: the ALB is IPv4) and DNS-validated certificates added to the stack's listener by SNI. |
+| `modules/private-ingest.nix` | The private path into OTLP ingest for other AWS accounts (`settings.privateIngest`): two /27 subnets of its own in us-east-2a and 2b, an internal Network Load Balancer there with a security group, a TLS listener on 443 with the stack's certificate (it names `otlp.macro-internal.com`), the IP target group `obs-k8s-otlp-private` (edge pods, port 8080, health check `/healthz`), the security group rules NLB → pods, a PrivateLink endpoint service (acceptance required, only `allowedPrincipals`, also offered in `supportedRegions`) and a no-healthy-target alarm. See "Private ingest". |
 | `modules/alarms.nix` | At the switch (`settings.switched`), per target group: no healthy target, and target 5xx, to the stack's alarm topic. Forgejo's only once `settings.forgejo.serving` is on. |
 | `modules/firehose.nix` | In us-east-1 (production's region, provider `aws.production`): the Amazon Data Firehose stream `observability-cloudwatch-logs`, which posts CloudWatch Logs subscription data to `https://otlp.macro-internal.com/awsfirehose/api/v1/push` (gzip, at least every 60 s, retried 5 minutes), its access key secret `observability/firehose-access-key` (value set by hand, "Secrets"), the failed-records bucket `macro-observability-k8s-firehose-failed` (14 days) and its error log group; the delivery role, and the role CloudWatch Logs passes in a subscription filter (`observability-k8s-cloudwatch-logs`). |
 | `modules/ecs-events.nix` | In us-east-1 (provider `aws.production`): an EventBridge rule for every ECS task that stops (`ECS Task State Change`, `lastStatus` `STOPPED`), the log group `/aws/events/ecs-task-stopped` (14 days) it writes to with the resource policy that lets it, and that group's subscription filter to the Firehose stream, so stop codes, stopped reasons and container exit codes reach Loki (`service_name="aws-events-ecs-task-stopped"`). |
@@ -71,7 +72,7 @@ removed first.
   every secret under `forgejo/` and the RDS-managed Forgejo database secret
   (`forgejo_db_secret_arn`).
 - The load balancer controller may only describe and register/deregister
-  targets in this layer's target groups: TargetGroupBinding only, no load balancers
+  targets in this layer's target groups (the ALB's and `obs-k8s-otlp-private`): TargetGroupBinding only, no load balancers
   or security group management. Give it `--aws-vpc-id` and `--aws-region`:
   pods can't reach the node's instance metadata (hop limit 1). The same holds
   for every AWS client in the cluster: give Loki, Tempo, Mimir and External
@@ -89,6 +90,10 @@ removed first.
   zones, spread across both. NetworkPolicies must allow port 8080 from the
   ALB's subnets `10.88.0.0/24` and `10.88.1.0/24` (`alb_source_cidrs`): the
   VPC CNI's policies match addresses, not security groups.
+- The private ingest NLB's target group is the edge's too
+  (`private_ingest_target_group_arn`, binding `otlp-private`), in the same
+  zones; NetworkPolicies must allow port 8080 from its subnets
+  (`private_ingest_source_cidrs`, `10.88.48.0/27` and `10.88.48.32/27`).
 - Grafana's database: `grafana_db_address`, port 5432, database and user
   `grafana`, password from the RDS-managed secret. Connect with TLS
   (`ssl_mode = require`, or `verify-full` with the RDS CA bundle): Postgres 17
@@ -261,6 +266,34 @@ Later applies are steps 3 to 5. To upgrade Kubernetes, raise
 `settings.cluster.version` by one minor version: one apply upgrades the
 control plane, then the add-ons to that version's defaults and the nodes, one
 at a time.
+
+## Private ingest
+
+Senders in other AWS accounts reach OTLP ingest without the internet through
+`modules/private-ingest.nix`. The sender makes an interface endpoint to the
+endpoint service (output `private_ingest_service_name`; from us-east-1 with
+`service_region = "us-east-2"`) and a private hosted zone in its VPC that
+answers `otlp.macro-internal.com` with that endpoint, so TLS still matches the
+certificate. It authenticates as every sender does, with the OTLP bearer
+token, and the edge serves it the same routes as through the ALB. Only
+`settings.privateIngest.allowedPrincipals` may ask, and each connection waits
+for acceptance:
+
+```sh
+id=$(nix run .#tofu -- main output -raw private_ingest_service_id)
+aws ec2 describe-vpc-endpoint-connections --region us-east-2 \
+  --filters Name=service-id,Values="$id" \
+  --query 'VpcEndpointConnections[].[VpcEndpointId,VpcEndpointOwner,VpcEndpointState]' --output text
+aws ec2 accept-vpc-endpoint-connections --region us-east-2 \
+  --service-id "$id" --vpc-endpoint-ids <vpce-id from the allowed account>
+```
+
+Apply this module before the cluster renders the edge's binding
+`otlp-private`: the load balancer controller's readiness gate holds every
+new edge pod unready while its target group is missing. The cluster renders
+it only with `macro.edge.privateIngest.enable` (`../cluster/env/prod.nix`,
+off), so the cluster side can merge first; flip it in a change of its own
+after this apply.
 
 ## Cluster access
 

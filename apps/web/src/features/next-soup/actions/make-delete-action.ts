@@ -1,5 +1,8 @@
 import { openBulkEditModal } from '@app/features/entity/bulk-edit/BulkEditEntityModal';
+import { leaveDeletedTasks } from '@app/features/tasks-view/leave-deleted-tasks';
 import { t } from '@app/lib/i18n';
+import { isRecord, useOptionalSplitRouter } from '@app/lib/split-router';
+import type { SplitRouter } from '@app/lib/split-router/router/create-router';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { globalRemoveFromSplitHistory } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
@@ -113,7 +116,8 @@ async function refocusAfterUndo(
   // the keyboard; a soup view takes it from restoreSoupFocus.
   const restoreFocus = soup.restoreFocus ?? restoreSoupFocus;
   const current = soup.focus.id();
-  if (current !== undefined) soup.focus.set(current);
+  const focusRow = soup.restoreRowFocus ?? soup.focus.set;
+  if (current !== undefined) focusRow(current);
   await restoreFocus(
     current === undefined ? undefined : soup.items.get(current)?.original.id
   );
@@ -147,7 +151,7 @@ async function refocusAfterUndo(
   const now = document.activeElement;
   if (keyboard && !keyboard.isConnected) return true;
   if (now !== keyboard && now !== document.body) return true;
-  soup.focus.set(restoreRowId);
+  focusRow(restoreRowId);
   await restoreFocus(listed.original.id);
   return true;
 }
@@ -214,7 +218,7 @@ type MakeDeleteOptions = {
 };
 
 /** Cleanup follows confirmed outcomes, not whether the dialog eventually closes. */
-function createDeletionCleanup() {
+function createDeletionCleanup(router: SplitRouter | undefined) {
   const deletedIds = new Set<string>();
   return {
     deletedIds,
@@ -228,9 +232,35 @@ function createDeletionCleanup() {
       const splitManager = globalSplitManager();
       if (splitManager) {
         const ids = new Set(newlyDeleted.map((entity) => entity.id));
-        globalRemoveFromSplitHistory(splitManager, (entry) =>
-          ids.has(entry.id)
-        );
+        const removeAfterNavigation = async () => {
+          // Let the caller leave the deleted item before pruning cancels navigation.
+          await Promise.resolve();
+          await splitManager.settled();
+          if (globalSplitManager() !== splitManager) return;
+          if (router) await leaveDeletedTasks(router, [...ids]);
+          if (globalSplitManager() !== splitManager) return;
+          globalRemoveFromSplitHistory(splitManager, (entry) => {
+            if (ids.has(entry.id)) return true;
+            const location = entry.entryMetadata;
+            if (!isRecord(location) || !isRecord(location.route)) return false;
+            const matches = location.route.matches;
+            if (!Array.isArray(matches)) return false;
+            const leaf: unknown = matches.at(-1);
+            if (
+              !isRecord(leaf) ||
+              (leaf.id !== 'tasks-task' &&
+                leaf.id !== 'tasks-project-task' &&
+                leaf.id !== 'tasks-time-task') ||
+              !isRecord(leaf.params)
+            )
+              return false;
+            return (
+              typeof leaf.params.taskId === 'string' &&
+              ids.has(leaf.params.taskId)
+            );
+          });
+        };
+        fireAndForget(removeAfterNavigation(), 'entity.delete.history');
       }
       return newlyDeleted;
     },
@@ -239,6 +269,7 @@ function createDeletionCleanup() {
 
 export const makeDeleteAction = (options: MakeDeleteOptions) => {
   const { userId } = options;
+  const router = useOptionalSplitRouter();
 
   const canExecute = (entity: EntityData): boolean => {
     if (entity.type === 'database') return entity.grant === 'owner';
@@ -259,6 +290,9 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
           (options.isAdminOfTeammate?.(entity.ownerId) ?? false)
         );
       }
+      return false;
+    }
+    if (entity.type === 'project' && entity.initiativeId) {
       return false;
     }
     // The types the delete mutation supports; it skips any other.
@@ -291,7 +325,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
 
     if (rest.length === 0) return;
 
-    const cleanup = createDeletionCleanup();
+    const cleanup = createDeletionCleanup(router);
     openBulkEditModal({
       view: 'delete',
       entities: rest,
@@ -342,7 +376,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
     const emailEntities = entities.filter(isEmailEntity);
     const nonEmailEntities = entities.filter((e) => e.type !== 'email');
 
-    const cleanup = createDeletionCleanup();
+    const cleanup = createDeletionCleanup(router);
     let remainingEntities: EntityData[] = nonEmailEntities;
     let hadPartialDeletion = false;
     const nextSurvivingRow = (alsoRemoved: string[] = []) => {
@@ -400,6 +434,7 @@ export const makeDeleteAction = (options: MakeDeleteOptions) => {
       if (next || hadPartialDeletion) {
         soup.focus.set(next?.id);
       }
+      soup.onEmailTrash?.(trashedIds, next?.original);
       const leftOnRowId = soup.focus.id();
       const isCurrentList = listFocusGuard(soup);
 

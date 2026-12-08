@@ -68,7 +68,6 @@ use {
     scheduled_action_core::event_trigger::EventId, scheduled_action_core::event_trigger::EventName,
     scheduled_action_core::event_trigger::EventPayload,
     scheduled_action_core::event_trigger::EventReference,
-    scheduled_action_core::event_trigger::EventRejection,
     scheduled_action_core::event_trigger::IncomingEvent,
     scheduled_action_core::event_trigger::MessageFact,
     scheduled_action_core::execution::ExecutionHandle,
@@ -246,8 +245,9 @@ impl ScheduledAgentRunner for FakeRunner {
         }
         if self.emit_bot_outputs {
             let mut outputs = self.outputs.lock().unwrap();
-            outputs.push(incoming("document.updated", BOT));
-            outputs.push(incoming("channel.message_posted", BOT));
+            // The routine's agent step works for the routine's owner.
+            outputs.push(by_owners_agent("document.updated"));
+            outputs.push(by_owners_agent("channel.message_posted"));
         }
         if event.is_some_and(|event| Some(event.event_id()) == *self.fail_event.lock().unwrap()) {
             anyhow::bail!("simulated agent failure after side effects");
@@ -603,6 +603,19 @@ fn incoming(name: &str, actor: &str) -> IncomingEvent {
     }});
     published(name, envelope)
 }
+/// `name` by the agent `BOT`, working for the routine's owner.
+fn by_owners_agent(name: &str) -> IncomingEvent {
+    let mut event = incoming(name, BOT);
+    let envelope = json!({"event_type":name, "metadata":{
+        "document_id":generate_uuid_v7(), "owner":USER, "actor":BOT, "on_behalf_of":USER,
+        "share_permission_updated":false,
+        "channel_id":generate_uuid_v7(), "message_id":generate_uuid_v7(),
+        "sender":BOT, "triggered_by":USER, "content":"simulated tool output",
+        "mentions":[], "attachments":[], "created_at":Utc::now()
+    }});
+    event.payload = published(name, envelope).payload;
+    event
+}
 fn published(name: &str, envelope: Value) -> IncomingEvent {
     IncomingEvent {
         event_id: generate_uuid_v7(),
@@ -928,7 +941,7 @@ async fn crashes_after_start_and_after_side_effects_are_interrupted_without_reex
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn simulated_bot_document_and_channel_outputs_cannot_start_a_routine_loop(pool: PgPool) {
+async fn an_agent_steps_document_and_channel_outputs_cannot_start_a_routine_loop(pool: PgPool) {
     let h = Harness::new(
         pool,
         FakeRunner {
@@ -944,12 +957,12 @@ async fn simulated_bot_document_and_channel_outputs_cannot_start_a_routine_loop(
     let outputs = std::mem::take(&mut *h.runner.outputs.lock().unwrap());
     assert_eq!(outputs.len(), 2);
     for output in outputs {
-        // Human ownership/legacy actor metadata must not override explicit bot
-        // authorship. Deliver each output twice, as Kafka may do on recovery.
+        // An agent working for the routine's owner never starts the owner's
+        // routines. Deliver each output twice, as Kafka may do on recovery.
         for _ in 0..2 {
             assert_eq!(
                 h.admission().ingest(&output).await.unwrap(),
-                EventIngestionResult::Rejected(EventRejection::UnsafeAttribution)
+                EventIngestionResult::Admitted { inserted: 0 }
             );
         }
     }

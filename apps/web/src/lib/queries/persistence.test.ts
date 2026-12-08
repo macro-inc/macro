@@ -9,7 +9,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { authKeys } from './auth/keys';
 import { calendarKeys } from './calendar/keys';
 import { channelKeys } from './channel/keys';
-import { crmProtectedQueryKey } from './crm-cache-scope';
+import { retiredByCrmDenial } from './crm-cache-scope';
 import { messageKeys } from './messages/keys';
 import { type PersistScope, setupQueryPersistence } from './persistence';
 import type {
@@ -972,7 +972,7 @@ it('keeps owner privacy controls through denial but clears them on account retir
   const unsubscribe = observer.subscribe((result) =>
     updates.push(result.status)
   );
-  await persistence.retire(crmProtectedQueryKey);
+  await persistence.retire(retiredByCrmDenial);
   expect(queryClient.getQueryData(company)).toBeUndefined();
   for (const key of controls)
     expect(queryClient.getQueryData(key)).toEqual({ value: 'saved' });

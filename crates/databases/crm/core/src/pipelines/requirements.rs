@@ -74,12 +74,15 @@ impl<R: PipelineRepo, D: DatabaseStorageService, A, S> PipelineServiceImpl<R, D,
         &self,
         pipeline: &Pipeline,
     ) -> Result<TableDetail, PipelineError> {
-        self.databases
+        let mut table = self
+            .databases
             .storage_tables(pipeline.database_id)
             .await?
             .into_iter()
             .find(|table| table.table.id == pipeline.table_id)
-            .ok_or(PipelineError::NotFound)
+            .ok_or(PipelineError::NotFound)?;
+        super::activity::decorate_columns(pipeline, &mut table.columns);
+        Ok(table)
     }
 
     /// `table` is the pipeline's table when the caller already read it under

@@ -17,6 +17,7 @@ use call_outbound::pg_call_repo::PgCallRepo;
 use call_outbound::s3_recording_storage::S3RecordingStorage;
 use channels_core::list_service::ChannelListServiceImpl;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
+use connection_gateway_client::ConnectionGatewayClient;
 use document_storage_service_client::DocumentStorageServiceClient;
 use email_core::ports::ReadonlyEmailPreviewAdapter;
 use email_core::service::EmailServiceImpl;
@@ -31,7 +32,6 @@ use frecency_outbound::postgres::FrecencyPgStorage;
 use macro_auth::middleware::decode_jwt::JwtValidationArgs;
 use notification_outbound::queue::SqsQueue;
 use notification_outbound::repository::DbNotificationRepository;
-use notification_outbound::websocket::ConnectionGatewayClient;
 use readonly_pool::ReadOnlyPool;
 use search_service_client::SearchServiceClient;
 use service_urls::{
@@ -382,13 +382,8 @@ pub async fn build(
     // Messages sent by AI tools (chat, agents) dispatch the same side effects
     // as the document-storage message API, so mentions, replies and document
     // comments notify recipients and stream to connected clients.
-    let channels_connection_gateway =
-        Arc::new(connection_gateway_client::ConnectionGatewayClient::new(
-            internal_api_key.clone(),
-            ConnectionGatewayUrl::new()?.to_string(),
-        ));
     let side_effect_clients = agent_tools::ChannelSideEffectClients {
-        connection_gateway: channels_connection_gateway.clone(),
+        connection_gateway: connection_gateway_client.clone(),
         sqs: aws_sdk_sqs::Client::new(&aws_config),
         macro_event_broker: macro_event_broker.clone(),
         environment: config.environment,
@@ -715,9 +710,8 @@ pub async fn build(
     // Nudges the user's connected clients when import rows flip, so setup
     // sections and chat surfaces update immediately instead of on the next
     // poll (see import_outbound::gateway_notifier).
-    let import_notify = import_outbound::gateway_notifier::gateway_import_notify(
-        channels_connection_gateway.clone(),
-    );
+    let import_notify =
+        import_outbound::gateway_notifier::gateway_import_notify(connection_gateway_client.clone());
 
     let initiative_tool_context = agent_tools::build_initiative_tool_context(
         db.clone(),
@@ -731,7 +725,7 @@ pub async fn build(
         db.clone(),
         entity_access_service.clone(),
         macro_event_broker.clone(),
-        channels_connection_gateway.as_ref().clone(),
+        connection_gateway_client.as_ref().clone(),
         event_broker_tracker.clone(),
         config.environment,
         side_effect_clients.feature_flags.clone(),
@@ -742,7 +736,7 @@ pub async fn build(
         entity_access_service.clone(),
         agent_tools::ToolTableEventPublisher::Gateway(
             databases_outbound::gateway_event_publisher::GatewayTableEventPublisher::new(
-                channels_connection_gateway.as_ref().clone(),
+                connection_gateway_client.as_ref().clone(),
             ),
         ),
         agent_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
@@ -756,7 +750,8 @@ pub async fn build(
         databases_tool_context.service.clone(),
     );
 
-    let crm_tool_context = agent_tools::build_crm_tool_context(db.clone());
+    let crm_tool_context =
+        agent_tools::build_crm_tool_context(db.clone(), side_effect_clients.feature_flags.clone());
     let pipeline_tool_context = agent_tools::build_pipeline_tool_context(
         db.clone(),
         &databases_tool_context,
@@ -883,7 +878,7 @@ pub async fn build(
         &document_tool_context,
         &databases_tool_context,
         &calendar_tool_context,
-        Some(channels_connection_gateway.as_ref().clone()),
+        Some(connection_gateway_client.as_ref().clone()),
         agent_tools::MaybeToolEventBroker::Real(macro_event_broker.clone()),
         agent_tools::FormsToolConfig {
             app_origin: service_urls::AppServiceUrl::new()?.to_string(),
@@ -1101,6 +1096,7 @@ pub async fn build(
         },
         connectors_state,
         callbacks_state,
+        connector_events: composed.connector_events.clone(),
         connectors: composed.connectors.clone(),
         granola_sync,
         import_service,

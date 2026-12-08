@@ -381,6 +381,69 @@ describe('discarding a draft', () => {
     expectQuiet();
   });
 
+  it('sends an already-migrated legacy delete after a denial clear and restart', async () => {
+    const composer = world.page.compose();
+    composer.type('Discard after restart');
+    await world.advance(2_000);
+    const draftId = composer.draftId()!;
+
+    // Admit the delete, then leave before the sender can finish reading its
+    // local journal. The server has not received the delete yet.
+    world.localStallMs = 20_000;
+    world.abandon(composer.discard());
+    await world.advance(500);
+    expect(requestsFor('DeleteEmailDraft')).toHaveLength(0);
+    expect(world.queue.entries).toHaveLength(1);
+    const entry = world.queue.entries[0];
+    expect(entry.args.operationName).toBe('DeleteEmailDraft');
+    const { drafts } = world.page;
+    const pending = await localOf(draftId);
+    if (!pending?.deleteAttemptId) throw new Error('Delete was not requested');
+    const local = await drafts.markDraftAttemptQueued({
+      kind: 'email-draft',
+      operation: 'delete',
+      id: pending.deleteAttemptId,
+      draftKey: pending.key,
+      accountId: pending.accountId,
+      generation: pending.generation,
+      revision: pending.revision,
+    });
+    expect(local?.status).toBe('deleting');
+    if (!local?.latestAttemptId) throw new Error('Delete was not admitted');
+    const originalInput = structuredClone(entry.args.variables?.input);
+
+    // An older queue entry has no client metadata. Its already-migrated
+    // association lives in the separate working-copy journal instead.
+    await drafts.localDraftStore.recordAttempt(
+      await drafts.emailStorageSession(),
+      {
+        kind: 'email-draft',
+        operation: 'delete',
+        id: local.latestAttemptId,
+        draftKey: local.key,
+        accountId: local.accountId,
+        generation: local.generation,
+        revision: 0,
+        transactionId: entry.transactionId,
+        storageGeneration: world.queue.state.storageGeneration,
+      }
+    );
+    entry.args.clientMetadata = undefined;
+    // Denial removes copied content and restarts hydration; its command and
+    // the independent draft journal survive under the same account.
+    entry.args.data = {};
+    world.queue.state.storageGeneration =
+      '00000000-0000-4000-8000-000000000002';
+    world.localStallMs = 0;
+    await world.reload();
+    await world.advance(QUEUE_LEASE_MS + 60_000);
+
+    expect(requestsFor('DeleteEmailDraft')).toHaveLength(1);
+    expect(requestsFor('DeleteEmailDraft')[0].input).toEqual(originalInput);
+    await expectDiscarded(draftId);
+    expectQuiet();
+  });
+
   it('finishes a discard that a reload interrupted before it reached the queue', async () => {
     const composer = world.page.compose();
     composer.type('Not needed');

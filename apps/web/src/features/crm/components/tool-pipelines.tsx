@@ -1,5 +1,5 @@
 import { Tool } from '@core/component/AI/component/tool/Tool';
-import Buildings from '@icon/system/regular/buildings.svg';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import Kanban from '@icon/system/regular/kanban.svg';
 import User from '@icon/system/regular/user.svg';
 import { For, Show } from 'solid-js';
@@ -81,7 +81,16 @@ function RecordIcon(props: { record?: TrackedRecord | null }) {
   const isContact = () => props.record?.detail?.includes('@') === true;
   return (
     <Show when={props.record} fallback={<Kanban class="size-4" />}>
-      <Show when={isContact()} fallback={<Buildings class="size-4" />}>
+      <Show
+        when={isContact()}
+        fallback={
+          <CrmRecordIcon
+            targetType="crm_company"
+            recordId={props.record?.id}
+            size="sm"
+          />
+        }
+      >
         <User class="size-4" />
       </Show>
     </Show>

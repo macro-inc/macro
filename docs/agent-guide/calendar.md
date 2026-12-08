@@ -225,8 +225,13 @@ and never offers the organizer. Closed summaries read the same text on desktop a
 phone (`rows/composer-summary-text.ts`). On a guest's copy, every row the organizer
 owns, including the date, renders dimmed and inert; guests and calendar settings
 stay live when the guest policy allows them. While an edit saves, every row dims.
-The open calendar group shows calendar, reminder, visibility, and busy as full-width
-value fields with a caret, on desktop and phone.
+On desktop the open calendar group shows calendar, reminder, visibility, and busy as
+menus with a caret across the value column, lined up with the fields above, with no
+fill until hovered, pressed, open, or focused from the keyboard; the phone shows
+them as full-width rows. On desktop every row's icon sits in its own column, outside
+the control and its fill. On a guest's copy, Guests lists the organizer, every guest
+and the viewer with their responses, under one short line when the viewer can't
+change the list (`Only the organizer can invite guests.` or `Guest list hidden`).
 
 The title starts focused with Add title, wraps up to three lines, and then scrolls.
 Enter and Cmd/Ctrl+Enter save. Text remains one logical line when submitted.
@@ -380,11 +385,14 @@ response and a failed write followed by another click.
 Grid views mount seven stable slots on a wide virtual track. Slots leaving the
 three-page buffer are assigned new dates during scrolling, without changing
 scrollLeft. No finite-ring edge or settlement-only mount queue gates a swipe.
-When the calendar opens only the visible slot builds its grid; the others follow
-one per idle moment while the pager is still, nearest first. Next, Previous and
-Today build their slot before it paints; a swipe builds a slot on the first
-scroll sample that shows any of it. Every built
-slot renders its real dated grid throughout gestures and loading. FullCalendar
+When the calendar opens, and when its view changes, only the visible slot builds
+its grid; the others follow one per idle moment while the pager is still,
+nearest first. A view change keeps the date shown and the hour scrolled to.
+Switching between Agenda and a grid view swaps only the view area, keeping the
+workspace and sidebar mounted (and preserving the date and scrolled hour).
+Next, Previous and Today build their slot before it paints; a swipe builds a
+slot on the first scroll sample that shows any of it. Every built slot renders
+its real dated grid throughout gestures and loading. FullCalendar
 instances survive recycled date assignments and are replaced only when the view type
 changes. Phone Month uses MonthGrid without a hidden FullCalendar. Scroll position
 stays shared. No projected page or separate shared live grid sits behind the real grid.
@@ -656,9 +664,11 @@ An event created from Home's **+ New** → Event opens the calendar on it once i
 details showing; events created inside the calendar stay where they were made.
 
 On phones, event details use inset round action buttons and a transparent RSVP
-footer. Answering a recurring invitation opens a rounded glass sheet: choose
-`This event` or `All events`, then `Save response`. Cancel or Close returns to
-the event details without sending a response.
+footer pinned above the bottom safe area while long details scroll behind it
+(events without RSVP keep the full scrolling body). Answering a recurring
+invitation opens a rounded glass sheet: choose `This event` or `All events`,
+then `Save response`. Cancel or Close returns to the event details without
+sending a response.
 
 While an event response saves, a small spinner appears beside `Going?` within
 the RSVP footer on desktop and mobile; the row and buttons stay in place.
@@ -750,9 +760,31 @@ Calendar button beside the switch, with a sample `23m` pill only while it is on.
 With `enable-calendar-tasks` (read with `enable-task-start-date` by
 `useCalendarTasksFlag`), a persisted collapsible `Tasks` section sits directly below
 the mini calendar, above Booking links: the viewer's open tasks (the Tasks view's
-My tasks, default statuses), soonest due first and undated last, five rows and then
-`More tasks`, which pages through the rest. The header's `Assigned to me` is a fixed
-label, not a menu. A row's circle completes the task (as the Tasks list does): it
+My tasks, default statuses) with a due date or planned time, plus tasks explicitly
+added to this list. Explicit additions come first, newest first, then automatic
+dated tasks soonest due first and planned-only tasks. Stable ID ties keep equal
+dates in the same order after refetch. Five rows show initially; Show more reveals
+and pages through the rest, and Show less folds it back.
+The header's `Assigned to me` is a fixed label. Its **+** opens **Search tasks**:
+it offers up to eight recent tasks in the existing Quick Access ranking, excluding
+listed tasks and tasks known to be completed or canceled. It reads the existing
+cache window without additional hydration or a new backend query; fewer or no suggestions
+are valid. Typing switches to indexed search of the viewer's open assigned tasks.
+Picking one adds it at the top without setting a due date or planning time.
+The existing Show more/Show less choice stays unchanged, and additions retain
+their saved order after reload or background refetch. Arrow keys move through results, Enter adds, and
+Escape closes and returns focus to the opener. With no matches the picker says
+**No tasks match**.
+An empty sidebar says **No tasks in this list**. Added undated, unplanned rows expose Remove
+on hover or keyboard focus (always on touch); this changes only list membership.
+The IDs persist per user in browser storage (`calendar-added-tasks:v1`), following
+the collapsed-section preference. They survive reloads on this browser. A saved
+task that gains a due date or planned time appears once in its saved position.
+Completed, canceled and inaccessible tasks stay out; reopening an added task brings
+it back. An explicitly chosen task stays even if not assigned to the viewer; the
+automatic dated list and typed search remain assigned-to-me.
+Planned membership follows the existing next-28-days planned marker window.
+On a phone, the menu's Tasks header opens the same picker in a sheet. A row's circle completes the task (as the Tasks list does): it
 ticks at once and the row stays until the list drops it (about a second), or
 unticks if the save is refused. When a row that holds keyboard focus leaves,
 focus moves to the next row's circle, else the previous row's, else the section
@@ -823,9 +855,7 @@ change stops the rest.
 Planning keeps `time.session.plan` with `time.surface=calendar.drag`; due-date
 drops trace as `calendar.task.drop_due` with the task id and day/time target.
 All of this is desktop-only and under `useCalendarSessionsFlag`; due-date drops
-remain available when the page's planned-session reads fail. The calendar browser suite's
-`sessions.browser.e2e.ts` exercises both choices, keyboard focus, dismissals,
-past time, replaced due dates, repeated planning, all-day and Month drops.
+remain available when the page's planned-session reads fail.
 A planned or missed block of
 an open task moves by drag (long press on touch), resizes by its edges, and
 Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
@@ -973,7 +1003,10 @@ Copying rechecks the occurrences and current time, so changes since opening do
 not enter the copied text. The option keeps its width while a left spinner and
 `Copying…` crossfade to `Copied` with a green check icon; the button keeps its
 neutral styling. Reduced-motion preferences skip the crossfade and spin.
-The main `Upcoming events` list and the `Calendars` section follow. Connected accounts
+The main `Upcoming events` list and the `Calendars` section follow. Each desktop
+section (Tasks, Booking links, Upcoming events, Calendars) and each account and
+`Team out of office` group remembers whether it is folded, per account, across
+reloads; the phone navigation drawer has no folded sections. Connected accounts
 start expanded, with trailing disclosure buttons and animated collapse. Their
 calendar rows nest beneath them using the shared sidebar branch and rail, with
 visibility checkboxes before the swatch and label. Account and individual-calendar
@@ -1125,9 +1158,7 @@ Scrolling to the end lists the next contacts below without clearing selections.
 An empty page reads on until a page matches or the directory ends; partial/offline caches are labeled
 rather than claiming no contacts exist. Adding a valid email clears the contact
 search. Typing keeps focus in the input as async rows arrive, and ArrowDown moves
-into the checkbox rows. Desktop/phone coverage uses the production filters and
-query/lookup state over stand-in services in
-`src/lib/core/internal/browser-test/playwright.config.ts`. Filter selections apply immediately, and only these filters
+into the checkbox rows. Filter selections apply immediately, and only these filters
 mark the filter button, not Exact mode. The calendar search page shows a
 hint while its field is empty; both it and the header search search from the
 first character, as every search does; searches show skeleton rows while loading. Empty results show an illustrated empty state. Result titles show a calendar-color
@@ -1240,7 +1271,14 @@ on the retry instead of folding the earlier calendar grant into an "already
 has some access" notice.
 
 `Turn off` keeps its confirmation open with `Turning off…` until removal finishes;
-re-enabling is not offered while the old calendar is still being deleted. Reconnecting
+re-enabling is not offered while the old calendar is still being deleted. Closing
+the confirmation with Escape, Cancel, or a click outside gives the keyboard back:
+Settings → Calendar's Disconnect, Settings → Email's turn-off button, the phone
+page's Turn off, and the calendar view's Calendar settings menu button
+(`CalendarSettingsDropdown` passes its trigger through `returnFocus` because the
+menu item unmounts when the menu closes). Callers open it from a signal, so on
+desktop Kobalte has no trigger to return focus to and the dialog restores focus
+to `returnFocus` or whatever held focus when it opened. Reconnecting
 an inbox that used calendar requests email and calendar together, while an explicit
 calendar opt-out remains off during an email-only reconnect. Per-inbox actions
 preselect that Google account. The consent callback explains that it is finishing
@@ -1261,8 +1299,7 @@ does not silently send the invitation from another connected inbox. While the
 viewer has no calendar to write to, the draft has no calendar row, its preview
 asks for none, and its notice drops `or choose another calendar` (`Reconnect
 it.`, `Wait for it to sync.`); the row comes back with the first writable
-calendar. The calendar suite's
-`draft.browser.e2e.ts` checks this on desktop and phone.
+calendar.
 Failed calendar or account queries show `Could not load your calendars.` with
 `Try again`, rather than offering consent or presenting the failure as backfill.
 
@@ -1340,8 +1377,7 @@ left edge with its first word or icon: a choice's label, Connect another
 account's plus icon, each busy calendar's checkbox. A row that is one button is
 a `CalendarSettingsButtonRow`, never a button inside a `CalendarSettingsRow`,
 whose padding would add to the button's, and its inset follows the root font
-size as the other rows' does (`settings-rows.browser.e2e.ts` in the calendar
-browser suite checks the edge at a 16px and a 24px root). While a persistent prompt
+size as the other rows' does. While a persistent prompt
 such as Enable notifications shows, both pages leave room under their last row
 for it, so that row scrolls above the prompt instead of sitting under it.
 
@@ -1363,32 +1399,21 @@ and switches only between the right and left side; when it doesn't fit below,
 it slides up to stay in the window instead of opening above the event. Sections
 that load after it opens (join requests) therefore never move it
 from below the event to above it. Check placement with an event low in a tall
-window, a short window, and a pending join request; the backend-free regression
-is `apps/web/src/features/calendar-view/browser-test/playwright.config.ts`.
+window, a short window, and a pending join request.
 The `Add guests` and `Forward invitation` editors in the attendees header open
 below their button, right-aligned with it, and move above it when they don't
 fit below, including when the picker's suggestions arrive after the editor
 opens; when neither side has room they slide over the button to stay in the
 window. The picker, the people chosen and the send button stay visible at every
-event position and window height. The same regression covers both editors in a
-tall and a short window (`?guests=add` or `?guests=forward`, with
-`?contacts=late` delivering the picker's contacts on
-`window.calendarPreview.deliverContacts()`) and their phone sheets. With `?addresses=long` it
-checks that a named guest's address and an address-only guest's address, neither with a space,
-wrap inside the popover and the phone drawer. With `?grid` a selectable week sits under the
-event, and a click on empty time with either editor open closes only the editor, the next only
-the details, and the third starts an event. CI runs it (`just test-calendar-details-browser`
-in `apps/web`) when calendar details or the calendar queries change; its `preview-adapters.tsx`
-stands in for those queries, so give it every export and callback argument the components use.
+event position and window height. Long guest addresses wrap inside the popover
+and the phone drawer. Clicking empty time with an editor open closes the
+editor. The next click closes the details, and the third starts an event.
 
-The same command runs the desktop header's case (`browser-test/header/`, its own
-Vite server, whose `stubs/` stand in for app state): in 1100–1920px windows,
-sidebar open or closed, the whole month and year sit on one row; paging through a
-year at narrow pane widths never changes the header's rows or height or moves the
-grid; the loading skeleton shows the header's title and takes as many rows,
-except within 8px of where the header changes either; a narrower pane never
-shows a label or longer title that a wider one dropped; and an open Search in a
-one-row pane hides the controls it covers.
+In 1100–1920px windows, the desktop header shows the whole month and year on one
+row whether the sidebar is open or closed. Paging through a year in a narrow
+pane keeps the header height and grid position stable. The loading skeleton
+shows the header's title and uses the same number of rows within 8px of the
+breakpoint. An open Search in a one-row pane hides the controls it covers.
 
 The `New event` composer (also opened by dragging a range on the grid) has an `Event kind`
 pill choosing between `Event` and `Out of office`. Picking `Out of office` hides the guests,
@@ -1418,6 +1443,10 @@ the copy Macro's alerts fire from and whose guest list and join link Macro recor
 editor only lets them be changed there. Answering an invitation likewise addresses the
 primary copy. The details popover and the editor act on the displayed copy, so editing or
 deleting it targets that calendar's event at Google.
+Someone invited to only some occurrences of a Google series sees just those occurrences, and
+their answer, with either scope, goes to the occurrences they were invited to. To verify, invite
+a test account to one occurrence of a weekly series: after its next sync the occurrence shows,
+answering it keeps it, and removing the guest or deleting the series removes it.
 When changing only a reminder in the event editor, choose `All events` to apply it
 to the recurring series or `This event` for one occurrence. Saving preserves the
 existing dates, time zone, title, location, description, and repeat rule unless those controls
@@ -1622,8 +1651,11 @@ cannot be fetched, no composer opens and a `Failed to forward event` toast shows
 answer the `.ics` route with an error.
 On desktop, every icon button in the details header (`Copy event`, `Download .ics`, `Forward
 by email`, `Edit event`, `Delete event`, `Close event details`) and in the guests row shows its
-name as a tooltip on hover, as does the close button of the recurring RSVP dialog. Touch
-devices show no tooltips; the phone drawer's buttons keep the same accessible names.
+name as a tooltip on hover, as does the close button of the recurring RSVP dialog. The desktop
+recurring RSVP dialog opens with focus on its selected scope option (`This event` by default)
+rather than its close button, so no tooltip covers the options and arrow keys plus Enter choose
+and confirm a scope. Touch devices show no tooltips; the phone drawer's buttons keep the same
+accessible names.
 
 With the `enable-calendar-team-ooo` flag on, teammates' Google Calendar out-of-office
 events overlay the grid as read-only chips titled `<name>: <event title>`.
@@ -2052,11 +2084,12 @@ an info icon. Duration always shows a slider with numeric hours/minutes fields
 sharing a compact frame on the right. Both parts stay visible, including `0 hours`
 and `0 mins`; the unit labels are fixed, with no selector, presets, or minus/plus
 buttons. Excess minutes normalize into hours on blur. Errors appear below the
-slider and say “Duration must be between 5 mins and 8 hours.” Min/max labels appear
+slider and say “Duration must be between 5m and 8h.” Min/max labels appear
 above both ends. The slider uses 15-minute adjustments with a 5-minute lower limit;
 Ctrl enables one-minute pointer or keyboard adjustments. The shared Tooltip component
 shows each slider's current value on hover, focus, and drag, anchored to its thumb.
-Duration tooltips show hours and minutes for longer durations.
+Duration tooltips show hours and minutes in the shortest units (`30m`, `1h 15m`);
+screen readers hear them spelled out.
 Pressing a thumb without moving it preserves exact values, including values beyond
 the displayed scale. Duration dragging reaches the full 480-minute maximum.
 Saved exact values stay unchanged until an explicit input or slider movement.
@@ -2185,8 +2218,8 @@ Changing workspace sections or owners, including browser history, dismisses and
 clears unsaved link/availability editors instead of reopening stale drafts. UI
 navigation stays disabled during saving; hidden owners cannot retain open dialogs.
 `Availability` manages named weekly schedules and date overrides in an IANA time
-zone. Set a default schedule for new event types; a schedule cannot be deleted
-until its event types use another one. Collective and round-robin team meetings
+zone. Set a default schedule for new booking links; a schedule cannot be deleted
+until its booking links use another one. Collective and round-robin team meetings
 respect each host’s personal default hours when configured, plus busy calendars.
 Team membership remains in team settings. Team-host selection and collective
 or round-robin assignment live in the link dialog. Booking-page identity is
@@ -2245,8 +2278,8 @@ new links use automatic confirmation and provider calendar invitations. Existing
 links must switch to automatic confirmation before accepting new bookings.
 
 `Insights` reports the selected personal/team owner with 7/30/90-day or custom
-ranges, event/host filters, previous-period comparisons, event trends, meeting
-hours, no-shows, popular events, and host counts. Download exports the filtered
+ranges, booking link/host filters, previous-period comparisons, event trends, meeting
+hours, no-shows, popular booking links, and host counts. Download exports the filtered
 bookings to CSV. Metrics use booking start dates in the default schedule’s time
 zone; failed/processing requests are excluded. Completed means ended confirmed
 bookings excluding recorded no-shows. Rescheduled counts bookings with recorded
@@ -2256,8 +2289,8 @@ The top toolbar places the filter button beside **Download**. Touch uses the
 shared circular filter button and mobile filter drawer, with collapsible
 **Booking links**, **Hosts**, and **Date range** sections. Selectable rows replace
 nested dropdowns, and the date section includes presets and inline custom dates.
-Desktop uses a popover with event-type, host, and date-range selectors.
-Clear all resets event and host filters. Closing and reopening keeps selected
+Desktop uses a popover with booking link, host, and date-range selectors.
+Clear all resets booking link and host filters. Closing and reopening keeps selected
 filters; nested menus and date pickers dismiss before the filter surface.
 Closing the drawer restores its trigger.
 The desktop host filter uses Tasks' Assignee submenu search header, compact rows, and small
@@ -2283,12 +2316,12 @@ outcome. The outcome rows show counts by default. Use the # / % buttons above th
 rows to switch between counts and percentages. Focus or hover a slice to read
 both values. The donut total remains a booking count. Event trends and
 Popular booking times use lazily loaded Observable Plot; the donut uses D3.
-Popular event types and Bookings by host use simple name/count rows with progress
+Popular booking links and Bookings by host use simple name/count rows with progress
 bars relative to the highest count. Toggle trend series in the legend, or focus
 the trend chart and use left/right arrows to read dates. Each Plot chart also
 offers a data table. Performance retains separate time and no-show metrics rather
 than putting different units on one scale.
-Insights fills the available content width. Wide panes stack Popular event types,
+Insights fills the available content width. Wide panes stack Popular booking links,
 Popular booking times, and Bookings by host in a column beside the metrics and
 event trend. Narrow panes move the same stack below the metrics and event trend.
 Layout responds to the pane width, including split views, rather than only the window width.

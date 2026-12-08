@@ -79,8 +79,7 @@ into the `path#L…` form. A resolved link calls `layout.open()` and
 `DiffView.Stack`'s `selection` (a note's range or the link's lines, whichever was set last, via `createLitRange`) and its
 `reveal` scrolls the pointed line in once the file settles. A line outside the
 diff's hunks has no row, so nothing lights and the file header stays in view.
-Unchanged relative files open on GitHub at the head commit. `browser-test/`
-clicks a rendered reply through all of it, in unified and split view.
+Unchanged relative files open on GitHub at the head commit.
 
 Native Agents workspace hosts and retained legacy PR hosts put their title row
 and content together inside `ChangesSplit`, so changes occupy the full height

@@ -102,20 +102,24 @@ async fn listed(owner: &MacroUserIdStr<'static>, connectors: &FakeConnectors) ->
 
 /// Attio's import checks, before staging, that it still reads the account
 /// it planned from, so only a connection naming its vendor credential
-/// (Pipedream's) offers Import. A Macro Connect grant provides the REST API
-/// too, but the import would refuse it, so it offers none.
+/// offers Import. A connection whose credential names no account provides
+/// the REST API too, but the import would refuse it, so it offers none.
 #[tokio::test]
 async fn attio_offers_import_only_through_a_connection_that_names_its_account() {
     let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
     let pipedream = FakeConnectors::new()
         .with_catalog_app("attio")
         .with_connection(&owner, FakeConnection::app("attio").named("Attio"));
-    let connect = FakeConnectors::new()
-        .with_connect_app("attio", true)
-        .with_macro_connect_enabled(&owner)
-        .with_connection(&owner, FakeConnection::app("attio").named("Attio"));
+    let unnamed = FakeConnectors::new()
+        .with_catalog_app("attio")
+        .with_connection(
+            &owner,
+            FakeConnection::app("attio")
+                .named("Attio")
+                .naming_no_account(),
+        );
 
-    for (connectors, offered) in [(pipedream, true), (connect, false)] {
+    for (connectors, offered) in [(pipedream, true), (unnamed, false)] {
         let rows = listed(&owner, &connectors).await;
         let attio = rows.iter().find(|row| row["key"] == "app/attio").unwrap();
         assert_eq!(attio["status"], "connected");

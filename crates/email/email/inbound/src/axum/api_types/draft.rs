@@ -77,12 +77,18 @@ pub struct ApiDraftInput {
     pub cc: Option<Vec<ApiDraftContactInfo>>,
     /// Bcc recipients.
     pub bcc: Option<Vec<ApiDraftContactInfo>>,
-    /// Plain text body.
+    /// Plain text body, stored and sent verbatim: Markdown in it goes out as
+    /// typed.
     pub body_text: Option<String>,
     /// HTML body (base64 URL_SAFE_NO_PAD encoded). Sanitized before storage.
     pub body_html: Option<String>,
     /// Macro body format.
     pub body_macro: Option<String>,
+    /// The body written as Markdown, rendered into the HTML and plain-text
+    /// parts before it is stored, the way a confirmed send renders its body.
+    /// Leave `body_text`, `body_html` and `body_macro` out with it.
+    #[serde(default)]
+    pub body_markdown: Option<String>,
     /// Headers JSON.
     pub headers_json: Option<JsonValue>,
     /// Per-message override for whether to include the signature on send:
@@ -201,6 +207,7 @@ impl CreateDraftRequest {
             body_text: draft.body_text,
             body_html: draft.body_html,
             body_macro: draft.body_macro,
+            body_markdown: draft.body_markdown,
             headers_json: draft.headers_json,
             send_time: self.send_time,
             include_signature: draft.include_signature,

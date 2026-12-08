@@ -171,11 +171,7 @@ pipeline sharing does not grant access to the referenced record's details.
 Pipelines use the shared database editor. Verify that column-menu sorting orders
 all records, including records beyond the first page, and that opening a record
 keeps it available when a view filter excludes it. Cell edits and **Add column**
-use pipeline authorization. Viewer grants hide editing controls. The CRM editor
-fixture (`features/crm/browser-test/editor.html`) covers the real pipeline API
-adapter and shared provider against local test responses, including wrapped and
-multi-line notes; the plain-database counterpart is
-`features/block-database/browser-test/records.html?multiline`.
+use pipeline authorization. Viewer grants hide editing controls.
 Pipelines poll every five seconds. A poll that returns unchanged data must not
 remount company previews or request them again.
 
