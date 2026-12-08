@@ -395,8 +395,7 @@
       "stack_path": "infra/stacks/event-stream-service/**",
       "deploy_binaries": [
         "event_stream_service"
-      ],
-      "bootstrap_pending": "Doppler project event-stream-service needs dev/prd values and doppler-projects deployed before the first deploy"
+      ]
     }
   }
 }
