@@ -438,6 +438,11 @@ Edits write to the original database. **Open** opens the full database; opening
 a row (its row-number button, a board card or a timeline bar) opens the full
 database at that row.
 **Collapse** converts the editor to a small mention; **Expand** brings it back.
+The database keeps its own sharing permissions when embedded. If a signed-in
+reader lacks access, the expanded card offers **Request access** for View
+permission. A pending request shows **Access requested**, including after a
+reload. The embed and its compact mention display a generic label until a
+permission-checked read returns the database name.
 Removing either reference leaves the database and its rows intact.
 
 Document permission controls changing the reference. Database permission controls

@@ -3,11 +3,13 @@ import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { accessRequestKeys } from '@queries/access-requests/keys';
 import {
   accessRequestsClient,
+  acknowledgeAccessRequest,
   invalidateAccessRequests,
   refreshAccessRequests,
   refreshGrantedAccess,
   useAccessRequestState,
 } from '@queries/access-requests/requests';
+import { queryAccountSession } from '@queries/auth/account-scope';
 import { useMutation, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createSignal } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -52,12 +54,15 @@ function directAccessOptions(
 
 export function createSharingSource(
   entity: Accessor<ShareEntity | undefined>,
-  enabled: Accessor<boolean>
+  enabled: Accessor<boolean>,
+  options?: { readDirectGrants?: boolean }
 ): SharingSource {
   const [offset, setOffset] = createSignal(0);
   const state = useAccessRequestState(entity, enabled, offset);
+  const accessState = () =>
+    state.isPending || state.isLoadingError ? undefined : state.data;
   const grantsReadable = () =>
-    canReadGrants(!state.isPending ? state.data : undefined);
+    options?.readDirectGrants !== false && canReadGrants(accessState());
   const grants = useQuery(() =>
     directAccessOptions(entity(), enabled() && grantsReadable())
   );
@@ -65,11 +70,15 @@ export function createSharingSource(
     mutationFn: async (change: Change) => {
       const target = change.target;
       return match(change)
-        .with({ kind: 'submit' }, (change) =>
-          throwOnErr(() =>
+        .with({ kind: 'submit' }, async (change) => {
+          const session = queryAccountSession();
+          const submitted = await throwOnErr(() =>
             accessRequestsClient.submit(target, change.level, change.revision)
-          )
-        )
+          );
+          if (target.entityType === 'database')
+            await acknowledgeAccessRequest(target, submitted, session);
+          return submitted;
+        })
         .with({ kind: 'cancel' }, (change) =>
           throwOnErr(() => accessRequestsClient.cancel(target, change.revision))
         )
@@ -93,13 +102,15 @@ export function createSharingSource(
         );
     },
     onSuccess: (_result, change) => {
+      const acknowledged =
+        change.target.entityType === 'database' && change.kind === 'submit';
       // A request, withdrawal or refusal changes only the request state.
       if (
         change.kind === 'grant' ||
         (change.kind === 'resolve' && change.level != null)
       )
         refreshGrantedAccess(change.target);
-      else refreshAccessRequests(change.target);
+      else if (!acknowledged) refreshAccessRequests(change.target);
       const current = entity();
       if (
         current?.entityType === change.target.entityType &&
@@ -117,9 +128,11 @@ export function createSharingSource(
     return mutation.mutateAsync({ ...action, target });
   };
   return {
-    state: () => (state.isPending ? undefined : state.data),
+    state: accessState,
     grants: () =>
-      grants.isPending || (!state.isPending && !canReadGrants(state.data))
+      options?.readDirectGrants === false ||
+      grants.isPending ||
+      (!state.isPending && !grantsReadable())
         ? []
         : (grants.data ?? []),
     // A cached state can predate an access change, so each mount waits for
@@ -137,9 +150,13 @@ export function createSharingSource(
           ? 'Could not load access requests.'
           : undefined,
     async refresh() {
-      mutation.reset();
       const { data, error } = await state.refetch();
-      if (canReadGrants(data) && !thrownResultErrorHasCode(error, 'NOT_FOUND'))
+      mutation.reset();
+      if (
+        options?.readDirectGrants !== false &&
+        canReadGrants(data) &&
+        !thrownResultErrorHasCode(error, 'NOT_FOUND')
+      )
         await grants.refetch();
     },
     submit: (level, revision) => mutate({ kind: 'submit', level, revision }),
@@ -147,8 +164,8 @@ export function createSharingSource(
     resolve: (request, level) => mutate({ kind: 'resolve', request, level }),
     setGrant: (userId, level) => mutate({ kind: 'grant', userId, level }),
     nextPage: () => {
-      if (!state.isPending && state.data?.nextOffset != null)
-        setOffset(state.data.nextOffset);
+      const nextOffset = accessState()?.nextOffset;
+      if (nextOffset != null) setOffset(nextOffset);
     },
     firstPage: () => setOffset(0),
   };

@@ -20,6 +20,10 @@ export default defineConfig({
   webServer: {
     command: `MACRO_DEV_HTTPS=false bunx vite --config tests/ui/database/vite.config.ts --port ${port} --strictPort`,
     cwd: webDirectory,
+    env: {
+      VITE_LOCAL_SERVERS: 'ALL',
+      VITE_LOCAL_BACKEND_ORIGIN: 'same-origin',
+    },
     url: `http://localhost:${port}/app/`,
     reuseExistingServer: false,
     timeout: 120_000,
