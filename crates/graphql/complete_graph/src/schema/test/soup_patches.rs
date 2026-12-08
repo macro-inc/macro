@@ -281,6 +281,10 @@ fn captured_events() -> Arc<Mutex<Vec<CapturedEvent>>> {
         .clone()
 }
 
+fn chat(id: u128) -> entity_kind::Entity<'static> {
+    ModelEntityType::Chat.with_entity_string(Uuid::from_u128(id).to_string())
+}
+
 #[tokio::test]
 async fn two_missing_updates_log_identities_without_emitting_nulls_or_deletions() {
     let events = captured_events();
@@ -288,11 +292,9 @@ async fn two_missing_updates_log_identities_without_emitting_nulls_or_deletions(
         return_empty_raw: true,
         ..Default::default()
     };
-    let responses = subscription_responses(
-        soup,
-        vec![Patch::Updated(entity(4)), Patch::Updated(entity(5))],
-    )
-    .await;
+    let responses =
+        subscription_responses(soup, vec![Patch::Updated(chat(4)), Patch::Updated(chat(5))])
+            .await;
     assert!(
         responses.is_empty(),
         "a batch of misses emits no data frame"
@@ -308,7 +310,30 @@ async fn two_missing_updates_log_identities_without_emitting_nulls_or_deletions(
         let fields = &matching[0].fields;
         assert!(fields["message"].contains("omitting update"));
         assert_eq!(fields["user_id"], VALID_USER_ID);
-        assert_eq!(fields["entity_type"], "document");
+        assert_eq!(fields["entity_type"], "chat");
+    }
+}
+
+#[tokio::test]
+async fn missing_document_updates_retire_the_cached_copies() {
+    let soup = CountingSoupService {
+        return_empty_raw: true,
+        ..Default::default()
+    };
+    let responses = subscription_responses(
+        soup,
+        vec![Patch::Updated(entity(7)), Patch::Updated(entity(8))],
+    )
+    .await;
+    assert_eq!(responses.len(), 1);
+    assert!(responses[0].errors.is_empty());
+    let data = responses[0].data.clone().into_json().unwrap();
+    let patches = data["soupUpdates"].as_array().unwrap();
+    assert_eq!(patches.len(), 2);
+    for (patch, id) in patches.iter().zip([7, 8]) {
+        assert_eq!(patch["__typename"], "GraphqlCacheDeletion");
+        assert_eq!(patch["graphqlTypeName"], "GraphqlSoupDocument");
+        assert_eq!(patch["entityId"], Uuid::from_u128(id).to_string());
     }
 }
 
@@ -320,7 +345,7 @@ async fn missing_update_does_not_suppress_valid_sibling_or_explicit_delete() {
         soup,
         vec![
             Patch::Updated(entity(1)),
-            Patch::Updated(entity(2)),
+            Patch::Updated(chat(2)),
             Patch::Deleted(entity(3)),
         ],
     )

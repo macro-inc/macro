@@ -37,6 +37,21 @@ use crate::{
     },
 };
 
+/// Whether a successful primary read that finds no visible row for an update
+/// retires the viewer's cached copy. For these kinds the by-id read misses only
+/// when the entity is gone, trashed, or no longer shared with the viewer, so
+/// the copy is stale:
+/// - a call share edit also reaches prior viewers;
+/// - a document update can arrive after the row is gone (a permanent delete
+///   first clears its properties, and that change patches every viewer), and a
+///   device that missed the trashing would otherwise list it forever.
+///
+/// Other kinds omit the miss: their by-id reads can come back empty for
+/// reasons that are not a deletion.
+fn retires_when_missing(entity_type: EntityType) -> bool {
+    matches!(entity_type, EntityType::Call | EntityType::Document)
+}
+
 /// Subscribe to realtime Soup updates for the authenticated user.
 pub async fn resolve_soup_updates<R, Auth, St, Edges>(
     service: &R,
@@ -72,12 +87,10 @@ where
                 async move {
                     match patch {
                         Patch::Updated(entity) => {
-                            // A share edit also reaches prior call viewers. A successful
-                            // primary read without a visible row retires their cached copy.
-                            let missing_call = (entity.entity_type == EntityType::Call).then(|| entity.clone());
+                            let retirable = retires_when_missing(entity.entity_type).then(|| entity.clone());
                             let updated = SoupPatch::hydrate_updated(user_id, entity, loader).await?;
-                            match (updated, missing_call) {
-                                (None, Some(call)) => SoupPatch::deleted(call).map(Some),
+                            match (updated, retirable) {
+                                (None, Some(gone)) => SoupPatch::deleted(gone).map(Some),
                                 (updated, _) => Ok(updated),
                             }
                         }
