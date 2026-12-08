@@ -2,7 +2,6 @@ import { DesktopCalendarTime } from '@app/components/date-time-range/DesktopCale
 import {
   dayOffsetBetween,
   dayTimeOptions,
-  endTimeOptions,
   formatDuration,
   selectedTimeOptionId,
 } from '@app/components/date-time-range/time-options';
@@ -10,6 +9,7 @@ import { TimerCount } from '@app/features/time-tracking/components/timer-count';
 import { formatClock } from '@app/features/time-tracking/core/timer-clock';
 import { formatLocale, t } from '@app/lib/i18n';
 import { ScopedPortal } from '@core/component/ScopedPortal';
+import { toast } from '@core/component/Toast/Toast';
 import PlayIcon from '@icon/system/fill/play-fill.svg';
 import StopIcon from '@icon/system/fill/stop-fill.svg';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
@@ -31,6 +31,7 @@ import {
   type SessionTimeSpan,
   sameSessionSpan,
   sessionDurationMinutes,
+  sessionEndTimeOptions,
   sessionLocalDate,
   sessionLocalDateTime,
   sessionLocalTime,
@@ -87,7 +88,7 @@ export function SessionDetails(props: SessionDetailsProps) {
   const dayLabel = () => whenDateLabel(startDate(), formatLocale());
   const startOptions = createMemo(() => dayTimeOptions(props.timeFormat));
   const endOptions = createMemo(() =>
-    endTimeOptions(startTime(), props.timeFormat)
+    sessionEndTimeOptions(props.block.start, props.timeFormat)
   );
   const durationMinutes = () =>
     sessionDurationMinutes(props.block.start, props.block.end);
@@ -98,7 +99,11 @@ export function SessionDetails(props: SessionDetailsProps) {
     next: SessionTimeSpan | undefined,
     field: SessionEditField
   ) => {
-    if (!next || !props.onChangeTime) return;
+    if (!props.onChangeTime) return;
+    if (!next) {
+      toast.failure(t('calendar.sessionTimeUnavailable'));
+      return;
+    }
     if (
       sameSessionSpan({ start: props.block.start, end: props.block.end }, next)
     )

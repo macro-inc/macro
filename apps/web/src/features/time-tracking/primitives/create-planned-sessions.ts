@@ -98,7 +98,8 @@ export function createPlannedSessionWrites(
       session: PlannedSession,
       startsAt: Date,
       endsAt: Date,
-      surface: PlannedSessionSurface
+      surface: PlannedSessionSurface,
+      attributes?: Record<string, string | number>
     ): Promise<TimeWriteResult> {
       return traced(
         'time.session.move',
@@ -106,6 +107,7 @@ export function createPlannedSessionWrites(
           'task.id': session.taskId,
           'time.session.id': session.id,
           'time.surface': surface,
+          ...attributes,
         },
         () => movePlannedSession({ session, startsAt, endsAt }, dependencies())
       );

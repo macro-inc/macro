@@ -146,7 +146,7 @@ export function SessionBlockContent(props: {
           {title()}
         </span>
         <Show
-          when={props.timerSeconds !== undefined}
+          when={props.timerSeconds !== undefined && !isLiveDrag()}
           fallback={
             <Show when={timeText()}>
               {(text) => (

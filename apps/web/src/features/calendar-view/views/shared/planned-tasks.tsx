@@ -30,17 +30,10 @@ import {
 } from '@app/features/time-tracking/queries/planned-sessions';
 import { createTimerActions } from '@app/features/time-tracking/views/shared/timer-actions';
 import { t } from '@app/lib/i18n';
-import { beginInteraction } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { addDays, differenceInMinutes, startOfDay } from 'date-fns';
-import {
-  createEffect,
-  createMemo,
-  createSignal,
-  onCleanup,
-  Show,
-} from 'solid-js';
+import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
 import { SessionDetailsOverlay } from '../../session-details';
 
 /** Which of my tasks the Tasks list marks planned, and whether a row can be dropped or edited. */
@@ -93,9 +86,17 @@ export function PlannedTasks(props: {
 
   const [selected, setSelected] = createSignal<{
     sessionId: string | undefined;
+    session: PlannedSession;
     task: CalendarTaskItem;
     anchor: HTMLElement;
   }>();
+  const [pendingEdit, setPendingEdit] = createSignal<{
+    sessionId: string;
+    start: Date;
+    end: Date;
+    seq: number;
+  }>();
+  let editSeq = 0;
 
   const closeDetails = () =>
     setSelected((current) => current && { ...current, sessionId: undefined });
@@ -104,7 +105,7 @@ export function PlannedTasks(props: {
     const session = nextByTask().get(task.id);
     if (!session) return;
     calendarView.closeEventDetails();
-    setSelected({ sessionId: session.id, task, anchor });
+    setSelected({ sessionId: session.id, session, task, anchor });
   };
 
   props.onHandle({
@@ -119,14 +120,9 @@ export function PlannedTasks(props: {
   onCleanup(() => props.onHandle(undefined));
 
   const selectedSession = createMemo(() => {
-    const sessionId = selected()?.sessionId;
-    return sessionId ? sessionsById().get(sessionId) : undefined;
-  });
-
-  createEffect(() => {
-    if (selected()?.sessionId && !reads.pending() && !selectedSession()) {
-      closeDetails();
-    }
+    const current = selected();
+    if (!current?.sessionId) return undefined;
+    return sessionsById().get(current.sessionId) ?? current.session;
   });
 
   const selectedBlock = createMemo(
@@ -134,8 +130,10 @@ export function PlannedTasks(props: {
       const current = selected();
       const session = selectedSession();
       if (!current?.sessionId || !session) return undefined;
-      const start = new Date(session.startsAt);
-      const end = new Date(session.endsAt);
+      const pending = pendingEdit();
+      const usePending = pending?.sessionId === session.id;
+      const start = usePending ? pending.start : new Date(session.startsAt);
+      const end = usePending ? pending.end : new Date(session.endsAt);
       const entity = sessionTaskEntity(session.task);
       const task = entity ? calendarTaskOf(entity) : current.task;
       const closed = task.completed || task.canceled;
@@ -157,35 +155,47 @@ export function PlannedTasks(props: {
     next: SessionTimeSpan,
     field: SessionEditField
   ) => {
-    const currentSpan = {
-      start: new Date(session.startsAt),
-      end: new Date(session.endsAt),
-    };
+    const current = selectedBlock();
+    const currentSpan = current
+      ? { start: current.start, end: current.end }
+      : { start: new Date(session.startsAt), end: new Date(session.endsAt) };
     if (sameSessionSpan(currentSpan, next)) return;
-    const interaction = beginInteraction('calendar.session.edit', {
-      attributes: {
-        'task.id': session.taskId,
-        'time.session.id': session.id,
-        'calendar.session.edit.surface': 'calendar.sidebar',
-        'calendar.session.edit.field': field,
-      },
+    const seq = ++editSeq;
+    setPendingEdit({
+      sessionId: session.id,
+      start: next.start,
+      end: next.end,
+      seq,
     });
     const save = async () => {
-      try {
-        const result = await writes.move(
-          session,
-          next.start,
-          next.end,
-          'calendar.sidebar'
+      const result = await writes.move(
+        session,
+        next.start,
+        next.end,
+        'calendar.sidebar',
+        { 'calendar.session.edit.field': field }
+      );
+      if (result.isErr()) {
+        toast.failure(t('calendar.sessionSaveFailed'));
+      } else if (editSeq === seq) {
+        setSelected((existing) =>
+          existing?.sessionId === session.id
+            ? {
+                ...existing,
+                session: {
+                  ...session,
+                  startsAt: next.start.toISOString(),
+                  endsAt: next.end.toISOString(),
+                  minutes: Math.max(
+                    1,
+                    differenceInMinutes(next.end, next.start)
+                  ),
+                },
+              }
+            : existing
         );
-        interaction.span.setAttr(
-          'calendar.session.edit.outcome',
-          result.isOk() ? result.value.kind : result.error.kind
-        );
-        if (result.isErr()) toast.failure(t('calendar.sessionSaveFailed'));
-      } finally {
-        interaction.end();
       }
+      if (editSeq === seq) setPendingEdit(undefined);
     };
     fireAndForget(save(), 'calendar.sidebar.session.edit');
   };

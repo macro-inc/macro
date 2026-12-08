@@ -42,7 +42,7 @@ import {
 import type { TimeWriteResult } from '@app/features/time-tracking/queries/write-result';
 import { createTimerActions } from '@app/features/time-tracking/views/shared/timer-actions';
 import { t } from '@app/lib/i18n';
-import { beginInteraction, usePending } from '@app/observability/flow';
+import { usePending } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { differenceInMinutes } from 'date-fns';
@@ -258,6 +258,28 @@ export function CalendarSessions(props: {
     closeDetails();
     taskActions.open(block.task, props.surface);
   };
+  const [pendingEdit, setPendingEdit] = createSignal<{
+    sessionId: string;
+    start: Date;
+    end: Date;
+    seq: number;
+  }>();
+  let editSeq = 0;
+
+  const selectedBlock = createMemo(() => {
+    const blockId = selectedBlockId();
+    const block = blockId ? blocksById().get(blockId) : undefined;
+    if (!block) return undefined;
+    const pending = pendingEdit();
+    if (!pending || pending.sessionId !== block.id) return block;
+    return {
+      ...block,
+      start: pending.start,
+      end: pending.end,
+      kind: pending.end <= now() ? ('missed' as const) : ('planned' as const),
+    };
+  });
+
   const editTime = (
     block: TaskBlock,
     next: SessionTimeSpan,
@@ -266,30 +288,23 @@ export function CalendarSessions(props: {
     const session = sessionOf(block.blockId);
     if (!session || !props.isActive()) return;
     if (sameSessionSpan({ start: block.start, end: block.end }, next)) return;
-    const interaction = beginInteraction('calendar.session.edit', {
-      attributes: {
-        'task.id': session.taskId,
-        'time.session.id': session.id,
-        'calendar.session.edit.surface': 'calendar.popover',
-        'calendar.session.edit.field': field,
-      },
+    const seq = ++editSeq;
+    setPendingEdit({
+      sessionId: session.id,
+      start: next.start,
+      end: next.end,
+      seq,
     });
     const save = async () => {
-      try {
-        const result = await writes.move(
-          session,
-          next.start,
-          next.end,
-          'calendar.popover'
-        );
-        interaction.span.setAttr(
-          'calendar.session.edit.outcome',
-          result.isOk() ? result.value.kind : result.error.kind
-        );
-        if (result.isErr()) toast.failure(t('calendar.sessionSaveFailed'));
-      } finally {
-        interaction.end();
-      }
+      const result = await writes.move(
+        session,
+        next.start,
+        next.end,
+        'calendar.popover',
+        { 'calendar.session.edit.field': field }
+      );
+      if (result.isErr()) toast.failure(t('calendar.sessionSaveFailed'));
+      if (editSeq === seq) setPendingEdit(undefined);
     };
     fireAndForget(save(), 'calendar.sessions.edit');
   };
@@ -303,8 +318,8 @@ export function CalendarSessions(props: {
 
   return (
     <Show when={selectedBlockId()} keyed>
-      {(blockId) => (
-        <Show when={blocksById().get(blockId)}>
+      {(_blockId) => (
+        <Show when={selectedBlock()}>
           {(block) => (
             <SessionDetailsOverlay
               anchor={() => selected()?.anchor}

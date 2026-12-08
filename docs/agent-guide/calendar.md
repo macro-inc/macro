@@ -821,7 +821,8 @@ reads the viewer's planned sessions and logged time on tasks through time
 tracking's shared windows (`createPlannedSessionsInRange`) and draws them as timed
 blocks (`calendar/core/calendar-session.ts`, ids `task-session:<id>` and
 `task-logged:<id>`): planned cards with a stepped surface, left status rail, and
-time range (two lines at 30m+, one line at 15m), logged tinted, and a planned
+time text (two lines with a range at 30m+, one line with the start time at 15m;
+narrow calendars hide the time unless dragging or resizing), logged tinted, and a planned
 block that ended unlogged dashed (missed). Selected planned blocks highlight on
 the grid and show resize handles; moving or resizing displays the live time
 range and duration on the mirror while ghosting the original slot. Dragging a desktop Tasks row (a FullCalendar
@@ -857,8 +858,8 @@ block's circle completes its task, and a closed task's sessions that have not
 started are hidden. Clicking a block — or clicking a Tasks sidebar row's separate planned-time mark
 (or pressing `B` on a planned row) — opens a popover (a bottom sheet on touch)
 with the task title (opens the task), inline Day (`WhenMonth`), Start/End
-(`DesktopCalendarTime`), and duration preset chips (`15m–2h` desktop, `30m–2h`
-phone) that save immediately via `writes.move` (`calendar.session.edit` trace)
+(`DesktopCalendarTime` on desktop, `PhoneClockPill` + `PhoneClockWheels` on touch), and duration preset chips (`15m–2h` desktop, `30m–2h`
+phone) that save immediately via `writes.move` (`time.session.move` trace with `calendar.session.edit.field`)
 with optimistic updates and rollback on failure, plus Start/Stop timer, `Log
 <length>` on a missed block, and Remove. Escape closes nested pickers first,
 then closes the popover and restores focus to the block or sidebar mark. A Tasks

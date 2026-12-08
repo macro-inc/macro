@@ -16,11 +16,14 @@ import {
 } from './calendar-session';
 import { taskDueFlagId } from './calendar-task';
 import {
+  buildCheckedLocalDateTime,
   changeSessionDay,
   changeSessionDuration,
   changeSessionEnd,
   changeSessionStart,
+  MAX_SESSION_MINUTES,
   sameSessionSpan,
+  sessionEndTimeOptions,
 } from './session-edit';
 
 const at = (date: number, hour: number, minute = 0) =>
@@ -311,6 +314,36 @@ describe('session-edit', () => {
     });
     expect(changeSessionDuration(at(8, 12, 0), 0)).toBeUndefined();
     expect(changeSessionDuration(at(8, 12, 0), -15)).toBeUndefined();
+    expect(
+      changeSessionDuration(at(8, 12, 0), MAX_SESSION_MINUTES + 1)
+    ).toBeUndefined();
+  });
+
+  it('rejects nonexistent DST gap clock times instead of silently shifting them', () => {
+    // Simulate a spring-forward gap where requesting 02:30 produces 03:30.
+    expect(
+      buildCheckedLocalDateTime(
+        '2027-03-14',
+        '02:30',
+        (year, month, day, _hour, minute) =>
+          new Date(year, month, day, 3, minute, 0, 0)
+      )
+    ).toBeUndefined();
+    expect(buildCheckedLocalDateTime('2026-12-08', '14:15')).toEqual(
+      at(8, 14, 15)
+    );
+  });
+
+  it('builds end-time options within the 24-hour maximum', () => {
+    const options = sessionEndTimeOptions(at(8, 10, 0), '24-hour');
+    expect(options.length).toBeGreaterThan(0);
+    for (const option of options) {
+      const span = changeSessionEnd(at(8, 10, 0), option);
+      expect(span).toBeDefined();
+      const minutes = (span!.end.getTime() - span!.start.getTime()) / 60_000;
+      expect(minutes).toBeGreaterThan(0);
+      expect(minutes).toBeLessThanOrEqual(MAX_SESSION_MINUTES);
+    }
   });
 
   it('treats spans matching to the minute as equal', () => {

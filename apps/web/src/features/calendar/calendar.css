@@ -1131,7 +1131,7 @@ html[data-touch-device="true"] .calendar-view-content {
 	border: 0;
 	border-radius: 0;
 	background: transparent;
-	box-shadow: none;
+	box-shadow: var(--calendar-event-ring);
 	min-height: 22px;
 	overflow: visible;
 }

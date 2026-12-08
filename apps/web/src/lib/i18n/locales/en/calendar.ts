@@ -654,6 +654,9 @@ export default {
   sessionTimeLabel: 'Time',
   sessionDurationLabel: 'Duration',
   sessionOpenTask: 'Open',
+  sessionSameDay: 'Same day',
+  sessionNextDay: 'Next day',
+  sessionTimeUnavailable: 'That time isn’t available on this day',
   // Takes a planned block off the calendar.
   removeSession: 'Remove',
   // Logs a missed block's planned length in one press, as `Log 1h`.
