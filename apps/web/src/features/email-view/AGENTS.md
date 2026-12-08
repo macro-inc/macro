@@ -45,6 +45,5 @@ the Soup-backed thread list, mail search, and `kind: "email"` saved views.
 From `apps/web`:
 
 - `bun run test src/features/email-view src/features/saved-views`
-- `bunx playwright test --config src/features/email-view/browser-test/playwright.config.ts`
 
 Docs: `docs/agent-guide/email.md`, `docs/design/saved-views.md`.

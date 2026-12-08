@@ -34,8 +34,9 @@ refuse requests outside it (403) in code, not in the prompt. Layers: [`core`](co
 - `propagate` answers a recorded sharing refusal with 403 `SharingRefused`
   whatever error the handler mapped it to.
 - `current_routine()` feeds `macro_event_broker::Event.routine_id` and
-  `by_program()` marks label events `automated`, so programs' writes start no
-  routines.
+  `by_program()` marks label events `automated`, so a routine's writes never
+  start it again and programs' writes count against routines' automated run
+  budget.
 - Never check session state: accepted work can finish after a session ends.
 
 ## Checks

@@ -237,7 +237,7 @@ record it and nothing fails on it.
   save. It reports the median of the runs from a fresh open, natively. Use a
   release build. `--slides` also lists the slowest slides. The same steps run
   in the browser (wasm, through the editor's worker), from `apps/web`:
-  `bunx playwright test -c src/features/block-pptx/browser-test/bench.config.ts`
+  `bunx playwright test -c tests/engines/pptx/bench.config.ts`
   (`PPTX_BENCH_ONLY`, `PPTX_BENCH_RUNS`, `PPTX_BENCH_OUT`; build the wasm with
   `just build-pptx-engine-wasm` first).
 
