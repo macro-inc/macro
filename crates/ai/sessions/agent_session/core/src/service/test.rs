@@ -101,6 +101,161 @@ async fn actor_session_opening_log_shape_omits_server_headers() {
     );
 }
 
+/// Reports the servers of every listing it is asked for.
+struct RecordingToolCatalog(mpsc::UnboundedSender<Vec<String>>);
+
+impl crate::ports::SessionToolCatalog for RecordingToolCatalog {
+    fn tool_definitions(
+        &self,
+        servers: Vec<agent_client_protocol::schema::v1::McpServer>,
+    ) -> std::pin::Pin<Box<dyn Future<Output = Vec<crate::ports::SessionToolDefinition>> + Send + '_>>
+    {
+        let names = servers
+            .iter()
+            .map(|server| match server {
+                agent_client_protocol::schema::v1::McpServer::Http(http) => http.name.clone(),
+                other => format!("{other:?}"),
+            })
+            .collect();
+        let _ = self.0.send(names);
+        Box::pin(async { Vec::new() })
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn tools_are_listed_once_a_later_opening_hands_over_servers_an_agent_refused() {
+    use agent_client_protocol::RawJsonRpcMessage;
+    use agent_client_protocol::schema::v1::{
+        AgentCapabilities, InitializeResponse, LoadSessionResponse, McpServer, McpServerHttp,
+        NewSessionResponse,
+    };
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = AgentSessionId::new();
+    repo.insert_session(test_agent_session(session));
+    let claim = claim_for_test(&repo, session).await;
+    let (outbound, mut received) = mpsc::channel(8);
+    let (_inbound_sender, inbound) = mpsc::channel(8);
+    let (_commands_sender, commands) = mpsc::channel(8);
+    let (handshake, _) = watch::channel(HandshakeStatus::Pending);
+    let (listings, mut listed) = mpsc::unbounded_channel();
+    let mut actor = SessionActor::new(
+        session,
+        None,
+        "/workspace".to_owned(),
+        vec![McpServer::Http(McpServerHttp::new(
+            "macro",
+            "https://egress.example.test/mcp-macro",
+        ))],
+        PermissionPolicy::AutoAccept,
+        RecordingTransport { outbound, inbound },
+        LiveSessionLogWriter::fenced(repo.clone(), NoOpRealtime, claim),
+        commands,
+        handshake,
+        Arc::new(NoOpTurnObserver),
+        Arc::new(RecordingToolCatalog(listings)),
+    );
+    let next_request = |message: ToRuntimeMessage| {
+        let ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(request))) = message else {
+            panic!("expected a request, got {message:?}")
+        };
+        request
+    };
+    let initialized = Ok(serde_json::to_value(
+        InitializeResponse::new(PROTOCOL_VERSION)
+            .agent_capabilities(AgentCapabilities::new().load_session(true)),
+    )
+    .unwrap());
+
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Event {
+            event: SystemEvent::AcpReady,
+        }))
+        .await;
+    let initialize = next_request(received.recv().await.unwrap());
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(initialize.id, initialized.clone()),
+        ))))
+        .await;
+    let new = next_request(received.recv().await.unwrap());
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                new.id,
+                Err(agent_client_protocol::Error::new(
+                    -32603,
+                    "ACP bridge mode does not support per-session MCP servers.",
+                )),
+            ),
+        ))))
+        .await;
+    let new_without_servers = next_request(received.recv().await.unwrap());
+    assert_eq!(&*new_without_servers.method, "session/new");
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                new_without_servers.id,
+                Ok(serde_json::to_value(NewSessionResponse::new("acp-1")).unwrap()),
+            ),
+        ))))
+        .await;
+
+    // The user changes their servers while the session runs without them. A
+    // reload hands the new ones over, and the agent takes them.
+    actor
+        .dispatch(Input::ReplaceMcpServers(vec![McpServer::Http(
+            McpServerHttp::new("macro-b", "https://egress.example.test/mcp-macro-b"),
+        )]))
+        .await;
+    assert!(
+        received.try_recv().is_err(),
+        "an agent that refused is not asked again"
+    );
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Event {
+            event: SystemEvent::ReloadRequired,
+        }))
+        .await;
+    let initialize = next_request(received.recv().await.unwrap());
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(initialize.id, initialized),
+        ))))
+        .await;
+    let load = next_request(received.recv().await.unwrap());
+    assert_eq!(&*load.method, "session/load");
+    assert_eq!(
+        serde_json::to_value(&load.params).unwrap()["mcpServers"][0]["name"],
+        "macro-b"
+    );
+    // Changed again while the load is out: an agent that cannot resume keeps
+    // the ones it loaded with.
+    actor
+        .dispatch(Input::ReplaceMcpServers(vec![McpServer::Http(
+            McpServerHttp::new("macro-c", "https://egress.example.test/mcp-macro-c"),
+        )]))
+        .await;
+    actor
+        .dispatch(Input::Inbound(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                load.id,
+                Ok(serde_json::to_value(LoadSessionResponse::new()).unwrap()),
+            ),
+        ))))
+        .await;
+
+    let first = tokio::time::timeout(std::time::Duration::from_secs(5), listed.recv())
+        .await
+        .expect("the tools are listed once the agent takes the servers");
+    assert_eq!(
+        first,
+        Some(vec!["macro-b".to_owned()]),
+        "the servers the agent took"
+    );
+    assert!(listed.try_recv().is_err(), "listed only once");
+}
+
 mod first_output;
 mod presentation;
 
@@ -379,6 +534,16 @@ impl AgentSessionLogWriter for BlockingPromptLogs {
         if is_prompt {
             self.entered.notify_one();
             self.release.notified().await;
+        }
+        if self.hang_disconnect
+            && matches!(
+                &log.content,
+                Message::ToServer(ToServerMessage::Event {
+                    event: SystemEvent::Disconnected
+                })
+            )
+        {
+            return std::future::pending().await;
         }
         Ok(Appended {
             log_id: AgentSessionLogRepo::create(&self.repo, log).await?.id,
@@ -1002,6 +1167,21 @@ impl AgentSessionRepo for BlockingPromptLogs {
             .await
     }
 
+    async fn user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+    ) -> Result<AgentDefaults> {
+        self.repo.user_agent_defaults(user_id).await
+    }
+
+    async fn set_user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        defaults: AgentDefaults,
+    ) -> Result<()> {
+        self.repo.set_user_agent_defaults(user_id, defaults).await
+    }
+
     async fn delete(&self, id: AgentSessionId) -> Result<()> {
         self.repo.delete(id).await
     }
@@ -1429,12 +1609,12 @@ async fn a_draining_replica_stops_managing_its_sessions() {
         .expect("the peer takes over from a draining holder");
 }
 
-/// A command sent while the handshake never completes cannot hang its caller
-/// forever - see [`HANDSHAKE_TIMEOUT`]. Without that bound, this test would
-/// simply never finish. The actor it was stuck in cannot linger afterwards
-/// either: its `commands` sender is gone from `active`, the same signal
-/// `close_session` relies on to mean the actor tore itself down.
-#[tokio::test]
+/// A command sent to a runtime that never reports its agent ready cannot hang
+/// its caller forever, nor hold it for the actor's whole handshake deadline -
+/// see [`COMMAND_WAIT_TIMEOUT`]. The actor it was stuck in cannot linger
+/// afterwards either: its `commands` sender is gone from `active`, the same
+/// signal `close_session` relies on to mean the actor tore itself down.
+#[tokio::test(start_paused = true)]
 async fn a_command_stuck_behind_a_stalled_handshake_times_out_as_disconnected() {
     let fx = fixture();
     fx.service
@@ -1442,6 +1622,7 @@ async fn a_command_stuck_behind_a_stalled_handshake_times_out_as_disconnected() 
         .await
         .expect("attach succeeds");
 
+    let sent = tokio::time::Instant::now();
     let result = fx
         .service
         .send_action(
@@ -1457,12 +1638,465 @@ async fn a_command_stuck_behind_a_stalled_handshake_times_out_as_disconnected() 
         "a stalled handshake times out rather than hanging forever, got {result:?}"
     );
     assert!(
+        sent.elapsed() < crate::session::actors::HANDSHAKE_TIMEOUT,
+        "a runtime that never comes up fails at the boot wait, not the actor's \
+         deadline: {:?}",
+        sent.elapsed()
+    );
+    assert!(
         fx.service
             .active
             .get(&fx.session)
             .is_none_or(|active| active.commands.is_none()),
         "the stuck actor's connector is released, not left running"
     );
+}
+
+/// A prompt sent to a session whose runtime came up and answered
+/// `initialize`, and whose agent has not yet answered `session/new`.
+struct PromptWaitingOnSessionNew<Answer> {
+    fx: Fixture,
+    inbound: mpsc::Sender<ToServerMessage>,
+    outbound: mpsc::Receiver<ToRuntimeMessage>,
+    /// The agent's answer to `session/new`, for when the test sends it.
+    answer: Answer,
+    sent: tokio::task::JoinHandle<Result<()>>,
+}
+
+async fn a_prompt_waiting_on_session_new()
+-> PromptWaitingOnSessionNew<impl FnOnce() -> ToServerMessage> {
+    use agent_client_protocol::RawJsonRpcMessage;
+    use agent_client_protocol::schema::v1::{InitializeResponse, NewSessionResponse};
+
+    let fx = fixture();
+    let (outbound_tx, mut outbound) = mpsc::channel(8);
+    let (inbound, inbound_rx) = mpsc::channel(8);
+    fx.service
+        .attach_session(
+            fx.session,
+            RuntimeAttachment::solo(RecordingTransport {
+                outbound: outbound_tx,
+                inbound: inbound_rx,
+            }),
+        )
+        .await
+        .expect("attach succeeds");
+    let service = fx.service.clone();
+    let session = fx.session;
+    let sent = tokio::spawn(async move {
+        service
+            .send_action(
+                session,
+                None,
+                AgentAction::prompt("hello"),
+                AgentActionId::mint(),
+            )
+            .await
+    });
+    inbound
+        .send(ToServerMessage::Event {
+            event: SystemEvent::AcpReady,
+        })
+        .await
+        .unwrap();
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(initialize)))) =
+        outbound.recv().await
+    else {
+        panic!("expected initialize")
+    };
+    inbound
+        .send(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                initialize.id,
+                Ok(serde_json::to_value(InitializeResponse::new(PROTOCOL_VERSION)).unwrap()),
+            ),
+        )))
+        .await
+        .unwrap();
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(open)))) =
+        outbound.recv().await
+    else {
+        panic!("expected session/new")
+    };
+    let answer = move || {
+        ToServerMessage::Acp(AcpMessage(RawJsonRpcMessage::response(
+            open.id,
+            Ok(serde_json::to_value(NewSessionResponse::new("acp-1")).unwrap()),
+        )))
+    };
+    PromptWaitingOnSessionNew {
+        fx,
+        inbound,
+        outbound,
+        answer,
+        sent,
+    }
+}
+
+/// An agent that takes most of the actor's handshake allowance to open its
+/// session still gets the prompt that waited for it. Agents on customers'
+/// own computers take that long; the caller's wait used to end at 30 s and
+/// stop such a session just before it opened.
+#[tokio::test(start_paused = true)]
+async fn a_command_waits_out_a_slow_handshake_the_actor_still_allows() {
+    use agent_client_protocol::RawJsonRpcMessage;
+
+    let mut waiting = a_prompt_waiting_on_session_new().await;
+    let slow = std::time::Duration::from_secs(45);
+    tokio::time::sleep(slow).await;
+    waiting
+        .inbound
+        .send((waiting.answer)())
+        .await
+        .expect("the session still waits for its session/new answer");
+
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(prompt)))) =
+        waiting.outbound.recv().await
+    else {
+        panic!("expected the waiting prompt")
+    };
+    assert_eq!(&*prompt.method, "session/prompt");
+    let result = waiting.sent.await.unwrap();
+    assert!(
+        result.is_ok(),
+        "a handshake {slow:?} long delivers what waited for it, got {result:?}"
+    );
+    waiting.fx.service.cancellation.cancel();
+}
+
+/// A handshake that starts and never finishes is ended by the actor's own
+/// deadline, which fails the prompt waiting on it; the caller's wait does
+/// not end it sooner.
+#[tokio::test(start_paused = true)]
+async fn a_command_behind_a_handshake_that_never_finishes_fails_at_the_actor_deadline() {
+    let started = tokio::time::Instant::now();
+    let waiting = a_prompt_waiting_on_session_new().await;
+
+    let result = waiting.sent.await.unwrap();
+
+    assert!(
+        matches!(result, Err(AgentSessionError::Disconnected(id)) if id == waiting.fx.session),
+        "an unfinished handshake fails what waited on it, got {result:?}"
+    );
+    assert!(
+        started.elapsed() >= crate::session::actors::HANDSHAKE_TIMEOUT
+            && started.elapsed() < crate::session::actors::HANDSHAKE_TIMEOUT + HANDSHAKE_GRACE,
+        "the actor's deadline ends the handshake: {:?}",
+        started.elapsed()
+    );
+    waiting.fx.service.cancellation.cancel();
+}
+
+/// A session waiting on another session's `initialize` of their shared
+/// connection has its handshake under way: the runtime is up. Callers wait
+/// for it as for one the session runs itself.
+#[tokio::test(start_paused = true)]
+async fn a_session_behind_a_shared_initialize_has_its_handshake_under_way() {
+    use crate::session::{InitializationContext, SessionRestoreSupport};
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let id = AgentSessionId::new();
+    repo.insert_session(test_agent_session(id));
+    let (handshake, _) = watch::channel(HandshakeStatus::InFlight);
+    let (send, _received) = mpsc::channel(8);
+    let (_inbound, inbound) = mpsc::channel(8);
+    let (_commands, commands) = mpsc::channel(8);
+    let (handshaking_until, until) = watch::channel(None);
+    let claim = claim_for_test(&repo, id).await;
+    let mut actor = SessionActor::new(
+        id,
+        None,
+        "/workspace".into(),
+        vec![],
+        PermissionPolicy::Prompt,
+        RecordingTransport {
+            outbound: send,
+            inbound,
+        },
+        LiveSessionLogWriter::fenced(repo.clone(), NoOpRealtime, claim),
+        commands,
+        handshake.clone(),
+        Arc::new(crate::ports::NoOpTurnObserver),
+        Arc::new(crate::ports::NoOpToolCatalog),
+    )
+    .with_handshaking_until(handshaking_until);
+
+    // One look at its inputs, none of which is due, publishes what it knows.
+    tokio::select! {
+        biased;
+        _ = actor.next_input() => panic!("no input is due"),
+        () = std::future::ready(()) => {}
+    }
+    let deadline = (*until.borrow()).expect("a handshake under way");
+    let now = tokio::time::Instant::now();
+    assert!(deadline > now && deadline <= now + crate::session::actors::HANDSHAKE_TIMEOUT);
+
+    // The other session's `initialize` finishes. Until this one takes that
+    // up and opens, its handshake is still under way.
+    let init_id = agent_client_protocol::schema::v1::RequestId::Str("shared-initialize".into());
+    let initialized = agent_client_protocol::schema::v1::InitializeResponse::new(PROTOCOL_VERSION);
+    handshake.send_replace(HandshakeStatus::ReadyWithContext {
+        restore: SessionRestoreSupport::of(&initialized),
+        context: Arc::new(InitializationContext {
+            request: ToRuntimeMessage::Acp(AcpMessage(
+                agent_client_protocol::RawJsonRpcMessage::request(
+                    "initialize".to_owned(),
+                    serde_json::json!({"protocolVersion": 1}),
+                    init_id.clone(),
+                )
+                .unwrap(),
+            )),
+            response: ToServerMessage::Acp(AcpMessage(
+                agent_client_protocol::RawJsonRpcMessage::response(
+                    init_id,
+                    Ok(serde_json::to_value(initialized).unwrap()),
+                ),
+            )),
+        }),
+    });
+    let readied = actor.next_input().await;
+    assert!(matches!(
+        readied,
+        ActorInput::Protocol(Input::SharedReady { .. })
+    ));
+    assert_eq!(
+        *until.borrow(),
+        Some(deadline),
+        "a session readied by the shared initialize has not opened yet"
+    );
+
+    handshake.send_replace(HandshakeStatus::Pending);
+    tokio::select! {
+        biased;
+        _ = actor.next_input() => panic!("no input is due"),
+        () = std::future::ready(()) => {}
+    }
+    assert_eq!(
+        *until.borrow(),
+        None,
+        "nobody is initializing the connection"
+    );
+}
+
+/// A handshake that ends just before the caller's first wait runs out still
+/// holds the caller while the actor finishes the batch that opened the
+/// session: its persistence and the prompt's delivery come after the agent's
+/// answer, and the reply with them.
+#[tokio::test(start_paused = true)]
+async fn a_command_waits_for_the_batch_that_ends_its_handshake() {
+    use agent_client_protocol::RawJsonRpcMessage;
+    use agent_client_protocol::schema::v1::{InitializeResponse, NewSessionResponse};
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = test_session();
+    repo.insert_session(test_agent_session(session));
+    let entered = Arc::new(Notify::new());
+    let release = Arc::new(Notify::new());
+    let logs = BlockingPromptLogs {
+        repo: repo.clone(),
+        entered: entered.clone(),
+        release: release.clone(),
+        hang_disconnect: false,
+        fail_restore_log: None,
+    };
+    let (outbound_tx, mut outbound) = mpsc::channel(8);
+    let (inbound, inbound_rx) = mpsc::channel(8);
+    let (commands, command_rx) = mpsc::channel(8);
+    let (handshake, _) = watch::channel(HandshakeStatus::Pending);
+    let (handshaking_until, until) = watch::channel(None);
+    let actor = SessionActor::new(
+        session,
+        None,
+        "/workspace".to_owned(),
+        Vec::new(),
+        PermissionPolicy::AutoAccept,
+        RecordingTransport {
+            outbound: outbound_tx,
+            inbound: inbound_rx,
+        },
+        logs,
+        command_rx,
+        handshake,
+        Arc::new(crate::ports::NoOpTurnObserver),
+        Arc::new(crate::ports::NoOpToolCatalog),
+    )
+    .with_handshaking_until(handshaking_until);
+    let active = Arc::new(ActiveSessions::new());
+    let cancellation = CancellationToken::new();
+    let (stopped, _) = watch::channel(false);
+    let claim = claim_for_test(&repo, session).await;
+    let task = tokio::spawn(run_session(
+        actor,
+        Arc::downgrade(&active),
+        Arc::new(()),
+        stopped,
+        cancellation.clone(),
+        repo.clone(),
+        claim,
+        Arc::new(crate::ports::NoOpTurnObserver),
+    ));
+
+    let (completed, result) = oneshot::channel();
+    commands
+        .send(SessionMessage::Action(SessionCommand {
+            user_id: None,
+            action: AgentAction::prompt("hello"),
+            action_id: AgentActionId::mint(),
+            completed,
+            span: tracing::info_span!("test.command"),
+            enqueued_at: tokio::time::Instant::now(),
+        }))
+        .await
+        .unwrap();
+    let caller = tokio::spawn(AgentSessionServiceImpl::<
+        InMemoryAgentSessionRepo,
+        FoldedMessageService<InMemoryAgentSessionRepo>,
+        NoOpRealtime,
+    >::wait_reply(result, Some(until)));
+    inbound
+        .send(ToServerMessage::Event {
+            event: SystemEvent::AcpReady,
+        })
+        .await
+        .unwrap();
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(initialize)))) =
+        outbound.recv().await
+    else {
+        panic!("expected initialize")
+    };
+    inbound
+        .send(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                initialize.id,
+                Ok(serde_json::to_value(InitializeResponse::new(PROTOCOL_VERSION)).unwrap()),
+            ),
+        )))
+        .await
+        .unwrap();
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(open)))) =
+        outbound.recv().await
+    else {
+        panic!("expected session/new")
+    };
+
+    // The agent answers a second before the caller's first wait runs out,
+    // and the batch that follows is held past it.
+    tokio::time::sleep(COMMAND_WAIT_TIMEOUT - std::time::Duration::from_secs(1)).await;
+    inbound
+        .send(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                open.id,
+                Ok(serde_json::to_value(NewSessionResponse::new("acp-1")).unwrap()),
+            ),
+        )))
+        .await
+        .unwrap();
+    entered.notified().await;
+    tokio::time::sleep(std::time::Duration::from_secs(2)).await;
+    release.notify_one();
+
+    let reply = caller.await.unwrap();
+    assert!(
+        matches!(reply, Ok(Ok(Ok(())))),
+        "the prompt delivered after the handshake answers its caller, got {reply:?}"
+    );
+    cancellation.cancel();
+    task.await.unwrap();
+}
+
+/// An actor that stops mid-handshake no longer offers its deadline while it
+/// persists the disconnect: a command still waiting on it gives up rather
+/// than wait out a handshake that ended.
+#[tokio::test(start_paused = true)]
+async fn a_stopping_actor_withdraws_its_handshake_deadline_before_persisting() {
+    use agent_client_protocol::RawJsonRpcMessage;
+    use agent_client_protocol::schema::v1::InitializeResponse;
+
+    let repo = InMemoryAgentSessionRepo::new();
+    let session = test_session();
+    repo.insert_session(test_agent_session(session));
+    let logs = BlockingPromptLogs {
+        repo: repo.clone(),
+        entered: Arc::new(Notify::new()),
+        release: Arc::new(Notify::new()),
+        hang_disconnect: true,
+        fail_restore_log: None,
+    };
+    let (outbound_tx, mut outbound) = mpsc::channel(8);
+    let (inbound, inbound_rx) = mpsc::channel(8);
+    let (_commands, command_rx) = mpsc::channel(8);
+    let (handshake, _) = watch::channel(HandshakeStatus::Pending);
+    let (handshaking_until, mut until) = watch::channel(None);
+    let actor = SessionActor::new(
+        session,
+        None,
+        "/workspace".to_owned(),
+        Vec::new(),
+        PermissionPolicy::AutoAccept,
+        RecordingTransport {
+            outbound: outbound_tx,
+            inbound: inbound_rx,
+        },
+        logs,
+        command_rx,
+        handshake,
+        Arc::new(crate::ports::NoOpTurnObserver),
+        Arc::new(crate::ports::NoOpToolCatalog),
+    )
+    .with_handshaking_until(handshaking_until);
+    let active = Arc::new(ActiveSessions::new());
+    let cancellation = CancellationToken::new();
+    let (stopped, _) = watch::channel(false);
+    let claim = claim_for_test(&repo, session).await;
+    let task = tokio::spawn(run_session(
+        actor,
+        Arc::downgrade(&active),
+        Arc::new(()),
+        stopped,
+        cancellation.clone(),
+        repo.clone(),
+        claim,
+        Arc::new(crate::ports::NoOpTurnObserver),
+    ));
+
+    inbound
+        .send(ToServerMessage::Event {
+            event: SystemEvent::AcpReady,
+        })
+        .await
+        .unwrap();
+    let Some(ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::Request(initialize)))) =
+        outbound.recv().await
+    else {
+        panic!("expected initialize")
+    };
+    until
+        .wait_for(Option::is_some)
+        .await
+        .expect("the actor publishes its handshake");
+
+    // The runtime goes away, so sending `session/new` fails and the actor
+    // stops; persisting its disconnect then never finishes.
+    drop(outbound);
+    inbound
+        .send(ToServerMessage::Acp(AcpMessage(
+            RawJsonRpcMessage::response(
+                initialize.id,
+                Ok(serde_json::to_value(InitializeResponse::new(PROTOCOL_VERSION)).unwrap()),
+            ),
+        )))
+        .await
+        .unwrap();
+
+    tokio::time::timeout(
+        std::time::Duration::from_secs(1),
+        until.wait_for(Option::is_none),
+    )
+    .await
+    .expect("a stopping actor withdraws its handshake deadline")
+    .expect("the actor still holds the deadline's sender");
+    cancellation.cancel();
+    task.abort();
 }
 
 #[tokio::test]
@@ -2426,6 +3060,7 @@ async fn assert_restore_persistence_failure_does_not_send_prompt(failure: Restor
             restore: SessionRestoreSupport {
                 resume: false,
                 load: true,
+                http_mcp: false,
             },
             context: Arc::new(InitializationContext {
                 request: ToRuntimeMessage::Acp(AcpMessage(
@@ -3316,7 +3951,7 @@ async fn shared_ready_restores_session_credentials_before_loading_and_closure_re
     );
     let init_id = RequestId::Str("shared-initialize".into());
     actor.dispatch(Input::SharedReady {
-        restore: SessionRestoreSupport { resume: false, load: true },
+        restore: SessionRestoreSupport { resume: false, load: true, http_mcp: false },
         context: Arc::new(InitializationContext {
             request: ToRuntimeMessage::Acp(AcpMessage(RawJsonRpcMessage::request(
                 "initialize".into(), serde_json::json!({"protocolVersion":1}), init_id.clone(),

@@ -294,7 +294,7 @@ fresh
 mkdir -p "$root/case/inbox"
 echo -n "$trace" >"$root/case/inbox/setup-traceparent"
 start
-check 'B12 the first start runs under the setup trace macrod staged' bash -c "[[ \$(cat '$root/bun.trace') == '$trace' ]]"
+check 'B12 the first start runs under the setup trace the guest daemon wrote' bash -c "[[ \$(cat '$root/bun.trace') == '$trace' ]]"
 start
 check 'B12 a restart in the same boot does not join it again' bash -c "[[ \$(cat '$root/bun.trace') == unset ]]"
 echo -n 'not-a-trace' >"$root/case/inbox/setup-traceparent"

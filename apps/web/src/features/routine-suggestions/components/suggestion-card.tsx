@@ -4,9 +4,9 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Badge, Button, Card, cn } from '@ui';
-import { type JSX, Match, type ParentProps, Show, Switch } from 'solid-js';
+import { Match, Show, Switch } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import { RoutineSurface } from '../../routines/components/routine-editor';
+import { CompactRoutineCard } from '../../routines/components/compact-routine-card';
 import {
   type SentenceSize,
   StepSentence,
@@ -86,22 +86,60 @@ function CardTarget(props: { model: SuggestionCardModel; onOpen(): void }) {
 }
 
 /**
- * The card's one visible action: Turn on for AI's catalog picks; for a
- * drafted routine or a template, a quiet label for what clicking the card
- * does; once on, an Enabled badge (the card itself opens the routine).
+ * Turn on saves a catalog pick. Templates and drafts open in the editor,
+ * using a button on the compact card or the card itself elsewhere.
  */
 function CardAction(
   props: Pick<CardHandlers, 'onTurnOn'> & {
     model: SuggestionCardModel;
+    /** Compact cards have a dedicated button to open the editor or routine. */
+    onOpen?: CardHandlers['onOpen'];
   }
 ) {
   return (
     <Switch>
       <Match when={props.model.status.kind === 'enabled'}>
-        <Badge variant="success" size="xs">
-          <CheckIcon class="size-3" aria-hidden="true" />
-          {t('routineSuggestions.enabled')}
-        </Badge>
+        <Show
+          when={props.onOpen}
+          fallback={
+            <Badge variant="success" size="xs">
+              <CheckIcon class="size-3" aria-hidden="true" />
+              {t('routineSuggestions.enabled')}
+            </Badge>
+          }
+        >
+          {(open) => (
+            <Button
+              variant="secondary"
+              size="xs"
+              aria-label={t('routineSuggestions.openName', {
+                name: props.model.title,
+              })}
+              onClick={() => open()()}
+            >
+              {t('routineSuggestions.open')}
+            </Button>
+          )}
+        </Show>
+      </Match>
+      <Match when={props.model.action !== 'turn-on' && props.onOpen}>
+        {(open) => (
+          <Button
+            variant="secondary"
+            size="xs"
+            aria-label={t(
+              props.model.action === 'review'
+                ? 'routineSuggestions.reviewDraftName'
+                : 'routineSuggestions.useTemplateName',
+              { name: props.model.title }
+            )}
+            onClick={() => open()()}
+          >
+            {props.model.action === 'review'
+              ? t('routineSuggestions.reviewDraft')
+              : t('routineSuggestions.useTemplate')}
+          </Button>
+        )}
       </Match>
       <Match when={props.model.action === 'turn-on'}>
         <Button
@@ -199,48 +237,22 @@ function Failure(props: { status: SuggestionStatus }) {
 }
 
 /**
- * A suggestion's raised card. On a page it sits on the composer surface the
- * routine page uses; in a dialog it is one surface above the dialog's. The
- * composer surface has no border (shadows draw its edge), so the page card
- * pads the dialog card's 1px border more to sit its content where the dialog
- * card's does: a card is the same size in both.
- */
-function CardSurface(props: ParentProps<{ on: 'page' | 'dialog' }>) {
-  return (
-    <Show
-      when={props.on === 'page'}
-      fallback={
-        <Card
-          variant="filled"
-          depth={3}
-          class="relative flex h-full min-w-0 flex-col gap-1.5 p-4"
-        >
-          {props.children}
-        </Card>
-      }
-    >
-      <RoutineSurface class="flex h-full flex-col gap-1.5 p-[17px]">
-        {props.children}
-      </RoutineSurface>
-    </Show>
-  );
-}
-
-/**
- * A suggestion card: its icon and badges, the title, the knob sentence, what
- * starts it and what it does, and why AI picked it beside its action.
+ * A sidebar dialog card with the editable sentence, trigger, and reason.
  */
 export function SuggestionCard(
   props: CardHandlers & {
     model: SuggestionCardModel;
-    on: 'page' | 'dialog';
     /** Not interested; absent where it can't be dismissed. */
     onDismiss?: () => void;
   }
 ) {
   return (
     <li class="group/card min-w-0 list-none">
-      <CardSurface on={props.on}>
+      <Card
+        variant="filled"
+        depth={3}
+        class="relative flex h-full min-w-0 flex-col gap-1.5 p-4"
+      >
         <div class="flex min-w-0 items-center gap-2">
           <Dynamic
             component={surfaceLook(props.model.look).icon}
@@ -306,34 +318,47 @@ export function SuggestionCard(
           </span>
           <CardAction model={props.model} onTurnOn={props.onTurnOn} />
         </div>
-      </CardSurface>
+      </Card>
     </li>
   );
 }
 
-/** The row's last column, as tall as its cards: how many more there are, opening Discover. */
-export function SuggestionMoreCell(props: {
-  count: number;
-  onOpen(): void;
-}): JSX.Element {
+/** A compact card for All and Discover. The editor holds the details and inputs. */
+export function CompactSuggestionCard(
+  props: Pick<CardHandlers, 'onOpen' | 'onTurnOn'> & {
+    model: SuggestionCardModel;
+  }
+) {
   return (
-    <li class="min-w-0 list-none">
-      <button
-        type="button"
-        aria-label={t('routineSuggestions.moreInDiscover', {
-          count: props.count,
-        })}
-        class="flex size-full min-w-0 flex-col items-center justify-center gap-1 rounded-xl border border-dashed border-edge-frame px-3 text-center outline-none not-touch:hover:bg-hover focus-visible:ring-2 focus-visible:ring-edge-focus"
-        onClick={() => props.onOpen()}
+    <CompactRoutineCard
+      title={props.model.title}
+      surface={props.model.look}
+      summary={props.model.summary}
+      notice={<Failure status={props.model.status} />}
+    >
+      <Show
+        when={
+          props.model.action === 'turn-on' &&
+          (props.model.status.kind === 'idle' ||
+            props.model.status.kind === 'failed')
+        }
       >
-        <span class="text-sm font-medium text-ink">
-          {t('routineSuggestions.more', { count: props.count })}
-        </span>
-        <span class="flex items-center gap-1 text-xs text-ink-extra-muted">
-          {t('routineSuggestions.inDiscover')}
-          <ArrowRightIcon class="size-3 shrink-0" aria-hidden="true" />
-        </span>
-      </button>
-    </li>
+        <Button
+          variant="ghost"
+          size="xs"
+          aria-label={t('routineSuggestions.editName', {
+            name: props.model.title,
+          })}
+          onClick={props.onOpen}
+        >
+          {t('routineSuggestions.edit')}
+        </Button>
+      </Show>
+      <CardAction
+        model={props.model}
+        onOpen={props.onOpen}
+        onTurnOn={props.onTurnOn}
+      />
+    </CompactRoutineCard>
   );
 }

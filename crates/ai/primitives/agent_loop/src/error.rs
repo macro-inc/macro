@@ -23,6 +23,15 @@ pub enum AgentError {
     /// Unknown completion model
     #[error("unknown completion model [{0}]")]
     UnknownModel(String),
+    /// A release its provider retired, refused before the request is sent
+    /// (the provider would fail it).
+    #[error("model `{model}` is retired by its provider; use the current {channel} release")]
+    RetiredModel {
+        /// The id as requested.
+        model: String,
+        /// The release channel it belongs to.
+        channel: crate::model::ModelChannel,
+    },
     /// Model id missing a `provider/` segment.
     #[error("malformed model")]
     MalformedModel(String),

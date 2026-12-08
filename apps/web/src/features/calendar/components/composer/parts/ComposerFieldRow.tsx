@@ -1,6 +1,19 @@
 import { cn } from '@ui';
 import type { JSX, ParentProps } from 'solid-js';
 
+/** Field actions override the generic Button frame, including its minimum and padding. */
+export function composerFieldButtonClasses(className?: string) {
+  return cn('h-9 min-h-0 px-3 py-0 text-base font-normal', className);
+}
+
+/** Compact value triggers share the composer's desktop select frame. */
+export function composerSelectTriggerClasses(className?: string) {
+  return cn(
+    'h-8 min-h-0 min-w-0 justify-between rounded-lg px-3 py-0 text-sm font-normal',
+    className
+  );
+}
+
 /** Shared icon/value alignment for desktop and phone composer fields. */
 export function ComposerFieldRow(
   props: ParentProps<{

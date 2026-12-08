@@ -62,6 +62,7 @@ export function MobileEmailCompose(props: {
             <ThreadReplyInput
               replyingTo={() => info().replyingTo}
               draft={info().draft}
+              rewriteInitially={context.mobileReplyComposer.rewrite()}
               setShowReply={(value) => {
                 const next =
                   typeof value === 'function'

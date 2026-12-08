@@ -13,6 +13,10 @@ export const entityResolverSchema = {
       targets: ['PasswordItem'],
       argumentPaths: [['itemId'], ['vaultId']],
     },
+    createInitiative: {
+      targets: ['GraphqlSoupInitiative'],
+      argumentPaths: [['input', 'parentFolderId']],
+    },
     createPasswordFolder: {
       targets: ['PasswordFolder'],
       argumentPaths: [['id'], ['parentId'], ['vaultId']],
@@ -97,7 +101,7 @@ export const entityResolverSchema = {
     },
     updateInitiative: {
       targets: ['GraphqlSoupInitiative'],
-      argumentPaths: [['initiativeId']],
+      argumentPaths: [['initiativeId'], ['input', 'parentFolderId']],
     },
     updatePropertyOption: {
       targets: ['GraphqlPropertyOption'],
@@ -224,6 +228,7 @@ export type GeneratedEntityResolverArgumentPath =
   | readonly ['input', 'labelId']
   | readonly ['input', 'messageId']
   | readonly ['input', 'optionId']
+  | readonly ['input', 'parentFolderId']
   | readonly ['input', 'propertyDefinitionId']
   | readonly ['input', 'sharedTeamId']
   | readonly ['input', 'sharing', 'teamId']

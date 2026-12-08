@@ -1,4 +1,3 @@
-import { usePreference } from '@app/preferences/use-preference';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
@@ -43,11 +42,7 @@ import type { DatabaseEntityType } from '../database/core/column-inference';
 import type { DatabaseCellValue } from '../database/core/database-view';
 import { newViewNeedsColumn } from '../database/core/view-creation';
 import type { ViewChange } from '../database/core/view-state';
-import {
-  allRecordsView,
-  boardLayout,
-  timelineLayout,
-} from '../database/core/views';
+import { boardLayout, timelineLayout } from '../database/core/views';
 import {
   type DatabaseOpFailure,
   databaseOpMessage,
@@ -60,6 +55,7 @@ import { StageRequirementsDialog } from './components/stage-requirements-dialog'
 import { isTrackedPipeline, type Pipeline } from './core/pipeline';
 import { PipelineAddEntry } from './pipeline-add-entry';
 import { PipelineRecordMentionValue } from './pipeline-record-mention';
+import { usePipelineViewState } from './pipeline-view-state';
 import { createPipelineApi } from './queries/pipeline-data';
 import {
   createPipelineViews,
@@ -141,27 +137,18 @@ function PipelineRecords(props: {
   const views = createPipelineViews(deps, props.pipeline);
   const storedViews = () =>
     queryReadyGate(tableQuery) ? tableQuery.data.views : [];
-  const [selectedViewId, setSelectedViewId] = usePreference<string | undefined>(
-    `macro:pref:crm:pipeline-view:${props.pipeline.id}`,
-    {
-      default: undefined,
-    }
-  );
-  const selectedView = () =>
-    storedViews().find((view) => view.id === selectedViewId());
-  // All records is this viewer's own, like a database's.
-  const [allRecords, setAllRecords] = createSignal<DatabaseView>(
-    allRecordsView({
-      id: props.pipeline.tableId,
-      database_id: props.pipeline.databaseId,
-    })
-  );
-  const view = () => selectedView() ?? allRecords();
-  const changeView = (change: ViewChange) => {
-    const stored = selectedView();
-    if (stored) void views.update(stored, change).mapErr(viewFailure);
-    else setAllRecords((current) => ({ ...current, ...change }));
-  };
+  const { setSelectedViewId, selectedView, view, changeView } =
+    usePipelineViewState(
+      props.pipeline,
+      storedViews,
+      () =>
+        queryReadyGate(tableQuery)
+          ? tableQuery.data.columns.map((column) => column.column.id)
+          : undefined,
+      (stored, change) => {
+        fireAndForget(views.update(stored, change).mapErr(viewFailure), 'crm');
+      }
+    );
   const positions = usePipelinePositionsQuery(deps, props.pipeline.id, () => {
     const stored = selectedView();
     return stored?.layout.kind === 'board' ? stored.id : undefined;
@@ -208,7 +195,7 @@ function PipelineRecords(props: {
     else if (entityType === 'CONTACT')
       props.onOpenRecord?.({ type: 'contact', id }, event);
   };
-  const api = createPipelineApi(storageServiceClient, props.pipeline);
+  const api = createPipelineApi(deps, props.pipeline);
   const [composing, setComposing] =
     createSignal<Record<string, DatabaseCellValue>>();
   return (

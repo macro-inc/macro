@@ -23,6 +23,22 @@ where
 {
     type Err = entity_access_core::models::AccessError;
 
+    async fn crm_history_sources(
+        &self,
+        viewer: &macro_user_id::user_id::MacroUserIdStr<'_>,
+        entities: &[(activity_core::models::EntityType, String)],
+    ) -> Result<activity_core::ports::EntityActivitySources, Self::Err> {
+        Ok(self
+            .service
+            .visible_crm_history_sources(viewer, entities)
+            .await?
+            .into_entries()
+            .map(|(kind, source, current)| {
+                ((kind, source.to_string()), (kind, current.to_string()))
+            })
+            .collect())
+    }
+
     async fn visible_entities(
         &self,
         viewer: &macro_user_id::user_id::MacroUserIdStr<'_>,

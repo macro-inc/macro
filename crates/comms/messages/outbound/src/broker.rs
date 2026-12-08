@@ -55,9 +55,15 @@ pub fn topic_events(event: &messages_core::ports::MessageEvent) -> Vec<MessageMa
     };
     match &event.change {
         MessageChange::Posted {
-            message, mentions, ..
+            message,
+            mentions,
+            notification_policy,
         } => {
-            let posted = MessagePostedMetadata::from_message(message, mentions.clone());
+            let posted = MessagePostedMetadata {
+                silent: *notification_policy
+                    == messages_core::models::PostMessageNotificationPolicy::Silent,
+                ..MessagePostedMetadata::from_message(message, mentions.clone())
+            };
             let mut facts = vec![MessageMacroEvent::posted(posted.clone())];
             if !posted.attachments.is_empty() {
                 facts.push(MessageMacroEvent::attachment_created(
@@ -67,6 +73,7 @@ pub fn topic_events(event: &messages_core::ports::MessageEvent) -> Vec<MessageMa
                         thread_id: message.thread_id,
                         root_id: message.root_id(),
                         actor: message.sender_id.clone(),
+                        triggered_by: message.triggered_by.clone(),
                         attachments: posted.attachments.clone(),
                     },
                 ));
@@ -82,6 +89,7 @@ pub fn topic_events(event: &messages_core::ports::MessageEvent) -> Vec<MessageMa
                     thread_id: message.thread_id,
                     root_id: message.root_id(),
                     sender: message.sender_id.clone(),
+                    triggered_by: message.triggered_by.clone(),
                     content: message.content.clone(),
                     mentioned: mention.clone(),
                     created_at: message.created_at,
@@ -123,6 +131,9 @@ pub fn topic_events(event: &messages_core::ports::MessageEvent) -> Vec<MessageMa
                         message_id: message.id,
                         thread_id: message.thread_id,
                         root_id: message.root_id(),
+                        triggered_by: (actor == message.sender_id)
+                            .then(|| message.triggered_by.clone())
+                            .flatten(),
                         actor: actor.clone(),
                         attachments: added,
                     },

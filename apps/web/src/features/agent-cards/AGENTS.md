@@ -36,5 +36,3 @@ from `<m-document-card>`; see `docs/agent-guide/channels.md`). Gallery:
 From `apps/web`:
 
 - `bun run test src/features/agent-cards`
-- `bunx playwright test --config src/features/agent-cards/browser-test/playwright.config.ts`
-  (`AGENT_CARDS_SCREENSHOT_DIR` keeps a PNG per card and state)

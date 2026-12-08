@@ -1,8 +1,10 @@
 #[cfg(test)]
 mod test;
 
+use connection_gateway_client::ConnectionGatewayClient;
 use contacts_core::models::invalidation::ContactsInvalidation;
 use contacts_core::ports::ContactsNotifier;
+use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
 use serde::Serialize;
@@ -17,19 +19,15 @@ struct InvalidationBody<'a> {
 
 /// Notifier that sends invalidation messages through the connection gateway.
 pub struct ConnectionGatewayNotifier {
-    url: String,
-    client: reqwest::Client,
+    client: ConnectionGatewayClient,
 }
 
 impl ConnectionGatewayNotifier {
     /// Creates a new notifier with the given gateway URL and internal auth key.
     pub fn new(internal_auth_key: String, url: String) -> Result<Self, Report> {
-        let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert("x-internal-auth-key", internal_auth_key.parse()?);
-        let client = reqwest::Client::builder()
-            .default_headers(headers)
-            .build()?;
-        Ok(Self { url, client })
+        let client = ConnectionGatewayClient::try_new(internal_auth_key, url)
+            .map_err(|error| rootcause::report!(error.into_boxed_dyn_error()))?;
+        Ok(Self { client })
     }
 
     /// Errors drop their URL, which names the user.
@@ -43,32 +41,14 @@ impl ConnectionGatewayNotifier {
         let body = InvalidationBody {
             changed: invalidation.changed(),
         };
-        let mut headers = reqwest::header::HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut headers);
-        let response = self
-            .client
-            .post(format!(
-                "{}/message/send/user/{}",
-                self.url,
-                urlencoding::encode(invalidation.user().as_ref())
-            ))
-            .headers(headers)
-            .json(&serde_json::json!({"message_type": "contacts_invalidation", "message": body}))
-            .send()
+        self.client
+            .send_message(
+                EntityType::User.with_entity_str(invalidation.user().as_ref()),
+                "contacts_invalidation".to_owned(),
+                serde_json::to_value(&body)?,
+            )
             .await
-            .map_err(reqwest::Error::without_url)?;
-        let status = response
-            .error_for_status_ref()
-            .map(drop)
-            .map_err(reqwest::Error::without_url);
-        // Read the body even on error statuses: h2 only refunds its small-DATA-frame
-        // budget for frames that are read, and once that budget is spent the client
-        // tears down its own pooled connection (GOAWAY `too_many_data_frames`).
-        response
-            .bytes()
-            .await
-            .map_err(reqwest::Error::without_url)?;
-        status?;
+            .map_err(|error| rootcause::report!(error.into_boxed_dyn_error()))?;
         Ok(())
     }
 }

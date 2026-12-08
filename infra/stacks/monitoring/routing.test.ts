@@ -215,6 +215,7 @@ test('every prod monitor is graphed on its dashboard with its thresholds', () =>
     'imap-mailbox-decode-deferred',
     'imap-sent-copy-unresolved',
     'imap-unknown-sends-aged',
+    'internal-rpc-certificate-expiry',
     'kafka-consumer-lag-high',
     'kafka-consumer-not-caught-up',
     'macrodb-blocked-connections',

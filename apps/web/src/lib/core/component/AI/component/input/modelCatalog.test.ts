@@ -21,8 +21,8 @@ describe('model catalog sections', () => {
     expect(catalog.frontier.map((option) => option.id)).toEqual([
       'opus',
       'sonnet',
-      'sol',
       'openai/gpt-6-astra',
+      'sol',
       'google/gemini-4-hydrogen',
     ]);
     expect(
@@ -42,6 +42,19 @@ describe('model catalog sections', () => {
     expect(displayed.map((option) => option.id).sort()).toEqual(
       options.map((option) => option.id).sort()
     );
+  });
+
+  it('suggests the newest release of each channel, with no code change for a new one', () => {
+    const catalog = buildModelCatalog([
+      { id: 'openai/gpt-6-astra', label: 'GPT-6 Astra' },
+      { id: 'openai/gpt-6.1-astra', label: 'GPT-6.1 Astra' },
+      { id: 'anthropic/claude-opus-6', label: 'Opus 6' },
+      { id: 'anthropic/claude-opus-5-5', label: 'Opus 5.5' },
+    ]);
+    expect(catalog.frontier.map((option) => option.id)).toEqual([
+      'anthropic/claude-opus-6',
+      'openai/gpt-6.1-astra',
+    ]);
   });
 
   it('leads the suggested choices with Auto', () => {

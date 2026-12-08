@@ -117,6 +117,7 @@ export function TaskList(props: TaskListProps) {
     scopeKey,
     filterByTag,
     filterByAssignee,
+    filterByProject,
   } = useTasksView();
   const forceEmptyState = useDebugSetting(
     DEBUG_SETTING_KEYS.FORCE_EMPTY_STATES
@@ -680,6 +681,7 @@ export function TaskList(props: TaskListProps) {
                                 )}
                                 onFilterByTag={filterByTag}
                                 onFilterByAssignee={filterByAssignee}
+                                onFilterByProject={filterByProject}
                                 onMouseMove={() =>
                                   list.focus.set(entityRow().id, {
                                     reason: 'hover',

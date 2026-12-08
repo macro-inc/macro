@@ -21,7 +21,8 @@ pub struct SystemPrompt {
 
 /// What a part of the system prompt is, so a model call can say how large
 /// each part was and which one changed when the provider's cache broke.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 pub enum PromptSection {
     /// The agent-session preamble.
     Preamble,

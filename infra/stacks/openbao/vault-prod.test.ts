@@ -13,7 +13,7 @@ beforeAll(async () => {
     'aws:region': 'us-east-1',
     'openbao:deployRoleArn': DEPLOY_ROLE,
     'openbao:nodeCount': '3',
-    'openbao:instanceType': 'm7i.large',
+    'openbao:instanceType': 't3.small',
     'openbao:hostname': 'openbao.macro-internal.com',
     'openbao:vpcCidr': '10.90.0.0/16',
     'openbao:replicaRegion': 'us-west-2',
@@ -79,7 +79,6 @@ beforeAll(async () => {
     documentStorageSecurityGroupId: 'sg-dss',
     sharedVpcId: 'vpc-shared',
     zoneId: 'Z-main',
-    publishHostname: true,
   });
   await pulumi.runtime.waitForRPCs();
 });
@@ -109,13 +108,13 @@ describe('prod account vault', () => {
       )
     ).toEqual(['use1-az6', 'use1-az1', 'use1-az2']);
     for (const template of ofType('aws:ec2/launchTemplate:LaunchTemplate')) {
-      expect(template.inputs.instanceType).toBe('m7i.large');
+      expect(template.inputs.instanceType).toBe('t3.small');
     }
     expect(
       ofType('aws:ec2/networkInterface:NetworkInterface').map(
-        (networkInterface) => networkInterface.inputs.privateIp
+        (networkInterface) => networkInterface.inputs.privateIps
       )
-    ).toEqual(['10.90.0.10', '10.90.1.11', '10.90.2.12']);
+    ).toEqual([['10.90.0.10'], ['10.90.1.11'], ['10.90.2.12']]);
   });
 
   test('tags and names everything for prod', () => {

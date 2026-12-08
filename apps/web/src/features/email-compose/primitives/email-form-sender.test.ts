@@ -2,6 +2,7 @@ import { createRoot, createSignal } from 'solid-js';
 import { expect, it } from 'vitest';
 import { message } from '../../email-message/tests/messages';
 import type { SenderInbox } from '../core/email-sender';
+import { convertContactInfoToEmailRecipient } from '../core/recipient-conversion';
 import { createEmailFormState } from './email-form-state';
 
 const primary: SenderInbox = { id: 'inbox', email_address: 'base@example.com' };
@@ -15,6 +16,32 @@ const parent = message('parent', {
   to: [{ email: 'resident@example.com' }],
   cc: [{ email: 'BASE@example.com' }],
 });
+
+it('retains a captured reply sender without resetting edited recipients', () =>
+  createRoot((dispose) => {
+    try {
+      const [inboxes, setInboxes] = createSignal<SenderInbox[]>([loaded]);
+      const form = createEmailFormState(
+        { viewerEmail: () => 'base@example.com', inboxes },
+        { type: 'replying_to', messageId: 'parent' },
+        {
+          getMessageById: () => parent,
+          getDraftForMessageReply: () => undefined,
+        }
+      );
+      const recipient = convertContactInfoToEmailRecipient({
+        email: 'colleague@example.com',
+      });
+      form.setRecipients('to', [recipient]);
+      form.retainSender('inbox', form.senderEmail());
+      setInboxes([]);
+      expect(form.recipients().to).toEqual([recipient]);
+      expect(form.selectedInboxId()).toBe('inbox');
+      expect(form.senderEmail()).toBe('resident@example.com');
+    } finally {
+      dispose();
+    }
+  }));
 
 it('late aliases update the default without writing a draft or keeping self in reply-all', () =>
   createRoot((dispose) => {
