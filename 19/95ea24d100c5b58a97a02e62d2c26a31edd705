@@ -1,0 +1,789 @@
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-db.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-17
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-metrics-token.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-18
+crates/clients/services/macro_cache_client/src/auth.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 36-75,221-222,224-240,243-272
+crates/notifications/model_notifications/src/metadata/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 2167-2205
+infra/k8s/observability/cluster/modules/lib/workload.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 89-91,101,131-140
+services/document_storage_service/src/api/swagger.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 666-667
+apps/web/src/features/entity/utils/notification.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 311,419
+infra/k8s/observability/cluster/manifests/prod/forgejo/TargetGroupBinding-forgejo.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-12
+infra/stacks/agent-harness-service/Pulumi.dev.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 9-13
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ScaledJob-forgejo-runner.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-146
+crates/platform/events/macro_event_broker/inbound/src/kafka_event_consumer.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 46-50,53,57-58,68-71,74,78-79,87-93
+  s_3fb491bc7d3598::t_f576e29ccbff23 94-96
+crates/integrations/webhook/inbound/src/kafka_consumer.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 4-12,33,39,42,81-143,351-353,357,361,371-378,406-408
+infra/k8s/observability/aws/modules/edge.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 8-10,18-19,74,79,106-126,128-148
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/ClusterRole-cluster-autoscaler.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-191
+infra/k8s/observability/cluster/modules/forgejo-runners/runners.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-551
+infra/stacks/agent-harness-service/connector_client.test.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-242
+crates/clients/vendors/macro_redis/src/incr.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 48-77
+docs/agent-guide/databases.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 272-282,291-301
+infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 29
+infra/k8s/observability/cluster/manifests/prod/forgejo/Secret-forgejo-inline-config.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-81
+packages/sdk/generated/notification/types.gen.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1606-1611,2076-2104
+  s_3fb491bc7d3598::t_f22055e1076d29 2105-2106
+crates/integrations/connector_client/src/set.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 2,11,107-109,118-119,126-136,141,145-146
+infra/k8s/observability/cluster/manifests/prod/forgejo/Namespace-forgejo.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-11
+services/agent_harness_service/src/cognition/api.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 203-208,210
+docs/development/running-locally.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 316-318
+postmortems/2026/2026-12-08-pr14906-count-and-check-login-codes-under-one-address.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-67
+crates/accounts/teams/core/src/team_service.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 7,388,2011-2014,2020,2044
+apps/web/src/features/notifications-inbox/core/inbox-row.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 18-19,86
+crates/integrations/connectors/core/src/models.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1104-1133
+apps/web/src/features/notifications-inbox/notifications-inbox.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 7,99
+crates/graphql/soup_sync_stream/src/catalog/test/client_queries.json
+  s_3fb491bc7d3598::t_7d24a273cdd38c 4,7
+docker/docker-compose.yml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 111-131
+  s_3fb491bc7d3598::t_fdae4ae38cd04b 110
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/Deployment-cluster-autoscaler.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-80
+packages/sdk/specs/notification.json
+  s_3fb491bc7d3598::t_7d24a273cdd38c 4088-4102,4739-4774,4777
+  s_3fb491bc7d3598::t_0dc944ad8db1d1 4775-4776
+postmortems/2026/2026-12-08-pr14918-render-entity-chips-and-offer-inline-contact-mentions.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-67
+apps/web/src/features/notifications-inbox/primitives/inbox-filters.test.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 144
+crates/notifications/notification/AGENTS.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 31-32
+apps/web/src/lib/core/user/shown-email.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-23
+crates/notifications/notification/core/src/service/ingress.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 325-326,351
+crates/integrations/connector_client/src/lib.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 16,52
+crates/notifications/notification/core/src/trace_context.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 15-16
+docs/runbooks/connector-client-keys.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-51
+tooling/xtask/crates/xtask_local/src/local/inventory/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 6-7
+infra/k8s/observability/aws/modules/forgejo.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-149
+services/event_stream_service/Cargo.toml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-68
+apps/web/src/features/notifications-inbox/context/notifications-inbox-context.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 166-167
+static_assets/schema.graphql
+  s_3fb491bc7d3598::t_7d24a273cdd38c 8426,13269-13294,14889-14892,16788-16808
+  s_3fb491bc7d3598::t_02a4fa8c9ea2f1 16809
+crates/integrations/connector_client/src/set/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 25-47,135-167
+infra/k8s/observability/cluster/charts/kedacore/keda/default.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-6
+.github/workflows/deploy-service-generic.yml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 29
+infra/stacks/event-stream-service/index.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-62
+tooling/xtask/crates/xtask_local/src/local/computers.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 143,145-150
+infra/k8s/observability/cluster/manifests/prod/forgejo/ServiceAccount-forgejo.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-14
+infra/k8s/observability/cluster/manifests/prod/keda/Namespace-keda.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-10
+infra/k8s/observability/cluster/manifests/prod/keda/Service-keda-operator.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-27
+apps/web/src/features/database/components/grid-cell.preview.test.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 11-20,27-169
+  s_3fb491bc7d3598::t_4340492b9476b8 170
+apps/web/src/lib/service-clients/service-storage/graphql/soup.graphql
+  s_3fb491bc7d3598::t_7d24a273cdd38c 776-782
+crates/integrations/connectors/outbound/src/connector/client_jwks.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-106
+crates/integrations/webhook/core/src/ingestion/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 3247-3295
+crates/ai/code_mode/agent_code_mode/core/src/ui_commands/navigable_routes.json
+  s_3fb491bc7d3598::t_7d24a273cdd38c 74
+infra/k8s/observability/cluster/README.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 19,29,37-40,53,133-137,144,148-161,235-325,966-1069
+  s_3fb491bc7d3598::t_0c271e90d6cdf5 1070
+docs/runbooks/event-streams.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 3-4,18
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRole-keda-operator.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-133
+infra/k8s/observability/cluster/manifests/prod/reloader/Deployment-reloader-reloader.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 49
+crates/integrations/webhook/core/src/ingestion.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 174-185,1020-1038
+apps/web/src/features/database/views/database-records-view.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 698
+crates/ai/primitives/agent_tools/src/connectors_config.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 115-116,275-280,367-394
+  s_3fb491bc7d3598::t_5e211e5a8a45d6 395
+crates/notifications/notification_inbox/core/src/service/test/unread_rows.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 327-417
+infra/k8s/observability/cluster/manifests/prod/keda/Issuer-keda-operator-issuer.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-15
+infra/k8s/observability/cluster/manifests/prod/keda/ServiceAccount-keda-webhook.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-14
+services/document_storage_service/src/server.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 444-453
+infra/stacks/agent-harness-service/index.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 17-20,228-229,272-309
+infra/k8s/observability/cluster/manifests/prod/forgejo/Service-forgejo-http.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-24
+crates/accounts/teams/core/src/team_service/test/personal_plans.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 139,170,178-322
+  s_3fb491bc7d3598::t_269888b1c2d92c 323
+infra/k8s/observability/aws/flake.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 46
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ServiceAccount-forgejo-runner-cache.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-6
+infra/k8s/observability/cluster/manifests/prod/keda/Issuer-keda-operator-selfsigned-issuer.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-14
+crates/accounts/teams/README.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 148-181
+crates/integrations/connectors/inbound/src/client_jwks/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-67
+infra/stacks/agent-harness-service/connector_client.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-455
+infra/k8s/observability/cluster/manifests/prod/forgejo/Secret-forgejo-init.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-41
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/Namespace-forgejo-runners.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-8
+crates/integrations/connector_client/Cargo.toml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 13,27
+crates/notifications/notification_inbox/core/src/models.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 63-64,69,87
+crates/integrations/connector_client/AGENTS.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 35-38
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-internal-token.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-18
+infra/stacks/event-stream-service/Pulumi.prod.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-4
+services/authentication_service/src/api/middleware/rate_limit/login_code/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-71
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/Service-forgejo-runner-cache.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-12
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ExternalSecret-forgejo-runner-cache.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-22
+crates/graphql/graphql_notification_inbox/src/inputs.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 64-65,89,115
+apps/web/src/lib/queries/notification/graphql/map-notification.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 442-461
+infra/k8s/observability/cluster/manifests/prod/keda/NetworkPolicy-default-deny.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-10
+services/notification_service/src/api/user_notification/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 551-577
+infra/k8s/observability/cluster/manifests/prod/forgejo/Deployment-forgejo.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-317
+.github/services-config.json
+  s_3fb491bc7d3598::t_7d24a273cdd38c 390-398
+crates/integrations/connectors/outbound/src/composition/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 36
+services/authentication_service/src/api/login_code_email/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-61
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-scaledobjects-keda-sh.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-353
+crates/integrations/connectors/inbound/src/lib.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 12-13
+apps/web/src/features/notifications-inbox/core/inbox-filters.test.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 49,56,71,126,142,176
+apps/web/src/features/notifications-inbox/queries/decode.test.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 10,661-734
+  s_3fb491bc7d3598::t_ec911a7b393773 735
+apps/web/src/features/settings/Notifications.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 195-196
+apps/web/src/lib/core/user/displayName.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 9,12-13
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-alerting.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 6
+services/authentication_service/src/api/oauth/passwordless_callback.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 13,23,63-65,67-70,73,75,77-88
+services/event_stream_service/src/outbound/event_stream.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-128
+services/event_stream_service/src/outbound.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-5
+nix/cloud-storage.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 597-600,906
+  s_3fb491bc7d3598::t_ef81d7b105531f 596
+crates/notifications/notification/outbound/src/repository/test/publication.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 130-245
+checks/tests/test_macro_email_domain.py
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-102
+crates/notifications/model_notifications/src/metadata.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 8,39
+infra/k8s/observability/cluster/modules/forgejo-runners/default.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-99
+services/agent_harness_service/src/lib.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 618-629
+services/event_stream_service/src/main.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-440
+infra/k8s/observability/cluster/modules/forgejo-runners/keda.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-186
+tooling/xtask/crates/xtask_local/src/local/inventory.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 139-149
+  s_3fb491bc7d3598::t_c4b9be3c5916a3 138
+crates/notifications/model_notifications/src/lib.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 31-32,276-277,319,398
+crates/accounts/teams/core/src/team_service/test/directory_changes.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 61,68-75,93,101-106,122,139
+crates/integrations/connectors/outbound/src/connector.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 22,32
+crates/notifications/model_notifications/src/digest_state/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 43-51
+apps/web/tests/ui/database/vite.config.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 15
+crates/integrations/webhook/core/src/interest.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 10-12
+crates/notifications/notification/core/src/trace_context/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 8,11,35-68,83-91
+infra/k8s/observability/aws/README.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 18,20,22-23,25,44-46,59-62,70-73,103-120,135-136,158-190,387,389-392
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/PodDisruptionBudget-cluster-autoscaler.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-16
+infra/packages/shared/src/gateway_priorities.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 10,44-46
+apps/web/src/components/app/AppProviders.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 33,90-93
+apps/web/src/features/settings/SettingsTabContent.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 43,90-92
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-scaledjobs-keda-sh.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-4150
+crates/platform/events/event_stream/core/src/catalog/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 363-374
+infra/k8s/observability/cluster/manifests/prod/keda/Deployment-keda-admission-webhooks.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-112
+infra/k8s/observability/cluster/manifests/prod/keda/NetworkPolicy-api-server.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-27
+crates/integrations/connectors/inbound/src/connector_events.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 3
+postmortems/2026/2026-12-08-pr14915-bound-thread-label-lookups-with-fenced-lateral-index-scans.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-48
+crates/accounts/teams/core/src/team_service/admission.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 17,33-34,91-92,110,157,174,179-186,227,255-289,373-376,379
+crates/email/email/fixtures/email_labels_multi_inbox.sql
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-53
+apps/docs/AI/bring-your-own.mdx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 19-22
+crates/accounts/teams/outbound/src/team_repo/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1760,2507-2658
+  s_3fb491bc7d3598::t_93b77d617ff9f3 2659-2661
+apps/web/src/features/notifications-inbox/components/inbox-row-icon.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 31
+apps/web/src/features/settings/core/settings-search.test.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 180-185
+crates/notifications/notification/core/src/models.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 33-35
+infra/k8s/observability/cluster/manifests/prod/forgejo/NetworkPolicy-forgejo.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-54
+crates/notifications/notification/core/src/service/egress.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 19-21,170,175,179-195
+infra/k8s/observability/cluster/charts/forgejo-helm/forgejo/default.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-8
+crates/integrations/connectors/outbound/src/composition.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 17-18,68,82,117-120,166,168-172,253-256,359-360
+infra/k8s/observability/cluster/manifests/prod/forgejo/Secret-forgejo.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-186
+apps/web/tests/ui/database/contact-mentions.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-206
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ConfigMap-forgejo-runner.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-7
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/Deployment-forgejo-runner-cache.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-69
+apps/web/src/features/entity/extractors-notification/notification-sender-icon.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 115-124,130
+crates/macro_db/macro_db_client/migrations/20261208193859_index_team_join_notification_admin_recipients.sql
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-5
+infra/stacks/event-stream-service/Pulumi.dev.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-4
+services/agent_harness_service/src/cognition/api/context/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 861,889
+apps/web/src/features/settings/Team.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 2-3,19,724-727,731-736,738-742,752-758,775,782
+infra/stacks/agent-harness-service/agent_harness_service.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 77-86,407-409,699,810-838
+  s_3fb491bc7d3598::t_09b7eccac7974c 839-840
+services/event_stream_service/AGENTS.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-25
+crates/clients/services/macro_cache_client/src/auth/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 209-361
+apps/web/src/lib/i18n/locales/en/settings-nav.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 64-65
+apps/web/src/features/notifications-inbox/components/notification-row.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 22-23,119-126,194-201
+infra/k8s/observability/cluster/scripts/kind-smoke.sh
+  s_3fb491bc7d3598::t_7d24a273cdd38c 49-52
+services/agent_harness_service/src/cognition/api/context.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 171,173-175
+infra/stacks/event-stream-service/tsconfig.json
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-3
+crates/accounts/teams/core/src/team_repo.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 11,28-45
+infra/k8s/observability/cluster/manifests/prod/forgejo/PersistentVolumeClaim-forgejo-data.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-16
+apps/web/tests/ui/database/contact-mentions.browser.e2e.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-174
+apps/web/src/features/notifications/team-member-joined.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-46
+crates/accounts/teams/core/src/team_service/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 49,98-101,200-203,321-372,390-428
+  s_3fb491bc7d3598::t_eb4a95b9b878a8 429
+apps/web/src/features/entity/extractors-notification/notification-description-helpers.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 123,214-216
+apps/web/src/features/notifications/notification-sender.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 2,40-42
+apps/web/tests/ui/database/contact-mentions.html
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1
+crates/accounts/teams/outbound/src/team_repo/join_notification.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-244
+packages/sdk/generated/notification/index.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 4
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-jwt-secret.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-18
+services/authentication_service/src/server.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 4-5,783-785,1166-1169
+tooling/xtask/crates/xtask_local/src/local/proxy/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 130-146
+Cargo.toml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 583
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-triggerauthentications-keda-sh.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-632
+.github/workspace-dep-closures.json
+  s_3fb491bc7d3598::t_7d24a273cdd38c 15191-15441
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRole-keda-operator-minimal-cluster-role.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-37
+services/authentication_service/src/api/login_code_email.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-46
+crates/graphql/graphql_notification/src/notification_event/team_member_joined.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-56
+services/authentication_service/src/api/middleware/rate_limit/login_code.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-4,11,13,15-20,33,35-46,48-53,55-57,59,61-62,64-65,67-75,77-81,83-84,86-122
+crates/accounts/teams/core/src/team_service/join_notification.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-123
+infra/k8s/observability/aws/modules/outputs.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 56-84
+infra/k8s/observability/cluster/manifests/prod/keda/NetworkPolicy-keda-operator.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-31
+crates/integrations/connectors/outbound/src/connector/access.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 148-159
+apps/web/src/routes/routes.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 458-467
+crates/platform/events/event_stream/core/src/topics.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 107-128
+infra/k8s/observability/cluster/manifests/prod/apps/Application-forgejo-runners.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-23
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ExternalSecret-forgejo-runner.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-23
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRole-keda-operator-webhook.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-49
+apps/web/src/features/settings/context/mobile-settings.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 4,15-16,20-32
+crates/accounts/teams/core/src/lib.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 18
+apps/web/src/features/notifications/notification-platform.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1,31-35,138-139,157-166,249,268-269
+crates/integrations/connectors/inbound/AGENTS.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 10
+apps/web/src/features/block-database/database-mentions.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 129-130,135,138
+crates/integrations/connectors/outbound/src/connector/events.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-3,9,12,22,27-37,45,54-62,65
+crates/accounts/teams/core/src/team_service/test/invite_link.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 218-220,267-273
+crates/comms/contacts/core/README.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 17
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRoleBinding-keda-operator.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-20
+infra/k8s/observability/cluster/manifests/prod/keda/ExternalSecret-keda-forgejo-token.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-22
+services/event_stream_service/src/outbound/stream_contacts/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-94
+tooling/xtask/crates/xtask_ports/src/layout.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 135-136
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-admin.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-23
+crates/accounts/teams/core/src/team_service/test/team_agent.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 49-54
+crates/email/email/outbound/src/email_pg_repo/test/labels.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 487-499,510-549,552-561,563-644,646-735,737-868,870-871
+infra/k8s/observability/cluster/manifests/prod/reloader/RoleBinding-reloader-reloader-role-binding-forgejo.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-26
+services/authentication_service/src/server/team_join_notifications.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-42
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-lfs-jwt-secret.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-18
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/PersistentVolumeClaim-forgejo-runner-cache.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-12
+crates/platform/events/kafka_util/src/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 35-44
+  s_3fb491bc7d3598::t_d245993bd23018 34
+docs/architecture/event-streams.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 14-17,127
+crates/platform/events/event_stream/inbound/src/stream_consumer.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 14-22,73-79,100-101,103-105,123,132-133,145-147,150,161,179-182,201-202
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/ClusterRoleBinding-cluster-autoscaler.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-17
+services/agent_harness_service/src/cognition/server.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1100
+crates/integrations/webhook/inbound/src/kafka_consumer/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 193-194,220-222,293,331-365
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterTriggerAuthentication-forgejo.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-12
+services/event_stream_service/src/config.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-43
+services/authentication_service/src/config/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 525-535
+services/notification_service/src/api/user_notification.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 74
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/NetworkPolicy-default-deny.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-10
+infra/k8s/observability/cluster/modules/default.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 17-20
+infra/k8s/observability/cluster/manifests/prod/keda/Service-keda-admission-webhooks.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-22
+infra/k8s/observability/aws/modules/pod-identity.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 2-3,127-129,164-209
+infra/k8s/observability/cluster/modules/forgejo-runners/cluster-autoscaler.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-71
+checks/README.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 32-40
+apps/web/src/features/entity/extractors-notification/notification-copy-link.test.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 48,64,446-478
+  s_3fb491bc7d3598::t_599e5978792347 479
+docs/agent-guide/notifications.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 37-38,508-514
+  s_3fb491bc7d3598::t_362cd3c50177f9 515
+crates/notifications/model_notifications/src/metadata/team_member_joined.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-83
+infra/k8s/observability/aws/modules/alarms.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 3-4,25-27,35-37
+infra/k8s/observability/cluster/manifests/prod/alloy-node/ConfigMap-alloy-node.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 152-233
+infra/k8s/observability/cluster/manifests/prod/forgejo/NetworkPolicy-default-deny.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-10
+apps/web/src/features/notifications-inbox/components/inbox-kind-icon.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 31,53-55
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/ServiceAccount-forgejo-runner.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-6
+infra/k8s/observability/cluster/manifests/prod/keda/Certificate-keda-operator-ca.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-26
+crates/macro_db/macro_db_client/migrations/20261208193505_team_join_notification_outbox.sql
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-15
+crates/integrations/connector_client/src/keys/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-120
+apps/docs/product/agents.mdx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 75
+crates/notifications/notification_inbox/AGENTS.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 17-19
+crates/platform/events/event_stream/inbound/src/stream_consumer/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 108-120
+infra/k8s/observability/cluster/manifests/prod/forgejo/ConfigMap-forgejo-rds-ca.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-83
+infra/k8s/observability/cluster/manifests/prod/alloy-node/ExternalSecret-forgejo-metrics-token.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-18
+crates/accounts/teams/core/src/join_notification.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-77
+crates/platform/events/kafka_util/src/lib.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 48-66,308-311
+apps/web/src/features/settings/MobileSettings.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 85-87
+infra/k8s/observability/cluster/manifests/prod/apps/Application-forgejo.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-23
+apps/web/src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/MentionsMenu.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 138-139,243,249,257-259,279,290,293,297,618-620
+infra/k8s/observability/cluster/manifests/prod/forgejo/NetworkPolicy-allow-dns.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-22
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/NetworkPolicy-forgejo-runner-cache.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-19
+crates/notifications/notification_inbox/core/src/rows.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 30-31,78-79,99,520,579,666,699
+apps/web/src/features/notifications-inbox/queries/decode.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 49,101
+infra/k8s/observability/cluster/modules/forgejo.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-750
+crates/graphql/graphql_notification/src/objects/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 111-168
+crates/notifications/notification/core/src/models/queue_message.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 325,330-332,341,352,360,369-386,410,448-449,460
+infra/k8s/observability/cluster/AGENTS.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 24-25
+crates/platform/events/event_stream/core/src/switches/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 14-26
+infra/k8s/observability/cluster/manifests/prod/alloy-node/DaemonSet-alloy-node.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 84-86,130-133
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-cloudeventsources-eventing-keda-sh.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-149
+crates/integrations/connector_client/src/keys.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-98
+apps/web/src/features/notification-sounds/core/categories.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 121
+infra/stacks/event-stream-service/service.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-408
+services/event_stream_service/src/doppler_config.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-26
+crates/integrations/connectors/outbound/src/connector/events/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 10-11,39,66-77,137-182
+  s_3fb491bc7d3598::t_90fd057f10715b 183
+tooling/xtask/crates/xtask_local/src/local/proxy.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 248-252,274-281
+  s_3fb491bc7d3598::t_5714cbe18bd125 282
+crates/platform/events/event_stream/core/src/switches.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 5-10,40-46
+  s_3fb491bc7d3598::t_ce0375b47e03f9 47
+infra/k8s/observability/aws/modules/eks.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 36-107,156-162,216-294,357-362,367-447
+infra/k8s/observability/cluster/manifests/prod/apps/Application-keda.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-23
+infra/k8s/observability/aws/settings.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 7-10,75-81,87-106,158-165,249-258,326-388
+  s_3fb491bc7d3598::t_f22bb44a2ca3ee 389-390
+infra/k8s/observability/cluster/manifests/prod/alloy-node/NetworkPolicy-alloy-node-egress.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 27-47
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/Role-cluster-autoscaler.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-27
+infra/k8s/observability/cluster/modules/platform/reloader.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-12,17-23,28-54,57-58
+infra/k8s/observability/cluster/modules/grafana.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 431-460,495-501,699-705
+  s_3fb491bc7d3598::t_978baea4b24b0f 706-707
+services/document_storage_service/Cargo.toml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 362-363
+crates/notifications/notification/outbound/src/repository.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 22-23,38-65,731,766-790,792-794,829-837
+crates/platform/events/event_stream/core/src/catalog.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 142-150,186-192
+  s_3fb491bc7d3598::t_1f36dc242e1743 193-194
+apps/web/src/features/notifications-inbox/core/inbox-filters.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 22,36-37,51,63
+apps/web/src/features/database/components/grid-cell.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 656,658-659,666,713-723,749-786,831,833,835-839,860-862,866,870,874,934,955-962
+  s_3fb491bc7d3598::t_af6d1076c1316e 963
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-clustertriggerauthentications-keda-sh.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-635
+services/event_stream_service/src/outbound/stream_contacts.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-50
+tooling/xtask/crates/xtask_workflows/src/workflows/deploy_service_generic.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 29
+crates/graphql/graphql_notification/src/notification_event.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 29-31,1638-1639,1713
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/RoleBinding-cluster-autoscaler.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-18
+crates/integrations/webhook/README.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 5-6
+crates/accounts/teams/outbound/src/team_repo.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 38,241-255
+apps/web/src/features/entity/extractors-notification/notification-copy-link.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 12,93-96
+crates/notifications/model_notifications/src/digest_state.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-3,20
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-secret-key.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-18
+crates/integrations/connectors/outbound/src/connector/client_jwks/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-170
+apps/web/src/features/notifications/use-notification-updates.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 11,170-171
+  s_3fb491bc7d3598::t_5815b1918ee1b2 172
+apps/web/src/lib/core/constant/SettingsState.test.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 334-344
+docs/guides/add-kafka-event.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 115
+infra/k8s/observability/cluster/env/prod.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 105-125
+services/authentication_service/README.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 187-207
+apps/web/src/features/home/components/HomeListEntity.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 3,9,23,59-64,104,126-133
+crates/integrations/connectors/inbound/src/client_jwks.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-48
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-google-oauth.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-28
+services/event_stream_service/src/outbound/stream_team_agents.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-36
+apps/web/src/features/notifications-inbox/components/inbox-clear-menu.test.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 52
+crates/email/email/outbound/src/email_pg_repo/preview/labels_by_thread_ids.sql
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-104
+infra/k8s/observability/aws/modules/buckets.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 3-5,10-13,99-103,105-106,115-124,127-128
+infra/k8s/observability/cluster/manifests/prod/keda/RoleBinding-keda-operator-certs.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-21
+apps/web/src/features/notifications/notification-metadata.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 11,148,235,397-399,531-534
+infra/k8s/observability/cluster/manifests/prod/keda/Role-keda-operator-certs.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-41
+infra/k8s/observability/cluster/manifests/prod/reloader/Role-reloader-reloader-role-forgejo.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-61
+apps/web/src/features/notifications-inbox/open-notification-in-split.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 7,66,75-82,150-151
+infra/k8s/observability/cluster/manifests/prod/cluster-autoscaler/ServiceAccount-cluster-autoscaler.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-11
+apps/web/src/features/settings/Settings.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 40,67,102-103,105,114-118,131,238
+infra/k8s/observability/cluster/manifests/prod/keda/Certificate-keda-operator-tls-certificates.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-38
+infra/package.json
+  s_3fb491bc7d3598::t_7d24a273cdd38c 12,17
+apps/web/src/features/notifications-inbox/components/inbox-filter-groups.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 20,36
+infra/k8s/observability/cluster/manifests/prod/keda/ServiceAccount-keda-operator.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-14
+infra/k8s/observability/cluster/manifests/prod/external-secrets/ClusterSecretStore-secrets-manager.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 13-16
+apps/web/src/features/notifications-inbox/views/notifications-view.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 867
+apps/web/src/features/notifications-inbox/open-notification-in-split.test.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 304-337
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRoleBinding-keda-operator-minimal.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-20
+postmortems/2026/2026-12-08-pr14886-stop-dss-consumers-fetching-and-decoding-unused-kafka-topics.md
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-57
+infra/stacks/event-stream-service/package.json
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-7
+checks/checks/python/macro_email_domain.py
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-551
+infra/stacks/event-stream-service/Pulumi.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-3
+infra/stacks/doppler-projects/index.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 25
+apps/web/src/features/notifications-inbox/primitives/describe-row.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1,21,50-53,143-151,438-444,594,617-627,631
+apps/web/src/features/notifications/notification-preview.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 22
+crates/email/email/outbound/src/email_pg_repo/preview.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 186-195,201-209,211,215-219
+apps/web/src/features/entity/extractors-notification/notification-icon.tsx
+  s_3fb491bc7d3598::t_7d24a273cdd38c 82-86
+infra/k8s/observability/cluster/manifests/prod/keda/NetworkPolicy-keda-admission-webhooks.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-15
+services/agent_harness_service/src/cognition/config.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 251
+infra/k8s/observability/cluster/manifests/prod/forgejo-runners/NetworkPolicy-forgejo-runner.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-48
+services/authentication_service/src/api.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 34
+tooling/xtask/crates/xtask_local/src/local/computers/test.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 79
+infra/k8s/observability/cluster/manifests/prod/apps/Application-cluster-autoscaler.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-23
+apps/web/src/lib/i18n/locales/en/notifications-inbox.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 34-41,148
+services/authentication_service/src/config.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 232-234
+apps/web/src/features/notifications-inbox/primitives/describe-row.test.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 2,67-136
+  s_3fb491bc7d3598::t_fcac49a221c4f1 137
+apps/web/src/features/notifications/notification-navigation.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 62,883-892,1018,1021-1022,1024-1031,1033-1040
+apps/web/src/features/notifications/notification-event-catalog.ts
+  s_3fb491bc7d3598::t_7d24a273cdd38c 25,68-75
+  s_3fb491bc7d3598::t_be1d362af2c801 76-78
+infra/k8s/observability/cluster/modules/platform/external-secrets.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 3-4,56-62,68-71
+tooling/xtask/crates/xtask_local/src/local/local_env.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 838
+crates/workspace_hack/Cargo.toml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 70,255
+infra/k8s/observability/cluster/manifests/prod/keda/ClusterRoleBinding-keda-operator-webhook.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-20
+infra/k8s/observability/cluster/modules/platform/alloy-node.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 60-72,96-105,121,139
+infra/k8s/observability/cluster/charts/autoscaler/cluster-autoscaler/default.nix
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-6
+crates/clients/services/macro_cache_client/src/login_code_rate_limit.rs
+  s_3fb491bc7d3598::t_7d24a273cdd38c 20-22,25-26,30,41-43,46-47,51
+infra/k8s/observability/cluster/manifests/prod/keda/CustomResourceDefinition-clustercloudeventsources-eventing-keda-sh.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-149
+infra/k8s/observability/cluster/manifests/prod/keda/ValidatingWebhookConfiguration-keda-admission.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-159
+infra/k8s/observability/cluster/manifests/prod/keda/Deployment-keda-operator.yaml
+  s_3fb491bc7d3598::t_7d24a273cdd38c 1-165
+.sqlx/query-0175a662bf898182ccc8d8ce845d89edfa96d728ac05913e4939fa45fc3a5956.json
+  s_3fb491bc7d3598::t_a3e654f8c6cce3 1-23
+.sqlx/query-247205338bc51ae6266d667a2cb2f9d41ce0221ef5bce290dec8f06be991e9a4.json
+  s_3fb491bc7d3598::t_5270a1ef8fff9a 1-15
+.sqlx/query-38fb18f7d28b5a03c8bebd30add54db0ea67adbcf578e1f7f44a5ce5435abe3f.json
+  s_3fb491bc7d3598::t_042ad6b85d202a 1-58
+.sqlx/query-4a2e47d99e19d960c7e81a59597aa9271b6676759d842c10f2b648ed0f88248c.json
+  s_3fb491bc7d3598::t_fc64a2d03d8242 1-14
+.sqlx/query-53953e03ec648a3cb923106e5dd334ac44a57bf878db133be0e2093d7d517b42.json
+  s_3fb491bc7d3598::t_6309b8405532b7 1-18
+.sqlx/query-67249103d9d77c3f7466dc4747a9d7b30c98b64dea33b3909a183fd789e2828e.json
+  s_3fb491bc7d3598::t_4735ae700853f3 1-23
+.sqlx/query-9a92b80d2e204a589fcddea3e256566c7b2de2eaa0f6e74233764c087a23d01e.json
+  s_3fb491bc7d3598::t_c7a5cbb3eb3c98 1-29
+.sqlx/query-9f89009ef196cea2edfc6022f073a2cbc15ea767afc588e902a5b8fd7c257ab9.json
+  s_3fb491bc7d3598::t_1b0efcca402e64 3,8,18,23,28,33,38,53,69,101
+.sqlx/query-aed2ef37ee8957ad30638d3e9f0ecdadc0b66b1b18d7f6e8605fd9e1ff02fce2.json
+  s_3fb491bc7d3598::t_a0ee9403b8c958 1-15
+.sqlx/query-c3afa76553af99c9052f66e1f4645994550891f806460d8cf71406cd7f8d97fd.json
+  s_3fb491bc7d3598::t_362e71a6d94e50 1-15
+.sqlx/query-efa92c55f1658f024e27c4846f625eb9b6d8627ca902f6330420782f6ea78cfe.json
+  s_3fb491bc7d3598::t_3301592151cbc2 1-14
+Cargo.lock
+  s_3fb491bc7d3598::t_67c4bd868a3d83 7730,12235-12292,31850
+apps/web/src/lib/service-clients/service-notification/generated/schemas/index.ts
+  s_3fb491bc7d3598::t_886bfb511c69c0 198-199,344-346
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEvent.ts
+  s_3fb491bc7d3598::t_66c6c09af567dc 8,97-98
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfEightone.ts
+  s_3fb491bc7d3598::t_ed45bf6feb403e 1-18
+apps/web/src/lib/service-clients/service-notification/generated/schemas/notifEventOneOfEightoneTag.ts
+  s_3fb491bc7d3598::t_96dbf668799cee 1-14
+apps/web/src/lib/service-clients/service-notification/generated/schemas/teamMemberJoinMethod.ts
+  s_3fb491bc7d3598::t_336bf1ca175f46 1-20
+apps/web/src/lib/service-clients/service-notification/generated/schemas/teamMemberJoinedMetadata.ts
+  s_3fb491bc7d3598::t_442dcc35ca8f7c 1-25
+apps/web/src/lib/service-clients/service-notification/generated/schemas/teamMemberJoinedMetadataMemberName.ts
+  s_3fb491bc7d3598::t_5337f38b122759 1-11
+apps/web/src/lib/service-clients/service-notification/generated/zod.ts
+  s_3fb491bc7d3598::t_93acf97da7bd2e 3100-3137,5595-5632,8040-8077,10392-10419
+apps/web/src/lib/service-clients/service-notification/openapi.json
+  s_3fb491bc7d3598::t_d20bf1cfe96c5d 4088-4102,4739-4777
+apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts
+  s_3fb491bc7d3598::t_8ab2c57460fdb9 3122-3124,3703-3713,5345,5418,5468,5519,5572,5625,5678,5722,5766,5819,5872,5925,5974,6027,6099,6152,6196,6245,6289,6347,6400,6444,6498,6551,6604,6657,6701,6745,6798,6851,6904,6953,7006,7078,7131,7175,7224,7268,7326,7379,7423,7522,7575,7628,7681,7725,7769,7822,7875,7928,7977,8030,8102,8155,8199,8248,8292,8350,8403,8447,8889,9157,9210,9263,9316,9360,9404,9457,9510,9563,9612,9665,9737,9790,9834,9883,9927,9985,10038,10082,10140,10193,10246,10299,10343,10387,10440,10493,10546,10595,10648,10720,10773,10817,10866,10910,10968,11021,11065,11123,11176,11229,11282,11326,11370,11423,11476,11529,11578,11631,11703,11756,11800,11849,11893,11951,12004,12048,12106,12159,12212,12265,12309,12353,12406,12459,12512,12561,12614,12686,12739,12783,12832,12876,12934,12987,13031,13089,13142,13195,13248,13292,13336,13389,13442,13495,13544,13597,13669,13722,13766,13815,13859,13917,13970,14014,14072,14125,14178,14231,14275,14319,14372,14425,14478,14527,14580,14652,14705,14749,14798,14842,14900,14953,14997,15055,15108,15161,15214,15258,15302,15355,15408,15461,15510,15563,15635,15688,15732,15781,15825,15883,15936,15980,16380,16443,16507,16566,16833,16897,16984,17043,17108,17161,17214,17267,17311,17355,17408,17461,17514,17563,17616,17688,17741,17785,17834,17878,17936,17989,18033,18090,18143,18196,18249,18293,18337,18390,18443,18496,18545,18598,18670,18723,18767,18816,18860,18918,18971,19015,19190,19243,19296,19349,19393,19437,19490,19543,19596,19645,19698,19770,19823,19867,19916,19960,20018,20071,20115,20173,20226,20279,20332,20376,20420,20473,20526,20579,20628,20681,20753,20806,20850,20899,20943,21001,21054,21098,21156,21209,21262,21315,21359,21403,21456,21509,21562,21611,21664,21736,21789,21833,21882,21926,21984,22037,22081,22139,22192,22245,22298,22342,22386,22439,22492,22545,22594,22647,22719,22772,22816,22865,22909,22967,23020,23064,23122,23175,23228,23281,23325,23369,23422,23475,23528,23577,23630,23702,23755,23799,23848,23892,23950,24003,24047,24105,24158,24211,24264,24308,24352,24405,24458,24511,24560,24613,24685,24738,24782,24831,24875,24933,24986,25030,25088,25141,25194,25247,25291,25335,25388,25441,25494,25543,25596,25668,25721,25765,25814,25858,25916,25969,26013,26072,26125,26178,26231,26275,26319,26372,26425,26478,26527,26580,26652,26705,26749,26798,26842,26900,26953,26997,27597,27650,27703,27756,27800,27844,27897,27950,28003,28052,28105,28177,28230,28274,28323,28367,28425,28478,28522,29092,29292,29503,29715,29945,30152,30359,30430,30474,31422,31475,31528,31581,31625,31669,31722,31775,31828,31877,31930,32002,32055,32099,32148,32192,32250,32303,32347,32404,32457,32510,32563,32607,32651,32704,32757,32810,32859,32912,32984,33037,33081,33130,33174,33232,33285,33329,33382,33435,33488,33541,33585,33629,33682,33735,33788,33837,33890,33962,34015,34059,34108,34152,34210,34263,34307,34360,34413,34466,34519,34563,34607,34660,34713,34766,34815,34868,34940,34993,35037,35086,35130,35188,35241,35285,35658,35711,35764,35817,35861,35905,35958,36011,36064,36113,36166,36243,36296,36340,36389,36433,36491,36544,36588,36640,36693,36746,36799,36843,36887,36940,36993,37046,37095,37148,37220,37273,37317,37366,37410,37468,37521,37565,37617,37670,37723,37776,37820,37864,37917,37970,38023,38072,38125,38197,38250,38294,38343,38387,38445,38498,38542,38623,38677,38731,38785,38830,38875,38929,38983,39037,39087,39141,39214,39268,39313,39363,39408,39467,39521,39566,39826,39880,39934,39988,40033,40078,40132,40186,40240,40290,40344,40417,40471,40516,40566,40611,40670,40724,40769,41029,41074,41119,41164,41209,41254,41299,41344,41389,41434,41479,41524,41569,41614,41659,41704,41749,41794,41839,42017,42103-42104,42148,42232-42233,42277,43153,43197,43241,43285,43329,43373,43417,43461,43505,43549,43593,43637,43681,43725,43769,43813,43857,43901,43945,43991,44036,44081,44126,44171,44216,44261,44306,44351,44396,44441,44486,44531,44576,44621,44666,44711,44756,44801,44874,44918,44962,45006,45050,45094,45138,45182,45226,45270,45314,45358,45402,45446,45490,45534,45578,45622,45666,45865,46065,46276,46488,46695,46730-46731,46739-46741,46743,46747,46750-46752,46770-46771,46788-46789,46803-46805,46844,46846-46849,46851,46870-46876,46889-46891,46897-46898,46902,46905-46912,46922,46936,46938,46942-46944,46948,46987-46989,46992-46994,47021-47023,47025-47026
+infra/bun.lock
+  s_3fb491bc7d3598::t_8f8c4cf59c7354 141-144,732-733
+packages/sdk-mcp/src/__snapshots__/tools.entity.json
+  s_3fb491bc7d3598::t_ef398f57a04b8f 91
+packages/sdk-mcp/src/__snapshots__/tools.method.json
+  s_3fb491bc7d3598::t_8190e082d1813e 782-783
+services/event_stream_service/CLAUDE.md
+  s_3fb491bc7d3598::t_49d4b4c02ab238 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1995ea24d100c5b58a97a02e62d2c26a31edd705",
+  "prompts": {},
+  "sessions": {
+    "s_3fb491bc7d3598": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae56fa55-b8a3-46f6-943b-7db8049637bc",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
