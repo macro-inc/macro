@@ -68,6 +68,7 @@ async fn execute_code_takes_only_a_role_as_acting_as() {
                 Arc::new(tasks.clone()),
             )),
             tasks: Arc::new(tasks),
+            projects: Arc::new(FixedProjects::default()),
             code_mode: Some(Arc::new(code_mode.clone())),
             cognition: None,
             reviews: Arc::new(OnceLock::new()),
