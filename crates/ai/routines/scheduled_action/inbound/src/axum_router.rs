@@ -454,7 +454,10 @@ where
                 routine: agent_attribution::context::current_routine(),
                 correlation: agent_attribution::context::current(),
                 requester: requester(user.as_ref().ok().map(|user| &user.authorization), &headers),
-                cascade: agent_attribution::context::current_cascade(),
+                cascade: request_cascade(
+                    user.as_ref().ok().map(|user| &user.authorization),
+                    &headers,
+                ),
             };
             let key = query
                 .key
@@ -522,7 +525,7 @@ where
         routine: agent_attribution::context::current_routine(),
         correlation: agent_attribution::context::current(),
         requester: requester(user.as_ref().ok().map(|user| &user.authorization), &headers),
-        cascade: agent_attribution::context::current_cascade(),
+        cascade: request_cascade(user.as_ref().ok().map(|user| &user.authorization), &headers),
     };
     let saved = state
         .service
@@ -644,7 +647,9 @@ where
     Svc: EntityAccessService,
     Auth: MacroAuthorizationService,
 {
-    let Json(req) = body.map_err(ScheduledActionApiError::InvalidRequest)?;
+    let Json(mut req) = body.map_err(ScheduledActionApiError::InvalidRequest)?;
+    // A routine run's update that arms a once trigger continues its chain.
+    req.armed_by = request_cascade(user.as_ref().ok().map(|user| &user.authorization), &headers);
     let updated = state
         .service
         .update_action(
@@ -654,6 +659,23 @@ where
         )
         .await?;
     Ok(Json(ScheduledActionResponse::from(updated)))
+}
+
+/// The routine run's cascade a request is part of: from its signed token
+/// (`propagate`), else, only for a verified internal caller acting for a run
+/// with the internal key (an agent's native routine tools), from
+/// [`agent_attribution::cascade::INTERNAL_CASCADE_HEADER`].
+pub(crate) fn request_cascade(
+    user: Option<&UserOrInternalAuthorization>,
+    headers: &axum::http::HeaderMap,
+) -> Option<agent_attribution::Cascade> {
+    agent_attribution::context::current_cascade().or_else(|| match user {
+        Some(user) if matches!(user.caller, UserOrInternalCaller::Internal) => headers
+            .get(agent_attribution::cascade::INTERNAL_CASCADE_HEADER)
+            .and_then(|value| value.to_str().ok())
+            .and_then(agent_attribution::Cascade::from_header),
+        _ => None,
+    })
 }
 
 /// A person in the app, or a program acting for them: an agent's or a
@@ -837,6 +859,11 @@ pub async fn execute_action<S, Svc, Auth>(
         entity_access_receipt,
         ..
     }: ScheduledActionAccessExtractor<OwnerAccessLevel, Svc, Auth>,
+    user: Result<
+        MacroAuthorizationExtractor<Auth, UserOrInternal>,
+        macro_authorization_inbound::MacroAuthorizationRejection,
+    >,
+    headers: axum::http::HeaderMap,
 ) -> Result<impl IntoResponse, ScheduledActionApiError>
 where
     S: ScheduledActionService + Send + Sync + 'static,
@@ -849,7 +876,7 @@ where
         .service
         .execute_action_now(
             entity_access_receipt,
-            agent_attribution::context::current_cascade(),
+            request_cascade(user.as_ref().ok().map(|user| &user.authorization), &headers),
         )
         .await?;
     Ok(Json(execution))

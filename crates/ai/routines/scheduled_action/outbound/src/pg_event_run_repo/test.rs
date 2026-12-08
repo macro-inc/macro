@@ -1525,18 +1525,28 @@ mod cascades {
         };
         for _ in 0..2 {
             assert_ne!(
-                repo.admit(b, ConfigurationRevision::INITIAL, &event, counted(&from_a, one))
-                    .await
-                    .unwrap(),
+                repo.admit(
+                    b,
+                    ConfigurationRevision::INITIAL,
+                    &event,
+                    counted(&from_a, one)
+                )
+                .await
+                .unwrap(),
                 AdmissionResult::Blocked(BlockReason::FanOut)
             );
         }
 
         let c = action(&pool, json!([{"events": ["document.updated"]}])).await;
         let later = new_event(generate_uuid_v7());
-        repo.record_blocked(blocked(c, Some(&from_a), BlockReason::AutomatedBudget, &later))
-            .await
-            .unwrap();
+        repo.record_blocked(blocked(
+            c,
+            Some(&from_a),
+            BlockReason::AutomatedBudget,
+            &later,
+        ))
+        .await
+        .unwrap();
         assert_eq!(
             repo.admit(
                 c,

@@ -2352,6 +2352,7 @@ pub fn build_routine_tool_context() -> anyhow::Result<RoutineToolContext> {
             service_urls::ScheduledActionServiceUrl::new()?.as_ref(),
             &macro_auth::InternalApiKey::new()?,
         )?),
+        cascade: None,
     })
 }
 

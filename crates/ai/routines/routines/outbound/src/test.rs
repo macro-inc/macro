@@ -516,3 +516,66 @@ async fn create_rejections_carry_the_scheduler_reason() {
     }
     server.await.unwrap();
 }
+
+/// An agent's tool call inside a routine run sends the run's cascade to the
+/// scheduler beside the internal key, and reads a refused launch's reason;
+/// outside a run it sends none.
+#[tokio::test]
+async fn run_now_inside_a_run_sends_its_cascade_and_reads_a_refusal() {
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/scheduled-action", listener.local_addr().unwrap());
+    let id = Uuid::from_u128(7);
+    let execution = serde_json::json!({ "action_id": id, "chat_id": null }).to_string();
+    let refused = serde_json::json!({
+        "error": "this routine is already part of the chain",
+        "code": "cascade_cycle",
+        "reason": "cycle",
+        "path": [id],
+    })
+    .to_string();
+    let server = serve_responses(
+        listener,
+        vec![("200 OK", execution), ("409 Conflict", refused)],
+    );
+    let client = RoutineClient::new(&url, "test-internal-key").unwrap();
+    let user = MacroUserIdStr::parse_from_str("macro|routine@example.com").unwrap();
+    let cascade = agent_attribution::Cascade::root(Uuid::from_u128(1), Uuid::from_u128(2));
+    let in_run = |work| {
+        agent_attribution::context::scope_event(
+            agent_attribution::context::EventAttribution {
+                cascade: Some(cascade),
+                ..Default::default()
+            },
+            work,
+        )
+    };
+
+    in_run(client.run_now(&user, id)).await.expect("run starts");
+    let error = in_run(client.run_now(&user, id)).await.unwrap_err();
+    assert!(error.to_string().contains("Routine not started"), "{error}");
+    let requests = server.await.unwrap();
+    let header = format!(
+        "{}: {}",
+        agent_attribution::cascade::INTERNAL_CASCADE_HEADER,
+        cascade.to_header().unwrap()
+    );
+    assert!(requests[0].to_lowercase().contains(&header.to_lowercase()));
+    // Outside a run, nothing is sent.
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let url = format!("http://{}/scheduled-action", listener.local_addr().unwrap());
+    let server = serve_responses(
+        listener,
+        vec![(
+            "200 OK",
+            serde_json::json!({ "action_id": id, "chat_id": null }).to_string(),
+        )],
+    );
+    let client = RoutineClient::new(&url, "test-internal-key").unwrap();
+    client.run_now(&user, id).await.unwrap();
+    let requests = server.await.unwrap();
+    assert!(
+        !requests[0]
+            .to_lowercase()
+            .contains(agent_attribution::cascade::INTERNAL_CASCADE_HEADER)
+    );
+}

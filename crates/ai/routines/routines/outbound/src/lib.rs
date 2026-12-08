@@ -109,6 +109,13 @@ impl RoutineClient {
             .headers(trace_headers)
             .header(INTERNAL_API_KEY_HEADER, self.key.clone())
             .header(INTERNAL_MACRO_USER_ID_HEADER, user.as_ref());
+        // An agent's tool call inside a routine run: the run it starts or
+        // arms continues that run's chain (and is refused for a cycle).
+        if let Some(cascade) =
+            agent_attribution::context::current_cascade().and_then(|cascade| cascade.to_header())
+        {
+            request = request.header(agent_attribution::cascade::INTERNAL_CASCADE_HEADER, cascade);
+        }
         if let Some(body) = body {
             request = request.json(&body);
         }
@@ -166,12 +173,28 @@ impl RoutineClient {
                     ),
                 }
             }
-            409 => bail!("Routine is running or changed. Read it again before editing."),
+            409 => {
+                let body = read_prefix(&mut response, MAX_REFUSAL_BYTES).await;
+                match serde_json::from_slice::<CascadeRefusal>(&body) {
+                    Ok(refusal) if refusal.code.starts_with("cascade_") => bail!(
+                        "Routine not started: {} This run is part of a chain of routines; starting that routine from it would loop or pass the chain's limits. Don't retry it from this run.",
+                        refusal.error
+                    ),
+                    _ => bail!("Routine is running or changed. Read it again before editing."),
+                }
+            }
             _ => bail!(
                 "Routine service is unavailable. Check ListRoutines before retrying a creation."
             ),
         }
     }
+}
+
+/// A routine run's refused launch: `cascade_cycle` or `cascade_limit`.
+#[derive(serde::Deserialize)]
+struct CascadeRefusal {
+    error: String,
+    code: String,
 }
 
 const MAX_RESPONSE_BYTES: usize = 2 * 1024 * 1024;

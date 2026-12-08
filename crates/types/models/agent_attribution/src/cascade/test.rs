@@ -75,3 +75,19 @@ fn an_empty_or_over_long_path_does_not_decode() {
         assert!(serde_json::from_value::<Cascade>(json).is_err());
     }
 }
+
+#[test]
+fn the_internal_header_round_trips_and_refuses_garbage() {
+    let cascade = Cascade::root(Uuid::now_v7(), Uuid::now_v7());
+    assert_eq!(
+        Cascade::from_header(&cascade.to_header().unwrap()),
+        Some(cascade)
+    );
+    assert_eq!(Cascade::from_header("not json"), None);
+    assert_eq!(
+        Cascade::from_header(
+            r#"{"id":"00000000-0000-0000-0000-000000000000","run_id":"00000000-0000-0000-0000-000000000000","path":[]}"#
+        ),
+        None
+    );
+}
