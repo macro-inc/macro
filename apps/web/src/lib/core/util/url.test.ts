@@ -1,3 +1,4 @@
+import { proxyResource } from '@service-unfurl/client';
 import {
   afterEach,
   beforeEach,
@@ -133,6 +134,20 @@ describe('openExternalUrl', () => {
     );
   });
 
+  it('opens explicit external actions without an in-app interceptor', () => {
+    register(() => true);
+    openExternalUrl('https://macro.com/meet/abcdefghijklmnop', {
+      skipInterceptors: true,
+    });
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://macro.com/meet/abcdefghijklmnop',
+      '_blank',
+      'noopener,noreferrer'
+    );
+    openSpy.mockClear();
+    openExternalUrl('javascript:alert(1)', { skipInterceptors: true });
+    expect(openSpy).not.toHaveBeenCalled();
+  });
   it('hands the URL to the native policy on desktop without touching the page', async () => {
     platform.tauri = true;
     invoke.mockResolvedValue(true);
@@ -236,4 +251,13 @@ describe('openExternalUrl', () => {
     expect(openSpy).toHaveBeenCalledWith('https://example.com', '_self');
     expect(invoke).not.toHaveBeenCalled();
   });
+});
+
+it('preserves the complete image URL inside the unfurl proxy parameter', () => {
+  const image =
+    'https://cdn.example/logo.png?size=32&signature=fixture+value#icon';
+  const proxied = new URL(proxyResource(image));
+  expect(proxied.searchParams.get('url')).toBe(image);
+  expect([...proxied.searchParams.keys()]).toEqual(['url']);
+  expect(proxied.hash).toBe('');
 });

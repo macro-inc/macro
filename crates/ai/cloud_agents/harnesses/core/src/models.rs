@@ -140,9 +140,9 @@ pub enum HarnessPermission {
     Manage,
 }
 
-/// A pre-approved pairing for a Macro computer, minted by the control plane.
+/// A Macro computer's team harness, created by the control plane.
 #[derive(Debug, Clone)]
-pub struct CreateHostedPairing {
+pub struct CreateHostedHarness {
     /// Team the computer belongs to: its owner and admins own the harness
     /// and its members use it.
     pub team_id: Uuid,

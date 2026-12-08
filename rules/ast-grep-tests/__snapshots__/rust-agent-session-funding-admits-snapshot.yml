@@ -1,0 +1,20 @@
+id: rust-agent-session-funding-admits
+snapshots:
+  ? |
+    async fn open(admission: &dyn AiAdmissionService, user: &User) {
+        admission.admit(user, AiFeature::AgentSession).await;
+    }
+  : labels:
+    - source: admission.admit(user, AiFeature::AgentSession)
+      style: primary
+      start: 69
+      end: 115
+  ? |
+    async fn run(admission: &dyn AiAdmissionService, user: &User) {
+        self.admission.admit(user, ai_usage::AiFeature::NonBillableAgentSession).await;
+    }
+  : labels:
+    - source: self.admission.admit(user, ai_usage::AiFeature::NonBillableAgentSession)
+      style: primary
+      start: 68
+      end: 140

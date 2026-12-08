@@ -24,7 +24,7 @@ source: written
 
 # fix(projects): toast and leave at once when a project's page deletes it
 
-[#13775](https://github.com/macro-inc/macro/pull/13775), merged YYYY-MM-DD.
+[#13775](https://github.com/macro-inc/macro/pull/13775), merged 2026-12-04.
 
 ## Symptom
 

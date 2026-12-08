@@ -27,6 +27,7 @@ import {
   maxAttempts,
 } from '../../jobs/digest.ts';
 import { quietPrefix } from '../../jobs/names.ts';
+import { quietText } from '../../jobs/reports.ts';
 import { jobStore } from '../../jobs/store.ts';
 import type { JobTasks, Synced } from '../../jobs/tasks.ts';
 import { requestKey } from '../../steer/context.ts';
@@ -1209,6 +1210,13 @@ test('a rescue forgets the messages it answers only once its job is saved', asyn
   expect(answered).toEqual([]);
   await rescue(conversation, { work: context.work, history });
   expect(answered).toEqual(['m1']);
+  // Its name is said to whoever wrote (a quiet run's notice, the fallback
+  // line, its Macro task), so it is theirs to read, not the runtime's.
+  const label = (await digestOf(context, 'j1')).label;
+  expect(label).toBe('reply to your message');
+  expect(quietText(label, 10)).toBe(
+    "Still on \"reply to your message\", but I haven't made visible progress in 10 minutes. I'll tell you when I'm past it or if I'm stuck."
+  );
 });
 
 test('a run whose start or end throws still frees the slot for the next job', async () => {

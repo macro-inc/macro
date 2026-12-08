@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                DELETE FROM entity_access\n                WHERE granted_from_project_id = $1\n                  AND source_type = 'user'\n                  AND source_id = ANY($2)\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "8681a148a1b4403fcd5b95a323b11f9706b45c3c4ba4a2b74ca3a28cce599aae"
+}

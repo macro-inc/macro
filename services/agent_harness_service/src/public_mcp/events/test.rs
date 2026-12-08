@@ -1084,6 +1084,7 @@ fn a_refusal_keeps_the_model_words_out_of_its_display() {
 fn the_service_is_reached_under_its_gateway_path() {
     let dss = super::dss::DssEvents::new(
         url::Url::parse("https://gateway.example/dss").unwrap(),
+        url::Url::parse("https://gateway.example/dss").unwrap(),
         "key".to_owned(),
     )
     .unwrap();
@@ -1095,14 +1096,21 @@ fn the_service_is_reached_under_its_gateway_path() {
         dss.url(super::dss::STREAM_PATH).unwrap().as_str(),
         "https://gateway.example/dss/events/stream"
     );
+    // Locally each is the service itself: the stream is the event stream
+    // service's, not document storage's.
     let local = super::dss::DssEvents::new(
-        url::Url::parse("http://localhost:8080").unwrap(),
+        url::Url::parse("http://document-storage:8080").unwrap(),
+        url::Url::parse("http://event-stream:8080").unwrap(),
         "key".to_owned(),
     )
     .unwrap();
     assert_eq!(
+        local.url(super::dss::SUBSCRIBE_PATH).unwrap().as_str(),
+        "http://document-storage:8080/internal/mcp/event_subscriptions"
+    );
+    assert_eq!(
         local.url(super::dss::STREAM_PATH).unwrap().as_str(),
-        "http://localhost:8080/events/stream"
+        "http://event-stream:8080/events/stream"
     );
 }
 

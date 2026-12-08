@@ -769,7 +769,7 @@ static PROJECT_DETAIL_CLAUSE: &str = r#"
             NULL as "branched_from_version_id",
             NULL as "document_family_id",
             NULL as "file_type",
-            NULL::jsonb as "appearance",
+            i.appearance as "appearance",
             p."createdAt"::timestamptz as "created_at",
             p."updatedAt"::timestamptz as "updated_at",
             p."parentId" as "project_id",
@@ -787,9 +787,13 @@ static PROJECT_DETAIL_CLAUSE: &str = r#"
             p."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
-            NULL::jsonb as "drive_fields"
+            CASE
+                WHEN p.initiative_id IS NOT NULL THEN jsonb_build_object('initiativeId', p.initiative_id)
+                ELSE NULL
+            END as "drive_fields"
         FROM TopItems t
         INNER JOIN "Project" p ON p.id = t.id
+        LEFT JOIN initiative i ON i.id = p.initiative_id
         LEFT JOIN "UserHistory" uh
             ON uh."itemId" = p.id
             AND uh."itemType" = 'project'
@@ -952,7 +956,7 @@ static GROUPED_PROJECT_DETAIL_CLAUSE: &str = r#"
             NULL::bigint as "branched_from_version_id",
             NULL::bigint as "document_family_id",
             NULL::text as "file_type",
-            NULL::jsonb as "appearance",
+            i.appearance as "appearance",
             p."createdAt"::timestamptz as "created_at",
             p."updatedAt"::timestamptz as "updated_at",
             p."parentId" as "project_id",
@@ -970,13 +974,17 @@ static GROUPED_PROJECT_DETAIL_CLAUSE: &str = r#"
             p."deletedAt"::timestamptz as "deleted_at",
             NULL::jsonb as "calendar_event",
             NULL::jsonb as "database_row",
-            NULL::jsonb as "drive_fields",
+            CASE
+                WHEN p.initiative_id IS NOT NULL THEN jsonb_build_object('initiativeId', p.initiative_id)
+                ELSE NULL
+            END as "drive_fields",
             gi.group_key as "group_key",
             gi.group_order as "group_order",
             gi.group_total_count as "group_total_count",
             gi.row_in_group as "row_in_group"
         FROM GroupedItems gi
         INNER JOIN "Project" p ON p.id = gi.id
+        LEFT JOIN initiative i ON i.id = p.initiative_id
         LEFT JOIN "UserHistory" uh
             ON uh."itemId" = p.id
             AND uh."itemType" = 'project'
@@ -2089,6 +2097,14 @@ fn property_literal_predicate(
         Some(et) => format!("AND ep_prop.entity_type = '{et}'"),
         None => String::new(),
     };
+    // An option's rows are every entity that holds it, across all viewers, and
+    // Postgres estimates them ~100x low: planned as a semi-join, the Tasks list
+    // read every task in the database with the option, as the `?|` form in
+    // `option_membership_predicate` once did. Probe it per candidate, on every arm.
+    let probe = match value {
+        PropertyMatchValue::SelectOption(_) => PropertyProbe::PerCandidate,
+        PropertyMatchValue::EntityRef(_) | PropertyMatchValue::DateRange(_) => probe,
+    };
     format!(
         r#"EXISTS (
             SELECT 1 FROM entity_properties ep_prop
@@ -2755,17 +2771,107 @@ struct ScanBound {
 }
 
 impl ScanBound {
-    fn allows(&self, reads: FeedReads, limit: i64) -> bool {
-        self.exact
-            && match reads.ordered {
-                None => true,
-                Some(OrderedScans::Owner) => self.utc,
-                Some(OrderedScans::Sources) => {
-                    self.utc
-                        && self.sources <= SOURCE_SCAN_SOURCES
-                        && self.sources * limit <= SOURCE_SCAN_ROWS
-                }
+    /// Why a page reading `reads` must read the item tables instead, or `None` when it may read
+    /// `source_items`.
+    fn fallback(&self, reads: FeedReads, limit: i64) -> Option<ItemTablesReason> {
+        if !self.exact {
+            return Some(ItemTablesReason::NotExact);
+        }
+        // Without in-order scans every arm sorts its few matches whole.
+        let ordered = reads.ordered?;
+        if !self.utc {
+            return Some(ItemTablesReason::NotUtc);
+        }
+        match ordered {
+            OrderedScans::Owner => None,
+            OrderedScans::Sources if self.sources > SOURCE_SCAN_SOURCES => {
+                Some(ItemTablesReason::Sources)
             }
+            OrderedScans::Sources if self.sources * limit > SOURCE_SCAN_ROWS => {
+                Some(ItemTablesReason::Rows)
+            }
+            OrderedScans::Sources => None,
+        }
+    }
+}
+
+/// Why a page read documents, chats and projects from the item tables, not `source_items`.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
+enum ItemTablesReason {
+    /// The projection is off for the viewer.
+    Disabled,
+    /// `source_items` cannot order the sort (created at, a property, the name).
+    Sort,
+    /// No arm was projected: the page lists no projectable kind, or no arm's filter lets a
+    /// projected scan stop at the page.
+    NoArm,
+    /// `source_items_exact()` is false: the table is unmaintained or not backfilled since.
+    NotExact,
+    /// The session's time zone is not UTC and the page reads in-order scans.
+    NotUtc,
+    /// The viewer holds more than [`SOURCE_SCAN_SOURCES`] sources.
+    Sources,
+    /// Sources × page size is over [`SOURCE_SCAN_ROWS`].
+    Rows,
+    /// Grouped pages never read `source_items`.
+    Grouped,
+}
+
+/// The tables a page's documents, chats and projects came from, recorded on
+/// `soup.sql.fetch_decode` so its latency can be compared by route.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum PageRoute {
+    /// At least one arm reads `source_items`; `scan_sources` is the source count the bound checked.
+    SourceItems {
+        reads: FeedReads,
+        scan_sources: usize,
+    },
+    /// Every arm reads its item table. `scan_sources` is set when the bound was checked.
+    ItemTables {
+        reason: ItemTablesReason,
+        scan_sources: Option<usize>,
+    },
+}
+
+impl PageRoute {
+    fn item_tables(reason: ItemTablesReason) -> Self {
+        PageRoute::ItemTables {
+            reason,
+            scan_sources: None,
+        }
+    }
+
+    /// The span around the page's query: `sources` is every source the viewer holds, `limit` the
+    /// page size the caller asked for. Numbers are `i64` so exporters keep them numeric.
+    fn fetch_decode_span(self, sources: usize, limit: i64) -> tracing::Span {
+        let count = |n: usize| i64::try_from(n).unwrap_or(i64::MAX);
+        let (item_source, reason, reads, scan_sources) = match self {
+            PageRoute::SourceItems {
+                reads,
+                scan_sources,
+            } => (
+                ItemSource::SourceItems,
+                None,
+                Some(reads),
+                Some(scan_sources),
+            ),
+            PageRoute::ItemTables {
+                reason,
+                scan_sources,
+            } => (ItemSource::ItemTables, Some(reason), None, scan_sources),
+        };
+        tracing::info_span!(
+            "soup.sql.fetch_decode",
+            rows = tracing::field::Empty,
+            item_source = <&'static str>::from(item_source),
+            item_tables_reason = reason.map(<&'static str>::from),
+            ordered_scans = reads.map(|reads| reads.ordered.map_or("none", <&'static str>::from)),
+            projected_arms = reads.map(|reads| i64::from(reads.arms)),
+            sources = count(sources),
+            scan_sources = scan_sources.map(count),
+            limit,
+        )
     }
 }
 
@@ -2796,8 +2902,14 @@ async fn scan_bound(
     })
 }
 
+/// Whether `source_items` can order `sort`.
+fn feed_orders(sort: DynamicSort) -> bool {
+    matches!(sort, DynamicSort::Timestamp(method) if Feed::serves(method))
+}
+
 /// Where `build_query` finds documents, chats and projects.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, strum::IntoStaticStr)]
+#[strum(serialize_all = "snake_case")]
 enum ItemSource {
     /// `source_items`, under every sort it can order.
     SourceItems,
@@ -2961,8 +3073,7 @@ fn build_query_from<'a>(
     // the arm's filter lets a source scan stop at the page; otherwise it reads its
     // item table, as every arm does with the projection disabled. Building the
     // document arm binds its id arrays, so only the arm the query reads is built.
-    let projected = item_source == ItemSource::SourceItems
-        && matches!(sort, DynamicSort::Timestamp(method) if Feed::serves(method));
+    let projected = item_source == ItemSource::SourceItems && feed_orders(sort);
     let document_arm = (projected && include_documents)
         .then(|| {
             FeedArm::document(
@@ -3383,6 +3494,7 @@ struct ChatRow {
 
 #[derive(Debug, FromRow)]
 struct ProjectRow {
+    appearance: Option<sqlx::types::Json<entity_kind::EntityAppearance>>,
     id: String,
     user_id: String,
     name: String,
@@ -3391,6 +3503,14 @@ struct ProjectRow {
     updated_at: DateTime<Utc>,
     viewed_at: Option<DateTime<Utc>>,
     deleted_at: Option<DateTime<Utc>>,
+    drive_fields: Option<sqlx::types::Json<ProjectDriveFields>>,
+}
+
+/// Folder facts carried by `drive_fields` when a folder backs a user-facing Project.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct ProjectDriveFields {
+    initiative_id: Uuid,
 }
 
 #[derive(Debug, FromRow)]
@@ -3399,9 +3519,18 @@ struct InitiativeRow {
     id: String,
     user_id: String,
     name: String,
+    project_id: Option<String>,
     created_at: DateTime<Utc>,
     updated_at: DateTime<Utc>,
     viewed_at: Option<DateTime<Utc>>,
+    drive_fields: Option<sqlx::types::Json<InitiativeDriveFields>>,
+}
+
+/// Initiative folder facts carried by `drive_fields`.
+#[derive(Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+struct InitiativeDriveFields {
+    folder_id: String,
 }
 
 #[derive(Debug, FromRow)]
@@ -3612,6 +3741,7 @@ impl SoupRow {
                 extra: (),
             }),
             SoupRow::Project(ProjectRow {
+                appearance,
                 id,
                 user_id,
                 name,
@@ -3620,6 +3750,7 @@ impl SoupRow {
                 updated_at,
                 viewed_at,
                 deleted_at,
+                drive_fields,
             }) => SoupItem::Project(SoupProject {
                 id: Uuid::parse_str(&id).map_err(type_err)?,
                 name,
@@ -3629,6 +3760,8 @@ impl SoupRow {
                     .map(Uuid::from_str)
                     .transpose()
                     .map_err(type_err)?,
+                initiative_id: drive_fields.map(|fields| fields.0.initiative_id),
+                appearance: appearance.map(|value| value.0),
                 created_at,
                 updated_at,
                 viewed_at,
@@ -3640,6 +3773,8 @@ impl SoupRow {
                 id: row.id.parse().map_err(type_err)?,
                 name: row.name,
                 owner_id: Owner::from_principal_str(&row.user_id).map_err(type_err)?,
+                folder_id: parse_folder_id(row.drive_fields.map(|fields| fields.0.folder_id))?,
+                parent_folder_id: parse_folder_id(row.project_id)?,
                 created_at: row.created_at,
                 updated_at: row.updated_at,
                 viewed_at: row.viewed_at,
@@ -3795,16 +3930,35 @@ async fn expanded_dynamic_cursor_soup_hydrated(
         )
     };
     let (mut builder, feed_reads) = build(item_source, &mut document_ids);
-    if let Some(reads) = feed_reads {
-        let effective_source_count = effective_scan_source_count(cursor.filter(), &sources);
-        if !scan_bound(&mut transaction, effective_source_count)
-            .await?
-            .allows(reads, query_limit)
-        {
-            document_ids = DocumentIdArrays::starting_at(first_document_ids);
-            (builder, _) = build(ItemSource::ItemTables, &mut document_ids);
+    let route = match feed_reads {
+        None if item_source == ItemSource::ItemTables => {
+            PageRoute::item_tables(ItemTablesReason::Disabled)
         }
-    }
+        None if !feed_orders(*cursor.sort_method()) => {
+            PageRoute::item_tables(ItemTablesReason::Sort)
+        }
+        None => PageRoute::item_tables(ItemTablesReason::NoArm),
+        Some(reads) => {
+            let effective_source_count = effective_scan_source_count(cursor.filter(), &sources);
+            match scan_bound(&mut transaction, effective_source_count)
+                .await?
+                .fallback(reads, query_limit)
+            {
+                None => PageRoute::SourceItems {
+                    reads,
+                    scan_sources: effective_source_count,
+                },
+                Some(reason) => {
+                    document_ids = DocumentIdArrays::starting_at(first_document_ids);
+                    (builder, _) = build(ItemSource::ItemTables, &mut document_ids);
+                    PageRoute::ItemTables {
+                        reason,
+                        scan_sources: Some(effective_source_count),
+                    }
+                }
+            }
+        }
+    };
     let mut query = builder
         .build()
         .bind(user_id.as_ref())
@@ -3834,7 +3988,7 @@ async fn expanded_dynamic_cursor_soup_hydrated(
     for ids in document_ids.into_binds() {
         query = query.bind(ids);
     }
-    let query_span = tracing::info_span!("soup.sql.fetch_decode", rows = tracing::field::Empty);
+    let query_span = route.fetch_decode_span(sources.all.len(), query_limit);
     let items = query
         // Unnamed statement: the SQL text varies per filter shape and per
         // interpolated literal (dates change daily), so a cached prepared
@@ -3851,7 +4005,7 @@ async fn expanded_dynamic_cursor_soup_hydrated(
         .fetch_all(&mut *transaction)
         .instrument(query_span.clone())
         .await?;
-    query_span.record("rows", items.len());
+    query_span.record("rows", i64::try_from(items.len()).unwrap_or(i64::MAX));
     drop(query_span);
     transaction.commit().await?;
 
@@ -4562,7 +4716,8 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
         query = query.bind(ids);
     }
 
-    let query_span = tracing::info_span!("soup.sql.fetch_decode", rows = tracing::field::Empty);
+    let query_span = PageRoute::item_tables(ItemTablesReason::Grouped)
+        .fetch_decode_span(sources.all.len(), query_limit);
     let rows: Vec<GroupedSoupRow> = query
         // Unnamed statement — same rationale as expanded_dynamic_cursor_soup:
         // filter-shaped SQL text gets no reuse from the statement cache but
@@ -4571,7 +4726,7 @@ pub async fn expanded_dynamic_cursor_soup_grouped(
         .fetch_all(&mut *transaction)
         .instrument(query_span.clone())
         .await?;
-    query_span.record("rows", rows.len());
+    query_span.record("rows", i64::try_from(rows.len()).unwrap_or(i64::MAX));
     drop(query_span);
     transaction.commit().await?;
 

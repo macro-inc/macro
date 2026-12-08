@@ -1463,6 +1463,18 @@ export const setEntityPropertyParams = zod.object({
 
 export const setEntityPropertyBody = zod
   .object({
+    add_ids: zod
+      .array(zod.uuid())
+      .nullish()
+      .describe(
+        'Task dependencies to add to the currently stored relationships.'
+      ),
+    remove_ids: zod
+      .array(zod.uuid())
+      .nullish()
+      .describe(
+        'Task dependencies to remove from the currently stored relationships.'
+      ),
     value: zod
       .union([
         zod.null(),
@@ -2194,3 +2206,87 @@ export const promoteTagResponse = zod
       ),
   })
   .describe('Property option response (API representation).');
+
+/**
+ * @summary Read the authenticated user's personal and current-team completion policies.
+ */
+export const getTaskSettingsResponse = zod
+  .object({
+    personal: zod
+      .object({
+        can_edit: zod.boolean(),
+        prevent_completing_blocked_tasks: zod.boolean(),
+        scope: zod
+          .enum(['personal', 'team'])
+          .describe('The account or team that controls one completion policy.'),
+        team_id: zod.uuid().nullish(),
+        team_name: zod.string().nullish(),
+      })
+      .describe("A policy and the caller's edit capability."),
+    team: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            can_edit: zod.boolean(),
+            prevent_completing_blocked_tasks: zod.boolean(),
+            scope: zod
+              .enum(['personal', 'team'])
+              .describe(
+                'The account or team that controls one completion policy.'
+              ),
+            team_id: zod.uuid().nullish(),
+            team_name: zod.string().nullish(),
+          })
+          .describe("A policy and the caller's edit capability."),
+      ])
+      .optional(),
+  })
+  .describe('Both policies available to the authenticated user.');
+
+/**
+ * @summary Update the selected policy after domain authorization and scope checks.
+ */
+export const patchTaskSettingsBody = zod
+  .object({
+    prevent_completing_blocked_tasks: zod.boolean(),
+    scope: zod
+      .enum(['personal', 'team'])
+      .describe('The account or team that controls one completion policy.'),
+    team_id: zod.uuid().nullish(),
+  })
+  .describe('Setting write scoped to the controller the user last viewed.');
+
+export const patchTaskSettingsResponse = zod
+  .object({
+    personal: zod
+      .object({
+        can_edit: zod.boolean(),
+        prevent_completing_blocked_tasks: zod.boolean(),
+        scope: zod
+          .enum(['personal', 'team'])
+          .describe('The account or team that controls one completion policy.'),
+        team_id: zod.uuid().nullish(),
+        team_name: zod.string().nullish(),
+      })
+      .describe("A policy and the caller's edit capability."),
+    team: zod
+      .union([
+        zod.null(),
+        zod
+          .object({
+            can_edit: zod.boolean(),
+            prevent_completing_blocked_tasks: zod.boolean(),
+            scope: zod
+              .enum(['personal', 'team'])
+              .describe(
+                'The account or team that controls one completion policy.'
+              ),
+            team_id: zod.uuid().nullish(),
+            team_name: zod.string().nullish(),
+          })
+          .describe("A policy and the caller's edit capability."),
+      ])
+      .optional(),
+  })
+  .describe('Both policies available to the authenticated user.');

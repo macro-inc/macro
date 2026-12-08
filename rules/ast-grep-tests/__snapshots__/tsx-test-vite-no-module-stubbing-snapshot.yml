@@ -1,0 +1,102 @@
+id: tsx-test-vite-no-module-stubbing
+snapshots:
+  config.resolve.alias = stubs;:
+    labels:
+    - source: config.resolve.alias = stubs
+      style: primary
+      start: 0
+      end: 28
+  'const config = { resolve: { alias } };':
+    labels:
+    - source: alias
+      style: primary
+      start: 28
+      end: 33
+    - source: resolve
+      style: secondary
+      start: 17
+      end: 24
+    - source: 'resolve: { alias }'
+      style: secondary
+      start: 17
+      end: 35
+    - source: '{ alias }'
+      style: secondary
+      start: 26
+      end: 35
+  'const plugin = { name: ''stub-example'', resolveId };':
+    labels:
+    - source: resolveId
+      style: primary
+      start: 39
+      end: 48
+  'const plugin = { name: ''stub-example'', resolveId(id) { return stub(id); } };':
+    labels:
+    - source: resolveId(id) { return stub(id); }
+      style: primary
+      start: 39
+      end: 73
+    - source: resolveId
+      style: secondary
+      start: 39
+      end: 48
+  'const plugin = { name: ''stub-example'', resolveId: (id) => stub(id) };':
+    labels:
+    - source: 'resolveId: (id) => stub(id)'
+      style: primary
+      start: 39
+      end: 66
+    - source: resolveId
+      style: secondary
+      start: 39
+      end: 48
+  ? |
+    export default defineConfig({
+      'resolve': { 'alias': [{ find: /example/, replacement: './stub.ts' }] },
+    });
+  : labels:
+    - source: '''alias'': [{ find: /example/, replacement: ''./stub.ts'' }]'
+      style: primary
+      start: 45
+      end: 101
+    - source: '''alias'''
+      style: secondary
+      start: 45
+      end: 52
+    - source: '''resolve'''
+      style: secondary
+      start: 32
+      end: 41
+    - source: '''resolve'': { ''alias'': [{ find: /example/, replacement: ''./stub.ts'' }] }'
+      style: secondary
+      start: 32
+      end: 103
+    - source: '{ ''alias'': [{ find: /example/, replacement: ''./stub.ts'' }] }'
+      style: secondary
+      start: 43
+      end: 103
+  ? |
+    export default defineConfig({
+      resolve: { alias: { '@app/example': './stub.ts' } },
+    });
+  : labels:
+    - source: 'alias: { ''@app/example'': ''./stub.ts'' }'
+      style: primary
+      start: 43
+      end: 81
+    - source: alias
+      style: secondary
+      start: 43
+      end: 48
+    - source: resolve
+      style: secondary
+      start: 32
+      end: 39
+    - source: 'resolve: { alias: { ''@app/example'': ''./stub.ts'' } }'
+      style: secondary
+      start: 32
+      end: 83
+    - source: '{ alias: { ''@app/example'': ''./stub.ts'' } }'
+      style: secondary
+      start: 41
+      end: 83

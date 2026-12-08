@@ -10,7 +10,6 @@ const CIPHERTEXT_BYTES: usize = 8192;
 
 #[derive(Clone)]
 pub(super) struct KnownGood {
-    pub key_arn: String,
     pub ciphertext: Vec<u8>,
     context: [u8; 32],
     at: Instant,
@@ -50,25 +49,15 @@ impl Health {
             .seen = now;
     }
 
-    pub fn success(
-        &mut self,
-        id: Uuid,
-        context: [u8; 32],
-        key_arn: Option<String>,
-        ciphertext: &[u8],
-    ) {
+    pub fn success(&mut self, id: Uuid, context: [u8; 32], ciphertext: &[u8]) {
         self.observe(id);
         if let Some(entry) = self.0.get_mut(&id) {
             entry.unreadable = false;
-            entry.good = key_arn
-                .filter(|arn| arn.len() <= 2048)
-                .filter(|_| ciphertext.len() <= CIPHERTEXT_BYTES)
-                .map(|key_arn| KnownGood {
-                    key_arn,
-                    ciphertext: ciphertext.to_vec(),
-                    context,
-                    at: Instant::now(),
-                });
+            entry.good = (ciphertext.len() <= CIPHERTEXT_BYTES).then(|| KnownGood {
+                ciphertext: ciphertext.to_vec(),
+                context,
+                at: Instant::now(),
+            });
         }
     }
 

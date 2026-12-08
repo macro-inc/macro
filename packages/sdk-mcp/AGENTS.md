@@ -25,6 +25,8 @@ tag changes the snapshots: review the diff, then `bunx vitest run -u`.
 
 ## Gotchas
 
+- After SDK method or hint-tag changes, regenerate the catalog, review both tool snapshots and grouped membership expectations, then run the package checks.
+
 - A failed `webUrl()` lookup never replaces a completed operation's result.
 - Results serialize handles through `toJSON`; any other class instance becomes
   its class name so no authenticated client leaks.

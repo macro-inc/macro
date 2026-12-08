@@ -1,4 +1,4 @@
-import { inEnglish, t } from '@app/lib/i18n';
+import { formatLocale, inEnglish, t } from '@app/lib/i18n';
 import type { EventReminderOverride } from '@service-storage/generated/schemas/eventReminderOverride';
 import type { EventReminders } from '@service-storage/generated/schemas/eventReminders';
 import type { EventType } from '@service-storage/generated/schemas/eventType';
@@ -24,6 +24,24 @@ export const REMINDER_PRESET_MINUTES = [
   minutesInWeek,
 ];
 
+/** Parse the inline custom reminder without accepting fractional or unsafe offsets. */
+export function customReminderMinutes(
+  amount: string,
+  unit: 'minutes' | 'hours' | 'days'
+): number | undefined {
+  if (amount.trim() === '') return undefined;
+  const value = Number(amount);
+  const multiplier = { minutes: 1, hours: minutesInHour, days: minutesInDay }[
+    unit
+  ];
+  const minutes = value * multiplier;
+  return Number.isSafeInteger(value) &&
+    value >= 0 &&
+    Number.isSafeInteger(minutes)
+    ? minutes
+    : undefined;
+}
+
 /** A translated label for a single reminder offset. */
 export function formatReminderOffset(minutes: number): string {
   if (minutes === 0) return t('calendar.reminderAtStart');
@@ -40,6 +58,38 @@ export function formatReminderOffset(minutes: number): string {
       count: minutes / minutesInHour,
     });
   return t('calendar.reminderMinutesBefore', { count: minutes });
+}
+
+/** An offset's amount alone ("10 min"), for a list that says "before" once. */
+function formatReminderAmount(minutes: number): string {
+  if (minutes % minutesInWeek === 0)
+    return t('calendar.reminderWeeksShort', { count: minutes / minutesInWeek });
+  if (minutes % minutesInDay === 0)
+    return t('calendar.reminderDaysShort', { count: minutes / minutesInDay });
+  if (minutes % minutesInHour === 0)
+    return t('calendar.reminderHoursShort', { count: minutes / minutesInHour });
+  return t('calendar.reminderMinutesShort', { count: minutes });
+}
+
+/** Several offsets with one "before": "10 min, 1 day before". */
+export function formatReminderList(minutes: readonly number[]): string {
+  // A list of separate reminders ("10分、1日前"), never one combined
+  // duration, which the `unit` type would read it as.
+  const list = new Intl.ListFormat(formatLocale(), {
+    type: 'conjunction',
+    style: 'narrow',
+  });
+  const before = minutes.filter((offset) => offset > 0);
+  return list.format([
+    ...(minutes.includes(0) ? [t('calendar.reminderAtStart')] : []),
+    ...(before.length > 0
+      ? [
+          t('calendar.remindersBefore', {
+            offsets: list.format(before.map(formatReminderAmount)),
+          }),
+        ]
+      : []),
+  ]);
 }
 
 /** The same label in English, for the event forms not translated yet. */

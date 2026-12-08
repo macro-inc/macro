@@ -17,7 +17,7 @@ source: written
 
 # fix(scheduling): hide search over the connect calendar prompt
 
-[#13669](https://github.com/macro-inc/macro/pull/13669), merged YYYY-MM-DD.
+[#13669](https://github.com/macro-inc/macro/pull/13669), merged 2026-12-04.
 
 ## Symptom
 

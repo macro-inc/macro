@@ -92,7 +92,10 @@ async fn a_secret_moved_to_another_user_does_not_decrypt() {
         .unwrap();
     let result = cipher.open(&bob, &sealed).await;
 
-    assert!(matches!(result, Err(CipherError::Kms(error)) if !error.is_retryable()));
+    assert!(matches!(
+        result,
+        Err(CipherError::Kms(error)) if !error.is_retryable() && error.is_invalid_ciphertext()
+    ));
 }
 
 #[tokio::test]
@@ -240,5 +243,7 @@ async fn a_refused_call_is_not_retryable_and_an_unavailable_one_is() {
         .await;
 
     assert!(refused.is_err_and(|error| !error.is_retryable()));
+    assert!(!KmsError::refused().is_invalid_ciphertext());
+    assert!(!KmsError::unavailable().is_invalid_ciphertext());
     assert!(unavailable.is_err_and(|error| error.is_retryable()));
 }

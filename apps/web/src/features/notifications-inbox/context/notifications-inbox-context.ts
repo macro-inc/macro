@@ -163,6 +163,8 @@ export type NotificationsInboxContext = {
    * resolves after it loads.
    */
   userName: (userId: string) => string | undefined;
+  /** Resolve a team join sender's displayable mailbox when the notice has no name. */
+  memberEmail?: (userId: string) => string | undefined;
   /**
    * The sender a notification names itself, which outranks a Macro user's
    * name: a GitHub login, or a discussion's sender display name.

@@ -141,6 +141,7 @@ describe('createInboxFilters', () => {
           'calendar',
           'access',
           'agents',
+          'team',
         ],
       });
       expect(createInboxFilters(storage).filters()).toEqual(filters.filters());

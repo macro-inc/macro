@@ -3,10 +3,10 @@
 Repository rules that a short script can check: file layout, naming, the shape
 of the tree. Code structure belongs in [`rules/ast-grep/`](../rules/ast-grep/).
 
-Run them all with `just checks` (or `python3 checks/run.py`); `just check` and
-CI's Conventions workflow run them too. The Cargo layout check uses Git's
-tracked paths to check directory names without scanning build output or
-untracked fixtures.
+Run them all with `just checks` (or `python3 checks/run.py`); `just check` runs
+them too, and every `PR CI` run does (`repository checks`, which
+`CI gate` waits for). The Cargo layout check uses Git's tracked paths to check
+directory names without scanning build output or untracked fixtures.
 
 ## Layout
 
@@ -29,3 +29,12 @@ untracked fixtures.
    ([`test_service_dir_names.py`](tests/test_service_dir_names.py)).
 
 `run.py` finds the new files by itself; there is nothing to register.
+
+## Email domain literals
+
+The [email domain check](checks/python/macro_email_domain.py) rejects new
+`@macro.com` literals in tracked source and configuration, including runtime
+Markdown. It ignores case and reports each file's count and how far it exceeds
+its baseline. Use feature flags for account-specific behavior. When removing
+existing literals, lower the file's baseline count in the check or delete its
+entry if none remain.

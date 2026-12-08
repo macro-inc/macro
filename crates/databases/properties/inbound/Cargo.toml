@@ -30,6 +30,7 @@ schemars = { workspace = true, optional = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 thiserror = { workspace = true }
+system_properties_core = { workspace = true, default-features = false }
 tokio = {workspace = true, features = ["macros"]}
 tracing = { workspace = true }
 utoipa = {workspace = true}
@@ -42,6 +43,7 @@ macro_authorization_inbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 ai_toolset = { workspace = true }
+document_sub_type = { workspace = true }
 properties_core = { workspace = true, features = ["mock"], default-features = false }
 rootcause = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

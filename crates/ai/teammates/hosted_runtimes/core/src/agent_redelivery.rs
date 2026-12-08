@@ -11,8 +11,8 @@
 //! The agent's current API key keeps working until the agent reports online
 //! with the new one (`team_agents`' online report retires the keys it
 //! replaced), so a redelivery that never reaches the agent leaves its Macro
-//! access as it was. Its repository token and the computer's browser network
-//! key are single credentials, replaced when issued.
+//! access as it was. Its repository token is a single credential, replaced
+//! when issued.
 
 use macro_user_id::user_id::MacroUserIdStr;
 use serde::{Deserialize, Serialize};
@@ -67,8 +67,8 @@ pub enum Revocation {
     /// The environment was not handed over: the previous key stays the
     /// agent's. A key issued for it stays unused until a later redelivery
     /// is confirmed or the guest is recreated. If it was issued, the
-    /// agent's repository token and browser network key were replaced and
-    /// the agent can't use its old ones: redeliver again.
+    /// agent's repository token was replaced and the agent can't use its
+    /// old one: redeliver again.
     Kept,
 }
 

@@ -1,10 +1,11 @@
-import { addDays, addHours } from 'date-fns';
+import { addDays, addMinutes } from 'date-fns';
+import { CALENDAR_SLOT_MINUTES } from './composer-timing';
 
-/** A phone slot tap selects one hour, or one exclusive calendar day. */
+/** A phone slot tap selects a quarter hour, or one exclusive calendar day. */
 export function phoneSlotRange(start: Date, allDay: boolean) {
   return {
     start,
-    end: allDay ? addDays(start, 1) : addHours(start, 1),
+    end: allDay ? addDays(start, 1) : addMinutes(start, CALENDAR_SLOT_MINUTES),
     allDay,
   };
 }

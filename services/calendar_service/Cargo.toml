@@ -17,7 +17,12 @@ path = "src/openapi.rs"
 connection_gateway = []
 default = ["connection_gateway"]
 
+[[bin]]
+name = "calendar_service_doppler_config"
+path = "src/doppler_config.rs"
+
 [dependencies]
+doppler-config = { workspace = true }
 email_api_client_core = { workspace = true  }
 email_api_client_outbound = { workspace = true, features = ["outbound-outlook", "microsoft-gate"] }
 anyhow = { workspace = true }

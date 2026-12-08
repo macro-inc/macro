@@ -1,12 +1,14 @@
 //! The host as a whole: its goldens, its memory limits, and what it reports.
 
+use std::collections::HashMap;
+
 use firecracker_host_api::{
-    GoldenImage, GoldenKey, HostInfo, HostLimits, ImageFileName, NetworkSlots, StageImage,
-    StagedImage,
+    GoldenImage, GoldenKey, GoldenUsage, HostInfo, HostLimits, ImageFileName, NetworkSlots,
+    StageImage, StagedImage,
 };
 
-use super::{HostError, HostProbe, HostService, InvalidRequest, internal};
-use crate::domain::ports::{Disks, GoldenAvailability, Goldens, Machines, Store};
+use super::{GoldenInUse, HostError, HostProbe, HostService, InvalidRequest, internal};
+use crate::domain::ports::{Disks, GoldenAvailability, GoldenDeletion, Goldens, Machines, Store};
 
 #[cfg(test)]
 mod test;
@@ -32,6 +34,75 @@ impl<S: Store, D: Disks, G: Goldens, M: Machines, P: HostProbe> HostService<S, D
     /// Every golden.
     pub fn goldens(&self) -> Vec<GoldenImage> {
         self.goldens.list()
+    }
+
+    /// Every golden and what depends on it: datasets cloned from it and
+    /// computers on its image and shape.
+    #[tracing::instrument(name = "firecracker_host.golden_usage", skip_all, fields(goldens = tracing::field::Empty), err)]
+    pub async fn golden_usage(&self) -> Result<Vec<GoldenUsage>, HostError> {
+        let computers = self.computers_by_golden().await;
+        let mut usage = Vec::new();
+        for golden in self.goldens.list() {
+            let clones = self
+                .disks
+                .golden_clones(&golden.key)
+                .await
+                .map_err(internal)?;
+            usage.push(GoldenUsage {
+                computers: computers.get(&golden.key).copied().unwrap_or(0),
+                clones,
+                key: golden.key,
+                state: golden.state,
+            });
+        }
+        tracing::Span::current().record("goldens", usage.len());
+        Ok(usage)
+    }
+
+    /// Delete a golden; absent is fine. Refused, and kept whole, while a
+    /// computer on this host runs its image in its shape, a dataset is
+    /// cloned from it or a golden build is under way. The control plane
+    /// decides which goldens to drop; this check never trusts it.
+    #[tracing::instrument(name = "firecracker_host.golden_delete", skip_all, fields(image = %key.image, vcpus = i64::from(key.vcpus), memory_mib = i64::from(key.memory_mib)))]
+    pub async fn delete_golden(&self, key: GoldenKey) -> Result<(), HostError> {
+        if !super::image_name_is_safe(key.image.as_str()) {
+            return Err(InvalidRequest::UnsafeImage(key.image).into());
+        }
+        let computers = self
+            .computers_by_golden()
+            .await
+            .get(&key)
+            .copied()
+            .unwrap_or(0);
+        if computers > 0 {
+            return Err(HostError::GoldenInUse(
+                key.image,
+                GoldenInUse::Computers(computers),
+            ));
+        }
+        match self.goldens.delete(&key).await.map_err(internal)? {
+            GoldenDeletion::Deleted => {
+                tracing::info!(image = %key.image, vcpus = key.vcpus, memory_mib = key.memory_mib, "golden deleted");
+                Ok(())
+            }
+            GoldenDeletion::Cloned => Err(HostError::GoldenInUse(key.image, GoldenInUse::Cloned)),
+            GoldenDeletion::BuildUnderWay => Err(HostError::GoldenInUse(
+                key.image,
+                GoldenInUse::BuildUnderWay,
+            )),
+        }
+    }
+
+    /// How many computers on this host run each golden's image and shape.
+    /// Waits for each computer's lock, so a create under way is counted.
+    async fn computers_by_golden(&self) -> HashMap<GoldenKey, u32> {
+        let mut computers = HashMap::new();
+        for entry in self.entries() {
+            if let Some(record) = entry.lock().await.as_ref() {
+                *computers.entry(record.golden_key()).or_insert(0) += 1;
+            }
+        }
+        computers
     }
 
     /// Stage an image unless it is in place with these contents.

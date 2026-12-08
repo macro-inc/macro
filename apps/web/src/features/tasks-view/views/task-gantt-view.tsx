@@ -3,7 +3,6 @@ import { Gantt } from '@app/components/gantt/gantt';
 import { deriveGanttRange } from '@app/components/gantt/gantt-date';
 import type { SoupLoadMoreRow } from '@app/features/soup';
 import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
-import { UserIcon } from '@core/component/UserIcon';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   getPropertyOptionLabel,
@@ -13,6 +12,7 @@ import {
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { Button, cn, Layer } from '@ui';
@@ -321,7 +321,7 @@ export function TaskGanttView(props: {
                                     />
                                   </Match>
                                   <Match when={props.groupBy === 'assignee'}>
-                                    <UserIcon
+                                    <AssigneeAvatar
                                       id={group().groupId}
                                       size="sm"
                                       suppressClick

@@ -119,6 +119,7 @@ pub mod container {
 
 /// One entry written (`value`) or deleted (`None`).
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct EntryChange {
     /// The map.
@@ -150,12 +151,25 @@ pub struct TextEntry {
 }
 
 #[derive(Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(specta::Type),
+    serde(rename = "TextEntry")
+)]
 struct TextEntryWire {
     raw: String,
     hash: String,
     tag: String,
     head: String,
     text: Vec<DeltaOp>,
+}
+
+/// On the wire a `TextEntry` is its `TextEntryWire`.
+#[cfg(feature = "typescript")]
+impl specta::Type for TextEntry {
+    fn definition(types: &mut specta::Types) -> specta::datatype::DataType {
+        TextEntryWire::definition(types)
+    }
 }
 
 impl From<TextEntry> for TextEntryWire {
@@ -197,6 +211,7 @@ impl TryFrom<TextEntryWire> for TextEntry {
 
 /// A change to one shared text.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(tag = "op", rename_all = "camelCase")]
 pub enum TextEdit {
     /// The text is new, or replaced whole (what a peer sends for a text
@@ -222,6 +237,7 @@ pub enum TextEdit {
 
 /// One change to the `pptxText` container.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct TextChange {
     /// The text's key.
@@ -233,6 +249,7 @@ pub struct TextChange {
 
 /// One change to the shared maps.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(untagged)]
 pub enum CollabChange {
     /// A string-map entry.
@@ -263,12 +280,28 @@ impl From<TextChange> for CollabChange {
     }
 }
 
+/// The flattened wire object's index signature covers the named text map too.
+#[cfg(feature = "typescript")]
+#[derive(Serialize, specta::Type)]
+#[serde(untagged)]
+#[expect(dead_code, reason = "used only to describe the TypeScript wire type")]
+enum EntryMap {
+    Strings(BTreeMap<String, String>),
+    Texts(BTreeMap<String, TextEntry>),
+}
+
 /// A collaborative presentation's maps: container → key → value, and the
 /// shared texts (format 2).
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(specta::Type),
+    serde(rename = "CollabEntries")
+)]
 pub struct Entries {
     /// The string maps.
     #[serde(flatten)]
+    #[cfg_attr(feature = "typescript", specta(type = BTreeMap<String, EntryMap>))]
     pub maps: BTreeMap<String, BTreeMap<String, String>>,
     /// The shared texts by key.
     #[serde(

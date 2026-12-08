@@ -830,6 +830,13 @@ impl AccessRepository for MockRepo {
         Ok(Default::default())
     }
 
+    async fn get_merged_crm_history_ids(
+        &self,
+        _: &[(EntityType, String)],
+    ) -> Result<crate::models::MergedCrmIds, AccessError> {
+        Ok(Default::default())
+    }
+
     async fn get_crm_contact_access(
         &self,
         _contact_id: &str,

@@ -281,7 +281,7 @@ sources changed).
   fidelity checks with the pinned LibreOffice. See
   [tests/corpus/README.md](tests/corpus/README.md).
 - The web editor has Playwright tests against a fixture page:
-  `apps/web/src/features/block-pptx/browser-test`, plus an opt-in engine
+  `apps/web/tests/engines/pptx`, plus an opt-in engine
   benchmark there (`bench.config.ts`).
 
 Current state (55 decks, 517 slides; LibreOffice 24.2 references with the

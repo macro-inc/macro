@@ -15,7 +15,7 @@ source: written
 
 # fix(email): keep a scheduled draft's summary visible in the phone composer
 
-[#13688](https://github.com/macro-inc/macro/pull/13688), merged YYYY-MM-DD.
+[#13688](https://github.com/macro-inc/macro/pull/13688), merged 2026-12-04.
 
 ## Symptom
 

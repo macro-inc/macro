@@ -8,6 +8,45 @@ use crate::model::{
 };
 use chrono::{DateTime, Utc};
 
+/// Maximum number of explicit company IDs admitted for
+/// [`CrmCompanyHiddenFilter::IncludeHidden`].
+///
+/// Matches the `OFFSET 0`-fenced `BETWEEN 1 AND 500` PK lookup branch in
+/// `list_companies_for_soup.sql` and `PrimarySoupItemLoader`'s batch limit so
+/// larger saved lists keep the `crm_companies_team_hidden_id_idx` path.
+pub const MAX_EXACT_ID_INCLUDE_HIDDEN: usize = 500;
+
+/// Which archived state (`crm_companies.hidden`) a Soup company listing returns.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum CrmCompanyHiddenFilter {
+    /// Active (non-archived) companies only (`hidden = FALSE`). Default for lists and search.
+    #[default]
+    VisibleOnly,
+    /// Archived companies only (`hidden = TRUE`). Requires a team admin or owner role.
+    HiddenOnly,
+    /// Both active and archived companies for bounded explicit-ID lookups
+    /// (`1..=MAX_EXACT_ID_INCLUDE_HIDDEN`).
+    ///
+    /// [`crate::service::CrmService::list_companies_for_soup`] admits this only
+    /// when `1..=MAX_EXACT_ID_INCLUDE_HIDDEN` ids are supplied and the caller
+    /// holds a team admin or owner role; otherwise it narrows to
+    /// [`Self::VisibleOnly`].
+    IncludeHidden,
+}
+
+impl CrmCompanyHiddenFilter {
+    /// SQL `$5` parameter for `list_companies_for_soup.sql` and
+    /// `list_companies_by_name.sql`: `Some(false)` for active only, `Some(true)`
+    /// for archived only, `None` to accept both on explicit-ID branches.
+    pub fn as_sql_param(self) -> Option<bool> {
+        match self {
+            Self::VisibleOnly => Some(false),
+            Self::HiddenOnly => Some(true),
+            Self::IncludeHidden => None,
+        }
+    }
+}
+
 /// Sort order for [`CompaniesRepository::list_companies_for_soup`]. All
 /// variants tiebreak on `id DESC` for deterministic pagination. The two
 /// `Viewed*` variants require a `user_id` (the `UserHistory` join is
@@ -59,7 +98,9 @@ pub struct CrmCompanySoupCursor {
 /// The CompaniesRepository defines persistence operations for CRM
 /// companies and their associated domains.
 pub trait CompaniesRepository:
-    super::email_privacy::EmailPrivacyRepository + super::auth::CrmMemberAccess
+    super::contact_phones::ContactPhonesRepository
+    + super::email_privacy::EmailPrivacyRepository
+    + super::auth::CrmMemberAccess
 {
     /// Current membership and effective CRM access, without a permission cache.
     fn current_member_access(
@@ -129,6 +170,17 @@ pub trait CompaniesRepository:
         entity_types: &[properties_types::EntityType],
     ) -> impl Future<Output = Result<Vec<super::association::CrmActivityEdge>, CrmError>> + Send;
 
+    /// Recover live-mail hints from currently eligible stored messages. The
+    /// write must still recheck eligibility; this read grants no authority.
+    fn live_contact_interactions(
+        &self,
+        team: uuid::Uuid,
+        link: uuid::Uuid,
+        email: &str,
+    ) -> impl Future<
+        Output = Result<Option<crate::email_policy_work::EmailPolicyInteraction>, CrmError>,
+    > + Send;
+
     /// Idempotently ingest eligible stored mailbox history for a contact.
     /// The transaction rechecks current team membership, explicit consent for
     /// this exact primary mailbox, and both team and contributor exclusions.
@@ -175,10 +227,6 @@ pub trait CompaniesRepository:
     /// 3. Records the `crm_contact_sources` row for `link_id`.
     ///
     /// [`populate_contact`]: CompaniesRepository::populate_contact
-    #[expect(
-        clippy::too_many_arguments,
-        reason = "mirrors populate_contact's inputs"
-    )]
     fn populate_unfiled_contact(
         &self,
         team_id: &uuid::Uuid,
@@ -186,9 +234,6 @@ pub trait CompaniesRepository:
         domain: &str,
         email: &str,
         name: Option<&str>,
-        first_at: DateTime<Utc>,
-        last_at: DateTime<Utc>,
-        is_sent: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
     /// Manually creates a contact for `team_id` without a company, with
@@ -594,11 +639,11 @@ pub trait CompaniesRepository:
     /// via [`set_contact_hidden`]; un-hide blanket-resets contacts to
     /// visible regardless of how each one got hidden.
     ///
-    /// Hide additionally forces `email_sync = false`, blocking ingestion and
-    /// team email access. Unhide enables sync unless a company domain or its parent
-    /// is explicitly team-blocked, and schedules consent-aware history in the
-    /// same transaction when eligibility returns. Refuse hiding when that
-    /// exclusion covers a team member's primary connected mailbox domain.
+    /// Unmarked archives still disable email until the follow-up activation.
+    /// Archive retries and unhide preserve a marked archive's sync state;
+    /// older archives resume sync unless a domain or parent is explicitly blocked. Only
+    /// archive-derived blocks are removed. Consent-aware history is scheduled
+    /// in the same transaction when eligibility returns.
     ///
     /// Both branches hold the same per-`(team, domain)` advisory locks
     /// [`populate_contact`] takes so a populate-vs-hide race can't
@@ -738,10 +783,11 @@ pub trait CompaniesRepository:
 
     /// Lists a team's CRM companies for the soup feed, hydrated with
     /// domains and primary-domain directory metadata. Record visibility is
-    /// independent of email consent. `hidden = None` or `Some(false)` returns visible
-    /// companies; `Some(true)` returns hidden companies — the caller
-    /// is responsible for enforcing admin/owner role before reaching
-    /// this method (soup's axum router does this). Empty `company_ids`
+    /// independent of email consent. `hidden` selects active rows
+    /// (`VisibleOnly`), archived rows (`HiddenOnly`), or both on explicit-ID
+    /// reads (`IncludeHidden`; browse queries with empty `company_ids` still
+    /// return active rows only). The caller is responsible for enforcing
+    /// admin/owner role before reaching this method. Empty `company_ids`
     /// = all rows matching the `hidden` filter; non-empty = whitelist.
     /// `search` keeps the companies whose shown name or any domain
     /// contains it, case-insensitively, in the same sort and paging.
@@ -759,7 +805,7 @@ pub trait CompaniesRepository:
         team_id: &uuid::Uuid,
         user_id: &str,
         company_ids: &[uuid::Uuid],
-        hidden: Option<bool>,
+        hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,

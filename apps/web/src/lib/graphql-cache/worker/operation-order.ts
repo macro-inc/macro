@@ -2,7 +2,7 @@ import { match, P } from 'ts-pattern';
 import type { CacheRequest } from '../protocol';
 
 /**
- * How an operation's teardown orders the queue.
+ * How an operation's teardown and its writes order the queue.
  *
  * Tearing down operation X removes X's registration in the engine: the
  * records it depends on and its retained watch view. Nothing else reads or
@@ -23,6 +23,17 @@ import type { CacheRequest } from '../protocol';
  * hears of a write its own read already saw only reads again. A watch read
  * that passes a teardown can also evict another view at the watch limit,
  * which only makes that view's next update a full read.
+ *
+ * A network write about X (its answer, or a write X started) runs below
+ * reads, but X's own reads never pass it:
+ *
+ * 4. A read of X queued after a write about X runs after it. X shows the
+ *    network answer before the write lands, and the write does not name X
+ *    among the operations it changed, so a read of X that ran first would
+ *    show X the cache from before its own answer, and nothing would correct
+ *    it. The worker queues a read of X that was waiting when the write
+ *    arrived behind the write as well (`readsAfter`), unless a teardown of X
+ *    or a lifecycle barrier stands between them.
  */
 
 /**
@@ -102,50 +113,68 @@ type Indexed = {
 export class OperationIndex<T extends Indexed> {
   private readonly touches = new Map<string, T[]>();
   private readonly teardowns = new Map<string, T[]>();
+  /** The network writes about each operation. */
+  private readonly writes = new Map<string, T[]>();
   private queuedTeardowns = 0;
+  private queuedWrites = 0;
 
-  /** Whether any queued request is a teardown: without one, nothing waits. */
+  /** Whether any queued request is a teardown. */
   get hasTeardowns(): boolean {
     return this.queuedTeardowns > 0;
   }
 
+  /**
+   * Whether any queued request is a teardown or a write about an operation:
+   * without one, nothing waits for anything here.
+   */
+  get ordersAny(): boolean {
+    return this.queuedTeardowns > 0 || this.queuedWrites > 0;
+  }
+
   add(queued: T): void {
     const teardown = queued.request.kind === 'teardown';
+    const write = isOperationWrite(queued);
     for (const op of queued.ops) {
       append(this.touches, op, queued);
       if (teardown) append(this.teardowns, op, queued);
+      if (write) append(this.writes, op, queued);
     }
     if (teardown) this.queuedTeardowns += 1;
+    if (write) this.queuedWrites += 1;
   }
 
   remove(queued: T): void {
     const teardown = queued.request.kind === 'teardown';
+    const write = isOperationWrite(queued);
     for (const op of queued.ops) {
       drop(this.touches, op, queued);
       if (teardown) drop(this.teardowns, op, queued);
+      if (write) drop(this.writes, op, queued);
     }
     if (teardown) this.queuedTeardowns -= 1;
+    if (write) this.queuedWrites -= 1;
   }
 
   /**
    * The request queued ahead of `queued` that it waits for, if any. A
-   * teardown waits for the first request about its operation; any other
-   * request waits for the first teardown of one of its operations.
+   * teardown waits for the first request about its operation; a read waits
+   * for the first teardown of, or network write about, one of its
+   * operations; any other request waits for the first teardown of one.
    */
   blockerOf(queued: T): T | undefined {
-    const ahead =
-      queued.request.kind === 'teardown' ? this.touches : this.teardowns;
-    let blocker: T | undefined;
-    for (const op of queued.ops) {
-      const first = ahead.get(op)?.[0];
-      if (
-        first !== undefined &&
-        first.seq < queued.seq &&
-        (blocker === undefined || first.seq < blocker.seq)
-      )
-        blocker = first;
-    }
-    return blocker;
+    if (queued.request.kind === 'teardown')
+      return firstAhead(this.touches, queued);
+    const teardown = firstAhead(this.teardowns, queued);
+    if (queued.request.kind !== 'read') return teardown;
+    return earlier(teardown, firstAhead(this.writes, queued));
+  }
+
+  /** The reads about `opId` queued after `after` (a `seq`), in queue order. */
+  readsAfter(opId: string, after: number): T[] {
+    const list = this.touches.get(opId) ?? [];
+    return list.filter(
+      (queued) => queued.seq > after && queued.request.kind === 'read'
+    );
   }
 
   /**
@@ -197,6 +226,35 @@ export class OperationIndex<T extends Indexed> {
     for (const link of chain) roots.set(link, root);
     return root;
   }
+}
+
+/** A network write that names an operation. */
+function isOperationWrite(queued: Indexed): boolean {
+  return queued.request.kind === 'write' && queued.ops.length > 0;
+}
+
+/** The first request in `lists` about one of `queued`'s operations queued
+ * ahead of it. */
+function firstAhead<T extends Indexed>(
+  lists: Map<string, T[]>,
+  queued: T
+): T | undefined {
+  let blocker: T | undefined;
+  for (const op of queued.ops) {
+    const first = lists.get(op)?.[0];
+    if (first !== undefined && first.seq < queued.seq)
+      blocker = earlier(blocker, first);
+  }
+  return blocker;
+}
+
+function earlier<T extends Indexed>(
+  a: T | undefined,
+  b: T | undefined
+): T | undefined {
+  if (a === undefined) return b;
+  if (b === undefined) return a;
+  return a.seq <= b.seq ? a : b;
 }
 
 function append<T>(lists: Map<string, T[]>, op: string, queued: T): void {

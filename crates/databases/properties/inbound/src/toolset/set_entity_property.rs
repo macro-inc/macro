@@ -4,6 +4,7 @@ use ai_toolset::{AsyncTool, RequestContext, ServiceContext, ToolCallError, ToolR
 use ai_toolset::{ToolAnnotated, ToolAnnotations};
 use async_trait::async_trait;
 use chrono::{DateTime, FixedOffset, NaiveTime, Utc};
+use entity_access_core::models::{BotAccessScope, EditAccessLevel, ViewAccessLevel};
 use entity_access_core::ports::EntityAccessService;
 use properties_core::service::PropertiesService;
 use properties_types::EntityType;
@@ -11,8 +12,8 @@ use properties_types::api::requests::SetPropertyValue;
 use properties_types::shared::{DateRange, EndsBeforeStart, EntityReference};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use system_properties_core::model::SystemPropertyKey;
 use uuid::Uuid;
-use {entity_access_core::models::BotAccessScope, entity_access_core::models::EditAccessLevel};
 
 use super::PropertiesToolContext;
 use super::get_entity_properties::{ToolEntityType, ToolPropertyTargetEntityType};
@@ -51,10 +52,12 @@ pub struct ToolDateRange {
     title = "SetEntityProperty",
     description = "Set or update a property value on an entity. Tasks are targeted as entity_type='document'. Projects in the Tasks UI are entity_type='initiative'; entity_type='project' still means a folder. Initiatives share the Assignees, Status, Priority, Start Date and Due Date definitions below and their clearing behavior. Project Status accepts only Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), and Completed (...0004); In Review and Canceled are task-only options. Provide the property_definition_id and exactly one value field matching the property's data type.
 
+For Blocked by and Blocking task dependencies, use add_entity_ids / remove_entity_ids to apply only those changes atomically. Do not send entity_refs unless replacing every relationship explicitly.
+
 For multi-select properties — including tags — prefer add_option_ids / remove_option_ids over option_ids: they add or remove just those options atomically, composing with concurrent edits. option_ids replaces the entire value, so a stale read can silently drop options someone else just added; only use it when the user asks to set the value to exactly a given list. To apply a tag, pass the tag set's property_definition_id and the tag's option id (both from ListTags) in add_option_ids; to remove a tag, use remove_option_ids.
 
 Tasks always have these system properties (use these property_definition_id values directly):
-- Assignees (00000001-0000-0000-0000-000000000001): entity type, multi-select. Use entity_refs with entity_type='user' and entity_id='macro|email@domain.com' for people or 'bot|<agent UUID>' for agents. Adding an agent starts its session and replies in the task discussion.
+- Assignees (00000001-0000-0000-0000-000000000001): entity type, multi-select. Use entity_refs with entity_type='user' and entity_id='macro|person@example.com' for people or 'bot|<agent UUID>' for agents. A task or project holds at most one agent, and only one the user can use (their own, their team's, or a built-in one); a second agent or anyone else's is refused, while replacing the agent in one write is allowed. Adding an agent starts it working on its own straight away, on the assigning user's AI allowance, replying in the task discussion; removing or replacing it never stops a session already running. Assign an agent only when asked.
 - Status (00000001-0000-0000-0000-000000000002): select_string, single. Options: Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), In Review (...0003), Completed (...0004), Canceled (...0005).
 - Priority (00000001-0000-0000-0000-000000000003): select_string, single. Options: Low (...0001), Medium (...0002), High (...0003), Urgent (...0004). Option IDs: 00000001-0000-0000-0003-0000000000XX.
 - Due Date (00000001-0000-0000-0000-000000000004): date, single. Use date_value with ISO 8601, and date_has_time true when the user gave a time of day (see date_has_time for the time zone).
@@ -62,10 +65,11 @@ Tasks always have these system properties (use these property_definition_id valu
 - Parent Task (00000001-0000-0000-0000-000000000005): entity, single. Use entity_ref with entity_type='task'.
 - Subtasks (00000001-0000-0000-0000-000000000006): entity, multi. Use entity_refs with entity_type='task'.
 - Story Points (00000001-0000-0000-0000-000000000009): number, single. Use number_value.
+- Blocked by (00000001-0000-0000-0000-000000000007) and Blocking (00000001-0000-0000-0000-000000000017): entity, multi. Use add_entity_ids / remove_entity_ids for task IDs; entity_refs explicitly replaces every link. A link requires edit access to the blocked task and view access to newly added blockers. Removing Blocked by needs only edit access to the blocked task; Blocking edits require edit access to changed dependents. Links grant no access.
 - Time logged (00000001-0000-0000-0000-000000000016) is the sum of the task's time entries in minutes, absent until time is logged, and cannot be set here: log time with LogTime.
 
 A task can belong to one project:
-- Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project, and the project's agents are assigned to the task.
+- Project (00000001-0000-0000-0000-000000000014): entity, single. Use entity_ref with entity_type='initiative' and the project UUID; send no value field to remove the task from its project. Setting it requires edit access to the task and the project. A task joining a project that has an agent is given that agent only if it has no agent of its own; it keeps its own. Changing a project's Assignees never changes the tasks already in it.
 
 CRM companies (entity_type='company', entity_id=the company UUID) and contacts (entity_type='contact', entity_id=the contact UUID) take the team's custom properties (a phone number, ...). Uncopied legacy company deal fields may still be returned by reads, but remain frozen; do not try to set them. Any member of the owning team can edit those of visible records; hidden records remain admin/owner-only. A company's deals (stage, owner, revenue) live on its pipeline entries: change them with UpdatePipelineEntries. A person's LinkedIn profile is the contact's own field, not a property.
 
@@ -149,6 +153,18 @@ pub struct SetEntityProperty {
     #[schemars(description = "For multi entity reference properties.")]
     #[serde(default)]
     pub entity_refs: Option<Vec<ToolEntityRef>>,
+
+    #[schemars(
+        description = "For task Blocked by / Blocking: add these task IDs without replacing existing links. Cannot be combined with value fields or option deltas."
+    )]
+    #[serde(default)]
+    pub add_entity_ids: Option<Vec<Uuid>>,
+
+    #[schemars(
+        description = "For task Blocked by / Blocking: remove these task IDs without replacing other links. Cannot be combined with value fields or option deltas."
+    )]
+    #[serde(default)]
+    pub remove_entity_ids: Option<Vec<Uuid>>,
 
     #[schemars(description = "For single link properties.")]
     #[serde(default)]
@@ -308,6 +324,78 @@ where
                 description: "You do not have edit access to this entity".to_string(),
                 internal_error: e.into(),
             })?;
+        let dependency_delta = if self.add_entity_ids.is_some() || self.remove_entity_ids.is_some()
+        {
+            if set_value.is_some()
+                || self.add_option_ids.is_some()
+                || self.remove_option_ids.is_some()
+            {
+                return Err(ToolCallError {
+                    description: "Dependency deltas cannot be combined with value or option fields"
+                        .into(),
+                    internal_error: anyhow::anyhow!("dependency delta combined with another field"),
+                });
+            }
+            Some(properties_core::model::TaskDependencyDelta {
+                add_ids: self.add_entity_ids.clone().unwrap_or_default(),
+                remove_ids: self.remove_entity_ids.clone().unwrap_or_default(),
+            })
+        } else {
+            None
+        };
+        if self.property_definition_id == SystemPropertyKey::BLOCKING_UUID
+            && self
+                .add_option_ids
+                .as_deref()
+                .unwrap_or_default()
+                .is_empty()
+            && self
+                .remove_option_ids
+                .as_deref()
+                .unwrap_or_default()
+                .is_empty()
+        {
+            let access = service_context
+                .entity_access_service
+                .generate_bot_entity_access_receipt::<ViewAccessLevel>(
+                    service_context.actor,
+                    BotAccessScope::user(request_context.user_id.clone()),
+                    &entity_id,
+                    entity_type,
+                )
+                .await
+                .map_err(|error| ToolCallError {
+                    description: "You do not have view access to this task".to_string(),
+                    internal_error: error.into(),
+                })?;
+            let result = if let Some(delta) = dependency_delta {
+                service_context
+                    .service
+                    .apply_task_dependency_delta(
+                        &access,
+                        None,
+                        self.property_definition_id,
+                        delta,
+                        None,
+                    )
+                    .await
+                    .map(|_| ())
+            } else {
+                service_context
+                    .service
+                    .set_task_blocking_with_effects(&access, set_value, None)
+                    .await
+                    .map(|_| ())
+            };
+            result.map_err(|error| ToolCallError {
+                description: format!("Failed to set property: {error}"),
+                internal_error: error.into(),
+            })?;
+            return Ok(SetEntityPropertyResponse {
+                success: true,
+                message: "Property updated successfully.".to_string(),
+            });
+        }
         // Prove the requesting user can edit the entity before writing anything.
         let entity_access_receipt = service_context
             .entity_access_service
@@ -322,6 +410,33 @@ where
                 description: "You do not have edit access to this entity".to_string(),
                 internal_error: e.into(),
             })?;
+        if let Some(delta) = dependency_delta {
+            let view = entity_access_receipt
+                .clone()
+                .try_into_requirement::<ViewAccessLevel>()
+                .map_err(|error| ToolCallError {
+                    description: "No view access".into(),
+                    internal_error: error.into(),
+                })?;
+            service_context
+                .service
+                .apply_task_dependency_delta(
+                    &view,
+                    Some(&entity_access_receipt),
+                    self.property_definition_id,
+                    delta,
+                    None,
+                )
+                .await
+                .map_err(|error| ToolCallError {
+                    description: format!("Failed to set property: {error}"),
+                    internal_error: error.into(),
+                })?;
+            return Ok(SetEntityPropertyResponse {
+                success: true,
+                message: "Property updated successfully.".into(),
+            });
+        }
         // Delta mode: add/remove specific options atomically so concurrent
         // edits to the same multi-select value are never overwritten.
         let add_option_ids = self.add_option_ids.as_deref().unwrap_or_default();

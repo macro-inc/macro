@@ -4103,3 +4103,411 @@ async fn a_scoped_session_cant_file_an_unregistered_document_in_a_shared_folder(
     .await
     .unwrap();
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn task_catalog_bindings_keep_creation_controllers_across_lifecycle_changes(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let private_id = uuid::Uuid::from_u128(0xbc01);
+    let shared_id = uuid::Uuid::from_u128(0xbc02);
+    let mut tx = pool.begin().await?;
+    for id in [private_id, shared_id] {
+        sqlx::query!(
+            "INSERT INTO \"Document\" (id, name, owner) VALUES ($1, 'Bound task', $2)",
+            id.to_string(),
+            TEST_DOCUMENT_OWNER_ID
+        )
+        .execute(&mut *tx)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task')",
+            id.to_string()
+        )
+        .execute(&mut *tx)
+        .await?;
+    }
+    sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'document', $2, 'team', 'edit')", shared_id, TEST_TEAM_ID.to_string())
+        .execute(&mut *tx).await?;
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM task_catalog_bindings WHERE document_id = ANY($1)",
+            &vec![private_id.to_string(), shared_id.to_string()]
+        )
+        .fetch_one(&mut *tx)
+        .await?,
+        Some(0)
+    );
+    tx.commit().await?;
+
+    let private = sqlx::query!("SELECT scope_kind AS \"scope_kind!\", scope_user_id, scope_team_id, option_team_id FROM resolve_task_policy_scope($1)", private_id)
+        .fetch_one(&pool).await?;
+    assert_eq!(private.scope_kind, "personal");
+    assert_eq!(
+        private.scope_user_id.as_deref(),
+        Some(TEST_DOCUMENT_OWNER_ID)
+    );
+    assert_eq!(private.scope_team_id, None);
+    assert_eq!(private.option_team_id, Some(TEST_TEAM_ID));
+    let shared = sqlx::query!("SELECT scope_kind AS \"scope_kind!\", scope_user_id, scope_team_id, option_team_id FROM resolve_task_policy_scope($1)", shared_id)
+        .fetch_one(&pool).await?;
+    assert_eq!(shared.scope_kind, "team");
+    assert_eq!(shared.scope_user_id, None);
+    assert_eq!(shared.scope_team_id, Some(TEST_TEAM_ID));
+    assert_eq!(shared.option_team_id, None);
+
+    sqlx::query!("INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level) VALUES ($1, 'document', $2, 'team', 'edit')", private_id, TEST_TEAM_ID.to_string())
+        .execute(&pool).await?;
+    sqlx::query!(
+        "DELETE FROM entity_access WHERE entity_id = $1 AND source_type = 'team'",
+        shared_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM team_user WHERE user_id = $1",
+        TEST_DOCUMENT_OWNER_ID
+    )
+    .execute(&pool)
+    .await?;
+    let next_team = uuid::Uuid::from_u128(0xbc03);
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Next team', $2)",
+        next_team,
+        TEST_DOCUMENT_NON_OWNER_ID
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')",
+        next_team,
+        TEST_DOCUMENT_OWNER_ID
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!("DELETE FROM team WHERE id = $1", TEST_TEAM_ID)
+        .execute(&pool)
+        .await?;
+    let private = sqlx::query!("SELECT scope_kind AS \"scope_kind!\", scope_user_id, scope_team_id, option_team_id FROM resolve_task_policy_scope($1)", private_id)
+        .fetch_one(&pool).await?;
+    assert_eq!(private.scope_kind, "personal");
+    assert_eq!(
+        private.scope_user_id.as_deref(),
+        Some(TEST_DOCUMENT_OWNER_ID)
+    );
+    assert_eq!(private.option_team_id, Some(TEST_TEAM_ID));
+    let shared = sqlx::query!(
+        "SELECT scope_kind AS \"scope_kind!\", scope_team_id FROM resolve_task_policy_scope($1)",
+        shared_id
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(shared.scope_kind, "team");
+    assert_eq!(shared.scope_team_id, Some(TEST_TEAM_ID));
+    assert!(sqlx::query!("UPDATE task_catalog_bindings SET scope_kind = 'system', user_id = NULL, team_id = NULL WHERE document_id = $1", private_id.to_string())
+        .execute(&pool).await.is_err());
+    assert!(
+        sqlx::query!(
+            "DELETE FROM task_catalog_bindings WHERE document_id = $1",
+            private_id.to_string()
+        )
+        .execute(&pool)
+        .await
+        .is_err()
+    );
+    sqlx::query!(
+        "DELETE FROM \"Document\" WHERE id = $1",
+        private_id.to_string()
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM task_catalog_bindings WHERE document_id = $1",
+            private_id.to_string()
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(0)
+    );
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn task_catalog_binding_backfill_is_bounded_and_preserves_selected_statuses(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let ids = [
+        uuid::Uuid::from_u128(0xbd10),
+        uuid::Uuid::from_u128(0xbd20),
+        uuid::Uuid::from_u128(0xbd30),
+    ];
+    sqlx::query!(
+        "UPDATE task_catalog_binding_backfill SET after_id = NULL, rows_processed = 0, bindings_created = 0, completed_at = NULL WHERE singleton"
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "ALTER TABLE document_sub_type DISABLE TRIGGER capture_task_catalog_binding_at_commit"
+    )
+    .execute(&pool)
+    .await?;
+    for id in ids {
+        sqlx::query!(
+            "INSERT INTO \"Document\" (id, name, owner) VALUES ($1, 'Legacy task', $2)",
+            id.to_string(),
+            TEST_DOCUMENT_OWNER_ID
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!(
+            "INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task')",
+            id.to_string()
+        )
+        .execute(&pool)
+        .await?;
+        sqlx::query!("INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values) VALUES ($1, $2, 'TASK', $3, $4)", id, id.to_string(), models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID, serde_json::json!({"type":"SelectOption","value":[models_properties::shared::task_status::BuiltinTaskStatus::COMPLETED_UUID]}))
+            .execute(&pool).await?;
+    }
+    sqlx::query!(
+        "ALTER TABLE document_sub_type ENABLE TRIGGER capture_task_catalog_binding_at_commit"
+    )
+    .execute(&pool)
+    .await?;
+    let mut tx = pool.begin().await?;
+    let trial = sqlx::query!(
+        "SELECT after_id FROM advance_task_catalog_binding_backfill($1)",
+        1
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    assert!(trial.after_id.is_some());
+    tx.rollback().await?;
+    assert_eq!(
+        sqlx::query_scalar!("SELECT after_id FROM task_catalog_binding_backfill WHERE singleton")
+            .fetch_one(&pool)
+            .await?,
+        None
+    );
+
+    let first = sqlx::query!("SELECT after_id, rows_processed, bindings_created FROM advance_task_catalog_binding_backfill($1)", 1)
+        .fetch_one(&pool).await?;
+    assert_eq!(first.rows_processed, Some(1));
+    assert_eq!(first.bindings_created, Some(1));
+    let inserted_behind = uuid::Uuid::from_u128(0xbd01);
+    sqlx::query!(
+        "INSERT INTO \"Document\" (id, name, owner) VALUES ($1, 'Concurrent task', $2)",
+        inserted_behind.to_string(),
+        TEST_DOCUMENT_OWNER_ID
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO document_sub_type (document_id, sub_type) VALUES ($1, 'task')",
+        inserted_behind.to_string()
+    )
+    .execute(&pool)
+    .await?;
+    let mut previous_count = 1;
+    let mut completed = false;
+    for _ in 0..100 {
+        let page = sqlx::query!(
+            "SELECT rows_processed, completed_at FROM advance_task_catalog_binding_backfill($1)",
+            1
+        )
+        .fetch_one(&pool)
+        .await?;
+        let count = page.rows_processed.unwrap();
+        assert!(count >= previous_count && count <= previous_count + 1);
+        previous_count = count;
+        if page.completed_at.is_some() {
+            completed = true;
+            break;
+        }
+    }
+    assert!(completed);
+    for id in ids {
+        assert_eq!(
+            sqlx::query_scalar!(
+                "SELECT scope_kind FROM task_catalog_bindings WHERE document_id = $1",
+                id.to_string()
+            )
+            .fetch_one(&pool)
+            .await?,
+            "personal"
+        );
+        let value = sqlx::query_scalar!("SELECT values AS \"values!: serde_json::Value\" FROM entity_properties WHERE entity_id = $1 AND property_definition_id = $2", id.to_string(), models_properties::shared::task_status::BuiltinTaskStatus::DEFINITION_UUID)
+            .fetch_one(&pool).await?;
+        assert_eq!(
+            value["value"][0],
+            models_properties::shared::task_status::BuiltinTaskStatus::COMPLETED_UUID.to_string()
+        );
+    }
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM task_catalog_bindings WHERE document_id = $1",
+            inserted_behind.to_string()
+        )
+        .fetch_one(&pool)
+        .await?,
+        Some(1)
+    );
+    let again = sqlx::query!(
+        "SELECT rows_processed, completed_at FROM advance_task_catalog_binding_backfill($1)",
+        1
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(again.rows_processed, Some(previous_count));
+    assert!(again.completed_at.is_some());
+    for batch_size in [None, Some(0), Some(1001)] {
+        assert!(
+            sqlx::query!(
+                "SELECT * FROM advance_task_catalog_binding_backfill($1)",
+                batch_size
+            )
+            .fetch_one(&pool)
+            .await
+            .is_err()
+        );
+    }
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("documents_test_data"))
+)]
+async fn task_catalog_binding_migration_commits_pages_and_resumes_after_failure(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let migration = MACRO_DB_MIGRATIONS
+        .iter()
+        .find(|migration| migration.description == "backfill task catalog bindings")
+        .ok_or_else(|| {
+            anyhow::anyhow!("task catalog binding orchestration migration is missing")
+        })?;
+    let index_migration = MACRO_DB_MIGRATIONS
+        .iter()
+        .find(|migration| migration.description == "index task catalog binding backfill")
+        .ok_or_else(|| anyhow::anyhow!("task catalog binding index migration is missing"))?;
+    let mut connection = pool.acquire().await?;
+    assert!(
+        sqlx::query_scalar!(
+            "SELECT completed_at IS NOT NULL FROM task_catalog_binding_backfill WHERE singleton"
+        )
+        .fetch_one(&mut *connection)
+        .await?
+        .unwrap_or(false)
+    );
+    sqlx::raw_sql(
+        r#"
+        UPDATE task_catalog_binding_backfill
+        SET after_id = NULL, rows_processed = 0, bindings_created = 0, completed_at = NULL;
+        ALTER TABLE document_sub_type DISABLE TRIGGER capture_task_catalog_binding_at_commit;
+        "#,
+    )
+    .execute(&mut *connection)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "Document" (id, name, owner)
+        SELECT 'binding-legacy-' || lpad(n::TEXT, 4, '0'), 'Legacy binding', $1
+        FROM generate_series(1, 1300) n"#,
+        TEST_DOCUMENT_OWNER_ID
+    )
+    .execute(&mut *connection)
+    .await?;
+    sqlx::raw_sql(
+        r#"
+        INSERT INTO document_sub_type (document_id, sub_type)
+        SELECT 'binding-legacy-' || lpad(n::TEXT, 4, '0'), 'task'
+        FROM generate_series(1, 1300) n;
+        ALTER TABLE document_sub_type ENABLE TRIGGER capture_task_catalog_binding_at_commit;
+        CREATE FUNCTION interrupt_second_binding_page() RETURNS TRIGGER LANGUAGE plpgsql AS $$
+        BEGIN
+            IF NEW.document_id = 'binding-legacy-1001' THEN
+                RAISE EXCEPTION 'interrupt second binding page';
+            END IF;
+            RETURN NEW;
+        END;
+        $$;
+        CREATE TRIGGER interrupt_second_binding_page
+        BEFORE INSERT ON task_catalog_bindings
+        FOR EACH ROW EXECUTE FUNCTION interrupt_second_binding_page();
+        "#,
+    )
+    .execute(&mut *connection)
+    .await?;
+    sqlx::raw_sql("DROP INDEX CONCURRENTLY idx_document_sub_type_task_catalog_backfill")
+        .execute(&mut *connection)
+        .await?;
+    sqlx::raw_sql(
+        "CREATE UNIQUE INDEX CONCURRENTLY idx_document_sub_type_task_catalog_backfill ON document_sub_type (sub_type)",
+    )
+    .execute(&mut *connection)
+    .await
+    .expect_err("duplicate task subtypes leave an invalid index after the failed build");
+    sqlx::raw_sql(&index_migration.sql)
+        .execute(&mut *connection)
+        .await
+        .expect_err("an invalid index must not silently mark the migration as applied");
+    let error = sqlx::raw_sql(&migration.sql)
+        .execute(&mut *connection)
+        .await
+        .expect_err("backfill must reject the invalid index");
+    assert!(
+        error
+            .to_string()
+            .contains("requires its valid partial index")
+    );
+    sqlx::raw_sql("DROP INDEX CONCURRENTLY idx_document_sub_type_task_catalog_backfill")
+        .execute(&mut *connection)
+        .await?;
+    sqlx::raw_sql(&index_migration.sql)
+        .execute(&mut *connection)
+        .await?;
+    let error = sqlx::raw_sql(&migration.sql)
+        .execute(&mut *connection)
+        .await
+        .expect_err("the second page must fail without undoing the first page");
+    assert!(error.to_string().contains("interrupt second binding page"));
+    let progress = sqlx::query!(
+        "SELECT rows_processed, bindings_created, completed_at FROM task_catalog_binding_backfill WHERE singleton"
+    )
+    .fetch_one(&mut *connection)
+    .await?;
+    assert_eq!(progress.rows_processed, 1000);
+    assert_eq!(progress.bindings_created, 1000);
+    assert!(progress.completed_at.is_none());
+    sqlx::raw_sql("DROP TRIGGER interrupt_second_binding_page ON task_catalog_bindings")
+        .execute(&mut *connection)
+        .await?;
+    sqlx::raw_sql(&migration.sql)
+        .execute(&mut *connection)
+        .await?;
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM task_catalog_bindings WHERE document_id LIKE 'binding-legacy-%'"
+        )
+        .fetch_one(&mut *connection)
+        .await?,
+        Some(1300)
+    );
+    assert!(
+        sqlx::query_scalar!(
+            "SELECT completed_at IS NOT NULL FROM task_catalog_binding_backfill WHERE singleton"
+        )
+        .fetch_one(&mut *connection)
+        .await?
+        .unwrap_or(false)
+    );
+    sqlx::raw_sql(&migration.sql)
+        .execute(&mut *connection)
+        .await?;
+    Ok(())
+}

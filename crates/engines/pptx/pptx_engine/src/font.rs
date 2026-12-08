@@ -251,6 +251,7 @@ fn generic_fallback(lower: &str) -> &'static str {
 
 /// How a requested family is drawn.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(
     tag = "kind",
     rename_all = "camelCase",

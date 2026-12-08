@@ -1,6 +1,12 @@
 import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy';
 import type { Accessor } from 'solid-js';
 
+export const GUEST_PERMISSIONS = [
+  { key: 'canModify', label: 'calendar.modifyEvent' },
+  { key: 'canInviteOthers', label: 'calendar.inviteOthers' },
+  { key: 'canSeeOtherGuests', label: 'calendar.seeGuestList' },
+] as const;
+
 export function createComposerGuestPermissions(options: {
   value: Accessor<GuestPolicy>;
   disabled: Accessor<boolean>;

@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_email_consent SET consent_incarnation=$4 WHERE team_id=$1 AND link_id=$3 AND user_id=$2 AND consent_incarnation IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "5ca052d385dd2059e5a46a10ff19a37234503a6ac1672f7cd992deb5628493d7"
+}

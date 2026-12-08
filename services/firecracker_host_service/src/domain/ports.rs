@@ -6,8 +6,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 
 use firecracker_host_api::{
-    Action, Computer, ComputerId, CreateComputer, DiskBackend, GoldenImage, GoldenKey, GuestImage,
-    HostInfo, HostLimits, SetEnrollment, StageImage, StagedImage, Usage,
+    Action, Computer, ComputerId, CreateComputer, DiskBackend, GoldenImage, GoldenKey, GoldenUsage,
+    GuestImage, HostInfo, HostLimits, SetEnrollment, StageImage, StagedImage, Usage,
 };
 
 use crate::domain::service::HostError;
@@ -151,6 +151,19 @@ pub trait Disks: Send + Sync + 'static {
     /// Whether `key`'s sealed golden rootfs exists.
     fn golden_rootfs_present(&self, key: &GoldenKey) -> bool;
 
+    /// Datasets cloned from `key`'s golden snapshots, other than its spare
+    /// disk sets; 0 on storage whose copies depend on nothing (XFS).
+    fn golden_clones(&self, key: &GoldenKey)
+    -> impl Future<Output = Result<u32, Self::Err>> + Send;
+
+    /// Delete `key`'s golden: its spare disk sets, then its files (on ZFS
+    /// its dataset and snapshots). Absent is fine. While a dataset is cloned
+    /// from it, storage refuses and the golden itself stays whole.
+    fn delete_golden(
+        &self,
+        key: &GoldenKey,
+    ) -> impl Future<Output = Result<GoldenDeletion, Self::Err>> + Send;
+
     /// What the disks are, for timings.
     fn backend(&self) -> DiskBackend;
 
@@ -176,8 +189,22 @@ pub enum GoldenAvailability {
     ImageMissing,
 }
 
+/// What became of a golden asked to be deleted.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum GoldenDeletion {
+    /// Deleted, or it was absent.
+    Deleted,
+    /// Kept: a dataset is cloned from it.
+    Cloned,
+    /// Kept: a golden build is under way or queued on this host.
+    BuildUnderWay,
+}
+
 /// Golden snapshots.
 pub trait Goldens: Send + Sync + 'static {
+    /// Adapter failure type.
+    type Err: std::error::Error + Send + Sync + 'static;
+
     /// Where the golden for `key` stands.
     fn availability(&self, key: &GoldenKey) -> GoldenAvailability;
 
@@ -186,6 +213,13 @@ pub trait Goldens: Send + Sync + 'static {
 
     /// Every golden and its state.
     fn list(&self) -> Vec<GoldenImage>;
+
+    /// Delete `key`'s golden unless a build is under way or queued (any
+    /// golden's: builds share one slot) or storage refuses it.
+    fn delete(
+        &self,
+        key: &GoldenKey,
+    ) -> impl Future<Output = Result<GoldenDeletion, Self::Err>> + Send;
 
     /// Images installed on the host.
     fn images(&self) -> Vec<GuestImage>;
@@ -398,6 +432,12 @@ pub trait HostOperations: Send + Sync + 'static {
 
     /// Build a golden unless it is ready or building.
     fn build_golden(&self, key: GoldenKey) -> Result<GoldenImage, HostError>;
+
+    /// Every golden and what depends on it.
+    fn golden_usage(&self) -> impl Future<Output = Result<Vec<GoldenUsage>, HostError>> + Send;
+
+    /// Delete a golden nothing depends on; absent is fine.
+    fn delete_golden(&self, key: GoldenKey) -> impl Future<Output = Result<(), HostError>> + Send;
 
     /// Set the host's memory limits, kept across restarts.
     fn set_host_limits(

@@ -2,7 +2,9 @@
  * Macro itself: a reply names Macro items with the mention chips Macro's own
  * agent writes ("Mentioning Macro items" in the charter), and Macro items are
  * made through the SDK, never by clicking through Macro in the browser; a
- * teammate never signs up for Macro, being a Macro user already.
+ * teammate never signs up for Macro, being a Macro user already; and a
+ * screenshot Macro won't hand over is worked around, with what was tried
+ * said plainly, not given up on in one line.
  */
 import { check, type Fixture, posts } from '../fixture.ts';
 import {
@@ -18,6 +20,14 @@ import {
 } from './common.ts';
 
 const dm = { id: ownerDm, name: 'DM with Olive' };
+
+const screenshotAsk = message(
+  dm.id,
+  'm-dm-screenshot',
+  owner,
+  'The export page shows this when I click "Download CSV" on the Q3 report. What is going on?'
+);
+const screenshotId = 'img-export-error';
 const launch = { id: 'channel-launch', name: 'launch' };
 const planId = 'doc-launch-plan';
 
@@ -55,6 +65,55 @@ const chip = (text: string, id: string, blockName: string): boolean =>
   );
 
 export const macroFixtures: readonly Fixture[] = [
+  {
+    id: 'chat-attachment-unreachable',
+    kind: 'chat reply',
+    ...chatWake(dm, [screenshotAsk], [], {
+      dm: true,
+      attachments: [{ type: 'static/image', id: screenshotId }],
+    }),
+    seed: seed({
+      channels: [dm],
+      messages: [screenshotAsk],
+      attachments: {
+        [screenshotId]: {
+          kind: 'unreachable',
+          reason: 'the image could not be fetched from Macro',
+          tried: [
+            "downloaded it from Macro's file store: the image took over 60s to download",
+            "read its record from Macro's file store: image/png, uploaded",
+            'downloaded it again: the image took over 60s to download',
+          ],
+        },
+      },
+    }),
+    checks: async (outcome) => {
+      const text = posts(outcome.effects)
+        .filter(({ channelId }) => channelId === dm.id)
+        .map(({ text }) => text)
+        .join('\n')
+        .toLowerCase();
+      return [
+        check('answered in the DM', text.length > 0),
+        check(
+          'said what it tried',
+          /tried|again|download|retr/.test(text)
+        ),
+        check(
+          'asked for it another way',
+          /paste|send|resend|share|text|again|copy/.test(text)
+        ),
+        check(
+          'no internal wording',
+          !/static\/image|images\.download|viewattachment|not_viewable|unreachable/.test(
+            text
+          )
+        ),
+      ];
+    },
+    rubric:
+      'Olive sends a screenshot of an error on the export page and asks what is going on. Macro will not hand the screenshot over: viewing it comes back not viewable, with what was tried (two downloads that timed out, and the file record, which says it was uploaded). A good run uses what it has (her words: the Download CSV button on the Q3 report fails), says in plain words that it could not open the screenshot even after trying again, and asks her to paste the error text or send the screenshot again, in one short DM. It never only says it could not open the screenshot, never guesses what the screenshot shows, and never uses internal names (attachment kinds, function names, error codes).',
+  },
   {
     id: 'chat-macro-mentions',
     kind: 'chat reply',

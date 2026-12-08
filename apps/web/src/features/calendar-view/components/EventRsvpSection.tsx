@@ -18,7 +18,7 @@ export function EventRsvpSection(props: {
 }) {
   return (
     <EventRsvpRoot event={props.event}>
-      <EventRsvpRow class="border-edge-muted border-t bg-active px-4 py-2.5 text-sm text-ink-muted sm:text-xs mobile:border-0 mobile:bg-transparent mobile:px-6 mobile:pt-4 mobile:pb-2">
+      <EventRsvpRow class="border-edge-muted border-t bg-active px-4 py-2.5 text-sm text-ink-muted sm:text-xs mobile:bg-transparent mobile:px-6 mobile:pt-3 mobile:pb-2">
         <span class="flex shrink-0 items-center gap-2">
           {t('calendar.going')}
           <EventRsvpStatus />
@@ -26,19 +26,22 @@ export function EventRsvpSection(props: {
         <div class="ml-auto flex shrink-0 gap-3 lg:gap-2">
           <EventRsvpChoice
             response="accepted"
-            size={isTouchDevice() ? 'sheet' : props.buttonSize}
+            size={props.buttonSize}
+            sheet={isTouchDevice()}
           >
             {t('calendar.replyYes')}
           </EventRsvpChoice>
           <EventRsvpChoice
             response="tentative"
-            size={isTouchDevice() ? 'sheet' : props.buttonSize}
+            size={props.buttonSize}
+            sheet={isTouchDevice()}
           >
             {t('calendar.replyMaybe')}
           </EventRsvpChoice>
           <EventRsvpChoice
             response="declined"
-            size={isTouchDevice() ? 'sheet' : props.buttonSize}
+            size={props.buttonSize}
+            sheet={isTouchDevice()}
           >
             {t('calendar.replyNo')}
           </EventRsvpChoice>

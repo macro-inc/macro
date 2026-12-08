@@ -1,10 +1,14 @@
 import { ChatMessageMarkdown } from '@core/component/AI/component/message/ChatMessageMarkdown';
-import { PENDING_REPLY_TEXT } from '@macro-inc/lexical-core';
+import {
+  normalizeGithubMarkdown,
+  PENDING_REPLY_TEXT,
+} from '@macro-inc/lexical-core';
 import { composeAgentChatReply } from '@macro-inc/lexical-core/utils/agent-chat-reply';
 import { render, waitFor } from '@solidjs/testing-library';
 import { createSignal, type JSX } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import { replaceCitations } from '../../citationsUtils';
+import { MarkdownImageSourceContext } from '../../context/MarkdownImageSourceContext';
 import {
   StaticLexical,
   StaticMarkdown,
@@ -533,6 +537,70 @@ describe('sectioned static markdown', () => {
     expect(rendered.container.querySelector('h2')).toBe(heading);
     expect(rendered.container.querySelector('code')).toBe(code);
     expect(rendered.container.textContent).toContain('The last paragraph.');
+    rendered.unmount();
+  });
+});
+
+describe('GitHub images in static markdown', () => {
+  const A = 'https://example.com/a.png';
+  const B = 'https://example.com/b.png';
+
+  it('renders images in the sentence, inside their link and in table cells', () => {
+    const markdown = normalizeGithubMarkdown(
+      [
+        `Status ![ok](${A}) done`,
+        '',
+        `[![Linked](${B})](https://example.com/target)`,
+        '',
+        '| Before | After |',
+        '| --- | --- |',
+        `| ![before](${A}) | ![after](${B}) |`,
+      ].join('\n')
+    );
+    const rendered = render(() => (
+      <StaticMarkdownContext>
+        <MarkdownImageSourceContext.Provider
+          value={(url) => ({ src: url, credentials: false })}
+        >
+          <StaticMarkdown markdown={markdown} target="internal" lazy={false} />
+        </MarkdownImageSourceContext.Provider>
+      </StaticMarkdownContext>
+    ));
+    const [inline, linked, ...cells] = [
+      ...rendered.container.querySelectorAll('img'),
+    ];
+    expect(inline?.closest('p')?.textContent).toContain('Status');
+    expect(inline?.closest('a')).toBeNull();
+    expect(linked?.closest('a')?.getAttribute('href')).toBe(
+      'https://example.com/target'
+    );
+    expect(cells.map((image) => image.closest('td') !== null)).toEqual([
+      true,
+      true,
+    ]);
+    rendered.unmount();
+  });
+
+  it('renders an image beside list item text in the line, and one alone as a block', () => {
+    const markdown = normalizeGithubMarkdown(
+      [`- Fixed ![beside](${A}) here`, `- Shot:`, `  ![alone](${B})`].join('\n')
+    );
+    const rendered = render(() => (
+      <StaticMarkdownContext>
+        <MarkdownImageSourceContext.Provider
+          value={(url) => ({ src: url, credentials: false })}
+        >
+          <StaticMarkdown markdown={markdown} target="internal" lazy={false} />
+        </MarkdownImageSourceContext.Provider>
+      </StaticMarkdownContext>
+    ));
+    const boxes = [...rendered.container.querySelectorAll('img')].map(
+      (image) => image.parentElement?.className ?? ''
+    );
+    expect(boxes.map((box) => box.includes('inline-grid'))).toEqual([
+      true,
+      false,
+    ]);
     rendered.unmount();
   });
 });

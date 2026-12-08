@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import {
   attachCalendarMacroCall,
+  calendarGeneratedMacroCallUrl,
   calendarMacroCallUrl,
   macroCallUrl,
   removeCalendarMacroCall,
@@ -36,6 +37,22 @@ describe('Macro calendar call links', () => {
     }
   });
 
+  it('distinguishes generated invitation content from independently pasted Macro URLs', () => {
+    expect(
+      calendarGeneratedMacroCallUrl({
+        location: URL,
+        description: `<p>Related: ${URL}</p>`,
+      })
+    ).toBeUndefined();
+    expect(
+      calendarGeneratedMacroCallUrl(
+        attachCalendarMacroCall({ description: '<p>Notes</p>' }, URL)
+      )
+    ).toBe(URL);
+    expect(
+      calendarGeneratedMacroCallUrl({ description: `Join Macro call: ${URL}` })
+    ).toBe(URL);
+  });
   it('rejects lookalike sites, credentials, unsafe protocols and malformed routes', () => {
     for (const candidate of [
       URL.replace('macro.com', 'macro.com.evil.test'),

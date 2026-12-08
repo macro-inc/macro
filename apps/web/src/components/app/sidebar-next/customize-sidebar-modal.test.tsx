@@ -44,7 +44,6 @@ function Modal() {
       onOpenChange={() => {}}
       gates={{
         showCustomers: true,
-        showNotifications: false,
         showForYou: false,
         showCalls: true,
         showReviews: true,
@@ -89,8 +88,8 @@ describe('sidebar customization drag sorting', () => {
     }
     fireEvent.mouseUp(document, { button: 0, clientX: 120, clientY: 200 });
     expect(
-      JSON.parse(localStorage.getItem('macro:sidebar:prefs')!).order.slice(0, 4)
-    ).toEqual(['home', 'mail', 'channels', 'documents']);
+      JSON.parse(localStorage.getItem('macro:sidebar:prefs')!).order.slice(0, 5)
+    ).toEqual(['home', 'notifications', 'mail', 'channels', 'documents']);
     expect(appCollision).not.toHaveBeenCalled();
     expect(appDragEnd).not.toHaveBeenCalled();
   });
@@ -112,7 +111,7 @@ describe('sidebar customization drag sorting', () => {
 
     const stored = JSON.parse(localStorage.getItem('macro:sidebar:prefs')!);
     expect(stored.hidden).toContain('home');
-    expect(stored.order.slice(0, 2)).toEqual(['documents', 'home']);
+    expect(stored.order.slice(0, 2)).toEqual(['notifications', 'home']);
   });
 
   it('reloads persisted preferences for each sidebar mount', async () => {

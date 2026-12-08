@@ -18,7 +18,7 @@ fn config() -> DockerFleetConfig {
 fn create_runs_systemd_with_the_enrollment_directory_mounted_read_only() {
     let spec = CreateSpec {
         generation: EnrollmentGeneration::new(1),
-        pairing_id: PairingId::new_from_uuid(Uuid::from_u128(1)),
+        pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(1))),
         control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
         created_at: "2026-11-05T10:00:00Z".parse().unwrap(),
         image: GuestImage::try_new("macro-box:latest").unwrap(),
@@ -121,10 +121,17 @@ fn labels_keep_the_identity_a_rebuild_reuses() {
         ContainerLabels {
             control_plane_id: ControlPlaneId::try_new("test-a").unwrap(),
             generation: EnrollmentGeneration::new(3),
-            pairing_id: PairingId::new_from_uuid(Uuid::from_u128(1)),
+            pairing_id: Some(PairingId::new_from_uuid(Uuid::from_u128(1))),
             created_at: "2026-11-05T10:00:00Z".parse().unwrap(),
             image: GuestImage::try_new("macro-box:2026-11-10").unwrap(),
         }
+    );
+    // An agent's computer has no pairing label.
+    assert_eq!(
+        ContainerLabels::parse("test-a\t3\t\t2026-11-05T10:00:00+00:00\tmacro-box:2026-11-10")
+            .unwrap()
+            .pairing_id,
+        None
     );
     // A container from before images were labelled.
     assert!(

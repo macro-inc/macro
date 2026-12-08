@@ -40,6 +40,11 @@ export type ChangesController = {
   consumeSendableNotes: () => string;
   /** The handoff card was dismissed for the changeset on screen. */
   handoffDismissed: Accessor<boolean>;
+  /**
+   * The handoff card is offered: the pane is closed, the changeset has files,
+   * it was not dismissed, and its pull request was not merged or closed.
+   */
+  handoffVisible: Accessor<boolean>;
   dismissHandoff: () => void;
   copyPath: (path: string) => Promise<boolean>;
 };
@@ -85,6 +90,17 @@ export function createChanges(options: {
     return copied;
   };
 
+  const available = () => host.canHaveChanges?.() ?? true;
+  const handoffDismissed = () => {
+    const id = model.changeset()?.id;
+    return id !== undefined && dismissed() === id;
+  };
+  // A merged or closed pull request has nothing left to hand off for review.
+  const pullRequestOpen = () => {
+    const state = host.pullRequestState?.();
+    return state !== 'merged' && state !== 'closed';
+  };
+
   const consumeSendableNotes = () => {
     const queued = sendableNotes(review.notes());
     if (queued.length === 0) return '';
@@ -95,7 +111,7 @@ export function createChanges(options: {
 
   return {
     context: options.context,
-    available: () => host.canHaveChanges?.() ?? true,
+    available,
     layout,
     model,
     changeCounts: () =>
@@ -117,10 +133,13 @@ export function createChanges(options: {
       if (markdown) agent.send(markdown);
     },
     consumeSendableNotes,
-    handoffDismissed: () => {
-      const id = model.changeset()?.id;
-      return id !== undefined && dismissed() === id;
-    },
+    handoffDismissed,
+    handoffVisible: () =>
+      available() &&
+      !layout.changesVisible() &&
+      model.files().length > 0 &&
+      !handoffDismissed() &&
+      pullRequestOpen(),
     dismissHandoff: () => setDismissed(model.changeset()?.id),
     copyPath,
   };

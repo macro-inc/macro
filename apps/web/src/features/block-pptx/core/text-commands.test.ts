@@ -22,6 +22,8 @@ const run = (start: number, end: number, bold: boolean, size = 18) => ({
   strike: false,
   size,
   font: 'Calibri',
+  baseline: 0,
+  spacing: 0,
 });
 
 const layout: TextLayoutInfo = {

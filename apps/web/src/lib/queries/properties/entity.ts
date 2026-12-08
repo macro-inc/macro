@@ -1,11 +1,16 @@
 import { analytics } from '@app/lib/analytics';
+import { t } from '@app/lib/i18n';
 import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
+import { useFlow } from '@app/observability/flow';
+import { contentReference } from '@components/app/split-layout/content-reference';
+import { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { noteAppReviewMoment } from '@core/mobile/appReview';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { optimisticMutationDispositionOf } from '@graphql-cache/exchange/optimistic';
-import type { TraceContext } from '@macro-inc/observability';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { entityPropertyFromApi } from '@property/api/converters';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type {
@@ -22,16 +27,20 @@ import {
 import { refreshCrmAssociatedSoupQueries } from '@queries/soup/crm-association';
 import { DeleteEntityPropertyDocument } from '@service-storage/graphql/generated/graphql';
 import {
+  getGraphqlCacheHost,
   getGraphqlSoupClient,
   hasGraphqlCacheHost,
 } from '@service-storage/graphql-soup';
 import { queryOptions, useMutation, useQuery } from '@tanstack/solid-query';
+import { CombinedError } from '@urql/core';
 import { type Accessor, batch, createMemo } from 'solid-js';
 import { propertiesServiceClient } from '../../service-clients/service-properties/client';
 import type { EntityType } from '../../service-clients/service-properties/generated/schemas/entityType';
+import type { PropertyOwner } from '../../service-clients/service-properties/generated/schemas/propertyOwner';
 import type { PropertyTargetEntityType } from '../../service-clients/service-properties/generated/schemas/propertyTargetEntityType';
 import { queryClient } from '../client';
 import { bumpSoupEntityTouchedAt } from '../soup/cache';
+import type { SoupTransaction } from '../soup/normalized-cache/types';
 import { refreshPropertyQueries } from '../soup/property-queries';
 import { type MutationCallbacks, withCallbacks } from '../utils';
 import { useListPropertiesQuery } from './definitions';
@@ -46,11 +55,16 @@ import {
 } from './graphql/entity';
 import { updateGraphqlEntityPropertyOptions } from './graphql/entity-options';
 import {
+  readFirstOpenBlocker,
+  readUneditableDependencyTask,
+} from './graphql/task-dependencies';
+import {
   type BulkUpdateEntityPropertyOptionsParams,
   bulkEntityPropertyOptionsKey,
 } from './in-flight-options';
 import { propertiesKeys } from './keys';
 import type { EntityPropertyOptionSelection } from './option-deltas';
+import { propertySaveRefusal } from './save-refusal';
 
 function toPropertyTargetEntityType(
   entityType: EntityType | PropertyTargetEntityType
@@ -150,10 +164,14 @@ export function useEntityPropertiesQuery(
     () => queryClient
   );
 
-  // GraphQL properties carry a select's option IDs only, and REST ones carry
-  // its options. Custom selects take theirs from every definition the viewer
-  // can see, the list the app's item actions keep loaded, held back until its
-  // first answer so no ID shows meanwhile.
+  // GraphQL properties carry a select's option IDs without its options or
+  // definition owner, whereas REST carries both. Take options and owners from
+  // every definition the viewer can see (the list item actions keep loaded),
+  // held back until its first answer so neither option IDs nor wrong ownership
+  // show meanwhile. If the catalog read fails with nothing cached, non-system
+  // properties keep GraphQL's placeholder `{ scope: 'system' }` owner so
+  // ownership stays unresolved (and company Deal Stage stays read-only) until
+  // the catalog confirms team or user ownership.
   const needsOptions = createMemo(() =>
     (graphqlQuery.result.data ?? []).some(needsDefinitionOptions)
   );
@@ -161,21 +179,24 @@ export function useEntityPropertiesQuery(
     () => ({ scope: 'all', includeOptions: true }),
     () => usesGraphql() && needsOptions()
   );
-  const optionsByDefinition = createMemo(() => {
+  const definitionsById = createMemo(() => {
     const options = new Map<string, PropertyOption[]>();
-    if (definitionsQuery.isPending) return options;
+    const owners = new Map<string, PropertyOwner>();
+    if (definitionsQuery.isPending) return { options, owners };
     for (const item of definitionsQuery.data ?? []) {
       if ('definition' in item) {
         options.set(item.definition.id, item.property_options);
+        if (item.definition.owner) {
+          owners.set(item.definition.id, item.definition.owner);
+        }
       }
     }
-    return options;
+    return { options, owners };
   });
   const graphqlProperties = createMemo(() => {
     const properties = graphqlQuery.result.data;
-    return (
-      properties && withDefinitionOptions(properties, optionsByDefinition())
-    );
+    const { options, owners } = definitionsById();
+    return properties && withDefinitionOptions(properties, options, owners);
   });
   const awaitsOptions = () => needsOptions() && definitionsQuery.isLoading;
 
@@ -497,7 +518,11 @@ function trackTaskPropertySave(
 
 type BulkSaveEntityPropertiesParams = BulkSaveEntityPropertiesInput;
 
-type BulkSaveEntityPropertiesContext = Record<string, never>;
+type BulkSaveEntityPropertiesContext = {
+  /** Index-aligned with `variables.properties`. */
+  soupTxns: Array<SoupTransaction | undefined>;
+  dependencyAccess?: { taskIds: string[]; generation: string };
+};
 
 /** Properties whose values decide which items a CRM record lists. */
 const CRM_ASSOCIATION_PROPERTY_IDS: readonly string[] = [
@@ -560,9 +585,130 @@ function handleCommittedPropertySave(
   );
 }
 
-function reportBulkPropertySaveFailure(error: Error): void {
-  console.error('Failed to bulk save properties', error);
-  toast.failure('Failed to save properties');
+/** Capture changed endpoints before normalized optimistic writes can replace their values. */
+function dependencyAccessCheck(variables: BulkSaveEntityPropertiesParams) {
+  const taskIds = new Set<string>();
+  for (const item of variables.properties) {
+    const id = getPropertyDefinitionId(item.property);
+    if (
+      id !== SYSTEM_PROPERTY_IDS.DEPENDS_ON &&
+      id !== SYSTEM_PROPERTY_IDS.BLOCKING
+    )
+      continue;
+    if (item.apiValues.valueType !== 'ENTITY') continue;
+    if (id === SYSTEM_PROPERTY_IDS.DEPENDS_ON) taskIds.add(item.entityId);
+    const before = new Set(
+      isInstantiatedProperty(item.property) &&
+        item.property.valueType === 'ENTITY'
+        ? (item.property.value?.map((reference) => reference.entity_id) ?? [])
+        : []
+    );
+    const after = new Set(
+      item.apiValues.refs?.map((reference) => reference.entity_id) ?? []
+    );
+    if (id === SYSTEM_PROPERTY_IDS.BLOCKING) {
+      for (const taskId of before) if (!after.has(taskId)) taskIds.add(taskId);
+      for (const taskId of after) if (!before.has(taskId)) taskIds.add(taskId);
+    }
+  }
+  return taskIds.size
+    ? { taskIds: [...taskIds], generation: cacheSessionGeneration.capture() }
+    : undefined;
+}
+
+async function reportDependencyAccessFailure(
+  access: BulkSaveEntityPropertiesContext['dependencyAccess']
+) {
+  if (!access || !cacheSessionGeneration.isCurrent(access.generation)) return;
+  let name: string | undefined;
+  try {
+    name = await readUneditableDependencyTask(
+      access.taskIds,
+      access.generation
+    );
+  } catch {
+    // Optional diagnosis never delays or replaces rollback of the rejected save.
+  }
+  if (!cacheSessionGeneration.isCurrent(access.generation)) return;
+  toast.failure(
+    name
+      ? t('entityActions.taskDependencyEditDeniedError', { name })
+      : t('entityActions.taskDependencyAccessDeniedError')
+  );
+}
+
+async function reportBulkPropertySaveFailure(
+  error: Error,
+  variables: BulkSaveEntityPropertiesParams,
+  openTask: (taskId: string) => void,
+  flow: ReturnType<typeof useFlow>,
+  context?: BulkSaveEntityPropertiesContext
+): Promise<void> {
+  const dependency = variables.properties.some((item) => {
+    const id = getPropertyDefinitionId(item.property);
+    return (
+      id === SYSTEM_PROPERTY_IDS.DEPENDS_ON ||
+      id === SYSTEM_PROPERTY_IDS.BLOCKING
+    );
+  });
+  if (dependency && error instanceof CombinedError) {
+    const codes = new Set(
+      error.graphQLErrors.map((error) => error.extensions.code)
+    );
+    if (codes.has('DEPENDENCY_SELF_REFERENCE')) {
+      toast.failure(t('entityActions.taskDependencySelfError'));
+      return;
+    }
+    if (codes.has('DEPENDENCY_CYCLE')) {
+      toast.failure(t('entityActions.taskDependencyCycleError'));
+      return;
+    }
+    if (codes.has('DEPENDENCY_FORBIDDEN')) {
+      // Release the failed pick now; permission/name enrichment must not hold rollback open.
+      fireAndForget(
+        flow.task('tasks.dependencies.denial', async (span) => {
+          const taskId = context?.dependencyAccess?.taskIds[0];
+          if (taskId) span.setAttr('task.id', taskId);
+          await reportDependencyAccessFailure(context?.dependencyAccess);
+        }),
+        'task-dependency-access-feedback'
+      );
+      return;
+    }
+  }
+  const blockedError =
+    error instanceof CombinedError
+      ? error.graphQLErrors.find(
+          (error) => error.extensions.code === 'TASK_BLOCKED'
+        )
+      : undefined;
+  if (!blockedError) {
+    Telemetry.error(error, { surface: 'task-properties' });
+    toast.failure(propertySaveRefusal(error) ?? 'Failed to save properties');
+    return;
+  }
+  const item = variables.properties.find(
+    (item) =>
+      getPropertyDefinitionId(item.property) === SYSTEM_PROPERTY_IDS.STATUS
+  );
+  const rejectedId = blockedError.extensions.taskId;
+  const taskId = typeof rejectedId === 'string' ? rejectedId : item?.entityId;
+  const blockerId = taskId
+    ? await readFirstOpenBlocker(getGraphqlCacheHost(), taskId)
+    : undefined;
+  const destination = blockerId ?? taskId;
+  toast.failure(t('entityActions.taskBlockedCompletion'), {
+    actions: destination
+      ? [
+          {
+            label: blockerId
+              ? t('entityActions.taskOpenBlocker')
+              : t('entityActions.taskViewBlockers'),
+            onClick: () => openTask(destination),
+          },
+        ]
+      : undefined,
+  });
 }
 
 /** Transport-neutral mutation interface exposed to property consumers. */
@@ -590,26 +736,43 @@ export function useBulkSaveEntityPropertiesMutation(
     BulkSaveEntityPropertiesContext
   >
 ): BulkSaveEntityPropertiesMutation {
+  const { openWithSplit } = useSplitLayout();
+  const flow = useFlow();
+  const openTask = (taskId: string) => {
+    openWithSplit(contentReference('md', taskId), { activate: true });
+  };
   const graphqlMutation =
     createGraphqlBulkSaveEntityPropertiesMutation<BulkSaveEntityPropertiesContext>(
       {
-        onMutate: async (variables) =>
-          (await callbacks?.onMutate?.(variables, undefined as never)) ?? {},
+        onMutate: async (variables) => {
+          const dependencyAccess = dependencyAccessCheck(variables);
+          const context = (await callbacks?.onMutate?.(
+            variables,
+            undefined as never
+          )) ?? { soupTxns: [] };
+          return { ...context, dependencyAccess };
+        },
         onCommitted: handleCommittedPropertySave,
         onSuccess: async (variables, context) => {
           await callbacks?.onSuccess?.(
             undefined,
             variables,
-            context ?? {},
+            context ?? { soupTxns: [] },
             undefined as never
           );
         },
         onError: async (error, variables, context) => {
-          reportBulkPropertySaveFailure(error);
+          await reportBulkPropertySaveFailure(
+            error,
+            variables,
+            openTask,
+            flow,
+            context
+          );
           await callbacks?.onError?.(
             error,
             variables,
-            context ?? {},
+            context ?? { soupTxns: [] },
             undefined as never
           );
         },
@@ -623,7 +786,7 @@ export function useBulkSaveEntityPropertiesMutation(
             undefined,
             error,
             variables,
-            context ?? {},
+            context ?? { soupTxns: [] },
             undefined as never
           );
         },

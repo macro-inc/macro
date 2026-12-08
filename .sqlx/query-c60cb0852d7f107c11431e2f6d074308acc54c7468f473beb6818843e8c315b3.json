@@ -1,0 +1,35 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT true AS \"company!\", retired_id AS \"retired_id!\", company_id AS \"current_id!\"\n           FROM crm_company_aliases WHERE company_id = ANY($1)\n           UNION ALL\n           SELECT false, retired_id, contact_id\n           FROM crm_contact_aliases WHERE contact_id = ANY($2)",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "company!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "retired_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "current_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "c60cb0852d7f107c11431e2f6d074308acc54c7468f473beb6818843e8c315b3"
+}

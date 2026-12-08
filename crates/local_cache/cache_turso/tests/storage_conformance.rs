@@ -10,6 +10,20 @@ use cache_core::value::{CacheValue, EntityKey, Record};
 use cache_turso::{TursoMemoryDatabase, TursoStorage};
 use pollster::block_on;
 
+#[path = "common/permission_clear.rs"]
+mod permission_clear;
+
+#[test]
+fn permission_clear_keeps_claimed_commands_and_reopens_under_denial() {
+    block_on(async {
+        let database = TursoMemoryDatabase::new("permission-clear.db");
+        let (storage, expected) = permission_clear::clear(database.open("viewer").unwrap()).await;
+        storage.try_close().unwrap();
+        let storage = permission_clear::verify(database.open("viewer").unwrap(), &expected).await;
+        storage.try_close().unwrap();
+    });
+}
+
 fn key(value: &str) -> EntityKey<'static> {
     EntityKey(value.to_owned().into())
 }

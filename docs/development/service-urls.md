@@ -36,6 +36,14 @@ locally it is LocalStack's, path-style, over the
 plain-http origin a computer accepts, and only locally. Only Rust reads it, so
 it is not in the hand-copied table.
 
+## Event stream service
+
+`EventStreamServiceUrl` is the live event streams' service. Deployed it is the
+document storage service's gateway path (`/dss`), because the gateway routes
+`/dss/events/*` to it; locally `xtask_local` points it at the service itself.
+Browsers and the SDK reach the streams on the document storage paths, so only
+Rust reads it and it is not in the hand-copied table.
+
 ## Overrides
 
 `OVERRIDE_<SNAKE_NAME>` is read from the process environment, never from

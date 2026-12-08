@@ -59,6 +59,8 @@ const BREAK_GLASS_ROLE_PATTERN = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:role/aws-re
  * theirs until rolled one at a time (README "Rolling the nodes").
  */
 const AMI_ID = 'ami-02771ddfb8e749b97';
+/** How long a new PrivateLink endpoint provisions before it can be accepted. */
+const ENDPOINT_PROVISIONING_WAIT_MS = 120_000;
 /** One node's Raft data. gp3 gives 3000 IOPS at any size. */
 const DATA_VOLUME_GIB = 20;
 const ROOT_VOLUME_GIB = 16;
@@ -75,11 +77,6 @@ type AccountVaultArgs = {
   sharedVpcId: string;
   /** The main account's `macro-internal.com` zone. */
   zoneId: pulumi.Input<string>;
-  /**
-   * Point `hostname` at the PrivateLink endpoint. Off while another vault
-   * (the legacy one) still owns the record.
-   */
-  publishHostname: boolean;
 };
 
 /**
@@ -97,13 +94,7 @@ export class AccountVault extends pulumi.ComponentResource {
 }
 
 function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
-  const {
-    region,
-    documentStorageSecurityGroupId,
-    sharedVpcId,
-    zoneId,
-    publishHostname,
-  } = args;
+  const { region, documentStorageSecurityGroupId, sharedVpcId, zoneId } = args;
   const topology = readTopology();
   const name = `${BASE_NAME}-account`;
   /** Every node's `openbao-cluster` tag, and so what `auto_join` looks for. */
@@ -507,32 +498,48 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     },
     inMain
   );
+  // A new endpoint reads `pendingAcceptance` while AWS still provisions it, and
+  // an accept sent then comes back as an "unsuccessful" item that the accepter
+  // ignores before waiting forever for `available`. So a new endpoint gets
+  // `ENDPOINT_PROVISIONING_WAIT_MS` before the accept; an accepted one, none.
+  const acceptableEndpointId = consumerEndpoint.id.apply(async (id) => {
+    const endpoint = await aws.ec2.getVpcEndpoint({ id }, { parent });
+    if (endpoint.state === 'pendingAcceptance') {
+      await new Promise((resolve) =>
+        setTimeout(resolve, ENDPOINT_PROVISIONING_WAIT_MS)
+      );
+    }
+    return id;
+  });
   new aws.ec2.VpcEndpointConnectionAccepter(
     `${name}-consumer`,
     {
       vpcEndpointServiceId: endpointService.id,
-      vpcEndpointId: consumerEndpoint.id,
+      vpcEndpointId: acceptableEndpointId,
     },
     inAccount
   );
-  if (publishHostname) {
-    new aws.route53.Record(
-      `${name}-dns`,
-      {
-        zoneId,
-        name: topology.hostname,
-        type: 'A',
-        aliases: [
-          {
-            name: consumerEndpoint.dnsEntries[0].dnsName,
-            zoneId: consumerEndpoint.dnsEntries[0].hostedZoneId,
-            evaluateTargetHealth: false,
-          },
-        ],
-      },
-      inMain
-    );
-  }
+  new aws.route53.Record(
+    `${name}-dns`,
+    {
+      zoneId,
+      name: topology.hostname,
+      type: 'A',
+      aliases: [
+        {
+          name: consumerEndpoint.dnsEntries[0].dnsName,
+          zoneId: consumerEndpoint.dnsEntries[0].hostedZoneId,
+          evaluateTargetHealth: false,
+        },
+      ],
+    },
+    {
+      ...inMain,
+      // Dev's legacy vault owned this record (`openbao-dns`, at the stack root)
+      // until the switch: the alias makes the switch an in-place update.
+      aliases: [{ name: `${BASE_NAME}-dns`, parent: pulumi.rootStackResource }],
+    }
+  );
 
   // --- Image and logs -----------------------------------------------------------
 
@@ -632,12 +639,13 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
       { ...inAccount, ...DURABLE }
     );
     // A pinned address: even if the interface is ever re-created, the node
-    // keeps its Raft address.
+    // keeps its Raft address. `privateIps` is what the provider sends at
+    // creation; `privateIp` is only read back, so setting it pins nothing.
     const networkInterface = new aws.ec2.NetworkInterface(
       `${name}-node-${index}-address`,
       {
         subnetId: network.subnetIds[zoneIndex],
-        privateIp: plan.nodeIp,
+        privateIps: [plan.nodeIp],
         securityGroups: [nodeSecurityGroup.id],
         description: `OpenBao node ${nodeId}: its stable Raft address`,
         tags: nodeTags,
@@ -646,6 +654,9 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
         ...inAccount,
         ...DURABLE,
         dependsOn: network.nodeAddressReservations,
+        // An interface's primary address can't change in place: a different
+        // address is a replacement, which `protect` refuses loudly.
+        replaceOnChanges: ['privateIps'],
       }
     );
     return { ...plan, nodeTags, volume, networkInterface };

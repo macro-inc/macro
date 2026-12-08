@@ -62,11 +62,11 @@ export function useCreateEmailEvent() {
       const shown = displaySubject(email.subject);
       const title = isPlaceholderSubject(shown) ? '' : shown;
       openEventComposer({
+        useConferencePreference: true,
         suggestedValues: extractionEnabled()
           ? suggestEmailEvent(title, email.text)
           : undefined,
         initialValues: {
-          // The composer settles the Macro call default once its flag loads.
           ...defaultEditorInitialValues(new Date(), true),
           title,
           guests: email.guests.join(', '),

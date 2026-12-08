@@ -108,6 +108,28 @@ services:
       start_period: 10s
 
   # ============================================================================
+  # Live event streams and webhook ingestion; the proxy routes
+  # /dss/events/* and /dss/webhook/events/stream here.
+  event_stream_service:
+    <<: [*common-env, *rust-services-image]
+    command: ["/app/out/event_stream_service"]
+    ports:
+      - "8113:8080"
+    depends_on:
+      - redis
+    networks:
+      databases:
+      services:
+        aliases:
+          - event-stream-service
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+      start_period: 10s
+
+  # ============================================================================
   document_storage_service:
     <<: [*common-env, *rust-services-image]
     command: ["/app/out/document_storage_service"]

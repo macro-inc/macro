@@ -1,110 +1,89 @@
-use std::collections::HashSet;
+//! Operator CLI for repairing missed teammate direct messages.
 
-use anyhow::Context;
-use channels_outbound::pg_channels_repo::PgChannelsRepo;
-use datastore_env_vars::DatabaseUrl;
-use macro_entrypoint::MacroEntrypoint;
-use macro_user_id::user_id::MacroUserIdStr;
-use sqlx::postgres::PgPoolOptions;
-use {
-    channels_core::dm::ensure_dms_for_roster, channels_core::ports::ChannelService,
-    channels_core::service::ChannelServiceImpl,
+mod core;
+mod inbound;
+mod outbound;
+
+use std::{
+    io::{self, IsTerminal as _},
+    process::ExitCode,
 };
-use {teams_core::team_repo::TeamRepository, teams_outbound::team_repo::TeamRepositoryImpl};
 
-const PAGE_SIZE: u32 = 100;
+use anyhow::Context as _;
+use channels_core::service::ChannelServiceImpl;
+use channels_outbound::pg_channels_repo::PgChannelsRepo;
+use clap::Parser;
+use teams_outbound::team_repo::TeamRepositoryImpl;
+use tracing_subscriber::util::SubscriberInitExt as _;
 
-#[derive(Default)]
-struct Progress {
-    created: usize,
-    existing: usize,
-    failed: usize,
-    teams_processed: usize,
-}
+use inbound::{Cli, Outcome};
+use outbound::Target;
 
 #[tokio::main]
-async fn main() -> anyhow::Result<()> {
-    MacroEntrypoint::default().init();
+async fn main() -> ExitCode {
+    let cli = Cli::parse();
+    outbound::subscriber(
+        tracing_subscriber::EnvFilter::builder()
+            .with_default_directive(tracing::Level::INFO.into())
+            .from_env_lossy(),
+        io::stderr,
+    )
+    .init();
 
-    let database_url = DatabaseUrl::new().context("DATABASE_URL must be provided")?;
-    let db = PgPoolOptions::new()
-        .min_connections(1)
-        .max_connections(5)
-        .connect(database_url.as_ref())
-        .await
-        .context("could not connect to db")?;
-
-    let team_repo = TeamRepositoryImpl::new(db.clone());
-    let channels = ChannelServiceImpl::new(PgChannelsRepo::new(db));
-
-    let mut cursor = None;
-    let mut total = Progress::default();
-    loop {
-        let team_ids = team_repo.list_team_ids_after(cursor, PAGE_SIZE).await?;
-        let next_team_id = if team_ids.len() == PAGE_SIZE as usize {
-            team_ids.last().copied()
-        } else {
-            None
-        };
-
-        for team_id in team_ids {
-            total.teams_processed += 1;
-            let team_with_members = match team_repo.get_team_by_id(&team_id).await {
-                Ok(team_with_members) => team_with_members,
-                Err(error) => {
-                    total.failed += 1;
-                    tracing::error!(
-                        error=?error,
-                        %team_id,
-                        "failed to load team roster for teammate direct-message backfill"
-                    );
-                    continue;
-                }
-            };
-            let owner = MacroUserIdStr::try_from(team_with_members.team.owner_id().to_string())
-                .context("team owner id is invalid")?;
-            let roster = std::iter::once(owner)
-                .chain(
-                    team_with_members
-                        .members
-                        .into_iter()
-                        .map(|member| member.user_id),
-                )
-                .collect::<HashSet<_>>();
-            match channels.ensure_dms(ensure_dms_for_roster(roster)).await {
-                Ok(summary) => {
-                    total.created += summary.created;
-                    total.existing += summary.existing;
-                    total.failed += summary.failed;
-                    println!(
-                        "team={team_id} created={} existing={} failed={}",
-                        summary.created, summary.existing, summary.failed
-                    );
-                }
-                Err(error) => {
-                    total.failed += 1;
-                    tracing::error!(
-                        error=?error,
-                        %team_id,
-                        "failed to ensure teammate direct messages during backfill"
-                    );
-                }
-            }
+    match run(cli).await {
+        Ok(outcome) => outcome.into(),
+        Err(error) => {
+            eprintln!("Backfill failed: {error}");
+            Outcome::Failed.into()
         }
+    }
+}
 
-        let Some(next_team_id) = next_team_id else {
-            break;
-        };
-        cursor = Some(next_team_id);
+#[tracing::instrument(name = "teammate_dm_backfill.run", skip_all, fields(mode = %cli.mode()))]
+async fn run(cli: Cli) -> anyhow::Result<Outcome> {
+    let stdin = io::stdin();
+    let stderr = io::stderr();
+    if cli.needs_confirmation() && !(stdin.is_terminal() && stderr.is_terminal()) {
+        eprintln!("Backfill refused: use a terminal or pass --yes with --execute");
+        return Ok(Outcome::Refused);
     }
 
-    println!(
-        "total teams_processed={} created={} existing={} failed={}",
-        total.teams_processed, total.created, total.existing, total.failed
+    if let Err(error) = outbound::check_process_overrides(std::env::vars_os().map(|(key, _)| key)) {
+        eprintln!("Backfill refused: {error}");
+        return Ok(Outcome::Refused);
+    }
+
+    let target = Target::new(cli.env.into())?;
+    let mode = cli.mode();
+    let options = target.database_options(mode).await?;
+    let database = options
+        .get_database()
+        .context("database name not resolved")?;
+    if cli.needs_confirmation()
+        && !inbound::confirm(
+            stdin.lock(),
+            stderr.lock(),
+            target.environment(),
+            options.get_host(),
+            database,
+        )
+    {
+        eprintln!("Backfill refused: confirmation was not received");
+        return Ok(Outcome::Refused);
+    }
+
+    tracing::info!(
+        environment = %target.environment(),
+        host = options.get_host(),
+        database,
+        %mode,
+        "starting teammate direct-message backfill"
     );
-    if total.failed > 0 {
-        anyhow::bail!("teammate direct-message backfill completed with failures");
-    }
+    let db = outbound::connect(options).await?;
+    let teams = TeamRepositoryImpl::new(db.clone());
+    let channels = ChannelServiceImpl::new(PgChannelsRepo::new(db));
+    let summary = core::backfill(&teams, &channels, mode).await?;
 
-    Ok(())
+    inbound::write_summary(io::stdout().lock(), cli.json, &summary)?;
+    Ok(Outcome::from_summary(&summary))
 }

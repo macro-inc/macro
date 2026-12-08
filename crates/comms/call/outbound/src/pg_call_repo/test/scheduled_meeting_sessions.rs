@@ -11,20 +11,25 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::pg_call_repo::PgCallRepo;
-use call_core::meetings::{CreateMeetingRequest, GuestId, MeetingRtcParticipant};
+use call_core::meetings::{
+    CreateMeetingRequest, GuestId, MeetingCallAllocation, MeetingRtcParticipant,
+};
 use call_core::models::{
-    CallError, CallRecordTranscriptSegment, CallWebhookEvent, EgressS3Config, LeaveCallResponse,
-    LiveCallParticipant, RtcRoom, TranscriptSegmentRequest, VerifiedRingToken,
-    VoipPushPayloadRequest,
+    CallError, CallRecordTranscriptSegment, CallRecordingSettings, CallWebhookEvent,
+    EgressS3Config, LeaveCallResponse, LiveCallParticipant, RtcRoom, TranscriptSegmentRequest,
+    VerifiedRingToken, VoipPushPayloadRequest,
 };
 use call_core::ports::{
-    CallRepository, CallRtcClient, CallService, CallSummarizer, NoOpVoiceRepository,
+    CallRepository, CallRtcClient, CallService, CallSummarizer, MockCallRtcClient,
+    NoOpVoiceRepository,
 };
 use call_core::service::{CallServiceImpl, NoopCallSummarizer};
 use chrono::Utc;
 use connection_core::models::{ConnectionError, InvalidationEvent};
 use connection_core::ports::ConnectionService;
 use entity_access_core::ports::NoOpEntityAccessService;
+use entity_access_core::service::EntityAccessServiceImpl;
+use entity_access_outbound::PgAccessRepository;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_event_broker_core::{EventBrokerError, MacroEvent, MacroEventBroker};
 use macro_user_id::cowlike::CowLike;
@@ -128,6 +133,32 @@ impl ConnectionService for StubConnectionService {
         _message_type: &str,
         _message: serde_json::Value,
     ) -> Result<(), ConnectionError> {
+        Ok(())
+    }
+}
+
+#[derive(Clone)]
+struct RecordDepartures(mpsc::UnboundedSender<(Vec<String>, serde_json::Value)>);
+
+impl ConnectionService for RecordDepartures {
+    async fn send_invalidation_event<'a, T: std::fmt::Debug + serde::Serialize + Send>(
+        &self,
+        _invalidation_event: InvalidationEvent<'a, T>,
+    ) -> Result<(), ConnectionError> {
+        Ok(())
+    }
+
+    async fn send_channel_message<'a>(
+        &self,
+        users: &[MacroUserIdStr<'a>],
+        message_type: &str,
+        message: serde_json::Value,
+    ) -> Result<(), ConnectionError> {
+        if message_type == "call_participant_left" {
+            self.0
+                .send((users.iter().map(ToString::to_string).collect(), message))
+                .expect("departure receiver is alive");
+        }
         Ok(())
     }
 }
@@ -491,6 +522,89 @@ async fn live_room(pool: &Pool<Postgres>, call_id: Uuid) -> anyhow::Result<Optio
             .fetch_optional(pool)
             .await?,
     )
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn standalone_participant_left_refreshes_only_direct_viewers(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    use super::{MACRO_USER_A, MACRO_USER_B, MACRO_USER_C, USER_A, USER_B, USER_C};
+    use std::collections::BTreeSet;
+
+    insert_user_mapping(&pool, &USER_A, MACRO_USER_A).await?;
+    insert_user_mapping(&pool, &USER_B, MACRO_USER_B).await?;
+    insert_user_mapping(&pool, &USER_C, MACRO_USER_C).await?;
+    let repo = super::repo(pool.clone());
+    let meeting = repo.create_meeting(super::standalone_meeting()).await?;
+    let MeetingCallAllocation::Started(call) = repo
+        .get_or_create_meeting_call(
+            &meeting.id,
+            &Uuid::now_v7(),
+            CallRecordingSettings::default(),
+        )
+        .await?
+    else {
+        panic!("expected a new standalone call");
+    };
+    repo.add_participant(&call.id, USER_B.copied()).await?;
+    repo.add_participant(&call.id, USER_C.copied()).await?;
+    sqlx::query(
+        "INSERT INTO entity_access (entity_id, entity_type, source_id, source_type, access_level)
+         VALUES ($1, 'call', $2, 'user', 'owner'), ($1, 'call', $3, 'user', 'view'),
+                ($4, 'call', $5, 'user', 'owner')
+         ON CONFLICT DO NOTHING",
+    )
+    .bind(call.id)
+    .bind(USER_B.as_ref())
+    .bind(USER_A.as_ref())
+    .bind(Uuid::now_v7())
+    .bind(USER_C.as_ref())
+    .execute(&pool)
+    .await?;
+
+    let mut rtc = MockCallRtcClient::new();
+    rtc.expect_receive_webhook()
+        .once()
+        .return_once(move |_, _| {
+            Ok(CallWebhookEvent {
+                event: "participant_left".into(),
+                id: "standalone-departure".into(),
+                room_name: Some(call.room_name),
+                participant_identity: Some(USER_C.copied()),
+                guest_identity: None,
+                bot_identity: None,
+                egress_id: None,
+                file_url: None,
+                created_at: Utc::now().timestamp(),
+            })
+        });
+    let (sender, mut departures) = mpsc::unbounded_channel();
+    let service: CallServiceImpl<_, _, _, _, _, _, NoopCallSummarizer> = CallServiceImpl::new(
+        repo.clone(),
+        rtc,
+        RecordDepartures(sender),
+        EntityAccessServiceImpl::new(PgAccessRepository::new(pool)),
+        StubNotificationIngress,
+        StubRecordingStorage,
+        "wss://livekit.example.com",
+    );
+    service
+        .process_webhook_event("webhook-body", "webhook-token")
+        .await?;
+    assert_eq!(repo.get_participant_count(&call.id).await?, 1);
+
+    let (recipients, message) =
+        tokio::time::timeout(std::time::Duration::from_secs(5), departures.recv())
+            .await?
+            .expect("gateway received the committed departure");
+    assert_eq!(message, serde_json::json!({ "call_id": call.id }));
+    assert_eq!(
+        recipients.into_iter().collect::<BTreeSet<_>>(),
+        [USER_A.to_string(), USER_B.to_string()]
+            .into_iter()
+            .collect(),
+    );
+    Ok(())
 }
 
 #[sqlx::test(

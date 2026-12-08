@@ -21,6 +21,8 @@ sides share (`runtime.rs`; `hosted_runtimes` re-exports them). Design:
   closes a guest it would misread). A new capability, with its commands and
   outcomes, does not: an unknown name decodes into `Capabilities::unknown`,
   which the harness records and never sends to.
-- Credentials (`Environment`), the bundle's presigned URL and a driver's name
+  Version 4 removed `agent.deliver`'s `browserNetwork`; such a bump rolls out
+  harness first, then an image upgrade.
+- Credentials (`Environment`, a lease's `ProxyUpstream`), the bundle's presigned URL and a driver's name
   or note never appear in `Debug`; spans carry ids, versions and outcome
   kinds only.

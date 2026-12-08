@@ -44,6 +44,11 @@ export type BuildDriveQueryOptions = {
    * timestamp sorts newest first only.
    */
   nameSortDirection?: DriveSortDirection;
+  /**
+   * Exclude task documents (`subType: 'TASK'`) from folder listings so a
+   * project's backing folder lists only files and subfolders.
+   */
+  excludeTasksInFolder?: boolean;
 };
 
 /** Whether a creator filter replaces My files' owner restriction. */
@@ -154,7 +159,8 @@ function tabDocumentScopeTree(
 function baseTrees(
   selection: DriveSelection,
   userId: string | undefined,
-  allowCrossOwnerCreatorFilter: boolean
+  allowCrossOwnerCreatorFilter: boolean,
+  excludeTasksInFolder: boolean
 ): DriveSoupTrees {
   const trees = excludedEntityTargetTrees();
 
@@ -177,6 +183,8 @@ function baseTrees(
   }
 
   const folder: DocumentTree[] = [documentTree({ projectId: location.id })];
+  if (excludeTasksInFolder)
+    folder.push(notTree(documentTree({ subType: 'TASK' })));
   const attachment = attachmentScopeTree(selection);
   if (attachment) folder.push(attachment);
 
@@ -286,7 +294,8 @@ export function buildDriveSoupInput(
   const base = baseTrees(
     selection,
     options.userId,
-    Boolean(options.allowCrossOwnerCreatorFilter)
+    Boolean(options.allowCrossOwnerCreatorFilter),
+    Boolean(options.excludeTasksInFolder)
   );
   const trees = mergeGraphqlFacetTrees(
     base.trees,

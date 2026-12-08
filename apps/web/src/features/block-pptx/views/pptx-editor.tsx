@@ -643,8 +643,8 @@ export function PptxEditor() {
     },
     onInserted: async (where, result) => {
       if (where.kind === 'box') {
-        const shape = result?.created.find((c) => c.shape !== undefined)?.shape;
-        if (shape === undefined) return;
+        const shape = result?.created.find((c) => c.shape != null)?.shape;
+        if (shape == null) return;
         await startEditing(shape);
         selectEquation({ paragraph: 0, index: 0 });
       } else {
@@ -4165,7 +4165,11 @@ export function PptxEditor() {
                             fallback={
                               <MediaPlayButton
                                 box={box()}
-                                kind={shape().media?.kind ?? 'video'}
+                                kind={
+                                  shape().media?.kind === 'audio'
+                                    ? 'audio'
+                                    : 'video'
+                                }
                                 onPlay={() => setPlaying(shape().id)}
                               />
                             }

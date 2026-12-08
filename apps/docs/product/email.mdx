@@ -61,11 +61,13 @@ Sending a reply to an email in your inbox marks it done, so it moves to **Archiv
 
 Macro supports multiple email accounts in a single inbox. Instead of switching between a work tab and a personal tab, all of your accounts flow into one list that you triage in one pass, with the same keyboard shortcuts and Signal/Noise filtering applied across all of them.
 
-To connect another account, open **Settings → Email**, click **Add account**, and choose **Gmail** or **Outlook / Microsoft 365**. When you draft an email, you choose which connected address it sends from.
+To connect another account, open **Settings → Email**, click **Connect** next to the Google Workspace or Outlook account option. When you draft an email, you choose which connected address it sends from.
 
 In the desktop app, the sign-in opens in your browser. When you finish it, the browser shows a Macro page and opens the app, which completes the connection. If the app doesn't open, click **Return to Macro** on that page.
 
-If you close the sign-in page before you finish, click **Add account** again to start over.
+If you close the sign-in page before you finish, click **Connect** again to start over.
+
+To remove an account, click **Remove** next to it in **Settings → Email**. Macro clears the account's email data from Macro in the background, which can take a while for a large mailbox. Your email stays in Gmail or Outlook. Until then, the account shows **Removing…** in Settings and Mail, and you can't send from it or switch to it. If you keep this tab open without reloading, Macro tells you when it's gone. Removing an inbox someone shared with you only removes your access.
 
 ### Keeping email unread
 
@@ -79,7 +81,7 @@ With it off, mark an open thread read with **Mark Read** or <kbd>Shift</kbd> + <
 
 Macro can write a reply for you. Open an email and click **Draft reply** at the end of the reply bar under the last message, or choose **Draft reply** from the email's title menu. On a phone or tablet, **Draft reply** is at the end of the last message.
 
-Macro reads the thread and saves a reply to the latest message as a draft, which opens in the reply box. On a phone or tablet the draft shows at the end of the email instead; tap it to open it. Edit, send, or discard it like any other draft. The reply box says **Drafted by Macro**; click **Rewrite** to ask Macro for another version.
+Tell Macro what you want to say in the inline field, then press <kbd>Enter</kbd> or click **Draft reply**. Leave it empty to let Macro decide. <kbd>Shift</kbd> + <kbd>Enter</kbd> adds a new line; <kbd>Escape</kbd> cancels. Macro reads the thread and your instruction and saves a reply to the latest message as a draft, which opens in the reply box. On a phone or tablet the draft shows at the end of the email instead; tap it to open it. Edit, send, or discard it like any other draft. The reply box says **Drafted by Macro**; click **Rewrite**, describe what to change, and press <kbd>Enter</kbd>. Macro rewrites your current text, including your edits, in the same reply box. The composer is read-only while Macro writes. If it fails, your text stays intact and **Try again** retries your instruction.
 
 Draft reply works in your own inboxes, not in emails shared with you. When the latest message already has a reply draft, open that draft instead. Leaving the email while Macro writes doesn't stop it: the draft waits in **Drafts**.
 

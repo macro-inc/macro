@@ -109,6 +109,22 @@ where
         Ok(hosts)
     }
 
+    /// Every connected host row this control plane drives through a host
+    /// agent (Firecracker hosts), admitting or not.
+    pub(super) async fn firecracker_hosts(&self) -> Result<Vec<HostRecord>, ComputerError> {
+        let home = self.home_host().await?;
+        Ok(self
+            .repo
+            .hosts()
+            .await
+            .map_err(internal)?
+            .into_iter()
+            .filter(|record| {
+                Some(record.id) != home && record.connection.is_some() && self.fleet.drives(record)
+            })
+            .collect())
+    }
+
     /// The admitting host rows this control plane drives through a host
     /// agent (Firecracker hosts, `hosted_runtime_host.admitting`): where new
     /// computers land, so where their images and goldens must be ready. The

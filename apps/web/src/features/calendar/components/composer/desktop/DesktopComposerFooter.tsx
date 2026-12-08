@@ -11,7 +11,7 @@ export function DesktopComposerFooter(props: {
     <div
       class={
         props.f3
-          ? 'flex shrink-0 items-center gap-2 border-t border-divider py-4 pr-4 pl-2'
+          ? 'flex shrink-0 items-center gap-2 py-3 pr-4 pl-2'
           : 'flex shrink-0 items-center gap-2 border-t border-divider pt-2.5 pr-3 pb-3.5 pl-2'
       }
     >

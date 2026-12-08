@@ -1,7 +1,7 @@
 id: ts-test-no-internal-ui-mock
 language: ts
 severity: warning
-message: Do not mock internal UI, view, component, context, hook, or router modules in .test.ts unit tests. Pass narrow dependencies explicitly or cover UI flows in Playwright browser-test/.
+message: Do not mock internal UI, view, component, context, hook, or router modules in .test.ts unit tests. Pass narrow dependencies explicitly or cover UI flows in CI-wired suites under apps/web/tests/.
 note: |-
   Rule FE-76 in .agents/rules/web/testing.md and the writing-typescript-unit-tests
   skill. Prefer pure logic and explicit dependency injection over vi.mock(). When

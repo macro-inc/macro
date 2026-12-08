@@ -7,6 +7,13 @@ import {
   uploadInputAttachments,
 } from '@channel/Input';
 import { FloatRegionOrInline } from '@components/app/mobile/float-regions/FloatRegion';
+import { PAID_MODELS } from '@core/component/AI/constant';
+import {
+  isChannelRef,
+  resolveSelection,
+  selectionChannel,
+  selectionForModel,
+} from '@core/component/AI/constant/model-channels';
 import {
   catalogModelLabel,
   modelLabel,
@@ -18,12 +25,15 @@ import {
 } from '@core/component/AI/signal/speed';
 import { chatAttachmentMentionToMarkdown } from '@core/component/AI/util/chatAttachmentMention';
 import { ComposerGreeting } from '@core/component/ComposerGreeting';
+import { toast } from '@core/component/Toast/Toast';
+import { usePaywallState } from '@core/constant/PaywallState';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { uploadFile } from '@core/util/upload';
 import type { AgentSessionEntity } from '@entity';
+import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg';
 import ChatIcon from '@icon/system/regular/chat-circle.svg';
 import CodeIcon from '@icon/system/regular/code.svg';
 import AutoIcon from '@icon/system/regular/sparkle.svg';
@@ -34,6 +44,7 @@ import type { PromptAttachment } from '@service-agent-harness/generated/schemas'
 import { Tabs } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import {
+  children,
   createEffect,
   createMemo,
   createSignal,
@@ -49,7 +60,16 @@ import {
 } from '../../block-agent/state/session-config';
 import { createChatUsage } from '../../usage/chat-usage';
 import { ChatComposer } from '../components/ChatComposer';
+import type { SelectorDefaultsState } from '../components/unified-model-selector/root';
 import { type AgentKind, kindForMode, modeForKind } from '../core/agent-kind';
+import {
+  type ConversationDefault,
+  type ConversationDefaultProblem,
+  defaultModelChoice,
+  defaultModelLabel,
+  isOnDefault,
+  resolveConversationDefault,
+} from '../core/conversation-defaults';
 import {
   type AgentsMode,
   agentsModeLabel,
@@ -74,6 +94,7 @@ import { createPreferredRepository } from '../primitives/preferred-repository';
 import { createRecentRepositories } from '../primitives/recent-repositories';
 import { createWorkspaceMode } from '../primitives/workspace-mode';
 import { createComposerModels } from '../queries/composer-models';
+import { createConversationDefaults } from '../queries/conversation-defaults';
 import { createReachableRepositories } from '../queries/reachable-repositories';
 import { createRepositoryBranches } from '../queries/repository-branches';
 import { AGENTS_TOUR } from '../tour';
@@ -90,7 +111,10 @@ export type StartConversation = {
   botId?: string;
   repoUrl?: string;
   repoBranch?: string;
+  /** A concrete model id: a channel selection is resolved before it gets here. */
   modelOverride?: string;
+  /** The release channel the model was chosen through, for the create's trace. */
+  modelChannel?: string;
   /** The catalog was still loading, so an in-memory agent runs its persona default. */
   modelFallback?: boolean;
   effortOverride?: { configId: string; value: string };
@@ -98,6 +122,15 @@ export type StartConversation = {
   onDelivered?: () => void;
   onFailure?: () => void;
 };
+
+/** Whether the catalog can run a selection: a pinned model it lists, or a channel it has a member of. */
+function offers(
+  models: readonly { id: string }[],
+  selection: string | undefined
+): boolean {
+  const id = resolveSelection(selection, models);
+  return id !== undefined && models.some((option) => option.id === id);
+}
 
 /** One agent choice determines the session kind, default model, and repository context. */
 export function NewChatPage(props: {
@@ -136,11 +169,19 @@ export function NewChatPage(props: {
   showUpdates?: boolean;
   /** Centered under the composer, such as the Agents tutorial pill. */
   belowComposer?: JSX.Element;
+  /**
+   * A notice in the space above the greeting, such as the integrations outage
+   * notice: it showing or going away never moves the composer.
+   */
+  notice?: JSX.Element;
 }) {
   const userId = useUserId();
   const billing = useAiBillingSummaryQuery();
   const usage = createChatUsage();
+  const notice = children(() => props.notice);
   const { openSettings } = useSettingsState();
+  const { showPaywall } = usePaywallState();
+  const conversationDefaults = createConversationDefaults();
   const recentAgents = createMemo(() => createRecentAgentSelections(userId()));
   const repositories = createRecentRepositories(userId());
   const preferredInmem = createMemo(() => createPreferredInmemModel(userId()));
@@ -212,12 +253,34 @@ export function NewChatPage(props: {
     repository: string;
     branch: string;
   }>();
-  /** The picked agent, else the last one used, else Macro, else any that can start. */
+  /**
+   * The user's saved default for a mode, checked against the agents they can
+   * start. `catalog` is the default agent's model catalog when it is loaded;
+   * without one the saved model is kept as is.
+   */
+  const resolvedDefault = (
+    kind: AgentsMode,
+    catalog?: { available: boolean; models: readonly { id: string }[] }
+  ) =>
+    resolveConversationDefault({
+      saved: conversationDefaults.defaults()[kind],
+      agents: optionsFor(kind),
+      settling: Boolean(props.rosterLoading || props.availabilityLoading),
+      catalog: catalog ?? { available: false, models: [] },
+      paidModels: PAID_MODELS,
+      hasPaidAccess: billing.isSuccess && billing.data.tier !== 'free',
+    });
+
+  /**
+   * The picked agent, else the saved default, else the last one used, else
+   * Macro, else any that can start.
+   */
   const preferredAgent = (kind: AgentsMode, picked?: string) => {
     const options = optionsFor(kind);
     // Falling back to Macro before availability is known would open the
     // compact composer, then swap to the last agent's layout once it settles.
     const settling = props.rosterLoading || props.availabilityLoading;
+    const saved = resolvedDefault(kind)?.agent?.id;
     const recent = recentAgents()
       .ids()
       .find((id) =>
@@ -225,7 +288,7 @@ export function NewChatPage(props: {
           (agent) => agent.id === id && (settling || !agent.unavailableReason)
         )
       );
-    for (const wanted of [picked, recent, MACRO_PERSONA_ID]) {
+    for (const wanted of [picked, saved, recent, MACRO_PERSONA_ID]) {
       const agent = options.find((option) => option.id === wanted);
       if (agent) return agent;
     }
@@ -233,6 +296,24 @@ export function NewChatPage(props: {
   };
   const selected = createMemo(() => preferredAgent(agentsMode(), agentId()));
   const selectedCatalog = createComposerModels(selected);
+  // Auto starts the coding default with its own catalog; loaded only when a
+  // saved coding default names a model that the catalog could retire.
+  const autoCoderCatalog = createComposerModels(() =>
+    auto() && conversationDefaults.defaults().code?.model
+      ? preferredAgent('code')
+      : undefined
+  );
+  /** The coding default's model choice for an Auto send to `coder`, while it is offered. */
+  const autoCoderSelection = (coder: RosterAgent) => {
+    const resolved = resolvedDefault('code', {
+      available: autoCoderCatalog.available(),
+      models: autoCoderCatalog.models(),
+    });
+    return resolved?.agent?.id === coder.id ? resolved.model : undefined;
+  };
+  /** That choice as the model to send: a channel becomes its newest release now. */
+  const autoCoderModel = (coder: RosterAgent) =>
+    resolveSelection(autoCoderSelection(coder), autoCoderCatalog.models());
   const macro = () => options().find((agent) => agent.id === MACRO_PERSONA_ID);
   const macroCatalog = createComposerModels(macro);
   /** Kept choices survive sends; only a successful catalog can retire one. */
@@ -252,20 +333,52 @@ export function NewChatPage(props: {
         if (!agent || !kept) return;
         if (
           kept === agent.defaultModel ||
-          (available && !models.some((option) => option.id === kept))
+          (available && !offers(models, kept))
         ) {
           preferences.forget(agent.id);
         }
       }
     )
   );
-  /** In-memory choices come from the owner's catalog; other runtimes keep their rules. */
-  const composerModelOverride = () => {
+  /** The mode's saved default, checked against the selected agent's catalog. */
+  const currentDefault = () =>
+    resolvedDefault(agentsMode(), {
+      available: selectedCatalog.available(),
+      models: selectedCatalog.models(),
+    });
+  /**
+   * The saved default's model when the selected agent is the default one; it
+   * replaces the remembered choices (kept pins, the last Macro model) that
+   * otherwise start a conversation. `undefined` when no default applies.
+   */
+  const appliedDefault = (): { model?: string } | undefined => {
+    const resolved = currentDefault();
+    if (!resolved?.agent || resolved.agent.id !== selected()?.id) return;
+    return { model: resolved.model };
+  };
+  /** What the user picked for the selected agent, a channel or a pinned model, if anything. */
+  const pickedSelection = () => {
+    const agent = selected();
+    if (!agent) return;
+    const applied = appliedDefault();
+    if (applied) return modelOverride() ?? applied.model;
+    if (agent.id === MACRO_PERSONA_ID)
+      return modelOverride() ?? preferredInmem().model();
+    return modelOverride() ?? keptModels().model(agent.id);
+  };
+  /**
+   * The selection the composer sends, before a channel is resolved to its
+   * newest model. In-memory choices come from the owner's catalog; other
+   * runtimes keep their rules.
+   */
+  const composerSelection = createMemo(() => {
     const agent = selected();
     if (!agent) return;
     const custom = agent.id !== MACRO_PERSONA_ID;
-    const kept = custom ? keptModels().model(agent.id) : undefined;
-    const preferred = modelOverride() ?? kept;
+    const applied = appliedDefault();
+    const kept = custom && !applied ? keptModels().model(agent.id) : undefined;
+    const preferred = modelOverride() ?? applied?.model ?? kept;
+    const models = selectedCatalog.models();
     // A kept model was selected from a prior catalog. A pending discovery is
     // not retirement and must not replace that choice with the server default.
     if (custom && preferred && !selectedCatalog.available()) return preferred;
@@ -274,17 +387,20 @@ export function NewChatPage(props: {
         kept &&
         !modelOverride() &&
         selectedCatalog.available() &&
-        !selectedCatalog.models().some((option) => option.id === kept)
+        !offers(models, kept)
       )
         return;
       return preferred;
     }
     const model =
-      preferred ?? (custom ? agent.defaultModel : preferredInmem().model());
-    return selectedCatalog.models().some((option) => option.id === model)
-      ? model
-      : selectedCatalog.currentModel();
-  };
+      preferred ??
+      (custom || applied ? agent.defaultModel : preferredInmem().model());
+    return offers(models, model) ? model : selectedCatalog.currentModel();
+  });
+  /** The concrete model to send: a channel becomes its newest model in the live catalog. */
+  const composerModelOverride = createMemo(() =>
+    resolveSelection(composerSelection(), selectedCatalog.models())
+  );
   const capabilityTarget = () => {
     const agent = selected();
     const harness =
@@ -368,6 +484,15 @@ export function NewChatPage(props: {
     const agent = selected();
     if (!agent) return 'Choose an agent to start';
     if (agent.unavailableReason) return agent.unavailableReason;
+    // A channel resolves against the live catalog; sending before it loads
+    // would silently run the server default instead.
+    if (isChannelRef(pickedSelection()) && selectedCatalog.pending())
+      return t('agentControls.loadingModels');
+    // A session started with no model runs the agent's saved default
+    // (Cursor's account default, a machine's own), so a channel whose model
+    // list failed to load must not send.
+    if (isChannelRef(composerSelection()) && !composerModelOverride())
+      return t('agentControls.modelsUnavailable');
     // A paid tier would otherwise be dropped silently while the model's
     // options are still loading.
     if (
@@ -483,6 +608,10 @@ export function NewChatPage(props: {
     start(prompt, attachments, chosen === 'code' ? coder : undefined);
   };
 
+  /** The release channel a sent model was picked through, for the create's trace. */
+  const modelChannel = (model: string | undefined) =>
+    model ? selectionChannel(composerSelection()) : undefined;
+
   /**
    * Starts the selected agent with the composer's model, effort, speed, and
    * repository, or Auto's `coder` with its own defaults.
@@ -497,7 +626,27 @@ export function NewChatPage(props: {
     recentAgents().remember(persona.id);
     const repo = !coder && canSelectRepository() ? repoUrl() : undefined;
     if (repo) repositories.remember(repo);
-    const model = coder ? undefined : composerModelOverride();
+    const model = coder ? autoCoderModel(coder) : composerModelOverride();
+    // The coding default's channel resolves against the coder's own list;
+    // without that list the session would run the coder's own default, so
+    // the prompt goes back to the composer instead.
+    if (
+      coder &&
+      isChannelRef(autoCoderSelection(coder)) &&
+      !model &&
+      !autoCoderCatalog.available()
+    ) {
+      if (!draft()) setDraft(prompt);
+      toast.failure(
+        autoCoderCatalog.pending()
+          ? t('agentControls.loadingModels')
+          : t('agentControls.modelsUnavailable')
+      );
+      return;
+    }
+    const channel = coder
+      ? selectionChannel(autoCoderSelection(coder))
+      : modelChannel(model);
     const inMemory =
       persona.harness === 'macro-inmem' || persona.harness === 'in-memory';
     const submittedTracker = attachmentTracker();
@@ -525,6 +674,7 @@ export function NewChatPage(props: {
       repoUrl: repo,
       ...(repo ? { repoBranch: repoBranch() } : {}),
       ...(model ? { modelOverride: model } : {}),
+      ...(channel ? { modelChannel: channel } : {}),
       ...(inMemory && !model && (coder || selectedCatalog.pending())
         ? { modelFallback: true }
         : {}),
@@ -533,8 +683,10 @@ export function NewChatPage(props: {
         ? { speedOverride: speedOverride() }
         : {}),
     });
-    // Clear only the one-shot choice; account-scoped kept models and effort stay.
+    // Clear only the one-shot choices; account-scoped kept models and effort
+    // stay. With a saved default, the next conversation starts from it again.
     if (modelOverride()) setModelOverride(undefined);
+    if (conversationDefaults.defaults()[agentsMode()]) setAgentId(undefined);
   };
 
   const selectAgent = (
@@ -566,8 +718,14 @@ export function NewChatPage(props: {
     }
     const harness =
       agent.harness === 'macro-inmem' ? 'in-memory' : agent.harness;
-    if (harness === 'in-memory' || harness === 'cursor') {
-      preferredEffort().forget(JSON.stringify({ harness, model }));
+    // Effort is remembered per concrete model, so a channel forgets its latest's.
+    const catalog =
+      agent.id === MACRO_PERSONA_ID && macro()
+        ? macroCatalog.models()
+        : selectedCatalog.models();
+    const resolved = resolveSelection(model, catalog);
+    if (resolved && (harness === 'in-memory' || harness === 'cursor')) {
+      preferredEffort().forget(JSON.stringify({ harness, model: resolved }));
     }
     if (harness === 'in-memory') setPreferredSpeed('standard');
   };
@@ -641,6 +799,157 @@ export function NewChatPage(props: {
       })
     )
   );
+  /** The sentence for a default that isn't the one starting, by why. */
+  const problemNotice = (problem: ConversationDefaultProblem) => {
+    if (problem.kind === 'agent-missing')
+      return t('agentControls.defaultAgentMissing');
+    if (problem.kind === 'agent-unavailable')
+      return t('agentControls.defaultAgentUnavailable', {
+        agent: problem.agent.name,
+      });
+    const model = defaultModelLabel(problem.model, selectedCatalog.models());
+    return problem.needsPlan
+      ? t('agentControls.defaultModelNeedsPlan', { model })
+      : t('agentControls.defaultModelRetired', { model });
+  };
+  /** A default's name as the trigger shows it: the agent, or Macro's model. */
+  const defaultLabel = (saved: ConversationDefault) => {
+    const agent = optionsFor(agentsMode()).find(
+      (option) => option.id === saved.agentId
+    );
+    if (!agent) return;
+    if (agent.id !== MACRO_PERSONA_ID) return agent.name;
+    const model = saved.model ?? agent.defaultModel;
+    return model
+      ? defaultModelLabel(model, selectedCatalog.models())
+      : catalogModelLabel(model, selectedCatalog.models());
+  };
+  const saveDefault = async (
+    mode: AgentsMode,
+    value: ConversationDefault | undefined,
+    previous: ConversationDefault | undefined
+  ) => {
+    try {
+      if (!(await conversationDefaults.save(mode, value))) return false;
+    } catch {
+      toast.failure(t('agentControls.defaultUpdateFailed'));
+      return false;
+    }
+    toast.success(t('agentControls.defaultUpdated'), {
+      dismissStyle: 'icon',
+      actionLayout: 'inline',
+      actions: [
+        {
+          label: t('agentControls.undo'),
+          icon: ArrowCounterClockwise,
+          onClick: () =>
+            fireAndForget(
+              saveDefault(mode, previous, value),
+              'agents.conversation-defaults'
+            ),
+        },
+      ],
+    });
+    return true;
+  };
+  /** Saves the composer's agent and model as the default for its mode. */
+  const setCurrentAsDefault = () => {
+    const agent = selected();
+    if (!agent) return false;
+    const mode = agentsMode();
+    const model = composerModelOverride();
+    // A model picked here is saved as its channel, so the default follows
+    // the channel's newest release. Otherwise the agent's own default is
+    // saved as such, so the default follows the agent's.
+    const choice =
+      modelOverride() ?? (model !== agent.defaultModel ? model : undefined);
+    const value = {
+      agentId: agent.id,
+      model: choice
+        ? defaultModelChoice(choice, selectedCatalog.models())
+        : undefined,
+    };
+    const saving = saveDefault(
+      mode,
+      value,
+      conversationDefaults.defaults()[mode]
+    );
+    // An older release saves as its channel, so the conversation moves onto
+    // the default it just saved rather than reading as a swap away from it.
+    if (value.model === choice) return saving;
+    const settle = async () => {
+      const saved = await saving;
+      if (saved) setModelOverride(undefined);
+      return saved;
+    };
+    return settle();
+  };
+  /** Back to the saved default, dropping this conversation's picks. */
+  const useDefault = () => {
+    setPendingMention(undefined);
+    setAgentId(undefined);
+    setModelOverride(undefined);
+  };
+  const defaultsState = (): SelectorDefaultsState | undefined => {
+    if (!conversationDefaults.enabled() || !conversationDefaults.loaded())
+      return;
+    const mode = agentsMode();
+    const resolved = currentDefault();
+    const base = {
+      mode,
+      onSetDefault: setCurrentAsDefault,
+      onUseDefault: useDefault,
+      onOpenSettings: () => openSettings('Agents'),
+      onUpgrade: () => showPaywall(),
+    };
+    if (!resolved) return { ...base, status: 'unset' };
+    const agent = selected();
+    // A pick moves off a default that can't start; only then is it a swap.
+    const picked = agentId() !== undefined || modelOverride() !== undefined;
+    const onDefault =
+      (!picked && appliedDefault() !== undefined && !resolved.problem) ||
+      (agent !== undefined &&
+        isOnDefault(
+          resolved.saved,
+          { agentId: agent.id, model: composerModelOverride() },
+          agent.defaultModel,
+          selectedCatalog.models()
+        ));
+    if (resolved.problem && !picked) {
+      return {
+        ...base,
+        status: 'unavailable',
+        notice: problemNotice(resolved.problem),
+        needsPlan:
+          resolved.problem.kind === 'model-unavailable' &&
+          resolved.problem.needsPlan,
+      };
+    }
+    if (onDefault) return { ...base, status: 'current' };
+    return { ...base, status: 'swapped', label: defaultLabel(resolved.saved) };
+  };
+  /** Said under the composer while the default can't start as saved. */
+  const defaultNotice = () => {
+    const state = defaultsState();
+    return state?.status === 'unavailable' ? state.notice : undefined;
+  };
+
+  /**
+   * What the selector checks: the user's own pick as they made it, else the
+   * model the composer falls back to, read as its channel while it is the
+   * channel's newest.
+   */
+  const selectorSelection = createMemo(() => {
+    const selection = composerSelection();
+    if (selection && selection === pickedSelection()) return selection;
+    const model =
+      composerModelOverride() ??
+      selected()?.defaultModel ??
+      selectedCatalog.currentModel();
+    // Read the model against the selected agent's own catalog (Cursor's list
+    // for Cursor), not Macro's suggestions.
+    return model ? selectionForModel(model, catalogModels()) : undefined;
+  });
   const agentSelector = () => (
     <UnifiedModelSelector
       state={{
@@ -650,6 +959,7 @@ export function NewChatPage(props: {
           composerModelOverride() ??
           selected()?.defaultModel ??
           selectedCatalog.currentModel(),
+        selection: selectorSelection(),
         models: catalogModels(),
         suggestedModels: suggestedModels(),
         suggestedDisabled: Boolean((macro() ?? selected())?.unavailableReason),
@@ -670,11 +980,11 @@ export function NewChatPage(props: {
         modelKept: Boolean(
           selected() &&
             keptModels().model(selected()!.id) &&
-            keptModels().model(selected()!.id) === composerModelOverride()
+            keptModels().model(selected()!.id) === composerSelection()
         ),
         onKeepModel: (keep) => {
           const agent = selected();
-          const model = composerModelOverride();
+          const model = composerSelection();
           if (!agent || agent.id === MACRO_PERSONA_ID) return;
           if (keep && model && model !== agent.defaultModel)
             keptModels().keep(agent.id, model);
@@ -701,6 +1011,7 @@ export function NewChatPage(props: {
         onSpeed: setPreferredSpeed,
         onFocusScopeChange: setModelSelectorActive,
         onCloseAutoFocus: restoreInputFocus,
+        defaults: defaultsState(),
       }}
     />
   );
@@ -787,7 +1098,9 @@ export function NewChatPage(props: {
       collapseOnBlur={props.compact}
       phoneLayout={phoneComposer()}
       settingsPlacement={homeLayout() ? 'below' : 'inside'}
-      controlsOpen={repositoryPickerActive() || modelSelectorActive()}
+      controlsOpen={
+        repositoryPickerActive() || modelSelectorActive() || usage.open()
+      }
       registerFocus={(focus) => {
         focusInput = focus;
         props.registerFocus?.(focus);
@@ -859,6 +1172,9 @@ export function NewChatPage(props: {
       }
     >
       <section class="page newchat" data-active aria-label="New conversation">
+        <Show when={notice()}>
+          <div class="notice">{notice()}</div>
+        </Show>
         <div ref={tourTarget(AGENTS_TOUR.composer)} class="col">
           <div class="greeting">
             <ComposerGreeting wireframe={coding()}>
@@ -885,6 +1201,16 @@ export function NewChatPage(props: {
               {composer()}
             </div>
           </FloatRegionOrInline>
+          <Show when={!auto() && defaultNotice()}>
+            {(notice) => (
+              <p
+                role="status"
+                class="px-2 text-xs text-ink-muted touch:px-(--mobile-chrome-gutter)"
+              >
+                {notice()}
+              </p>
+            )}
+          </Show>
           {props.belowComposer}
           <Show
             when={

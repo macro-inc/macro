@@ -29,7 +29,11 @@ import {
   TeamOooMemberSheet,
   useTeamOooMemberChoice,
 } from '../../components/TeamOooMemberPicker';
-import { CalendarTasksList } from '../shared/calendar-tasks-list';
+import {
+  CalendarSidebarTasksProvider,
+  CalendarTasksList,
+} from '../shared/calendar-tasks-list';
+import { AddSidebarTaskSheet } from './add-sidebar-task';
 import { MobileCalendarBookingLinksSection } from './booking-links-section';
 
 const VIEWS = [
@@ -42,20 +46,19 @@ const VIEWS = [
 
 function MobileCalendarTasks() {
   const enabled = useCalendarTasksFlag();
-  let heading: HTMLDivElement | undefined;
+  let heading: HTMLButtonElement | undefined;
   return (
     <Show when={enabled()}>
-      <section aria-label={t('calendar.tasks')} class="flex flex-col gap-2">
-        <div
-          ref={heading}
-          tabIndex={-1}
-          class="flex items-center justify-between rounded-lg px-3 text-xs font-medium text-ink-extra-muted outline-none focus-visible:outline-2 focus-visible:outline-accent"
-        >
-          <span>{t('calendar.tasks')}</span>
-          <span class="font-normal">{t('calendar.tasksAssignedToMe')}</span>
-        </div>
-        <CalendarTasksList heading={() => heading} />
-      </section>
+      <CalendarSidebarTasksProvider>
+        <section aria-label={t('calendar.tasks')} class="flex flex-col gap-2">
+          <AddSidebarTaskSheet
+            ref={(element) => {
+              heading = element;
+            }}
+          />
+          <CalendarTasksList heading={() => heading} />
+        </section>
+      </CalendarSidebarTasksProvider>
     </Show>
   );
 }

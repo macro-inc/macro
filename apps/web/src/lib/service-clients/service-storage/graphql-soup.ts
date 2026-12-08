@@ -980,6 +980,12 @@ export function getGraphqlSoupClient(): Client {
     let unregisterHost: () => void = () => undefined;
     const subscriptionsLifecycle = createGraphqlSoupSubscriptionsLifecycle({
       suspendOnPagehide: !native,
+      // Called from a timer, once `refetchQueries` below is bound. Offline,
+      // the socket drops and its next reconnect asks again, under the
+      // lifecycle's close and visibility guards.
+      onUpdatesMissed: () => {
+        if (navigator.onLine !== false) refetchQueries();
+      },
     });
     setCacheUpdates(subscriptionsLifecycle);
     const lifetime = new AbortController();
@@ -1291,6 +1297,9 @@ export function getGraphqlSoupCacheHost(): CacheHost | undefined {
 
 /** Shared entity GraphQL client used by both Soup queries and mutations. */
 export const getEntityGraphqlClient = getGraphqlSoupClient;
+
+// Existing task query callers still import this shared property projection here.
+export { mapGraphqlProperties } from '@queries/soup/graphql/record-fields';
 
 export type GraphqlSoupInput = SoupInput;
 export type GraphqlSoupInitialInput = SoupInitialInput;

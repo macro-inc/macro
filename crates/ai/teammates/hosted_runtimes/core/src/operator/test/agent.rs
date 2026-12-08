@@ -6,7 +6,9 @@ fn ada() -> MacroUserIdStr<'static> {
 }
 
 /// An agent computer's enrollment says only that it is one: the agent's
-/// credentials never ride in it, they arrive in `agent.deliver`.
+/// credentials never ride in it, they arrive in `agent.deliver`. It gets
+/// its team harness but no harness pairing: its guest daemon claims with
+/// the guest secret.
 #[tokio::test]
 async fn an_agent_computer_enrolls_as_an_agent_computer_without_credentials() {
     let operator = operator(FakeFleet::default()).await;
@@ -17,17 +19,48 @@ async fn an_agent_computer_enrolls_as_an_agent_computer_without_credentials() {
 
     let enrollments = operator.fleet.enrollments.lock().unwrap();
     assert_eq!(enrollments.len(), 1);
-    assert_eq!(enrollments[0].0.role, ComputerRole::Agent);
+    assert_eq!(enrollments[0].0.role(), ComputerRole::Agent);
+    assert_eq!(enrollments[0].0.pairing_id(), None);
     let wire = serde_json::to_value(&enrollments[0].0).unwrap();
     assert_eq!(wire["role"], "agent");
     assert!(wire.get("agent").is_none());
+    assert!(wire.get("device_secret").is_none());
+    assert!(operator.harnesses.enrollments.lock().unwrap().is_empty());
+    assert_eq!(
+        *operator.harnesses.hosted_harnesses.lock().unwrap(),
+        vec![id]
+    );
 
     // Its guest daemon's claim secret rides along, and only its hash stays.
-    let secret = enrollments[0].0.guest_secret.as_ref().unwrap();
+    let crate::enrollment::EnrollmentClaim::Agent { guest_secret } = &enrollments[0].0.claim else {
+        panic!("not an agent's enrollment");
+    };
     assert_eq!(
         *operator.repo.guest_secrets.lock().unwrap(),
-        std::collections::HashMap::from([((id, 1), secret.hash())])
+        std::collections::HashMap::from([((id, 1), guest_secret.hash())])
     );
+}
+
+/// A create retried on a guest that exists is issued again only while its
+/// daemon has not claimed this generation.
+#[tokio::test]
+async fn an_agent_computer_is_enrolled_again_only_until_its_guest_claims() {
+    let operator = operator(FakeFleet::default()).await;
+    let id = paid_computer(&operator).await;
+    operator.repo.agents.lock().unwrap().insert(id, ada());
+    operator.run_fleet_effects().await.unwrap();
+    let retry = Effect::Create {
+        host: HOST,
+        start: true,
+        generation: EnrollmentGeneration::new(1),
+    };
+
+    operator.carry_out(id, &retry).await.unwrap();
+    assert_eq!(operator.fleet.enrollments.lock().unwrap().len(), 2);
+
+    operator.repo.guest_claims.lock().unwrap().insert((id, 1));
+    operator.carry_out(id, &retry).await.unwrap();
+    assert_eq!(operator.fleet.enrollments.lock().unwrap().len(), 2);
 }
 
 #[tokio::test]
@@ -51,8 +84,16 @@ async fn a_person_computer_enrolls_as_a_person_computer() {
     operator.run_fleet_effects().await.unwrap();
 
     let enrollments = operator.fleet.enrollments.lock().unwrap();
-    assert_eq!(enrollments[0].0.role, ComputerRole::Person);
-    assert_eq!(enrollments[0].0.guest_secret, None);
+    assert_eq!(enrollments[0].0.role(), ComputerRole::Person);
+    assert!(enrollments[0].0.pairing_id().is_some());
+    assert!(
+        operator
+            .harnesses
+            .hosted_harnesses
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
     assert!(operator.repo.guest_secrets.lock().unwrap().is_empty());
 }
 

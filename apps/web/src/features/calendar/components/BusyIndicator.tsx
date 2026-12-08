@@ -6,6 +6,9 @@ import { Show } from 'solid-js';
 export type BusyIndicatorProps = {
   /** Only a confirmed conflict is busy; missing or incomplete data is unknown. */
   busy?: boolean;
+  /** Keeps the mark's space while unknown or free, so a late answer doesn't
+   * move the row. */
+  reserveSpace?: boolean;
 };
 
 /**
@@ -15,7 +18,17 @@ export type BusyIndicatorProps = {
  */
 export function BusyIndicator(props: BusyIndicatorProps) {
   return (
-    <Show when={props.busy === true}>
+    <Show
+      when={props.busy === true}
+      fallback={
+        props.reserveSpace && (
+          <span
+            aria-hidden="true"
+            class="inline-flex size-3 shrink-0 touch:size-[13px]"
+          />
+        )
+      }
+    >
       <Tooltip label={t('calendar.busy')}>
         <span
           role="img"

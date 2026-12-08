@@ -18,7 +18,7 @@ source: written
 
 # fix(pptx_engine): show a chart axis in its linked number format
 
-[#13954](https://github.com/macro-inc/macro/pull/13954), merged YYYY-MM-DD.
+[#13954](https://github.com/macro-inc/macro/pull/13954), merged 2026-12-04.
 
 ## Symptom
 

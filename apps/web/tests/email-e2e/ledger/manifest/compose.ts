@@ -161,7 +161,7 @@ export const compose = {
       fn: ['F-098'],
       action: 'remove a recipient chip',
       trigger: 'click chip X, or Tab to it + Enter/Space',
-      note: 'tested: click. The keyboard path is driven by the app browser test recipient-remove.app.e2e.ts',
+      note: 'tested: click',
       source: ['src/lib/core/component/RecipientSelector.tsx'],
     },
     {

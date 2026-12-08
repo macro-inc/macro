@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  customReminderMinutes,
   REMINDER_METHOD_POPUP,
   resolveReminderOverrides,
 } from './event-reminders';
@@ -46,5 +47,17 @@ describe('resolveReminderOverrides', () => {
         'working_location'
       )
     ).toEqual(overrides);
+  });
+});
+
+describe('custom reminder offsets', () => {
+  it('converts units and rejects incomplete or unsafe values', () => {
+    expect(customReminderMinutes('90', 'minutes')).toBe(90);
+    expect(customReminderMinutes('2', 'hours')).toBe(120);
+    expect(customReminderMinutes('3', 'days')).toBe(4320);
+    expect(customReminderMinutes('0', 'minutes')).toBe(0);
+    for (const value of ['', ' ', '-1', '1.5', 'no', '9007199254740991']) {
+      expect(customReminderMinutes(value, 'days')).toBeUndefined();
+    }
   });
 });

@@ -1,6 +1,9 @@
 //! KMS encryption with context binding and zeroized plaintext buffers.
-use aws_sdk_kms::{Client, primitives::Blob};
 use imap_engine_core::{models::*, ports::CredentialCipher};
+use macro_kms::{
+    CipherError, ContextError, DirectCipher, EmptyKmsKeyId, EncryptionContext, Kms, KmsCiphertext,
+    KmsKeyArn, KmsKeyId, Plaintext, Purpose, SchemeVersion, SealedDirect,
+};
 use sha2::{Digest, Sha256};
 use std::{
     collections::{BTreeMap, HashMap},
@@ -9,6 +12,11 @@ use std::{
 mod health;
 use uuid::Uuid;
 use zeroize::Zeroizing;
+
+/// The purpose IMAP credential documents have always been bound to.
+const IMAP_CREDENTIALS: Purpose = Purpose::new("imap-credentials-v1");
+/// The one scheme `credential_ciphertext` has been written with.
+const VERSION: SchemeVersion = SchemeVersion::new(1);
 
 #[derive(strum::AsRefStr)]
 #[strum(serialize_all = "snake_case")]
@@ -19,54 +27,57 @@ enum DecryptOutcome {
 }
 
 /// Direct KMS encryption for the small endpoint/credential document.
-pub struct KmsCipher {
-    client: Client,
-    key_id: String,
+pub struct KmsCipher<K> {
+    cipher: DirectCipher<K>,
+    /// Rows record no key: every blob is opened with the configured key, which
+    /// this names in the sealed value `macro_kms` opens.
+    key: KmsKeyArn,
     health: Mutex<health::Health>,
 }
-impl KmsCipher {
+impl<K> KmsCipher<K> {
     /// Bind all operations to one service-owned KMS key.
-    pub fn new(client: Client, key_id: String) -> Self {
-        Self {
-            client,
-            key_id,
+    pub fn new(kms: K, key_id: KmsKeyId) -> Result<Self, EmptyKmsKeyId> {
+        Ok(Self {
+            key: KmsKeyArn::new(key_id.as_str().to_owned())?,
+            cipher: DirectCipher::pinned(kms, key_id),
             health: Mutex::default(),
-        }
+        })
     }
 }
 /// KMS logs the encryption context in plaintext, and a Macro user id contains an
-/// email address, so the owner is bound by its SHA-256 digest.
-fn context(id: Uuid, owner: &str) -> HashMap<String, String> {
+/// email address, so the owner is bound by its SHA-256 digest. Rows predate
+/// `macro_kms`'s standard layout, so the exact unprefixed map they were
+/// written with stays.
+fn context(id: Uuid, owner: &str) -> Result<EncryptionContext, ContextError> {
     let owner_digest: String = Sha256::digest(owner.as_bytes())
         .iter()
         .map(|byte| format!("{byte:02x}"))
         .collect();
-    HashMap::from([
-        ("purpose".into(), "imap-credentials-v1".into()),
-        ("object_id".into(), id.to_string()),
-        ("owner_sha256".into(), owner_digest),
-    ])
+    EncryptionContext::unmigrated(
+        IMAP_CREDENTIALS,
+        VERSION,
+        HashMap::from([
+            ("purpose".into(), "imap-credentials-v1".into()),
+            ("object_id".into(), id.to_string()),
+            ("owner_sha256".into(), owner_digest),
+        ]),
+        None,
+    )
 }
 #[async_trait::async_trait]
-impl CredentialCipher for KmsCipher {
+impl<K: Kms> CredentialCipher for KmsCipher<K> {
     async fn encrypt(&self, id: Uuid, owner: &str, value: &Credentials) -> Result<Vec<u8>, Error> {
         let bytes = Zeroizing::new(serde_json::to_vec(value).map_err(|_| Error::Invalid)?);
         if bytes.len() > 4096 {
             return Err(Error::Invalid);
         }
-        let result = self
-            .client
-            .encrypt()
-            .key_id(&self.key_id)
-            .set_encryption_context(Some(context(id, owner)))
-            .plaintext(Blob::new(bytes.as_slice()))
-            .send()
+        let context = context(id, owner).map_err(|_| Error::Invalid)?;
+        let sealed = self
+            .cipher
+            .seal(&context, &Plaintext::new(bytes.to_vec()))
             .await
             .map_err(|_| Error::CredentialsUnavailable)?;
-        result
-            .ciphertext_blob
-            .map(|b| b.into_inner())
-            .ok_or(Error::CredentialsUnavailable)
+        Ok(sealed.ciphertext.as_bytes().to_vec())
     }
     #[tracing::instrument(name = "imap.credentials.decrypt", skip_all, fields(credentials.outcome = tracing::field::Empty), err)]
     async fn decrypt(
@@ -76,14 +87,15 @@ impl CredentialCipher for KmsCipher {
         ciphertext: &[u8],
     ) -> Result<Credentials, Error> {
         let result = async {
-            let context = context(id, owner);
-            let ordered = BTreeMap::from_iter(context.iter());
+            let context = context(id, owner).map_err(|_| Error::CredentialsUnavailable)?;
+            let map = context.kms_map();
+            let ordered = BTreeMap::from_iter(map.iter());
             let fingerprint: [u8; 32] = Sha256::digest(
                 serde_json::to_vec(&ordered).map_err(|_| Error::CredentialsUnavailable)?,
             )
             .into();
-            match self.decrypt_document(context.clone(), ciphertext).await {
-                Ok((credentials, key_arn)) => {
+            match self.decrypt_document(&context, ciphertext).await {
+                Ok(credentials) => {
                     // Verification documents have no permanent binding. They
                     // must not inflate the distinct-account fleet sample.
                     if credentials
@@ -94,7 +106,7 @@ impl CredentialCipher for KmsCipher {
                         self.health
                             .lock()
                             .map_err(|_| Error::CredentialsUnavailable)?
-                            .success(id, fingerprint, key_arn, ciphertext);
+                            .success(id, fingerprint, ciphertext);
                     }
                     Ok(credentials)
                 }
@@ -109,14 +121,11 @@ impl CredentialCipher for KmsCipher {
                     // A previously readable ciphertext must STILL work through the
                     // current alias and identical context. Key/context/policy drift
                     // cannot be diagnosed as one user's damaged saved credential.
-                    let (decoded, key_arn) = self
-                        .decrypt_document(context, &canary.ciphertext)
+                    let decoded = self
+                        .decrypt_document(&context, &canary.ciphertext)
                         .await
                         .map_err(|_| Error::CredentialsUnavailable)?;
                     drop(decoded);
-                    if key_arn.as_deref() != Some(canary.key_arn.as_str()) {
-                        return Err(Error::CredentialsUnavailable);
-                    }
                     if self
                         .health
                         .lock()
@@ -149,39 +158,30 @@ enum DecryptFailure {
     Unavailable,
 }
 
-impl KmsCipher {
+impl<K: Kms> KmsCipher<K> {
+    /// Opens one stored document with the configured key. Only an explicit
+    /// ciphertext rejection qualifies for the canary check.
     async fn decrypt_document(
         &self,
-        context: HashMap<String, String>,
+        context: &EncryptionContext,
         ciphertext: &[u8],
-    ) -> Result<(Credentials, Option<String>), DecryptFailure> {
-        let result = self
-            .client
-            .decrypt()
-            .key_id(&self.key_id)
-            .set_encryption_context(Some(context))
-            .ciphertext_blob(Blob::new(ciphertext))
-            .send()
+    ) -> Result<Credentials, DecryptFailure> {
+        let sealed = SealedDirect {
+            ciphertext: KmsCiphertext::from_stored(ciphertext.to_vec()),
+            kms_key_id: self.key.clone(),
+            version: VERSION,
+        };
+        let plaintext = self
+            .cipher
+            .open(context, &sealed)
             .await
-            .map_err(|error| {
-                if error
-                    .as_service_error()
-                    .is_some_and(|error| error.is_invalid_ciphertext_exception())
-                {
+            .map_err(|error| match error {
+                CipherError::Kms(error) if error.is_invalid_ciphertext() => {
                     DecryptFailure::InvalidCiphertext
-                } else {
-                    DecryptFailure::Unavailable
                 }
+                _ => DecryptFailure::Unavailable,
             })?;
-        let bytes = Zeroizing::new(
-            result
-                .plaintext
-                .ok_or(DecryptFailure::Unavailable)?
-                .into_inner(),
-        );
         // A valid decrypt with a newer document schema may be an ordinary rollback.
-        let credentials =
-            serde_json::from_slice(bytes.as_slice()).map_err(|_| DecryptFailure::Unavailable)?;
-        Ok((credentials, result.key_id))
+        serde_json::from_slice(plaintext.expose()).map_err(|_| DecryptFailure::Unavailable)
     }
 }

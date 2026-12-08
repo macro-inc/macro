@@ -2,16 +2,13 @@ use std::collections::HashMap;
 use std::sync::Arc;
 
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
-use team_agents_core::browser_network::key::BrowserNetworkKey;
 use team_agents_core::models::TeamAgentError;
 use {entity_access_core::models::AdminTeamRole, entity_access_core::models::EntityAccessReceipt};
 use {
     team_agents_core::browser_network::AgentBrowserNetwork,
-    team_agents_core::browser_network::LeaseRenewed,
     team_agents_core::browser_network::ProxyFailed, team_agents_core::browser_network::ProxyScheme,
     team_agents_core::browser_network::ProxySecret,
     team_agents_core::browser_network::ProxyUpstream,
-    team_agents_core::browser_network::RenewLease,
 };
 use {
     team_agents_core::browser_proxies::BrowserNetworkEvents,
@@ -61,7 +58,10 @@ impl Leases {
 }
 
 impl BrowserProxyService for Leases {
-    async fn computer(&self, _: &BrowserNetworkKey) -> Result<ComputerCaller, TeamAgentError> {
+    async fn caller_of(
+        &self,
+        _: team_agents_core::models::ComputerId,
+    ) -> Result<ComputerCaller, TeamAgentError> {
         unreachable!("the gateway reads exits only")
     }
 
@@ -69,11 +69,12 @@ impl BrowserProxyService for Leases {
         unreachable!("the gateway reads exits only")
     }
 
-    async fn renew(
+    async fn observed(
         &self,
         _: ComputerCaller,
-        _: RenewLease,
-    ) -> Result<LeaseRenewed, TeamAgentError> {
+        _: (uuid::Uuid, i64),
+        _: team_agents_core::browser_proxies::lease::Observation,
+    ) -> Result<(), TeamAgentError> {
         unreachable!("the gateway reads exits only")
     }
 

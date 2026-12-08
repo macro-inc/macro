@@ -35,6 +35,8 @@ import { User } from '../users/user';
  * crate.
  */
 const ASSIGNEES_PROPERTY_ID = '00000001-0000-0000-0000-000000000001';
+const DEPENDS_ON_PROPERTY_ID = '00000001-0000-0000-0000-000000000007';
+const BLOCKING_PROPERTY_ID = '00000001-0000-0000-0000-000000000017';
 const STATUS_PROPERTY_ID = '00000001-0000-0000-0000-000000000002';
 const PRIORITY_PROPERTY_ID = '00000001-0000-0000-0000-000000000003';
 const DUE_DATE_PROPERTY_ID = '00000001-0000-0000-0000-000000000004';
@@ -121,7 +123,11 @@ export class Task extends Document {
       project?: Project;
       /** The initiative (shown as the task's Project in the app) it belongs to. */
       initiative?: Initiative;
-      /** Assignees; defaults to the creator. Pass `[]` to leave it unassigned. */
+      /**
+       * Assignees, people and at most one agent; defaults to the creator (for
+       * an agent, the person it acts for, never the agent). Pass `[]` to leave
+       * it unassigned.
+       */
       assignees?: User[];
       /**
        * The day the task is due, kept as a whole day: a `'YYYY-MM-DD'` day
@@ -296,6 +302,62 @@ export class Task extends Document {
     await this.setProperty(
       PropertyDefinition.byId(this.client, STATUS_PROPERTY_ID),
       { type: 'select_option', option_id: STATUS_OPTION_IDS[status] },
+    );
+  }
+
+  /**
+   * Add blockers to this task without replacing other blockers.
+   * @write
+   * @idempotent
+   */
+  async addBlockers(blockers: Task[]): Promise<void> {
+    await this.updateDependencies(DEPENDS_ON_PROPERTY_ID, blockers, []);
+  }
+
+  /**
+   * Remove blockers from this task without replacing other blockers.
+   * @write
+   * @idempotent
+   */
+  async removeBlockers(blockers: Task[]): Promise<void> {
+    await this.updateDependencies(DEPENDS_ON_PROPERTY_ID, [], blockers);
+  }
+
+  /**
+   * Block dependent tasks without replacing other dependents.
+   * @write
+   * @idempotent
+   */
+  async addDependents(dependents: Task[]): Promise<void> {
+    await this.updateDependencies(BLOCKING_PROPERTY_ID, dependents, []);
+  }
+
+  /**
+   * Unblock dependent tasks without replacing other dependents.
+   * @write
+   * @idempotent
+   */
+  async removeDependents(dependents: Task[]): Promise<void> {
+    await this.updateDependencies(BLOCKING_PROPERTY_ID, [], dependents);
+  }
+
+  private async updateDependencies(
+    propertyId: string,
+    add: Task[],
+    remove: Task[],
+  ): Promise<void> {
+    unwrap(
+      await this.client.properties.setEntityProperty({
+        path: {
+          entity_type: 'DOCUMENT',
+          entity_id: this.id,
+          property_id: propertyId,
+        },
+        body: {
+          add_ids: add.map((task) => task.id),
+          remove_ids: remove.map((task) => task.id),
+        },
+      }),
     );
   }
 
@@ -514,6 +576,16 @@ function dayValue(day: string, withTime: boolean | undefined) {
 }
 
 /**
+ * A task created without `assignees` is the creating person's: for an agent,
+ * the person it acts for, never the agent, which would start working on it.
+ * A bot acting for its team has no person and leaves the task unassigned.
+ */
+async function defaultAssignees(client: MacroClient): Promise<User[]> {
+  const person = await client.actingUser();
+  return person ? [person] : [];
+}
+
+/**
  * Property values for a new task, or `null` to keep the service's defaults
  * (creator assigned, Not started). Sending any value replaces those defaults,
  * so the defaults are spelled out here.
@@ -524,7 +596,7 @@ async function initialProperties(
 ): Promise<PropertyInput[] | null> {
   if (!opts.initiative && !opts.assignees && !opts.dueDate && !opts.startDate)
     return null;
-  const assignees = opts.assignees ?? [await User.me(client)];
+  const assignees = opts.assignees ?? (await defaultAssignees(client));
   const values: PropertyInput[] = [
     {
       propertyId: STATUS_PROPERTY_ID,

@@ -2,11 +2,11 @@ import { crmMentionRecord } from '@app/features/crm/mention-record';
 import { findAddressedCrmRecord } from '@app/features/crm/record-adapter';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { useNativeSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
-import BuildingIcon from '@icon/system/regular/buildings.svg';
 import UserIcon from '@icon/system/regular/user.svg';
 import {
   type ContactMentionDecoratorProps,
@@ -102,7 +102,12 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
               when={props.isCompany}
               fallback={<UserIcon class="size-3 shrink-0" />}
             >
-              <BuildingIcon class="size-3 shrink-0" />
+              <CrmRecordIcon
+                targetType="crm_company"
+                recordId={crmMentionRecord(props)?.id}
+                size="fill"
+                class="size-3 shrink-0"
+              />
             </Show>
             <span class="min-w-0 truncate">{displayName()}</span>
           </span>
@@ -122,7 +127,12 @@ export function ContactMention(props: ContactMentionDecoratorProps) {
                 when={props.isCompany}
                 fallback={<UserIcon class="size-5 shrink-0" />}
               >
-                <BuildingIcon class="size-5 shrink-0" />
+                <CrmRecordIcon
+                  targetType="crm_company"
+                  recordId={crmMentionRecord(props)?.id}
+                  size="md"
+                  class="shrink-0"
+                />
               </Show>
               <div class="min-w-0 flex-1">
                 <div class="font-semibold wrap-anywhere">{props.name}</div>

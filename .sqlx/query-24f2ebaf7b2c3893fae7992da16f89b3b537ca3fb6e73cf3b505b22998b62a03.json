@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_contacts SET manually_created = TRUE, updated_at = now() WHERE id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "24f2ebaf7b2c3893fae7992da16f89b3b537ca3fb6e73cf3b505b22998b62a03"
+}

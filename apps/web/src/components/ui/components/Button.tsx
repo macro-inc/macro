@@ -117,10 +117,6 @@ const buttonStyles = createVariants(
       'icon-xs': iconControlSizes.xs,
       'icon-sm': iconControlSizes.sm,
       'icon-md': iconControlSizes.md,
-      sheet: 'min-h-11 touch:min-h-11 px-4 py-2 text-base',
-      'sheet-row': 'min-h-11 touch:min-h-11 px-0 py-2 text-base font-normal',
-      field: 'h-9 px-3 text-base font-normal',
-      select: 'h-8 min-w-0 justify-between rounded-lg px-3 text-sm font-normal',
       'icon-lg': iconControlSizes.lg,
       'icon-xl': iconControlSizes.xl,
     },
@@ -233,7 +229,7 @@ export type ButtonProps<T extends ValidComponent = 'button'> = PolymorphicProps<
 /**
  * Actions use Button; navigation uses anchors. Framed variants adapt to the device.
  * @do Use primary for solid neutral emphasis and accent for explicit theme-color emphasis.
- * @do Use value for quiet editable values, and sheet size for 44px sheet actions.
+ * @do Use value for quiet editable values; context owners supply sheet, field, and select geometry.
  * @do Set aria-label for icon-only actions and use an explicit icon-* size.
  * @do Use tooltip strings for content only, or options for hotkeys and placement.
  * @dont Use Button for links or size descendant icons through the control.

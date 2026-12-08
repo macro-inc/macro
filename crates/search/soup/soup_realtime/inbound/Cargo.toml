@@ -21,6 +21,7 @@ soup_realtime_core = { workspace = true }
 tokio = { workspace = true, features = ["sync", "time"] }
 tokio-retry = { workspace = true }
 tracing = { workspace = true }
+uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 call_core = {workspace = true, default-features = false}
 channels_core = {workspace = true, default-features = false}
@@ -42,6 +43,5 @@ documents_core = {workspace = true, features = ["service"], default-features = f
 chrono = { workspace = true }
 serde_json = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util", "time"] }
-uuid = { workspace = true }
 soup_realtime_outbound = { workspace = true }
 entity_access_core = {workspace = true,  default-features = false}

@@ -38,7 +38,7 @@ ID; deletions leave gaps and new rules take the next free number. A rule line re
 | [`web/architecture.md`](../../.agents/rules/web/architecture.md) | FE | `apps/web`, `packages` |
 | [`web/libraries.md`](../../.agents/rules/web/libraries.md) | FE 35–46, 76, 79 | `apps/web`, `packages` |
 | [`web/ui.md`](../../.agents/rules/web/ui.md) | FE | `apps/web` UI components and views (`.tsx`) |
-| [`web/testing.md`](../../.agents/rules/web/testing.md) | FE 55, 76–78 | `apps/web` and `packages` `.test.ts` / `.test.tsx` |
+| [`web/testing.md`](../../.agents/rules/web/testing.md) | FE 55, 76–78, 81 | TypeScript unit tests, web browser suites, and test Vite configs |
 | [`web/design-system.md`](../../.agents/rules/web/design-system.md) | FE 60–68 | `apps/web` UI components and views: control roles, header layout, selected state, overlay surfaces, loading skeletons |
 | [`web/mobile.md`](../../.agents/rules/web/mobile.md) | FE 70 | `apps/web` mobile, touch, drawer, and sheet UI |
 | [`web/ui-primitives.md`](../../.agents/rules/web/ui-primitives.md) | | `apps/web/src/components/ui` |

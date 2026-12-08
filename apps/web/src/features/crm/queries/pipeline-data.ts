@@ -15,6 +15,7 @@ import { UNAVAILABLE_OPTION } from '../../database/core/grid-cells';
 import { toViewColumn } from '../../database/queries/column-detail';
 import type { Pipeline } from '../core/pipeline';
 import type { CrmRecordDependencies } from './dependencies';
+import { crmKeys } from './keys';
 
 /** Adapt stored properties to the shared editor's values. */
 export function pipelineCell(
@@ -97,12 +98,16 @@ export function trackPipelineEntryWrites(
 
 /** Transport adapter only; the shared provider owns queries and editing. */
 export function createPipelineApi(
-  storage: Pick<
-    CrmRecordDependencies['storage'],
-    'getCrmPipelineTable' | 'queryCrmPipelineRows' | 'applyCrmPipelineOps'
-  >,
+  deps: {
+    storage: Pick<
+      CrmRecordDependencies['storage'],
+      'getCrmPipelineTable' | 'queryCrmPipelineRows' | 'applyCrmPipelineOps'
+    >;
+    client: CrmRecordDependencies['client'];
+  },
   pipeline: Pipeline
 ): DatabaseApi {
+  const { storage, client } = deps;
   const failure = () => ({
     kind: 'fetch' as const,
     message: 'Could not read this pipeline.',
@@ -160,8 +165,21 @@ export function createPipelineApi(
       storage
         .applyCrmPipelineOps(pipeline.id, batch)
         .mapErr(([error]) => error)
-        .map((applied) => {
+        .map(async (applied) => {
           trackPipelineEntryWrites(pipeline, 'pipeline', batch.ops);
+          if (
+            batch.ops.some(
+              (op) =>
+                op.kind === 'column' &&
+                (op.change.kind === 'create' || op.change.kind === 'delete')
+            )
+          ) {
+            // Personal settings validate column IDs against this toolbar schema.
+            // Refresh it before the editor exposes a newly added column.
+            await client.invalidateQueries({
+              queryKey: crmKeys.pipelineTable(pipeline.id).queryKey,
+            });
+          }
           return applied;
         }),
   };

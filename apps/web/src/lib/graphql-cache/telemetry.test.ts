@@ -194,6 +194,11 @@ describe('cache telemetry privacy contract', () => {
       queueDepth: 2,
       proofMs: 4,
       proofFailed: true,
+      prepareMs: 30,
+      slices: 3,
+      longestSliceMs: 12,
+      writeCommitMs: 25,
+      readsBetweenMs: 900,
     } as const;
     expect(isCacheTelemetryObservation(slowRequest)).toBe(true);
     reporter.emit(slowRequest);

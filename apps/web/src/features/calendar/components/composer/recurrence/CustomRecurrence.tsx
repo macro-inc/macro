@@ -12,7 +12,7 @@ export function CustomRecurrence(props: CustomRecurrenceInput) {
   const model = createCustomRecurrence(props);
   return (
     <CustomRecurrenceContext.Provider value={model}>
-      <div class="flex flex-col gap-3 rounded-xl bg-control p-3">
+      <div class="flex flex-col gap-3">
         <p class="text-sm text-ink">{model.description()}</p>
         <RecurrenceFrequency />
         <Show when={props.value.frequency === 'WEEKLY'}>

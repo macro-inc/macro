@@ -4,6 +4,7 @@ use tokio::sync::{Notify, mpsc};
 
 struct SlowConnectionService {
     release: Arc<Notify>,
+    release_participant: Arc<Notify>,
     events: mpsc::UnboundedSender<&'static str>,
 }
 
@@ -28,6 +29,16 @@ impl ConnectionService for SlowConnectionService {
                 assert_eq!(message["call_id"], json!(STARTED_EVENT_CALL_ID));
                 self.events.send("notification").unwrap();
                 self.release.notified().await;
+                Ok(())
+            }
+            "call_participant_joined" => {
+                assert_eq!(
+                    users,
+                    &[user("requester@example.com"), user("recipient@example.com")]
+                );
+                assert_eq!(message, json!({ "call_id": STARTED_EVENT_CALL_ID }));
+                self.events.send("participant").unwrap();
+                self.release_participant.notified().await;
                 Ok(())
             }
             _ => panic!("unexpected call event"),
@@ -67,6 +78,7 @@ async fn channel_token_does_not_wait_for_media_or_recipient_notifications() {
     let release_agent = Arc::new(Notify::new());
     let release_recorder = Arc::new(Notify::new());
     let release_notifications = Arc::new(Notify::new());
+    let release_participant = Arc::new(Notify::new());
     let call = started_event_call(STARTED_EVENT_CREATOR);
     let repo = mock_get_or_create_repo(GetOrCreateScenario::CreatorWins, call.clone());
     let mut rtc = MockCallRtcClient::new();
@@ -137,6 +149,7 @@ async fn channel_token_does_not_wait_for_media_or_recipient_notifications() {
         rtc,
         SlowConnectionService {
             release: release_notifications.clone(),
+            release_participant: release_participant.clone(),
             events: events.clone(),
         },
         TeamAccessService {
@@ -164,13 +177,14 @@ async fn channel_token_does_not_wait_for_media_or_recipient_notifications() {
     .unwrap();
     assert_eq!(token.token, "token");
     let mut started = HashSet::new();
-    for _ in 0..3 {
+    for _ in 0..4 {
         started.insert(next_event(&mut received).await);
     }
     assert_eq!(
         started,
-        HashSet::from(["transcription", "recording", "notification"])
+        HashSet::from(["transcription", "recording", "notification", "participant"])
     );
+    release_participant.notify_one();
     release_recorder.notify_one();
     assert_eq!(next_event(&mut received).await, "attached");
     release_notifications.notify_one();

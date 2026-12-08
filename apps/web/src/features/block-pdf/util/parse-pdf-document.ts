@@ -18,7 +18,9 @@ export async function parsePdfDocument(
 ) {
   const task = open();
   try {
-    return ok(await task.promise);
+    const documentProxy = await task.promise;
+    span?.setAttr('pdf.pages', documentProxy.numPages);
+    return ok(documentProxy);
   } catch (error) {
     span?.setAttr(
       'pdf.parse_error',

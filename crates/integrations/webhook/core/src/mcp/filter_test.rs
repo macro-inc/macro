@@ -45,6 +45,7 @@ fn mentioned(
             thread_id: None,
             root_id: Uuid::from_u128(1),
             sender: sender(author),
+            triggered_by: None,
             content: "hi".to_owned(),
             mentioned: SimpleMention {
                 entity_type: entity_type.to_owned(),
@@ -70,6 +71,7 @@ fn posted(parent: MessageParent, author: &str) -> serde_json::Value {
             mentions: Vec::new(),
             attachments: Vec::new(),
             created_at: timestamp(),
+            silent: false,
         }),
         1,
     );

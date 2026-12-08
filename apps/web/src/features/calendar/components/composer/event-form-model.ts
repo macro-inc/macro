@@ -22,17 +22,27 @@ import type { GuestPolicy } from '@service-storage/generated/schemas/guestPolicy
 import {
   addDays,
   addHours,
+  addMinutes,
   endOfDay,
   format,
   parseISO,
   startOfHour,
 } from 'date-fns';
 import { type Accessor, batch, createMemo, createSignal } from 'solid-js';
+import { match } from 'ts-pattern';
+import {
+  type CalendarCallChoice,
+  getCalendarCall,
+} from '../../core/calendar-call';
+import {
+  nextDraftStart,
+  TIMED_DRAFT_MINUTES,
+} from '../../core/composer-timing';
 import { clockInstantIn } from '../../primitives/composer-time-zone';
-import type { CalendarEvent } from '../../types';
+import type { CalendarEvent, CalendarSource } from '../../types';
 import { isTimedPointEvent } from '../../utils/calendar-date';
 import {
-  calendarMacroCallUrl,
+  calendarGeneratedMacroCallUrl as calendarMacroCallUrl,
   removeCalendarMacroCall,
 } from '../../utils/macro-call-link';
 import {
@@ -86,6 +96,39 @@ export function eventDateValidationError(
   }
   return undefined;
 }
+/** A date or time control of the composer's range. */
+export type EventRangeField = `${'start' | 'end'}-${'date' | 'time'}`;
+
+/** Why a range can't be saved; `skipped-zone-time` names no single control. */
+export type DateRangeIssue =
+  | 'end-date-before-start'
+  | 'end-time-before-start'
+  | 'skipped-zone-time';
+
+/**
+ * The one control a range problem is about: an entry that is missing or not
+ * a date, else the end of a range that ends before it starts (its date when
+ * it falls on an earlier day or the event is all day).
+ */
+export function eventRangeErrorField(
+  state: Pick<EventEditorInitialValues, 'allDay' | 'start' | 'end'>,
+  endsTooEarly: boolean
+): EventRangeField | undefined {
+  const kind = state.allDay ? 'date' : 'time';
+  for (const endpoint of ['start', 'end'] as const) {
+    const value = state[endpoint];
+    const valid =
+      !!value &&
+      (state.allDay
+        ? parseLocalDate(value) !== undefined
+        : !Number.isNaN(new Date(value).getTime()));
+    if (!valid) return `${endpoint}-${kind}`;
+  }
+  if (!endsTooEarly) return undefined;
+  return state.allDay || state.end.slice(0, 10) < state.start.slice(0, 10)
+    ? 'end-date'
+    : 'end-time';
+}
 const isDateOnly = (value: string) => parseLocalDate(value) !== undefined;
 
 /** Option displayed by an event editor recurrence selector. */
@@ -110,12 +153,7 @@ function defaultEditorTimes(reference: Date) {
 }
 
 /** Conferencing displayed by the editor before it is submitted. */
-export type EventEditorConferenceChoice =
-  | 'none'
-  | 'macro'
-  | 'google_meet'
-  | 'microsoft_teams'
-  | 'existing';
+export type EventEditorConferenceChoice = CalendarCallChoice;
 
 /** Values used to initialize the shared event editor form. */
 export interface EventEditorInitialValues {
@@ -155,10 +193,14 @@ export interface EventEditorCalendarOption {
   provider?: CalendarProvider;
   capabilities?: CalendarCapabilities;
   id: string;
+  /** Connected account identifier, shared by calendars in the same account. */
+  accountId?: string;
   label: string;
   name?: string;
   accountLabel?: string;
   color: string;
+  /** Resolved source including the account's color preferences. */
+  source?: CalendarSource;
   /** Provider defaults shown until the event's reminders are customized. */
   defaultReminders?: EventReminderOverride[];
   /** Whether this is its account's primary calendar, the only kind Google
@@ -213,7 +255,7 @@ export interface EventEditorSubmitValues {
 
 export function defaultEditorInitialValues(
   reference = new Date(),
-  macroCallsEnabled = false
+  _macroCallsEnabled = false
 ): EventEditorInitialValues {
   const { start, end } = defaultEditorTimes(reference);
   return {
@@ -226,7 +268,7 @@ export function defaultEditorInitialValues(
     guests: '',
     location: '',
     description: '',
-    conference: macroCallsEnabled ? 'macro' : 'none',
+    conference: 'none',
     reminders: undefined,
     eventType: undefined,
     outOfOffice: undefined,
@@ -265,12 +307,7 @@ export function calendarSelectionToEditorInitialValues(
 function initialConferenceChoice(
   event: CalendarEvent
 ): EventEditorConferenceChoice {
-  if (calendarMacroCallUrl(event)) return 'macro';
-  if (!event.conferenceUrl) return 'none';
-  return event.conferenceProvider === 'google_meet' ||
-    event.conferenceProvider === 'microsoft_teams'
-    ? event.conferenceProvider
-    : 'existing';
+  return getCalendarCall(event)?.kind ?? 'none';
 }
 
 /**
@@ -469,7 +506,9 @@ export function initialGuestOptions(
 /** Both editor times switch representation when all-day toggles. */
 export function convertTimesForAllDay(
   state: EventEditorInitialValues,
-  allDay: boolean
+  allDay: boolean,
+  previousTimes?: Pick<EventEditorInitialValues, 'start' | 'end'>,
+  reference = new Date()
 ) {
   if (allDay === state.allDay) return state;
   if (allDay) {
@@ -480,13 +519,22 @@ export function convertTimesForAllDay(
       end: state.end.slice(0, 10),
     };
   }
-  const { start, end } = defaultEditorTimes(parseISO(state.start));
-  return {
-    ...state,
-    allDay,
-    start: format(start, DATETIME_VALUE),
-    end: `${state.end.slice(0, 10)}T${format(end, 'HH:mm')}`,
-  };
+  const nextHalfHour = nextDraftStart(reference);
+  const startTime =
+    previousTimes?.start.slice(11) || format(nextHalfHour, 'HH:mm');
+  const endTime =
+    previousTimes?.end.slice(11) ||
+    format(addMinutes(nextHalfHour, TIMED_DRAFT_MINUTES), 'HH:mm');
+  const start = `${state.start.slice(0, 10)}T${startTime}`;
+  let end = `${state.end.slice(0, 10)}T${endTime}`;
+  if (
+    !previousTimes &&
+    state.start.slice(0, 10) === state.end.slice(0, 10) &&
+    parseISO(end) <= parseISO(start)
+  ) {
+    end = format(addDays(parseISO(end), 1), DATETIME_VALUE);
+  }
+  return { ...state, allDay, start, end };
 }
 
 export interface CreateEventEditorStateOptions {
@@ -684,34 +732,37 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
       ? initial.importedPointTime
       : undefined;
   };
-  const dateRangeError = createMemo(() => {
+  const dateRangeIssue = createMemo((): DateRangeIssue | undefined => {
     const current = options.state();
     if (!current.start || !current.end) return undefined;
-    if (current.allDay) {
-      return current.end < current.start
-        ? t('calendar.endDateBeforeStart')
-        : undefined;
-    }
+    if (current.allDay)
+      return current.end < current.start ? 'end-date-before-start' : undefined;
     if (eventDateValidationError(current)) return undefined;
     const timeZone = options.clockTimeZone?.();
     const start = clockInstant(current.start, timeZone);
     const end = clockInstant(current.end, timeZone);
     // Only another zone than the device's leaves a well-formed time naming no
     // moment: one its daylight-saving change skips.
-    if (!start || !end) return t('calendar.invalidTimeZoneRange');
+    if (!start || !end) return 'skipped-zone-time';
     return end <= start && !unchangedImportedPoint()
-      ? t('calendar.endTimeBeforeStart')
+      ? 'end-time-before-start'
       : undefined;
   });
+  const dateRangeError = () => {
+    const issue = dateRangeIssue();
+    if (!issue) return undefined;
+    return match(issue)
+      .with('end-date-before-start', () => t('calendar.endDateBeforeStart'))
+      .with('end-time-before-start', () => t('calendar.endTimeBeforeStart'))
+      .with('skipped-zone-time', () => t('calendar.invalidTimeZoneRange'))
+      .exhaustive();
+  };
   const eventTime = createMemo(
     () =>
       buildEventTime(options.state(), options.clockTimeZone?.()) ??
       unchangedImportedPoint()
   );
-  const canSave = () =>
-    options.state().title.trim() !== '' &&
-    eventTime() !== undefined &&
-    customValid();
+  const canSave = () => eventTime() !== undefined && customValid();
   const replaceInitialValues = (next: EventEditorInitialValues) => {
     batch(() => {
       setInitialValues(() => next);
@@ -740,6 +791,7 @@ export function createEventEditorState(options: CreateEventEditorStateOptions) {
     recurrenceLines,
     recurrenceConfig,
     dateRangeError,
+    dateRangeIssue,
     eventTime,
     canSave,
     replaceInitialValues,

@@ -23,6 +23,37 @@ mod name_search;
 mod people;
 #[path = "common/people_sql.rs"]
 mod people_sql;
+#[path = "common/permission_clear.rs"]
+mod permission_clear;
+
+#[wasm_bindgen_test(async)]
+async fn permission_clear_keeps_claimed_commands_and_reopens_under_denial_over_opfs() {
+    let owner = OpfsOwner::acquire("cache-denial.db")
+        .await
+        .unwrap()
+        .recovery_wipe()
+        .await
+        .unwrap();
+    let OpenResult::Ready(session) = owner.open().await.unwrap() else {
+        panic!("fresh storage");
+    };
+    let storage = TursoStorage::from_opfs_session(session.connect().unwrap(), "viewer").unwrap();
+    let (storage, expected) = permission_clear::clear(storage).await;
+    let owner = healthy_close(storage.try_close().unwrap())
+        .preserve()
+        .unwrap();
+    let OpenResult::Ready(session) = owner.open().await.unwrap() else {
+        panic!("preserved denial must reopen");
+    };
+    let storage = TursoStorage::from_opfs_session(session.connect().unwrap(), "viewer").unwrap();
+    let storage = permission_clear::verify(storage, &expected).await;
+    healthy_close(storage.try_close().unwrap())
+        .preserve()
+        .unwrap()
+        .release()
+        .await
+        .unwrap();
+}
 
 #[wasm_bindgen_test(async)]
 async fn indexed_name_windows_match_the_streaming_reference_over_opfs() {

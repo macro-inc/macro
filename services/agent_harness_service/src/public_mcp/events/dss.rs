@@ -1,7 +1,7 @@
-//! The document storage service's side of MCP Events: its internal
-//! subscription routes (`webhook_inbound::mcp_router`) and its live event
-//! stream (`POST /events/stream`), called as the subscriber with the
-//! internal key.
+//! Where MCP Events live outside this service: the document storage
+//! service's internal subscription routes (`webhook_inbound::mcp_router`) and
+//! the event stream service's live stream (`POST /events/stream`), both
+//! called as the subscriber with the internal key.
 
 use futures::StreamExt as _;
 use futures::stream::BoxStream;
@@ -109,35 +109,55 @@ pub(crate) trait EventSource: Send + Sync {
     ) -> Result<SourceStream, SourceError>;
 }
 
-/// The document storage service over HTTP.
+/// The document storage service over HTTP, and the event stream service for
+/// the live stream it used to serve.
 pub(crate) struct DssEvents {
     client: reqwest::Client,
     base_url: url::Url,
+    stream_base_url: url::Url,
     internal_key: String,
 }
 
+/// `base` with a trailing slash: the deployed bases sit under a path
+/// (`https://gateway…/dss`), and `Url::join` replaces a last segment that has
+/// no trailing slash.
+fn directory(mut base: url::Url) -> url::Url {
+    if !base.path().ends_with('/') {
+        base.set_path(&format!("{}/", base.path()));
+    }
+    base
+}
+
 impl DssEvents {
-    pub(crate) fn new(mut base_url: url::Url, internal_key: String) -> anyhow::Result<Self> {
-        // The deployed bases sit under a path (`https://gateway…/dss`), and
-        // `Url::join` replaces a last segment that has no trailing slash.
-        if !base_url.path().ends_with('/') {
-            base_url.set_path(&format!("{}/", base_url.path()));
-        }
+    /// Subscriptions go to `base_url`, the document storage service, and
+    /// streams to `stream_base_url`, the event stream service. Deployed, both
+    /// are the gateway's `/dss`, which routes `/dss/events/*` to the event
+    /// stream service; locally each is the service itself.
+    pub(crate) fn new(
+        base_url: url::Url,
+        stream_base_url: url::Url,
+        internal_key: String,
+    ) -> anyhow::Result<Self> {
         let client = reqwest::Client::builder()
             .connect_timeout(CONNECT_TIMEOUT)
             .read_timeout(STREAM_READ_TIMEOUT)
             .build()?;
         Ok(Self {
             client,
-            base_url,
+            base_url: directory(base_url),
+            stream_base_url: directory(stream_base_url),
             internal_key,
         })
     }
 
     /// Where a call to `path` goes.
     pub(super) fn url(&self, path: &str) -> Result<url::Url, rootcause::Report> {
-        self.base_url
-            .join(path)
+        let base = if path == STREAM_PATH {
+            &self.stream_base_url
+        } else {
+            &self.base_url
+        };
+        base.join(path)
             .map_err(|error| rootcause::Report::new(error).into_dynamic())
     }
 

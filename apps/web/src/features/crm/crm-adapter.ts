@@ -14,7 +14,11 @@ import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import { toast } from '@core/component/Toast/Toast';
-import { enableCrmLists } from '@core/constant/featureFlags';
+import {
+  enableCrmLists,
+  enableCrmPhoneNumbers,
+} from '@core/constant/featureFlags';
+import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
 import { useProfilePictureUrl } from '@core/signal/profilePicture';
 import { emailToMacroId, getInitialsFromName } from '@core/user';
@@ -74,7 +78,6 @@ import { createLastPipeline } from './primitives/last-pipeline';
 import { createCrmPermissions } from './primitives/team-config';
 import { useCrmActivityQuery } from './queries/activity';
 import { crmActivityItemMatches } from './queries/activity-options';
-import { useBlockedDomains } from './queries/blocked-domains';
 import {
   createCompanyImporter,
   useCompanyQuery,
@@ -83,7 +86,6 @@ import {
   useEditCompanyDomainMutation,
   useSetCompanyHiddenMutation,
   useSetCompanyNameMutation,
-  useSetEmailSyncMutation,
 } from './queries/companies';
 import { useCompanyContactsQuery } from './queries/company-contacts';
 import { useCompanyEmailsQuery } from './queries/company-emails';
@@ -97,6 +99,7 @@ import {
   useSetContactHiddenMutation,
   useSetContactLinkedinMutation,
   useSetContactNameMutation,
+  useSetContactPhonesMutation,
 } from './queries/contacts';
 import { createEmailPolicySource } from './queries/email-policy';
 import { createEmailPrivacySource } from './queries/email-privacy';
@@ -230,6 +233,7 @@ function withReadyGate<T>(query: CrmQuery<T>): CrmQuery<T> {
 const LAST_PIPELINE = createUserScopedStorage('macro:crm:last-pipeline');
 
 export function createAppCrmContext(): CrmContext {
+  const settings = useSettingsState();
   const deps = {
     client: useQueryClient(),
     storage: storageServiceClient,
@@ -252,6 +256,7 @@ export function createAppCrmContext(): CrmContext {
   const createSettings = () => useTeamCrmConfig(deps);
   return {
     canAccess: crmAccessAuthority.allowed,
+    phoneNumbers: useFeatureFlag(enableCrmPhoneNumbers),
     accessState: crmAccessState,
     retryAccess: crmAccessAuthority.refresh,
     createEmailPolicy: () => {
@@ -271,6 +276,11 @@ export function createAppCrmContext(): CrmContext {
       );
     },
     connectMailbox: () => openAddInboxFlow(),
+    openBlockedDomains: () =>
+      settings.openSettings('CRM', {
+        target: 'blocked-domains',
+        focusSelector: 'input',
+      }),
     createEmailPrivacy: () => {
       const team = useCurrentTeamQuery();
       return createEmailPrivacySource(
@@ -462,7 +472,6 @@ export function createAppCrmContext(): CrmContext {
       withReadyGate(useContactQuery(deps, ...args)),
     createTeamSource: useCurrentTeamQuery,
     createTeamConfigSource: createSettings,
-    createBlockedDomains: () => useBlockedDomains(deps),
     createCapabilities: () =>
       createCrmPermissions(userId, useCurrentTeamQuery(), createSettings()),
     createPersonalViews: () => usePersonalCrmViews(deps),
@@ -476,9 +485,9 @@ export function createAppCrmContext(): CrmContext {
     editContactEmail: () => useSetContactEmailMutation(deps),
     editContactCompany: () => useSetContactCompanyMutation(deps),
     editContactLinkedin: () => useSetContactLinkedinMutation(deps),
+    editContactPhones: () => useSetContactPhonesMutation(deps),
     editCompanyDomain: () => useEditCompanyDomainMutation(deps),
     hideCompany: (...args) => useSetCompanyHiddenMutation(deps, ...args),
     hideContact: (...args) => useSetContactHiddenMutation(deps, ...args),
-    setEmailSync: (...args) => useSetEmailSyncMutation(deps, ...args),
   };
 }

@@ -5,6 +5,7 @@ use agent_session_outbound::postgres::PgAgentSessionRepo;
 use agent_trigger_core::processing::process_message_event;
 use agent_trigger_core::project_assignment::ProjectAssignmentService;
 use agent_trigger_core::service::AgentTriggerService;
+use bots_core::assignee_agents::BotRepoAgentAssignees;
 use bots_outbound::pg_bots_repo::PgBotsRepo;
 use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use document_storage_service_client::DocumentStorageServiceClient;
@@ -191,7 +192,10 @@ async fn run(
                     ))),
                 )),
                 None::<SilentAssignmentNotifications>,
-            ),
+            )
+            .with_agent_assignees(Arc::new(BotRepoAgentAssignees::new(
+                PgBotsRepo::new(pool.clone()),
+            ))),
         ),
         SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool.clone())),
         EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone())),
@@ -280,6 +284,9 @@ async fn run(
             )),
             None::<SilentAssignmentNotifications>,
         )
+        .with_agent_assignees(Arc::new(BotRepoAgentAssignees::new(PgBotsRepo::new(
+            pool.clone(),
+        ))))
         .with_event_broker(publisher.clone()),
         SystemPropertiesServiceImpl::new(PgSystemPropertiesRepository::new(pool.clone())),
         EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone())),

@@ -90,6 +90,7 @@ import { installRowPress } from './mobile/rowPress';
 import { SwipeDownDismissKeyboard } from './mobile/SwipeDownDismissKeyboard';
 import { SessionExpiredRedirect } from './SessionExpiredRedirect';
 import { useCloseTabShortcut } from './tab-layout/close-tab-shortcut';
+import { DesktopTabRow } from './tab-layout/DesktopTabStrip';
 import { useAppSquishHandlers } from './useAppSquishHandlers';
 
 const StarterDatabase = lazy(async () => {
@@ -200,6 +201,7 @@ export function RootFrame(props: ParentProps) {
         <Show when={hasOverlayTitleBar}>
           <DesktopTitleBar />
         </Show>
+        <DesktopTabRow />
         <BundleUpdateProgressBar />
         <Show when={paywallOpen()}>
           <Suspense fallback={null}>

@@ -139,3 +139,51 @@ async fn assignee_sharing_deduplicates_and_keeps_owner_assignable() {
         .await
         .expect("granted");
 }
+
+#[tokio::test]
+async fn non_owners_cannot_move_an_initiative_and_moving_into_folder_requires_folder_edit() {
+    let target_folder = uuid::Uuid::now_v7();
+    let editor_move = service(MockInitiativeRepo::new())
+        .update(
+            edit_receipt(),
+            UpdateInitiativeRequest {
+                parent_folder_id: Some(Some(target_folder)),
+                ..Default::default()
+            },
+        )
+        .await;
+    assert!(matches!(editor_move, Err(InitiativeError::Unauthorized)));
+
+    // Default FakeResources fails closed on edit_folder, so owner moving into an unauthorized
+    // folder is rejected before reaching the repo.
+    let unauthorized_folder_move = service(MockInitiativeRepo::new())
+        .update(
+            owner_edit_receipt(),
+            UpdateInitiativeRequest {
+                parent_folder_id: Some(Some(target_folder)),
+                ..Default::default()
+            },
+        )
+        .await;
+    assert!(matches!(
+        unauthorized_folder_move,
+        Err(InitiativeError::Unauthorized)
+    ));
+
+    // Moving to root (Some(None)) requires no target folder check, only initiative ownership.
+    let mut repo = MockInitiativeRepo::new();
+    repo.expect_update()
+        .withf(|args| args.parent_folder_id == Some(None))
+        .times(1)
+        .return_once(|_| Box::pin(async { Ok(detail(Vec::new())) }));
+    service(repo)
+        .update(
+            owner_edit_receipt(),
+            UpdateInitiativeRequest {
+                parent_folder_id: Some(None),
+                ..Default::default()
+            },
+        )
+        .await
+        .expect("owner can move initiative to root");
+}

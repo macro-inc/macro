@@ -33,10 +33,10 @@ ast-grep patterns now catch.
 - Ask the user before adding a linter, a tool package or a dependency for a
   check.
 - A check that must block merging runs in a job `CI gate` waits for, since that
-  is the status `main` requires (`pr_ci.rs`). Conventions, which runs every
-  ast-grep rule and every `checks/` script, is one: an ast-grep rule with
-  `severity: error` or a failing `checks/` script blocks merging once a pull
-  request changes a path Conventions watches.
+  is the status `main` requires (`pr_ci.rs`). Every `checks/` script runs on
+  every `PR CI` run in `repository checks`; an ast-grep rule with
+  `severity: error` blocks merging once a pull request changes a path
+  Conventions watches.
 
 Check: the change adds no new linter configuration, tool package or lockfile for
 a check, and each new check fails on the mistake it guards against.

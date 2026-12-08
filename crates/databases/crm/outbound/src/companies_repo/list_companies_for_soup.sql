@@ -57,7 +57,7 @@ limited_companies AS (
             LEFT JOIN listed_views uh ON uh.company_id = c.id
             WHERE cardinality($2::uuid[]) BETWEEN 1 AND 500
               AND c.team_id = $1
-              AND c.hidden = COALESCE($5::bool, FALSE)
+              AND ($5::bool IS NULL OR c.hidden = $5::bool)
               AND ($9::text IS NULL
                    OR STRPOS(LOWER(c.custom_name), LOWER($9::text)) > 0
                    OR EXISTS (
@@ -275,6 +275,7 @@ SELECT
     d.created_at         AS "domain_created_at?",
     COALESCE(lc.custom_name, dd.name) AS "display_name?",
     dd.description       AS "dir_description?",
+    dd.icon_url          AS "dir_icon_url?",
     lc.viewed_at         AS "viewed_at?"
 FROM limited_companies lc
 LEFT JOIN crm_domains d ON d.company_id = lc.id

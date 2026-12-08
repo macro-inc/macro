@@ -188,8 +188,8 @@ provider webhook (message.received, signed)
   other (`expectation_matched` on `agent_mailbox.mail_arrived`). Received mail the provider rates a high injection risk (or sends
   without a verdict, or with one the adapter does not know) is never silent:
   the agent hears of it and its computer wakes like any other, and the teammate's
-  code (no model turn) DMs the owner that it was screened out and why, by
-  message id only. Medium risk wakes the agent, whose guidance is to tell its
+  code (no model turn) DMs the owner that it was screened out and why, never
+  what it says nor its id. Medium risk wakes the agent, whose guidance is to tell its
   owner rather than act on it.
 - **A run woken by mail is held in code** (`agent/guards/mail-wake.ts`, a
   seatbelt rather than a sandbox: it reads tool calls for known shapes). It
@@ -212,9 +212,10 @@ provider webhook (message.received, signed)
   goes in the guard's `deniedFunctions` too.
 - **No mail ends in silence.** Any other mail wakes the agent, whose guidance
   is to answer mail written to it. Its email sends and replies file receipts
-  under the wake, like its chat posts; a turn that sent no email and posted
-  nothing in the owner's DM ends with the teammate's code DMing the owner the
-  agent's own last sentence on the message (`mailbox.turn.told_owner`).
+  under the wake, like its chat posts and approval cards; a turn that sent no
+  email and neither posted nor asked an approval card in the owner's DM ends
+  with the teammate's code DMing the owner the agent's own last sentence on
+  the message, its message id taken out (`mailbox.turn.told_owner`).
 - **The agent hears of it in the same transaction.** Recording mail the agent
   hears of (a wake or a high risk) emits its `mail.received` teammate event
   (`crates/ai/teammates/teammate_events`, dedupe key `mail.received:<mailbox>:<message>`)
@@ -316,10 +317,19 @@ and the fake vendor registers its own webhook to the stack.
 Registering is done once per environment, since only the answer that creates
 a webhook shows its signing secret:
 
-1. `tooling/scripts/register-deadsimple-webhook.sh <dev|prod>` creates the
-   webhook, delivering, and prints the secret once (run again, it reports the
-   webhook and turns it back on if it was off).
-2. Put the secret in Doppler `email-service` (`dev` or `prd`) as
+1. Run `tooling/scripts/register-deadsimple-webhook.sh <dev|prod> [--yes] [--json]`
+   with an authenticated Doppler CLI. The command loads the provider key from
+   `email-service` in the selected config (`dev` or `prd`) and uses that
+   deployment's email service URL. It requires the canonical Doppler API
+   with TLS verification and checks the project and config reported in the
+   credential response. Production requires terminal confirmation or
+   explicit `--yes`. Refusal exits with status 3.
+2. Read the webhook result on stdout. A newly created webhook includes its
+   one-time signing secret. A rerun reports the existing webhook and
+   reactivates deliveries if they were off. `--json` emits one object with
+   `webhook_id`, `url`, and `status` (`created`, `delivering`, or
+   `turned_back_on`). It includes `signing_secret` only on creation.
+3. Put the secret in Doppler `email-service` (`dev` or `prd`) as
    `DEADSIMPLE_WEBHOOK_SECRET`, never anywhere else. email_service fails to
    start without it.
 

@@ -1,0 +1,19 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO connector_grants\n                (grant_id, user_id, provider_id, refresh_token_ciphertext, kms_key_id, encryption_version)\n            VALUES ($1, $2, $3, $4, $5, $6)\n            ON CONFLICT (grant_id) DO UPDATE\n            SET provider_id = EXCLUDED.provider_id,\n                refresh_token_ciphertext = EXCLUDED.refresh_token_ciphertext,\n                kms_key_id = EXCLUDED.kms_key_id,\n                encryption_version = EXCLUDED.encryption_version,\n                status = 'active',\n                wanted_scopes = '{}',\n                wants_step_up = FALSE,\n                updated_at = NOW()\n            WHERE connector_grants.user_id = EXCLUDED.user_id\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Bytea",
+        "Text",
+        "Int2"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dcfb327c73dc320be40c4a8cdab37f7bd939cb6e735030843d06db25bbd8f316"
+}

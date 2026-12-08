@@ -331,6 +331,17 @@ describe('settings entry points', () => {
     expect(mocks.goBackTo).toHaveBeenCalledTimes(2);
   });
 
+  it('clears the linked team when leaving the mobile Members page', () => {
+    const { state, mobile } = mountSettings();
+    const teamId = '019a0000-0000-7000-8000-0000000000aa';
+
+    mobile.openSettings('Team Members', teamId);
+    expect(mobile.teamId()).toBe(teamId);
+    state.selectTab('Account');
+    state.selectTab('Team Members');
+    expect(mobile.teamId()).toBeUndefined();
+  });
+
   it('restores mobile deep links by closing the pane or using Inbox alone', () => {
     mocks.hasSettingsSplit = true;
     const { state } = mountSettings();

@@ -36,10 +36,9 @@ the server says its connection can be imported from (`importAvailable`),
   importer (`ImportFromAttio`) with “Import my Attio CRM into Macro.”, read
   through Attio's REST API on the user's Attio connection: companies, people, and deals in one
   "Attio deals" pipeline (deals only when the workspace turned them on).
-  Connecting Attio goes through Pipedream (or Macro Connect where that rollout
-  is on for the user), but only a Pipedream connection offers Import: the
-  import checks it still reads the same Attio account before staging, and a
-  Macro Connect grant names no account. An Attio connection made through
+  Connecting Attio goes through Pipedream, and only a connection naming its
+  Attio account offers Import: the import checks it still reads the same
+  Attio account before staging. An Attio connection made through
   Attio's own MCP server before that shows as a custom server and does not
   count for Attio. Asana opens the
   workspace importer (`ImportFromAsana`) the same way only for users with
@@ -99,9 +98,6 @@ last-edited dates.
   uploads), and Customers offers **Upload a CSV** (the existing CSV import).
   Each closes the dialog first.
 
-`src/features/connector-import/browser-test/` exercises the connect and
-handoff paths without a backend.
-
 ### Import tray
 
 On desktop, signed in, every Notion, Linear, Jira, Asana, ClickUp, HubSpot, Google Drive and Slack import run also
@@ -126,9 +122,7 @@ Dismissals are kept per user on the device, and dismissing a failed review in
 the thread dismisses its run's tray entry too. Phones
 never show the tray. It reads `/import/state` (polling only while something
 is running, otherwise on `import_updated` pushes) and each listed workspace
-run's `/import/workspaces/{source}` report. `src/features/import-jobs/browser-test/`
-covers scanning, writing, done, failure, collapse and dismissal without a
-backend.
+run's `/import/workspaces/{source}` report.
 
 The connector browser fixture uses in-memory connection responses. Desktop
 and 390-pixel viewport captures show the connected Linear/Jira actions:
@@ -169,8 +163,6 @@ card sits above **Settings**, outside the scrolling list.
   linked it is **Add repositories**, which opens the GitHub App install page
   (`/github/install-sync`) in a new tab, where GitHub asks which orgs and
   repositories to grant.
-
-`src/features/sidebar-promotion/browser-test/` renders all three cards.
 
 ## Suggested routines
 

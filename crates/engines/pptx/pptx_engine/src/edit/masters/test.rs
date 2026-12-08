@@ -196,7 +196,7 @@ fn editing_a_layout_changes_only_the_slides_that_use_it() {
         .text_layout(using, slide_title, None, fonts())
         .unwrap()
         .unwrap();
-    assert_eq!(text.styles[0].align, "right");
+    assert_eq!(text.styles[0].align.name(), "right");
     // Formatting part of the text stays with the layout's own text.
     apply(
         &mut pres,
@@ -216,7 +216,7 @@ fn editing_a_layout_changes_only_the_slides_that_use_it() {
         .unwrap()
         .unwrap();
     assert!(text.styles[0].runs[0].bold);
-    assert_eq!(text.styles[0].align, "right");
+    assert_eq!(text.styles[0].align.name(), "right");
 }
 
 #[test]

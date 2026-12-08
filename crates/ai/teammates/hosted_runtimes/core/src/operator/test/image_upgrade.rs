@@ -5,9 +5,9 @@ use super::host_scope::{MICROVM, TwoHosts, two_host_operator};
 use super::*;
 use crate::image::GuestImages;
 use crate::image_upgrade::{
-    ComputerUpgradeState, GoldenState, HostImageError, HostImages, ImageFile, ImageFileName,
-    ImageSource, ImageVersion, NewImageUpgrade, Sha256, SourceUrl, StagedImage, StartUpgradeError,
-    SystemDiskState, UpgradeState,
+    ComputerUpgradeState, GoldenDeletion, GoldenState, HostGolden, HostImageError, HostImages,
+    ImageFile, ImageFileName, ImageSource, ImageVersion, NewImageUpgrade, Sha256, SourceUrl,
+    StagedImage, StartUpgradeError, SystemDiskState, UpgradeState,
 };
 use crate::lifecycle::Phase;
 use crate::moves::ComputerMoves;
@@ -165,6 +165,26 @@ impl HostImages for FakeFleet {
             return Err(FakeFleetError::Rejected);
         }
         Ok(self.next_golden())
+    }
+
+    async fn goldens(&self) -> Result<Vec<HostGolden>, FakeFleetError> {
+        Ok(self.host_goldens.lock().unwrap().clone())
+    }
+
+    async fn delete_golden(&self, golden: &HostGolden) -> Result<GoldenDeletion, FakeFleetError> {
+        self.calls
+            .lock()
+            .unwrap()
+            .push(format!("delete golden {}", golden.image));
+        let mut goldens = self.host_goldens.lock().unwrap();
+        if goldens
+            .iter()
+            .any(|each| each.image == golden.image && (each.clones > 0 || each.computers > 0))
+        {
+            return Ok(GoldenDeletion::InUse);
+        }
+        goldens.retain(|each| each.image != golden.image);
+        Ok(GoldenDeletion::Deleted)
     }
 }
 
@@ -1221,4 +1241,259 @@ async fn the_goldens_pass_remembers_a_failed_golden_until_it_is_no_longer_failed
 
     assert_eq!(operator.ensure_goldens().await.unwrap().ready, 1);
     assert!(operator.failed_goldens.lock().unwrap().is_empty());
+}
+
+fn published(image: &str) -> crate::image_admin::ImageRelease {
+    crate::image_admin::ImageRelease {
+        version: ImageVersion::try_new(image).unwrap(),
+        source_sha: crate::image_admin::SourceSha::try_new(&"c".repeat(40)).unwrap(),
+        files: crate::image_upgrade::ImageFiles::try_new(files()).unwrap(),
+        published_by: crate::image_admin::Actor::try_new("ci").unwrap(),
+        published_at: now(),
+        staged: true,
+    }
+}
+
+fn desired(
+    family: crate::image_admin::ImageFamily,
+    image: &str,
+) -> crate::image_admin::DesiredImage {
+    crate::image_admin::DesiredImage {
+        family,
+        version: ImageVersion::try_new(image).unwrap(),
+        set_by: crate::image_admin::Actor::try_new("ci").unwrap(),
+        set_at: now(),
+    }
+}
+
+/// A ready golden nothing uses.
+fn unused_golden(image: &str) -> HostGolden {
+    HostGolden {
+        image: GuestImage::try_new(image).unwrap(),
+        vcpus: 4,
+        memory_mib: 8192,
+        state: GoldenState::Ready,
+        clones: 0,
+        computers: 0,
+    }
+}
+
+#[test]
+fn the_prune_keeps_each_familys_desired_previous_and_newer_images_and_deletes_older_unused_ones() {
+    use crate::image_admin::ImageFamily;
+    use crate::operator::{GoldenVerdict, KeptImages, KeptReason};
+
+    // Newest first, as the catalog lists them.
+    let releases = [
+        published("macro-box-agent/2026-12-06a"),
+        published("macro-box/2026-12-05a"),
+        published("macro-box-agent/2026-12-05a"),
+        published("macro-box/2026-12-04a"),
+        published("macro-box-agent/2026-12-04a"),
+        published("macro-box/2026-12-03a"),
+        published("macro-box-agent/2026-12-03a"),
+    ];
+    let kept = KeptImages::new(
+        &[
+            desired(ImageFamily::Regular, "macro-box/2026-12-05a"),
+            desired(ImageFamily::Agent, "macro-box-agent/2026-12-05a"),
+        ],
+        &releases,
+        true,
+        Some(&ImageVersion::try_new("macro-box-agent/2026-12-03a").unwrap()),
+    );
+
+    for (image, verdict) in [
+        (
+            "macro-box/2026-12-05a",
+            GoldenVerdict::Keep(KeptReason::Desired),
+        ),
+        (
+            "macro-box-agent/2026-12-05a",
+            GoldenVerdict::Keep(KeptReason::Desired),
+        ),
+        (
+            "macro-box/2026-12-04a",
+            GoldenVerdict::Keep(KeptReason::Previous),
+        ),
+        (
+            "macro-box-agent/2026-12-04a",
+            GoldenVerdict::Keep(KeptReason::Previous),
+        ),
+        (
+            "macro-box-agent/2026-12-06a",
+            GoldenVerdict::Keep(KeptReason::Newer),
+        ),
+        (
+            "macro-box-agent/2026-12-03a",
+            GoldenVerdict::Keep(KeptReason::Upgrading),
+        ),
+        ("macro-box/2026-12-03a", GoldenVerdict::Delete),
+        // Published before the catalog, or past the releases read.
+        ("macro-box/2026-11-20a", GoldenVerdict::Delete),
+        ("macro-box-agent/2026-11-20a", GoldenVerdict::Delete),
+        // No family's desired image lives in this directory.
+        (
+            "macro-box-test/1",
+            GoldenVerdict::Keep(KeptReason::UnknownFamily),
+        ),
+    ] {
+        assert_eq!(kept.verdict(&unused_golden(image)), verdict, "{image}");
+    }
+}
+
+#[test]
+fn the_prune_keeps_an_old_golden_anything_on_its_host_uses() {
+    use crate::image_admin::ImageFamily;
+    use crate::operator::{GoldenVerdict, KeptImages, KeptReason};
+
+    let kept = KeptImages::new(
+        &[desired(ImageFamily::Regular, "macro-box/2026-12-05a")],
+        &[published("macro-box/2026-12-05a")],
+        true,
+        None,
+    );
+
+    assert_eq!(
+        kept.verdict(&HostGolden {
+            clones: 3,
+            ..unused_golden("macro-box/2026-11-20a")
+        }),
+        GoldenVerdict::Keep(KeptReason::Cloned)
+    );
+    assert_eq!(
+        kept.verdict(&HostGolden {
+            computers: 1,
+            ..unused_golden("macro-box/2026-11-20a")
+        }),
+        GoldenVerdict::Keep(KeptReason::Computers)
+    );
+    assert_eq!(
+        kept.verdict(&HostGolden {
+            state: GoldenState::Building,
+            ..unused_golden("macro-box/2026-11-20a")
+        }),
+        GoldenVerdict::Keep(KeptReason::Building)
+    );
+    assert_eq!(
+        kept.verdict(&HostGolden {
+            state: GoldenState::Failed("the guest never settled".to_owned()),
+            ..unused_golden("macro-box/2026-11-20a")
+        }),
+        GoldenVerdict::Delete
+    );
+}
+
+#[test]
+fn a_family_whose_desired_image_is_unset_or_older_than_the_releases_read_keeps_every_golden() {
+    use crate::image_admin::ImageFamily;
+    use crate::operator::{GoldenVerdict, KeptImages, KeptReason};
+
+    // The regular family's desired image is not among the releases read;
+    // the agent family has none.
+    let kept = KeptImages::new(
+        &[desired(ImageFamily::Regular, "macro-box/2026-10-01a")],
+        &[
+            published("macro-box/2026-12-05a"),
+            published("macro-box-agent/2026-12-05a"),
+        ],
+        false,
+        None,
+    );
+
+    for (image, verdict) in [
+        (
+            "macro-box/2026-10-01a",
+            GoldenVerdict::Keep(KeptReason::Desired),
+        ),
+        (
+            "macro-box/2026-09-01a",
+            GoldenVerdict::Keep(KeptReason::UnknownFamily),
+        ),
+        (
+            "macro-box/2026-12-05a",
+            GoldenVerdict::Keep(KeptReason::UnknownFamily),
+        ),
+        (
+            "macro-box-agent/2026-11-01a",
+            GoldenVerdict::Keep(KeptReason::UnknownFamily),
+        ),
+    ] {
+        assert_eq!(kept.verdict(&unused_golden(image)), verdict, "{image}");
+    }
+}
+
+#[test]
+fn a_family_whose_previous_release_may_be_past_the_releases_read_keeps_every_golden() {
+    use crate::image_admin::ImageFamily;
+    use crate::operator::{GoldenVerdict, KeptImages, KeptReason};
+
+    let desired = [desired(ImageFamily::Regular, "macro-box/2026-12-05a")];
+    let releases = [published("macro-box/2026-12-05a")];
+
+    // Only some releases were read: the previous one may be older.
+    let partly_read = KeptImages::new(&desired, &releases, false, None);
+    assert_eq!(
+        partly_read.verdict(&unused_golden("macro-box/2026-11-20a")),
+        GoldenVerdict::Keep(KeptReason::UnknownFamily)
+    );
+
+    // Every release was read: the family never had a previous one.
+    let all_read = KeptImages::new(&desired, &releases, true, None);
+    assert_eq!(
+        all_read.verdict(&unused_golden("macro-box/2026-11-20a")),
+        GoldenVerdict::Delete
+    );
+}
+
+#[tokio::test]
+async fn the_goldens_prune_deletes_only_the_old_goldens_nothing_uses() {
+    use crate::image_admin::ImageFamily;
+
+    let operator = upgrade_operator(vec![]).await;
+    let catalog = crate::fakes::FakeImageCatalog::default();
+    // Oldest first, as the fake stores them.
+    *catalog.releases.lock().unwrap() = vec![
+        published("macro-box/2026-12-04a"),
+        published("macro-box/2026-12-05a"),
+    ];
+    *operator.fleet.microvm.host_goldens.lock().unwrap() = vec![
+        unused_golden("macro-box/2026-12-05a"),
+        unused_golden("macro-box/2026-12-04a"),
+        unused_golden("macro-box/2026-11-20a"),
+        HostGolden {
+            clones: 2,
+            ..unused_golden("macro-box/2026-11-21a")
+        },
+    ];
+
+    // Nothing desired yet: nothing is known, nothing is deleted.
+    assert_eq!(
+        operator.prune_goldens(&catalog).await.unwrap(),
+        crate::operator::GoldensPrune::default()
+    );
+    assert_eq!(operator.fleet.microvm.logged("delete golden"), 0);
+
+    catalog.desired.lock().unwrap().insert(
+        ImageFamily::Regular,
+        desired(ImageFamily::Regular, "macro-box/2026-12-05a"),
+    );
+    let pass = operator.prune_goldens(&catalog).await.unwrap();
+
+    assert_eq!(
+        pass,
+        crate::operator::GoldensPrune {
+            hosts: 1,
+            kept: 3,
+            deleted: 1,
+            ..Default::default()
+        }
+    );
+    assert_eq!(
+        *operator.fleet.microvm.calls.lock().unwrap(),
+        vec!["delete golden macro-box/2026-11-20a".to_owned()]
+    );
+    assert_eq!(operator.fleet.microvm.host_goldens.lock().unwrap().len(), 3);
+    // The home host is a local Docker host: no goldens.
+    assert!(operator.fleet.home.calls.lock().unwrap().is_empty());
 }

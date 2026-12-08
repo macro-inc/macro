@@ -319,7 +319,6 @@ in
       after = [ "macro-home-setup.service" ];
     };
     systemd.paths.macro-agent-browser-network.wantedBy = lib.mkForce [ "macro-agent.target" ];
-    systemd.services.macro-agent-browser-net.wantedBy = lib.mkForce [ "macro-agent.target" ];
     systemd.services.macro-agent-browser-switch = {
       wantedBy = lib.mkForce [ "macro-agent.target" ];
       requires = [ "macro-home-setup.service" ];

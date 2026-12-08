@@ -398,6 +398,9 @@ export function EmailDraftComposer(props: EmailDraftComposerProps) {
       scheduleUpdate();
     },
     onContentChange: () => {
+      // Importing the saved body reports a change before initialization. Keep
+      // that normalization local; explicit edits and Send collect the HTML.
+      if (!bodyInitialized()) return;
       scheduleUpdate();
     },
     onAddAttachments: (files: File[]) => {

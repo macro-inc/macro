@@ -89,7 +89,7 @@ export function InboxSelector() {
       class={cn('bg-surface gap-1', buttonProps.hideLabel && 'px-1')}
       onClick={() => addInbox()}
     >
-      <TrayIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
+      <PlusIcon class="size-3 touch:size-6 shrink-0 pointer-events-none" />
       <Show when={!buttonProps.hideLabel}>
         <span class="truncate">{t('viewMenus.connectAnotherAccount')}</span>
       </Show>

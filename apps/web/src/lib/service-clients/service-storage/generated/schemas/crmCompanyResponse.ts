@@ -29,6 +29,8 @@ out for non-admin viewers. Empty when the request set
   /** All domains associated with this company, ordered by creation
 time ascending (primary first). */
   domains: CrmDomainResponse[];
+  /** Whether a team domain exclusion or legacy company veto blocks its mail. */
+  emailBlocked?: boolean;
   /** Whether email sync is enabled for this company. */
   emailSync: boolean;
   /** Whether the company is hidden from CRM listings for the

@@ -68,7 +68,10 @@ export function registerExternalUrlInterceptor(
  * in registration order, and the first to claim the URL wins; anything left
  * over opens a new tab on web / the system browser.
  */
-export function openExternalUrl(url: string) {
+export function openExternalUrl(
+  url: string,
+  options: { skipInterceptors?: boolean } = {}
+) {
   // Callers pass URLs from content and other users; a script or local scheme
   // must never reach a window or the native shell.
   if (!isAllowedLinkUrl(url, OPENABLE_PROTOCOLS)) {
@@ -76,8 +79,10 @@ export function openExternalUrl(url: string) {
     return;
   }
 
-  for (const interceptor of externalUrlInterceptors) {
-    if (interceptor(url)) return;
+  if (!options.skipInterceptors) {
+    for (const interceptor of externalUrlInterceptors) {
+      if (interceptor(url)) return;
+    }
   }
 
   if (getNativeMobilePlatform()) {

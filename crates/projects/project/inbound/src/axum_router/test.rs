@@ -82,6 +82,8 @@ fn sample_basic() -> InitiativeBasic {
         id: existing_id(),
         name: "Launch".to_string(),
         owner_id: user(),
+        folder_id: None,
+        parent_folder_id: None,
     }
 }
 
@@ -97,6 +99,8 @@ fn sample_detail() -> InitiativeDetail {
         user_access_level: AccessLevel::Edit,
         created_at: now(),
         updated_at: now(),
+        folder_id: None,
+        parent_folder_id: None,
     }
 }
 
@@ -434,6 +438,13 @@ impl InitiativeService for FakeInitiativeService {
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
     ) -> Result<(), InitiativeError> {
         Ok(())
+    }
+
+    async fn ensure_folder(
+        &self,
+        _receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<Uuid, InitiativeError> {
+        Ok(Uuid::nil())
     }
 
     async fn read_description(

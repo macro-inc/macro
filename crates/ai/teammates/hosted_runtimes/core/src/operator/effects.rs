@@ -545,11 +545,20 @@ struct CreateEnrollment<'a, Registry, Guests> {
 impl<Registry: Harnesses, Guests: ComputerRepo> FleetEnrollment
     for CreateEnrollment<'_, Registry, Guests>
 {
-    async fn claimed(&self, pairing: PairingId) -> Result<bool, EnrollmentIssueError> {
-        self.harnesses
-            .pairing_claimed(pairing)
-            .await
-            .map_err(|_| EnrollmentIssueError)
+    async fn claimed(&self, pairing: Option<PairingId>) -> Result<bool, EnrollmentIssueError> {
+        match (self.role, pairing) {
+            (crate::enrollment::ComputerRole::Person, Some(pairing)) => self
+                .harnesses
+                .pairing_claimed(pairing)
+                .await
+                .map_err(|_| EnrollmentIssueError),
+            (crate::enrollment::ComputerRole::Person, None) => Ok(false),
+            (crate::enrollment::ComputerRole::Agent, _) => self
+                .guests
+                .guest_claimed(self.computer.id, self.generation)
+                .await
+                .map_err(|_| EnrollmentIssueError),
+        }
     }
 
     #[tracing::instrument(name = "computer.enrollment.issue", skip_all, fields(computer_id = %self.computer.id, generation = i64::from(self.generation.get())), err)]
@@ -559,36 +568,42 @@ impl<Registry: Harnesses, Guests: ComputerRepo> FleetEnrollment
             .deployment
             .deployment()
             .map_err(|_| EnrollmentIssueError)?;
-        // Creating a pairing retires the earlier claim secret, so a guest from a
-        // lost earlier issuance can no longer claim.
-        let pairing = self
-            .harnesses
-            .create_hosted_pairing(self.computer)
-            .await
-            .map_err(|_| EnrollmentIssueError)?;
-        // The caller holds the enrollment guard, which the claim takes too,
-        // so a guest never claims against a secret being replaced.
-        let guest_secret = match self.role {
-            crate::enrollment::ComputerRole::Agent => {
-                let secret = crate::enrollment::GuestSecret::generate();
-                self.guests
-                    .record_guest_secret(self.computer.id, self.generation, secret.hash())
+        let claim = match self.role {
+            crate::enrollment::ComputerRole::Person => {
+                // Creating a pairing retires the earlier claim secret, so a
+                // guest from a lost earlier issuance can no longer claim.
+                let pairing = self
+                    .harnesses
+                    .create_hosted_pairing(self.computer)
                     .await
                     .map_err(|_| EnrollmentIssueError)?;
-                Some(secret)
+                crate::enrollment::EnrollmentClaim::Person {
+                    pairing_id: pairing.pairing_id,
+                    device_secret: pairing.device_secret,
+                }
             }
-            crate::enrollment::ComputerRole::Person => None,
+            crate::enrollment::ComputerRole::Agent => {
+                self.harnesses
+                    .create_hosted_harness(self.computer)
+                    .await
+                    .map_err(|_| EnrollmentIssueError)?;
+                // The caller holds the enrollment guard, which the claim takes
+                // too, so a guest never claims against a secret being replaced.
+                let guest_secret = crate::enrollment::GuestSecret::generate();
+                self.guests
+                    .record_guest_secret(self.computer.id, self.generation, guest_secret.hash())
+                    .await
+                    .map_err(|_| EnrollmentIssueError)?;
+                crate::enrollment::EnrollmentClaim::Agent { guest_secret }
+            }
         };
         Ok(Enrollment {
             computer_id: self.computer.id,
             generation: self.generation,
-            pairing_id: pairing.pairing_id,
-            device_secret: pairing.device_secret,
+            claim,
             name: self.computer.name.clone(),
             deployment,
             traceparent: genai_telemetry::propagation::traceparent(),
-            role: self.role,
-            guest_secret,
         })
     }
 }

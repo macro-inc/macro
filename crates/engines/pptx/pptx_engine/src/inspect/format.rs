@@ -4,6 +4,7 @@
 //! the renderer draws them, in the terms `setFill`, `setLine`, `formatBody`
 //! and `setBackground` take.
 
+use super::FillKind;
 use serde::Serialize;
 
 use crate::model::fill::{Fill, GradientKind, LineEndKind, LineProps, preset_dash};
@@ -58,6 +59,7 @@ pub fn fill_alpha(fill: &Fill) -> Option<f32> {
 
 /// A gradient fill's stops and direction, in the terms `setFill` takes.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct GradientOutline {
     /// `#RRGGBB` of each stop, in order.
@@ -87,12 +89,13 @@ pub fn gradient_outline(fill: &Fill) -> Option<GradientOutline> {
 
 /// A shape's effective outline.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct LineOutline {
     /// The outline paints nothing (`setLine` with `none`).
     pub none: bool,
     /// Paint kind, as for fills.
-    pub kind: &'static str,
+    pub kind: FillKind,
     /// `#RRGGBB` of a solid outline (a gradient's first stop, a pattern's
     /// foreground).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -134,7 +137,7 @@ pub fn line_outline(line: &LineProps) -> LineOutline {
     let fill = line.fill.clone().unwrap_or(Fill::None);
     LineOutline {
         none: fill.is_none(),
-        kind: fill_kind(&fill),
+        kind: FillKind::from_name(fill_kind(&fill)),
         color: fill_color(&fill),
         // As the renderer draws it: unset or 0 is PowerPoint's 0.75 pt.
         width: line.width.filter(|w| *w > 0.0).unwrap_or(0.75),
@@ -146,6 +149,7 @@ pub fn line_outline(line: &LineProps) -> LineOutline {
 
 /// A shape's effective text box settings.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct BodyOutline {
     /// Vertical alignment: `top`, `middle`, or `bottom`.
@@ -179,6 +183,7 @@ pub fn body_outline(body: &BodyProps) -> BodyOutline {
 /// A paragraph's effective format, in the units the editor's paragraph
 /// commands take.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ParagraphFormatOutline {
     /// `left`, `center`, `right`, `justify`, or `distributed`.
@@ -232,10 +237,11 @@ pub fn paragraph_format(props: &ParaProps) -> ParagraphFormatOutline {
 
 /// A slide's effective background.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct BackgroundOutline {
     /// Paint kind, as for fills.
-    pub kind: &'static str,
+    pub kind: FillKind,
     /// `#RRGGBB` of a solid background (a gradient's first stop, a pattern's
     /// foreground).
     #[serde(skip_serializing_if = "Option::is_none")]
@@ -255,7 +261,7 @@ pub fn background_outline(ctx: &SlideContext) -> BackgroundOutline {
     let fill = background_fill(ctx);
     let doc = &ctx.slide.doc;
     BackgroundOutline {
-        kind: fill_kind(&fill),
+        kind: FillKind::from_name(fill_kind(&fill)),
         color: fill_color(&fill),
         alpha: fill_alpha(&fill),
         gradient: gradient_outline(&fill),

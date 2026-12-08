@@ -18,6 +18,8 @@ pub mod lookup;
 mod member_access;
 /// Resolver stub for binaries that don't populate the CRM
 pub mod no_op_resolver;
+/// Global rollout gate for manual and imported contact phone writes.
+pub mod phone_rollout;
 /// Postgres implementation of the CRM search repository
 #[cfg(feature = "search")]
 pub mod search_repo;
@@ -32,6 +34,9 @@ pub mod crm_trash;
 /// Merges across every owner of rows that name the merged records.
 #[cfg(feature = "merge")]
 pub mod record_merge;
+
+/// Primary-backed record visibility facts and remote rollout.
+pub mod record_visibility;
 
 /// Atomic pipeline storage over the databases domain writer.
 pub mod pipelines;

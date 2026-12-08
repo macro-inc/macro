@@ -25,13 +25,13 @@ fn a_styled_shape_reports_the_line_and_fill_its_style_gives_it() {
     let mut pres = Presentation::open(deck(&[&shapes])).unwrap();
 
     let inherited = shape(&mut pres, 4);
-    assert_eq!(inherited.fill_kind, Some("solid"));
+    assert_eq!(inherited.fill_kind, Some(FillKind::Solid));
     assert_eq!(inherited.fill.as_deref(), Some("#4472C4"));
     assert_eq!(
         inherited.line,
         Some(LineOutline {
             none: false,
-            kind: "solid",
+            kind: FillKind::Solid,
             color: Some("#4472C4".into()),
             width: 1.0,
             dash: "solid",
@@ -48,7 +48,7 @@ fn a_styled_shape_reports_the_line_and_fill_its_style_gives_it() {
 
     let none = shape(&mut pres, 6).line.unwrap();
     assert!(none.none);
-    assert_eq!(none.kind, "none");
+    assert_eq!(none.kind, FillKind::None);
 }
 
 #[test]
@@ -84,7 +84,7 @@ fn a_slide_reports_the_background_it_shows() {
     assert_eq!(
         pres.slide_outline(0).unwrap().background,
         BackgroundOutline {
-            kind: "solid",
+            kind: FillKind::Solid,
             color: Some("#FFFFFF".into()),
             alpha: None,
             gradient: None,

@@ -63,7 +63,12 @@ async fn create_rotates_only_for_a_new_or_unclaimed_guest() {
         let enrollments = operator.fleet.enrollments.lock().unwrap();
         let secrets: Vec<_> = enrollments
             .iter()
-            .map(|(enrollment, _)| enrollment.device_secret.expose().to_owned())
+            .map(|(enrollment, _)| {
+                serde_json::to_value(&enrollment.claim).unwrap()["device_secret"]
+                    .as_str()
+                    .unwrap()
+                    .to_owned()
+            })
             .collect();
         let outbox = operator.repo.effects.lock().unwrap();
         for pending in outbox.iter() {
@@ -144,7 +149,7 @@ async fn instance_loss_advances_generation_and_issues_a_fresh_pairing() {
     let enrollments = operator.fleet.enrollments.lock().unwrap();
     assert_eq!(enrollments[0].0.generation, EnrollmentGeneration::new(1));
     assert_eq!(enrollments[1].0.generation, EnrollmentGeneration::new(2));
-    assert_ne!(enrollments[0].0.pairing_id, enrollments[1].0.pairing_id);
+    assert_ne!(enrollments[0].0.pairing_id(), enrollments[1].0.pairing_id());
 }
 
 #[tokio::test]

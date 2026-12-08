@@ -1,6 +1,7 @@
 use super::*;
 use rdkafka::mocking::MockCluster;
 use rdkafka::producer::FutureRecord;
+use std::sync::Arc;
 
 struct TestConsumerGroup;
 
@@ -28,6 +29,17 @@ fn consumers_log_at_least_warnings_so_offset_resets_reach_their_context() {
     let config = consumer_config("broker:9092");
 
     assert!(config.log_level as i32 >= RDKafkaLogLevel::Warning as i32);
+}
+
+#[test]
+fn every_consumer_batches_fetches_instead_of_answering_each_record() {
+    for config in [
+        grouped_config::<TestConsumerGroup>("broker:9092"),
+        ungrouped_config("broker:9092"),
+    ] {
+        assert_eq!(config.get("fetch.min.bytes"), Some(FETCH_MIN_BYTES));
+        assert_eq!(config.get("fetch.wait.max.ms"), Some(FETCH_WAIT_MAX_MS));
+    }
 }
 
 #[test]
@@ -215,6 +227,91 @@ async fn position_and_cached_watermarks_show_records_not_yet_received() {
         .cached_watermarks("position-test", 0)
         .expect("watermarks");
     assert_eq!(high, 3, "two fetched records are still unreceived");
+}
+
+#[tokio::test]
+async fn statistics_identify_a_reassigned_partition_at_its_committed_end() {
+    let cluster = MockCluster::new(1).expect("mock broker");
+    cluster.create_topic("reassignment", 1, 1).expect("topic");
+    let producer: FutureProducer = ClientConfig::new()
+        .set("bootstrap.servers", cluster.bootstrap_servers())
+        .create()
+        .expect("producer");
+    for _ in 0..2 {
+        producer
+            .send(
+                FutureRecord::to("reassignment")
+                    .key("key")
+                    .payload("payload"),
+                Duration::from_secs(5),
+            )
+            .await
+            .expect("publish");
+    }
+    let (sender, mut samples) = tokio::sync::mpsc::unbounded_channel();
+    let observer: ConsumerStatistics = Arc::new(move |stats| {
+        let _ = sender.send((stats.time, progress::assigned_partitions(stats)));
+    });
+    let mut config = grouped_config::<TestConsumerGroup>(&cluster.bootstrap_servers());
+    config.set("statistics.interval.ms", "100");
+    let consumer: StreamConsumer<_> = config
+        .create_with_context(StatisticsContext {
+            inner: DefaultConsumerContext,
+            observer: Some(observer),
+            offset_resets: statistics::offset_resets_counter(),
+        })
+        .expect("consumer");
+    let mut assignment = TopicPartitionList::new();
+    assignment
+        .add_partition_offset("reassignment", 0, Offset::Beginning)
+        .expect("assignment");
+    consumer.assign(&assignment).expect("assign");
+    for offset in 0..2 {
+        let message = tokio::time::timeout(Duration::from_secs(5), consumer.recv())
+            .await
+            .expect("receive deadline")
+            .expect("message");
+        assert_eq!(message.offset(), offset);
+        consumer
+            .commit_message(&message, CommitMode::Sync)
+            .expect("commit");
+    }
+    consumer.unassign().expect("unassign");
+    assignment
+        .set_partition_offset("reassignment", 0, Offset::Stored)
+        .expect("stored offset");
+    consumer.assign(&assignment).expect("reassign at end");
+    let reassigned_at = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .expect("time after epoch")
+        .as_secs();
+
+    tokio::time::timeout(Duration::from_secs(10), async {
+        loop {
+            tokio::select! {
+                message = consumer.recv() => panic!("already committed records were delivered: {message:?}"),
+                sample = samples.recv() => {
+                    let (generated_at, sample) = sample.expect("statistics sender");
+                    // Statistics timestamps have second precision, so reject the
+                    // entire reassignment second as well as any queued older sample.
+                    if !u64::try_from(generated_at).is_ok_and(|time| time > reassigned_at) {
+                        continue;
+                    }
+                    let position = consumer.position().expect("position");
+                    if position.find_partition("reassignment", 0).map(|p| p.offset()) != Some(Offset::Invalid) {
+                        continue;
+                    }
+                    if let Some(partition) = sample.iter().find(|p| p.topic == "reassignment")
+                        && partition.position == Some(2)
+                        && partition.pending == Some(0)
+                        && partition.prefetched == Some(0)
+                    {
+                        break;
+                    }
+                }
+            }
+        }
+    }).await.expect("caught-up statistics with unset app position");
 }
 
 /// Records the librdkafka log lines a consumer forwards to its inner context,

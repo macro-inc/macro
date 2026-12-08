@@ -48,6 +48,12 @@ filter. After the Soup socket
 reconnects, every mounted list with that filter refetches, maintained or not,
 since nothing replays what it pushed while it was down.
 
+With a cache host, every mounted cache query reads again once per Soup socket
+break (or reattach of an ended subscription set), a few seconds after the
+server listens to the latest set (spread over `MISSED_UPDATES_SPREAD_MS`) and
+once the tab is visible, never offline (`onUpdatesMissed` in
+`graphql-soup-websocket.ts`).
+
 ### Grouped views
 
 With maintained GraphQL cache queries, supported filters and a created/updated

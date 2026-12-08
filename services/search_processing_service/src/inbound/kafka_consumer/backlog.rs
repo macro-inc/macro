@@ -12,19 +12,28 @@
 //! sample, a backlog inherited at assignment, have no such sample; once the
 //! application has received from the partition, they count from the newest
 //! record it received, which is at least as old. Until it has, the partition
-//! counts as caught up at its first sample.
+//! has no age until new watermark observations or fresh fetch statistics show
+//! queued work. Statistics also identify an already-caught-up assignment whose
+//! application position stays unset: cached watermarks survive reassignment.
 //!
 //! The position and cached watermarks are the client's own state, kept by its
 //! fetcher, so samples taken while the poll loop waits on a full worker
 //! channel still show records piling up. A partition the client cannot fetch
 //! at all keeps its last watermark, and records the broker holds past it stay
 //! invisible here; the group's broker-side offset lag covers that case.
+//! Statistics are supplemental: a blocked poll loop stops their callbacks,
+//! but known pending work keeps aging from the ledger and watermark history.
 
 use std::{
     collections::{HashMap, HashSet, VecDeque},
+    sync::{Arc, Mutex, PoisonError},
     time::{Duration, Instant},
 };
 
+use kafka_util::{
+    ConsumerStatistics,
+    progress::{PartitionProgress, ProgressSample, STALE_AFTER},
+};
 use rdkafka::Offset;
 use rootcause::Report;
 
@@ -43,6 +52,7 @@ pub(super) const SAMPLE_INTERVAL: Duration = Duration::from_secs(10);
 /// pairs merge and keep the earlier time, so after a long stall a record can
 /// read up to one merged gap older than it is.
 const HISTORY_LIMIT: usize = 360;
+const DIAGNOSTIC_AGE_MS: u64 = 30_000;
 
 /// What one sample reads about one assigned partition.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -81,6 +91,14 @@ impl PartitionReading {
 pub(super) struct BacklogSampler {
     ages: PendingAges,
     partitions: HashMap<(&'static str, i32), WatermarkHistory>,
+    progress: Arc<Mutex<Option<ObservedProgress>>>,
+    rebalance_count: Option<i64>,
+}
+
+#[derive(Clone)]
+struct ObservedProgress {
+    sample: ProgressSample,
+    rebalance_count: Option<i64>,
 }
 
 impl BacklogSampler {
@@ -88,7 +106,28 @@ impl BacklogSampler {
         Self {
             ages,
             partitions: HashMap::new(),
+            progress: Arc::default(),
+            rebalance_count: None,
         }
+    }
+
+    pub(super) fn statistics_observer(&self) -> ConsumerStatistics {
+        let progress = self.progress.clone();
+        Arc::new(move |statistics| {
+            let mut sample = ProgressSample::new(statistics, Instant::now());
+            sample.partitions.retain(|partition| {
+                statistics
+                    .topics
+                    .get(&partition.topic)
+                    .and_then(|topic| topic.partitions.get(&partition.partition))
+                    .is_some_and(|partition| partition.fetch_state == "active")
+            });
+            let observed = ObservedProgress {
+                sample,
+                rebalance_count: statistics.cgrp.as_ref().map(|group| group.rebalance_cnt),
+            };
+            *progress.lock().unwrap_or_else(PoisonError::into_inner) = Some(observed);
+        })
     }
 
     pub(super) fn sample_consumer<L: Lane>(
@@ -119,6 +158,43 @@ impl BacklogSampler {
         readings: &[PartitionReading],
         ledger: &OffsetLedger,
     ) {
+        let observed = self
+            .progress
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone();
+        let fresh = observed.as_ref().filter(|observed| {
+            sampled_at.saturating_duration_since(observed.sample.received_at) < STALE_AFTER
+                && now_ms
+                    .saturating_sub(observed.sample.sampled_at.saturating_mul(1_000))
+                    .unsigned_abs()
+                    < STALE_AFTER.as_secs() * 1_000
+        });
+        let new_assignment_at_ms = fresh
+            .filter(|observed| {
+                observed
+                    .rebalance_count
+                    .zip(self.rebalance_count)
+                    .is_some_and(|(current, previous)| current != previous)
+            })
+            .map(|observed| observed.sample.sampled_at * 1_000);
+        if let Some(started_at_ms) = new_assignment_at_ms {
+            for history in self.partitions.values_mut() {
+                if history
+                    .first_sample_at_ms
+                    .is_some_and(|first| first > started_at_ms)
+                {
+                    continue;
+                }
+                *history = WatermarkHistory {
+                    first_sample_at_ms: Some(started_at_ms),
+                    ..Default::default()
+                };
+            }
+        }
+        if let Some(count) = fresh.and_then(|observed| observed.rebalance_count) {
+            self.rebalance_count = Some(count);
+        }
         let assigned: HashSet<_> = readings
             .iter()
             .map(|reading| (reading.topic, reading.partition))
@@ -132,17 +208,52 @@ impl BacklogSampler {
             still_assigned
         });
         for reading in readings {
-            let age_ms = self
+            let progress = fresh.and_then(|observed| {
+                observed
+                    .sample
+                    .partitions
+                    .iter()
+                    .find(|partition| {
+                        partition.topic == reading.topic && partition.partition == reading.partition
+                    })
+                    .map(|partition| (partition, observed.sample.sampled_at * 1_000))
+            });
+            let oldest_open = ledger.oldest_open(reading.topic, reading.partition);
+            let age = self
                 .partitions
                 .entry((reading.topic, reading.partition))
-                .or_default()
+                .or_insert_with(|| WatermarkHistory {
+                    first_sample_at_ms: fresh.map(|observed| observed.sample.sampled_at * 1_000),
+                    ..Default::default()
+                })
                 .pending_age(
                     now_ms,
                     reading,
-                    ledger.oldest_open(reading.topic, reading.partition),
+                    oldest_open,
                     ledger.newest_received(reading.topic, reading.partition),
+                    progress,
                 );
-            ages.set(reading.topic, reading.partition, age_ms, sampled_at);
+            if age.ms >= DIAGNOSTIC_AGE_MS || age.source == AgeSource::Unknown {
+                let _span = tracing::info_span!(
+                    parent: None,
+                    "search.backlog_sample",
+                    topic = reading.topic,
+                    partition = reading.partition,
+                    position = reading.position,
+                    high_watermark = reading.high_watermark,
+                    oldest_open_offset = oldest_open.map(|open| open.offset),
+                    observed_position = progress.and_then(|(partition, _)| partition.position),
+                    prefetched = progress.and_then(|(partition, _)| partition.prefetched).and_then(|count| i64::try_from(count).ok()),
+                    statistics_age_ms = observed
+                        .as_ref()
+                        .map(|observed| now_ms.saturating_sub(observed.sample.sampled_at * 1_000)),
+                    rebalance_count = self.rebalance_count,
+                    age_ms = i64::try_from(age.ms).unwrap_or(i64::MAX),
+                    age_source = age.source.as_ref(),
+                )
+                .entered();
+            }
+            ages.set(reading.topic, reading.partition, age.ms, sampled_at);
         }
     }
 }
@@ -185,6 +296,24 @@ struct WatermarkHistory {
     first_high_watermark: Option<i64>,
     /// The position at the previous sample.
     position: Option<i64>,
+    first_sample_at_ms: Option<i64>,
+    prefetched_since_ms: Option<i64>,
+}
+
+#[derive(Clone, Copy, PartialEq, Eq, strum::AsRefStr)]
+#[strum(serialize_all = "snake_case")]
+enum AgeSource {
+    OpenRecord,
+    Watermark,
+    Inherited,
+    Prefetched,
+    CaughtUp,
+    Unknown,
+}
+
+struct PendingAge {
+    ms: u64,
+    source: AgeSource,
 }
 
 impl WatermarkHistory {
@@ -194,7 +323,8 @@ impl WatermarkHistory {
         reading: &PartitionReading,
         oldest_open: Option<RecordTime>,
         newest_received: Option<RecordTime>,
-    ) -> u64 {
+        progress: Option<(&PartitionProgress, i64)>,
+    ) -> PendingAge {
         // A position that went back to unset or moved back means the partition
         // was reassigned between samples, possibly after another owner's rewind.
         let reassigned = match (self.position, reading.position) {
@@ -206,6 +336,10 @@ impl WatermarkHistory {
             *self = Self::default();
         }
         self.position = reading.position;
+        let first_sample_at_ms = *self.first_sample_at_ms.get_or_insert(now_ms);
+        let progress = progress.filter(|(progress, observed_at_ms)| {
+            progress.broker_up && *observed_at_ms >= first_sample_at_ms
+        });
         if let Some(high) = reading.high_watermark {
             self.first_high_watermark.get_or_insert(high);
             if self.seen.back().is_none_or(|&(last, _)| high > last) {
@@ -215,7 +349,10 @@ impl WatermarkHistory {
                 }
             }
         }
-        let age_since = |since_ms: i64| u64::try_from(now_ms - since_ms).unwrap_or(0);
+        let age_since = |since_ms: i64, source| PendingAge {
+            ms: u64::try_from(now_ms - since_ms).unwrap_or(0),
+            source,
+        };
 
         // An open record at or past the position is left from before a
         // reassignment that moved the position back; the unreceived record at
@@ -229,26 +366,72 @@ impl WatermarkHistory {
             return open
                 .produced_at_ms
                 .or_else(|| self.seen.front().map(|&(_, seen_at)| seen_at))
-                .map_or(0, age_since);
+                .map_or(
+                    PendingAge {
+                        ms: 0,
+                        source: AgeSource::Unknown,
+                    },
+                    |since| age_since(since, AgeSource::OpenRecord),
+                );
         }
         let Some(position) = reading.position else {
+            // Cached watermarks survive reassignment, but the application
+            // position stays unset until a record is delivered. Fetch progress
+            // distinguishes an already-consumed watermark from queued records.
+            if let Some((progress, observed_at_ms)) = progress {
+                match (progress.pending, progress.position) {
+                    (Some(0), Some(position)) => {
+                        self.forget_through(position);
+                        self.first_high_watermark = Some(position);
+                        self.prefetched_since_ms = None;
+                    }
+                    (Some(pending), _) if pending > 0 => {
+                        self.prefetched_since_ms.get_or_insert(observed_at_ms);
+                    }
+                    _ => {}
+                }
+            }
             let first = self.first_high_watermark;
-            return self
+            let watermark_since = self
                 .seen
                 .iter()
                 .find(|&&(high, _)| first.is_some_and(|first| high > first))
-                .map_or(0, |&(_, seen_at)| age_since(seen_at));
+                .map(|&(_, seen_at)| seen_at);
+            return watermark_since
+                .map(|since| (since, AgeSource::Watermark))
+                .into_iter()
+                .chain(
+                    self.prefetched_since_ms
+                        .map(|since| (since, AgeSource::Prefetched)),
+                )
+                .min_by_key(|(since, _)| *since)
+                .map_or_else(
+                    || PendingAge {
+                        ms: 0,
+                        source: if progress.is_some_and(|(progress, _)| progress.pending == Some(0))
+                        {
+                            AgeSource::CaughtUp
+                        } else {
+                            AgeSource::Unknown
+                        },
+                    },
+                    |(since, source)| age_since(since, source),
+                );
         };
+        self.prefetched_since_ms = None;
         self.forget_through(position);
         let Some(&(_, seen_at)) = self.seen.front() else {
-            return 0;
+            return PendingAge {
+                ms: 0,
+                source: AgeSource::CaughtUp,
+            };
         };
         let inherited = self
             .first_high_watermark
             .is_some_and(|first| position < first);
         match newest_received.and_then(|newest| newest.produced_at_ms) {
-            Some(produced_at_ms) if inherited => age_since(produced_at_ms),
-            _ => age_since(seen_at),
+            Some(produced_at_ms) if inherited => age_since(produced_at_ms, AgeSource::Inherited),
+            _ => age_since(seen_at, AgeSource::Watermark),
         }
     }
 

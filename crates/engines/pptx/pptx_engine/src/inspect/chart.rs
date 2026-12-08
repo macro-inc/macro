@@ -5,7 +5,9 @@ use crate::chart::ChartPart;
 use crate::chart::dlabel::effective;
 use crate::chart::model::{ChartModel, GroupModel, Grouping, Kind, LegendPos, SeriesModel};
 use crate::chart::parse;
-use crate::inspect::{ChartOutline, ChartPlotOutline, ChartSeriesOutline};
+use crate::inspect::{
+    ChartGrouping, ChartKind, ChartOutline, ChartPlotOutline, ChartSeriesOutline, LegendPosition,
+};
 use crate::model::fill::Fill;
 use crate::model::presentation::{PartRef, Presentation, SlideContext};
 use crate::render::chart::theme_override_part;
@@ -159,9 +161,9 @@ pub(crate) fn chart_outline(
         .iter()
         .enumerate()
         .map(|(i, g)| ChartPlotOutline {
-            kind: plot_kind(g).to_owned(),
+            kind: ChartKind::from_name(plot_kind(g)),
             grouping: matches!(g.kind, Kind::Bar | Kind::Line | Kind::Area)
-                .then(|| grouping_name(g.grouping).to_owned()),
+                .then(|| ChartGrouping::from_name(grouping_name(g.grouping))),
             secondary_axis: i > 0
                 && !g.ax_ids.is_empty()
                 && m.groups.first().is_some_and(|f| f.ax_ids != g.ax_ids),
@@ -184,18 +186,15 @@ pub(crate) fn chart_outline(
         })
         .unwrap_or_default();
     Some(ChartOutline {
-        kind: kind.to_owned(),
-        grouping: grouping.map(str::to_owned),
+        kind: ChartKind::from_name(kind),
+        grouping: grouping.map(ChartGrouping::from_name),
         title: title_text(&m, &plotted),
-        legend: m.legend.as_ref().map(|l| {
-            match l.pos {
-                LegendPos::Right => "right",
-                LegendPos::Left => "left",
-                LegendPos::Top => "top",
-                LegendPos::Bottom => "bottom",
-                LegendPos::TopRight => "topRight",
-            }
-            .to_owned()
+        legend: m.legend.as_ref().map(|l| match l.pos {
+            LegendPos::Right => LegendPosition::Right,
+            LegendPos::Left => LegendPosition::Left,
+            LegendPos::Top => LegendPosition::Top,
+            LegendPos::Bottom => LegendPosition::Bottom,
+            LegendPos::TopRight => LegendPosition::TopRight,
         }),
         data_labels: plotted.iter().any(|(g, s)| shows_values(g, s)),
         categories,

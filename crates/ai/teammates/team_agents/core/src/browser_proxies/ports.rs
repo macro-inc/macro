@@ -39,13 +39,6 @@ pub trait BrowserProxyStore: Send + Sync + 'static {
     /// Storage failure.
     type Err: std::error::Error + Send + Sync + 'static;
 
-    /// The agent (on its team, with its team) whose computer's browser
-    /// network key hashes to `key_hash`; `None` for any other.
-    fn computer_for_key(
-        &self,
-        key_hash: crate::browser_network::key::BrowserNetworkKeyHash,
-    ) -> impl Future<Output = Result<Option<super::ComputerCaller>, Self::Err>> + Send;
-
     /// Renew `agent`'s lease without the pool's lock when nothing else can
     /// change: it is fresh ([`LeaseAge::Fresh`](super::lease::LeaseAge)),
     /// usable and in its preferred country. `None` otherwise, for

@@ -1,6 +1,7 @@
 import { useChanges } from '@app/features/changes/changes';
 import { defineDoc } from '@app/features/ui-gallery/types';
 import { t } from '@app/lib/i18n';
+import { sheetActionClasses } from '@components/app/mobile/SheetFooter';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Tabs } from '@ui';
 import { createSignal, For } from 'solid-js';
@@ -25,6 +26,7 @@ import {
   PrTitleRow,
   prStatusFadeState,
 } from './pr-header';
+import { PrLargePreview } from './pr-large-preview';
 import {
   PrChangesLoadingPreview,
   PrOverviewLoadingPreview,
@@ -561,14 +563,18 @@ function TitleDrawerDemo() {
                       )}
                     >
                       {(item) => (
-                        <Button size="sheet" fullWidth>
+                        <Button
+                          size="lg"
+                          class={sheetActionClasses()}
+                          fullWidth
+                        >
                           {item.label}
                         </Button>
                       )}
                     </For>
                   </section>
                   <section aria-label="Ask Macro" class="flex flex-col gap-2">
-                    <Button size="sheet" fullWidth>
+                    <Button size="lg" class={sheetActionClasses()} fullWidth>
                       Ask Macro
                     </Button>
                   </section>
@@ -869,6 +875,13 @@ export default defineDoc({
       id: 'changes',
       title: 'Layered borderless file containers and sticky headers',
       render: ChangesDemo,
+      fill: true,
+    },
+    {
+      id: 'large',
+      title:
+        'Large PR: 500 files, a 5,000-line file and 300 discussion entries',
+      render: () => <PrLargePreview />,
       fill: true,
     },
     {

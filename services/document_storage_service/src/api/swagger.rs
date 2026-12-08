@@ -663,6 +663,8 @@ impl Modify for StableTags {
         webhook_inbound::axum_router::list_webhooks,
         webhook_inbound::axum_router::patch_webhook,
         webhook_inbound::axum_router::validate_webhook,
+        // Served by event_stream_service, which the gateway routes these
+        // `/dss` paths to; documented here so clients keep one storage API.
         event_stream_inbound::stream_router::stream_events,
         event_stream_inbound::stream_router::stream_events_alias,
         event_stream_inbound::stream_router::event_catalog,
@@ -843,6 +845,7 @@ impl Modify for StableTags {
         github_pull_requests_inbound::axum_router::get_github_pull_request_handler,
         github_pull_requests_inbound::changes_router::get_github_pull_request_changes_handler,
         github_pull_requests_inbound::changes_router::get_github_pull_request_changes_patch_handler,
+        github_pull_requests_inbound::images_router::get_github_pull_request_image_handler,
 
         // threads
         threads::edit_thread::edit_thread_handler,
@@ -938,6 +941,8 @@ impl Modify for StableTags {
         crm_inbound::axum_router::set_contact_hidden::handler,
         crm_inbound::axum_router::set_contact_name::handler,
         crm_inbound::axum_router::contact_linkedin::set_handler,
+        crm_inbound::axum_router::contact_phones::set_handler,
+        crm_inbound::axum_router::contact_phones::get_handler,
         crm_inbound::axum_router::contact_linkedin::remove_handler,
         crm_inbound::axum_router::set_contact_email::handler,
         crm_inbound::axum_router::set_contact_company::handler,
@@ -1608,6 +1613,7 @@ impl Modify for StableTags {
             crm_inbound::axum_router::set_contact_hidden::SetContactHiddenRequest,
             crm_inbound::axum_router::set_contact_name::SetContactNameRequest,
             crm_inbound::axum_router::contact_linkedin::SetContactLinkedinRequest,
+            crm_inbound::axum_router::contact_phones::SetContactPhonesRequest,
             crm_inbound::axum_router::set_contact_email::SetContactEmailRequest,
             crm_inbound::axum_router::contact_emails::ContactEmailRequest,
             crm_inbound::axum_router::set_contact_company::SetContactCompanyRequest,

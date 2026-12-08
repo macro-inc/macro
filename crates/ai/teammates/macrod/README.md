@@ -177,7 +177,8 @@ Another machine on the same computer is a named profile, `macrod --profile
 <name>` (`~/.macrod/profiles/<name>.toml`); `macrod profiles` lists them. The
 machine's name, access, and permission bypass are set on the web at
 Settings → Machines. `allow_permission_bypass = false` in an old local config
-no longer vetoes bypass: the machine's managers decide it on the web.
+no longer vetoes bypass: the machine's owner allows it on the web, and only
+agents whose **Permission requests** is **Always bypass** use it.
 
 The Config tab adds **Model** (empty uses the native default, and is only the
 launch fallback: Macro picks each agent's model), **Extra args**

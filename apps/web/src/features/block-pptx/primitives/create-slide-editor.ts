@@ -499,6 +499,8 @@ export function createSlideEditor(options: SlideEditorOptions) {
     });
   }
 
+  let selectionRevision = 0;
+
   /**
    * Pointer down on the slide (not on a handle). `clicks` counts a double
    * (2) or triple (3) click: in text being edited they select the word or
@@ -516,6 +518,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       // Shift extends by characters, however quickly it follows a press.
       const unit = opts.shift ? 'char' : unitForClicks(opts.clicks);
       if (inside && !edit.layout && loadingShape === edit.shape) {
+        selectionRevision++;
         // A Shift-click extends the press editing started from; any other
         // press (the third of a fast triple-click) replaces it.
         pendingPress =
@@ -527,6 +530,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       if (inside && edit.layout) {
         const pos = positionAt(edit.layout, at);
         if (pos) {
+          selectionRevision++;
           if (opts.shift) {
             setEditingSelection({ anchor: edit.selection.anchor, focus: pos });
             textDrag = {
@@ -541,6 +545,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
         }
         return;
       }
+      selectionRevision++;
       stopEditing();
     }
     const hit = hitTest(shapes(), at);
@@ -584,16 +589,19 @@ export function createSlideEditor(options: SlideEditorOptions) {
     const edit = editing();
     if (edit && !edit.layout && pendingPress?.pressed) {
       // Applied once the layout lands (`firstSelection`).
+      selectionRevision++;
       if (pendingPress.extend) pendingPress.extend = at;
       else pendingPress.to = at;
       return;
     }
     if (edit && textDrag && edit.layout) {
       const pos = positionAt(edit.layout, at);
-      if (pos)
+      if (pos) {
+        selectionRevision++;
         setEditingSelection(
           extendSelection(edit.layout, textDrag.start, pos, textDrag.unit)
         );
+      }
       return;
     }
     const d = drag();
@@ -1009,45 +1017,55 @@ export function createSlideEditor(options: SlideEditorOptions) {
   }
 
   // Coalesced refresh of the edited shape's layout and layer after a change.
-  let refreshing = false;
+  // A call during a refresh runs it once more and resolves with it, so its
+  // caller gets a layout that includes its own change.
+  let refreshing: Promise<void> | null = null;
   let refreshAgain = false;
-  async function refreshEditing() {
+  function refreshEditing(): Promise<void> {
     if (refreshing) {
       refreshAgain = true;
-      return;
+      // The refresh's starter reports a failure; joiners only wait for it.
+      return refreshing.catch(() => {});
     }
-    refreshing = true;
-    try {
-      do {
-        refreshAgain = false;
-        const edit = editing();
-        if (!edit) break;
-        const [layout] = await Promise.all([
-          engine.textLayout(index(), edit.shape, edit.cell).catch(() => null),
-          renderLayers(edit.shape, false),
-        ]);
-        // A layout fetched while later keystrokes are still in flight is
-        // older than the caret; clamping against it would move the caret back.
-        const settled = pendingTextOps === 0;
-        setEditing((e) =>
-          e && e.shape === edit.shape && sameCell(e.cell, edit.cell)
-            ? {
-                ...e,
-                layout,
-                selection:
-                  layout && settled
-                    ? {
-                        anchor: clampPos(layout, e.selection.anchor),
-                        focus: clampPos(layout, e.selection.focus),
-                      }
-                    : e.selection,
-              }
-            : e
-        );
-      } while (refreshAgain);
-    } finally {
-      refreshing = false;
-    }
+    const run = async () => {
+      // Started after `refreshing` is set, so the reset below always follows it.
+      await Promise.resolve();
+      try {
+        do {
+          refreshAgain = false;
+          const edit = editing();
+          if (!edit) break;
+          const [layout] = await Promise.all([
+            engine.textLayout(index(), edit.shape, edit.cell).catch(() => null),
+            renderLayers(edit.shape, false),
+          ]);
+          // A layout fetched while later keystrokes are still in flight is
+          // older than the caret; clamping against it would move the caret back.
+          const settled = pendingTextOps === 0;
+          setEditing((e) =>
+            e && e.shape === edit.shape && sameCell(e.cell, edit.cell)
+              ? {
+                  ...e,
+                  layout,
+                  selection:
+                    layout && settled
+                      ? {
+                          anchor: clampPos(layout, e.selection.anchor),
+                          focus: clampPos(layout, e.selection.focus),
+                        }
+                      : e.selection,
+                }
+              : e
+          );
+        } while (refreshAgain);
+      } finally {
+        // In the same task as the last check of `refreshAgain`: a call after
+        // it starts a new refresh instead of joining this finished one.
+        refreshing = null;
+      }
+    };
+    refreshing = run();
+    return refreshing;
   }
 
   /** The latest text batch, settled once its layout is read back. */
@@ -1194,8 +1212,10 @@ export function createSlideEditor(options: SlideEditorOptions) {
    * (the caret or selection it sets, the edit it starts), not for the
    * engine, so fast typing still flows; a key arriving while an edit starts
    * (Tab into the next cell) then finds that edit, not the one before.
+   * `settled` also waits for the text laid out after the commands before
+   * (a caret move reads the layout), still holding the turn.
    */
-  function inTurn<T>(run: () => Promise<T>): Promise<T> {
+  function inTurn<T>(run: () => Promise<T>, settled = false): Promise<T> {
     const previous = turn;
     let release = () => {};
     turn = new Promise<void>((resolve) => {
@@ -1205,6 +1225,7 @@ export function createSlideEditor(options: SlideEditorOptions) {
       try {
         await previous;
         await textReady();
+        if (settled) await textSettled();
         return run();
       } finally {
         // After `run`'s synchronous part, before the engine answers.
@@ -1265,8 +1286,12 @@ export function createSlideEditor(options: SlideEditorOptions) {
     pressed: 'left' | 'right' | 'up' | 'down' | 'home' | 'end',
     opts: { extend: boolean; word: boolean; line: boolean }
   ) {
-    // Runs in turn with the other text commands, once editing has started.
+    // Runs in turn with the other text commands, once editing has started
+    // and the text typed before it is laid out (the move reads the layout).
+    const revision = selectionRevision;
     return inTurn(async () => {
+      // A later click or drag may have set the selection during the wait.
+      if (selectionRevision !== revision) return;
       const edit = editing();
       if (!edit?.layout) return;
       const { layout, selection } = edit;
@@ -1336,11 +1361,12 @@ export function createSlideEditor(options: SlideEditorOptions) {
         { anchor: opts.extend ? selection.anchor : focus, focus },
         goalX
       );
-    });
+    }, true);
   }
 
   /** Selects a range of the text being edited. */
   function selectText(anchor: TextPos, focus: TextPos) {
+    selectionRevision++;
     setEditingSelection({ anchor, focus });
   }
 

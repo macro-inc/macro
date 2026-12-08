@@ -172,6 +172,19 @@ pub trait WebhookEventIngestionService: Clone + Send + Sync + 'static {
         &self,
         event: Event<E>,
     ) -> impl Future<Output = Result<(), WebhookEventIngestionError>> + Send;
+
+    /// Whether any webhook names an event of `topic`'s public families, or an
+    /// MCP Events subscription may want one, so a record of a topic ingested
+    /// only through [`Self::ingest_public_event`] can be skipped before it is
+    /// decoded when neither does. `true` when it cannot tell: a topic with no
+    /// registered public events, or this default.
+    fn wants_public_topic(
+        &self,
+        topic: &str,
+    ) -> impl Future<Output = Result<bool, WebhookEventIngestionError>> + Send {
+        let _ = topic;
+        async { Ok(true) }
+    }
 }
 
 /// Attempts at queueing one event to MCP Events subscriptions.
@@ -1102,6 +1115,30 @@ where
     I: WebhookInterest,
     M: McpEventFanout,
 {
+    async fn wants_public_topic(&self, topic: &str) -> Result<bool, WebhookEventIngestionError> {
+        let mut names = event_stream_core::catalog::topic_events(topic).peekable();
+        if names.peek().is_none() {
+            return Ok(true);
+        }
+        for name in names {
+            // MCP Events subscriptions are not webhooks: a topic one of them
+            // may want is read even when no webhook names its events.
+            if self.mcp_fanout.may_want(name) {
+                return Ok(true);
+            }
+            // Cached per name, so this costs a map lookup per record.
+            let wanted = self
+                .interest
+                .any_webhook_names(name)
+                .await
+                .map_err(|error| WebhookEventIngestionError::Repository(error.into()))?;
+            if wanted {
+                return Ok(true);
+            }
+        }
+        Ok(false)
+    }
+
     #[tracing::instrument(skip(self, event), fields(event_id = %event.event_id), err)]
     async fn ingest_document_event(
         &self,

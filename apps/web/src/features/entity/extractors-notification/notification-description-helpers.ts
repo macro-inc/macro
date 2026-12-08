@@ -120,6 +120,7 @@ export function getActionVerb(type: NotificationType): string {
       .with('channel_invite', () => 'invited you')
       .with('channel_access_requested', () => 'asked to join')
       .with('invite_to_team', () => 'invited you')
+      .with('team_member_joined', () => 'joined')
       .with('task_assigned', () => 'assigned you')
       .with('github_pr_status_changed', () => 'updated a pull request')
       .with('github_pr_check_run', () => 'completed a check')
@@ -210,6 +211,9 @@ export function getTypeNoun(type: NotificationType, count: number): string {
       count === 1 ? 'access request' : 'access requests'
     )
     .with('inbox_reauth_required', () => (count === 1 ? 'inbox' : 'inboxes'))
+    .with('team_member_joined', () =>
+      count === 1 ? 'team join' : 'team joins'
+    )
     .with('crm_email_sharing_changed', () =>
       count === 1 ? 'email sharing change' : 'email sharing changes'
     )

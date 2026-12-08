@@ -112,16 +112,6 @@ async fn only_a_usable_connection_with_api_access_opens() {
         )
         .await
     );
-    // A flagged user whose Connect app is tools-only has no API access.
-    assert!(
-        not_connected(
-            FakeConnectors::new()
-                .with_connect_app("linear", false)
-                .with_macro_connect_enabled(&user)
-                .with_connection(&user, FakeConnection::app("linear"))
-        )
-        .await
-    );
     // An overlaid app's native server never gives API access.
     assert!(
         not_connected(
@@ -132,12 +122,9 @@ async fn only_a_usable_connection_with_api_access_opens() {
         .await
     );
 
-    // A flagged user's Connect app with API access opens.
-    let connect = FakeConnectors::new()
-        .with_connect_app("linear", true)
-        .with_macro_connect_enabled(&user)
-        .with_connection(&user, FakeConnection::app("linear"));
-    let connections = Connections::new(Arc::new(connect.build()), linear(), Duration::ZERO);
+    // A connection with API access opens.
+    let connected = FakeConnectors::new().with_connection(&user, FakeConnection::app("linear"));
+    let connections = Connections::new(Arc::new(connected.build()), linear(), Duration::ZERO);
     assert!(connections.open(&user).await.is_ok());
 }
 

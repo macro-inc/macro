@@ -167,6 +167,17 @@ snapshots:
       start: 7
       end: 10
   ? |
+    thread_local! { static T: &'static str = { static P: OnceLock<String> = OnceLock::new(); P.get_or_init(|| record_field()).as_str() }; }
+  : labels:
+    - source: '{ static P: OnceLock<String> = OnceLock::new(); P.get_or_init(|| record_field()).as_str() }'
+      style: primary
+      start: 41
+      end: 132
+    - source: static
+      style: secondary
+      start: 43
+      end: 49
+  ? |
     type AtomicBool = OnceLock<String>;
     static SQL: AtomicBool = AtomicBool::new();
   : labels:

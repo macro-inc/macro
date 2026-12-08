@@ -9,7 +9,7 @@ pptx_scripts := "crates/engines/pptx/pptx_engine/scripts"
 
 # Build the pptx_corpus CLI (release).
 pptx-cli:
-    cargo build --release -p pptx_engine --features cli --bin pptx_corpus
+    cargo build --release -p pptx_native_engine --features cli --bin pptx_corpus
 
 # Render LibreOffice reference PNGs for the corpus (unchanged decks are skipped).
 pptx-refs: pptx-cli

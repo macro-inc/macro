@@ -1,6 +1,10 @@
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
-import type { IdentityBindingWire } from '../protocol';
+import type { TaskDependencyRecipe } from '../authority.generated';
+import type {
+  EmailTrashRestoreSnapshot,
+  IdentityBindingWire,
+} from '../protocol';
 /**
  * Typed entry point for durable optimistic GraphQL mutations.
  *
@@ -119,6 +123,12 @@ export type QueryRevalidation = {
   onlyOnLinkFailure?: boolean;
 };
 
+/** Receipt of durable enqueue, with optional host-captured email preimages. */
+export type OptimisticMutationEnqueued = {
+  transactionId?: string;
+  emailTrashRestore?: EmailTrashRestoreSnapshot;
+};
+
 export type OptimisticMutationOptions = {
   /** Authority epoch in which cached source records were read. */
   snapshotRejected?: boolean;
@@ -129,10 +139,11 @@ export type OptimisticMutationOptions = {
   uuid: string;
   /** Opaque durable client correlation; never included in GraphQL variables. */
   clientMetadata?: Record<string, unknown>;
+  taskDependencyRecipe?: TaskDependencyRecipe;
   identityBindings?: readonly IdentityBindingWire[];
   /** Runs after durable layer installation, independently of HTTP settlement,
    * with the queue's transaction (none when a disabled cache sends it on). */
-  onEnqueued?: (enqueued: { transactionId?: string }) => void;
+  onEnqueued?: (enqueued: OptimisticMutationEnqueued) => void;
   updates?: readonly OptimisticUpdate[];
   /** Relevant queries that cannot safely be updated still revalidate on success. */
   revalidations?: readonly QueryRevalidation[];
@@ -164,6 +175,7 @@ export type OptimisticMutationContext<TData = unknown> = {
   optimisticResponse: TData;
   /** Opaque durable client correlation; never included in GraphQL variables. */
   clientMetadata?: Record<string, unknown>;
+  taskDependencyRecipe?: TaskDependencyRecipe;
   identityBindings?: IdentityBindingWire[];
   linkPatches: OptimisticLinkPatchWire[];
   revalidations: QueryRevalidationWire[];
@@ -221,6 +233,7 @@ export function withoutOptimisticSnapshot(operation: Operation): Operation {
     [OPTIMISTIC_MUTATION_CONTEXT_KEY]: {
       ...context,
       snapshotRejected: true,
+      taskDependencyRecipe: undefined,
       optimisticResponse: undefined,
       linkPatches: [],
       revalidations,
@@ -593,6 +606,7 @@ export function optimisticMutationContext<TData>(
   const context: OptimisticMutationContext<TData> = {
     uuid,
     snapshotRejected: options.snapshotRejected,
+    taskDependencyRecipe: options.taskDependencyRecipe,
     waitForQueue: options.waitForQueue,
     clientMetadata: options.clientMetadata,
     optimisticResponse: optimisticData,
@@ -618,12 +632,16 @@ export function optimisticMutationContext<TData>(
 /** Acknowledge installation without allowing caller code to interrupt queue routing. */
 export function notifyOptimisticMutationEnqueued(
   op: Operation,
-  transactionId?: string
+  transactionId?: string,
+  emailTrashRestore?: EmailTrashRestoreSnapshot
 ): void {
   const notify: unknown = op.context[OPTIMISTIC_ENQUEUED_CONTEXT_KEY];
   if (typeof notify !== 'function') return;
   try {
-    notify({ transactionId });
+    notify({
+      transactionId,
+      ...(emailTrashRestore ? { emailTrashRestore } : {}),
+    });
   } catch (error) {
     console.warn('Optimistic enqueue acknowledgement failed', error);
   }
@@ -650,6 +668,7 @@ export function optimisticContextOf(
     return {
       uuid: context.uuid,
       snapshotRejected: context.snapshotRejected,
+      taskDependencyRecipe: context.taskDependencyRecipe,
       waitForQueue: context.waitForQueue === true,
       clientMetadata: context.clientMetadata,
       optimisticResponse: context.optimisticResponse,

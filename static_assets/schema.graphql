@@ -1,4 +1,26 @@
 """
+Parent-container access inheritance status for a filed entity.
+"""
+type AccessInheritanceState {
+	"""
+	Whether this entity currently inherits grants from its parent container chain.
+	"""
+	inheritsParentAccess: Boolean!
+	"""
+	Immediate parent folder identifier, omitted when unfiled or not visible to the viewer.
+	"""
+	parentContainerId: ID
+	"""
+	Immediate parent folder display name, omitted when unfiled or not visible to the viewer.
+	"""
+	parentContainerName: String
+	"""
+	Linked project (initiative) identifier when the visible parent container backs a project.
+	"""
+	parentInitiativeId: ID
+}
+
+"""
 Page request for the authenticated user's activity feed.
 """
 input ActivityFeedInput {
@@ -427,6 +449,10 @@ type CompleteMutationRoot {
 	"""
 	setEntityProperty(input: SetEntityPropertyInput!): GraphqlProperty!
 	"""
+	Set a task property and return all dependency effects in one cache transaction.
+	"""
+	setTaskProperty(input: SetEntityPropertyInput!): TaskPropertyEffects!
+	"""
 	Add and remove options across one entity's multi-select properties.
 	"""
 	updateEntityPropertyOptions(input: UpdateEntityPropertyOptionsInput!): [GraphqlProperty!]!
@@ -603,6 +629,11 @@ type CompleteMutationRoot {
 	can see, returning its id, which is the initiative's id. Call before connecting.
 	"""
 	ensureInitiativeDescriptionSurface(initiativeId: ID!): ID!
+	"""
+	Idempotently ensure a backing Drive folder exists for an initiative the viewer
+	can see, returning its folder id.
+	"""
+	ensureInitiativeFolder(initiativeId: ID!): ID!
 	"""
 	Delete an initiative after its owner capability has been verified.
 	"""
@@ -847,6 +878,13 @@ type CompleteMutationRoot {
 	Take back an agent's standing approval, or its grant too.
 	"""
 	revokePasswordAgentAccess(vaultId: ID!, itemId: ID!, agentAccountId: ID!, scope: PasswordAgentRevokeScope!, expectedPermissionRevision: Int!): PasswordItemChange!
+	"""
+	Enable or disable parent-container access inheritance for an entity owned by the viewer.
+	
+	Disabling inheritance removes grants inherited from parent folders/projects while preserving
+	direct shares on the entity itself. Re-enabling inheritance restores ancestor grants.
+	"""
+	setEntityAccessInheritance(entity: EntityRefInput!, inheritParentAccess: Boolean!): AccessInheritanceState!
 }
 
 """
@@ -1099,6 +1137,10 @@ input CreateInitiativeInput {
 	Initial property values, set in the same create; a rejected value fails it.
 	"""
 	propertyValues: [InitialPropertyValueInput!]
+	"""
+	Optional parent Drive folder to nest this project inside upon creation.
+	"""
+	parentFolderId: ID
 }
 
 """
@@ -6444,6 +6486,11 @@ enum GraphqlEmailSyncStatus {
 	Synchronization is disabled.
 	"""
 	INACTIVE
+	"""
+	The inbox was disconnected and its data is being deleted in the
+	background; it leaves the list once that finishes.
+	"""
+	REMOVING
 }
 
 """
@@ -8376,7 +8423,7 @@ type GraphqlNewNotification {
 """
 Typed GraphQL union containing every supported notification event payload.
 """
-union GraphqlNotifEvent = GraphqlExternalChatMessageMetadata | GraphqlEntityAccessGrantedMetadata | GraphqlEntityAccessRequestedMetadata | GraphqlChannelMentionMetadata | GraphqlDocumentMentionMetadata | GraphqlMentionedInDocumentCommentMetadata | GraphqlRepliedToDocumentCommentThreadMetadata | GraphqlCommentedOnDocumentMetadata | GraphqlInitiativeDiscussionMetadata | GraphqlCrmDiscussionMetadata | GraphqlChannelInviteMetadata | GraphqlChannelMessageSendMetadata | GraphqlChannelMessageReactionMetadata | GraphqlChannelReplyMetadata | GraphqlCallStartedMetadata | GraphqlNewEmailMetadata | GraphqlInboxReauthRequiredMetadata | GraphqlCrmEmailSharingChangedMetadata | GraphqlInviteToTeamMetadata | GraphqlTaskAssignedMetadata | GraphqlReminderMetadata | GraphqlCalendarEventReminderMetadata | GraphqlAiResponseMetadata | GraphqlGithubPrStatusChangedMetadata | GraphqlGithubPrCheckRunMetadata | GraphqlGithubReviewRequestedMetadata | GraphqlGithubPrCommentMetadata | GraphqlGithubPrMentionMetadata | GraphqlGithubPrReviewMetadata | GraphqlAgentSessionSettledMetadata | GraphqlAgentSessionWaitingForInputMetadata | GraphqlAgentSessionMentionedMetadata | GraphqlCalendarEventJoinRequestMetadata | GraphqlPasswordAccessRequestedMetadata | GraphqlChannelAccessRequestedMetadata | GraphqlRoutineRunFinishedMetadata | GraphqlAgentSignInExpiryMetadata | GraphqlComputerSetupMetadata | GraphqlPingMetadata | GraphqlWhatsappGroupMessageMetadata | GraphqlRuntimeAccessRemovedMetadata
+union GraphqlNotifEvent = GraphqlExternalChatMessageMetadata | GraphqlEntityAccessGrantedMetadata | GraphqlEntityAccessRequestedMetadata | GraphqlChannelMentionMetadata | GraphqlDocumentMentionMetadata | GraphqlMentionedInDocumentCommentMetadata | GraphqlRepliedToDocumentCommentThreadMetadata | GraphqlCommentedOnDocumentMetadata | GraphqlInitiativeDiscussionMetadata | GraphqlCrmDiscussionMetadata | GraphqlChannelInviteMetadata | GraphqlChannelMessageSendMetadata | GraphqlChannelMessageReactionMetadata | GraphqlChannelReplyMetadata | GraphqlCallStartedMetadata | GraphqlNewEmailMetadata | GraphqlInboxReauthRequiredMetadata | GraphqlCrmEmailSharingChangedMetadata | GraphqlInviteToTeamMetadata | GraphqlTaskAssignedMetadata | GraphqlReminderMetadata | GraphqlCalendarEventReminderMetadata | GraphqlAiResponseMetadata | GraphqlGithubPrStatusChangedMetadata | GraphqlGithubPrCheckRunMetadata | GraphqlGithubReviewRequestedMetadata | GraphqlGithubPrCommentMetadata | GraphqlGithubPrMentionMetadata | GraphqlGithubPrReviewMetadata | GraphqlAgentSessionSettledMetadata | GraphqlAgentSessionWaitingForInputMetadata | GraphqlAgentSessionMentionedMetadata | GraphqlCalendarEventJoinRequestMetadata | GraphqlPasswordAccessRequestedMetadata | GraphqlChannelAccessRequestedMetadata | GraphqlRoutineRunFinishedMetadata | GraphqlAgentSignInExpiryMetadata | GraphqlComputerSetupMetadata | GraphqlPingMetadata | GraphqlWhatsappGroupMessageMetadata | GraphqlRuntimeAccessRemovedMetadata | GraphqlTeamMemberJoinedMetadata
 
 """
 A notification associated with a shared entity, including entities outside Soup.
@@ -11033,6 +11080,10 @@ type GraphqlSoupCrmCompany implements GraphqlSoupEntity {
 	"""
 	description: String
 	"""
+	Logo URL resolved from the company's primary domain.
+	"""
+	iconUrl: String
+	"""
 	Whether email sync is enabled for this company.
 	"""
 	emailSync: Boolean!
@@ -11428,6 +11479,19 @@ type GraphqlSoupDocument implements GraphqlSoupEntity {
 	Entity-owned icon and color overrides.
 	"""
 	appearance: JSON
+	"""
+	Dependency facts for tasks; ordinary documents do not have dependency state.
+	"""
+	taskDependencies: GraphqlTaskDependencyState
+	"""
+	One hop of authorized dependent states; ordinary documents return no states.
+	"""
+	dependentTasks: [GraphqlTaskDependencyState!]!
+	"""
+	States of the prerequisites in `taskDependencies.visibleBlockerIds`,
+	each authorized as its own state; ordinary documents return no states.
+	"""
+	blockerTasks: [GraphqlTaskDependencyState!]!
 	"""
 	User-visible display name.
 	"""
@@ -12660,6 +12724,14 @@ type GraphqlSoupInitiative implements GraphqlSoupEntity {
 	"""
 	metadata: GraphqlEntityMetadata!
 	"""
+	Backing Drive folder identifier storing files and subfolders for this project.
+	"""
+	folderId: ID
+	"""
+	Immediate parent Drive folder identifier when this project is nested in Drive.
+	"""
+	parentFolderId: ID
+	"""
 	Always null: project descriptions are collaborative surfaces (#7193),
 	keyed by the initiative id.
 	"""
@@ -12770,6 +12842,14 @@ type GraphqlSoupProject implements GraphqlSoupEntity {
 	The identifier of the parent.
 	"""
 	parentId: ID
+	"""
+	Linked user-facing project (initiative) identifier when this folder backs a project.
+	"""
+	initiativeId: ID
+	"""
+	Entity-owned icon and color overrides, populated from the linked project for backing folders.
+	"""
+	appearance: JSON
 	"""
 	The created timestamp in RFC 3339 format.
 	"""
@@ -13147,6 +13227,36 @@ type GraphqlTaskAssignedMetadata {
 }
 
 """
+A task's dependency state, normalized by the task's canonical identity.
+"""
+type GraphqlTaskDependencyState {
+	"""
+	Canonical task identifier.
+	"""
+	id: ID!
+	"""
+	Whether any existing blocker is unfinished.
+	"""
+	isBlocked: Boolean!
+	"""
+	Whether the task owner's completion policy rejects blocked completion.
+	"""
+	completionPolicyEnabled: Boolean!
+	"""
+	Unfinished blockers that the viewer can read.
+	"""
+	openBlockerIds: [ID!]!
+	"""
+	Prerequisite IDs confirmed readable within the read budget, independent of status.
+	"""
+	visibleBlockerIds: [ID!]!
+	"""
+	Canonical Status, Depends On, and Blocking assignments.
+	"""
+	properties: [GraphqlProperty!]!
+}
+
+"""
 represents the task subtype fields
 """
 type GraphqlTaskSubType {
@@ -13154,6 +13264,32 @@ type GraphqlTaskSubType {
 	whether or not the task is complete
 	"""
 	isCompleted: Boolean!
+}
+
+"""
+Metadata for a new member joining the recipient's team.
+"""
+type GraphqlTeamMemberJoinedMetadata {
+	"""
+	The team the member joined.
+	"""
+	teamId: ID!
+	"""
+	The team's display name.
+	"""
+	teamName: String!
+	"""
+	The new member's Macro user identifier.
+	"""
+	memberId: ID!
+	"""
+	The new member's display name, when available.
+	"""
+	memberName: String
+	"""
+	How the member joined.
+	"""
+	joinMethod: TeamMemberJoinMethod!
 }
 
 """
@@ -13437,6 +13573,10 @@ type GraphqlUser {
 	"""
 	id: ID!
 	"""
+	Authorized dependency facts for a bounded page of task search results.
+	"""
+	taskDependencyStates(taskIds: [ID!]!): [GraphqlTaskDependencyState!]!
+	"""
 	A page filtered and ordered across the entire authorized table.
 	"""
 	databaseViewRows(databaseId: ID!, input: DatabaseViewRowsInput!): DatabaseViewRowsPage!
@@ -13531,6 +13671,13 @@ type GraphqlUser {
 	gated by `entity_access` (not view history).
 	"""
 	folders: [GraphqlSoupProject!]!
+	"""
+	Current parent-container access inheritance state for an entity the viewer can read.
+	
+	Parent container metadata is omitted when the viewer does not also have read access to the
+	parent container.
+	"""
+	accessInheritance(entity: EntityRefInput!): AccessInheritanceState!
 	"""
 	A page of activity, newest first: by default the authenticated
 	user's own, delegated actions included; in the `TEAM` scope, their
@@ -14739,6 +14886,10 @@ enum NotificationInboxRowType {
 	action, such as a merge of companies they named.
 	"""
 	CRM_EMAIL_SHARING_CHANGED
+	"""
+	A new member joined the viewer's team.
+	"""
+	TEAM_MEMBER_JOINED
 }
 
 """
@@ -15524,6 +15675,9 @@ input ReorderSavedViewsInput {
 	ids: [ID!]!
 }
 
+"""
+Snapshot of a planned session replaced by a stopped timer's entry.
+"""
 type ReplacedPlannedSession {
 	"""
 	The id the session had.
@@ -15996,6 +16150,14 @@ input SetEntityPropertyInput {
 	"""
 	value: GraphqlSetPropertyValue
 	"""
+	Task IDs to add without replacing unrelated relationships.
+	"""
+	addIds: [ID!]
+	"""
+	Task IDs to remove without replacing unrelated relationships.
+	"""
+	removeIds: [ID!]
+	"""
 	IANA time zone the writer picked a date in, such as
 	`America/Los_Angeles`. A whole-day Start or Due Date then compares with
 	the other by calendar day there, so a start at any time on a whole
@@ -16349,6 +16511,24 @@ type StopTimerPayload {
 }
 
 """
+Committed task properties and dependency facts for every affected endpoint.
+"""
+type TaskPropertyEffects {
+	"""
+	The assignment directly edited by the caller.
+	"""
+	property: GraphqlProperty!
+	"""
+	Authoritative normalized task facts, including reciprocal assignments.
+	"""
+	tasks: [GraphqlTaskDependencyState!]!
+	"""
+	False means the write committed but dependency facts need a scoped reload.
+	"""
+	effectsComplete: Boolean!
+}
+
+"""
 Whether the agent received a message or sent it.
 """
 enum TeamAgentMailDirection {
@@ -16603,6 +16783,28 @@ enum TeamAgentMailboxSetupState {
 	The last attempt failed; it is tried again at `retryAt`.
 	"""
 	FAILED
+}
+
+"""
+How a new member joined a team.
+"""
+enum TeamMemberJoinMethod {
+	"""
+	The member accepted a direct invitation.
+	"""
+	INVITE_ACCEPTED
+	"""
+	The member joined through a matching email domain.
+	"""
+	DOMAIN_AUTO_JOIN
+	"""
+	The member used an invite link.
+	"""
+	INVITE_LINK
+	"""
+	A team agent joined.
+	"""
+	TEAM_AGENT
 }
 
 """
@@ -16900,6 +17102,10 @@ input UpdateInitiativeInput {
 	Sharing patch, authorized by the domain service.
 	"""
 	sharePermission: InitiativeSharePermissionInput
+	"""
+	Parent Drive folder update: omit to leave unchanged, pass null to move to Drive root, or pass a folder ID to nest.
+	"""
+	parentFolderId: ID
 }
 
 """

@@ -2,10 +2,12 @@
 //! effects, in the terms `cropPicture`, `formatPicture`, and
 //! `setShapeEffects` take.
 
+use super::{PictureRecolor, ReflectionPreset, ShadowKind, ShadowPreset};
 use serde::Serialize;
 
 /// A picture's crop and adjustments.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct PictureOutline {
     /// How much of the original image is cropped off each edge. The whole
@@ -21,7 +23,7 @@ pub struct PictureOutline {
     /// Recolor, as `formatPicture` takes it (`none`, `grayscale`, `sepia`,
     /// `washout`, `blackWhite`, `blackWhite25`, `blackWhite75`,
     /// `duotone:<color>`, `duotoneLight:<color>`, `duotone:<dark>,<light>`).
-    pub recolor: String,
+    pub recolor: PictureRecolor,
     /// Transparency from 0 (opaque) to 1.
     pub transparency: f32,
     /// Pixel width of the image, when its header gives it.
@@ -34,6 +36,7 @@ pub struct PictureOutline {
 
 /// Fractions of the original image cropped off each edge (negative = padding).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct CropOutline {
     /// Left, as a fraction of the image width.
@@ -48,6 +51,7 @@ pub struct CropOutline {
 
 /// A shape's effects, in the terms `setShapeEffects` takes.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct EffectsOutline {
     /// Shadow (an outer one when the shape has both kinds).
@@ -69,13 +73,14 @@ pub struct EffectsOutline {
 
 /// A shadow.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ShadowOutline {
     /// `outer` or `inner`.
-    pub kind: &'static str,
+    pub kind: ShadowKind,
     /// The gallery preset these values match, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub preset: Option<&'static str>,
+    pub preset: Option<ShadowPreset>,
     /// Color as `#RRGGBB`.
     pub color: String,
     /// Transparency from 0 (opaque) to 1.
@@ -92,6 +97,7 @@ pub struct ShadowOutline {
 
 /// A glow.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct GlowOutline {
     /// Color as `#RRGGBB`.
@@ -104,6 +110,7 @@ pub struct GlowOutline {
 
 /// Soft edges.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct SoftEdgeOutline {
     /// Width of the feathered edge in points.
@@ -112,11 +119,12 @@ pub struct SoftEdgeOutline {
 
 /// A reflection.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct ReflectionOutline {
     /// The gallery preset these values match, if any.
     #[serde(skip_serializing_if = "Option::is_none")]
-    pub preset: Option<&'static str>,
+    pub preset: Option<ReflectionPreset>,
     /// Transparency where the reflection starts, from 0 (opaque) to 1.
     pub transparency: f32,
     /// How much of the shape is reflected, in percent of its height.

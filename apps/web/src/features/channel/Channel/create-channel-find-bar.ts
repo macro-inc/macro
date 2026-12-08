@@ -24,6 +24,7 @@ import {
 import type { SearchHighlightTermsLookup } from '../Message/context';
 import {
   channelFindPersonNames,
+  loadNextChannelFindPage,
   readChannelFindQuery,
 } from './channel-find-query';
 
@@ -224,6 +225,8 @@ export function createChannelFindBar(
         // otherwise wrapping would jump to a "last" result that isn't truly
         // the global oldest hit.
         wrapPrevious: () => !searchQuery.hasNextPage,
+        wrapNext: () => !searchQuery.hasNextPage,
+        loadNextPage: () => loadNextChannelFindPage(searchQuery),
         navigate: (result) => {
           if (result.threadId) {
             options.goToMessage(result.threadId, result.messageId);
@@ -231,6 +234,7 @@ export function createChannelFindBar(
             options.goToMessage(result.messageId);
           }
         },
+        key: (result) => result.messageId,
       };
     },
     {

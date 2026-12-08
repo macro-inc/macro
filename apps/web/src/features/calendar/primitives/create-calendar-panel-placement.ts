@@ -4,7 +4,13 @@ import {
 } from '@app/observability/ui-operation';
 import { createEventListener } from '@solid-primitives/event-listener';
 import { createResizeObserver } from '@solid-primitives/resize-observer';
-import { type Accessor, createSignal, onCleanup } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
 import type { ComposerDragOutcome } from './create-composer-header-drag';
 import { createComposerHeaderDrag } from './create-composer-header-drag';
 
@@ -15,6 +21,7 @@ export function createCalendarPanelPlacement(options: {
   dock: Accessor<HTMLElement | undefined>;
   surface: Accessor<HTMLElement | undefined>;
   anchor: Accessor<DOMRectReadOnly | undefined>;
+  anchorVersion?: Accessor<unknown>;
   pinned: Accessor<boolean>;
   canPin?: Accessor<boolean>;
   disabled: Accessor<boolean>;
@@ -70,6 +77,26 @@ export function createCalendarPanelPlacement(options: {
       operation = undefined;
     },
   });
+  createEffect(
+    on(
+      () => options.anchorVersion?.(),
+      (next, previous) => {
+        // The composer supplies [previewRange, anchorRevision]; only a changed
+        // preview range moves a settled card back to its preview chip.
+        const range = Array.isArray(next) ? next[0] : undefined;
+        const previousRange = Array.isArray(previous) ? previous[0] : undefined;
+        if (
+          options.kind === 'composer' &&
+          typeof range === 'string' &&
+          typeof previousRange === 'string' &&
+          range !== previousRange &&
+          !drag.state.active
+        )
+          drag.reset();
+        measure();
+      }
+    )
+  );
   createEventListener(() => window, 'scroll', measure, { capture: true });
   createEventListener(() => window, 'resize', measure);
   createResizeObserver(

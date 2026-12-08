@@ -48,11 +48,6 @@ that element loses its box as its container narrows (a label a container query
 hides), its anchor (`captureElementScrollAnchor`) follows the nearest ancestor
 inside the scroll container that had a box at the click and still has one.
 
-`browser-test/` is a backend-free Playwright regression over the real router
-and `TiledSplits`, including a document that keeps its reading position as the
-splits beside it close, with browser scroll anchoring off as in WebKit:
-`bunx playwright test --config src/components/app/split-layout/browser-test/playwright.config.ts`.
-
 ## Mobile header hosts
 
 Composable views suppress the shared desktop header. On touch devices, a mounted
