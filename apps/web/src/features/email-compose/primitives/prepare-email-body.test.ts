@@ -1,5 +1,6 @@
 // @vitest-environment jsdom
 
+import { createScopeTranslation } from '@app/features/message-translation/primitives/create-scope-translation';
 import {
   EMAIL_SERVICE_EMBEDDED_HOSTS,
   staticFileReferenceEndpoint,
@@ -7,7 +8,9 @@ import {
 import { $generateNodesFromDOM } from '@lexical/html';
 import { DocumentMentionNode, HtmlRenderNode } from '@macro-inc/lexical-core';
 import { $getRoot, $nodesOfType, createEditor } from 'lexical';
-import { describe, expect, it } from 'vitest';
+import { ok } from 'neverthrow';
+import { createRoot } from 'solid-js';
+import { describe, expect, it, vi } from 'vitest';
 import { message } from '../../email-message/tests/messages';
 import { decodeBase64Utf8 } from '../core/decode-base64';
 import { createEmailEditor } from '../tests/editor';
@@ -242,6 +245,59 @@ describe('prepareEmailBodyFromHtml', () => {
     expect(quotes[0].textContent).toContain('original message text');
     expect(quotes[0].textContent).toContain('wrote:');
   });
+
+  it.each(['reply', 'forward'] as const)(
+    'quotes the stored email in a %s while a translation is showing',
+    async (replyType) => {
+      const french = message('french', {
+        ...replyingTo,
+        body_html_sanitized:
+          "<p>Bonjour à tous, je voulais vous remercier pour votre aide pendant la réunion d'hier.</p>",
+      });
+      const { translation, dispose } = createRoot((dispose) => ({
+        dispose,
+        translation: createScopeTranslation(
+          () => ({
+            message: { type: 'email', id: 'french' },
+            format: 'html',
+            content: french.body_html_sanitized ?? '',
+          }),
+          {
+            capabilities: {
+              language: () => 'en',
+              scope: () => 'test',
+              onAlreadyInTarget: () => {},
+              onError: () => {},
+              translate: async () =>
+                ok({
+                  alreadyInTarget: false,
+                  format: 'html',
+                  content: '<p>Hello everyone, thank you for your help.</p>',
+                }),
+            },
+            enabled: () => true,
+          }
+        ),
+      }));
+      await vi.waitFor(() => expect(translation.visible()).toBe(true));
+      await translation.toggle();
+      expect(translation.content()).toContain('Hello everyone');
+      const quote = new DOMParser()
+        .parseFromString(
+          decodeBase64Utf8(
+            prepareEmailBodyFromHtml('<p>hi there</p>', {
+              replyType,
+              replyingTo: french,
+            }).bodyHtml
+          ),
+          'text/html'
+        )
+        .body.querySelector('.macro_quote');
+      expect(quote?.textContent).toContain('Bonjour à tous');
+      expect(quote?.textContent).not.toContain('Hello everyone');
+      dispose();
+    }
+  );
 
   it('does not double-append when the quote is already in the body', () => {
     const prepared = prepareEmailBodyFromHtml(

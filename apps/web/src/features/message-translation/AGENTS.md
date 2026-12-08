@@ -4,22 +4,25 @@ Display-only channel/email translation behind `enable-message-translation`. The 
 
 ## Flag
 
-- Off by default everywhere. Surfaces import only `message-translation.tsx`, which reads the flag for eligible messages and lazy-loads `implementation.ts` (detection, requests, controls) once it is on. While off, it renders exactly the stored body and nothing else; keep shared surfaces unchanged on that path and never import feature internals from them.
-- `POST /translate` answers 404 unless the same PostHog flag is on for the caller. To iterate locally, set `VITE_ENABLE_MESSAGE_TRANSLATION=true` in `apps/web/.env.local` and turn the flag on for your user with `environment = local` (the harness needs its PostHog key).
+- Off by default. Surfaces import only `message-translation.tsx`; `TranslationProvider` reads the flag for a translatable source and lazy-loads `implementation.ts` once it is on. While off every scope reads as untranslated; keep shared surfaces unchanged on that path.
+- `POST /translate` answers 404 unless the same flag is on for the caller. Locally: `VITE_ENABLE_MESSAGE_TRANSLATION=true` in `apps/web/.env.local`, plus the PostHog flag for your user with `environment = local` (the harness needs its PostHog key).
+
+## Scopes
+
+- `Message.Root` scopes each live channel message; `EmailMessageView` scopes an expanded email's header and body. Renderers read `useTranslation().content()` and otherwise render as before; `TranslationControl` (`Message.Translation`) shows only while offered. No translation props.
+- Viewer-only: the translation lives only in the scope's signal. Anything sent or saved (replies, forwards, quotes, drafts, edit, copy, tasks, agent context) reads the stored message. A translated channel body carries `data-message-translated`, so reply previews (`browser-selection.ts`) use the stored text; put any new read of rendered text behind it.
 
 ## Map
 
-- `core/detect-language.ts`, `primitives/language-detection.ts`: idle-time detection with lazy `eld/extrasmall`, memoized per message id and content hash; never over the network or in the main bundle. `emailDetectionText` drops signatures, quoted history, hidden text and code with the `@macro-inc/email-renderer` rules.
-- `primitives/create-translation.ts`: offer, request, cancellation, toggling and telemetry. `create-message-translation.ts` owns a row's translated Markdown; `create-email-translation.ts` hands translated HTML to the email body renderer.
-- `queries/translate-message.ts`: `POST /translate` with the message kind/id and target language only.
+- `core/detect-language.ts`, `primitives/language-detection.ts`: idle-time detection with lazy `eld/extrasmall`, memoized per message and content; `emailDetectionText` drops signatures, quotes, hidden text and code.
+- `primitives/create-translation.ts`: offer, request, cancel, toggle and telemetry for one `TranslationSource`; `create-scope-translation.ts` holds the translated content.
 
 ## Contract
 
-- Offer per `shouldOfferTranslation`. `alreadyInTarget` keeps the original with a toast; a failure or a reply in a format the surface does not render keeps it with an error toast.
-- Channel rows render the translated Markdown through `StaticMarkdown`, after the same `display` transform as the original (agent session chrome); Show original renders the stored Markdown.
-- Email renders the format the server translates: Macro Markdown when the message has `body_macro` (so its full HTML view has no control), otherwise the translated sanitized HTML through the existing email body view.
-- Cancel and restore on content, message, session or locale change and unmount. Controls sit beside timestamps or before each email's Reply; invitation controls hide with their body.
+- `alreadyInTarget` keeps the original with a toast; a failure or a reply in another format keeps it with an error toast.
+- Channel rows cut agent session chrome from the translation as from the original. Email translates the body on screen: `body_macro` Markdown (none while its full HTML is open), plain text as Markdown, else sanitized HTML; none behind an invitation card.
+- Restore on source, session or locale change and unmount; a refreshed message with the same content keeps its translation.
 
 ## Checks
 
-Run web checks and the translation tests in `LexicalMarkdown/utils/markdown-sections.test.ts` (extend only): flag off, offering, detection text, show/restore, replaced messages, already-in-target, format mismatch.
+Extend the translation tests in `LexicalMarkdown/utils/markdown-sections.test.ts`, reply quoting in `channel/Thread/tests/message-actions.test.ts`, and email quotes in `email-compose/primitives/prepare-email-body.test.ts`.

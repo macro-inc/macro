@@ -1,12 +1,9 @@
-import {
-  createEmailTranslation,
-  TranslatableMarkdown,
-  TranslationControl,
-} from '@app/features/message-translation/message-translation';
+import { useTranslation } from '@app/features/message-translation/message-translation';
+import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
 import DotsThree from '@icon/system/regular/dots-three.svg';
 import { Button, cn } from '@ui';
-import { createMemo, createSignal, Match, Show, Switch } from 'solid-js';
+import { createMemo, Match, Show, Switch } from 'solid-js';
 
 import { useEmailRenderingContext } from '../context/email-rendering-context';
 import {
@@ -14,18 +11,15 @@ import {
   type EmailMessageBodyProps,
 } from '../primitives/email-message-body';
 export function EmailMessageBody(props: EmailMessageBodyProps) {
-  const [translatedHtml, setTranslatedHtml] = createSignal<string>();
+  // The view's translation is in the format it renders: Markdown for a Macro
+  // or plain-text body, sanitized HTML otherwise.
+  const translation = useTranslation();
   const { showFullHTML, setShowFullHTML, host, hasHiddenReplyStructure } =
-    createEmailMessageBody(props, useEmailRenderingContext(), translatedHtml);
-  const translation = createEmailTranslation({
-    html: () => props.message.body_html_sanitized ?? '',
-    messageId: () => props.message.db_id,
-    // The server translates the representation the default view shows: the
-    // Macro body when there is one, so its full HTML view has no control.
-    enabled: () =>
-      props.translationEnabled !== false && !props.message.body_macro,
-    onChange: setTranslatedHtml,
-  });
+    createEmailMessageBody(props, useEmailRenderingContext(), () =>
+      props.message.body_macro || !props.message.body_html_sanitized
+        ? undefined
+        : translation.content()
+    );
   // Thread refreshes replace message objects. Read the plain-text body by
   // value, as the HTML path and the Macro body's Match do: re-parsing equal
   // markdown rebuilds the body and drops the reader's text selection.
@@ -54,39 +48,24 @@ export function EmailMessageBody(props: EmailMessageBodyProps) {
           <Match when={!showFullHTML() && props.message.body_macro}>
             {(bodyMacro) => {
               return (
-                <TranslatableMarkdown
-                  markdown={bodyMacro()}
+                <StaticMarkdown
+                  markdown={translation.content() ?? bodyMacro()}
                   theme={channelTheme}
                   target="internal"
-                  surface="email"
-                  messageId={props.message.db_id}
-                  controlMount={props.translationMount}
-                  enabled={props.translationEnabled}
                   promptBlocks={false}
                 />
               );
             }}
           </Match>
           <Match when={!props.message.body_html_sanitized}>
-            <TranslatableMarkdown
-              markdown={bodyText()}
+            <StaticMarkdown
+              markdown={translation.content() ?? bodyText()}
               theme={channelTheme}
               target="internal"
-              surface="email"
-              messageId={props.message.db_id}
-              controlMount={props.translationMount}
-              enabled={props.translationEnabled}
               promptBlocks={false}
             />
           </Match>
-          <Match when={true}>
-            <TranslationControl
-              translation={translation}
-              surface="email"
-              controlMount={props.translationMount}
-            />
-            {host()}
-          </Match>
+          <Match when={true}>{host()}</Match>
         </Switch>
         <Show when={!showFullHTML() && hasHiddenReplyStructure()}>
           <div class="flex items-center mt-1.5 mb-2">

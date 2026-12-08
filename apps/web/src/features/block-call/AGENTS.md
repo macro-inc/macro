@@ -19,7 +19,6 @@ Live call UI lives in `features/channel/Call`.
   `CallDiscussionHistory`'s source slot.
 - `features/block-video` mirrors this layout's cards and rows: change shared
   styling in both.
-- Pass the row-owned translation through props to channel-owned saved-call bodies and timestamp controls; leave speech segments, standalone chat, and non-channel discussions unchanged.
 
 ## Gotchas
 

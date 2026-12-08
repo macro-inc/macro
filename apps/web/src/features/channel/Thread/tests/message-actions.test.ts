@@ -1,5 +1,6 @@
 import { URL_PARAMS } from '@channel/Channel/link';
 import { describe, expect, it } from 'vitest';
+import { getMessageReplyPreviewTexts } from '../../Message/browser-selection';
 import {
   buildMessageLink,
   buildReplyTargetValue,
@@ -101,6 +102,30 @@ describe('message-actions helpers', () => {
     ).toBe(
       '<m-reply-target>{"parent":{"type":"channel","id":"channel-1"},"targetMessageId":"reply-1","targetThreadId":"thread-1","displayText":"first line second line","senderId":"macro|sender@example.com"}</m-reply-target>\n\ndraft'
     );
+  });
+
+  it('quotes the stored message, not a translation shown in its place', () => {
+    document.body.innerHTML = `<div data-message data-message-id="reply-1"><div data-message-content data-message-translated><p data-message-reply-preview>Hello everyone</p></div></div>`;
+    const translated = document.querySelector('[data-message-reply-preview]')!;
+    window.getSelection()!.selectAllChildren(translated);
+    const texts = getMessageReplyPreviewTexts('reply-1');
+    expect(texts).toEqual({});
+    expect(
+      buildReplyTargetValue({
+        channelId: 'channel-1',
+        message: threadReply,
+        ...texts,
+      })
+    ).toContain('"displayText":"first line second line"');
+    // The same row untranslated quotes what it renders.
+    document
+      .querySelector('[data-message-content]')!
+      .removeAttribute('data-message-translated');
+    expect(getMessageReplyPreviewTexts('reply-1')).toEqual({
+      selectedText: 'Hello everyone',
+      renderedText: 'Hello everyone',
+    });
+    document.body.innerHTML = '';
   });
 
   it.each([undefined, 'call-1'])(

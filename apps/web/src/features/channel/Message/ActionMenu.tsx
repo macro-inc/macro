@@ -1,4 +1,4 @@
-import type { MessageTranslation } from '@app/features/message-translation/message-translation';
+import { useTranslation } from '@app/features/message-translation/message-translation';
 import { recordEmojiUsage } from '@core/component/Emoji/emojiUsage';
 import type {
   MessageActionEvent,
@@ -66,7 +66,6 @@ type ActionMenuProps = {
    * which have no header timestamp of their own.
    */
   showTimestamp?: boolean;
-  translation?: MessageTranslation;
 };
 
 function ActionButton(props: {
@@ -101,8 +100,9 @@ function ActionMenuContent(props: ActionMenuProps) {
   const message = useMessage();
   const actions = useMessageActions();
   const actionMenuVisibility = useMessageActionMenuVisibility();
-  const showTimestamp = () =>
-    props.showTimestamp && !props.translation?.visible();
+  // A row offering translation shows its timestamp beside the control.
+  const translation = useTranslation();
+  const showTimestamp = () => props.showTimestamp && !translation.visible();
   const [emojiMenuOpen, setEmojiMenuOpen] = createSignal(false);
   let selectedReplyText: string | undefined;
   let renderedReplyText: string | undefined;

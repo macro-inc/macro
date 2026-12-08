@@ -1,29 +1,31 @@
 /**
- * The only module shared surfaces import. It reads `enable-message-translation`
- * for eligible messages and loads the feature (detection, requests, controls)
- * only once the flag is on; while it is off this renders exactly what the
- * surfaces rendered before.
+ * The only module shared surfaces import. A `TranslationProvider` scopes one
+ * message or email body; its renderers and Translate control read it with
+ * `useTranslation`. The provider reads `enable-message-translation` for a
+ * translatable source and loads the feature (detection, requests, controls)
+ * only once the flag is on; while it is off every scope reads as untranslated,
+ * so renderers show exactly what they showed before.
  */
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { enableMessageTranslation } from '@core/constant/featureFlags';
 import {
-  type Accessor,
-  type ComponentProps,
+  createContext,
   createMemo,
   createSignal,
   type JSX,
   Show,
-  splitProps,
+  useContext,
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
-import type { TranslationHandle } from './core/translation';
+import type { Translation, TranslationSource } from './core/translation';
+
+export type { Translation, TranslationSource };
 
 type Implementation = typeof import('./implementation');
 
 const RETRY_MS = 30_000;
 const [implementation, setImplementation] = createSignal<Implementation>();
-// A failed chunk load asks the waiting messages to try again later.
+// A failed chunk load asks the waiting scopes to try again later.
 const [retries, setRetries] = createSignal(0);
 let requested = false;
 
@@ -43,15 +45,44 @@ function loadImplementation() {
   );
 }
 
+const UNTRANSLATED: Translation = {
+  visible: () => false,
+  pending: () => false,
+  translated: () => false,
+  toggle: () => Promise.resolve(),
+  content: () => undefined,
+};
+
+const TranslationContext = createContext<Translation>(UNTRANSLATED);
+
+/** The enclosing scope's translation; untranslated outside any provider. */
+export const useTranslation = () => useContext(TranslationContext);
+
+/** Thread refreshes replace message objects; only a changed source restarts. */
+const sameSource = (
+  a: TranslationSource | undefined,
+  b: TranslationSource | undefined
+) =>
+  a === b ||
+  (!!a &&
+    !!b &&
+    a.message.type === b.message.type &&
+    a.message.id === b.message.id &&
+    a.format === b.format &&
+    a.content === b.content);
+
 /**
- * The feature's own primitive while the flag is on for an eligible message,
- * otherwise nothing: no detection, no request, no feature code loaded.
+ * Scopes one message or email body. `source` is undefined while nothing is
+ * translatable (deleted, hidden, another format on screen).
  */
-function whenEnabled<T>(
-  enabled: Accessor<boolean>,
-  create: (loaded: Implementation) => T
-): Accessor<T | undefined> {
-  const eligible = createMemo(enabled);
+export function TranslationProvider(props: {
+  source: () => TranslationSource | undefined;
+  children: JSX.Element;
+}) {
+  const source = createMemo(props.source, undefined, { equals: sameSource });
+  const eligible = createMemo(() => !!source());
+  // The flag is read only for a translatable source, and the feature only
+  // runs while it is on: no detection, no request, no feature code loaded.
   const active = createMemo(() => {
     if (!eligible()) return;
     const flag = useFeatureFlag(enableMessageTranslation);
@@ -63,139 +94,44 @@ function whenEnabled<T>(
         loadImplementation();
         return;
       }
-      return create(loaded);
+      return loaded.createScopeTranslation(source);
     });
   });
-  return () => active()?.();
-}
-
-function handle(
-  current: Accessor<TranslationHandle | undefined>
-): TranslationHandle {
-  return {
+  const current = () => active()?.();
+  const translation: Translation = {
     visible: () => current()?.visible() ?? false,
     pending: () => current()?.pending() ?? false,
     translated: () => current()?.translated() ?? false,
-    toggle: (event?: Event) => current()?.toggle(event) ?? Promise.resolve(),
+    toggle: (event) => current()?.toggle(event) ?? Promise.resolve(),
+    content: () => current()?.content(),
   };
-}
-
-type MessageTranslationOptions = {
-  message: Accessor<{ id: string; content: string }>;
-  enabled: Accessor<boolean>;
-  surface?: 'channel' | 'email';
-  /** The part of a translated message the row renders, as it renders the original. */
-  display?: (markdown: string) => string;
-};
-
-/** The row owns one state shared by its body, timestamp and menu. */
-export function createMessageTranslation(options: MessageTranslationOptions) {
-  const current = whenEnabled(options.enabled, (loaded) =>
-    loaded.createMessageTranslation(options)
-  );
-  return {
-    ...handle(current),
-    /** The server's translation of the stored Markdown, while shown. */
-    translatedMarkdown: () => current()?.translatedMarkdown(),
-  };
-}
-
-export type MessageTranslation = ReturnType<typeof createMessageTranslation>;
-
-/** The translated sanitized HTML goes to the existing email body renderer. */
-export function createEmailTranslation(options: {
-  html: Accessor<string>;
-  messageId: Accessor<string | undefined>;
-  enabled: Accessor<boolean>;
-  onChange: (html: string | undefined) => void;
-}): TranslationHandle {
-  return handle(
-    whenEnabled(options.enabled, (loaded) =>
-      loaded.createEmailTranslation(options)
-    )
-  );
-}
-
-/** Show original renders the stored Markdown; translated, the server's Markdown. */
-export function TranslatedMessageBody(
-  props: ComponentProps<typeof StaticMarkdown> & {
-    translation?: MessageTranslation;
-  }
-) {
-  const [local, markdownProps] = splitProps(props, ['translation']);
   return (
-    <StaticMarkdown
-      {...markdownProps}
-      markdown={local.translation?.translatedMarkdown() ?? props.markdown}
-    />
+    <TranslationContext.Provider value={translation}>
+      {props.children}
+    </TranslationContext.Provider>
   );
 }
 
+/**
+ * The scope's Translate control, only while translation is offered. In a
+ * channel row it carries `children` (a timestamp) along beside it.
+ */
 export function TranslationControl(props: {
-  translation?: TranslationHandle;
-  surface: 'channel' | 'email';
-  controlMount?: Accessor<HTMLElement | undefined>;
+  surface?: 'channel' | 'email';
+  children?: JSX.Element;
 }) {
+  const translation = useTranslation();
   return (
-    <Show when={props.translation?.visible() ? implementation() : undefined}>
+    <Show when={translation.visible() ? implementation() : undefined}>
       {(loaded) => (
         <Dynamic
           component={loaded().TranslationControl}
-          translation={props.translation}
-          surface={props.surface}
-          controlMount={props.controlMount}
-        />
+          translation={translation}
+          surface={props.surface ?? 'channel'}
+        >
+          {props.children}
+        </Dynamic>
       )}
     </Show>
-  );
-}
-
-/** The channel control beside a timestamp, which it can carry along. */
-export function MessageTranslationAction(props: {
-  translation?: TranslationHandle;
-  children?: JSX.Element;
-}) {
-  return (
-    <Show when={props.translation?.visible()}>
-      <span class="inline-flex items-center gap-1 align-middle shrink-0 self-center">
-        {props.children}
-        <TranslationControl translation={props.translation} surface="channel" />
-      </span>
-    </Show>
-  );
-}
-
-/** The email Markdown alternative owns one primitive for its body and header action. */
-export function TranslatableMarkdown(
-  props: ComponentProps<typeof StaticMarkdown> & {
-    surface: 'channel' | 'email';
-    enabled?: boolean;
-    messageId?: string;
-    controlMount?: Accessor<HTMLElement | undefined>;
-  }
-) {
-  const [local, markdownProps] = splitProps(props, [
-    'surface',
-    'enabled',
-    'messageId',
-    'controlMount',
-  ]);
-  const translation = createMessageTranslation({
-    message: () => ({
-      id: local.messageId ?? '',
-      content: props.markdown,
-    }),
-    enabled: () => local.enabled !== false && !!local.messageId,
-    surface: local.surface,
-  });
-  return (
-    <>
-      <TranslatedMessageBody {...markdownProps} translation={translation} />
-      <TranslationControl
-        translation={translation}
-        surface={local.surface}
-        controlMount={local.controlMount}
-      />
-    </>
   );
 }

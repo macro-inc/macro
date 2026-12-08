@@ -1,6 +1,5 @@
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
-import { ShowFeatureFlag } from '@app/lib/analytics/posthog';
-import { enableMessageTranslation } from '@core/constant/featureFlags';
+import { TranslationControl } from '@app/features/message-translation/message-translation';
 import { deepEqual } from '@core/util/compareUtils';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import Checks from '@icon/system/regular/checks.svg';
@@ -42,7 +41,6 @@ interface EmailMessageTopBarProps {
   onReply?: (action: EmailMessageAction) => void;
   hiddenActions?: EmailMessageAction[];
   avatar?: JSX.Element;
-  translationMountRef?: (element: HTMLSpanElement) => void;
 }
 
 interface Recipient {
@@ -187,7 +185,6 @@ function HeaderTopRow(props: {
   hiddenActions?: EmailMessageAction[];
   currentUserEmail?: string;
   readReceipt?: ReadReceipt;
-  translationMountRef?: (element: HTMLSpanElement) => void;
 }): JSX.Element {
   const allRecipients = createMemo(
     () => [...props.message.to, ...props.message.cc],
@@ -240,12 +237,7 @@ function HeaderTopRow(props: {
         </div>
       </div>
       <div class="flex flex-row items-center shrink-0">
-        <ShowFeatureFlag flag={enableMessageTranslation}>
-          <span
-            ref={(element) => props.translationMountRef?.(element)}
-            class="contents"
-          />
-        </ShowFeatureFlag>
+        <TranslationControl surface="email" />
         <MessageActions
           message={props.message}
           showActions={true}
@@ -317,7 +309,6 @@ export function EmailMessageTopBar(props: EmailMessageTopBarProps) {
             hiddenActions={props.hiddenActions}
             currentUserEmail={userEmail()}
             readReceipt={props.readReceipt}
-            translationMountRef={props.translationMountRef}
           />
         </div>
         <Show when={props.expandedHeader()}>

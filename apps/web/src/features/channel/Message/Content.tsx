@@ -1,9 +1,7 @@
 import { ScreenLinkChips } from '@app/features/agent-screen/screen-chip';
-import {
-  type MessageTranslation,
-  TranslatedMessageBody,
-} from '@app/features/message-translation/message-translation';
+import { useTranslation } from '@app/features/message-translation/message-translation';
 import { AgentReplyLinks } from '@components/app/split-layout/split-router/agent-reply-links';
+import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 
 import { channelTheme } from '@core/component/LexicalMarkdown/theme';
 import { isAgentAccount, tryMacroId } from '@core/user';
@@ -74,7 +72,6 @@ function pressKeepsExpandedComment(
 
 type ContentProps = {
   class?: string;
-  translation?: MessageTranslation;
 };
 
 export function Content(props: ContentProps) {
@@ -92,6 +89,14 @@ export function Content(props: ContentProps) {
   const fromAgentTeammate = () =>
     isAgentAccount(tryMacroId(message().sender_id));
   const terms = createMemo(() => termsLookup?.(message().id));
+  // A translation is shown to the viewer only; its body is cut the same way.
+  const translation = useTranslation();
+  const shown = createMemo(() => {
+    const translated = translation.content();
+    return translated === undefined
+      ? content()
+      : splitMessageContent({ ...message(), content: translated }).body;
+  });
 
   const [markdownRoot, setMarkdownRoot] = createSignal<HTMLDivElement>();
 
@@ -99,9 +104,8 @@ export function Content(props: ContentProps) {
 
   const body = () => (
     <>
-      <TranslatedMessageBody
-        translation={props.translation}
-        markdown={content()}
+      <StaticMarkdown
+        markdown={shown()}
         theme={channelTheme}
         target="internal"
         rootRef={setMarkdownRoot}
@@ -121,6 +125,10 @@ export function Content(props: ContentProps) {
     <Show when={content()}>
       <div
         data-message-content
+        // Reply previews read the stored message, never a translation.
+        data-message-translated={
+          translation.content() === undefined ? undefined : ''
+        }
         class={cn(
           'whitespace-pre-wrap wrap-break-word max-w-full',
           bigEmoji() ? 'text-4xl' : 'text-base',

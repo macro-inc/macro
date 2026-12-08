@@ -1,9 +1,8 @@
-import { createMessageTranslation } from '@app/features/message-translation/message-translation';
+import { useTranslation } from '@app/features/message-translation/message-translation';
 import { Telemetry } from '@macro-inc/observability';
 import { cn } from '@ui';
 import { createMemo, For, type ParentProps, Show } from 'solid-js';
 import { Message, type MessageActions, type MessageData } from '../Message';
-import { splitMessageContent } from '../Message/agent-session-link';
 import { Thread } from '../Thread';
 import { buildThreadReplyListMeta } from '../Thread/reply-list-meta';
 import { ThreadReplyRail } from '../Thread/ThreadReplyRail';
@@ -26,6 +25,27 @@ type RepliesProps = ParentProps<{
    */
   onOpenMessage?: (messageId: string, e: MouseEvent) => void;
 }>;
+
+/**
+ * A grouped reply has no header for the Translate control, so while it is
+ * offered it sits beside the body, with the timestamp.
+ */
+function ReplyContent(props: { grouped: boolean }) {
+  const translation = useTranslation();
+  return (
+    <Show
+      when={props.grouped && translation.visible()}
+      fallback={<Message.Content />}
+    >
+      <div class="flex items-start gap-3 min-w-0">
+        <Message.Content class="min-w-0 flex-1" />
+        <Message.Translation>
+          <Message.Timestamp />
+        </Message.Translation>
+      </div>
+    </Show>
+  );
+}
 
 export function Replies(props: RepliesProps) {
   const ctx = useStandaloneThread();
@@ -89,18 +109,6 @@ export function Replies(props: RepliesProps) {
               const meta = () => listMetaByReplyId()[reply.id];
               const replyActions = () =>
                 props.getMessageActions?.(replyMessage());
-              const translation = createMessageTranslation({
-                message: () => ({
-                  ...replyMessage(),
-                  content: splitMessageContent(replyMessage()).body,
-                }),
-                // The server translates the stored message; show its body as above.
-                display: (content) =>
-                  splitMessageContent({ ...replyMessage(), content }).body,
-                enabled: () =>
-                  replyMessage().parent?.type === 'channel' &&
-                  !replyMessage().deleted_at,
-              });
               return (
                 <div class="relative">
                   <ThreadReplyRail
@@ -151,34 +159,16 @@ export function Replies(props: RepliesProps) {
                             <Message.SenderName />
                             <Message.AgentBadge />
                             <Message.Timestamp class="shrink-0" />
-                            <Message.Translation translation={translation} />
+                            <Message.Translation />
                             <Message.EditedIndicator class="shrink-0" />
                           </div>
                           <Message.FromPill />
                         </Message.Slot>
                       </Show>
                       <Message.Slot placement="content">
-                        {/* A grouped reply has no header for the control, so
-                            it sits beside the body, with the timestamp. */}
-                        <Show
-                          when={
-                            meta()?.isGroupedWithPrevious &&
-                            translation.visible()
-                          }
-                          fallback={
-                            <Message.Content translation={translation} />
-                          }
-                        >
-                          <div class="flex items-start gap-3 min-w-0">
-                            <Message.Content
-                              class="min-w-0 flex-1"
-                              translation={translation}
-                            />
-                            <Message.Translation translation={translation}>
-                              <Message.Timestamp />
-                            </Message.Translation>
-                          </div>
-                        </Show>
+                        <ReplyContent
+                          grouped={!!meta()?.isGroupedWithPrevious}
+                        />
                       </Message.Slot>
                       <Message.Slot
                         placement="footer"
@@ -189,7 +179,7 @@ export function Replies(props: RepliesProps) {
                       </Message.Slot>
                     </Message.Layout>
                     <Show when={replyActions()}>
-                      <Message.ActionMenu translation={translation} />
+                      <Message.ActionMenu />
                     </Show>
                     <Show when={props.onOpenMessage}>
                       {(onOpen) => (

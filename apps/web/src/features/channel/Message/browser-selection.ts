@@ -10,10 +10,11 @@ function getMessageContent(
   if (!messageRoot || messageRoot.dataset.messageId !== messageId) {
     return undefined;
   }
-  return (
+  const content =
     messageRoot.querySelector<HTMLElement>('[data-message-content]') ??
-    undefined
-  );
+    undefined;
+  // A translation is shown to the viewer only: replies quote the stored text.
+  return content?.hasAttribute('data-message-translated') ? undefined : content;
 }
 
 export function getSelectedMessageText(

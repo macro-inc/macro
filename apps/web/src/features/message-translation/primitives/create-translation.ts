@@ -10,11 +10,7 @@ import {
 } from 'solid-js';
 import type { TranslationCapabilities } from '../context/translation-capabilities';
 import { offerReason } from '../core/detect-language';
-import type {
-  ContentFormat,
-  TranslationError,
-  TranslationMessage,
-} from '../core/translation';
+import type { TranslationError, TranslationSource } from '../core/translation';
 import {
   type TranslationCommand,
   type TranslationEvent,
@@ -25,41 +21,48 @@ import {
   cachedDetection,
   type Detection,
   detectionKey,
+  emailDetectionText,
   scheduleDetection,
 } from './language-detection';
 
 type TranslationOptions = TranslationCapabilities & {
-  surface: 'channel' | 'email';
-  /** The format this surface renders; a reply in another format fails. */
-  format: ContentFormat;
   enabled: Accessor<boolean>;
-  content: Accessor<string>;
-  message: Accessor<TranslationMessage | undefined>;
-  /** Prose to detect the message language from, read in idle time. */
-  detectionText: () => string;
+  /** Undefined while nothing is translatable; a reply in another format fails. */
+  source: Accessor<TranslationSource | undefined>;
   /** Show the translated content, or the original when undefined. */
   show: (content: string | undefined) => void;
 };
 
+/** Prose to detect from, read in idle time: email HTML without its chrome. */
+function detectionText(source: TranslationSource) {
+  if (source.detectionText) return source.detectionText();
+  return source.format === 'html'
+    ? emailDetectionText(source.content)
+    : source.content;
+}
+
 const unavailable = (): TranslationError => ({ kind: 'unavailable' });
 
 export function createTranslation(options: TranslationOptions) {
-  // The memo owns one content/account/locale lifetime. Disposing its machine
+  // The memo owns one source/account/locale lifetime. Disposing its machine
   // cancels loading before any late response can reach the replacement body.
   const session = createMemo(() => {
     const language = options.language();
-    const message = options.message();
+    const source = options.source();
+    const message = source?.message;
     const eligible =
       options.enabled() &&
       !!options.scope() &&
-      !!message &&
-      options.content().trim() !== '';
-    const key = message ? detectionKey(message.id, options.content()) : '';
+      !!source &&
+      source.content.trim() !== '';
+    const key = source ? detectionKey(source.message.id, source.content) : '';
     const [detection, setDetection] = createSignal<Detection | undefined>(
       eligible ? cachedDetection(key) : undefined
     );
-    if (eligible && !untrack(detection))
-      onCleanup(scheduleDetection(key, options.detectionText, setDetection));
+    if (source && eligible && !untrack(detection))
+      onCleanup(
+        scheduleDetection(key, () => detectionText(source), setDetection)
+      );
     const reason = () => {
       const detected = detection();
       return detected ? offerReason(detected.language, language) : undefined;
@@ -74,14 +77,13 @@ export function createTranslation(options: TranslationOptions) {
         event: trigger,
         sampling: 'always',
         attributes: {
-          'translation.surface': options.surface,
+          'translation.surface': message?.type ?? 'unknown',
           'translation.target_language': language,
-          'translation.message_type': message?.type ?? options.surface,
           'translation.local_cache_hit': cached,
           'translation.detected_language':
             untrack(detection)?.language ?? 'undetected',
           'translation.offer': untrack(reason) ?? 'undetected',
-          'translation.character_count': untrack(options.content).length,
+          'translation.character_count': source?.content.length ?? 0,
         },
       });
       if (message) operation.span.setAttr('message.id', message.id);
@@ -97,7 +99,7 @@ export function createTranslation(options: TranslationOptions) {
       def: translationMachine,
       scopes: {
         loading: (_state, dispatch) => {
-          if (!message) {
+          if (!source || !message) {
             dispatch({ t: 'failed' });
             return;
           }
@@ -117,7 +119,7 @@ export function createTranslation(options: TranslationOptions) {
             )
               .andThen((result) => result)
               .andThen((reply) =>
-                reply.alreadyInTarget || reply.format === options.format
+                reply.alreadyInTarget || reply.format === source.format
                   ? ok(reply)
                   : err<never, TranslationError>({ kind: 'invalid-response' })
               );

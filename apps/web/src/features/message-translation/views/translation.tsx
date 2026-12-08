@@ -1,33 +1,30 @@
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type Accessor, Show } from 'solid-js';
-import { Portal } from 'solid-js/web';
+import { type JSX, Show } from 'solid-js';
 import { TranslationButton } from '../components/translation-button';
-import type { TranslationHandle } from '../core/translation';
+import type { Translation } from '../core/translation';
 
+/** The button, with what it sits beside in a channel row (a timestamp). */
 export function TranslationControl(props: {
-  translation?: TranslationHandle;
+  translation: Translation;
   surface: 'channel' | 'email';
-  controlMount?: Accessor<HTMLElement | undefined>;
+  children?: JSX.Element;
 }) {
-  const control = (
-    <Show when={props.translation?.visible()}>
-      <TranslationButton
-        pending={props.translation?.pending() ?? false}
-        translated={props.translation?.translated() ?? false}
-        surface={props.surface}
-        onClick={(event) =>
-          fireAndForget(props.translation?.toggle(event), 'message.translate')
-        }
-      />
-    </Show>
+  const button = (
+    <TranslationButton
+      pending={props.translation.pending()}
+      translated={props.translation.translated()}
+      surface={props.surface}
+      onClick={(event) =>
+        fireAndForget(props.translation.toggle(event), 'message.translate')
+      }
+    />
   );
   return (
-    <Show when={props.controlMount} fallback={control}>
-      {(mount) => (
-        <Show when={mount()()}>
-          {(element) => <Portal mount={element()}>{control}</Portal>}
-        </Show>
-      )}
+    <Show when={props.surface === 'channel'} fallback={button}>
+      <span class="inline-flex items-center gap-1 align-middle shrink-0 self-center">
+        {props.children}
+        {button}
+      </span>
     </Show>
   );
 }

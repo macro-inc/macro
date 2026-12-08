@@ -1,8 +1,6 @@
-import { createMessageTranslation } from '@app/features/message-translation/message-translation';
 import { t } from '@app/lib/i18n';
 import type { CallDiscussionSource } from '@channel/Call/chat/CallChatHistory';
 import { Message } from '@channel/Message';
-import { splitMessageContent } from '@channel/Message/agent-session-link';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { formatVideoTimestamp } from '@core/util/duration';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -86,17 +84,6 @@ export function CallRecordingChat(props: {
                   props.timelineStartMs,
                   props.durationSeconds
                 );
-              const translation = createMessageTranslation({
-                message: () => ({
-                  ...message,
-                  content: splitMessageContent(message).body,
-                }),
-                // The server translates the stored message; show its body as above.
-                display: (content) =>
-                  splitMessageContent({ ...message, content }).body,
-                enabled: () =>
-                  message.parent?.type === 'channel' && !message.deleted_at,
-              });
               return (
                 <Message.Root
                   message={message}
@@ -113,7 +100,7 @@ export function CallRecordingChat(props: {
                     <div class="flex min-w-0 items-center gap-2 text-sm">
                       <Message.SenderName />
                       <Message.Timestamp />
-                      <Message.Translation translation={translation} />
+                      <Message.Translation />
                       <Show when={seconds() !== null && props.onSeek}>
                         <Button
                           variant="secondary"
@@ -129,7 +116,7 @@ export function CallRecordingChat(props: {
                         </Button>
                       </Show>
                     </div>
-                    <Message.Content translation={translation} />
+                    <Message.Content />
                     <Message.Attachments />
                   </div>
                 </Message.Root>

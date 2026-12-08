@@ -1,4 +1,4 @@
-import { MessageTranslationAction } from '@app/features/message-translation/message-translation';
+import { TranslationControl } from '@app/features/message-translation/message-translation';
 import { ActionMenu } from './ActionMenu';
 import { AgentBadge } from './AgentBadge';
 import { AgentSessionLink } from './AgentSessionLink';
@@ -30,7 +30,7 @@ export const Message = {
   FromPill,
   SenderIcon,
   Timestamp,
-  Translation: MessageTranslationAction,
+  Translation: TranslationControl,
   Content,
   Attachments,
   DateDivider,

@@ -4,13 +4,18 @@ import {
   detectLanguage,
   shouldOfferTranslation,
 } from '@app/features/message-translation/core/detect-language';
-import type { TranslationReply } from '@app/features/message-translation/core/translation';
+import type {
+  Translation,
+  TranslationReply,
+  TranslationSource,
+} from '@app/features/message-translation/core/translation';
 import {
-  createEmailTranslation,
-  createMessageTranslation,
-  TranslatableMarkdown,
+  TranslationControl,
+  TranslationProvider,
   translationFeatureRequested,
+  useTranslation,
 } from '@app/features/message-translation/message-translation';
+import { createScopeTranslation } from '@app/features/message-translation/primitives/create-scope-translation';
 import { createTranslation } from '@app/features/message-translation/primitives/create-translation';
 import { emailDetectionText } from '@app/features/message-translation/primitives/language-detection';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
@@ -171,17 +176,21 @@ describe('message translation', () => {
     );
   });
 
-  const translationOptions = {
+  const channelSource = (content = FRENCH): TranslationSource => ({
+    message: { type: 'channel', id: 'id' },
+    format: 'markdown',
+    content,
+  });
+  const capabilities = {
     language: () => 'en',
     scope: () => 'test',
-    enabled: () => true,
-    detectionText: () => FRENCH,
     onAlreadyInTarget: () => {},
     onError: () => {},
-    surface: 'channel' as const,
-    format: 'markdown' as const,
-    content: () => FRENCH,
-    message: () => ({ type: 'channel' as const, id: 'id' }),
+  };
+  const translationOptions = {
+    ...capabilities,
+    enabled: () => true,
+    source: () => channelSource(),
   };
   type Reply = Result<TranslationReply, never>;
   const translated = (content: string, format = 'markdown' as const): Reply =>
@@ -239,7 +248,7 @@ describe('message translation', () => {
           shown,
           translation: createTranslation({
             ...translationOptions,
-            content,
+            source: () => channelSource(content()),
             show: (value) => shown.push(value),
             translate: () => reply,
             onError: () => {
@@ -295,6 +304,42 @@ describe('message translation', () => {
   });
 });
 
+describe('message translation in view state', () => {
+  it('shows a translation without changing the stored message it came from', async () => {
+    const stored: TranslationSource = {
+      message: { type: 'email', id: 'email' },
+      format: 'html',
+      content: `<p>${FRENCH}</p>`,
+    };
+    const original = structuredClone(stored);
+    const { translation, dispose } = createRoot((dispose) => ({
+      dispose,
+      translation: createScopeTranslation(() => stored, {
+        capabilities: {
+          language: () => 'en',
+          scope: () => 'test',
+          onAlreadyInTarget: () => {},
+          onError: () => {},
+          translate: async () =>
+            ok({
+              alreadyInTarget: false,
+              format: 'html',
+              content: '<p>Hello everyone</p>',
+            }),
+        },
+        enabled: () => true,
+      }),
+    }));
+    await vi.waitFor(() => expect(translation.visible()).toBe(true));
+    await translation.toggle();
+    expect(translation.content()).toBe('<p>Hello everyone</p>');
+    expect(stored).toEqual(original);
+    await translation.toggle();
+    expect(translation.content()).toBeUndefined();
+    dispose();
+  });
+});
+
 describe('message translation with its flag off', () => {
   // An unstarted PostHog client answers at once with every flag off, as a
   // build without PostHog does.
@@ -313,28 +358,43 @@ describe('message translation with its flag off', () => {
     const fetch = vi.spyOn(globalThis, 'fetch');
     const idle = vi.spyOn(globalThis, 'setTimeout');
     const markdown = `${FRENCH}\n\n**Merci**`;
-    let translation!: ReturnType<typeof createMessageTranslation>;
-    let email!: ReturnType<typeof createEmailTranslation>;
-    const shown: (string | undefined)[] = [];
+    let translation!: Translation;
+    let email!: Translation;
     const flagged = render(() =>
-      withFlags(() => {
-        translation = createMessageTranslation({
-          message: () => ({ id: 'message', content: markdown }),
-          enabled: () => true,
-        });
-        email = createEmailTranslation({
-          html: () => `<p>${FRENCH}</p>`,
-          messageId: () => 'email',
-          enabled: () => true,
-          onChange: (html) => shown.push(html),
-        });
-        return createComponent(TranslatableMarkdown, {
-          markdown,
-          surface: 'email',
-          messageId: 'message',
-          target: 'internal',
-        });
-      })
+      withFlags(() =>
+        createComponent(TranslationProvider, {
+          source: () => ({
+            message: { type: 'channel', id: 'message' },
+            format: 'markdown',
+            content: markdown,
+          }),
+          get children() {
+            translation = useTranslation();
+            return [
+              createComponent(StaticMarkdown, {
+                get markdown() {
+                  return translation.content() ?? markdown;
+                },
+                target: 'internal',
+              }),
+              createComponent(TranslationControl, {}),
+              createComponent(TranslationProvider, {
+                source: () => ({
+                  message: { type: 'email', id: 'email' },
+                  format: 'html',
+                  content: `<p>${FRENCH}</p>`,
+                }),
+                get children() {
+                  email = useTranslation();
+                  return createComponent(TranslationControl, {
+                    surface: 'email',
+                  });
+                },
+              }),
+            ];
+          },
+        })
+      )
     );
     const plain = render(() =>
       createComponent(StaticMarkdown, { markdown, target: 'internal' })
@@ -349,10 +409,10 @@ describe('message translation with its flag off', () => {
     expect(translationFeatureRequested()).toBe(false);
     expect(email.visible()).toBe(false);
     await email.toggle();
-    expect(shown).toEqual([]);
+    expect(email.content()).toBeUndefined();
     expect(translation.visible()).toBe(false);
     await translation.toggle();
-    expect(translation.translatedMarkdown()).toBeUndefined();
+    expect(translation.content()).toBeUndefined();
     expect(fetch).not.toHaveBeenCalled();
     // Detection would wait for an idle slot (a 50 ms timer in jsdom).
     expect(idle.mock.calls.some(([, delay]) => delay === 50)).toBe(false);

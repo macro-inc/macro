@@ -1,7 +1,12 @@
+import {
+  TranslationProvider,
+  type TranslationSource,
+} from '@app/features/message-translation/message-translation';
 import type { MessageActions, MessageData } from '@core/messages/types';
 import { stickyGate } from '@core/util/debounce';
 import { cn } from '@ui';
 import { createSignal, type JSX, splitProps } from 'solid-js';
+import { splitMessageContent } from './agent-session-link';
 import {
   MessageActionMenuVisibilityProvider,
   MessageActionsProvider,
@@ -29,6 +34,19 @@ type RootProps = JSX.HTMLAttributes<HTMLDivElement> & {
    */
   targeted?: boolean;
 };
+
+/** A live channel message translates as stored; its body is the prose. */
+function translationSource(
+  message: MessageData
+): TranslationSource | undefined {
+  if (message.parent?.type !== 'channel' || message.deleted_at) return;
+  return {
+    message: { type: 'channel', id: message.id },
+    format: 'markdown',
+    content: message.content,
+    detectionText: () => splitMessageContent(message).body,
+  };
+}
 
 function callEventHandler<E extends Event>(
   event: E & { currentTarget: HTMLDivElement; target: Element },
@@ -115,7 +133,11 @@ export function Root(props: RootProps) {
       <MessageProvider value={() => local.message}>
         <MessageActionsProvider value={local.actions}>
           <MessageActionMenuVisibilityProvider value={actionMenuVisibility}>
-            {props.children}
+            <TranslationProvider
+              source={() => translationSource(local.message)}
+            >
+              {props.children}
+            </TranslationProvider>
           </MessageActionMenuVisibilityProvider>
         </MessageActionsProvider>
       </MessageProvider>

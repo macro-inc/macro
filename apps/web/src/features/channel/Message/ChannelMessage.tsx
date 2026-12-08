@@ -1,7 +1,3 @@
-import {
-  createMessageTranslation,
-  type MessageTranslation,
-} from '@app/features/message-translation/message-translation';
 import { useMessageActionDrawer } from '@channel/Mobile/message-action-drawer-context';
 import { touchHandler } from '@core/directive/touchHandler';
 import type { MessageActions, MessageData } from '@core/messages/types';
@@ -11,7 +7,6 @@ import type { MessageParent } from '@service-storage/messages';
 import { type JSX, Match, Show, Switch } from 'solid-js';
 import type { MessageEditor } from '../Channel/create-message-editor';
 import { MessageEditorContent } from '../Channel/InlineMessageEditor';
-import { splitMessageContent } from './agent-session-link';
 import { useMessage } from './context';
 import type { ChannelMessageListMeta } from './list-meta';
 import { Message } from './Message';
@@ -56,7 +51,6 @@ function MessageContentSlot(props: {
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
   class?: string;
-  translation: MessageTranslation;
 }) {
   const message = useMessage();
   const isEditing = () => isEditingMessage(props.messageEditor, message().id);
@@ -80,7 +74,7 @@ function MessageContentSlot(props: {
         )}
       </Match>
       <Match when={message().content.trim() !== ''}>
-        <Message.Content class={props.class} translation={props.translation} />
+        <Message.Content class={props.class} />
       </Match>
     </Switch>
   );
@@ -98,19 +92,28 @@ function MessageFooter(props: { messageEditor?: MessageEditor }) {
   );
 }
 
+/** The Translate control, except while the message is being edited. */
+function TranslationSlot(props: {
+  messageEditor?: MessageEditor;
+  children?: JSX.Element;
+}) {
+  const message = useMessage();
+  return (
+    <Show when={!isEditingMessage(props.messageEditor, message().id)}>
+      <Message.Translation>{props.children}</Message.Translation>
+    </Show>
+  );
+}
+
 function MessageActionsSlot(props: {
   messageEditor?: MessageEditor;
   showTimestamp?: boolean;
-  translation: MessageTranslation;
 }) {
   const message = useMessage();
 
   return (
     <Show when={!isEditingMessage(props.messageEditor, message().id)}>
-      <Message.ActionMenu
-        showTimestamp={props.showTimestamp}
-        translation={props.translation}
-      />
+      <Message.ActionMenu showTimestamp={props.showTimestamp} />
     </Show>
   );
 }
@@ -139,9 +142,7 @@ function RegularMessageLayout(props: {
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
   hideTriggeredBy?: boolean;
-  translation: MessageTranslation;
 }) {
-  const message = useMessage();
   return (
     <Message.Layout class="pt-(--regular-message-padding-t)">
       <Message.Slot placement="icon">
@@ -155,9 +156,7 @@ function RegularMessageLayout(props: {
             <Message.SenderName />
             <Message.AgentBadge />
             <Message.Timestamp class="shrink-0" />
-            <Show when={!isEditingMessage(props.messageEditor, message().id)}>
-              <Message.Translation translation={props.translation} />
-            </Show>
+            <TranslationSlot messageEditor={props.messageEditor} />
             <Message.EditedIndicator class="shrink-0" />
           </div>
           <Message.AgentSessionLink class="ml-auto" />
@@ -172,7 +171,6 @@ function RegularMessageLayout(props: {
           parent={props.parent}
           inputMode={props.inputMode}
           messageEditor={props.messageEditor}
-          translation={props.translation}
         />
       </Message.Slot>
       <Message.Slot
@@ -181,10 +179,7 @@ function RegularMessageLayout(props: {
       >
         <MessageFooter messageEditor={props.messageEditor} />
       </Message.Slot>
-      <MessageActionsSlot
-        messageEditor={props.messageEditor}
-        translation={props.translation}
-      />
+      <MessageActionsSlot messageEditor={props.messageEditor} />
     </Message.Layout>
   );
 }
@@ -194,9 +189,7 @@ function GroupedMessageLayout(props: {
   parent?: MessageParent;
   inputMode?: 'inline' | 'unified';
   messageEditor?: MessageEditor;
-  translation: MessageTranslation;
 }) {
-  const message = useMessage();
   return (
     <Message.Layout>
       {/* No icon placeholder: the grid template already reserves the gutter
@@ -210,13 +203,10 @@ function GroupedMessageLayout(props: {
             inputMode={props.inputMode}
             messageEditor={props.messageEditor}
             class="min-w-0 flex-1"
-            translation={props.translation}
           />
-          <Show when={!isEditingMessage(props.messageEditor, message().id)}>
-            <Message.Translation translation={props.translation}>
-              <Message.Timestamp />
-            </Message.Translation>
-          </Show>
+          <TranslationSlot messageEditor={props.messageEditor}>
+            <Message.Timestamp />
+          </TranslationSlot>
           {/* No sender line to sit on: the link takes the top right of the
               content row instead. */}
           <Message.AgentSessionLink class="mt-0.5" />
@@ -229,11 +219,7 @@ function GroupedMessageLayout(props: {
         <MessageFooter messageEditor={props.messageEditor} />
       </Message.Slot>
       {/* Grouped rows have no header timestamp; the hover toolbar carries it. */}
-      <MessageActionsSlot
-        messageEditor={props.messageEditor}
-        translation={props.translation}
-        showTimestamp
-      />
+      <MessageActionsSlot messageEditor={props.messageEditor} showTimestamp />
     </Message.Layout>
   );
 }
@@ -241,19 +227,6 @@ function GroupedMessageLayout(props: {
 export function ChannelMessage(props: ChannelMessageProps) {
   const drawerManager = useMessageActionDrawer();
   const isGrouped = () => props.listMeta?.isGroupedWithPrevious === true;
-  const translation = createMessageTranslation({
-    message: () => ({
-      ...props.message,
-      content: splitMessageContent(props.message).body,
-    }),
-    // The server translates the stored message; show its body as above.
-    display: (content) =>
-      splitMessageContent({ ...props.message, content }).body,
-    enabled: () =>
-      props.message.parent?.type === 'channel' &&
-      !props.message.deleted_at &&
-      !isEditingMessage(props.messageEditor, props.message.id),
-  });
 
   return (
     <MaybeSwipeToReplyRow message={props.message} actions={props.actions}>
@@ -289,7 +262,6 @@ export function ChannelMessage(props: ChannelMessageProps) {
               parent={props.parent}
               inputMode={props.inputMode}
               messageEditor={props.messageEditor}
-              translation={translation}
             />
           </Match>
           <Match when={true}>
@@ -299,7 +271,6 @@ export function ChannelMessage(props: ChannelMessageProps) {
               inputMode={props.inputMode}
               messageEditor={props.messageEditor}
               hideTriggeredBy={props.hideTriggeredBy}
-              translation={translation}
             />
           </Match>
         </Switch>

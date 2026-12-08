@@ -16,13 +16,18 @@ const theme = {
   accentC: 0.1,
   accentH: 50,
 };
-const bodyOptions: Omit<EmailMessageBodyProps, 'message'> = {
-  isPersonal: true,
-  isBodyExpanded: () => true,
-  setExpandedMessageBody() {},
-  setFocusedMessageId() {},
-  isFocused: false,
-};
+function bodyOptions(): Omit<EmailMessageBodyProps, 'message'> {
+  const [showFullHTML, setShowFullHTML] = createSignal(false);
+  return {
+    isPersonal: true,
+    isBodyExpanded: () => true,
+    setExpandedMessageBody() {},
+    setFocusedMessageId() {},
+    isFocused: false,
+    showFullHTML,
+    setShowFullHTML,
+  };
+}
 describe('independent email body', () => {
   afterEach(() => vi.unstubAllGlobals());
   it('preserves the body and image resources across unchanged thread snapshots', async () => {
@@ -50,7 +55,7 @@ describe('independent email body', () => {
           get message() {
             return value();
           },
-          ...bodyOptions,
+          ...bodyOptions(),
           // Production passes derived getters which also read the message.
           get isPersonal() {
             return value().from?.email === 'sender@example.com';
@@ -126,7 +131,7 @@ describe('independent email body', () => {
           get message() {
             return value();
           },
-          ...bodyOptions,
+          ...bodyOptions(),
         },
         { theme: () => theme, resolveImages, prepareLinks }
       );
@@ -191,7 +196,7 @@ describe('independent email body', () => {
           get message() {
             return value();
           },
-          ...bodyOptions,
+          ...bodyOptions(),
           get showReadReceiptPixel() {
             return show();
           },
@@ -238,7 +243,7 @@ describe('independent email body', () => {
         const body = createEmailMessageBody(
           {
             message: message('markdown', content),
-            ...bodyOptions,
+            ...bodyOptions(),
           },
           { theme: () => theme, resolveImages }
         );
