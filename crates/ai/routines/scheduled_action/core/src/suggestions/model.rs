@@ -64,7 +64,7 @@ pub enum SuggestedPick {
     },
     /// A routine AI drafted that passed saving's checks, as it would be
     /// saved (switched off), for the person to review first.
-    Routine { routine: ActionConfiguration },
+    Routine { routine: Box<ActionConfiguration> },
 }
 
 /// Where a person's suggestions are in being generated.
@@ -126,7 +126,7 @@ pub enum SuggestRequest {
     /// A routine the catalog lacks, checked as saving checks it.
     #[serde(rename_all = "camelCase")]
     Routine {
-        routine: ActionConfiguration,
+        routine: Box<ActionConfiguration>,
         /// What the session created for it, as `macro.routines.check` takes.
         #[serde(default)]
         created: Vec<CreatedItem>,
@@ -186,7 +186,7 @@ pub enum StoredPick {
         knobs: Map<String, Value>,
     },
     /// The routine as its check would store it, switched off.
-    Routine { routine: ActionConfiguration },
+    Routine { routine: Box<ActionConfiguration> },
 }
 
 /// A suggestion checked and ready to store.

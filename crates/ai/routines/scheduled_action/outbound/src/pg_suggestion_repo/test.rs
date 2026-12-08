@@ -35,7 +35,7 @@ fn drafted() -> CheckedSuggestion {
         reason: "Your week fills up fast.".to_owned(),
         keep_probability: 0.3,
         pick: StoredPick::Routine {
-            routine: configuration(false),
+            routine: Box::new(configuration(false)),
         },
         card: Some(CheckedRoutineSuggestionCard {
             title: "Plan the week".to_owned(),

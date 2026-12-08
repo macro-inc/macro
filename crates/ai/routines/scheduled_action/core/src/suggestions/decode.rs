@@ -128,7 +128,9 @@ pub fn drafted_pick(
                 surfaces,
                 reason,
                 keep_probability,
-                pick: StoredPick::Routine { routine },
+                pick: StoredPick::Routine {
+                    routine: Box::new(routine),
+                },
                 card,
             })
         }

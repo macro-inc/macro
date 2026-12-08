@@ -172,7 +172,7 @@ impl SuggestionRepo for FakeRepo {
             .iter()
             .filter(|suggestion| ids.contains(&suggestion.id))
             .filter_map(|suggestion| match &suggestion.pick {
-                StoredPick::Routine { routine } => Some((suggestion.id, routine.clone())),
+                StoredPick::Routine { routine } => Some((suggestion.id, (**routine).clone())),
                 StoredPick::Catalog { .. } => None,
             })
             .collect())
@@ -436,7 +436,7 @@ fn card() -> super::model::RoutineSuggestionCard {
 
 fn drafted(reason: &str, keep: f32) -> SuggestRequest {
     SuggestRequest::Routine {
-        routine: configuration(false),
+        routine: Box::new(configuration(false)),
         created: Vec::new(),
         reason: reason.to_owned(),
         surfaces: vec![Surface::Tasks],
@@ -510,7 +510,7 @@ async fn a_suggestion_is_checked_before_it_is_kept() {
         &h,
         session,
         SuggestRequest::Routine {
-            routine: acting,
+            routine: Box::new(acting),
             created: Vec::new(),
             reason: "You chase late deliveries every week".to_owned(),
             surfaces: vec![Surface::Tasks],
@@ -674,7 +674,7 @@ async fn a_drafted_routine_naming_someones_details_is_refused() {
             &h,
             session,
             SuggestRequest::Routine {
-                routine,
+                routine: Box::new(routine),
                 created: Vec::new(),
                 reason: "You chase late deliveries every week".to_owned(),
                 surfaces: vec![Surface::Tasks],
@@ -731,7 +731,9 @@ fn a_surface_shows_drafted_routines_then_picks_then_templates_each_once() {
         0.95,
     );
     let drafted = stored(
-        StoredPick::Routine { routine: weekly },
+        StoredPick::Routine {
+            routine: Box::new(weekly),
+        },
         &[Surface::Email],
         0.2,
     );
@@ -741,12 +743,16 @@ fn a_surface_shows_drafted_routines_then_picks_then_templates_each_once() {
             pick.clone(),
             drafted.clone(),
             stored(
-                StoredPick::Routine { routine: twin },
+                StoredPick::Routine {
+                    routine: Box::new(twin),
+                },
                 &[Surface::Email],
                 0.1,
             ),
             stored(
-                StoredPick::Routine { routine: sorts },
+                StoredPick::Routine {
+                    routine: Box::new(sorts),
+                },
                 &[Surface::Email],
                 0.1,
             ),
@@ -807,7 +813,13 @@ fn with_the_finding_flag_a_surface_shows_more_drafted_routines_only() {
         .map(|n| {
             let mut routine = configuration(false);
             routine.name = format!("Drafted routine {n}");
-            stored(StoredPick::Routine { routine }, &[Surface::Email], 0.3)
+            stored(
+                StoredPick::Routine {
+                    routine: Box::new(routine),
+                },
+                &[Surface::Email],
+                0.3,
+            )
         })
         .collect();
     let pick = stored(

@@ -35,7 +35,6 @@ pub const MAX_CHAIN_ROWS: i64 = 500;
 /// write the admitted run's lineage row. In the caller's transaction, after
 /// its lock on the started routine's row, so the count and the insert commit
 /// together: two triggers from one parent can't both take the last slot.
-#[expect(clippy::too_many_arguments, reason = "the lineage row's columns")]
 pub(crate) async fn admit_counted(
     tx: &mut PgConnection,
     admission: &CascadeAdmission,
