@@ -11,6 +11,7 @@ import {
   appRoutes,
   createTestPolicy,
 } from '@app/lib/split-router/tests/fixtures';
+import { Telemetry } from '@macro-inc/observability';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { closeTabOrWindow } from '../close-tab-shortcut';
@@ -337,10 +338,15 @@ describe('desktop tab manager', () => {
     vi.advanceTimersByTime(PARKED_IDLE_MS - 60_000);
     expect(tabManager.tabs()[0]!.stored.kind).toBe('parked');
 
+    const spans = vi.spyOn(Telemetry, 'span');
     vi.advanceTimersByTime(2 * 60_000);
     expect(tabManager.tabs()[0]!.stored.kind).toBe('snapshot');
     expect(tabManager.tabs()[1]!.stored.kind).toBe('parked');
     expect(tabManager.layerIds()).not.toContain(first!.id);
+    // Only the sweep that discarded something leaves a trace.
+    expect(
+      spans.mock.calls.filter(([name]) => name === 'tabs.idle_discard')
+    ).toHaveLength(1);
 
     setBusy(false);
     vi.advanceTimersByTime(60_000);
@@ -353,10 +359,12 @@ describe('desktop tab manager', () => {
     const { router, tabManager } = track(
       setup('/mail/t1', undefined, undefined, true)
     );
-    // A draft's leave guard, as `useBeforeLeave` registers it.
+    // A draft's leave guard, as `useBeforeLeave` registers it, while the
+    // draft has unsaved changes.
     const [pane] = router.panes();
-    const release = router.registerGuard(pane!, 0, () => true, {
-      protectsWork: true,
+    let unsaved = true;
+    router.registerGuard(pane!, 0, () => true, {
+      protectsWork: () => unsaved,
     });
     tabManager.newTab();
     await flush(router);
@@ -364,7 +372,8 @@ describe('desktop tab manager', () => {
     vi.advanceTimersByTime(2 * PARKED_IDLE_MS);
     expect(tabManager.tabs()[0]!.stored.kind).toBe('parked');
 
-    release();
+    // Saved: nothing left to protect.
+    unsaved = false;
     vi.advanceTimersByTime(60_000);
     expect(tabManager.tabs()[0]!.stored.kind).toBe('snapshot');
     vi.useRealTimers();

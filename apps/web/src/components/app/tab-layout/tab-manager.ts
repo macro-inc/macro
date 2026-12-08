@@ -333,7 +333,15 @@ export function createTabManager(options: TabManagerOptions) {
   };
 
   const sweep = setInterval(() => {
-    if (!switching) evictParkedTabs();
+    if (switching) return;
+    const startTime = Date.now();
+    const evicted = evictParkedTabs();
+    // A trace only for sweeps that discarded something.
+    if (evicted === 0) return;
+    const span = Telemetry.span('tabs.idle_discard', { startTime });
+    span.setAttr('tabs.evicted_idle_count', evicted);
+    span.setAttr('tabs.parked_count', parkedTabs().length);
+    span.end();
   }, IDLE_SWEEP_MS);
   onCleanup(() => clearInterval(sweep));
 
