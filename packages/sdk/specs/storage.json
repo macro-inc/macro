@@ -47332,6 +47332,10 @@
             },
             "description": "All domains associated with this company, ordered by creation\ntime ascending (primary first)."
           },
+          "emailBlocked": {
+            "type": "boolean",
+            "description": "Whether a team domain exclusion or legacy company veto blocks its mail."
+          },
           "emailSync": {
             "type": "boolean",
             "description": "Whether email sync is enabled for this company."
@@ -69497,7 +69501,7 @@
           },
           "notification_policy": {
             "$ref": "#/components/schemas/PostMessageNotificationPolicy",
-            "description": "Who hears about this post. `Silent` still delivers and shows the\nmessage, but sends no notification of any kind, mentions included.\nChannel messages only; other parents accept only `Default`."
+            "description": "Who hears about this post. `Silent` still delivers and shows the\nmessage, but sends no notification of any kind, mentions included.\nA mention in a silent comment on a link-shared document still grants\nthe mentioned person that link access, as any comment's mention does."
           },
           "thread_id": {
             "type": ["string", "null"],
@@ -69508,7 +69512,7 @@
       },
       "PostMessageNotificationPolicy": {
         "type": "string",
-        "description": "Who hears about a posted message. A caller may choose it for its own\nchannel message, since every choice only narrows who is notified.",
+        "description": "Who hears about a posted message. A caller may choose it for its own\nmessage or comment, since every choice only narrows who is notified.",
         "enum": ["Default", "MentionsOnly", "Silent"]
       },
       "PostSoupAstRequest": {
@@ -75500,6 +75504,10 @@
               "hidden": {
                 "type": "boolean",
                 "description": "Whether the company is hidden from CRM listings. Soup filters\nthese out by default."
+              },
+              "iconUrl": {
+                "type": ["string", "null"],
+                "description": "Logo URL resolved from the primary domain directory entry."
               },
               "id": {
                 "type": "string",

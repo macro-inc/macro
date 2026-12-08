@@ -1,5 +1,5 @@
 import { Tool } from '@core/component/AI/component/tool/Tool';
-import Buildings from '@icon/system/regular/buildings.svg';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import { For, Show } from 'solid-js';
 
 type CompanyListItem = {
@@ -21,7 +21,15 @@ export const pluralize = (
 
 function CompanyRow(props: { company: CompanyListItem }) {
   return (
-    <Tool.ListItem icon={<Buildings class="size-4" />}>
+    <Tool.ListItem
+      icon={
+        <CrmRecordIcon
+          targetType="crm_company"
+          recordId={props.company.id}
+          size="sm"
+        />
+      }
+    >
       <div class="min-w-0 flex-1">
         <div class="truncate text-xs text-ink">
           {props.company.name ?? props.company.domains[0] ?? props.company.id}
@@ -66,7 +74,15 @@ export function GetCompanyToolResponse(props: GetCompanyResponse) {
 
   return (
     <Tool.List>
-      <Tool.ListItem icon={<Buildings class="size-4" />}>
+      <Tool.ListItem
+        icon={
+          <CrmRecordIcon
+            targetType="crm_company"
+            recordId={props.id}
+            size="sm"
+          />
+        }
+      >
         <div class="min-w-0 flex-1">
           <div class="truncate text-xs text-ink">
             {props.name ?? props.domains[0] ?? props.id}

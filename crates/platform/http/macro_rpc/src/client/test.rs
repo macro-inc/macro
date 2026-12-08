@@ -1,6 +1,7 @@
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::time::Duration;
 
+use futures::FutureExt;
 use pretty_assertions::assert_eq;
 use tonic::{Code, Response, Status};
 
@@ -178,6 +179,38 @@ async fn no_attempt_is_sent_once_the_deadline_has_passed() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn no_attempt_is_sent_when_cloning_consumes_the_budget() {
+    struct Message;
+
+    impl Clone for Message {
+        fn clone(&self) -> Self {
+            let before = tokio::time::Instant::now();
+            // The first poll of advance updates the paused clock before yielding.
+            let _ = tokio::time::advance(Duration::from_secs(2)).now_or_never();
+            assert_eq!(before.elapsed(), Duration::from_secs(2));
+            Self
+        }
+    }
+
+    let attempts = AtomicU32::new(0);
+    let error = unary::<Plain, _, _, _, _>(
+        METHOD,
+        Idempotency::Once,
+        Duration::from_secs(1),
+        Message,
+        |_request| {
+            attempts.fetch_add(1, Ordering::SeqCst);
+            async { Ok(Response::new(())) }
+        },
+    )
+    .await
+    .unwrap_err();
+
+    assert_eq!(attempts.load(Ordering::SeqCst), 0);
+    assert!(matches!(error, RpcError::DeadlineExceeded), "{error:?}");
+}
+
+#[tokio::test(start_paused = true)]
 async fn no_stream_is_started_once_its_deadline_has_passed() {
     let calls = AtomicU32::new(0);
 
@@ -197,4 +230,59 @@ async fn no_stream_is_started_once_its_deadline_has_passed() {
 
     assert_eq!(calls.load(Ordering::SeqCst), 0);
     assert!(matches!(error, RpcError::DeadlineExceeded), "{error:?}");
+}
+
+#[tokio::test]
+async fn a_call_with_no_practical_timeout_is_sent_instead_of_panicking() {
+    let answer = unary::<Plain, _, _, _, _>(
+        METHOD,
+        Idempotency::Idempotent,
+        Duration::MAX,
+        (),
+        |request| {
+            let timeout_sent = request.metadata().contains_key("grpc-timeout");
+            async move { Ok(Response::new(timeout_sent)) }
+        },
+    )
+    .await
+    .unwrap();
+
+    assert!(answer, "the call still carries a deadline");
+}
+
+#[tokio::test]
+async fn a_stream_with_no_practical_start_timeout_starts_instead_of_panicking() {
+    let started = bidirectional::<Plain, _, u32, _, _>(
+        METHOD,
+        Duration::MAX,
+        None,
+        futures::stream::empty::<u32>(),
+        |_request| async { Err(Status::unavailable("down")) },
+    )
+    .await
+    .err()
+    .unwrap();
+
+    assert!(matches!(started, RpcError::Unavailable(_)), "{started:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_stream_deadline_larger_than_grpc_can_encode_is_clamped_on_the_wire() {
+    let deadline = tokio::time::Instant::now()
+        + crate::deadline::MAX_GRPC_TIMEOUT
+        + Duration::from_secs(3_600);
+
+    let result = bidirectional::<Plain, _, u32, _, _>(
+        METHOD,
+        Duration::from_secs(1),
+        Some(deadline),
+        futures::stream::empty::<u32>(),
+        |request| {
+            assert_eq!(request.metadata().get("grpc-timeout").unwrap(), "99999999H");
+            async { Err(Status::unavailable("down")) }
+        },
+    )
+    .await;
+
+    assert!(matches!(result, Err(RpcError::Unavailable(_))));
 }

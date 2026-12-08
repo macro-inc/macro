@@ -369,6 +369,14 @@ links; Notes excludes task, snippet and skill Markdown subtypes. Email matches
 visible company domains/contact addresses in the viewer's own mailbox, without
 team-scope widening or requiring a property link on the email.
 
+Company pipelines receive a nullable, read-only **Last Interaction** field. The
+backend adds it atomically once on first read for older pipelines and supplies
+viewer-authorized `crm_companies.last_interaction` values before the shared storage
+query engine filters, sorts and pages. A persistent column identity survives rename
+and deletion; deleted fields are not recreated. The timestamp follows the Companies
+list, including its creation-time seed for manually created companies. Contact and
+generic schemas and default sorting remain unchanged.
+
 Customers has no Databases view or record section. A database that holds work
 outside companies and contacts is a generic pipeline: `recordType` is null, the
 primary column starts as an optional Name text column anyone can retype or delete

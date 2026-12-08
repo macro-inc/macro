@@ -1963,7 +1963,8 @@ async fn cleanup_keeps_late_writes_renamed_stages_and_lock_skipped_copies(pool: 
     .fetch_one(&mut *held)
     .await
     .unwrap();
-    MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
+    // Stop after the cleanup migrations; later DDL on crm_pipeline_entities cannot run under held.
+    migrate_below(&pool, 20261207220739).await;
     held.rollback().await.unwrap();
     assert_eq!(
         sqlx::query_scalar!(

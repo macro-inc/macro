@@ -5,6 +5,8 @@ import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
+  INTERNAL_RPC_STOP_TIMEOUT_SECONDS,
+  InternalRpcLoadBalancer,
   withTelemetry,
   serviceLoadBalancer,
   ServiceTargetGroup,
@@ -14,6 +16,7 @@ import {
   BASE_DOMAIN,
   CLOUD_TRAIL_SNS_TOPIC_ARN,
   CODEX_OAUTH_KMS_ALIAS,
+  config,
   DopplerEcsEnvironment,
   getGatewayAlb,
   GatewayService,
@@ -484,6 +487,42 @@ export class AuthenticationService extends pulumi.ComponentResource {
     this.lb = lb;
     this.listener = listener;
 
+    const rpcPort = 8445;
+    const rpc = new InternalRpcLoadBalancer(
+      `auth-rpc-${stack}`,
+      {
+        vpcId: vpc.vpcId,
+        subnetIds: vpc.privateSubnetIds,
+        dnsName:
+          stack === 'prod'
+            ? 'auth-rpc.internal.macro.com'
+            : 'auth-rpc.dev.internal.macro.com',
+        port: rpcPort,
+        targetSecurityGroupId: this.serviceSg.id,
+        callerSecurityGroups: Object.fromEntries(
+          [
+            'email-service',
+            'email-service-pubsub-workers',
+            'calendar-service',
+            'cloud-storage-service',
+            'agent-harness-service',
+          ].map((caller) => [
+            caller,
+            aws.ec2.getSecurityGroupOutput({
+              vpcId: vpc.vpcId,
+              name: `${caller}-sg-${stack}`,
+            }).id,
+          ])
+        ),
+        tags,
+      },
+      { parent: this }
+    );
+    // Register only once the deployed image opens the RPC port. ECS would
+    // otherwise roll back a healthy REST deployment on failed NLB checks.
+    const registerRpcTargets =
+      config.getBoolean('register_rpc_targets') ?? false;
+
     const dopplerEcsEnvironment = new DopplerEcsEnvironment(
       BASE_NAME,
       { tags: this.tags },
@@ -521,6 +560,15 @@ export class AuthenticationService extends pulumi.ComponentResource {
             containerName: 'service',
             containerPort: serviceContainerPort,
           },
+          ...(registerRpcTargets
+            ? [
+                {
+                  targetGroupArn: rpc.targetGroup.arn,
+                  containerName: 'service',
+                  containerPort: rpcPort,
+                },
+              ]
+            : []),
         ],
         taskDefinitionArgs: {
           // The size Fargate picks from reservations, set here because the
@@ -537,7 +585,9 @@ export class AuthenticationService extends pulumi.ComponentResource {
             service: {
               name: BASE_NAME,
               image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
+              stopTimeout: registerRpcTargets
+                ? INTERNAL_RPC_STOP_TIMEOUT_SECONDS
+                : 10,
               cpu: 512,
               memory: 718, //1024 - (256 + 50)
               environment: [
@@ -579,6 +629,7 @@ export class AuthenticationService extends pulumi.ComponentResource {
                   containerPort: serviceContainerPort,
                   targetGroup,
                 },
+                { containerPort: rpcPort },
               ],
             },
           }),
@@ -598,7 +649,7 @@ export class AuthenticationService extends pulumi.ComponentResource {
         // ECS refuses a service whose target group is not yet associated with
         // a load balancer; it is the listener rule that creates that
         // association
-        dependsOn: [gatewayTargetGroup.listener_rule],
+        dependsOn: [gatewayTargetGroup.listener_rule, rpc.listener],
       }
     );
 

@@ -3412,6 +3412,7 @@ export * from './soupCrmCompanySoupPropertiesField';
 export * from './soupCrmCompanySoupPropertiesFieldAllOf';
 export * from './soupCrmCompanySoupPropertiesFieldAllOfTwo';
 export * from './soupCrmCompanySoupPropertiesFieldAllOfTwoDescription';
+export * from './soupCrmCompanySoupPropertiesFieldAllOfTwoIconUrl';
 export * from './soupCrmCompanySoupPropertiesFieldAllOfTwoName';
 export * from './soupCrmCompanySoupPropertiesFieldAllOfTwoViewedAt';
 export * from './soupCrmContactSoupPropertiesField';

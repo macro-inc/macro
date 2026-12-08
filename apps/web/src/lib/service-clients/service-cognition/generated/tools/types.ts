@@ -6443,7 +6443,7 @@ export interface ConfigureAgent {
    */
   harnessId?: string | null;
   /**
-   * Model id the agent's new sessions should use, as the runtime names it (e.g. `claude-sonnet-4-5`). Valid ids depend on the runtime. Omit to keep the current model.
+   * Model id the agent's new sessions should use, as the runtime names it (e.g. `claude-sonnet-5-5`). Valid ids depend on the runtime. Omit to keep the current model.
    */
   defaultModel?: string | null;
   /**
@@ -7103,6 +7103,10 @@ export interface CrmCompanySearchResponseItem {
    * Display description from the primary domain's directory entry.
    */
   description?: string | null;
+  /**
+   * Logo URL resolved from the primary domain directory entry.
+   */
+  iconUrl?: string | null;
   /**
    * Whether the company is hidden from CRM listings.
    */

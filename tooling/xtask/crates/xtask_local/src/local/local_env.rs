@@ -1008,6 +1008,16 @@ impl BootStubEnv {
         // the pixel is inert locally.
         env.insert("META_PIXEL_ID".into(), "local-meta-pixel".into());
         env.insert("META_ACCESS_TOKEN".into(), "local-meta-access-token".into());
+        // Internal-RPC credentials. The stack issues each service its own
+        // leaf at stack-up and sets it on that container (`internal_rpc`),
+        // which wins over these; they only satisfy the loaders' presence.
+        for var in [
+            super::internal_rpc::CERTIFICATE_VAR,
+            super::internal_rpc::PRIVATE_KEY_VAR,
+            super::internal_rpc::CA_BUNDLE_VAR,
+        ] {
+            env.insert(var.into(), "local-internal-rpc-issued-per-container".into());
+        }
     }
 }
 

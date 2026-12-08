@@ -151,19 +151,27 @@ export function BottomReplyButtons(props: {
       when={viewContext.thread.isTouch()}
       fallback={
         <div class="flex w-full items-center pt-4">
-          <button
-            type="button"
-            class="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm text-ink-placeholder hover:text-ink-muted"
-            onClick={open('reply-all')}
+          <Show
+            when={
+              !draftReply() ||
+              (draftReply()?.state().phase === 'closed' &&
+                !draftReply()?.writing())
+            }
           >
-            <UserIcon
-              {...currentUserIconProps()}
-              size="md"
-              showTooltip={false}
-              suppressClick
-            />
-            <span class="truncate">{t('emailThread.replyPlaceholder')}</span>
-          </button>
+            <button
+              type="button"
+              class="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm text-ink-placeholder hover:text-ink-muted"
+              onClick={open('reply-all')}
+            >
+              <UserIcon
+                {...currentUserIconProps()}
+                size="md"
+                showTooltip={false}
+                suppressClick
+              />
+              <span class="truncate">{t('emailThread.replyPlaceholder')}</span>
+            </button>
+          </Show>
           <Show when={draftReply()}>
             {(capability) => <DraftReplyButton draftReply={capability()} />}
           </Show>

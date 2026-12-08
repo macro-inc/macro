@@ -22,6 +22,12 @@ export interface TurnOffCalendarTarget {
 export function TurnOffCalendarDialog(props: {
   target: TurnOffCalendarTarget | null;
   onClose: () => void;
+  /**
+   * Element to return focus to when the confirmation closes, for entry points
+   * whose opener (such as a menu item) unmounts before the dialog closes.
+   * Defaults to whatever held focus when it opened.
+   */
+  returnFocus?: () => HTMLElement | undefined;
   /** For a settings page that isn't translated yet. */
   english?: boolean;
 }) {
@@ -47,12 +53,37 @@ export function TurnOffCalendarDialog(props: {
     disableCalendar.mutate(target.linkId);
   };
 
+  // Callers open this from a signal, so Kobalte has no trigger to give the
+  // keyboard back to: return it to the caller's target or whatever held it
+  // when the dialog opened.
+  let opener: HTMLElement | undefined;
+  const rememberOpener = () => {
+    const active = document.activeElement;
+    opener =
+      active instanceof HTMLElement && active !== document.body
+        ? active
+        : undefined;
+  };
+  const returnToOpener = (event: Event) => {
+    const target = props.returnFocus?.() ?? opener;
+    opener = undefined;
+    if (!target?.isConnected) return;
+    event.preventDefault();
+    queueMicrotask(() => {
+      if (target.isConnected && !target.matches(':disabled')) {
+        target.focus({ preventScroll: true });
+      }
+    });
+  };
+
   return (
     <Dialog
       open={props.target !== null}
       onOpenChange={(open) => {
         if (!open && !disableCalendar.isPending) props.onClose();
       }}
+      onOpenAutoFocus={rememberOpener}
+      onCloseAutoFocus={returnToOpener}
       position="center"
       class="w-120"
     >

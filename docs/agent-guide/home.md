@@ -409,11 +409,11 @@ first, on Done once it is done (tooltip "Open in For you"). On desktop, when
 another split already shows For you, that split shows the suggestion and takes
 the keyboard, from a click, Enter or Shift-click alike. The suggestion's row
 takes it, so the arrow keys scroll the list on from there. The footer also
-offers **Rewrite**, which opens the agent composer with the thread
-mentioned and the request typed, unsent. When the session sent from it
-finishes, the reply shows the rewritten draft if nobody has typed in it, even
-with the thread left open beside the agent; a reply the person edited keeps
-their text. **Mark done** strikes the row
+offers **Rewrite**, which opens an inline instruction row under the reply
+composer. Enter submits the current draft text and instruction, locks the
+composer while writing, and replaces the text in place through its ordinary
+save path. Escape cancels; Shift+Enter adds a line. A failure keeps the current
+draft and instruction for Try again. No agent chat or split opens. **Mark done** strikes the row
 through, "Done just now · Stays here until you leave this page" (the Done
 list already holds it), with **Undo** on the row and in a **Marked done**
 toast. With nothing waiting in Today, the page reads **You’re all caught up**

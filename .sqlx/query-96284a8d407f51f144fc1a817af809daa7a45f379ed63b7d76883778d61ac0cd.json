@@ -1,0 +1,31 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT id, disconnect_requested_at AS \"requested_at!\"\n            FROM email_links\n            WHERE disconnect_requested_at IS NOT NULL AND NOT is_sync_active\n                AND disconnect_requested_at < now() - make_interval(secs => $1)\n                AND (disconnect_requested_at, id) > (\n                    COALESCE($2::timestamptz, '-infinity'),\n                    COALESCE($3::uuid, '00000000-0000-0000-0000-000000000000'))\n            ORDER BY disconnect_requested_at, id\n            LIMIT $4\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "requested_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Float8",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "96284a8d407f51f144fc1a817af809daa7a45f379ed63b7d76883778d61ac0cd"
+}

@@ -198,6 +198,94 @@ async fn document_mentions_inherit_link_sharing_for_uuid_parents() {
 }
 
 #[tokio::test]
+async fn a_silent_comment_notifies_no_one_but_is_delivered_and_grants_mention_access() {
+    let log = DeliveryLog::default();
+    let shares = Shares::default();
+    let document = Uuid::from_u128(22);
+    let mut event = event();
+    event.parent = MessageParent::parse("document", &document.to_string()).unwrap();
+    let MessageChange::Posted {
+        notification_policy,
+        ..
+    } = &mut event.change
+    else {
+        unreachable!()
+    };
+    *notification_policy = PostMessageNotificationPolicy::Silent;
+
+    DiscussionDelivery::new(Context, Access, log.clone(), log.clone())
+        .with_sharing(shares.clone())
+        .publish(event)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        *log.live.lock().unwrap(),
+        HashSet::from(["viewer".to_owned()])
+    );
+    assert!(log.notices.lock().unwrap().is_empty());
+    assert_eq!(*shares.0.lock().unwrap(), vec![document]);
+}
+
+struct UnreadableContext;
+impl DiscussionContextReader for UnreadableContext {
+    async fn context(
+        &self,
+        _: &MessageParent,
+        _: Uuid,
+    ) -> Result<DiscussionContext, rootcause::Report> {
+        Err(rootcause::report!("context is not needed"))
+    }
+}
+
+#[tokio::test]
+async fn a_silent_initiative_comment_reads_no_notification_context() {
+    let log = DeliveryLog::default();
+    let mut event = event();
+    event.parent = MessageParent::parse("initiative", &Uuid::from_u128(23).to_string()).unwrap();
+    let MessageChange::Posted {
+        notification_policy,
+        ..
+    } = &mut event.change
+    else {
+        unreachable!()
+    };
+    *notification_policy = PostMessageNotificationPolicy::Silent;
+
+    DiscussionDelivery::new(UnreadableContext, Access, log.clone(), log.clone())
+        .publish(event)
+        .await
+        .unwrap();
+
+    assert!(!log.live.lock().unwrap().is_empty());
+    assert!(log.notices.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn a_mentions_only_comment_notifies_only_mentioned_viewers() {
+    let log = DeliveryLog::default();
+    let mut event = event();
+    let MessageChange::Posted {
+        notification_policy,
+        ..
+    } = &mut event.change
+    else {
+        unreachable!()
+    };
+    *notification_policy = PostMessageNotificationPolicy::MentionsOnly;
+
+    DiscussionDelivery::new(Context, Access, log.clone(), log.clone())
+        .publish(event)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        *log.notices.lock().unwrap(),
+        vec![("viewer".into(), CommentNotificationReason::Mention)]
+    );
+}
+
+#[tokio::test]
 async fn initiative_mentions_recheck_access_without_granting_document_shares() {
     let log = DeliveryLog::default();
     let shares = Shares::default();
