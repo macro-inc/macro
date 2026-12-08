@@ -71,7 +71,8 @@ const passwordlessEmailTemplate = new FusionAuthEMail(
       './templates/passwordless_email_template.html',
       'utf-8'
     ),
-    defaultTextTemplate: 'Here is your temporary login code: ${code}',
+    defaultTextTemplate:
+      'Enter this case-sensitive code to finish logging in: ${code}',
     defaultFromName: 'Macro',
   },
   { provider: fusionAuthProvider }
@@ -187,8 +188,8 @@ const defaultTenant = new FusionAuthTenant(
     externalIdentifierConfiguration: {
       passwordlessLoginTimeToLiveInSeconds: 600, // 10 minutes for email codes
       passwordlessLoginGenerator: {
-        length: 6,
-        type: 'randomDigits',
+        length: 8,
+        type: 'randomAlphaNumeric',
       },
     },
   },

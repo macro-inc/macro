@@ -40,8 +40,8 @@ export type FakeAuthEvent = { event: string; data: unknown };
 export function defaultFakeAuthWorld(): FakeAuthWorld {
   return {
     user: null,
-    accounts: { 'returning@acme.com': { tutorialComplete: true } },
-    code: '424242',
+    accounts: { 'returning@example.com': { tutorialComplete: true } },
+    code: 'aB3kX9mQ',
     codeAttemptLimit: 5,
     codeAttempts: {},
     passwordAccounts: {},
