@@ -7,6 +7,7 @@
 //! through its own access boundary.
 
 pub mod models;
+mod view_sort;
 
 use std::sync::Arc;
 
@@ -459,6 +460,7 @@ pub async fn edit<
     agent_attribution::context::refuse_sharing(request.sharing.is_some())
         .map_err(|refused| WorkflowError::Forbidden(refused.to_string()))?;
     let edit = PipelineEdit {
+        view_sort: request.view_sort.as_ref().map(Into::into),
         name: request.name,
         sharing: request.sharing,
         add_fields: request.add_fields.iter().map(Into::into).collect(),

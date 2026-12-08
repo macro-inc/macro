@@ -155,8 +155,18 @@ the scrollport, below the fixed title/tabs and above the frame edge.
 ## Overview
 
 Overview shows the GitHub Markdown description, then collapsible **Discussion**
-and the merge box. Long bodies collapse behind **Show more**. GitHub-hosted
-description and comment images use the shared Markdown image handling. **Hide
+and the merge box. Long bodies collapse behind **Show more**. Description,
+comment and review images use the shared Markdown image handling: natural size
+capped at the content width, or the author's `<img width/height>`, opening the
+image viewer on click. Images in Markdown or HTML table cells, mid-sentence, or
+inside a link show in place, capped at the cell or line width; clicking a linked
+image follows its link. GitHub attachments (`github.com/user-attachments/assets/…`) load
+through `GET /github_pull_requests/{id}/image?url=` with the viewer's GitHub
+App access, so private repositories' images show in the browser; other images,
+and attachments in the desktop and mobile apps (whose webview lacks the session
+cookie), use the image proxy. An attachment the route cannot serve (no App
+access) retries through the proxy, and an image that still fails to load shows
+as its link. **Hide
 bots** removes bot comments while preserving human replies. If that empties
 Discussion, the plural hidden-bot count and **Show** action appear; **Show**
 disables Hide bots. A genuinely empty feed shows **No comments yet**.
@@ -371,9 +381,11 @@ branch copying, check links, hide-bots behavior, whole-page scrolling and sticky
 controls, narrow diff controls, phone safe areas, and drawer focus restoration.
 A failed first load
 shows a local Retry control without blanking unrelated app chrome.
-Description screenshots hosted on GitHub (including `blob/…?raw=true` links)
-render in the body, in the browser and the desktop app; they must not show
-"This image could not be found."
+Description and comment screenshots hosted on GitHub (including
+`blob/…?raw=true` links) render in the body, in the browser and the desktop
+app; private-repository attachments render in the browser and show as their
+link in the desktop and mobile apps. An image that cannot load shows as its
+link, never "This image could not be found."
 
 The PR page and Reviews list read the same normalized GraphQL Soup records.
 The page uses an exact internal-record-ID Soup query, so subscription updates

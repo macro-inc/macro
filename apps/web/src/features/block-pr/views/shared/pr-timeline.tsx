@@ -7,7 +7,9 @@ import {
   StaticMarkdown,
   StaticMarkdownContext,
 } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import { MarkdownImageSourceContext } from '@core/component/LexicalMarkdown/context/MarkdownImageSourceContext';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isTauri } from '@core/util/platform';
 import ArrowBendUpLeft from '@icon/system/regular/arrow-bend-up-left.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import CheckCircle from '@icon/system/regular/check-circle.svg';
@@ -26,6 +28,7 @@ import {
   type JSX,
   Match,
   onCleanup,
+  type ParentProps,
   Show,
   Switch,
 } from 'solid-js';
@@ -45,9 +48,31 @@ import {
   type PrPageTimelineItem,
   prPageTimelineFeed,
 } from '../../primitives/pr-page-timeline';
+import { pullRequestImageSource } from '../../queries/pr-image-source';
 import { isGithubBotLogin } from '../../util/githubMarkdown';
 import { PrExpandableBody } from './pr-expandable-body';
 import { PrGithubAvatar, PrOpenedDate } from './pr-header';
+
+/**
+ * Renders GitHub bodies of this pull request, loading their GitHub
+ * attachments through the pull request so private repositories' images show
+ * for viewers with access.
+ */
+function PrMarkdownContext(props: ParentProps) {
+  const { page } = usePrPage();
+  const imageSource = (src: string) =>
+    pullRequestImageSource(
+      { pullRequestId: page()?.id, native: isTauri() },
+      src
+    );
+  return (
+    <StaticMarkdownContext>
+      <MarkdownImageSourceContext.Provider value={imageSource}>
+        {props.children}
+      </MarkdownImageSourceContext.Provider>
+    </StaticMarkdownContext>
+  );
+}
 
 export function PrCommentBody(props: {
   comment: PrPageComment;
@@ -65,7 +90,7 @@ export function PrCommentBody(props: {
     );
   return (
     <PrExpandableBody>
-      <StaticMarkdownContext>
+      <PrMarkdownContext>
         <div class="ph-no-capture flex min-w-0 flex-col gap-3 overflow-x-auto text-sm wrap-break-word">
           <Switch>
             <Match when={suggestion()}>
@@ -119,7 +144,7 @@ export function PrCommentBody(props: {
             </Match>
           </Switch>
         </div>
-      </StaticMarkdownContext>
+      </PrMarkdownContext>
     </PrExpandableBody>
   );
 }
@@ -431,7 +456,7 @@ export function PrDescription(props: { page: PrPageReadModel }) {
           )}
         </Show>
         <PrExpandableBody class="touch:[--pr-body-limit:300px]">
-          <StaticMarkdownContext>
+          <PrMarkdownContext>
             <div class="ph-no-capture min-w-0 overflow-x-auto text-sm wrap-break-word">
               <StaticMarkdown
                 markdown={normalizeGithubMarkdown(
@@ -440,7 +465,7 @@ export function PrDescription(props: { page: PrPageReadModel }) {
                 target="internal"
               />
             </div>
-          </StaticMarkdownContext>
+          </PrMarkdownContext>
         </PrExpandableBody>
       </section>
     </Show>
@@ -733,14 +758,14 @@ function PrTimelineItemView(props: {
                       />
                     </button>
                     <Show when={contextOpen()}>
-                      <StaticMarkdownContext>
+                      <PrMarkdownContext>
                         <blockquote class="ph-no-capture m-0 min-w-0 pl-9 text-sm text-ink-muted wrap-break-word">
                           <StaticMarkdown
                             markdown={normalizeGithubMarkdown(root().body)}
                             target="internal"
                           />
                         </blockquote>
-                      </StaticMarkdownContext>
+                      </PrMarkdownContext>
                     </Show>
                   </div>
                 )}

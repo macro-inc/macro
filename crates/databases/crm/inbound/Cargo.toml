@@ -5,7 +5,7 @@ publish = false
 version = "0.1.0"
 
 [features]
-ai_tools = ["dep:ai_toolset", "dep:schemars"]
+ai_tools = ["dep:ai_toolset", "dep:schemars", "databases_types/schema"]
 merge = ["dep:macro_event_broker_core"]
 call_link = ["dep:call_core", "dep:kafka_util", "dep:macro_event_broker_core", "dep:macro_event_broker_inbound", "dep:rdkafka", "dep:tokio", "crm_core/call_link"]
 default = ["ai_tools", "call_link", "crm_core/default"]

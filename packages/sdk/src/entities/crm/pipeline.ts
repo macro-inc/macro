@@ -7,6 +7,7 @@ import type {
   DatabaseView as DatabaseViewRecord,
   EditPipelineRequest,
   OpBatch,
+  PipelineSortField,
   StorageRow,
   StorageRowsQuery,
   TableDetail,
@@ -246,7 +247,7 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Read the backing table through the pipeline's authorization boundary.
+   * Read the authorized pipeline table.
    *
    * @readonly
    */
@@ -303,9 +304,7 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Query pipeline rows; `maxItems` caps results.
-   *
-   * Query pipeline rows, optionally restricting the query to typed row handles; `maxItems` caps the total.
+   * Query pipeline rows; `maxItems` caps the total.
    *
    * @readonly
    */
@@ -343,9 +342,9 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Add companies or contacts as pipeline entries.
+   * Add companies or contacts as entries, filling fields by name.
    *
-   * Add companies or contacts as entries (deals), filling fields by name: a
+   * Values include a
    * stage by its label, a person as `'me'` or an email. A generic pipeline's
    * entries name no record, only fields. A record already in the pipeline is
    * not added again unless `allowDuplicates` (a separate second deal); its
@@ -386,9 +385,9 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Set entry fields by name, atomically.
+   * Set entry fields by name, all or nothing.
    *
-   * Set fields of entries by name, all or nothing: a stage by its label, a
+   * Values include a stage by its label, a
    * person as `'me'` or an email, `null` to empty. Name an entry, or a company
    * or contact with exactly one entry here. Pass `baseVersion` (from
    * {@link CrmPipeline.find}) to refuse the change if the pipeline changed
@@ -551,13 +550,40 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
    * @destructive
    */
   async edit(
-    changes: EditPipelineRequest,
+    changes: Omit<EditPipelineRequest, 'viewSort'>,
   ): Promise<{ fields: PipelineField[]; version: number }> {
     const edited = await this.mutate((client) =>
       client.storage.editCrmPipeline({ path: { id: this.id }, body: changes }),
     );
     this.tableDetail.clear();
     return { fields: edited.fields, version: edited.version };
+  }
+
+  /**
+   * Sort a saved view by existing field names for everyone using it; All records is browser-local.
+   *
+   * Find the view through `(await pipeline.table()).views()`. Replaces its
+   * complete sort (`[]` clears it), preserving its filters and layout. A
+   * concurrent edit is refused; reread before retrying. Reopen the named view
+   * in the app, or read its detail afterwards, to confirm the saved order.
+   *
+   * @destructive
+   * @mcp-exclude Takes a view handle built from a pipeline table listing.
+   */
+  async setViewSort(
+    view: PipelineView,
+    sort: PipelineSortField[],
+  ): Promise<void> {
+    if (view.table.pipeline.id !== this.id)
+      throw new Error('View belongs to another pipeline');
+    await this.mutate((client) =>
+      client.storage.editCrmPipeline({
+        path: { id: this.id },
+        body: { viewSort: { viewId: view.id, sort } },
+      }),
+    );
+    this.tableDetail.clear();
+    view.table.pipeline.tableDetail.clear();
   }
 
   /**

@@ -48,8 +48,8 @@ pub use fields::{FieldInput, FieldKind, FieldValue, NewFieldKind, PipelineField}
 pub use models::{
     AddedEntries, EntryAddition, EntryQuery, EntryTarget, EntryUpdate, FieldChange, FieldTotal,
     FoundEntries, ImportedEntry, ImportedPipelineOverview, MAX_SCANNED_ROWS, NewField, NewPipeline,
-    OptionCounts, PipelineEdit, PipelineEntryView, PipelineOverview, RecordEntries, RecordTarget,
-    RemovedEntries, UpdatedEntries, UpdatedEntry, WorkflowError,
+    OptionCounts, PipelineEdit, PipelineEntryView, PipelineOverview, PipelineViewSort,
+    RecordEntries, RecordTarget, RemovedEntries, UpdatedEntries, UpdatedEntry, WorkflowError,
 };
 
 use entries::{
@@ -211,7 +211,7 @@ pub trait PipelineWorkflowService: Send + Sync + 'static {
         }
     }
 
-    /// Rename, share, or change the fields of a pipeline.
+    /// Rename, share, change fields, or sort a saved view of a pipeline.
     fn edit(
         &self,
         viewer: &Viewer,
@@ -1648,7 +1648,17 @@ where
         let view = receipt.clone().try_into_requirement::<ViewAccessLevel>()?;
         let overview = self.overview(&view).await?;
         let table = overview.pipeline.pipeline.table_id;
+        let removed_fields = edit
+            .remove_fields
+            .iter()
+            .map(|name| overview.field(name).map(|field| field.id))
+            .collect::<Result<HashSet<_>, _>>()?;
         let mut ops = Vec::new();
+        // Apply the copied query before schema edits clean deleted field and
+        // option references, so this update cannot restore those references.
+        if let Some(sort) = &edit.view_sort {
+            ops.push(ops::sort_view(&overview, sort, &removed_fields)?);
+        }
         for (from, to) in &edit.rename_fields {
             let field = overview.field(from)?;
             ops.push(DatabaseOp::Column {
@@ -1705,7 +1715,8 @@ where
         }
         if ops.is_empty() && edit.name.is_none() && edit.sharing.is_none() {
             return Err(WorkflowError::Invalid(
-                "Nothing to change: give a new name, sharing, or field changes.".into(),
+                "Nothing to change: give a new name, sharing, field changes, or a saved-view sort."
+                    .into(),
             ));
         }
         // Refuse a sharing change before writing anything else, so a refusal
@@ -1726,8 +1737,13 @@ where
             None => None,
         };
         if !ops.is_empty() {
-            self.apply(receipt.clone(), viewer, OpBatch::from(ops))
-                .await?;
+            let mut batch = OpBatch::from(ops);
+            // A sort replaces the query we read. Refuse a concurrent change
+            // rather than restoring an old filter over the other editor's work.
+            if edit.view_sort.is_some() {
+                batch.base_versions.insert(table, overview.version);
+            }
+            self.apply(receipt.clone(), viewer, batch).await?;
         }
         if let Some(name) = edit.name {
             self.pipelines.rename(receipt, name).await?;
