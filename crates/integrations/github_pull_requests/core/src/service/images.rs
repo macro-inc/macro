@@ -47,6 +47,7 @@ where
         skip_all,
         fields(
             attachment_id = tracing::field::Empty,
+            bodies = tracing::field::Empty,
             body = tracing::field::Empty,
             outcome = tracing::field::Empty
         )
@@ -83,14 +84,26 @@ where
             .cloned()
             .map_err(|_| GithubPullRequestImageError::Unauthorized)?;
         let stored = self.pull_requests.get_pull_request_content(receipt).await?;
-        let body = PullRequestBody::holding(&stored, attachment)
-            .ok_or(GithubPullRequestImageError::NotFound)?;
-        span.record("body", body.kind());
+        let bodies = PullRequestBody::holding(&stored, attachment);
+        span.record("bodies", bodies.len());
         let pull_request =
             stored_pull_request_ref(&stored).ok_or(GithubPullRequestImageError::NotFound)?;
 
-        self.reader
-            .read(&user, &pull_request, body, attachment)
-            .await
+        // A body that mentions the attachment without GitHub rendering it (inside code) shows no
+        // image; the next body that holds it may.
+        for body in bodies {
+            match self
+                .reader
+                .read(&user, &pull_request, body, attachment)
+                .await
+            {
+                Err(GithubPullRequestImageError::NotFound) => {}
+                result => {
+                    span.record("body", body.kind());
+                    return result;
+                }
+            }
+        }
+        Err(GithubPullRequestImageError::NotFound)
     }
 }

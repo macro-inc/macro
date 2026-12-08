@@ -113,31 +113,45 @@ impl PullRequestBody {
         }
     }
 
-    /// The first body of `pull_request` that holds `attachment`, as stored when the pull request
-    /// was last synced. `None` when none of its bodies does, so an attachment of another pull
-    /// request is never read through this one.
+    /// The bodies of `pull_request` that hold `attachment`, as stored when the pull request was
+    /// last synced: the description first, then comments in order, at most
+    /// [`MAX_BODIES_HOLDING_ATTACHMENT`]. Empty when none does, so an attachment of another pull
+    /// request is never read through this one. A body can mention an attachment without GitHub
+    /// rendering it (inside code), so callers try the next one when a body shows no image.
     #[must_use]
     pub fn holding(
         pull_request: &StoredGithubPullRequest,
         attachment: GithubAttachmentId,
-    ) -> Option<Self> {
+    ) -> Vec<Self> {
         let id = attachment.as_str();
         let holds = |body: &str| body.to_ascii_lowercase().contains(&id);
-        if pull_request.description.as_deref().is_some_and(holds) {
-            return Some(Self::Description);
-        }
-        pull_request
+        let description = pull_request
+            .description
+            .as_deref()
+            .is_some_and(holds)
+            .then_some(Self::Description);
+        let comments = pull_request
             .comments
             .iter()
             .filter(|comment| holds(&comment.body))
-            .find_map(|comment| match comment.source.as_str() {
+            .filter_map(|comment| match comment.source.as_str() {
                 "issue_comment" => Some(Self::IssueComment(comment.id)),
                 "review_comment" => Some(Self::ReviewComment(comment.id)),
                 "review" => Some(Self::Review(comment.id)),
                 _ => None,
-            })
+            });
+        description
+            .into_iter()
+            .chain(comments)
+            .take(MAX_BODIES_HOLDING_ATTACHMENT)
+            .collect()
     }
 }
+
+/// The most bodies one image request reads from GitHub. A body quoting an attachment in code
+/// shows no image; a few tries find the one that renders it, without letting a pull request
+/// that repeats an attachment in every comment cost one GitHub call per comment.
+pub const MAX_BODIES_HOLDING_ATTACHMENT: usize = 3;
 
 /// The signed URL GitHub rendered for `attachment` in `body_html`, an `<img src>` on
 /// [`GITHUB_SIGNED_ATTACHMENT_HOST`]. `None` when the HTML has none.

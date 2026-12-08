@@ -31,7 +31,8 @@ pub use diff::{
 };
 pub use images::{
     GITHUB_ATTACHMENT_IMAGE_TYPES, GITHUB_SIGNED_ATTACHMENT_HOST, GithubAttachmentId,
-    GithubPullRequestImage, GithubPullRequestImageError, PullRequestBody, signed_attachment_url,
+    GithubPullRequestImage, GithubPullRequestImageError, MAX_BODIES_HOLDING_ATTACHMENT,
+    PullRequestBody, signed_attachment_url,
 };
 pub use index::{PullRequestIndexOutcome, PullRequestIndexRecord, PullRequestIndexSummary};
 pub use key::GithubKey;

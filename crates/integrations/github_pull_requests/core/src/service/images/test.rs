@@ -7,8 +7,9 @@ use uuid::Uuid;
 
 use super::*;
 use crate::models::{
-    EnrichedGithubPullRequest, GithubPullRequestComment, GithubPullRequestError, PullRequestRef,
-    StoredGithubPullRequest, UpsertGithubPullRequest, UpsertedGithubPullRequest,
+    EnrichedGithubPullRequest, GithubPullRequestComment, GithubPullRequestError,
+    MAX_BODIES_HOLDING_ATTACHMENT, PullRequestRef, StoredGithubPullRequest,
+    UpsertGithubPullRequest, UpsertedGithubPullRequest,
 };
 
 const USER: &str = "macro|user@example.com";
@@ -17,10 +18,12 @@ const PNG: &[u8] = b"\x89PNG";
 
 type Read = (String, u64, PullRequestBody, String);
 
-/// Records what it was asked to read and answers with an image.
+/// Records what it was asked to read and answers with an image, except for the bodies in
+/// `unrendered`, where GitHub shows none.
 #[derive(Default)]
 struct StubReader {
     reads: Mutex<Vec<Read>>,
+    unrendered: Vec<PullRequestBody>,
 }
 
 impl StubReader {
@@ -43,6 +46,9 @@ impl GithubPullRequestImageReader for Arc<StubReader> {
             body,
             attachment.to_string(),
         ));
+        if self.unrendered.contains(&body) {
+            return Err(GithubPullRequestImageError::NotFound);
+        }
         Ok(GithubPullRequestImage {
             content_type: "image/png",
             bytes: PNG.to_vec(),
@@ -248,6 +254,47 @@ async fn an_attachment_in_a_comment_is_read_from_the_first_comment_holding_it() 
     service.image(receipt(), &attachment_url()).await.unwrap();
 
     assert_eq!(reader.reads()[0].2, PullRequestBody::ReviewComment(2));
+}
+
+#[tokio::test]
+async fn a_body_that_shows_no_image_moves_on_to_the_next_body_holding_it() {
+    let reader = Arc::new(StubReader {
+        unrendered: vec![PullRequestBody::Description],
+        ..StubReader::default()
+    });
+    let service = service(
+        stored_pull_request(
+            Some(&format!("```\n{}\n```", attachment_url())),
+            vec![comment(3, "review", &attachment_markdown())],
+        ),
+        &reader,
+    );
+
+    let image = service.image(receipt(), &attachment_url()).await.unwrap();
+
+    assert_eq!(image.bytes, PNG);
+    let bodies: Vec<_> = reader.reads().into_iter().map(|read| read.2).collect();
+    assert_eq!(
+        bodies,
+        vec![PullRequestBody::Description, PullRequestBody::Review(3)]
+    );
+}
+
+#[tokio::test]
+async fn an_attachment_no_body_shows_is_not_found_after_a_few_bodies() {
+    let comments: Vec<_> = (1..=5)
+        .map(|id| comment(id, "issue_comment", &attachment_markdown()))
+        .collect();
+    let reader = Arc::new(StubReader {
+        unrendered: (1..=5).map(PullRequestBody::IssueComment).collect(),
+        ..StubReader::default()
+    });
+    let service = service(stored_pull_request(None, comments), &reader);
+
+    let result = service.image(receipt(), &attachment_url()).await;
+
+    assert!(matches!(result, Err(GithubPullRequestImageError::NotFound)));
+    assert_eq!(reader.reads().len(), MAX_BODIES_HOLDING_ATTACHMENT);
 }
 
 #[tokio::test]
