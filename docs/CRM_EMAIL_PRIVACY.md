@@ -373,9 +373,22 @@ legacy company `email_sync = false` exclusions. The ingestion interaction scan
 (`crates/databases/crm/outbound/src/companies_repo/email_privacy/interactions.sql`) and the
 Team view's read of one record's emails (`push_allowed` in
 `crates/email/email/outbound/src/email_pg_repo/dynamic/query/team_scope.rs`, with the
-contributing inboxes in `dynamic/resolve.rs`) apply the same rules set-based, once
-per call instead of once per thread and participant; change them together, and
-keep their parity tests against the functions passing.
+contributing inboxes in `dynamic/resolve.rs`) apply the same rules without calling
+`crm_email_thread_allowed` per thread; change them together, and keep their parity
+tests against the functions passing. In `interactions.sql`, consent and per-source
+block flags (`crm_personal_email_blocklist`, `crm_blocked_domains`, and legacy
+`email_sync = false` companies) are checked once so absent consent, a self-blocked
+target domain, or an empty `selected` ruleset short-circuits before reading message
+history. Contacts with at most 200 recipient rows resolve sent messages by primary
+key; larger contacts intersect `idx_email_messages_link_id_sent_date` with
+`idx_email_message_recipients_contact_id_message_id` index-only and resolve
+`email_messages` rows lazily in timestamp order (`LIMIT 1`), while received messages
+stream lazily from `idx_email_messages_from_contact_received_occurred` bounded by
+the winning sent timestamp (both sent and received paths cap lazy probes at 32
+rows before deduplicating by `thread_id`). Per-thread participant enumeration
+runs only for the threads needed to find the earliest and latest eligible
+endpoints (and is skipped altogether in `all` mode when the mailbox has no
+active blocks).
 The Team reader calls `crm_email_thread_excluded` for each candidate and each
 competing copy before choosing the conversation's representative.
 It also applies the reader's part of direct thread access to every thread

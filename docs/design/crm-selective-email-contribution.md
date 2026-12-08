@@ -375,10 +375,15 @@ participants. Probe thread selectors first, then indexed addresses/domain
 suffixes and live contact/company references. Even an exact thread match still
 runs every veto. Never scan unrelated mailbox threads inside the function.
 
-Ingestion gathers the address-filtered thread set, materializes participants and
-suffixes once, and joins active rules, live references and exclusions set-wise
-before aggregation. Retain pre-enrichment checks, in-transaction checks and the
-shared/exclusive privacy locks. Never replace this with a scalar call per thread.
+Ingestion checks consent and per-source block state once (short-circuiting on
+absent consent, a self-blocked target domain, or empty `selected` rules), uses
+index-only `INTERSECT` on covering indexes for large contacts (`> 200` recipient
+rows) and lazy `LIMIT 32` ordered probes on sent and received mail with
+`DISTINCT ON (thread_id)` fallbacks, and evaluates active rules, live
+references, exclusions, and blocklists in one shared per-thread predicate only
+for the threads needed to resolve the earliest and latest eligible endpoints.
+Retain pre-enrichment checks, in-transaction checks and the shared/exclusive
+privacy locks. Never replace this with a scalar call per thread.
 
 The inlined Team reader needs equivalent positive and negative joins over
 candidates. Keep cheap mailbox/company/contact filters and planner fences in
@@ -449,7 +454,7 @@ those separate activation gates.
 | Direct thread PK → consent/revision → participants → target/veto probes | Allowed/denied/no-match, large thread, custom/generic plans; unrelated mailbox growth does not multiply buffers. |
 | Scoped company/contact list → fenced eligibility → dedupe/keyset | First/deep pages, multi-address contacts, teammate copies, sparse/dense matching and function loop counts. |
 | Inlined broad Team/Me feed | Mixed all/selected contributors, empty selections, 0/1/100% match density, cursor stability; no per-thread full-mailbox privacy work. |
-| Ingestion by address → candidate threads → shared participants/live targets | Baseline/new buffers and throughput, multiple addresses for one contact, rules do not multiply a mailbox scan. |
+| Ingestion by address → indexed lazy sent/received probes → per-thread rules/blocks | Baseline/new buffers and throughput, multiple addresses for one contact, rules do not multiply a mailbox scan. |
 | Live source edit → referenced active policies → paged reconciliation | Indexed reverse lookup, many policy references, no synchronous mailbox work, no missed concurrent edits. |
 | Preview → bounded mailbox batches → current/proposed counts | No content retrieval, bounded memory/time, cancellation and honest partial counts. |
 | Activation/lifecycle/outbox | Maximum rules, concurrent ingestion/withdrawal, lock order, legacy writes, no lost job generation. |

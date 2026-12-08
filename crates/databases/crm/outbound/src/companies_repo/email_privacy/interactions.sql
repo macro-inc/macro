@@ -1,225 +1,1030 @@
 -- Set-based equivalent of filtering thread_interactions by
--- crm_email_thread_allowed($1, thread_id). Calling the function per thread
--- re-ran crm_email_domain_blocked, which scans the team's blocklists and every
--- company domain of the team, once for each participant of each thread. Keep
--- these predicates in sync with both functions; the privacy parity tests
--- compare this query against them.
--- Mail the provider no longer has (`provider_missing`: deleted at Outlook)
--- is no interaction, as a Gmail deletion removes the row.
-WITH matching_messages AS MATERIALIZED (
-    SELECT m.id, m.thread_id, m.is_sent, COALESCE(m.internal_date_ts, m.created_at) AS occurred_at, ec.id AS contact_id
-    FROM email_messages m
-    JOIN email_message_recipients r ON r.message_id = m.id
-    JOIN email_contacts ec ON ec.id = r.contact_id
-    WHERE m.link_id = $2 AND ec.link_id = $2 AND m.is_sent AND NOT m.is_draft AND lower(ec.email_address) = $3
-      AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
-    UNION
-    SELECT m.id, m.thread_id, m.is_sent, COALESCE(m.internal_date_ts, m.created_at), ec.id
-    FROM email_messages m
-    JOIN email_contacts ec ON ec.id = m.from_contact_id
-    WHERE m.link_id = $2 AND ec.link_id = $2 AND NOT m.is_sent AND NOT m.is_draft AND lower(ec.email_address) = $3
-      AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
-), thread_interactions AS MATERIALIZED (
-    SELECT thread_id,
-           min(occurred_at) FILTER (WHERE is_sent) AS first_sent_at,
-           min(occurred_at) AS first_at,
-           max(occurred_at) AS last_at,
-           bool_or(is_sent) AS is_sent
-    FROM matching_messages
-    GROUP BY thread_id
-), contributing_mailboxes AS MATERIALIZED (
-    -- The mailbox conditions depend only on the thread's link.
+-- crm_email_thread_allowed($1, thread_id), returning the earliest (sent-first)
+-- and latest eligible interaction messages and their witnesses.
+--
+-- Keep these predicates in sync with crm_email_thread_allowed and
+-- crm_email_domain_blocked; the privacy parity tests compare this query
+-- against both functions. Mail the provider no longer has (`provider_missing`:
+-- deleted at Outlook) is no interaction, as a Gmail deletion removes the row.
+--
+-- Cost structure:
+-- 1. Resolve consent and per-source block state once; short-circuit before
+--    touching message history if consent is absent, the target's own domain
+--    is blocked, or a `selected` mailbox has no active rules.
+-- 2. Sent messages: probe idx_email_message_recipients_contact_id_message_id
+--    up to 201 rows. Small contacts (<= 200 recipient rows) resolve those rows
+--    directly via email_messages_pkey; larger contacts (201..500k+ rows) run
+--    an index-only INTERSECT between idx_email_messages_link_id_sent_date and
+--    idx_email_message_recipients_contact_id_message_id (zero heap fetches on
+--    either table on vacuumed pages), resolving email_messages_pkey lazily in
+--    timestamp order for the first 32 rows and deduplicating by thread_id only
+--    if all 32 are ineligible.
+-- 3. Received messages: stream lazily in timestamp order via
+--    idx_email_messages_from_contact_received_occurred (ASC only when no
+--    eligible sent message exists; DESC bounded by >= last_sent_at), capped at
+--    32 rows per contact before falling back to DISTINCT ON (thread_id)
+--    deduplication, and resolving exact timestamp ties deterministically.
+-- 4. All stages share ONE per-thread eligibility predicate inside
+--    `resolved_ends`.
+WITH RECURSIVE contributing_mailboxes AS MATERIALIZED (
+    -- Resolve the mailbox first; stale statistics must not scan team_user or
+    -- crm_email_consent across other teams.
     SELECT consent.team_id, l.id AS link_id, l.macro_id AS owner,
-           consent.mode, consent.active_rule_revision, member.team_role
-    FROM crm_email_consent consent
-    JOIN email_links l
-      ON l.id = consent.link_id AND l.macro_id = consent.user_id
-     AND l.is_primary AND l.deleting_at IS NULL
-    JOIN team_user member ON member.team_id = $1 AND member.user_id = l.macro_id
-    WHERE consent.team_id = $1 AND consent.link_id = $2
-      AND (consent.enabled OR consent.selected_enabled)
-), thread_links AS MATERIALIZED (
-    SELECT ti.*, t.link_id
-    FROM thread_interactions ti
-    JOIN email_threads t ON t.id = ti.thread_id
-), contributed_threads AS MATERIALIZED (
-    -- Every thread here has a non-draft message: the one that matched.
-    SELECT tl.*, cm.owner, cm.mode
-    FROM thread_links tl
-    JOIN contributing_mailboxes cm ON cm.link_id = tl.link_id
-    WHERE NOT EXISTS (
-        SELECT 1 FROM crm_email_thread_exclusions e
-        WHERE e.team_id = $1 AND e.user_id = cm.owner
-          AND e.thread_id = tl.thread_id AND e.link_id = tl.link_id
-    )
-), thread_messages AS MATERIALIZED (
-    SELECT ct.thread_id, ct.owner, m.id, m.from_contact_id
-    FROM contributed_threads ct
-    JOIN email_messages m ON m.thread_id = ct.thread_id AND NOT m.is_draft
-), participants AS MATERIALIZED (
-    SELECT thread_id, owner, from_contact_id AS contact_id
-    FROM thread_messages WHERE from_contact_id IS NOT NULL
-    UNION
-    SELECT tm.thread_id, tm.owner, r.contact_id
-    FROM thread_messages tm
-    JOIN email_message_recipients r ON r.message_id = tm.id
-), participant_domains AS MATERIALIZED (
-    SELECT p.owner, p.contact_id, lower(ec.email_address) AS address,
-           lower(split_part(ec.email_address, '@', 2)) AS domain
-    FROM (SELECT DISTINCT owner, contact_id FROM participants) p
-    JOIN email_contacts ec ON ec.id = p.contact_id
-), domain_suffixes AS MATERIALIZED (
-    -- A blocked domain matches itself and every subdomain: the participant
-    -- domain or any suffix of it that follows a dot.
-    SELECT pd.domain, s.suffix
-    FROM (SELECT DISTINCT domain FROM participant_domains) pd
-    CROSS JOIN LATERAL (
-        SELECT pd.domain AS suffix
-        UNION
-        SELECT substr(pd.domain, i + 1)
-        FROM generate_series(1, length(pd.domain)) i
-        WHERE substr(pd.domain, i, 1) = '.'
-    ) s
-), owners AS MATERIALIZED (
-    SELECT DISTINCT owner FROM contributed_threads
-), blocked_suffixes AS MATERIALIZED (
-    SELECT o.owner, lower(b.domain) AS suffix
-    FROM owners o
-    JOIN crm_personal_email_blocklist b ON b.team_id = $1 AND b.user_id = o.owner
-    UNION
-    SELECT o.owner, lower(b.domain)
-    FROM owners o CROSS JOIN crm_blocked_domains b
-    WHERE b.team_id = $1
-    UNION
-    -- Look up only the suffixes in play rather than every company domain.
-    SELECT o.owner, lower(d.domain)
-    FROM owners o
-    CROSS JOIN (SELECT DISTINCT suffix FROM domain_suffixes) s
-    JOIN crm_domains d ON d.team_id = $1 AND lower(d.domain) = s.suffix
-    JOIN crm_companies c ON c.id = d.company_id AND c.team_id = $1 AND NOT c.email_sync
-), blocked_owner_domains AS MATERIALIZED (
-    SELECT DISTINCT b.owner, s.domain
-    FROM blocked_suffixes b
-    JOIN domain_suffixes s ON s.suffix = b.suffix
-), blocked_threads AS MATERIALIZED (
-    SELECT DISTINCT p.thread_id
-    FROM blocked_owner_domains b
-    JOIN participant_domains pd ON pd.owner = b.owner AND pd.domain = b.domain
-    JOIN participants p ON p.owner = pd.owner AND p.contact_id = pd.contact_id
-)
-, selected_threads AS MATERIALIZED (
-    SELECT cb.owner, r.thread_id
+           consent.mode, consent.active_rule_revision, member.team_role,
+           EXISTS (
+               SELECT 1 FROM crm_personal_email_blocklist b
+               WHERE b.team_id = $1 AND b.user_id = l.macro_id
+           ) AS has_personal_blocks,
+           EXISTS (
+               SELECT 1 FROM crm_blocked_domains b
+               WHERE b.team_id = $1
+           ) AS has_team_blocks,
+           EXISTS (
+               -- ORDER BY c.id LIMIT 1 keeps crm_companies_disabled_email_team_idx
+               -- chosen over crm_companies_team_id_idx even under stale statistics.
+               SELECT 1 FROM (
+                   SELECT c.id FROM crm_companies c
+                   WHERE c.team_id = $1 AND NOT c.email_sync
+                   ORDER BY c.id
+                   LIMIT 1
+               ) c
+           ) AS has_company_blocks
+    FROM (
+        SELECT id, macro_id FROM email_links
+        WHERE id = $2 AND is_primary AND deleting_at IS NULL
+        OFFSET 0
+    ) l
+    JOIN LATERAL (
+        SELECT team_role FROM team_user
+        WHERE user_id = l.macro_id AND team_id = $1
+        OFFSET 0
+    ) member ON TRUE
+    JOIN LATERAL (
+        SELECT team_id, mode, active_rule_revision
+        FROM crm_email_consent
+        WHERE team_id = $1 AND user_id = l.macro_id AND link_id = l.id
+          AND (enabled OR selected_enabled)
+        OFFSET 0
+    ) consent ON TRUE
+), mailbox_state AS MATERIALIZED (
+    -- Every matching message includes $3 as a non-draft participant, so if $3's
+    -- own domain is blocked every matching thread is blocked and no message
+    -- history needs to be read.
+    SELECT cb.*,
+           (cb.has_personal_blocks OR cb.has_team_blocks OR cb.has_company_blocks) AS has_blocks,
+           (
+               (cb.has_personal_blocks OR cb.has_team_blocks OR cb.has_company_blocks)
+               AND EXISTS (
+                   SELECT 1 FROM (
+                       SELECT lower(split_part($3, '@', 2)) AS suffix
+                       UNION
+                       SELECT substr(lower(split_part($3, '@', 2)), i + 1)
+                       FROM generate_series(1, length(lower(split_part($3, '@', 2)))) i
+                       WHERE substr(lower(split_part($3, '@', 2)), i, 1) = '.'
+                   ) s
+                   WHERE (
+                       cb.has_personal_blocks
+                       AND EXISTS (
+                           SELECT 1 FROM crm_personal_email_blocklist b
+                           WHERE b.team_id = $1 AND b.user_id = cb.owner
+                             AND b.domain >= s.suffix AND b.domain <= s.suffix
+                       )
+                   ) OR (
+                       cb.has_team_blocks
+                       AND EXISTS (
+                           SELECT 1 FROM crm_blocked_domains b
+                           WHERE b.team_id = $1
+                             AND b.domain >= s.suffix AND b.domain <= s.suffix
+                       )
+                   ) OR (
+                       cb.has_company_blocks
+                       AND EXISTS (
+                           SELECT 1
+                           FROM (
+                               SELECT d.company_id
+                               FROM crm_domains d
+                               WHERE d.team_id = $1
+                                 AND lower(d.domain) >= s.suffix AND lower(d.domain) <= s.suffix
+                               OFFSET 0
+                           ) d
+                           JOIN LATERAL (
+                               SELECT c.team_id, c.email_sync
+                               FROM crm_companies c
+                               WHERE c.id = d.company_id
+                               OFFSET 0
+                           ) c ON TRUE
+                           WHERE c.team_id = $1 AND NOT c.email_sync
+                       )
+                   )
+               )
+           ) AS self_blocked
     FROM contributing_mailboxes cb
+), selected_threads AS MATERIALIZED (
+    SELECT r.thread_id
+    FROM mailbox_state cb
     CROSS JOIN LATERAL (
         SELECT thread_id FROM crm_email_rule_threads
         WHERE team_id = cb.team_id AND user_id = cb.owner
           AND revision = cb.active_rule_revision
         OFFSET 0
     ) r
-    WHERE cb.mode = 'selected'
+    WHERE cb.mode = 'selected' AND NOT cb.self_blocked
 ), selected_addresses AS MATERIALIZED (
-    SELECT cb.owner, r.address
-    FROM contributing_mailboxes cb
+    SELECT r.address
+    FROM mailbox_state cb
     CROSS JOIN LATERAL (
         SELECT address FROM crm_email_rule_addresses
         WHERE team_id = cb.team_id AND user_id = cb.owner
           AND revision = cb.active_rule_revision
         OFFSET 0
     ) r
-    WHERE cb.mode = 'selected'
+    WHERE cb.mode = 'selected' AND NOT cb.self_blocked
     UNION
-    SELECT cb.owner, ce.email
-    FROM contributing_mailboxes cb
+    SELECT ce.email
+    FROM mailbox_state cb
     CROSS JOIN LATERAL (
         SELECT contact_id FROM crm_email_rule_contacts
         WHERE team_id = cb.team_id AND user_id = cb.owner
           AND revision = cb.active_rule_revision
         OFFSET 0
     ) r
-    JOIN crm_contacts ct ON ct.id = r.contact_id AND ct.team_id = cb.team_id
-    LEFT JOIN crm_companies co ON co.id = ct.company_id
+    JOIN LATERAL (
+        SELECT id, team_id, company_id, hidden FROM crm_contacts
+        WHERE id = r.contact_id OFFSET 0
+    ) ct ON ct.team_id = cb.team_id
+    LEFT JOIN LATERAL (
+        SELECT team_id, hidden FROM crm_companies
+        WHERE id = ct.company_id OFFSET 0
+    ) co ON TRUE
     CROSS JOIN LATERAL (
         SELECT email FROM crm_contact_emails WHERE contact_id = ct.id OFFSET 0
     ) ce
-    WHERE cb.mode = 'selected'
+    WHERE cb.mode = 'selected' AND NOT cb.self_blocked
       AND (NOT ct.hidden OR cb.team_role <> 'member')
       AND (ct.company_id IS NULL OR
            (co.team_id = cb.team_id AND (NOT co.hidden OR cb.team_role <> 'member')))
 ), selected_domains AS MATERIALIZED (
-    SELECT cb.owner, r.domain
-    FROM contributing_mailboxes cb
+    SELECT r.domain
+    FROM mailbox_state cb
     CROSS JOIN LATERAL (
         SELECT domain FROM crm_email_rule_domains
         WHERE team_id = cb.team_id AND user_id = cb.owner
           AND revision = cb.active_rule_revision
         OFFSET 0
     ) r
-    WHERE cb.mode = 'selected'
+    WHERE cb.mode = 'selected' AND NOT cb.self_blocked
     UNION
-    SELECT cb.owner, lower(d.domain)
-    FROM contributing_mailboxes cb
+    SELECT lower(d.domain)
+    FROM mailbox_state cb
     CROSS JOIN LATERAL (
         SELECT company_id FROM crm_email_rule_companies
         WHERE team_id = cb.team_id AND user_id = cb.owner
           AND revision = cb.active_rule_revision
         OFFSET 0
     ) r
-    JOIN crm_companies co ON co.id = r.company_id AND co.team_id = cb.team_id
+    JOIN LATERAL (
+        SELECT id, team_id, hidden FROM crm_companies
+        WHERE id = r.company_id OFFSET 0
+    ) co ON co.team_id = cb.team_id
     CROSS JOIN LATERAL (
         SELECT domain, team_id FROM crm_domains
         WHERE company_id = co.id OFFSET 0
     ) d
-    WHERE cb.mode = 'selected' AND d.team_id = cb.team_id
+    WHERE cb.mode = 'selected' AND NOT cb.self_blocked AND d.team_id = cb.team_id
       AND (NOT co.hidden OR cb.team_role <> 'member')
+), active_mailbox AS MATERIALIZED (
+    SELECT cb.*
+    FROM mailbox_state cb
+    WHERE NOT cb.self_blocked
+      AND (
+          cb.mode = 'all'
+          OR EXISTS (SELECT 1 FROM selected_threads)
+          OR EXISTS (SELECT 1 FROM selected_addresses)
+          OR EXISTS (SELECT 1 FROM selected_domains)
+      )
+), target_contacts AS MATERIALIZED (
+    SELECT ec.id,
+           row_number() OVER (ORDER BY ec.id) AS ord,
+           count(*) OVER () AS cnt
+    FROM active_mailbox am
+    JOIN LATERAL (
+        SELECT ec.id FROM email_contacts ec
+        WHERE ec.link_id = $2 AND lower(ec.email_address) = $3
+        OFFSET 0
+    ) ec ON TRUE
+), recipient_probe AS MATERIALIZED (
+    SELECT r.message_id, r.contact_id
+    FROM target_contacts tc
+    JOIN LATERAL (
+        SELECT r.message_id, r.contact_id
+        FROM email_message_recipients r
+        WHERE r.contact_id = tc.id
+        ORDER BY r.message_id ASC
+        LIMIT 201
+    ) r ON TRUE
+    LIMIT 201
+), recipient_mode AS MATERIALIZED (
+    SELECT count(*) > 200 AS is_large FROM recipient_probe
+), sent_mailbox_messages AS MATERIALIZED (
+    -- Index-only scan on idx_email_messages_link_id_sent_date (ORDER BY keeps
+    -- this index chosen over idx_email_messages_link_id_sent_covering even
+    -- under stale statistics). Only evaluated when recipient_mode.is_large.
+    SELECT m.id, m.internal_date_ts
+    FROM email_messages m
+    WHERE (SELECT is_large FROM recipient_mode)
+      AND m.link_id = $2 AND m.is_sent AND NOT m.is_draft
+    ORDER BY m.internal_date_ts ASC NULLS LAST
+), matched_large_sent_ids AS MATERIALIZED (
+    -- INTERSECT always plans as HashSetOp or Sort+MergeSetOp — never a
+    -- quadratic nested loop or unhashed SubPlan, even under 1-row stale
+    -- statistics or when a mailbox's sent count exceeds work_mem.
+    SELECT id AS message_id
+    FROM sent_mailbox_messages
+    INTERSECT
+    (
+        SELECT r.message_id
+        FROM target_contacts tc
+        JOIN LATERAL (
+            SELECT r.message_id
+            FROM email_message_recipients r
+            WHERE (SELECT is_large FROM recipient_mode)
+              AND r.contact_id = tc.id
+            ORDER BY r.message_id ASC
+        ) r ON TRUE
+    )
+), sent_messages AS MATERIALIZED (
+    -- Small contacts (<= 200 recipient rows): resolve email_messages_pkey
+    -- directly without touching idx_email_messages_link_id_sent_date.
+    (
+        SELECT DISTINCT ON (m.id)
+               m.id, m.thread_id,
+               COALESCE(m.internal_date_ts, m.created_at) AS occurred_at,
+               rp.contact_id
+        FROM (
+            SELECT DISTINCT message_id, contact_id
+            FROM recipient_probe
+            WHERE NOT (SELECT is_large FROM recipient_mode)
+        ) rp
+        JOIN LATERAL (
+            SELECT m.id, m.thread_id, m.link_id, m.is_sent, m.is_draft,
+                   m.internal_date_ts, m.created_at, m.mailbox_state
+            FROM email_messages m WHERE m.id = rp.message_id OFFSET 0
+        ) m ON TRUE
+        WHERE m.link_id = $2 AND m.is_sent AND NOT m.is_draft
+          AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+        ORDER BY m.id, rp.contact_id ASC
+    )
+    UNION ALL
+    -- Larger contacts (> 200 recipient rows, up to 500k+): filter
+    -- sent_mailbox_messages by matched_large_sent_ids using hashed membership.
+    -- Non-null rows defer email_messages_pkey to the lazy LIMIT 1 probe; NULL
+    -- internal_date_ts rows fetch created_at here so ordering is exact.
+    SELECT m.id,
+           NULL::uuid AS thread_id,
+           COALESCE(m.internal_date_ts, null_m.created_at) AS occurred_at,
+           CASE
+               WHEN (SELECT cnt FROM target_contacts LIMIT 1) = 1
+                   THEN (SELECT id FROM target_contacts LIMIT 1)
+               ELSE NULL::uuid
+           END AS contact_id
+    FROM sent_mailbox_messages m
+    LEFT JOIN LATERAL (
+        SELECT em.created_at
+        FROM email_messages em
+        WHERE m.internal_date_ts IS NULL AND em.id = m.id
+        OFFSET 0
+    ) null_m ON TRUE
+    WHERE (m.id IN (SELECT message_id FROM matched_large_sent_ids)) IS TRUE
+), sent_message_count AS MATERIALIZED (
+    SELECT count(*) AS cnt FROM sent_messages
+), resolved_ends(
+    stage, tc_ord, tc_cnt, has_sent, need_last_tie,
+    first_at, first_id, first_thread, first_contact, first_is_sent,
+    last_at, last_id, last_thread, last_contact, last_is_sent,
+    sent_last_at, sent_last_id, sent_last_thread, sent_last_contact
+) AS (
+    -- Stage machine sharing ONE per-thread eligibility predicate:
+    --   0  -> 1 (earliest sent hit) / 10 (> 32 sent missed) / 2 (<= 32 sent missed)
+    --   10 -> 1 (sent won) / 4 (recv won) / 6 (nothing eligible)
+    --   1  -> 4 (latest sent hit) / 11 (latest 32 sent missed)
+    --   11 -> 4 (deduplicated latest eligible sent)
+    --   2  -> 12 (earliest 32 recv missed & > 32 exist) / 2 (next contact) / 3 (tie) / 6
+    --   12 -> 4 (deduplicated earliest recv hit) / 6 (nothing eligible)
+    --   3  -> 4 (exact timestamp tie-break for earliest received)
+    --   4  -> 14 (latest 32 recv missed & > 32 exist) / 4 (next contact) / 5 (tie) / 6
+    --   14 -> 6 (deduplicated latest received >= last_at)
+    --   5  -> 6 (exact timestamp tie-break for latest message)
+    --   6  : terminal row carrying final first_* and last_* witnesses
+    SELECT 0, 0::bigint, COALESCE((SELECT cnt FROM target_contacts LIMIT 1), 0::bigint),
+           FALSE, FALSE,
+           NULL::timestamptz, NULL::uuid, NULL::uuid, NULL::uuid, NULL::boolean,
+           NULL::timestamptz, NULL::uuid, NULL::uuid, NULL::uuid, NULL::boolean,
+           NULL::timestamptz, NULL::uuid, NULL::uuid, NULL::uuid
+    FROM active_mailbox
+    WHERE EXISTS (SELECT 1 FROM target_contacts)
+    UNION ALL
+    SELECT CASE
+               WHEN prev.stage = 0 AND picked.id IS NOT NULL THEN 1
+               WHEN prev.stage = 0 AND (SELECT cnt FROM sent_message_count) > 32 THEN 10
+               WHEN prev.stage = 0 THEN 2
+               WHEN prev.stage = 10 AND picked.id IS NOT NULL AND picked.is_sent THEN 1
+               WHEN prev.stage = 10 AND picked.id IS NOT NULL THEN 4
+               WHEN prev.stage = 10 THEN 6
+               WHEN prev.stage = 1 AND picked.id IS NOT NULL THEN 4
+               WHEN prev.stage = 1 THEN 11
+               WHEN prev.stage = 11 THEN 4
+               WHEN prev.stage = 2 AND picked.id IS NULL AND EXISTS (
+                   SELECT 1
+                   FROM (SELECT id FROM target_contacts WHERE ord = prev.tc_ord OFFSET 0) tc
+                   JOIN LATERAL (
+                       SELECT 1 FROM email_messages m
+                       WHERE m.from_contact_id = tc.id
+                         AND NOT m.is_sent AND NOT m.is_draft
+                         AND COALESCE(m.internal_date_ts, m.created_at)
+                             <= COALESCE(prev.first_at, 'infinity'::timestamptz)
+                         AND m.link_id = $2
+                         AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                       ORDER BY COALESCE(m.internal_date_ts, m.created_at) ASC
+                       OFFSET 32 LIMIT 1
+                   ) more ON TRUE
+               ) THEN 12
+               WHEN prev.stage = 2 AND prev.tc_ord < prev.tc_cnt THEN 2
+               WHEN prev.stage = 2 AND COALESCE(picked.id, prev.first_id) IS NOT NULL THEN 3
+               WHEN prev.stage = 2 THEN 6
+               WHEN prev.stage = 12 AND picked.id IS NOT NULL THEN 4
+               WHEN prev.stage = 12 THEN 6
+               WHEN prev.stage = 3 THEN 4
+               WHEN prev.stage = 4 AND picked.id IS NULL AND EXISTS (
+                   SELECT 1
+                   FROM (SELECT id FROM target_contacts WHERE ord = prev.tc_ord OFFSET 0) tc
+                   JOIN LATERAL (
+                       SELECT 1 FROM email_messages m
+                       WHERE m.from_contact_id = tc.id
+                         AND NOT m.is_sent AND NOT m.is_draft
+                         AND COALESCE(m.internal_date_ts, m.created_at) >= prev.last_at
+                         AND m.link_id = $2
+                         AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                       ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC
+                       OFFSET 32 LIMIT 1
+                   ) more ON TRUE
+               ) THEN 14
+               WHEN prev.stage = 4 AND prev.tc_ord < prev.tc_cnt THEN 4
+               WHEN prev.stage = 4 AND (prev.need_last_tie OR picked.id IS NOT NULL) THEN 5
+               WHEN prev.stage = 4 THEN 6
+               ELSE 6
+           END,
+           CASE
+               WHEN prev.stage = 0 AND picked.id IS NULL
+                    AND (SELECT cnt FROM sent_message_count) <= 32 THEN 1::bigint
+               WHEN prev.stage = 10 AND picked.id IS NOT NULL AND NOT picked.is_sent THEN 1::bigint
+               WHEN prev.stage = 1 AND picked.id IS NOT NULL THEN 1::bigint
+               WHEN prev.stage = 11 THEN 1::bigint
+               WHEN prev.stage = 2 AND picked.id IS NULL AND EXISTS (
+                   SELECT 1
+                   FROM (SELECT id FROM target_contacts WHERE ord = prev.tc_ord OFFSET 0) tc
+                   JOIN LATERAL (
+                       SELECT 1 FROM email_messages m
+                       WHERE m.from_contact_id = tc.id
+                         AND NOT m.is_sent AND NOT m.is_draft
+                         AND COALESCE(m.internal_date_ts, m.created_at)
+                             <= COALESCE(prev.first_at, 'infinity'::timestamptz)
+                         AND m.link_id = $2
+                         AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                       ORDER BY COALESCE(m.internal_date_ts, m.created_at) ASC
+                       OFFSET 32 LIMIT 1
+                   ) more ON TRUE
+               ) THEN 0::bigint
+               WHEN prev.stage = 2 AND prev.tc_ord < prev.tc_cnt THEN prev.tc_ord + 1
+               WHEN prev.stage = 12 AND picked.id IS NOT NULL THEN 1::bigint
+               WHEN prev.stage = 3 THEN 1::bigint
+               WHEN prev.stage = 4 AND picked.id IS NULL AND EXISTS (
+                   SELECT 1
+                   FROM (SELECT id FROM target_contacts WHERE ord = prev.tc_ord OFFSET 0) tc
+                   JOIN LATERAL (
+                       SELECT 1 FROM email_messages m
+                       WHERE m.from_contact_id = tc.id
+                         AND NOT m.is_sent AND NOT m.is_draft
+                         AND COALESCE(m.internal_date_ts, m.created_at) >= prev.last_at
+                         AND m.link_id = $2
+                         AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                       ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC
+                       OFFSET 32 LIMIT 1
+                   ) more ON TRUE
+               ) THEN 0::bigint
+               WHEN prev.stage = 4 AND prev.tc_ord < prev.tc_cnt THEN prev.tc_ord + 1
+               ELSE 0::bigint
+           END,
+           prev.tc_cnt,
+           CASE
+               WHEN prev.stage IN (0, 10) THEN picked.id IS NOT NULL AND picked.is_sent
+               ELSE prev.has_sent
+           END,
+           CASE
+               WHEN prev.stage = 4 THEN prev.need_last_tie OR picked.id IS NOT NULL
+               ELSE FALSE
+           END,
+           -- first_*
+           CASE
+               WHEN prev.stage IN (0, 10, 12) THEN picked.occurred_at
+               WHEN prev.stage = 2 AND picked.id IS NOT NULL
+                    AND (prev.first_at IS NULL
+                         OR (picked.occurred_at, picked.id, picked.contact_id)
+                            < (prev.first_at, prev.first_id, prev.first_contact))
+                    THEN picked.occurred_at
+               WHEN prev.stage = 3 THEN picked.occurred_at
+               ELSE prev.first_at
+           END,
+           CASE
+               WHEN prev.stage IN (0, 10, 12) THEN picked.id
+               WHEN prev.stage = 2 AND picked.id IS NOT NULL
+                    AND (prev.first_at IS NULL
+                         OR (picked.occurred_at, picked.id, picked.contact_id)
+                            < (prev.first_at, prev.first_id, prev.first_contact))
+                    THEN picked.id
+               WHEN prev.stage = 3 THEN picked.id
+               ELSE prev.first_id
+           END,
+           CASE
+               WHEN prev.stage IN (0, 10, 12) THEN picked.thread_id
+               WHEN prev.stage = 2 AND picked.id IS NOT NULL
+                    AND (prev.first_at IS NULL
+                         OR (picked.occurred_at, picked.id, picked.contact_id)
+                            < (prev.first_at, prev.first_id, prev.first_contact))
+                    THEN picked.thread_id
+               WHEN prev.stage = 3 THEN picked.thread_id
+               ELSE prev.first_thread
+           END,
+           CASE
+               WHEN prev.stage IN (0, 10, 12) THEN picked.contact_id
+               WHEN prev.stage = 2 AND picked.id IS NOT NULL
+                    AND (prev.first_at IS NULL
+                         OR (picked.occurred_at, picked.id, picked.contact_id)
+                            < (prev.first_at, prev.first_id, prev.first_contact))
+                    THEN picked.contact_id
+               WHEN prev.stage = 3 THEN picked.contact_id
+               ELSE prev.first_contact
+           END,
+           CASE
+               WHEN prev.stage IN (0, 10, 12) THEN picked.is_sent
+               WHEN prev.stage = 2 AND picked.id IS NOT NULL
+                    AND (prev.first_at IS NULL
+                         OR (picked.occurred_at, picked.id, picked.contact_id)
+                            < (prev.first_at, prev.first_id, prev.first_contact))
+                    THEN picked.is_sent
+               WHEN prev.stage = 3 THEN picked.is_sent
+               ELSE prev.first_is_sent
+           END,
+           -- last_*
+           CASE
+               WHEN prev.stage = 10 AND picked.id IS NOT NULL AND NOT picked.is_sent THEN picked.occurred_at
+               WHEN prev.stage IN (1, 11, 12) THEN picked.occurred_at
+               WHEN prev.stage = 3 THEN picked.occurred_at
+               WHEN prev.stage IN (4, 14) AND picked.id IS NOT NULL
+                    AND (prev.last_at IS NULL OR picked.occurred_at > prev.last_at
+                         OR (picked.occurred_at = prev.last_at
+                             AND (picked.id, picked.contact_id) < (prev.last_id, prev.last_contact)))
+                    THEN picked.occurred_at
+               WHEN prev.stage = 5 THEN picked.occurred_at
+               ELSE prev.last_at
+           END,
+           CASE
+               WHEN prev.stage = 10 AND picked.id IS NOT NULL AND NOT picked.is_sent THEN picked.id
+               WHEN prev.stage IN (1, 11, 12) THEN picked.id
+               WHEN prev.stage = 3 THEN picked.id
+               WHEN prev.stage IN (4, 14) AND picked.id IS NOT NULL
+                    AND (prev.last_at IS NULL OR picked.occurred_at > prev.last_at
+                         OR (picked.occurred_at = prev.last_at
+                             AND (picked.id, picked.contact_id) < (prev.last_id, prev.last_contact)))
+                    THEN picked.id
+               WHEN prev.stage = 5 THEN picked.id
+               ELSE prev.last_id
+           END,
+           CASE
+               WHEN prev.stage = 10 AND picked.id IS NOT NULL AND NOT picked.is_sent THEN picked.thread_id
+               WHEN prev.stage IN (1, 11, 12) THEN picked.thread_id
+               WHEN prev.stage = 3 THEN picked.thread_id
+               WHEN prev.stage IN (4, 14) AND picked.id IS NOT NULL
+                    AND (prev.last_at IS NULL OR picked.occurred_at > prev.last_at
+                         OR (picked.occurred_at = prev.last_at
+                             AND (picked.id, picked.contact_id) < (prev.last_id, prev.last_contact)))
+                    THEN picked.thread_id
+               WHEN prev.stage = 5 THEN picked.thread_id
+               ELSE prev.last_thread
+           END,
+           CASE
+               WHEN prev.stage = 10 AND picked.id IS NOT NULL AND NOT picked.is_sent THEN picked.contact_id
+               WHEN prev.stage IN (1, 11, 12) THEN picked.contact_id
+               WHEN prev.stage = 3 THEN picked.contact_id
+               WHEN prev.stage IN (4, 14) AND picked.id IS NOT NULL
+                    AND (prev.last_at IS NULL OR picked.occurred_at > prev.last_at
+                         OR (picked.occurred_at = prev.last_at
+                             AND (picked.id, picked.contact_id) < (prev.last_id, prev.last_contact)))
+                    THEN picked.contact_id
+               WHEN prev.stage = 5 THEN picked.contact_id
+               ELSE prev.last_contact
+           END,
+           CASE
+               WHEN prev.stage = 10 AND picked.id IS NOT NULL AND NOT picked.is_sent THEN picked.is_sent
+               WHEN prev.stage IN (1, 11, 12) THEN picked.is_sent
+               WHEN prev.stage = 3 THEN picked.is_sent
+               WHEN prev.stage IN (4, 14) AND picked.id IS NOT NULL
+                    AND (prev.last_at IS NULL OR picked.occurred_at > prev.last_at
+                         OR (picked.occurred_at = prev.last_at
+                             AND (picked.id, picked.contact_id) < (prev.last_id, prev.last_contact)))
+                    THEN picked.is_sent
+               WHEN prev.stage = 5 THEN picked.is_sent
+               ELSE prev.last_is_sent
+           END,
+           -- sent_last_* (preserved for exact tie-break in stage 5)
+           CASE WHEN prev.stage IN (1, 11) THEN picked.occurred_at ELSE prev.sent_last_at END,
+           CASE WHEN prev.stage IN (1, 11) THEN picked.id ELSE prev.sent_last_id END,
+           CASE WHEN prev.stage IN (1, 11) THEN picked.thread_id ELSE prev.sent_last_thread END,
+           CASE WHEN prev.stage IN (1, 11) THEN picked.contact_id ELSE prev.sent_last_contact END
+    FROM resolved_ends prev
+    JOIN active_mailbox cb ON TRUE
+    LEFT JOIN LATERAL (
+        SELECT stage_msg.id, stage_msg.thread_id, stage_msg.is_sent, stage_msg.occurred_at,
+               COALESCE(
+                   stage_msg.contact_id,
+                   (
+                       SELECT tc.id
+                       FROM target_contacts tc
+                       WHERE EXISTS (
+                           SELECT 1 FROM email_message_recipients r
+                           WHERE r.message_id = stage_msg.id
+                             AND r.contact_id >= tc.id AND r.contact_id <= tc.id
+                       )
+                       ORDER BY tc.id ASC
+                       LIMIT 1
+                   )
+               ) AS contact_id
+        FROM (
+            (
+                -- Stage 0: earliest 32 sent messages, deduplicated by thread_id
+                -- before per-thread eligibility checks.
+                SELECT * FROM (
+                    SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
+                    FROM (
+                        SELECT sm.id,
+                               COALESCE(sm.thread_id, m.thread_id) AS thread_id,
+                               TRUE AS is_sent,
+                               sm.occurred_at,
+                               sm.contact_id
+                        FROM (
+                            SELECT id, thread_id, occurred_at, contact_id
+                            FROM sent_messages
+                            WHERE prev.stage = 0
+                            ORDER BY occurred_at ASC, id ASC, contact_id ASC
+                            LIMIT 32
+                        ) sm
+                        LEFT JOIN LATERAL (
+                            SELECT m.thread_id, m.mailbox_state
+                            FROM email_messages m
+                            WHERE sm.thread_id IS NULL AND m.id = sm.id
+                            OFFSET 0
+                        ) m ON TRUE
+                        WHERE sm.thread_id IS NOT NULL
+                           OR NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                    ) s0_raw
+                    ORDER BY thread_id, occurred_at ASC, id ASC, contact_id ASC
+                ) s0_dedup
+                ORDER BY occurred_at ASC, id ASC, contact_id ASC
+                OFFSET 0
+            )
+            UNION ALL
+            (
+                -- Stage 10: fallback when all 32 earliest sent messages were
+                -- ineligible. Deduplicates sent + received by thread_id so each
+                -- blocked/unmatched thread is checked at most once.
+                SELECT * FROM (
+                    SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
+                    FROM (
+                        SELECT sm.id,
+                               COALESCE(sm.thread_id, m.thread_id) AS thread_id,
+                               TRUE AS is_sent,
+                               sm.occurred_at,
+                               sm.contact_id
+                        FROM sent_messages sm
+                        LEFT JOIN LATERAL (
+                            SELECT m.thread_id, m.mailbox_state
+                            FROM email_messages m
+                            WHERE sm.thread_id IS NULL AND m.id = sm.id
+                            OFFSET 0
+                        ) m ON TRUE
+                        WHERE prev.stage = 10
+                          AND (sm.thread_id IS NOT NULL
+                               OR NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false))
+                        UNION ALL
+                        SELECT m.id, m.thread_id, FALSE AS is_sent,
+                               COALESCE(m.internal_date_ts, m.created_at) AS occurred_at,
+                               tc.id AS contact_id
+                        FROM (
+                            SELECT id FROM target_contacts WHERE prev.stage = 10 OFFSET 0
+                        ) tc
+                        JOIN LATERAL (
+                            -- Parameterized bound + ORDER BY forces partial
+                            -- idx_email_messages_from_contact_received_occurred
+                            -- over the broader idx_email_messages_from_contact_id.
+                            SELECT m.id, m.thread_id, m.link_id, m.internal_date_ts, m.created_at, m.mailbox_state
+                            FROM email_messages m
+                            WHERE m.from_contact_id = tc.id
+                              AND NOT m.is_sent AND NOT m.is_draft
+                              AND COALESCE(m.internal_date_ts, m.created_at)
+                                  <= COALESCE(prev.first_at, 'infinity'::timestamptz)
+                            ORDER BY COALESCE(m.internal_date_ts, m.created_at) ASC
+                        ) m ON TRUE
+                        WHERE m.link_id = $2
+                          AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                    ) s10_raw
+                    ORDER BY thread_id, is_sent DESC, occurred_at ASC, id ASC, contact_id ASC
+                ) s10
+                ORDER BY is_sent DESC, occurred_at ASC, id ASC, contact_id ASC
+                OFFSET 0
+            )
+            UNION ALL
+            (
+                -- Stage 1: latest 32 sent messages, deduplicated by thread_id.
+                SELECT * FROM (
+                    SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
+                    FROM (
+                        SELECT sm.id,
+                               COALESCE(sm.thread_id, m.thread_id) AS thread_id,
+                               TRUE AS is_sent,
+                               sm.occurred_at,
+                               sm.contact_id
+                        FROM (
+                            SELECT id, thread_id, occurred_at, contact_id
+                            FROM sent_messages
+                            WHERE prev.stage = 1
+                            ORDER BY occurred_at DESC, id ASC, contact_id ASC
+                            LIMIT 32
+                        ) sm
+                        LEFT JOIN LATERAL (
+                            SELECT m.thread_id, m.mailbox_state
+                            FROM email_messages m
+                            WHERE sm.thread_id IS NULL AND m.id = sm.id
+                            OFFSET 0
+                        ) m ON TRUE
+                        WHERE sm.thread_id IS NOT NULL
+                           OR NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                    ) s1_raw
+                    ORDER BY thread_id, occurred_at DESC, id ASC, contact_id ASC
+                ) s1_dedup
+                ORDER BY occurred_at DESC, id ASC, contact_id ASC
+                OFFSET 0
+            )
+            UNION ALL
+            (
+                -- Stage 11: deduplicated latest sent fallback when all 32 latest
+                -- sent messages were ineligible.
+                SELECT * FROM (
+                    SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
+                    FROM (
+                        SELECT sm.id,
+                               COALESCE(sm.thread_id, m.thread_id) AS thread_id,
+                               TRUE AS is_sent,
+                               sm.occurred_at,
+                               sm.contact_id
+                        FROM sent_messages sm
+                        LEFT JOIN LATERAL (
+                            SELECT m.thread_id, m.mailbox_state
+                            FROM email_messages m
+                            WHERE sm.thread_id IS NULL AND m.id = sm.id
+                            OFFSET 0
+                        ) m ON TRUE
+                        WHERE prev.stage = 11
+                          AND (sm.thread_id IS NOT NULL
+                               OR NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false))
+                    ) s11_raw
+                    ORDER BY thread_id, occurred_at DESC, id ASC, contact_id ASC
+                ) s11
+                ORDER BY occurred_at DESC, id ASC, contact_id ASC
+                OFFSET 0
+            )
+            UNION ALL
+            (
+                -- Stage 2: earliest 32 received messages for target_contacts[tc_ord],
+                -- deduplicated by thread_id before per-thread eligibility checks.
+                SELECT * FROM (
+                    SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
+                    FROM (
+                        SELECT m.id, m.thread_id, FALSE AS is_sent,
+                               COALESCE(m.internal_date_ts, m.created_at) AS occurred_at,
+                               tc.id AS contact_id
+                        FROM (
+                            SELECT id FROM target_contacts
+                            WHERE prev.stage = 2 AND ord = prev.tc_ord
+                            OFFSET 0
+                        ) tc
+                        JOIN LATERAL (
+                            SELECT m.id, m.thread_id, m.internal_date_ts, m.created_at
+                            FROM email_messages m
+                            WHERE m.from_contact_id = tc.id
+                              AND NOT m.is_sent AND NOT m.is_draft
+                              AND COALESCE(m.internal_date_ts, m.created_at)
+                                  <= COALESCE(prev.first_at, 'infinity'::timestamptz)
+                              AND m.link_id = $2
+                              AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                            ORDER BY COALESCE(m.internal_date_ts, m.created_at) ASC
+                            LIMIT 32
+                        ) m ON TRUE
+                    ) s2_raw
+                    ORDER BY thread_id, occurred_at ASC, id ASC, contact_id ASC
+                ) s2_dedup
+                ORDER BY occurred_at ASC, id ASC, contact_id ASC
+                OFFSET 0
+            )
+            UNION ALL
+            (
+                -- Stage 12: deduplicated earliest received fallback across all
+                -- target_contacts when 32 earliest received rows were ineligible.
+                SELECT * FROM (
+                    SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
+                    FROM (
+                        SELECT m.id, m.thread_id, FALSE AS is_sent,
+                               COALESCE(m.internal_date_ts, m.created_at) AS occurred_at,
+                               tc.id AS contact_id
+                        FROM (
+                            SELECT id FROM target_contacts WHERE prev.stage = 12 OFFSET 0
+                        ) tc
+                        JOIN LATERAL (
+                            SELECT m.id, m.thread_id, m.link_id, m.internal_date_ts, m.created_at, m.mailbox_state
+                            FROM email_messages m
+                            WHERE m.from_contact_id = tc.id
+                              AND NOT m.is_sent AND NOT m.is_draft
+                              AND COALESCE(m.internal_date_ts, m.created_at)
+                                  <= COALESCE(prev.first_at, 'infinity'::timestamptz)
+                            ORDER BY COALESCE(m.internal_date_ts, m.created_at) ASC
+                        ) m ON TRUE
+                        WHERE m.link_id = $2
+                          AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                    ) s12_raw
+                    ORDER BY thread_id, occurred_at ASC, id ASC, contact_id ASC
+                ) s12
+                ORDER BY occurred_at ASC, id ASC, contact_id ASC
+                OFFSET 0
+            )
+            UNION ALL
+            (
+                -- Stage 3: exact timestamp tie-break for earliest received message,
+                -- deduplicated by thread_id.
+                SELECT * FROM (
+                    SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
+                    FROM (
+                        SELECT m.id, m.thread_id, FALSE AS is_sent,
+                               COALESCE(m.internal_date_ts, m.created_at) AS occurred_at,
+                               tc.id AS contact_id
+                        FROM (
+                            SELECT id FROM target_contacts WHERE prev.stage = 3 OFFSET 0
+                        ) tc
+                        JOIN LATERAL (
+                            SELECT m.id, m.thread_id, m.link_id, m.internal_date_ts, m.created_at, m.mailbox_state
+                            FROM email_messages m
+                            WHERE m.from_contact_id = tc.id
+                              AND NOT m.is_sent AND NOT m.is_draft
+                              AND COALESCE(m.internal_date_ts, m.created_at) >= prev.first_at
+                              AND COALESCE(m.internal_date_ts, m.created_at) <= prev.first_at
+                            OFFSET 0
+                        ) m ON TRUE
+                        WHERE m.link_id = $2
+                          AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                    ) s3_raw
+                    ORDER BY thread_id, id ASC, contact_id ASC
+                ) s3_tie
+                ORDER BY id ASC, contact_id ASC
+                OFFSET 0
+            )
+            UNION ALL
+            (
+                -- Stage 4: latest 32 received messages (>= prev.last_at) for
+                -- target_contacts[tc_ord], deduplicated by thread_id.
+                SELECT * FROM (
+                    SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
+                    FROM (
+                        SELECT m.id, m.thread_id, FALSE AS is_sent,
+                               COALESCE(m.internal_date_ts, m.created_at) AS occurred_at,
+                               tc.id AS contact_id
+                        FROM (
+                            SELECT id FROM target_contacts
+                            WHERE prev.stage = 4 AND ord = prev.tc_ord
+                            OFFSET 0
+                        ) tc
+                        JOIN LATERAL (
+                            SELECT m.id, m.thread_id, m.internal_date_ts, m.created_at
+                            FROM email_messages m
+                            WHERE m.from_contact_id = tc.id
+                              AND NOT m.is_sent AND NOT m.is_draft
+                              AND COALESCE(m.internal_date_ts, m.created_at) >= prev.last_at
+                              AND m.link_id = $2
+                              AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                            ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC
+                            LIMIT 32
+                        ) m ON TRUE
+                    ) s4_raw
+                    ORDER BY thread_id, occurred_at DESC, id ASC, contact_id ASC
+                ) s4_dedup
+                ORDER BY occurred_at DESC, id ASC, contact_id ASC
+                OFFSET 0
+            )
+            UNION ALL
+            (
+                -- Stage 14: deduplicated latest received fallback across all
+                -- target_contacts when 32 latest received rows were ineligible.
+                SELECT * FROM (
+                    SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
+                    FROM (
+                        SELECT m.id, m.thread_id, FALSE AS is_sent,
+                               COALESCE(m.internal_date_ts, m.created_at) AS occurred_at,
+                               tc.id AS contact_id
+                        FROM (
+                            SELECT id FROM target_contacts WHERE prev.stage = 14 OFFSET 0
+                        ) tc
+                        JOIN LATERAL (
+                            SELECT m.id, m.thread_id, m.link_id, m.internal_date_ts, m.created_at, m.mailbox_state
+                            FROM email_messages m
+                            WHERE m.from_contact_id = tc.id
+                              AND NOT m.is_sent AND NOT m.is_draft
+                              AND COALESCE(m.internal_date_ts, m.created_at) >= prev.last_at
+                            ORDER BY COALESCE(m.internal_date_ts, m.created_at) DESC
+                        ) m ON TRUE
+                        WHERE m.link_id = $2
+                          AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                    ) s14_raw
+                    ORDER BY thread_id, occurred_at DESC, id ASC, contact_id ASC
+                ) s14
+                ORDER BY occurred_at DESC, id ASC, contact_id ASC
+                OFFSET 0
+            )
+            UNION ALL
+            (
+                -- Stage 5: exact timestamp tie-break for latest message at
+                -- prev.last_at, deduplicated by thread_id on received mail.
+                SELECT * FROM (
+                    SELECT id, thread_id, is_sent, occurred_at, contact_id
+                    FROM (
+                        SELECT DISTINCT ON (thread_id) id, thread_id, is_sent, occurred_at, contact_id
+                        FROM (
+                            SELECT m.id, m.thread_id, FALSE AS is_sent,
+                                   COALESCE(m.internal_date_ts, m.created_at) AS occurred_at,
+                                   tc.id AS contact_id
+                            FROM (
+                                SELECT id FROM target_contacts WHERE prev.stage = 5 OFFSET 0
+                            ) tc
+                            JOIN LATERAL (
+                                SELECT m.id, m.thread_id, m.link_id, m.internal_date_ts, m.created_at, m.mailbox_state
+                                FROM email_messages m
+                                WHERE m.from_contact_id = tc.id
+                                  AND NOT m.is_sent AND NOT m.is_draft
+                                  AND COALESCE(m.internal_date_ts, m.created_at) >= prev.last_at
+                                  AND COALESCE(m.internal_date_ts, m.created_at) <= prev.last_at
+                                OFFSET 0
+                            ) m ON TRUE
+                            WHERE m.link_id = $2
+                              AND NOT COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)
+                        ) s5_recv
+                        ORDER BY thread_id, id ASC, contact_id ASC
+                    ) s5_recv_dedup
+                    UNION ALL
+                    SELECT prev.sent_last_id, prev.sent_last_thread, TRUE,
+                           prev.sent_last_at, prev.sent_last_contact
+                    WHERE prev.stage = 5 AND prev.sent_last_at = prev.last_at
+                ) s5_tie
+                ORDER BY id ASC, contact_id ASC
+                OFFSET 0
+            )
+        ) stage_msg
+        -- Single per-thread eligibility predicate shared by every stage.
+        -- Threads already proven eligible by an earlier stage short-circuit.
+        WHERE stage_msg.thread_id = prev.first_thread
+           OR stage_msg.thread_id = prev.last_thread
+           OR stage_msg.thread_id = prev.sent_last_thread
+           OR (
+               EXISTS (
+                   SELECT 1 FROM (
+                       SELECT link_id FROM email_threads WHERE id = stage_msg.thread_id OFFSET 0
+                   ) t WHERE t.link_id = cb.link_id
+               )
+               AND NOT EXISTS (
+                   SELECT 1 FROM (
+                       SELECT link_id FROM crm_email_thread_exclusions
+                       WHERE team_id = $1 AND user_id = cb.owner AND thread_id = stage_msg.thread_id
+                       OFFSET 0
+                   ) e WHERE e.link_id = cb.link_id
+               )
+               AND (
+                   (cb.mode = 'all' AND NOT cb.has_blocks)
+                   OR (
+                       cb.mode = 'selected'
+                       AND NOT cb.has_blocks
+                       AND (stage_msg.thread_id IN (SELECT thread_id FROM selected_threads)) IS TRUE
+                   )
+                   OR EXISTS (
+                       WITH tm AS MATERIALIZED (
+                           SELECT id, from_contact_id
+                           FROM email_messages
+                           WHERE thread_id = stage_msg.thread_id AND NOT is_draft
+                       ), tp_contacts AS MATERIALIZED (
+                           SELECT from_contact_id AS contact_id FROM tm WHERE from_contact_id IS NOT NULL
+                           UNION
+                           SELECT r.contact_id
+                           FROM tm
+                           CROSS JOIN LATERAL (
+                               SELECT r.contact_id
+                               FROM email_message_recipients r
+                               WHERE r.message_id = tm.id
+                               OFFSET 0
+                           ) r
+                       ), tp AS MATERIALIZED (
+                           SELECT DISTINCT lower(ec.email_address) AS address,
+                                  lower(split_part(ec.email_address, '@', 2)) AS domain
+                           FROM tp_contacts p
+                           JOIN LATERAL (
+                               SELECT email_address FROM email_contacts WHERE id = p.contact_id OFFSET 0
+                           ) ec ON TRUE
+                       )
+                       SELECT 1
+                       WHERE CASE
+                           WHEN cb.mode = 'all'
+                             OR (stage_msg.thread_id IN (SELECT thread_id FROM selected_threads)) IS TRUE
+                             OR EXISTS (
+                                 SELECT 1 FROM tp
+                                 WHERE (tp.address IN (SELECT address FROM selected_addresses)) IS TRUE
+                                    OR EXISTS (
+                                        SELECT 1 FROM (
+                                            SELECT tp.domain AS suffix
+                                            UNION ALL
+                                            SELECT substr(tp.domain, i + 1)
+                                            FROM generate_series(1, length(tp.domain)) i
+                                            WHERE substr(tp.domain, i, 1) = '.'
+                                        ) s
+                                        WHERE (s.suffix IN (SELECT domain FROM selected_domains)) IS TRUE
+                                    )
+                             )
+                           THEN (
+                               NOT cb.has_blocks
+                               OR NOT EXISTS (
+                                   SELECT 1 FROM (SELECT DISTINCT domain FROM tp) td
+                                   CROSS JOIN LATERAL (
+                                       SELECT td.domain AS suffix
+                                       UNION
+                                       SELECT substr(td.domain, i + 1)
+                                       FROM generate_series(1, length(td.domain)) i
+                                       WHERE substr(td.domain, i, 1) = '.'
+                                   ) s
+                                   WHERE (
+                                       cb.has_personal_blocks
+                                       AND EXISTS (
+                                           SELECT 1 FROM crm_personal_email_blocklist b
+                                           WHERE b.team_id = $1 AND b.user_id = cb.owner
+                                             AND b.domain >= s.suffix AND b.domain <= s.suffix
+                                       )
+                                   ) OR (
+                                       cb.has_team_blocks
+                                       AND EXISTS (
+                                           SELECT 1 FROM crm_blocked_domains b
+                                           WHERE b.team_id = $1
+                                             AND b.domain >= s.suffix AND b.domain <= s.suffix
+                                       )
+                                   ) OR (
+                                       cb.has_company_blocks
+                                       AND EXISTS (
+                                           SELECT 1
+                                           FROM (
+                                               SELECT d.company_id
+                                               FROM crm_domains d
+                                               WHERE d.team_id = $1
+                                                 AND lower(d.domain) >= s.suffix AND lower(d.domain) <= s.suffix
+                                               OFFSET 0
+                                           ) d
+                                           JOIN LATERAL (
+                                               SELECT c.team_id, c.email_sync
+                                               FROM crm_companies c
+                                               WHERE c.id = d.company_id
+                                               OFFSET 0
+                                           ) c ON TRUE
+                                           WHERE c.team_id = $1 AND NOT c.email_sync
+                                       )
+                                   )
+                               )
+                           )
+                           ELSE FALSE
+                       END
+                   )
+               )
+           )
+        LIMIT 1
+    ) picked ON TRUE
+    WHERE prev.stage < 6 OR prev.stage >= 10
 )
-
-, selected_participants AS MATERIALIZED (
-    SELECT pd.owner, pd.contact_id
-    FROM participant_domains pd
-    JOIN selected_addresses a ON a.owner = pd.owner AND a.address = pd.address
-    UNION
-    SELECT pd.owner, pd.contact_id
-    FROM participant_domains pd
-    JOIN domain_suffixes s ON s.domain = pd.domain
-    JOIN selected_domains d ON d.owner = pd.owner AND d.domain = s.suffix
-), included_threads AS MATERIALIZED (
-    SELECT thread_id FROM contributed_threads WHERE mode = 'all'
-    UNION
-    SELECT ct.thread_id FROM contributed_threads ct
-    JOIN selected_threads r ON r.owner = ct.owner AND r.thread_id = ct.thread_id
-    UNION
-    SELECT p.thread_id FROM participants p
-    JOIN selected_participants s ON s.owner = p.owner AND s.contact_id = p.contact_id
-), eligible_threads AS MATERIALIZED (
-    SELECT thread_id FROM contributed_threads
-    -- Preserve hashed membership even when estimates predict few matches;
-    -- nested-loop semi-joins can become quadratic for an included history.
-    WHERE (thread_id IN (SELECT thread_id FROM included_threads)) IS TRUE
-      AND thread_id NOT IN (SELECT thread_id FROM blocked_threads)
-), eligible_messages AS MATERIALIZED (
-    SELECT m.* FROM matching_messages m
-    WHERE (m.thread_id IN (SELECT thread_id FROM eligible_threads)) IS TRUE
-)
-SELECT first_message.occurred_at AS first_at,
-       last_message.occurred_at AS last_at,
-       first_message.is_sent AS is_sent,
-       first_message.id AS first_message_id,
-       first_message.thread_id AS first_thread_id,
-       first_message.contact_id AS first_contact_id,
-       last_message.id AS last_message_id,
-       last_message.thread_id AS last_thread_id,
-       last_message.contact_id AS last_contact_id,
-       last_message.is_sent AS last_is_sent
+SELECT res.first_at,
+       res.last_at,
+       res.first_is_sent AS is_sent,
+       res.first_id AS first_message_id,
+       res.first_thread AS first_thread_id,
+       res.first_contact AS first_contact_id,
+       res.last_id AS last_message_id,
+       res.last_thread AS last_thread_id,
+       res.last_contact AS last_contact_id,
+       res.last_is_sent
 FROM (VALUES (1)) singleton(dummy)
-LEFT JOIN LATERAL (
-    -- The earliest sent message supplies both first_at and is_sent; fall
-    -- back to the earliest received message when there is no sent history.
-    SELECT * FROM eligible_messages
-    ORDER BY is_sent DESC, occurred_at, id, contact_id
-    LIMIT 1
-) first_message ON TRUE
-LEFT JOIN LATERAL (
-    SELECT * FROM eligible_messages
-    ORDER BY occurred_at DESC, id, contact_id
-    LIMIT 1
-) last_message ON TRUE
+LEFT JOIN resolved_ends res ON res.stage = 6
