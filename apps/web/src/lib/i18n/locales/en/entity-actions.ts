@@ -39,7 +39,7 @@ export default {
   taskViewBlockers: 'View blockers',
   taskReparentError: {
     one: 'Could not make the task a subtask. Try again.',
-    other: 'Could not make {{count}} tasks subtasks. Try again.',
+    other: 'Could not make all {{count}} tasks subtasks. Try again.',
   },
   notSpam: 'Not spam',
   restoreEmail: 'Restore',
