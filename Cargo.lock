@@ -18251,9 +18251,11 @@ dependencies = [
 name = "macro_rpc"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "chrono",
  "futures",
  "http 1.4.0",
+ "http-body 1.0.1",
  "hyper 1.9.0",
  "hyper-util",
  "macro_config",
