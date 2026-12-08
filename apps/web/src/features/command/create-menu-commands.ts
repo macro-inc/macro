@@ -2,7 +2,14 @@ import { CREATE_MENU_COMMAND_SCOPE } from '@app/constants/hotkeys';
 import { useHotkeyInterceptor } from '@app/signal/hotkeyRoot';
 import { registerHotkey } from '@core/hotkey/hotkeys';
 import PlusIcon from '@icon/system/regular/plus.svg';
-import { createMenuLayoutPending, launcherSearchMode } from './Launcher';
+import { createComputed, onCleanup } from 'solid-js';
+import {
+  bufferCreateMenuSearchKey,
+  clearPendingCreateMenuSearch,
+  createMenuLayoutPending,
+  createMenuOpen,
+  launcherSearchMode,
+} from './Launcher';
 import type { CreatableBlock } from './types';
 
 /**
@@ -11,6 +18,13 @@ import type { CreatableBlock } from './types';
  * create menu has mounted and taken focus, unless the menu is in search mode.
  */
 export function useCreateMenuCommands(items: CreatableBlock[]) {
+  createComputed(() => {
+    if (!createMenuOpen() || !launcherSearchMode()) {
+      clearPendingCreateMenuSearch();
+    }
+  });
+  onCleanup(clearPendingCreateMenuSearch);
+
   items.forEach((item) => {
     registerHotkey({
       hotkeyToken: item.hotkeyToken,
@@ -36,7 +50,8 @@ export function useCreateMenuCommands(items: CreatableBlock[]) {
   // layout mounts, a key after `c` would run its item from this scope or walk
   // up to the view the menu opened over (where `e` marks done); once the dialog
   // takes focus, it would reach the global scope (where `g` starts go-to); and
-  // a key's release would hand the active scope back to that view. Swallow
+  // a key's release would hand the active scope back to that view. Keep typed
+  // search text for the layout to consume on mount, and swallow
   // dispatched keys except Escape and Ctrl/Meta/Alt combinations until mount.
   // Releases with no keys still held skip interceptors and command lookup.
   useHotkeyInterceptor((context) => {
@@ -45,6 +60,10 @@ export function useCreateMenuCommands(items: CreatableBlock[]) {
     const { event } = context;
     if (event.key === 'Escape') return false;
 
-    return !event.ctrlKey && !event.metaKey && !event.altKey;
+    if (event.ctrlKey || event.metaKey || event.altKey) return false;
+    if (context.eventType === 'keydown' && !event.isComposing) {
+      bufferCreateMenuSearchKey(event.key);
+    }
+    return true;
   });
 }
