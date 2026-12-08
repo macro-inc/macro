@@ -262,18 +262,12 @@ const createAnalytics = () => {
   // this bundle was built for production.
   const metaPixelEnabled =
     !isTauri() && isProductionMetaHost(window.location.hostname);
-  // Google Tag Manager pushes every click onto `window.dataLayer` with the
-  // clicked element, and nothing ever trims it, so each view opened by a click
-  // stays in memory after it closes: about 2.6 MB per channel on iOS. The
-  // native apps have no ad clicks for gtag or GTM to attribute, so they load
-  // neither; `gtag` is never defined there.
-  const googleTagsEnabled = !isTauri();
 
   const initializeProviders = () => {
     if (disabled) return;
 
     if (!isPrivateCallPage()) {
-      if (googleTagsEnabled) tryInitialize(initializeGoogleAnalytics);
+      tryInitialize(initializeGoogleAnalytics);
       if (metaPixelEnabled) tryInitialize(initializeMetaPixel);
     }
     tryInitialize(() => initializePosthog(posthog));
@@ -298,7 +292,6 @@ const createAnalytics = () => {
     try {
       match(provider)
         .with('ga', () => {
-          if (!googleTagsEnabled) return;
           gtag('event', event, enriched);
         })
         .with('meta-pixel', () => {
@@ -381,7 +374,7 @@ const createAnalytics = () => {
     action: GoogleConversionAction,
     data?: { value?: number; currency?: string; transaction_id?: string }
   ) => {
-    if (disabled || !googleTagsEnabled) return;
+    if (disabled) return;
 
     try {
       gtag('event', 'conversion', {
@@ -441,13 +434,11 @@ const createAnalytics = () => {
     };
 
     try {
-      if (googleTagsEnabled) {
-        gtag('config', GA_ID, {
-          user_id: userID,
-          ...(email && { email }),
-          ...(rest.os && { os: rest.os }),
-        });
-      }
+      gtag('config', GA_ID, {
+        user_id: userID,
+        ...(email && { email }),
+        ...(rest.os && { os: rest.os }),
+      });
 
       if (metaPixelEnabled) {
         fbq('init', '639142540393286', {
@@ -543,7 +534,7 @@ const createAnalytics = () => {
     if (disabled) return;
 
     try {
-      if (googleTagsEnabled) gtag('config', GA_ID, { user_id: undefined });
+      gtag('config', GA_ID, { user_id: undefined });
 
       // `posthog.reset()` clears the persisted groups.
       syncedTeamGroupKey = undefined;
@@ -570,15 +561,13 @@ const createAnalytics = () => {
     const environment = getEnvironment();
 
     try {
-      if (googleTagsEnabled) {
-        gtag('event', 'page_view', {
-          [DEVICE_PROPERTY]: deviceType,
-          [ENVIRONMENT_PROPERTY]: environment,
-          page_title: pageTitle,
-          page_location: pageLocation,
-          page_path: pagePath,
-        });
-      }
+      gtag('event', 'page_view', {
+        [DEVICE_PROPERTY]: deviceType,
+        [ENVIRONMENT_PROPERTY]: environment,
+        page_title: pageTitle,
+        page_location: pageLocation,
+        page_path: pagePath,
+      });
 
       if (metaPixelEnabled) {
         fbq('track', 'PageView', {

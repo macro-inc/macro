@@ -1,7 +1,18 @@
+import { releaseClickedElementsAfterClicks } from '@app/lib/analytics/dataLayerElements';
 import { GOOGLE_ADS_ID } from '@app/lib/analytics/googleConversions';
+
+declare global {
+  interface Window {
+    /** The queue Google's tag and Tag Manager read and push to. */
+    dataLayer?: unknown[];
+  }
+}
 
 export const initializeGoogleAnalytics = () => {
   const G_ID = 'G-52HPEL3FTV';
+
+  window.dataLayer ??= [];
+  releaseClickedElementsAfterClicks(window.dataLayer);
 
   // Google Analytics
   const gaScript = document.createElement('script');
