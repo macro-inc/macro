@@ -42,7 +42,8 @@ function parentTaskProperty(task: TaskEntityWithProperties): Property {
 
 /**
  * Makes tasks subtasks of another task. The caller decides which tasks may
- * move (`tasksToReparent`); this only saves.
+ * move (`tasksToReparent`); this only saves. Call it in a component body: the
+ * default save is a mutation hook.
  */
 export function createTaskReparent(
   save: Pick<
@@ -62,21 +63,22 @@ export function createTaskReparent(
     parentId: string
   ): Promise<boolean> => {
     if (tasks.length === 0) return false;
+    const properties = tasks.map((task) => ({
+      entityId: task.id,
+      entityType: EntityType.TASK,
+      property: parentTaskProperty(task),
+      apiValues: {
+        valueType: 'ENTITY' as const,
+        refs: [{ entity_id: parentId, entity_type: EntityType.TASK }],
+      },
+    }));
     const interaction = beginInteraction('task.reparent', {
       attributes: { 'task.parent_id': parentId, 'task.count': tasks.length },
     });
     const saved = await ResultAsync.fromPromise(
       save.mutateAsync(
         {
-          properties: tasks.map((task) => ({
-            entityId: task.id,
-            entityType: EntityType.TASK,
-            property: parentTaskProperty(task),
-            apiValues: {
-              valueType: 'ENTITY',
-              refs: [{ entity_id: parentId, entity_type: EntityType.TASK }],
-            },
-          })),
+          properties,
           failureMessage: t('entityActions.taskReparentError', {
             count: tasks.length,
           }),
@@ -85,6 +87,7 @@ export function createTaskReparent(
       ),
       (error) => error
     );
+    if (saved.isErr()) interaction.span.error('Could not save the parent task');
     interaction.span.setAttr(
       'task.reparent.outcome',
       saved.isOk() ? 'saved' : 'failed'
