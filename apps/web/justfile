@@ -165,6 +165,19 @@ worker_build_root := justfile_directory() / "../../target/worker-build"
 [parallel]
 build-wasm: build-cache-wasm build-agent-fold-wasm build-database-sql-wasm build-natural-time-wasm build-pptx-engine-wasm build-docx-engine-wasm build-fig-engine-wasm build-psd-engine-wasm build-ai-engine-wasm build-password-import-wasm
 
+# `bun run dev:prepare`. CI (the channels e2e job) builds one package at a
+# time, as it always has; elsewhere they build in parallel.
+dev-prepare:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    if [ -z "${CI:-}" ]; then
+        exec just --justfile "{{justfile()}}" build-wasm
+    fi
+    for package in cache agent-fold database-sql natural-time pptx-engine docx-engine \
+        fig-engine psd-engine ai-engine password-import; do
+        just --justfile "{{justfile()}}" "build-$package-wasm"
+    done
+
 # The names dev recipes, tests and docs use for "make this package current".
 # A build-* already skips a package whose sources match its last build, so
 # these only run it.

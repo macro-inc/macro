@@ -111,7 +111,7 @@ so multi-megabyte generated modules and dependency maps remain safe to serve.
 
 `bun run dev:prepare`, which `bun run dev` and the local stack run first, makes
 the browser's wasm packages current with `just build-wasm`, every package in
-parallel. Each package is keyed by what it is built from: the files of the
+parallel (one at a time under CI). Each package is keyed by what it is built from: the files of the
 crates it compiles (as they are on disk, untracked files included), their
 slice of `Cargo.lock`, the toolchain and the build command
 (`apps/web/scripts/wasm-cache-key.ts`). A package whose key matches its last
