@@ -12,6 +12,7 @@
  * a placeholder of its estimated (then measured) height.
  */
 
+import { Telemetry } from '@macro-inc/observability';
 import {
   DIFFS_TAG_NAME,
   type DiffLineAnnotation,
@@ -231,14 +232,25 @@ export function PierreFileDiff(props: {
       ([diff, diffStyle, list], previous) => {
         if (!instance) return;
         instance.setOptions(currentOptions());
-        instance.render({
-          fileDiff: diff,
-          ...(fileContainer
-            ? { fileContainer }
-            : { containerWrapper: container }),
-          lineAnnotations: list,
-          forceRender: previous !== undefined && previous[1] !== diffStyle,
-        });
+        // A windowed diff highlights its whole file on the main thread as it
+        // first renders, the costliest step of a long file; time it.
+        const span = fileContainer
+          ? Telemetry.span('diff.render', { sampling: 'perf' })
+          : undefined;
+        span?.setAttr('diff.rows', diff.unifiedLineCount);
+        span?.setAttr('diff.style', diffStyle);
+        try {
+          instance.render({
+            fileDiff: diff,
+            ...(fileContainer
+              ? { fileContainer }
+              : { containerWrapper: container }),
+            lineAnnotations: list,
+            forceRender: previous !== undefined && previous[1] !== diffStyle,
+          });
+        } finally {
+          span?.end();
+        }
       }
     )
   );

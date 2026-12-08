@@ -7,6 +7,10 @@
  */
 
 import { createRenderQueue } from '@app/lib/utils/create-render-queue';
+import {
+  startUiOperation,
+  type UiOperation,
+} from '@app/observability/ui-operation';
 import ArrowsInIcon from '@icon/system/regular/arrows-in.svg';
 import ArrowsOutIcon from '@icon/system/regular/arrows-out.svg';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
@@ -220,6 +224,22 @@ function Stack(props: DiffListProps) {
   let revealed: Element | undefined;
   // A line Pierre has not rendered yet, scrolled to from its estimated offset.
   let linePending: LineRange | undefined;
+  // A jump to a file, or to a line in it, is timed until the target has
+  // rendered in place: a released or queued body mounts first, and a line in
+  // a windowed diff renders only after the scroll to its estimated offset.
+  let jump: UiOperation | undefined;
+  const endJump = (outcome?: 'cancelled') => {
+    if (outcome) jump?.finish(outcome);
+    else jump?.afterPaint();
+    jump = undefined;
+  };
+  // A file jump ends once its body shows; a line jump ends in revealLine.
+  const checkJump = () => {
+    if (!jump || !anchoredPath || !diffReveal.visible(anchoredPath)) return;
+    if (props.reveal?.()?.path === anchoredPath) return;
+    endJump();
+  };
+  onCleanup(() => endJump('cancelled'));
   const keepRevealed = () => {
     if (!revealed?.isConnected) return;
     const box = revealed.getBoundingClientRect();
@@ -265,9 +285,15 @@ function Stack(props: DiffListProps) {
       root?.querySelector(`[data-${range.side}] ${row}`) ??
       root?.querySelector(row);
     if (!line) {
-      scrollToUnrenderedLine(range, diffElement);
+      // A line outside the diff's hunks has no row: the file is the target.
+      if (
+        !scrollToUnrenderedLine(range, diffElement) &&
+        diffReveal.visible(anchoredPath)
+      )
+        endJump();
       return;
     }
+    endJump();
     releaseAnchor();
     revealed = line;
     line.scrollIntoView({ block: 'center', behavior: 'smooth' });
@@ -279,13 +305,14 @@ function Stack(props: DiffListProps) {
   const scrollToUnrenderedLine = (
     range: LineRange,
     diffElement: Element | null | undefined
-  ) => {
-    if (!diffElement) return;
+  ): boolean => {
+    if (!diffElement) return false;
     const top = diffHandles
       .get(range.path)
       ?.lineTop(range.lineNumber, range.side);
-    if (top === undefined) return;
+    if (top === undefined) return false;
     linePending = range;
+    jump?.span.setAttr('diff.line_windowed', true);
     const element = scroller();
     const wanted =
       element.scrollTop +
@@ -297,10 +324,11 @@ function Stack(props: DiffListProps) {
       Math.max(0, wanted),
       element.scrollHeight - element.clientHeight
     );
-    if (Math.abs(target - element.scrollTop) < 2) return;
+    if (Math.abs(target - element.scrollTop) < 2) return true;
     scrollingToAnchor = true;
     element.scrollTo({ top: target, behavior: 'instant' });
     settleAnchor();
+    return true;
   };
   // Wait for a quiet scroll interval so resize corrections do not interrupt
   // the initial smooth jump. Scroll events extend the interval on every frame.
@@ -311,8 +339,10 @@ function Stack(props: DiffListProps) {
       alignAnchor();
     }
     revealLine();
+    checkJump();
   }, 120);
   const releaseAnchor = () => {
+    endJump('cancelled');
     revealed = undefined;
     linePending = undefined;
     anchoredPath = undefined;
@@ -341,6 +371,7 @@ function Stack(props: DiffListProps) {
         alignAnchor();
         revealLine();
         keepRevealed();
+        checkJump();
       }
     );
   }
@@ -364,6 +395,14 @@ function Stack(props: DiffListProps) {
         if (!card) return;
         pendingSelection = undefined;
         anchoredPath = path;
+        jump = startUiOperation('diff.jump', {
+          attributes: {
+            'diff.file_count': view.entries().length,
+            'diff.body_mounted': diffReveal.visible(path),
+            'diff.body_released': diffReveal.height(path) !== undefined,
+            'diff.line': props.reveal?.()?.path === path,
+          },
+        });
         scrollingToAnchor = true;
         card.scrollIntoView({ block: 'start', behavior: 'smooth' });
         settleAnchor();
