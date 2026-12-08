@@ -3717,8 +3717,8 @@ export type BrowseConnectorCatalogData = {
         limit?: number;
         /**
          * List only apps Macro serves natively (the vendor's own MCP server,
-         * or GitHub's account link), never through the hosted directory or
-         * Macro Connect.
+         * or GitHub's account link), leaving out apps only the hosted directory
+         * or Macro Connect serves.
          */
         native?: boolean;
     };

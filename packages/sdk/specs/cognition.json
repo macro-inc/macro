@@ -1249,7 +1249,7 @@
           {
             "name": "native",
             "in": "query",
-            "description": "List only apps Macro serves natively (the vendor's own MCP server,\nor GitHub's account link), never through the hosted directory or\nMacro Connect.",
+            "description": "List only apps Macro serves natively (the vendor's own MCP server,\nor GitHub's account link), leaving out apps only the hosted directory\nor Macro Connect serves.",
             "required": false,
             "schema": {
               "type": "boolean"
