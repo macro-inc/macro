@@ -128,4 +128,13 @@ fn rpc_credentials_check_identity_chain_expiry_and_private_key() {
             .to_string()
             .contains("private key")
     );
+    let malformed_secret = "SENSITIVE_PRIVATE_KEY_PAYLOAD";
+    let malformed_key = format!(
+        "-----BEGIN {malformed_secret}-----\nnot-valid-base64!\n-----END {malformed_secret}-----\n"
+    );
+    let malformed_error =
+        rpc::validate_certificate(&cert, &malformed_key, &ca, identity, at(1)).unwrap_err();
+    let malformed_debug = format!("{malformed_error:?}");
+    assert!(malformed_debug.contains("invalid RPC private key PEM"));
+    assert!(!malformed_debug.contains(malformed_secret));
 }

@@ -198,8 +198,9 @@ pub(super) fn validate_certificate(
     )
     .context("verifying RPC server certificate chain")?;
 
-    let key =
-        PrivateKeyDer::from_pem_slice(key.as_bytes()).context("invalid RPC private key PEM")?;
+    // Drop the PEM parser error so malformed private key text cannot reach CI logs.
+    let key = PrivateKeyDer::from_pem_slice(key.as_bytes())
+        .map_err(|_| anyhow::anyhow!("invalid RPC private key PEM"))?;
     CertifiedKey::from_der(chain, key, &provider)
         .context("RPC private key does not match the certificate")?;
     Ok(())
