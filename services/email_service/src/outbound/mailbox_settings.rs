@@ -1,5 +1,6 @@
 use email_api_client_core::{models::*, ports::*, service::mailbox::MailboxApiService};
 use email_core::mailbox::settings::*;
+use email_labels_core::reads::LabelReads;
 use email_types::service::{label::Label, link::UserProvider};
 use uuid::Uuid;
 
@@ -26,13 +27,12 @@ where
         match mailbox.provider {
             UserProvider::Gmail => self.gmail.list_labels(mailbox.key.link_id).await,
             UserProvider::Outlook => self.outlook.labels(access(mailbox)).await,
-            UserProvider::Imap => {
-                email_db_client::labels::get::fetch_labels_by_link_id(&self.db, mailbox.key.link_id)
-                    .await
-                    .map_err(|_| EmailApiError::Transient {
-                        message: "IMAP keyword catalog unavailable".into(),
-                    })
-            }
+            UserProvider::Imap => email_labels_outbound::PgLabelCatalog(&self.db)
+                .labels_by_link_id(mailbox.key.link_id)
+                .await
+                .map_err(|_| EmailApiError::Transient {
+                    message: "IMAP keyword catalog unavailable".into(),
+                }),
         }
     }
     async fn create_label(

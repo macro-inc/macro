@@ -1,5 +1,7 @@
+use crate::contacts;
 use crate::parse::db_to_service;
-use crate::{contacts, labels};
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::PgLabelState;
 
 use chrono::{DateTime, Utc};
 use email_types::db;
@@ -53,7 +55,9 @@ pub async fn get_parsed_search_message_by_id(
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
-    let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *conn, &message_ids).await?;
+    let labels_map = PgLabelState(&mut *conn)
+        .message_labels_in_bulk(&message_ids)
+        .await?;
     let excluded = fetch_excluded_from_search(&mut *conn, &message_ids).await?;
 
     let sender = db_message
@@ -131,7 +135,9 @@ pub async fn get_parsed_search_messages_by_thread_ids(
     let senders_map = contacts::get::get_senders_contacts_map(&mut *conn, &message_ids).await?;
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
-    let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *conn, &message_ids).await?;
+    let labels_map = PgLabelState(&mut *conn)
+        .message_labels_in_bulk(&message_ids)
+        .await?;
     let excluded = fetch_excluded_from_search(&mut *conn, &message_ids).await?;
 
     let tasks: Vec<_> = db_messages
@@ -269,7 +275,9 @@ pub async fn get_parsed_search_messages_page_by_thread_id(
 
     let recipients_map = contacts::get::fetch_db_recipients_in_bulk(&mut *tx, &message_ids).await?;
 
-    let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *tx, &message_ids).await?;
+    let labels_map = PgLabelState(&mut *tx)
+        .message_labels_in_bulk(&message_ids)
+        .await?;
     let excluded = fetch_excluded_from_search(&mut *tx, &message_ids).await?;
     tx.commit().await?;
 

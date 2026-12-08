@@ -1,6 +1,7 @@
 use super::*;
-use email_core::message_labels::state as label_state;
-use email_outbound::label_state_pg::PgLabelState;
+use email_labels_core::state as label_state;
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::PgLabelState;
 use email_types::service::pubsub::{DetailedError, FailureReason, ProcessingError};
 use email_types::{db, service};
 use sqlx::{Postgres, Transaction};
@@ -97,8 +98,6 @@ impl InboxSyncLabelTransaction for PgInboxSyncTransaction {
         thread_id: Uuid,
         labels: &[String],
     ) -> Result<Vec<Uuid>, Self::Err> {
-        use email_db_client::labels::thread_gain;
-
         let user_labels: Vec<String> = labels
             .iter()
             .filter(|label| !service::label::system_labels::is_system(label))
@@ -107,28 +106,22 @@ impl InboxSyncLabelTransaction for PgInboxSyncTransaction {
 
         let mut absent = Vec::new();
         if !user_labels.is_empty() {
-            email_db_client::labels::pending_writes::lock_thread_label_writes(
-                &mut self.0,
-                &[thread_id],
-            )
-            .await
-            .map_err(anyhow::Error::from)?;
-            absent = thread_gain::absent_from_thread(&mut self.0, link_id, thread_id, &user_labels)
+            PgLabelState(&mut self.0)
+                .lock_thread_label_writes(&[thread_id])
+                .await
+                .map_err(anyhow::Error::from)?;
+            absent = PgLabelState(&mut self.0)
+                .absent_from_thread(link_id, thread_id, &user_labels)
                 .await
                 .map_err(anyhow::Error::from)?;
         }
 
-        email_db_client::labels::insert::insert_message_labels(
-            &mut self.0,
-            link_id,
-            message_id,
-            labels,
-            false,
-            &[],
-        )
-        .await?;
+        PgLabelState(&mut self.0)
+            .insert_message_labels(link_id, message_id, labels, false, &[])
+            .await?;
 
-        let carried = thread_gain::carried_by_messages(&mut self.0, &[message_id], &absent)
+        let carried = PgLabelState(&mut self.0)
+            .carried_by_messages(&[message_id], &absent)
             .await
             .map_err(anyhow::Error::from)?;
         Ok(carried.into_iter().map(|label| label.label_id).collect())
@@ -156,8 +149,8 @@ impl InboxSyncLabelTransaction for PgInboxSyncTransaction {
         message_id: Uuid,
         is_read: bool,
     ) -> Result<(), Self::Err> {
-        label_state::update_message_read_status(
-            &mut PgLabelState(&mut self.0),
+        email_core::message_labels::flags::update_message_read_status(
+            &mut email_outbound::message_flags_pg::PgMessageFlags(&mut self.0),
             message_id,
             link_id,
             is_read,

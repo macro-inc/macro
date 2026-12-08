@@ -1,10 +1,11 @@
 //! Persistence for message-label batches, preserving their transaction boundaries.
 use anyhow::Context;
-use email_core::message_labels::state as label_state;
 use email_core::models::UserProvider;
 use email_core::ports::EmailRepo;
-use email_db_client::labels::thread_gain;
-use email_outbound::label_state_pg::PgLabelState;
+use email_labels_core::reads::LabelReads;
+use email_labels_core::state as label_state;
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::PgLabelState;
 use email_types::service;
 use macro_user_id::user_id::MacroUserIdStr;
 use uuid::Uuid;
@@ -79,7 +80,8 @@ where
         label_id: Uuid,
         link_id: Uuid,
     ) -> Result<Option<MessageLabelDefinition>, Self::Err> {
-        let label = email_db_client::labels::get::fetch_label_by_id(&self.0, label_id, link_id)
+        let label = email_labels_outbound::PgLabelCatalog(&self.0)
+            .label_by_id(label_id, link_id)
             .await
             .inspect_err(|e| {
                 tracing::error!(error=?e, "unable to fetch label from db");
@@ -136,18 +138,14 @@ where
             if message_db_ids.is_empty() {
                 return Ok(StagedMessageLabels::default());
             }
-            email_db_client::labels::pending_writes::lock_thread_label_writes(&mut tx, &thread_ids)
+            PgLabelState(&mut tx)
+                .lock_thread_label_writes(&thread_ids)
                 .await
                 .context("Failed to lock the messages' threads")?;
-            let changed_ids = email_db_client::labels::get::messages_changing_label(
-                &mut *tx,
-                link_id,
-                &message_db_ids,
-                &provider_label_id,
-                is_adding,
-            )
-            .await
-            .context("Failed to read which messages change")?;
+            let changed_ids = PgLabelState(&mut tx)
+                .messages_changing_label(link_id, &message_db_ids, &provider_label_id, is_adding)
+                .await
+                .context("Failed to read which messages change")?;
             let provider_messages: Vec<(Uuid, String)> = messages
                 .iter()
                 .filter(|msg| changed_ids.contains(&msg.db_id))
@@ -174,14 +172,14 @@ where
             let mut absent = Vec::new();
             if is_adding {
                 for thread_id in &thread_ids {
-                    let missing = thread_gain::absent_from_thread(
-                        &mut tx,
-                        link_id,
-                        *thread_id,
-                        std::slice::from_ref(&provider_label_id),
-                    )
-                    .await
-                    .context("Failed to read the threads' labels")?;
+                    let missing = PgLabelState(&mut tx)
+                        .absent_from_thread(
+                            link_id,
+                            *thread_id,
+                            std::slice::from_ref(&provider_label_id),
+                        )
+                        .await
+                        .context("Failed to read the threads' labels")?;
                     absent.extend(missing.into_iter().map(|label| (*thread_id, label)));
                 }
                 label_state::insert_message_labels_batch(
@@ -204,8 +202,8 @@ where
             }
 
             if provider_label_id.as_str() == service::label::system_labels::UNREAD {
-                label_state::update_message_read_status_batch(
-                    &mut PgLabelState(&mut tx),
+                email_core::message_labels::flags::update_message_read_status_batch(
+                    &mut email_outbound::message_flags_pg::PgMessageFlags(&mut tx),
                     message_db_ids.clone(),
                     link_id,
                     !is_adding,
@@ -213,8 +211,8 @@ where
                 .await
                 .context("Failed to update message read status")?;
             } else if provider_label_id.as_str() == service::label::system_labels::STARRED {
-                label_state::update_message_starred_status_batch(
-                    &mut PgLabelState(&mut tx),
+                email_core::message_labels::flags::update_message_starred_status_batch(
+                    &mut email_outbound::message_flags_pg::PgMessageFlags(&mut tx),
                     message_db_ids.clone(),
                     link_id,
                     is_adding,
@@ -232,18 +230,18 @@ where
             }
 
             let absent_labels: Vec<Uuid> = absent.iter().map(|(_, label)| *label).collect();
-            let gaining =
-                thread_gain::carried_by_messages(&mut tx, &message_db_ids, &absent_labels)
-                    .await
-                    .context("Failed to read which threads gained the label")?
-                    .into_iter()
-                    .filter(|label| absent.contains(&(label.thread_id, label.label_id)))
-                    .map(|label| GainingThread {
-                        thread_id: label.thread_id,
-                        message_id: label.message_id,
-                        label_id: label.label_id,
-                    })
-                    .collect();
+            let gaining = PgLabelState(&mut tx)
+                .carried_by_messages(&message_db_ids, &absent_labels)
+                .await
+                .context("Failed to read which threads gained the label")?
+                .into_iter()
+                .filter(|label| absent.contains(&(label.thread_id, label.label_id)))
+                .map(|label| GainingThread {
+                    thread_id: label.thread_id,
+                    message_id: label.message_id,
+                    label_id: label.label_id,
+                })
+                .collect();
 
             Ok(StagedMessageLabels {
                 provider_messages,
@@ -325,7 +323,8 @@ impl<M> PgMessageLabels<M> {
         write_id: Uuid,
     ) -> anyhow::Result<Vec<Uuid>> {
         let mut tx = self.0.begin().await?;
-        email_db_client::labels::pending_writes::lock_thread_label_writes(&mut tx, thread_ids)
+        PgLabelState(&mut tx)
+            .lock_thread_label_writes(thread_ids)
             .await?;
         let restored = label_state::abandon_pending_label_writes(
             &mut PgLabelState(&mut tx),

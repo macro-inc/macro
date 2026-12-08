@@ -7,7 +7,7 @@ use email_types::service::link::Link;
 use std::collections::HashMap;
 use uuid::Uuid;
 
-pub use crate::message_labels::state::LabelWriteTurn;
+use email_labels_core::state::LabelWriteTurn;
 
 /// Legacy flag update required after inverting the first label in a payload.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

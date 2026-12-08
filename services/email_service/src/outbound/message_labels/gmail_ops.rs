@@ -4,8 +4,10 @@ use crate::outbound::persistence_error::InboxPersistenceError;
 use anyhow::Context;
 use email_api_client_core::models::EmailApiError;
 use email_core::message_labels::gmail_ops::NewerLabelWrites;
-use email_core::message_labels::state as label_state;
-use email_db_client::labels::pending_writes;
+use email_labels_core::reads::LabelReads;
+use email_labels_core::state as label_state;
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::{PgLabelCatalog, PgLabelState};
 use email_types::gmail::gmail_ops::GmailOpsPubsubMessage;
 use email_types::service::link::Link;
 use sqlx::{PgPool, Postgres, Transaction};
@@ -17,11 +19,8 @@ use {
     email_core::message_labels::gmail_ops::GmailOpsLinks,
     email_core::message_labels::gmail_ops::GmailOpsRetryQueue,
     email_core::message_labels::gmail_ops::LabelWriteRevert,
-    email_core::message_labels::gmail_ops::LabelWriteTurn,
     email_core::message_labels::gmail_ops::RevertedMessageFlag,
-};
-use {
-    email_outbound::label_state_pg::PgLabelCatalog, email_outbound::label_state_pg::PgLabelState,
+    email_labels_core::state::LabelWriteTurn,
 };
 
 #[cfg(test)]
@@ -66,7 +65,8 @@ impl GmailLabelWrites for PgGmailOps {
         labels: &[String],
         write_id: Uuid,
     ) -> Result<Vec<NewerLabelWrites>, Self::Err> {
-        let rows = pending_writes::newer_label_writes(&self.0, message_ids, labels, write_id)
+        let rows = PgLabelCatalog(&self.0)
+            .newer_label_writes(message_ids, labels, write_id)
             .await
             .context("Failed to read newer label writes")?;
         Ok(rows
@@ -130,7 +130,9 @@ async fn begin_locked<'c>(
         let thread_ids =
             email_db_client::messages::get::thread_ids_of_messages(&mut *tx, link_id, message_ids)
                 .await?;
-        pending_writes::lock_thread_label_writes(&mut tx, &thread_ids).await?;
+        PgLabelState(&mut tx)
+            .lock_thread_label_writes(&thread_ids)
+            .await?;
         Ok(tx)
     }
     .await
@@ -158,7 +160,8 @@ async fn revert_write(
         email_db_client::messages::get::thread_ids_of_messages(&mut *tx, link, &sent_ids)
             .await
             .context("Failed to read the threads of the reverted messages")?;
-    pending_writes::lock_thread_label_writes(&mut tx, &thread_ids)
+    PgLabelState(&mut tx)
+        .lock_thread_label_writes(&thread_ids)
         .await
         .context("Failed to lock the threads of the reverted messages")?;
     let reverted_ids = match change {
@@ -225,8 +228,8 @@ async fn invert_label_change(
     }
     match flag {
         RevertedMessageFlag::Read(is_read) => {
-            label_state::update_message_read_status_batch(
-                &mut PgLabelState(tx),
+            email_core::message_labels::flags::update_message_read_status_batch(
+                &mut email_outbound::message_flags_pg::PgMessageFlags(tx),
                 message_ids,
                 link,
                 is_read,
@@ -235,8 +238,8 @@ async fn invert_label_change(
             .context("Failed to revert message read status")?;
         }
         RevertedMessageFlag::Starred(is_starred) => {
-            label_state::update_message_starred_status_batch(
-                &mut PgLabelState(tx),
+            email_core::message_labels::flags::update_message_starred_status_batch(
+                &mut email_outbound::message_flags_pg::PgMessageFlags(tx),
                 message_ids,
                 link,
                 is_starred,

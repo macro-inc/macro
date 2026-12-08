@@ -3,10 +3,11 @@
 use super::error_policy::is_permanent_mutation_error;
 use super::{
     GmailLabelWrites, GmailMailboxOperations, GmailOpsLinks, GmailOpsRetryQueue, GmailOpsService,
-    LabelWriteRevert, LabelWriteTurn, RetryReason, RevertedMessageFlag, queue_name,
+    LabelWriteRevert, RetryReason, RevertedMessageFlag, queue_name,
 };
 use crate::mailbox::connection::ConnectionSourceError;
 use email_api_client_core::{models::EmailApiError, service::SEPARATE_LABEL_WRITES_BELOW};
+use email_labels_core::state::LabelWriteTurn;
 use email_types::gmail::gmail_ops::{GmailMessageRef, ModifyMessageLabelsBatchPayload};
 use email_types::service::{self, link::Link};
 use futures::future::BoxFuture;

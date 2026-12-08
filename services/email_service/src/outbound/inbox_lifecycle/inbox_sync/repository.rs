@@ -1,4 +1,5 @@
 use super::*;
+use email_labels_core::reads::LabelReads;
 use email_types::{db, service};
 use transaction::PgInboxSyncTransaction;
 
@@ -40,13 +41,15 @@ impl InboxSyncRepository for PgInboxSync {
     }
 
     async fn labels(&self, message_id: Uuid) -> Result<Vec<db::label::Label>, Self::Err> {
-        email_db_client::labels::get::fetch_message_labels(&self.0, message_id)
+        email_labels_outbound::PgLabelCatalog(&self.0)
+            .message_labels(message_id)
             .await
             .map_err(Into::into)
     }
 
     async fn pending_labels(&self, message_id: Uuid) -> Result<Vec<String>, Self::Err> {
-        email_db_client::labels::pending_writes::pending_provider_label_ids(&self.0, message_id)
+        email_labels_outbound::PgLabelCatalog(&self.0)
+            .pending_provider_label_ids(message_id)
             .await
             .map_err(anyhow::Error::from)
             .map_err(Into::into)

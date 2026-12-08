@@ -2,7 +2,8 @@ use super::*;
 use email_api_client_core::models::MailboxMessage;
 use email_core::mailbox::drafts::models::DraftCheckpoint;
 use email_core::models::label::LabelsGained;
-use email_db_client::labels::thread_gain;
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::PgLabelState;
 
 impl PgMailboxSync {
     async fn ingest_snapshot(
@@ -209,7 +210,8 @@ impl PgMailboxSync {
         let absent = if lease.is_import {
             Vec::new()
         } else {
-            thread_gain::absent_from_thread(&mut tx, lease.mailbox.link_id, thread_id, &tags)
+            PgLabelState(&mut tx)
+                .absent_from_thread(lease.mailbox.link_id, thread_id, &tags)
                 .await
                 .map_err(db_error)?
         };
@@ -270,7 +272,8 @@ impl PgMailboxSync {
             sqlx::query!("INSERT INTO email_message_labels (message_id,label_id) VALUES ($1,$2) ON CONFLICT DO NOTHING",message_id,label_id)
                 .execute(&mut *tx).await.map_err(db_error)?;
         }
-        let gained = thread_gain::carried_by_messages(&mut tx, &[message_id], &absent)
+        let gained = PgLabelState(&mut tx)
+            .carried_by_messages(&[message_id], &absent)
             .await
             .map_err(db_error)?;
         let labels_gained = LabelsGained::from_provider(

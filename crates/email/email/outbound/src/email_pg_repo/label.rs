@@ -1,14 +1,15 @@
 use crate::email_pg_repo::db_types::{
     LabelListVisibilityDbRow, LabelTypeDbRow, MessageListVisibilityDbRow,
 };
-use crate::label_state_pg::PgLabelState;
 use chrono::{DateTime, Utc};
-use email_core::message_labels::state as label_state;
 use email_core::models::{
     LabelListVisibility, LabelType, LinkLabel, MessageListVisibility, SimpleMessage,
     StagedGmailLabelWrite, StagedLabelChange, label::system_labels,
     mailbox_action::GmailFolderMove,
 };
+use email_labels_core::state as label_state;
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::PgLabelState;
 use sqlx::PgPool;
 use uuid::Uuid;
 
@@ -225,7 +226,8 @@ pub(super) async fn stage_thread_label_change(
     write_id: Uuid,
 ) -> Result<Option<StagedLabelChange>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    email_db_client::labels::pending_writes::lock_thread_label_writes(&mut tx, &[thread_id])
+    PgLabelState(&mut tx)
+        .lock_thread_label_writes(&[thread_id])
         .await?;
     let staged = stage_locked_label_change(
         &mut tx,
@@ -254,7 +256,8 @@ pub(super) async fn stage_gmail_folder_move(
     folder_move: GmailFolderMove,
 ) -> Result<Option<Vec<StagedGmailLabelWrite>>, sqlx::Error> {
     let mut tx = pool.begin().await?;
-    email_db_client::labels::pending_writes::lock_thread_label_writes(&mut tx, &[thread_id])
+    PgLabelState(&mut tx)
+        .lock_thread_label_writes(&[thread_id])
         .await?;
     let messages = super::mailbox_action::messages(&mut *tx, link_id, thread_id).await?;
     let mut staged = Vec::new();
@@ -298,24 +301,15 @@ async fn stage_locked_label_change(
         return Ok(None);
     }
     let message_ids: Vec<Uuid> = messages.iter().map(|message| message.db_id).collect();
-    let changed_ids = email_db_client::labels::get::messages_changing_label(
-        &mut **tx,
-        link_id,
-        &message_ids,
-        provider_label_id,
-        add,
-    )
-    .await?;
+    let changed_ids = PgLabelState(tx)
+        .messages_changing_label(link_id, &message_ids, provider_label_id, add)
+        .await?;
 
     let mut absent = Vec::new();
     if add {
-        absent = email_db_client::labels::thread_gain::absent_from_thread(
-            tx,
-            link_id,
-            thread_id,
-            &[provider_label_id.to_owned()],
-        )
-        .await?;
+        absent = PgLabelState(tx)
+            .absent_from_thread(link_id, thread_id, &[provider_label_id.to_owned()])
+            .await?;
         insert_message_labels_batch(&mut **tx, &message_ids, provider_label_id, link_id).await?;
     } else {
         delete_message_labels_batch(&mut **tx, &message_ids, provider_label_id, link_id).await?;
@@ -384,7 +378,8 @@ pub(super) async fn revert_staged_label_change(
     local_message_ids: &[Uuid],
 ) -> Result<(), sqlx::Error> {
     let mut tx = pool.begin().await?;
-    email_db_client::labels::pending_writes::lock_thread_label_writes(&mut tx, &[thread_id])
+    PgLabelState(&mut tx)
+        .lock_thread_label_writes(&[thread_id])
         .await?;
     label_state::abandon_pending_label_writes(
         &mut PgLabelState(&mut tx),

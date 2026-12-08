@@ -2,55 +2,6 @@ use email_types::email::{db, service};
 use sqlx::types::Uuid;
 use sqlx::{Executor, PgPool, Postgres};
 
-#[tracing::instrument(skip(pool), err)]
-pub async fn insert_message_label(
-    pool: &PgPool,
-    message_id: Uuid,
-    provider_label_id: &str,
-    link_id: Uuid,
-) -> anyhow::Result<()> {
-    if provider_label_id.is_empty() {
-        anyhow::bail!("Provider label ID cannot be empty");
-    }
-
-    let result = sqlx::query!(
-        r#"
-        WITH label_lookup AS (
-            SELECT id FROM email_labels
-            WHERE link_id = $2 AND provider_label_id = $3
-        )
-        INSERT INTO email_message_labels (message_id, label_id)
-        SELECT $1, id FROM label_lookup
-        ON CONFLICT (message_id, label_id) DO NOTHING
-        RETURNING (SELECT COUNT(*) FROM label_lookup) AS label_found
-        "#,
-        message_id,
-        link_id,
-        provider_label_id
-    )
-    .fetch_optional(pool)
-    .await?;
-
-    // Check if the label was found
-    match result {
-        Some(record) if record.label_found.unwrap_or(0) > 0 => Ok(()),
-        // the label we were trying to insert a relation for doesn't exist. this shouldn't happen
-        _ => {
-            tracing::warn!(
-                message_id = %message_id,
-                provider_label_id = %provider_label_id,
-                link_id = %link_id,
-                "No message label found to create relation for"
-            );
-            anyhow::bail!(
-                "No label found for link_id {} with provider_label_id {}",
-                link_id,
-                provider_label_id
-            )
-        }
-    }
-}
-
 /// Inserts a label for multiple messages at once
 pub async fn insert_message_labels_batch<'e, E>(
     executor: E,
@@ -177,64 +128,6 @@ pub async fn insert_or_update_labels(
     .await?;
 
     Ok(())
-}
-
-#[tracing::instrument(skip(pool, service_label), err)]
-pub async fn insert_label(
-    pool: &PgPool,
-    mut service_label: service::label::Label,
-) -> anyhow::Result<service::label::Label> {
-    if service_label.id.is_none() {
-        service_label.id = Some(macro_uuid::generate_uuid_v7());
-    }
-
-    // Convert to DB model
-    let db_label: db::label::Label = service_label.clone().into();
-
-    // Insert the label into the database
-    let inserted_label = sqlx::query_as!(
-        db::label::Label,
-        r#"
-        INSERT INTO email_labels (
-            id,
-            link_id,
-            provider_label_id,
-            name,
-            message_list_visibility,
-            label_list_visibility,
-            type
-        )
-        VALUES ($1, $2, $3, $4, $5, $6, $7)
-        ON CONFLICT (link_id, provider_label_id) DO UPDATE
-        SET
-            name = EXCLUDED.name,
-            message_list_visibility = EXCLUDED.message_list_visibility,
-            label_list_visibility = EXCLUDED.label_list_visibility,
-            type = EXCLUDED.type
-        RETURNING 
-            id,
-            link_id,
-            provider_label_id,
-            name,
-            created_at,
-            message_list_visibility as "message_list_visibility: _",
-            label_list_visibility as "label_list_visibility: _",
-            type as "type_: _"
-        "#,
-        db_label.id,
-        db_label.link_id,
-        db_label.provider_label_id,
-        db_label.name,
-        db_label.message_list_visibility as _,
-        db_label.label_list_visibility as _,
-        db_label.type_ as _
-    )
-    .fetch_one(pool)
-    .await?;
-
-    let populated_service_label: service::label::Label = inserted_label.into();
-
-    Ok(populated_service_label)
 }
 
 /// inserts the labels of an email into the database in a batch. Labels in

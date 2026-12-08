@@ -1,6 +1,7 @@
 use email_core::models::label::LabelsGained;
 use email_core::models::mailbox_action::*;
-use email_db_client::labels::thread_gain;
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::PgLabelState;
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
 use uuid::Uuid;
@@ -147,13 +148,9 @@ pub(super) async fn enqueue(
         .await?;
             if threads.insert(message.thread_id) {
                 // Before this command's own pending category overlays the thread.
-                let missing = thread_gain::absent_from_thread(
-                    &mut tx,
-                    link_id,
-                    message.thread_id,
-                    &added_category,
-                )
-                .await?;
+                let missing = PgLabelState(&mut tx)
+                    .absent_from_thread(link_id, message.thread_id, &added_category)
+                    .await?;
                 absent.extend(missing.into_iter().map(|label| (message.thread_id, label)));
             }
             insert_pending_target(
@@ -177,7 +174,9 @@ pub(super) async fn enqueue(
     }
     let message_ids: Vec<Uuid> = targets.iter().map(|target| target.message_id).collect();
     let absent_labels: Vec<Uuid> = absent.iter().map(|(_, label)| *label).collect();
-    let carried = thread_gain::carried_by_messages(&mut tx, &message_ids, &absent_labels).await?;
+    let carried = PgLabelState(&mut tx)
+        .carried_by_messages(&message_ids, &absent_labels)
+        .await?;
     for thread_id in threads {
         email_db_client::threads::update::recompute_thread_metadata(&mut tx, thread_id, link_id)
             .await?;

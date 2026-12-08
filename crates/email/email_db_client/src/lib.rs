@@ -3,7 +3,6 @@ pub mod backfill;
 pub mod contacts;
 pub mod crm_cleanup;
 pub mod histories;
-pub mod labels;
 pub mod links;
 pub mod links_history;
 pub mod messages;

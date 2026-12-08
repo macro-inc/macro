@@ -1,5 +1,6 @@
 use super::database_error::{database_error, is_unstorable};
 use super::*;
+use email_labels_core::reads::LabelReads;
 use email_types::service::{
     message::{Message, SimpleMessage},
     thread::ThreadProviderMap,
@@ -23,17 +24,17 @@ fn skipped(
 impl MessageResyncRepository for PgBackfillWorker {
     type ResyncError = BackfillDatabaseError;
     async fn resync_labels(&self, message: Uuid) -> Result<Vec<String>, Self::ResyncError> {
-        Ok(
-            email_db_client::labels::get::fetch_message_labels(&self.jobs.0, message)
-                .await
-                .map_err(database_error)?
-                .into_iter()
-                .map(|label| label.provider_label_id)
-                .collect(),
-        )
+        Ok(email_labels_outbound::PgLabelCatalog(&self.jobs.0)
+            .message_labels(message)
+            .await
+            .map_err(database_error)?
+            .into_iter()
+            .map(|label| label.provider_label_id)
+            .collect())
     }
     async fn resync_pending_labels(&self, message: Uuid) -> Result<Vec<String>, Self::ResyncError> {
-        email_db_client::labels::pending_writes::pending_provider_label_ids(&self.jobs.0, message)
+        email_labels_outbound::PgLabelCatalog(&self.jobs.0)
+            .pending_provider_label_ids(message)
             .await
             .map_err(|e| database_error(e.into()))
     }
@@ -128,12 +129,10 @@ impl BackfillImportRepository for PgBackfillWorker {
         message: &mut Message,
         snapshot: Option<&InboxSyncResync>,
     ) -> Result<(), BackfillDatabaseError> {
-        let snapshot = snapshot.map(
-            |snapshot| email_db_client::messages::insert::ResyncSnapshot {
-                stored_labels: snapshot.stored_labels.clone(),
-                pending_labels: snapshot.pending_labels.clone(),
-            },
-        );
+        let snapshot = snapshot.map(|snapshot| email_labels_core::resync::ResyncSnapshot {
+            stored_labels: snapshot.stored_labels.clone(),
+            pending_labels: snapshot.pending_labels.clone(),
+        });
         email_db_client::messages::insert::insert_message(
             &self.jobs.0,
             thread,

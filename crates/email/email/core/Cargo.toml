@@ -30,6 +30,7 @@ chrono-tz = {workspace = true}
 crm_core = { workspace = true, default-features = false }
 email_api_client_core = { workspace = true, optional = true  }
 email_thread_id = { workspace = true }
+email_labels_core = { workspace = true }
 email_types = { workspace = true }
 email_utils = { workspace = true }
 entity_access_core = { workspace = true, default-features = false }

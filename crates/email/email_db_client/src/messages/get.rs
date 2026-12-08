@@ -1,9 +1,11 @@
 use std::collections::HashMap;
 
-use crate::labels::get;
 use crate::parse::db_to_service;
 use crate::parse::db_to_service::map_attachmentless_db_message_to_service;
-use crate::{attachments, contacts, labels, messages};
+use crate::{attachments, contacts, messages};
+use email_labels_core::reads::LabelReads;
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::{PgLabelCatalog, PgLabelState};
 
 use email_types::email::db;
 use email_types::email::service::message::Message;
@@ -224,7 +226,9 @@ pub async fn fetch_messages_metadata(
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
-    let labels_map = get::fetch_message_labels_in_bulk(&mut *conn, &message_ids).await?;
+    let labels_map = PgLabelState(&mut *conn)
+        .message_labels_in_bulk(&message_ids)
+        .await?;
 
     let mut processed_messages = Vec::with_capacity(db_messages.len());
     for message in db_messages {
@@ -296,7 +300,9 @@ pub async fn fetch_messages_with_labels(
 
     let message_ids: Vec<Uuid> = db_messages.iter().map(|m| m.id).collect();
 
-    let labels_map = get::fetch_message_labels_in_bulk(conn, &message_ids).await?;
+    let labels_map = PgLabelCatalog(conn)
+        .message_labels_in_bulk(&message_ids)
+        .await?;
 
     let mut processed_messages = Vec::with_capacity(db_messages.len());
     for message in db_messages {
@@ -491,6 +497,7 @@ pub async fn convert_db_messages_to_service_concurrent(
         .map(|m| m.id)
         .collect();
 
+    let labels = PgLabelCatalog(pool);
     // Fetch all data concurrently using bulk functions
     let (
         senders_map,
@@ -504,7 +511,7 @@ pub async fn convert_db_messages_to_service_concurrent(
         contacts::get::fetch_senders_by_message_ids(pool, &message_ids),
         contacts::get::fetch_db_recipients_in_bulk(pool, &message_ids),
         messages::scheduled::get::fetch_scheduled_messages_in_bulk(pool, &message_ids),
-        labels::get::fetch_message_labels_in_bulk(pool, &message_ids),
+        labels.message_labels_in_bulk(&message_ids),
         attachments::provider::fetch_db_attachments_in_bulk(pool, &message_ids_with_attachments),
         attachments::draft::fetch_db_draft_attachments_in_bulk(pool, &draft_message_ids),
         attachments::forwarded::fetch_forwarded_attachments_in_bulk(pool, &draft_message_ids),

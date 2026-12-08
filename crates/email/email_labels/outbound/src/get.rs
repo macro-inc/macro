@@ -1,18 +1,12 @@
 #[cfg(test)]
 mod test;
 
+use email_labels_core::reads::LabelledMessage;
 use email_types::db;
 use email_types::email::service::label;
 use sqlx::PgPool;
 use sqlx::types::Uuid;
-use std::collections::{HashMap, HashSet};
-
-/// A message carrying a label, and its thread.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct LabelledMessage {
-    pub message_id: Uuid,
-    pub thread_id: Uuid,
-}
+use std::collections::HashMap;
 
 /// Up to `limit` messages of `link_id` carrying the provider label, in message
 /// id order after `after` (the nil id for the first page).
@@ -60,38 +54,6 @@ pub async fn fetch_labelled_messages_page(
     tx.commit().await?;
     messages.sort_by_key(|message| message.message_id);
     Ok(messages)
-}
-
-/// retrieves a message label if it exists
-#[tracing::instrument(skip(pool), err)]
-pub async fn fetch_message_label(
-    pool: &PgPool,
-    message_id: Uuid,
-    provider_label_id: &str,
-    link_id: Uuid,
-) -> anyhow::Result<Option<label::MessageLabel>> {
-    if provider_label_id.is_empty() {
-        anyhow::bail!("Provider label ID cannot be empty");
-    }
-
-    let record = sqlx::query_as!(
-        db::label::MessageLabel,
-        r#"
-        SELECT ml.message_id AS "message_id!", ml.label_id AS "label_id!"
-        FROM email_effective_message_labels ml
-        JOIN email_labels l ON ml.label_id = l.id
-        WHERE ml.message_id = $1
-        AND l.provider_label_id = $2
-        AND l.link_id = $3
-        "#,
-        message_id,
-        provider_label_id,
-        link_id
-    )
-    .fetch_optional(pool)
-    .await?;
-
-    Ok(record.map(Into::into))
 }
 
 #[tracing::instrument(skip(pool), err)]
@@ -196,47 +158,6 @@ where
 }
 
 #[tracing::instrument(skip(pool), err)]
-pub async fn find_missing_provider_labels(
-    pool: &PgPool,
-    link_id: Uuid,
-    provider_label_ids: HashSet<String>,
-) -> anyhow::Result<Vec<String>> {
-    if provider_label_ids.is_empty() {
-        return Ok(Vec::new());
-    }
-
-    // Convert HashSet to Vec for the SQL query
-    let provider_label_ids_vec: Vec<String> = provider_label_ids.into_iter().collect();
-
-    // Query the database for existing labels
-    let existing_labels = sqlx::query!(
-        r#"
-        SELECT provider_label_id
-        FROM email_labels
-        WHERE link_id = $1 AND provider_label_id = ANY($2)
-        "#,
-        link_id,
-        &provider_label_ids_vec
-    )
-    .fetch_all(pool)
-    .await?;
-
-    // Create a set of existing provider label IDs for efficient lookup
-    let existing_provider_label_ids: std::collections::HashSet<String> = existing_labels
-        .into_iter()
-        .map(|record| record.provider_label_id)
-        .collect();
-
-    // Filter out the labels that already exist
-    let missing_labels: Vec<String> = provider_label_ids_vec
-        .into_iter()
-        .filter(|id| !existing_provider_label_ids.contains(id))
-        .collect();
-
-    Ok(missing_labels)
-}
-
-#[tracing::instrument(skip(pool), err)]
 pub async fn fetch_labels_by_link_id(
     pool: &PgPool,
     link_id: Uuid,
@@ -331,5 +252,25 @@ where
         add,
     )
     .fetch_all(executor)
+    .await
+}
+
+/// The message's stored provider label ids, without the effective-label
+/// overlay.
+pub async fn stored_provider_label_ids(
+    conn: &mut sqlx::PgConnection,
+    message_id: Uuid,
+) -> Result<Vec<String>, sqlx::Error> {
+    // The text matches the query `insert_message_with_tx` ran inline.
+    sqlx::query_scalar!(
+        r#"
+            SELECT l.provider_label_id
+            FROM email_message_labels ml
+            JOIN email_labels l ON l.id = ml.label_id
+            WHERE ml.message_id = $1
+            "#,
+        message_id,
+    )
+    .fetch_all(conn)
     .await
 }

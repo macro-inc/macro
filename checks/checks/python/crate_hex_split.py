@@ -146,6 +146,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/email/email_api_client": "no_inbound",
     "crates/email/email_db_client": "not_hexagonal",
     "crates/email/email_formatting": "not_hexagonal",
+    "crates/email/email_labels": "no_inbound",
     "crates/email/email_utils": "not_hexagonal",
     "crates/email/email_validator": "not_hexagonal",
     "crates/email/generic_email_domains": "not_hexagonal",

@@ -1,6 +1,6 @@
-//! Label-state decisions over statement-sized persistence capabilities.
+//! Gmail label-write rules and label relation and catalog writes over
+//! statement-sized persistence capabilities.
 
-#[cfg(feature = "mailbox")]
 use email_types::service::label::Label;
 use std::collections::HashMap;
 use uuid::Uuid;
@@ -115,11 +115,7 @@ pub trait PendingLabelConfirm: Send {
 }
 
 /// Record a nonempty pending-write batch.
-#[tracing::instrument(
-    target = "email_db_client::labels::pending_writes",
-    skip(executor, message_ids),
-    err
-)]
+#[tracing::instrument(skip(executor, message_ids), err)]
 pub async fn mark_pending_label_writes<Q: PendingLabelMark>(
     executor: &mut Q,
     link_id: Uuid,
@@ -143,11 +139,7 @@ pub async fn mark_pending_label_writes<Q: PendingLabelMark>(
 }
 
 /// Confirm a nonempty pending-write batch within its existing transaction.
-#[tracing::instrument(
-    target = "email_db_client::labels::pending_writes",
-    skip(tx, message_ids),
-    err
-)]
+#[tracing::instrument(skip(tx, message_ids), err)]
 pub async fn confirm_pending_label_writes<Q: PendingLabelConfirm>(
     tx: &mut Q,
     message_ids: &[Uuid],
@@ -160,11 +152,7 @@ pub async fn confirm_pending_label_writes<Q: PendingLabelConfirm>(
 }
 
 /// Interpret each label's facts, then combine turns for each message.
-#[tracing::instrument(
-    target = "email_db_client::labels::pending_writes",
-    skip(executor, message_ids),
-    err
-)]
+#[tracing::instrument(skip(executor, message_ids), err)]
 pub async fn label_write_turns<Q: PendingLabelQueries>(
     executor: &mut Q,
     message_ids: &[Uuid],
@@ -200,11 +188,7 @@ pub async fn label_write_turns<Q: PendingLabelQueries>(
 }
 
 /// Restore abandoned writes within the caller's existing transaction and locks.
-#[tracing::instrument(
-    target = "email_db_client::labels::pending_writes",
-    skip(tx, message_ids),
-    err
-)]
+#[tracing::instrument(skip(tx, message_ids), err)]
 pub async fn abandon_pending_label_writes<Q: PendingLabelRestore>(
     tx: &mut Q,
     link_id: Uuid,
@@ -237,7 +221,7 @@ pub async fn abandon_pending_label_writes<Q: PendingLabelRestore>(
     Ok(restored_ids)
 }
 
-/// Statement-sized message label and flag updates.
+/// Statement-sized message label updates.
 pub trait MessageLabelQueries: Send {
     /// Insert label relations and return their affected count.
     fn insert(
@@ -260,31 +244,10 @@ pub trait MessageLabelQueries: Send {
         labels: &[String],
         link: Uuid,
     ) -> impl Future<Output = anyhow::Result<()>> + Send;
-    /// Update one message's read flag, returning its id when found.
-    fn read(
-        &mut self,
-        message: Uuid,
-        link: Uuid,
-        read: bool,
-    ) -> impl Future<Output = anyhow::Result<Option<Uuid>>> + Send;
-    /// Update read flags and return their affected count.
-    fn read_batch(
-        &mut self,
-        messages: Vec<Uuid>,
-        link: Uuid,
-        read: bool,
-    ) -> impl Future<Output = anyhow::Result<usize>> + Send;
-    /// Update starred flags and return their affected count.
-    fn starred_batch(
-        &mut self,
-        messages: Vec<Uuid>,
-        link: Uuid,
-        starred: bool,
-    ) -> impl Future<Output = anyhow::Result<usize>> + Send;
 }
 
 /// Validate and insert one label across a batch.
-#[tracing::instrument(target = "email_db_client::labels::insert", skip(executor), err)]
+#[tracing::instrument(skip(executor), err)]
 pub async fn insert_message_labels_batch<Q: MessageLabelQueries>(
     executor: &mut Q,
     message_ids: &Vec<Uuid>,
@@ -303,7 +266,7 @@ pub async fn insert_message_labels_batch<Q: MessageLabelQueries>(
 }
 
 /// Validate and remove one label across a batch.
-#[tracing::instrument(target = "email_db_client::labels::delete", skip(executor), err)]
+#[tracing::instrument(skip(executor), err)]
 pub async fn delete_message_labels_batch<Q: MessageLabelQueries>(
     executor: &mut Q,
     message_ids: &Vec<Uuid>,
@@ -322,7 +285,7 @@ pub async fn delete_message_labels_batch<Q: MessageLabelQueries>(
 }
 
 /// Skip an empty label deletion before requesting its statement.
-#[tracing::instrument(target = "email_db_client::labels::delete", skip(tx), err)]
+#[tracing::instrument(skip(tx), err)]
 pub async fn delete_db_message_labels<Q: MessageLabelQueries>(
     tx: &mut Q,
     message_id: Uuid,
@@ -336,72 +299,7 @@ pub async fn delete_db_message_labels<Q: MessageLabelQueries>(
         .await
 }
 
-/// Update one message's read state and diagnose a missing or foreign message.
-#[tracing::instrument(target = "email_db_client::messages::update", skip(tx), err)]
-pub async fn update_message_read_status<Q: MessageLabelQueries>(
-    tx: &mut Q,
-    message_id: Uuid,
-    link_id: Uuid,
-    is_read: bool,
-) -> anyhow::Result<Option<Uuid>> {
-    let result = tx.read(message_id, link_id, is_read).await?;
-    if result.is_none() {
-        tracing::warn!(target: "email_db_client::messages::update", message_id = %message_id, link_id = %link_id,
-            "No message was updated - message may not exist or doesn't belong to the inbox");
-    }
-    Ok(result)
-}
-
-/// Update a read batch and interpret the number of matching messages.
-#[tracing::instrument(target = "email_db_client::messages::update", skip(executor), err)]
-pub async fn update_message_read_status_batch<Q: MessageLabelQueries>(
-    executor: &mut Q,
-    message_ids: Vec<Uuid>,
-    link_id: Uuid,
-    is_read: bool,
-) -> anyhow::Result<usize> {
-    if message_ids.is_empty() {
-        return Ok(0);
-    }
-    let requested_count = message_ids.len();
-    let updated_count = executor.read_batch(message_ids, link_id, is_read).await?;
-    if updated_count == 0 {
-        anyhow::bail!(
-            "no messages updated for link {link_id}: none of the {} requested ids belong to it",
-            requested_count
-        );
-    }
-    if updated_count < requested_count {
-        tracing::warn!(target: "email_db_client::messages::update", requested_count = requested_count, updated_count = updated_count, link_id = %link_id,
-            "Some messages were not updated - they may not exist or don't belong to the inbox");
-    }
-    Ok(updated_count)
-}
-
-/// Update a starred batch; unlike read batches a zero count only warns.
-#[tracing::instrument(target = "email_db_client::messages::update", skip(executor), err)]
-pub async fn update_message_starred_status_batch<Q: MessageLabelQueries>(
-    executor: &mut Q,
-    message_ids: Vec<Uuid>,
-    link_id: Uuid,
-    is_starred: bool,
-) -> anyhow::Result<usize> {
-    if message_ids.is_empty() {
-        return Ok(0);
-    }
-    let requested_count = message_ids.len();
-    let updated_count = executor
-        .starred_batch(message_ids, link_id, is_starred)
-        .await?;
-    if updated_count < requested_count {
-        tracing::warn!(target: "email_db_client::messages::update", requested_count = requested_count, updated_count = updated_count, link_id = %link_id,
-            "Some messages were not updated - they may not exist or don't belong to the inbox");
-    }
-    Ok(updated_count)
-}
-
 /// Statement-sized catalog operations; deletion deliberately is not transactional.
-#[cfg(feature = "mailbox")]
 pub trait LabelCatalogQueries: Send {
     /// Upsert catalog entries that already have generated ids.
     fn upsert(&mut self, labels: Vec<Label>) -> impl Future<Output = anyhow::Result<()>> + Send;
@@ -420,8 +318,7 @@ pub trait LabelCatalogQueries: Send {
 }
 
 /// Assign missing ids before catalog upsert.
-#[cfg(feature = "mailbox")]
-#[tracing::instrument(target = "email_db_client::labels::insert", skip(pool, service_labels), fields(label_count = service_labels.len()), err)]
+#[tracing::instrument(skip(pool, service_labels), fields(label_count = service_labels.len()), err)]
 pub async fn insert_or_update_labels<Q: LabelCatalogQueries>(
     pool: &mut Q,
     mut service_labels: Vec<Label>,
@@ -438,8 +335,7 @@ pub async fn insert_or_update_labels<Q: LabelCatalogQueries>(
 }
 
 /// Remove references before catalog entries, preserving the original failure boundary.
-#[cfg(feature = "mailbox")]
-#[tracing::instrument(target = "email_db_client::labels::delete", skip(pool), err)]
+#[tracing::instrument(skip(pool), err)]
 pub async fn delete_labels_by_provider_ids<Q: LabelCatalogQueries>(
     pool: &mut Q,
     link_id: Uuid,
@@ -451,7 +347,7 @@ pub async fn delete_labels_by_provider_ids<Q: LabelCatalogQueries>(
     let deleted_message_labels_count = pool
         .delete_relations(link_id, provider_label_ids.clone())
         .await?;
-    tracing::debug!(target: "email_db_client::labels::delete", link_id = %link_id, provider_label_count = provider_label_ids.len(),
+    tracing::debug!(link_id = %link_id, provider_label_count = provider_label_ids.len(),
         deleted_message_labels_count = deleted_message_labels_count,
         "Deleted message_labels entries that referenced the labels");
     pool.delete_labels(link_id, provider_label_ids).await

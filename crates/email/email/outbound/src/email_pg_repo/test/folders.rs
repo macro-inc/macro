@@ -1021,8 +1021,11 @@ async fn gmail_restore_waits_for_a_trash_that_holds_the_thread(
 
     // A Trash's writes, staged under the thread's lock and not yet committed.
     let mut trash = pool.begin().await?;
-    email_db_client::labels::pending_writes::lock_thread_label_writes(&mut trash, &[FOLDER_THREAD])
-        .await?;
+    email_labels_core::statements::LabelStatements::lock_thread_label_writes(
+        &mut email_labels_outbound::PgLabelState(&mut trash),
+        &[FOLDER_THREAD],
+    )
+    .await?;
     super::super::label::insert_message_labels_batch(
         &mut *trash,
         &[FOLDER_MESSAGE],

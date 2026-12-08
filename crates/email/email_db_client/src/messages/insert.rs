@@ -4,22 +4,16 @@ pub(crate) mod test;
 use crate::attachments::provider;
 use crate::messages::replying_to_id;
 use crate::parse::service_to_db::addresses_from_message;
-use crate::{contacts, labels, messages, parse, threads};
+use crate::{contacts, messages, parse, threads};
 
+use email_labels_core::resync::{self, ResyncSnapshot};
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::PgLabelState;
 use email_types::email::db::address::UpsertedRecipients;
 use email_types::email::service::label::system_labels;
 use email_types::email::service::message;
 use sqlx::PgPool;
 use sqlx::types::Uuid;
-
-/// What a re-sync of a stored message read before fetching it from Gmail.
-#[derive(Debug, Clone, Default)]
-pub struct ResyncSnapshot {
-    /// The message's provider labels before the fetch.
-    pub stored_labels: Vec<String>,
-    /// Labels with a pending Macro write just before or just after the fetch.
-    pub pending_labels: Vec<String>,
-}
 
 /// inserts a message (and all its related parts) into the database using the passed transaction.
 pub async fn insert_message_with_tx(
@@ -44,7 +38,9 @@ pub async fn insert_message_with_tx(
     }
     if resync.is_some() {
         // Before the row upsert, in the same order as label writes take it.
-        labels::pending_writes::lock_thread_label_writes(tx, &[thread_db_id]).await?;
+        PgLabelState(tx)
+            .lock_thread_label_writes(&[thread_db_id])
+            .await?;
     }
     let message_db_id = insert_db_message(
         tx,
@@ -66,41 +62,12 @@ pub async fn insert_message_with_tx(
 
     // A re-sync must not undo a Macro label write Gmail has not confirmed yet,
     // including the read and starred flags those labels drive.
-    let mut kept_label_ids =
-        labels::pending_writes::pending_provider_label_ids(&mut *tx, message_db_id).await?;
-    if let Some(snapshot) = resync {
-        kept_label_ids.extend(snapshot.pending_labels.iter().cloned());
-        let stored_now = sqlx::query_scalar!(
-            r#"
-            SELECT l.provider_label_id
-            FROM email_message_labels ml
-            JOIN email_labels l ON l.id = ml.label_id
-            WHERE ml.message_id = $1
-            "#,
-            message_db_id,
-        )
-        .fetch_all(&mut *tx)
-        .await?;
-        kept_label_ids.extend(
-            stored_now
-                .into_iter()
-                .chain(provider_label_ids.iter().cloned())
-                .chain(snapshot.stored_labels.iter().cloned())
-                .filter(|label| {
-                    provider_label_ids.contains(label) == snapshot.stored_labels.contains(label)
-                }),
-        );
-    }
-    kept_label_ids.sort_unstable();
-    kept_label_ids.dedup();
-
-    labels::insert::insert_message_labels(
-        tx,
+    let kept_label_ids = resync::write_gmail_labels(
+        &mut PgLabelState(tx),
         link_id,
         message_db_id,
         &provider_label_ids,
-        true,
-        &kept_label_ids,
+        resync,
     )
     .await?;
 
@@ -450,8 +417,9 @@ async fn insert_message_in_tx(
         )
         .await?;
 
-        let carried =
-            labels::thread_gain::carried_by_messages(&mut tx, &[message_id], &absent).await?;
+        let carried = PgLabelState(&mut tx)
+            .carried_by_messages(&[message_id], &absent)
+            .await?;
         Ok(carried.into_iter().map(|label| label.label_id).collect())
     }
     .await;
@@ -482,15 +450,16 @@ async fn labels_absent_before(
     if let Some(provider_thread_id) = message.provider_thread_id.as_deref() {
         threads::provider_identity::lock_provider_thread(tx, link_id, provider_thread_id).await?;
     }
-    labels::pending_writes::lock_thread_label_writes(tx, &[thread_id]).await?;
+    PgLabelState(&mut *tx)
+        .lock_thread_label_writes(&[thread_id])
+        .await?;
 
     let provider_label_ids: Vec<String> = message
         .labels
         .iter()
         .map(|label| label.provider_label_id.clone())
         .collect();
-    Ok(
-        labels::thread_gain::absent_from_thread(tx, link_id, thread_id, &provider_label_ids)
-            .await?,
-    )
+    Ok(PgLabelState(tx)
+        .absent_from_thread(link_id, thread_id, &provider_label_ids)
+        .await?)
 }

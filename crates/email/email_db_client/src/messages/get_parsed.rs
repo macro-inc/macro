@@ -1,5 +1,7 @@
+use crate::contacts;
 use crate::parse::db_to_service::{self};
-use crate::{contacts, labels};
+use email_labels_core::statements::LabelStatements;
+use email_labels_outbound::PgLabelState;
 
 use chrono::{DateTime, Utc};
 use email_types::email::service::message;
@@ -117,7 +119,9 @@ pub async fn get_parsed_message_by_id(
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
-    let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *conn, &message_ids).await?;
+    let labels_map = PgLabelState(&mut *conn)
+        .message_labels_in_bulk(&message_ids)
+        .await?;
 
     let sender = db_message
         .from_contact_id
@@ -183,7 +187,9 @@ pub async fn get_parsed_messages_by_id_batch(
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
-    let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *conn, &message_ids).await?;
+    let labels_map = PgLabelState(&mut *conn)
+        .message_labels_in_bulk(&message_ids)
+        .await?;
 
     let tasks: Vec<_> = db_messages
         .into_iter()
@@ -289,7 +295,9 @@ pub async fn get_paginated_parsed_messages_by_thread_id(
     let recipients_map =
         contacts::get::fetch_db_recipients_in_bulk(&mut *conn, &message_ids).await?;
 
-    let labels_map = labels::get::fetch_message_labels_in_bulk(&mut *conn, &message_ids).await?;
+    let labels_map = PgLabelState(&mut *conn)
+        .message_labels_in_bulk(&message_ids)
+        .await?;
 
     let tasks: Vec<_> = db_messages
         .into_iter()
