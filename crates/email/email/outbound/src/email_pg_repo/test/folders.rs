@@ -567,9 +567,13 @@ async fn outlook_trash_leaves_search_before_its_projection_runs(
     let message = uuid::uuid!("0a000000-0000-0000-0000-0000000000b1");
     let searchable = async || -> anyhow::Result<bool> {
         Ok(
-            email_db_client::user_history::get_thread_summary_info(&pool, &[link], &[thread])
-                .await?
-                .contains_key(&thread),
+            email_thread_summary_core::ThreadSummaryReader::thread_summaries(
+                &email_thread_summary_outbound::PgThreadSummaries::new(pool.clone()),
+                &[link],
+                &[thread],
+            )
+            .await?
+            .contains_key(&thread),
         )
     };
     let unprojected = async || -> anyhow::Result<i64> {

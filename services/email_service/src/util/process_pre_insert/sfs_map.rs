@@ -1,5 +1,7 @@
 use anyhow::{Context, bail};
 use bytes::{Bytes, BytesMut};
+use email_sfs_mappings_core::SfsMappingStore;
+use email_sfs_mappings_outbound::PgSfsMappings;
 use futures::{StreamExt, stream};
 use lol_html::html_content::Element;
 use lol_html::{HtmlRewriter, Settings, element};
@@ -143,7 +145,8 @@ async fn cache_images(
         .filter(|url| images.is_public(url))
         .cloned()
         .collect();
-    let mut url_map = email_db_client::sfs_mappings::fetch_sfs_mappings(db, &public_urls).await?;
+    let mappings = PgSfsMappings::new(db.clone());
+    let mut url_map = mappings.fetch_sfs_mappings(&public_urls).await?;
 
     let new_urls: HashSet<_> = source_urls
         .into_iter()
@@ -178,7 +181,7 @@ async fn cache_images(
             .filter(|(url, _)| public_urls.contains(*url))
             .map(|(url, sfs_url)| (url.clone(), sfs_url.clone()))
             .collect();
-        if let Err(e) = email_db_client::sfs_mappings::insert_sfs_mappings(db, &shared_map).await {
+        if let Err(e) = mappings.insert_sfs_mappings(&shared_map).await {
             tracing::warn!(error = ?e, "Failed to asynchronously insert SFS mappings into database");
         }
     }

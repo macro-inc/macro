@@ -296,9 +296,17 @@ members = [
   "crates/email/email/outbound",
   "crates/email/email_api_client/core",
   "crates/email/email_api_client/outbound",
+  "crates/email/email_backfill/core",
+  "crates/email/email_backfill/outbound",
+  "crates/email/email_inbox_state/core",
+  "crates/email/email_inbox_state/outbound",
   "crates/email/email_reply_writer/core",
   "crates/email/email_reply_writer/inbound",
   "crates/email/email_reply_writer/outbound",
+  "crates/email/email_sfs_mappings/core",
+  "crates/email/email_sfs_mappings/outbound",
+  "crates/email/email_thread_summary/core",
+  "crates/email/email_thread_summary/outbound",
   "crates/email/generic_email_domains",
   "crates/email/google_token",
   "crates/email/imap_engine/core",
@@ -1202,16 +1210,24 @@ dynamodb_client = { path = "crates/aws/dynamodb_client" }
 egress_guard = { path = "crates/platform/http/egress_guard" }
 email_api_client_core = { path = "crates/email/email_api_client/core" }
 email_api_client_outbound = { path = "crates/email/email_api_client/outbound" }
+email_backfill_core = { path = "crates/email/email_backfill/core" }
+email_backfill_outbound = { path = "crates/email/email_backfill/outbound" }
 email_core = { path = "crates/email/email/core", default-features = false }
 email_db_client = { path = "crates/email/email_db_client" }
 email_formatting = { path = "crates/email/email_formatting" }
 email_inbound = { path = "crates/email/email/inbound", default-features = false }
+email_inbox_state_core = { path = "crates/email/email_inbox_state/core" }
+email_inbox_state_outbound = { path = "crates/email/email_inbox_state/outbound" }
 email_outbound = { path = "crates/email/email/outbound", default-features = false }
 email_reply_writer_core = { path = "crates/email/email_reply_writer/core" }
 email_reply_writer_inbound = { path = "crates/email/email_reply_writer/inbound" }
 email_reply_writer_outbound = { path = "crates/email/email_reply_writer/outbound" }
 email_service_client = { path = "crates/clients/services/email_service_client" }
+email_sfs_mappings_core = { path = "crates/email/email_sfs_mappings/core" }
+email_sfs_mappings_outbound = { path = "crates/email/email_sfs_mappings/outbound" }
 email_thread_id = { path = "crates/types/ids/email_thread_id" }
+email_thread_summary_core = { path = "crates/email/email_thread_summary/core" }
+email_thread_summary_outbound = { path = "crates/email/email_thread_summary/outbound" }
 email_types = { path = "crates/types/models/email_types" }
 email_utils = { path = "crates/email/email_utils" }
 email_validator = { path = "crates/email/email_validator" }

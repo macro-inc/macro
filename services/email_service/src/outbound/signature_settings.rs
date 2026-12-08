@@ -21,7 +21,11 @@ impl SettingsWriter for PgSignatureSettings {
     type Err = InboxPersistenceError;
 
     async fn patch(&self, patch: SettingsPatch) -> Result<Settings, Self::Err> {
-        Ok(email_db_client::settings::patch_settings(&self.0, patch).await?)
+        use email_inbox_state_core::InboxSettingsStore;
+        email_inbox_state_outbound::PgInboxState::new(self.0.clone())
+            .patch_settings(patch)
+            .await
+            .map_err(|error| anyhow::Error::from(error).into())
     }
 }
 

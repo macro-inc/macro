@@ -1,0 +1,10 @@
+[package]
+edition = "2024"
+name = "email_backfill_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+email_types = { workspace = true }
+uuid = { workspace = true }

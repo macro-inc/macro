@@ -37,7 +37,11 @@ impl LinkDeletionRepository for PgLinkDeletion {
         email_db_client::links::delete::mark_link_deleting(&self.0, link).await
     }
     async fn cancel_active_jobs(&self, link: Uuid) -> anyhow::Result<usize> {
-        email_db_client::backfill::job::update::cancel_active_jobs_by_link_id(&self.0, link).await
+        use email_backfill_core::BackfillJobStore;
+        email_backfill_outbound::PgBackfillJobStore::new(self.0.clone())
+            .cancel_active_jobs_by_link_id(link)
+            .await
+            .map_err(crate::outbound::backfill_jobs::store_error)
     }
     async fn set_deleted_at(&self, link: Uuid, reason: &str) -> anyhow::Result<()> {
         email_db_client::links_history::update::set_deleted_at(&self.0, link, reason).await

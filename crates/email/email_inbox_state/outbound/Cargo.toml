@@ -1,0 +1,17 @@
+[package]
+edition = "2024"
+name = "email_inbox_state_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+email_inbox_state_core = { workspace = true }
+email_types = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+anyhow = { workspace = true }
+macro_db_migrator = { workspace = true }

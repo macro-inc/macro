@@ -392,6 +392,34 @@ impl agent_session_core::search::AgentSessionSearchMetadataService for NoSession
     }
 }
 
+/// A thread summary reader the tests never reach.
+struct NoSummaries;
+
+impl email_thread_summary_core::ThreadSummaryReader for NoSummaries {
+    type Err = email_thread_summary_core::ThreadSummaryError;
+
+    fn thread_summaries<'a>(
+        &'a self,
+        _link_ids: &'a [Uuid],
+        _thread_ids: &'a [Uuid],
+    ) -> std::pin::Pin<
+        Box<
+            dyn std::future::Future<
+                    Output = Result<
+                        std::collections::HashMap<
+                            Uuid,
+                            email_types::service::message::ThreadHistoryInfo,
+                        >,
+                        Self::Err,
+                    >,
+                > + Send
+                + 'a,
+        >,
+    > {
+        Box::pin(async { Ok(std::collections::HashMap::new()) })
+    }
+}
+
 struct NoLabels;
 
 impl calendar_events_core::ports::CalendarEventLabelReader for NoLabels {
@@ -502,6 +530,7 @@ fn unreachable_state(lanes: SearchLanes) -> SearchHandlerState<TestSearchAdapter
         ),
         calendar_search_enabled: false,
         calendar_event_labels: std::sync::Arc::new(NoLabels),
+        thread_summaries: std::sync::Arc::new(NoSummaries),
         term_matching_rollout: std::sync::Arc::new(
             search_service_outbound::term_matching::LocalTermMatching,
         ),

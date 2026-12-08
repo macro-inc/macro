@@ -9949,6 +9949,8 @@ dependencies = [
  "email_core",
  "email_inbound",
  "email_outbound",
+ "email_thread_summary_core",
+ "email_thread_summary_outbound",
  "email_types",
  "embedding",
  "entity_access_core",
@@ -10965,6 +10967,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_backfill_core"
+version = "0.1.0"
+dependencies = [
+ "email_types",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_backfill_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "email_backfill_core",
+ "email_types",
+ "macro_db_migrator",
+ "macro_uuid",
+ "sqlx",
+ "thiserror 2.0.18",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_core"
 version = "0.1.0"
 dependencies = [
@@ -10978,6 +11005,7 @@ dependencies = [
  "chrono-tz",
  "crm_core",
  "email_api_client_core",
+ "email_backfill_core",
  "email_thread_id",
  "email_types",
  "email_utils",
@@ -11224,6 +11252,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_inbox_state_core"
+version = "0.1.0"
+dependencies = [
+ "email_types",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_inbox_state_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "email_inbox_state_core",
+ "email_types",
+ "macro_db_migrator",
+ "sqlx",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_outbound"
 version = "0.1.0"
 dependencies = [
@@ -11243,6 +11294,8 @@ dependencies = [
  "email_api_client_outbound",
  "email_core",
  "email_db_client",
+ "email_thread_summary_core",
+ "email_thread_summary_outbound",
  "email_types",
  "email_utils",
  "entity_access_core",
@@ -11420,11 +11473,19 @@ dependencies = [
  "ego-tree",
  "email_api_client_core",
  "email_api_client_outbound",
+ "email_backfill_core",
+ "email_backfill_outbound",
  "email_core",
  "email_db_client",
  "email_inbound",
+ "email_inbox_state_core",
+ "email_inbox_state_outbound",
  "email_outbound",
+ "email_sfs_mappings_core",
+ "email_sfs_mappings_outbound",
  "email_thread_id",
+ "email_thread_summary_core",
+ "email_thread_summary_outbound",
  "email_types",
  "email_utils",
  "entity_access_core",
@@ -11563,6 +11624,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_sfs_mappings_core"
+version = "0.1.0"
+dependencies = [
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_sfs_mappings_outbound"
+version = "0.1.0"
+dependencies = [
+ "email_sfs_mappings_core",
+ "sqlx",
+ "tracing",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_suppression_handler"
 version = "0.1.0"
 dependencies = [
@@ -11596,6 +11674,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "email_thread_summary_core"
+version = "0.1.0"
+dependencies = [
+ "email_types",
+ "futures",
+ "rootcause",
+ "thiserror 2.0.18",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
+name = "email_thread_summary_outbound"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "email_thread_summary_core",
+ "email_types",
+ "futures",
+ "macro_db_migrator",
+ "rootcause",
+ "sqlx",
+ "tracing",
+ "uuid",
+ "workspace-hack",
+]
+
+[[package]]
 name = "email_types"
 version = "0.1.0"
 dependencies = [
@@ -11604,6 +11711,7 @@ dependencies = [
  "chrono",
  "email_utils",
  "macro_user_id",
+ "macro_uuid",
  "mailparse",
  "pagination_types",
  "schemars 1.2.1",
@@ -11613,6 +11721,7 @@ dependencies = [
  "sqlx",
  "strum 0.27.2",
  "thiserror 2.0.18",
+ "tracing",
  "utoipa",
  "uuid",
  "workspace-hack",
@@ -24641,6 +24750,7 @@ dependencies = [
  "crm_core",
  "document_sub_type",
  "email_db_client",
+ "email_thread_summary_core",
  "email_types",
  "entity_access_core",
  "indexmap 2.14.0",

@@ -339,8 +339,8 @@ scenario!(
             .await
             .unwrap()
             .unwrap();
-        let job = email_db_client::backfill::job::insert::create_backfill_job(
-            &sim.world.db,
+        let job = email_backfill_core::BackfillJobStore::create_backfill_job(
+            &email_backfill_outbound::PgBackfillJobStore::new(sim.world.db.clone()),
             link.id,
             &link.fusionauth_user_id,
             None,

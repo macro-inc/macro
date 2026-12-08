@@ -40,13 +40,12 @@ impl MessageResyncRepository for PgBackfillWorker {
 }
 impl BackfillImportRepository for PgBackfillWorker {
     async fn retrieved_threads(&self, job: Uuid, count: i32) -> Result<(), BackfillDatabaseError> {
-        email_db_client::backfill::job::update::update_job_threads_retrieved_count(
-            &self.jobs.0,
-            job,
-            count,
-        )
-        .await
-        .map_err(database_error)
+        use email_backfill_core::BackfillJobStore;
+        self.jobs
+            .store()
+            .update_job_threads_retrieved_count(job, count)
+            .await
+            .map_err(|error| database_error(crate::outbound::backfill_jobs::store_error(error)))
     }
     async fn existing_threads(
         &self,

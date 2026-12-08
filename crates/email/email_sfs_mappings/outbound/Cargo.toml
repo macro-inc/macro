@@ -1,0 +1,12 @@
+[package]
+edition = "2024"
+name = "email_sfs_mappings_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+email_sfs_mappings_core = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+

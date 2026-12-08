@@ -1,6 +1,8 @@
 use contacts_core::list_writes::ListWritesGate;
 use contacts_core::service::SqsContactsIngress;
 use contacts_outbound::ingress::SqsContactsQueue;
+use email_thread_summary_core::{ThreadSummaryError, ThreadSummaryReader};
+use email_thread_summary_outbound::PgThreadSummaries;
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
 
 use crate::{config::Config, service::s3::S3};
@@ -1337,6 +1339,8 @@ impl From<&ApiContext> for SearchHandlerState<DssSearchAdapters> {
             authorization_state: ctx.authorization_state.clone(),
             calendar_search_enabled: ctx.config.calendar_search_enabled,
             calendar_event_labels: calendar_event_labels.clone(),
+            thread_summaries: Arc::new(PgThreadSummaries::new(ctx.readonly_db.0.clone()))
+                as Arc<dyn ThreadSummaryReader<Err = ThreadSummaryError>>,
             term_matching_rollout: ctx.search_term_matching.clone(),
             search_lanes: ctx.search_lanes.clone(),
             api_key_search_buckets: ctx.api_key_search_buckets.clone(),

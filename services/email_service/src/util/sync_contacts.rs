@@ -3,6 +3,8 @@ use crate::outbound::inbox_source::inbox_source;
 use crate::pubsub::util::publish_email_event;
 use anyhow::{Context, anyhow};
 use email_api_client_core::models::EmailApiError;
+use email_inbox_state_core::SyncTokenStore;
+use email_inbox_state_outbound::PgInboxState;
 use email_types::service::contact::{Contact, ContactList};
 use email_types::service::link::Link;
 use email_types::service::pubsub::SFSUploaderMessage;
@@ -65,7 +67,8 @@ pub async fn sync_contacts<B: MacroEventBroker, I: ContactsIngress + ContactList
     }
 
     // 4. Store the new sync tokens in our DB
-    email_db_client::sync_tokens::insert::insert_sync_tokens(db, new_tokens)
+    PgInboxState::new(db.clone())
+        .insert_sync_tokens(new_tokens)
         .await
         .with_context(|| format!("Unable to insert new sync tokens for link_id: {}", link.id))?;
 
@@ -139,7 +142,8 @@ async fn fetch_existing_sync_tokens(
     db: &PgPool,
     link: &Link,
 ) -> anyhow::Result<(Option<String>, Option<String>)> {
-    let sync_tokens = email_db_client::sync_tokens::get::get_sync_tokens_by_link_id(db, link.id)
+    let sync_tokens = PgInboxState::new(db.clone())
+        .get_sync_tokens_by_link_id(link.id)
         .await
         .with_context(|| "Unable to fetch sync tokens for link")?;
 

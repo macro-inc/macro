@@ -1,0 +1,13 @@
+[package]
+edition = "2024"
+name = "email_thread_summary_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+email_types = { workspace = true }
+futures = { workspace = true }
+rootcause = { workspace = true }
+thiserror = { workspace = true }
+uuid = { workspace = true }
