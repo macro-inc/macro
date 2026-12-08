@@ -290,6 +290,7 @@ pkgs.testers.runNixOSTest {
         assert slots == "5", slots
         host.succeed("ip -n fch-3 -d link show tap0 | grep -q 'user 1000000003'")
         host.succeed("ip netns exec fch-0 nft list table inet vm | grep -q 'ip saddr 172.16.0.2 accept'")
+        host.succeed("nft list table inet fch | grep -q 'tcp option maxseg size set rt mtu'")
         host.fail("nft list ruleset | grep -q 'hook output'")
 
     with subtest("the TLS keys reach the agent only as root credentials"):

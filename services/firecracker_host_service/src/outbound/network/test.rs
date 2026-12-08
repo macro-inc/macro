@@ -76,3 +76,40 @@ fn a_guest_destination_is_one_address_and_port_ahead_of_the_private_drop() {
     let drop = tables.find("ip daddr @blocked_ipv4 counter drop").unwrap();
     assert!(accept < drop);
 }
+
+#[test]
+fn guest_veth_tcp_mss_is_clamped_to_route_mtu_in_both_directions() {
+    let tables = network(None).root_tables();
+    let mangle_chain = tables
+        .split("chain forward_mss {")
+        .nth(1)
+        .expect("missing forward_mss chain")
+        .split('}')
+        .next()
+        .expect("unterminated forward_mss chain");
+
+    assert!(mangle_chain.contains("type filter hook forward priority mangle; policy accept;"));
+    assert!(
+        mangle_chain.contains(
+            "iifname \"fchv*\" tcp flags syn / syn,rst tcp option maxseg size set rt mtu"
+        )
+    );
+    assert!(
+        mangle_chain.contains(
+            "oifname \"fchv*\" tcp flags syn / syn,rst tcp option maxseg size set rt mtu"
+        )
+    );
+
+    // Every rule in the mangle chain must stay scoped to the agent's own veths.
+    let rules: Vec<&str> = mangle_chain
+        .lines()
+        .map(str::trim)
+        .filter(|line| {
+            !line.is_empty() && !line.starts_with('#') && !line.starts_with("type filter ")
+        })
+        .collect();
+    assert_eq!(rules.len(), 2);
+    assert!(rules.iter().all(
+        |rule| rule.starts_with("iifname \"fchv*\" ") || rule.starts_with("oifname \"fchv*\" ")
+    ));
+}
