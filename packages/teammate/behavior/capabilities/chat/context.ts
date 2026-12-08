@@ -6,7 +6,7 @@ import type { Base } from '../../context/index.ts';
 import { batches } from '../../context/stream.ts';
 import type { Conversation, Queued } from './entry.ts';
 import { history } from './history.ts';
-import { sharpShrink } from './image.ts';
+import { bounded, sharpShrink } from './image.ts';
 import { Screen } from './listen.ts';
 import { sdkChat } from './macro.ts';
 import { observeOutgoing, recordOutgoing } from './outgoing.ts';
@@ -128,7 +128,7 @@ export const chatContext = (
     chat,
     typing: typing({ send: chat.typing }),
     /** Fits an attached image for the model. */
-    shrinkImage: sharpShrink,
+    shrinkImage: bounded(sharpShrink),
     /** A screenshot's bytes, to send: a PNG no bigger than `mostPictureBytes`. */
     readPicture: readPicture,
     history: history({
