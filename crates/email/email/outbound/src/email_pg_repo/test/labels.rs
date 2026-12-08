@@ -509,8 +509,9 @@ async fn test_labels_by_thread_ids_reads_labels_by_message_index(
 ) -> anyhow::Result<()> {
     let huge_thread = Uuid::parse_str("11111111-1111-1111-1111-111111111111")?;
     let second_thread = Uuid::parse_str("22222222-2222-2222-2222-222222222222")?;
-    // Grow one thread to 5,000 messages so estimated rows are large enough
-    // that an unfenced join would switch to a sequential scan of
+    // Grow one thread to 5,000 messages and seed background pending-state rows
+    // so Postgres chooses index plans naturally with sequential scans enabled
+    // while an unfenced join would switch to a full scan of
     // `email_message_labels`.
     sqlx::query(
         r#"
@@ -524,8 +525,17 @@ async fn test_labels_by_thread_ids_reads_labels_by_message_index(
     .bind(huge_thread)
     .execute(&pool)
     .await?;
-    sqlx::query(
-        "ANALYZE email_messages, email_message_labels, email_labels, email_pending_mailbox_state",
+    sqlx::raw_sql(
+        r#"
+        INSERT INTO email_mailbox_commands (id, link_id, generation, actor_id, intent, status)
+        SELECT 'cccccccc-0000-0000-0000-000000000201', id, 1, macro_id, '{}'::jsonb, 'pending'
+        FROM email_links
+        WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+        INSERT INTO email_pending_mailbox_state (message_id, attribute, command_id, desired)
+        SELECT md5('bulk-message-' || i)::uuid, 'tag:Label_123', 'cccccccc-0000-0000-0000-000000000201', 'true'::jsonb
+        FROM generate_series(501, 1000) AS i;
+        ANALYZE email_messages, email_message_labels, email_labels, email_pending_mailbox_state;
+        "#,
     )
     .execute(&pool)
     .await?;
@@ -539,22 +549,39 @@ async fn test_labels_by_thread_ids_reads_labels_by_message_index(
     thread_ids.push(second_thread);
     let reader = inbox_owner(&pool).await;
 
+    let ids_literal = thread_ids
+        .iter()
+        .map(ToString::to_string)
+        .collect::<Vec<_>>()
+        .join(",");
+    let reader_literal = reader.as_ref().replace('\'', "''");
+
+    let mut connection = pool.acquire().await?;
+    sqlx::raw_sql(
+        "SET random_page_cost = 1.1; SET work_mem = '16MB'; SET jit = off; SET enable_seqscan = on;",
+    )
+    .execute(&mut *connection)
+    .await?;
+    sqlx::raw_sql(&format!(
+        "PREPARE labels_by_thread_ids_plan(uuid[], text) AS {}",
+        include_str!("../preview/labels_by_thread_ids.sql")
+    ))
+    .execute(&mut *connection)
+    .await?;
+
+    // Explain the prepared SELECT itself via EXECUTE so `force_generic_plan`
+    // actually exercises the statement's cached generic plan.
+    let execute = format!(
+        "EXPLAIN (FORMAT JSON) EXECUTE labels_by_thread_ids_plan('{{{ids_literal}}}', '{reader_literal}')"
+    );
     for plan_mode in ["force_custom_plan", "force_generic_plan"] {
-        let mut tx = pool.begin().await?;
-        sqlx::query("SET LOCAL enable_seqscan = off")
-            .execute(&mut *tx)
+        sqlx::query("SELECT set_config('plan_cache_mode', $1, false)")
+            .bind(plan_mode)
+            .fetch_one(&mut *connection)
             .await?;
-        sqlx::query(&format!("SET LOCAL plan_cache_mode = {plan_mode}"))
-            .execute(&mut *tx)
+        let plan: serde_json::Value = sqlx::query_scalar(&execute)
+            .fetch_one(&mut *connection)
             .await?;
-        let plan: serde_json::Value = sqlx::query_scalar(&format!(
-            "EXPLAIN (FORMAT JSON) {}",
-            include_str!("../preview/labels_by_thread_ids.sql")
-        ))
-        .bind(&thread_ids)
-        .bind(reader.as_ref())
-        .fetch_one(&mut *tx)
-        .await?;
 
         let root = &plan[0]["Plan"];
 
@@ -565,6 +592,11 @@ async fn test_labels_by_thread_ids_reads_labels_by_message_index(
             "{plan_mode}: missing email_messages scan: {plan}"
         );
         for scan in msg_scans {
+            assert_ne!(
+                scan["Node Type"].as_str(),
+                Some("Seq Scan"),
+                "{plan_mode}: email_messages must not seq-scan, got {scan}"
+            );
             let cond = scan_index_conds(scan);
             assert!(
                 cond.contains("thread_id = ") && !cond.contains("ANY"),
@@ -579,6 +611,11 @@ async fn test_labels_by_thread_ids_reads_labels_by_message_index(
             "{plan_mode}: plan must read email_message_labels: {plan}"
         );
         for scan in label_edge_scans {
+            assert_ne!(
+                scan["Node Type"].as_str(),
+                Some("Seq Scan"),
+                "{plan_mode}: email_message_labels must not seq-scan, got {scan}"
+            );
             let cond = scan_index_conds(scan);
             assert!(
                 cond.contains("message_id = m.id"),
@@ -593,6 +630,11 @@ async fn test_labels_by_thread_ids_reads_labels_by_message_index(
             "{plan_mode}: plan must check email_pending_mailbox_state: {plan}"
         );
         for scan in pending_scans {
+            assert_ne!(
+                scan["Node Type"].as_str(),
+                Some("Seq Scan"),
+                "{plan_mode}: email_pending_mailbox_state must not seq-scan, got {scan}"
+            );
             let cond = scan_index_conds(scan);
             assert!(
                 cond.contains("message_id = m.id"),
@@ -601,12 +643,19 @@ async fn test_labels_by_thread_ids_reads_labels_by_message_index(
         }
     }
 
+    sqlx::raw_sql("DEALLOCATE labels_by_thread_ids_plan")
+        .execute(&mut *connection)
+        .await?;
+
     Ok(())
 }
 
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../../fixtures", scripts("email_labels"))
+    fixtures(
+        path = "../../../../fixtures",
+        scripts("email_labels", "email_labels_multi_inbox")
+    )
 )]
 async fn test_labels_by_thread_ids_filters_user_labels_across_owned_linked_and_other_inboxes(
     pool: Pool<Postgres>,
@@ -622,52 +671,10 @@ async fn test_labels_by_thread_ids_filters_user_labels_across_owned_linked_and_o
     let other_thread = Uuid::parse_str("77777777-7777-7777-7777-777777777777")?;
     let partial_remove_thread = Uuid::parse_str("33333333-3333-3333-3333-333333333333")?;
 
-    // Set up a linked inbox (accessible to reader via macro_user_links) and an
-    // unrelated inbox (reader should see only System labels on its thread).
+    // Thread 3 has two messages with INBOX: pending-removing INBOX on only
+    // one message must keep INBOX on the thread via the other message.
     sqlx::raw_sql(
         r#"
-        INSERT INTO "macro_user" (id, username, email, stripe_customer_id)
-        SELECT '10000000-0000-0000-0000-000000000001', email_address, email_address, 'cus_1'
-        FROM email_links
-        WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-        INSERT INTO "macro_user" (id, username, email, stripe_customer_id)
-        VALUES ('10000000-0000-0000-0000-000000000002', 'linked@example.com', 'linked@example.com', 'cus_2');
-        INSERT INTO "User" (id, email, name, macro_user_id)
-        SELECT macro_id, email_address, 'User 1', '10000000-0000-0000-0000-000000000001'
-        FROM email_links
-        WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-        INSERT INTO "User" (id, email, name, macro_user_id)
-        VALUES ('macro|linked@example.com', 'linked@example.com', 'Linked', '10000000-0000-0000-0000-000000000002');
-        INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider, is_sync_active, created_at, updated_at)
-        VALUES
-            ('aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb', 'macro|linked@example.com', 'linked', 'linked@example.com', 'OUTLOOK', true, NOW(), NOW()),
-            ('aaaaaaaa-aaaa-aaaa-aaaa-cccccccccccc', 'macro|other@example.com', 'other', 'other@example.com', 'GMAIL', true, NOW(), NOW());
-        INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
-        SELECT macro_id, 'macro|linked@example.com', 'aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb'
-        FROM email_links
-        WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-        INSERT INTO email_threads (id, provider_id, link_id, inbox_visible, is_read, created_at, updated_at)
-        VALUES
-            ('66666666-6666-6666-6666-666666666666', 'thread6', 'aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb', true, false, NOW(), NOW()),
-            ('77777777-7777-7777-7777-777777777777', 'thread7', 'aaaaaaaa-aaaa-aaaa-aaaa-cccccccccccc', true, false, NOW(), NOW());
-        INSERT INTO email_labels (id, link_id, provider_label_id, name, message_list_visibility, label_list_visibility, type, created_at)
-        VALUES
-            ('66666666-bbbb-bbbb-bbbb-666666666666', 'aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb', 'INBOX', 'INBOX', 'Show', 'LabelShow', 'System', NOW()),
-            ('66666666-cccc-cccc-cccc-666666666666', 'aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb', 'LinkedTag', 'LinkedCustom', 'Show', 'LabelShow', 'User', NOW()),
-            ('77777777-bbbb-bbbb-bbbb-777777777777', 'aaaaaaaa-aaaa-aaaa-aaaa-cccccccccccc', 'INBOX', 'INBOX', 'Show', 'LabelShow', 'System', NOW()),
-            ('77777777-cccc-cccc-cccc-777777777777', 'aaaaaaaa-aaaa-aaaa-aaaa-cccccccccccc', 'SecretTag', 'SecretCustom', 'Show', 'LabelShow', 'User', NOW());
-        INSERT INTO email_messages (id, thread_id, link_id, provider_id, created_at, updated_at)
-        VALUES
-            ('66666666-aaaa-aaaa-aaaa-666666666666', '66666666-6666-6666-6666-666666666666', 'aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb', 'msg6', NOW(), NOW()),
-            ('77777777-aaaa-aaaa-aaaa-777777777777', '77777777-7777-7777-7777-777777777777', 'aaaaaaaa-aaaa-aaaa-aaaa-cccccccccccc', 'msg7', NOW(), NOW());
-        INSERT INTO email_message_labels (message_id, label_id)
-        VALUES
-            ('66666666-aaaa-aaaa-aaaa-666666666666', '66666666-bbbb-bbbb-bbbb-666666666666'),
-            ('66666666-aaaa-aaaa-aaaa-666666666666', '66666666-cccc-cccc-cccc-666666666666'),
-            ('77777777-aaaa-aaaa-aaaa-777777777777', '77777777-bbbb-bbbb-bbbb-777777777777'),
-            ('77777777-aaaa-aaaa-aaaa-777777777777', '77777777-cccc-cccc-cccc-777777777777');
-        -- Thread 3 has two messages with INBOX: pending-removing INBOX on only
-        -- one message must keep INBOX on the thread via the other message.
         INSERT INTO email_mailbox_commands (id, link_id, generation, actor_id, intent, status)
         SELECT 'cccccccc-0000-0000-0000-000000000099', id, 1, macro_id, '{}'::jsonb, 'pending'
         FROM email_links
@@ -736,7 +743,10 @@ async fn test_labels_by_thread_ids_filters_user_labels_across_owned_linked_and_o
 /// pending removals, queued vs completed label deletes, and reader scopes.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../../fixtures", scripts("email_labels"))
+    fixtures(
+        path = "../../../../fixtures",
+        scripts("email_labels", "email_labels_multi_inbox")
+    )
 )]
 async fn test_labels_by_thread_ids_matches_effective_message_labels_view(
     pool: Pool<Postgres>,
@@ -757,49 +767,9 @@ async fn test_labels_by_thread_ids_matches_effective_message_labels_view(
 
     sqlx::raw_sql(
         r#"
-        -- Additional User label for a surviving pending add on thread 1, plus
-        -- linked and unrelated inboxes to exercise reader filtering.
-        INSERT INTO "macro_user" (id, username, email, stripe_customer_id)
-        SELECT '20000000-0000-0000-0000-000000000001', email_address, email_address, 'cus_v1'
-        FROM email_links
-        WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-        INSERT INTO "macro_user" (id, username, email, stripe_customer_id)
-        VALUES ('20000000-0000-0000-0000-000000000002', 'linked@example.com', 'linked@example.com', 'cus_v2');
-        INSERT INTO "User" (id, email, name, macro_user_id)
-        SELECT macro_id, email_address, 'User 1', '20000000-0000-0000-0000-000000000001'
-        FROM email_links
-        WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
-        INSERT INTO "User" (id, email, name, macro_user_id)
-        VALUES ('macro|linked@example.com', 'linked@example.com', 'Linked', '20000000-0000-0000-0000-000000000002');
-        INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider, is_sync_active, created_at, updated_at)
-        VALUES
-            ('aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb', 'macro|linked@example.com', 'linked', 'linked@example.com', 'OUTLOOK', true, NOW(), NOW()),
-            ('aaaaaaaa-aaaa-aaaa-aaaa-cccccccccccc', 'macro|other@example.com', 'other', 'other@example.com', 'GMAIL', true, NOW(), NOW());
-        INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
-        SELECT macro_id, 'macro|linked@example.com', 'aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb'
-        FROM email_links
-        WHERE id = 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa';
+        -- Additional User label for a surviving pending add on thread 1.
         INSERT INTO email_labels (id, link_id, provider_label_id, name, message_list_visibility, label_list_visibility, type, created_at)
-        VALUES
-            ('ffffffff-ffff-ffff-ffff-ffffffffffff', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'PendingTag', 'PendingTag', 'Show', 'LabelShow', 'User', NOW()),
-            ('66666666-bbbb-bbbb-bbbb-666666666666', 'aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb', 'INBOX', 'INBOX', 'Show', 'LabelShow', 'System', NOW()),
-            ('66666666-cccc-cccc-cccc-666666666666', 'aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb', 'LinkedTag', 'LinkedTag', 'Show', 'LabelShow', 'User', NOW()),
-            ('77777777-bbbb-bbbb-bbbb-777777777777', 'aaaaaaaa-aaaa-aaaa-aaaa-cccccccccccc', 'INBOX', 'INBOX', 'Show', 'LabelShow', 'System', NOW()),
-            ('77777777-cccc-cccc-cccc-777777777777', 'aaaaaaaa-aaaa-aaaa-aaaa-cccccccccccc', 'OtherTag', 'OtherTag', 'Show', 'LabelShow', 'User', NOW());
-        INSERT INTO email_threads (id, provider_id, link_id, inbox_visible, is_read, created_at, updated_at)
-        VALUES
-            ('66666666-6666-6666-6666-666666666666', 'thread6', 'aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb', true, false, NOW(), NOW()),
-            ('77777777-7777-7777-7777-777777777777', 'thread7', 'aaaaaaaa-aaaa-aaaa-aaaa-cccccccccccc', true, false, NOW(), NOW());
-        INSERT INTO email_messages (id, thread_id, link_id, provider_id, created_at, updated_at)
-        VALUES
-            ('66666666-aaaa-aaaa-aaaa-666666666666', '66666666-6666-6666-6666-666666666666', 'aaaaaaaa-aaaa-aaaa-aaaa-bbbbbbbbbbbb', 'msg6', NOW(), NOW()),
-            ('77777777-aaaa-aaaa-aaaa-777777777777', '77777777-7777-7777-7777-777777777777', 'aaaaaaaa-aaaa-aaaa-aaaa-cccccccccccc', 'msg7', NOW(), NOW());
-        INSERT INTO email_message_labels (message_id, label_id)
-        VALUES
-            ('66666666-aaaa-aaaa-aaaa-666666666666', '66666666-bbbb-bbbb-bbbb-666666666666'),
-            ('66666666-aaaa-aaaa-aaaa-666666666666', '66666666-cccc-cccc-cccc-666666666666'),
-            ('77777777-aaaa-aaaa-aaaa-777777777777', '77777777-bbbb-bbbb-bbbb-777777777777'),
-            ('77777777-aaaa-aaaa-aaaa-777777777777', '77777777-cccc-cccc-cccc-777777777777');
+        VALUES ('ffffffff-ffff-ffff-ffff-ffffffffffff', 'aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa', 'PendingTag', 'PendingTag', 'Show', 'LabelShow', 'User', NOW());
 
         -- Pending add (PendingTag on thread 1), full pending removal (SENT on
         -- thread 2), partial pending removal on one of two messages (INBOX on

@@ -1,6 +1,6 @@
 ---
 pr: 14915
-title: "fix(email): bound thread label lookups through fenced lateral index scans"
+title: "fix(email): bound thread label lookups with fenced lateral index scans"
 date: 2026-12-08
 area: "email"
 crates:
@@ -8,6 +8,7 @@ crates:
 paths:
   - ".sqlx/query-4fe1556d8ff81b45edd5b601b067f127844e51933d24c2c69d40339fee0dac08.json"
   - ".sqlx/query-9f89009ef196cea2edfc6022f073a2cbc15ea767afc588e902a5b8fd7c257ab9.json"
+  - "crates/email/email/fixtures/email_labels_multi_inbox.sql"
   - "crates/email/email/outbound/src/email_pg_repo/preview.rs"
   - "crates/email/email/outbound/src/email_pg_repo/preview/labels_by_thread_ids.sql"
   - "crates/email/email/outbound/src/email_pg_repo/test/labels.rs"
@@ -15,7 +16,7 @@ severity: user-facing
 source: written
 ---
 
-# fix(email): bound thread label lookups through fenced lateral index scans
+# fix(email): bound thread label lookups with fenced lateral index scans
 
 [#14915](https://github.com/macro-inc/macro/pull/14915), not yet merged.
 
@@ -37,7 +38,7 @@ Observed during query plan reviews under stale statistics and synthetic large-th
 
 ## Prevention
 
-Updated `test_labels_by_thread_ids_reads_labels_by_message_index` in `crates/email/email/outbound/src/email_pg_repo/test/labels.rs` to `EXPLAIN` the exact `.sql` file on both custom and generic plans against a 450-thread batch plus a 5,000-message thread, asserting index conditions on `email_messages`, `email_message_labels`, and `email_pending_mailbox_state`. Added a multi-inbox visibility, duplicate-thread, and partial-message pending-removal regression test, plus `test_labels_by_thread_ids_matches_effective_message_labels_view` pinning equivalence with `email_effective_message_labels`.
+Updated `test_labels_by_thread_ids_reads_labels_by_message_index` in `crates/email/email/outbound/src/email_pg_repo/test/labels.rs` to `PREPARE` the exact `.sql` file and run `EXPLAIN (FORMAT JSON) EXECUTE` with sequential scans enabled on both custom and generic plans against a 450-thread batch plus a 5,000-message thread, asserting index conditions on `email_messages`, `email_message_labels`, and `email_pending_mailbox_state`. Added a multi-inbox visibility, duplicate-thread, and partial-message pending-removal regression test, plus `test_labels_by_thread_ids_matches_effective_message_labels_view` pinning equivalence with `email_effective_message_labels`.
 
 ## Prior art
 
