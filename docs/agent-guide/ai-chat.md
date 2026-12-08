@@ -2052,7 +2052,8 @@ coderabbitai** naming the sender), a pass/fail pill when the event carries a
 `conclusion` (or a pull request `action` other than created), the body, and
 chips for the repository, branch, short commit, pull request (`#N`) and check
 count, plus **Open** for the event's or comment's link (repository, commit
-and pull request chips open GitHub). Cursor's escaped XML body is decoded; a
+chips open GitHub; the pull request chip opens the PR in Macro once synced,
+otherwise GitHub). Cursor's escaped XML body is decoded; a
 GitHub body (a whole PR comment) renders as markdown, cleaned as the PR block
 cleans comments, and other sources' bodies stay plain text. A body more than
 60px past 240px starts collapsed to 240px behind **Show more**; opening a
@@ -2355,7 +2356,8 @@ stays aligned when earlier diffs finish rendering. Wheel, pointer, or keyboard
 interaction releases the anchor for manual scrolling; refreshing files does not
 jump back to an unchanged selection. Its header row
 (`[role="group"][aria-label="Changes controls"]`) has no visible Changes title.
-It shows `head → base · #N` as one plain-text GitHub link (**View pull request #N**),
+It shows `head → base · #N` as one plain-text link (**View pull request #N**) that
+opens the PR in Macro once synced (otherwise GitHub; Cmd/Ctrl-click follows the GitHub link),
 with an underline on hover and no icon or pill background. The header Changes toggle
 has no diff totals and becomes icon-only below 28rem of header width, retaining
 its accessible name, tooltip, and pressed state. When open, accent text and a tinted
@@ -2445,7 +2447,7 @@ or failed GitHub request never falls back to estimated transcript totals.
 
 While the pane is closed and a capture has files, a **Changes ready to
 review** card sits above the composer with **Review changes**, **Pull request
-#N** (opens GitHub), and **Dismiss**. With no linked PR, the pane explains
+#N** (opens the PR in Macro once synced, otherwise GitHub), and **Dismiss**. With no linked PR, the pane explains
 that a GitHub PR is required. Ask the agent to open one and register its URL
 with `set_pull_request`, then use **Refresh changes**. An unavailable or
 oversized PR is explained in the pane; there is no branch or container fallback.

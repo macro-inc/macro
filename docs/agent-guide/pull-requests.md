@@ -11,14 +11,23 @@ section separate from Macro tag lists. GitHub labels are also available in
 **Filter pull requests → Label** on desktop and **Open pull request filters →
 Label** on phones.
 
-A PR mention (in messages, documents and agent replies) and an agent session's
-PR chip open this view once Macro has synced the pull request: beside the
-conversation on desktop (a new split, or the pane that already shows that PR),
-in place on a phone. The hover card keeps **Open on GitHub** one click away.
-A PR Macro has not synced, or the viewer cannot read, opens on GitHub; while
-the viewer's GitHub account is not linked, a mention is a plain GitHub link.
-A PR shared on a channel message and a channel Magic Chip's PR row still open
-GitHub.
+Every pull request item opens this view once Macro has synced the pull
+request and the viewer can read it, through one shared opener
+(`usePullRequestOpener`): PR mentions (in messages, documents and agent
+replies), a PR shared on a channel message, agent PR cards and Magic Chip PR
+rows, an agent session's header chip, the PR on agent session rows (Home,
+the Agents sidebar and the phone list), the Changes pane's **View pull
+request #N** and **Pull request #N**, and a Cursor notification's `#N` chip.
+It opens beside the conversation on desktop (a new split, or the pane that
+already shows that PR; session rows open in place unless Shift is held), in
+place on a phone. A PR Macro has not synced, or the viewer cannot read, opens
+on GitHub. A click never waits on the network: before the lookup settles, an
+item with a Macro id opens its PR view and a bare GitHub link opens GitHub.
+Mentions and chips look the PR up when shown, session rows and notification
+chips on hover or focus, and a click starts any lookup still missing. Cmd,
+Ctrl or Alt opens the pull request on GitHub; Shift opens it beside. While the viewer's
+GitHub account is not linked, a mention is a plain GitHub link. Explicit
+**Open on GitHub** actions (hover cards, menus) always open GitHub.
 
 Macro-linked GitHub pull requests open inside the Reviews shell. In Home's
 preview, PR title/actions contribute to the existing PreviewFrame header;
