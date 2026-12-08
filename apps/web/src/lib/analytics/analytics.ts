@@ -195,6 +195,12 @@ const initializePosthog = (instance: PostHog) => {
     // reads window geometry, forcing a layout per scroll. The app shell never
     // scrolls the window, so the depth it reports is always zero.
     disable_scroll_properties: true,
+    // Replay mirrors the whole DOM in rrweb (about 20–45 MB) and keeps
+    // observing and uploading while the app is backgrounded, where iOS ends
+    // the web view first. PostHog's sample rate does not help: sampled-out
+    // sessions still run rrweb, they just don't upload. So the native apps
+    // never start the recorder.
+    disable_session_recording: getDeviceType() === 'mobile-app',
     // PostHog captures utm_* and click ids on its own. `signup_flow` is added
     // on the mobile-email desktop link so that path is its own campaign field.
     custom_campaign_params: ['signup_flow'],
