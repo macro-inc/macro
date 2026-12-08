@@ -48,6 +48,7 @@ use github_outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtim
 use github_outbound::github_sync_client::GithubSyncClientImpl;
 use github_outbound::pg_github_sync_repo::PgGithubSyncRepo;
 use github_outbound::pull_request_diff::GithubPullRequestDiffClient;
+use github_outbound::pull_request_images::GithubPullRequestImageClient;
 use graphql_scheduled_action::ScheduledActionGraphqlContext;
 use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use lexical_client::LexicalClient;
@@ -157,9 +158,11 @@ use {
 use {
     github_pull_requests_core::service::GithubPullRequestChangesServiceImpl,
     github_pull_requests_core::service::GithubPullRequestChangesetStore,
+    github_pull_requests_core::service::GithubPullRequestImagesServiceImpl,
     github_pull_requests_core::service::GithubPullRequestServiceImpl,
     github_pull_requests_inbound::axum_router::GithubPullRequestRouterState,
     github_pull_requests_inbound::changes_router::GithubPullRequestChangesRouterState,
+    github_pull_requests_inbound::images_router::GithubPullRequestImagesRouterState,
     github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
     github_pull_requests_outbound::s3_patch_store::S3GithubPullRequestPatchStore,
 };
@@ -895,6 +898,25 @@ async fn run_server() -> anyhow::Result<()> {
                     config.github_pull_request_patch_bucket.to_string(),
                 ),
             ),
+        )),
+        entity_access_service.clone(),
+        authorization_state.clone(),
+    );
+
+    let github_pull_request_images_state = GithubPullRequestImagesRouterState::new(
+        Arc::new(GithubPullRequestImagesServiceImpl::new(
+            GithubPullRequestServiceImpl::new(
+                ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
+                PgGithubPullRequestRepo::new(db.clone()),
+            ),
+            GithubPullRequestImageClient::new(InstallationTokenService::new(
+                InstallationTokenConfig {
+                    client_id: config.github_sync_app_client_id.to_string(),
+                    private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_string(),
+                },
+                PgGithubSyncRepo::new(db.clone()),
+                GithubSyncClientImpl::default(),
+            )),
         )),
         entity_access_service.clone(),
         authorization_state.clone(),
@@ -3537,6 +3559,7 @@ async fn run_server() -> anyhow::Result<()> {
         github_pull_request_index_state,
         github_pull_request_state,
         github_pull_request_changes_state,
+        github_pull_request_images_state,
         foreign_entity_state,
         db: db.clone(),
         readonly_db: readonly_pool::ReadOnlyPool(readonly_db.clone()),

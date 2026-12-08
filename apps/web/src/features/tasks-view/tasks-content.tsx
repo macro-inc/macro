@@ -20,7 +20,8 @@ export function TasksContent(props: TaskListProps) {
         <Match when={state.layout === 'gantt'}>
           <TasksGantt ref={props.ref} />
         </Match>
-        <Match when={state.layout === 'list'}>
+        {/* A tree URL draws the plain list until the tree rows land. */}
+        <Match when={state.layout === 'list' || state.layout === 'tree'}>
           <TaskList
             ref={props.ref}
             referencePropertyIds={props.referencePropertyIds}

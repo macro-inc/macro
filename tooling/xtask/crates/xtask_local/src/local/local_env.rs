@@ -923,16 +923,6 @@ impl BootStubEnv {
         // (`anthropic::Config::dangrously_try_from_env`); a dummy satisfies the
         // loader, real model calls just fail.
         env.insert("ANTHROPIC_API_KEY".into(), "local-anthropic-key".into());
-        // the harness cognition module's MCP provider registry requires the
-        // pre-registered OAuth creds (Slack + GitHub) at boot.
-        env.insert(
-            "SLACK_MCP_CLIENT_ID".into(),
-            "local-slack-mcp-client".into(),
-        );
-        env.insert(
-            "SLACK_MCP_CLIENT_SECRET".into(),
-            "local-slack-mcp-secret".into(),
-        );
         // agent_harness_service serves this at `/.well-known/openai-apps-challenge`;
         // only OpenAI's verifier reads it.
         env.insert(
