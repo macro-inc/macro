@@ -197,7 +197,7 @@ pub(crate) fn build_physical_reset_recovery<R: Runtime>(
 ) -> PhysicalResetRecovery {
     let recovery_dir = dir;
     let recovery_scope = scope.clone();
-    let cancel_sync = sync.canceller();
+    let cancel_sync = sync.reset_canceller();
     let reset_events = app;
     PhysicalResetRecovery {
         authority_scope: Some(scope),

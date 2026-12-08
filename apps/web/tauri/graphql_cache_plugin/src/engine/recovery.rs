@@ -99,7 +99,7 @@ impl EngineState {
         let Some(reason) = engine.storage().latched_reason() else {
             // A write committed cleanly on the reopened engine: clear the
             // consecutive-reset counter so an unrelated fault later can recover.
-            if self.consecutive_resets > 0 && engine.current_revision() > CacheRevision::ZERO {
+            if self.consecutive_resets > 0 && engine.current_revision() > self.reset_base_revision {
                 self.consecutive_resets = 0;
             }
             return;
@@ -137,6 +137,8 @@ impl EngineState {
         let Some(old_engine) = self.engine.take() else {
             return;
         };
+        let old_revision = old_engine.current_revision();
+        let next_revision = old_revision.checked_successor().unwrap_or(old_revision);
         let schema = old_engine.schema_snapshot();
         let affected_ops = self.ops.all_names();
         let latched_error = TursoStorageError::PhysicalResetRequired(reason).to_string();
@@ -178,6 +180,7 @@ impl EngineState {
                         .map_or(cache_core::engine::DEFAULT_HOT_CAPACITY, |c| c as usize),
                     adopted_schema,
                 )
+                .with_initial_revision(next_revision)
                 .with_optimistic_replay(soup_filter_cache_adapter::task_dependency::replay);
                 let authority = self
                     .recovery
@@ -192,6 +195,7 @@ impl EngineState {
                 self.mail_generation = soup_filter_cache_adapter::mail::new_generation();
                 self.commits_shared.settle(&mut self.commits, || None);
                 self.epoch = epoch + 1;
+                self.reset_base_revision = next_revision;
                 self.consecutive_resets += 1;
                 self.failed_reset_error = None;
                 if let Some(recovery) = self.recovery.as_ref() {

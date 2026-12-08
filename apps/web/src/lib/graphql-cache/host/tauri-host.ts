@@ -348,6 +348,9 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   // when a physical reset replaces storage. This also gates repeated no-op
   // hydrations on older binaries without revisionAdvanced.
   let latestObservedRevision = 0n;
+  // Incremented on every `cache-changed` reset so in-flight hydration replies
+  // from before a reset cannot move `latestObservedRevision` afterward.
+  let resetEpoch = 0;
   function observeRevision(revision: CacheRevision, reset = false): boolean {
     const next = BigInt(revision);
     if (reset) {
@@ -589,11 +592,15 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
 
   const unlistenCacheChanges: Promise<UnlistenFn | undefined> =
     listen<CacheChangedPayload>(CACHE_CHANGED_EVENT, (event) => {
+      const revision = parseCacheRevision(event.payload.revision);
+      if (!event.payload.reset && BigInt(revision) < latestObservedRevision) {
+        return;
+      }
       pendingReads.clear();
       flushAffected();
-      const revision = parseCacheRevision(event.payload.revision);
       observeRevision(revision, event.payload.reset === true);
       if (event.payload.reset) {
+        resetEpoch += 1;
         authorityObserver.reset();
         liveQueries.clear();
         for (const cb of generationChangeSubscribers)
@@ -624,13 +631,14 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       return await listen<CacheChangedPayload>(
         CACHE_HYDRATED_EVENT,
         (event) => {
+          const revision = parseCacheRevision(event.payload.revision);
+          if (BigInt(revision) < latestObservedRevision) return;
           const currentAuthority =
             event.payload.authorityGeneration !== undefined &&
             event.payload.authorityGeneration ===
               authorityObserver.snapshot()?.generation;
           pendingReads.clear();
           flushAffected();
-          const revision = parseCacheRevision(event.payload.revision);
           observeRevision(revision);
           for (const cb of hydrationSubscribers) {
             if (!currentAuthority) cb(revision);
@@ -725,8 +733,12 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     advanced: boolean | undefined,
     searchChangedBuckets: string[] | undefined,
     authorityGeneration: string | undefined,
-    unchangedViews?: string[]
+    unchangedViews?: string[],
+    startedResetEpoch?: number
   ): Promise<void> {
+    if (startedResetEpoch !== undefined && startedResetEpoch !== resetEpoch) {
+      return;
+    }
     const newlyObserved = observeRevision(parseCacheRevision(revision));
     if (advanced === false || !newlyObserved) return;
     try {
@@ -903,6 +915,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       async update(update, traceparent, generation) {
         await ready;
         if (peopleUnavailable) throw new Error(PEOPLE_UNSUPPORTED);
+        const startedResetEpoch = resetEpoch;
         let result: WriteResult;
         try {
           result = await request<WriteResult>(PEOPLE_UPDATE_COMMAND, {
@@ -919,7 +932,9 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
           result.revision,
           result.revisionAdvanced,
           ['person'],
-          generation
+          generation,
+          undefined,
+          startedResetEpoch
         );
         return result.revision;
       },
@@ -1147,6 +1162,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         data: args.data,
         identity: args.identity,
       };
+      const startedResetEpoch = resetEpoch;
       const result = args.hydrationScope
         ? await request<NativeHydrationResult>('graphql_cache_hydrate_scoped', {
             generation: args.generation,
@@ -1161,7 +1177,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         result.revisionAdvanced,
         result.searchChangedBuckets,
         args.generation,
-        result.unchangedViews
+        result.unchangedViews,
+        startedResetEpoch
       );
       return result;
     },

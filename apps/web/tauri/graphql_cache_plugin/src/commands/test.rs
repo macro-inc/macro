@@ -837,6 +837,8 @@ fn uncertain_commit_triggers_one_physical_reset_and_resumes_calendar_sync() {
         cache_changed_events.lock().unwrap().clear();
         authority_events.lock().unwrap().clear();
 
+        let pre_reset_revision = inspect.current_revision().await.unwrap();
+
         // Inject an uncertain commit during a runtime write, matching the production fault.
         cache_turso::migration_test_hooks::fail_next_commit();
         let err = super::graphql_cache_write(
@@ -879,12 +881,13 @@ fn uncertain_commit_triggers_one_physical_reset_and_resumes_calendar_sync() {
             }),
             "expected registered op to be invalidated on reset: {ops:?}"
         );
+        let expected_reset_revision = pre_reset_revision.checked_successor().unwrap().to_string();
         let changed = cache_changed_events.lock().unwrap().clone();
         assert_eq!(
             changed,
             vec![serde_json::json!({
                 "authorityGeneration": null,
-                "revision": "0",
+                "revision": expected_reset_revision,
                 "reset": true,
             })]
         );

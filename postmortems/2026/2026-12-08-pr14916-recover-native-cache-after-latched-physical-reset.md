@@ -6,6 +6,7 @@ area: "graphql-cache"
 crates:
   - "apps/web"
   - "graphql_cache_plugin"
+  - "cache_core"
   - "cache_turso"
   - "cache_diff_fuzz"
 paths:
@@ -28,6 +29,8 @@ paths:
   - "apps/web/tauri/graphql_cache_plugin/src/engine/test/soup.rs"
   - "apps/web/tauri/graphql_cache_plugin/src/lib.rs"
   - "apps/web/tauri/graphql_cache_plugin/src/sync.rs"
+  - "crates/local_cache/cache_core/src/engine.rs"
+  - "crates/local_cache/cache_core/src/revision.rs"
   - "crates/local_cache/cache_diff_fuzz/build.rs"
   - "crates/local_cache/cache_diff_fuzz/src/fuzz_hooks.rs"
   - "crates/local_cache/cache_turso/src/driver.rs"

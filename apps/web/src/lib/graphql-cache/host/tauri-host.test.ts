@@ -227,27 +227,64 @@ describe('createTauriCacheHost', () => {
     host.dispose();
   });
 
-  it('resets latest observed revision when cache-changed signals a physical reset', async () => {
-    invokeMock.mockImplementation(async (command: string) =>
-      command === 'graphql_cache_hydrate'
-        ? {
-            kind: 'void',
-            revision: '1',
-            revisionAdvanced: true,
-            searchChangedBuckets: [],
-            unchangedViews: [],
-          }
-        : null
-    );
+  it('resets latest observed revision on reset and ignores pre-reset in-flight hydration replies', async () => {
+    let releaseStale = (_result: Record<string, unknown>) => {};
+    let startedStale = () => {};
+    const staleStarted = new Promise<void>((resolve) => {
+      startedStale = resolve;
+    });
+    let callCount = 0;
+    invokeMock.mockImplementation(async (command: string) => {
+      if (command !== 'graphql_cache_hydrate') return null;
+      callCount += 1;
+      if (callCount === 1) {
+        startedStale();
+        return await new Promise((resolve) => {
+          releaseStale = resolve;
+        });
+      }
+      return {
+        kind: 'void',
+        revision: '1',
+        revisionAdvanced: true,
+        searchChangedBuckets: [],
+        unchangedViews: [],
+      };
+    });
     const host = createTauriCacheHost({ scope: 'scope-1' });
     const generationChanges: Array<{ storage: string; queue: string }> = [];
     host.onCacheGenerationChanged((change) => generationChanges.push(change));
     await host.readQuery({ query: '{ x }' });
     const notifyChanged = eventCallbacks.get('graphql-cache://cache-changed')!;
     notifyChanged({ payload: { revision: '50' } });
-    notifyChanged({ payload: { revision: '0', reset: true } });
 
+    // Start a hydration before the reset arrives.
+    const inFlightPreReset = host.hydrateQuery({
+      generation: TEST_AUTHORITY_GENERATION,
+      query: '{ user { id } }',
+      data: { user: { id: 'u-1' } },
+    });
+    await staleStarted;
+
+    // Physical reset arrives before the pre-reset hydration reply lands.
+    notifyChanged({ payload: { revision: '0', reset: true } });
     expect(generationChanges).toEqual([{ storage: 'reset', queue: 'reset' }]);
+
+    // The stale reply finishes with revision 50; it must not advance the reset baseline.
+    releaseStale({
+      kind: 'void',
+      revision: '50',
+      revisionAdvanced: true,
+      searchChangedBuckets: [],
+      unchangedViews: [],
+    });
+    await inFlightPreReset;
+    expect(emitMock).not.toHaveBeenCalledWith(
+      'graphql-cache://cache-hydrated',
+      expect.anything()
+    );
+
+    // Post-reset hydration at revision 1 publishes normally.
     await host.hydrateQuery({
       generation: TEST_AUTHORITY_GENERATION,
       query: '{ user { id } }',
