@@ -2356,3 +2356,76 @@ fn initiative_due_bounds_take_the_viewer_zone_and_serialize_as_the_bare_instant(
         InitiativeLiteral::DueBefore(DueBound { at: read, whole_days_in: None }) if read == at
     );
 }
+
+#[test]
+fn crm_scope_helpers_recognize_and_strip_balanced_or_trees() {
+    use crate::ast::email::{EmailLiteral, expand_crm_scope, require_crm_scope, without_crm_scope};
+
+    fn collect_or_leaves(expr: &Expr<EmailLiteral>, out: &mut Vec<Expr<EmailLiteral>>) {
+        match expr {
+            Expr::Or(left, right) => {
+                collect_or_leaves(left, out);
+                collect_or_leaves(right, out);
+            }
+            other => out.push(other.clone()),
+        }
+    }
+
+    fn join_balanced_or(leaves: &[Expr<EmailLiteral>]) -> Expr<EmailLiteral> {
+        if leaves.len() == 1 {
+            return leaves[0].clone();
+        }
+        let middle = leaves.len().div_ceil(2);
+        Expr::or(
+            join_balanced_or(&leaves[..middle]),
+            join_balanced_or(&leaves[middle..]),
+        )
+    }
+
+    let addresses: Vec<String> = (0..50)
+        .map(|index| format!("contact-{index}@example.com"))
+        .collect();
+    let (scope_tree, scope) = expand_crm_scope(Vec::new(), addresses).unwrap().unwrap();
+    let mut leaves = Vec::new();
+    collect_or_leaves(&scope_tree, &mut leaves);
+    let balanced_scope_tree = join_balanced_or(&leaves);
+
+    // `require_crm_scope` recognizes the balanced OR tree instead of ANDing a duplicate copy.
+    let balanced_arc = Arc::new(balanced_scope_tree.clone());
+    let checked = require_crm_scope(Some(balanced_arc.clone()), &scope)
+        .unwrap()
+        .unwrap();
+    assert!(Arc::ptr_eq(&checked, &balanced_arc));
+
+    // `without_crm_scope` strips both left-nested and balanced scope trees, leaving caller terms.
+    assert!(
+        without_crm_scope(Some(&scope_tree), &scope)
+            .unwrap()
+            .is_none()
+    );
+    assert!(
+        without_crm_scope(Some(&balanced_scope_tree), &scope)
+            .unwrap()
+            .is_none()
+    );
+
+    let owner = Uuid::from_u128(0x11);
+    let caller = Expr::and(
+        Expr::val(EmailLiteral::Importance(true)),
+        Expr::val(EmailLiteral::Owner(owner)),
+    );
+    let combined = Expr::and(caller.clone(), balanced_scope_tree);
+    let stripped = without_crm_scope(Some(&combined), &scope).unwrap().unwrap();
+    assert_eq!(
+        serde_json::to_value(stripped.as_ref()).unwrap(),
+        serde_json::to_value(&caller).unwrap()
+    );
+
+    // Non-scope predicates such as nil-thread exclusions remain untouched.
+    let excluded = Expr::val(EmailLiteral::ThreadId(Uuid::nil()));
+    let kept = without_crm_scope(Some(&excluded), &scope).unwrap().unwrap();
+    assert_eq!(
+        serde_json::to_value(kept.as_ref()).unwrap(),
+        serde_json::to_value(&excluded).unwrap()
+    );
+}

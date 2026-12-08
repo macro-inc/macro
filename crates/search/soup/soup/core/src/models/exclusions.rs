@@ -32,11 +32,15 @@ fn excludes_all<L: Clone>(tree: Option<&Expr<L>>, excludes: impl Fn(L) -> bool) 
     })
 }
 
-pub(crate) fn email(filter: Option<&EntityFilterAst>) -> bool {
+pub(crate) fn email_tree(tree: Option<&Expr<EmailLiteral>>) -> bool {
     excludes_all(
-        filter.and_then(|filter| filter.email_filter.tree.as_deref()),
+        tree,
         |literal| matches!(literal, EmailLiteral::ThreadId(id) if id.is_nil()),
     )
+}
+
+pub(crate) fn email(filter: Option<&EntityFilterAst>) -> bool {
+    email_tree(filter.and_then(|filter| filter.email_filter.tree.as_deref()))
 }
 
 pub(crate) fn channel(filter: Option<&EntityFilterAst>) -> bool {

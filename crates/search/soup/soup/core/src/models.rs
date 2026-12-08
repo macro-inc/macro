@@ -56,7 +56,7 @@ use {
     },
     pagination_types::Cursor,
     recursion::CollapsibleExt,
-    std::sync::Arc,
+    std::{collections::BTreeSet, sync::Arc},
 };
 
 /// Direction the merged Soup page is ordered in.
@@ -517,13 +517,24 @@ impl SoupRequest<Option<EntityFilterAst>> {
         &self,
         team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
     ) -> Option<GetEmailsRequest> {
+        self.build_email_request_with_associated(team_receipt, false)
+    }
+
+    pub(crate) fn build_email_request_with_associated(
+        &self,
+        team_receipt: Option<EntityAccessReceipt<MemberTeamRole>>,
+        has_associated_threads: bool,
+    ) -> Option<GetEmailsRequest> {
         let entity_ast = self.entity_ast();
         let crm_scope = entity_ast.and_then(|a| a.email_filter.crm_scope.clone());
+        let include_associated_shared = crm_scope.is_none() && has_associated_threads;
 
         // CRM access is separate from mailbox contribution: a viewer without a
         // mailbox still reads team-contributed threads, which email authorizes
-        // against the CRM scope and filters by consent and exclusions.
-        if self.link_ids.is_empty() && crm_scope.is_none() {
+        // against the CRM scope and filters by consent and exclusions, or
+        // threads explicitly shared with the viewer when a CRM record names
+        // associated thread edges without a domain/address scope.
+        if self.link_ids.is_empty() && crm_scope.is_none() && !include_associated_shared {
             return None;
         }
         // CRM-scoped requests must still reach email's authorization precheck,
@@ -542,6 +553,15 @@ impl SoupRequest<Option<EntityFilterAst>> {
             return None;
         }
 
+        let finalize_tree = |tree: Option<Arc<Expr<EmailLiteral>>>| {
+            let tree = if include_associated_shared {
+                with_default_shared_email(tree, self.link_ids.is_empty())
+            } else {
+                tree
+            };
+            with_properties_filter(tree, properties_filter)
+        };
+
         Some(GetEmailsRequest {
             view: self.email_preview_view.clone(),
             link_ids: self.link_ids.clone(),
@@ -551,10 +571,7 @@ impl SoupRequest<Option<EntityFilterAst>> {
                 SoupQuery::Property(_) => return None,
                 SoupQuery::Simple(SimpleQueryInner(Query::Sort(t, f))) => Some(Query::Sort(
                     *t,
-                    with_properties_filter(
-                        f.as_ref().and_then(|f| f.email_filter.tree.clone()),
-                        properties_filter,
-                    ),
+                    finalize_tree(f.as_ref().and_then(|f| f.email_filter.tree.clone())),
                 )),
                 SoupQuery::Simple(SimpleQueryInner(Query::Cursor(CursorWithValAndFilter {
                     id,
@@ -565,9 +582,8 @@ impl SoupRequest<Option<EntityFilterAst>> {
                     id: *id,
                     limit: *limit,
                     val: val.clone(),
-                    filter: with_properties_filter(
+                    filter: finalize_tree(
                         filter.as_ref().and_then(|f| f.email_filter.tree.clone()),
-                        properties_filter,
                     ),
                 })),
                 // we don't yet have sort by frecency implemented for emails yet
@@ -579,19 +595,103 @@ impl SoupRequest<Option<EntityFilterAst>> {
                 // literal keep applying: the handler ANDs the thread ids in.
                 SoupQuery::Notified(NotifiedQueryInner(query)) => Some(Query::Sort(
                     SimpleSortMethod::UpdatedAt,
-                    with_properties_filter(
+                    finalize_tree(
                         query
                             .filter()
                             .as_ref()
                             .and_then(|f| f.email_filter.tree.clone()),
-                        properties_filter,
                     ),
                 )),
             }?,
             include_frecency: false,
-            team_receipt,
+            team_receipt: if include_associated_shared {
+                None
+            } else {
+                team_receipt
+            },
             crm_scope,
         })
+    }
+
+    /// Viewer-scoped email sub-request for threads linked via `Companies` or
+    /// `Contacts` properties on a CRM-scoped email list (`crm_scope.is_some()`).
+    ///
+    /// Strips the domain/address `crm_scope` conjunct while keeping caller
+    /// predicates (`Importance`, `Owner`), constrains to `associated_threads`,
+    /// includes threads explicitly shared with the viewer (`entity_access`),
+    /// and omits `team_receipt` / `crm_scope` so property edges never widen
+    /// visibility to unshared teammates' mailboxes.
+    pub(crate) fn build_associated_email_request(
+        &self,
+        associated_threads: &BTreeSet<Uuid>,
+    ) -> Result<Option<GetEmailsRequest>, SoupErr> {
+        let Some(entity_ast) = self.entity_ast() else {
+            return Ok(None);
+        };
+        let Some(scope) = entity_ast.email_filter.crm_scope.as_ref() else {
+            return Ok(None);
+        };
+        if associated_threads.is_empty() {
+            return Ok(None);
+        }
+
+        let properties_filter = entity_ast.properties_filter.as_deref();
+        if let Some(propf) = properties_filter
+            && !properties_filter_can_apply_to(propf, &[PropertyEntityType::Thread])
+        {
+            return Ok(None);
+        }
+
+        let caller_tree = item_filters::ast::email::without_crm_scope(
+            entity_ast.email_filter.tree.as_deref(),
+            scope,
+        )?;
+        if exclusions::email_tree(caller_tree.as_deref()) {
+            return Ok(None);
+        }
+
+        let ids = crate::service::balanced_or_tree(
+            associated_threads
+                .iter()
+                .map(|id| Expr::val(EmailLiteral::ThreadId(*id)))
+                .collect(),
+        )
+        .expect("non-empty associated_threads yields an id tree");
+        let constrained = Some(crate::service::with_id_tree(ids, caller_tree.as_ref()));
+        let filter = with_properties_filter(
+            with_default_shared_email(constrained, self.link_ids.is_empty()),
+            properties_filter,
+        );
+
+        let query = match &self.cursor {
+            SoupQuery::Simple(SimpleQueryInner(Query::Sort(t, _))) => Query::Sort(*t, filter),
+            SoupQuery::Simple(SimpleQueryInner(Query::Cursor(CursorWithValAndFilter {
+                id,
+                limit,
+                val,
+                ..
+            }))) => Query::Cursor(CursorWithValAndFilter {
+                id: *id,
+                limit: *limit,
+                val: val.clone(),
+                filter,
+            }),
+            SoupQuery::Property(_)
+            | SoupQuery::Frecency(_)
+            | SoupQuery::Touched(_)
+            | SoupQuery::Notified(_) => return Ok(None),
+        };
+
+        Ok(Some(GetEmailsRequest {
+            view: self.email_preview_view.clone(),
+            link_ids: self.link_ids.clone(),
+            macro_id: self.user.clone(),
+            limit: Some(self.limit as u32),
+            query,
+            include_frecency: false,
+            team_receipt: None,
+            crm_scope: None,
+        }))
     }
 
     /// The request's entity filter ast, regardless of cursor position.
@@ -1226,6 +1326,32 @@ pub fn calendar_filter_supported_by_notified(tree: Option<&Expr<CalendarEventLit
             filter_ast::ExprFrame::Literal(_) => false,
         })
     })
+}
+
+fn tree_has_shared_filter(expr: &Expr<EmailLiteral>) -> bool {
+    match expr {
+        Expr::Literal(EmailLiteral::Shared(_)) => true,
+        Expr::Literal(_) => false,
+        Expr::And(a, b) | Expr::Or(a, b) => tree_has_shared_filter(a) || tree_has_shared_filter(b),
+        Expr::Not(a) => tree_has_shared_filter(a),
+    }
+}
+
+fn with_default_shared_email(
+    tree: Option<Arc<Expr<EmailLiteral>>>,
+    empty_links: bool,
+) -> Option<Arc<Expr<EmailLiteral>>> {
+    let shared = if empty_links {
+        item_filters::SharedEmailFilter::Only
+    } else {
+        item_filters::SharedEmailFilter::Include
+    };
+    let shared_expr = Expr::val(EmailLiteral::Shared(shared));
+    match tree {
+        Some(tree) if tree_has_shared_filter(&tree) => Some(tree),
+        Some(tree) => Some(Arc::new(Expr::and((*tree).clone(), shared_expr))),
+        None => Some(Arc::new(shared_expr)),
+    }
 }
 
 /// ANDs a properties filter into the email filter tree as thread-level

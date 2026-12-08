@@ -420,6 +420,44 @@ pub fn require_crm_scope(
     })))
 }
 
+/// `tree` with top-level conjuncts matching `scope`'s expanded participant
+/// tree removed, leaving caller predicates such as `Importance` or `Owner`.
+pub fn without_crm_scope(
+    tree: Option<&Expr<EmailLiteral>>,
+    scope: &crate::ast::CrmScope,
+) -> Result<crate::ast::LiteralTree<EmailLiteral>, ExpandErr> {
+    let Some(tree) = tree else {
+        return Ok(None);
+    };
+    let (domains, addresses) = match scope {
+        crate::ast::CrmScope::Domains(domains) => (domains.clone(), Vec::new()),
+        crate::ast::CrmScope::Addresses(addresses) => (Vec::new(), addresses.clone()),
+    };
+    let Some((scope_tree, _)) = expand_crm_scope(domains, addresses)? else {
+        return Ok(Some(std::sync::Arc::new(tree.clone())));
+    };
+    Ok(strip_conjunct(tree, &scope_tree).map(std::sync::Arc::new))
+}
+
+fn strip_conjunct(
+    tree: &Expr<EmailLiteral>,
+    needle: &Expr<EmailLiteral>,
+) -> Option<Expr<EmailLiteral>> {
+    if same_scope_tree(tree, needle) {
+        return None;
+    }
+    match tree {
+        Expr::And(left, right) => {
+            match (strip_conjunct(left, needle), strip_conjunct(right, needle)) {
+                (Some(l), Some(r)) => Some(Expr::and(l, r)),
+                (Some(only), None) | (None, Some(only)) => Some(only),
+                (None, None) => None,
+            }
+        }
+        _ => Some(tree.clone()),
+    }
+}
+
 /// Whether `needle` is `tree` or one of the operands of its top-level ANDs.
 fn has_conjunct(tree: &Expr<EmailLiteral>, needle: &Expr<EmailLiteral>) -> bool {
     same_scope_tree(tree, needle)
@@ -427,23 +465,42 @@ fn has_conjunct(tree: &Expr<EmailLiteral>, needle: &Expr<EmailLiteral>) -> bool 
             if has_conjunct(left, needle) || has_conjunct(right, needle))
 }
 
-/// Structural equality over the shapes [`expand_crm_scope`] builds: ORs of
-/// direction literals on a domain or a complete address.
-fn same_scope_tree(a: &Expr<EmailLiteral>, b: &Expr<EmailLiteral>) -> bool {
+fn collect_or_leaves<'a>(expr: &'a Expr<EmailLiteral>, out: &mut Vec<&'a EmailLiteral>) -> bool {
+    match expr {
+        Expr::Or(left, right) => collect_or_leaves(left, out) && collect_or_leaves(right, out),
+        Expr::Literal(lit) => {
+            out.push(lit);
+            true
+        }
+        Expr::And(_, _) | Expr::Not(_) => false,
+    }
+}
+
+fn same_scope_literal(a: &EmailLiteral, b: &EmailLiteral) -> bool {
     use EmailLiteral::{Bcc, Cc, Recipient, Sender};
     match (a, b) {
-        (Expr::Or(a1, a2), Expr::Or(b1, b2)) => same_scope_tree(a1, b1) && same_scope_tree(a2, b2),
-        (Expr::Literal(a), Expr::Literal(b)) => match (a, b) {
-            (Sender(a), Sender(b))
-            | (Cc(a), Cc(b))
-            | (Bcc(a), Bcc(b))
-            | (Recipient(a), Recipient(b)) => match (a, b) {
-                (Email::Domain(a), Email::Domain(b)) => a == b,
-                (Email::Complete(a), Email::Complete(b)) => a.0.as_ref() == b.0.as_ref(),
-                _ => false,
-            },
+        (Sender(a), Sender(b))
+        | (Cc(a), Cc(b))
+        | (Bcc(a), Bcc(b))
+        | (Recipient(a), Recipient(b)) => match (a, b) {
+            (Email::Domain(a), Email::Domain(b)) => a == b,
+            (Email::Complete(a), Email::Complete(b)) => a.0.as_ref() == b.0.as_ref(),
             _ => false,
         },
         _ => false,
     }
+}
+
+/// Equality over the shapes [`expand_crm_scope`] builds: ORs of direction
+/// literals on a domain or a complete address, invariant to OR re-association
+/// when deep trees are balanced for transport.
+fn same_scope_tree(a: &Expr<EmailLiteral>, b: &Expr<EmailLiteral>) -> bool {
+    let (mut a_leaves, mut b_leaves) = (Vec::new(), Vec::new());
+    collect_or_leaves(a, &mut a_leaves)
+        && collect_or_leaves(b, &mut b_leaves)
+        && a_leaves.len() == b_leaves.len()
+        && a_leaves
+            .into_iter()
+            .zip(b_leaves)
+            .all(|(x, y)| same_scope_literal(x, y))
 }

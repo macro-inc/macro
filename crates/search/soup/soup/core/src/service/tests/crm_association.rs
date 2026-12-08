@@ -24,9 +24,9 @@ use item_filters::ast::{crm_association::CrmAssociation as Record, document::Doc
 use properties_types::EntityType as PropertyEntityType;
 
 const USER: &str = "macro|test@example.com";
-const COMPANY: Uuid = Uuid::from_u128(0xc0);
-const CONTACT: Uuid = Uuid::from_u128(0xc1);
-const SIBLING_CONTACT: Uuid = Uuid::from_u128(0xc2);
+pub(super) const COMPANY: Uuid = Uuid::from_u128(0xc0);
+pub(super) const CONTACT: Uuid = Uuid::from_u128(0xc1);
+pub(super) const SIBLING_CONTACT: Uuid = Uuid::from_u128(0xc2);
 const CHANNEL: Uuid = Uuid::from_u128(0xc4a);
 
 /// Resolves the company to its two contacts; any other record is not visible.
@@ -34,7 +34,7 @@ const CHANNEL: Uuid = Uuid::from_u128(0xc4a);
 /// per item kind ([`ACTIVITY_EDGES`]); its calls are recorded, and the access
 /// each edges read was given.
 #[derive(Clone, Default)]
-struct FakeCrm {
+pub(super) struct FakeCrm {
     activity_calls: Arc<Mutex<Vec<ActivityCall>>>,
     edge_access: Arc<Mutex<Vec<Option<EdgeAccess>>>>,
     /// Every company listing returns these, and records its order, cursor, and hidden filter.

@@ -350,7 +350,11 @@ impl ResolvedAssociations {
             &entities.projects,
             ProjectLiteral::ProjectIdSelf,
         );
-        if record != CrmAssociation::Activity {
+        // A CRM-scoped email read keeps its domain/address participant tree on
+        // the team-widened email leg; associated thread edges run on a
+        // separate viewer-scoped email leg so property links never widen
+        // mailbox visibility.
+        if record != CrmAssociation::Activity && ast.email_filter.crm_scope.is_none() {
             constrain(
                 &mut ast.email_filter.tree,
                 &entities.email_threads,
