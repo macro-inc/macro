@@ -1684,7 +1684,10 @@ deletion. The composer must explain that it kept the newer text, and the thread
 must have one replacement draft after reopening. If the saved file was only
 available on the deleted draft, its chip disappears and the composer asks for
 the file again. If the original composer still has the bytes, the replacement
-uploads them again.
+uploads them again. Repeat with a draft present in the thread snapshot but
+missing from the separate draft lookup: the reply still opens from the snapshot,
+and a replacement save must show the same notices and reconcile its files.
+An explicitly queued draft's first server save must not show a replacement notice.
 
 A completed discard must not resurrect on reload. Nor may one cut short:
 discard while a slow save is still on its way, close the tab at once and
@@ -2369,6 +2372,16 @@ mousedown, so the selection changes before the click completes; a normal click
 still works. Tags are available in the filter controls, not the sidebar.
 Rows have trailing selection checkmarks; Close filters dismisses the sheet
 without resetting its selections.
+
+## Checklist email bodies
+
+Send a body containing both checked and unchecked items, including a checklist
+after an introductory paragraph and a nested checklist. Recipients should see
+☑ and ☐ in the HTML and plain-text parts. Check both a confirmed agent send and
+an email review card. Reopen a saved draft and reload a review card: the editor
+should keep the original checked states and text, and sending it again should
+produce one marker per item. Copying a checklist from the editor keeps the
+ordinary clipboard export.
 
 ## Email reminders
 

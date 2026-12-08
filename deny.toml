@@ -221,7 +221,7 @@ deny = [
   ], reason = "Use macro_aws_config for AWS configuration in workspace crates" },
   { crate = "tracing-subscriber", wrappers = [
     "agent_loop",                # GenAI span tests
-    "agent_git_cli",             # Repo create span tests only (dev-dependency)
+    "agent_git_integration_tests", # Repo create span tests only (dev-dependency)
     "agent_harness_service",     # Code-execution trace parenting tests only (dev-dependency)
     "agent_session_core",             # GenAI span tests
     "agent_session_inbound",     # Session route trace-context tests only (dev-dependency)

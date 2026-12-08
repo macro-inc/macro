@@ -217,3 +217,8 @@ export type ExportDefinitionsSource = {
   readonly isError: boolean;
   readonly data: ExportDefinition[];
 };
+
+/** Refreshes canonical company projections without exposing the transport. */
+export type CompanyProjectionHydration = {
+  hydrateCompanies(ids: readonly string[], signal?: AbortSignal): Promise<void>;
+};

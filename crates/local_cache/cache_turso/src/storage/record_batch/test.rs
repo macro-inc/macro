@@ -241,6 +241,73 @@ fn mail_restore_roots_and_cold_previews_use_bounded_indexed_batches() {
 }
 
 #[test]
+fn visible_company_preview_batch_cost_stays_constant_as_cache_grows() {
+    block_on(async {
+        let mut previous_steps = None;
+        for count in [1_000, 2_000] {
+            let mut storage = TursoStorage::open_in_memory("company-preview-cost").unwrap();
+            storage
+                .put_batch(
+                    (0..count)
+                        .map(|index| {
+                            (
+                                key(&format!("GraphqlSoupCrmCompany:{index}")),
+                                Record {
+                                    fields: [(
+                                        "iconUrl".into(),
+                                        cache_core::value::CacheValue::String(
+                                            "https://example.com/logo.png".into(),
+                                        ),
+                                    )]
+                                    .into(),
+                                },
+                            )
+                        })
+                        .collect(),
+                )
+                .await
+                .unwrap();
+            // The preview reader mounts 50 records; storage pads to 64 slots.
+            let connection = storage.connection();
+            let mut statement = driver::prepare(&connection, &sql(64)).unwrap();
+            let parameters = (0..64)
+                .flat_map(|index| {
+                    [
+                        text("GraphqlSoupCrmCompany"),
+                        text(&if index < 50 {
+                            index.to_string()
+                        } else {
+                            "absent".to_owned()
+                        }),
+                    ]
+                })
+                .collect();
+            let started = std::time::Instant::now();
+            let rows = driver::query_prepared(&mut statement, parameters).unwrap();
+            let elapsed = started.elapsed();
+            assert_eq!(
+                rows.iter()
+                    .filter(|row| matches!(&row[1], Value::Blob(_)))
+                    .count(),
+                50
+            );
+            let steps = statement.metrics().vm_steps;
+            assert!(steps < 6_400, "{steps} VM steps: expected indexed lookups");
+            if let Some(previous) = previous_steps {
+                assert_eq!(
+                    steps, previous,
+                    "unseen records must not increase read work"
+                );
+            }
+            previous_steps = Some(steps);
+            println!(
+                "company previews: population={count} returned=50 vm_steps={steps} elapsed={elapsed:?}"
+            );
+        }
+    });
+}
+
+#[test]
 fn corrupt_batch_payload_latches_storage_health() {
     block_on(async {
         let storage = TursoStorage::open_in_memory("record-batch-corruption").unwrap();
