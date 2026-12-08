@@ -7,13 +7,16 @@ crates:
   - "web"
 paths:
   - "apps/web/src/features/crm/crm-adapter.ts"
-  - "apps/web/src/features/settings/components/settings-search-target.test.tsx"
   - "apps/web/src/features/settings/components/settings-search-target.tsx"
   - "apps/web/src/lib/core/constant/SettingsState.tsx"
   - "apps/web/src/lib/core/signal/settingsTab.ts"
   - "apps/web/src/features/settings/context/mobile-settings.tsx"
   - "apps/web/src/features/settings/Settings.tsx"
   - "apps/web/tests/email-e2e/full-stack-crm.spec.ts"
+  - "apps/web/tests/functional/settings-search-target.spec.ts"
+  - "apps/web/tests/functional/settings-search-target/fixture.tsx"
+  - "apps/web/tests/functional/settings-search-target/index.html"
+  - "apps/web/tests/functional/vite.config.ts"
   - "apps/docs/product/crm.mdx"
   - "docs/agent-guide/crm.md"
 severity: user-facing
@@ -42,7 +45,7 @@ A deployed desktop and phone walkthrough checked the record action's destination
 
 ## Prevention
 
-Added `apps/web/src/features/settings/components/settings-search-target.test.tsx` reproducing the collapsing skeleton and growing-content layout shifts (failing before the fix) plus user-scroll cancellation, and extended the existing desktop and phone CRM browser cases to require the domain add field to be focused and in the viewport after activating the record status.
+Added CI-wired Chromium Playwright tests in `apps/web/tests/functional/settings-search-target.spec.ts` reproducing the collapsing skeleton (`viewport ratio 0` failure before the fix) and growing-content layout shifts, user-scroll cancellation, and `settingsTarget` cleanup/search superseding, and extended the existing desktop and phone CRM browser cases to require the domain add field to be focused and in the viewport after activating the record status.
 
 ## Prior art
 

@@ -54,6 +54,10 @@ export default defineConfig(async (environment) => {
           whatsappLinked: resolve(directory, 'whatsapp-linked/index.html'),
           prPageLarge: resolve(directory, 'pr-page-large/index.html'),
           changesPaneLarge: resolve(directory, 'changes-pane-large/index.html'),
+          settingsSearchTarget: resolve(
+            directory,
+            'settings-search-target/index.html'
+          ),
         },
       },
     },
