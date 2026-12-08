@@ -1053,8 +1053,7 @@ Connecting GitHub anywhere (its row, the chat connect card, the import
 dialog, the GitHub AI provider page) asks the server like any app. When
 GitHub's connection is the GitHub account link (the same GitHub App), the
 server answers with `/app/connect/github`, which starts the link and returns
-to Integrations; someone on Macro Connect gets Connect's consent page instead,
-and a linked account then reads Not connected. A link needing reauthorization
+to Integrations. A link needing reauthorization
 reads as such, with **Reconnect** and, in its menu, **Disconnect** (needed to
 link a different account); disconnecting GitHub (`DELETE /connectors/app/github`)
 unlinks the account.

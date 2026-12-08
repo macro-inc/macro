@@ -174,7 +174,7 @@ fn a_flagged_import_changes_surface_only_for_users_with_its_flag_on() {
         Connector::new(app(slug), "x".to_owned(), Status::Connected, true, surfaces)
     };
     let api_only = connector("google_drive", Surfaces::new(false, true).downloading(true));
-    // Macro Connect's API, which cannot download file contents.
+    // An API that cannot download file contents.
     let no_downloads = connector("google_drive", Surfaces::new(false, true));
     let mcp_only = connector("google_drive", Surfaces::new(true, false));
 

@@ -3,7 +3,7 @@ language: typescript
 # Twin of tsx-connection-state-through-connectors-queries — ast-grep rules are
 # single-language, and `tsx` only scans .tsx files.
 severity: error
-message: Read and change connections only through lib/queries/connectors/ (useConnectors); never the cognition client's connector endpoints or types, or the macro-connect flag.
+message: Read and change connections only through lib/queries/connectors/ (useConnectors); never the cognition client's connector endpoints or types.
 note: |-
   The server decides what a user has connected (crates/integrations/connectors): which
   source counts, whether the connection is usable, and how to connect. The
@@ -12,8 +12,7 @@ note: |-
   - no call of a connector, MCP server or Pipedream method on
     `cognitionApiServiceClient`;
   - no import of the cognition client's connector, MCP server or Pipedream
-    types, from the client or its generated schemas;
-  - no reading of the `macro-connect` flag, by key or by `macroConnect`.
+    types, from the client or its generated schemas.
   Use the hook and mutations in lib/queries/connectors/ and the types they
   export.
 files:
@@ -25,22 +24,12 @@ ignores:
   - '**/*.test.tsx'
 utils:
   connector-name:
-    regex: (?i:pipedream|mcp|connector|macroconnect)|^(start|complete)?[Cc]onnect($|[A-Z_])|^(Add|Update)?Server(Request|Response)|^StartAuth
+    regex: (?i:pipedream|mcp|connector)|^(start|complete)?[Cc]onnect($|[A-Z_])|^(Add|Update)?Server(Request|Response)|^StartAuth
   cognition-client-source:
     kind: string
     regex: ^['"](@service-cognition|(\.{1,2}/)+(.+/)?service-clients/service-cognition)/client(\.ts)?['"]$
 rule:
   any:
-    # The flag by its key.
-    - kind: string
-      regex: ^['"]macro-connect['"]$
-    - kind: template_string
-      regex: ^`macro-connect`$
-    # The flag by its definition.
-    - kind: import_specifier
-      has:
-        field: name
-        regex: ^macroConnect$
     # Connector types and values imported from the cognition client.
     - kind: import_specifier
       has:

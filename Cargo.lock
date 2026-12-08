@@ -7567,27 +7567,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "connect_client"
-version = "0.1.0"
-dependencies = [
- "chrono",
- "macro_tower_layers",
- "reqwest 0.13.4",
- "rootcause",
- "serde",
- "serde_json",
- "strum 0.27.2",
- "thiserror 2.0.18",
- "tokio",
- "tracing",
- "url",
- "utoipa",
- "wiremock",
- "workspace-hack",
- "zeroize",
-]
-
-[[package]]
 name = "connection_core"
 version = "0.1.0"
 dependencies = [
@@ -7806,10 +7785,7 @@ dependencies = [
  "axum",
  "base64 0.22.1",
  "chrono",
- "connect_client",
  "connectors_core",
- "feature_flags_core",
- "feature_flags_outbound",
  "futures",
  "http 1.4.0",
  "macro_db_migrator",

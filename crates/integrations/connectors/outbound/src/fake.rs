@@ -54,6 +54,8 @@ pub struct FakeConnection {
     in_turn: Vec<ApiBytesResponse>,
     responder: Option<Responder>,
     account: String,
+    names_account: bool,
+    downloads_bytes: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -86,6 +88,8 @@ impl FakeConnection {
             in_turn: Vec::new(),
             responder: None,
             account: source::DEFAULT_ACCOUNT.to_owned(),
+            names_account: true,
+            downloads_bytes: true,
         }
     }
 
@@ -135,6 +139,20 @@ impl FakeConnection {
     /// `ApiHandle::uses_same_credential` compares.
     pub fn with_account(mut self, account: &str) -> Self {
         self.account = account.to_owned();
+        self
+    }
+
+    /// Its API credential names no vendor account (`credential_identity` is
+    /// `None`), so a caller cannot tell whether the account changed.
+    pub fn naming_no_account(mut self) -> Self {
+        self.names_account = false;
+        self
+    }
+
+    /// Its API cannot carry raw response bodies, so file contents cannot be
+    /// downloaded through it.
+    pub fn downloading_no_bytes(mut self) -> Self {
+        self.downloads_bytes = false;
         self
     }
 
@@ -341,6 +359,8 @@ impl FakeConnectors {
         ));
         row.responder = connection.responder.clone();
         row.account = connection.account.clone();
+        row.names_account = connection.names_account;
+        row.downloads_bytes = connection.downloads_bytes;
 
         row
     }
