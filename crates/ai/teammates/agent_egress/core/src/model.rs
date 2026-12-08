@@ -204,12 +204,8 @@ impl UpstreamCredential {
             Self::Basic { username, secret } => {
                 format!("Basic {}", BASE64.encode(format!("{username}:{secret}")))
             }
-            Self::Anonymous => return Ok(None),
-            Self::Signed(_) => {
-                return Err(EgressError::Internal(rootcause::report!(
-                    "a per-request signed credential has no single header to stamp"
-                )));
-            }
+            // Signed as each request is sent ([`sign_and_send`]), not stamped.
+            Self::Anonymous | Self::Signed(_) => return Ok(None),
         };
 
         let mut value = HeaderValue::from_str(&rendered).map_err(|error| {
@@ -1062,6 +1058,14 @@ impl UpstreamCall {
         })
     }
 
+    /// The per-request signer, for a call to the connector service.
+    pub fn signer(&self) -> Option<&Arc<dyn RequestSigner>> {
+        match &self.authorization {
+            UpstreamCredential::Signed(signer) => Some(signer),
+            _ => None,
+        }
+    }
+
     /// A call with no credential at all.
     ///
     /// For a custom MCP server the owner added without connecting an
@@ -1274,3 +1278,10 @@ fn media_type(value: &str) -> Option<(&str, &str)> {
     .parse(value);
     parsed.ok().map(|(_, media)| media)
 }
+
+/// Marks a request bound for the connector service (a signed upstream whose
+/// origin was pinned when it was resolved), in its extensions, so the
+/// forwarder sends it with its client for Macro's own services rather than
+/// the address-guarded one. Only the egress service inserts it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ConnectorCall;
