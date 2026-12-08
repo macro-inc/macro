@@ -87,6 +87,7 @@ function openApp(url: string, list: string) {
     router.panes().map((of) => describeEntry(router.entry(of)!));
   return {
     router,
+    browser,
     pane,
     history,
     shown,
@@ -224,11 +225,14 @@ describe('leaving a deleted legacy markdown block', () => {
     async (path) => {
       const app = openApp(`${path}/${deleted}`, '/home');
 
-      await leaveDeletedMarkdownBlock(app.router, deleted, () =>
-        app.open('/home')
+      await leaveDeletedMarkdownBlock(app.router, deleted, (options) =>
+        app.router.navigatePane(app.pane, '/home', options)
       );
 
       expect(app.history()).toEqual(['view-home']);
+      expect(app.browser.entries().map((entry) => entry.path)).toEqual([
+        '/home',
+      ]);
       expect(await app.traverse('back')).toEqual(['view-home']);
       expect(await app.traverse('forward')).toEqual(['view-home']);
     }
@@ -239,8 +243,8 @@ describe('leaving a deleted legacy markdown block', () => {
     await app.open(`/tasks/${deleted}`);
     await app.open(`/task/${deleted}`);
 
-    await leaveDeletedMarkdownBlock(app.router, deleted, () =>
-      app.open('/tasks')
+    await leaveDeletedMarkdownBlock(app.router, deleted, (options) =>
+      app.router.navigatePane(app.pane, '/tasks', options)
     );
 
     expect(app.history()).toEqual(['view-tasks', 'view-tasks']);

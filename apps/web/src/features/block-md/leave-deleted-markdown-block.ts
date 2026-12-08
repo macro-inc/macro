@@ -8,9 +8,9 @@ import {
 export async function leaveDeletedMarkdownBlock(
   router: PaneHistories & { routes: SplitRoutesManifest },
   documentId: string,
-  returnToList: () => unknown
+  returnToList: (options: { replace: true }) => unknown
 ) {
   const shows = showsDocument(router.routes, documentId);
-  await returnToList();
+  await returnToList({ replace: true });
   await leaveDeletedEntry(router, shows);
 }

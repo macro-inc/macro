@@ -65,8 +65,8 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
   const split = useSplitPanelOrThrow();
   const leaveDeleted = () =>
     fireAndForget(
-      leaveDeletedMarkdownBlock(router, documentId, () =>
-        returnSplitToRecentListView(split.handle)
+      leaveDeletedMarkdownBlock(router, documentId, (options) =>
+        returnSplitToRecentListView(split.handle, options)
       ),
       'block-md'
     );
