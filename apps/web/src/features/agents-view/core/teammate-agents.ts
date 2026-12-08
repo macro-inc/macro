@@ -109,6 +109,19 @@ function epoch(value: string | undefined | null): number {
   return Number.isFinite(at) ? at : 0;
 }
 
+/**
+ * Only the agent teammates owned by `viewerId`. When `viewerId` is absent,
+ * no teammates are returned.
+ */
+export function ownedTeammates(
+  agents: readonly TeamAgent[],
+  viewerId: string | undefined,
+  ownerOf: (agent: TeamAgent) => string | undefined
+): TeamAgent[] {
+  if (!viewerId) return [];
+  return agents.filter((agent) => ownerOf(agent) === viewerId);
+}
+
 /** Each teammate as a row, the most recently active first. */
 export function teammateRows(
   agents: readonly TeamAgent[],
@@ -184,4 +197,37 @@ export function teammateListState(
     .with('error', () => 'failed')
     .with('success', () => 'ready')
     .exhaustive();
+}
+
+/** What the Agents tab's teammates section displays. */
+export type TeammateSectionState =
+  | 'hidden'
+  | 'loading'
+  | 'failed'
+  | 'empty'
+  | 'list';
+
+/**
+ * Whether the teammates section is shown and which body it renders.
+ * Hidden while disabled, while searching with no matching owned teammates,
+ * or when the viewer owns no teammates (and has no drafts) and cannot invite.
+ */
+export function teammateSectionState(input: {
+  enabled: boolean;
+  listState: TeammateListState;
+  searching: boolean;
+  rowCount: number;
+  matchingCount: number;
+  draftCount: number;
+  canInvite: boolean;
+}): TeammateSectionState {
+  if (!input.enabled) return 'hidden';
+  if (input.listState === 'loading')
+    return input.searching ? 'hidden' : 'loading';
+  if (input.listState === 'failed' && input.rowCount === 0)
+    return input.searching ? 'hidden' : 'failed';
+  if (input.searching) return input.matchingCount > 0 ? 'list' : 'hidden';
+  if (input.rowCount === 0 && input.draftCount === 0)
+    return input.canInvite ? 'empty' : 'hidden';
+  return 'list';
 }

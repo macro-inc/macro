@@ -162,7 +162,7 @@ that leaving without sending creates nothing, that the other person's list gains
 the DM only after the send, and that reloading a `pending-dm-` URL opens the
 Chat list on desktop and closes the pane on touch. Agent teammates are the
 exception: they write first, so their DM is created when it opens (see Agent
-teammates in [settings.md](settings.md#agent-teammates)). Their DMs live in
+teammates in [settings.md](settings.md#agent-teammates)). Owned teammates' DMs are listed in
 the Agents view (see [ai-chat.md](ai-chat.md)), not in Chat's lists: with
 `enable-agent-teammates` on, **Direct messages** and the recent feed leave out
 a DM with one of the team's agent teammates, on desktop and phone, and a DM

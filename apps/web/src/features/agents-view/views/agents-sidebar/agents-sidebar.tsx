@@ -45,7 +45,7 @@ export type DesktopAgentsSidebarProps = ConversationFiltersProps & {
   sort: ConversationSort;
   onSortChange: (sort: ConversationSort) => void;
   activePage?: AgentsPage;
-  /** The team's agent teammates, above the conversation lists. */
+  /** The viewer's owned agent teammates, above the conversation lists. */
   teammates?: JSX.Element;
   onOpenPage: (page: AgentsPage) => void;
   onCreateAgent: (kind: AgentKind) => void;
