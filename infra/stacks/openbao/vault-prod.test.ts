@@ -79,7 +79,6 @@ beforeAll(async () => {
     documentStorageSecurityGroupId: 'sg-dss',
     sharedVpcId: 'vpc-shared',
     zoneId: 'Z-main',
-    publishHostname: true,
   });
   await pulumi.runtime.waitForRPCs();
 });

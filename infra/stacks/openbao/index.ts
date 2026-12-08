@@ -66,7 +66,5 @@ const accountVault = new AccountVault(`${BASE_NAME}-account-vault`, {
   documentStorageSecurityGroupId,
   sharedVpcId: vpc.vpcId,
   zoneId: zone.zoneId,
-  // While the legacy vault serves the name, its record stays the legacy one.
-  publishHostname: !topology.legacyVault,
 });
 export const account = accountVault.outputs;

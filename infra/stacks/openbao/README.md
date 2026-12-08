@@ -311,9 +311,10 @@ TOTP enrollments are lost at the switch. Every step needs explicit permission.
 3. **Provision** the dev teams on the replacement with
    `infra/openbao/provision.py --connect 127.0.0.1:28443` and its root token
    ([procedure](../../openbao/README.md)).
-4. **Switch traffic** in a follow-up change: make
-   `openbao-dev.macro-internal.com` an alias of `consumerEndpointDnsName`, and
-   check from DSS's network that the name resolves to the replacement.
+4. **Switch traffic**: the account vault owns the hostname record (the legacy
+   one's record moved to it by a Pulumi alias, an in-place update), so the name
+   now points at `consumerEndpointDnsName`. Check from DSS's network that the
+   name resolves to the replacement.
 5. **Remove the legacy vault** in a follow-up change: drop
    set `openbao:legacyVault: false` in `Pulumi.dev.yaml`, then delete
    `legacy-vault.ts` and the setting. Its
