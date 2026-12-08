@@ -129,17 +129,6 @@ TLS keeps its pool slot until the process exits. Drop the copy once the
 workspace is on sqlx 0.9.1 or later and upstream also handles a SAVEPOINT the
 server refuses; the README names the tests that tell.
 
-## rig-core
-
-The workspace patches `rig-core` to
-[`vendor/rig-core`](../../vendor/rig-core/README-MACRO.md), the published
-0.41.0 except that a Gemini response or streamed event that fails to parse is
-logged by status, length, error kind and position instead of its body, which
-holds the model's answer. On a rig bump, carry the patch over or drop the copy
-once upstream stops logging response content;
-`an_unparseable_gemini_answer_is_logged_without_its_content` in `agent_loop`
-tells.
-
 ## Crate layers
 
 Put reusable packages in `crates/<group>/<name>`, or in one optional subgroup,
