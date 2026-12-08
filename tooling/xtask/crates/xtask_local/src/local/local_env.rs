@@ -235,6 +235,8 @@ impl LocalEnv {
     pub fn boot_stub_env(&self) -> BTreeMap<String, String> {
         let mut env = BTreeMap::new();
         self.boot_stubs.write(&mut env);
+        // Blank, so a developer's process env can turn the connector on.
+        env.extend(super::connector::defaults());
         env
     }
 }
