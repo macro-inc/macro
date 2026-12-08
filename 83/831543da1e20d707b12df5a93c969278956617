@@ -1,0 +1,45 @@
+crates/ai/primitives/agent_tools/src/mcp_app_catalog/test.rs
+  s_615649c0b53a1a::t_c22a5970573a73 19,23
+crates/importers/import_asana/src/client/test.rs
+  s_615649c0b53a1a::t_5767338114bbb9 476-477
+crates/integrations/connectors/AGENTS.md
+  s_615649c0b53a1a::t_19b4fb817ba591 16-21,28-29
+crates/integrations/connectors/core/src/resolve.rs
+  s_615649c0b53a1a::t_a1a17bfb75c532 59,159-162,211-215,217-219
+crates/integrations/connectors/core/src/resolve/test.rs
+  s_615649c0b53a1a::t_2750da5cb752d5 6,404-410,488-491,549-552,574,591,604-606,625-627
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_615649c0b53a1a::t_49e35617fbf489 148-150
+crates/integrations/connectors/outbound/fixtures/users.sql
+  s_615649c0b53a1a::t_aa51dfcd987a3f 2
+crates/integrations/connectors/outbound/src/composition.rs
+  s_615649c0b53a1a::t_8403349e87a8eb 17-18,175-176
+crates/integrations/connectors/outbound/src/connector/source/test.rs
+  s_615649c0b53a1a::t_9ff10cef5c72dd 155
+crates/integrations/connectors/outbound/src/fake/service_test.rs
+  s_615649c0b53a1a::t_42673b3459b9cc 388,611-612
+crates/testing/connectors_e2e/tests/connectors.rs
+  s_615649c0b53a1a::t_83fce536cd453d 12-13
+docs/development/running-locally.md
+  s_615649c0b53a1a::t_4e093c74fdc75f 305
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-alerting.yaml
+  s_615649c0b53a1a::t_7b80de91a9bbae 6
+infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml
+  s_615649c0b53a1a::t_d7c4ae844155fc 29
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "83831543da1e20d707b12df5a93c969278956617",
+  "prompts": {},
+  "sessions": {
+    "s_615649c0b53a1a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "ae997f1d-03c4-4411-b981-bbd2923b20ad",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
