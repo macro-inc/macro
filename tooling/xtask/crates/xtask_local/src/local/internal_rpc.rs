@@ -97,8 +97,8 @@ pub fn certs_dir(instance: &Instance) -> PathBuf {
 pub fn issue_into(dir: &Path) -> Result<BTreeMap<RpcService, Credentials>> {
     std::fs::create_dir_all(dir).with_context(|| format!("creating {}", dir.display()))?;
     let lock_path = dir.join("issue.lock");
-    let lock = File::create(&lock_path)
-        .with_context(|| format!("creating {}", lock_path.display()))?;
+    let lock =
+        File::create(&lock_path).with_context(|| format!("creating {}", lock_path.display()))?;
     lock.lock()
         .with_context(|| format!("locking {}", lock_path.display()))?;
     let ca_bundle = std::fs::read_to_string(proxy::ca_pem()).context("reading the local CA")?;

@@ -1162,7 +1162,7 @@ jobs:
   doppler-config:
     needs:
       - path-check
-    if: needs.path-check.outputs.should_run == 'true' && needs.path-check.outputs.doppler_candidates == 'true'
+    if: needs.path-check.outputs.should_run == 'true' && needs.path-check.outputs.doppler_candidates == 'true' && ((github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository)
     runs-on: namespace-profile-linux-rust-ci;overrides.cache-tag=sccache-ci
     env:
       CARGO_TARGET_REBUILD_ALL: ${{ needs.path-check.outputs.query_data == 'true' && 'the pull request changes query data' || '' }}
