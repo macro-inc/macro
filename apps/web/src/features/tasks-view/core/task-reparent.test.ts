@@ -17,46 +17,43 @@ function task(id: string, parentId?: string): TaskEntityWithProperties {
   ]);
 }
 
-/** The ids of `dragged` that a drop on `targetId` moves, with `all` as the loaded tasks. */
-function moved(
-  dragged: readonly EntityData[],
-  targetId: string,
-  all: readonly TaskEntityWithProperties[]
-): string[] {
-  const tasksById = new Map(all.map((item) => [item.id, item]));
-  return tasksToReparent(dragged, targetId, tasksById).map((item) => item.id);
-}
-
 describe('tasksToReparent', () => {
   const root = task('root');
   const child = task('child', 'root');
   const grandchild = task('grandchild', 'child');
   const other = task('other');
-  const family = [root, child, grandchild, other];
+  const loaded = new Map([
+    ['root', root],
+    ['child', child],
+    ['grandchild', grandchild],
+    ['other', other],
+  ]);
 
   it('moves a top-level task and a task under another parent', () => {
-    expect(moved([other], 'root', family)).toEqual(['other']);
-    expect(moved([grandchild], 'other', family)).toEqual(['grandchild']);
-    expect(moved([grandchild], 'root', family)).toEqual(['grandchild']);
+    expect(tasksToReparent([other], 'root', loaded)).toEqual([other]);
+    expect(tasksToReparent([grandchild], 'other', loaded)).toEqual([
+      grandchild,
+    ]);
+    expect(tasksToReparent([grandchild], 'root', loaded)).toEqual([grandchild]);
   });
 
   it('moves nothing when a task is dropped on itself', () => {
-    expect(moved([other], 'other', family)).toEqual([]);
+    expect(tasksToReparent([other], 'other', loaded)).toEqual([]);
   });
 
   it('moves nothing when a parent is dropped on its child or its grandchild', () => {
-    expect(moved([root], 'child', family)).toEqual([]);
-    expect(moved([root], 'grandchild', family)).toEqual([]);
+    expect(tasksToReparent([root], 'child', loaded)).toEqual([]);
+    expect(tasksToReparent([root], 'grandchild', loaded)).toEqual([]);
   });
 
   it('leaves out a task that is already under the target', () => {
-    expect(moved([child], 'root', family)).toEqual([]);
-    expect(moved([child, other], 'root', family)).toEqual(['other']);
+    expect(tasksToReparent([child], 'root', loaded)).toEqual([]);
+    expect(tasksToReparent([child, other], 'root', loaded)).toEqual([other]);
   });
 
   it('moves nothing when one task of the selection would make a loop', () => {
-    expect(moved([other, root], 'grandchild', family)).toEqual([]);
-    expect(moved([other, child], 'child', family)).toEqual([]);
+    expect(tasksToReparent([other, root], 'grandchild', loaded)).toEqual([]);
+    expect(tasksToReparent([other, child], 'child', loaded)).toEqual([]);
   });
 
   it('leaves out an entity that is not a task', () => {
@@ -67,19 +64,32 @@ describe('tasksToReparent', () => {
       ownerId: 'viewer',
       fileType: 'md',
     };
-    expect(moved([note, other], 'root', family)).toEqual(['other']);
+    expect(tasksToReparent([note, other], 'root', loaded)).toEqual([other]);
+  });
+
+  it('moves a task once when the selection holds it twice', () => {
+    expect(tasksToReparent([other, other], 'root', loaded)).toEqual([other]);
   });
 
   it('ends when the stored parents already form a loop', () => {
     const first = task('first', 'second');
     const second = task('second', 'first');
-    const looped = [first, second, other];
-    expect(moved([other], 'first', looped)).toEqual(['other']);
-    expect(moved([first], 'second', looped)).toEqual([]);
-    expect(moved([second], 'first', looped)).toEqual([]);
+    const third = task('third', 'first');
+    const looped = new Map([
+      ['first', first],
+      ['second', second],
+      ['third', third],
+      ['other', other],
+    ]);
+    expect(tasksToReparent([other], 'third', looped)).toEqual([other]);
+    expect(tasksToReparent([second], 'third', looped)).toEqual([]);
   });
 
-  it('reads the target ancestors from the loaded tasks only', () => {
-    expect(moved([root], 'grandchild', [root, grandchild])).toEqual(['root']);
+  it('does not see an ancestor that is missing from the loaded tasks', () => {
+    const withoutChild = new Map([
+      ['root', root],
+      ['grandchild', grandchild],
+    ]);
+    expect(tasksToReparent([root], 'grandchild', withoutChild)).toEqual([root]);
   });
 });

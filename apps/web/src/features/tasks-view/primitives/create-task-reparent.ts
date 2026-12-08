@@ -14,8 +14,9 @@ import { ResultAsync } from 'neverthrow';
 const EPOCH = new Date(0).toISOString();
 
 /**
- * The task's Parent task property. A task that never had a parent has no such
- * row, so it gets a placeholder that the save turns into the real row.
+ * The task's Parent task property. The server keeps one for every task. A
+ * task that was loaded without it gets a placeholder: the save finds the row
+ * by task and definition, so the placeholder's id is never sent.
  */
 function parentTaskProperty(task: TaskEntityWithProperties): Property {
   const stored = task.properties?.find(
@@ -53,10 +54,12 @@ export function createTaskReparent(
 ) {
   /**
    * Saves `parentId` as the Parent task of every task in one save. Each row
-   * shows its new parent at once; a rejected save puts the old parents back
-   * and says so in a toast. The server updates Subtasks on both parents.
-   * Resolves true when the save went through, and false when it was rejected
-   * or `tasks` is empty.
+   * shows its new parent at once. The server updates Subtasks on both parents.
+   *
+   * Resolves true when the server took every task. It resolves false when
+   * `tasks` is empty or the server rejected a task: each rejected row goes
+   * back to its old parent, the others stay moved, and one toast says so.
+   * It settles when the server answers, which is late while offline.
    */
   const reparent = async (
     tasks: readonly TaskEntityWithProperties[],
@@ -73,7 +76,11 @@ export function createTaskReparent(
       },
     }));
     const interaction = beginInteraction('task.reparent', {
-      attributes: { 'task.parent_id': parentId, 'task.count': tasks.length },
+      attributes: {
+        'task.parent_id': parentId,
+        'task.ids': tasks.map((task) => task.id).join(','),
+        'task.count': tasks.length,
+      },
     });
     const saved = await ResultAsync.fromPromise(
       save.mutateAsync(
