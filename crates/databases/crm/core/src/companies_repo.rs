@@ -642,6 +642,16 @@ pub trait CompaniesRepository:
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Replace the team's logo override, scoped and hidden-guarded like rename.
+    /// `None` restores the automatic primary-domain logo.
+    fn set_company_custom_logo(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        file_id: Option<uuid::Uuid>,
+        include_hidden: bool,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Toggle `crm_contacts.hidden` for `contact_id`, scoped to
     /// `team_id` via the contact's company. Returns
     /// [`CrmError::ContactNotFoundForTeam`] when the contact does not

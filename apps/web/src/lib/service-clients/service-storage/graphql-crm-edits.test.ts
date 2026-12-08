@@ -7,6 +7,7 @@ import { describe, expect, it, onTestFinished, vi } from 'vitest';
 import {
   commitGraphqlCrmMerge,
   crmEditRevalidations,
+  setGraphqlCrmCompanyLogo,
 } from './graphql-crm-edits';
 
 const soup = vi.hoisted(() => ({
@@ -154,3 +155,35 @@ describe('CRM merge commit', () => {
     await expect(outcome).resolves.toMatchObject({ effectsResolved: true });
   });
 });
+
+it.each(['logo-1', null])(
+  'settles logo changes from the authorized company projection: %s',
+  async (fileId) => {
+    const payload = {
+      companyId: 'company-1',
+      result: {
+        __typename: 'GraphqlMutationSuccess',
+        effects: [
+          {
+            __typename: 'SoupUpdated',
+            item: {
+              id: 'company-1',
+              __typename: 'GraphqlSoupCrmCompany',
+              customLogoFileId: fileId,
+              iconUrl: fileId ? 'https://static.example/file/logo-1' : null,
+            },
+          },
+        ],
+      },
+    };
+    soup.mutation.mockReturnValueOnce({
+      toPromise: async () => ({ data: { setCrmCompanyLogo: payload } }),
+    });
+    await expect(
+      setGraphqlCrmCompanyLogo({ companyId: 'company-1', fileId })
+    ).resolves.toMatchObject({
+      payload,
+      effectsResolved: true,
+    });
+  }
+);

@@ -141,7 +141,7 @@ contacts_core = {workspace = true}
 contacts_outbound = {workspace = true}
 crm_core = {workspace = true, features = ["call_link"], default-features = true}
 crm_inbound = {workspace = true, features = ["ai_tools", "call_link", "merge"], default-features = true}
-crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup", "merge"], default-features = true}
+crm_outbound = {workspace = true, features = ["logo_images", "ai_tools", "call_link", "lookup", "merge"], default-features = true}
 database_sql_runner_core = {workspace = true, features = ["ai_tools"], default-features = false}
 database_sql_runner_inbound = {workspace = true, features = ["ai_tools"], default-features = false}
 email_core = {workspace = true, features = ["ai_schema", "ai_tools"], default-features = false}

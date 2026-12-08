@@ -356,6 +356,7 @@ export const createSearchResponseItemMapper = (
             ownerId: result.teamId,
             description: result.description ?? undefined,
             iconUrl: result.iconUrl,
+            customLogoFileId: result.customLogoFileId,
             // Not returned by search — left undefined ("not loaded") so
             // consumers don't mistake it for a real `false`.
             emailSync: undefined,

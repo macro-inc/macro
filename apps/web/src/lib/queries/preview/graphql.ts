@@ -288,6 +288,7 @@ export function graphqlRecordToPreview(
         rawName: name,
         name,
         iconUrl: record.iconUrl,
+        customLogoFileId: record.customLogoFileId,
       };
     }
     default:

@@ -120,6 +120,7 @@ viewed AS MATERIALIZED (
 )
 SELECT
     c.id                 AS "company_id!",
+    c.custom_logo_file_id AS "custom_logo_file_id?",
     c.team_id            AS "company_team_id!",
     c.email_sync         AS "company_email_sync!",
     c.hidden             AS "company_hidden!",

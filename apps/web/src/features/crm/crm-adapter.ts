@@ -10,6 +10,7 @@ import { composeEmail } from '@app/features/email-view/compose-email';
 import { openAddInboxFlow } from '@app/features/inbox/AddInboxFlow';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
@@ -21,6 +22,7 @@ import { emailToMacroId, getInitialsFromName } from '@core/user';
 import { idToEmail } from '@core/user/util';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazy } from '@core/util/lazy';
+import { openFilePicker } from '@core/util/upload';
 import { createUserScopedStorage } from '@core/util/userScopedStorage';
 import type { EntityData } from '@entity';
 import { useAllProperties } from '@property/editor/hooks/useAllProperties';
@@ -82,6 +84,7 @@ import {
   useCreateContactMutation,
   useEditCompanyDomainMutation,
   useSetCompanyHiddenMutation,
+  useSetCompanyLogoMutation,
   useSetCompanyNameMutation,
   useSetEmailSyncMutation,
 } from './queries/companies';
@@ -472,6 +475,34 @@ export function createAppCrmContext(): CrmContext {
     createCompanyImporter: () => createCompanyImporter(deps),
     createContact: (...args) => useCreateContactMutation(deps, ...args),
     renameCompany: (...args) => useSetCompanyNameMutation(deps, ...args),
+    changeCompanyLogo: () => useSetCompanyLogoMutation(deps),
+    chooseCompanyLogo: (onChoose) =>
+      openFilePicker(
+        {
+          acceptedMimeTypes: [
+            'image/png',
+            'image/jpeg',
+            'image/webp',
+            'image/gif',
+          ],
+          acceptedFileExtensions: ['png', 'jpg', 'jpeg', 'webp', 'gif'],
+        },
+        (files) => {
+          const file = files[0];
+          if (!file) return;
+          if (
+            !['image/png', 'image/jpeg', 'image/webp', 'image/gif'].includes(
+              file.type
+            ) ||
+            !file.size ||
+            file.size > 16 * 1000 * 1000
+          ) {
+            deps.feedback.failure(t('crmRecord.logoFormat'));
+            return;
+          }
+          onChoose(file);
+        }
+      ),
     renameContact: (...args) => useSetContactNameMutation(deps, ...args),
     editContactEmail: () => useSetContactEmailMutation(deps),
     editContactCompany: () => useSetContactCompanyMutation(deps),

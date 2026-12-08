@@ -30,7 +30,22 @@ export function CrmRecordIcon(
             ? record.iconUrl
             : undefined;
         };
-        return <EntityIcon {...props} iconUrl={iconUrl()} />;
+        const customLogoFileId = () => {
+          const record = preview.data();
+          return record &&
+            !record.loading &&
+            record.access === 'access' &&
+            record.type === 'crm_company'
+            ? record.customLogoFileId
+            : undefined;
+        };
+        return (
+          <EntityIcon
+            {...props}
+            iconUrl={iconUrl()}
+            customLogoFileId={customLogoFileId()}
+          />
+        );
       }}
     </Show>
   );

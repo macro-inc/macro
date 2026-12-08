@@ -238,6 +238,14 @@ export function usePropertyEntityDisplay(
               ? item.iconUrl
               : undefined;
           })()}
+          customLogoFileId={(() => {
+            const item = preview();
+            return item &&
+              isAccessiblePreviewItem(item) &&
+              item.type === 'crm_company'
+              ? item.customLogoFileId
+              : undefined;
+          })()}
           size={options?.iconSize ?? 'xs'}
         />
       ))

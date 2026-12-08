@@ -3289,6 +3289,13 @@ where
         self.0.icon_url.as_deref()
     }
 
+    /// Custom static image id; absent when using the automatic domain logo.
+    async fn custom_logo_file_id(&self) -> Option<async_graphql::ID> {
+        self.0
+            .custom_logo_file_id
+            .map(|id| async_graphql::ID(id.to_string()))
+    }
+
     /// Whether email sync is enabled for this company.
     async fn email_sync(&self) -> bool {
         self.0.email_sync

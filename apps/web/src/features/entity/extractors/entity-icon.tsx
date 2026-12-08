@@ -58,6 +58,11 @@ export function EntityIcon(props: EntityIconProps) {
               ? props.entity.iconUrl
               : undefined
           }
+          customLogoFileId={
+            props.entity.type === 'crm_company'
+              ? props.entity.customLogoFileId
+              : undefined
+          }
           appearance={
             supportsEntityAppearance(props.entity) ||
             (props.entity.type === 'project' &&

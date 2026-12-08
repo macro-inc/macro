@@ -266,7 +266,7 @@ channel_labels_inbound = {workspace = true,  default-features = false}
 channel_labels_outbound = {workspace = true, features = ["postgres"], default-features = false}
 crm_core = {workspace = true, features = ["call_link", "search"], default-features = true}
 crm_inbound = {workspace = true, features = ["ai_tools", "call_link", "merge"], default-features = true}
-crm_outbound = {workspace = true, features = ["ai_tools", "call_link", "lookup", "merge", "search"], default-features = true}
+crm_outbound = {workspace = true, features = ["logo_images", "ai_tools", "call_link", "lookup", "merge", "search"], default-features = true}
 database_sql_runner_core = {workspace = true,  default-features = false}
 database_sql_runner_inbound = {workspace = true,  default-features = false}
 database_webhooks_inbound = {workspace = true,  default-features = false}

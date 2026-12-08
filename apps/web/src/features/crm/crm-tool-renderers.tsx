@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { BaseTool } from '@core/component/AI/component/tool/BaseTool';
 import { createToolRenderer } from '@core/component/AI/component/tool/ToolRenderer';
 import { ItemPreview } from '@core/component/ItemPreview';
@@ -6,6 +7,7 @@ import GitMergeIcon from '@icon/system/regular/git-merge.svg';
 import Globe from '@icon/system/regular/globe.svg';
 import UserPlus from '@icon/system/regular/user-plus.svg';
 import { queryClient } from '@queries/client';
+import { refreshActiveGraphqlPreviewQueries } from '@queries/preview/active-queries';
 import { Skeleton } from '@ui/components/Skeleton';
 import { Show, Suspense } from 'solid-js';
 import {
@@ -13,6 +15,11 @@ import {
   ListCompaniesToolResponse,
   pluralize,
 } from './components/tool-companies';
+import {
+  invalidateCrmCreateQueries,
+  refreshCrmCompanyEditLists,
+} from './queries/create-refresh';
+import { crmKeys } from './queries/keys';
 import { refreshAfterMerge } from './queries/merges';
 
 const listCompaniesHandler = createToolRenderer({
@@ -131,6 +138,27 @@ const createCompanyHandler = createToolRenderer({
   ),
 });
 
+const setCompanyLogoHandler = createToolRenderer({
+  name: 'SetCompanyLogo',
+  handleResponse: (ctx) =>
+    Promise.all([
+      queryClient.invalidateQueries({
+        queryKey: crmKeys.company(ctx.tool.data.companyId).queryKey,
+      }),
+      invalidateCrmCreateQueries(queryClient, 'company'),
+      refreshCrmCompanyEditLists(false),
+      refreshActiveGraphqlPreviewQueries(),
+    ]).then(() => undefined),
+  render: (ctx) => (
+    <BaseTool icon={Buildings} renderContext={ctx.renderContext} type="call">
+      <div class="min-w-0 flex-1">
+        {ctx.response ? t('crmRecord.logoUpdated') : t('crmRecord.changeLogo')}{' '}
+        <CompanyPreview companyId={ctx.tool.data.companyId} />
+      </div>
+    </BaseTool>
+  ),
+});
+
 const addCompanyDomainHandler = createToolRenderer({
   name: 'AddCompanyDomain',
   render: (ctx) => (
@@ -221,4 +249,5 @@ export {
   mergeRecordsHandler,
   previewMergeHandler,
   removeCompanyDomainHandler,
+  setCompanyLogoHandler,
 };

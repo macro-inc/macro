@@ -153,6 +153,13 @@ export function useItemPreviewData(
                 ? preview.iconUrl
                 : undefined;
             })()}
+            customLogoFileId={(() => {
+              const preview = item();
+              return isAccessiblePreviewItem(preview) &&
+                preview.type === 'crm_company'
+                ? preview.customLogoFileId
+                : undefined;
+            })()}
             appearance={
               isAccessiblePreviewItem(item()) &&
               supportsEntityAppearance(item())

@@ -464,6 +464,8 @@ export type CrmCompanyEntity = EntityBase & {
   type: 'crm_company';
   teamId: string;
   iconUrl?: string | null;
+  /** Custom image from the authorized company projection. */
+  customLogoFileId?: string | null;
   description?: string;
   /** Whether team-wide email visibility is enabled for this company.
    * `undefined` means not loaded — search results don't carry it; the

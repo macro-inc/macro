@@ -65,3 +65,124 @@ async fn failed_fetch_stays_retryable_instead_of_resolving_an_empty_company() {
         DomainResolution::Unavailable
     ));
 }
+
+#[cfg(feature = "logo_images")]
+#[tokio::test]
+async fn company_logo_import_uses_the_proxy_and_copies_bytes_under_the_callers_ownership() {
+    use crate::company_logo_images::StaticCompanyLogoImages;
+    use crm_core::company_logo::CompanyLogoImages;
+    use static_file_service_client::StaticFileServiceClient;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{body_bytes, header, method, path, query_param},
+    };
+
+    let proxy = MockServer::start().await;
+    let storage = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/proxy"))
+        .and(query_param("url", "https://example.com/logo.png"))
+        .respond_with(
+            ResponseTemplate::new(200)
+                .set_body_bytes(b"image bytes")
+                .insert_header("content-type", "image/png"),
+        )
+        .expect(1)
+        .mount(&proxy)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/internal/file"))
+        .and(header("x-internal-macro-user-id", "macro|user@example.com"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(serde_json::json!({
+            "id": "00000000-0000-0000-0000-000000000077",
+            "upload_url": format!("{}/upload", storage.uri()),
+            "file_location": format!("{}/file/logo", storage.uri()),
+        })))
+        .expect(1)
+        .mount(&storage)
+        .await;
+    Mock::given(method("PUT"))
+        .and(path("/upload"))
+        .and(header("content-type", "image/png"))
+        .and(body_bytes(b"image bytes"))
+        .respond_with(ResponseTemplate::new(200))
+        .expect(1)
+        .mount(&storage)
+        .await;
+    let images = StaticCompanyLogoImages::new(
+        StaticFileServiceClient::new("test-key".into(), storage.uri()),
+        &proxy.uri(),
+    )
+    .unwrap();
+    assert_eq!(
+        images
+            .copy_public_image("macro|user@example.com", "https://example.com/logo.png")
+            .await
+            .unwrap(),
+        uuid::Uuid::from_u128(0x77)
+    );
+}
+
+#[cfg(feature = "logo_images")]
+#[tokio::test]
+async fn company_logo_import_rejects_failed_empty_active_or_oversized_images_before_storage() {
+    use crate::company_logo_images::StaticCompanyLogoImages;
+    use crm_core::company_logo::CompanyLogoImages;
+    use static_file_service_client::StaticFileServiceClient;
+    use wiremock::{
+        Mock, MockServer, ResponseTemplate,
+        matchers::{method, path},
+    };
+
+    let storage = MockServer::start().await;
+    for response in [
+        ResponseTemplate::new(403),
+        ResponseTemplate::new(302).insert_header("location", "http://127.0.0.1:9/private"),
+        ResponseTemplate::new(200).insert_header("content-type", "image/png"),
+        ResponseTemplate::new(200)
+            .set_body_bytes(b"<svg/>")
+            .insert_header("content-type", "image/svg+xml"),
+        ResponseTemplate::new(200)
+            .set_body_bytes(vec![0; 2 * 1024 * 1024 + 1])
+            .insert_header("content-type", "image/png"),
+    ] {
+        let proxy = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/proxy"))
+            .respond_with(response)
+            .expect(1)
+            .mount(&proxy)
+            .await;
+        let images = StaticCompanyLogoImages::new(
+            StaticFileServiceClient::new("test-key".into(), storage.uri()),
+            &proxy.uri(),
+        )
+        .unwrap();
+        assert!(matches!(
+            images
+                .copy_public_image("macro|user@example.com", "https://example.com/logo.png")
+                .await,
+            Err(crm_core::model::CrmError::InvalidRequest(_))
+        ));
+    }
+    for status in [429, 500, 503] {
+        let proxy = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path("/proxy"))
+            .respond_with(ResponseTemplate::new(status))
+            .mount(&proxy)
+            .await;
+        let images = StaticCompanyLogoImages::new(
+            StaticFileServiceClient::new("test-key".into(), storage.uri()),
+            &proxy.uri(),
+        )
+        .unwrap();
+        assert!(matches!(
+            images
+                .copy_public_image("macro|user@example.com", "https://example.com/logo.png")
+                .await,
+            Err(crm_core::model::CrmError::StorageLayerError(_))
+        ));
+    }
+    assert!(storage.received_requests().await.unwrap().is_empty());
+}

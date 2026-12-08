@@ -164,7 +164,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     generated: 'generateImage',
     stopped: 'stopChatStream',
   },
-  'static-files': { uploaded: 'putPresignedUrl' },
+  'static-files': { uploaded: 'putPresignedUrl', read: 'handleGetMetadata' },
   contacts: { searched: 'searchPeople', listed: 'listContactListMembers' },
   email: {
     read: `
@@ -308,7 +308,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
       updateCrmEmailPolicy updateCrmEmailPrivacy
       resetCrmTeamStages updateAgent editAnchor patchBot meetingUpdate editCallRecord
       editCallTranscript patchChannel setChannelPicture setEmailSync setCompanyHidden
-      setCrmCompanyName setContactHidden setCrmContactName setCrmContactLinkedin
+      setCrmCompanyName setCrmCompanyLogo setContactHidden setCrmContactName setCrmContactLinkedin
       removeCrmContactLinkedin applyCrmPipelineOps
       updateCrmPipelinePermissions setCrmPipelineStageRequirement putCrmTeamSettings
       putCrmTeamStages applyDatabaseOps updateDatabasePermissions convertDatabaseColumn

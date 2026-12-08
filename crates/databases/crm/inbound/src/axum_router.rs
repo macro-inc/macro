@@ -6,6 +6,8 @@ pub mod set_email_sync;
 /// Toggle the `hidden` flag on a `crm_companies` row.
 pub mod set_company_hidden;
 
+/// Company logo changes.
+pub mod set_company_logo;
 /// Set the team-scoped display-name override (`custom_name`) on a
 /// `crm_companies` row.
 pub mod set_company_name;
@@ -215,6 +217,10 @@ where
         .route(
             "/companies/{company_id}/hidden",
             put(set_company_hidden::handler::<C, St, Eas, Auth>),
+        )
+        .route(
+            "/companies/{company_id}/logo",
+            put(set_company_logo::handler::<C, St, Eas, Auth>),
         )
         .route(
             "/companies/{company_id}/name",

@@ -34,7 +34,7 @@ limited_companies AS (
         -- Explicit ids are few, so this branch has no index order or limit.
         (
             SELECT
-                c.id, c.team_id, c.custom_name, c.email_sync, c.hidden,
+                c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
                 c.first_interaction, c.last_interaction,
                 CASE $4
                     WHEN 'created_at' THEN c.first_interaction
@@ -48,7 +48,7 @@ limited_companies AS (
                 -- The ID alone must choose the index. With the team predicate
                 -- inside this fence, stale estimates can scan the entire team
                 -- for a small explicit set. ANY retains duplicate-ID semantics.
-                SELECT id, team_id, custom_name, email_sync, hidden,
+                SELECT id, team_id, custom_name, custom_logo_file_id, email_sync, hidden,
                        first_interaction, last_interaction
                 FROM crm_companies
                 WHERE id = ANY($2::uuid[])
@@ -74,7 +74,7 @@ limited_companies AS (
         -- seeks on a large set can cost more than its existing joins.
         (
             SELECT
-                c.id, c.team_id, c.custom_name, c.email_sync, c.hidden,
+                c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
                 c.first_interaction, c.last_interaction,
                 CASE $4
                     WHEN 'created_at' THEN c.first_interaction
@@ -116,7 +116,7 @@ limited_companies AS (
             SELECT *
             FROM (
                 SELECT
-                    c.id, c.team_id, c.custom_name, c.email_sync, c.hidden,
+                    c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
                     c.first_interaction, c.last_interaction,
                     CASE $4
                         WHEN 'created_at' THEN c.first_interaction
@@ -127,7 +127,7 @@ limited_companies AS (
                 FROM "UserHistory" uh
                 CROSS JOIN LATERAL (
                     SELECT
-                        c.id, c.team_id, c.custom_name, c.email_sync, c.hidden,
+                        c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
                         c.first_interaction, c.last_interaction
                     FROM crm_companies c
                     WHERE c.id::text = uh."itemId"
@@ -165,7 +165,7 @@ limited_companies AS (
         -- Unviewed companies sort by last_interaction under viewed_updated too.
         (
             SELECT
-                c.id, c.team_id, c.custom_name, c.email_sync, c.hidden,
+                c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
                 c.first_interaction, c.last_interaction,
                 c.last_interaction,
                 NULL::timestamptz
@@ -196,7 +196,7 @@ limited_companies AS (
         UNION ALL
         (
             SELECT
-                c.id, c.team_id, c.custom_name, c.email_sync, c.hidden,
+                c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
                 c.first_interaction, c.last_interaction,
                 c.first_interaction,
                 NULL::timestamptz
@@ -229,7 +229,7 @@ limited_companies AS (
         -- cursor, so they only appear on a first page.
         (
             SELECT
-                c.id, c.team_id, c.custom_name, c.email_sync, c.hidden,
+                c.id, c.team_id, c.custom_name, c.custom_logo_file_id, c.email_sync, c.hidden,
                 c.first_interaction, c.last_interaction,
                 NULL::timestamptz,
                 NULL::timestamptz
@@ -265,6 +265,7 @@ limited_companies AS (
 )
 SELECT
     lc.id                AS "company_id!",
+    lc.custom_logo_file_id AS "custom_logo_file_id?",
     lc.team_id           AS "company_team_id!",
     lc.email_sync        AS "company_email_sync!",
     lc.hidden            AS "company_hidden!",

@@ -15,7 +15,8 @@ beforeEach(() => {
 const company: GraphqlCrmCompanyQuickAccessFieldsFragment = {
   __typename: 'GraphqlSoupCrmCompany',
   name: 'Acme',
-  iconUrl: 'https://example.com/logo.png',
+  iconUrl: 'https://static.example/file/logo-1',
+  customLogoFileId: 'logo-1',
   teamId: 'team-1',
   hidden: false,
   domains: ['acme.example'],
@@ -64,7 +65,8 @@ describe('cached CRM company mentions', () => {
         teamId: 'team-1',
         ownerId: 'team-1',
         name: 'Acme',
-        iconUrl: 'https://example.com/logo.png',
+        iconUrl: 'https://static.example/file/logo-1',
+        customLogoFileId: 'logo-1',
         hidden: false,
         createdAt: company.createdAt,
         updatedAt: company.updatedAt,
@@ -175,6 +177,9 @@ it.each([1000, 2000])(
     );
     const first = await materializeCachedGraphqlCrmCompanies(cache, hits);
     expect(first).toHaveLength(50);
+    expect(first.every((record) => record.customLogoFileId === 'logo-1')).toBe(
+      true
+    );
     expect(first.every((record) => record.iconUrl === company.iconUrl)).toBe(
       true
     );
@@ -183,9 +188,11 @@ it.each([1000, 2000])(
       ...company,
       name: 'Company 0',
       iconUrl: null,
+      customLogoFileId: null,
     });
     const updated = await materializeCachedGraphqlCrmCompanies(cache, hits);
     expect(updated[0].iconUrl).toBeNull();
+    expect(updated[0].customLogoFileId).toBeNull();
     expect(requests.map((keys) => keys.length)).toEqual([50, 50]);
   }
 );

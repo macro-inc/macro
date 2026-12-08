@@ -51,6 +51,8 @@ const policies = {
   CreateCrmCompany: 'custom: durable command with a server-assigned record ID',
   CreateCrmContact: 'custom: durable command with a server-assigned record ID',
   RenameCrmCompany: 'custom: durable company name change and Soup effects',
+  SetCrmCompanyLogo:
+    'custom: uploaded file or automatic logo with authorized Soup effects',
   EditCrmCompanyDomain:
     'custom: durable domain change and company Soup effects',
   CommitCrmMerge:

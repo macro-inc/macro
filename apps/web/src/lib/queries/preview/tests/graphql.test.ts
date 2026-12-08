@@ -91,9 +91,16 @@ function cacheHost(
 }
 
 describe('GraphQL item previews', () => {
-  it.each(['https://example.com/logo.png', null])(
-    'preserves the resolved company logo in minimal previews: %s',
-    (iconUrl) => {
+  it.each([
+    { iconUrl: 'https://example.com/logo.png', customLogoFileId: null },
+    {
+      iconUrl: 'https://static.example/file/logo-1',
+      customLogoFileId: 'logo-1',
+    },
+    { iconUrl: null, customLogoFileId: null },
+  ])(
+    'preserves the effective company logo in minimal previews: $iconUrl',
+    ({ iconUrl, customLogoFileId }) => {
       const record = {
         __typename: 'GraphqlSoupCrmCompany',
         id: 'company-1',
@@ -101,11 +108,13 @@ describe('GraphQL item previews', () => {
         companyName: 'Example company',
         domains: ['example.com'],
         iconUrl,
+        customLogoFileId,
       } satisfies ItemPreviewFieldsFragment;
       expect(graphqlRecordToPreview(record)).toMatchObject({
         type: 'crm_company',
         access: 'access',
         iconUrl,
+        customLogoFileId,
       });
     }
   );

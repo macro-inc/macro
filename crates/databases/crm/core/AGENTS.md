@@ -15,6 +15,7 @@ The domain: models, ports and services. No I/O. Family guide: [`crm`](../AGENTS.
 - `generic_email_domains`: Static list of generic/personal email-provider domains to exclude from CRM populate
 - `companies_repo`: Persistence port for CRM companies
 - `company_metadata_resolver`: Outbound port for resolving company metadata from a domain
+- `company_logo`: Caller-owned static image validation, public imports and automatic reset.
 - `service`: CRM use cases; lost live population hints use eligible stored mail,
   while personal contacts retain their exclusion-first admission.
 - `stages`: The team's default stages for new pipelines, behind `edit_stages_role` for writes.

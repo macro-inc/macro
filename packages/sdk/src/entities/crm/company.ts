@@ -3,6 +3,7 @@ import type { RichMessage } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { PropertiedEntity } from '../entity';
+import { StaticImage } from '../images/image';
 import {
   DiscussionComment,
   type DiscussionParent,
@@ -92,6 +93,14 @@ export class Company extends PropertiedEntity<CompanyDetail> {
 
   /** The company's display description, if any. */
   readonly description = this.field('description');
+
+  /** The effective custom or automatic company logo URL, if available. */
+  readonly logoUrl = this.field('iconUrl');
+
+  /** The uploaded override, absent when using the automatic domain logo. */
+  readonly customLogo = this.mappedField('customLogoFileId', (id) =>
+    id ? StaticImage.byId(this.client, id) : undefined,
+  );
 
   /** Whether the company is hidden from CRM listings. */
   readonly hidden = this.field('hidden');
@@ -211,6 +220,63 @@ export class Company extends PropertiedEntity<CompanyDetail> {
       c.storage.setCrmCompanyName({
         path: { company_id: this.id },
         body: { name },
+      }),
+    );
+  }
+
+  /**
+   * Use a PNG, JPEG, GIF or WebP uploaded by you with macro.images.upload().
+   * The custom image replaces the automatic domain logo for the whole team.
+   * @write
+   * @idempotent
+   */
+  async setLogo(image: StaticImage): Promise<void> {
+    // Like the app's channel-picture flow, wait for static storage's upload acknowledgement.
+    for (let attempt = 0; attempt < 90; attempt++) {
+      const metadata = unwrap(
+        await this.client.staticFiles.handleGetMetadata({
+          path: { file_id: image.id },
+        }),
+      );
+      if (metadata.is_uploaded) {
+        await this.mutate((c) =>
+          c.storage.setCrmCompanyLogo({
+            path: { company_id: this.id },
+            body: { source: 'file', fileId: image.id },
+          }),
+        );
+        return;
+      }
+      if (attempt < 89)
+        await new Promise((resolve) => setTimeout(resolve, 500));
+    }
+    throw new Error('Logo upload confirmation timed out');
+  }
+
+  /**
+   * Copy a public PNG, JPEG, GIF or WebP image (at most 2 MiB) into Macro and use it as this company's logo.
+   * Available in MCP and code mode; the server fetches the image, so no local file access is needed.
+   * @write
+   * @openworld
+   */
+  async setLogoFromUrl(url: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmCompanyLogo({
+        path: { company_id: this.id },
+        body: { source: 'public_url', url },
+      }),
+    );
+  }
+
+  /** Restore the automatic logo resolved from the company's primary domain.
+   * @write
+   * @idempotent
+   */
+  async resetLogo(): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmCompanyLogo({
+        path: { company_id: this.id },
+        body: { source: 'automatic' },
       }),
     );
   }

@@ -1,12 +1,14 @@
 import { NIL_UUID } from '@app/features/next-soup/filters/filter-store';
 import { analytics } from '@app/lib/analytics';
 import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
+import { createStaticFile } from '@core/util/create';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import type { CrmCompanyEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
+import { waitForStaticFileUpload } from '@service-static-files/client';
 import { invalidateCachedCrmContacts } from '@service-storage/crm-contacts';
 import { forgetMergedCrmRecords } from '@service-storage/crm-record-merge';
 import { prepareCrmVisibilityWrite } from '@service-storage/crm-visibility';
@@ -19,6 +21,7 @@ import {
 import {
   editGraphqlCrmCompanyDomain,
   renameGraphqlCrmCompany,
+  setGraphqlCrmCompanyLogo,
 } from '@service-storage/graphql-crm-edits';
 import {
   type Query,
@@ -234,6 +237,32 @@ export function useCreateContactMutation(
           }),
           invalidateCrmCreateQueries(deps.client, created),
           refreshCrmCreateLists(deps.hasLiveCache(), created, contact),
+        ]);
+      },
+    }),
+    () => deps.client
+  );
+}
+
+/** Publish the server's authorized company row through the normal GraphQL effects. */
+export function useSetCompanyLogoMutation(deps: CrmCreateDependencies) {
+  return useMutation(
+    () => ({
+      scope: { id: 'crm-company-logo-edits' },
+      mutationFn: async (input: { companyId: string; file: File | null }) => {
+        const canCache = captureQueryAuthorization();
+        const fileId = input.file ? await createStaticFile(input.file) : null;
+        if (fileId) await waitForStaticFileUpload(fileId);
+        if (!canCache()) throw new Error('Your company access changed');
+        return setGraphqlCrmCompanyLogo({ companyId: input.companyId, fileId });
+      },
+      onSuccess: async (outcome, { companyId }) => {
+        await Promise.all([
+          deps.client.invalidateQueries({
+            queryKey: crmKeys.company(companyId).queryKey,
+          }),
+          invalidateCrmCreateQueries(deps.client, 'company'),
+          refreshCrmCompanyEditLists(deps.hasLiveCache(), outcome),
         ]);
       },
     }),

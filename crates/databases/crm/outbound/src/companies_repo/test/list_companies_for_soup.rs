@@ -1189,6 +1189,45 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
             );
         }
     }
+    let custom = Uuid::from_u128(77);
+    repo.set_company_custom_logo(&team, &logo, Some(custom), false)
+        .await?;
+    for sort in ALL_SORTS {
+        let records = repo
+            .list_companies_for_soup(&team, VIEWER, &[logo], None, None, sort, None, 100)
+            .await?;
+        assert_eq!(records[0].custom_logo_file_id, Some(custom));
+        assert!(
+            records[0]
+                .icon_url
+                .as_ref()
+                .unwrap()
+                .ends_with(&format!("/file/{custom}"))
+        );
+    }
+    let detail = repo
+        .get_company_for_team(&team, &logo, false, false)
+        .await?
+        .unwrap();
+    assert_eq!(detail.custom_logo_file_id, Some(custom));
+    assert!(
+        detail
+            .icon_url
+            .unwrap()
+            .ends_with(&format!("/file/{custom}"))
+    );
+    repo.set_company_custom_logo(&team, &logo, None, false)
+        .await?;
+    let automatic = repo
+        .get_company_for_team(&team, &logo, false, false)
+        .await?
+        .unwrap();
+    assert_eq!(
+        automatic.icon_url.as_deref(),
+        Some("https://example.com/primary.png")
+    );
+    assert_eq!(automatic.custom_logo_file_id, None);
+
     // A secondary domain's logo must not fill a missing primary-domain logo.
     sqlx::query!(
         "UPDATE crm_domain_directory SET icon_url = NULL WHERE domain = 'logo.example.com'"

@@ -1,8 +1,8 @@
 # crm
 
-CRM (Sales): companies, contacts and deal pipelines, email-driven population,
-and their HTTP, AI-tool and GraphQL surfaces. Features `lookup`, `search` and
-`email_discovery` are read-only sqlx slices: give a new caller the narrowest. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+CRM companies, contacts, pipelines and email population. Read-only:
+`lookup`, `search`, `email_discovery`. Use the narrowest.
+Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
 
@@ -32,6 +32,7 @@ and their HTTP, AI-tool and GraphQL surfaces. Features `lookup`, `search` and
   viewing; record reads recheck `CrmTeamReceipt::check_access`.
 - Import receipts never expire and are bound to the captured team
   (`ImportTeamChanged`). Import spans record only the error kind.
+- Keep custom logos on `crm_companies.custom_logo_file_id`; denied viewers receive no id/URL. Bytes follow channel pictures.
 - Never store an empty `crm_domain_directory` entry: resolved entries are
   permanent, and only the email pubsub workers have a real resolver.
 - No `ON DELETE` actions touching the pipeline row: they wait on the write
@@ -45,6 +46,5 @@ and their HTTP, AI-tool and GraphQL surfaces. Features `lookup`, `search` and
   ledger, retirement ids and pipeline pointers while archived values need them.
 - Keep duplicated SQL identical: `SoupItem::name` sort keys, the search
   predicate in both company list files, the company-domain contact expression.
-
 ## Related
 - `docs/CRM_EMAIL_PRIVACY.md`, `SALES_BACKFILL.md`, `docs/design/crm-*.md`

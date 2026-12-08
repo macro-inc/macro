@@ -86,6 +86,15 @@ struct RenameCrmCompanyInput {
     name: String,
 }
 
+/// Set a custom image, or reset to automatic when fileId is null.
+#[derive(InputObject)]
+struct SetCrmCompanyLogoInput {
+    /// The company whose logo changes.
+    company_id: ID,
+    /// A completed caller-owned static image upload, or null for automatic.
+    file_id: Option<ID>,
+}
+
 /// Whether to associate or separate a website domain.
 #[derive(Clone, Copy, Debug, Enum, Eq, PartialEq)]
 enum CrmCompanyDomainChange {
@@ -236,6 +245,22 @@ impl<E: SoupEntityEdges> CrmMutationRoot<E> {
         Ok(CrmCompanyEditPayload::new(id, None))
     }
 
+    /// Set or reset a CRM company's custom logo.
+    #[tracing::instrument(name = "crm.set_company_logo", skip_all, err(Debug), fields(company_id = %input.company_id.as_str()))]
+    async fn set_crm_company_logo(
+        &self,
+        ctx: &Context<'_>,
+        input: SetCrmCompanyLogoInput,
+    ) -> async_graphql::Result<CrmCompanyEditPayload<E>> {
+        let user = require_authenticated_user(ctx)?;
+        let id = ctx
+            .data::<CrmMutationContext>()?
+            .records
+            .set_company_logo(user, input)
+            .await?;
+        Ok(CrmCompanyEditPayload::new(id, None))
+    }
+
     /// Add or remove a website domain from a CRM company.
     #[tracing::instrument(name = "crm.edit_company_domain", skip_all, err(Debug), fields(company_id = %input.company_id.as_str(), change = ?input.change))]
     async fn edit_crm_company_domain(
@@ -365,6 +390,12 @@ trait CrmWriteApi: Send + Sync {
         input: RenameCrmCompanyInput,
     ) -> WriteFuture<'_, ID>;
 
+    fn set_company_logo(
+        &self,
+        viewer: MacroUserIdStr<'static>,
+        input: SetCrmCompanyLogoInput,
+    ) -> WriteFuture<'_, ID>;
+
     fn edit_company_domain(
         &self,
         viewer: MacroUserIdStr<'static>,
@@ -403,6 +434,31 @@ impl<C: CrmService, A: EntityAccessService> CrmWriteApi for CrmWriteAdapter<C, A
                     .map_err(|error| access_error(error.into_access_error(), "NOT_FOUND"))?;
             self.crm
                 .set_company_name(&receipt, &input.name)
+                .await
+                .map_err(write_error)?;
+            Ok(ID(receipt.receipt().entity().entity_id.to_string()))
+        })
+    }
+
+    fn set_company_logo(
+        &self,
+        viewer: MacroUserIdStr<'static>,
+        input: SetCrmCompanyLogoInput,
+    ) -> WriteFuture<'_, ID> {
+        Box::pin(async move {
+            let company_id = parse_id(&input.company_id, "companyId")?;
+            let receipt =
+                CrmCompanyReceipt::for_user(self.access.as_ref(), viewer, company_id.to_string())
+                    .await
+                    .map_err(|error| access_error(error.into_access_error(), "NOT_FOUND"))?;
+            let update = match input.file_id {
+                Some(id) => {
+                    crm_core::company_logo::CompanyLogoUpdate::File(parse_id(&id, "fileId")?)
+                }
+                None => crm_core::company_logo::CompanyLogoUpdate::Automatic,
+            };
+            self.crm
+                .set_company_logo(&receipt, update)
                 .await
                 .map_err(write_error)?;
             Ok(ID(receipt.receipt().entity().entity_id.to_string()))

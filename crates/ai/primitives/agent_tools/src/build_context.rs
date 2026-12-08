@@ -321,7 +321,17 @@ pub async fn build_tool_service_context_from_env(
     let crm_service = crm_core::service::CrmServiceImpl::new(
         crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
         crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
-    );
+    )
+    .with_company_logo_images(Arc::new(
+        crm_outbound::company_logo_images::StaticCompanyLogoImages::new(
+            static_file_service_client::StaticFileServiceClient::with_timeout(
+                env.internal_api_key.to_string(),
+                service_urls::StaticFileServiceUrl::new()?.to_string(),
+                std::time::Duration::from_secs(15),
+            ),
+            service_urls::UnfurlServiceUrl::new()?.as_ref(),
+        )?,
+    ));
     let email_service = EmailServiceImpl::new(
         EmailPgRepo::new(
             pool.clone(),

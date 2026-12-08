@@ -19,8 +19,10 @@ pub struct CrmCompanyForSoup {
     pub name: Option<String>,
     /// Display description from the primary domain's directory entry.
     pub description: Option<String>,
-    /// Logo URL resolved from the primary domain directory entry.
+    /// Effective logo URL: custom static image, otherwise the primary domain logo.
     pub icon_url: Option<String>,
+    /// Custom static image id, absent when the company uses its automatic logo.
+    pub custom_logo_file_id: Option<uuid::Uuid>,
     /// When the requesting user last viewed this company
     /// (`UserHistory.updatedAt`), or `None` if never viewed. Drives the
     /// soup `viewed_at` / `viewed_updated` sorts and the recently-viewed
@@ -43,6 +45,10 @@ pub struct CrmCompanyWithContacts {
     pub name: Option<String>,
     /// Display description from the primary domain's directory entry.
     pub description: Option<String>,
+    /// Effective logo URL: custom static image, otherwise the primary domain logo.
+    pub icon_url: Option<String>,
+    /// Custom static image id, absent when the company uses its automatic logo.
+    pub custom_logo_file_id: Option<uuid::Uuid>,
     /// Contacts attached to this company, subject to the caller's
     /// `include_hidden` flag (non-admins get only visible contacts).
     pub contacts: Vec<CrmContact>,

@@ -32,6 +32,8 @@ type PreviewItemAccess = {
   name: string;
   /** Resolved company logo; absent for other entity kinds. */
   iconUrl?: string | null;
+  /** Custom image from the authorized company projection. */
+  customLogoFileId?: string | null;
   fileType?: FileType;
   subType?: SubType;
   channelType?: never;

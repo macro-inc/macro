@@ -287,6 +287,15 @@ async fn a_member_without_crm_access_sees_which_records_a_shared_pipeline_tracks
     use axum::http::StatusCode;
     let (s, _, a, team, _) = fixture(&pool).await;
     let tracked = named_company(&pool, team, "Tracked Co", "tracked.example.com").await;
+    let logo = Uuid::from_u128(77);
+    sqlx::query!(
+        "UPDATE crm_companies SET custom_logo_file_id = $2 WHERE id = $1",
+        tracked,
+        logo
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
     let untracked = named_company(&pool, team, "Untracked Co", "untracked.example.com").await;
     let archived = named_company(&pool, team, "Archived Co", "archived.example.com").await;
     let contact = Uuid::now_v7();
@@ -385,6 +394,9 @@ async fn a_member_without_crm_access_sees_which_records_a_shared_pipeline_tracks
     let app = pipeline_app(s.clone(), a.clone());
     let (status, body) = previews(&app, "member", deals.id, &[tracked, untracked]).await;
     assert_eq!(status, StatusCode::OK);
+    assert!(!body.to_string().contains(&logo.to_string()));
+    assert!(body["records"][0].get("iconUrl").is_none());
+    assert!(body["records"][0].get("customLogoFileId").is_none());
     assert_eq!(
         body,
         json!({"records": [{"id": tracked, "name": "Tracked Co", "detail": "tracked.example.com"}]})

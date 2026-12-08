@@ -42,6 +42,8 @@ pub mod generic_email_domains;
 
 /// Persistence port for CRM companies
 pub mod companies_repo;
+/// Custom company logos and their static-image storage port.
+pub mod company_logo;
 /// Outbound port for resolving company metadata from a domain
 pub mod company_metadata_resolver;
 /// The CRM service trait and implementation

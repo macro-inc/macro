@@ -377,7 +377,6 @@ export const staticFilesExcluded = [
   'getFileDocumentation',
   'handleBulkDeleteFile',
   'handleDeleteFile',
-  'handleGetMetadata',
 ] as const satisfies readonly (keyof StaticFilesSdk)[];
 
 export const staticFilesBacklog =

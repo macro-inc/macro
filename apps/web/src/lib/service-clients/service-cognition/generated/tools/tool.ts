@@ -543,6 +543,10 @@ type ToolParserMap = {
     call: types.SendEmail;
     response: types.UserToolResponseForSendEmailResponse;
   };
+  SetCompanyLogo: {
+    call: types.SetCompanyLogo;
+    response: types.SetCompanyLogoResponse;
+  };
   SetEntityProperty: {
     call: types.SetEntityProperty;
     response: types.SetEntityPropertyResponse;
@@ -1194,6 +1198,10 @@ const toolParserMap = {
     call: schemas.SendEmail,
     response: schemas.UserToolResponseForSendEmailResponse,
   },
+  SetCompanyLogo: {
+    call: schemas.SetCompanyLogo,
+    response: schemas.SetCompanyLogoResponse,
+  },
   SetEntityProperty: {
     call: schemas.SetEntityProperty,
     response: schemas.SetEntityPropertyResponse,
@@ -1810,6 +1818,10 @@ type ToolDataMap = {
   SendEmail: {
     call: types.SendEmail;
     response: types.UserToolResponseForSendEmailResponse;
+  };
+  SetCompanyLogo: {
+    call: types.SetCompanyLogo;
+    response: types.SetCompanyLogoResponse;
   };
   SetEntityProperty: {
     call: types.SetEntityProperty;

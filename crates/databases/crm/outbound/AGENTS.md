@@ -13,6 +13,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `search_repo`: Postgres implementation of the CRM search repository
 - `thread_exclusions`: Remote rollout gate for owner-managed thread-exclusion writes.
 - `unfurl_resolver`: Unfurl-backed implementation of the company metadata resolver
+- `company_logo_images`: Static uploads and bounded raster imports through the existing unfurl proxy (`logo_images`).
 - `crm_trash`: The CRM Trash's expiry.
 - `record_merge`: Merges across every owner of rows that name the merged records.
 - `pipelines`: Atomic pipeline storage over the databases domain writer.

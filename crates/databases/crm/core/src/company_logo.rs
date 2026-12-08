@@ -1,0 +1,113 @@
+//! Company logo overrides, kept on the team's record rather than its global domain.
+
+use entity_access_core::models::{EntityAccessAuth, ViewAccessLevel};
+use uuid::Uuid;
+
+use crate::{
+    auth::CrmCompanyReceipt, companies_repo::CompaniesRepository,
+    company_metadata_resolver::CompanyMetadataResolver, model::CrmError, service::CrmServiceImpl,
+};
+
+/// An explicit change to the company's logo.
+#[derive(Debug)]
+pub enum CompanyLogoUpdate {
+    /// Use an image already uploaded by the caller.
+    File(Uuid),
+    /// Copy a public image through the safe unfurl fetch path into static storage.
+    PublicUrl(String),
+    /// Remove the custom image and use the primary domain's resolved logo.
+    Automatic,
+}
+
+/// Facts about a static image, read from its storage owner.
+#[derive(Debug)]
+pub struct CompanyLogoFile {
+    /// The static file's owner.
+    pub owner_id: String,
+    /// The stored media type.
+    pub content_type: String,
+    /// Whether storage has received the file's bytes.
+    pub uploaded: bool,
+}
+
+/// Static image capabilities. Public URL reads must use the existing safe unfurl
+/// fetcher, with its redirect, DNS and response-size restrictions.
+#[async_trait::async_trait]
+pub trait CompanyLogoImages: std::fmt::Debug + Send + Sync {
+    /// Look up an uploaded file without disclosing its metadata to the caller.
+    async fn file(&self, id: Uuid) -> Result<Option<CompanyLogoFile>, CrmError>;
+
+    /// Fetch an allowed image and store its bytes under a new caller-owned id.
+    async fn copy_public_image(&self, owner: &str, url: &str) -> Result<Uuid, CrmError>;
+}
+
+/// Raster formats supported by company logos. SVG is excluded because uploaded
+/// images must not carry active document content.
+pub fn company_logo_content_type(content_type: &str) -> bool {
+    matches!(
+        content_type,
+        "image/png" | "image/jpeg" | "image/gif" | "image/webp"
+    )
+}
+
+impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> {
+    #[tracing::instrument(name = "crm.set_company_logo", skip_all, fields(company_id = %access.receipt().entity().entity_id), err)]
+    pub(super) async fn update_company_logo(
+        &self,
+        access: &CrmCompanyReceipt<ViewAccessLevel>,
+        update: CompanyLogoUpdate,
+    ) -> Result<(), CrmError> {
+        let EntityAccessAuth::Authenticated(actor) = access.receipt().auth() else {
+            return Err(CrmError::AccessDenied);
+        };
+        let team_id = access.team_id();
+        let company_id = access.company_id()?;
+        if !self
+            .companies_repository
+            .member_has_crm_access(team_id, actor.as_ref())
+            .await?
+        {
+            return Err(CrmError::AccessDenied);
+        }
+
+        let images = || {
+            self.company_logo_images.as_ref().ok_or_else(|| {
+                CrmError::InvalidRequest("company logo uploads are unavailable".into())
+            })
+        };
+        let file_id = match update {
+            CompanyLogoUpdate::Automatic => None,
+            CompanyLogoUpdate::File(id) => {
+                let file = images()?
+                    .file(id)
+                    .await?
+                    .ok_or_else(|| CrmError::InvalidRequest("logo image is unavailable".into()))?;
+                if file.owner_id != actor.as_ref() || !file.uploaded {
+                    return Err(CrmError::InvalidRequest("logo image is unavailable".into()));
+                }
+                if !company_logo_content_type(&file.content_type) {
+                    return Err(CrmError::InvalidRequest(
+                        "use a PNG, JPEG, GIF or WebP logo".into(),
+                    ));
+                }
+                Some(id)
+            }
+            CompanyLogoUpdate::PublicUrl(url) => {
+                Some(images()?.copy_public_image(actor.as_ref(), &url).await?)
+            }
+        };
+
+        // A remote copy can take time. Refuse a permission loss during that work
+        // before attaching the image; storage also rechecks company visibility.
+        if !self
+            .companies_repository
+            .member_has_crm_access(team_id, actor.as_ref())
+            .await?
+        {
+            return Err(CrmError::AccessDenied);
+        }
+        self.companies_repository
+            .set_company_custom_logo(&team_id, &company_id, file_id, access.include_hidden())
+            .await
+    }
+}

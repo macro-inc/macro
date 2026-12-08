@@ -2,6 +2,7 @@ fragment GraphqlCrmCompanyQuickAccessFields on GraphqlSoupCrmCompany {
 	__typename
 	name
 	iconUrl
+		customLogoFileId
 	teamId
 	hidden
 	domains
