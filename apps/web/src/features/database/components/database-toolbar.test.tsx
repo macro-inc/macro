@@ -60,10 +60,10 @@ beforeEach(() => {
   if (!Element.prototype.scrollIntoView) {
     Element.prototype.scrollIntoView = vi.fn();
   }
-  // Match the browser's computed animation default so closed menus unmount.
+  // Match the browser's computed animation default so closed menus and dialogs unmount.
   menuStyles = document.createElement('style');
   menuStyles.textContent =
-    '[role=menu], [role=dialog] { animation-name: none; }';
+    '[role=menu], [role=dialog], [data-closed] { animation-name: none; }';
   document.head.append(menuStyles);
 });
 
@@ -122,7 +122,7 @@ function renderToolbar(options: {
 }
 
 async function deleteViewViaContextMenu(viewName: string) {
-  const tab = screen.getByRole('button', { name: viewName });
+  const tab = await screen.findByRole('button', { name: viewName });
   fireEvent.contextMenu(tab, { clientX: 40, clientY: 20 });
   const deleteItem = await screen.findByRole('menuitem', {
     name: 'Delete view',
@@ -131,8 +131,16 @@ async function deleteViewViaContextMenu(viewName: string) {
     deleteItem,
     new MouseEvent('pointerup', { button: 0, bubbles: true })
   );
-  const confirm = await screen.findByRole('button', { name: 'Delete view' });
+  await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+  const confirm = await screen.findByRole('button', {
+    name: 'Delete view',
+    hidden: true,
+  });
   fireEvent.click(confirm);
+  await waitFor(() => {
+    expect(screen.queryByRole('dialog', { hidden: true })).toBeNull();
+    expect(screen.queryByRole('menu', { hidden: true })).toBeNull();
+  });
 }
 
 it('reports a busy view delete through the single failure handler without rendering a duplicate inline alert', async () => {
@@ -226,6 +234,40 @@ it('keeps an explicit click on All records made while a failed view delete was i
   pending.resolve();
   await waitFor(() => expect(failures).toEqual([contended]));
   expect(selectedViewId()).toBeUndefined();
+});
+
+it('still restores selected view A when an unselected view B is deleted while A is pending', async () => {
+  const viewA = makeView({ id: 'view-a', name: 'View A', position: 'a0' });
+  const viewB = makeView({ id: 'view-b', name: 'View B', position: 'a1' });
+  const pendingA = Promise.withResolvers<void>();
+  const pendingB = Promise.withResolvers<void>();
+  const failures: DatabaseOpFailure[] = [];
+  const { selectedViewId } = renderToolbar({
+    initialViews: [viewA, viewB],
+    initialSelectedViewId: viewA.id,
+    onDeleteView: (view) =>
+      ResultAsync.fromSafePromise(
+        view.id === viewA.id ? pendingA.promise : pendingB.promise
+      ).andThen(() => errAsync(contended)),
+    onViewFailure: (failure) => failures.push(failure),
+    restoreSelectionOnDeleteFailure: true,
+  });
+
+  await deleteViewViaContextMenu('View A');
+  expect(selectedViewId()).toBeUndefined();
+
+  // Wait for the dialog to unmount, then delete unselected View B while A is still pending.
+  await screen.findByRole('button', { name: 'View B' });
+  await deleteViewViaContextMenu('View B');
+  expect(selectedViewId()).toBeUndefined();
+
+  pendingA.resolve();
+  await waitFor(() => expect(failures).toHaveLength(1));
+  expect(selectedViewId()).toBe(viewA.id);
+
+  pendingB.resolve();
+  await waitFor(() => expect(failures).toHaveLength(2));
+  expect(selectedViewId()).toBe(viewA.id);
 });
 
 it('does not re-select a view whose delete failed because the view is already gone', async () => {

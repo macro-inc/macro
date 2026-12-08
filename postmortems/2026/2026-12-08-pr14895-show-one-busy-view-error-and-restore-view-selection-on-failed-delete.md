@@ -1,6 +1,6 @@
 ---
 pr: 14895
-title: "fix(crm): show one busy view error and restore view selection on failed delete"
+title: "fix(crm): deduplicate busy view errors and restore failed-delete view"
 date: 2026-12-08
 area: "crm"
 crates:
@@ -16,7 +16,7 @@ severity: user-facing
 source: written
 ---
 
-# fix(crm): show one busy view error and restore view selection on failed delete
+# fix(crm): deduplicate busy view errors and restore failed-delete view
 
 [#14895](https://github.com/macro-inc/macro/pull/14895).
 

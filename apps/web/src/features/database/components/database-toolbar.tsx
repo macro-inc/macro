@@ -352,9 +352,11 @@ export function createViewControls(props: DatabaseToolbarProps) {
             );
             const wasSelected =
               manageSelection && props.selectedViewId === target.view.id;
-            selectionEpoch += 1;
+            if (wasSelected) {
+              selectionEpoch += 1;
+              props.onSelectView(undefined);
+            }
             const epochAtDelete = selectionEpoch;
-            if (wasSelected) props.onSelectView(undefined);
             void props.onDeleteView(target.view).mapErr((failure) => {
               reportViewFailure(failure);
               const viewGone =
