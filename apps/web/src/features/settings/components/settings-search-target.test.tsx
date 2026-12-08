@@ -1,4 +1,4 @@
-import { setSettingsTarget } from '@core/signal/settingsTab';
+import { setSettingsTarget, settingsTarget } from '@core/signal/settingsTab';
 import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
 import { createSignal, For, Show } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -305,5 +305,69 @@ describe('SettingsSearchTarget layout stability', () => {
     layout.notifyResize();
 
     expect(page.scrollTop).toBe(750);
+    expect(settingsTarget()).toBeUndefined();
+  });
+
+  it('clears the target when the reveal window ends or the page unmounts, and lets a later search result win', () => {
+    vi.useFakeTimers();
+    try {
+      installPageLayout(700);
+      const [searchResult, setSearchResult] = createSignal<{
+        target: string;
+      }>();
+
+      setSettingsTarget({ target: 'blocked-domains', focusSelector: 'input' });
+
+      const { unmount } = render(() => (
+        <SettingsSearchTarget result={searchResult()}>
+          <SettingsPage title="CRM">
+            <SettingsSection title="Blocked domains">
+              <div data-layout-height="80">Header</div>
+              <div data-layout-height="44">
+                <input aria-label="Domain to block for the team" />
+              </div>
+            </SettingsSection>
+            <SettingsSection title="My blocked domains">
+              <div data-layout-height="260">Personal</div>
+            </SettingsSection>
+            <SettingsSection title="Default stages for new pipelines">
+              <div data-layout-height="420">Stages</div>
+            </SettingsSection>
+          </SettingsPage>
+        </SettingsSearchTarget>
+      ));
+
+      const input = screen.getByLabelText('Domain to block for the team');
+      expect(document.activeElement).toBe(input);
+
+      // Picking a search result while the reveal window is still active wins.
+      setSearchResult({ target: 'my-blocked-domains' });
+      const personal = document.querySelector<HTMLElement>(
+        '[data-settings-target="my-blocked-domains"]'
+      )!;
+      expect(settingsTarget()).toBeUndefined();
+      expect(document.activeElement).toBe(personal);
+
+      // Opening with a target again clears once the 4s reveal window ends,
+      // and a search result picked afterward wins too.
+      setSettingsTarget({ target: 'blocked-domains', focusSelector: 'input' });
+      expect(document.activeElement).toBe(input);
+      vi.advanceTimersByTime(4000);
+      expect(settingsTarget()).toBeUndefined();
+
+      setSearchResult({ target: 'default-stages-for-new-pipelines' });
+      const stages = document.querySelector<HTMLElement>(
+        '[data-settings-target="default-stages-for-new-pipelines"]'
+      )!;
+      expect(document.activeElement).toBe(stages);
+
+      // Unmounting the page that consumed a target clears it immediately.
+      setSettingsTarget({ target: 'blocked-domains', focusSelector: 'input' });
+      expect(document.activeElement).toBe(input);
+      unmount();
+      expect(settingsTarget()).toBeUndefined();
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

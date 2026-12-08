@@ -1,5 +1,5 @@
-import { settingsTarget } from '@core/signal/settingsTab';
-import { createEffect, type JSX, onCleanup } from 'solid-js';
+import { setSettingsTarget, settingsTarget } from '@core/signal/settingsTab';
+import { createEffect, type JSX, onCleanup, untrack } from 'solid-js';
 import type { SettingsSearchResult } from '../core/settings-search';
 
 const SCROLL_PADDING = 16;
@@ -51,12 +51,24 @@ export function SettingsSearchTarget(props: {
   children: JSX.Element;
 }) {
   let root!: HTMLDivElement;
+  let lastSearchResult: Pick<SettingsSearchResult, 'target'> | undefined;
   createEffect(() => {
     const request = settingsTarget();
-    const result = request ?? props.result;
+    const searchResult = props.result;
+    const searchResultChanged = searchResult !== lastSearchResult;
+    lastSearchResult = searchResult;
+
+    // A newly picked search result supersedes any active external request.
+    if (searchResultChanged && searchResult && request) {
+      setSettingsTarget(undefined);
+      return;
+    }
+
+    const result = request ?? (searchResultChanged ? searchResult : undefined);
     if (!result) return;
     let highlighted: HTMLElement | undefined;
     let focusedElement: HTMLElement | undefined;
+    let revealed = false;
     let userScrolled = false;
     let tracked:
       | {
@@ -67,6 +79,12 @@ export function SettingsSearchTarget(props: {
         }
       | undefined;
     let resizeObserver: ResizeObserver | undefined;
+
+    const clearRequest = () => {
+      if (request && untrack(settingsTarget) === request) {
+        setSettingsTarget(undefined);
+      }
+    };
 
     const detachPageTracking = () => {
       resizeObserver?.disconnect();
@@ -87,12 +105,14 @@ export function SettingsSearchTarget(props: {
     const onUserScroll = () => {
       userScrolled = true;
       stopTracking();
+      clearRequest();
     };
 
     const onUserKeyDown = (event: KeyboardEvent) => {
       if (!USER_NAV_KEYS.has(event.key)) return;
       userScrolled = true;
       stopTracking();
+      clearRequest();
     };
 
     const observePageLayout = (
@@ -168,6 +188,7 @@ export function SettingsSearchTarget(props: {
         target.classList.add('ring-2', 'ring-accent', 'ring-offset-2');
         highlighted = target;
       }
+      revealed = true;
       return true;
     };
 
@@ -181,11 +202,13 @@ export function SettingsSearchTarget(props: {
     const timeout = setTimeout(() => {
       stopTracking();
       highlighted?.classList.remove('ring-2', 'ring-accent', 'ring-offset-2');
+      clearRequest();
     }, 4000);
     onCleanup(() => {
       clearTimeout(timeout);
       stopTracking();
       highlighted?.classList.remove('ring-2', 'ring-accent', 'ring-offset-2');
+      if (revealed) clearRequest();
     });
   });
   return (

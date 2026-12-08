@@ -43,6 +43,7 @@ import { useOutlookAvailable } from '@queries/auth/outlook-link';
 import { useMacroComputersRollout } from '@queries/computers/computers';
 import { useSearchParams } from '@solidjs/router';
 import {
+  createEffect,
   createMemo,
   createRenderEffect,
   createSignal,
@@ -136,6 +137,11 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const [searchQuery, setSearchQuery] = createSignal('');
   const [searchSelection, setSearchSelection] =
     createSignal<SettingsSearchResult>();
+  // Drop any prior search hit when an external target takes over so clearing
+  // the target at the end of its reveal window does not jump back to it.
+  createEffect(() => {
+    if (settingsTarget()) setSearchSelection(undefined);
+  });
   const searchResults = createMemo(() =>
     searchSettings(searchGroups(), searchQuery(), {
       outlook: outlook(),
