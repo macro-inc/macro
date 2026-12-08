@@ -472,6 +472,24 @@ async fn documents_whose_thread_source_was_set_by_hand_are_counted_apart_and_lef
         *dry_run.repo.previewed.lock().expect("previewed lock"),
         vec![vec!["d1", "d3"]]
     );
+    assert!(
+        dry_run
+            .repo
+            .enqueued
+            .lock()
+            .expect("enqueued lock")
+            .is_empty()
+    );
+    assert_eq!(*dry_run.repo.notifications.lock().expect("notify lock"), 0);
+    assert!(
+        applied
+            .repo
+            .previewed
+            .lock()
+            .expect("previewed lock")
+            .is_empty()
+    );
+    assert_eq!(*applied.repo.notifications.lock().expect("notify lock"), 1);
     assert_eq!(
         queued.counts,
         ScanCounts {
