@@ -4,7 +4,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Map
 
-- `agent_session_client`: Bounded internal transport for the session domain's routine capability.
 - `conn_gateway_live_updates`
 - `email_owner_inboxes`: The inboxes an owner receives mail in, as the email domain lists them: the links they own and those delegated…
 - `event_access`: Translate the owning entity-access service's typed receipts, not permission tables or event actors, into the r…
