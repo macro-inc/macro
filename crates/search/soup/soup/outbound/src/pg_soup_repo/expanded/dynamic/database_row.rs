@@ -71,14 +71,17 @@ const ARTIFACT_EXISTS: &str = r#"EXISTS (
                     AND doc."deletedAt" IS NULL
                 )"#;
 
-/// Whether every row `filter` admits names a table or a row: true for a
-/// table or row literal, for a conjunction with one such side, and for a
-/// disjunction whose sides both pin.
-fn pins_rows(filter: &Expr<DatabaseRowLiteral>) -> bool {
+/// Whether the filter bounds correlated artifact probes to named rows or a
+/// single table. A disjunction of table filters can repeat the same grant
+/// lookup for every row in those tables, so it uses the shared grant set.
+fn pins_rows(filter: &Expr<DatabaseRowLiteral>, allow_table_pin: bool) -> bool {
     match filter {
-        Expr::Literal(DatabaseRowLiteral::TableId(_) | DatabaseRowLiteral::Id(_)) => true,
-        Expr::And(left, right) => pins_rows(left) || pins_rows(right),
-        Expr::Or(left, right) => pins_rows(left) && pins_rows(right),
+        Expr::Literal(DatabaseRowLiteral::Id(_)) => true,
+        Expr::Literal(DatabaseRowLiteral::TableId(_)) => allow_table_pin,
+        Expr::And(left, right) => {
+            pins_rows(left, allow_table_pin) || pins_rows(right, allow_table_pin)
+        }
+        Expr::Or(left, right) => pins_rows(left, false) && pins_rows(right, false),
         Expr::Not(_) | Expr::Literal(DatabaseRowLiteral::Include) => false,
     }
 }
@@ -115,7 +118,7 @@ pub(super) fn database_row_top_clause(
         WHERE row_database.trashed_at IS NULL AND ({} OR {} OR {})"#,
         access_semi_join("row_database.database_id::text", "database"),
         FORM_SEMI_JOIN,
-        if filter.is_some_and(pins_rows) {
+        if filter.is_some_and(|filter| pins_rows(filter, true)) {
             ARTIFACT_EXISTS
         } else {
             ARTIFACT_SEMI_JOIN

@@ -211,19 +211,20 @@ pub async fn list_database_access(
     sqlx::query!("SET LOCAL statement_timeout = '15s'")
         .execute(&mut *tx)
         .await?;
-    // The artifact arm starts from the document grants the caller holds and
-    // looks each one up in `artifacts`, then its database in
-    // `database_entities`, by primary key, so it reads only the caller's
-    // grants and never every artifact or database. The fences keep that order
-    // and check the trash only for the artifacts that match, whatever the
-    // planner estimates for either set.
+    // Probe document grants for each source, then look up the matching
+    // artifacts and databases by key. The lateral joins keep the lookups
+    // bounded even with a generic plan and stale grant statistics.
     let rows = sqlx::query!(
         r#"
         WITH document_grants AS MATERIALIZED (
-            SELECT entity_id::text AS document_id, access_level
-            FROM entity_access
-            WHERE entity_type = 'document'
-            AND source_id = ANY($1)
+            SELECT g.document_id, g.access_level
+            FROM (SELECT DISTINCT unnest($1::text[]) AS source_id) source
+            CROSS JOIN LATERAL (
+                SELECT ea.entity_id::text AS document_id, ea.access_level
+                FROM entity_access ea
+                WHERE ea.source_id = source.source_id AND ea.entity_type = 'document'
+                OFFSET 0
+            ) g
         ), artifact_grants AS MATERIALIZED (
             SELECT a.document_id, a.database_id, g.access_level
             FROM document_grants g

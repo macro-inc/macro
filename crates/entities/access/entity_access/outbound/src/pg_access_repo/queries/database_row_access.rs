@@ -101,6 +101,10 @@ pub async fn get_database_rows_access(
     if row_ids.is_empty() || source_ids.0.is_empty() {
         return Ok(highest);
     }
+    let mut tx = Box::pin(pool.begin()).await?;
+    sqlx::query!("SET LOCAL statement_timeout = '15s'")
+        .execute(&mut *tx)
+        .await?;
     let rows = sqlx::query!(
         r#"
         SELECT r.id AS "id!", ea.access_level AS "access_level!: AccessLevel"
@@ -148,16 +152,24 @@ pub async fn get_database_rows_access(
         JOIN artifacts a ON a.database_id = t.database_id
         JOIN database_entities d ON d.database_id = a.database_id
         JOIN "Document" doc ON doc.id = a.document_id
-        JOIN entity_access ea ON ea.entity_id::text = a.document_id AND ea.entity_type = 'document'
+        CROSS JOIN LATERAL (
+            SELECT ea.access_level
+            FROM entity_access ea
+            WHERE ea.entity_id::text = a.document_id
+            AND ea.entity_type = 'document'
+            AND ea.source_id = ANY($2)
+            -- Keep grant lookups bounded by the requested rows.
+            OFFSET 0
+        ) ea
         WHERE r.id = ANY($1)
         AND doc."deletedAt" IS NULL
-        AND ea.source_id = ANY($2)
         "#,
         row_ids,
         &source_ids.0,
     )
-    .fetch_all(pool)
+    .fetch_all(&mut *tx)
     .await?;
+    tx.commit().await?;
     for row in rows {
         let access_level: DomainAccessLevel = row.access_level.into();
         highest

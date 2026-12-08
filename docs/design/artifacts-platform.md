@@ -282,10 +282,10 @@ scopes start from them:
 | Can view | `artifact_view` | `dry_run` | Reads only. |
 | Can use, Can edit, Owner | `artifact_use` | `no_send` | Changes too, except what reaches someone else, and except permanent deletes. |
 
-The lists behind those scopes name requests, not SDK methods, and tests
-hold them to the SDK's catalog, so a new SDK call cannot be left
-unclassified. This is why the rules do not rest on the SDK's own read,
-write and send marks. See [One credential](#one-credential).
+The lists behind those scopes name requests. Tests compare read-only scope
+coverage with the SDK catalog and audit calls identified as sends or deletes.
+New writes outside those checks need a scope review. See
+[One credential](#one-credential).
 
 ### What it can touch
 
@@ -954,7 +954,7 @@ Each step is useful by itself and ships behind the artifacts feature flag.
 4. **Its own database.** The `artifacts` table, derived access, row changes
    at "Can use", and a channel post granting "Can use". Delivers internal
    tools.
-5. **Shared reads.** Running a saved query by id, grants, stored results,
+5. **Shared reads.** Connect saved-query execution to grants, stored results,
    the owner's approval and the Access tab.
 6. **Public links,** once the requirements under [Outside the
    organization](#outside-the-organization) are met.
@@ -969,16 +969,14 @@ Known gaps in the code:
   so a page could carry data out through it, and so can a background run
   today (`POST /unfurl/bulk` is a read in every scope). Either the frame
   refuses it for pages or the service learns to refuse scoped credentials.
-- The database SQL route runs reads and writes behind one request, so a
-  reads-only scope refuses it. A page at "Can view" needs a read-only form
-  of it.
+- The runtime must use `POST /databases/query/read` for a page at
+  "Can view". The generic SQL route also accepts writes.
 - Starting an agent session is refused by both scopes. The exception that
   lets a page start one has to say what the session may do.
 - Reviews belong to an agent session and cover email, calendar events and
   imports. A review a page starts has no session to belong to.
-- Saved queries cannot be run by id on the server, and database SQL reaches
-  every database its caller can open. See [Running a shared
-  read](#running-a-shared-read).
+- Shared reads need to pass the databases covered by a live approval to the
+  saved-query catalog. See [Running a shared read](#running-a-shared-read).
 - The frame's network policy does not cover every way a page can reach
   out. WebRTC is outside it.
 - Databases have no level that changes rows but not structure, so row

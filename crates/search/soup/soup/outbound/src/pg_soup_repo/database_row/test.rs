@@ -685,6 +685,26 @@ async fn an_artifact_viewer_reads_the_rows_of_its_database(pool: PgPool) {
             DEAL_1,
         ]
     );
+    assert_eq!(
+        page(
+            &pool,
+            stranger(),
+            rows_of(Some(Expr::or(
+                Expr::val(DatabaseRowLiteral::TableId(DEALS)),
+                Expr::val(DatabaseRowLiteral::TableId(CONTACTS)),
+            ))),
+        )
+        .await
+        .iter()
+        .map(Identify::id)
+        .collect::<Vec<_>>(),
+        vec![
+            Uuid::from_u128(0x70000000_0000_0000_0000_000000000004),
+            DEAL_3,
+            DEAL_2,
+            DEAL_1,
+        ]
+    );
 }
 
 #[sqlx::test(fixtures("test/database_rows.sql"), migrator = "MACRO_DB_MIGRATIONS")]

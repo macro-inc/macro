@@ -15,19 +15,19 @@ where
     Access: AccessDirectory,
     Broker: MacroEventBroker,
 {
-    #[tracing::instrument(skip_all, fields(ops = batch.ops.len()), err)]
+    #[tracing::instrument(skip_all, fields(ops = batch.ops.len(), error_kind = tracing::field::Empty))]
     async fn apply_row_ops(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         viewer: Viewer,
         batch: OpBatch,
     ) -> Result<Vec<databases_types::OpResult>, DatabaseError> {
-        if let Some(op) = batch
+        let result = if let Some(op) = batch
             .ops
             .iter()
             .position(|op| !matches!(op, DatabaseOp::Rows { .. }))
         {
-            return Err(DatabaseError::InvalidOp(OpRefusal {
+            Err(DatabaseError::InvalidOp(OpRefusal {
                 op,
                 row: None,
                 column: None,
@@ -35,8 +35,12 @@ where
                 reason: "only row inserts, updates and deletes are accepted here; \
                          changing tables, columns, options or views needs edit access"
                     .into(),
-            }));
-        }
-        self.apply_ops(receipt, viewer, batch).await
+            }))
+        } else {
+            self.apply_ops(receipt, viewer, batch).await
+        };
+        result.inspect_err(|error| {
+            tracing::Span::current().record("error_kind", error.kind());
+        })
     }
 }
