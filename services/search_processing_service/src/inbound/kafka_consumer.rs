@@ -70,7 +70,8 @@ use channels_core::broker_events::ChannelMacroEvent;
 use documents_core::events::DocumentMacroEvent;
 use folder_core::events::ProjectMacroEvent;
 use kafka_util::{
-    GroupName, InitialOffset, KafkaEventConsumer, Prefetch, consumer_span, record_span_error,
+    GroupName, InitialOffset, KafkaEventConsumer, PartitionAssignment, Prefetch, consumer_span,
+    record_span_error,
 };
 use macro_event_broker_core::{MacroEvent as _, MacroEventCollection, MacroEventConsumerService};
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
@@ -121,6 +122,7 @@ pub(crate) struct SearchProcessingConsumerGroup;
 
 impl GroupName for SearchProcessingConsumerGroup {
     const GROUP_NAME: &'static str = "search-processing-service";
+    const PARTITION_ASSIGNMENT: PartitionAssignment = PartitionAssignment::RoundRobin;
     // `macro.messages` joined this group's subscription with no committed
     // offset; starting at its head avoids replaying the topic's retention.
     const INITIAL_OFFSET: InitialOffset = InitialOffset::Latest;
@@ -1352,6 +1354,7 @@ pub(crate) async fn run_event_consumer<L: Lane>(
     tracing::info!(
         topics = ?L::topics(),
         group = SearchProcessingConsumerGroup::GROUP_NAME,
+        partition_assignment = ?SearchProcessingConsumerGroup::PARTITION_ASSIGNMENT,
         "search processing event consumer listening"
     );
 

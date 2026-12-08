@@ -12,6 +12,8 @@ assignment with automatic commits and stores off.
 
 ## Gotchas
 
+- `GroupName::PARTITION_ASSIGNMENT` opts one group into round-robin; other groups keep librdkafka defaults. All members must share a strategy during a rolling deploy.
+
 - Statistics observers must keep MSK IAM token refresh working, never block,
   and never log raw statistics. Callbacks run while polling, so health
   reporters must detect stale samples instead of repeating an old zero lag.

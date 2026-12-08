@@ -88,9 +88,32 @@ while either lane is over its target (30 s live, 60 s email). A backlog in
 either lane also blocks scale-in. The floor and ceiling are `MIN_TASKS` and
 `maxCapacity` in
 [`infra/stacks/search-processing-service/service.ts`](../../infra/stacks/search-processing-service/service.ts);
-raise them there (a deploy of that stack) to add more. Every topic has six
-partitions, so a seventh task gets no Kafka partition and adds no Kafka
-throughput; it runs only SQS backfill and replay work.
+raise them there (a deploy of that stack) to add more. The search consumers use
+round-robin assignment across topics: nine live topics with six partitions
+provide work for all ten live members. A single topic still has at most six
+concurrent owners; the email lane also has at most six. Partition ownership
+is balanced, not traffic or handler duration.
+
+After a deploy, first check the startup logs:
+`service:search-processing-service env:dev "search processing event consumer listening"`.
+Both lanes should report `partition_assignment:RoundRobin`. Choose a window with
+7–10 running tasks, no task starts/stops or rebalances, and events across several
+live topics. In indexed spans query:
+`service:search-processing-service env:dev resource_name:kafka.process -@messaging.destination.name:macro.email`.
+Group by `@messaging.destination.name` and `@messaging.destination.partition.id`.
+Join the spans' trace/span IDs to processing logs in the same window and count
+unique `task_arn` values across all live topics. Check child `process_event`
+spans have `delivery:kafka`; exclude SQS replays. The result should exceed six
+with enough traffic. If the deployment has six or fewer tasks, or the sample
+covers only one busy topic, this check is inconclusive: do not scale it just to
+make the query pass. A retained trace sample can also miss quiet owners.
+
+A read-only consumer-group describe from an existing in-VPC environment can
+confirm all 54 live partitions have exactly one owner and more than six live
+members own partitions, even when traffic is quiet. Never join the group as a
+consumer to inspect it. Keep the per-topic partition cap distinct from the
+aggregate live-owner count, and check freshness, dropped events and rebalance
+pauses alongside ownership.
 
 ## Retention
 

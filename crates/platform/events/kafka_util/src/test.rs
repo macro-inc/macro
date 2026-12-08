@@ -54,6 +54,7 @@ fn grouped_config_uses_named_group_manual_commits_and_earliest_offsets() {
     assert_eq!(config.get("group.id"), Some("consumer-group"));
     assert_eq!(config.get("enable.auto.commit"), Some("false"));
     assert_eq!(config.get("auto.offset.reset"), Some("earliest"));
+    assert_eq!(config.get("partition.assignment.strategy"), None);
 }
 
 #[test]
@@ -573,4 +574,218 @@ async fn assigning_since_a_time_or_at_positions_reads_on_from_there() {
         .expect("receive deadline")
         .expect("message");
     assert_eq!(message.payload(), Some(b"second".as_slice()));
+}
+
+struct RoundRobinGroup;
+
+impl GroupName for RoundRobinGroup {
+    const GROUP_NAME: &'static str = TestConsumerGroup::GROUP_NAME;
+    const PARTITION_ASSIGNMENT: PartitionAssignment = PartitionAssignment::RoundRobin;
+}
+
+struct AssignmentContext {
+    member: usize,
+    assignments: tokio::sync::mpsc::UnboundedSender<(usize, Option<TopicPartitionList>)>,
+}
+
+impl rdkafka::client::ClientContext for AssignmentContext {}
+
+impl ConsumerContext for AssignmentContext {
+    fn post_rebalance(
+        &self,
+        _consumer: &rdkafka::consumer::BaseConsumer<Self>,
+        rebalance: &rdkafka::consumer::Rebalance<'_>,
+    ) {
+        let assignment = match rebalance {
+            rdkafka::consumer::Rebalance::Assign(partitions) => Some((*partitions).clone()),
+            rdkafka::consumer::Rebalance::Revoke(_) => None,
+            rdkafka::consumer::Rebalance::Error(error) => panic!("rebalance: {error}"),
+        };
+        let _ = self.assignments.send((self.member, assignment));
+    }
+}
+
+// Model the service's disjoint subscriptions: ten live and ten email members
+// share one group. Only new members opt in; the others keep the deployed default.
+async fn records_per_live_member(new_members: usize, brokers: Option<&str>) -> Vec<usize> {
+    use std::collections::HashSet;
+
+    let cluster = brokers
+        .is_none()
+        .then(|| MockCluster::new(1).expect("mock cluster"));
+    let brokers = brokers
+        .map(str::to_owned)
+        .unwrap_or_else(|| cluster.as_ref().expect("mock").bootstrap_servers());
+    let run = Uuid::new_v4();
+    let live_topics: Vec<_> = [
+        "macro.agent_session_lifecycle",
+        "macro.calendar",
+        "macro.calls",
+        "macro.channels",
+        "macro.chats",
+        "macro.documents",
+        "macro.messages",
+        "macro.projects",
+        "macro.properties",
+    ]
+    .into_iter()
+    .map(|topic| format!("{topic}-{run}"))
+    .collect();
+    let email_topic = format!("macro.email-{run}");
+    let topics: Vec<_> = live_topics
+        .iter()
+        .map(String::as_str)
+        .chain([email_topic.as_str()])
+        .collect();
+    if let Some(cluster) = &cluster {
+        for topic in &topics {
+            cluster.create_topic(topic, 6, 1).expect("topic");
+        }
+    } else {
+        use rdkafka::admin::{AdminClient, AdminOptions, NewTopic, TopicReplication};
+        let admin: AdminClient<_> = ClientConfig::new()
+            .set("bootstrap.servers", &brokers)
+            .create()
+            .expect("admin");
+        let new_topics: Vec<_> = topics
+            .iter()
+            .map(|topic| NewTopic::new(topic, 6, TopicReplication::Fixed(1)))
+            .collect();
+        for result in admin
+            .create_topics(&new_topics, &AdminOptions::new())
+            .await
+            .expect("create topics")
+        {
+            result.expect("topic created");
+        }
+    }
+    let (assignment_tx, mut assignment_rx) = tokio::sync::mpsc::unbounded_channel();
+    let (record_tx, mut record_rx) = tokio::sync::mpsc::unbounded_channel();
+    let mut tasks = tokio::task::JoinSet::new();
+    for member in 0..20 {
+        let mut config = if member < new_members {
+            grouped_config::<RoundRobinGroup>(&brokers)
+        } else {
+            grouped_config::<TestConsumerGroup>(&brokers)
+        };
+        config
+            .set("group.id", format!("assignment-{run}"))
+            .set("session.timeout.ms", "6000")
+            .set("heartbeat.interval.ms", "500");
+        let consumer: StreamConsumer<AssignmentContext> = config
+            .create_with_context(AssignmentContext {
+                member,
+                assignments: assignment_tx.clone(),
+            })
+            .expect("consumer");
+        let topics = if member < 10 {
+            live_topics.iter().map(String::as_str).collect::<Vec<_>>()
+        } else {
+            vec![email_topic.as_str()]
+        };
+        consumer.subscribe(&topics).expect("subscribe");
+        let records = record_tx.clone();
+        tasks.spawn(async move {
+            loop {
+                let message = consumer.recv().await.expect("receive");
+                records
+                    .send((member, message.topic().to_owned(), message.partition()))
+                    .expect("record observer");
+            }
+        });
+    }
+    let mut assignments = vec![None; 20];
+    tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            let (member, assignment) = assignment_rx.recv().await.expect("assignment callback");
+            assignments[member] = assignment;
+            if assignments.iter().any(Option::is_none) {
+                continue;
+            }
+            let mut partitions = HashSet::new();
+            let mut count = 0;
+            for (member, assignment) in assignments.iter().enumerate() {
+                for partition in assignment.as_ref().expect("assigned").elements() {
+                    assert_eq!(partition.topic() == email_topic, member >= 10);
+                    partitions.insert((partition.topic().to_owned(), partition.partition()));
+                    count += 1;
+                }
+            }
+            if count == 60 && partitions.len() == 60 {
+                break;
+            }
+        }
+    })
+    .await
+    .expect("all members assigned without an incompatible-protocol stall");
+
+    let producer: FutureProducer = producer_config(&brokers).create().expect("producer");
+    for topic in live_topics
+        .iter()
+        .map(String::as_str)
+        .chain([email_topic.as_str()])
+    {
+        for partition in 0..6 {
+            producer
+                .send(
+                    FutureRecord::<(), _>::to(topic)
+                        .partition(partition)
+                        .payload("record"),
+                    SEND_TIMEOUT,
+                )
+                .await
+                .expect("publish");
+        }
+    }
+    let counts = tokio::time::timeout(Duration::from_secs(30), async {
+        let mut received = HashSet::new();
+        let mut counts = vec![0; 20];
+        while received.len() < 60 {
+            let (member, topic, partition) = record_rx.recv().await.expect("record");
+            assert_eq!(topic == email_topic, member >= 10);
+            assert!(
+                received.insert((topic, partition)),
+                "partition delivered twice"
+            );
+            counts[member] += 1;
+        }
+        counts
+    })
+    .await
+    .expect("every partition consumed");
+    tasks.abort_all();
+    while tasks.join_next().await.is_some() {}
+    assert_eq!(counts[10..].iter().sum::<usize>(), 6);
+    counts[..10].to_vec()
+}
+
+#[tokio::test]
+async fn round_robin_uses_all_live_members() {
+    let old = records_per_live_member(0, None).await;
+    assert_eq!(old.iter().filter(|count| **count > 0).count(), 6);
+    let counts = records_per_live_member(20, None).await;
+    assert_eq!(counts.iter().sum::<usize>(), 54);
+    assert_eq!(
+        counts.iter().filter(|count| **count > 0).count(),
+        10,
+        "records: {counts:?}"
+    );
+    assert!(counts.iter().all(|count| (4..=6).contains(count)));
+}
+
+#[tokio::test]
+#[ignore = "requires an isolated local Kafka broker; the mock cannot negotiate differing first strategies"]
+async fn round_robin_is_compatible_with_deployed_range_preference() {
+    let brokers = std::env::var("KAFKA_ASSIGNMENT_TEST_BROKERS").expect("isolated local broker");
+    assert!(
+        brokers.starts_with("127.0.0.1:"),
+        "use only an isolated local broker"
+    );
+    let counts = records_per_live_member(1, Some(&brokers)).await;
+    assert_eq!(counts.iter().sum::<usize>(), 54);
+    assert_eq!(
+        counts.iter().filter(|count| **count > 0).count(),
+        10,
+        "records: {counts:?}"
+    );
 }

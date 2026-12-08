@@ -207,6 +207,20 @@ pub trait GroupName {
     /// in the order fetches return, so a record on a quiet partition waits
     /// behind every record already fetched from a backlogged one.
     const PREFETCH: Prefetch = Prefetch::Default;
+
+    /// How the group distributes partitions among subscribers. Every member
+    /// must advertise a compatible strategy during rolling deployments.
+    const PARTITION_ASSIGNMENT: PartitionAssignment = PartitionAssignment::Default;
+}
+
+/// Partition assignment advertised by a grouped consumer.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PartitionAssignment {
+    /// Keep librdkafka's default preference: range, then round-robin.
+    Default,
+    /// Distribute partitions across all eligible members, across topics.
+    /// Compatible with the default's eager round-robin alternative.
+    RoundRobin,
 }
 
 /// How many records a grouped consumer keeps fetched ahead of the application,
@@ -310,6 +324,9 @@ fn grouped_config<T: GroupName>(brokers: &str) -> ClientConfig {
             InitialOffset::Latest => "latest",
         },
     );
+    if T::PARTITION_ASSIGNMENT == PartitionAssignment::RoundRobin {
+        config.set("partition.assignment.strategy", "roundrobin");
+    }
     if let Prefetch::Bounded {
         records,
         partition_bytes,
