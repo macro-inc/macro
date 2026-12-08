@@ -3,6 +3,8 @@ use sqlx::{PgPool, migrate::Migrator};
 use std::borrow::Cow;
 
 const MULTI_INBOX_FOUNDATION: i64 = 20261208123033;
+const MULTI_INBOX_DROP_LEGACY_FKS: i64 = 20261208133712;
+const MULTI_INBOX_PK_SWAP: i64 = 20261208145921;
 
 fn migrator_before(version: i64) -> Migrator {
     Migrator {
@@ -56,11 +58,46 @@ async fn crm_multi_inbox_maps_existing_rows_one_to_one_and_preserves_legacy_writ
         .await
         .unwrap();
 
-    // Complete FK swap migrations and verify idempotent re-run.
+    // Complete Step 1 FK swap migrations and verify idempotent re-run before
+    // the Step 2b PK swap drops (team_id, user_id) primary keys.
+    migrator_through(MULTI_INBOX_DROP_LEGACY_FKS)
+        .run(&pool)
+        .await
+        .unwrap();
+    migrator_through(MULTI_INBOX_DROP_LEGACY_FKS)
+        .run(&pool)
+        .await
+        .unwrap();
+
+    sqlx::raw_sql(include_str!("crm_multi_inbox_after.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+}
+
+#[sqlx::test(migrations = false)]
+async fn crm_multi_inbox_pk_swap_enables_multi_inbox_and_shared_inboxes(pool: PgPool) {
+    sqlx::raw_sql(EMPTY_PUBLIC_SCHEMA)
+        .execute(&pool)
+        .await
+        .unwrap();
+    migrator_before(MULTI_INBOX_FOUNDATION)
+        .run(&pool)
+        .await
+        .unwrap();
+    sqlx::raw_sql(include_str!("crm_multi_inbox_before.sql"))
+        .execute(&pool)
+        .await
+        .unwrap();
+    migrator_before(MULTI_INBOX_PK_SWAP)
+        .run(&pool)
+        .await
+        .unwrap();
+
     MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
     MACRO_DB_MIGRATIONS.run(&pool).await.unwrap();
 
-    sqlx::raw_sql(include_str!("crm_multi_inbox_after.sql"))
+    sqlx::raw_sql(include_str!("crm_multi_inbox_pk_swap_after.sql"))
         .execute(&pool)
         .await
         .unwrap();
