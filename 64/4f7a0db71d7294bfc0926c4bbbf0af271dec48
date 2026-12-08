@@ -1,0 +1,34 @@
+crates/integrations/connectors/outbound/src/connector/access.rs
+  s_85650436f7b340::t_cd9d4d935088ac 216-233
+crates/ai/teammates/agent_egress/core/src/service/test/connector.rs
+  s_85650436f7b340::t_64bd6551c41d88 16,40-43,145-146
+crates/ai/teammates/agent_egress/core/src/service.rs
+  s_85650436f7b340::t_112cc3d878cadc 777
+crates/integrations/connectors/outbound/src/signed_mcp.rs
+  s_85650436f7b340::t_303c0264afc4df 21,102-106
+  s_85650436f7b340::t_cd9d4d935088ac 107
+crates/integrations/connectors/outbound/src/connector/source/test.rs
+  s_85650436f7b340::t_af631a2267af7b 397-484
+crates/integrations/connectors/core/src/models.rs
+  s_85650436f7b340::t_cd9d4d935088ac 836-839
+  s_85650436f7b340::t_112cc3d878cadc 831-835
+crates/integrations/connectors/outbound/src/connector/connection.rs
+  s_85650436f7b340::t_112cc3d878cadc 6,94-105,137-139,141-145,154-157,259
+  s_85650436f7b340::t_cd9d4d935088ac 140,146-153
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "644f7a0db71d7294bfc0926c4bbbf0af271dec48",
+  "prompts": {},
+  "sessions": {
+    "s_85650436f7b340": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "921c0435-1cb8-45b1-bec5-0691908a42db",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
