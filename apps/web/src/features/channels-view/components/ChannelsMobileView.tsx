@@ -111,10 +111,6 @@ export function ChannelsMobileView(props: {
       );
     const sort = props.preferences?.sort;
     if (!sort || sort === 'manual') return channels;
-    if (sort === 'name')
-      return channels.sort((left, right) =>
-        left.name.localeCompare(right.name)
-      );
     return sortChannels(channels, sort);
   });
   const visibleIds = createMemo(() =>

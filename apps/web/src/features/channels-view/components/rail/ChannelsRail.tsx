@@ -1753,7 +1753,6 @@ export function ChannelsRail(props: ChannelsRailProps) {
     setSectionPreferences: (section, preferences) => {
       if (
         preferences.sort &&
-        preferences.sort !== 'name' &&
         preferences.sort !== 'manual' &&
         (section === 'team_channels' ||
           section === 'channels' ||

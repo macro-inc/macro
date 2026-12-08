@@ -146,10 +146,7 @@ function applySectionPreferences(
 
     if (sort && sort !== 'manual') {
       const channels = visible.flatMap((row) => channel(row) ?? []);
-      const ordered =
-        sort === 'name'
-          ? channels.sort(compareChannelName)
-          : sortChannels(channels, sort);
+      const ordered = sortChannels(channels, sort);
       const positions = new Map(ordered.map((item, index) => [item.id, index]));
 
       visible.sort(

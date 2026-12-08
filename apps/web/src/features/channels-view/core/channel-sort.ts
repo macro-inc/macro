@@ -1,3 +1,4 @@
+import { compareSoupNames } from '@app/features/soup/collection/transforms';
 import {
   compareDateAsc,
   compareDateDesc,
@@ -27,10 +28,31 @@ function activitySortDate(
     : channel.updatedAt;
 }
 
+/**
+ * A to Z the way Soup's name sort pages channels: by name in ICU root order,
+ * then the newest update, then the larger id.
+ */
+export function compareChannelsByName(
+  left: ChannelEntity,
+  right: ChannelEntity
+): number {
+  return (
+    compareSoupNames(left.name, right.name) ||
+    compareDateDesc(left.updatedAt, right.updatedAt) ||
+    compareIdsDesc(left.id, right.id)
+  );
+}
+
+function compareIdsDesc(left: string, right: string): number {
+  if (left === right) return 0;
+  return left < right ? 1 : -1;
+}
+
 export function sortChannels(
   channels: readonly ChannelEntity[],
   sort: ChannelListSort
 ): ChannelEntity[] {
+  if (sort === 'name') return channels.slice().sort(compareChannelsByName);
   const sortDate = (channel: ChannelEntity) =>
     match(sort)
       .with('created_at', () => channel.createdAt)

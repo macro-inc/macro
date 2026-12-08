@@ -3,7 +3,12 @@ export type ChannelsTab = 'browse' | 'recents' | 'threads';
 /** The All tab's conversation lists, each its own paginated query. */
 export type ChannelsGroup = 'team_channels' | 'channels' | 'direct_messages';
 
-export type ChannelListSort = 'viewed_at' | 'updated_at' | 'created_at';
+/** A conversation list's order: newest by a timestamp, or A to Z by name. */
+export type ChannelListSort =
+  | 'viewed_at'
+  | 'updated_at'
+  | 'created_at'
+  | 'name';
 
 /** Lists with their own sort preference: the All tab groups and the Threads rail. */
 export type ChannelsSortGroup = ChannelsGroup | 'threads';
@@ -13,7 +18,7 @@ export type ChannelsRailSection = 'favorites' | ChannelsGroup;
 
 export type ChannelSectionKey = ChannelsRailSection | `label:${string}`;
 export type ChannelSectionPreferences = {
-  sort?: ChannelListSort | 'name' | 'manual';
+  sort?: ChannelListSort | 'manual';
   unreadOnly?: boolean;
   /** Keep unread conversations visible below a collapsed heading; on by default. */
   unreadWhenCollapsed?: boolean;

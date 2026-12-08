@@ -33,4 +33,15 @@ describe('channel list inputs', () => {
       recordedFirstPage('channels.discovery')
     );
   });
+
+  it('read a built-in list A to Z when sorted by name', () => {
+    for (const scope of SCOPES) {
+      const input = channelsSoupInput(scope, 'name');
+      expect(input.sortMethod, scope).toBe('NAME');
+      expect(input.sortDirection, scope).toBe('ASC');
+      expect(input.filters, scope).toEqual(
+        channelsSoupInput(scope, 'updated_at').filters
+      );
+    }
+  });
 });

@@ -5,12 +5,13 @@ import { sortChannels } from './channel-sort';
 const channel = (
   id: string,
   updatedAt: string,
-  unread: { createdAt: string; state?: 'unseen' | 'seen' | 'done' }[] = []
+  unread: { createdAt: string; state?: 'unseen' | 'seen' | 'done' }[] = [],
+  name = id
 ) =>
   ({
     id,
     type: 'channel',
-    name: id,
+    name,
     channelType: 'public',
     updatedAt,
     unreadNotifications: unread.map((notification, index) => ({
@@ -64,5 +65,22 @@ describe('sortChannels', () => {
       channel('b', '2026-01-01T10:05:00Z'),
     ];
     expect(ids(sortChannels(channels, 'updated_at'))).toEqual(['a', 'b']);
+  });
+
+  it('orders names as the server pages them: case-insensitive, then newest, then larger id', () => {
+    const channels = [
+      channel('1', '2026-01-01T10:00:00Z', [], 'beta'),
+      channel('2', '2026-01-01T10:00:00Z', [], 'Direct message'),
+      channel('3', '2026-01-01T10:05:00Z', [], 'direct message'),
+      channel('4', '2026-01-01T10:00:00Z', [], 'Alpha'),
+      channel('5', '2026-01-01T10:00:00Z', [], 'Direct message'),
+    ];
+    expect(ids(sortChannels(channels, 'name'))).toEqual([
+      '4',
+      '1',
+      '3',
+      '5',
+      '2',
+    ]);
   });
 });

@@ -45,13 +45,18 @@ const THREAD_CHANNELS_AUTO_PAGES = 5;
 /** Channels per page of a channel list. */
 const CHANNELS_PAGE_SIZE = 100;
 
-const CHANNEL_SORT_METHODS = {
-  viewed_at: 'VIEWED_AT',
-  updated_at: 'UPDATED_AT',
-  created_at: 'CREATED_AT',
+/** Each list order as Soup's sort; names read A to Z, timestamps newest first. */
+const CHANNEL_SORTS = {
+  viewed_at: { method: 'VIEWED_AT' },
+  updated_at: { method: 'UPDATED_AT' },
+  created_at: { method: 'CREATED_AT' },
+  name: { method: 'NAME', direction: 'ASC' },
 } as const satisfies Record<
   ChannelListSort,
-  NonNullable<SoupInitialInput['sortMethod']>
+  {
+    method: NonNullable<SoupInitialInput['sortMethod']>;
+    direction?: NonNullable<SoupInitialInput['sortDirection']>;
+  }
 >;
 
 type ChannelsQueryDefinition = {
@@ -127,7 +132,7 @@ export function channelsSoupInput(
 
   return soupInputFromQuery(definition.filters, {
     limit: CHANNELS_PAGE_SIZE,
-    sort: { method: CHANNEL_SORT_METHODS[sortMethod ?? definition.sort] },
+    sort: CHANNEL_SORTS[sortMethod ?? definition.sort],
   }).initial;
 }
 

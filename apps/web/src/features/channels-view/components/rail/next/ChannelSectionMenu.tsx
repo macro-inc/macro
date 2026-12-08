@@ -113,11 +113,8 @@ export function ChannelSectionMenuItems(props: { section: ChannelSectionKey }) {
       items.push({ value: 'manual', label: t('channelSections.customOrder') });
     }
 
-    if (props.section === 'favorites' || props.section.startsWith('label:')) {
-      items.push({ value: 'name', label: t('channelSections.alphabetical') });
-    }
-
     items.push(
+      { value: 'name', label: t('channelSections.alphabetical') },
       { value: 'viewed_at', label: t('channelSections.lastViewed') },
       { value: 'updated_at', label: t('channelSections.lastUpdated') },
       { value: 'created_at', label: t('channelSections.dateCreated') }

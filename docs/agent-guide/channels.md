@@ -1620,6 +1620,12 @@ match by name also show a funnel. Separate tooltips explain sharing and the rule
 Header focus backgrounds fill the entire header row, including its
 trailing controls, with no extra right padding.
 
+Every section's **Sort** offers **Alphabetical**. Direct messages, the team
+section and All channels then page A to Z from the server, by the name the
+viewer sees (a DM by the other person, an agent DM by its persona), so the order
+holds past the first loaded page; equal names list the most recently updated
+first.
+
 The sidebar uses TanStack Virtual for the section stack, each expanded channel
 list, and search results. Rows retain stable identities and measured positions
 through live refreshes and section reordering; focused and dragged rows remain
