@@ -427,24 +427,21 @@ async fn derived_activity_is_projected_for_queries_and_direct_reads_without_pers
         )
         .await
         .unwrap();
-    let imported = s
-        .read_import_rows(
+    let (Some(PropertyValue::Date(actual)), Some(PropertyValue::Date(source))) =
+        (direct[0].cells.get(&nested), direct[0].cells.get(&activity))
+    else {
+        panic!("projected dates missing")
+    };
+    assert_eq!(actual.at(), source.at());
+    let persisted = s
+        .read_stored_rows(
             access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
             &[row],
         )
         .await
         .unwrap();
-    for rows in [direct, imported] {
-        let (Some(PropertyValue::Date(actual)), Some(PropertyValue::Date(source))) =
-            (rows[0].cells.get(&nested), rows[0].cells.get(&activity))
-        else {
-            panic!("projected dates missing")
-        };
-        assert_eq!(actual.at(), source.at());
-        assert!(matches!(
-            rows[0].cells.get(&nested),
-            Some(PropertyValue::Date(_))
-        ));
+    for column in [activity, derived, nested] {
+        assert!(!persisted[0].cells.contains_key(&column));
     }
     // Shared cells remain empty even after authorized reads compute the formulas.
     let stored = db
@@ -482,4 +479,41 @@ async fn derived_activity_is_projected_for_queries_and_direct_reads_without_pers
             assert!(!rows[0].cells.contains_key(&column));
         }
     }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn stored_replay_reads_do_not_depend_on_company_activity(pool: PgPool) {
+    let (service, _, access_service, team, company) = fixture(&pool).await;
+    let pipeline = create(&service, team, PipelineRecordType::Company).await;
+    let row = inserted(
+        &write(
+            &service,
+            &access_service,
+            &pipeline,
+            vec![insert(&pipeline, company)],
+        )
+        .await
+        .unwrap(),
+    );
+    let receipt = access(&access_service, pipeline.id, EntityType::CrmPipeline, OWNER).await;
+    // Inject an activity lookup failure without changing the committed row or receipt.
+    sqlx::raw_sql(
+        "ALTER TABLE crm_companies RENAME COLUMN last_interaction TO unavailable_activity",
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let rows = service
+        .read_stored_rows(receipt.clone(), &[row])
+        .await
+        .expect("stored replay must not query activity");
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].row_id, row);
+    assert!(rows[0].cells.contains_key(&pipeline.primary_column_id));
+    assert!(
+        !rows[0]
+            .cells
+            .contains_key(&pipeline.last_activity_column_id.unwrap())
+    );
+    assert!(service.read_rows(receipt, &[row]).await.is_err());
 }

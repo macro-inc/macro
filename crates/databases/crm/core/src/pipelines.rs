@@ -731,10 +731,9 @@ pub trait PipelineService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         query: StorageRowsQuery,
     ) -> impl Future<Output = Result<StorageRows, PipelineError>> + Send;
-    /// [`Self::read_rows`] for an import's resume: a lock wait past the
-    /// timeout, or a lost deadlock, is the retriable
-    /// [`super::model::CrmError::Contended`], not a storage failure.
-    fn read_import_rows(
+    /// Read committed stored cells for replay checks and write comparisons, without
+    /// computed activity. Lock contention is retriable, as for an import resume.
+    fn read_stored_rows(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[RowId],
@@ -1020,6 +1019,24 @@ pub fn import_blueprint(
     let mut blueprint = pipeline_blueprint(team_id, creator, input, stages);
     blueprint.id = import.record_id;
     blueprint.database.columns.extend(fields);
+    if let Some(activity) = blueprint.last_activity_column_id {
+        let name = activity::column_name(
+            blueprint
+                .database
+                .columns
+                .iter()
+                .filter(|column| column.id != activity)
+                .map(|column| column.name.as_str()),
+        );
+        if let Some(column) = blueprint
+            .database
+            .columns
+            .iter_mut()
+            .find(|column| column.id == activity)
+        {
+            column.name = name;
+        }
+    }
     blueprint.import = Some(import);
     blueprint
 }
@@ -2015,14 +2032,12 @@ where
             .await?)
     }
 
-    async fn read_import_rows(
+    async fn read_stored_rows(
         &self,
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[RowId],
     ) -> Result<Vec<StorageRow>, PipelineError> {
-        let pipeline = self
-            .with_activity_column(self.pipeline(&receipt).await?)
-            .await;
+        let pipeline = self.pipeline(&receipt).await?;
         let _guard = match self
             .repo
             .lock_live_for_import(pipeline.id)
@@ -2031,21 +2046,12 @@ where
         {
             ImportReadLock::Locked(guard) => guard,
             ImportReadLock::Gone => return Err(PipelineError::NotFound),
-            ImportReadLock::Contended => {
-                return Err(super::model::CrmError::Contended.into());
-            }
+            ImportReadLock::Contended => return Err(super::model::CrmError::Contended.into()),
         };
-        // A concurrent first reader can commit while our failed upgrade waits for this guard.
-        let pipeline = if pipeline.record_type == Some(PipelineRecordType::Company)
-            && pipeline.last_activity_column_id.is_none()
-        {
-            self.pipeline(&receipt).await?
-        } else {
-            pipeline
-        };
-        let viewer = actor(&receipt)?;
-        self.read_projected_rows(&pipeline, viewer.as_ref(), rows)
-            .await
+        Ok(self
+            .databases
+            .storage_row_cells(pipeline.database_id, pipeline.table_id, rows)
+            .await?)
     }
 
     async fn read_rows(

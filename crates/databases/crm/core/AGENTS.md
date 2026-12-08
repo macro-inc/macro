@@ -38,3 +38,7 @@ The domain: models, ports and services. No I/O. Family guide: [`crm`](../AGENTS.
   guard through schema creation and marker commit. Failed upgrades leave reads usable.
   Deduplicate projected records per request and share its 15-second deadline across
   all batches; emit aggregate counts and budget exhaustion without partial results.
+
+- Keep import replay checks and post-save field comparisons on `read_stored_rows`;
+  activity projection belongs only on reads that expose computed values. Imported
+  field names take precedence over the computed field, which gets an unused suffix.

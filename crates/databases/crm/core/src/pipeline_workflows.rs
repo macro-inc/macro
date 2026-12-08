@@ -445,7 +445,7 @@ where
     ) -> Result<bool, WorkflowError> {
         let id = RowId::from_uuid(row);
         // Trashed after the pipeline was read, its row read finds it gone.
-        let rows = match self.pipelines.read_import_rows(view, &[id]).await {
+        let rows = match self.pipelines.read_stored_rows(view, &[id]).await {
             Ok(rows) => rows,
             Err(PipelineError::NotFound) => return Ok(false),
             // Contended keeps its CRM classification for the import.
@@ -1487,7 +1487,9 @@ where
                 .unwrap_or_default(),
         };
         let (_, version) = self.apply(receipt, viewer, batch).await?;
-        let after = self.pipelines.read_rows(view.clone(), &rows).await?;
+        // Only writable fields are reported here; a failed activity projection must
+        // not turn an already committed edit into a failed response.
+        let after = self.pipelines.read_stored_rows(view.clone(), &rows).await?;
         let references: Vec<&StorageRow> = after.iter().collect();
         let records = self.records(&view, &references).await?;
         let updated = rows

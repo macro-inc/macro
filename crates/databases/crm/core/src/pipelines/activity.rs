@@ -28,6 +28,21 @@ pub(super) fn column() -> ProvisionedColumn {
     }
 }
 
+/// Keep a user's existing field names when adding the computed field.
+pub(super) fn column_name<'a>(names: impl IntoIterator<Item = &'a str>) -> String {
+    let names: Vec<_> = names.into_iter().collect();
+    let mut name = "Last Interaction".to_owned();
+    let mut suffix = 2;
+    while names
+        .iter()
+        .any(|existing| existing.eq_ignore_ascii_case(&name))
+    {
+        name = format!("Last Interaction ({suffix})");
+        suffix += 1;
+    }
+    name
+}
+
 pub(super) fn decorate_columns(pipeline: &Pipeline, columns: &mut [ColumnDetail]) {
     for column in columns {
         if Some(column.column.id) == pipeline.last_activity_column_id {
@@ -356,17 +371,7 @@ where
             .find(|table| table.table.id == pipeline.table_id)
             .ok_or(PipelineError::NotFound)?;
         let column = column();
-        // Preserve any manually-created field and its values instead of repurposing it.
-        let mut name = column.name;
-        let mut suffix = 2;
-        while table
-            .columns
-            .iter()
-            .any(|existing| existing.name().eq_ignore_ascii_case(&name))
-        {
-            name = format!("Last Interaction ({suffix})");
-            suffix += 1;
-        }
+        let name = column_name(table.columns.iter().map(|existing| existing.name()));
         let batch = OpBatch {
             base_versions: [(pipeline.table_id, table.table.version)].into(),
             ops: vec![DatabaseOp::Column {

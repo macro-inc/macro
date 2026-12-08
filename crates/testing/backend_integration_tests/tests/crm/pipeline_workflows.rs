@@ -1,3 +1,5 @@
+#![recursion_limit = "256"]
+
 //! Pipeline workflows as an agent drives them: records and fields by name,
 //! through the real pipeline, CRM and access services.
 
