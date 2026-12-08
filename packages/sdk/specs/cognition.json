@@ -5068,6 +5068,10 @@
             "type": "string",
             "description": "The display name."
           },
+          "needsMoreAccess": {
+            "type": "boolean",
+            "description": "Set when a call was refused for a scope the connection's grant lacks:\nconnecting it again grants that access (a step-up merged into the\nsame grant). It stays usable meanwhile. Absent when false."
+          },
           "status": {
             "$ref": "#/components/schemas/ConnectorStatus",
             "description": "Where the user stands with it."
