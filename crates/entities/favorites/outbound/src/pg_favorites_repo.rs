@@ -172,6 +172,8 @@ impl FavoritesRepo for PgFavoritesRepo {
             -- Agent sessions are hard-deleted, so the row's absence is the
             -- deletion check that `deletedAt` is for the item tables.
             LEFT JOIN agent_session ags ON f.entity_type = 'agent_session' AND ags.id = fid.entity_uuid
+            -- Initiatives are hard-deleted too.
+            LEFT JOIN initiative ini ON f.entity_type = 'initiative' AND ini.id = fid.entity_uuid
             WHERE f.user_id = $1
                 AND ($2::text[] IS NULL OR f.entity_type = ANY($2))
                 AND ($3::text[] IS NULL OR f.entity_id = ANY($3))
@@ -179,6 +181,7 @@ impl FavoritesRepo for PgFavoritesRepo {
                 AND (f.entity_type <> 'chat' OR (c.id IS NOT NULL AND c."deletedAt" IS NULL))
                 AND (f.entity_type <> 'project' OR (p.id IS NOT NULL AND p."deletedAt" IS NULL))
                 AND (f.entity_type <> 'agent_session' OR ags.id IS NOT NULL)
+                AND (f.entity_type <> 'initiative' OR ini.id IS NOT NULL)
             ORDER BY f.sort_order ASC, f.created_at ASC
             "#,
             user_id.as_ref(),
