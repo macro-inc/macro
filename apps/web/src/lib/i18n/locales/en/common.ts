@@ -89,4 +89,8 @@ export default {
   previewOriginalUnavailable:
     'The original file is no longer available. Upload it again.',
   tryAgain: 'Try again',
+  bot: 'Bot',
+  team: 'Team',
+  guest: 'Guest',
+  guestAuthor: '{{name}} (Guest)',
 };

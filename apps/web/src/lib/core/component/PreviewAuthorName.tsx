@@ -1,16 +1,15 @@
+import { t } from '@app/lib/i18n';
 import { getDisplayName } from '@core/user';
-import { botOwnerName } from '@entity/owner/owner';
 import { useBotProfile, useLiveBotSender } from '@queries/bots/profiles';
 import { queryReadyGate } from '@queries/gate';
-import {
-  getBotDisplayName,
-  normalizeMessageSender,
-} from '@queries/messages/message-sender';
+import { normalizeMessageSender } from '@queries/messages/message-sender';
 import type { MessageContext } from '@queries/preview/types';
 import { useUserTeamsQuery } from '@queries/team/teams';
 import { Match, Switch } from 'solid-js';
 import {
   type PreviewAuthorResolution,
+  resolveBotMessageName,
+  resolveBotOwnerName,
   resolvePreviewAuthor,
 } from './preview-author';
 
@@ -27,14 +26,19 @@ function LiveBotMessageAuthor(props: { message: MessageContext }) {
   const sender = useLiveBotSender(
     () => normalizeMessageSender(props.message).sender
   );
-  return <>{getBotDisplayName(props.message.sender_id, sender()) ?? 'Bot'}</>;
+  return (
+    <>
+      {resolveBotMessageName(props.message.sender_id, sender()) ??
+        t('common.bot')}
+    </>
+  );
 }
 
 function LiveBotOwnerAuthor(props: { botId: string }) {
   const profile = useBotProfile(() => props.botId);
   const name = () => {
     const found = queryReadyGate(profile) ? profile.data : undefined;
-    return found ? botOwnerName(found) : 'Bot';
+    return (found ? resolveBotOwnerName(found) : undefined) ?? t('common.bot');
   };
   return <>{name()}</>;
 }
@@ -43,11 +47,12 @@ function LiveTeamOwnerAuthor(props: { teamId: string }) {
   const teams = useUserTeamsQuery();
   const name = () => {
     if (queryReadyGate(teams)) {
-      return (
-        teams.data.find((team) => team.id === props.teamId)?.name ?? 'Team'
-      );
+      const teamName = teams.data
+        .find((team) => team.id === props.teamId)
+        ?.name.trim();
+      if (teamName) return teamName;
     }
-    return 'Team';
+    return t('common.team');
   };
   return <>{name()}</>;
 }
@@ -69,7 +74,21 @@ export function PreviewAuthorName(props: {
 
   return (
     <Switch>
-      <Match when={asKind(resolution(), 'text')}>{(item) => item().text}</Match>
+      <Match when={asKind(resolution(), 'text')}>
+        {(item) => <>{item().text}</>}
+      </Match>
+      <Match when={asKind(resolution(), 'guest')}>
+        {(item) => {
+          const label = () => {
+            const name = item().name;
+            return name ? t('common.guestAuthor', { name }) : t('common.guest');
+          };
+          return <>{label()}</>;
+        }}
+      </Match>
+      <Match when={asKind(resolution(), 'bot_fallback')}>
+        {t('common.bot')}
+      </Match>
       <Match when={asKind(resolution(), 'bot_message')}>
         {(item) => <LiveBotMessageAuthor message={item().message} />}
       </Match>

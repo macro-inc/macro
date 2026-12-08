@@ -119,7 +119,7 @@ function CardHeaderRow(props: {
           <Item.Title>{props.title}</Item.Title>
           <Show when={props.description}>
             {(description) => (
-              <Item.Description class="text-left wrap-anywhere">
+              <Item.Description class="text-left truncate">
                 {description()}
               </Item.Description>
             )}

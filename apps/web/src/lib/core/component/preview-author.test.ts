@@ -5,7 +5,12 @@ import {
 } from '@core/constant/macroCoder';
 import type { MessageContext } from '@queries/preview/types';
 import { describe, expect, it } from 'vitest';
-import { hasPreviewAuthor, resolvePreviewAuthor } from './preview-author';
+import {
+  hasPreviewAuthor,
+  resolveBotMessageName,
+  resolveBotOwnerName,
+  resolvePreviewAuthor,
+} from './preview-author';
 
 const BOT_UUID = '00000000-0000-4000-8000-000000000001';
 const TEAM_UUID = '00000000-0000-4000-8000-000000000002';
@@ -73,6 +78,22 @@ describe('resolvePreviewAuthor', () => {
       kind: 'text',
       text: 'Claude Code',
     });
+
+    const blankTriggeredVia = messageContext({
+      sender: {
+        type: 'bot',
+        id: BOT_UUID,
+        name: 'Codex Bot',
+        triggered_via: '   ',
+      },
+    });
+
+    expect(
+      resolvePreviewAuthor({ messageContext: blankTriggeredVia }, resolveUser)
+    ).toEqual({
+      kind: 'bot_message',
+      message: blankTriggeredVia,
+    });
   });
 
   it('resolves first-party bot messages and owners directly without a profile query', () => {
@@ -105,15 +126,13 @@ describe('resolvePreviewAuthor', () => {
     expect(
       resolvePreviewAuthor({ messageContext: malformedMessage }, resolveUser)
     ).toEqual({
-      kind: 'text',
-      text: 'Bot',
+      kind: 'bot_fallback',
     });
 
     expect(
       resolvePreviewAuthor({ owner: 'bot|not-a-uuid' }, resolveUser)
     ).toEqual({
-      kind: 'text',
-      text: 'Bot',
+      kind: 'bot_fallback',
     });
   });
 
@@ -129,7 +148,7 @@ describe('resolvePreviewAuthor', () => {
         },
         resolveUser
       )
-    ).toEqual({ kind: 'text', text: 'Sam (Guest)' });
+    ).toEqual({ kind: 'guest', name: 'Sam' });
 
     expect(
       resolvePreviewAuthor(
@@ -142,7 +161,7 @@ describe('resolvePreviewAuthor', () => {
         },
         resolveUser
       )
-    ).toEqual({ kind: 'text', text: 'Guest' });
+    ).toEqual({ kind: 'guest' });
 
     expect(
       resolvePreviewAuthor(
@@ -196,7 +215,63 @@ describe('resolvePreviewAuthor', () => {
 
   it('reports whether a preview has an author to display', () => {
     expect(hasPreviewAuthor({})).toBe(false);
+    expect(hasPreviewAuthor({ owner: '   ' })).toBe(false);
     expect(hasPreviewAuthor({ owner: `bot|${BOT_UUID}` })).toBe(true);
     expect(hasPreviewAuthor({ messageContext: messageContext() })).toBe(true);
+  });
+});
+
+describe('resolveBotMessageName', () => {
+  it('returns undefined for empty or whitespace bot names so callers fall back', () => {
+    expect(
+      resolveBotMessageName(`bot|${BOT_UUID}`, {
+        type: 'bot',
+        id: BOT_UUID,
+        name: '',
+      })
+    ).toBeUndefined();
+
+    expect(
+      resolveBotMessageName(`bot|${BOT_UUID}`, {
+        type: 'bot',
+        id: BOT_UUID,
+        name: '   ',
+      })
+    ).toBeUndefined();
+  });
+
+  it('trims non-empty bot names and triggered_via values', () => {
+    expect(
+      resolveBotMessageName(`bot|${BOT_UUID}`, {
+        type: 'bot',
+        id: BOT_UUID,
+        name: '  Codex Bot  ',
+      })
+    ).toBe('Codex Bot');
+
+    expect(
+      resolveBotMessageName(`bot|${BOT_UUID}`, {
+        type: 'bot',
+        id: BOT_UUID,
+        name: 'Codex Bot',
+        triggered_via: '  Claude Code  ',
+      })
+    ).toBe('Claude Code');
+  });
+});
+
+describe('resolveBotOwnerName', () => {
+  it('returns undefined for blank bot owner names even when deleted', () => {
+    expect(resolveBotOwnerName({ name: '', deleted: false })).toBeUndefined();
+    expect(resolveBotOwnerName({ name: '   ', deleted: true })).toBeUndefined();
+  });
+
+  it('preserves trimmed live and deleted bot owner names', () => {
+    expect(resolveBotOwnerName({ name: '  Deploy Bot ', deleted: false })).toBe(
+      'Deploy Bot'
+    );
+    expect(resolveBotOwnerName({ name: 'Deploy Bot', deleted: true })).toBe(
+      'Deploy Bot (deleted)'
+    );
   });
 });

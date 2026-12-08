@@ -1,17 +1,17 @@
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { type MacroId, tryMacroId } from '@core/user/macroId';
-import { parseOwner } from '@entity/owner/owner';
+import { botOwnerName, parseOwner } from '@entity/owner/owner';
 import { isHexHyphenatedId } from '@queries/bots/bot-id';
 import { firstPartyBotName } from '@queries/bots/first-party-bot-name';
-import {
-  getBotDisplayName,
-  normalizeMessageSender,
-} from '@queries/messages/message-sender';
+import { normalizeMessageSender } from '@queries/messages/message-sender';
 import type { MessageContext } from '@queries/preview/types';
+import type { MessageSender } from '@service-storage/messages';
 import { match } from 'ts-pattern';
 
 export type PreviewAuthorResolution =
   | { kind: 'text'; text: string }
+  | { kind: 'guest'; name?: string }
+  | { kind: 'bot_fallback' }
   | { kind: 'bot_message'; message: MessageContext }
   | { kind: 'bot_owner'; botId: string }
   | { kind: 'team_owner'; teamId: string };
@@ -21,16 +21,74 @@ export type PreviewAuthorSource = {
   owner?: string;
 };
 
+/**
+ * Resolve a non-empty display name for a bot message sender. Returns
+ * `undefined` when the sender has no non-blank name so callers can render a
+ * translated fallback.
+ */
+export function resolveBotMessageName(
+  senderId: string,
+  sender: MessageSender
+): string | undefined {
+  const triggeredVia = sender.triggered_via?.trim();
+  if (triggeredVia) return triggeredVia;
+
+  const name = sender.name?.trim();
+  if (name) return name;
+
+  return firstPartyBotName(sender.id) ?? firstPartyBotName(senderId);
+}
+
+/**
+ * Resolve a non-empty display name for a bot owner profile. Returns
+ * `undefined` when the profile's stored name is empty or whitespace-only.
+ */
+export function resolveBotOwnerName(profile: {
+  name: string;
+  deleted: boolean;
+}): string | undefined {
+  const name = profile.name.trim();
+  if (!name) return undefined;
+  return botOwnerName({ name, deleted: profile.deleted });
+}
+
+function resolveBotMessageAuthor(
+  messageContext: MessageContext,
+  sender: MessageSender,
+  firstParty: string | undefined
+): PreviewAuthorResolution {
+  const triggeredVia = sender.triggered_via?.trim();
+  if (triggeredVia) {
+    return { kind: 'text', text: triggeredVia };
+  }
+  if (firstParty) {
+    return { kind: 'text', text: firstParty };
+  }
+
+  const botId =
+    sender.type === 'bot'
+      ? sender.id
+      : messageContext.sender_id.slice('bot|'.length);
+  if (isHexHyphenatedId(botId)) {
+    return { kind: 'bot_message', message: messageContext };
+  }
+
+  const fallbackName = resolveBotMessageName(messageContext.sender_id, sender);
+  return fallbackName
+    ? { kind: 'text', text: fallbackName }
+    : { kind: 'bot_fallback' };
+}
+
 function resolveMessageAuthor(
   messageContext: MessageContext,
   resolveUserName: (id: MacroId) => string
 ): PreviewAuthorResolution | undefined {
   const guestName = messageContext.guest_name?.trim();
   if (guestName) {
-    return { kind: 'text', text: `${guestName} (Guest)` };
+    return { kind: 'guest', name: guestName };
   }
   if (messageContext.sender_id.startsWith('guest|')) {
-    return { kind: 'text', text: 'Guest' };
+    return { kind: 'guest' };
   }
 
   const importedName = messageContext.imported_author?.name?.trim();
@@ -47,31 +105,16 @@ function resolveMessageAuthor(
     firstParty ||
     isBotPrincipalId(messageContext.sender_id)
   ) {
-    if (sender.triggered_via) {
-      return { kind: 'text', text: sender.triggered_via };
-    }
-    if (firstParty) {
-      return { kind: 'text', text: firstParty };
-    }
-    const botId =
-      sender.type === 'bot'
-        ? sender.id
-        : messageContext.sender_id.slice('bot|'.length);
-    if (isHexHyphenatedId(botId)) {
-      return { kind: 'bot_message', message: messageContext };
-    }
-    return {
-      kind: 'text',
-      text: getBotDisplayName(messageContext.sender_id, sender) ?? 'Bot',
-    };
+    return resolveBotMessageAuthor(messageContext, sender, firstParty);
   }
 
   if (!messageContext.sender_id) return undefined;
 
   const macroId = tryMacroId(messageContext.sender_id);
-  const text =
+  const text = (
     (macroId ? resolveUserName(macroId) : '') ||
-    messageContext.sender_id.replace('macro|', '');
+    messageContext.sender_id.replace('macro|', '')
+  ).trim();
   return text ? { kind: 'text', text } : undefined;
 }
 
@@ -109,12 +152,15 @@ export function resolvePreviewAuthor(
       kind: 'team_owner' as const,
       teamId,
     }))
-    .with({ kind: 'unknown' }, ({ raw }) => ({
-      kind: 'text' as const,
+    .with({ kind: 'unknown' }, ({ raw }) => {
       // Malformed bot principals still never display their raw `bot|...` id;
       // plain email addresses and sender names from email previews pass through.
-      text: isBotPrincipalId(raw) ? 'Bot' : raw,
-    }))
+      if (isBotPrincipalId(raw)) {
+        return { kind: 'bot_fallback' as const };
+      }
+      const text = raw.trim();
+      return text ? { kind: 'text' as const, text } : undefined;
+    })
     .exhaustive();
 }
 
