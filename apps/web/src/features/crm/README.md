@@ -88,6 +88,12 @@ Pipeline board positions load through the pipeline-authorized endpoint and are
 cached by pipeline and view. Move results update the originating view's cache,
 even if the viewer switches boards while saving. The adapter supplies the selected
 view ID so switching boards also retires unfinished visual moves and sort prompts.
+`pipeline-view-state.ts` keeps All records filters, sort and layout in the existing
+browser preference storage, scoped by pipeline, alongside the selected view ID.
+Named views still save through pipeline operations for every viewer. Grid column
+creation and deletion refresh that schema before view settings validate column IDs. The
+`tests/functional/pipeline-view-settings.spec.ts` regressions exercise sort
+restoration after leaving a pipeline and reloading, using production preference state.
 Refresh current pipeline queries after a committed create, rename, trash, or
 sharing change even when retirement prevents applying the old response locally.
 

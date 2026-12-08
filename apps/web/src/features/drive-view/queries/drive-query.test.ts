@@ -258,6 +258,26 @@ describe('buildDriveSoupInput', () => {
     expect(filters?.channelFilter).toEqual(lit({ channelId: NIL_UUID }));
   });
 
+  it('excludes task documents from folder listings when excludeTasksInFolder is enabled', () => {
+    const folder = buildDriveSoupInput({
+      selection: {
+        ...selection,
+        location: { kind: 'folder', id: 'folder-1' },
+      },
+      userId: 'me',
+      facetContext,
+      excludeTasksInFolder: true,
+    });
+
+    expect(folder.filters?.documentFilter).toEqual(
+      and(
+        lit({ projectId: 'folder-1' }),
+        NOT_TASK,
+        lit({ isEmailAttachment: false })
+      )
+    );
+  });
+
   it('combines type and tag facets with the base scope', () => {
     const { filters } = request({
       ...selection,

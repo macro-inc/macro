@@ -2,13 +2,14 @@ use super::*;
 use cache_core::predicate::ProjectionMutation;
 use cache_core::queue::{
     MutationRequest, NewQueuedMutation, PersistedOptimisticLayer, StoredMutation,
-    encode_optimistic_source,
+    decode_optimistic_source, encode_optimistic_source,
 };
 use cache_core::store::Storage;
+use cache_core::value::{CacheValue, EntityKey, Record};
 use cache_turso::TursoFileDatabase;
 use predicate_index::{
     ExactFact, ExactValue, IndexDocument, OptimisticProjectionMutation, OptimisticProjectionState,
-    PendingOptimisticProjection, Profile, Token,
+    PendingOptimisticProjection, Profile, RecordKey, Token,
 };
 use serde_json::json;
 use std::time::Instant;
@@ -41,6 +42,37 @@ fn row(kind: &str, id: &str) -> Record {
     }
 }
 
+async fn refill_contacts<S: Storage>(storage: &mut S, fanout: usize) {
+    for batch in 0..200 {
+        let mut records = Vec::new();
+        let mut projections = Vec::new();
+        for offset in 0..500 {
+            let id = format!("{:06}", batch * 500 + offset);
+            let key = EntityKey::entity("GraphqlSoupCrmContact", &[&id]);
+            let properties = (0..fanout)
+                .map(|index| EntityKey::entity("GraphqlProperty", &[&format!("{id}-{index}")]))
+                .collect::<Vec<_>>();
+            let mut contact = row("GraphqlSoupCrmContact", &id);
+            contact.fields.insert(
+                "properties".into(),
+                CacheValue::List(properties.iter().cloned().map(CacheValue::Ref).collect()),
+            );
+            records.push((key.clone(), contact));
+            projections.push(ProjectionMutation::Replace(projection(&key)));
+            for property in properties {
+                records.push((
+                    property.clone(),
+                    row("GraphqlProperty", property.id().unwrap()),
+                ));
+            }
+        }
+        storage
+            .put_batch_with_projections(records, projections)
+            .await
+            .unwrap();
+    }
+}
+
 #[test]
 #[ignore = "file-backed full retirement measurement; run explicitly"]
 fn measure_full_permission_retirement_with_properties_and_pending_commands() {
@@ -55,36 +87,7 @@ fn measure_full_permission_retirement_with_properties_and_pending_commands() {
                 "permission phase=seed_start contacts=100000 fanout={fanout} pending={queue_size} path={}",
                 directory.path().display()
             );
-            for batch in 0..200 {
-                let mut records = Vec::new();
-                let mut projections = Vec::new();
-                for offset in 0..500 {
-                    let id = format!("{:06}", batch * 500 + offset);
-                    let key = EntityKey::entity("GraphqlSoupCrmContact", &[&id]);
-                    let properties = (0..fanout)
-                        .map(|index| {
-                            EntityKey::entity("GraphqlProperty", &[&format!("{id}-{index}")])
-                        })
-                        .collect::<Vec<_>>();
-                    let mut contact = row("GraphqlSoupCrmContact", &id);
-                    contact.fields.insert(
-                        "properties".into(),
-                        CacheValue::List(properties.iter().cloned().map(CacheValue::Ref).collect()),
-                    );
-                    records.push((key.clone(), contact));
-                    projections.push(ProjectionMutation::Replace(projection(&key)));
-                    for property in properties {
-                        records.push((
-                            property.clone(),
-                            row("GraphqlProperty", property.id().unwrap()),
-                        ));
-                    }
-                }
-                storage
-                    .put_batch_with_projections(records, projections)
-                    .await
-                    .unwrap();
-            }
+            refill_contacts(&mut storage, fanout).await;
             eprintln!(
                 "permission phase=base_seeded pending={queue_size} fanout={fanout} elapsed={:?}",
                 seeded.elapsed()
@@ -257,60 +260,59 @@ fn measure_full_permission_retirement_with_properties_and_pending_commands() {
             );
             let verified = Instant::now();
             assert!(completed.authority.ready);
+            // Every record goes, the independent document's too, as after an
+            // account change.
+            let sample = [
+                EntityKey::entity("GraphqlSoupCrmContact", &["000000"]),
+                EntityKey::entity("GraphqlSoupCrmContact", &["099999"]),
+                EntityKey::entity("GraphqlProperty", &["000000-0"]),
+                kept.clone(),
+                kept_property.clone(),
+            ];
             assert!(
                 engine
                     .storage()
-                    .record_keys("GraphqlSoupCrmContact", None, 500)
+                    .get_batch(&sample)
                     .await
                     .unwrap()
-                    .is_empty()
+                    .iter()
+                    .all(Option::is_none)
             );
-            assert_eq!(
-                engine
-                    .storage()
-                    .record_keys("GraphqlProperty", None, 500)
-                    .await
-                    .unwrap(),
-                vec![kept_property.clone()]
-            );
-            assert!(
-                engine
-                    .storage()
-                    .projection_keys("GraphqlSoupCrmContact", None, 500)
-                    .await
-                    .unwrap()
-                    .is_empty()
-            );
-            assert_eq!(
-                engine
-                    .storage()
-                    .get_batch(&[kept.clone(), kept_property.clone()])
-                    .await
-                    .unwrap(),
-                vec![Some(kept_record), Some(kept_property_record)]
-            );
-            let kept_projection_keys = [kept, kept_property]
+            let sample_projections = sample
                 .iter()
+                .chain([&orphan])
                 .map(|key| RecordKey::new(key.to_string()).unwrap())
                 .collect::<Vec<_>>();
             assert!(
                 engine
                     .storage()
-                    .load_projection_states(&kept_projection_keys)
+                    .load_projection_states(&sample_projections)
                     .await
                     .unwrap()
                     .iter()
-                    .all(Option::is_some)
+                    .all(Option::is_none)
             );
             let after = engine.storage().load_mutation_queue().await.unwrap();
             assert_eq!(before.len(), after.len());
-            let shadows_after = engine
-                .storage()
-                .load_optimistic_projections(&queued_projection_keys)
-                .await
-                .unwrap();
-            let queued_base_after = engine.storage().get_batch(&queued_keys).await.unwrap();
-            for (index, (before, after)) in before.iter().zip(&after).enumerate() {
+            assert!(
+                engine
+                    .storage()
+                    .load_optimistic_projections(&queued_projection_keys)
+                    .await
+                    .unwrap()
+                    .iter()
+                    .all(Option::is_none)
+            );
+            assert!(
+                engine
+                    .storage()
+                    .get_batch(&queued_keys)
+                    .await
+                    .unwrap()
+                    .iter()
+                    .all(Option::is_none)
+            );
+            for (before, after) in before.iter().zip(&after) {
                 assert_eq!(before.mutation, after.mutation);
                 assert_eq!(before.uuid, after.uuid);
                 assert_eq!(before.id, after.id);
@@ -321,31 +323,8 @@ fn measure_full_permission_retirement_with_properties_and_pending_commands() {
                     decode_optimistic_source(&after.optimistic.optimistic_data_json).unwrap();
                 assert_eq!(original.client_metadata, retired.client_metadata);
                 assert_eq!(original.identity_bindings, retired.identity_bindings);
-                if index % 2 == 1 {
-                    assert_eq!(
-                        before.optimistic.optimistic_data_json,
-                        after.optimistic.optimistic_data_json
-                    );
-                    // Directly seeded layers omit the lifecycle marker that
-                    // the engine derives from an explicit non-delete binding.
-                    let mut expected = before.optimistic.normalized_updates.clone();
-                    expected
-                        .get_mut(&queued_keys[index])
-                        .unwrap()
-                        .fields
-                        .insert(
-                            cache_core::identity::DELETED_FIELD.into(),
-                            CacheValue::Bool(false),
-                        );
-                    assert_eq!(expected, after.optimistic.normalized_updates);
-                    assert_eq!(shadows_before[index], shadows_after[index]);
-                    assert_eq!(queued_base_after[index], Some(queued_base[index].1.clone()));
-                } else {
-                    assert_eq!(retired.mutation_data, json!({}));
-                    assert!(after.optimistic.normalized_updates.is_empty());
-                    assert!(shadows_after[index].is_none());
-                    assert!(queued_base_after[index].is_none());
-                }
+                assert_eq!(retired.mutation_data, json!({}));
+                assert!(after.optimistic.normalized_updates.is_empty());
             }
             let started = std::time::Instant::now();
             let unchanged = transition_crm_authority(
@@ -368,7 +347,49 @@ fn measure_full_permission_retirement_with_properties_and_pending_commands() {
                 reopened.storage().load_mutation_queue().await.unwrap(),
                 after
             );
-            reopened.into_storage().try_close().unwrap();
+            if queue_size == 100 && fanout == 1 {
+                // Regrant before refilling synthetic CRM content. This measures
+                // local normalized records and projections, not network fetch,
+                // GraphQL normalization, or rendering.
+                transition_crm_authority(
+                    &mut reopened,
+                    "profile",
+                    completed.authority.generation,
+                    "team:allowed".into(),
+                )
+                .await
+                .unwrap();
+                let mut storage = reopened.into_storage();
+                let refill_started = Instant::now();
+                refill_contacts(&mut storage, fanout).await;
+                let refill_elapsed = refill_started.elapsed();
+                assert!(
+                    storage
+                        .get_batch(&sample[..3])
+                        .await
+                        .unwrap()
+                        .iter()
+                        .all(Option::is_some)
+                );
+                assert!(
+                    storage
+                        .load_projection_states(&[
+                            RecordKey::new(sample[0].to_string()).unwrap(),
+                            RecordKey::new(sample[1].to_string()).unwrap(),
+                        ])
+                        .await
+                        .unwrap()
+                        .iter()
+                        .all(Option::is_some)
+                );
+                assert_eq!(storage.load_mutation_queue().await.unwrap(), after);
+                storage.try_close().unwrap();
+                eprintln!(
+                    "permission local_refill contacts=100000 properties=100000 projections=100000 pending=100 batch=500: {refill_elapsed:?}"
+                );
+            } else {
+                reopened.into_storage().try_close().unwrap();
+            }
             eprintln!(
                 "permission retirement contacts=100000 properties={} pending={queue_size} shadows={queue_size}: {elapsed:?}; unchanged policy {unchanged_elapsed:?}; verification {:?}",
                 100_000 * fanout,
