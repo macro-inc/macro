@@ -787,19 +787,19 @@ const Image: TypedRenderableEntity<ImageNode> = {
       return () => <p class={props.theme.paragraph}>{linkTo()}</p>;
     };
     const link = fallback();
-    const displayUrl = imageSource(image.url);
+    const source = imageSource(image.url);
     const proxyUrl = displayImageUrl(image.url);
     const shown = { ...image, inline, linked, maxWidth, openOnClick: true };
     return ImageDecorator({
       ...shown,
-      displayUrl,
+      source,
       errorFallback:
-        displayUrl === proxyUrl
+        source.src === proxyUrl
           ? link
           : () =>
               ImageDecorator({
                 ...shown,
-                displayUrl: proxyUrl,
+                source: { src: proxyUrl, credentials: false },
                 errorFallback: link,
               }),
     });

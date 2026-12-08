@@ -15,10 +15,25 @@ const mediaPlugin = vi.hoisted(() => ({
   UPLOAD_MEDIA_START_COMMAND: 'UPLOAD_MEDIA_START_COMMAND',
   UPLOAD_MEDIA_SUCCESS_COMMAND: 'UPLOAD_MEDIA_SUCCESS_COMMAND',
 }));
-const { fetchImage } = vi.hoisted(() => ({ fetchImage: vi.fn() }));
+const { fetchImage, lightbox } = vi.hoisted(() => ({
+  fetchImage: vi.fn(),
+  lightbox: {
+    props: undefined as
+      | {
+          crossOrigin?: string;
+          getBlob?: () => Promise<Blob | undefined>;
+        }
+      | undefined,
+  },
+}));
 vi.mock('../../plugins/media', () => mediaPlugin);
 vi.mock('../../plugins', () => mediaPlugin);
-vi.mock('@core/component/Lightbox', () => ({ Lightbox: () => null }));
+vi.mock('@core/component/Lightbox', () => ({
+  Lightbox: (props: typeof lightbox.props) => {
+    lightbox.props = props;
+    return null;
+  },
+}));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: vi.fn() },
 }));
@@ -30,7 +45,7 @@ vi.mock('@core/util/platform', async (importOriginal) => ({
 }));
 vi.mock('@core/util/platformFetch', () => ({ platformFetch: fetchImage }));
 
-import { displayImageUrl, pullRequestImageUrl } from '@core/util/imageProxy';
+import { displayImageUrl } from '@core/util/imageProxy';
 import { MarkdownImage } from './MarkdownImage';
 
 const SCREENSHOT =
@@ -112,35 +127,6 @@ describe('markdown images in the native apps', () => {
       expect(view.getByText('This image could not be found.')).toBeTruthy()
     );
     expect(created).toEqual([]);
-  });
-
-  it('fetches a pull request attachment through the pull request with the native session', async () => {
-    fetchImage.mockResolvedValue(imageResponse());
-    const attachment =
-      'https://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3';
-    const displayUrl = pullRequestImageUrl('pr-1', attachment);
-    const errorFallback = vi.fn(() => <a href={attachment}>Shot</a>);
-    const view = render(() => (
-      <MarkdownImage
-        {...unsetMedia}
-        key="shot"
-        url={attachment}
-        alt="Shot"
-        displayUrl={displayUrl}
-        errorFallback={errorFallback}
-      />
-    ));
-    const image = view.container.querySelector('img')!;
-
-    await waitFor(() => expect(image.getAttribute('src')).toBe('blob:test/1'));
-    expect(fetchImage).toHaveBeenCalledWith(
-      displayUrl,
-      expect.objectContaining({ signal: expect.any(AbortSignal) })
-    );
-    expect(image.getAttribute('alt')).toBe('Shot');
-    // The fallback link (and its preview request) is never built for an image
-    // that loads.
-    expect(errorFallback).not.toHaveBeenCalled();
   });
 
   it('shows its fallback instead of the broken-image state when it has one', async () => {
@@ -267,6 +253,50 @@ describe('markdown images among text and in links', () => {
     click(loaded(view.container, 400, 200));
     expect(followed).toBe(true);
     expect(document.querySelector('.scrim-glass')).toBeNull();
+  });
+
+  it('loads a credentialed source with its cookie, in the viewer and its copy too', async () => {
+    fetchImage.mockResolvedValue(imageResponse());
+    const src = 'https://api.example.com/pull/1/image?url=shot';
+    const errorFallback = vi.fn(() => <a href={GIF}>A</a>);
+    const view = render(() => (
+      <MarkdownImage
+        {...unsetMedia}
+        key="a"
+        url={GIF}
+        alt="A"
+        source={{ src, credentials: true }}
+        errorFallback={errorFallback}
+        openOnClick
+      />
+    ));
+    const box = loaded(view.container, 400, 200);
+    const image = box.querySelector('img')!;
+    expect(image.getAttribute('src')).toBe(src);
+    expect(image.crossOrigin).toBe('use-credentials');
+    // The fallback link (and its preview request) is never built for an image
+    // that loads.
+    expect(errorFallback).not.toHaveBeenCalled();
+
+    click(box);
+    await waitFor(() => expect(lightbox.props).toBeDefined());
+    expect(lightbox.props?.crossOrigin).toBe('use-credentials');
+    await lightbox.props?.getBlob?.();
+    expect(fetchImage).toHaveBeenCalledWith(src, { credentials: 'include' });
+    view.unmount();
+  });
+
+  it('loads a source without credentials anonymously', () => {
+    const view = render(() => (
+      <MarkdownImage
+        {...unsetMedia}
+        key="a"
+        url={GIF}
+        alt="A"
+        source={{ src: GIF, credentials: false }}
+      />
+    ));
+    expect(view.container.querySelector('img')!.crossOrigin).toBe('anonymous');
   });
 
   it('opens the viewer on a click when asked to', async () => {

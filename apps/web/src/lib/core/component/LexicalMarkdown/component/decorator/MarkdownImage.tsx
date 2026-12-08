@@ -7,8 +7,9 @@ false && internalDrag;
 import { Lightbox } from '@core/component/Lightbox';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { displayImageUrl, isSessionImageUrl } from '@core/util/imageProxy';
+import { displayImageUrl, isImageProxyUrl } from '@core/util/imageProxy';
 import { createNativeImageSrc } from '@core/util/nativeImageSrc';
+import { platformFetch } from '@core/util/platformFetch';
 import ImageIcon from '@icon/system/regular/image-broken.svg';
 import { Dialog } from '@kobalte/core/dialog';
 import { mergeRegister } from '@lexical/utils';
@@ -38,6 +39,7 @@ import {
   useContext,
 } from 'solid-js';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
+import type { MarkdownImageSource } from '../../context/MarkdownImageSourceContext';
 import { DRAG_DATA_FORMAT } from '../../plugins/draggable-block/draggableBlockPlugin';
 import {
   $upgradeDSSMediaUrl,
@@ -65,8 +67,8 @@ type ImageError = keyof typeof ImageErrors;
 
 export function MarkdownImage(
   props: ImageDecoratorProps & {
-    /** The URL to load a `url` image from instead of {@link displayImageUrl}. */
-    displayUrl?: string;
+    /** Where to load a `url` image from instead of {@link displayImageUrl}. */
+    source?: MarkdownImageSource;
     /** Builds what is shown in place of the image when it fails to load. */
     errorFallback?: () => JSX.Element;
     /**
@@ -106,6 +108,18 @@ export function MarkdownImage(
     onError: () => setState('error'),
   });
 
+  // A surface's source that authenticates by session cookie, as shown: a
+  // native blob URL needs no credentials.
+  const sourceCredentialed = () =>
+    props.source?.credentials === true && shownUrl() === props.source.src;
+  const crossOrigin = () =>
+    isImageProxyUrl(shownUrl()) || sourceCredentialed()
+      ? 'use-credentials'
+      : 'anonymous';
+  // The viewer's copy and download fetch such a source with its cookie too.
+  const fetchSourceBlob = async () =>
+    (await platformFetch(shownUrl(), { credentials: 'include' })).blob();
+
   const [scale, setScale] = createSignal(props.scale);
 
   // Calculate effective dimensions from props
@@ -127,7 +141,7 @@ export function MarkdownImage(
     if (props.srcType === 'url') {
       // Public CORS-enabled media loads directly; other external hosts use
       // the proxy after GitHub blob links are rewritten to the raw file host.
-      setImageUrl(props.displayUrl ?? displayImageUrl(props.url));
+      setImageUrl(props.source?.src ?? displayImageUrl(props.url));
       return;
     }
     fireAndForget(
@@ -392,9 +406,7 @@ export function MarkdownImage(
           />
         </Show>
         <img
-          crossorigin={
-            isSessionImageUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
-          }
+          crossorigin={crossOrigin()}
           class={cn(
             'h-full object-contain',
             effectiveDims()[0] > 0 && 'absolute inset-0 size-full',
@@ -484,9 +496,8 @@ export function MarkdownImage(
         <Dialog.Overlay class="fixed inset-0 z-modal scrim-glass" />
         <Lightbox
           src={shownUrl}
-          crossOrigin={
-            isSessionImageUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
-          }
+          crossOrigin={crossOrigin()}
+          getBlob={sourceCredentialed() ? fetchSourceBlob : undefined}
           imageId={() => props.id}
           navigationHidden
         />

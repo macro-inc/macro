@@ -2,7 +2,7 @@ import {
   copyImageToClipboard,
   downloadImage as downloadImageAction,
 } from '@core/util/imageActions';
-import { isSessionImageUrl } from '@core/util/imageProxy';
+import { isImageProxyUrl } from '@core/util/imageProxy';
 import { platformFetch } from '@core/util/platformFetch';
 import { isIOS } from '@solid-primitives/platform';
 import {
@@ -32,7 +32,7 @@ export function createImageActions(input: ImageActionsInput) {
     if (input.getBlob) return input.getBlob();
     const url = input.src();
     if (!url) return undefined;
-    const init: RequestInit | undefined = isSessionImageUrl(url)
+    const init: RequestInit | undefined = isImageProxyUrl(url)
       ? { credentials: 'include' }
       : undefined;
     return (await platformFetch(url, init)).blob();

@@ -59,68 +59,12 @@ export function displayImageUrl(src: string): string {
   return proxyImageUrl(githubRawImageUrl(src));
 }
 
-const GITHUB_ATTACHMENT_ID =
-  '[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}';
-const GITHUB_ATTACHMENT_PATH = new RegExp(
-  `^/(?:user-attachments/assets|[^/]+/[^/]+/assets/\\d+)/${GITHUB_ATTACHMENT_ID}$`,
-  'i'
-);
-const GITHUB_SIGNED_ATTACHMENT_PATH = new RegExp(
-  `^/\\d+/\\d+-${GITHUB_ATTACHMENT_ID}(?:\\.[a-z0-9]+)?$`,
-  'i'
-);
-
 /**
- * Whether `src` is a file uploaded to a GitHub comment or description. GitHub
- * serves one from a private repository only to signed-in people with access,
- * so the anonymous image proxy cannot load it. Matches the attachment URLs the
- * pull request image route accepts.
+ * Whether `src` loads through the image proxy. The proxy authenticates by
+ * session cookie, which a cross-origin request only sends with credentials
+ * (`crossorigin="use-credentials"` on an `<img>`, `credentials: 'include'` on
+ * a fetch).
  */
-function isGithubAttachmentUrl(src: string): boolean {
-  let url: URL;
-  try {
-    url = new URL(src);
-  } catch {
-    return false;
-  }
-  if (url.protocol !== 'https:' || url.port || url.username) return false;
-  if (url.hostname === 'github.com') {
-    return GITHUB_ATTACHMENT_PATH.test(url.pathname);
-  }
-  if (url.hostname === 'private-user-images.githubusercontent.com') {
-    return GITHUB_SIGNED_ATTACHMENT_PATH.test(url.pathname);
-  }
-  return false;
-}
-
-const githubPullRequestsPrefix = () =>
-  `${SERVER_HOSTS['document-storage-service']}/github_pull_requests/`;
-
-/**
- * URL to put on an `<img>` for a remote markdown image on the pull request
- * behind foreign entity record `pullRequestId`. GitHub attachments load
- * through the pull request's image route, which reads them with the viewer's
- * GitHub access; every other image is a {@link displayImageUrl}.
- */
-export function pullRequestImageUrl(
-  pullRequestId: string,
-  src: string
-): string {
-  if (!isGithubAttachmentUrl(src)) return displayImageUrl(src);
-  return `${githubPullRequestsPrefix()}${encodeURIComponent(pullRequestId)}/image?url=${encodeURIComponent(src)}`;
-}
-
-/**
- * Whether `src` authenticates by session cookie: the image proxy or a pull
- * request's image route. A cross-origin request only sends the cookie with
- * credentials (`crossorigin="use-credentials"` on an `<img>`,
- * `credentials: 'include'` on a fetch).
- */
-export function isSessionImageUrl(src: string): boolean {
-  if (src.startsWith(`${SERVER_HOSTS['image-proxy-service']}/proxy?`)) {
-    return true;
-  }
-  const prefix = githubPullRequestsPrefix();
-  if (!src.startsWith(prefix)) return false;
-  return /^[^/?#]+\/image\?/.test(src.slice(prefix.length));
+export function isImageProxyUrl(src: string): boolean {
+  return src.startsWith(`${SERVER_HOSTS['image-proxy-service']}/proxy?`);
 }

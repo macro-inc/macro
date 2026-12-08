@@ -9,7 +9,8 @@ import {
 } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { MarkdownImageSourceContext } from '@core/component/LexicalMarkdown/context/MarkdownImageSourceContext';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { displayImageUrl, pullRequestImageUrl } from '@core/util/imageProxy';
+import { displayImageUrl } from '@core/util/imageProxy';
+import { isTauri } from '@core/util/platform';
 import ArrowBendUpLeft from '@icon/system/regular/arrow-bend-up-left.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import CheckCircle from '@icon/system/regular/check-circle.svg';
@@ -44,6 +45,7 @@ import {
   type PrPageTimelineItem,
   prPageTimelineFeed,
 } from '../../primitives/pr-page-timeline';
+import { pullRequestImageSource } from '../../queries/pr-image-source';
 import { isGithubBotLogin } from '../../util/githubMarkdown';
 import { PrExpandableBody } from './pr-expandable-body';
 import { PrGithubAvatar, PrOpenedDate } from './pr-header';
@@ -55,15 +57,18 @@ import { PrGithubAvatar, PrOpenedDate } from './pr-header';
  */
 function PrMarkdownContext(props: ParentProps) {
   const { page } = usePrPage();
-  const imageUrl = (src: string) => {
+  const imageSource = (src: string) => {
     const pullRequestId = page()?.id;
-    return pullRequestId
-      ? pullRequestImageUrl(pullRequestId, src)
-      : displayImageUrl(src);
+    // The route authenticates by session cookie, which the native apps keep
+    // outside their webview, so there attachments use the image proxy.
+    if (!pullRequestId || isTauri()) {
+      return { src: displayImageUrl(src), credentials: false };
+    }
+    return pullRequestImageSource(pullRequestId, src);
   };
   return (
     <StaticMarkdownContext>
-      <MarkdownImageSourceContext.Provider value={imageUrl}>
+      <MarkdownImageSourceContext.Provider value={imageSource}>
         {props.children}
       </MarkdownImageSourceContext.Provider>
     </StaticMarkdownContext>

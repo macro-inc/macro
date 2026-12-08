@@ -559,7 +559,9 @@ describe('GitHub images in static markdown', () => {
     );
     const rendered = render(() => (
       <StaticMarkdownContext>
-        <MarkdownImageSourceContext.Provider value={(url) => url}>
+        <MarkdownImageSourceContext.Provider
+          value={(url) => ({ src: url, credentials: false })}
+        >
           <StaticMarkdown markdown={markdown} target="internal" lazy={false} />
         </MarkdownImageSourceContext.Provider>
       </StaticMarkdownContext>
@@ -585,7 +587,9 @@ describe('GitHub images in static markdown', () => {
     );
     const rendered = render(() => (
       <StaticMarkdownContext>
-        <MarkdownImageSourceContext.Provider value={(url) => url}>
+        <MarkdownImageSourceContext.Provider
+          value={(url) => ({ src: url, credentials: false })}
+        >
           <StaticMarkdown markdown={markdown} target="internal" lazy={false} />
         </MarkdownImageSourceContext.Provider>
       </StaticMarkdownContext>
