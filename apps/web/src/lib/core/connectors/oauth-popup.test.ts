@@ -5,14 +5,19 @@ vi.mock('@core/util/platform', () => ({ isTauri: () => false }));
 import { reserveOauthPopup } from './oauth-popup';
 
 function stubTab() {
-  const tab = { opener: window as Window | null };
-  vi.spyOn(window, 'open').mockReturnValue(tab as unknown as Window);
+  const frame = document.createElement('iframe');
+  document.body.append(frame);
+  const tab = frame.contentWindow;
+  if (!tab) throw new Error('Missing iframe window');
+  tab.opener = window;
+  vi.spyOn(window, 'open').mockReturnValue(tab);
   return tab;
 }
 
 describe('reserveOauthPopup', () => {
   afterEach(() => {
     vi.restoreAllMocks();
+    document.body.replaceChildren();
   });
 
   it('cuts the tab off from this one by default', () => {

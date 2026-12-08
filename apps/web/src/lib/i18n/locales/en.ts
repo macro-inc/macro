@@ -67,7 +67,6 @@ import settingsAgents from './en/settings-agents';
 import settingsBilling from './en/settings-billing';
 import settingsDownloads from './en/settings-downloads';
 import settingsEmail from './en/settings-email';
-import settingsIntegrations from './en/settings-integrations';
 import settingsLanguage from './en/settings-language';
 import settingsNativeApp from './en/settings-native-app';
 import settingsNav from './en/settings-nav';
@@ -161,7 +160,6 @@ export default {
   runtimeSharing,
   searchOperators,
   searchResults,
-  settingsIntegrations,
   settingsLanguage,
   settingsNativeApp,
   settingsDownloads,

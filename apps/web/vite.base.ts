@@ -658,7 +658,6 @@ function htmlPreloads(): Plugin {
 /** The app's pages; each loads its own startup code (see startupChunks). */
 const HTML_ENTRIES = {
   app: resolve(__dirname, 'index.html'),
-  pipedreamConnect: resolve(__dirname, 'pipedream-connect.html'),
   inboxLinkReturn: resolve(__dirname, 'inbox-link-return.html'),
   canvasRender: resolve(__dirname, 'canvas-render.html'),
 };

@@ -26,10 +26,7 @@ import type { Link as EmailLink } from '@service-email/generated/schemas/link';
 import { SyncStatus } from '@service-email/generated/schemas/syncStatus';
 import { type Accessor, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
-import {
-  GRANOLA_APP_SLUG,
-  GRANOLA_ICON_URL,
-} from '../../granola-connect/core/granola';
+import { GRANOLA_APP_SLUG } from '../../granola-connect/core/granola';
 import { createGranolaConnection } from '../../granola-connect/primitives/create-granola-connection';
 import { useConnectInbox } from '../Email';
 import { GITHUB_APP_INSTALL_URL, useGithubAccountLink } from '../GitHub';
@@ -471,13 +468,7 @@ export function useGranolaItem(): IntegrationItem {
     id: 'granola',
     name: 'Granola',
     kind: 'native',
-    icon: (
-      <ConnectorIcon
-        appSlug={GRANOLA_APP_SLUG}
-        iconUrl={GRANOLA_ICON_URL}
-        class="size-5"
-      />
-    ),
+    icon: <ConnectorIcon appSlug={GRANOLA_APP_SLUG} class="size-5" />,
     description:
       'Import Granola meetings into Calls to make transcripts available to agents and team-level memory.',
     categories: ['Meetings'],

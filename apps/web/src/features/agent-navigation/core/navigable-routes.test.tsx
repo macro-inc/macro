@@ -79,7 +79,6 @@ describe('agent route table', () => {
       '/debug/ui',
       '/component/ui',
       '/component/settings',
-      '/pipedream-connect.html',
       '/routines/new',
       '/passwords',
     ]) {

@@ -37,8 +37,8 @@ const PRODUCTION_CONTEXT: ConnectorImportContext = {
       ready: connectors.ready,
     };
   },
-  connect: async (app, container) =>
-    await connectConnector({ key: appConnectorKey(app.appSlug), container }),
+  connect: async (app) =>
+    await connectConnector({ key: appConnectorKey(app.appSlug) }),
   startAgentImport: (handoff) =>
     openChatWithInput(handoff.input, { instructions: handoff.instructions }),
 };

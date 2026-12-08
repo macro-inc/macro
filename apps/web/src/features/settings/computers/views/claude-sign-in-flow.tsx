@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
+import { reserveOauthPopup } from '@core/connectors/oauth-popup';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
-import { reserveOauthPopup } from '@core/pipedream/oauth-popup';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isTauri } from '@core/util/platform';
 import { openExternalUrl } from '@core/util/url';

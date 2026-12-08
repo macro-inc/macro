@@ -13,29 +13,16 @@ import type { ProviderId } from './model';
  */
 export const OWN_ROW_APPS: ReadonlySet<string> = new Set([GRANOLA_APP_SLUG]);
 
-/** Catalog apps the Integrations page never lists among apps to connect. */
+/**
+ * Catalog apps the Integrations page never lists among apps to connect. The
+ * featured apps (Linear, Notion, Slack, Granola) come from the connector's
+ * catalog like any other app.
+ */
 export const CATALOG_HIDDEN_SLUGS: ReadonlySet<string> = new Set([
-  // Featured providers have their own rows.
+  // GitHub (the account link) always has its own row.
   'github',
-  'linear',
-  'notion',
-  'slack',
-  GRANOLA_APP_SLUG,
   'cursor',
   // Macro syncs email and calendars natively (Settings → Integrations → Email).
-  'gmail',
-  'google_calendar',
-  'google_sheets',
-]);
-
-/**
- * With `connect-v2` on, the featured apps (Linear, Notion, Slack, Granola)
- * come from the connector's catalog like any other app, so only GitHub (the
- * account link) and the apps Macro serves natively stay out of it.
- */
-export const CONNECT_V2_CATALOG_HIDDEN_SLUGS: ReadonlySet<string> = new Set([
-  'github',
-  'cursor',
   'gmail',
   'google_calendar',
   'google_sheets',

@@ -1,9 +1,7 @@
 import { LogoStack } from '@app/features/sidebar-promotion/components/logo-stack';
 import { toast } from '@core/component/Toast/Toast';
-import { connectFailureMessage } from '@core/connectors/connect-failure';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
-import { appConnectorKey } from '@queries/connectors';
 import { ActionDialogShell, Dialog } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -31,7 +29,6 @@ export function ConnectorImportDialog(props: {
   /** Ways in that skip connectors, e.g. a CSV or local upload. */
   alternatives?: readonly ImportAlternative[];
 }): JSX.Element {
-  let content: HTMLDivElement | undefined;
   return (
     <Dialog
       open={props.open}
@@ -39,9 +36,6 @@ export function ConnectorImportDialog(props: {
       position="center"
       class="w-120"
       visibleScrim
-      contentRef={(element) => {
-        content = element;
-      }}
       onCloseAutoFocus={(event) => {
         event.preventDefault();
         props.opener?.focus();
@@ -50,7 +44,6 @@ export function ConnectorImportDialog(props: {
       <Show when={props.open}>
         <ImportDialogBody
           config={props.config}
-          container={() => content}
           alternatives={props.alternatives}
           onClose={() => props.onOpenChange(false)}
         />
@@ -61,7 +54,6 @@ export function ConnectorImportDialog(props: {
 
 function ImportDialogBody(props: {
   config: ImportCategoryConfig;
-  container: () => HTMLElement | undefined;
   /** Ways in that skip connectors, e.g. a CSV or local upload. */
   alternatives?: readonly ImportAlternative[];
   onClose(): void;
@@ -84,20 +76,12 @@ function ImportDialogBody(props: {
     if (connecting()) return;
     setConnecting(provider.appSlug);
     try {
-      await context.connect(
-        {
-          appSlug: provider.appSlug,
-          name: provider.name,
-        },
-        props.container()
-      );
+      await context.connect({
+        appSlug: provider.appSlug,
+        name: provider.name,
+      });
     } catch {
-      toast.failure(
-        connectFailureMessage(
-          appConnectorKey(provider.appSlug),
-          `Couldn't connect ${provider.name}`
-        )
-      );
+      toast.failure(`Couldn't connect ${provider.name}`);
     } finally {
       setConnecting(undefined);
     }

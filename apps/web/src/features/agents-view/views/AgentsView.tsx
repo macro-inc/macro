@@ -3,7 +3,6 @@ import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-pr
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
 import { leaveDeletedAgentSession } from '@app/features/block-agent/leave-deleted-agent-session';
 import { AgentSettings } from '@app/features/settings/AgentSettings';
-import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { IntegrationsPage } from '@app/features/settings/IntegrationsPage';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { ViewTour } from '@app/features/tours/ViewTour';
@@ -790,19 +789,6 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                 />
                               </Show>
                               <div class="body">
-                                {/* Integrations shows its own copy; the new
-                                    conversation page puts it above the
-                                    greeting, so it never moves the composer. */}
-                                <Show
-                                  when={
-                                    page() !== 'connections' && page() !== 'new'
-                                  }
-                                >
-                                  <ConnectorsOutageBanner
-                                    dismissible
-                                    class="mx-4 mt-3 shrink-0"
-                                  />
-                                </Show>
                                 <Suspense
                                   fallback={
                                     <AgentsPageSkeleton page={page()} />
@@ -861,9 +847,6 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                       availabilityLoading={rosterSource.availabilityLoading()}
                                       onStart={startConversation}
                                       onOpenRoster={openRoster}
-                                      notice={
-                                        <ConnectorsOutageBanner dismissible />
-                                      }
                                       belowComposer={
                                         <TutorialPill
                                           tutorial="agents"

@@ -31,7 +31,6 @@ function publishingFixture() {
   mkdirSync(join(bucket, 'app'), { recursive: true });
   for (const [path, content] of Object.entries({
     'index.html': '<script src="app-abcdefgh.js"></script>',
-    'pipedream-connect.html': '<script src="app-abcdefgh.js"></script>',
     'manifest.json': '{"name":"Macro"}',
     'bundle-manifest.json': '{"bundleBuild":123}',
     'semver.txt': '1.0.0',
@@ -97,9 +96,6 @@ describe('web build publication', () => {
     expect(readFileSync(join(fixture.bucket, 'app/index.html'), 'utf8')).toBe(
       'previous entrypoint'
     );
-    expect(existsSync(join(fixture.bucket, 'app/pipedream-connect.html'))).toBe(
-      false
-    );
     expect(existsSync(join(fixture.bucket, 'app/bundle-manifest.json'))).toBe(
       false
     );
@@ -146,7 +142,6 @@ describe('web build publication', () => {
       'app/bundle-manifest.json',
       'app/index.html',
       'app/manifest.json',
-      'app/pipedream-connect.html',
       'app/semver.txt',
       'app/sw.js',
     ]);

@@ -9,7 +9,6 @@ export {
   connectConnector,
   finishConnectorCallback,
 } from './connect';
-export { useConnectV2Enabled } from './connect-v2';
 export {
   appConnectorKey,
   type CatalogApp,

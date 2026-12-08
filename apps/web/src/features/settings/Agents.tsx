@@ -958,7 +958,6 @@ function AgentEditorPage(props: {
   };
   const isCoding = () => codingChoice() ?? harnessCodes();
   let avatarInputRef: HTMLInputElement | undefined;
-  let pageContentRef: HTMLDivElement | undefined;
 
   const [setup, setSetup] = createSignal<'cursor' | 'pairing'>();
   const [advancedOpen, setAdvancedOpen] = createSignal(false);
@@ -1366,11 +1365,7 @@ function AgentEditorPage(props: {
             </Button>
           }
         >
-          <section
-            aria-label={editorTitle()}
-            class="@container"
-            ref={pageContentRef}
-          >
+          <section aria-label={editorTitle()} class="@container">
             <form
               id="agent-form"
               class="flex flex-col gap-6"
@@ -1776,7 +1771,6 @@ function AgentEditorPage(props: {
                             onChange={setSelectedMcpServers}
                             connectedSlugs={connections.connectedApps}
                             connectionsReady={connections.ready}
-                            connectContainer={() => pageContentRef}
                           />
                         </div>
                       </Show>

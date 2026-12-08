@@ -1,10 +1,7 @@
-import { SERVER_HOSTS } from '@core/constant/servers';
 import {
-  openPipedreamConnectUI,
-  type PipedreamConnectEvent,
-  type PipedreamConnectUI,
-} from '@core/pipedream/connect-ui';
-import { assignOauthUrl, reserveOauthPopup } from '@core/pipedream/oauth-popup';
+  assignOauthUrl,
+  reserveOauthPopup,
+} from '@core/connectors/oauth-popup';
 import { isTauri } from '@core/util/platform';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { type Span, Telemetry } from '@macro-inc/observability';
@@ -17,7 +14,6 @@ import type {
   ConnectStep,
 } from '@service-cognition/generated/schemas';
 import { Result } from 'neverthrow';
-import { match } from 'ts-pattern';
 import { invalidateConnectors, upsertConnector } from './connectors';
 
 /**
@@ -35,20 +31,12 @@ type ConnectArgs = {
    * to the vendor, with whichever vendor account they choose.
    */
   account?: string;
-  /**
-   * Where an embedded connect dialog mounts; `document.body` by default. A
-   * surface inside a modal passes the modal's content so the dialog stays
-   * usable under its focus trap.
-   */
-  container?: HTMLElement;
 };
 
 /** How often a connect page that cannot report back is checked on. */
 const COMPLETE_POLL_MS = 2000;
 // Matches the server's pending-connection lifetime.
 const COMPLETE_TIMEOUT_MS = 10 * 60 * 1000;
-/** How long a dialog that reported success may take to show the connection. */
-const CONFIRM_ATTEMPTS = 5;
 /** Polls left once the tab has closed, if the one that would see it failed. */
 const CLOSED_RETRIES = 3;
 
@@ -66,13 +54,10 @@ const sleep = (ms: number) =>
  * Connect an app, or sign in to a server added by URL: ask the server how,
  * do what it answers, then have it record the connection.
  *
- * The server answers with a page to open (consent in a popup on the web, the
- * system browser in the native apps; its completion is polled, because the
- * page cannot message this tab) or an embedded dialog with a short-lived
- * token (Pipedream's Connect UI, in an iframe on the web and the system
- * browser in the native apps). The web never chooses between them, for
- * GitHub either: when GitHub's connection is the account link, the page the
- * server answers with is the app's own `/app/connect/github`, which starts it.
+ * The server answers with a consent page to open in a popup on the web or
+ * the system browser in native apps. Completion is polled until the server
+ * records the connection. GitHub account linking uses the same flow with
+ * the app's own `/app/connect/github` page.
  *
  * Rejects when the server refuses or the connection fails.
  */
@@ -108,14 +93,14 @@ export async function connectConnector(
           )
       );
       if (currentUserId() !== userId) {
-        popup?.close();
+        finishTab(popup, span);
         return 'closed';
       }
       const outcome = await followStep(args, step, popup, span, userId);
       span.setAttr('connector.outcome', outcome);
       return outcome;
     } catch (error) {
-      popup?.close();
+      finishTab(popup, span);
       // Do not copy third-party errors or consent URLs into telemetry.
       span.error('Connector connection failed');
       throw error;
@@ -130,25 +115,15 @@ async function followStep(
   span: Span,
   userId: string | undefined
 ): Promise<ConnectOutcome> {
-  return await match(step)
-    .with({ type: 'openUrl' }, async (page) => {
-      span.setAttr('connector.step', 'openUrl');
-      // Without a reserved tab (native apps, or a blocked popup) the page
-      // opens in the system browser or a new window.
-      assignOauthUrl(popup, page.url);
-      return await span.span(
-        'connector.consent',
-        async () => await pollCompletion(args, popup, userId, span)
-      );
-    })
-    .with({ type: 'embeddedDialog' }, async (dialog) => {
-      span.setAttr('connector.step', 'embeddedDialog');
-      popup?.close();
-      return await connectInDialog(args, dialog, span, userId);
-    })
-    .exhaustive(() => {
-      throw new Error('The server answered with an unknown connect step');
-    });
+  if (step.type !== 'openUrl')
+    throw new Error('The server answered with an unknown connect step');
+  span.setAttr('connector.step', 'openUrl');
+  // Without a reserved tab (native apps, or a blocked popup), open externally.
+  assignOauthUrl(popup, step.url);
+  return await span.span(
+    'connector.consent',
+    async () => await pollCompletion(args, popup, userId, span)
+  );
 }
 
 /**
@@ -173,8 +148,8 @@ async function pollCompletion(
       account: args.account,
     });
     if (result.isOk()) {
+      finishTab(tab, span);
       if (currentUserId() !== userId) return 'closed';
-      finishTab(tab, 'connected', span);
       return await recordConnected(result.value, args.account);
     }
     failure = result.error.some((error) => error.code === 'NOT_FOUND')
@@ -183,49 +158,23 @@ async function pollCompletion(
     if (closed && (!failure || closedRetries-- <= 0)) break;
     await sleep(COMPLETE_POLL_MS);
   }
-  finishTab(tab, 'error', span);
+  finishTab(tab, span);
   if (failure && currentUserId() === userId)
     throw new ThrownResultError(failure);
   return 'closed';
 }
 
-/**
- * Take the consent tab off the vendor's page: send it to the page that closes
- * itself or tells the user to. The browser allows this from another origin
- * only while this tab is the consent tab's opener, so a server's tab, whose
- * opener was cut, stays where it is once it has left Macro's origins.
- */
-function finishTab(
-  tab: Window | null,
-  status: 'connected' | 'error',
-  span: Span
-) {
+/** Close the consent tab once polling finishes, if the browser allows it. */
+function finishTab(tab: Window | null, span: Span) {
   if (!tab || tab.closed) return;
-  // A refusal throws a SecurityError, which must not fail the connect.
-  const retired = navigateTab(
-    tab,
-    `${SERVER_HOSTS['cognition-service']}/pipedream/mcp/connect/callback?status=${status}`
-  );
+  const retired = closeTab(tab);
   span.setAttr('connector.tab_retired', retired.isOk());
 }
 
-const navigateTab = Result.fromThrowable(
-  (tab: Window, url: string) => {
-    tab.location.href = url;
-  },
-  () => ({ kind: 'navigation-refused' as const })
+const closeTab = Result.fromThrowable(
+  (tab: Window) => tab.close(),
+  () => ({ kind: 'close-refused' as const })
 );
-
-/** The recorded connector, or none while the server has nothing to record. */
-async function completeOnce(args: ConnectArgs): Promise<Connector | undefined> {
-  const result = await cognitionApiServiceClient.completeConnectorConnect({
-    key: args.key,
-    account: args.account,
-  });
-  if (result.isOk()) return result.value;
-  if (result.error.some((error) => error.code === 'NOT_FOUND')) return;
-  throw new ThrownResultError(result.error);
-}
 
 async function recordConnected(
   connector: Connector,
@@ -236,79 +185,6 @@ async function recordConnected(
   if (connector.status !== 'connected')
     throw new Error('The connection was recorded but is not usable');
   return 'connected';
-}
-
-const parseUrl = Result.fromThrowable(
-  (link: string) => new URL(link),
-  () => ({ kind: 'invalid-url' as const })
-);
-
-type DialogResult = Exclude<PipedreamConnectEvent, { type: 'error' }>;
-
-/** The app the dialog's own link names (a vendor slug), else the key's slug. */
-function dialogApp(key: string, link: string): string {
-  const parsed = parseUrl(link);
-  const fromLink = parsed.isOk() ? parsed.value.searchParams.get('app') : null;
-  return fromLink ?? key.slice(key.indexOf('/') + 1);
-}
-
-/**
- * Run the embedded connect dialog with the server's token. A dialog can close
- * without reporting success although the account was made (an OAuth provider
- * severs its consent popup's opener), so a close also asks the server once.
- */
-async function connectInDialog(
-  args: ConnectArgs,
-  dialog: Extract<ConnectStep, { type: 'embeddedDialog' }>,
-  span: Span,
-  userId: string | undefined
-): Promise<ConnectOutcome> {
-  const openDialog = isTauri()
-    ? (await import('@core/pipedream/connect-native'))
-        .openNativePipedreamConnectUI
-    : openPipedreamConnectUI;
-  if (currentUserId() !== userId) return 'closed';
-  let ui: PipedreamConnectUI | undefined;
-  const result = await span.span(
-    'connector.dialog',
-    async () =>
-      await new Promise<DialogResult>((resolve) => {
-        ui = openDialog({
-          token: dialog.token,
-          app: dialogApp(args.key, dialog.link),
-          container: args.container,
-          // 'error' events are shown inside the dialog itself; the user can
-          // retry there or close, so they don't settle the flow.
-          onEvent: (event) => {
-            if (event.type !== 'error') resolve(event);
-          },
-        });
-      })
-  );
-  try {
-    if (currentUserId() !== userId) return 'closed';
-    span.setAttr('connector.dialog_result', result.type);
-    const connector =
-      result.type === 'success'
-        ? await confirmConnection(args)
-        : await completeOnce(args);
-    if (!connector || currentUserId() !== userId) return 'closed';
-    return await recordConnected(connector, args.account);
-  } finally {
-    ui?.close();
-  }
-}
-
-/** After the dialog reports success, wait briefly for the server to see it. */
-async function confirmConnection(
-  args: ConnectArgs
-): Promise<Connector | undefined> {
-  for (let attempt = 0; attempt < CONFIRM_ATTEMPTS; attempt++) {
-    const connector = await completeOnce(args);
-    if (connector) return connector;
-    await sleep(COMPLETE_POLL_MS);
-  }
-  return undefined;
 }
 
 /** What the connector's redirect carried, as the callback page took it. */

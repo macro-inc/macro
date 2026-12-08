@@ -3,7 +3,6 @@ import {
   ViewShell,
   ViewSidebar,
 } from '@app/components/view-shell';
-import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { DragDropWrapper } from '@core/component/AI/component/DragDrop';
 import { ChatInputProvider } from '@core/component/AI/context';
 import { Skeleton } from '@ui';
@@ -46,9 +45,7 @@ export function HomeChatStart() {
             class="mx-auto grid min-h-64 min-w-0 w-full max-w-180 flex-1 grid-cols-1 grid-rows-[minmax(max(0px,calc(40%-60px)),auto)_auto_1fr] pt-6 pb-16"
             data-home-composer-align="agents"
           >
-            <div class="min-w-0">
-              <ConnectorsOutageBanner dismissible />
-            </div>
+            <div class="min-w-0"></div>
             <div class="min-w-0">
               <Suspense
                 fallback={

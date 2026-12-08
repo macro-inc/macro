@@ -28,7 +28,7 @@ export type CreateAgentParams = {
   harnessId?: string;
   name: string;
   instructions: string;
-  /** Which Pipedream MCP servers the agent's sessions are handed. */
+  /** Which connected app servers the agent's sessions are handed. */
   mcp: AgentMcpServers;
   teamId?: string;
   /**

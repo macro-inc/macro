@@ -1,21 +1,6 @@
 id: tsx-connection-state-through-connectors-queries
 snapshots:
   ? |
-    await cognitionApiServiceClient.listPipedreamConnections();
-  : labels:
-    - source: cognitionApiServiceClient.listPipedreamConnections
-      style: primary
-      start: 6
-      end: 56
-    - source: cognitionApiServiceClient
-      style: secondary
-      start: 6
-      end: 31
-    - source: listPipedreamConnections
-      style: secondary
-      start: 32
-      end: 56
-  ? |
     const all = await cognitionApiServiceClient.listConnectors();
   : labels:
     - source: cognitionApiServiceClient.listConnectors
@@ -30,6 +15,13 @@ snapshots:
       style: secondary
       start: 44
       end: 58
+  ? |
+    const on = flags.isEnabled('macro-connect');
+  : labels:
+    - source: '''macro-connect'''
+      style: primary
+      start: 27
+      end: 42
   ? |
     const servers = await cognitionApiServiceClient.listMcpServers();
   : labels:
@@ -91,36 +83,6 @@ snapshots:
       start: 0
       end: 80
   ? |
-    import type { PipedreamCatalogResponse } from '@service-cognition/generated/schemas/pipedreamCatalogResponse';
-  : labels:
-    - source: '''@service-cognition/generated/schemas/pipedreamCatalogResponse'''
-      style: primary
-      start: 46
-      end: 109
-    - source: import type { PipedreamCatalogResponse } from '@service-cognition/generated/schemas/pipedreamCatalogResponse';
-      style: secondary
-      start: 0
-      end: 110
-  ? |
-    import type { PipedreamConnectionResponse } from '@service-cognition/client';
-  : labels:
-    - source: PipedreamConnectionResponse
-      style: primary
-      start: 14
-      end: 41
-    - source: '''@service-cognition/client'''
-      style: secondary
-      start: 49
-      end: 76
-    - source: import type { PipedreamConnectionResponse } from '@service-cognition/client';
-      style: secondary
-      start: 0
-      end: 77
-    - source: PipedreamConnectionResponse
-      style: secondary
-      start: 14
-      end: 41
-  ? |
     import type { ServerResponse } from '../../service-clients/service-cognition/client';
   : labels:
     - source: ServerResponse
@@ -140,32 +102,13 @@ snapshots:
       start: 14
       end: 28
   ? |
-    import { PIPEDREAM_DISABLED } from '@service-cognition/client';
+    import { isFeatureEnabled, macroConnect } from '@core/constant/featureFlags';
   : labels:
-    - source: PIPEDREAM_DISABLED
+    - source: macroConnect
       style: primary
-      start: 9
-      end: 27
-    - source: '''@service-cognition/client'''
+      start: 27
+      end: 39
+    - source: macroConnect
       style: secondary
-      start: 35
-      end: 62
-    - source: import { PIPEDREAM_DISABLED } from '@service-cognition/client';
-      style: secondary
-      start: 0
-      end: 63
-    - source: PIPEDREAM_DISABLED
-      style: secondary
-      start: 9
-      end: 27
-  ? |
-    import { connectV2 } from '@core/constant/featureFlags';
-  : labels:
-    - source: connectV2
-      style: primary
-      start: 9
-      end: 18
-    - source: connectV2
-      style: secondary
-      start: 9
-      end: 18
+      start: 27
+      end: 39

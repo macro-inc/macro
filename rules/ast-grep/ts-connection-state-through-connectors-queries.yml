@@ -3,18 +3,16 @@ language: typescript
 # Twin of tsx-connection-state-through-connectors-queries — ast-grep rules are
 # single-language, and `tsx` only scans .tsx files.
 severity: error
-message: Read and change connections only through lib/queries/connectors/ (useConnectors); never the cognition client's connector endpoints or types, or the connect-v2 flag.
+message: Read and change connections only through lib/queries/connectors/ (useConnectors); never the cognition client's connector endpoints or types.
 note: |-
   The server decides what a user has connected (crates/integrations/connectors): which
   source counts, whether the connection is usable, and how to connect. The
   web shows that answer and asks the server what to open; it never picks a
   mechanism itself. So outside apps/web/src/lib/queries/connectors/:
-  - no call of a connector, MCP server or Pipedream method on
+  - no call of a connector or MCP server method on
     `cognitionApiServiceClient`;
-  - no import of the cognition client's connector, MCP server or Pipedream
-    types, from the client or its generated schemas;
-  - no reading of the `connect-v2` flag's definition (`connectV2`); use
-    `useConnectV2Enabled`.
+  - no import of the cognition client's connector or MCP server
+    types, from the client or its generated schemas.
   Use the hook and mutations in lib/queries/connectors/ and the types they
   export.
 files:
@@ -26,18 +24,12 @@ ignores:
   - '**/*.test.tsx'
 utils:
   connector-name:
-    regex: (?i:pipedream|mcp|connector)|^(start|complete)?[Cc]onnect($|[A-Z_])|^(Add|Update)?Server(Request|Response)|^StartAuth
+    regex: (?i:mcp|connector)|^(start|complete)?[Cc]onnect($|[A-Z_])|^(Add|Update)?Server(Request|Response)|^StartAuth
   cognition-client-source:
     kind: string
     regex: ^['"](@service-cognition|(\.{1,2}/)+(.+/)?service-clients/service-cognition)/client(\.ts)?['"]$
 rule:
   any:
-    # The connect-v2 flag by its definition: read it through
-    # useConnectV2Enabled in lib/queries/connectors.
-    - kind: import_specifier
-      has:
-        field: name
-        regex: ^connectV2$
     # Connector types and values imported from the cognition client.
     - kind: import_specifier
       has:
@@ -51,7 +43,7 @@ rule:
           matches: cognition-client-source
     # The client's generated connector schemas.
     - kind: string
-      regex: service-cognition/generated/schemas/(pipedream|mcp|connect|addServer|updateServer|updateConnector|startAuth|serverResponse|catalog)
+      regex: service-cognition/generated/schemas/(mcp|connect|addServer|updateServer|updateConnector|startAuth|serverResponse|catalog)
       any:
         - inside:
             kind: import_statement

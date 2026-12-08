@@ -80,7 +80,6 @@ function RowList(props: { class?: string; children: JSX.Element }) {
 function HeldConnectors(props: {
   agent: TeamAgent;
   connectors: ReturnType<typeof useConnectors>;
-  container: () => HTMLElement | undefined;
   onRemove: (connector: Connector) => void;
 }) {
   return (
@@ -109,7 +108,6 @@ function HeldConnectors(props: {
                 <AgentConnectorRow
                   agent={props.agent}
                   connector={connector}
-                  container={props.container}
                   onRemove={() => props.onRemove(connector)}
                 />
               )}
@@ -125,7 +123,6 @@ function HeldConnectors(props: {
 function CatalogSearch(props: {
   agent: TeamAgent;
   connectors: ReturnType<typeof useConnectors>;
-  container: () => HTMLElement | undefined;
 }) {
   // Every app it holds, in any state, is already listed above.
   const held = createMemo<ReadonlySet<string>>(
@@ -170,13 +167,7 @@ function CatalogSearch(props: {
             }
           >
             <For each={catalog.entries()}>
-              {(entry) => (
-                <AgentCatalogRow
-                  agent={props.agent}
-                  entry={entry}
-                  container={props.container}
-                />
-              )}
+              {(entry) => <AgentCatalogRow agent={props.agent} entry={entry} />}
             </For>
             <Show
               when={catalog.query.isFetching && catalog.entries().length === 0}
@@ -286,15 +277,9 @@ function AddServer(props: { agent: TeamAgent }) {
 }
 
 function AgentConnections(props: { agent: TeamAgent; onClose: () => void }) {
-  const [panel, setPanel] = createSignal<HTMLElement>();
   const [toRemove, setToRemove] = createSignal<Connector>();
   const connectors = useConnectors({ account: () => props.agent.userId });
   const remove = useRemoveConnectorMutation();
-  // Mount the embedded connect dialog inside this one, so its focus trap
-  // lets the dialog take input.
-  const container = () =>
-    panel()?.closest<HTMLElement>('[role="dialog"]') ?? undefined;
-
   const confirmRemove = () => {
     const connector = toRemove();
     if (!connector) return;
@@ -335,21 +320,16 @@ function AgentConnections(props: { agent: TeamAgent; onClose: () => void }) {
             </Dialog.Title>
           </Panel.Header>
           <Panel.Body scroll>
-            <div ref={setPanel} class="flex flex-col gap-5 px-5 py-5">
+            <div class="flex flex-col gap-5 px-5 py-5">
               <p class="text-sm text-ink-muted">
                 {t('teamAgents.connectionsIntro', { name: props.agent.name })}
               </p>
               <HeldConnectors
                 agent={props.agent}
                 connectors={connectors}
-                container={container}
                 onRemove={setToRemove}
               />
-              <CatalogSearch
-                agent={props.agent}
-                connectors={connectors}
-                container={container}
-              />
+              <CatalogSearch agent={props.agent} connectors={connectors} />
               <AddServer agent={props.agent} />
             </div>
           </Panel.Body>

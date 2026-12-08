@@ -26,11 +26,10 @@ const mocks = vi.hoisted(() => ({
   importChannels: vi.fn(),
   failure: vi.fn(),
   granolaConnected: false,
-  connectV2: false,
 }));
 const [state, setState] = createSignal<ImportState>({ runs: [], entities: [] });
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'me' }));
-// The outage banner's flag; rendering here has no PostHog provider.
+// Feature flags; rendering here has no PostHog provider.
 vi.mock('@app/lib/analytics/posthog', () => ({
   useFeatureFlag: () => () => ({ enabled: false, loading: false }),
 }));
@@ -55,7 +54,6 @@ vi.mock('@queries/connectors', () => ({
   appConnectorKey: (slug: string) => `app/${slug}`,
   connectConnector: mocks.connect,
   readConnectors: mocks.readConnectors,
-  useConnectV2Enabled: () => () => mocks.connectV2,
   useConnectors: () => ({
     list: () => mocks.connectors,
     ready: () => true,
@@ -237,7 +235,7 @@ function provideChannels() {
   setState({
     runs: [],
     entities: ['general', 'random'].map((name) => ({
-      id: name,
+      id: name.toLowerCase(),
       foreign_id: `C${name}`,
       source: 'slack',
       kind: 'channel',
@@ -405,6 +403,7 @@ describe('unified Integrations page', () => {
   it('lists custom servers first, then connected integrations, the rest and the catalog', () => {
     mocks.granolaConnected = true;
     mocks.connectors = [
+      connector({ type: 'app', slug: 'granola' }, 'Granola'),
       connector({ type: 'app', slug: 'posthog' }, 'PostHog'),
       CUSTOM_SERVER,
     ];
@@ -423,27 +422,22 @@ describe('unified Integrations page', () => {
     expect(screen.getByText('Integration catalog')).toBeTruthy();
   });
 
-  it('with connect-v2 on, shows featured rows only once held; the catalog lists the rest', () => {
-    mocks.connectV2 = true;
-    try {
-      mocks.connectors = [connector({ type: 'app', slug: 'linear' }, 'Linear')];
-      render(() => (
-        <IntegrationsView
-          onOpenEmailSettings={() => {}}
-          onOpenMacroMcp={() => {}}
-        />
-      ));
-      const names = screen
-        .getAllByRole('row')
-        .map((row) => row.querySelector('span.font-medium')?.textContent);
-      expect(names).toContain('linear');
-      expect(names).toContain('GitHub');
-      expect(names).not.toContain('Slack');
-      expect(names).not.toContain('notion');
-      expect(names).not.toContain('Granola');
-    } finally {
-      mocks.connectV2 = false;
-    }
+  it('shows featured rows only once held; the catalog lists the rest', () => {
+    mocks.connectors = [connector({ type: 'app', slug: 'linear' }, 'Linear')];
+    render(() => (
+      <IntegrationsView
+        onOpenEmailSettings={() => {}}
+        onOpenMacroMcp={() => {}}
+      />
+    ));
+    const names = screen
+      .getAllByRole('row')
+      .map((row) => row.querySelector('span.font-medium')?.textContent);
+    expect(names).toContain('linear');
+    expect(names).toContain('GitHub');
+    expect(names).not.toContain('Slack');
+    expect(names).not.toContain('notion');
+    expect(names).not.toContain('Granola');
   });
 
   it('lists native Linear and Notion connections as servers, with the server status', () => {
@@ -500,7 +494,6 @@ describe('unified Integrations page', () => {
     await waitFor(() =>
       expect(mocks.connect).toHaveBeenCalledWith({
         key: linear.key,
-        container: undefined,
       })
     );
   });
@@ -531,7 +524,6 @@ describe('unified Integrations page', () => {
     await waitFor(() =>
       expect(mocks.connect).toHaveBeenCalledWith({
         key: tools.key,
-        container: undefined,
       })
     );
   });
@@ -576,6 +568,7 @@ describe('unified Integrations page', () => {
   });
 
   it('filters every row by search', () => {
+    mocks.connectors = [connector({ type: 'app', slug: 'granola' }, 'Granola')];
     render(() => (
       <IntegrationsView
         onOpenEmailSettings={() => {}}
@@ -594,6 +587,7 @@ describe('unified Integrations page', () => {
   });
 
   it('returns from provider details to the list', () => {
+    mocks.connectors = [connector({ type: 'app', slug: 'slack' }, 'Slack')];
     render(() => (
       <IntegrationsView
         onOpenEmailSettings={() => {}}
