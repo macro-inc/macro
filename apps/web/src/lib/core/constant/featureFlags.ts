@@ -226,6 +226,19 @@ export const enableDriveRedesign = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
+/**
+ * Unified project containers in Drive and Projects: projects appear in Drive,
+ * can nest inside folders, contain documents and subfolders in a Files tab,
+ * and support per-item parent-access inheritance restrictions in the Share
+ * modal. Visible in local previews; deployed apps defer to PostHog. Override
+ * with VITE_ENABLE_PROJECT_FOLDERS.
+ */
+export const enableProjectFolders = defineFlag({
+  key: 'enable-project-folders',
+  env: 'ENABLE_PROJECT_FOLDERS',
+  default: LOCAL_ONLY || undefined,
+});
+
 export const ENABLE_PDF_MODIFICATION_DATA_AUTOSAVE = defineFlag({
   env: 'ENABLE_PDF_MODIFICATION_DATA_AUTOSAVE',
   default: true,
@@ -522,9 +535,21 @@ export const enableCrmSelectiveEmailContribution = defineFlag({
   env: 'ENABLE_CRM_SELECTIVE_EMAIL_CONTRIBUTION',
 });
 
+// Internal rollout only. Keep off in dev until every privacy reader and cache
+// transition ships; the server also refuses authoring during the staged rollout.
+export const enableCrmPrivateRecords = defineFlag({
+  key: 'enable-crm-private-records',
+});
+
 // No dev override: the server requires this same remote flag before merging.
 export const enableCrmMerge = defineFlag({
   key: 'enable-crm-merge',
+});
+
+// Off in every environment until all servers preserve phone rows during merges and cleanup.
+export const enableCrmPhoneNumbers = defineFlag({
+  key: 'enable-crm-phone-numbers',
+  env: 'ENABLE_CRM_PHONE_NUMBERS',
 });
 
 // Company collections are paused until ready; preserve stored lists while off.
@@ -642,11 +667,6 @@ export const enableMicrosoftSignup = defineFlag({
   default: onInDev,
 });
 
-export const enableSoupGroupBy = defineFlag({
-  key: 'enable-soup-group-by',
-  default: onInDev,
-});
-
 /**
  * Typed search in the Search view: operators in its field with their
  * suggestions and tips, and the phone's operator pills. Off, the Search view
@@ -656,13 +676,6 @@ export const enableSearchOperators = defineFlag({
   key: 'enable-search-operators',
   env: 'ENABLE_SEARCH_OPERATORS',
   default: onInDev,
-});
-
-// Persist soup filters, predicates and tabs across reloads. PostHog controls
-// production rollout; VITE_ENABLE_SOUP_FILTER_PERSISTENCE overrides locally.
-export const enableSoupFilterPersistence = defineFlag({
-  key: 'enable-soup-filter-persistence',
-  env: 'ENABLE_SOUP_FILTER_PERSISTENCE',
 });
 
 /**
@@ -676,11 +689,6 @@ export const enableSoupFilterPersistence = defineFlag({
 export const enableChannelLocalSync = defineFlag({
   key: 'enable-channel-local-sync',
   env: 'ENABLE_CHANNEL_LOCAL_SYNC',
-});
-
-export const enableSupportedSoupForeignEntities = defineFlag({
-  key: 'enable-supported-soup-foreign-entities',
-  default: onInDev,
 });
 
 export const enableInboxNotifiedSort = defineFlag({
@@ -932,18 +940,8 @@ export const enableAgentNotifications = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
-// The unified notifications view: the /notifications route (redirects to Home
-// when off), the rail bell, its go-to hotkey, and the mobile dock bell's
-// target. PostHog-gated with a dev-mode default; override with
-// VITE_ENABLE_UNIFIED_NOTIFICATIONS.
-export const enableUnifiedNotifications = defineFlag({
-  key: 'enable-unified-notifications',
-  env: 'ENABLE_UNIFIED_NOTIFICATIONS',
-  default: onInDev,
-});
-
 // Keep navigation numbers off in every environment while unread counts are
-// being investigated. Unified unread dots continue to use the subscription.
+// being investigated. Unread dots continue to use the subscription.
 export const enableNavigationUnreadCounts = defineFlag({
   env: 'ENABLE_NAVIGATION_UNREAD_COUNTS',
   default: false,
@@ -988,8 +986,8 @@ export const enableCodexAgents = defineFlag({
 });
 
 // Macro's built-in routine templates (Sort my inbox, Morning brief, ...): the
-// strip above the routines list and New routine's Templates section. Not
-// shared templates, which follow enable-routine-sharing.
+// desktop preview, Discover library, and New routine's Templates section.
+// Shared templates follow enable-routine-sharing.
 export const enableRoutineStarterTemplates = defineFlag({
   key: 'enable-routine-starter-templates',
   env: 'ENABLE_ROUTINE_STARTER_TEMPLATES',

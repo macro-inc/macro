@@ -68,6 +68,11 @@ pub struct MessagePostedMetadata {
     pub attachments: Vec<MessageEventAttachment>,
     /// Message creation timestamp.
     pub created_at: DateTime<Utc>,
+    /// Posted without notifying anyone (`PostMessageNotificationPolicy::Silent`).
+    /// An agent's silent post is not news yet: a placeholder or a step on the
+    /// way, whose finished reply arrives later as `completed_reply`.
+    #[serde(default, skip_serializing_if = "std::ops::Not::not")]
+    pub silent: bool,
 }
 
 impl MessagePostedMetadata {
@@ -98,6 +103,7 @@ impl MessagePostedMetadata {
                 .map(MessageEventAttachment::from)
                 .collect(),
             created_at: message.created_at,
+            silent: false,
         }
     }
 
@@ -122,6 +128,10 @@ pub struct MessageMentionedMetadata {
     pub root_id: Uuid,
     /// Message author; may be a bot.
     pub sender: ChannelSender<'static>,
+    /// User whose invocation produced a bot's post; absent for a person's
+    /// post, an autonomous bot's, and facts published before it was added.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub triggered_by: Option<String>,
     /// Macro Markdown body.
     pub content: String,
     /// The mentioned entity this fact is about (`user`, `bot`, `document`, …).
@@ -189,6 +199,10 @@ pub struct MessageAttachmentCreatedMetadata {
     pub root_id: Uuid,
     /// Actor that added the attachments.
     pub actor: ChannelSender<'static>,
+    /// User whose invocation produced a bot's attachments: the message's
+    /// `triggered_by` when its own bot sender added them.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub triggered_by: Option<String>,
     /// Attachments created by this mutation.
     pub attachments: Vec<MessageEventAttachment>,
 }

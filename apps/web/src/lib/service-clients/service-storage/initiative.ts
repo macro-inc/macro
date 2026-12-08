@@ -13,6 +13,7 @@ import {
   type CreateInitiativeInput,
   DeleteInitiativeDocument,
   EnsureInitiativeDescriptionSurfaceDocument,
+  EnsureInitiativeFolderDocument,
   type GraphqlEntityAccessLevel,
   type InitiativeDetailFieldsFragment,
   InitiativeDocument,
@@ -84,6 +85,8 @@ export function mapInitiativeDetail(project: InitiativeDetailFieldsFragment) {
   const sharing = project.sharePermission;
   return {
     ...mapInitiativeIdentity(project),
+    folderId: project.folderId ?? null,
+    parentFolderId: project.parentFolderId ?? null,
     updatedAt: project.metadata.updatedAt ?? '',
     taskCount: project.taskCount,
     completedTaskCount: project.completedTaskCount,
@@ -118,6 +121,9 @@ export function initiativeUpdateInput(
   return {
     name: input.name,
     memberIds: input.memberIds,
+    ...('parentFolderId' in input
+      ? { parentFolderId: input.parentFolderId }
+      : {}),
     sharePermission: sharing
       ? {
           linkShare: sharing.linkShare,
@@ -245,6 +251,17 @@ export function createInitiativeClient(
               network
             )
           ).ensureInitiativeDescriptionSurface
+      ),
+    ensureFolder: (id: string) =>
+      catchToResult(
+        async () =>
+          (
+            await mutation(
+              EnsureInitiativeFolderDocument,
+              { initiativeId: id },
+              network
+            )
+          ).ensureInitiativeFolder
       ),
     delete: (id: string) =>
       catchToResult(

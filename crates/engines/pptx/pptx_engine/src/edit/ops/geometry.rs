@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 /// `(0, 0)` is the top-left corner of the shape's box before rotation and
 /// flips, x grows to the right and y downward.
 #[derive(Clone, Copy, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 // utoipa ignores `rename_all_fields`, so each struct variant repeats it.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -82,6 +83,7 @@ pub enum PathCommand {
 
 /// How a [`GeometryPath`] is filled (DrawingML's path `fill`).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
@@ -104,6 +106,7 @@ pub enum PathFillMode {
 /// One path of a shape's outline: sub-paths filled together (a sub-path
 /// inside another and running the other way is a hole) and outlined.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -120,6 +123,7 @@ pub struct GeometryPath {
 
 /// How `mergeShapes` combines the shapes (PowerPoint's Merge Shapes).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]

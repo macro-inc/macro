@@ -1,7 +1,11 @@
 import { crmSnapshotAuthorization } from '@app/lib/urql-solid/authorization';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import type { TaskDependencyRecipe } from '../authority.generated';
-import { type IdentityBindingWire, LOCAL_COMMIT_FAILED } from '../protocol';
+import {
+  type EmailTrashRestoreSnapshot,
+  type IdentityBindingWire,
+  LOCAL_COMMIT_FAILED,
+} from '../protocol';
 /**
  * Typed entry point for durable optimistic GraphQL mutations.
  *
@@ -122,6 +126,12 @@ export type QueryRevalidation = {
   onlyOnLinkFailure?: boolean;
 };
 
+/** Receipt of durable enqueue, with optional host-captured email preimages. */
+export type OptimisticMutationEnqueued = {
+  transactionId?: string;
+  emailTrashRestore?: EmailTrashRestoreSnapshot;
+};
+
 export type OptimisticMutationOptions = {
   /** Authority epoch in which cached source records were read. */
   snapshotRejected?: boolean;
@@ -136,7 +146,7 @@ export type OptimisticMutationOptions = {
   identityBindings?: readonly IdentityBindingWire[];
   /** Runs after durable layer installation, independently of HTTP settlement,
    * with the queue's transaction (none when a disabled cache sends it on). */
-  onEnqueued?: (enqueued: { transactionId?: string }) => void;
+  onEnqueued?: (enqueued: OptimisticMutationEnqueued) => void;
   /**
    * Answers with a `MutationNotQueuedError` when the queue does not take the
    * mutation, instead of sending it straight out past the ones the queue keeps.
@@ -673,12 +683,16 @@ export class LocalCommitFailedError extends Error {
 /** Acknowledge installation without allowing caller code to interrupt queue routing. */
 export function notifyOptimisticMutationEnqueued(
   op: Operation,
-  transactionId?: string
+  transactionId?: string,
+  emailTrashRestore?: EmailTrashRestoreSnapshot
 ): void {
   const notify: unknown = op.context[OPTIMISTIC_ENQUEUED_CONTEXT_KEY];
   if (typeof notify !== 'function') return;
   try {
-    notify({ transactionId });
+    notify({
+      transactionId,
+      ...(emailTrashRestore ? { emailTrashRestore } : {}),
+    });
   } catch (error) {
     console.warn('Optimistic enqueue acknowledgement failed', error);
   }

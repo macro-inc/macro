@@ -6,6 +6,7 @@
 // CRM, and has one contact, at a company domain no other test writes to.
 
 import type { Page } from '@playwright/test';
+import type { CrmContactResponse } from '../../src/lib/service-clients/service-storage/generated/schemas/crmContactResponse';
 import { body, loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { readMailbox } from './harness/journeys';
@@ -66,7 +67,7 @@ async function teamWithContact(mailbox: Mailbox) {
   expect(shared.enabled).toBe(true);
   const domain = companyDomain(mailbox);
   const grace = `grace@${domain}`;
-  const contact = await crm<{ id: string }>(mailbox, '/contacts', {
+  const contact = await crm<CrmContactResponse>(mailbox, '/contacts', {
     method: 'POST',
     body: { name: 'Grace', email: grace },
   });
@@ -82,7 +83,20 @@ async function openEmails(page: Page, mailbox: Mailbox, contactId: string) {
 /** The CRM's page of Settings, with the lists of excluded domains. */
 async function openPrivacy(page: Page, mailbox: Mailbox) {
   await mailbox.open('/app/mail/~/settings/crm');
-  await expect(page.getByText('Team blacklist')).toBeVisible();
+  const settings = page.locator('[data-settings-panel]');
+  await expect(
+    settings.getByText('Blocked domains', { exact: true })
+  ).toHaveCount(1);
+  const navigation = settings.getByRole('button', {
+    name: 'Show navigation',
+    exact: true,
+  });
+  if (await navigation.isVisible()) await navigation.click();
+  await settings.getByRole('searchbox').fill('blocked');
+  await settings.getByRole('button', { name: /^Blocked domains/ }).click();
+  await expect(
+    settings.locator('[data-settings-target="blocked-domains"]')
+  ).toBeFocused();
 }
 
 for (const provider of PROVIDERS) {
@@ -92,6 +106,89 @@ for (const provider of PROVIDERS) {
     test.use({ provider });
     test.beforeEach(({ page }) => loadAppSteadily(page));
 
+    // A refused value must remain editable; a successful save must wait for
+    // the server and publish its normalized answer, including removal.
+    test('phone edits retain refused input and persist the saved numbers', async ({
+      page,
+      mailbox,
+    }) => {
+      const { contact } = await teamWithContact(mailbox);
+      await mailbox.open(`/app/companies/contact/${contact.id}`);
+      await page
+        .getByRole('button', { name: 'Show details', exact: true })
+        .click();
+      await page
+        .getByRole('button', { name: 'Add phone', exact: true })
+        .click();
+      const input = page.getByRole('textbox', { name: 'Phone', exact: true });
+      await input.fill('202 555 0143');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await expect(input).toHaveAttribute('aria-invalid', 'true');
+      await expect(input).toHaveValue('202 555 0143');
+      await expect(page.getByRole('alert')).toBeVisible();
+
+      const sent = Promise.withResolvers<void>();
+      const release = Promise.withResolvers<void>();
+      const path = `**/crm/contacts/${contact.id}/phones`;
+      await page.route(
+        path,
+        async (route) => {
+          sent.resolve();
+          await release.promise;
+          await route.continue();
+        },
+        { times: 1 }
+      );
+      await input.fill('+1 (202) 555-0143');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      await sent.promise;
+      try {
+        await expect(input).toBeVisible();
+        await expect(input).toHaveAttribute('readonly', '');
+      } finally {
+        release.resolve();
+      }
+      const call = page.getByRole('link', {
+        name: 'Call +1 202-555-0143',
+        exact: true,
+      });
+      await expect(call).toHaveAttribute('href', 'tel:+12025550143');
+      await expect(input).toHaveCount(0);
+      expect(
+        await crm(mailbox, `/contacts/${contact.id}/phones`)
+      ).toMatchObject({
+        phones: [{ phone: '+12025550143' }],
+      });
+
+      await page.getByText('+1 202-555-0143', { exact: true }).hover();
+      await page
+        .getByRole('button', { name: 'Edit phone', exact: true })
+        .click();
+      await input.fill('+1 202 555 0144');
+      await page.getByRole('button', { name: 'Save', exact: true }).click();
+      const changed = page.getByRole('link', {
+        name: 'Call +1 202-555-0144',
+        exact: true,
+      });
+      await expect(changed).toHaveAttribute('href', 'tel:+12025550144');
+      expect(
+        await crm(mailbox, `/contacts/${contact.id}/phones`)
+      ).toMatchObject({
+        phones: [{ phone: '+12025550144' }],
+      });
+
+      await page.getByText('+1 202-555-0144', { exact: true }).hover();
+      await page
+        .getByRole('button', { name: 'Remove phone', exact: true })
+        .click();
+      await expect(changed).toHaveCount(0);
+      expect(
+        await crm(mailbox, `/contacts/${contact.id}/phones`)
+      ).toMatchObject({
+        phones: [],
+      });
+    });
+
     // New email sends to the contact and lists the sent message on its
     // record. Mail sync must also preserve that contact's identity.
     test('New email reuses the manual contact and shows the sent mail', async ({
@@ -99,6 +196,17 @@ for (const provider of PROVIDERS) {
       mailbox,
     }) => {
       const { team, grace, contact } = await teamWithContact(mailbox);
+      // Manual creation files this address under its domain's company.
+      // Sending must preserve that company and the existing contact.
+      expect(contact.companyId).toEqual(expect.any(String));
+      expect(contact.companyDomainEmails).toEqual([grace]);
+      await mailbox.open(`/app/companies/contact/${contact.id}`);
+      await expect(
+        page
+          .getByRole('heading', { name: 'Grace', exact: true })
+          .locator('..')
+          .getByText('Team', { exact: true })
+      ).toBeVisible();
       const emails = await openEmails(page, mailbox, contact.id);
       await expect(
         emails.getByText('No emails with this contact yet.')
@@ -148,7 +256,9 @@ for (const provider of PROVIDERS) {
          JOIN crm_contact_emails e ON e.contact_id = c.id
          WHERE c.team_id = '${team.id}' AND e.email = '${grace}'`
       );
-      expect(records).toEqual([{ id: contact.id, company_id: null }]);
+      expect(records).toEqual([
+        { id: contact.id, company_id: contact.companyId },
+      ]);
       expect(await sources()).toEqual([{ contact_id: contact.id }]);
 
       // The sent message is mail with the contact: the record lists it, for

@@ -59,7 +59,12 @@ export function createQueue(activity: () => void) {
    * `stalled` engine answers nothing: the host gives up on a record read
    * after its request timeout, and waits on everything else.
    */
-  const state = { readStallMs: 0, refusedEnqueues: 0, stalled: false };
+  const state = {
+    readStallMs: 0,
+    refusedEnqueues: 0,
+    stalled: false,
+    storageGeneration: '00000000-0000-4000-8000-000000000001',
+  };
   /** Query answers the network gave the cache to keep, in order. */
   const writes: {
     operationName?: string | null;
@@ -415,9 +420,7 @@ export function createQueue(activity: () => void) {
     const host = {
       clientId: 'page',
       currentRevision: answer(() => INITIAL_CACHE_REVISION),
-      currentStorageGeneration: answer(
-        () => '00000000-0000-4000-8000-000000000001'
-      ),
+      currentStorageGeneration: answer(() => state.storageGeneration),
       readQuery: answer(() => ({ kind: 'miss' as const })),
       readRecordsByKeys: async (args: { keys: string[] }) => {
         if (state.stalled) {

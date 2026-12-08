@@ -52,8 +52,22 @@ impl CreditGrantRepo for PgCreditGrantRepo {
         .execute(&mut *tx)
         .await
         .map_err(storage)?;
+        let inserted = result.rows_affected() == 1;
+        if !inserted {
+            let recorded_payer = sqlx::query_scalar!(
+                "SELECT user_id FROM ai_credit_ledger WHERE id = $1",
+                grant.id
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(storage)?;
+            if recorded_payer != payer.as_ref() {
+                return Err(BillingError::CreditGrantPayerMismatch);
+            }
+        }
+
         tx.commit().await.map_err(storage)?;
-        Ok(result.rows_affected() == 1)
+        Ok(inserted)
     }
 
     async fn credit_grant_balance_cents(&self, payer: &MacroUserIdStr<'_>) -> Result<i64> {

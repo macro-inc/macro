@@ -5,7 +5,9 @@ run: `cache-core`, its storage (`cache-turso`, `turso-opfs`), schema metadata,
 the wasm shell, the bench and fuzzer, the `predicate_index` IR, and the Soup
 filter compilers it evaluates (`item_filter_index`, `soup_filter_projection`,
 `soup_filter_cache_adapter`). How it works:
-[GraphQL cache](../../docs/architecture/graphql-cache.md).
+[GraphQL cache](../../docs/architecture/graphql-cache.md). Channel timelines:
+[channel timeline cache](../../docs/architecture/channel-timeline-cache.md); after
+changing `seq` admission, raise `PROPTEST_CASES` for `cache_core/tests/channel_model.rs`.
 
 Layer: `client` in [`.config/layers.toml`](../../.config/layers.toml). These
 crates stay wasm-safe and out of hakari's workspace-hack; `cargo x deps`

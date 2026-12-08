@@ -22,7 +22,6 @@ const context = {
   facetContext: { notificationSource: undefined as never },
   capabilities: {
     calendar: true,
-    foreignEntities: true,
     notifiedSort: true,
     snippets: true,
   },

@@ -1296,7 +1296,12 @@ export function createMutationQueueRunner(
     epoch: ClaimEpoch,
     pending?: PendingMutationEnqueue
   ): Promise<OperationResult | undefined> {
-    if (!pending) notifyOptimisticMutationEnqueued(op, enqueue.transactionId);
+    if (!pending)
+      notifyOptimisticMutationEnqueued(
+        op,
+        enqueue.transactionId,
+        enqueue.emailTrashRestore
+      );
     if (!isCurrent(epoch))
       return queuedMutationResult(op, enqueue.transactionId);
     if (enqueue.upsertKind.kind === 'replaced-pending') {
@@ -1315,7 +1320,11 @@ export function createMutationQueueRunner(
     const abandoned = pending?.state() === 'retired';
     pending?.release();
     if (pending && !abandoned)
-      notifyOptimisticMutationEnqueued(op, enqueue.transactionId);
+      notifyOptimisticMutationEnqueued(
+        op,
+        enqueue.transactionId,
+        enqueue.emailTrashRestore
+      );
     // Enqueue IDs are monotonic and immutable. A delayed acknowledgement must
     // not replace the live observer for a head already claimed by the pump.
     const initialClaim = enqueue.initialClaim;

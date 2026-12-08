@@ -1,5 +1,7 @@
 //! Unit tests for PropertiesServiceImpl using mockall-generated repo.
 
+mod agent_assignees;
+mod attach;
 mod company_deal_fields;
 mod database_rows;
 mod initiatives;
@@ -4164,6 +4166,64 @@ async fn bulk_entity_property_event_removal_only_no_row_does_not_publish() {
         EntityOptionUpdateOutcome::Applied { option_ids } if option_ids.is_empty()
     ));
     assert!(event_broker.events().is_empty());
+}
+
+#[tokio::test]
+async fn bulk_option_deltas_reject_dependency_ids_before_repository_work() {
+    use crate::model::EntityPropertyOptionUpdate;
+    use system_properties_core::model::SystemPropertyKey;
+
+    for property_id in [
+        SystemPropertyKey::DEPENDS_ON_UUID,
+        SystemPropertyKey::BLOCKING_UUID,
+    ] {
+        for (add_option_ids, remove_option_ids) in [
+            (vec![Uuid::from_u128(0xB2)], vec![]),
+            (vec![], vec![Uuid::from_u128(0xB3)]),
+        ] {
+            let service = PropertiesServiceImpl::new(
+                MockPropertiesRepo::new(),
+                None::<MockPermissionService>,
+                None::<MockNotificationService>,
+            );
+            let result = service
+                .bulk_update_entity_property_options(
+                    &edit_receipt("doc1", EntityType::Document),
+                    vec![
+                        EntityPropertyOptionUpdate {
+                            property_definition_id: Uuid::from_u128(0xA1),
+                            add_option_ids: vec![Uuid::from_u128(0xB1)],
+                            remove_option_ids: vec![],
+                        },
+                        EntityPropertyOptionUpdate {
+                            property_definition_id: property_id,
+                            add_option_ids: add_option_ids.clone(),
+                            remove_option_ids: remove_option_ids.clone(),
+                        },
+                    ],
+                )
+                .await;
+            assert!(matches!(
+                result,
+                Err(PropertiesErr::DependencyOptionDeltaUnsupported)
+            ));
+
+            for receipts in [vec![], vec![edit_receipt("doc1", EntityType::Document)]] {
+                let result = service
+                    .bulk_update_entities_property_options(
+                        &receipts,
+                        property_id,
+                        add_option_ids.clone(),
+                        remove_option_ids.clone(),
+                    )
+                    .await;
+                assert!(matches!(
+                    result,
+                    Err(PropertiesErr::DependencyOptionDeltaUnsupported)
+                ));
+            }
+        }
+    }
 }
 
 #[tokio::test]

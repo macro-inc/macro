@@ -31,11 +31,34 @@ export function parseCacheAuthority(value: unknown): CacheAuthority {
   return CacheAuthoritySchema.parse(value);
 }
 
+/**
+ * Whether the owner emptied its storage moving from `previous` to `next`, as
+ * `transition_crm_authority` in `soup_filter_cache_adapter` does: a proof into
+ * denial or off the team the cache was filled under, or the finish of a closed
+ * marker an earlier build left. Queued writes survive it.
+ */
+export function authorityClearedStorage(
+  previous: CacheAuthority | undefined,
+  next: CacheAuthority
+): boolean {
+  if (!previous || previous.generation === next.generation || !next.ready)
+    return false;
+  if (previous.policy != null && !previous.ready) return true;
+  if (next.policy?.endsWith(':denied')) return true;
+  const team = (policy: string | null | undefined) => policy?.split(':')[0];
+  return (
+    previous.policy != null &&
+    previous.policy !== 'none' &&
+    team(previous.policy) !== team(next.policy)
+  );
+}
+
 /** Host-local observations of owner-issued generations, with no policy authority. */
 export function createAuthorityObserver(identity: string) {
   let current: CacheAuthority | undefined;
   let version = 0;
   const listeners = new Set<(authority: CacheAuthority) => void>();
+  const clearedListeners = new Set<() => void>();
   const observer = {
     snapshot: () => current,
     version: () => version,
@@ -67,11 +90,14 @@ export function createAuthorityObserver(identity: string) {
         if (source === 'current' && current) return current;
         throw new StaleCacheAuthorityError();
       }
+      const previous = current;
       current = next;
       rememberGeneration(next);
       if (changed) {
         version += 1;
         for (const listener of listeners) listener(next);
+        if (authorityClearedStorage(previous, next))
+          for (const listener of clearedListeners) listener();
       }
       return next;
     },
@@ -82,6 +108,13 @@ export function createAuthorityObserver(identity: string) {
       listeners.add(callback);
       return () => {
         listeners.delete(callback);
+      };
+    },
+    /** The owner emptied its storage, keeping the queue. */
+    onStorageCleared(callback: () => void) {
+      clearedListeners.add(callback);
+      return () => {
+        clearedListeners.delete(callback);
       };
     },
     reset() {

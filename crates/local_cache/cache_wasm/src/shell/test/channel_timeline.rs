@@ -111,7 +111,7 @@ async fn a_response_and_its_channel_commit_cross_the_js_boundary_together() {
         changes("8", "9", &[]),
     ))
     .await;
-    resolved(engine.stage_hydrate()).await;
+    resolved(engine.stage_write()).await;
     let hydrated: Value = from_js(resolved(engine.commit_hydrate()).await);
     assert_eq!(
         hydrated["channel"],

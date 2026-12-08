@@ -197,6 +197,167 @@ async fn a_personal_address_the_team_keeps_out_scans_no_history(
     .await?;
 
     assert_eq!(scans, 0);
+    let recovered_scans = scans_during(
+        &gate,
+        service.populate_contact_without_hints(&team, &link, "owner@example.com", &personal, None),
+    )
+    .await?;
+    assert_eq!(recovered_scans, 0);
     assert!(contact_interactions(&pool, team).await?.is_empty());
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn lost_hints_recover_sent_history_before_unknown_company_admission(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (team, link, gate, service) = setup(&pool).await?;
+    let sent = Utc::now() - Duration::days(5);
+    let received = Utc::now() - Duration::days(1);
+    insert_interaction(&pool, link, CONTACT, sent, true).await?;
+    insert_interaction(&pool, link, CONTACT, received, false).await?;
+
+    let scans = scans_during(
+        &gate,
+        service.populate_contact_without_hints(
+            &team,
+            &link,
+            "owner@example.com",
+            &CONTACT.to_uppercase(),
+            None,
+        ),
+    )
+    .await?;
+
+    assert_eq!(
+        scans, 2,
+        "recover hints, then recheck eligibility at the write"
+    );
+    let recorded = contact_interactions(&pool, team).await?;
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(recorded[0].0.timestamp_micros(), sent.timestamp_micros());
+    assert_eq!(
+        recorded[0].1.timestamp_micros(),
+        received.timestamp_micros()
+    );
+    assert_eq!(
+        count_companies_for_domain(&pool, team, "client.example.com").await?,
+        1
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn lost_hints_never_promote_received_or_excluded_mail_to_sent(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::{
+        company_metadata_resolver::{CompanyMetadataResolver, DomainResolution},
+        email_policy_api::EmailPolicyActor,
+        email_privacy::{EmailPrivacyChange, EmailPrivacyRepository},
+    };
+    use std::sync::atomic::{AtomicUsize, Ordering};
+
+    #[derive(Clone, Default)]
+    struct Resolver(Arc<AtomicUsize>);
+    impl CompanyMetadataResolver for Resolver {
+        async fn resolve(&self, _: &str) -> DomainResolution {
+            self.0.fetch_add(1, Ordering::SeqCst);
+            DomainResolution::Unavailable
+        }
+    }
+
+    let (team, link, gate, _) = setup(&pool).await?;
+    let at = Utc::now() - Duration::days(1);
+    insert_interaction(&pool, link, CONTACT, at, false).await?;
+    for exclude_sent in [false, true] {
+        let mut repo = CompaniesRepositoryImpl::new(pool.clone());
+        repo.after_eligible_scan = Some(gate.clone());
+        if exclude_sent {
+            let thread = insert_interaction(&pool, link, CONTACT, at, true).await?;
+            repo.change_email_privacy(
+                team,
+                OWNER,
+                &EmailPolicyActor::member(),
+                EmailPrivacyChange::SetThreadExclusion {
+                    thread_id: thread,
+                    excluded: true,
+                },
+            )
+            .await?;
+        }
+        let resolver = Resolver::default();
+        let service = CrmServiceImpl::new(repo, resolver.clone());
+        let scans = scans_during(
+            &gate,
+            service.populate_contact_without_hints(
+                &team,
+                &link,
+                "owner@example.com",
+                CONTACT,
+                None,
+            ),
+        )
+        .await?;
+        assert_eq!(scans, 1);
+        assert_eq!(resolver.0.load(Ordering::SeqCst), 0);
+        assert!(contact_interactions(&pool, team).await?.is_empty());
+        assert_eq!(
+            count_companies_for_domain(&pool, team, "client.example.com").await?,
+            0
+        );
+    }
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn mixed_direction_hints_do_not_move_the_sent_anchor_to_received_mail(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (team, link, gate, service) = setup(&pool).await?;
+    let first_sent = Utc::now() - Duration::days(5);
+    let earlier_received = first_sent - Duration::days(5);
+    let last_sent = Utc::now() - Duration::days(1);
+    insert_interaction(&pool, link, CONTACT, first_sent, true).await?;
+    scans_during(
+        &gate,
+        service.populate_contact(
+            &team,
+            &link,
+            "owner@example.com",
+            CONTACT,
+            None,
+            first_sent,
+            first_sent,
+            true,
+        ),
+    )
+    .await?;
+    insert_interaction(&pool, link, CONTACT, earlier_received, false).await?;
+    insert_interaction(&pool, link, CONTACT, last_sent, true).await?;
+    scans_during(
+        &gate,
+        service.populate_contact(
+            &team,
+            &link,
+            "owner@example.com",
+            CONTACT,
+            None,
+            earlier_received,
+            last_sent,
+            true,
+        ),
+    )
+    .await?;
+    let recorded = contact_interactions(&pool, team).await?;
+    assert_eq!(recorded.len(), 1);
+    assert_eq!(
+        recorded[0].0.timestamp_micros(),
+        first_sent.timestamp_micros()
+    );
+    assert_eq!(
+        recorded[0].1.timestamp_micros(),
+        last_sent.timestamp_micros()
+    );
     Ok(())
 }

@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { ContactCompanyProperty } from '../components/contact-company-property';
 import {
@@ -12,6 +12,10 @@ import {
   ContactLinkedinChip,
   ContactLinkedinList,
 } from '../components/contact-linkedin-property';
+import {
+  ContactPhoneChip,
+  ContactPhonesList,
+} from '../components/contact-phones-property';
 import { useCrmContext } from '../context/crm-context';
 import {
   type CrmContact,
@@ -113,6 +117,42 @@ export function ContactLinkedinField(props: {
               await mutation.mutateAsync({ contactId, url });
             }}
           />
+        </Show>
+      )}
+    </Show>
+  );
+}
+
+export function ContactPhonesField(props: {
+  contact: CrmContact;
+  surface: ContactPropertySurface;
+}) {
+  const mutation = useCrmContext().editContactPhones();
+  const enabled = useCrmContext().phoneNumbers;
+  return (
+    <Show when={props.contact.id} keyed>
+      {(contactId) => (
+        <Show when={enabled().enabled && props.contact.phones !== undefined}>
+          <Show
+            when={props.surface === 'details'}
+            fallback={
+              <For each={props.contact.phones}>
+                {(phone) => <ContactPhoneChip phone={phone} />}
+              </For>
+            }
+          >
+            <ContactPhonesList
+              phones={props.contact.phones ?? []}
+              errorMessage={(error) =>
+                thrownResultErrorHasCode(error, 'BAD_REQUEST')
+                  ? t('crm.phoneInvalid')
+                  : editError(error)
+              }
+              save={async (phones) => {
+                await mutation.mutateAsync({ contactId, phones });
+              }}
+            />
+          </Show>
         </Show>
       )}
     </Show>

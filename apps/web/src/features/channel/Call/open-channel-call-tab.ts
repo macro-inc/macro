@@ -1,5 +1,5 @@
-import { globalSplitManager } from '@app/signal/splitLayout';
 import { URL_PARAMS } from '@channel/Channel/link';
+import { focusChannelSplit } from './focus-channel-split';
 import {
   isNativeCallEnabled,
   setNativeCallKitVideoOverlayMode,
@@ -13,18 +13,8 @@ export async function openChannelCallTab(
   channelId: string,
   options?: { callId: string }
 ): Promise<void> {
-  const manager = globalSplitManager();
-  if (!manager || !channelId) return;
-
-  const existing = manager.getSplitByContent('channel', channelId);
-  if (existing) {
-    existing.activate();
-  } else {
-    manager.openWithSplit(
-      { type: 'channel', id: channelId },
-      { activate: true, referredFrom: 'sidebar' }
-    );
-  }
+  const manager = focusChannelSplit(channelId, 'sidebar');
+  if (!manager) return;
 
   // Native calls own their call surface. Activating the same channel alone
   // cannot reopen a minimized native overlay.

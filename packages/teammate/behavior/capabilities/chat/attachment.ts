@@ -6,6 +6,7 @@
  */
 import { match } from 'ts-pattern';
 import { type ShownImage, showImage } from '../../agent/content.ts';
+import { ImageFitTimeoutError } from './image.ts';
 import type { EmailLine } from './macro.ts';
 
 /** An attachment as fetched from Macro, before it is shaped for the model. */
@@ -20,7 +21,16 @@ export type Fetched =
   /** Past the download cap: never read whole. */
   | { readonly kind: 'too_large'; readonly bytes: number }
   /** A kind of attachment, or file, the agent can't view: video, audio, an archive. */
-  | { readonly kind: 'unsupported'; readonly type: string };
+  | { readonly kind: 'unsupported'; readonly type: string }
+  /**
+   * Every way of reading it failed: why, and each way that was tried and
+   * what came of it, in order (`attachment-fetch.ts`).
+   */
+  | {
+      readonly kind: 'unreachable';
+      readonly reason: string;
+      readonly tried: readonly string[];
+    };
 
 /** An image fitted for any model: no edge over `longEdge` px, in a type every model reads. */
 export type Shrunk = {
@@ -29,7 +39,7 @@ export type Shrunk = {
   readonly resized: boolean;
 };
 
-/** Fits an image for the model; throws when the bytes aren't an image it can decode. */
+/** Fits an image for the model. The fit can fail to decode or exceed its deadline. */
 export type Shrink = (bytes: Uint8Array) => Promise<Shrunk>;
 
 /** How much of a file's text is shown: about 15k tokens, inside a tool result's limit. */
@@ -72,7 +82,12 @@ export type Viewed =
       readonly note: string;
       readonly messages: readonly EmailLine[];
     }
-  | { readonly kind: 'not_viewable'; readonly reason: string };
+  | {
+      readonly kind: 'not_viewable';
+      readonly reason: string;
+      /** When it couldn't be fetched: each way that was tried, and what came of it. */
+      readonly tried?: readonly string[];
+    };
 
 /** The span's outcome for each result. */
 export type ViewOutcome =
@@ -81,6 +96,8 @@ export type ViewOutcome =
   | 'email'
   | 'too_large'
   | 'unsupported'
+  | 'unreachable'
+  | 'timeout'
   | 'undecodable';
 
 /** What the agent is shown, and what the span records of it. */
@@ -100,7 +117,13 @@ export const viewed = async (
       let shrunk: Shrunk;
       try {
         shrunk = await shrink(bytes);
-      } catch {
+      } catch (error) {
+        if (error instanceof ImageFitTimeoutError) {
+          return {
+            viewed: { kind: 'not_viewable', reason: error.message },
+            outcome: 'timeout',
+          };
+        }
         return {
           viewed: {
             kind: 'not_viewable',
@@ -171,6 +194,13 @@ export const viewed = async (
           reason: `a ${type} attachment can't be viewed`,
         },
         outcome: 'unsupported',
+      })
+    )
+    .with(
+      { kind: 'unreachable' },
+      async ({ reason, tried }): Promise<Shown> => ({
+        viewed: { kind: 'not_viewable', reason, tried },
+        outcome: 'unreachable',
       })
     )
     .exhaustive();

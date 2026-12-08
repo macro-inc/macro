@@ -2,6 +2,7 @@ import type { TraceContext } from '@macro-inc/observability';
 import {
   MoveEntitiesDocument,
   SaveEmailDraftDocument,
+  SetEmailThreadFolderStatesDocument,
 } from '@service-storage/graphql/generated/graphql';
 import {
   CombinedError,
@@ -43,7 +44,10 @@ import {
   NOOP_MUTATION_ATTEMPT_TELEMETRY,
   NOOP_MUTATION_QUEUE_TELEMETRY,
 } from './mutation-queue-telemetry';
-import { optimisticMutationDispositionOf } from './optimistic';
+import {
+  optimisticMutationContext,
+  optimisticMutationDispositionOf,
+} from './optimistic';
 
 beforeEach(() => vi.useFakeTimers());
 afterEach(() => {
@@ -1487,6 +1491,43 @@ it("reads every list again in a replayed attempt's trace", async () => {
   expect(refetchAll).toBe(true);
   expect(reread && mutationTraceParentOf(reread)).toBe(attemptTrace);
 });
+
+it.each([true, false])(
+  'delivers the optional Trash snapshot before forwarding the mutation: %s',
+  async (withSnapshot) => {
+    const { runner, forwarded } = fixture();
+    const receipts: unknown[] = [];
+    const forwardCounts: number[] = [];
+    const source = operation(SetEmailThreadFolderStatesDocument, {
+      input: { field: 'TRASHED', value: true, threadIds: ['thread'] },
+    });
+    const op = makeOperation('mutation', source, {
+      ...source.context,
+      ...optimisticMutationContext(
+        {},
+        {
+          onEnqueued: (receipt) => {
+            receipts.push(receipt);
+            forwardCounts.push(forwarded.length);
+          },
+        }
+      ),
+    });
+    const queued = enqueue(op, '1');
+    const snapshot = { generation: 'generation', records: [] };
+    if (withSnapshot) queued.emailTrashRestore = snapshot;
+    await runner.admit(op, queued, runner.epoch());
+    expect(receipts).toEqual([
+      {
+        transactionId: '1',
+        ...(withSnapshot ? { emailTrashRestore: snapshot } : {}),
+      },
+    ]);
+    expect(forwardCounts).toEqual([0]);
+    expect(forwarded).toHaveLength(1);
+    runner.dispose();
+  }
+);
 
 it('leaves a live write with nothing to render to its caller', async () => {
   const { runner, forwarded, revalidate } = fixture();
