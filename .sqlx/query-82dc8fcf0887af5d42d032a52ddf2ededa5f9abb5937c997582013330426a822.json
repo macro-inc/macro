@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "SELECT hidden, email_sync,\n                      EXISTS (SELECT 1 FROM crm_domains d\n                              WHERE d.company_id = scoped.id AND LOWER(d.domain) = $3) AS \"holds!\"\n               FROM (SELECT id, team_id, hidden, email_sync FROM crm_companies WHERE id = $1 OFFSET 0) scoped\n               WHERE team_id = $2",
+  "query": "SELECT hidden, email_sync,\n                      EXISTS (SELECT 1 FROM crm_domains d\n                              WHERE d.company_id = scoped.id AND LOWER(d.domain) = $3) AS \"holds!\"\n               FROM (SELECT id, team_id, hidden, email_sync FROM crm_companies\n                     WHERE id = $1 AND (visibility = 'team' OR user_id = $4) OFFSET 0) scoped\n               WHERE team_id = $2",
   "describe": {
     "columns": [
       {
@@ -23,6 +23,7 @@
       "Left": [
         "Uuid",
         "Uuid",
+        "Text",
         "Text"
       ]
     },
@@ -32,5 +33,5 @@
       null
     ]
   },
-  "hash": "c7baaeafdeb6941c7bd4a83630dcf2b3de8b4c0fee33dc04c62e3f3afb6c6a70"
+  "hash": "82dc8fcf0887af5d42d032a52ddf2ededa5f9abb5937c997582013330426a822"
 }

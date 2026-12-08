@@ -589,6 +589,10 @@ pub enum CrmError {
     /// The team already tracks a company for the requested domain.
     #[error("a crm company already exists for this domain")]
     CompanyAlreadyExistsForTeam,
+    /// A domain is reserved by a company private to another member. The
+    /// conflict never identifies the company or its owner.
+    #[error("a teammate keeps a company with this domain private")]
+    CompanyDomainPrivate,
     /// Another company of the team already tracks the domain being added.
     /// `None` when the caller cannot see it (an archived company, for a
     /// member).
@@ -634,6 +638,7 @@ impl CrmError {
             CrmError::Contended => "contended",
             CrmError::CompanyNotFoundForTeam | CrmError::ContactNotFoundForTeam => "not_found",
             CrmError::CompanyAlreadyExistsForTeam
+            | CrmError::CompanyDomainPrivate
             | CrmError::CompanyDomainTaken(_)
             | CrmError::ContactAlreadyExistsForCompany
             | CrmError::ContactAlreadyExistsForTeam => "conflict",
@@ -651,6 +656,9 @@ pub struct CompanyDomainHolder {
     pub name: Option<String>,
     /// Whether the company is archived.
     pub hidden: bool,
+    /// The private owner's identity, used only by domain conflict policy.
+    /// Team records have no private owner; transport responses omit this fact.
+    pub private_owner: Option<macro_user_id::user_id::MacroUserIdStr<'static>>,
 }
 
 /// Contact fields plus the owning team/company and the viewer's history.

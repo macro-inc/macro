@@ -273,6 +273,7 @@ impl CompaniesRepositoryImpl {
                     false,
                     first_at,
                     last_at,
+                    None,
                 )
                 .await?;
 
@@ -1101,12 +1102,13 @@ impl CompaniesRepositoryImpl {
         manually_created: bool,
         first_at: DateTime<Utc>,
         last_at: DateTime<Utc>,
+        created_by: Option<&str>,
     ) -> Result<(uuid::Uuid, bool), CrmError> {
         let new_company = sqlx::query!(
             r#"
             INSERT INTO crm_companies
-                (id, team_id, custom_name, manually_created, first_interaction, last_interaction)
-            VALUES ($6, $1, $2, $3, $4, $5)
+                (id, team_id, custom_name, manually_created, first_interaction, last_interaction, created_by)
+            VALUES ($6, $1, $2, $3, $4, $5, $7)
             RETURNING id
             "#,
             team_id,
@@ -1115,6 +1117,7 @@ impl CompaniesRepositoryImpl {
             first_at,
             last_at,
             company_id,
+            created_by,
         )
         .fetch_one(&mut **tx)
         .await
@@ -1524,6 +1527,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
+        actor: Option<&str>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         let normalized_domain = domain.map(str::to_ascii_lowercase);
 
@@ -1533,6 +1537,16 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        // Serialize ownership checks with privacy changes before domain locks.
+        Self::lock_email_privacy(&mut tx, *team_id, false).await?;
         // Same lock populate/depopulate take, so a concurrent populate
         // for the domain can't slip a row in between our existence
         // check and insert.
@@ -1549,14 +1563,18 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             Self::lock_team_domain(&mut tx, team_id, &format!("create-company:{id}")).await?;
             Self::refuse_made_import(&mut tx, import.as_ref()).await?;
             let existing = sqlx::query_scalar!(
-                "SELECT id FROM crm_companies WHERE id = $1 AND team_id = $2",
+                r#"SELECT (visibility = 'team' OR user_id = $3) IS TRUE AS "visible!" FROM crm_companies WHERE id = $1 AND team_id = $2"#,
                 id,
                 team_id,
+                actor,
             )
             .fetch_optional(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            if existing.is_some() {
+            if existing == Some(false) {
+                return Err(CrmError::CompanyNotFoundForTeam);
+            }
+            if existing == Some(true) {
                 Self::mark_import(&mut tx, import).await?;
                 tx.commit()
                     .await
@@ -1569,11 +1587,21 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         }
 
         if let Some(domain) = &normalized_domain
-            && Self::find_company_by_domain(&mut tx, team_id, domain)
-                .await?
-                .is_some()
+            && let Some((holder_id, _)) =
+                Self::find_company_by_domain(&mut tx, team_id, domain).await?
         {
-            return Err(CrmError::CompanyAlreadyExistsForTeam);
+            let private_owner = sqlx::query_scalar!(
+                "SELECT user_id FROM crm_companies WHERE id = $1 AND visibility = 'private'",
+                holder_id,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .flatten();
+            return Err(crm_core::company_domains::reserved_company_conflict(
+                private_owner.as_deref(),
+                actor,
+            ));
         }
 
         // No email history yet: seed both interaction endpoints from
@@ -1588,6 +1616,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             true,
             now,
             now,
+            actor,
         )
         .await?;
         if !created {
@@ -2762,8 +2791,9 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         company_id: &uuid::Uuid,
         update: &crm_core::company_domains::CompanyDomainUpdate,
         editor: crm_core::company_domains::CompanyDomainEditor,
+        actor: Option<&str>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
-        self.update_company_domain_rows(team_id, company_id, update, editor)
+        self.update_company_domain_rows(team_id, company_id, update, editor, actor)
             .await
     }
 

@@ -455,13 +455,20 @@ it, including mail contributed by a former team member. A legacy record with nei
 eligible owner. Contributor provenance remains relevant after consent withdrawal
 while the source rows remain on the record.
 
+Manual company creation and imports record the authenticated member as creator;
+shared-mail and unknown internal authors remain unattributed. Creation and domain
+edits disclose only that a domain is kept private when its holder belongs to
+another member, including to admins and team owners. The private owner retains
+the ordinary duplicate-domain response. Replaying a company creation by ID
+cannot retrieve another member's private record.
+
 This is a staged foundation, not an available privacy control. The server's
 authoring boundary always refuses changes, even with `enable-crm-private-records`
 enabled; no transport mutation or storage mutation port is exposed. The remote
 flag has no local/dev default. Keep authoring closed until the remaining list,
 search, reference, feed, notification, realtime, cache, mail and membership-leave
-paths are complete. Creator attribution on new writes and the Team/Private UI
-ship with that completed flow. The eventual mail rule withholds the whole thread
+paths are complete. Remaining creator attribution and the Team/Private UI ship
+with that completed flow. The eventual mail rule withholds the whole thread
 when any participant belongs to a private record, across every member's CRM copy;
 ordinary ownership of one's mailbox remains independent.
 

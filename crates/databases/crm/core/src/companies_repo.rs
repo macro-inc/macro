@@ -298,11 +298,13 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send {
-        self.create_company_for_team_with_id(team_id, domain, name, now, None, None)
+        self.create_company_for_team_with_id(team_id, domain, name, now, None, None, None)
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
     /// `import` stamps an import request's receipt in the same transaction.
+    /// `actor` supplies creator attribution and private replay checks. An
+    /// unknown internal author stays unattributed.
     fn create_company_for_team_with_id(
         &self,
         team_id: &uuid::Uuid,
@@ -311,6 +313,7 @@ pub trait CompaniesRepository:
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Manually creates a contact under `company_id` (scoped to
@@ -721,6 +724,7 @@ pub trait CompaniesRepository:
         company_id: &uuid::Uuid,
         update: &super::company_domains::CompanyDomainUpdate,
         editor: super::company_domains::CompanyDomainEditor,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<CrmCompanyWithContacts, CrmError>> + Send;
 
     /// Batched authorization probe for a CRM-scoped email query. Returns

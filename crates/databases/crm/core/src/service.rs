@@ -1569,6 +1569,7 @@ where
                 &company_id,
                 &CompanyDomainUpdate::Add(domain),
                 company_domain_editor(access),
+                access.member_user(),
             )
             .await
     }
@@ -1591,6 +1592,7 @@ where
                 &access.company_id()?,
                 &CompanyDomainUpdate::Remove(domain),
                 company_domain_editor(access),
+                access.member_user(),
             )
             .await
     }

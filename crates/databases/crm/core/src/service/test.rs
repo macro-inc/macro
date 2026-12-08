@@ -215,6 +215,7 @@ impl CompaniesRepository for StubRepo {
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
         _import: Option<crate::import_requests::ImportMark>,
+        _actor: Option<&str>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         unimplemented!()
     }
@@ -454,6 +455,7 @@ impl CompaniesRepository for StubRepo {
         _company_id: &uuid::Uuid,
         _update: &crate::company_domains::CompanyDomainUpdate,
         _editor: crate::company_domains::CompanyDomainEditor,
+        _actor: Option<&str>,
     ) -> Result<CrmCompanyWithContacts, CrmError> {
         Err(CrmError::CompanyNotFoundForTeam)
     }

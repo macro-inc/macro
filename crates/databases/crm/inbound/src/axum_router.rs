@@ -442,6 +442,17 @@ impl IntoResponse for CrmHttpError {
                 )
                     .into_response();
             }
+            CrmError::CompanyDomainPrivate => {
+                return (
+                    StatusCode::CONFLICT,
+                    Json(company_domains::CompanyDomainTakenResponse {
+                        message: CrmError::CompanyDomainPrivate.to_string(),
+                        company_id: None,
+                        company_name: None,
+                    }),
+                )
+                    .into_response();
+            }
             CrmError::CompanyDomainAdminRequired => (
                 StatusCode::FORBIDDEN,
                 Json(ErrorResponse {

@@ -190,6 +190,11 @@ impl<T: RequiredPermission> CrmCompanyReceipt<T> {
         &self.receipt
     }
 
+    /// The acting member, if the capability is scoped to one.
+    pub(crate) fn member_user(&self) -> Option<&str> {
+        receipt_member_user(self.receipt.auth())
+    }
+
     /// The addressed company id. Errors if the receipt is not for a
     /// `CrmCompany` (defensive — the type is only minted for company
     /// receipts) or the id is malformed.
@@ -450,15 +455,7 @@ impl<T: RequiredPermission> CrmTeamReceipt<T> {
     /// The member the receipt acts for: its user, or the user a user-scoped
     /// bot acts for; `None` for a team-scoped bot or an internal call.
     pub(crate) fn member_user(&self) -> Option<&str> {
-        use entity_access_core::models::{BotReceiptScope, EntityAccessAuth};
-        match self.receipt.auth() {
-            EntityAccessAuth::Authenticated(user) => Some(user.as_ref()),
-            EntityAccessAuth::Bot(bot) => match bot.scope() {
-                BotReceiptScope::User { acting_user } => Some(acting_user.as_ref()),
-                _ => None,
-            },
-            EntityAccessAuth::Internal | EntityAccessAuth::Unauthenticated => None,
-        }
+        receipt_member_user(self.receipt.auth())
     }
 
     /// The underlying verified access receipt.
@@ -500,5 +497,17 @@ impl<T: RequiredPermission> CrmTeamReceipt<T> {
             ),
             team_id,
         }
+    }
+}
+
+fn receipt_member_user(auth: &EntityAccessAuth) -> Option<&str> {
+    use entity_access_core::models::{BotReceiptScope, EntityAccessAuth};
+    match auth {
+        EntityAccessAuth::Authenticated(user) => Some(user.as_ref()),
+        EntityAccessAuth::Bot(bot) => match bot.scope() {
+            BotReceiptScope::User { acting_user } => Some(acting_user.as_ref()),
+            _ => None,
+        },
+        EntityAccessAuth::Internal | EntityAccessAuth::Unauthenticated => None,
     }
 }

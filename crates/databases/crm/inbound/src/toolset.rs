@@ -245,6 +245,7 @@ pub(crate) fn crm_error_description(err: &CrmError) -> String {
         CrmError::CompanyDomainTaken(None) => {
             "the domain already belongs to an archived company of the team; only a team admin can restore it or remove the domain from it".to_string()
         }
+        CrmError::CompanyDomainPrivate => CrmError::CompanyDomainPrivate.to_string(),
         CrmError::CompanyDomainAdminRequired => {
             "the company's email sync is off, so only a team admin or owner can remove its domains".to_string()
         }

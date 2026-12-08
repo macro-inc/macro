@@ -22,6 +22,7 @@ async fn manual_company_replays_by_record_id(pool: PgPool) -> anyhow::Result<()>
             now,
             Some(id),
             None,
+            None,
         ),
         repo.create_company_for_team_with_id(
             &team_id,
@@ -29,6 +30,7 @@ async fn manual_company_replays_by_record_id(pool: PgPool) -> anyhow::Result<()>
             "Company",
             now,
             Some(id),
+            None,
             None,
         ),
     )?;
@@ -381,6 +383,7 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
         now,
         Some(reservation.record_id),
         mark.clone(),
+        None,
     )
     .await?;
     sqlx::query!(
@@ -398,6 +401,7 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
             now,
             Some(reservation.record_id),
             mark,
+            None,
         )
         .await;
 
@@ -412,5 +416,65 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_record(
     .fetch_one(&pool)
     .await?;
     assert_eq!(companies, 0);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn manual_company_replay_cannot_reveal_another_members_private_record(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    seed_team(&pool, team, owner).await?;
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let id = Uuid::now_v7();
+    repo.create_company_for_team_with_id(
+        &team,
+        None,
+        "[dev-verify] Private replay",
+        Utc::now(),
+        Some(id),
+        None,
+        Some(owner),
+    )
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET visibility = 'private', user_id = $2 WHERE id = $1",
+        id,
+        owner,
+    )
+    .execute(&pool)
+    .await?;
+    for actor in [None, Some("macro|teammate@example.com")] {
+        assert!(matches!(
+            repo.create_company_for_team_with_id(
+                &team,
+                None,
+                "[dev-verify] Retry",
+                Utc::now(),
+                Some(id),
+                None,
+                actor,
+            )
+            .await,
+            Err(CrmError::CompanyNotFoundForTeam)
+        ));
+    }
+    let replay = repo
+        .create_company_for_team_with_id(
+            &team,
+            None,
+            "[dev-verify] Retry",
+            Utc::now(),
+            Some(id),
+            None,
+            Some(owner),
+        )
+        .await?;
+    assert_eq!(replay.company.id, id);
+    let creator = sqlx::query_scalar!("SELECT created_by FROM crm_companies WHERE id = $1", id)
+        .fetch_one(&pool)
+        .await?;
+    assert_eq!(creator.as_deref(), Some(owner));
     Ok(())
 }

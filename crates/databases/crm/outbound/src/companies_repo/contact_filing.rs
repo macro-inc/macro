@@ -55,6 +55,7 @@ impl CompaniesRepositoryImpl {
                         false,
                         now,
                         now,
+                        None,
                     )
                     .await?
                 }

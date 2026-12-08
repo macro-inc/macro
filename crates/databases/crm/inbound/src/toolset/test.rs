@@ -26,6 +26,7 @@ fn a_domain_conflict_names_the_company_holding_it() {
         company_id: holder,
         name: Some("Example".into()),
         hidden: false,
+        private_owner: None,
     })))
     .description;
     assert!(description.contains("Example"), "{description}");
