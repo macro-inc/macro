@@ -43,9 +43,9 @@ refuses it: a key missing from the published set shows at deploy.
 
 The events the connector pushes (`POST /connectors/events`) are verified
 against the keys it publishes at `{connector API origin}/jwks.json`, fetched,
-never pinned (`connector_client::keys`): kept for its `Cache-Control`
-max-age (1 minute to 1 hour, 10 minutes without one), refetched early for an
-unknown `kid` at most once a minute, the last good set served for up to 24
-hours while fetches fail, and an event refused (so the connector retries it)
-when no good set is held. Nothing in Macro changes when the connector
+never pinned (`connector_client::keys`, parsed and checked by
+`jsonwebtoken`, ES256 only): kept 10 minutes, refetched early for an unknown
+`kid` at most once a minute, and the last good set kept when a refetch
+fails. With no set ever fetched an event is refused as a failure, so the
+connector delivers it again. Nothing in Macro changes when the connector
 rotates.

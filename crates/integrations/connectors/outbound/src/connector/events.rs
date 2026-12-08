@@ -6,8 +6,7 @@
 
 use super::access::ConnectorAccess;
 use super::grants::GrantStatus;
-use connector_client::jose::JwkSet;
-use connector_client::keys::{ConnectorKeys, KeysOptions};
+use connector_client::keys::ConnectorKeys;
 use connector_client::set::{GrantEvent, SetVerifier};
 use connectors_core::service::{ConnectorEventsService, EventRefusal};
 use rootcause::Report;
@@ -30,7 +29,7 @@ impl ConnectorEvents {
     pub(crate) fn new(access: Arc<ConnectorAccess>) -> Result<Self, Report> {
         let config = access.config();
         let url = config.api_url.join("jwks.json").map_err(Report::new)?;
-        let keys = ConnectorKeys::new(url, KeysOptions::default()).map_err(Report::new)?;
+        let keys = ConnectorKeys::new(url).map_err(Report::new)?;
         Ok(Self::with_keys(keys, access))
     }
 
@@ -38,7 +37,6 @@ impl ConnectorEvents {
     pub(crate) fn with_keys(keys: ConnectorKeys, access: Arc<ConnectorAccess>) -> Self {
         let config = access.config();
         let verifier = SetVerifier::new(
-            JwkSet::default(),
             config.issuer.as_str().trim_end_matches('/'),
             config.client_id.clone(),
         );
@@ -55,8 +53,8 @@ impl ConnectorEventsService for ConnectorEvents {
     async fn receive(&self, token: &[u8]) -> Result<(), EventRefusal> {
         let kid = SetVerifier::kid_of(token)
             .map_err(|error| EventRefusal::Invalid { code: error.code() })?;
-        // No usable key set (none ever fetched, or the last good one too
-        // old): refuse as a failure, so the connector delivers it again.
+        // No key set ever fetched: refuse as a failure, so the connector
+        // delivers it again.
         let keys = self
             .keys
             .for_kid(&kid)
@@ -64,7 +62,7 @@ impl ConnectorEventsService for ConnectorEvents {
             .map_err(|error| EventRefusal::Failed(Report::new(error).into_dynamic()))?;
         let event = self
             .verifier
-            .verify_with(&keys, token)
+            .verify(&keys, token)
             .map_err(|error| EventRefusal::Invalid { code: error.code() })?;
         let span = tracing::Span::current();
         span.record("grant_id", event.grant_id.as_str());

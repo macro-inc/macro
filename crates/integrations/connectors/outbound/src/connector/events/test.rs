@@ -72,11 +72,8 @@ async fn events_apply_in_order_and_only_when_verified(pool: PgPool) {
         })))
         .mount(&jwks)
         .await;
-    let keys = ConnectorKeys::new(
-        Url::parse(&format!("{}/jwks.json", jwks.uri())).unwrap(),
-        KeysOptions::default(),
-    )
-    .unwrap();
+    let keys =
+        ConnectorKeys::new(Url::parse(&format!("{}/jwks.json", jwks.uri())).unwrap()).unwrap();
     let events = ConnectorEvents::with_keys(
         keys,
         Arc::new(ConnectorAccess::new(
