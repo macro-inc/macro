@@ -505,9 +505,14 @@ inboxes sit behind the default-off `enable-crm-multi-inbox` feature flag:
   shared inboxes with active `'shared'` consent and at least one live
   `macro_user_links` delegate in the team. Conversation deduplication collapses
   shared-inbox copies with a viewer's own copy, preferring the viewer's copy.
-  When the last team delegate detaches from a promoted shared inbox or leaves the
-  team, the orphaned team's `'shared'` consent is immediately revoked, its
-  pending outbox/work rows are cleared, and its team CRM sources are torn down.
+  When the last team delegate leaves the team (`crm_user_delete`), the orphaned
+  team's `'shared'` consent is immediately revoked, its policy work is cleared,
+  and its team CRM sources are torn down. When the last team delegate detaches
+  their own connection to a still-active shared inbox (`mailbox_pg/lifecycle`),
+  the orphaned team's `'shared'` consent is immediately revoked and audited (so
+  reads, thread access, population, and outbox publication stop without
+  inverting lock order or waiting on SQS publishes), while any previously added
+  records remain removable by team admins under Shared mailboxes.
 
 The initial rollout is internal only. It depends on the full cache retirement and
 generation contract, including a store build for native clients. Older installed

@@ -5,7 +5,10 @@ use crm_core::{
 };
 use sqlx::PgConnection;
 
-#[allow(clippy::too_many_arguments)]
+#[expect(
+    clippy::too_many_arguments,
+    reason = "internal helper taking unpacked mailbox scope, rules, and lock flag"
+)]
 pub(super) async fn read_targets(
     conn: &mut PgConnection,
     team: Uuid,

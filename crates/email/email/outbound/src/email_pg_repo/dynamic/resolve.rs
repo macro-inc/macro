@@ -311,18 +311,31 @@ pub(super) async fn resolve_filters_on(
                            (el.deleting_at IS NULL
                             AND (consent.enabled OR consent.selected_enabled)) AS contributing,
                            consent.selected_enabled AS selected
-                    FROM crm_email_consent consent
+                    FROM (
+                        SELECT link_id, user_id, enabled, selected_enabled
+                        FROM crm_email_consent
+                        WHERE team_id = $1 AND owner_kind = 'shared'
+                          AND (enabled OR selected_enabled)
+                        OFFSET 0
+                    ) consent
                     JOIN email_links el
                       ON el.id = consent.link_id AND el.macro_id = consent.user_id
                     JOIN promoted_shared_mailboxes p ON p.macro_id = el.macro_id
-                    WHERE consent.team_id = $1 AND consent.owner_kind = 'shared'
-                      AND (consent.enabled OR consent.selected_enabled)
-                      AND EXISTS (
-                          SELECT 1 FROM macro_user_links mul
-                          JOIN team_user tu
-                            ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
-                          WHERE mul.link_id = el.id AND mul.child_macro_id = el.macro_id
-                      )
+                    WHERE EXISTS (
+                        SELECT 1
+                        FROM (
+                            SELECT primary_macro_id
+                            FROM macro_user_links
+                            WHERE link_id = el.id AND child_macro_id = el.macro_id
+                            OFFSET 0
+                        ) mul
+                        JOIN LATERAL (
+                            SELECT 1
+                            FROM team_user tu
+                            WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
+                            OFFSET 0
+                        ) tu ON TRUE
+                    )
                 ) team_links
                 "#,
                 team_id,

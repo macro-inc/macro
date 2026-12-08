@@ -209,25 +209,37 @@ fn push_source_scope(
                     r#" AND (el.is_primary OR COALESCE(c.enabled OR c.selected_enabled, FALSE))
                         UNION
                         SELECT c.link_id
-                        FROM crm_email_consent c
+                        FROM (
+                            SELECT link_id, user_id
+                            FROM crm_email_consent
+                            WHERE team_id = "#,
+                );
+                builder.push_bind(team_id);
+                builder.push(
+                    r#" AND owner_kind = 'shared'
+                              AND (enabled OR selected_enabled)
+                            OFFSET 0
+                        ) c
                         JOIN email_links el ON el.id = c.link_id AND el.macro_id = c.user_id
                         JOIN promoted_shared_mailboxes p ON p.macro_id = el.macro_id
-                        WHERE c.team_id = "#,
+                        WHERE EXISTS (
+                            SELECT 1
+                            FROM (
+                                SELECT primary_macro_id
+                                FROM macro_user_links
+                                WHERE link_id = el.id AND child_macro_id = el.macro_id
+                                OFFSET 0
+                            ) mul
+                            JOIN LATERAL (
+                                SELECT 1
+                                FROM team_user tu
+                                WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = "#,
                 );
                 builder.push_bind(team_id);
                 builder.push(
-                    r#" AND c.owner_kind = 'shared'
-                          AND (c.enabled OR c.selected_enabled)
-                          AND EXISTS (
-                              SELECT 1 FROM macro_user_links mul
-                              JOIN team_user tu
-                                ON tu.team_id = "#,
-                );
-                builder.push_bind(team_id);
-                builder.push(
-                    r#" AND tu.user_id = mul.primary_macro_id
-                              WHERE mul.link_id = el.id AND mul.child_macro_id = el.macro_id
-                          )
+                    r#" OFFSET 0
+                            ) tu ON TRUE
+                        )
                     )"#,
                 );
             }

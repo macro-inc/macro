@@ -168,9 +168,19 @@ impl CompaniesRepositoryImpl {
                        OFFSET 0 FOR SHARE
                    ) shared_consent ON TRUE
                    WHERE EXISTS (
-                       SELECT 1 FROM macro_user_links mul
-                       JOIN team_user tu ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
-                       WHERE mul.link_id = mailbox.id AND mul.child_macro_id = mailbox.macro_id
+                       SELECT 1
+                       FROM (
+                           SELECT primary_macro_id
+                           FROM macro_user_links
+                           WHERE link_id = mailbox.id AND child_macro_id = mailbox.macro_id
+                           OFFSET 0
+                       ) mul
+                       JOIN LATERAL (
+                           SELECT 1
+                           FROM team_user tu
+                           WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
+                           OFFSET 0
+                       ) tu ON TRUE
                    )"#,
                 team
             )
@@ -205,11 +215,41 @@ impl CompaniesRepositoryImpl {
         team: Uuid,
         user: &str,
         link_id: Option<Uuid>,
+        caller_is_admin: bool,
     ) -> Result<EmailContributionConsent, CrmError> {
         let mailbox = if let Some(target_link) = link_id {
             sqlx::query!(
                 r#"SELECT l.id, l.email_address,
-                          COALESCE(c.enabled OR c.selected_enabled, FALSE) AS "enabled!"
+                          CASE
+                              WHEN l.macro_id = $2 THEN
+                                  COALESCE(
+                                      c.owner_kind = 'member'
+                                      AND (c.enabled OR c.selected_enabled),
+                                      FALSE
+                                  )
+                              ELSE
+                                  COALESCE(
+                                      c.owner_kind = 'shared'
+                                      AND (c.enabled OR c.selected_enabled)
+                                      AND EXISTS (
+                                          SELECT 1
+                                          FROM (
+                                              SELECT primary_macro_id
+                                              FROM macro_user_links
+                                              WHERE link_id = l.id AND child_macro_id = l.macro_id
+                                              OFFSET 0
+                                          ) mul
+                                          JOIN LATERAL (
+                                              SELECT 1
+                                              FROM team_user tu
+                                              WHERE tu.user_id = mul.primary_macro_id
+                                                AND tu.team_id = $1
+                                              OFFSET 0
+                                          ) tu ON TRUE
+                                      ),
+                                      FALSE
+                                  )
+                          END AS "enabled!"
                    FROM email_links l
                    LEFT JOIN crm_email_consent c
                      ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = l.macro_id
@@ -229,14 +269,35 @@ impl CompaniesRepositoryImpl {
                                        AND mul.child_macro_id = l.macro_id
                                        AND mul.primary_macro_id = $2
                                  )
-                                 OR (c.owner_kind = 'shared' AND (c.enabled OR c.selected_enabled))
+                                 OR (
+                                     $4::boolean
+                                     AND c.owner_kind = 'shared'
+                                     AND (c.enabled OR c.selected_enabled)
+                                     AND EXISTS (
+                                         SELECT 1
+                                         FROM (
+                                             SELECT primary_macro_id
+                                             FROM macro_user_links
+                                             WHERE link_id = l.id AND child_macro_id = l.macro_id
+                                             OFFSET 0
+                                         ) mul
+                                         JOIN LATERAL (
+                                             SELECT 1
+                                             FROM team_user tu
+                                             WHERE tu.user_id = mul.primary_macro_id
+                                               AND tu.team_id = $1
+                                             OFFSET 0
+                                         ) tu ON TRUE
+                                     )
+                                 )
                              )
                          )
                      )
                    LIMIT 1"#,
                 team,
                 user,
-                target_link
+                target_link,
+                caller_is_admin
             )
             .fetch_optional(&mut *conn)
             .await
@@ -615,6 +676,18 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         user: &str,
         link_id: Option<Uuid>,
     ) -> Result<EmailContributionConsent, CrmError> {
+        self.email_consent_for_caller(team, user, link_id, false)
+            .await
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = %team, link_id = ?link_id), err)]
+    async fn email_consent_for_caller(
+        &self,
+        team: Uuid,
+        user: &str,
+        link_id: Option<Uuid>,
+        caller_is_admin: bool,
+    ) -> Result<EmailContributionConsent, CrmError> {
         let mut tx = self
             .pool
             .begin()
@@ -624,7 +697,8 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let consent = Self::read_email_consent(&mut tx, team, user, link_id).await?;
+        let consent =
+            Self::read_email_consent(&mut tx, team, user, link_id, caller_is_admin).await?;
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -875,7 +949,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let consent = Self::read_email_consent(&mut tx, team, user, None).await?;
+        let consent = Self::read_email_consent(&mut tx, team, user, None, false).await?;
         let own_mailbox_rows = sqlx::query!(
             r#"SELECT l.id AS link_id, l.email_address, l.is_primary,
                       COALESCE(c.enabled OR c.selected_enabled, FALSE) AS "enabled!",
@@ -909,26 +983,43 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         let shared_rows = sqlx::query!(
             r#"WITH visible_shared AS (
                    SELECT c.link_id
-                   FROM crm_email_consent c
+                   FROM (
+                       SELECT link_id, user_id
+                       FROM crm_email_consent
+                       WHERE team_id = $1 AND owner_kind = 'shared'
+                         AND (enabled OR selected_enabled)
+                       OFFSET 0
+                   ) c
                    JOIN email_links l
                      ON l.id = c.link_id AND l.macro_id = c.user_id AND l.deleting_at IS NULL
                    JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-                   WHERE c.team_id = $1 AND c.owner_kind = 'shared'
-                     AND (c.enabled OR c.selected_enabled)
-                     AND EXISTS (
-                         SELECT 1 FROM macro_user_links mul
-                         JOIN team_user tu
-                           ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
-                         WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
-                     )
+                   WHERE EXISTS (
+                       SELECT 1
+                       FROM (
+                           SELECT primary_macro_id
+                           FROM macro_user_links
+                           WHERE link_id = l.id AND child_macro_id = l.macro_id
+                           OFFSET 0
+                       ) mul
+                       JOIN LATERAL (
+                           SELECT 1
+                           FROM team_user tu
+                           WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
+                           OFFSET 0
+                       ) tu ON TRUE
+                   )
                    UNION
                    SELECT mul.link_id
-                   FROM macro_user_links mul
+                   FROM (
+                       SELECT link_id, child_macro_id
+                       FROM macro_user_links
+                       WHERE primary_macro_id = $2
+                       OFFSET 0
+                   ) mul
                    JOIN promoted_shared_mailboxes p ON p.macro_id = mul.child_macro_id
                    JOIN email_links l
                      ON l.id = mul.link_id AND l.macro_id = mul.child_macro_id
                     AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
-                   WHERE mul.primary_macro_id = $2
                )
                SELECT l.id AS link_id, l.email_address,
                       COALESCE(c.enabled OR c.selected_enabled, FALSE) AS "enabled!",
@@ -1126,6 +1217,17 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                 link_id,
             } => {
                 // Withdrawal is independent of the current connection state.
+                // Lock caller's team_user row BEFORE crm_email_consent to match
+                // the global team_user -> crm_email_consent lock order.
+                let caller_role = sqlx::query_scalar!(
+                    r#"SELECT team_role IN ('admin', 'owner') AS "admin!"
+                       FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE"#,
+                    team,
+                    user
+                )
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
                 let target_row = if let Some(target_link) = link_id {
                     sqlx::query!(
                         r#"SELECT link_id, user_id, owner_kind, policy_version
@@ -1144,10 +1246,9 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                     sqlx::query!(
                         r#"SELECT c.link_id, c.user_id, c.owner_kind, c.policy_version
                            FROM crm_email_consent c
-                           LEFT JOIN email_links l ON l.id = c.link_id
+                           JOIN email_links l ON l.id = c.link_id AND l.is_primary
                            WHERE c.team_id = $1 AND c.member_user_id = $2 AND c.user_id = $2
-                           ORDER BY COALESCE(l.is_primary, FALSE) DESC,
-                                    (c.enabled OR c.selected_enabled) DESC,
+                           ORDER BY (c.enabled OR c.selected_enabled) DESC,
                                     c.updated_at DESC, c.link_id DESC
                            LIMIT 1
                            FOR NO KEY UPDATE OF c"#,
@@ -1161,19 +1262,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                 };
                 if let Some((target_link, owner_id, owner_kind, before)) = target_row {
                     if owner_kind == "shared" {
-                        if !options.caller_is_admin {
-                            return Err(CrmError::SettingsAdminRequired);
-                        }
-                        let is_admin = sqlx::query_scalar!(
-                            r#"SELECT team_role IN ('admin', 'owner') AS "admin!"
-                               FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE"#,
-                            team,
-                            user
-                        )
-                        .fetch_optional(&mut *tx)
-                        .await
-                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                        if is_admin != Some(true) {
+                        if !options.caller_is_admin || caller_role != Some(true) {
                             return Err(CrmError::SettingsAdminRequired);
                         }
                     } else if owner_id != user {

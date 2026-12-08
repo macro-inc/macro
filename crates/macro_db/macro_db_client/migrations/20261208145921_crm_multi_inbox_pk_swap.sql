@@ -31,6 +31,12 @@ ALTER TABLE crm_email_policy_previews
     ADD CONSTRAINT crm_email_policy_previews_pkey
         PRIMARY KEY USING INDEX crm_email_policy_previews_team_link_uidx;
 
+-- Partial index for active promoted shared inboxes per team so shared-inbox
+-- reads, domain guards, discovery, and orphan checks never walk all consent rows.
+CREATE INDEX crm_email_consent_team_shared_active_idx
+    ON crm_email_consent (team_id, link_id)
+    WHERE owner_kind = 'shared' AND (enabled OR selected_enabled);
+
 CREATE OR REPLACE FUNCTION public.crm_guard_email_consent_incarnation()
 RETURNS trigger
 LANGUAGE plpgsql
@@ -49,11 +55,9 @@ BEGIN
             RAISE EXCEPTION USING ERRCODE = '55000',
                 MESSAGE = 'Contribution ownership is immutable';
         END IF;
-        IF OLD.consent_incarnation IS NOT NULL
-           AND NEW.link_id IS DISTINCT FROM OLD.link_id THEN
-            RAISE EXCEPTION USING ERRCODE = '55000',
-                MESSAGE = 'Contribution ownership is immutable';
-        END IF;
+        -- Note: NEW.link_id immutability is deferred to post-Step-2b cleanup so
+        -- deployed Step 2a writers' single-primary replacement UPDATE stays
+        -- compatible during rolling deploy and rollback.
         IF OLD.consent_incarnation IS NOT NULL
            AND NEW.consent_incarnation IS DISTINCT FROM OLD.consent_incarnation THEN
             RAISE EXCEPTION USING ERRCODE = '55000',
@@ -75,7 +79,7 @@ $function$;
 
 DROP TRIGGER crm_email_consent_15_incarnation_update ON crm_email_consent;
 CREATE TRIGGER crm_email_consent_15_incarnation_update
-    BEFORE UPDATE OF team_id, link_id, user_id, owner_kind, consent_incarnation
+    BEFORE UPDATE OF team_id, user_id, owner_kind, consent_incarnation
     ON crm_email_consent
     FOR EACH ROW
     EXECUTE FUNCTION crm_guard_email_consent_incarnation();
@@ -111,10 +115,19 @@ AS $function$
                   )
                   AND EXISTS (
                       SELECT 1
-                      FROM macro_user_links mul
-                      JOIN team_user tu
-                        ON tu.team_id = crm_team AND tu.user_id = mul.primary_macro_id
-                      WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
+                      FROM (
+                          SELECT primary_macro_id
+                          FROM macro_user_links
+                          WHERE link_id = l.id AND child_macro_id = l.macro_id
+                          OFFSET 0
+                      ) mul
+                      JOIN LATERAL (
+                          SELECT 1
+                          FROM team_user tu
+                          WHERE tu.user_id = mul.primary_macro_id
+                            AND tu.team_id = crm_team
+                          OFFSET 0
+                      ) tu ON TRUE
                   )
               )
           )

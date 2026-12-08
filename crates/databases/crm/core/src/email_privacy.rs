@@ -21,6 +21,7 @@ pub const ENABLE_CRM_MULTI_INBOX: &str = "enable-crm-multi-inbox";
 /// Rollout availability for opting in secondary and promoted shared inboxes,
 /// independent of authorization. Stored grants remain readable and revocable
 /// even when this gate is off.
+/// `async_trait` allows the service to inject this port through `Arc<dyn MultiInboxEmailGate>`.
 #[async_trait::async_trait]
 pub trait MultiInboxEmailGate: std::fmt::Debug + Send + Sync {
     /// Missing or unavailable flag evaluation must return false.
@@ -257,13 +258,25 @@ pub enum EmailPrivacyChange {
 pub trait EmailPrivacyRepository: Clone + Send + Sync + 'static {
     /// Read only this member's mailbox consent, without domain lists.
     /// When `link_id` is `Some`, inspects that specific mailbox if owned by `user`
-    /// or a connected/enrolled promoted shared inbox in `team`.
+    /// or a connected promoted shared inbox in `team`.
     fn email_consent(
         &self,
         team: Uuid,
         user: &str,
         link_id: Option<Uuid>,
     ) -> impl Future<Output = Result<EmailContributionConsent, CrmError>> + Send;
+
+    /// Same as [`email_consent`](Self::email_consent), allowing team admins/owners
+    /// to inspect an actively enrolled promoted shared inbox even when not connected.
+    fn email_consent_for_caller(
+        &self,
+        team: Uuid,
+        user: &str,
+        link_id: Option<Uuid>,
+        _caller_is_admin: bool,
+    ) -> impl Future<Output = Result<EmailContributionConsent, CrmError>> + Send {
+        self.email_consent(team, user, link_id)
+    }
 
     /// Resolve repository facts for one mailbox target (member or promoted shared inbox)
     /// visible to `caller` in `team`. `None` resolves the caller's primary mailbox.

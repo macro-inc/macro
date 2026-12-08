@@ -1321,32 +1321,12 @@ async fn detaching_last_team_delegate_revokes_shared_crm_consent_only_for_orphan
         "Team B still has a delegate and must stay enabled"
     );
 
+    // An audit entry records the system withdrawal for Team A without touching
+    // Team B or locking outbox/work rows across SQS publishes.
     assert_eq!(
         sqlx::query_scalar!(
-            "SELECT COUNT(*) FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2",
+            "SELECT COUNT(*) FROM crm_email_policy_audit WHERE team_id = $1 AND link_id = $2 AND action = 'withdrawn'",
             team_a,
-            link
-        )
-        .fetch_one(&db)
-        .await
-        .unwrap(),
-        Some(0)
-    );
-    assert_eq!(
-        sqlx::query_scalar!(
-            "SELECT COUNT(*) FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2",
-            team_a,
-            link
-        )
-        .fetch_one(&db)
-        .await
-        .unwrap(),
-        Some(0)
-    );
-    assert_eq!(
-        sqlx::query_scalar!(
-            "SELECT COUNT(*) FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2",
-            team_b,
             link
         )
         .fetch_one(&db)
@@ -1356,13 +1336,13 @@ async fn detaching_last_team_delegate_revokes_shared_crm_consent_only_for_orphan
     );
     assert_eq!(
         sqlx::query_scalar!(
-            "SELECT COUNT(*) FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2",
+            "SELECT COUNT(*) FROM crm_email_policy_audit WHERE team_id = $1 AND link_id = $2",
             team_b,
             link
         )
         .fetch_one(&db)
         .await
         .unwrap(),
-        Some(1)
+        Some(0)
     );
 }

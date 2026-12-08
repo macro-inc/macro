@@ -2795,30 +2795,48 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         owner_macro_id: &str,
         active_only: bool,
     ) -> Result<Vec<uuid::Uuid>, CrmError> {
-        sqlx::query_scalar!(
-            r#"
-            SELECT team_id AS "team_id!" FROM (
-                SELECT team_id FROM team_user WHERE user_id = $2
-                UNION
-                SELECT c.team_id
-                FROM crm_email_consent c
-                WHERE c.link_id = $1 AND c.user_id = $2 AND c.owner_kind = 'shared'
-                  AND (NOT $3::boolean OR c.enabled OR c.selected_enabled)
-                UNION
-                SELECT ct.team_id
-                FROM crm_contact_sources s
-                JOIN crm_contacts ct ON ct.id = s.contact_id
-                WHERE NOT $3::boolean AND s.link_id = $1
-            ) teams
-            ORDER BY team_id
-            "#,
-            link_id,
-            owner_macro_id,
-            active_only,
-        )
-        .fetch_all(&self.pool)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))
+        if active_only {
+            sqlx::query_scalar!(
+                r#"
+                SELECT team_id AS "team_id!" FROM (
+                    SELECT team_id FROM team_user WHERE user_id = $2
+                    UNION
+                    SELECT c.team_id
+                    FROM crm_email_consent c
+                    WHERE c.link_id = $1 AND c.user_id = $2 AND c.owner_kind = 'shared'
+                      AND (c.enabled OR c.selected_enabled)
+                ) teams
+                ORDER BY team_id
+                "#,
+                link_id,
+                owner_macro_id,
+            )
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))
+        } else {
+            // Every team that ever received CRM sources from this link retains
+            // either its team_user membership or its crm_email_consent row
+            // (disabled rows are preserved until team/member/link deletion),
+            // keeping teardown/cleanup O(teams-for-link) via crm_email_consent_link_idx.
+            sqlx::query_scalar!(
+                r#"
+                SELECT team_id AS "team_id!" FROM (
+                    SELECT team_id FROM team_user WHERE user_id = $2
+                    UNION
+                    SELECT c.team_id
+                    FROM crm_email_consent c
+                    WHERE c.link_id = $1
+                ) teams
+                ORDER BY team_id
+                "#,
+                link_id,
+                owner_macro_id,
+            )
+            .fetch_all(&self.pool)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))
+        }
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team_id), err)]
@@ -2841,17 +2859,31 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Self::lock_email_privacy(&mut tx, *team_id, true).await?;
         let revoked = sqlx::query!(
-            r#"UPDATE crm_email_consent c
+            r#"WITH active_shared AS MATERIALIZED (
+                   SELECT team_id, link_id, user_id
+                   FROM crm_email_consent
+                   WHERE team_id = $1
+                     AND owner_kind = 'shared'
+                     AND (enabled OR selected_enabled)
+               )
+               UPDATE crm_email_consent c
                SET enabled = FALSE, selected_enabled = FALSE, updated_at = now()
-               WHERE c.team_id = $1
-                 AND c.owner_kind = 'shared'
-                 AND (c.enabled OR c.selected_enabled)
+               FROM active_shared s
+               WHERE c.team_id = s.team_id AND c.link_id = s.link_id
                  AND NOT EXISTS (
                      SELECT 1
-                     FROM macro_user_links mul
-                     JOIN team_user tu
-                       ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
-                     WHERE mul.link_id = c.link_id AND mul.child_macro_id = c.user_id
+                     FROM (
+                         SELECT primary_macro_id
+                         FROM macro_user_links
+                         WHERE link_id = s.link_id AND child_macro_id = s.user_id
+                         OFFSET 0
+                     ) mul
+                     JOIN LATERAL (
+                         SELECT 1
+                         FROM team_user tu
+                         WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
+                         OFFSET 0
+                     ) tu ON TRUE
                  )
                RETURNING c.user_id, c.link_id, c.consent_incarnation, c.policy_version,
                          c.mode, c.active_rule_revision"#,
@@ -2862,14 +2894,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         if !revoked.is_empty() {
             let link_ids: Vec<Uuid> = revoked.iter().map(|r| r.link_id).collect();
-            sqlx::query!(
-                "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = ANY($2)",
-                team_id,
-                &link_ids,
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            // Match email_privacy.rs lock order (previews -> work) and avoid
+            // blocking on outbox.rs row locks held across SQS publishes; the
+            // outbox publisher rechecks live delegates and discards disabled rows.
+            Self::invalidate_email_previews(&mut tx, *team_id).await?;
             sqlx::query!(
                 "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = ANY($2)",
                 team_id,
@@ -2905,7 +2933,6 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 .await
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;
             }
-            Self::invalidate_email_previews(&mut tx, *team_id).await?;
         }
         tx.commit()
             .await

@@ -37,6 +37,8 @@ pub enum OpenEmailPolicy {
     /// A delayed mutation cannot initialize or recreate consent. Version CAS
     /// follows idempotency lookup, so a committed retry can report its outcome.
     Existing {
+        /// Exact mailbox slot to lock by primary key `(team_id, link_id)`.
+        link_id: Uuid,
         /// Previously issued consent identity.
         consent_incarnation: Uuid,
     },

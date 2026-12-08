@@ -1104,62 +1104,208 @@ async fn shared_mailboxes(
     team_id: Uuid,
     link_id: Option<Uuid>,
 ) -> Result<Vec<SharedMailbox>, RemovalError> {
+    if let Some(target_link) = link_id {
+        let rows = sqlx::query!(
+            r#"SELECT l.id AS "link_id!", l.email_address AS "email!", l.macro_id AS "user_id!",
+                      CASE
+                          WHEN p.macro_id IS NOT NULL THEN
+                              COALESCE(
+                                  c.owner_kind = 'shared'
+                                  AND (c.enabled OR c.selected_enabled)
+                                  AND EXISTS (
+                                      SELECT 1
+                                      FROM (
+                                          SELECT primary_macro_id
+                                          FROM macro_user_links
+                                          WHERE link_id = l.id AND child_macro_id = l.macro_id
+                                          OFFSET 0
+                                      ) mul
+                                      JOIN LATERAL (
+                                          SELECT 1
+                                          FROM team_user tu
+                                          WHERE tu.user_id = mul.primary_macro_id
+                                            AND tu.team_id = $1
+                                          OFFSET 0
+                                      ) tu ON TRUE
+                                  ),
+                                  FALSE
+                              )
+                          ELSE
+                              COALESCE(
+                                  c.owner_kind = 'member'
+                                  AND (c.enabled OR c.selected_enabled),
+                                  FALSE
+                              )
+                      END AS "sharing!",
+                      (p.macro_id IS NOT NULL) AS "is_shared_inbox!"
+               FROM email_links l
+               LEFT JOIN team_user tu
+                 ON tu.team_id = $1 AND tu.user_id = l.macro_id
+               LEFT JOIN promoted_shared_mailboxes p
+                 ON p.macro_id = l.macro_id
+               LEFT JOIN crm_email_consent c
+                 ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = l.macro_id
+               WHERE l.id = $2
+                 AND (tu.user_id IS NOT NULL OR p.macro_id IS NOT NULL)
+                 AND (
+                     (
+                         p.macro_id IS NULL
+                         AND c.owner_kind = 'member'
+                         AND (c.enabled OR c.selected_enabled)
+                     )
+                     OR (
+                         p.macro_id IS NOT NULL
+                         AND c.owner_kind = 'shared'
+                         AND (c.enabled OR c.selected_enabled)
+                         AND EXISTS (
+                             SELECT 1
+                             FROM (
+                                 SELECT primary_macro_id
+                                 FROM macro_user_links
+                                 WHERE link_id = l.id AND child_macro_id = l.macro_id
+                                 OFFSET 0
+                             ) mul
+                             JOIN LATERAL (
+                                 SELECT 1
+                                 FROM team_user tu2
+                                 WHERE tu2.user_id = mul.primary_macro_id
+                                   AND tu2.team_id = $1
+                                 OFFSET 0
+                             ) tu2 ON TRUE
+                         )
+                     )
+                     OR EXISTS (
+                         SELECT 1
+                         FROM (
+                             SELECT contact_id
+                             FROM crm_contact_sources
+                             WHERE link_id = $2
+                             OFFSET 0
+                         ) s
+                         JOIN LATERAL (
+                             SELECT team_id FROM crm_contacts
+                             WHERE id = s.contact_id
+                             OFFSET 0
+                         ) ct ON TRUE
+                         WHERE ct.team_id = $1
+                     )
+                 )"#,
+            team_id,
+            target_link,
+        )
+        .fetch_all(&mut *conn)
+        .await
+        .map_err(db)?;
+        return Ok(rows
+            .into_iter()
+            .map(|row| SharedMailbox {
+                link_id: row.link_id,
+                email: row.email,
+                user_id: row.user_id,
+                sharing: row.sharing,
+                is_shared_inbox: row.is_shared_inbox,
+            })
+            .collect());
+    }
+
+    // List view: compute this team's sourced link IDs ONCE from its own contacts
+    // so neither member rows nor promoted shared inboxes ever multiply by
+    // delegates or scan another team's crm_contact_sources rows.
     let rows = sqlx::query!(
-        r#"SELECT link_id AS "link_id!", email AS "email!", user_id AS "user_id!",
+        r#"WITH team_source_links AS MATERIALIZED (
+               SELECT DISTINCT s.link_id
+               FROM (
+                   SELECT id FROM crm_contacts
+                   WHERE team_id = $1
+                   OFFSET 0
+               ) ct
+               JOIN crm_contact_sources s ON s.contact_id = ct.id
+           ),
+           team_members AS MATERIALIZED (
+               SELECT user_id FROM team_user
+               WHERE team_id = $1
+               OFFSET 0
+           ),
+           shared_candidates AS MATERIALIZED (
+               SELECT c.link_id
+               FROM (
+                   SELECT link_id
+                   FROM crm_email_consent
+                   WHERE team_id = $1 AND owner_kind = 'shared'
+                     AND (enabled OR selected_enabled)
+                   OFFSET 0
+               ) c
+               UNION
+               SELECT tsl.link_id
+               FROM team_source_links tsl
+               JOIN email_links l ON l.id = tsl.link_id
+               JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
+           )
+           SELECT link_id AS "link_id!", email AS "email!", user_id AS "user_id!",
                   sharing AS "sharing!", is_shared_inbox AS "is_shared_inbox!"
            FROM (
                SELECT l.id AS link_id, l.email_address AS email, l.macro_id AS user_id,
                       COALESCE(c.enabled OR c.selected_enabled, FALSE) AS sharing,
                       FALSE AS is_shared_inbox
-               FROM team_user tu
-               JOIN email_links l ON l.macro_id = tu.user_id
+               FROM team_members tm
+               JOIN email_links l ON l.macro_id = tm.user_id
                LEFT JOIN crm_email_consent c
-                 ON c.team_id = tu.team_id AND c.link_id = l.id
-                AND c.user_id = tu.user_id AND c.owner_kind = 'member'
-               WHERE tu.team_id = $1
-                 AND ($2::uuid IS NULL OR l.id = $2)
-                 AND ((c.enabled OR c.selected_enabled)
-                      OR EXISTS (SELECT 1 FROM crm_contact_sources s
-                                 JOIN crm_contacts ct ON ct.id = s.contact_id
-                                 WHERE s.link_id = l.id AND ct.team_id = $1))
+                 ON c.team_id = $1 AND c.link_id = l.id
+                AND c.user_id = tm.user_id AND c.owner_kind = 'member'
+               WHERE (c.enabled OR c.selected_enabled)
+                  OR l.id IN (SELECT link_id FROM team_source_links)
                UNION ALL
                SELECT l.id AS link_id, l.email_address AS email, l.macro_id AS user_id,
-                      COALESCE(c.enabled OR c.selected_enabled, FALSE) AS sharing,
+                      COALESCE(
+                          (c.enabled OR c.selected_enabled)
+                          AND EXISTS (
+                              SELECT 1
+                              FROM (
+                                  SELECT primary_macro_id
+                                  FROM macro_user_links
+                                  WHERE link_id = l.id AND child_macro_id = l.macro_id
+                                  OFFSET 0
+                              ) mul
+                              JOIN LATERAL (
+                                  SELECT 1
+                                  FROM team_user tu
+                                  WHERE tu.user_id = mul.primary_macro_id
+                                    AND tu.team_id = $1
+                                  OFFSET 0
+                              ) tu ON TRUE
+                          ),
+                          FALSE
+                      ) AS sharing,
                       TRUE AS is_shared_inbox
-               FROM (
-                   SELECT c.link_id
-                   FROM crm_email_consent c
-                   WHERE c.team_id = $1 AND c.owner_kind = 'shared'
-                     AND ($2::uuid IS NULL OR c.link_id = $2)
-                     AND (c.enabled OR c.selected_enabled)
-                   UNION
-                   SELECT DISTINCT mul.link_id
-                   FROM team_user tu
-                   JOIN macro_user_links mul ON mul.primary_macro_id = tu.user_id
-                   JOIN promoted_shared_mailboxes p ON p.macro_id = mul.child_macro_id
-                   WHERE tu.team_id = $1
-                     AND ($2::uuid IS NULL OR mul.link_id = $2)
-                     AND EXISTS (SELECT 1 FROM crm_contact_sources s
-                                 JOIN crm_contacts ct ON ct.id = s.contact_id
-                                 WHERE s.link_id = mul.link_id AND ct.team_id = $1)
-                   UNION
-                   SELECT l2.id AS link_id
-                   FROM email_links l2
-                   JOIN promoted_shared_mailboxes p2 ON p2.macro_id = l2.macro_id
-                   WHERE $2::uuid IS NOT NULL AND l2.id = $2
-                     AND EXISTS (SELECT 1 FROM crm_contact_sources s
-                                 JOIN crm_contacts ct ON ct.id = s.contact_id
-                                 WHERE s.link_id = l2.id AND ct.team_id = $1)
-               ) shared_ids
-               JOIN email_links l ON l.id = shared_ids.link_id
+               FROM shared_candidates sc
+               JOIN email_links l ON l.id = sc.link_id
                JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
                LEFT JOIN crm_email_consent c
                  ON c.team_id = $1 AND c.link_id = l.id
                 AND c.user_id = l.macro_id AND c.owner_kind = 'shared'
+               WHERE (
+                   (c.enabled OR c.selected_enabled)
+                   AND EXISTS (
+                       SELECT 1
+                       FROM (
+                           SELECT primary_macro_id
+                           FROM macro_user_links
+                           WHERE link_id = l.id AND child_macro_id = l.macro_id
+                           OFFSET 0
+                       ) mul
+                       JOIN LATERAL (
+                           SELECT 1
+                           FROM team_user tu
+                           WHERE tu.user_id = mul.primary_macro_id
+                             AND tu.team_id = $1
+                           OFFSET 0
+                       ) tu ON TRUE
+                   )
+               )
+                  OR sc.link_id IN (SELECT link_id FROM team_source_links)
            ) all_mailboxes
            ORDER BY lower(email), link_id"#,
         team_id,
-        link_id,
     )
     .fetch_all(&mut *conn)
     .await

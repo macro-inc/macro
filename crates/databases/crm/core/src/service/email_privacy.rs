@@ -26,7 +26,12 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
             CrmError::InvalidRequest("email consent requires an authenticated user".into())
         })?;
         self.companies_repository
-            .email_consent(access.team_id(), user.as_ref(), link_id)
+            .email_consent_for_caller(
+                access.team_id(),
+                user.as_ref(),
+                link_id,
+                access.has_admin_role(),
+            )
             .await
     }
 

@@ -14,6 +14,7 @@ impl EmailPolicyWorkRepository for CompaniesRepositoryImpl {
             request.team_id,
             &request.user_id,
             OpenEmailPolicy::Existing {
+                link_id: request.link_id,
                 consent_incarnation: request.generation.consent_incarnation,
             },
         )
@@ -28,6 +29,7 @@ impl EmailPolicyWorkRepository for CompaniesRepositoryImpl {
             team,
             &candidate.reference.user_id,
             OpenEmailPolicy::Existing {
+                link_id: candidate.link_id,
                 consent_incarnation: candidate.generation.consent_incarnation,
             },
         )
@@ -109,10 +111,19 @@ impl EmailPolicyHistoryTransaction for PgEmailPolicyTransaction {
                    WHERE l.id = $1 AND l.macro_id = $2 AND l.deleting_at IS NULL
                      AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
                      AND EXISTS (
-                         SELECT 1 FROM macro_user_links mul
-                         JOIN team_user tu
-                           ON tu.team_id = $3 AND tu.user_id = mul.primary_macro_id
-                         WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
+                         SELECT 1
+                         FROM (
+                             SELECT primary_macro_id
+                             FROM macro_user_links
+                             WHERE link_id = l.id AND child_macro_id = l.macro_id
+                             OFFSET 0
+                         ) mul
+                         JOIN LATERAL (
+                             SELECT 1
+                             FROM team_user tu
+                             WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $3
+                             OFFSET 0
+                         ) tu ON TRUE
                      )"#,
                 self.state.link_id,
                 self.user,

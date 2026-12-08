@@ -1,36 +1,54 @@
 -- Keep eligibility aligned with lock_mailbox_domains.sql; settings never lock mailboxes.
 SELECT mailbox.domain AS "domain!", (member.user_id = $2) AS "is_caller!"
-FROM team_user member
+FROM (
+    SELECT user_id FROM team_user
+    WHERE team_id = $1
+    OFFSET 0
+) member
 JOIN LATERAL (
-    SELECT lower(split_part(l.email_address, '@', 2)) AS domain
+    SELECT l.id, l.is_primary, lower(split_part(l.email_address, '@', 2)) AS domain
     FROM email_links l
     WHERE l.macro_id = member.user_id
       AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL
       AND NOT l.needs_reauth
-      AND (
-          l.is_primary
-          OR EXISTS (
-              SELECT 1 FROM crm_email_consent c
-              WHERE c.team_id = $1 AND c.link_id = l.id
-                AND c.user_id = member.user_id AND c.owner_kind = 'member'
-                AND (c.enabled OR c.selected_enabled)
-          )
-      )
     OFFSET 0
 ) mailbox ON TRUE
-WHERE member.team_id = $1
+LEFT JOIN LATERAL (
+    SELECT c.link_id
+    FROM crm_email_consent c
+    WHERE NOT mailbox.is_primary
+      AND c.team_id = $1 AND c.link_id = mailbox.id
+      AND c.user_id = member.user_id AND c.owner_kind = 'member'
+      AND (c.enabled OR c.selected_enabled)
+    OFFSET 0
+) secondary_consent ON TRUE
+WHERE mailbox.is_primary OR secondary_consent.link_id IS NOT NULL
 UNION ALL
 SELECT lower(split_part(l.email_address, '@', 2)) AS "domain!", FALSE AS "is_caller!"
-FROM crm_email_consent c
+FROM (
+    SELECT link_id, user_id
+    FROM crm_email_consent
+    WHERE team_id = $1 AND owner_kind = 'shared'
+      AND (enabled OR selected_enabled)
+    OFFSET 0
+) c
 JOIN email_links l
   ON l.id = c.link_id AND l.macro_id = c.user_id
  AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL
  AND NOT l.needs_reauth
 JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-WHERE c.team_id = $1 AND c.owner_kind = 'shared'
-  AND (c.enabled OR c.selected_enabled)
-  AND EXISTS (
-      SELECT 1 FROM macro_user_links mul
-      JOIN team_user tu ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
-      WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
-  )
+WHERE EXISTS (
+    SELECT 1
+    FROM (
+        SELECT primary_macro_id
+        FROM macro_user_links
+        WHERE link_id = l.id AND child_macro_id = l.macro_id
+        OFFSET 0
+    ) mul
+    JOIN LATERAL (
+        SELECT 1
+        FROM team_user tu
+        WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
+        OFFSET 0
+    ) tu ON TRUE
+)

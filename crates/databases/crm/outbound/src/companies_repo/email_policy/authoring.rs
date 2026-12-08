@@ -30,16 +30,17 @@ async fn observe_member(
         r#"WITH member AS MATERIALIZED (
                SELECT team_role::text AS role,crm_access FROM team_user WHERE team_id=$1 AND user_id=$2
            ), default_link AS MATERIALIZED (
+               -- When link_id is omitted, resolve strictly to a primary mailbox
+               -- (connected primary, else an existing primary consent row) so
+               -- callers cannot implicitly target a secondary mailbox.
                SELECT id FROM (
                    SELECT id, 0 AS prio, now() AS ts FROM email_links
                    WHERE $3::uuid IS NULL AND macro_id=$2 AND is_primary
                      AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth
                    UNION ALL
-                   SELECT c.link_id AS id,
-                          CASE WHEN COALESCE(l.is_primary, FALSE) THEN 1 ELSE 2 END AS prio,
-                          c.updated_at AS ts
+                   SELECT c.link_id AS id, 1 AS prio, c.updated_at AS ts
                    FROM crm_email_consent c
-                   LEFT JOIN email_links l ON l.id = c.link_id
+                   JOIN email_links l ON l.id = c.link_id AND l.is_primary
                    WHERE $3::uuid IS NULL AND c.team_id=$1
                      AND c.member_user_id=$2 AND c.user_id=$2
                ) cand
@@ -171,9 +172,19 @@ async fn observe_shared(
                   mailbox.deleting_at,mailbox.disconnect_requested_at,mailbox.needs_reauth,
                   mailbox.grant_id,mailbox.grant_generation,mailbox.fusionauth_user_id,mailbox.provider,
                   EXISTS (
-                      SELECT 1 FROM macro_user_links mul
-                      JOIN team_user tu ON tu.team_id=$1 AND tu.user_id=mul.primary_macro_id
-                      WHERE mul.link_id=$3 AND mul.child_macro_id=$2
+                      SELECT 1
+                      FROM (
+                          SELECT primary_macro_id
+                          FROM macro_user_links
+                          WHERE link_id=$3 AND child_macro_id=$2
+                          OFFSET 0
+                      ) mul
+                      JOIN LATERAL (
+                          SELECT 1
+                          FROM team_user tu
+                          WHERE tu.user_id=mul.primary_macro_id AND tu.team_id=$1
+                          OFFSET 0
+                      ) tu ON TRUE
                   ) AS "has_team_delegate!",
                   revision.definition
            FROM shared

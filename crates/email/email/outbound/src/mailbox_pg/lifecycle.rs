@@ -108,6 +108,12 @@ impl InboxLifecycleRepository for PgMailboxSync {
         // If detaching this delegate left any team with zero live delegates on
         // an enrolled promoted shared inbox, revoke that team's shared consent
         // immediately so reconnecting later cannot silently reactivate it.
+        // Deliberately do not delete from crm_email_backfill_outbox,
+        // crm_email_policy_work, or update crm_email_policy_previews here:
+        // holding email_links FOR UPDATE while locking those tables would
+        // invert privacy/schedule lock order and could block on an in-flight
+        // SQS outbox publish. Outbox, history, and preview workers recheck
+        // consent + live delegates and discard/invalidate disabled slots.
         sqlx::query!(
             r#"WITH orphaned AS (
                    UPDATE crm_email_consent c
@@ -116,30 +122,35 @@ impl InboxLifecycleRepository for PgMailboxSync {
                      AND c.owner_kind = 'shared'
                      AND (c.enabled OR c.selected_enabled)
                      AND NOT EXISTS (
-                         SELECT 1 FROM macro_user_links mul
-                         JOIN team_user tu
-                           ON tu.team_id = c.team_id AND tu.user_id = mul.primary_macro_id
-                         WHERE mul.link_id = c.link_id AND mul.child_macro_id = c.user_id
+                         SELECT 1
+                         FROM (
+                             SELECT primary_macro_id
+                             FROM macro_user_links
+                             WHERE link_id = c.link_id AND child_macro_id = c.user_id
+                             OFFSET 0
+                         ) mul
+                         JOIN LATERAL (
+                             SELECT 1
+                             FROM team_user tu
+                             WHERE tu.user_id = mul.primary_macro_id
+                               AND tu.team_id = c.team_id
+                             OFFSET 0
+                         ) tu ON TRUE
                      )
-                   RETURNING c.team_id, c.link_id
-               ),
-               cleared_outbox AS (
-                   DELETE FROM crm_email_backfill_outbox o
-                   USING orphaned
-                   WHERE o.team_id = orphaned.team_id AND o.mailbox_link_id = orphaned.link_id
-               ),
-               cleared_work AS (
-                   DELETE FROM crm_email_policy_work w
-                   USING orphaned
-                   WHERE w.team_id = orphaned.team_id AND w.link_id = orphaned.link_id
+                   RETURNING c.team_id, c.user_id, c.link_id, c.consent_incarnation,
+                             c.policy_version, c.mode, c.active_rule_revision
                )
-               UPDATE crm_email_policy_previews p
-               SET status = 'stale'
-               FROM orphaned
-               WHERE p.team_id = orphaned.team_id
-                 AND p.request_hash IS NOT NULL
-                 AND p.status IN ('pending', 'running', 'complete', 'partial')"#,
-            link
+               INSERT INTO crm_email_policy_audit
+                   (team_id, user_id, owner_kind, actor_user_id, event_id, link_id,
+                    consent_incarnation, policy_version, action, actor_kind,
+                    previous_revision, next_revision, details)
+               SELECT o.team_id, o.user_id, 'shared', $2, gen_random_uuid(), o.link_id,
+                      o.consent_incarnation, o.policy_version, 'withdrawn', 'system',
+                      o.active_rule_revision, o.active_rule_revision,
+                      jsonb_build_object('mode', o.mode, 'enabled', false, 'reason', 'last_delegate_detached')
+               FROM orphaned o"#,
+            link,
+            actor.macro_id.as_ref()
         )
         .execute(&mut *tx)
         .await

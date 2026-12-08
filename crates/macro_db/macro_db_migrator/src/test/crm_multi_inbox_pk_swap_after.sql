@@ -94,20 +94,22 @@ BEGIN
         RAISE EXCEPTION 'opted-in u2 secondary thread must be allowed';
     END IF;
 
-    -- 4. Initialized consent row rejects mutating link_id or owner_kind.
-    BEGIN
-        UPDATE crm_email_consent SET link_id = l2_pri WHERE team_id = team1 AND link_id = l1_sec;
-        RAISE EXCEPTION 'mutating link_id on initialized consent should fail';
-    EXCEPTION WHEN SQLSTATE '55000' THEN
-        NULL;
-    END;
-
+    -- 4. Consent row rejects mutating owner_kind, and partial index exists for active shared inboxes.
     BEGIN
         UPDATE crm_email_consent SET owner_kind = 'shared' WHERE team_id = team1 AND link_id = l1_sec;
         RAISE EXCEPTION 'mutating owner_kind on consent should fail';
     EXCEPTION WHEN SQLSTATE '55000' THEN
         NULL;
     END;
+
+    IF NOT EXISTS (
+        SELECT 1 FROM pg_indexes
+         WHERE schemaname = 'public'
+           AND tablename = 'crm_email_consent'
+           AND indexname = 'crm_email_consent_team_shared_active_idx'
+    ) THEN
+        RAISE EXCEPTION 'missing crm_email_consent_team_shared_active_idx';
+    END IF;
 
     -- 5. Promoted shared inbox thread allowed iff enrolled AND a team member holds macro_user_links.
     INSERT INTO email_contacts (id, link_id, email_address)

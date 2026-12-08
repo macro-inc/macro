@@ -244,9 +244,9 @@ async fn thread_access(
             JOIN email_links el ON el.id = t.link_id
             WHERE t.id = $1::uuid
         ),
-        shared_teams AS (
-            -- Shared teams with an eligible contribution from this mailbox
-            -- (either a team member's mailbox or a promoted shared inbox enrolled in the team).
+        candidate_teams AS MATERIALIZED (
+            -- Materialize team-match before evaluating crm_email_thread_allowed
+            -- so foreign-team threads short-circuit without invoking the function.
             SELECT requester.team_id, requester.team_role
             FROM team_user requester
             JOIN thread_owner o ON TRUE
@@ -267,7 +267,11 @@ async fn thread_access(
                         AND (sc.enabled OR sc.selected_enabled)
                   )
               )
-              AND crm_email_thread_allowed(requester.team_id, $1::uuid)
+        ),
+        shared_teams AS (
+            SELECT ct.team_id, ct.team_role
+            FROM candidate_teams ct
+            WHERE crm_email_thread_allowed(ct.team_id, $1::uuid)
         ),
         participants AS (
             -- Distinct addresses across from + to/cc/bcc on the thread.
@@ -674,7 +678,7 @@ async fn threads_crm_granted(
                 JOIN email_links el ON el.id = t.link_id
                 WHERE t.id = ids.thread_id
             ),
-            shared_teams AS (
+            candidate_teams AS MATERIALIZED (
                 SELECT requester.team_id, requester.team_role
                 FROM team_user requester
                 JOIN thread_owner o ON TRUE
@@ -695,7 +699,11 @@ async fn threads_crm_granted(
                             AND (sc.enabled OR sc.selected_enabled)
                       )
                   )
-                  AND crm_email_thread_allowed(requester.team_id, ids.thread_id)
+            ),
+            shared_teams AS (
+                SELECT ct.team_id, ct.team_role
+                FROM candidate_teams ct
+                WHERE crm_email_thread_allowed(ct.team_id, ids.thread_id)
             ),
             participants AS (
                 SELECT DISTINCT LOWER(ec.email_address) AS email
@@ -949,7 +957,7 @@ async fn explain_thread_crm(
             JOIN email_links el ON el.id = t.link_id
             WHERE t.id = $1::uuid
         ),
-        shared_teams AS (
+        candidate_teams AS MATERIALIZED (
             SELECT requester.team_id, requester.team_role
             FROM team_user requester
             JOIN thread_owner o ON TRUE
@@ -970,7 +978,11 @@ async fn explain_thread_crm(
                         AND (sc.enabled OR sc.selected_enabled)
                   )
               )
-              AND crm_email_thread_allowed(requester.team_id, $1::uuid)
+        ),
+        shared_teams AS (
+            SELECT ct.team_id, ct.team_role
+            FROM candidate_teams ct
+            WHERE crm_email_thread_allowed(ct.team_id, $1::uuid)
         ),
         participants AS (
             SELECT DISTINCT LOWER(ec.email_address) AS email

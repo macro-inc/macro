@@ -66,11 +66,13 @@ impl EmailPolicyRepository for CompaniesRepositoryImpl {
         // hold the mailbox before consent. Recheck consent after taking that lock.
         let existing = match open {
             OpenEmailPolicy::Existing {
+                link_id,
                 consent_incarnation,
             } => sqlx::query!(
                 r#"SELECT link_id, owner_kind FROM crm_email_consent
-                   WHERE team_id = $1 AND user_id = $2 AND consent_incarnation = $3"#,
+                   WHERE team_id = $1 AND link_id = $2 AND user_id = $3 AND consent_incarnation = $4"#,
                 team,
+                link_id,
                 user,
                 consent_incarnation
             )
@@ -96,9 +98,9 @@ impl EmailPolicyRepository for CompaniesRepositoryImpl {
             } => sqlx::query!(
                 r#"SELECT c.link_id, c.owner_kind
                    FROM crm_email_consent c
-                   LEFT JOIN email_links l ON l.id = c.link_id
+                   JOIN email_links l ON l.id = c.link_id AND l.is_primary
                    WHERE c.team_id = $1 AND c.member_user_id = $2 AND c.user_id = $2
-                   ORDER BY COALESCE(l.is_primary, FALSE) DESC, c.updated_at DESC, c.link_id DESC
+                   ORDER BY c.updated_at DESC, c.link_id DESC
                    LIMIT 1"#,
                 team,
                 user
@@ -141,10 +143,19 @@ impl EmailPolicyRepository for CompaniesRepositoryImpl {
                    JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
                    WHERE l.id = $3 AND l.macro_id = $2
                      AND EXISTS (
-                         SELECT 1 FROM macro_user_links mul
-                         JOIN team_user tu
-                           ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
-                         WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
+                         SELECT 1
+                         FROM (
+                             SELECT primary_macro_id
+                             FROM macro_user_links
+                             WHERE link_id = l.id AND child_macro_id = l.macro_id
+                             OFFSET 0
+                         ) mul
+                         JOIN LATERAL (
+                             SELECT 1
+                             FROM team_user tu
+                             WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
+                             OFFSET 0
+                         ) tu ON TRUE
                      )
                      AND (NOT $4 OR (l.deleting_at IS NULL
                           AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth))
@@ -179,6 +190,7 @@ impl EmailPolicyRepository for CompaniesRepositoryImpl {
         };
         if let OpenEmailPolicy::Existing {
             consent_incarnation: expected,
+            ..
         } = open
             && expected != consent_incarnation
         {

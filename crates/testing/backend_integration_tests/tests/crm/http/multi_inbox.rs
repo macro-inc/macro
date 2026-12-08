@@ -46,6 +46,7 @@ use uuid::Uuid;
 const OWNER: &str = "macro|owner@example.com";
 const ADMIN: &str = "macro|admin@example.com";
 const MEMBER: &str = "macro|member@example.com";
+const OTHER_MEMBER: &str = "macro|other@example.com";
 const SHARED_MACRO: &str = "macro|sales@sharedbiz.example";
 
 #[derive(Debug)]
@@ -80,6 +81,7 @@ impl JwtValidator for FixtureCredential {
             "owner" => OWNER,
             "admin" => ADMIN,
             "member" => MEMBER,
+            "other_member" => OTHER_MEMBER,
             _ => {
                 return Err(rootcause::Report::new(
                     MacroAuthorizationError::InvalidCredentials,
@@ -586,6 +588,7 @@ async fn promoted_shared_inbox_permissions_enrollment_policy_and_stop(
     let (repo, team, primary_link) = setup(&pool).await?;
     seed_user(&pool, team, ADMIN, "admin").await?;
     seed_user(&pool, team, MEMBER, "member").await?;
+    seed_user(&pool, team, OTHER_MEMBER, "member").await?;
 
     // Mint promoted shared mailbox + link + connect owner and member (NOT admin).
     let shared_uuid = Uuid::now_v7();
@@ -760,6 +763,45 @@ async fn promoted_shared_inbox_permissions_enrollment_policy_and_stop(
     .await;
     assert_eq!(member_consent["shared_link_ids"], json!([shared_link]));
 
+    // Scoped consent_only=true&link_id=<shared_link>:
+    // - non-connected non-admin member cannot probe whether the team enrolled it
+    // - non-connected admin and connected member both see enabled=true
+    let (status, other_scoped) = send(
+        &app,
+        "other_member",
+        Method::GET,
+        &format!("/crm/email-privacy?consent_only=true&link_id={shared_link}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(other_scoped["mailbox_link_id"].is_null());
+    assert_eq!(other_scoped["enabled"], false);
+
+    let (status, admin_scoped) = send(
+        &app,
+        "admin",
+        Method::GET,
+        &format!("/crm/email-privacy?consent_only=true&link_id={shared_link}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(admin_scoped["mailbox_link_id"], shared_link.to_string());
+    assert_eq!(admin_scoped["enabled"], true);
+
+    let (status, member_scoped) = send(
+        &app,
+        "member",
+        Method::GET,
+        &format!("/crm/email-privacy?consent_only=true&link_id={shared_link}"),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(member_scoped["mailbox_link_id"], shared_link.to_string());
+    assert_eq!(member_scoped["enabled"], true);
+
     // Connected owner switches shared inbox to selective mode; audit records actor_user_id = OWNER.
     let (status, shared_view) = send(
         &app,
@@ -890,6 +932,25 @@ async fn promoted_shared_inbox_permissions_enrollment_policy_and_stop(
     );
 
     // Flag OFF: non-connected admin can still stop the enrolled shared inbox.
+    // Attribute a contact source to shared_link first so we can verify that even
+    // after stopping AND detaching all delegates, the orphaned shared inbox stays
+    // visible in shared_mailboxes(team) for admin removal.
+    let contact_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO crm_contacts (id, team_id, email, first_interaction, last_interaction) VALUES ($1, $2, 'prospect@example.net', now(), now())",
+        contact_id,
+        team
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_contact_sources (contact_id, link_id) VALUES ($1, $2)",
+        contact_id,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+
     multi_inbox.store(false, Ordering::SeqCst);
     assert_eq!(
         send(
@@ -904,6 +965,102 @@ async fn promoted_shared_inbox_permissions_enrollment_policy_and_stop(
         StatusCode::OK
     );
     assert!(!allowed(&pool, team, shared_thread).await?);
+
+    // Detach every team delegate from the promoted shared inbox: it must still
+    // appear in shared_mailboxes (with sharing=false, is_shared_inbox=true) so
+    // admins can remove the contacts it contributed.
+    sqlx::query!(
+        "DELETE FROM macro_user_links WHERE link_id = $1",
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    let listed_orphaned = repo.shared_mailboxes(team).await?;
+    let orphaned_entry = listed_orphaned
+        .iter()
+        .find(|m| m.link_id == shared_link)
+        .expect("orphaned shared inbox with contributed contacts stays listed");
+    assert!(orphaned_entry.is_shared_inbox);
+    assert!(!orphaned_entry.sharing);
+    let single_orphaned = repo
+        .shared_mailbox(team, shared_link)
+        .await?
+        .expect("single-link lookup returns orphaned shared inbox");
+    assert!(single_orphaned.is_shared_inbox);
+    assert!(!single_orphaned.sharing);
+
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn omitting_link_id_without_healthy_primary_never_falls_back_to_secondary(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (_repo, team, primary_link) = setup(&pool).await?;
+    let secondary_link = insert_email_link(&pool, OWNER, "sidebiz@example.org").await?;
+
+    let multi_inbox = Arc::new(AtomicBool::new(true));
+    let app = build_app(&pool, multi_inbox.clone());
+
+    // Opt in the secondary mailbox while the flag is ON.
+    assert_eq!(
+        send(
+            &app,
+            "owner",
+            Method::PUT,
+            "/crm/email-privacy",
+            Some(json!({"action": "set_consent", "enabled": true, "link_id": secondary_link})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+
+    // Remove the primary link so owner has no primary mailbox at all, and turn the flag OFF.
+    sqlx::query!("DELETE FROM email_links WHERE id = $1", primary_link)
+        .execute(&pool)
+        .await?;
+    multi_inbox.store(false, Ordering::SeqCst);
+
+    // Omitting link_id on GET /policy must NOT resolve to the secondary consent row.
+    let (status, policy_view) = send(
+        &app,
+        "owner",
+        Method::GET,
+        "/crm/email-privacy/policy",
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert!(
+        policy_view["link_id"].is_null(),
+        "default link resolution must stay primary-only: {policy_view}"
+    );
+    assert_eq!(policy_view["enabled"], false);
+
+    // Omitting link_id on set_consent=false must NOT withdraw the secondary mailbox.
+    assert_eq!(
+        send(
+            &app,
+            "owner",
+            Method::PUT,
+            "/crm/email-privacy",
+            Some(json!({"action": "set_consent", "enabled": false})),
+        )
+        .await
+        .0,
+        StatusCode::OK
+    );
+    assert!(
+        sqlx::query_scalar!(
+            "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
+            team,
+            secondary_link
+        )
+        .fetch_one(&pool)
+        .await?,
+        "legacy link_id=None withdraw must leave secondary mailbox untouched"
+    );
 
     Ok(())
 }

@@ -8,6 +8,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `companies_repo`: Postgres storage; live hint recovery and history jobs share
   eligibility reads, with write-time revalidation and distinct authority.
 - `email_policy`: Remote rollout gate for selective contribution authoring.
+- `multi_inbox`: Default-off rollout gate for secondary/shared-inbox enrollment.
 - `lookup`: Postgres implementation of the message store's CRM parent reader
 - `no_op_resolver`: Resolver stub for binaries that don't populate the CRM
 - `search_repo`: Postgres implementation of the CRM search repository
@@ -45,5 +46,4 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   Mailbox cleanup retains archives regardless of their sync bit; only an
   admin-authorized removal may take archived records.
 - Eight `crm_email_*` tables derive `member_user_id`/`shared_macro_id` FKs.
-  Writers/claims key by `(team_id, link_id)` / `mailbox_link_id` with a
-  single-primary `member_user_id` bridge; drop bridge when swapping PKs.
+  Consent/work/previews/outbox key by `(team_id, link_id)` / `mailbox_link_id`.

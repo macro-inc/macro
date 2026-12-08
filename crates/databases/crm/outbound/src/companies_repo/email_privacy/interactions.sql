@@ -53,10 +53,19 @@ WITH matching_messages AS MATERIALIZED (
                   WHERE p.macro_id = l.macro_id
               )
               AND EXISTS (
-                  SELECT 1 FROM macro_user_links mul
-                  JOIN team_user tu
-                    ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
-                  WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
+                  SELECT 1
+                  FROM (
+                      SELECT primary_macro_id
+                      FROM macro_user_links
+                      WHERE link_id = l.id AND child_macro_id = l.macro_id
+                      OFFSET 0
+                  ) mul
+                  JOIN LATERAL (
+                      SELECT 1
+                      FROM team_user tu
+                      WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
+                      OFFSET 0
+                  ) tu ON TRUE
               )
           )
       )

@@ -310,11 +310,11 @@ where
             )
             .await?
         else {
-            return Err(if available || withdraw {
-                CrmError::EmailPolicyConflict
-            } else {
-                authoring_auth.unwrap_err()
-            });
+            if available || withdraw {
+                return Err(CrmError::EmailPolicyConflict);
+            }
+            authoring_auth?;
+            return Err(CrmError::EmailPolicyConflict);
         };
         if let Some(previous) = tx.idempotency(command.request_id).await? {
             if previous.request_hash != request_hash {

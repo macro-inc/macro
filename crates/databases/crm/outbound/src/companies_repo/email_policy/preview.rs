@@ -311,26 +311,39 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
         scope: &EmailMailboxScope,
         preview_id: Uuid,
     ) -> Result<(), CrmError> {
-        sqlx::query!(
-            r#"UPDATE crm_email_policy_previews SET status='cancelled'
-               WHERE team_id=$1 AND user_id=$2 AND owner_kind=$5 AND preview_id=$3
-                 AND ($4::uuid IS NULL OR link_id=$4)
-                 AND (
-                     ($5 = 'member' AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2))
-                     OR ($5 = 'shared' AND EXISTS(
-                         SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$6 AND team_role IN ('admin','owner')
-                     ))
-                 )"#,
-            team,
-            scope.owner_id,
-            preview_id,
-            scope.link_id,
-            scope.owner_kind.as_db_str(),
-            scope.actor_user_id
-        )
-        .execute(&self.pool)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if let Some(link_id) = scope.link_id {
+            sqlx::query!(
+                r#"UPDATE crm_email_policy_previews SET status='cancelled'
+                   WHERE team_id=$1 AND link_id=$2 AND user_id=$3 AND owner_kind=$4 AND preview_id=$5
+                     AND (
+                         ($4 = 'member' AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3))
+                         OR ($4 = 'shared' AND EXISTS(
+                             SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$6 AND team_role IN ('admin','owner')
+                         ))
+                     )"#,
+                team,
+                link_id,
+                scope.owner_id,
+                scope.owner_kind.as_db_str(),
+                preview_id,
+                scope.actor_user_id
+            )
+            .execute(&self.pool)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        } else {
+            sqlx::query!(
+                r#"UPDATE crm_email_policy_previews SET status='cancelled'
+                   WHERE team_id=$1 AND member_user_id=$2 AND user_id=$2 AND preview_id=$3
+                     AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2)"#,
+                team,
+                scope.owner_id,
+                preview_id
+            )
+            .execute(&self.pool)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        }
         Ok(())
     }
 

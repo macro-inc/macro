@@ -93,7 +93,8 @@ async fn absent_consent_requires_a_current_member_and_exact_connected_primary(
             team,
             OWNER,
             OpenEmailPolicy::Existing {
-                consent_incarnation: Uuid::now_v7()
+                link_id: link,
+                consent_incarnation: Uuid::now_v7(),
             }
         )
         .await?
@@ -229,7 +230,8 @@ async fn delete_recreate_and_leave_rejoin_never_reuse_a_consent_token(
             team,
             OWNER,
             OpenEmailPolicy::Existing {
-                consent_incarnation: first.consent_incarnation
+                link_id: link,
+                consent_incarnation: first.consent_incarnation,
             }
         )
         .await?
@@ -260,7 +262,8 @@ async fn delete_recreate_and_leave_rejoin_never_reuse_a_consent_token(
             team,
             OWNER,
             OpenEmailPolicy::Existing {
-                consent_incarnation: first.consent_incarnation
+                link_id: link,
+                consent_incarnation: first.consent_incarnation,
             }
         )
         .await?
@@ -296,7 +299,8 @@ async fn delete_recreate_and_leave_rejoin_never_reuse_a_consent_token(
             team,
             OWNER,
             OpenEmailPolicy::Existing {
-                consent_incarnation: second.consent_incarnation
+                link_id: link,
+                consent_incarnation: second.consent_incarnation,
             }
         )
         .await?
@@ -380,6 +384,7 @@ async fn incarnation_initialization_is_atomic_and_immutable(pool: PgPool) -> any
             team,
             OWNER,
             OpenEmailPolicy::Existing {
+                link_id: link,
                 consent_incarnation: generation.consent_incarnation,
             },
         )

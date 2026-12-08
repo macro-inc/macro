@@ -43,9 +43,9 @@ where
 {
     let macro_user_id = link.macro_id.to_string();
 
-    let team_id = ctx
+    let teams = ctx
         .crm
-        .get_team_id_for_user(&macro_user_id)
+        .get_team_ids_for_link(&link.id, &macro_user_id, false)
         .await
         .map_err(|e| {
             ProcessingError::Retryable(DetailedError {
@@ -54,10 +54,10 @@ where
             })
         })?;
 
-    let Some(team_id) = team_id else {
+    if teams.is_empty() {
         tracing::debug!("User has no team; skipping CRM depopulation");
         return Ok(());
-    };
+    }
 
     let still_has_any = ctx
         .repository
@@ -79,25 +79,27 @@ where
         return Ok(());
     }
 
-    let outcome = ctx
-        .crm
-        .depopulate_contact(&team_id, &link.id, &p.contact_email)
-        .await
-        .map_err(|e| {
-            ProcessingError::Retryable(DetailedError {
-                reason: FailureReason::DatabaseQueryFailed,
-                source: anyhow::Error::from(e).context("Failed to depopulate CRM contact"),
-            })
-        })?;
+    for team_id in teams {
+        let outcome = ctx
+            .crm
+            .depopulate_contact(&team_id, &link.id, &p.contact_email)
+            .await
+            .map_err(|e| {
+                ProcessingError::Retryable(DetailedError {
+                    reason: FailureReason::DatabaseQueryFailed,
+                    source: anyhow::Error::from(e).context("Failed to depopulate CRM contact"),
+                })
+            })?;
 
-    if outcome.removed_anything() {
-        tracing::info!(
-            team_id = %team_id,
-            source_deleted = outcome.source_deleted,
-            contact_deleted = outcome.contact_deleted,
-            company_deleted = outcome.company_deleted,
-            "Depopulated CRM contact"
-        );
+        if outcome.removed_anything() {
+            tracing::info!(
+                team_id = %team_id,
+                source_deleted = outcome.source_deleted,
+                contact_deleted = outcome.contact_deleted,
+                company_deleted = outcome.company_deleted,
+                "Depopulated CRM contact"
+            );
+        }
     }
 
     Ok(())
