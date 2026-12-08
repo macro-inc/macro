@@ -479,18 +479,16 @@ impl InboxLifecycleRepository for PgMailboxSync {
         .fetch_optional(&mut *tx)
         .await
         .map_err(db_error)?;
-        let lease = match row {
-            Some(row) => Some(InboxLifecycleLease {
-                id: row.id,
-                lease_id,
-                link_id: row.link_id,
-                effect: serde_json::from_value(row.payload)
-                    .map_err(|_| MailboxError::Persistence)?,
-            }),
-            None => None,
-        };
         tx.commit().await.map_err(db_error)?;
-        Ok(lease)
+        let Some(row) = row else {
+            return Ok(None);
+        };
+        Ok(Some(InboxLifecycleLease {
+            id: row.id,
+            lease_id,
+            link_id: row.link_id,
+            effect: serde_json::from_value(row.payload).map_err(|_| MailboxError::Persistence)?,
+        }))
     }
     async fn finish_effect(
         &self,

@@ -45,7 +45,7 @@ Primary database CPU saturation and slow-query telemetry pointed to `claim_effec
 
 ## Prevention
 
-Added regression tests in `crates/email/email/outbound/src/mailbox_pg/lifecycle/test.rs` asserting via `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` that both `claim_effect` and `ready_for_delete` use `email_mailbox_lifecycle_outbox_prerequisite_links` with zero sequential scans under both stale and fresh statistics (custom and generic plans), asserting `disconnect_imap` and non-blocking prerequisite ordering, and asserting that `claim_effect` enforces the 15 s statement timeout and 5 s lock timeout and rolls back leases on SQLSTATE `57014` or decode failures.
+Added regression tests in `crates/email/email/outbound/src/mailbox_pg/lifecycle/test.rs` asserting via `EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON)` that both `claim_effect` and `ready_for_delete` use `email_mailbox_lifecycle_outbox_prerequisite_links` with zero sequential scans under both stale and fresh statistics (custom and generic plans), asserting `disconnect_imap` and non-blocking prerequisite ordering, and asserting that `claim_effect` enforces the 15 s statement timeout and 5 s lock timeout, leaves timed-out rows unleased on SQLSTATE `57014`, and keeps the lease and attempts increment on payload decode failures.
 
 ## Prior art
 

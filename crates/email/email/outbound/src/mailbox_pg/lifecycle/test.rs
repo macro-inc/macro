@@ -1508,7 +1508,7 @@ fn outbox_rows_touched(plan: &serde_json::Value) -> u64 {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn effect_claim_sets_bounded_timeouts_and_rolls_back_on_timeout_or_decode_error(db: PgPool) {
+async fn effect_claim_sets_bounded_timeouts_and_keeps_lease_on_decode_error(db: PgPool) {
     let (repo, link) = super::super::test::fixture(&db).await;
     sqlx::raw_sql(
         "CREATE FUNCTION require_claim_timeouts() RETURNS trigger LANGUAGE plpgsql AS $$ \
@@ -1604,9 +1604,10 @@ async fn effect_claim_sets_bounded_timeouts_and_rolls_back_on_timeout_or_decode_
     let retried = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
     assert_eq!(retried.id, timed_out_id);
 
-    // An understood kind with an undecodable payload rolls back its lease instead of
-    // holding the row for 3 minutes.
+    // An understood kind with an undecodable payload commits its lease and attempts
+    // before decoding so pollers wait out the 3-minute lease instead of spin-looping.
     let malformed_id = Uuid::now_v7();
+    let bad_lease_id = Uuid::now_v7();
     sqlx::query!(
         "INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload) VALUES ($1, $2, $3)",
         malformed_id,
@@ -1617,15 +1618,16 @@ async fn effect_claim_sets_bounded_timeouts_and_rolls_back_on_timeout_or_decode_
     .await
     .unwrap();
     assert!(matches!(
-        repo.claim_effect(Uuid::now_v7()).await,
+        repo.claim_effect(bad_lease_id).await,
         Err(MailboxError::Persistence)
     ));
-    let rolled_back = sqlx::query!(
-        "SELECT lease_id, attempts FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+    let leased = sqlx::query!(
+        "SELECT lease_id, lease_until, attempts FROM email_mailbox_lifecycle_outbox WHERE id = $1",
         malformed_id
     )
     .fetch_one(&db)
     .await
     .unwrap();
-    assert_eq!((rolled_back.lease_id, rolled_back.attempts), (None, 0));
+    assert_eq!((leased.lease_id, leased.attempts), (Some(bad_lease_id), 1));
+    assert!(leased.lease_until.is_some());
 }
