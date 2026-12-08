@@ -236,11 +236,11 @@ async fn the_filter_keeps_its_channel_types(pool: Pool<Postgres>) {
 async fn an_agent_dm_is_listed_under_its_persona(pool: Pool<Postgres>) {
     // The unnamed group with the owned bot becomes the viewer's agent DM
     // with it: a persona's conversation is a private channel.
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO comms_channel_agents (channel_id, bot_id, kind, user_id)
          VALUES ('c1000000-0000-0000-0000-000000000005', 'b1000000-0000-0000-0000-000000000001', 'direct', $1)",
+        VIEWER
     )
-    .bind(VIEWER)
     .execute(&pool)
     .await
     .expect("agent dm");
