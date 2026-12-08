@@ -122,11 +122,11 @@ async fn only_a_usable_connection_with_api_access_opens() {
         )
         .await
     );
-    // An overlaid app's native server never gives API access.
+    // An mcp_only app's native server never gives API access.
     assert!(
         not_connected(
             FakeConnectors::new()
-                .with_overlay("linear", "https://mcp.linear.app/mcp")
+                .with_connect_app("linear", false)
                 .with_connection(&user, FakeConnection::app("linear"))
         )
         .await

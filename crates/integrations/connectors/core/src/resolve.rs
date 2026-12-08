@@ -3,18 +3,17 @@
 //!
 //! | App | Flag off | Flag on, Connect serves it | Flag on, Connect does not |
 //! |---|---|---|---|
-//! | GitHub | the account link | Connect | the account link |
-//! | An overlaid app | native | Connect | native |
+//! | GitHub | the account link | the account link | the account link |
 //! | Any other catalog app | unavailable | Connect | unavailable |
 //! | A server added by URL | its own row | its own row | its own row |
 //!
 //! A connection through any other source is ignored (rule 1), a disabled one
 //! is not connected (2), an app gets at most one answer (3), `slack_v2` is
-//! `slack` (4), a native row is an app only at that app's overlay URL (5),
+//! `slack` (4), a native row always remains a URL server (5),
 //! API access comes from the counted connection when its source provides an
 //! API for the app (6), and a failed flag read is off (9).
 
-use crate::catalog::{ConnectSupport, Overlays};
+use crate::catalog::ConnectSupport;
 use crate::models::{
     ApiHandle, ConnectorId, ConnectorKey, McpConnections, McpHandle, Resolved, Sought, Status,
     Surfaces,
@@ -62,7 +61,6 @@ pub(crate) struct Resolution<Server> {
 pub(crate) fn resolve<Server>(
     user: &MacroUserIdStr<'static>,
     macro_connect_enabled: MacroConnectEnabledFlag,
-    overlays: &Overlays,
     connect: &ConnectSupport,
     connections: Vec<SourceConnection<Server>>,
 ) -> Resolution<Server> {
@@ -70,25 +68,23 @@ pub(crate) fn resolve<Server>(
     // A BTreeMap so the answer's order never depends on the input's.
     let mut counted: BTreeMap<ConnectorKey, (Status, SourceConnection<Server>)> = BTreeMap::new();
     for connection in connections {
-        for key in identify(&connection, overlays) {
-            let counts = match &key {
-                ConnectorKey::App(app) => {
-                    Some(connection.source)
-                        == counted_source(app, macro_connect_enabled, overlays, connect)
-                }
-                ConnectorKey::Server(_) => connection.source == SourceKind::Native,
-            };
-            if !counts {
-                continue;
+        let key = connection.key.clone();
+        let counts = match &key {
+            ConnectorKey::App(app) => {
+                Some(connection.source) == counted_source(app, macro_connect_enabled, connect)
             }
+            ConnectorKey::Server(_) => connection.source == SourceKind::Native,
+        };
+        if !counts {
+            continue;
+        }
 
-            let status = status(&key, &connection);
-            let better = counted.get(&key).is_none_or(|(held_status, held)| {
-                (rank(status), &connection.source_id) < (rank(*held_status), &held.source_id)
-            });
-            if better {
-                counted.insert(key, (status, connection.clone()));
-            }
+        let status = status(&key, &connection);
+        let better = counted.get(&key).is_none_or(|(held_status, held)| {
+            (rank(status), &connection.source_id) < (rank(*held_status), &held.source_id)
+        });
+        if better {
+            counted.insert(key, (status, connection));
         }
     }
 
@@ -147,58 +143,31 @@ pub(crate) fn resolve<Server>(
     }
 }
 
-/// What a connection is to. A native row is an app only when its URL is
-/// that app's overlay server (rule 5), and then it is every app overlaid at
-/// that server, never also a server added by URL. A native row anywhere
-/// else is a server added by URL.
-pub fn identify<Server>(
-    connection: &SourceConnection<Server>,
-    overlays: &Overlays,
-) -> Vec<ConnectorKey> {
-    let (SourceKind::Native, ConnectorKey::Server(url)) = (&connection.source, &connection.key)
-    else {
-        return vec![connection.key.clone()];
-    };
-
-    let apps: Vec<_> = overlays
-        .apps_at(url)
-        .cloned()
-        .map(ConnectorKey::App)
-        .collect();
-    if apps.is_empty() {
-        vec![connection.key.clone()]
-    } else {
-        apps
-    }
-}
-
 /// The one source whose connection counts for `app` (the table above).
 pub(crate) fn counted_source(
     app: &ConnectorId,
     macro_connect_enabled: MacroConnectEnabledFlag,
-    overlays: &Overlays,
     connect: &ConnectSupport,
 ) -> Option<SourceKind> {
-    if macro_connect_enabled == MacroConnectEnabledFlag::On && connect.surfaces(app).is_some() {
-        return Some(SourceKind::Connect);
-    }
-
     if *app == ConnectorId::github() {
         Some(SourceKind::GithubLink)
-    } else if overlays.is_overlaid(app) {
-        Some(SourceKind::Native)
+    } else if macro_connect_enabled == MacroConnectEnabledFlag::On
+        && connect.surfaces(app).is_some()
+    {
+        Some(SourceKind::Connect)
     } else {
         None
     }
 }
 
 /// Whether a connection held by `source` can count for `sought`, whatever the
-/// flag and the overlay table say: the table above, read by column.
+/// flag says: the table above, read by column.
 pub(crate) fn can_count(source: SourceKind, sought: Sought<'_>) -> bool {
     match (source, sought) {
-        (SourceKind::Native, _) => true,
+        (SourceKind::Native, Sought::Servers) => true,
+        (SourceKind::Native, Sought::App(_)) => false,
         (SourceKind::GithubLink, Sought::App(app)) => *app == ConnectorId::github(),
-        (SourceKind::Connect, Sought::App(_)) => true,
+        (SourceKind::Connect, Sought::App(app)) => *app != ConnectorId::github(),
         (SourceKind::GithubLink | SourceKind::Connect, Sought::Servers) => false,
     }
 }

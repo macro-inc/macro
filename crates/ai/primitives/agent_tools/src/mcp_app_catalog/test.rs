@@ -16,11 +16,11 @@ async fn a_catalog_app_can_be_pinned_and_an_unknown_one_cannot() {
 }
 
 #[tokio::test]
-async fn an_overlaid_app_can_be_pinned_without_a_hosted_directory_listing_it() {
-    let catalog =
-        catalog(&FakeConnectors::new().with_overlay("figma", "https://mcp.figma.com/mcp"));
+async fn an_app_requires_a_connector_catalog_entry_to_be_pinned() {
+    let catalog = catalog(&FakeConnectors::new().with_connect_app("figma", false));
 
     assert!(catalog.is_connectable_app("figma").await.unwrap());
+    assert!(!catalog.is_connectable_app("mux").await.unwrap());
 }
 
 #[tokio::test]

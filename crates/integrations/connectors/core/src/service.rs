@@ -1,9 +1,9 @@
 //! The three services other crates use, and [`Connectors`], the one
 //! implementation of all three. They are the only way in: no other crate can
-//! read a source's store, the overlay table or the flag, or build a handle by
+//! read a source's store or the flag, or build a handle by
 //! hand.
 
-use crate::catalog::{ConnectSupport, Overlays};
+use crate::catalog::ConnectSupport;
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
     ConnectRedirect, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
@@ -11,8 +11,8 @@ use crate::models::{
     VendorRevocation,
 };
 use crate::ports::{
-    DialedServer, MacroConnectEnabledFlagReader, McpRuntime, OverlayCatalog, ServerDirectory,
-    Source, SourceConnection, SourceKind, SourceRefusal,
+    DialedServer, MacroConnectEnabledFlagReader, McpRuntime, ServerDirectory, Source,
+    SourceConnection, SourceKind, SourceRefusal,
 };
 use crate::resolve::{self, MacroConnectEnabledFlag, Resolution};
 use macro_user_id::user_id::MacroUserIdStr;
@@ -213,8 +213,7 @@ pub enum EventRefusal {
 /// How many users [`ApiConnectionsService::holders`] resolves at once.
 const HOLDER_RESOLUTIONS_IN_FLIGHT: usize = 8;
 
-/// The connection services over every source, the flag and the overlay
-/// table. Cheap to clone; built once per process by `composition`.
+/// The connection services over every source and the flag. Cheap to clone; built once per process by `composition`.
 ///
 /// `Runtime` is the MCP client the outbound adapters dial with; the facade
 /// names the one it uses.
@@ -239,7 +238,6 @@ struct Inner<Server: Send + Sync + 'static> {
     /// Where servers added by URL are kept; `None` without the native source.
     servers: Option<Arc<dyn ServerDirectory<Server>>>,
     macro_connect_enabled: Box<dyn ReadMacroConnectEnabledFlag>,
-    overlays: Box<dyn ReadOverlays>,
 }
 
 /// [`MacroConnectEnabledFlagReader`], object-safe (`#[async_trait]`) so [`Connectors`] names no
@@ -253,20 +251,6 @@ trait ReadMacroConnectEnabledFlag: Send + Sync {
 impl<F: MacroConnectEnabledFlagReader> ReadMacroConnectEnabledFlag for F {
     async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
         MacroConnectEnabledFlagReader::read(self, user).await
-    }
-}
-
-/// [`OverlayCatalog`], object-safe (`#[async_trait]`) so [`Connectors`] names
-/// no adapter type.
-#[async_trait::async_trait]
-trait ReadOverlays: Send + Sync {
-    async fn read(&self) -> Result<Overlays, rootcause::Report>;
-}
-
-#[async_trait::async_trait]
-impl<O: OverlayCatalog> ReadOverlays for O {
-    async fn read(&self) -> Result<Overlays, rootcause::Report> {
-        self.overlays().await
     }
 }
 
@@ -307,7 +291,6 @@ impl SourceOutage<'_> {
 /// Everything the rules need for one user.
 struct Snapshot<Server> {
     macro_connect_enabled: MacroConnectEnabledFlag,
-    overlays: Overlays,
     connect: ConnectSupport,
     connections: Vec<SourceConnection<Server>>,
 }
@@ -317,7 +300,6 @@ impl<Server> Snapshot<Server> {
         resolve::resolve(
             user,
             self.macro_connect_enabled,
-            &self.overlays,
             &self.connect,
             self.connections.clone(),
         )
@@ -336,14 +318,12 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         sources: Vec<Arc<dyn Source<Runtime::Server>>>,
         servers: Option<Arc<dyn ServerDirectory<Runtime::Server>>>,
         macro_connect_enabled: impl MacroConnectEnabledFlagReader,
-        overlays: impl OverlayCatalog,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 sources,
                 servers,
                 macro_connect_enabled: Box::new(macro_connect_enabled),
-                overlays: Box::new(overlays),
             }),
             runtime: PhantomData,
         }
@@ -356,7 +336,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             .find(|source| source.kind() == kind)
     }
 
-    /// The flag, the overlay table, every source's connections, and what
+    /// The flag, every source's connections, and what
     /// Connect serves among the apps they are to.
     async fn snapshot(
         &self,
@@ -374,19 +354,17 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         sought: Option<Sought<'_>>,
         outage: SourceOutage<'_>,
     ) -> Result<Snapshot<Runtime::Server>> {
-        let (macro_connect_enabled, overlays, connections) = futures::join!(
+        let (macro_connect_enabled, connections) = futures::join!(
             self.inner.macro_connect_enabled.read(user),
-            self.inner.overlays.read(),
             self.held(user, sought, outage),
         );
         let macro_connect_enabled = match (macro_connect_enabled, outage) {
             (Err(error), SourceOutage::Candidate(_)) => return Err(error.into()),
             (read, _) => MacroConnectEnabledFlag::from_read(read),
         };
-        let overlays = overlays?;
         let mut connections = connections?;
         let connect = match self
-            .connect_support(macro_connect_enabled, &overlays, &connections)
+            .connect_support(macro_connect_enabled, &connections)
             .await
         {
             Ok(connect) => connect,
@@ -401,7 +379,6 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
 
         Ok(Snapshot {
             macro_connect_enabled,
-            overlays,
             connect,
             connections,
         })
@@ -445,7 +422,6 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
     async fn connect_support(
         &self,
         macro_connect_enabled: MacroConnectEnabledFlag,
-        overlays: &Overlays,
         connections: &[SourceConnection<Runtime::Server>],
     ) -> Result<ConnectSupport> {
         let (MacroConnectEnabledFlag::On, Some(connect)) =
@@ -456,9 +432,10 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
 
         let apps: HashSet<ConnectorId> = connections
             .iter()
-            .flat_map(|connection| resolve::identify(connection, overlays))
+            .map(|connection| connection.key.clone())
             .filter_map(|key| match key {
-                ConnectorKey::App(app) => Some(app),
+                ConnectorKey::App(app) if app != ConnectorId::github() => Some(app),
+                ConnectorKey::App(_) => None,
                 ConnectorKey::Server(_) => None,
             })
             .collect();
@@ -477,58 +454,46 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
     }
 
     /// The source whose connection counts for `app` for this user, and the
-    /// key that source knows it by: an overlaid app's server for the native
-    /// source, the app for every other.
+    /// app key that source knows it by.
     async fn designated(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<(&Arc<dyn Source<Runtime::Server>>, ConnectorKey)> {
-        let (macro_connect_enabled, overlays) = futures::join!(
-            self.inner.macro_connect_enabled.read(user),
-            self.inner.overlays.read()
-        );
+        let macro_connect_enabled = self.inner.macro_connect_enabled.read(user).await;
         let macro_connect_enabled = MacroConnectEnabledFlag::from_read(macro_connect_enabled);
-        let overlays = overlays?;
 
         let mut connect = ConnectSupport::default();
         if let (MacroConnectEnabledFlag::On, Some(source)) =
             (macro_connect_enabled, self.source(SourceKind::Connect))
+            && *app != ConnectorId::github()
             && let Some(surfaces) = source.supports(app).await?
         {
             connect = ConnectSupport::new([(app.clone(), surfaces)]);
         }
 
-        let kind = resolve::counted_source(app, macro_connect_enabled, &overlays, &connect)
+        let kind = resolve::counted_source(app, macro_connect_enabled, &connect)
             .ok_or_else(|| ConnectorsError::UnknownApp(app.clone()))?;
         let source = self
             .source(kind)
             .ok_or_else(|| ConnectorsError::UnknownApp(app.clone()))?;
-        let key = match (kind, overlays.server_of(app)) {
-            (SourceKind::Native, Some(server)) => ConnectorKey::Server(server.clone()),
-            _ => ConnectorKey::App(app.clone()),
-        };
+        let key = ConnectorKey::App(app.clone());
 
         Ok((source, key))
     }
 
     /// Every connection the user holds that is to `key`, each with the
-    /// source holding it. A native row at an overlay server is to every app
-    /// overlaid there.
+    /// source holding it.
     async fn holding(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<Vec<HeldConnection<'_, Runtime>>> {
-        let (overlays, connections) = futures::join!(
-            self.inner.overlays.read(),
-            self.held(user, None, SourceOutage::Fail)
-        );
-        let overlays = overlays?;
+        let connections = self.held(user, None, SourceOutage::Fail).await;
 
         let mut holding: Vec<HeldConnection<'_, Runtime>> = Vec::new();
         for connection in connections? {
-            if !resolve::identify(&connection, &overlays).contains(key) {
+            if connection.key != *key {
                 continue;
             }
             let Some(source) = self.source(connection.source) else {
@@ -776,11 +741,6 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
 
     #[tracing::instrument(name = "connectors.connectable", skip(self), err)]
     async fn connectable(&self, app: &ConnectorId) -> Result<bool> {
-        // An overlaid app is Macro's own part of the catalog: it connects to
-        // its vendor's server, whether or not a hosted source lists it.
-        if self.inner.overlays.read().await?.is_overlaid(app) {
-            return Ok(true);
-        }
         let answers =
             futures::future::join_all(self.inner.sources.iter().map(|source| source.supports(app)))
                 .await;
@@ -837,14 +797,10 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
         app: &ConnectorId,
     ) -> Result<Connector> {
         let (source, _) = self.designated(user, app).await?;
-        // A native server finishes signing in on its OAuth callback, which
-        // stores the grant itself; there is nothing left to record here.
-        if source.kind() != SourceKind::Native {
-            source
-                .complete_connect(user, app)
-                .await
-                .map_err(refusal_error)?;
-        }
+        source
+            .complete_connect(user, app)
+            .await
+            .map_err(refusal_error)?;
 
         // Another source being down cannot change whether this connection
         // counts, so the answer does not wait on it.
@@ -915,14 +871,11 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
             .await
             .map_err(refusal_error)?;
 
-        // A server at an overlay's address is that app, not a server added
-        // by URL (rule 5). Another source being down cannot change how the
-        // new row counts, so the answer does not wait on it.
+        // Other sources being down cannot change how this URL server counts.
         let snapshot = self.snapshot(user, SourceOutage::Skip).await?;
-        let keys = resolve::identify(&added, &snapshot.overlays);
         Self::listing(user, &snapshot)
             .into_iter()
-            .find(|connector| keys.contains(connector.key()))
+            .find(|connector| connector.key() == &added.key)
             .ok_or(ConnectorsError::NotFound(ConnectorKey::Server(url)))
     }
 

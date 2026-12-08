@@ -28,7 +28,5 @@ pub mod macro_connect_flag;
 pub mod mcp_runtime;
 /// MCP servers users connect to directly by URL.
 pub(crate) mod native;
-/// The overlay table, for the domain's catalog.
-pub(crate) mod overlays;
 /// An rmcp HTTP client that signs each request (DPoP to the connector).
 pub mod signed_mcp;

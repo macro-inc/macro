@@ -10,14 +10,11 @@
 use crate::app_directory::NoAppDirectory;
 use crate::composition::ConnectorCatalog;
 use crate::mcp_runtime::RmcpRuntime;
-use connectors_core::catalog::Overlays;
 use connectors_core::discovery::Catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
 };
-use connectors_core::ports::{
-    GrantState, MacroConnectEnabledFlagReader, OverlayCatalog, Source, SourceKind,
-};
+use connectors_core::ports::{GrantState, MacroConnectEnabledFlagReader, Source, SourceKind};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
@@ -67,8 +64,8 @@ enum FakeKey {
 impl FakeConnection {
     /// A connection to the catalog app `slug`, held in whichever source the
     /// rules count for its user: Connect for a flagged user when Connect
-    /// serves it, the account link for GitHub, the native server for an
-    /// overlaid app. Other apps require the flag and connector catalog entry.
+    /// serves it, and the account link for GitHub. Other apps require the
+    /// flag and connector catalog entry.
     pub fn app(slug: &str) -> Self {
         Self::new(FakeKey::App(slug.to_owned()))
     }
@@ -205,7 +202,6 @@ impl FakeAccounts {
 pub struct FakeConnectors {
     store: SharedStore,
     connect_apps: HashMap<ConnectorId, Surfaces>,
-    overlays: Vec<(ConnectorId, ServerUrl)>,
     flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
     unreachable: Vec<MacroUserIdStr<'static>>,
@@ -228,12 +224,6 @@ impl FakeConnectors {
     pub fn with_connect_app(mut self, slug: &str, api: bool) -> Self {
         self.connect_apps
             .insert(app(slug), Surfaces::new(true, api));
-        self
-    }
-
-    /// `slug` is overlaid: served by the vendor's own MCP server at `url`.
-    pub fn with_overlay(mut self, slug: &str, url: &str) -> Self {
-        self.overlays.push((app(slug), server_url(url)));
         self
     }
 
@@ -275,7 +265,7 @@ impl FakeConnectors {
     ) -> Self {
         if let FakeKey::App(slug) = &connection.key {
             let id = app(slug);
-            if id != ConnectorId::github() && !self.overlays.iter().any(|(app, _)| *app == id) {
+            if id != ConnectorId::github() {
                 self.connect_apps
                     .entry(id)
                     .or_insert(Surfaces::new(true, true));
@@ -293,7 +283,6 @@ impl FakeConnectors {
     ///
     /// On a slug or URL that does not parse: a test set-up mistake.
     pub fn build(&self) -> Connectors {
-        let overlays = Overlays::new(self.overlays.clone());
         let rows = self
             .held
             .iter()
@@ -309,7 +298,6 @@ impl FakeConnectors {
             kind,
             store: self.store.clone(),
             supported,
-            overlays: overlays.clone(),
         };
         let github_supported = HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))]);
         let sources: Vec<Arc<dyn Source<McpServer>>> = vec![
@@ -323,7 +311,6 @@ impl FakeConnectors {
             sources,
             Some(servers),
             FakeMacroConnectEnabledFlag(self.flags.clone()),
-            FakeOverlays(overlays),
         )
     }
 
@@ -350,7 +337,6 @@ impl FakeConnectors {
     /// The row `connection` is stored as for `user`, in the source that
     /// counts for them.
     fn row(&self, user: &MacroUserIdStr<'static>, connection: &FakeConnection) -> FakeRow {
-        let flagged = matches!(self.flags.get(user), Some(Ok(true)));
         let (source, key, api) = match &connection.key {
             FakeKey::Server(url) => (
                 SourceKind::Native,
@@ -359,21 +345,14 @@ impl FakeConnectors {
             ),
             FakeKey::App(slug) => {
                 let app = app(slug);
-                let overlay = self.overlays.iter().find(|(overlaid, _)| *overlaid == app);
-                match (
-                    flagged.then(|| self.connect_apps.get(&app)).flatten(),
-                    overlay,
-                ) {
-                    (Some(surfaces), _) => {
-                        (SourceKind::Connect, ConnectorKey::App(app), surfaces.api())
-                    }
-                    (None, _) if app == ConnectorId::github() => {
-                        (SourceKind::GithubLink, ConnectorKey::App(app), false)
-                    }
-                    (None, Some((_, url))) => {
-                        (SourceKind::Native, ConnectorKey::Server(url.clone()), false)
-                    }
-                    (None, None) => (SourceKind::Connect, ConnectorKey::App(app), true),
+                if app == ConnectorId::github() {
+                    (SourceKind::GithubLink, ConnectorKey::App(app), false)
+                } else {
+                    let api = self
+                        .connect_apps
+                        .get(&app)
+                        .is_none_or(|surfaces| surfaces.api());
+                    (SourceKind::Connect, ConnectorKey::App(app), api)
                 }
             }
         };
@@ -418,15 +397,5 @@ impl MacroConnectEnabledFlagReader for FakeMacroConnectEnabledFlag {
             Some(Err(message)) => Err(rootcause::report!("{message}")),
             None => Ok(false),
         }
-    }
-}
-
-/// The overlay table as set up.
-/// The overlay table as a fixed value, for tests that build services by hand.
-pub struct FakeOverlays(pub Overlays);
-
-impl OverlayCatalog for FakeOverlays {
-    async fn overlays(&self) -> Result<Overlays, rootcause::Report> {
-        Ok(self.0.clone())
     }
 }

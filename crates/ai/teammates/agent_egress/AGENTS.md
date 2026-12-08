@@ -14,8 +14,8 @@ socket. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outb
   is a port in `core/src/ports.rs`, an adapter, dispatch in
   `core/src/service.rs`, and `core/src/approval.rs` if the owner approves.
 - Connected apps and custom servers resolve only through
-  `connectors::McpConnectionsService`; never read a connection store, flag or
-  overlay table here.
+  `connectors::McpConnectionsService`; never read a connection store or flag here. A URL server never grants
+  access to an app in the selected app list.
 - The session's selected app list is a permission: anything outside it is
   `EgressError::OutOfScope` (403). An in-scope app the owner hasn't connected
   is answered locally (`how_to_connect`), never with

@@ -127,12 +127,12 @@ async fn an_unusable_app_connection_resolves_as_not_connected() {
 }
 
 /// A listed app whose counted source reaches it only through the owner's
-/// own connection (an overlaid app's server, Connect for a flagged owner)
+/// own connector connection
 /// resolves as not connected: the proxy answers with the connect prompt.
 #[tokio::test]
 async fn a_listed_app_only_a_connection_reaches_resolves_as_not_connected() {
     let fake = connectors()
-        .with_overlay("stripe", "https://mcp.stripe.com")
+        .with_connect_app("stripe", false)
         .with_connect_app("granola", false)
         .with_macro_connect_enabled(&owner());
     for slug in ["stripe", "granola"] {

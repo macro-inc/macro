@@ -101,12 +101,12 @@ fn designated(
     connect: &ConnectSupport,
     app: &ConnectorId,
 ) -> Option<SourceKind> {
-    if macro_connect_enabled == MacroConnectEnabledFlag::On && connect.surfaces(app).is_some() {
-        Some(SourceKind::Connect)
-    } else if app.as_str() == "github" {
+    if app.as_str() == "github" {
         Some(SourceKind::GithubLink)
-    } else if overlays().is_overlaid(app) {
-        Some(SourceKind::Native)
+    } else if macro_connect_enabled == MacroConnectEnabledFlag::On
+        && connect.surfaces(app).is_some()
+    {
+        Some(SourceKind::Connect)
     } else {
         None
     }
@@ -179,8 +179,8 @@ proptest! {
             .prop_flat_map(|connections| (Just(connections.clone()), Just(connections).prop_shuffle())),
     ) {
         let connect = ConnectSupport::new(connect);
-        let resolution = resolve(&user(), macro_connect_enabled, &overlays(), &connect, connections);
-        let reordered = resolve(&user(), macro_connect_enabled, &overlays(), &connect, shuffled);
+        let resolution = resolve(&user(), macro_connect_enabled, &connect, connections);
+        let reordered = resolve(&user(), macro_connect_enabled, &connect, shuffled);
 
         let mut keys: Vec<_> = resolution.mcp.resolved().iter().map(|r| r.key.clone()).collect();
         let count = keys.len();
@@ -204,7 +204,7 @@ proptest! {
         connections in any_connections(),
     ) {
         let connect = ConnectSupport::new(connect);
-        let resolution = resolve(&user(), macro_connect_enabled, &overlays(), &connect, connections);
+        let resolution = resolve(&user(), macro_connect_enabled, &connect, connections);
 
         for resolved in resolution.mcp.resolved() {
             prop_assert_eq!(resolved.status == Status::Connected, resolved.mcp.is_some());
@@ -219,7 +219,7 @@ proptest! {
     }
 
     /// FlaggedUsersUseOnlyConnect, UnflaggedUsersNeverUseConnect and
-    /// OverlaidAppsUseDesignatedSource: every app handle comes from the source
+    /// AppsUseDesignatedSource: every app handle comes from the source
     /// the table designates, and every URL server from a native row.
     #[test]
     fn handles_come_only_from_the_designated_source(
@@ -228,7 +228,7 @@ proptest! {
         connections in any_connections(),
     ) {
         let connect = ConnectSupport::new(connect);
-        let resolution = resolve(&user(), macro_connect_enabled, &overlays(), &connect, connections.clone());
+        let resolution = resolve(&user(), macro_connect_enabled, &connect, connections.clone());
 
         for handle in resolution.mcp.handles() {
             let source = mcp_input(&connections, handle).source;
@@ -250,14 +250,14 @@ proptest! {
         connections in any_connections(),
     ) {
         let connect = ConnectSupport::new(connect);
-        let resolution = resolve(&user(), MacroConnectEnabledFlag::On, &overlays(), &connect, connections.clone());
+        let resolution = resolve(&user(), MacroConnectEnabledFlag::On, &connect, connections.clone());
 
         for slug in APPS {
             let app = app(slug);
             let held_through_connect = connections.iter().any(|input| {
                 input.source == SourceKind::Connect && input.key == ConnectorKey::App(app.clone())
             });
-            if connect.surfaces(&app).is_some() && !held_through_connect {
+            if app != ConnectorId::github() && connect.surfaces(&app).is_some() && !held_through_connect {
                 prop_assert_eq!(resolution.mcp.status(&ConnectorKey::App(app)), Status::NotConnected);
             }
         }
@@ -271,7 +271,7 @@ proptest! {
         connections in any_connections(),
     ) {
         let connect = ConnectSupport::new(connect);
-        let resolution = resolve(&user(), macro_connect_enabled, &overlays(), &connect, connections.clone());
+        let resolution = resolve(&user(), macro_connect_enabled, &connect, connections.clone());
 
         for handle in resolution.mcp.handles() {
             prop_assert!(mcp_input(&connections, handle).enabled);
@@ -291,7 +291,7 @@ proptest! {
         connections in any_connections(),
     ) {
         let connect = ConnectSupport::new(connect);
-        let resolution = resolve(&user(), macro_connect_enabled, &overlays(), &connect, connections.clone());
+        let resolution = resolve(&user(), macro_connect_enabled, &connect, connections.clone());
 
         for handle in resolution.mcp.handles() {
             let Some(app) = app_of(handle.key()) else { continue };
@@ -314,9 +314,7 @@ proptest! {
         }
     }
 
-    /// UrlServersAreNeverAnApp: a native row counts as an app only at that
-    /// app's overlay server, and a row at an overlay server is never also a
-    /// URL server.
+    /// UrlServersAreNeverAnApp: a native row keeps its URL identity.
     #[test]
     fn url_servers_are_never_an_app(
         macro_connect_enabled in any_macro_connect_enabled_flag(),
@@ -324,16 +322,12 @@ proptest! {
         connections in any_connections(),
     ) {
         let connect = ConnectSupport::new(connect);
-        let overlays = overlays();
-        let resolution = resolve(&user(), macro_connect_enabled, &overlays, &connect, connections.clone());
+        let resolution = resolve(&user(), macro_connect_enabled, &connect, connections.clone());
 
         for handle in resolution.mcp.handles() {
             let input = mcp_input(&connections, handle);
-            let ConnectorKey::Server(url) = &input.key else { continue };
-            let overlaid_here: Vec<_> = overlays.apps_at(url).collect();
-            match app_of(handle.key()) {
-                Some(app) => prop_assert!(overlaid_here.contains(&app)),
-                None => prop_assert!(overlaid_here.is_empty()),
+            if matches!(input.key, ConnectorKey::Server(_)) {
+                prop_assert_eq!(handle.key(), &input.key);
             }
         }
     }
@@ -349,7 +343,7 @@ proptest! {
         selection in any_selection(),
     ) {
         let connect = ConnectSupport::new(connect);
-        let resolution = resolve(&user(), macro_connect_enabled, &overlays(), &connect, connections);
+        let resolution = resolve(&user(), macro_connect_enabled, &connect, connections);
         let scoped = resolution.mcp.scoped(&selection);
 
         let owners: Vec<_> = resolution.mcp.handles().map(|handle| handle.key().clone()).collect();
@@ -376,7 +370,7 @@ proptest! {
         connections in any_connections(),
     ) {
         let connect = ConnectSupport::new(connect);
-        let resolution = resolve(&user(), macro_connect_enabled, &overlays(), &connect, connections);
+        let resolution = resolve(&user(), macro_connect_enabled, &connect, connections);
 
         for handle in &resolution.api {
             prop_assert_eq!(handle.user(), &user());

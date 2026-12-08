@@ -37,7 +37,7 @@ async fn sorted_slugs(
 #[tokio::test]
 async fn usable_app_connections_are_connected() {
     let fake = FakeConnectors::new()
-        .with_overlay("figma", "https://mcp.figma.com/mcp")
+        .with_connect_app("figma", false)
         .with_connection(&owner(), held("linear"))
         .with_connection(&owner(), held("figma"))
         .with_connection(&owner(), held("github"))
@@ -75,14 +75,14 @@ async fn an_aliased_app_is_connected_under_its_canonical_slug() {
     assert_eq!(sorted_slugs(&apps(&fake)).await, ["slack"]);
 }
 
-/// A routine may require any catalog app, overlaid ones included: once
+/// A routine may require any connector catalog app: once
 /// connected, through whichever source counts, it is connected for the
 /// routine as it is for chat. An app the catalog doesn't have is dropped.
 #[tokio::test]
 async fn a_missing_app_is_requirable_when_it_is_in_the_catalog() {
     let fake = FakeConnectors::new()
         .with_catalog_app("asana")
-        .with_overlay("sentry", "https://mcp.sentry.dev/mcp");
+        .with_connect_app("sentry", false);
 
     assert_eq!(
         apps(&fake)

@@ -4,7 +4,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Map
 
-- `app_directory`: The catalog's directories: the native catalog (overlaid apps, GitHub, Connect's apps; metadata in `native_apps.json`), and the connector catalog gated by the rollout flag.
+- `app_directory`: The GitHub account link and rollout-gated connector catalog; all other app metadata comes from the connector.
 - `composition`: Builds the services from configuration: the only constructor of the adapters.
 - `fake`: A fake of the services over in-memory sources, for tests (feature `test-fakes`).
 - `github_link`: GitHub, connected by the user's Macro account link.
@@ -15,4 +15,3 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `signed_mcp`: An rmcp HTTP client that signs each request (DPoP to the connector); chat and the egress proxy use it.
 - `mcp_runtime`: The rmcp client the connectors dial with, and a user's MCP tools.
 - `native`: MCP servers users connect to directly by URL.
-- `overlays`: The overlay table, for the domain's catalog.

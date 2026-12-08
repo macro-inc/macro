@@ -473,7 +473,7 @@ async fn a_task_that_vanished_mid_read_is_a_counted_loss() {
 }
 
 /// The importer reads Asana only through a connection that gives API
-/// access: a disabled one, or Asana overlaid onto its vendor MCP server,
+/// access: a disabled one, or Asana mcp_only onto its vendor MCP server,
 /// reads nothing.
 #[tokio::test(start_paused = true)]
 async fn an_inventory_needs_a_connection_with_api_access() {
@@ -487,17 +487,17 @@ async fn an_inventory_needs_a_connection_with_api_access() {
         Err(TrackerError::NotConnected)
     ));
 
-    let overlaid = FakeConnectors::new()
+    let mcp_only = FakeConnectors::new()
         .with_catalog_app("asana")
-        .with_overlay("asana", "https://mcp.asana.com/mcp")
+        .with_connect_app("asana", false)
         .with_connection(&user, FakeConnection::app("asana"));
     assert!(matches!(
-        AsanaConnections::new(Arc::new(overlaid.build()))
+        AsanaConnections::new(Arc::new(mcp_only.build()))
             .inventory(&user, &|_, _| {})
             .await,
         Err(TrackerError::NotConnected)
     ));
-    assert!(overlaid.api_calls().is_empty());
+    assert!(mcp_only.api_calls().is_empty());
 }
 
 /// Asana gives a deadline as a date (`due_on`) or a UTC time (`due_at`). A

@@ -107,3 +107,55 @@ fn an_import_app_prefers_rest_but_can_connect_over_mcp() {
         Some(Surfaces::new(false, true))
     );
 }
+
+#[test]
+fn vendor_apps_connect_using_the_existing_canonical_slugs() {
+    let mappings = [
+        ("linear", "linear"),
+        ("notion", "notion-mcp"),
+        ("airtable_oauth", "airtable-mcp"),
+        ("apify", "apify-mcp"),
+        ("apollo_io_oauth", "apollo-mcp"),
+        ("calendly_v2", "calendly-mcp"),
+        ("cloudflare_api_key", "cloudflare-mcp"),
+        ("coda", "coda-mcp"),
+        ("datadog", "datadog-mcp"),
+        ("dropbox", "dropbox-mcp"),
+        ("grafana", "grafana-mcp"),
+        ("klaviyo", "klaviyo-mcp"),
+        ("monday", "monday-mcp"),
+        ("netlify", "netlify-mcp"),
+        ("openphone", "quo-mcp"),
+        ("paypal", "paypal-mcp"),
+        ("posthog", "posthog-mcp"),
+        ("sentry", "sentry-mcp"),
+        ("stripe", "stripe-mcp"),
+        ("todoist", "todoist-mcp"),
+        ("trello", "trello-mcp"),
+        ("typeform", "typeform-mcp"),
+        ("vercel_token_auth", "vercel-mcp"),
+        ("webflow", "webflow-mcp"),
+    ];
+    let catalog: Vec<_> = mappings
+        .iter()
+        .map(|(_, id)| {
+            if *id == "linear" {
+                Provider {
+                    mcp_url: Some(url::Url::parse("https://mcp.linear.app/mcp").unwrap()),
+                    ..provider(id, ProviderKind::Api)
+                }
+            } else {
+                provider(id, ProviderKind::Mcp)
+            }
+        })
+        .collect();
+    for (slug, id) in mappings {
+        let chosen = connect_provider(&app(slug), &catalog).unwrap();
+        assert_eq!(chosen.id, id, "{slug}");
+        assert_eq!(
+            surfaces(&app(slug), &catalog),
+            Some(Surfaces::new(true, slug == "linear"))
+        );
+    }
+    assert!(connect_provider(&app("mux"), &catalog).is_none());
+}

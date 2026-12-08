@@ -1,7 +1,6 @@
 //! In-memory sources: one shared table of rows that every fake source reads
 //! its own kind from, as the real sources share their stores.
 
-use connectors_core::catalog::Overlays;
 use connectors_core::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey,
     ServerUrl, Surfaces, Upstream,
@@ -10,7 +9,6 @@ use connectors_core::ports::{
     ApiConnection, GrantState, McpConnection, ServerDirectory, Source, SourceConnection,
     SourceKind, SourceRefusal,
 };
-use connectors_core::resolve;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use rmcp::ServiceExt as _;
@@ -138,8 +136,6 @@ pub(crate) struct FakeSource {
     pub(crate) store: SharedStore,
     /// The apps it serves and how.
     pub(crate) supported: HashMap<ConnectorId, Surfaces>,
-    /// The overlay table, which decides what a native row is to.
-    pub(crate) overlays: Overlays,
 }
 
 impl FakeSource {
@@ -242,7 +238,7 @@ impl Source<McpServer> for FakeSource {
             .rows
             .iter()
             .filter(|row| row.source == self.kind && row.enabled)
-            .filter(|row| resolve::identify(&self.connection(row), &self.overlays).contains(&key))
+            .filter(|row| row.key == key)
             .map(|row| row.user.clone())
             .collect())
     }

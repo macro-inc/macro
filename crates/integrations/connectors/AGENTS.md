@@ -18,7 +18,8 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   tests first.
 - `outbound/src/macro_connect_flag.rs` alone reads the `macro-connect`
   flag; the string is in no other Rust file (CI checks). On, an app the
-  connector service lists goes through it; off, native integrations only.
+  connector service lists goes through it; off, only the GitHub account link
+  and servers added by URL remain. GitHub always uses its account link.
 - Macro is an OAuth client of the connector service (closed source, never
   here; `outbound/src/connector/`). A connection is a `connector_connections` row
   (`grant_id`) plus `connector_grants`; a row without a grant
@@ -26,7 +27,7 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the
   address actually connected to; the egress proxy shares it.
-- Call `build`/`compose` once per process: the flag, overlay and catalog
+- Call `build`/`compose` once per process: the flag and catalog
   caches live in what it returns.
 - Only a person in the app manages another account's connections; account
   managers, scoped runs and programs never do, and anyone else's account is
@@ -39,8 +40,8 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   of `needs_reauth` grants ask the connector to replace that grant.
 - GitHub's `mcp_servers` row stores only the link's toggle and name; the link
   source owns GitHub.
-- Deleting an app's `mcp_overlays` row changes which source counts for it as
-  soon as the migration runs; old overlay connections become custom servers.
+- Never read `mcp_overlays`: catalog apps come from the connector. Historical
+  migrations and connection rows remain; native rows are always URL servers.
 - OAuth state lives in Redis apart from the server row: a surviving row does
   not mean its sign-in finished.
 - A URL server with no grant is connected; one with a dead grant needs reauth.

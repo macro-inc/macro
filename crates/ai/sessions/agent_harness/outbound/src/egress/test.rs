@@ -166,13 +166,11 @@ async fn a_selected_list_carries_none_of_the_owners_custom_servers() {
     assert!(custom.is_empty());
 }
 
-/// An overlaid app is one app whichever server holds it: connected through
-/// the vendor's own server, it is advertised under its app slug, as every
-/// app is, and the proxy reaches the vendor's server for it.
+/// A connected catalog app is advertised by its slug and never as a URL server.
 #[tokio::test]
-async fn an_overlaid_app_is_advertised_as_the_app() {
+async fn a_connector_app_is_advertised_as_the_app() {
     let fake = FakeConnectors::new()
-        .with_overlay("sentry", "https://mcp.sentry.dev/mcp")
+        .with_connect_app("sentry", false)
         .with_connection(&owner(), FakeConnection::app("sentry").named("Sentry"));
 
     for selection in [AgentMcpServers::OwnerConnections, selected(&["sentry"])] {

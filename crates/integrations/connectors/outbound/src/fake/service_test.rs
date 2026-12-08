@@ -10,7 +10,7 @@ use mcp_toolset::McpServer;
 use std::sync::Arc;
 
 use crate::fake::source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
-use crate::fake::{FakeConnection, FakeConnectors, FakeMacroConnectEnabledFlag, FakeOverlays};
+use crate::fake::{FakeConnection, FakeConnectors, FakeMacroConnectEnabledFlag};
 use ai_toolset::ToolSet;
 use std::collections::HashMap;
 use std::sync::Mutex;
@@ -42,7 +42,7 @@ fn server_key(url: &str) -> ConnectorKey {
 
 /// Every source over one table, with the catalog the tests share:
 /// the connector serves Notion, Linear and Asana with APIs, and Granola and
-/// GitHub for MCP only; Stripe is overlaid.
+/// GitHub for MCP only.
 struct World {
     store: SharedStore,
     flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
@@ -96,10 +96,6 @@ impl World {
         self
     }
 
-    fn overlays() -> Overlays {
-        Overlays::new([(app("stripe"), ServerUrl::parse(STRIPE_SERVER).unwrap())])
-    }
-
     fn source(&self, kind: SourceKind) -> FakeSource {
         let supported = match kind {
             SourceKind::Connect => HashMap::from([
@@ -119,7 +115,6 @@ impl World {
             kind,
             store: self.store.clone(),
             supported,
-            overlays: Self::overlays(),
         }
     }
 
@@ -152,7 +147,6 @@ impl World {
             sources,
             Some(Arc::new(self.source(SourceKind::Native))),
             FakeMacroConnectEnabledFlag(self.flags.clone()),
-            FakeOverlays(Self::overlays()),
         )
     }
 
@@ -458,27 +452,21 @@ async fn a_selected_app_the_owner_has_not_connected_asks_to_connect() {
 }
 
 #[tokio::test]
-async fn a_server_shared_by_overlaid_apps_is_advertised_once_to_an_agent_given_everything() {
+async fn an_app_and_a_vendor_url_are_independent_destinations() {
     let connectors = FakeConnectors::new()
-        .with_overlay("stripe", STRIPE_SERVER)
-        .with_overlay("stripe_payments", STRIPE_SERVER)
+        .with_connection(&user(), FakeConnection::server(STRIPE_SERVER))
         .with_connection(&user(), FakeConnection::app("stripe"))
-        .with_connection(&user(), FakeConnection::app("notion"))
         .build();
     let connections = connectors.connections(&user()).await.unwrap();
-
-    assert_eq!(connections.handles().count(), 3);
     assert_eq!(
         connections.destinations(),
-        [app_key("notion"), app_key("stripe")]
+        [app_key("stripe"), server_key(STRIPE_SERVER)]
     );
-    let selected = connections.scoped(&Selection::Apps(vec![
-        app("stripe"),
-        app("stripe_payments"),
-    ]));
+    let selected = connections.scoped(&Selection::Apps(vec![app("stripe")]));
+    assert_eq!(selected.handles().count(), 1);
     assert_eq!(
-        selected.destinations(),
-        [app_key("stripe"), app_key("stripe_payments")]
+        selected.permit(&server_key(STRIPE_SERVER)).unwrap_err(),
+        PermitRefused::OutOfScope
     );
 }
 
@@ -527,9 +515,13 @@ async fn an_mcp_only_connection_gives_no_api_access() {
         ));
     let connectors = world.connectors();
 
-    // Stripe counts through its native server, which has no API.
+    // A vendor URL remains a server, with no app or API connection.
     let connections = connectors.connections(&user()).await.unwrap();
-    assert_eq!(connections.status(&app_key("stripe")), Status::Connected);
+    assert_eq!(connections.status(&app_key("stripe")), Status::NotConnected);
+    assert_eq!(
+        connections.status(&server_key(STRIPE_SERVER)),
+        Status::Connected
+    );
     assert!(
         connectors
             .connection(&user(), &app("stripe"))
@@ -697,20 +689,22 @@ async fn removing_an_app_the_user_does_not_hold_is_not_found() {
 }
 
 #[tokio::test]
-async fn disabling_an_overlaid_app_disables_its_native_server() {
+async fn an_app_mutation_never_changes_a_vendor_url_connection() {
     let world = World::new()
         .flagged(&user())
         .holding(row(SourceKind::Native, server_key(STRIPE_SERVER)));
     let connectors = world.connectors();
-
-    connectors
+    let error = connectors
         .set_enabled(&user(), &app_key("stripe"), false)
         .await
+        .unwrap_err();
+    assert!(matches!(error, ConnectorsError::NotFound(_)));
+    assert!(world.rows()[0].enabled);
+    connectors
+        .set_enabled(&user(), &server_key(STRIPE_SERVER), false)
+        .await
         .unwrap();
-
     assert!(!world.rows()[0].enabled);
-    let connections = connectors.connections(&user()).await.unwrap();
-    assert_eq!(connections.status(&app_key("stripe")), Status::Disabled);
 }
 
 #[tokio::test]
@@ -739,13 +733,9 @@ async fn catalog_apps_are_connectable_and_unknown_ones_are_not() {
 }
 
 #[tokio::test]
-async fn an_overlaid_app_is_connectable_without_a_hosted_source_listing_it() {
-    let connectors = FakeConnectors::new()
-        .with_overlay("figma", "https://mcp.figma.com/mcp")
-        .build();
-
-    assert!(connectors.connectable(&app("figma")).await.unwrap());
-    assert!(!connectors.connectable(&app("not-an-app")).await.unwrap());
+async fn an_app_absent_from_the_connector_catalog_is_unavailable() {
+    let connectors = FakeConnectors::new().build();
+    assert!(!connectors.connectable(&app("figma")).await.unwrap());
 }
 
 #[tokio::test]
@@ -762,12 +752,16 @@ async fn connecting_goes_through_the_source_that_counts() {
         .unwrap();
     assert_eq!(opened(flagged), "source=Connect&key=linear");
 
-    let overlaid = connectors
-        .start_connect(&user(), &app_key("stripe"), ConnectingFor::Themselves)
+    let server = connectors
+        .start_connect(
+            &user(),
+            &server_key(STRIPE_SERVER),
+            ConnectingFor::Themselves,
+        )
         .await
         .unwrap();
     assert_eq!(
-        opened(overlaid),
+        opened(server),
         "source=Native&key=https%3A%2F%2Fmcp.stripe.com"
     );
 
@@ -807,7 +801,7 @@ async fn an_agent_may_add_only_public_https_servers() {
 }
 
 #[tokio::test]
-async fn a_server_added_at_an_overlay_address_is_that_app() {
+async fn a_server_added_at_a_vendor_address_is_a_url_server() {
     let connectors = World::new().flagged(&user()).connectors();
 
     let added = connectors
@@ -820,9 +814,9 @@ async fn a_server_added_at_an_overlay_address_is_that_app() {
         .await
         .unwrap();
 
-    // Not signed in to yet, so the app needs authorizing.
-    assert_eq!(*added.key(), app_key("stripe"));
-    assert_eq!(added.status(), Status::NeedsReauth);
+    // Servers can be used anonymously until the vendor asks for authorization.
+    assert_eq!(*added.key(), server_key(STRIPE_SERVER));
+    assert_eq!(added.status(), Status::Connected);
 }
 
 // The shared fake.
@@ -831,7 +825,7 @@ async fn a_server_added_at_an_overlay_address_is_that_app() {
 async fn the_shared_fake_puts_each_connection_where_the_rules_count_it() {
     let fake = FakeConnectors::new()
         .with_connect_app("linear", true)
-        .with_overlay("stripe", STRIPE_SERVER)
+        .with_connect_app("stripe", false)
         .with_macro_connect_enabled(&other_user())
         .with_connection(&user(), FakeConnection::app("linear"))
         .with_connection(&user(), FakeConnection::app("stripe").disabled())
@@ -954,8 +948,9 @@ async fn an_unflagged_listing_omits_connector_rows_and_keeps_native_connections(
         status_in(&listing, &app_key("github")),
         Some(Status::Connected)
     );
+    assert_eq!(status_in(&listing, &app_key("stripe")), None);
     assert_eq!(
-        status_in(&listing, &app_key("stripe")),
+        status_in(&listing, &server_key(STRIPE_SERVER)),
         Some(Status::Connected)
     );
     assert_eq!(

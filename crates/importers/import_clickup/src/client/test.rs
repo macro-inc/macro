@@ -603,12 +603,12 @@ async fn an_inventory_needs_a_connection_with_api_access() {
         Err(TrackerError::NotConnected)
     ));
 
-    // An overlaid ClickUp (its native MCP server) gives no API.
-    let overlaid = FakeConnectors::new()
-        .with_overlay("clickup", "https://mcp.clickup.com/mcp")
+    // A connector MCP-only ClickUp grant gives no API.
+    let mcp_only = FakeConnectors::new()
+        .with_connect_app("clickup", false)
         .with_connection(&user, FakeConnection::app("clickup"));
     assert!(matches!(
-        ClickupConnections::new(Arc::new(overlaid.build()))
+        ClickupConnections::new(Arc::new(mcp_only.build()))
             .inventory(&user, &|_, _| {})
             .await,
         Err(TrackerError::NotConnected)

@@ -103,8 +103,7 @@ describe('toConnectionsModel', () => {
   });
 
   it('shows a native Linear server as a server added by URL', () => {
-    // A native row counts as an app only at the app's overlay address; the
-    // server lists any other as a server, whatever it points at (rule 5).
+    // A vendor URL always remains a server and cannot satisfy an app connection.
     const model = toConnectionsModel([
       server('https://mcp.linear.app/mcp', 'connected', 'Linear'),
     ]);

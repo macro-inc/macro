@@ -1,4 +1,4 @@
-//! The composed services over the real native store and overlay table, with
+//! The composed services over the real native store, with
 //! the connector unconfigured and the account link unreachable.
 
 use super::*;
@@ -79,29 +79,20 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
     let composed = compose(config, pool, redis, auth_service).unwrap();
     let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap();
 
-    // Without the connector the catalog is every app a native source connects,
-    // with its shipped name, description, icon and categories.
+    // Without the connector the catalog contains only the account link.
     let page = composed
         .catalog
         .search(&owner, Some("airtable"), None, None)
         .await
         .unwrap();
-    let airtable = page
-        .apps
-        .iter()
-        .find(|app| app.id.as_str() == "airtable_oauth")
-        .unwrap();
-    assert_eq!(airtable.name, "Airtable");
-    assert!(airtable.description.is_some());
-    assert!(airtable.icon_url.is_some());
-    assert!(!airtable.categories.is_empty());
+    assert!(page.apps.is_empty());
     let browsed = composed
         .catalog
         .search(&owner, None, None, Some(50))
         .await
         .unwrap();
-    assert_eq!(browsed.apps.len(), 50);
-    assert!(browsed.next_cursor.is_some());
+    assert_eq!(browsed.apps.len(), 1);
+    assert!(browsed.next_cursor.is_none());
     // The account link's GitHub is in it; an app only the connector serves is
     // not, since nothing could connect it.
     let github = composed

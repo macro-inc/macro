@@ -1,10 +1,8 @@
-use connectors_core::catalog::*;
 use connectors_core::models::*;
 use connectors_core::sign_in::*;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 
-use crate::fake::FakeOverlays;
 use macro_user_id::cowlike::CowLike as _;
 
 /// Completes every sign-in as `user` at `url`.
@@ -38,17 +36,7 @@ impl ServerAuthorization for FakeAuthorization {
 }
 
 fn sign_ins(url: &'static str) -> ServerSignIns {
-    let overlays = Overlays::new([
-        (
-            ConnectorId::parse("jira").unwrap(),
-            ServerUrl::parse("https://mcp.atlassian.com/v1/mcp").unwrap(),
-        ),
-        (
-            ConnectorId::parse("confluence").unwrap(),
-            ServerUrl::parse("https://mcp.atlassian.com/v1/mcp").unwrap(),
-        ),
-    ]);
-    ServerSignIns::new(Arc::new(FakeAuthorization { url }), FakeOverlays(overlays))
+    ServerSignIns::new(Arc::new(FakeAuthorization { url }))
 }
 
 #[tokio::test]
@@ -68,14 +56,14 @@ async fn a_server_added_by_url_is_itself() {
 }
 
 #[tokio::test]
-async fn an_overlay_address_is_every_app_overlaid_there() {
+async fn a_vendor_address_connects_only_its_url() {
     let signed_in = sign_ins("https://mcp.atlassian.com/v1/mcp/")
         .complete_sign_in("a-code", "a-state")
         .await
         .unwrap();
 
     let apps: Vec<String> = signed_in.keys().iter().map(ToString::to_string).collect();
-    assert_eq!(apps, ["confluence", "jira"]);
+    assert_eq!(apps, ["https://mcp.atlassian.com/v1/mcp"]);
 }
 
 #[tokio::test]

@@ -3,10 +3,8 @@ use crate::ConnectorChange;
 use crate::test_support::user;
 use axum::body::{Body, to_bytes};
 use axum::http::Request;
-use connectors_core::catalog::Overlays;
-use connectors_core::models::{ConnectorId, ConnectorKey, ServerUrl};
+use connectors_core::models::{ConnectorKey, ServerUrl};
 use connectors_core::sign_in::{ServerAuthorization, ServerSignIns};
-use connectors_outbound::fake::FakeOverlays;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Mutex;
 use tower::ServiceExt as _;
@@ -33,11 +31,7 @@ impl ServerAuthorization for CodeIsServer {
 }
 
 fn router(connected: &Arc<Mutex<Vec<ConnectorChange>>>) -> Router {
-    let overlays = Overlays::new([(
-        ConnectorId::parse("figma").unwrap(),
-        ServerUrl::parse("https://mcp.figma.com/mcp").unwrap(),
-    )]);
-    let sign_ins = ServerSignIns::new(Arc::new(CodeIsServer), FakeOverlays(overlays));
+    let sign_ins = ServerSignIns::new(Arc::new(CodeIsServer));
     let log = connected.clone();
     let hook: ConnectorHook = Arc::new(move |change| {
         log.lock().unwrap().push(change);
@@ -79,7 +73,7 @@ async fn a_finished_sign_in_tells_the_hook_what_was_connected() {
 }
 
 #[tokio::test]
-async fn signing_in_at_an_overlay_address_connects_the_app() {
+async fn signing_in_at_a_vendor_address_connects_only_the_url() {
     let connected = Arc::new(Mutex::new(Vec::new()));
 
     let (status, _) = get(
@@ -97,7 +91,9 @@ async fn signing_in_at_an_overlay_address_connects_the_app() {
         .collect();
     assert_eq!(
         keys,
-        [ConnectorKey::App(ConnectorId::parse("figma").unwrap())]
+        [ConnectorKey::Server(
+            ServerUrl::parse("https://mcp.figma.com/mcp").unwrap()
+        )]
     );
 }
 

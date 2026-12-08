@@ -1,8 +1,7 @@
 //! The native source: MCP servers a user connects to directly by URL, held
 //! in `mcp_servers` and dialed with Macro's own OAuth client.
 //!
-//! Every row reports the server's address, never an app: whether a URL is an
-//! overlaid app's server is the resolver's call (rule 5). GitHub's server is
+//! Every row reports the server's address, never an app. GitHub's server is
 //! left out, because the account link source owns GitHub, and a row at its
 //! address only stores that link's enabled toggle and name.
 
@@ -206,9 +205,7 @@ where
             .collect())
     }
 
-    /// Native serves servers, not catalog apps: an overlaid app is served
-    /// through its server's URL, which the resolver maps. It never provides
-    /// an API (rule 6).
+    /// Native serves only servers by URL. It never provides an API (rule 6).
     async fn supports(
         &self,
         _app: &ConnectorId,

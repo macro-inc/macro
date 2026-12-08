@@ -126,7 +126,7 @@ async fn the_list_shows_what_the_user_holds_and_never_a_source() {
     let owner = user("owner");
     let fake = FakeConnectors::new()
         .with_catalog_app("linear")
-        .with_overlay("figma", "https://mcp.figma.com/mcp")
+        .with_connect_app("figma", false)
         .with_connection(&owner, FakeConnection::app("linear").named("Linear"))
         .with_connection(&owner, FakeConnection::app("figma").named("Figma"))
         .with_connection(&owner, FakeConnection::app("github").needs_reauth())
@@ -166,7 +166,7 @@ async fn the_list_shows_what_the_user_holds_and_never_a_source() {
     assert_eq!(linear["importAvailable"], true);
     assert_eq!(linear["target"], json!({"type": "app", "slug": "linear"}));
 
-    // An overlaid app reads as the app, not as the server behind it.
+    // A connector catalog app has an app target.
     let figma = harness.find("owner", "app/figma").await.unwrap();
     assert_eq!(figma["status"], "connected");
     assert_eq!(figma["api"], false);

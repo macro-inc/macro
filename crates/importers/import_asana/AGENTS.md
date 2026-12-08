@@ -35,5 +35,5 @@ Check: `cargo test -p import_asana`.
   several projects is imported once, under the smallest gid. Custom field
   values, dependencies, attachments and project-less tasks are skipped with
   counts.
-- An `asana` entry in `mcp_overlays` gives no API access: the reader reports
-  it as not connected.
+- An MCP-only connector grant gives no API access: the reader reports it as
+  not connected.

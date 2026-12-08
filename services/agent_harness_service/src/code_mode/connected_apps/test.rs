@@ -99,11 +99,11 @@ impl SessionMcpExchange for Egress {
     }
 }
 
-/// The owner holds Linear through the connector, Figma natively at its overlay
-/// address, a server added by URL, and a disabled Asana.
+/// The owner holds Linear and Figma through the connector, a server added
+/// by URL, and a disabled Asana.
 fn owner_connections() -> FakeConnectors {
     FakeConnectors::new()
-        .with_overlay("figma", "https://mcp.figma.com/mcp")
+        .with_connect_app("figma", false)
         .with_connection(&owner(), FakeConnection::app("linear"))
         .with_connection(&owner(), FakeConnection::app("figma"))
         .with_connection(&owner(), FakeConnection::app("asana").disabled())
@@ -175,7 +175,7 @@ fn keys(apps: &[ConnectedApp]) -> Vec<(ConnectedAppKind, String)> {
 }
 
 /// A program whose agent was given everything lists every usable
-/// connection: apps, overlaid ones included, by slug, and the server added
+/// connection: apps by slug, and the server added
 /// by URL by its key; never the disabled app.
 #[tokio::test]
 async fn a_program_given_everything_lists_every_usable_connection() {

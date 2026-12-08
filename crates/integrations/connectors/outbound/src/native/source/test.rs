@@ -411,8 +411,7 @@ async fn changing_a_server_the_user_lacks_is_not_found() {
     );
 }
 
-/// Native holds servers only; the service passes an overlaid app's server
-/// address, never the app.
+/// Native holds servers only and refuses app keys.
 #[tokio::test]
 async fn an_app_key_is_unsupported() {
     let fixture = holding(vec![row(WIKI, true)]);

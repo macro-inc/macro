@@ -1,12 +1,12 @@
 //! The one place the crate's adapters are built: [`build`] turns a process's
-//! configuration into [`Connectors`] over every source, the overlay table and
+//! configuration into [`Connectors`] over every source and
 //! the rollout flag, and [`compose`] also into what the routes need beside
 //! them: the app catalog and the server sign-ins the OAuth callback finishes.
 //!
-//! Call one of them once per process, at startup: the flag's cache, the
-//! overlay table's cache and Connect's catalog cache live in what it builds.
+//! Call one of them once per process, at startup: the flag's cache and
+//! Connect's catalog cache live in what it builds.
 
-use crate::app_directory::native::{ConnectCatalog, NativeAppDirectory, ShippedMetadata};
+use crate::app_directory::native::{ConnectCatalog, NativeAppDirectory};
 use crate::connector::{
     ConnectorAccess, ConnectorCatalog as ConnectorAppCatalog, ConnectorEvents, ConnectorSource,
     GrantsRepo, RedisFlows,
@@ -22,13 +22,9 @@ use crate::native::pg_server_repo::PgServerRepo;
 use crate::native::redis_state_store::RedisOAuthStateStore;
 use crate::native::sign_in::OAuthSignIn;
 use crate::native::source::NativeSource;
-use crate::overlays::PgOverlayCatalog;
 use authentication_service_client::AuthServiceClient;
-use connectors_core::catalog::Overlays;
 use connectors_core::discovery::{AppDirectory, Catalog};
-use connectors_core::ports::{
-    MacroConnectEnabledFlagReader, OverlayCatalog, ServerDirectory, Source,
-};
+use connectors_core::ports::{MacroConnectEnabledFlagReader, ServerDirectory, Source};
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -134,9 +130,7 @@ pub fn build(
 
 /// [`build`], with the catalog and the server sign-ins the routes need.
 ///
-/// The catalog lists every app a native source connects (the overlay
-/// table, GitHub, and Connect's apps for a user on its rollout), with the
-/// metadata shipped in `app_directory/native_apps.json`.
+/// The catalog lists GitHub and the connector's apps for users on its rollout.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -205,7 +199,6 @@ pub fn compose(
         })
         .transpose()?;
 
-    let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
     if config.macro_connect_local_rollout && !matches!(config.environment, Environment::Local) {
         return Err(rootcause::report!(
             "the local Macro Connect rollout is for local stacks only"
@@ -214,37 +207,21 @@ pub fn compose(
     let flag = SharedFlag(Arc::new(
         CachedMacroConnectEnabledFlag::new(flags).everyone_on(config.macro_connect_local_rollout),
     ));
-    let native_directory = NativeAppDirectory::new(
-        overlays.clone(),
-        flag.clone(),
-        connect_catalog,
-        Arc::new(ShippedMetadata::load()?),
-    );
+    let native_directory = NativeAppDirectory::new(flag.clone(), connect_catalog);
     let directory: Arc<dyn AppDirectory> = Arc::new(native_directory);
 
     let connectors = Connectors::new(
         sources,
         Some(native as Arc<dyn ServerDirectory<McpServer>>),
         flag,
-        overlays.clone(),
     );
 
     Ok(Composed {
         catalog: Catalog::new(directory, connectors.clone()),
-        sign_ins: ServerSignIns::new(Arc::new(sign_in), overlays),
+        sign_ins: ServerSignIns::new(Arc::new(sign_in)),
         connectors,
         connector_events,
     })
-}
-
-/// One overlay table and its cache, read by the services and the sign-ins.
-#[derive(Clone)]
-struct SharedOverlays(Arc<PgOverlayCatalog>);
-
-impl OverlayCatalog for SharedOverlays {
-    async fn overlays(&self) -> Result<Overlays, Report> {
-        self.0.overlays().await
-    }
 }
 
 /// One rollout flag and its per-user cache, read by the services and the

@@ -1,31 +1,15 @@
-//! The catalog of native apps and rollout-gated connector providers.
-//!
-//! That is every overlaid app (the vendor's own MCP server), GitHub (the
-//! account link), and, for a user on the Macro Connect rollout, every app
-//! Connect serves. Their names, descriptions, icons and categories come from
-//! Connect's catalog where Connect serves the app, else from the metadata
-//! shipped with this crate (`native_apps.json`).
-//!
-//! `native_apps.json` holds an entry for every overlaid app, keyed by slug
-//! (a test checks the migrated overlay table against it). Its copy was
-//! written from each vendor's MCP registry entry and home page, its icons
-//! are the vendor's own. Add an entry with every overlay a migration adds; an app
-//! without one is listed under its slug, with no icon or description.
+//! The account-link app and rollout-gated connector catalog.
 
 use connectors_core::discovery::{AppDirectory, AppTool, CatalogApp, CatalogPage};
 use connectors_core::models::ConnectorId;
-use connectors_core::ports::{MacroConnectEnabledFlagReader, OverlayCatalog};
+use connectors_core::ports::MacroConnectEnabledFlagReader;
 use macro_user_id::user_id::MacroUserIdStr;
 use rootcause::Report;
-use serde::Deserialize;
-use std::collections::{BTreeMap, HashMap};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 #[cfg(test)]
 mod test;
-
-/// The metadata shipped for native apps: one entry per app, keyed by slug.
-const SHIPPED_APPS: &str = include_str!("native_apps.json");
 
 /// One app as Macro Connect's catalog lists it.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -40,7 +24,7 @@ pub(crate) struct ConnectCatalogApp {
     pub(crate) icon_url: Option<String>,
 }
 
-/// Macro Connect's catalog, as the native catalog reads it.
+/// Macro Connect's catalog, as the app directory reads it.
 ///
 /// `#[async_trait]` so the directory holds it as `Arc<dyn ConnectCatalog>`
 /// whether or not the process has Connect.
@@ -50,165 +34,63 @@ pub(crate) trait ConnectCatalog: Send + Sync {
     async fn apps(&self) -> Result<Vec<ConnectCatalogApp>, Report>;
 }
 
-/// An app's shipped metadata, as `native_apps.json` spells it.
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct ShippedApp {
-    name: String,
-    description: Option<String>,
-    icon_url: Option<String>,
-    #[serde(default)]
-    categories: Vec<String>,
-}
-
-/// The metadata shipped for native apps, read once at startup.
-#[derive(Clone, Debug, Default)]
-pub(crate) struct ShippedMetadata {
-    apps: HashMap<ConnectorId, CatalogApp>,
-}
-
-impl ShippedMetadata {
-    /// The metadata shipped with this crate. Fails on a malformed file,
-    /// which tests catch before it ships.
-    pub(crate) fn load() -> Result<Self, Report> {
-        Self::parse(SHIPPED_APPS)
-    }
-
-    pub(crate) fn parse(json: &str) -> Result<Self, Report> {
-        let entries: BTreeMap<String, ShippedApp> =
-            serde_json::from_str(json).map_err(Report::new)?;
-        let apps = entries
-            .into_iter()
-            .map(|(slug, entry)| {
-                let id = ConnectorId::parse(&slug).map_err(Report::new)?;
-                let app = CatalogApp {
-                    id: id.clone(),
-                    name: entry.name,
-                    description: entry.description,
-                    icon_url: entry.icon_url,
-                    categories: entry.categories,
-                };
-                Ok::<_, Report>((id, app))
-            })
-            .collect::<Result<_, _>>()?;
-
-        Ok(Self { apps })
-    }
-
-    /// The metadata for `app`, if any was shipped.
-    pub(crate) fn get(&self, app: &ConnectorId) -> Option<&CatalogApp> {
-        self.apps.get(app)
-    }
-
-    /// `app`'s metadata, or its slug spelled as a name when none was
-    /// shipped: an app added to the overlay table before its metadata is
-    /// still listed.
-    fn app(&self, app: &ConnectorId) -> CatalogApp {
-        self.get(app).cloned().unwrap_or_else(|| CatalogApp {
-            id: app.clone(),
-            name: name_from_slug(app.as_str()),
-            description: None,
-            icon_url: None,
-            categories: Vec::new(),
-        })
-    }
-}
-
-/// `google_drive` as `Google Drive`.
-fn name_from_slug(slug: &str) -> String {
-    slug.split(['_', '-'])
-        .filter(|word| !word.is_empty())
-        .map(|word| {
-            let mut chars = word.chars();
-            chars.next().map_or_else(String::new, |first| {
-                first.to_uppercase().chain(chars).collect::<String>()
-            })
-        })
-        .collect::<Vec<_>>()
-        .join(" ")
-}
-
-/// One app in the native catalog.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub(crate) struct NativeApp {
-    /// The app as the catalog shows it.
-    pub(crate) app: CatalogApp,
-}
-
-/// [`AppDirectory`] over the native sources.
-pub(crate) struct NativeAppDirectory<O, F> {
-    overlays: O,
+/// [`AppDirectory`] over the account link and connector catalog.
+pub(crate) struct NativeAppDirectory<F> {
     macro_connect_enabled: F,
     connect: Option<Arc<dyn ConnectCatalog>>,
-    shipped: Arc<ShippedMetadata>,
 }
 
-impl<O, F> NativeAppDirectory<O, F>
+impl<F> NativeAppDirectory<F>
 where
-    O: OverlayCatalog,
     F: MacroConnectEnabledFlagReader,
 {
-    /// The native catalog over the overlay table, the rollout flag and, when
-    /// the process has it, Connect's catalog.
-    pub(crate) fn new(
-        overlays: O,
-        macro_connect_enabled: F,
-        connect: Option<Arc<dyn ConnectCatalog>>,
-        shipped: Arc<ShippedMetadata>,
-    ) -> Self {
+    /// The account link and, for users on the rollout, Connect's catalog.
+    pub(crate) fn new(macro_connect_enabled: F, connect: Option<Arc<dyn ConnectCatalog>>) -> Self {
         Self {
-            overlays,
             macro_connect_enabled,
             connect,
-            shipped,
         }
     }
 
-    /// Every app `user` can connect through a native source, by name.
+    /// Every app `user` can connect, by name.
     pub(crate) async fn apps(
         &self,
         user: &MacroUserIdStr<'static>,
-    ) -> Result<Vec<NativeApp>, Report> {
-        let overlays = self.overlays.overlays().await?;
-        let mut apps: HashMap<ConnectorId, NativeApp> = overlays
-            .apps()
-            .chain(std::iter::once(&ConnectorId::github()))
-            .map(|id| {
-                let app = NativeApp {
-                    app: self.shipped.app(id),
-                };
-                (id.clone(), app)
-            })
-            .collect();
+    ) -> Result<Vec<CatalogApp>, Report> {
+        let github = CatalogApp {
+            id: ConnectorId::github(),
+            name: "GitHub".to_owned(),
+            description: Some(
+                "Code hosting and collaboration platform for repositories, issues and pull requests."
+                    .to_owned(),
+            ),
+            icon_url: None,
+            categories: vec!["Developer Tools".to_owned()],
+        };
+        let mut apps = HashMap::from([(github.id.clone(), github)]);
 
         for connect_app in self.connect_apps(user).await {
             for id in &connect_app.ids {
-                // Connect's own name, description and icon win; it lists no
-                // categories, so the shipped ones stay.
-                let categories = self
-                    .shipped
-                    .get(id)
-                    .map(|shipped| shipped.categories.clone())
-                    .unwrap_or_default();
+                // The account link owns GitHub even when Connect lists it.
+                if *id == ConnectorId::github() {
+                    continue;
+                }
                 apps.insert(
                     id.clone(),
-                    NativeApp {
-                        app: CatalogApp {
-                            id: id.clone(),
-                            name: connect_app.name.clone(),
-                            description: connect_app.description.clone(),
-                            icon_url: connect_app.icon_url.clone(),
-                            categories,
-                        },
+                    CatalogApp {
+                        id: id.clone(),
+                        name: connect_app.name.clone(),
+                        description: connect_app.description.clone(),
+                        icon_url: connect_app.icon_url.clone(),
+                        categories: Vec::new(),
                     },
                 );
             }
         }
 
-        let mut apps: Vec<NativeApp> = apps.into_values().collect();
+        let mut apps: Vec<CatalogApp> = apps.into_values().collect();
         apps.sort_by(|left, right| {
-            (left.app.name.to_lowercase(), &left.app.id)
-                .cmp(&(right.app.name.to_lowercase(), &right.app.id))
+            (left.name.to_lowercase(), &left.id).cmp(&(right.name.to_lowercase(), &right.id))
         });
         Ok(apps)
     }
@@ -240,7 +122,7 @@ where
 
 /// One page of `apps` matching `search`, from the offset `cursor` holds.
 pub(crate) fn page(
-    apps: Vec<NativeApp>,
+    apps: Vec<CatalogApp>,
     search: Option<&str>,
     cursor: Option<&str>,
     limit: u32,
@@ -254,7 +136,6 @@ pub(crate) fn page(
     let search = search.map(str::to_lowercase);
     let matching: Vec<CatalogApp> = apps
         .into_iter()
-        .map(|app| app.app)
         .filter(|app| {
             search.as_deref().is_none_or(|search| {
                 app.name.to_lowercase().contains(search) || app.id.as_str().contains(search)
@@ -271,9 +152,8 @@ pub(crate) fn page(
 }
 
 #[async_trait::async_trait]
-impl<O, F> AppDirectory for NativeAppDirectory<O, F>
+impl<F> AppDirectory for NativeAppDirectory<F>
 where
-    O: OverlayCatalog,
     F: MacroConnectEnabledFlagReader,
 {
     async fn search(
@@ -295,12 +175,10 @@ where
             .apps(user)
             .await?
             .into_iter()
-            .find(|native| native.app.id == *app)
-            .map(|native| native.app))
+            .find(|entry| entry.id == *app))
     }
 
-    /// None: a native app's server lists its tools only to a signed-in
-    /// user, so nothing is advertised before connecting.
+    /// Tool discovery happens through a connected session.
     async fn tools(
         &self,
         _user: &MacroUserIdStr<'static>,

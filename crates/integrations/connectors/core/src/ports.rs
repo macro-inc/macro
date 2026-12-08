@@ -1,12 +1,10 @@
-//! What the domain needs from each source, from the flag and from the
-//! overlay table. Only the `connectors_*` crates implement or name these.
+//! What the domain needs from each source and the rollout flag. Only the `connectors_*` crates implement or name these.
 //!
 //! `Source`, `McpConnection` and `ApiConnection` use `#[async_trait]`
 //! because they must be object-safe: one user's answer holds connections
 //! from four different sources side by side (`Arc<dyn McpConnection<Server>>`), and
 //! the service walks every source in one list (`Arc<dyn Source<Server>>`).
 
-use crate::catalog::Overlays;
 use crate::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectRedirect, ConnectStep, ConnectorId,
     ConnectorKey, ServerUrl, Surfaces, Upstream, VendorRevocation,
@@ -41,8 +39,7 @@ impl SourceKind {
 pub struct SourceConnection<Server> {
     /// The source holding it.
     pub source: SourceKind,
-    /// The app it is to, or for a native row always the server's URL: the
-    /// resolver decides whether that URL is an app (rule 5).
+    /// The app it is to, or for a native row always the server's URL.
     pub key: ConnectorKey,
     /// The source's own identifier for it (the stored app slug, the URL as
     /// typed). Breaks ties between two connections to one app, so the answer
@@ -328,13 +325,6 @@ pub trait MacroConnectEnabledFlagReader: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<bool, rootcause::Report>> + Send;
-}
-
-/// The `mcp_overlays` table: catalog apps served by the vendor's own MCP
-/// server through the native source.
-pub trait OverlayCatalog: Send + Sync + 'static {
-    /// Every overlaid app with its server.
-    fn overlays(&self) -> impl Future<Output = Result<Overlays, rootcause::Report>> + Send;
 }
 
 /// Adding servers by URL. Only the native source holds them.

@@ -4,10 +4,10 @@ The domain: models, ports, the connection rules, the services and the tool reque
 
 ## Map
 
-- `catalog`: App identity: the slug aliases (rule 4), the overlay lookup that decides when a native server is an app (rule…
+- `catalog`: Slug aliases and the apps served by the connector.
 - `discovery`: The catalog of connectable apps: browsing it, and what one app offers to a user who has not connected it yet.
 - `models`: The public types of the connectors crate.
-- `ports`: What the domain needs from each source, from the flag and from the overlay table.
+- `ports`: What the domain needs from each source, from the rollout flag.
 - `resolve`: The rules: which connection counts for each app, and what it may be used for.
 - `service`: The three services other crates use, and `Connectors`, the one implementation of all three.
 - `sign_in`: Finishing a sign-in to a server by URL, when its authorization server redirects the browser back to Macro.

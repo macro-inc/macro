@@ -964,10 +964,11 @@ chip that opens Agents → Connections for that app. The same page is also
 available as Settings → Integrations.
 
 The `macro-connect` flag (`MacroConnectEnabledFlag`) adds the connector service's
-apps to the native integrations. With the flag off, only native integrations
-are available. An app the connector does not offer is unavailable; there is no
-fallback provider. The GitHub account link, native MCP overlays, and MCP
-servers added by URL remain available.
+apps alongside the GitHub account link and MCP servers added by URL. With the
+flag off, only that account link and URL servers are available through connectors.
+An app the connector does not offer is unavailable. GitHub always uses its
+account link; vendor URL connections remain servers and never count as apps.
+First-party email and calendar integrations are unchanged.
 
 To change an agent's picture, open `Edit <name>`, choose an image with `Upload`,
 wait for `Uploading…` to finish, then click `Save changes`. Images up to 16 MB

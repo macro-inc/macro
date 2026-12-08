@@ -1,13 +1,6 @@
 //! Finishing a sign-in to a server by URL, when its authorization server
 //! redirects the browser back to Macro.
-//!
-//! The answer names what the user connected the way the rules do: a server
-//! at an overlaid app's address is that app (every app overlaid there), and
-//! any other server is itself (rule 5).
-
-use crate::catalog::Overlays;
 use crate::models::{ConnectorKey, Result, ServerUrl};
-use crate::ports::OverlayCatalog;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
 
@@ -24,8 +17,7 @@ impl SignedIn {
         &self.user
     }
 
-    /// What they connected: one server, or every app overlaid at its
-    /// address.
+    /// The server they connected.
     pub fn keys(&self) -> &[ConnectorKey] {
         &self.keys
     }
@@ -49,20 +41,6 @@ pub trait ServerAuthorization: Send + Sync {
     fn client_metadata(&self) -> serde_json::Value;
 }
 
-/// [`OverlayCatalog`], object-safe (`#[async_trait]`) so [`ServerSignIns`]
-/// names no adapter type.
-#[async_trait::async_trait]
-trait ReadOverlays: Send + Sync {
-    async fn read(&self) -> Result<Overlays, rootcause::Report>;
-}
-
-#[async_trait::async_trait]
-impl<O: OverlayCatalog> ReadOverlays for O {
-    async fn read(&self) -> Result<Overlays, rootcause::Report> {
-        self.overlays().await
-    }
-}
-
 /// Signing in to servers by URL from a vendor's redirect.
 pub trait ServerSignInService: Send + Sync + 'static {
     /// Finish the sign-in the redirect carries.
@@ -76,20 +54,16 @@ pub trait ServerSignInService: Send + Sync + 'static {
     fn client_metadata(&self) -> serde_json::Value;
 }
 
-/// [`ServerSignInService`] over the OAuth client and the overlay table.
+/// [`ServerSignInService`] over the OAuth client.
 #[derive(Clone)]
 pub struct ServerSignIns {
     authorization: Arc<dyn ServerAuthorization>,
-    overlays: Arc<dyn ReadOverlays>,
 }
 
 impl ServerSignIns {
-    /// Sign-ins through `authorization`, named by `overlays`.
-    pub fn new(authorization: Arc<dyn ServerAuthorization>, overlays: impl OverlayCatalog) -> Self {
-        Self {
-            authorization,
-            overlays: Arc::new(overlays),
-        }
+    /// Sign-ins through `authorization`.
+    pub fn new(authorization: Arc<dyn ServerAuthorization>) -> Self {
+        Self { authorization }
     }
 }
 
@@ -97,15 +71,7 @@ impl ServerSignInService for ServerSignIns {
     #[tracing::instrument(name = "connectors.complete_sign_in", skip_all, err, fields(connectors = tracing::field::Empty))]
     async fn complete_sign_in(&self, code: &str, state: &str) -> Result<SignedIn> {
         let (user, url) = self.authorization.complete(code, state).await?;
-        let overlays = self.overlays.read().await?;
-        let mut keys: Vec<ConnectorKey> = overlays
-            .apps_at(&url)
-            .cloned()
-            .map(ConnectorKey::App)
-            .collect();
-        if keys.is_empty() {
-            keys.push(ConnectorKey::Server(url));
-        }
+        let keys = vec![ConnectorKey::Server(url)];
         tracing::Span::current().record("connectors", keys.len());
 
         Ok(SignedIn { user, keys })
