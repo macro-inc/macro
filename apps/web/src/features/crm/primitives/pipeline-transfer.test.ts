@@ -1,5 +1,5 @@
 import type { CellWrite } from '@core/database-sql/generated/types';
-import { createRoot } from 'solid-js';
+import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it, vi } from 'vitest';
 import type { DatabaseViewColumn } from '../../database/core/database-view';
 import type { PipelineTransfer } from '../context/pipelines';
@@ -84,7 +84,10 @@ describe('pipeline import', () => {
       { cells: { company: 'acme-id', stage: 'Lead' } },
     ]);
     const { state, dispose } = createRoot((dispose) => ({
-      state: createPipelineImport(pipeline, transfer),
+      state: createPipelineImport(pipeline, transfer, () => ({
+        enabled: false,
+        loading: false,
+      })),
       dispose,
     }));
     await state.read(
@@ -123,13 +126,17 @@ describe('pipeline import', () => {
   it('reports a rejected deal separately from a valid deal for the same company', async () => {
     const { transfer } = fakeTransfer([]);
     const { state, dispose } = createRoot((dispose) => ({
-      state: createPipelineImport(pipeline, {
-        ...transfer,
-        insertRows: async (rows, _columns, rejected) => {
-          expect(rows).toHaveLength(2);
-          rejected?.(0, 'Fill in Amount before entering Lead.');
+      state: createPipelineImport(
+        pipeline,
+        {
+          ...transfer,
+          insertRows: async (rows, _columns, rejected) => {
+            expect(rows).toHaveLength(2);
+            rejected?.(0, 'Fill in Amount before entering Lead.');
+          },
         },
-      }),
+        () => ({ enabled: false, loading: false })
+      ),
       dispose,
     }));
     await state.read(
@@ -157,7 +164,10 @@ describe('pipeline import', () => {
       new PipelineImportRefusal('Fill in Revenue before entering Lead.')
     );
     const { state, dispose } = createRoot((dispose) => ({
-      state: createPipelineImport(pipeline, transfer),
+      state: createPipelineImport(pipeline, transfer, () => ({
+        enabled: false,
+        loading: false,
+      })),
       dispose,
     }));
     await state.read(file('Company,Domain,Stage\nAcme,acme.com,Lead\n'));
@@ -188,7 +198,10 @@ describe('pipeline import', () => {
   it('keeps two deals for one new company as two entries', async () => {
     const { transfer, inserted } = fakeTransfer([]);
     const { state, dispose } = createRoot((dispose) => ({
-      state: createPipelineImport(pipeline, transfer),
+      state: createPipelineImport(pipeline, transfer, () => ({
+        enabled: false,
+        loading: false,
+      })),
       dispose,
     }));
     await state.read(
@@ -199,4 +212,59 @@ describe('pipeline import', () => {
     expect(inserted).toHaveLength(2);
     dispose();
   });
+});
+
+it('waits for phone settings and replans with the current setting when importing', async () => {
+  const [phoneNumbers, setPhoneNumbers] = createSignal({
+    enabled: false,
+    loading: true,
+  });
+  const { transfer, inserted } = fakeTransfer([]);
+  const records: { key: string; phones?: string[] }[] = [];
+  const phoneColumn: DatabaseViewColumn = {
+    id: 'phone',
+    name: 'Phone',
+    dataType: 'STRING',
+    isMultiSelect: false,
+    options: [],
+    writable: true,
+  };
+  let enableDuringRead = false;
+  const { state, dispose } = createRoot((dispose) => ({
+    state: createPipelineImport(
+      { ...pipeline, recordType: 'contact' },
+      {
+        ...transfer,
+        readTable: async () => {
+          if (enableDuringRead)
+            setPhoneNumbers({ enabled: true, loading: false });
+          return { columns: [phoneColumn], rows: [] };
+        },
+        resolveRecords: async (input) => {
+          records.push(...input);
+          return new Map([['person@example.com', 'person']]);
+        },
+      },
+      phoneNumbers
+    ),
+    dispose,
+  }));
+  await state.read(file('Email,Phone\nperson@example.com,+12025550143'));
+  expect(state.plan()).toBeUndefined();
+  await state.run();
+  expect(records).toEqual([]);
+  setPhoneNumbers({ enabled: false, loading: false });
+  expect(state.plan()?.columns).toEqual(['Phone']);
+  enableDuringRead = true;
+  await state.run();
+  expect(records).toEqual([
+    {
+      key: 'person@example.com',
+      name: 'person@example.com',
+      phones: ['+12025550143'],
+    },
+  ]);
+  expect(inserted[0]).toHaveLength(1);
+  expect(state.result()?.added).toBe(1);
+  dispose();
 });

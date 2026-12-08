@@ -1,4 +1,5 @@
 import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
+import { startUiOperation } from '@app/observability/ui-operation';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
@@ -17,6 +18,10 @@ import {
   useQuery,
 } from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
+import {
+  createKeyedSerializer,
+  type KeyedSerializer,
+} from '../../database/core/keyed-serializer';
 import { contactEmails } from '../core/contact';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
@@ -200,6 +205,21 @@ export function useSetContactNameMutation(deps: CrmRecordDependencies) {
  * address lookup that resolved to the contact (the hover card's read). Only
  * the link changes: nothing else in the contact moved.
  */
+export function publishContactPhones(
+  client: QueryClient,
+  contact: Pick<CrmContactResponse, 'id' | 'phones'>
+) {
+  const phones = contact.phones ?? [];
+  client.setQueryData<CrmContactResponse>(
+    crmKeys.contact(contact.id).queryKey,
+    (current) => current && { ...current, phones }
+  );
+  client.setQueriesData<CrmContactResponse | null>(
+    { queryKey: crmKeys.contactByEmail._def },
+    (current) => (current?.id === contact.id ? { ...current, phones } : current)
+  );
+}
+
 export function publishContactLinkedin(
   client: QueryClient,
   contact: Pick<CrmContactResponse, 'id' | 'linkedinUrl'>
@@ -216,8 +236,8 @@ export function publishContactLinkedin(
   );
 }
 
-/** The reads that show a contact's LinkedIn link. */
-function showsContactLinkedin(contactId: string) {
+/** Detail and address reads that show a contact's editable fields. */
+function showsContactDetails(contactId: string) {
   return (query: Query): boolean => {
     const key = query.queryKey;
     if (key[0] !== 'crm') return false;
@@ -234,8 +254,8 @@ function showsContactLinkedin(contactId: string) {
 }
 
 /**
- * Lookups of the contact's addresses still on their first answer: they hold
- * no contact yet, so the cached identity cannot name them.
+ * Fetching address lookups without a contact, including a cached miss: the
+ * cached identity cannot name them, but a stale answer could replace the save.
  */
 function unresolvedLookupsOf(
   contact: Pick<CrmContactResponse, 'email' | 'emails'>
@@ -250,7 +270,7 @@ function unresolvedLookupsOf(
       key[1] === 'contactByEmail' &&
       typeof key[3] === 'string' &&
       emails.has(key[3]) &&
-      query.state.data === undefined &&
+      query.state.data == null &&
       query.state.fetchStatus === 'fetching'
     );
   };
@@ -275,7 +295,7 @@ async function saveContactLinkedin(
     );
     // A read sent before the write would put the old link back. A first
     // address lookup is cancelled too and asked again after the write.
-    const shows = showsContactLinkedin(contactId);
+    const shows = showsContactDetails(contactId);
     const unresolved = deps.client
       .getQueryCache()
       .findAll({ predicate: unresolvedLookupsOf(contact) });
@@ -307,6 +327,95 @@ export function useSetContactLinkedinMutation(deps: CrmRecordDependencies) {
         contactId: string;
         url: string | null;
       }) => saveContactLinkedin(deps, contactId, url),
+    }),
+    () => deps.client
+  );
+}
+
+const PHONE_SAVES = new WeakMap<QueryClient, KeyedSerializer>();
+
+export async function saveContactPhones(
+  deps: {
+    client: QueryClient;
+    storage: Pick<CrmRecordDependencies['storage'], 'setContactPhones'>;
+  },
+  contactId: string,
+  phones: string[],
+  append = false
+): Promise<CrmContactResponse> {
+  const canCache = captureQueryAuthorization();
+  let saves = PHONE_SAVES.get(deps.client);
+  if (!saves) {
+    saves = createKeyedSerializer();
+    PHONE_SAVES.set(deps.client, saves);
+  }
+  return saves.run(contactId, async () => {
+    if (!canCache())
+      throw new Error('CRM access changed before the phone save');
+    const operation = startUiOperation('crm.contact_phones', {
+      attributes: {
+        'crm.record_id': contactId,
+        'crm.phone_count': phones.length,
+      },
+    });
+    const span = operation.span;
+    try {
+      // Never trace the numbers.
+      const contact = await span.span('crm.contact_phones.save', () =>
+        throwOnErr(() =>
+          deps.storage.setContactPhones({
+            contactId,
+            phones,
+            ...(append ? { append: true } : {}),
+          })
+        )
+      );
+      // A read sent before the write would put the old numbers back. A first
+      // address lookup is cancelled too and asked again after the write.
+      const shows = showsContactDetails(contactId);
+      const unresolved = deps.client
+        .getQueryCache()
+        .findAll({ predicate: unresolvedLookupsOf(contact) });
+      await deps.client.cancelQueries({
+        predicate: (query) => shows(query) || unresolved.includes(query),
+      });
+      if (canCache()) publishContactPhones(deps.client, contact);
+      fireAndForget(
+        span.run(() =>
+          deps.client.refetchQueries({
+            predicate: (query) =>
+              unresolved.includes(query) ||
+              (shows(query) && query.state.data === undefined),
+            type: 'active',
+          })
+        ),
+        'crm'
+      );
+      operation.afterPaint();
+      return contact;
+    } catch (error) {
+      span.error('CRM phone save failed');
+      operation.finish('error');
+      throw error;
+    }
+  });
+}
+
+/**
+ * Replaces a contact's numbers via `PUT /crm/contacts/{id}/phones`.
+ * The server normalizes every number, so the screen shows its answer, not the text typed; the editor
+ * stays open while it saves.
+ */
+export function useSetContactPhonesMutation(deps: CrmRecordDependencies) {
+  return useMutation(
+    () => ({
+      mutationFn: ({
+        contactId,
+        phones,
+      }: {
+        contactId: string;
+        phones: string[];
+      }) => saveContactPhones(deps, contactId, phones),
     }),
     () => deps.client
   );

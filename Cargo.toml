@@ -554,6 +554,7 @@ members = [
   "crates/types/primitives/cowlike",
   "crates/types/primitives/maybe_send",
   "crates/types/primitives/natural_time",
+  "crates/types/primitives/phone_number",
   "crates/types/primitives/subsequence_match",
   "crates/workspace_hack",
   "services/agent_harness_service",
@@ -1433,6 +1434,7 @@ passwords_inbound = { path = "crates/passwords/passwords/inbound", default-featu
 passwords_outbound = { path = "crates/passwords/passwords/outbound", default-features = false }
 permissions_types = { path = "crates/types/models/permissions_types" }
 pg_conflict_retry = { path = "crates/platform/db/pg_conflict_retry" }
+phone_number = { path = "crates/types/primitives/phone_number" }
 pinned_tls = { path = "crates/platform/http/pinned_tls" }
 pptx_engine = { package = "pptx_native_engine", path = "crates/engines/pptx/pptx_engine", default-features = false }
 predicate-index = { path = "crates/local_cache/predicate_index" }

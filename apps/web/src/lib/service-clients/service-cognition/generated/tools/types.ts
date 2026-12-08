@@ -11061,6 +11061,10 @@ export interface CompanyContactItem {
    */
   linkedinUrl?: string | null;
   /**
+   * The contact's phone numbers in E.164.
+   */
+  phones?: string[];
+  /**
    * Most recent known interaction with this contact.
    */
   lastInteraction: string;
@@ -11523,6 +11527,10 @@ export interface ToolPipelineImport {
    * Rows without a domain or email.
    */
   skippedRows: number;
+  /**
+   * Phone cells containing a refused number; their rows were retained.
+   */
+  invalidCells?: number;
   /**
    * Pipeline fields the CSV filled.
    */
@@ -12283,6 +12291,10 @@ export interface ImportPipelineCsvResponse {
    * Rows without a domain or email.
    */
   skippedRows: number;
+  /**
+   * Phone cells containing a refused number; their rows were retained.
+   */
+  invalidCells?: number;
   /**
    * Pipeline fields the CSV filled.
    */
