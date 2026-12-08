@@ -675,7 +675,8 @@ for (const width of [1440, 390]) {
       if (route.request().url().includes('failed.png')) return route.abort();
       await image.promise;
       await route.fulfill({
-        contentType: 'image/png', headers: { 'access-control-allow-origin': '*' },
+        contentType: 'image/png',
+        headers: { 'access-control-allow-origin': '*' },
         body: Buffer.from(
           'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jh9sAAAAASUVORK5CYII=',
           'base64'

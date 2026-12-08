@@ -6,6 +6,7 @@
 // CRM, and has one contact, at a company domain no other test writes to.
 
 import type { Page } from '@playwright/test';
+import type { CrmCompanyResponse } from '../../src/lib/service-clients/service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactResponse } from '../../src/lib/service-clients/service-storage/generated/schemas/crmContactResponse';
 import { body, loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
@@ -39,6 +40,7 @@ async function crm<T>(
       `the CRM answered ${path} with ${answer.status}:\n${await answer.text()}`
     );
   }
+  if (answer.status === 204) return undefined as T;
   return (await answer.json()) as T;
 }
 
@@ -288,6 +290,148 @@ for (const provider of PROVIDERS) {
         listed.getByText('Next steps', { exact: true })
       ).toBeVisible();
       confirmed('F-165');
+    });
+
+    test('blocked record status follows changes to the team list', async ({
+      page,
+      mailbox,
+    }) => {
+      const { domain: contactDomain } = await teamWithContact(mailbox);
+      const domain = `blocked-${contactDomain}`;
+      const company = await crm<{ id: string }>(mailbox, '/companies', {
+        method: 'POST',
+        body: { name: 'Example company', domain },
+      });
+      const contact = await crm<{ id: string }>(
+        mailbox,
+        `/companies/${company.id}/contacts`,
+        {
+          method: 'POST',
+          body: {
+            name: 'Example contact',
+            email: 'person@personal-provider.test',
+          },
+        }
+      );
+      await crm(mailbox, `/companies/${company.id}/email-sync`, {
+        method: 'PUT',
+        body: { email_sync: false },
+      });
+      expect(
+        (await crm<Privacy>(mailbox, '/email-privacy')).team_domains
+      ).toEqual([domain]);
+      await mailbox.open(`/app/companies/contact/${contact.id}`);
+      await expect(
+        page.getByText('Email blocked', { exact: true })
+      ).toBeVisible();
+      await mailbox.open(`/app/companies/company/${company.id}`);
+      await page
+        .getByRole('button', { name: 'Email blocked', exact: true })
+        .click();
+      await expect(
+        page.getByText('Blocked domains', { exact: true })
+      ).toHaveCount(1);
+      const remove = page.getByRole('button', { name: `Remove ${domain}` });
+      await expect(remove).toBeVisible();
+      await remove.click();
+      await expect(remove).toHaveCount(0);
+      await mailbox.open(`/app/companies/company/${company.id}`);
+      await expect(
+        page.getByRole('heading', { name: 'Example company', exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByRole('button', { name: 'Email blocked', exact: true })
+      ).toHaveCount(0);
+      await mailbox.open(`/app/companies/contact/${contact.id}`);
+      await expect(
+        page.getByRole('heading', { name: 'Example contact', exact: true })
+      ).toBeVisible();
+      await expect(
+        page.getByText('Email blocked', { exact: true })
+      ).toHaveCount(0);
+    });
+
+    test.describe('on a phone', () => {
+      test.use({
+        hasTouch: true,
+        isMobile: true,
+        viewport: { width: 390, height: 844 },
+      });
+
+      test('archive cancellation preserves blocked mail and search finds the list', async ({
+        page,
+        mailbox,
+      }) => {
+        const { domain: contactDomain } = await teamWithContact(mailbox);
+        const domain = `phone-${contactDomain}`;
+        const company = await crm<CrmCompanyResponse>(mailbox, '/companies', {
+          method: 'POST',
+          body: { name: 'Example company', domain },
+        });
+        await crm(mailbox, `/companies/${company.id}/email-sync`, {
+          method: 'PUT',
+          body: { email_sync: false },
+        });
+        await mailbox.open(`/app/companies/company/${company.id}`);
+        const blocked = page.getByRole('button', {
+          name: 'Email blocked',
+          exact: true,
+        });
+        await expect(blocked).toBeVisible();
+        await page.getByRole('button', { name: /^Show details/ }).tap();
+        const details = page.getByRole('dialog', {
+          name: 'Item details',
+          exact: true,
+        });
+        await expect(details).toBeInViewport({ ratio: 1 });
+        await expect(details).not.toHaveAttribute('data-transitioning');
+        await details
+          .getByRole('button', { name: 'Archive company', exact: true })
+          .tap();
+        const dialog = page.getByRole('dialog').filter({
+          has: page.getByText('Archive company?', { exact: true }),
+        });
+        await expect(
+          dialog.getByText(/team email syncing will be turned off/i)
+        ).toBeVisible();
+        await dialog.getByRole('button', { name: 'Cancel', exact: true }).tap();
+        await expect(dialog).toHaveCount(0);
+        const unchanged = await crm<CrmCompanyResponse>(
+          mailbox,
+          `/companies/${company.id}`
+        );
+        expect(unchanged.hidden).toBe(false);
+        expect(unchanged.emailSync).toBe(false);
+        expect(unchanged.emailBlocked).toBe(true);
+        expect(
+          (await crm<Privacy>(mailbox, '/email-privacy')).team_domains
+        ).toEqual([domain]);
+        await expect(details).not.toHaveAttribute('data-transitioning');
+        // A phone dismisses the details sheet by tapping its backdrop.
+        const bounds = await details.boundingBox();
+        expect(bounds?.y).toBeGreaterThan(100);
+        await page.touchscreen.tap(195, 100);
+        await expect(details).toHaveCount(0);
+        await blocked.tap();
+        const settings = page.getByRole('dialog', {
+          name: 'Settings',
+          exact: true,
+        });
+        await expect(
+          settings.getByLabel('Domain to block for the team')
+        ).toBeVisible();
+        await expect(settings).not.toHaveAttribute('data-transitioning');
+        await settings
+          .getByRole('button', { name: 'Back to settings', exact: true })
+          .tap();
+        await settings
+          .getByRole('searchbox', { name: 'Search settings', exact: true })
+          .fill('blocked');
+        await settings.getByRole('button', { name: /^Blocked domains/ }).tap();
+        await expect(
+          settings.locator('[data-settings-target="blocked-domains"]')
+        ).toBeFocused();
+      });
     });
 
     // When this fails, a domain a member excludes is not kept, or mail with

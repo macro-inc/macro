@@ -6,9 +6,6 @@
  */
 import type { SetCompanyLogoRequestOneOfFiveSource } from './setCompanyLogoRequestOneOfFiveSource';
 
-/**
- * Remove the override and show the primary domain's resolved logo.
- */
 export type SetCompanyLogoRequestOneOfFive = {
   source: SetCompanyLogoRequestOneOfFiveSource;
 };

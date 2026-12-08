@@ -8325,6 +8325,12 @@ export const createCrmCompanyResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -8509,6 +8515,12 @@ export const getCompanyByDomainResponse = zod
               )
               .describe(
                 'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
+              ),
+            emailBlocked: zod
+              .boolean()
+              .optional()
+              .describe(
+                'Whether a team domain exclusion or legacy company veto blocks its mail.'
               ),
             emailSync: zod
               .boolean()
@@ -8844,6 +8856,12 @@ export const getCompanyResponse = zod
       )
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
+      ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
       ),
     emailSync: zod
       .boolean()
@@ -9377,6 +9395,12 @@ export const addCrmCompanyDomainResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -9556,6 +9580,12 @@ export const removeCrmCompanyDomainResponse = zod
       .describe(
         'All domains associated with this company, ordered by creation\ntime ascending (primary first).'
       ),
+    emailBlocked: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether a team domain exclusion or legacy company veto blocks its mail.'
+      ),
     emailSync: zod
       .boolean()
       .describe('Whether email sync is enabled for this company.'),
@@ -9631,35 +9661,23 @@ export const setCrmCompanyLogoParams = zod.object({
   company_id: zod.uuid().describe('The CRM company whose logo changes'),
 });
 
-export const setCrmCompanyLogoBody = zod
-  .union([
-    zod
-      .object({
-        fileId: zod.uuid().describe("The uploaded static image's id."),
-        source: zod.enum(['file']),
-      })
-      .describe('A completed static image upload owned by the caller.'),
-    zod
-      .object({
-        source: zod.enum(['public_url']),
-        url: zod
-          .string()
-          .describe(
-            'Public HTTP(S) image URL. The server copies the bytes into static storage.'
-          ),
-      })
-      .describe('Import a public PNG, JPEG, GIF or WebP image, at most 2 MiB.'),
-    zod
-      .object({
-        source: zod.enum(['automatic']),
-      })
+export const setCrmCompanyLogoBody = zod.union([
+  zod.object({
+    fileId: zod.uuid(),
+    source: zod.enum(['file']),
+  }),
+  zod.object({
+    source: zod.enum(['public_url']),
+    url: zod
+      .string()
       .describe(
-        "Remove the override and show the primary domain's resolved logo."
+        'Public HTTP(S) PNG, JPEG, GIF or WebP image, at most 2 MiB. Copied into static storage.'
       ),
-  ])
-  .describe(
-    'Choose an uploaded image, copy a public image, or restore the automatic logo.'
-  );
+  }),
+  zod.object({
+    source: zod.enum(['automatic']),
+  }),
+]);
 
 /**
  * @summary Rename a CRM company. Access is enforced by

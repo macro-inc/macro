@@ -6141,6 +6141,7 @@ dependencies = [
  "calendar_scheduling_outbound",
  "chrono",
  "connection_gateway_client",
+ "doppler-config",
  "email_api_client_core",
  "email_api_client_outbound",
  "email_db_client",
@@ -10320,6 +10321,8 @@ name = "documents_cli"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aws-sdk-s3",
+ "aws-sdk-secretsmanager",
  "clap",
  "documents_core",
  "documents_outbound",
@@ -10327,6 +10330,7 @@ dependencies = [
  "lexical_client",
  "macro_aws_config",
  "macro_entrypoint",
+ "macro_env",
  "macro_env_var",
  "macro_event_broker_core",
  "macro_event_broker_inbound",
@@ -10339,6 +10343,7 @@ dependencies = [
  "tokio",
  "tracing",
  "tracing-subscriber",
+ "url",
  "workspace-hack",
 ]
 
@@ -18260,11 +18265,14 @@ dependencies = [
 name = "macro_rpc"
 version = "0.1.0"
 dependencies = [
+ "bytes",
  "chrono",
  "futures",
  "http 1.4.0",
+ "http-body 1.0.1",
  "hyper 1.9.0",
  "hyper-util",
+ "macro_config",
  "macro_tower_layers",
  "nom 8.0.0",
  "opentelemetry",
@@ -18274,6 +18282,7 @@ dependencies = [
  "prost-types 0.14.3",
  "rcgen",
  "rustls",
+ "serde_json",
  "strum 0.27.2",
  "sync_wrapper",
  "thiserror 2.0.18",
@@ -25716,6 +25725,7 @@ checksum = "0c790de23124f9ab44544d7ac05d60440adc586479ce501c1d6d7da3cd8c9cf5"
 name = "slack_import_worker"
 version = "0.1.0"
 dependencies = [
+ "anyhow",
  "aws-sdk-s3",
  "aws-sdk-sqs",
  "bot_id",
@@ -25724,6 +25734,7 @@ dependencies = [
  "channels_outbound",
  "chrono",
  "datastore_env_vars",
+ "doppler-config",
  "entity_access_core",
  "entity_access_outbound",
  "import_core",
@@ -27972,16 +27983,27 @@ name = "teammate_dm_backfill"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "aws-sdk-secretsmanager",
+ "base64 0.22.1",
  "channels_core",
  "channels_outbound",
- "datastore_env_vars",
- "macro_entrypoint",
+ "clap",
+ "macro_aws_config",
+ "macro_env",
  "macro_user_id",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
  "sqlx",
+ "stripe_provider",
+ "strum 0.27.2",
  "teams_core",
  "teams_outbound",
  "tokio",
  "tracing",
+ "tracing-subscriber",
+ "url",
+ "urlencoding",
  "workspace-hack",
 ]
 
@@ -31981,9 +32003,14 @@ name = "xtask_doppler_bins"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "doppler-config",
  "guppy",
+ "rcgen",
+ "rustls",
  "serde",
  "serde_json",
+ "tokio",
+ "x509-parser",
  "xtask_graph",
 ]
 

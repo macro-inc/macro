@@ -149,6 +149,7 @@ function LastInteracted(props: { at: DateValue }) {
  * team last heard from it. Rows sit an even 16px apart.
  */
 export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
+  const context = useCrmContext();
   return (
     <div class="flex flex-col gap-4">
       <div class="flex flex-wrap items-center gap-x-3 gap-y-1">
@@ -221,6 +222,18 @@ export function CompanyHeader(props: { company?: CrmCompanyEntity }) {
             />
           </div>
         )}
+      </Show>
+      <Show
+        when={props.company?.emailBlocked || props.company?.emailSync === false}
+      >
+        <Button
+          variant="link"
+          size="sm"
+          class="self-start"
+          onClick={() => context.openBlockedDomains()}
+        >
+          {t('crmRecord.emailBlocked')}
+        </Button>
       </Show>
       <Show when={props.company?.description}>
         {(description) => <Description text={description()} />}

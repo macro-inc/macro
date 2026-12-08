@@ -6,11 +6,7 @@
  */
 import type { SetCompanyLogoRequestOneOfSource } from './setCompanyLogoRequestOneOfSource';
 
-/**
- * A completed static image upload owned by the caller.
- */
 export type SetCompanyLogoRequestOneOf = {
-  /** The uploaded static image's id. */
   fileId: string;
   source: SetCompanyLogoRequestOneOfSource;
 };

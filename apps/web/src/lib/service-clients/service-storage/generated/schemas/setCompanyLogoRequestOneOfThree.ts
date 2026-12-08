@@ -6,11 +6,8 @@
  */
 import type { SetCompanyLogoRequestOneOfThreeSource } from './setCompanyLogoRequestOneOfThreeSource';
 
-/**
- * Import a public PNG, JPEG, GIF or WebP image, at most 2 MiB.
- */
 export type SetCompanyLogoRequestOneOfThree = {
   source: SetCompanyLogoRequestOneOfThreeSource;
-  /** Public HTTP(S) image URL. The server copies the bytes into static storage. */
+  /** Public HTTP(S) PNG, JPEG, GIF or WebP image, at most 2 MiB. Copied into static storage. */
   url: string;
 };

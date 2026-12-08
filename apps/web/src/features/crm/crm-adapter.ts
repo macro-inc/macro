@@ -19,6 +19,7 @@ import {
   enableCrmLists,
   enableCrmPhoneNumbers,
 } from '@core/constant/featureFlags';
+import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
 import { useProfilePictureUrl } from '@core/signal/profilePicture';
 import { emailToMacroId, getInitialsFromName } from '@core/user';
@@ -90,7 +91,6 @@ import {
   useSetCompanyHiddenMutation,
   useSetCompanyLogoMutation,
   useSetCompanyNameMutation,
-  useSetEmailSyncMutation,
 } from './queries/companies';
 import { useCompanyContactsQuery } from './queries/company-contacts';
 import { useCompanyEmailsQuery } from './queries/company-emails';
@@ -238,6 +238,7 @@ function withReadyGate<T>(query: CrmQuery<T>): CrmQuery<T> {
 const LAST_PIPELINE = createUserScopedStorage('macro:crm:last-pipeline');
 
 export function createAppCrmContext(): CrmContext {
+  const settings = useSettingsState();
   const deps = {
     client: useQueryClient(),
     storage: storageServiceClient,
@@ -280,6 +281,7 @@ export function createAppCrmContext(): CrmContext {
       );
     },
     connectMailbox: () => openAddInboxFlow(),
+    openBlockedDomains: () => settings.openSettings('CRM'),
     createEmailPrivacy: () => {
       const team = useCurrentTeamQuery();
       return createEmailPrivacySource(
@@ -522,6 +524,5 @@ export function createAppCrmContext(): CrmContext {
     editCompanyDomain: () => useEditCompanyDomainMutation(deps),
     hideCompany: (...args) => useSetCompanyHiddenMutation(deps, ...args),
     hideContact: (...args) => useSetContactHiddenMutation(deps, ...args),
-    setEmailSync: (...args) => useSetEmailSyncMutation(deps, ...args),
   };
 }

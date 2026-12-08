@@ -111,6 +111,7 @@ query MailAccounts {
 		id
 		emailLinks {
 			...MailAccountFields
+			syncStatus
 			sendAs { emailAddress displayName }
 		}
 	}

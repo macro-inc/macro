@@ -21,6 +21,7 @@ export function responseToEntity(
     iconUrl: response.iconUrl,
     customLogoFileId: response.customLogoFileId,
     emailSync: response.emailSync,
+    emailBlocked: response.emailBlocked,
     hidden: response.hidden,
     domains: response.domains.map((d) => ({
       id: d.id,

@@ -50,9 +50,20 @@ export async function materializeCachedGraphqlCrmCompanies(
       selectRecords(GraphqlCrmCompanyCachedIdentityFragmentDoc),
       missing
     ).catch(() => ({ records: [] }));
-    return { records: [...result.records, ...identity.records.map(({ recordKey, record }) => ({
-      recordKey, record: { ...record, iconUrl: undefined, customLogoFileId: undefined },
-    }))], missing };
+    return {
+      records: [
+        ...result.records,
+        ...identity.records.map(({ recordKey, record }) => ({
+          recordKey,
+          record: {
+            ...record,
+            iconUrl: undefined,
+            customLogoFileId: undefined,
+          },
+        })),
+      ],
+      missing,
+    };
   };
   const result = await read();
   if (!crmAccessAllowed() || signal?.aborted) return { items: [] };

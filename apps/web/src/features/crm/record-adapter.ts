@@ -19,7 +19,7 @@ import {
   crmAccessAllowed,
   crmAccessAuthority,
 } from '@service-storage/crm-access-authority';
-import { useQuery, useQueryClient } from '@tanstack/solid-query';
+import { queryOptions, useQuery, useQueryClient } from '@tanstack/solid-query';
 import { errAsync, type ResultAsync } from 'neverthrow';
 import { type Accessor, createMemo } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -59,25 +59,22 @@ export function useCrmContactByEmailQuery(
   );
 }
 
-/** Resolve legacy company chips silently; the logo still uses the shared GraphQL preview. */
-export function useCompanyMentionRecordId(
-  mention: Accessor<CrmContactMention>
+function companyMentionQueryOptions(
+  account: string | undefined,
+  domain: string,
+  enabled: boolean
 ) {
-  const address = () =>
-    crmMentionAddress(mention())?.replace(/^@/, '').toLowerCase() ?? '';
-  const query = useQuery(() => ({
-    queryKey: crmKeys.companyByDomain(crmAccessAuthority.account(), address())
-      .queryKey,
-    enabled:
-      crmAccessAllowed() &&
-      mention().isCompany &&
-      !crmMentionRecord(mention()) &&
-      !!address(),
+  return queryOptions({
+    queryKey: crmKeys.companyByDomain(account, domain).queryKey,
+    enabled,
     staleTime: 60_000,
     retry: false,
     queryFn: async ({ signal }) => {
       const authorized = captureQueryAuthorization();
-      const result = await findContactMentionRecord(mention(), signal);
+      const result = await findContactMentionRecord(
+        { contactId: '', emailOrDomain: domain, isCompany: true },
+        signal
+      );
       if (
         !authorized() ||
         !crmAccessAllowed() ||
@@ -87,7 +84,25 @@ export function useCompanyMentionRecordId(
         return null;
       return result.value?.id ?? null;
     },
-  }));
+  });
+}
+
+/** Resolve legacy company chips silently; the logo still uses the shared GraphQL preview. */
+export function useCompanyMentionRecordId(
+  mention: Accessor<CrmContactMention>
+) {
+  const address = () =>
+    crmMentionAddress(mention())?.replace(/^@/, '').toLowerCase() ?? '';
+  const query = useQuery(() =>
+    companyMentionQueryOptions(
+      crmAccessAuthority.account(),
+      address(),
+      crmAccessAllowed() &&
+        mention().isCompany &&
+        !crmMentionRecord(mention()) &&
+        !!address()
+    )
+  );
   return () =>
     crmAccessAllowed()
       ? (crmMentionRecord(mention())?.id ?? query.data ?? undefined)

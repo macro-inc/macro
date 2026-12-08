@@ -67,6 +67,9 @@ pub struct CrmCompanyResponse {
     pub custom_logo_file_id: Option<Uuid>,
     /// Whether email sync is enabled for this company.
     pub email_sync: bool,
+    /// Whether a team domain exclusion or legacy company veto blocks its mail.
+    #[schema(required = false)]
+    pub email_blocked: bool,
     /// Whether the company is hidden from CRM listings for the
     /// requesting team. Non-admin viewers never see `hidden = true`
     /// rows (the endpoint 404s for them); admin/owner callers see
@@ -94,6 +97,7 @@ impl From<CrmCompanyWithContacts> for CrmCompanyResponse {
             icon_url,
             custom_logo_file_id,
             contacts,
+            email_blocked,
         } = record;
         Self {
             id: company.id,
@@ -103,6 +107,7 @@ impl From<CrmCompanyWithContacts> for CrmCompanyResponse {
             icon_url,
             custom_logo_file_id,
             email_sync: company.email_sync,
+            email_blocked,
             hidden: company.hidden,
             created_at: company.created_at,
             updated_at: company.updated_at,

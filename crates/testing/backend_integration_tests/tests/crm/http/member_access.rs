@@ -562,7 +562,8 @@ async fn company_logo_import_refuses_hidden_write_after_admin_demotion(
     let team = Uuid::now_v7();
     seed_team(&pool, team, MEMBER).await?;
     sqlx::query!(
-        "UPDATE team_user SET team_role = 'admin' WHERE user_id = $1",
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'admin')",
+        team,
         MEMBER
     )
     .execute(&pool)

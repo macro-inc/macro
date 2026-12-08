@@ -54,7 +54,10 @@ export function createCompanyLogoCompletions(
   const baselines = new Set<string>();
   return {
     message: observe,
-    snapshot(sessionId: string, messages: Pick<FoldedMessage, 'agentSessionId' | 'key' | 'parts'>[]) {
+    snapshot(
+      sessionId: string,
+      messages: Pick<FoldedMessage, 'agentSessionId' | 'key' | 'parts'>[]
+    ) {
       const historical = !baselines.has(sessionId);
       baselines.add(sessionId);
       messages.forEach((message) => observe(message, historical));

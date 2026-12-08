@@ -20,7 +20,7 @@ export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends 
 
 class HeyApiClient {
     protected client: Client;
-    
+
     constructor(args?: {
         client?: Client;
     }) {
@@ -30,9 +30,9 @@ class HeyApiClient {
 
 class HeyApiRegistry<T> {
     private readonly defaultKey = 'default';
-    
+
     private readonly instances: Map<string, T> = new Map();
-    
+
     get(key?: string): T {
         const instance = this.instances.get(key ?? this.defaultKey);
         if (!instance) {
@@ -40,7 +40,7 @@ class HeyApiRegistry<T> {
         }
         return instance;
     }
-    
+
     set(value: T, key?: string): void {
         this.instances.set(key ?? this.defaultKey, value);
     }
@@ -48,7 +48,7 @@ class HeyApiRegistry<T> {
 
 export class Sdk extends HeyApiClient {
     public static readonly __registry: HeyApiRegistry<Sdk> = new HeyApiRegistry<Sdk>();
-    
+
     constructor(args?: {
         client?: Client;
         key?: string;
@@ -56,7 +56,7 @@ export class Sdk extends HeyApiClient {
         super(args);
         Sdk.__registry.set(this, args?.key);
     }
-    
+
     /**
      * Read the acting user's own activity in a time range, newest first.
      *
@@ -66,7 +66,7 @@ export class Sdk extends HeyApiClient {
     public readMyActivity<ThrowOnError extends boolean = false>(options: Options<ReadMyActivityData, ThrowOnError>): RequestResult<ReadMyActivityResponses, ReadMyActivityErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ReadMyActivityResponses, ReadMyActivityErrors, ThrowOnError>({ url: '/activity', ...options });
     }
-    
+
     /**
      * Set the pricing for a model and recompute its recorded rows. Admin only.
      */
@@ -80,7 +80,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Query recorded AI usage. Admin only.
      */
@@ -94,11 +94,11 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     public getChatsForAttachmentHandler<ThrowOnError extends boolean = false>(options: Options<GetChatsForAttachmentHandlerData, ThrowOnError>): RequestResult<GetChatsForAttachmentHandlerResponses, GetChatsForAttachmentHandlerErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetChatsForAttachmentHandlerResponses, GetChatsForAttachmentHandlerErrors, ThrowOnError>({ url: '/attachments/{attachment_id}/chats', ...options });
     }
-    
+
     /**
      * Create a calendar event the user approved in conversation, quoting their approval.
      */
@@ -112,14 +112,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Soft-delete a chat.
      */
     public deleteChat<ThrowOnError extends boolean = false>(options: Options<DeleteChatData, ThrowOnError>): RequestResult<DeleteChatResponses, DeleteChatErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<DeleteChatResponses, DeleteChatErrors, ThrowOnError>({ url: '/chat/{chat_id}', ...options });
     }
-    
+
     /**
      * Patch a chat's name, project, or share permissions.
      */
@@ -133,14 +133,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Permanently delete a chat and all associated data.
      */
     public permanentlyDeleteChat<ThrowOnError extends boolean = false>(options: Options<PermanentlyDeleteChatData, ThrowOnError>): RequestResult<PermanentlyDeleteChatResponses, PermanentlyDeleteChatErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<PermanentlyDeleteChatResponses, PermanentlyDeleteChatErrors, ThrowOnError>({ url: '/chat/{chat_id}/permanent', ...options });
     }
-    
+
     /**
      * Create a new chat.
      */
@@ -154,14 +154,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Retrieves chat history for a specific chat ID
      */
     public getChatHistoryHandler<ThrowOnError extends boolean = false>(options: Options<GetChatHistoryHandlerData, ThrowOnError>): RequestResult<GetChatHistoryHandlerResponses, GetChatHistoryHandlerErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetChatHistoryHandlerResponses, GetChatHistoryHandlerErrors, ThrowOnError>({ url: '/chats/history/{chat_id}', ...options });
     }
-    
+
     /**
      * Retrieves chat history for multiple message IDs
      */
@@ -175,35 +175,35 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Get a chat by ID with messages and web citations.
      */
     public getChat<ThrowOnError extends boolean = false>(options: Options<GetChatData, ThrowOnError>): RequestResult<GetChatResponses, GetChatErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetChatResponses, GetChatErrors, ThrowOnError>({ url: '/chats/{chat_id}', ...options });
     }
-    
+
     /**
      * Copy a chat and its messages into a new chat.
      */
     public copyChat<ThrowOnError extends boolean = false>(options: Options<CopyChatData, ThrowOnError>): RequestResult<CopyChatResponses, CopyChatErrors, ThrowOnError> {
         return (options.client ?? this.client).post<CopyChatResponses, CopyChatErrors, ThrowOnError>({ url: '/chats/{chat_id}/copy', ...options });
     }
-    
+
     /**
      * Get the share permissions for a chat.
      */
     public getChatPermissions<ThrowOnError extends boolean = false>(options: Options<GetChatPermissionsData, ThrowOnError>): RequestResult<GetChatPermissionsResponses, GetChatPermissionsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetChatPermissionsResponses, GetChatPermissionsErrors, ThrowOnError>({ url: '/chats/{chat_id}/permissions', ...options });
     }
-    
+
     /**
      * Revert a soft-deleted chat.
      */
     public revertDeleteChat<ThrowOnError extends boolean = false>(options: Options<RevertDeleteChatData, ThrowOnError>): RequestResult<RevertDeleteChatResponses, RevertDeleteChatErrors, ThrowOnError> {
         return (options.client ?? this.client).put<RevertDeleteChatResponses, RevertDeleteChatErrors, ThrowOnError>({ url: '/chats/{chat_id}/revert_delete', ...options });
     }
-    
+
     /**
      * Execute a pending tool call, optionally with updated arguments.
      */
@@ -217,7 +217,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Reject a pending tool call.
      */
@@ -231,7 +231,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Update a tool response.
      */
@@ -245,7 +245,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Update a tool call's arguments after validation.
      */
@@ -259,11 +259,11 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     public getCitationHandler<ThrowOnError extends boolean = false>(options: Options<GetCitationHandlerData, ThrowOnError>): RequestResult<GetCitationHandlerResponses, GetCitationHandlerErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetCitationHandlerResponses, GetCitationHandlerErrors, ThrowOnError>({ url: '/citations/{id}', ...options });
     }
-    
+
     /**
      * Every app and server the user holds, with where they stand with it. A
      * connection that no longer counts shows as `notConnected`.
@@ -271,7 +271,7 @@ export class Sdk extends HeyApiClient {
     public listConnectors<ThrowOnError extends boolean = false>(options?: Options<ListConnectorsData, ThrowOnError>): RequestResult<ListConnectorsResponses, ListConnectorsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListConnectorsResponses, ListConnectorsErrors, ThrowOnError>({ url: '/connectors', ...options });
     }
-    
+
     /**
      * Add a server by URL, enabled and not yet signed in to. A URL the user
      * already has is answered as it stands. A server at an app's address is
@@ -287,14 +287,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Browse or search the apps the user can connect, most popular first.
      */
     public browseConnectorCatalog<ThrowOnError extends boolean = false>(options?: Options<BrowseConnectorCatalogData, ThrowOnError>): RequestResult<BrowseConnectorCatalogResponses, BrowseConnectorCatalogErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<BrowseConnectorCatalogResponses, BrowseConnectorCatalogErrors, ThrowOnError>({ url: '/connectors/catalog', ...options });
     }
-    
+
     /**
      * Remove a connection, revoking it where its provider can. Removing GitHub
      * unlinks the account.
@@ -302,7 +302,7 @@ export class Sdk extends HeyApiClient {
     public removeConnector<ThrowOnError extends boolean = false>(options: Options<RemoveConnectorData, ThrowOnError>): RequestResult<RemoveConnectorResponses, RemoveConnectorErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<RemoveConnectorResponses, RemoveConnectorErrors, ThrowOnError>({ url: '/connectors/{kind}/{id}', ...options });
     }
-    
+
     /**
      * Turn a connection on or off, or rename it.
      */
@@ -316,7 +316,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Record the connection the user just finished making, once the connect
      * page or dialog is done. Answers 404 until it exists, so it can be polled.
@@ -326,7 +326,7 @@ export class Sdk extends HeyApiClient {
     public completeConnectorConnect<ThrowOnError extends boolean = false>(options: Options<CompleteConnectorConnectData, ThrowOnError>): RequestResult<CompleteConnectorConnectResponses, CompleteConnectorConnectErrors, ThrowOnError> {
         return (options.client ?? this.client).post<CompleteConnectorConnectResponses, CompleteConnectorConnectErrors, ThrowOnError>({ url: '/connectors/{kind}/{id}/complete', ...options });
     }
-    
+
     /**
      * Begin connecting an app, or signing in to a server added by URL. Answers
      * the step the user takes next.
@@ -334,7 +334,7 @@ export class Sdk extends HeyApiClient {
     public startConnectorConnect<ThrowOnError extends boolean = false>(options: Options<StartConnectorConnectData, ThrowOnError>): RequestResult<StartConnectorConnectResponses, StartConnectorConnectErrors, ThrowOnError> {
         return (options.client ?? this.client).post<StartConnectorConnectResponses, StartConnectorConnectErrors, ThrowOnError>({ url: '/connectors/{kind}/{id}/connect', ...options });
     }
-    
+
     public generateDatabaseQuery<ThrowOnError extends boolean = false>(options: Options<GenerateDatabaseQueryData, ThrowOnError>): RequestResult<GenerateDatabaseQueryResponses, GenerateDatabaseQueryErrors, ThrowOnError> {
         return (options.client ?? this.client).post<GenerateDatabaseQueryResponses, GenerateDatabaseQueryErrors, ThrowOnError>({
             url: '/database-query',
@@ -345,7 +345,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     public decisions<ThrowOnError extends boolean = false>(options: Options<DecisionsData, ThrowOnError>): RequestResult<DecisionsResponses, DecisionsErrors, ThrowOnError> {
         return (options.client ?? this.client).post<DecisionsResponses, DecisionsErrors, ThrowOnError>({
             url: '/decisions',
@@ -356,7 +356,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * More than 32 named questions about one input: asked as parallel decisions
      * of at most 32 under one deadline, each admitted and metered on its own.
@@ -371,7 +371,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Send an email the user approved in conversation, quoting their approval.
      */
@@ -385,14 +385,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Health check
      */
     public healthHandler<ThrowOnError extends boolean = false>(options?: Options<HealthHandlerData, ThrowOnError>): RequestResult<HealthHandlerResponses, unknown, ThrowOnError> {
         return (options?.client ?? this.client).get<HealthHandlerResponses, unknown, ThrowOnError>({ url: '/health', ...options });
     }
-    
+
     /**
      * Generate an image with Nano Banana and store it as a static file owned by
      * the caller. Charged to the acting user's AI allowance.
@@ -407,7 +407,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * List the caller's import ledger: staged candidates, running and finished
      * imports (with the team's imports), and declined items.
@@ -415,7 +415,7 @@ export class Sdk extends HeyApiClient {
     public listImportEntities<ThrowOnError extends boolean = false>(options?: Options<ListImportEntitiesData, ThrowOnError>): RequestResult<ListImportEntitiesResponses, ListImportEntitiesErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListImportEntitiesResponses, ListImportEntitiesErrors, ThrowOnError>({ url: '/import/entities', ...options });
     }
-    
+
     /**
      * Track an external item in the ledger: stage it as a candidate, or record a
      * Macro entity already created from it. Says when the item was already
@@ -431,7 +431,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Decline one of the caller's staged candidates; it is remembered as declined
      * and not proposed again.
@@ -439,14 +439,14 @@ export class Sdk extends HeyApiClient {
     public declineImportEntity<ThrowOnError extends boolean = false>(options: Options<DeclineImportEntityData, ThrowOnError>): RequestResult<DeclineImportEntityResponses, DeclineImportEntityErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<DeclineImportEntityResponses, DeclineImportEntityErrors, ThrowOnError>({ url: '/import/entities/{id}', ...options });
     }
-    
+
     /**
      * Where the user's Notion workspace import stands.
      */
     public notionReportHandler<ThrowOnError extends boolean = false>(options?: Options<NotionReportHandlerData, ThrowOnError>): RequestResult<NotionReportHandlerResponses, NotionReportHandlerErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<NotionReportHandlerResponses, NotionReportHandlerErrors, ThrowOnError>({ url: '/import/notion', ...options });
     }
-    
+
     /**
      * Stop planning or writing the user's Notion import. Objects already
      * imported stay.
@@ -454,7 +454,7 @@ export class Sdk extends HeyApiClient {
     public cancelNotionHandler<ThrowOnError extends boolean = false>(options?: Options<CancelNotionHandlerData, ThrowOnError>): RequestResult<CancelNotionHandlerResponses, CancelNotionHandlerErrors, ThrowOnError> {
         return (options?.client ?? this.client).post<CancelNotionHandlerResponses, CancelNotionHandlerErrors, ThrowOnError>({ url: '/import/notion/cancel', ...options });
     }
-    
+
     /**
      * Import one Notion page as a Macro document through the caller's Notion
      * connection, deduplicated against the ledger. Notion databases are not
@@ -470,7 +470,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Accept staged imports (starts import jobs) and/or discard staged rows.
      */
@@ -484,14 +484,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Discover candidates for user selection. Only Slack supports discovery.
      */
     public discoverHandler<ThrowOnError extends boolean = false>(options: Options<DiscoverHandlerData, ThrowOnError>): RequestResult<DiscoverHandlerResponses, DiscoverHandlerErrors, ThrowOnError> {
         return (options.client ?? this.client).post<DiscoverHandlerResponses, DiscoverHandlerErrors, ThrowOnError>({ url: '/import/runs/{source}/discover', ...options });
     }
-    
+
     /**
      * Get the authenticated user's import state: discovery runs plus visible
      * ledger rows.
@@ -499,21 +499,21 @@ export class Sdk extends HeyApiClient {
     public getStateHandler<ThrowOnError extends boolean = false>(options?: Options<GetStateHandlerData, ThrowOnError>): RequestResult<GetStateHandlerResponses, GetStateHandlerErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<GetStateHandlerResponses, GetStateHandlerErrors, ThrowOnError>({ url: '/import/state', ...options });
     }
-    
+
     /**
      * Report progress for one reviewed workspace source.
      */
     public workspaceReportHandler<ThrowOnError extends boolean = false>(options: Options<WorkspaceReportHandlerData, ThrowOnError>): RequestResult<WorkspaceReportHandlerResponses, unknown, ThrowOnError> {
         return (options.client ?? this.client).get<WorkspaceReportHandlerResponses, unknown, ThrowOnError>({ url: '/import/workspaces/{source}', ...options });
     }
-    
+
     /**
      * Cancel this source's plan or write, keeping completed entities.
      */
     public cancelWorkspaceHandler<ThrowOnError extends boolean = false>(options: Options<CancelWorkspaceHandlerData, ThrowOnError>): RequestResult<CancelWorkspaceHandlerResponses, unknown, ThrowOnError> {
         return (options.client ?? this.client).post<CancelWorkspaceHandlerResponses, unknown, ThrowOnError>({ url: '/import/workspaces/{source}/cancel', ...options });
     }
-    
+
     /**
      * Finish signing in to a server by URL: the authorization server redirects
      * the browser here with a code or an error.
@@ -521,14 +521,14 @@ export class Sdk extends HeyApiClient {
     public connectorOauthCallback<ThrowOnError extends boolean = false>(options?: Options<ConnectorOauthCallbackData, ThrowOnError>): RequestResult<ConnectorOauthCallbackResponses, ConnectorOauthCallbackErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ConnectorOauthCallbackResponses, ConnectorOauthCallbackErrors, ThrowOnError>({ url: '/mcp/servers/auth/callback', ...options });
     }
-    
+
     /**
      * Macro's public OAuth Client ID Metadata Document.
      */
     public connectorOauthClientMetadata<ThrowOnError extends boolean = false>(options?: Options<ConnectorOauthClientMetadataData, ThrowOnError>): RequestResult<ConnectorOauthClientMetadataResponses, unknown, ThrowOnError> {
         return (options?.client ?? this.client).get<ConnectorOauthClientMetadataResponses, unknown, ThrowOnError>({ url: '/mcp/servers/auth/client-metadata', ...options });
     }
-    
+
     /**
      * Get the authenticated user's latest memory.
      *
@@ -538,7 +538,7 @@ export class Sdk extends HeyApiClient {
     public getMemoryHandler<ThrowOnError extends boolean = false>(options?: Options<GetMemoryHandlerData, ThrowOnError>): RequestResult<GetMemoryHandlerResponses, GetMemoryHandlerErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<GetMemoryHandlerResponses, GetMemoryHandlerErrors, ThrowOnError>({ url: '/memory', ...options });
     }
-    
+
     /**
      * Read privacy-reviewed professional activity of the caller or a current teammate.
      *
@@ -548,7 +548,7 @@ export class Sdk extends HeyApiClient {
     public getUserActivity<ThrowOnError extends boolean = false>(options: Options<GetUserActivityData, ThrowOnError>): RequestResult<GetUserActivityResponses, GetUserActivityErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetUserActivityResponses, GetUserActivityErrors, ThrowOnError>({ url: '/memory/activity', ...options });
     }
-    
+
     /**
      * Read the caller's private explicit memory and its revision.
      *
@@ -557,7 +557,7 @@ export class Sdk extends HeyApiClient {
     public readExplicitMemory<ThrowOnError extends boolean = false>(options?: Options<ReadExplicitMemoryData, ThrowOnError>): RequestResult<ReadExplicitMemoryResponses, ReadExplicitMemoryErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ReadExplicitMemoryResponses, ReadExplicitMemoryErrors, ThrowOnError>({ url: '/memory/explicit', ...options });
     }
-    
+
     /**
      * Apply one edit to the caller's private explicit memory.
      *
@@ -574,14 +574,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Get the authenticated user's onboarding state.
      */
     public getStateHandler2<ThrowOnError extends boolean = false>(options?: Options<GetStateHandler2Data, ThrowOnError>): RequestResult<GetStateHandler2Responses, GetStateHandler2Errors, ThrowOnError> {
         return (options?.client ?? this.client).get<GetStateHandler2Responses, GetStateHandler2Errors, ThrowOnError>({ url: '/onboarding', ...options });
     }
-    
+
     /**
      * Complete (or skip) onboarding. Unreserved leftover onboarding-staged
      * import candidates are deleted.
@@ -596,14 +596,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * List the sidebar prompts the authenticated user dismissed on any device.
      */
     public dismissedPromptsHandler<ThrowOnError extends boolean = false>(options?: Options<DismissedPromptsHandlerData, ThrowOnError>): RequestResult<DismissedPromptsHandlerResponses, DismissedPromptsHandlerErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<DismissedPromptsHandlerResponses, DismissedPromptsHandlerErrors, ThrowOnError>({ url: '/onboarding/prompts', ...options });
     }
-    
+
     /**
      * Dismiss one sidebar prompt for the authenticated user, on every device.
      * Idempotent.
@@ -611,7 +611,7 @@ export class Sdk extends HeyApiClient {
     public dismissPromptHandler<ThrowOnError extends boolean = false>(options: Options<DismissPromptHandlerData, ThrowOnError>): RequestResult<DismissPromptHandlerResponses, DismissPromptHandlerErrors, ThrowOnError> {
         return (options.client ?? this.client).post<DismissPromptHandlerResponses, DismissPromptHandlerErrors, ThrowOnError>({ url: '/onboarding/prompts/{prompt_id}/dismiss', ...options });
     }
-    
+
     public getBatchPreview<ThrowOnError extends boolean = false>(options: Options<GetBatchPreviewData, ThrowOnError>): RequestResult<GetBatchPreviewResponses, GetBatchPreviewErrors, ThrowOnError> {
         return (options.client ?? this.client).post<GetBatchPreviewResponses, GetBatchPreviewErrors, ThrowOnError>({
             url: '/preview',
@@ -622,7 +622,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * List the caller's skills, or search them by name when `query` is given.
      * Built-in skills are included.
@@ -630,7 +630,7 @@ export class Sdk extends HeyApiClient {
     public listSkills<ThrowOnError extends boolean = false>(options?: Options<ListSkillsData, ThrowOnError>): RequestResult<ListSkillsResponses, ListSkillsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListSkillsResponses, ListSkillsErrors, ThrowOnError>({ url: '/skills', ...options });
     }
-    
+
     /**
      * Read one skill's complete instructions: a skill document the caller can
      * view, or a built-in skill.
@@ -638,7 +638,7 @@ export class Sdk extends HeyApiClient {
     public readSkill<ThrowOnError extends boolean = false>(options: Options<ReadSkillData, ThrowOnError>): RequestResult<ReadSkillResponses, ReadSkillErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ReadSkillResponses, ReadSkillErrors, ThrowOnError>({ url: '/skills/{id}', ...options });
     }
-    
+
     /**
      * Send a new chat message and stream the AI response.
      *
@@ -655,7 +655,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Stop an in-flight AI chat stream.
      *
@@ -673,7 +673,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     public structuredCompletion<ThrowOnError extends boolean = false>(options: Options<StructuredCompletionData, ThrowOnError>): RequestResult<StructuredCompletionResponses, StructuredCompletionErrors, ThrowOnError> {
         return (options.client ?? this.client).post<StructuredCompletionResponses, StructuredCompletionErrors, ThrowOnError>({
             url: '/structured-completion',
@@ -684,14 +684,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Every app and server a managed account holds.
      */
     public listManagedConnectors<ThrowOnError extends boolean = false>(options: Options<ListManagedConnectorsData, ThrowOnError>): RequestResult<ListManagedConnectorsResponses, ListManagedConnectorsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListManagedConnectorsResponses, ListManagedConnectorsErrors, ThrowOnError>({ url: '/teammates/{account}/connectors', ...options });
     }
-    
+
     /**
      * Add a server by URL to a managed account, enabled and not yet signed in
      * to. Only an `https` URL: the teammate's calls carry its credentials.
@@ -706,14 +706,14 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Remove a managed account's connection, revoking it where its provider can.
      */
     public removeManagedConnector<ThrowOnError extends boolean = false>(options: Options<RemoveManagedConnectorData, ThrowOnError>): RequestResult<RemoveManagedConnectorResponses, RemoveManagedConnectorErrors, ThrowOnError> {
         return (options.client ?? this.client).delete<RemoveManagedConnectorResponses, RemoveManagedConnectorErrors, ThrowOnError>({ url: '/teammates/{account}/connectors/{kind}/{id}', ...options });
     }
-    
+
     /**
      * Turn a managed account's connection on or off, or rename it.
      */
@@ -727,21 +727,21 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Record the connection just made for a managed account.
      */
     public completeManagedConnectorConnect<ThrowOnError extends boolean = false>(options: Options<CompleteManagedConnectorConnectData, ThrowOnError>): RequestResult<CompleteManagedConnectorConnectResponses, CompleteManagedConnectorConnectErrors, ThrowOnError> {
         return (options.client ?? this.client).post<CompleteManagedConnectorConnectResponses, CompleteManagedConnectorConnectErrors, ThrowOnError>({ url: '/teammates/{account}/connectors/{kind}/{id}/complete', ...options });
     }
-    
+
     /**
      * Begin connecting an app, or signing in to a server, for a managed account.
      */
     public startManagedConnectorConnect<ThrowOnError extends boolean = false>(options: Options<StartManagedConnectorConnectData, ThrowOnError>): RequestResult<StartManagedConnectorConnectResponses, StartManagedConnectorConnectErrors, ThrowOnError> {
         return (options.client ?? this.client).post<StartManagedConnectorConnectResponses, StartManagedConnectorConnectErrors, ThrowOnError>({ url: '/teammates/{account}/connectors/{kind}/{id}/connect', ...options });
     }
-    
+
     /**
      * Read one public web page as Markdown. Charged to the acting user's AI allowance.
      */
@@ -755,7 +755,7 @@ export class Sdk extends HeyApiClient {
             }
         });
     }
-    
+
     /**
      * Search the public web. Charged to the acting user's AI allowance.
      */

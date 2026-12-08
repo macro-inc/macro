@@ -87,6 +87,25 @@ const FRESH: Omit<DraftSessionState, 'epoch'> = {
   policy: { kind: 'autosaving' },
 };
 
+/**
+ * A thread's draft snapshot remains the replacement baseline if the separate
+ * cache lookup misses it. An explicit queued result is still a local handle:
+ * its first committed save must not look like a deleted draft being replaced.
+ * This only identifies the seed; it does not promote a live session for REST.
+ */
+export function serverDraftSeedId(
+  threadDraftId: string | undefined,
+  saved:
+    | {
+        draft?: { db_id: string };
+        persistence: 'committed' | 'queued';
+      }
+    | undefined
+): string | undefined {
+  if (!saved) return threadDraftId;
+  return saved.persistence === 'committed' ? saved.draft?.db_id : undefined;
+}
+
 export function initialDraftSession(seed?: {
   draftId?: string | null;
   threadId?: string | null;

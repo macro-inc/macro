@@ -3,8 +3,6 @@
 #![recursion_limit = "256"]
 //! Independent Slack archive queue worker and durable recovery composition root.
 
-mod config;
-
 use chrono::{DateTime, Utc};
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
@@ -12,9 +10,12 @@ use import_outbound::pg_import_repo::PgImportRepo;
 use macro_entrypoint::{MacroEntrypoint, shutdown_signal};
 use macro_queues::{SlackImportDlq, SlackImportQueue};
 use service_urls::SearchProcessingServiceUrl;
-use slack_import_worker::composition::{
-    authorizer::WorkerAuthorizer, channel_sink::ChannelImportSink,
-    reference_reconciliation::WorkerReferenceReconciler,
+use slack_import_worker::{
+    composition::{
+        authorizer::WorkerAuthorizer, channel_sink::ChannelImportSink,
+        reference_reconciliation::WorkerReferenceReconciler,
+    },
+    config::Config,
 };
 use sqlx::postgres::PgPoolOptions;
 use tokio_util::sync::CancellationToken;
@@ -49,7 +50,7 @@ async fn main() -> Result<(), rootcause::Report> {
 }
 
 async fn run() -> Result<(), rootcause::Report> {
-    let config = macro_config::ConfigLoader::load::<config::Config>()?;
+    let config = macro_config::ConfigLoader::load::<Config>()?;
     let worker_config = config.worker()?;
     let limits = ImportLimits::default();
     let pool = PgPoolOptions::new()

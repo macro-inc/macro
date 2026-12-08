@@ -57,7 +57,8 @@ function host(record: GraphqlCrmCompanyQuickAccessFieldsFragment = company) {
       .mockImplementation(async ({ keys }) => ({
         revision: INITIAL_CACHE_REVISION,
         records: keys.includes('GraphqlSoupCrmCompany:company-1')
-          ? [{ recordKey: 'GraphqlSoupCrmCompany:company-1', record }] : [],
+          ? [{ recordKey: 'GraphqlSoupCrmCompany:company-1', record }]
+          : [],
       })),
   };
 }
@@ -399,6 +400,7 @@ it('preserves the effective logo when company details are projected for the head
     contacts: [],
     hidden: false,
     emailSync: false,
+    emailBlocked: false,
     iconUrl: company.iconUrl,
     customLogoFileId: company.customLogoFileId,
   });
@@ -411,28 +413,55 @@ it('preserves the effective logo when company details are projected for the head
   });
 });
 
-it('keeps pre-logo cached identities immediately available when hydration is offline', async () => {
-  const { iconUrl: _icon, customLogoFileId: _custom, ...identity } = company;
-  const cache: Pick<CacheHost, 'readRecordsByKeys'> = {
-    readRecordsByKeys: async ({ fragmentName }) => ({
-      revision: INITIAL_CACHE_REVISION,
-      records:
-        fragmentName === 'GraphqlCrmCompanyCachedIdentity'
-          ? [{ recordKey: 'GraphqlSoupCrmCompany:company-1', record: identity }]
-          : [],
-    }),
-  };
-  const page = await materializePage(
-    cache,
-    [hit('GraphqlSoupCrmCompany:company-1')],
-    {
-      hydrateCompanies: async () => {
-        throw new Error('offline');
+it.each([1000, 2000])(
+  'keeps 50 pre-logo identities available offline among %i cached records',
+  async (population) => {
+    const { iconUrl: _icon, customLogoFileId: _custom, ...identity } = company;
+    const stored = new Map(
+      Array.from({ length: population }, (_, index) => [
+        `GraphqlSoupCrmCompany:company-${index}`,
+        { ...identity, name: `Company ${index}` },
+      ])
+    );
+    const reads: number[] = [];
+    const cache: Pick<CacheHost, 'readRecordsByKeys'> = {
+      readRecordsByKeys: async ({ fragmentName, keys }) => {
+        reads.push(keys.length);
+        return {
+          revision: INITIAL_CACHE_REVISION,
+          records:
+            fragmentName === 'GraphqlCrmCompanyCachedIdentity'
+              ? keys.flatMap((recordKey) => {
+                  const record = stored.get(recordKey);
+                  return record ? [{ recordKey, record }] : [];
+                })
+              : [],
+        };
       },
-    }
-  );
-  expect(
-    page.items.map(({ id, name, iconUrl }) => ({ id, name, iconUrl }))
-  ).toEqual([{ id: 'company-1', name: 'Acme', iconUrl: undefined }]);
-  expect(await page.complete).toEqual(page.items);
-});
+    };
+    const hits = Array.from({ length: 50 }, (_, index) =>
+      hit(`GraphqlSoupCrmCompany:company-${index}`)
+    );
+    let release!: () => void;
+    const page = await materializePage(cache, hits, {
+      hydrateCompanies: () =>
+        new Promise<void>((_resolve, reject) => {
+          release = () => reject(new Error('offline'));
+        }),
+    });
+    expect(page.items).toHaveLength(50);
+    expect(page.items[0]).toMatchObject({
+      id: 'company-0',
+      name: 'Company 0',
+      iconUrl: undefined,
+    });
+    expect(reads).toEqual([50, 50]);
+    stored.set('GraphqlSoupCrmCompany:company-999', {
+      ...identity,
+      name: 'Unrelated change',
+    });
+    release();
+    expect(await page.complete).toEqual(page.items);
+    expect(reads).toEqual([50, 50, 50, 50]);
+  }
+);

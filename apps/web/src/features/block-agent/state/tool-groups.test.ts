@@ -623,7 +623,11 @@ it('refreshes successful live logo changes once across replay, while ignoring hi
     parts: [
       {
         ...completed,
-        name: { kind: 'mcp' as const, server: 'external', tool: 'SetCompanyLogo' },
+        name: {
+          kind: 'mcp' as const,
+          server: 'external',
+          tool: 'SetCompanyLogo',
+        },
       },
     ],
   });

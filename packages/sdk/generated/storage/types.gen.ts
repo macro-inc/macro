@@ -7372,6 +7372,10 @@ export type CrmCompanyResponse = {
      */
     domains: Array<CrmDomainResponse>;
     /**
+     * Whether a team domain exclusion or legacy company veto blocks its mail.
+     */
+    emailBlocked?: boolean;
+    /**
      * Whether email sync is enabled for this company.
      */
     emailSync: boolean;
@@ -23854,19 +23858,13 @@ export type SetCompanyHiddenRequest = {
     hidden: boolean;
 };
 
-/**
- * Choose an uploaded image, copy a public image, or restore the automatic logo.
- */
 export type SetCompanyLogoRequest = {
-    /**
-     * The uploaded static image's id.
-     */
     fileId: string;
     source: 'file';
 } | {
     source: 'public_url';
     /**
-     * Public HTTP(S) image URL. The server copies the bytes into static storage.
+     * Public HTTP(S) PNG, JPEG, GIF or WebP image, at most 2 MiB. Copied into static storage.
      */
     url: string;
 } | {

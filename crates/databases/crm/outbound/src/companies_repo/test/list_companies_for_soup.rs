@@ -1147,6 +1147,14 @@ async fn company_logos_follow_the_primary_domain_in_every_list_sort(
 ) -> anyhow::Result<()> {
     let team = Uuid::now_v7();
     seed_team(&pool, team, VIEWER).await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member')",
+        team,
+        VIEWER
+    )
+    .execute(&pool)
+    .await?;
+
     let logo = insert_company(
         &pool,
         team,

@@ -8,9 +8,6 @@ import type { SetCompanyLogoRequestOneOf } from './setCompanyLogoRequestOneOf';
 import type { SetCompanyLogoRequestOneOfFive } from './setCompanyLogoRequestOneOfFive';
 import type { SetCompanyLogoRequestOneOfThree } from './setCompanyLogoRequestOneOfThree';
 
-/**
- * Choose an uploaded image, copy a public image, or restore the automatic logo.
- */
 export type SetCompanyLogoRequest =
   | SetCompanyLogoRequestOneOf
   | SetCompanyLogoRequestOneOfThree
