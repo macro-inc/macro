@@ -434,7 +434,7 @@ describe('connecting through Nango Connect', () => {
     expect(await pending).toBe('connected');
   });
 
-  it('uses the system browser and polls in the native apps', async () => {
+  it('uses the system browser and polls in the native apps, gently', async () => {
     vi.useFakeTimers();
     mocks.native = true;
     mocks.reservePopup.mockReturnValue(null);
@@ -443,7 +443,10 @@ describe('connecting through Nango Connect', () => {
       .mockResolvedValueOnce(NOT_FOUND)
       .mockResolvedValueOnce(connector('app/slack'));
     const pending = connectConnector({ key: 'app/slack' });
-    await vi.advanceTimersByTimeAsync(2000);
+    // Each poll lists connections at Nango, so it waits longer between them.
+    await vi.advanceTimersByTimeAsync(4000);
+    expect(mocks.complete).toHaveBeenCalledOnce();
+    await vi.advanceTimersByTimeAsync(1000);
     expect(await pending).toBe('connected');
     expect(mocks.assignUrl).toHaveBeenCalledWith(null, NANGO.link);
     expect(mocks.openNango).not.toHaveBeenCalled();

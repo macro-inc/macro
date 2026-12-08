@@ -42,6 +42,12 @@ type ConnectArgs = {
 
 /** How often a connect page that cannot report back is checked on. */
 const COMPLETE_POLL_MS = 2000;
+/**
+ * The same for Nango's Connect page: each poll lists connections at Nango,
+ * whose rate limit is account-wide, and a system-browser tab never reports
+ * that it closed, so an abandoned connect polls until the deadline.
+ */
+const NANGO_COMPLETE_POLL_MS = 5000;
 // Matches the server's pending-connection lifetime.
 const COMPLETE_TIMEOUT_MS = 10 * 60 * 1000;
 /** How long a dialog that reported success may take to show the connection. */
@@ -162,7 +168,14 @@ async function followStep(
         assignOauthUrl(popup, session.link);
         return await span.span(
           'connector.consent',
-          async () => await pollCompletion(args, popup, userId, span)
+          async () =>
+            await pollCompletion(
+              args,
+              popup,
+              userId,
+              span,
+              NANGO_COMPLETE_POLL_MS
+            )
         );
       }
       popup?.close();
@@ -189,7 +202,8 @@ async function pollCompletion(
   args: ConnectArgs,
   tab: Window | null,
   userId: string | undefined,
-  span: Span
+  span: Span,
+  pollMs = COMPLETE_POLL_MS
 ): Promise<ConnectOutcome> {
   const deadline = Date.now() + COMPLETE_TIMEOUT_MS;
   let closedRetries = CLOSED_RETRIES;
@@ -209,7 +223,7 @@ async function pollCompletion(
       ? undefined
       : result.error;
     if (closed && (!failure || closedRetries-- <= 0)) break;
-    await sleep(COMPLETE_POLL_MS);
+    await sleep(pollMs);
   }
   finishTab(tab, 'error', span);
   if (failure && currentUserId() === userId)
