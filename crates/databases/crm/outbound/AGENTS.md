@@ -29,3 +29,10 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   `../tests/support/company_test_fixtures.rs` under `cfg(test)`.
 - `test-utils` exposes the teardown pause point to the `crm_http` suite.
 - The same-family `crm_inbound` dev-dependency supplies the merge AI-tool tests.
+
+## Storage invariants
+
+- `crm_contact_emails.team_id` is derived from its contact on every alias
+  insert/update, including merge reassignment. Contacts do not move between
+  teams; extend alias maintenance before introducing a contact-team writer.
+  Readers may switch to the scoped index only after the alias backfill deploys.

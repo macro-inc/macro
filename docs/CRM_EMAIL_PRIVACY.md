@@ -419,6 +419,12 @@ ship with that completed flow. The eventual mail rule withholds the whole thread
 when any participant belongs to a private record, across every member's CRM copy;
 ordinary ownership of one's mailbox remains independent.
 
+Alias storage is prepared separately: `crm_contact_emails.team_id` is derived
+from its contact on every insert/update, backfilled in committed 1,000-row pages,
+and checked for completeness before its scoped address index is built. This
+schema deployment changes no service reads. Private-mail readers switch to the
+team-scoped lookup only after the backfill has deployed and been verified.
+
 The initial rollout is internal only. It depends on the full cache retirement and
 generation contract, including a store build for native clients. Older installed
 mobile builds can retain downloaded rows until their next full clear; do not
