@@ -9,10 +9,30 @@
       (function () {
         var theme = new URLSearchParams(location.search).get('theme');
         if (theme !== 'cream' && theme !== 'dark') {
+          var scheme = 'dark';
           try {
-            theme = localStorage.getItem('macro-site-palette');
+            if (typeof matchMedia === 'function') {
+              scheme = matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+            }
           } catch (error) {
-            theme = null;
+            scheme = 'dark';
+          }
+          var stored = null;
+          var storedScheme = null;
+          try {
+            stored = localStorage.getItem('macro-site-palette');
+            storedScheme = localStorage.getItem('macro-site-palette-scheme');
+          } catch (error) {
+            stored = null;
+          }
+          if (
+            (stored === 'cream' || stored === 'dark') &&
+            (storedScheme === 'dark' || storedScheme === 'light') &&
+            storedScheme === scheme
+          ) {
+            theme = stored;
+          } else {
+            theme = scheme === 'light' ? 'cream' : 'dark';
           }
         }
         var light = theme === 'cream';
@@ -21,6 +41,7 @@
         root.style.colorScheme = light ? 'light' : 'dark';
         if (location.pathname === '/') root.setAttribute('data-homepage', '');
         if (light) root.dataset.palette = 'cream';
+        else delete root.dataset.palette;
         document.querySelector('meta[name="theme-color"]').content = light ? '#f3efe8' : '#000000';
       })();
     </script>

@@ -7,7 +7,11 @@ import { lazy } from 'solid-js';
 import { render } from 'solid-js/web';
 import { analytics } from '../../app/utils/utilAnalytic';
 import { buildAppUrl } from '../../app/utils/utilBaseUrl';
-import { applyPalette, preferredPalette } from './sitePalette';
+import {
+  applyPalette,
+  preferredPalette,
+  subscribePaletteScheme,
+} from './sitePalette';
 
 // The homepage does not need the account, integration, and team setup screens.
 const PublicOnboarding = lazy(async () => {
@@ -45,8 +49,11 @@ function Preview() {
 
   return null;
 }
-// Apply the website palette policy before rendering; see sitePalette.ts.
+// Apply the website palette policy before rendering, then follow OS scheme
+// changes. The main site entry subscribes in App.tsx; /start only loads this
+// module. See sitePalette.ts.
 applyPalette(preferredPalette());
+subscribePaletteScheme();
 
 const root = document.getElementById('root');
 if (window.location.pathname === '/') {

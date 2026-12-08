@@ -1,5 +1,5 @@
 /* Cream palette for the public website, /start, and the sample workspace: the
-   site's light theme, applied when the visitor picks it (see sitePalette.ts).
+   site's light theme. The palette policy is in sitePalette.ts.
    Palette sampled from the cream ad set: page #f3efe8, with brighter, less saturated
    raised surfaces; body #373532, labels #6a6762 (4.5:1 on the page), near-black ink.
    Everything is scoped to html[data-palette=cream]; the dark site is unchanged.

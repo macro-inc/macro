@@ -15,6 +15,7 @@ import { Homepage } from '../../features/setup/Homepage';
 import {
   applyPalette,
   preferredPalette,
+  subscribePaletteScheme,
 } from '../../features/setup/sitePalette';
 import '../../styles/dark-theme.css';
 import '../../styles/body-headings.css';
@@ -215,6 +216,13 @@ const RootLayout: ParentComponent = (props) => {
     void location.pathname;
     if (!isServer) applyPalette(preferredPalette(), location.pathname);
   });
+  if (!isServer) {
+    onCleanup(
+      subscribePaletteScheme(() => {
+        applyPalette(preferredPalette(), location.pathname);
+      })
+    );
+  }
   let scrollRef!: HTMLDivElement;
   const [headerCtaActive, setHeaderCtaActive] = createSignal(false);
 

@@ -5,17 +5,22 @@ It shares the repository with the authenticated application, but has its own
 package manifest, Vite entry points, TypeScript aliases, styles, assets, and UI
 components. Application UI changes must not alter the website.
 
-The website has two palettes: dark, the default, and a light cream palette
-(`cream`: page `#f3efe8`, ink `#1d1c1a`). The theme toggle beside the sidebar
-search (`ThemeToggle`, also in the phone menu) switches between them and keeps
-the choice in `localStorage` under `macro-site-palette`. `?theme=cream` or
-`?theme=dark` pins a palette for one URL. The site does not follow the
-operating system's color scheme; `preferredPalette` in
-`src/features/setup/sitePalette.ts` says where to add that fallback. The
-inline first-paint scripts in `index.html` and `start.html` apply the same
-policy before any stylesheet loads, so keep the three in sync; `/start`, the
-homepage and embedded previews all follow it. The authenticated app is
-unaffected.
+The website has two palettes: dark, and a light cream palette (`cream`: page
+`#f3efe8`, ink `#1d1c1a`). In the browser the operating system is the default:
+light mode paints cream and dark mode paints dark. The theme toggle beside the
+sidebar search (`ThemeToggle`, also in the phone menu) switches between them
+and remembers that choice only for the OS scheme it was made under. The choice
+is `macro-site-palette` (`cream` | `dark`) and the scheme is
+`macro-site-palette-scheme` (`dark` | `light`), both in `localStorage`. A later
+OS change, and a refresh after one, follow the new scheme; the stored choice
+applies again only while the OS is still that scheme. A choice stored before
+the scheme key existed does not override the OS. `?theme=cream` or
+`?theme=dark` still pins one URL, including across a live OS change. Prerender
+stays dark. `preferredPalette` in `src/features/setup/sitePalette.ts` is that
+policy, and the inline first-paint scripts in `index.html` and `start.html`
+match it and run before any stylesheet loads, so keep the three in sync;
+`/start`, the homepage and embedded previews all follow it. The authenticated
+app is unaffected.
 
 Light styles key off `html[data-palette='cream']` (and `data-theme-light`),
 never off a component flag. Components draw from tokens, the shared

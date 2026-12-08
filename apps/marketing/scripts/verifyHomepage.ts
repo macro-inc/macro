@@ -3,6 +3,35 @@ import { chromium, expect, type Page } from '@playwright/test';
 import { verifyDemo } from './verifyDemo';
 import { verifyProductPages } from './verifyProductPages';
 
+/** The OS palette: cream page and light captures, or the black page and dark captures. */
+async function expectHomepagePalette(
+  page: Page,
+  light: boolean
+): Promise<void> {
+  await expect(page.locator('#app-scroll-root')).toHaveCSS(
+    'background-color',
+    light ? 'rgb(243, 239, 232)' : 'rgb(0, 0, 0)'
+  );
+  const shown = light ? 'light' : 'dark';
+  const hidden = light ? 'dark' : 'light';
+  await expect(
+    page.locator(
+      `.homepage-tour-screen img.palette-${shown}-only[data-active="true"]`
+    )
+  ).toBeVisible();
+  await expect(
+    page.locator(
+      `.homepage-tour-screen img.palette-${hidden}-only[data-active="true"]`
+    )
+  ).toBeHidden();
+  await expect(
+    page.locator(`#email .homepage-screen img.palette-${shown}-only`)
+  ).toBeVisible();
+  await expect(
+    page.locator(`#email .homepage-screen img.palette-${hidden}-only`)
+  ).toBeHidden();
+}
+
 /** Verify the prerendered homepage keeps its first paint while becoming interactive. */
 export async function verifyHomepage(
   directory: string,
@@ -104,10 +133,7 @@ export async function verifyHomepage(
         }
         await expect(page.locator('#homepage-testimonial')).toBeVisible();
         await expect(page.locator('.homepage-blog')).toBeVisible();
-        await expect(page.locator('#app-scroll-root')).toHaveCSS(
-          'background-color',
-          'rgb(0, 0, 0)'
-        );
+        const cream = colorScheme === 'light';
 
         // Lazy section styles must also be linked before hydration.
         await expect(page.locator('#email .homepage-screen')).toHaveCSS(
@@ -124,11 +150,7 @@ export async function verifyHomepage(
           'aspect-ratio',
           '1700 / 916'
         );
-        await expect(
-          page.locator(
-            '.homepage-tour-screen img.palette-dark-only[data-active="true"]'
-          )
-        ).toHaveCount(1);
+        await expectHomepagePalette(page, cream);
         await expect(headingLocator).toHaveCSS(
           'font-family',
           /Roboto Slab Variable/
@@ -194,22 +216,24 @@ export async function verifyHomepage(
             .getByRole('button', { name: 'Close navigation', exact: true })
             .tap();
         await page.locator('#email').scrollIntoViewIfNeeded();
-        // The page stays dark across live system theme changes.
+        // A live OS scheme change follows, including back to the original.
         const emailTitle = page.locator('#email-title');
-        await expect(
-          page.locator('#email .homepage-screen img.palette-dark-only')
-        ).toBeVisible();
-        await expect(
-          page.locator('#email .homepage-screen img.palette-light-only')
-        ).toBeHidden();
+        await expectHomepagePalette(page, cream);
         const titleColor = await emailTitle.evaluate(
           (element) => getComputedStyle(element).color
         );
         await page.emulateMedia({
-          colorScheme: colorScheme === 'light' ? 'dark' : 'light',
+          colorScheme: cream ? 'dark' : 'light',
         });
-        await expect(emailTitle).toHaveCSS('color', titleColor);
+        await expectHomepagePalette(page, !cream);
+        expect(
+          await emailTitle.evaluate(
+            (element) => getComputedStyle(element).color
+          )
+        ).not.toBe(titleColor);
         await page.emulateMedia({ colorScheme });
+        await expectHomepagePalette(page, cream);
+        await expect(emailTitle).toHaveCSS('color', titleColor);
         const overflow = await page
           .locator('[data-onboarding-scroll]')
           .evaluate((scroller) => scroller.scrollWidth > scroller.clientWidth);
@@ -255,7 +279,8 @@ async function verifyStoredLightPalette(
 ): Promise<void> {
   const page = await browser.newPage({
     viewport: { width: 1440, height: 1000 },
-    // The operating system asks for dark; only the stored choice counts.
+    // The OS asks for dark. Cream is stamped with that scheme, so the
+    // stored choice stays an explicit override.
     colorScheme: 'dark',
     reducedMotion: 'reduce',
   });
@@ -266,8 +291,10 @@ async function verifyStoredLightPalette(
   });
   try {
     await page.addInitScript(() => {
-      if (!localStorage.getItem('macro-site-palette'))
+      if (!localStorage.getItem('macro-site-palette')) {
         localStorage.setItem('macro-site-palette', 'cream');
+        localStorage.setItem('macro-site-palette-scheme', 'dark');
+      }
     });
     await page.route('**/*', async (route) => {
       if (new URL(route.request().url()).origin !== origin) {
