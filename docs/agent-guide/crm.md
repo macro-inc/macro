@@ -758,7 +758,7 @@ Anyone who can edit a pipeline can share it from the standard **Share** dialog.
 Pick people or channels and an access level, and the message carries the pipeline.
 The **People** list changes or removes their access. A teammate who receives a private
 pipeline sees it in their Customers sidebar. Only the owner sees **Team access**:
-choose **Edit** to share with the team or **None** to make the pipeline private.
+choose **Can edit** to share with the team or **No team access** to make the pipeline private.
 Viewers see only **Copy Link**. **Copy Link** copies the pipeline's
 `/app/companies/pipeline/<uuid>` URL, which opens it for anyone who has access;
 pasted into an editor it becomes a pipeline mention (see
@@ -961,13 +961,17 @@ and email mentions. Open an excluded thread and remove its exclusion while CRM
 access is denied; no CRM record data is required. Restoring access returns
 the default stages and Email sync.
 
+Company and person overview headers show **Team**, using the sharing dialog’s
+visibility badge. It describes record access, not email contribution; archived
+records also retain their separate **Archived** status.
+
 CRM access does not require contributing email. The banner **Your emails aren’t
 contributing to CRM** opens **Review and opt in**. The dialog's **Your email
 contribution** row shows the exact connected primary mailbox and its status,
 with **Share my emails with CRM** (or **Stop sharing my emails**) beside it; on
 phones the button wraps under the status. The line above the row says what
-opting in shares and asks the member to review **Team blacklist** and **My
-blacklist**, below it, first. Opt-in shares full content from all available
+opting in shares and asks the member to review **Blocked domains** and
+**My blocked domains**, below it, first. Opt-in shares full content from all available
 historical and future messages, excluding blocked threads. The same controls
 are in CRM settings and **Email contribution settings** on a company. A
 changed or reconnecting mailbox requires a fresh review; a disconnected mailbox
@@ -980,7 +984,7 @@ member opts in.
 
 When selective contribution is enabled, the contribution row holds **Change**
 and, while sharing, **Stop sharing my emails**, and **Sharing rules** sits below
-**Your email contribution** and above the blacklists and excluded threads. **Edit JSON**,
+**Your email contribution** and above the blocked domains and excluded threads. **Edit JSON**,
 **Preview counts**, and **History** open separate settings pages, including inside
 the phone settings sheet. Opening these pages never initializes consent.
 **Save and share** validates the JSON first and shows server validation problems,
@@ -1001,7 +1005,7 @@ members retain the existing controls; selected contributors can still inspect
 rules/history and withdraw with the single **Stop sharing my emails** action.
 
 Any member can add a team domain; only team admins/owners can remove one, and
-only they see **Remove** on **Team blacklist** rows. A long domain wraps beside
+only they see **Remove** on **Blocked domains** rows. A long domain wraps beside
 **Remove** instead of pushing it onto its own line. Archiving a company lists
 its domains there until it is restored. Admins see that the row's company is
 archived and get **Open company** (where **Restore** is) instead of **Remove**;
@@ -1033,10 +1037,10 @@ search pages append to the visible companies as the end scrolls into view (or
 with PageDown on desktop). A failed page shows Retry options and waits for it. Selecting a company keeps singleton
 replacement and the separate Go to action unchanged. Vendor, brand and bulk-sender filters still
 apply. Turning the filter back on stops future
-capture without deleting contacts. The existing admin **Blocked domains**
-controls use the same team exclusions as the privacy dialog. Blocking or
-unblocking never archives or restores records. A partially failed multi-domain
-change retains successful blocks and offers **Retry failed domains**.
+capture without deleting contacts. **Blocked domains** is the single team list
+in CRM settings and the privacy
+dialog. Any member adds a domain; only admins and owners remove one. Blocking
+or unblocking never archives or restores records.
 
 Blocking a domain equal to or above an affected connected primary mailbox's
 domain is refused. Team exclusions protect every member's primary mailbox;
@@ -1109,7 +1113,7 @@ records it doesn't list; **Restore** brings one back, **Restore all** the rest,
 listed or not.
 Anything CRM has again by domain or address is not restored: it leaves the
 Trash with the rest, and the toast counts it. Sharing again leaves the Trash alone. Removal never
-changes the blacklists. The SDK has the same through `crm.sharedMailboxes`
+changes the blocked domains. The SDK has the same through `crm.sharedMailboxes`
 and `crm.trash`.
 
 On a local stack, seed sources for a mailbox, stop sharing, remove, and restore one
