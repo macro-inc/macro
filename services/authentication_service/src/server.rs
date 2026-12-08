@@ -1234,7 +1234,9 @@ async fn run_server() -> anyhow::Result<()> {
 
 /// The internal gRPC API's port, beside the HTTP API's.
 const INTERNAL_RPC_PORT: u16 = 8445;
-/// How long internal calls in flight may run on at shutdown.
+/// How long internal calls in flight may run on at shutdown. A team-agent
+/// removal (deadline 120 s) can outlast it; every removal step is
+/// idempotent, so the caller sees an error and removing again finishes it.
 const INTERNAL_RPC_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a caller's connection lives before the server asks it to
 /// reconnect. Callers reach this service through a layer-4 NLB, which
