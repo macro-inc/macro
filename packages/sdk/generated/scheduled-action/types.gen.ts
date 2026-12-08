@@ -28,6 +28,11 @@ export type ActionConfiguration = {
      */
     appearance?: EntityAppearance;
     /**
+     * How many runs agents, bots and other routines may start of it an
+     * hour; absent is the default, 20. A person's change always starts it.
+     */
+    automated_runs?: AutomatedRuns;
+    /**
      * What the routine is for, in the owner's words; empty when unset.
      */
     description?: string;
@@ -53,6 +58,11 @@ export type ActionConfigurationUpdate = {
      * update is made for the routine's owner; skipped for anyone else.
      */
     appearance?: EntityAppearance;
+    /**
+     * The routine's own limit on runs agents, bots and other routines
+     * start; absent keeps the stored one.
+     */
+    automated_runs?: AutomatedRuns;
     /**
      * An empty string clears it.
      */
@@ -227,6 +237,168 @@ export type AttachDraft = {
 };
 
 /**
+ * How many runs agents, bots and other routines may start of a routine. A
+ * person's change always starts it.
+ */
+export type AutomatedRuns = {
+    kind: 'per_hour';
+    /**
+     * Runs an hour, 1 to 120.
+     */
+    runs: number;
+} | {
+    kind: 'never';
+};
+
+/**
+ * Why a trigger was kept from starting a run.
+ */
+export type BlockReason = 'cycle' | 'depth' | 'fan_out' | 'cascade_size' | 'automated_budget';
+
+/**
+ * A trigger that a cycle or a limit kept from starting a run. No agent ran.
+ */
+export type BlockedRun = {
+    caused_by?: null | CausedBy;
+    /**
+     * Triggers folded into this record: 1 for the first.
+     */
+    count: number;
+    /**
+     * The item the event was about.
+     */
+    entity_id?: string | null;
+    /**
+     * The event's name, for an event trigger.
+     */
+    event?: string | null;
+    /**
+     * The limit that was reached; absent for a cycle.
+     */
+    limit?: number | null;
+    /**
+     * The chain's routines, first to the run that triggered it, for the
+     * loop's message. Empty when no run triggered it.
+     */
+    path?: Array<string>;
+    /**
+     * Why it was kept from starting.
+     */
+    reason: BlockReason;
+    /**
+     * How the trigger came: an event, run now, or a once trigger.
+     */
+    via: CascadeVia;
+};
+
+/**
+ * A routine run's request refused because it would close a cycle of
+ * routines or pass a chain limit: `cascade_cycle` or `cascade_limit`.
+ */
+export type CascadeRefusedBody = {
+    /**
+     * `cascade_cycle` or `cascade_limit`.
+     */
+    code: CascadeRefusedCode;
+    /**
+     * Human-readable explanation.
+     */
+    error: string;
+    /**
+     * The chain's routines, first to the requesting run's.
+     */
+    path: Array<string>;
+    /**
+     * Which limit, or `cycle`.
+     */
+    reason: BlockReason;
+};
+
+/**
+ * Stable codes for a refused launch.
+ */
+export type CascadeRefusedCode = 'cascade_cycle' | 'cascade_limit';
+
+/**
+ * What became of a trigger in a chain.
+ */
+export type CascadeRunOutcome = 'admitted' | 'cycle' | 'depth' | 'fan_out' | 'cascade_size' | 'automated_budget';
+
+/**
+ * One run in a chain: started by another run, or kept from starting.
+ */
+export type CascadeRunResponse = CascadeRunRoutine & {
+    /**
+     * Further refused triggers folded into this one.
+     */
+    blocked_count: number;
+    /**
+     * When it was admitted or first refused.
+     */
+    created_at: string;
+    /**
+     * Hops from the chain's first run.
+     */
+    depth: number;
+    /**
+     * The event, for an event trigger.
+     */
+    event_id?: string | null;
+    /**
+     * The lineage row's id; a refused trigger's history record has it too.
+     */
+    id: string;
+    /**
+     * Admitted, or why not.
+     */
+    outcome: CascadeRunOutcome;
+    /**
+     * That run's routine.
+     */
+    parent_routine_id: string;
+    /**
+     * The run that started it.
+     */
+    parent_run_id: string;
+    /**
+     * How it was launched: an event, run now, or a once trigger.
+     */
+    via: CascadeVia;
+};
+
+/**
+ * A routine as a chain shows it to its reader.
+ */
+export type CascadeRunRoutine = {
+    /**
+     * Whether it was deleted since.
+     */
+    deleted?: boolean;
+    /**
+     * Its owner, when someone else owns it; absent when the reader does or
+     * it was deleted.
+     */
+    owner?: string | null;
+    /**
+     * The routine.
+     */
+    routine_id: string;
+    /**
+     * Its name, when the reader owns it.
+     */
+    routine_name?: string | null;
+    /**
+     * The run, when it started: its history record's id.
+     */
+    run_id?: string | null;
+};
+
+/**
+ * How a run started by another run was launched.
+ */
+export type CascadeVia = 'event' | 'run_now' | 'once';
+
+/**
  * One of Macro's routines, ready to start a new routine from.
  */
 export type CatalogEntry = {
@@ -293,6 +465,20 @@ export type CatalogEntry = {
  * A filter on the feed. Not kinds: a suggestion may have several.
  */
 export type Category = 'important' | 'revisit' | 'save_money' | 'make_money';
+
+/**
+ * Which run started a run.
+ */
+export type CausedBy = {
+    /**
+     * The routine whose run it was.
+     */
+    routine_id: string;
+    /**
+     * The run: its history record's id.
+     */
+    run_id: string;
+};
 
 /**
  * A routine to check, as the create body takes it.
@@ -815,6 +1001,7 @@ export type ExecutionResourceType = 'chat' | 'agent';
  * Null/string column values predate this envelope and refer to legacy chats.
  */
 export type ExecutionResult = {
+    blocked?: null | BlockedRun;
     condition?: null | ConditionResult;
     /**
      * The routine configuration the run used. Step paths only name the same
@@ -1870,6 +2057,41 @@ export type RoutinesUsageRequest = {
 };
 
 /**
+ * A run's place in its chain of routines: the chain's id (its first run's
+ * id) and how many hops from that run it is.
+ */
+export type RunCascade = {
+    /**
+     * Hops from the chain's first run: 0 for the first.
+     */
+    depth: number;
+    /**
+     * The chain: the id of its first run.
+     */
+    id: string;
+};
+
+/**
+ * A run's chain of routines, for its page: the chain's first run and every
+ * run started, or kept from starting, since. Routines another person owns
+ * are named only by their owner; deleted ones by nothing.
+ */
+export type RunCascadeResponse = {
+    /**
+     * The chain: the id of its first run.
+     */
+    cascade_id: string;
+    /**
+     * The chain's first run: nothing started it.
+     */
+    root: CascadeRunRoutine;
+    /**
+     * Runs other runs started, or were kept from starting, oldest first.
+     */
+    runs: Array<CascadeRunResponse>;
+};
+
+/**
  * What the run page says about a run: what started it, when it counts as
  * happening, and since when.
  */
@@ -1878,6 +2100,7 @@ export type RunInfo = {
      * When the run counts as happening: its trigger's time.
      */
     at: string;
+    cascade?: null | RunCascade;
     code_acts_as?: null | CodeIdentity;
     /**
      * When the routine's previous finished run started.
@@ -1915,6 +2138,7 @@ export type RunReport = {
  * What started a run, for its page.
  */
 export type RunStart = {
+    caused_by?: null | CausedBy;
     kind: 'schedule';
     /**
      * The cron expression.
@@ -1925,6 +2149,7 @@ export type RunStart = {
      */
     timezone: string;
 } | {
+    caused_by?: null | CausedBy;
     /**
      * The item the event is about.
      */
@@ -1939,6 +2164,7 @@ export type RunStart = {
      * Who started it.
      */
     by: string;
+    caused_by?: null | CausedBy;
     kind: 'manual';
 };
 
@@ -2018,6 +2244,11 @@ export type ScheduledAction = {
      * Optional presentation overrides; absent values use routine defaults.
      */
     appearance?: EntityAppearance;
+    /**
+     * How many runs agents, bots and other routines may start of it an
+     * hour; absent is the default, 20.
+     */
+    automated_runs?: AutomatedRuns;
     claimed?: string | null;
     /**
      * Independent of execution bookkeeping in `updated_at`.
@@ -2855,7 +3086,7 @@ export type CreateScheduledActionErrors = {
     402: RoutineLimitErrorBody;
     403: string;
     /**
-     * The routine already has the most active sub-routines it can
+     * The routine already has the most active sub-routines it can; or, for a routine run's request arming a once trigger, a `CascadeRefusedBody` (code `cascade_cycle` or `cascade_limit`)
      */
     409: string;
     500: string;
@@ -3101,7 +3332,7 @@ export type SpawnSubRoutineErrors = {
     402: RoutineLimitErrorBody;
     403: string;
     /**
-     * The routine already has the most active sub-routines it can
+     * The routine already has the most active sub-routines it can; or, for a routine run's request arming a once trigger, a `CascadeRefusedBody` (code `cascade_cycle` or `cascade_limit`)
      */
     409: string;
     500: string;
@@ -3525,9 +3756,9 @@ export type ExecuteScheduledActionNowErrors = {
     402: AiAdmissionErrorBody;
     404: string;
     /**
-     * Action is already running
+     * Action is already running (a plain message), or, for a routine run's request, starting it would close a cycle or pass a chain limit
      */
-    409: string;
+    409: CascadeRefusedBody;
     /**
      * The routine's apps aren't all connected, or its agent can't use apps
      */
@@ -3608,6 +3839,39 @@ export type GetScheduledActionRunUsageResponses = {
 };
 
 export type GetScheduledActionRunUsageResponse = GetScheduledActionRunUsageResponses[keyof GetScheduledActionRunUsageResponses];
+
+export type GetScheduledActionRunCascadeData = {
+    body?: never;
+    path: {
+        /**
+         * ID of the scheduled action
+         */
+        id: string;
+        /**
+         * ID of one of its runs: its history record's id
+         */
+        run_id: string;
+    };
+    query?: never;
+    url: '/scheduled-actions/{id}/runs/{run_id}/cascade';
+};
+
+export type GetScheduledActionRunCascadeErrors = {
+    401: string;
+    /**
+     * No such routine, or the run is not one of its runs
+     */
+    404: string;
+    500: string;
+};
+
+export type GetScheduledActionRunCascadeError = GetScheduledActionRunCascadeErrors[keyof GetScheduledActionRunCascadeErrors];
+
+export type GetScheduledActionRunCascadeResponses = {
+    200: RunCascadeResponse;
+};
+
+export type GetScheduledActionRunCascadeResponse = GetScheduledActionRunCascadeResponses[keyof GetScheduledActionRunCascadeResponses];
 
 export type StopScheduledActionRunData = {
     body?: never;

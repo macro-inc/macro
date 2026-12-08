@@ -2,6 +2,12 @@ import { match, P } from 'ts-pattern';
 import type {
   ActionTrigger,
   AgentMcpServer,
+  AutomatedRuns,
+  BlockReason,
+  CascadeRunOutcome,
+  CascadeVia,
+  ExecutionResult,
+  RunStart,
   AgentTask,
   CodeStep,
   EventFilter,
@@ -259,7 +265,17 @@ interface RoutineCommonOptions {
    * some; pass `[]` to remove them.
    */
   apps?: readonly RoutineApp[];
+  /**
+   * How many runs agents, bots and other routines may start an hour:
+   * `{ perHour: n }` (1 to 120), or `'never'` so only people's changes start
+   * it. Omitted on create, the default (20); on update, keeps the stored one.
+   * A person's change always starts the routine.
+   */
+  automatedRuns?: RoutineAutomatedRuns;
 }
+
+/** A routine's limit on runs agents, bots and other routines start. */
+export type RoutineAutomatedRuns = { perHour: number } | 'never';
 
 /**
  * A routine that hands each run to one model or agent: the older form, which
@@ -380,6 +396,15 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
 
   /** Whether the routine's runs appear in Home and the Agents list. */
   readonly runVisibility = this.field('run_visibility');
+
+  /**
+   * How many runs agents, bots and other routines may start an hour, when
+   * the routine sets its own limit; undefined is the default (20).
+   */
+  readonly automatedRuns = this.mappedField(
+    'automated_runs',
+    (runs): RoutineAutomatedRuns | undefined => automatedRunsOption(runs),
+  );
 
   /** Next scheduled execution. */
   readonly nextRunAt = this.field('next_run_at');
@@ -558,7 +583,9 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
   }
 
   /**
-   * Start an execution immediately and return its transcript handle if available.
+   * Start an execution immediately and return its transcript handle if
+   * available. From a routine's own run, starting a routine already in that
+   * run's chain, or past a chain limit, throws `MacroRoutineCascadeError`.
    *
    * @write
    */
@@ -613,6 +640,7 @@ export class Routine extends MacroEntity<ScheduledActionResponse> {
           (record.created ?? []).map((routine) =>
             Routine.byId(this.client, routine.id),
           ),
+          this.client,
         ),
     );
   }
@@ -690,6 +718,8 @@ export class RoutineExecution {
      * under their key, that still follow the routine.
      */
     readonly created: Routine[] = [],
+    /** The client that read it, for its chain. */
+    private readonly client?: MacroClient,
   ) {}
 
   /** Execution identity, when assigned. */
@@ -697,10 +727,182 @@ export class RoutineExecution {
     return this.record.id ?? undefined;
   }
 
+  /**
+   * The routine run that started this one, when another routine's run did:
+   * its change was this run's trigger, or it started this run with "run now",
+   * or it armed this routine's once trigger.
+   */
+  get causedBy(): { routine: Routine; run: RoutineRun } | undefined {
+    const causedBy = runStart(this.record.result)?.caused_by;
+    if (!causedBy || !this.client) return undefined;
+    return {
+      routine: Routine.byId(this.client, causedBy.routine_id),
+      run: new RoutineRun(causedBy.run_id),
+    };
+  }
+
+  /**
+   * Why this record started no run: a cycle (the routine was already part of
+   * the chain of routines that triggered it) or a limit on chains. Undefined
+   * for a run that started. `count` is how many triggers this record folds.
+   */
+  get blocked(): RoutineBlocked | undefined {
+    const blocked = executionResult(this.record.result)?.blocked;
+    if (!blocked) return undefined;
+    return {
+      reason: blocked.reason,
+      via: blocked.via,
+      limit: blocked.limit ?? undefined,
+      count: blocked.count,
+      event: blocked.event ?? undefined,
+    };
+  }
+
+  /**
+   * The chain of routines this run is part of: the chain's first run, then
+   * every run a run in it started, or was kept from starting, oldest first.
+   * Routines another person owns are named by their owner only.
+   *
+   * @mcp-exclude Reached from a routine's history listing; no id-only reference an MCP call can pass.
+   */
+  async chain(): Promise<RoutineChainRun[]> {
+    const { id, client } = this;
+    if (!id || !client) return [];
+    const chain = unwrap(
+      await client.scheduledAction.getScheduledActionRunCascade({
+        path: { id: this.routine.id, run_id: id },
+      }),
+    );
+    const root = new RoutineChainRun(client, {
+      ...chain.root,
+      depth: 0,
+      outcome: 'admitted',
+    });
+    return [
+      root,
+      ...chain.runs.map(
+        (run) =>
+          new RoutineChainRun(client, {
+            ...run,
+            startedBy: run.parent_run_id,
+          }),
+      ),
+    ];
+  }
+
   /** Serialize without the authenticated client. */
   toJSON() {
     return { routine: this.routine.id, ...this.record };
   }
+}
+
+/** Why a routine's trigger started no run. */
+export interface RoutineBlocked {
+  /** The cycle or limit that refused it. */
+  reason: BlockReason;
+  /** How the trigger came: an event, run now, or a once trigger. */
+  via: CascadeVia;
+  /** The limit reached; undefined for a cycle. */
+  limit: number | undefined;
+  /** Triggers folded into this record. */
+  count: number;
+  /** The event's name, for an event trigger. */
+  event: string | undefined;
+}
+
+/**
+ * One run in a chain of routines, as {@link RoutineExecution.chain} lists it.
+ *
+ * @mcp-exclude Built from a chain listing; no id-only reference an MCP call can pass.
+ */
+export class RoutineChainRun {
+  /** The routine started, or kept from starting. */
+  readonly routine: Routine;
+  /** Its name, when the reader owns it. */
+  readonly routineName: string | undefined;
+  /** Its owner, when someone else owns it. */
+  readonly owner: User | undefined;
+  /** Whether the routine was deleted since. */
+  readonly deleted: boolean;
+  /** The run, once it started; undefined for a refused trigger. */
+  readonly run: RoutineRun | undefined;
+  /** The run that started it; undefined for the chain's first run. */
+  readonly startedBy: RoutineRun | undefined;
+  /** Hops from the chain's first run. */
+  readonly depth: number;
+  /** `admitted`, or the cycle or limit that refused it. */
+  readonly outcome: CascadeRunOutcome;
+
+  constructor(
+    client: MacroClient,
+    record: {
+      routine_id: string;
+      routine_name?: string | null;
+      owner?: string | null;
+      deleted?: boolean;
+      run_id?: string | null;
+      startedBy?: string;
+      depth: number;
+      outcome: CascadeRunOutcome;
+    },
+  ) {
+    this.routine = Routine.byId(client, record.routine_id);
+    this.routineName = record.routine_name ?? undefined;
+    this.owner = record.owner ? User.byId(client, record.owner) : undefined;
+    this.deleted = record.deleted ?? false;
+    this.run = record.run_id ? new RoutineRun(record.run_id) : undefined;
+    this.startedBy = record.startedBy
+      ? new RoutineRun(record.startedBy)
+      : undefined;
+    this.depth = record.depth;
+    this.outcome = record.outcome;
+  }
+
+  /** Serialize the run's identity and outcome. */
+  toJSON() {
+    return {
+      routine: this.routine.id,
+      routineName: this.routineName,
+      run: this.run?.id,
+      startedBy: this.startedBy?.id,
+      depth: this.depth,
+      outcome: this.outcome,
+    };
+  }
+}
+
+/** A history record's `result`, as far as cascades read it. */
+function executionResult(result: unknown): ExecutionResult | undefined {
+  return typeof result === 'object' && result !== null
+    ? (result as ExecutionResult)
+    : undefined;
+}
+
+/** What started a run, from its history record's `result`. */
+function runStart(result: unknown): RunStart | undefined {
+  return executionResult(result)?.run?.started_by;
+}
+
+/** The wire setting as SDK options. */
+function automatedRunsOption(
+  runs: AutomatedRuns | null | undefined,
+): RoutineAutomatedRuns | undefined {
+  if (!runs) return undefined;
+  return match(runs)
+    .returnType<RoutineAutomatedRuns>()
+    .with({ kind: 'never' }, () => 'never')
+    .with({ kind: 'per_hour' }, ({ runs }) => ({ perHour: runs }))
+    .exhaustive();
+}
+
+/** SDK options as the wire setting. */
+function automatedRunsBody(
+  runs: RoutineAutomatedRuns | undefined,
+): AutomatedRuns | undefined {
+  if (runs === undefined) return undefined;
+  return runs === 'never'
+    ? { kind: 'never' }
+    : { kind: 'per_hour', runs: runs.perHour };
 }
 
 function knobBody(knob: RoutineKnobOptions): RoutineKnob {
@@ -778,6 +980,7 @@ export function routineBody(options: RoutineOptions) {
     enabled: options.enabled,
     run_visibility: options.runVisibility,
     appearance: options.appearance,
+    automated_runs: automatedRunsBody(options.automatedRuns),
     trigger: triggerBody(options.trigger),
     task: taskBody(options),
   };

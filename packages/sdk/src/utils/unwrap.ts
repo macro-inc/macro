@@ -84,6 +84,36 @@ export class MacroRateLimitedError extends MacroApiError {
   }
 }
 
+/**
+ * A 409 refusing a routine run's launch of a routine (run now, or arming a
+ * once trigger): `code` is `cascade_cycle` when the routine is already part
+ * of the run's chain of routines, `cascade_limit` when the chain reached a
+ * limit (`reason`: `depth`, `fan_out`, `cascade_size`). Nothing started;
+ * don't retry it from the same run.
+ */
+export class MacroRoutineCascadeError extends MacroApiError {
+  constructor(
+    data: unknown,
+    /** `cascade_cycle` or `cascade_limit`. */
+    readonly code: 'cascade_cycle' | 'cascade_limit',
+    /** The cycle or limit. */
+    readonly reason: string,
+  ) {
+    super(409, data);
+    this.name = 'MacroRoutineCascadeError';
+  }
+}
+
+/** A refused routine launch's 409 body, when it is one. */
+function cascadeRefusal(data: unknown): MacroRoutineCascadeError | undefined {
+  return match(data)
+    .with(
+      { code: P.union('cascade_cycle', 'cascade_limit'), reason: P.string },
+      ({ code, reason }) => new MacroRoutineCascadeError(data, code, reason),
+    )
+    .otherwise(() => undefined);
+}
+
 /** The whole seconds a `Retry-After` header asks to wait, if it names any. */
 function retryAfterSeconds(response: Response | undefined): number | undefined {
   const seconds = Number(response?.headers.get('Retry-After'));
@@ -103,6 +133,7 @@ function apiError(
       429,
       () => new MacroRateLimitedError(data, retryAfterSeconds(response)),
     )
+    .with(409, () => cascadeRefusal(data) ?? new MacroApiError(409, data))
     .otherwise(() => new MacroApiError(status, data));
 }
 

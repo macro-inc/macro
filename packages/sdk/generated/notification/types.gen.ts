@@ -1577,6 +1577,13 @@ export type NotifEvent = {
     tag: 'routine_run_finished';
 } | {
     /**
+     * A cycle or a cascade limit kept one of the user's routines from
+     * starting; at most once per routine a day.
+     */
+    content: RoutineRunsNotStartedMetadata;
+    tag: 'routine_runs_not_started';
+} | {
+    /**
      * An agent's sign-in on one of the team's Macro computers is about
      * to expire, expired, or was rejected.
      */
@@ -1920,6 +1927,12 @@ export type RepliedToDocumentCommentThreadMetadata = {
 export type RequestedAccessLevel = 'view' | 'comment' | 'edit';
 
 /**
+ * Why a routine's trigger didn't start a run: the cascade limit or cycle
+ * that refused it.
+ */
+export type RoutineNotStartedReason = 'cycle' | 'depth' | 'fan_out' | 'cascade_size' | 'automated_budget';
+
+/**
  * One of the recipient's routines finished a run. Every run notifies,
  * whether it succeeded or failed.
  */
@@ -1947,6 +1960,31 @@ export type RoutineRunFinishedMetadata = {
  * How a routine run ended, as its notification reports it.
  */
 export type RoutineRunOutcome = 'succeeded' | 'failed';
+
+/**
+ * A cycle or a cascade limit kept one of the recipient's routines from
+ * starting. Sent at most once per routine a day; its history lists every
+ * refusal.
+ */
+export type RoutineRunsNotStartedMetadata = {
+    /**
+     * Why, for the refusal that sent this.
+     */
+    reason: RoutineNotStartedReason;
+    /**
+     * The routine that wasn't started.
+     */
+    routineId: string;
+    /**
+     * The routine's name.
+     */
+    routineName: string;
+    /**
+     * The "Not started" history record of that refusal, which opens its
+     * chain (`GET /scheduled-actions/{id}/runs/{run_id}/cascade`).
+     */
+    runId: string;
+};
 
 /**
  * A runtime's owner removed the recipient's access to it, or lowered it to
