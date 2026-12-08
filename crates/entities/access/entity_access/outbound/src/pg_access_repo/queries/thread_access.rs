@@ -107,6 +107,25 @@ async fn thread_access(
     public_links: PublicLinks,
 ) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
     let user_id_str = user_id.map(AsRef::as_ref).unwrap_or("");
+    // Type-erase the transaction future so callers' async state machines
+    // (such as connection_gateway) stay within Rust's default layout depth.
+    let crm_fut: std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<bool, sqlx::Error>> + Send + '_>,
+    > = Box::pin(crm_thread_access_grant(pool, thread_id, user_id_str));
+    thread_access_with_crm(pool, thread_id, source_ids, user_id, public_links, crm_fut).await
+}
+
+async fn thread_access_with_crm(
+    pool: &PgPool,
+    thread_id: &Uuid,
+    source_ids: &SourceIds,
+    user_id: Option<&MacroUserId<Lowercase<'_>>>,
+    public_links: PublicLinks,
+    crm_fut: std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<bool, sqlx::Error>> + Send + '_>,
+    >,
+) -> Result<Option<DomainAccessLevel>, sqlx::Error> {
+    let user_id_str = user_id.map(AsRef::as_ref).unwrap_or("");
 
     // Thread-specific: the caller owns the thread's inbox, or a macro_user_links
     // edge delegates that inbox to the caller (the caller is its primary).
@@ -221,34 +240,69 @@ async fn thread_access(
     )
     .fetch_all(pool);
 
-    // Team CRM access: a teammate of the thread owner gets Comment access when
-    // they share a team with the owner, that mailbox has explicit consent,
-    // the thread has an external participant, and no participant is excluded
-    // by the team's or the contributor's domain blocks.
-    //
-    // Opt-out signals are role-aware:
-    //   * email_sync=false on a tracked company is a HARD opt-out — the
-    //     team explicitly suppressed CRM email sync for that company, and
-    //     no role (member, admin, or owner) can see threads through CRM
-    //     grant for participants tracked there.
-    //   * contact.hidden or company.hidden is a SOFT opt-out — admins and
-    //     owners see hidden CRM rows; only plain members are blocked. A
-    //     contact without a company opts out through its own hidden flag.
-    //
-    // Untracked external addresses remain subject to both domain blocklists.
-    // Type-erase the transaction future so callers' async state machines
-    // (such as connection_gateway) stay within Rust's default layout depth.
-    let crm_fut: std::pin::Pin<
-        Box<dyn std::future::Future<Output = Result<bool, sqlx::Error>> + Send + '_>,
-    > = Box::pin(async {
-        // Pools are supplied by multiple services, without a shared timeout.
-        // Bound participant-dependent CRM checks even if the caller disconnects.
-        let mut tx = pool.begin().await?;
-        sqlx::query!("SET LOCAL statement_timeout = '15s'")
-            .execute(&mut *tx)
-            .await?;
-        let granted = sqlx::query_scalar!(
-            r#"
+    let (share_rows, crm_granted) = tokio::join!(share_fut, crm_fut);
+
+    let highest_level = share_rows?
+        .iter()
+        .filter_map(|opt| {
+            opt.as_ref()
+                .and_then(|s| DomainAccessLevel::from_str(s).ok())
+        })
+        .max();
+
+    let crm_level = match crm_granted {
+        Ok(true) => Some(DomainAccessLevel::Comment),
+        Ok(false) => None,
+        Err(error)
+            if error
+                .as_database_error()
+                .and_then(|db| db.code())
+                .as_deref()
+                == Some("57014") =>
+        {
+            // A timed-out CRM check denies only the CRM grant; share-link,
+            // direct, and project grants resolved in parallel still stand.
+            tracing::warn!(
+                %thread_id,
+                error = %error,
+                "single-thread CRM access check timed out; denying CRM grant only"
+            );
+            None
+        }
+        Err(error) => return Err(error),
+    };
+
+    Ok([highest_level, crm_level].into_iter().flatten().max())
+}
+
+// Team CRM access: a teammate of the thread owner gets Comment access when
+// they share a team with the owner, that mailbox has explicit consent,
+// the thread has an external participant, and no participant is excluded
+// by the team's or the contributor's domain blocks.
+//
+// Opt-out signals are role-aware:
+//   * email_sync=false on a tracked company is a HARD opt-out — the
+//     team explicitly suppressed CRM email sync for that company, and
+//     no role (member, admin, or owner) can see threads through CRM
+//     grant for participants tracked there.
+//   * contact.hidden or company.hidden is a SOFT opt-out — admins and
+//     owners see hidden CRM rows; only plain members are blocked. A
+//     contact without a company opts out through its own hidden flag.
+//
+// Untracked external addresses remain subject to both domain blocklists.
+async fn crm_thread_access_grant(
+    pool: &PgPool,
+    thread_id: &Uuid,
+    user_id_str: &str,
+) -> Result<bool, sqlx::Error> {
+    // Pools are supplied by multiple services, without a shared timeout.
+    // Bound participant-dependent CRM checks even if the caller disconnects.
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '15s'")
+        .execute(&mut *tx)
+        .await?;
+    let granted = sqlx::query_scalar!(
+        r#"
         WITH thread_owner AS (
             SELECT el.macro_id
             FROM email_threads t
@@ -329,28 +383,13 @@ async fn thread_access(
               )
         ) AS "granted!"
         "#,
-            thread_id,
-            user_id_str
-        )
-        .fetch_one(&mut *tx)
-        .await?;
-        tx.commit().await?;
-        Ok::<_, sqlx::Error>(granted)
-    });
-
-    let (share_rows, crm_granted) = tokio::join!(share_fut, crm_fut);
-
-    let highest_level = share_rows?
-        .iter()
-        .filter_map(|opt| {
-            opt.as_ref()
-                .and_then(|s| DomainAccessLevel::from_str(s).ok())
-        })
-        .max();
-
-    let crm_level = crm_granted?.then_some(DomainAccessLevel::Comment);
-
-    Ok([highest_level, crm_level].into_iter().flatten().max())
+        thread_id,
+        user_id_str
+    )
+    .fetch_one(&mut *tx)
+    .await?;
+    tx.commit().await?;
+    Ok(granted)
 }
 
 /// How many statements, on separate connections, a batched check splits its

@@ -101,3 +101,77 @@ async fn private_record_participant_denies_crm_roles_but_preserves_own_mail(pool
         assert_eq!(batch.levels.get(&thread), Some(&AccessLevel::Owner));
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn crm_check_timeout_denies_only_crm_grant_and_keeps_parallel_share(pool: PgPool) {
+    let team = setup_shared_team(&pool, true).await;
+    let thread = create_thread(&pool, OWNER, "person@client.example.com", &[]).await;
+    let requester = user(REQUESTER);
+    let sources = SourceIds(vec![REQUESTER.to_string(), team.to_string()]);
+
+    let timeout_crm = |pool: PgPool| -> std::pin::Pin<
+        Box<dyn std::future::Future<Output = Result<bool, sqlx::Error>> + Send>,
+    > {
+        Box::pin(async move {
+            let mut tx = pool.begin().await?;
+            sqlx::query!("SET LOCAL statement_timeout = '10ms'")
+                .execute(&mut *tx)
+                .await?;
+            sqlx::query_scalar!("SELECT pg_sleep(0.25) IS NOT NULL")
+                .fetch_one(&mut *tx)
+                .await?;
+            Ok(true)
+        })
+    };
+
+    // Without a separate share grant, a CRM timeout denies only the CRM grant.
+    assert_eq!(
+        thread_access_with_crm(
+            &pool,
+            &thread,
+            &sources,
+            Some(&*requester),
+            PublicLinks::Grant,
+            timeout_crm(pool.clone()),
+        )
+        .await
+        .unwrap(),
+        None
+    );
+
+    // With a direct share grant resolved in parallel, the CRM timeout keeps it.
+    insert_entity_access(&pool, thread, REQUESTER, AccessLevel::View).await;
+    assert_eq!(
+        thread_access_with_crm(
+            &pool,
+            &thread,
+            &sources,
+            Some(&*requester),
+            PublicLinks::Grant,
+            timeout_crm(pool.clone()),
+        )
+        .await
+        .unwrap(),
+        Some(AccessLevel::View)
+    );
+
+    // Non-timeout database errors still propagate instead of masking failures.
+    let db_error = thread_access_with_crm(
+        &pool,
+        &thread,
+        &sources,
+        Some(&*requester),
+        PublicLinks::Grant,
+        Box::pin(async {
+            sqlx::query_scalar!("SELECT 1 / $1::int", 0_i32)
+                .fetch_one(&pool)
+                .await
+                .map(|_| true)
+        }),
+    )
+    .await;
+    assert!(
+        db_error.is_err(),
+        "expected non-timeout DB error to propagate"
+    );
+}
