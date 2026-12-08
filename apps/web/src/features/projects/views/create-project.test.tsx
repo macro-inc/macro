@@ -336,9 +336,9 @@ it("shows a Start pill before the Due pill, each opening its own date's picker",
   ).toBeTruthy();
 });
 
-// Opened as a dialog from a pill menu (depth 2), the composer sets its menus'
-// base to a split panel's depth: its template menu is the standard depth 2,
-// not 3, and nothing inside the composer is marked with a new depth.
+// Opened as a dialog from a pill menu (depth 2), the composer scopes its
+// nested layers to a split panel's depth (LayerScope): its template menu is the
+// standard depth 2, not 3, and nothing inside the composer gets a data-depth.
 it('opens its menus at the standard depth in a dialog opened from a menu', async () => {
   const template: SavedProjectTemplate = {
     id: 'launch',

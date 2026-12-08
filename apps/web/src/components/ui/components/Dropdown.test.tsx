@@ -11,7 +11,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { Dialog } from './Dialog';
 import { Dropdown } from './Dropdown';
 import { EntityComposer } from './EntityComposer';
-import { Layer } from './Layer';
+import { Layer, LayerScope } from './Layer';
 import { Panel } from './Panel';
 
 afterEach(cleanup);
@@ -251,6 +251,40 @@ it('keeps portaled menus one layer above a changing opener and honors overrides'
   setOverride(2);
   await waitFor(() => expect(menuDepth('Layered actions')).toBe('2'));
   expect(menuDepth('More layered actions')).toBe('3');
+});
+
+it('measures nested layers from a LayerScope without marking its subtree', async () => {
+  render(() => (
+    <LayerScope depth={1}>
+      <span data-scope-probe />
+      <Layer offset={1}>
+        <span data-nested-probe />
+      </Layer>
+      <Dropdown open modal={false}>
+        <Dropdown.Trigger>Scoped</Dropdown.Trigger>
+        <Dropdown.Content aria-label="Scoped">
+          <Dropdown.Item>Item</Dropdown.Item>
+        </Dropdown.Content>
+      </Dropdown>
+    </LayerScope>
+  ));
+  await waitFor(() =>
+    expect(
+      screen
+        .getByRole('menu', { name: 'Scoped', hidden: true })
+        .closest('[data-layer]')
+        ?.getAttribute('data-depth')
+    ).toBe('2')
+  );
+  expect(
+    document
+      .querySelector('[data-nested-probe]')
+      ?.closest('[data-layer]')
+      ?.getAttribute('data-depth')
+  ).toBe('2');
+  expect(
+    document.querySelector('[data-scope-probe]')?.closest('[data-layer]')
+  ).toBeNull();
 });
 
 // Each composer is hosted at a different depth: a split panel (1), the

@@ -3,20 +3,21 @@ import XIcon from '@icon/system/regular/x.svg';
 import { type ComponentProps, type JSX, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
 import { Button, type ButtonProps } from './Button';
-import { MenuBase } from './Layer';
+import { LayerScope } from './Layer';
 
 type SlotProps = JSX.HTMLAttributes<HTMLDivElement>;
-type MenuDepth = ComponentProps<typeof MenuBase>['depth'];
+type ScopeDepth = ComponentProps<typeof LayerScope>['depth'];
 
 /**
  * Task and project composer layout; the split/popover host supplies the
- * surface. Menus open one Layer above their opener, so a host whose depth
- * doesn't match what it paints (a popover split's depth-0 Panel, a dialog
- * opened from a menu) passes `depth={1}`, a split panel's depth: every menu
- * in the composer is then the standard depth 2. It sets only the menus' base
- * (`MenuBase`), so nothing in the composer changes colour. Omit it to inherit.
+ * surface. `depth` sets the Layer depth that nested layers in the composer
+ * (menus, popovers, hover cards, nested Layers) measure from. A host whose
+ * depth doesn't match what it paints (a popover split's depth-0 Panel, a
+ * dialog opened from a menu) passes `depth={1}`, a split panel's depth, so its
+ * menus are the standard depth 2. It adds no data-depth marker (`LayerScope`),
+ * so nothing in the composer changes colour. Omit it to inherit.
  */
-function Root(props: SlotProps & { depth?: MenuDepth }) {
+function Root(props: SlotProps & { depth?: ScopeDepth }) {
   const [local, rest] = splitProps(props, ['class', 'children', 'depth']);
   return (
     <div
@@ -29,7 +30,7 @@ function Root(props: SlotProps & { depth?: MenuDepth }) {
       {local.depth === undefined ? (
         local.children
       ) : (
-        <MenuBase depth={local.depth}>{local.children}</MenuBase>
+        <LayerScope depth={local.depth}>{local.children}</LayerScope>
       )}
     </div>
   );

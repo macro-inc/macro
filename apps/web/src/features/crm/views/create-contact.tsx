@@ -162,7 +162,7 @@ export function CreateContactModal(props: {
               }
             }}
           >
-            {/* In the dialog's depth-0 Panel: menus open from a split's depth. */}
+            {/* In the dialog's depth-0 Panel: nested layers measure from a split's depth. */}
             <EntityComposer.Root depth={1}>
               <EntityComposer.Header>
                 <Dialog.Title class="sr-only">New contact</Dialog.Title>

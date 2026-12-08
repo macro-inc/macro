@@ -57,10 +57,10 @@ the pill row's and the rest (editor menus, the template selector), is the
 standard depth 2. Hosts that omit it inherit as before, so the command menu
 composer (depth 2) keeps its menus at 3.
 
-The root wraps its children in `MenuBase`, a Layer context with no
-`data-layer` element: it sets only where menus open from, so nothing in the
-composer changes colour. #13463's relative-depth model and submenu stacking
-stay.
+The root wraps its children in `LayerScope`, which sets the Layer depth that
+nested layers (menus, popovers, hover cards, nested Layers) measure from
+without adding the data-depth marker, so nothing in the composer changes
+colour. #13463's relative-depth model and submenu stacking stay.
 
 Three earlier attempts were dropped. One changed the `Dialog`, `Surface`, and
 `Panel` depth defaults, which recoloured cards, tabs, and panels inside

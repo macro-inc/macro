@@ -94,7 +94,7 @@ function Root(props: {
     <TaskComposerPartsContext.Provider value={props.composer}>
       <TaskComposerPickersContext.Provider value={pickers}>
         {/* Hosted in a split, the popover split's depth-0 Panel, or the
-            template editor dialog: menus open from a split's depth. */}
+            template editor dialog: nested layers measure from a split's depth. */}
         <EntityComposer.Root
           depth={1}
           tabIndex={-1}

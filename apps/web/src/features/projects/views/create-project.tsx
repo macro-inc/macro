@@ -202,7 +202,7 @@ export function CreateProject(props: {
         }
       }}
     >
-      {/* Often opened from a pill menu: menus open from a split's depth. */}
+      {/* Often opened from a pill menu: nested layers measure from a split's depth. */}
       <EntityComposer.Root depth={1}>
         <EntityComposer.Header>
           <div class="min-w-0 flex-1 flex items-center gap-2">
