@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import type { createTaskWithProperties } from '@app/features/block-md/util/taskComposerProperties';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
 import { PosthogProvider } from '@app/lib/analytics/posthog';
 import {
@@ -9,6 +10,7 @@ import {
 import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { PaneScope } from '@app/lib/split-router/solid/pane-scope';
 import { taskDetailRoute, tasksSplitRoute } from '@app/routes/routes';
+import { setGlobalSplitManager } from '@app/signal/splitLayout';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import {
   SplitLayoutContext,
@@ -16,6 +18,7 @@ import {
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
 import type {
+  SplitContent,
   SplitHandle,
   SplitManager,
 } from '@components/app/split-layout/layoutManager';
@@ -34,7 +37,7 @@ import { TagSetsProvider } from '@property/tags/tag-sets-context';
 import { queryClient } from '@queries/client';
 import { MutationUndoProvider } from '@queries/undo';
 import type { ItemPreviewsQuery } from '@service-storage/graphql/generated/graphql';
-import { fireEvent, render } from '@solidjs/testing-library';
+import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createMemo, createRoot } from 'solid-js';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
@@ -47,10 +50,11 @@ import type {
 import {
   type TasksViewContext,
   TasksViewProvider,
+  type TasksViewProviderProps,
   useTasksView,
 } from '../../tasks-view-context';
 import { boardEntity, boardProperty } from '../../tests/task-board-fixture';
-import type { TasksViewState } from '../../types';
+import type { TaskCreateOptions, TasksViewState } from '../../types';
 import { TaskList } from './TaskList';
 
 // The flag reads its override when its module loads.
@@ -82,6 +86,9 @@ Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
     return this.parentElement;
   },
 });
+
+/** What the composer calls to save its task. */
+type CreateTask = typeof createTaskWithProperties;
 
 const GROUP = PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
 const GROUP_ROW = `group:${GROUP}`;
@@ -116,19 +123,22 @@ function previewsOf(ids: string[]): ItemPreviewsQuery {
 }
 
 // Only the network is replaced. A name lookup gets the names of both parents
-// a test can ask for; every other request gets an empty answer.
+// a test can ask for, and the service refuses to create a task; every other
+// request gets an empty answer.
 let nameLookups: string[] = [];
-vi.stubGlobal(
-  'fetch',
-  async (_input: RequestInfo | URL, init?: RequestInit) => {
-    const request = String(init?.body ?? '{}');
-    if (JSON.parse(request).operationName !== 'ItemPreviews') {
-      return Response.json({});
-    }
-    nameLookups.push(request);
-    return Response.json({ data: previewsOf(['parent', OUTSIDE_PARENT]) });
+let createTaskRequests: unknown[] = [];
+vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
+  const request = String(init?.body ?? '{}');
+  if (String(input).endsWith('/documents/create_task')) {
+    createTaskRequests.push(JSON.parse(request));
+    return new Response(null, { status: 500 });
   }
-);
+  if (JSON.parse(request).operationName !== 'ItemPreviews') {
+    return Response.json({});
+  }
+  nameLookups.push(request);
+  return Response.json({ data: previewsOf(['parent', OUTSIDE_PARENT]) });
+});
 
 function task(id: string, parentId?: string): TaskEntityWithProperties {
   if (!parentId) return boardEntity(id);
@@ -165,17 +175,20 @@ function groupSource(
     entity,
     groupId: GROUP,
   });
+  // A memo, as in the real source: a row keeps its identity, and so its
+  // mounted row and open menu, until the rows change.
+  const items = createMemo(() => {
+    if (!options.isGroupExpanded(GROUP)) return [header];
+    const tree = entries();
+    const shown = tree
+      ? visibleTaskTree(tree, options.isTaskCollapsed ?? (() => false)).map(
+          (entry) => entry.task
+        )
+      : tasks;
+    return [header, ...shown.map(row)];
+  });
   return {
-    items: () => {
-      if (!options.isGroupExpanded(GROUP)) return [header];
-      const tree = entries();
-      const shown = tree
-        ? visibleTaskTree(tree, options.isTaskCollapsed ?? (() => false)).map(
-            (entry) => entry.task
-          )
-        : tasks;
-      return [header, ...shown.map(row)];
-    },
+    items,
     treeMeta: (rowId) =>
       entries()?.find((entry) => rowOf(entry.task.id) === rowId),
     isLoading: () => false,
@@ -190,9 +203,13 @@ function groupSource(
   };
 }
 
+// jsdom cannot scroll; a closing menu puts the page's scroll back.
+const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
+
 afterAll(() => {
   vi.unstubAllEnvs();
   vi.unstubAllGlobals();
+  scrollTo.mockRestore();
 });
 
 let unmount = () => {};
@@ -200,13 +217,16 @@ afterEach(() => {
   unmount();
   unmount = () => {};
   nameLookups = [];
+  createTaskRequests = [];
   setActiveScope('global');
 });
 
 /** The real task list over `tasks`, in a pane that owns the keyboard. */
 async function mountTaskList(
   tasks: TaskEntityWithProperties[],
-  layout: TasksViewState['layout']
+  layout: TasksViewState['layout'],
+  /** What a page that embeds the list, such as a project, passes the view. */
+  host: Pick<TasksViewProviderProps, 'scopeKey' | 'onCreateTask'> = {}
 ) {
   const { router, dispose } = createRoot((dispose) => ({
     router: createSplitRouter({
@@ -230,6 +250,23 @@ async function mountTaskList(
   const pane = router.panes()[0]!;
   let grid!: HTMLDivElement;
   let tasksView!: TasksViewContext;
+  // The list, its row menu and the composer use only these parts of the
+  // split manager. It keeps the content of each component popover a test
+  // opens, such as the task composer.
+  const popovers: Extract<SplitContent, { type: 'component' }>[] = [];
+  const manager: Partial<SplitManager> = {
+    registerOpenViews: () => () => {},
+    findOpenView: () => undefined,
+    returnFocus: () => {},
+    splits: () => [],
+    getSplitByContent: () => undefined,
+    canAppendSplit: () => false,
+    createPopoverSplit: ({ content }) => {
+      if (content.type === 'component') popovers.push(content);
+      return undefined;
+    },
+  };
+  setGlobalSplitManager(manager as SplitManager);
 
   function Capture() {
     tasksView = useTasksView();
@@ -249,18 +286,17 @@ async function mountTaskList(
       splitHotkeyScope: scopeId,
       isPanelActive: () => true,
       replaceOwnedSlot: (_name, factory) => factory(),
+      // The selection toolbar finds its place in the page without it.
+      panelRef: () => null,
     };
-    // The notification feed has not started, so a row has nothing unread.
+    // The notification feed has not started, so a row has nothing unread
+    // and nothing muted.
     const notifications: Partial<NotificationSource> = {
+      notificationsByEntity: () => ({}),
+      mutedEntities: () => [],
       _notificationsQuery: {
         isStarted: false,
       } as NotificationSource['_notificationsQuery'],
-    };
-    const manager: Partial<SplitManager> = {
-      registerOpenViews: () => () => {},
-      findOpenView: () => undefined,
-      returnFocus: () => {},
-      splits: () => [],
     };
     return (
       <div ref={(element) => attachGlobalDOMScope(element)}>
@@ -284,6 +320,7 @@ async function mountTaskList(
                             <MutationUndoProvider>
                               <TagSetsProvider tagSets={() => []}>
                                 <TasksViewProvider
+                                  {...host}
                                   initialState={{ layout, groupBy: 'status' }}
                                   sourceFactory={(_state, options) =>
                                     groupSource(tasks, options)
@@ -316,6 +353,7 @@ async function mountTaskList(
     view.unmount();
     router.dispose();
     dispose();
+    setGlobalSplitManager(undefined);
   };
   await router.settled();
   grid.focus();
@@ -344,6 +382,42 @@ async function mountTaskList(
       fireEvent.keyUp(grid, { key });
       await router.settled();
     },
+    /** Adds a task's row to the selection, as Ctrl or Command and a click. */
+    select: (taskId: string) =>
+      fireEvent.click(view.getByText(taskId, { selector: 'span' }), {
+        metaKey: true,
+      }),
+    selectedRowIds: () =>
+      rows()
+        .filter((row) => row.getAttribute('aria-selected') === 'true')
+        .map((row) => row.id),
+    /** Right-clicks a task's row and waits for its menu. */
+    openRowMenu: async (taskId: string) => {
+      fireEvent.contextMenu(view.getByText(taskId, { selector: 'span' }));
+      await screen.findByRole('menu');
+    },
+    menuItem: (name: string) => screen.queryByRole('menuitem', { name }),
+    menuEndsWithDivider: () => {
+      const lastItem = screen.getAllByRole('menuitem').at(-1)!;
+      return screen
+        .queryAllByRole('separator')
+        .some(
+          (divider) =>
+            lastItem.compareDocumentPosition(divider) &
+            Node.DOCUMENT_POSITION_FOLLOWING
+        );
+    },
+    /** Picks a menu item with the mouse and waits for the menu to close. */
+    pick: async (item: HTMLElement) => {
+      // The menu acts when the main button comes up over an item. jsdom has
+      // no PointerEvent, and a mouse event carries the button it needs.
+      fireEvent(
+        item,
+        new MouseEvent('pointerup', { bubbles: true, button: 0 })
+      );
+      await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
+    },
+    popovers: () => popovers,
   };
 }
 
@@ -455,4 +529,85 @@ it('draws the rows as before in the list layout: no caret and no level', async (
   // Left keeps collapsing the group.
   await list.press('ArrowLeft');
   expect(list.rowIds()).toEqual([GROUP_ROW]);
+});
+
+it("opens the composer for a subtask of the right-clicked task, and shows that task's subtasks", async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+  await list.click(list.caret('child')!);
+  expect(list.rowIds()).not.toContain(rowOf('grandchild'));
+  // Other menu items act on the whole selection; this one on its row alone.
+  list.select('parent');
+  list.select('child');
+  expect(list.selectedRowIds()).toEqual([rowOf('parent'), rowOf('child')]);
+
+  await list.openRowMenu('child');
+  await list.pick(list.menuItem('Add subtask')!);
+
+  expect(list.rowIds()).toEqual(FAMILY_ROWS);
+  expect(list.popovers()).toMatchObject([
+    { type: 'component', id: 'task-compose' },
+  ]);
+  // Saving the composer asks the service for a task under the row's task.
+  const save = list.popovers()[0]?.params?.createTask as CreateTask;
+  await save('Step', '', [], new Map(), () => {}, { showFailureToast: false });
+  expect(createTaskRequests).toEqual([
+    expect.objectContaining({
+      taskName: 'Step',
+      propertyValues: expect.arrayContaining([
+        {
+          propertyId: SYSTEM_PROPERTY_IDS.PARENT_TASK,
+          value: {
+            type: 'entity_reference',
+            reference: { entity_id: 'child', entity_type: 'TASK' },
+          },
+        },
+      ]),
+    }),
+  ]);
+});
+
+it("hands a subtask to the host's own task creation, with the right-clicked task as its parent", async () => {
+  const hostCreations: TaskCreateOptions[] = [];
+  const list = await mountTaskList(FAMILY, 'tree', {
+    scopeKey: 'initiative:project:tasks',
+    onCreateTask: (options) => hostCreations.push(options ?? {}),
+  });
+
+  await list.click(list.caret('child')!);
+  expect(list.rowIds()).not.toContain(rowOf('grandchild'));
+
+  await list.openRowMenu('child');
+  await list.pick(list.menuItem('Add subtask')!);
+
+  expect(list.rowIds()).toEqual(FAMILY_ROWS);
+  // The host opens its composer, which keeps the task in the host's scope.
+  expect(list.popovers()).toEqual([]);
+  expect(hostCreations).toHaveLength(1);
+  expect(
+    hostCreations[0]?.composerContext?.initialPropertyValues?.[
+      SYSTEM_PROPERTY_IDS.PARENT_TASK
+    ]
+  ).toEqual({
+    valueType: 'ENTITY',
+    refs: [{ entity_id: 'child', entity_type: 'TASK' }],
+  });
+});
+
+it('offers no Add subtask in a host that creates no tasks', async () => {
+  const list = await mountTaskList(FAMILY, 'tree', {
+    scopeKey: 'initiative:project:tasks',
+  });
+
+  await list.openRowMenu('child');
+  expect(list.menuItem('Add subtask')).toBeNull();
+  expect(list.menuEndsWithDivider()).toBe(false);
+});
+
+it('offers no Add subtask in the list layout', async () => {
+  const list = await mountTaskList(FAMILY, 'list');
+
+  await list.openRowMenu('child');
+  expect(list.menuItem('Add subtask')).toBeNull();
+  // Nor a divider with nothing under it, where the item would be.
+  expect(list.menuEndsWithDivider()).toBe(false);
 });
