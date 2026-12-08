@@ -50,7 +50,7 @@ export const agentSessionAutoArchiveKeys = createQueryKeys(
   }
 );
 
-/** The signed-in owner's coding sessions that need attention. */
+/** The signed-in owner's stalled coding sessions. */
 export const agentSessionUpdatesKeys = createQueryKeys('agentSessionUpdates', {
   owner: (userId: string | undefined) => ({ queryKey: [userId] }),
 });

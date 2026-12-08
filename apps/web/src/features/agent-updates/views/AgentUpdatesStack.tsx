@@ -1,5 +1,5 @@
 import { useUserId } from '@core/context/user';
-import { useAgentSessionUpdatesQuery } from '@queries/agent-session/updates';
+import { useStalledAgentSessionsQuery } from '@queries/agent-session/updates';
 import { NotificationStack } from '@ui';
 import { Show } from 'solid-js';
 import { AgentUpdateCard } from '../components/AgentUpdateCard';
@@ -29,7 +29,7 @@ export function AgentUpdatesStack(props: {
 }) {
   const ownerId = useUserId();
   // Ask the server only while some session could be stalled.
-  const serverUpdates = useAgentSessionUpdatesQuery(ownerId, () =>
+  const serverUpdates = useStalledAgentSessionsQuery(ownerId, () =>
     props.sessions.some((session) => session.turnState === 'running')
   );
   const stalledSince = () =>
@@ -72,7 +72,13 @@ export function AgentUpdatesStack(props: {
                       props.onChatAbout?.(
                         update.sessionId,
                         update.sessionName,
-                        chatAboutPrompt(update)
+                        // The stack renders a card once; read the live update.
+                        chatAboutPrompt(
+                          model
+                            .updates()
+                            .find((current) => current.id === update.id) ??
+                            update
+                        )
                       )
                   : undefined
               }

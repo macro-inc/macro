@@ -334,6 +334,7 @@ export * from './linkedTaskResponsePullRequestUrl';
 export * from './linkShare';
 export * from './linkTaskRequest';
 export * from './listAgentRepositoryBranchesParams';
+export * from './listAgentSessionUpdatesParams';
 export * from './listTeamAgentBrowserNetworkEventsParams';
 export * from './listTeammateEventsParams';
 export * from './loadAgentModelsRequest';

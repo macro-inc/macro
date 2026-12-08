@@ -117,10 +117,12 @@ export function AgentUpdateCard(props: {
           class="group min-w-0 flex-1 cursor-pointer text-left"
           onClick={() => props.onOpenSession()}
         >
-          <div class="font-semibold truncate not-touch:group-hover:underline">
+          <span class="block font-semibold truncate not-touch:group-hover:underline">
             {props.update.sessionName}
-          </div>
-          <p class="text-ink-muted truncate">{props.update.summary}</p>
+          </span>
+          <span class="block text-ink-muted truncate">
+            {props.update.summary}
+          </span>
         </button>
         <span class="shrink-0 text-xs text-ink-extra-muted">
           {compactAge(props.update.updatedAt)}

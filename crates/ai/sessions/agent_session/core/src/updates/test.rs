@@ -153,3 +153,34 @@ fn pending_interaction_variants_keep_their_user_facing_details() {
     assert_eq!(approval.kind, AgentUpdateKind::ToolApproval);
     assert_eq!(approval.summary, "Approve merge_pr on GitHub");
 }
+
+/// Fails the test if any session log is read.
+struct NoLogReads(Vec<UpdateCandidate>);
+
+impl CodingAgentUpdatesRepo for NoLogReads {
+    async fn candidates(
+        &self,
+        _: MacroUserIdStr<'static>,
+    ) -> Result<Vec<UpdateCandidate>, CodingAgentError> {
+        Ok(self.0.clone())
+    }
+    async fn log(&self, _: AgentSessionId) -> Result<Vec<StoredAgentSessionLog>, CodingAgentError> {
+        panic!("the stalled-only listing must not read session logs");
+    }
+}
+
+#[tokio::test]
+async fn stalled_only_listing_skips_blocked_sessions_without_reading_logs() {
+    let owner = MacroUserIdStr::try_from("macro|owner@example.com".to_owned()).unwrap();
+    let result = list_stalled_updates(
+        &NoLogReads(vec![
+            candidate(UpdateTurnState::Blocked, "cursor", false),
+            candidate(UpdateTurnState::Running, "cursor", false),
+        ]),
+        owner,
+    )
+    .await
+    .unwrap();
+    assert_eq!(result.items.len(), 1);
+    assert_eq!(result.items[0].kind, AgentUpdateKind::Stalled);
+}

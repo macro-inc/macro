@@ -180,6 +180,37 @@ pub async fn list_updates<R: CodingAgentUpdatesRepo>(
     repo: &R,
     owner: MacroUserIdStr<'static>,
 ) -> Result<AgentUpdates, CodingAgentError> {
+    collect_updates(repo, owner, UpdatesScope::All).await
+}
+
+/// Read only the owner's stalled sessions, without reading or folding any session log: cheap
+/// enough for a client that refreshes it on a timer.
+// `owner_count` is constant, never recorded again.
+// ast-grep-ignore: rust-span-field-recorded-once
+#[tracing::instrument(
+    name = "agent_session.list_stalled_updates",
+    skip(repo, owner),
+    fields(owner_count = 1, session_count, update_count, truncated),
+    err
+)]
+pub async fn list_stalled_updates<R: CodingAgentUpdatesRepo>(
+    repo: &R,
+    owner: MacroUserIdStr<'static>,
+) -> Result<AgentUpdates, CodingAgentError> {
+    collect_updates(repo, owner, UpdatesScope::Stalled).await
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum UpdatesScope {
+    All,
+    Stalled,
+}
+
+async fn collect_updates<R: CodingAgentUpdatesRepo>(
+    repo: &R,
+    owner: MacroUserIdStr<'static>,
+    scope: UpdatesScope,
+) -> Result<AgentUpdates, CodingAgentError> {
     let mut candidates = repo.candidates(owner).await?;
     let truncated = candidates.len() > MAX_SESSIONS;
     candidates.truncate(MAX_SESSIONS);
@@ -203,6 +234,7 @@ pub async fn list_updates<R: CodingAgentUpdatesRepo>(
                     ));
                 }
             }
+            UpdateTurnState::Blocked if scope == UpdatesScope::Stalled => {}
             UpdateTurnState::Blocked => {
                 let mut fold = LifecycleFold::new();
                 let mut pending_since: Vec<(PendingInteraction, DateTime<Utc>)> = Vec::new();

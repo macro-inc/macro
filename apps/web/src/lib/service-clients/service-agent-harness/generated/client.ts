@@ -63,6 +63,7 @@ import type {
   LinkedTaskResponse,
   LinkTaskRequest,
   ListAgentRepositoryBranchesParams,
+  ListAgentSessionUpdatesParams,
   ListTeamAgentBrowserNetworkEventsParams,
   ListTeammateEventsParams,
   LoadAgentModelsRequest,
@@ -1496,14 +1497,29 @@ export type listAgentSessionUpdatesResponse =
   | listAgentSessionUpdatesResponseSuccess
   | listAgentSessionUpdatesResponseError;
 
-export const getListAgentSessionUpdatesUrl = () => {
-  return `/agent-sessions/updates`;
+export const getListAgentSessionUpdatesUrl = (
+  params?: ListAgentSessionUpdatesParams
+) => {
+  const normalizedParams = new URLSearchParams();
+
+  Object.entries(params || {}).forEach(([key, value]) => {
+    if (value !== undefined) {
+      normalizedParams.append(key, value === null ? 'null' : value.toString());
+    }
+  });
+
+  const stringifiedParams = normalizedParams.toString();
+
+  return stringifiedParams.length > 0
+    ? `/agent-sessions/updates?${stringifiedParams}`
+    : `/agent-sessions/updates`;
 };
 
 export const listAgentSessionUpdates = async (
+  params?: ListAgentSessionUpdatesParams,
   options?: RequestInit
 ): Promise<listAgentSessionUpdatesResponse> => {
-  const res = await fetch(getListAgentSessionUpdatesUrl(), {
+  const res = await fetch(getListAgentSessionUpdatesUrl(params), {
     ...options,
     method: 'GET',
   });

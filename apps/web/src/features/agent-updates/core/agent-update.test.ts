@@ -87,6 +87,12 @@ describe('agent updates selection', () => {
     expect(updates).toHaveLength(4);
     expect(updates[0]?.sessionId).toBe('newer');
     expect(updates.map((update) => update.summary)).toContain('Has a question');
+    const question = updates.find(
+      (update) => update.summary === 'Has a question'
+    );
+    expect(question && chatAboutPrompt(question)).toBe(
+      'is waiting on me (has a question). Help me decide how to answer.'
+    );
     expect(updates.map((update) => update.summary)).toContain(
       'Wants to use search from Linear'
     );

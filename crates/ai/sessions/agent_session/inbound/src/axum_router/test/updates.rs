@@ -40,9 +40,13 @@ impl CodingAgentUpdatesRepo for OwnerSessions {
 }
 
 async fn updates(router: Router, caller: &str) -> serde_json::Value {
+    updates_at(router, caller, "/updates").await
+}
+
+async fn updates_at(router: Router, caller: &str, uri: &str) -> serde_json::Value {
     let response = router
         .oneshot(
-            Request::get("/updates")
+            Request::get(uri)
                 .header(header::AUTHORIZATION, format!("Bearer {caller}"))
                 .body(Body::empty())
                 .unwrap(),
@@ -93,11 +97,15 @@ async fn updates_list_only_the_callers_stalled_sessions() {
         })
     );
     assert_eq!(
+        updates_at(router.clone(), OWNER, "/updates?kind=stalled").await["items"][0]["kind"],
+        "stalled"
+    );
+    assert_eq!(
         updates(router, STRANGER).await,
         serde_json::json!({ "items": [], "truncated": false, "truncationNotice": null })
     );
     assert_eq!(
         *state.service.asked_for.lock().unwrap(),
-        vec![OWNER.to_owned(), STRANGER.to_owned()]
+        vec![OWNER.to_owned(), OWNER.to_owned(), STRANGER.to_owned()]
     );
 }

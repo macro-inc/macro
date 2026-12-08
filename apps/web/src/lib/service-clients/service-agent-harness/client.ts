@@ -638,12 +638,13 @@ export const agentHarnessServiceClient = {
   },
 
   /**
-   * The caller's coding sessions waiting for an answer or stalled, judged by
-   * their newest log entry (a session row's own timestamp misses streaming).
+   * The caller's stalled coding sessions, judged by their newest log entry (a
+   * session row's own timestamp misses streaming). Reads no session log, so
+   * it is cheap enough to refresh on a timer.
    */
-  listUpdates() {
+  listStalledUpdates() {
     return fetchWithToken<AgentUpdates>(
-      `${agentHarnessHost}/agent-sessions/updates`
+      `${agentHarnessHost}/agent-sessions/updates?kind=stalled`
     );
   },
 

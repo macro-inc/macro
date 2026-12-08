@@ -197,5 +197,5 @@ export function selectAgentUpdates(
 export function chatAboutPrompt(update: AgentUpdate): string {
   return update.kind === 'stalled'
     ? `${update.summary.replace(/^No/, 'has had no')}. Check what it is doing and whether it is stuck.`
-    : `is waiting on me: ${update.summary}. Help me decide how to answer.`;
+    : `is waiting on me (${update.summary.charAt(0).toLowerCase()}${update.summary.slice(1)}). Help me decide how to answer.`;
 }

@@ -8,17 +8,18 @@ import { agentSessionUpdatesKeys } from './keys';
 const UPDATES_REFRESH_MS = 2 * 60_000;
 
 /**
- * The owner's coding sessions the server reports as waiting or stalled. The
+ * The owner's coding sessions the server reports as stalled. The
  * server judges a stall by the newest log entry; the session row's own
  * timestamp is not bumped while an agent streams.
  */
-export function useAgentSessionUpdatesQuery(
+export function useStalledAgentSessionsQuery(
   userId: Accessor<string | undefined>,
   enabled: Accessor<boolean>
 ) {
   return useQuery(() => ({
     queryKey: agentSessionUpdatesKeys.owner(userId()).queryKey,
-    queryFn: () => throwOnErr(() => agentHarnessServiceClient.listUpdates()),
+    queryFn: () =>
+      throwOnErr(() => agentHarnessServiceClient.listStalledUpdates()),
     enabled: Boolean(userId()) && enabled(),
     staleTime: UPDATES_REFRESH_MS / 2,
     refetchInterval: UPDATES_REFRESH_MS,
