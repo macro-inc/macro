@@ -213,7 +213,6 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/macro_db/macro_db_migrator": "platform",
     "crates/notifications/github_pr_notification_types": "types",
     "crates/notifications/model_notifications": "types",
-    "crates/notifications/notification_db_client": "not_hexagonal",
     "crates/notifications/notification_inbox": "no_inbound",
     "crates/platform/events/broadcast": "platform",
     "crates/platform/config/datastore_env_vars": "platform",

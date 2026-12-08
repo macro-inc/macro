@@ -1409,7 +1409,6 @@ native_app_service_inbound = { path = "crates/accounts/native_app_service/inboun
 native_app_service_outbound = { path = "crates/accounts/native_app_service/outbound", default-features = false }
 non_empty = { path = "crates/types/primitives/non_empty" }
 notification_core = { path = "crates/notifications/notification/core", default-features = false }
-notification_db_client = { path = "crates/notifications/notification_db_client" }
 notification_inbound = { path = "crates/notifications/notification/inbound", default-features = false }
 notification_inbox_core = { path = "crates/notifications/notification_inbox/core", default-features = false }
 notification_inbox_outbound = { path = "crates/notifications/notification_inbox/outbound", default-features = false }
