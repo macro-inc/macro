@@ -67,7 +67,7 @@ export type UseBlockEntityCommandsOptions = {
   id?: string;
   scopeId?: string;
   resolveEntity?: () => EntityData | undefined;
-  onDeleted?: () => void;
+  onDeleted?: (entities: EntityData[]) => void;
   /** The Undo of an email this block moved to Trash. */
   onTrashUndone?: (emails: EmailEntity[], undone: Promise<void>) => void;
   onEmailReminderSaved?: () => void | Promise<void>;

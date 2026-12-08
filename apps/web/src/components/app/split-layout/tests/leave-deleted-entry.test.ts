@@ -1,3 +1,4 @@
+import { leaveDeletedAgentSession } from '@app/features/block-agent/leave-deleted-agent-session';
 import { leaveDeletedTasks } from '@app/features/tasks-view/leave-deleted-tasks';
 import {
   createMemoryHistory,
@@ -10,7 +11,10 @@ import {
 import { createTestPolicy } from '@app/lib/split-router/tests/fixtures';
 import { paneRoute } from '@app/routes/app-route';
 import {
+  agentsRoute,
+  agentsViewRoute,
   appRoute,
+  codersRoute,
   driveFolderDocumentRoute,
   driveFolderRoute,
   driveRootDocumentRoute,
@@ -30,6 +34,7 @@ import {
 import { leaveDeletedMarkdownBlock } from '@block-md/leave-deleted-markdown-block';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it } from 'vitest';
+import { fileDeleteRequest } from '../components/file-delete-request';
 import { leaveDeletedEntry, showsDocument } from '../leave-deleted-entry';
 
 const routes: SplitRoutes = {
@@ -38,6 +43,9 @@ const routes: SplitRoutes = {
       ...appRoute,
       children: [
         homeSplitRoute,
+        agentsRoute,
+        agentsViewRoute,
+        codersRoute,
         {
           ...driveSplitRoute,
           children: [
@@ -365,4 +373,129 @@ describe('deleting directly opened tasks', () => {
       'tasks-time',
     ]);
   });
+});
+
+describe('leaving a deleted agent conversation', () => {
+  it('keeps a newer conversation when deletion finishes after navigating away', async () => {
+    const app = openApp('/agents', '/agents');
+    await app.open(`/agents/${deleted}`);
+    await app.open(`/agents/${other}`);
+
+    await leaveDeletedAgentSession(app.router, deleted, app.pane);
+
+    expect(app.shown()).toEqual([`agents:${other}`]);
+    expect(app.history()).toEqual(['view-agents', `agents:${other}`]);
+  });
+
+  it('lets navigation already in flight finish before removing a deleted conversation', async () => {
+    const app = openApp('/agents', '/agents');
+    await app.open(`/agents/${deleted}`);
+    let allow = (_allowed: boolean) => {};
+    const guard = new Promise<boolean>((resolve) => {
+      allow = resolve;
+    });
+    app.router.registerGuard(app.pane, 1, () => guard);
+    const navigation = app.open('/home');
+    expect(app.shown()).toEqual([`agents:${deleted}`]);
+
+    const deletion = leaveDeletedAgentSession(app.router, deleted, app.pane);
+    allow(true);
+    await navigation;
+    await deletion;
+
+    expect(app.shown()).toEqual(['view-home']);
+    expect(app.history()).toEqual(['view-agents', 'view-home']);
+  });
+
+  it('closes a fresh conversation split beside Agents without reopening it', async () => {
+    const app = openApp('/agents', '/agents');
+    const beside = await app.openBeside(`/agents/${deleted}`);
+
+    await leaveDeletedAgentSession(app.router, deleted, beside);
+
+    expect(app.shown()).toEqual(['view-agents']);
+    expect(await app.traverse('back')).toEqual(['view-agents']);
+    expect(await app.traverse('forward')).toEqual(['view-agents']);
+  });
+
+  it('returns to the surviving conversation before it and prunes its route aliases', async () => {
+    const app = openApp('/agents', '/agents');
+    await app.open(`/agents/${other}`);
+    await app.open(`/coders/${deleted}`);
+    await app.open(`/agents/${deleted}`);
+
+    await leaveDeletedAgentSession(app.router, deleted, app.pane);
+
+    expect(app.history()).toEqual(['view-agents', `agents:${other}`]);
+    expect(app.shown()).toEqual([`agents:${other}`]);
+    expect(await app.traverse('forward')).toEqual([`agents:${other}`]);
+  });
+
+  it.each(['/agents', '/coders', '/agent'])(
+    'opens the composer for a lone direct conversation at %s',
+    async (path) => {
+      const app = openApp(`${path}/${deleted}`, '/agents');
+
+      await leaveDeletedAgentSession(app.router, deleted, app.pane);
+
+      expect(app.history()).toEqual(['view-agents']);
+      expect(app.browser.entries().map((entry) => entry.path)).toEqual([
+        '/agents',
+      ]);
+      expect(await app.traverse('back')).toEqual(['view-agents']);
+      expect(await app.traverse('forward')).toEqual(['view-agents']);
+    }
+  );
+
+  it('returns a standalone phone conversation to the page before it', async () => {
+    const app = openApp('/home', '/agents');
+    await app.open(`/agent/${deleted}`);
+
+    await leaveDeletedAgentSession(app.router, deleted, app.pane);
+
+    expect(app.history()).toEqual(['view-home']);
+    expect(await app.traverse('forward')).toEqual(['view-home']);
+  });
+});
+
+describe('agent deletion after adopting a session id', () => {
+  it.each([false, true])(
+    'cleans up the captured resolved session with later navigation: %s',
+    async (navigateAway) => {
+      const placeholder = '01992d2f-8444-7000-8000-0000000000a1';
+      const app = openApp('/agents', '/agents');
+      await app.open(`/agents/${placeholder}`);
+      await app.router.rewriteCurrent(app.pane, `/agents/${deleted}`);
+      const request = fileDeleteRequest(
+        {
+          type: 'agent_session',
+          id: deleted,
+          name: 'Conversation',
+          ownerId: 'user-id',
+          botId: 'bot-id',
+          status: 'idle',
+        },
+        (id) => leaveDeletedAgentSession(app.router, id, app.pane),
+        () => {
+          throw new Error('Unexpected default fallback');
+        },
+        () => {
+          throw new Error('Unexpected deletion failure');
+        }
+      );
+      if (navigateAway) await app.open(`/agents/${other}`);
+
+      await request.onFinish();
+
+      expect(app.shown()).toEqual([
+        navigateAway ? `agents:${other}` : 'view-agents',
+      ]);
+      expect(app.history()).toEqual(
+        navigateAway ? ['view-agents', `agents:${other}`] : ['view-agents']
+      );
+      expect(
+        (await app.traverse('forward')).some((entry) => entry.includes(deleted))
+      ).toBe(false);
+    }
+  );
 });
