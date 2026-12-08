@@ -63,6 +63,8 @@ export default {
   inProgress: 'Call in progress',
   callingYou: 'Calling you',
   callingInChannel: 'Calling you in #{{channel}}',
+  openChannelWithoutAnswering: 'Open #{{channel}} without answering',
+  openConversationWithoutAnswering: 'Open conversation without answering',
   incomingCalls: 'Incoming calls',
   incomingCallCount: {
     one: '{{count}} incoming call',

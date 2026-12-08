@@ -761,11 +761,6 @@ current native sample, so check `macro.memory.status` (`current`, `stale`,
 before comparing WebKit footprints with Chromium heap estimates. Native process
 memory is collected only for explicit macOS recordings.
 
-The backend-free `resources.html` page in
-`apps/web/src/lib/core/util/runtime-browser-test` runs the real provider,
-observer and sampler; its button blocks the main thread for 150 ms, so an
-exported sample can be checked against a known long task.
-
 ## Typing bursts
 
 `input.typing_burst` is one perf-class operation per field burst. It starts at
@@ -798,6 +793,5 @@ values, selectors, namespaces or labels are exported.
 
 For local comparisons, capture CDP traces at 4× throttle with about 200 edits
 per surface and check that the text reached the intended editor. Keep short
-Command-K queries below universal-compose promotion. For large documents use
-the collaborative editor fixture described in
-[documents](documents.md) and also type in a real app document.
+Command-K queries below universal-compose promotion. For large documents, type
+in a disposable Markdown document on the local stack.

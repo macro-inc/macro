@@ -5,7 +5,8 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 ## Map
 
 - `call_link`: Postgres store linking archived call records to CRM records
-- `companies_repo`: Postgres implementation of the companies repository
+- `companies_repo`: Postgres storage; live hint recovery and history jobs share
+  eligibility reads, with write-time revalidation and distinct authority.
 - `email_policy`: Remote rollout gate for selective contribution authoring.
 - `lookup`: Postgres implementation of the message store's CRM parent reader
 - `no_op_resolver`: Resolver stub for binaries that don't populate the CRM
