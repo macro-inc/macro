@@ -453,6 +453,7 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             diagnostics::read_desktop_diagnostics,
             diagnostics::record_frontend_diagnostic,
             diagnostics::sample_desktop_memory,
+            diagnostics::take_main_thread_hangs,
             #[cfg(desktop)]
             crash_reports::take_native_crash_reports,
             #[cfg(desktop)]

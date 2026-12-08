@@ -496,6 +496,37 @@ above). To see it reach PostHog, run a production frontend build made with
 `VITE_POSTHOG_API_KEY` set; its next webview start sends the report. The wire types are generated with the
 diagnostic types (above).
 
+## Main-thread hangs (iOS)
+
+On iOS the app's main thread also serves every WebView request to the app
+(`tauri://` assets and IPC), so while it is blocked the page freezes even with
+its JavaScript idle: requests leave late, responses arrive late, and timers
+waiting on them fire late. A watchdog thread (`src/diagnostics/hangs/ios.rs`)
+pings the main queue once a second. When an answer takes 2 s or more it
+suspends the main thread for a moment, copies its return addresses (frame
+pointers, bounded to the main thread's stack; no allocation or lock while
+suspended), resumes it, and resamples every 4 s while the hang lasts. Time the
+whole process spent suspended in the background is not counted: a wait that
+overshoots its timeout by a second discards that ping.
+
+When the main thread answers, the report goes into a 16-entry buffer and the
+watchdog emits `native-main-thread-hang`. The frontend
+(`../../src/observability/native-hangs.ts`) drains the buffer with
+`take_main_thread_hangs` at startup and on each event, and sends
+`native_main_thread_hang` to PostHog and a `native.main_thread.hang` sample to
+traces, timed at the hang's start: `duration_ms`, `top_frame`, `stack` (the
+first sample) and `later_stack` (the last sample, when it differs). A hang that
+ends with the app killed is lost.
+
+Frames read `image+0xoffset`, then the nearest exported symbol and the distance
+past it when the image exports one. A large distance means the symbol is only
+the nearest export, not the function. Resolve system frames against that iOS
+version's symbols (`atos -arch arm64e -o <framework binary from Xcode's iOS
+DeviceSupport> -l 0 0x<offset>`). The release strips the app's own symbols
+and keeps no dSYM, so `macro+0x…` frames resolve only against a build of the
+same commit and toolchain. The wire type is generated like the diagnostic
+types (above), by the `main_thread_hang_wire_types` test.
+
 ## Linux rendering diagnostics
 
 The app leaves WebKitGTK hardware acceleration and DMABUF negotiation at their

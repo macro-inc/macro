@@ -144,6 +144,7 @@
     "set_bundle_reload_hold",
     "stage_desktop_pasteboard_files",
     "stage_desktop_upload_file",
+    "take_main_thread_hangs",
     "take_native_crash_reports",
     "take_native_update_reports",
     "upload_staged_file_to_presigned_url",

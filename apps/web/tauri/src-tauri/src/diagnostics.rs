@@ -10,6 +10,7 @@ use tauri::Manager;
 use uuid::Uuid;
 
 pub mod events;
+pub mod hangs;
 #[cfg(target_os = "ios")]
 mod ios;
 #[cfg(desktop)]
@@ -129,6 +130,7 @@ pub struct Diagnostics {
     buffer: Mutex<SampleBuffer>,
     web_content: Mutex<WebContentDiagnostics>,
     events: Mutex<events::EventBuffer>,
+    hangs: Mutex<hangs::HangBuffer>,
 }
 
 impl Diagnostics {
@@ -149,6 +151,7 @@ impl Diagnostics {
             buffer: Mutex::new(SampleBuffer::default()),
             web_content: Mutex::new(WebContentDiagnostics::default()),
             events: Mutex::new(events::EventBuffer::default()),
+            hangs: Mutex::new(hangs::HangBuffer::default()),
         }
     }
 
@@ -195,6 +198,14 @@ pub fn record_frontend_diagnostic(
         timestamp_ms(),
     );
     Ok(())
+}
+
+/// Main-thread hangs since the last call; empty where no watchdog runs.
+#[tauri::command]
+pub async fn take_main_thread_hangs(
+    state: tauri::State<'_, Diagnostics>,
+) -> Result<Vec<hangs::MainThreadHang>, String> {
+    Ok(state.hangs.lock().map_err(|e| e.to_string())?.take())
 }
 
 #[derive(Serialize)]
@@ -269,7 +280,10 @@ pub fn setup<R: tauri::Runtime>(app: &tauri::App<R>, mut diagnostics: Diagnostic
     }
     app.manage(diagnostics);
     #[cfg(target_os = "ios")]
-    ios::observe_memory_warnings(app.handle().clone());
+    {
+        ios::observe_memory_warnings(app.handle().clone());
+        hangs::start_watchdog(app.handle().clone());
+    }
     if !recording {
         return;
     }

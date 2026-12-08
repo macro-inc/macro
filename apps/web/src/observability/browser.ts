@@ -22,6 +22,7 @@ import { startDocumentLifecycle } from './document-lifecycle';
 import { frontendInstanceId } from './frontend-instance';
 import { configureNativeCallTracing } from './native-call-tracing';
 import { startNativeDiagnostics } from './native-diagnostics';
+import { startMainThreadHangReporting } from './native-hangs';
 import { recordNativeWebviewStart } from './native-lifecycle';
 import { osType } from './os-type';
 import { startRuntimeResourceSampling } from './runtime-resources';
@@ -183,6 +184,11 @@ export async function initializeBrowserObservability(
     environment: telemetryConfig.environment,
   }).catch(() => Telemetry.warn('Native call tracing configuration failed'));
   if (isTauri()) recordNativeWebviewStart(desktop, lifecycle?.attributes);
+  // Only the iOS app runs the main-thread watchdog.
+  if (getPlatform() === 'ios') {
+    const disposeHangs = startMainThreadHangReporting();
+    import.meta.hot?.dispose(disposeHangs);
+  }
   const memoryRecording = recording;
   if (memoryRecording && desktop) {
     memoryRecording.accept(desktop);
