@@ -1281,7 +1281,11 @@ name on desktop and phone (agents and the SDK also get its domain or email):
 pipeline, only the records its rows reference, of a team the viewer belongs
 to, and never an archived company or hidden contact for a member. Clicking
 one opens the record's access-denied state; opening records still requires
-CRM access. Add deal, Add contact, the board's add-to-column action and the
+CRM access. This naming exception applies to Team records. The staged private
+record checks require the record's owner and current CRM access, including for
+people under a private company; admins and team owners cannot bypass them.
+Private record authoring remains unavailable during this staged rollout.
+Add deal, Add contact, the board's add-to-column action and the
 CRM import under **Settings > Integrations** are hidden only on a proven
 denial, and the server refuses those writes. Text previously copied into a
 pipeline cell remains visible as pipeline content.

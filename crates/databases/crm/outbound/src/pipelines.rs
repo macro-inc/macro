@@ -430,10 +430,10 @@ where
         if records.is_empty() {
             return Ok(Vec::new());
         }
-        // The visibility of `companies_repo/previews.rs` without its CRM
-        // access flag: membership of the record's team, and no hidden record
-        // for a member. Each id is read by primary key behind an `OFFSET 0`
-        // fence before the team is checked, as the previews read does.
+        // Team records keep the pipeline naming exception for members denied
+        // CRM access. Private records (including a contact's private parent)
+        // still require their owner and effective CRM access. Each id is read
+        // by primary key behind an `OFFSET 0` fence before checking the team.
         match record_type {
             PipelineRecordType::Company => Ok(sqlx::query!(
                 r#"
@@ -443,14 +443,16 @@ where
                     primary_domain.domain AS "domain?"
                 FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id) OFFSET 0) requested
                 CROSS JOIN LATERAL (
-                    SELECT id, team_id, custom_name, hidden
+                    SELECT id, team_id, custom_name, hidden, visibility
                     FROM crm_companies
                     WHERE id = requested.id
+                      AND (visibility = 'team' OR user_id = $1)
                     OFFSET 0
                 ) c
                 JOIN team_user tu
                     ON tu.team_id = c.team_id
                    AND tu.user_id = $1
+                   AND (c.visibility = 'team' OR tu.crm_access OR tu.team_role <> 'member')
                 LEFT JOIN LATERAL (
                     SELECT d.domain
                     FROM crm_domains d
@@ -479,9 +481,10 @@ where
                 SELECT ct.id AS "id!", ct.name, ct.email
                 FROM (SELECT DISTINCT id FROM unnest($2::uuid[]) AS ids (id) OFFSET 0) requested
                 CROSS JOIN LATERAL (
-                    SELECT id, team_id, company_id, name, email, hidden
+                    SELECT id, team_id, company_id, name, email, hidden, visibility
                     FROM crm_contacts
                     WHERE id = requested.id
+                      AND (visibility = 'team' OR user_id = $1)
                     OFFSET 0
                 ) ct
                 JOIN team_user tu
@@ -489,7 +492,12 @@ where
                    AND tu.user_id = $1
                 LEFT JOIN crm_companies co
                     ON co.id = ct.company_id
-                WHERE NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member'
+                WHERE (NOT (ct.hidden OR co.hidden IS TRUE) OR tu.team_role <> 'member')
+                  AND (co.id IS NULL OR co.visibility = 'team' OR co.user_id = $1)
+                  AND (
+                      (ct.visibility = 'team' AND (co.id IS NULL OR co.visibility = 'team'))
+                      OR tu.crm_access OR tu.team_role <> 'member'
+                  )
                 "#,
                 viewer,
                 records,

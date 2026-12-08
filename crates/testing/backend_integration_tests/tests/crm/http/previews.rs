@@ -2,6 +2,8 @@
 //! role on the owning team, for a caller outside it, and for each credential
 //! the route takes.
 
+mod private;
+
 use std::sync::Arc;
 
 use axum::{

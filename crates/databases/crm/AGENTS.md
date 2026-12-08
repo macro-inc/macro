@@ -23,7 +23,8 @@ CRM: companies, contacts, pipelines, email population and HTTP/AI/GraphQL surfac
 - Merged records answer to old ids via `crm_company_aliases` and
   `crm_contact_aliases`: act on the receipt's id, not the requested one.
 - `POST /crm/previews` must refuse exactly what GET record reads refuse
-  (`companies_repo/test/previews.rs`); `PipelineRepo::record_names` follows.
+  (`backend_integration_tests/tests/crm/http/previews.rs`). Pipeline names keep
+  the Team-record CRM-access exception, never bypassing private ownership.
 - A new address, domain or visibility writer adds the transactional hook from
   `companies_repo/email_policy/source_changes.rs`.
 - Contribution and privacy controls stay available to members denied CRM

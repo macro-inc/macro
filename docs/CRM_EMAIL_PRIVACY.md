@@ -442,6 +442,12 @@ company cannot publish an independently private person.
 Single-record, batch and import access checks enforce private ownership before
 archive role privileges. Admins and team owners have no private-record exception.
 CRM membership and viewing access remain required even for the private owner.
+REST record previews apply those same checks to merged survivors and omit every
+field of inaccessible records, including the domain used for company logos.
+Pipeline record names require private ownership and effective CRM access for
+private records or private parents. Their existing exception for naming Team
+records without CRM viewing access remains. GraphQL previews and persisted
+cache retirement are separate readers that must be protected before authoring.
 The visibility domain service reads current membership, ownership and contribution
 source facts from the primary. Creator attribution or sole contribution supplies
 eligibility; another person's retained contribution or privately owned child vetoes

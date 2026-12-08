@@ -501,7 +501,9 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         limit: u16,
     ) -> impl Future<Output = Result<Vec<PipelineRowMatch>, Self::Error>> + Send;
     /// The companies or contacts among `records` that `viewer` would see
-    /// as a current member of the record's team, whatever their CRM access:
+    /// as a current member of the record's team. Team records do not require
+    /// CRM access; private records and private parents require their owner
+    /// with effective CRM access. Team roles do not bypass private ownership:
     /// a member sees no hidden company, hidden contact or contact under a
     /// hidden company. Each is named as `POST /crm/previews` names it.
     fn record_names(
