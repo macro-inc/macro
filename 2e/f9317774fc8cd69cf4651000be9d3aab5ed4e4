@@ -1,0 +1,32 @@
+crates/ai/teammates/macrod/src/herdr/acp_agent.rs
+  s_1732737472dc46::t_7c0555a2c265ae 404-413,415-430,432-451,453,457
+  s_1732737472dc46::t_e3aab605e5e9f2 383,414,431,452
+  s_1732737472dc46::t_782cac373437d1 379-382,384-386
+  s_1732737472dc46::t_7093a8cebeb0c8 593
+  s_1732737472dc46::t_46434864d32c4e 313-322
+  s_1732737472dc46::t_078dbc1f9ea358 741-749,814-820
+crates/ai/teammates/macrod/src/herdr/acp_agent/test.rs
+  s_1732737472dc46::t_a4e660a3e45058 1497-1561
+crates/ai/teammates/macrod/src/herdr/acp_agent/permission/test.rs
+  s_1732737472dc46::t_078dbc1f9ea358 45-50
+crates/ai/teammates/macrod/README.md
+  s_1732737472dc46::t_816a69497da919 93-98
+postmortems/2026/2026-12-08-pr0-queue-a-prompt-sent-before-the-last-was-answered.md
+  s_1732737472dc46::t_6481801abdbe64 1-64
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "2ef9317774fc8cd69cf4651000be9d3aab5ed4e4",
+  "prompts": {},
+  "sessions": {
+    "s_1732737472dc46": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "56fc06be-5d99-4183-848a-fb7d5b2fd778",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
