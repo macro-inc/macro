@@ -1,5 +1,5 @@
 import { formatLocale, t } from '@app/lib/i18n';
-import { EntityIcon } from '@core/component/EntityIcon';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
@@ -905,7 +905,8 @@ function CandidateLine(props: {
   return (
     <span class="flex min-w-0 flex-1 flex-col gap-0.5">
       <span class="flex min-w-0 items-center gap-1.5 text-sm font-medium text-ink">
-        <EntityIcon
+        <CrmRecordIcon
+          recordId={props.candidate.id}
           targetType={COPY[props.recordType].entityType}
           size="xs"
           class="shrink-0"

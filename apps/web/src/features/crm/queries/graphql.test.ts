@@ -15,6 +15,7 @@ beforeEach(() => {
 const company: GraphqlCrmCompanyQuickAccessFieldsFragment = {
   __typename: 'GraphqlSoupCrmCompany',
   name: 'Acme',
+  iconUrl: 'https://example.com/logo.png',
   teamId: 'team-1',
   hidden: false,
   domains: ['acme.example'],
@@ -63,6 +64,7 @@ describe('cached CRM company mentions', () => {
         teamId: 'team-1',
         ownerId: 'team-1',
         name: 'Acme',
+        iconUrl: 'https://example.com/logo.png',
         hidden: false,
         createdAt: company.createdAt,
         updatedAt: company.updatedAt,
@@ -145,3 +147,45 @@ it('does not resolve cached CRM mentions after permission loss', async () => {
   });
   expect(await pending).toEqual([]);
 });
+
+it.each([1000, 2000])(
+  'hydrates only the 50 displayed company hits among %i cached records',
+  async (count) => {
+    const records = new Map(
+      Array.from({ length: count }, (_, index) => [
+        `GraphqlSoupCrmCompany:company-${index}`,
+        { ...company, name: `Company ${index}` },
+      ])
+    );
+    const requests: string[][] = [];
+    const cache: Pick<CacheHost, 'readRecordsByKeys'> = {
+      readRecordsByKeys: async ({ keys }) => {
+        requests.push(keys);
+        return {
+          revision: INITIAL_CACHE_REVISION,
+          records: keys.flatMap((recordKey) => {
+            const record = records.get(recordKey);
+            return record ? [{ recordKey, record }] : [];
+          }),
+        };
+      },
+    };
+    const hits = Array.from({ length: 50 }, (_, index) =>
+      hit(`GraphqlSoupCrmCompany:company-${index}`)
+    );
+    const first = await materializeCachedGraphqlCrmCompanies(cache, hits);
+    expect(first).toHaveLength(50);
+    expect(first.every((record) => record.iconUrl === company.iconUrl)).toBe(
+      true
+    );
+    expect(requests.map((keys) => keys.length)).toEqual([50]);
+    records.set('GraphqlSoupCrmCompany:company-0', {
+      ...company,
+      name: 'Company 0',
+      iconUrl: null,
+    });
+    const updated = await materializeCachedGraphqlCrmCompanies(cache, hits);
+    expect(updated[0].iconUrl).toBeNull();
+    expect(requests.map((keys) => keys.length)).toEqual([50, 50]);
+  }
+);

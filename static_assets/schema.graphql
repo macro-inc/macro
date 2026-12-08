@@ -11075,6 +11075,10 @@ type GraphqlSoupCrmCompany implements GraphqlSoupEntity {
 	"""
 	description: String
 	"""
+	Logo URL resolved from the company's primary domain.
+	"""
+	iconUrl: String
+	"""
 	Whether email sync is enabled for this company.
 	"""
 	emailSync: Boolean!

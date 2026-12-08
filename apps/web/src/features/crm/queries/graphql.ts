@@ -43,6 +43,7 @@ export async function materializeCachedGraphqlCrmCompanies(
         ownerId: record.teamId,
         name: record.name || record.domains[0] || 'Unknown Company',
         hidden: record.hidden,
+        iconUrl: record.iconUrl,
         createdAt: record.createdAt,
         updatedAt: record.updatedAt,
         viewedAt: record.viewedAt,
