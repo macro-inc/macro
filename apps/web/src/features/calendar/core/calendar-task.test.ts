@@ -9,9 +9,11 @@ import {
   taskDayItem,
   taskDueDay,
   taskDueFlagId,
+  taskDueGridSpan,
   taskDueLabel,
   taskDueWindows,
   taskIdOfDueFlag,
+  taskSidebarDueLabel,
   tasksDueIn,
 } from './calendar-task';
 
@@ -249,5 +251,56 @@ describe('taskDueLabel', () => {
     expect(taskDueLabel(new Date(2025, 11, 1), now, 'en-US')).toBe(
       'Dec 1, 2025'
     );
+  });
+});
+
+describe('taskDueGridSpan', () => {
+  it('places whole-day due dates in the all-day lane and timed due dates on the time grid', () => {
+    expect(taskDueGridSpan({ due: undefined, timed: false })).toBeUndefined();
+    expect(
+      taskDueGridSpan({ due: new Date(2026, 11, 8, 0, 0), timed: false })
+    ).toEqual({
+      start: new Date(2026, 11, 8, 0, 0),
+      allDay: true,
+    });
+    expect(
+      taskDueGridSpan({ due: new Date(2026, 11, 9, 16, 0), timed: true })
+    ).toEqual({
+      start: new Date(2026, 11, 9, 16, 0),
+      end: new Date(2026, 11, 9, 16, 15),
+      allDay: false,
+    });
+  });
+});
+
+describe('taskSidebarDueLabel', () => {
+  const now = new Date(2026, 11, 8, 11);
+  const formatTime = (date: Date) => `${date.getHours()}h`;
+
+  it('appends the clock time only when the due date has a time', () => {
+    expect(
+      taskSidebarDueLabel(
+        { due: undefined, timed: false },
+        now,
+        'en-US',
+        formatTime
+      )
+    ).toBeUndefined();
+    expect(
+      taskSidebarDueLabel(
+        { due: new Date(2026, 11, 10), timed: false },
+        now,
+        'en-US',
+        formatTime
+      )
+    ).toBe('Thu');
+    expect(
+      taskSidebarDueLabel(
+        { due: new Date(2026, 11, 9, 16, 0), timed: true },
+        now,
+        'en-US',
+        formatTime
+      )
+    ).toBe('Wed 16h');
   });
 });

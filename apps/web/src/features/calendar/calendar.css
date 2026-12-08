@@ -1080,19 +1080,33 @@ html[data-touch-device="true"] .calendar-view-content {
 	}
 }
 
-/* A task's due flag reads as a task, not an event: the surface with a
-   hairline, whatever calendar colors the events around it. */
+/* A task's due flag reads as a task, not an event: rounded surface pill with
+   a hairline border, whatever calendar colors the events around it. */
 .calendar-view .fc .fc-event.calendar-task-due,
 .phone-month-bar.calendar-task-due,
 .calendar-task-due-chip {
-	--fc-event-bg-color: var(--color-surface);
-	--fc-event-border-color: var(--color-edge-button);
+	--fc-event-bg-color: var(--color-surface-2);
+	--fc-event-border-color: color-mix(in oklch, var(--color-content-0) 14%, transparent);
 	--fc-event-text-color: var(--color-ink);
 }
 
 .calendar-view .fc .fc-event.calendar-task-due {
+	border-radius: 9999px;
 	font-size: var(--text-xs);
 	line-height: var(--text-xs--line-height);
+}
+
+.calendar-view .fc .fc-event.calendar-task-due:has([data-overdue]) {
+	--fc-event-bg-color: color-mix(in oklch, var(--color-failure) 10%, var(--color-surface-2));
+	--fc-event-border-color: color-mix(in oklch, var(--color-failure) 45%, transparent);
+}
+
+.calendar-view .fc .fc-event.calendar-task-due:has([data-completed]) {
+	--fc-event-text-color: var(--color-ink-muted);
+}
+
+.calendar-view .fc .fc-event.calendar-task-due:has([data-completed]) .calendar-event-title {
+	text-decoration: line-through;
 }
 
 @media (hover: hover) {
@@ -1108,59 +1122,229 @@ html[data-touch-device="true"] .calendar-view-content {
 	color: var(--fc-event-text-color);
 }
 
-/* A task's time on the grid. Planned time is set aside, not taken: the
-   surface with a thin outline. Logged time is the same shape in a quiet
-   tint, and a planned block that passed unlogged fades to a dashed outline
-   with no fill. The timer's red edges a block while it times it. */
+/* Timed due marker on the time grid: a horizontal deadline rule at the due
+   hour with a compact pill hanging beneath it, distinct from duration blocks. */
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed {
+	--calendar-due-pin-accent: var(--color-warning);
+	--fc-event-bg-color: transparent;
+	--fc-event-border-color: transparent;
+	border: 0;
+	border-radius: 0;
+	background: transparent;
+	box-shadow: none;
+	min-height: 22px;
+	overflow: visible;
+}
+
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed:hover {
+	background-image: none;
+}
+
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed:has([data-overdue]) {
+	--calendar-due-pin-accent: var(--color-failure);
+}
+
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed:has([data-completed]) {
+	--calendar-due-pin-accent: var(--color-ink-subtle);
+}
+
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed .calendar-task-due-pin {
+	position: relative;
+	padding-top: 1px;
+}
+
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed .calendar-task-due-pin::before {
+	position: absolute;
+	top: 0;
+	right: 0;
+	left: 0;
+	height: 1.5px;
+	background: color-mix(in oklch, var(--calendar-due-pin-accent) 72%, transparent);
+	content: "";
+}
+
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed .calendar-task-due-pin-pill {
+	padding: 1px 6px;
+	border: 1px solid color-mix(in oklch, var(--calendar-due-pin-accent) 52%, transparent);
+	border-top-width: 0;
+	border-radius: 0 0.375rem 0.375rem 0.375rem;
+	background: color-mix(in oklch, var(--calendar-due-pin-accent) 12%, var(--color-surface-2));
+	color: var(--color-ink);
+	font-size: var(--text-xxs);
+	line-height: 1.35;
+}
+
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed .calendar-task-due-pin-time {
+	color: var(--color-ink-muted);
+	font-size: var(--text-xxs);
+}
+
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed:has([data-overdue]) .calendar-task-due-pin-time {
+	color: var(--color-failure);
+}
+
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed:has([data-completed]) .calendar-task-due-pin-pill {
+	background: var(--color-surface-2);
+	color: var(--color-ink-muted);
+}
+
+@media (hover: hover) {
+	.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed:hover .calendar-task-due-pin-pill {
+		background-image: linear-gradient(var(--color-hover), var(--color-hover));
+	}
+}
+
+/* A task's time on the grid. Planned time sits on a stepped card with a left
+   status rail so it reads as a tangible task beside saturated events. Logged
+   time takes a quiet accent tint, and missed time fades to a dashed outline. */
 .calendar-view .fc .fc-event.calendar-task-session,
 .calendar-agenda-session {
-	--fc-event-bg-color: var(--color-surface);
-	--fc-event-border-color: var(--color-ink-extra-muted);
+	--fc-event-bg-color: var(--color-surface-3);
+	--fc-event-border-color: color-mix(in oklch, var(--color-content-0) 14%, transparent);
 	--fc-event-text-color: var(--color-ink);
+	--calendar-session-rail: var(--color-ink-subtle);
+	border: 1px solid var(--fc-event-border-color);
+	border-left: 3px solid var(--calendar-session-rail);
 	font-size: var(--text-xs);
 	line-height: var(--text-xs--line-height);
 }
 
 .calendar-agenda-session {
-	border-color: var(--fc-event-border-color);
 	background-color: var(--fc-event-bg-color);
 	color: var(--fc-event-text-color);
 }
 
+.calendar-view .fc .fc-event.calendar-task-session:has([data-status-tone="in-progress"]),
+.calendar-agenda-session[data-status-tone="in-progress"] {
+	--calendar-session-rail: var(--color-task-status-in-progress);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-status-tone="in-review"]),
+.calendar-agenda-session[data-status-tone="in-review"] {
+	--calendar-session-rail: var(--color-task-status-in-review);
+}
+
 .calendar-view .fc .fc-event.calendar-task-session-logged,
 .calendar-agenda-session[data-session-kind="logged"] {
-	--fc-event-bg-color: var(--color-accent-bg);
-	--fc-event-border-color: var(--color-accent-bg);
+	--fc-event-bg-color: color-mix(in oklch, var(--color-accent) 13%, var(--color-surface-1));
+	--fc-event-border-color: color-mix(in oklch, var(--color-accent) 28%, transparent);
+	--calendar-session-rail: color-mix(in oklch, var(--color-accent) 55%, transparent);
+	border-left-width: 1px;
 }
 
 .calendar-view .fc .fc-event.calendar-task-session-missed,
 .calendar-agenda-session[data-session-kind="missed"] {
 	--fc-event-bg-color: transparent;
+	--fc-event-border-color: color-mix(in oklch, var(--color-content-0) 24%, transparent);
 	--fc-event-text-color: var(--color-ink-muted);
 	border-style: dashed;
+	border-left-width: 1px;
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-completed]),
+.calendar-agenda-session[data-completed] {
+	--fc-event-bg-color: var(--color-surface-2);
+	--fc-event-border-color: color-mix(in oklch, var(--color-content-0) 10%, transparent);
+	--fc-event-text-color: var(--color-ink-muted);
+	--calendar-session-rail: color-mix(in oklch, var(--color-task-status-completed) 48%, var(--color-surface-2));
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-completed]) .calendar-event-title,
+.calendar-agenda-session[data-completed] .calendar-event-title {
+	text-decoration: line-through;
 }
 
 .calendar-view .fc .fc-event.calendar-task-session:has([data-timing]),
 .calendar-agenda-session[data-timing] {
 	--fc-event-border-color: var(--color-failure);
+	--calendar-session-rail: var(--color-failure);
 }
 
-.calendar-view .fc .fc-event.calendar-task-session:has([data-completed]),
-.calendar-agenda-session[data-completed] {
-	--fc-event-text-color: var(--color-ink-muted);
+.calendar-view .fc .fc-event.calendar-task-session:has([data-session-selected]) {
+	z-index: 4;
+	--fc-event-bg-color: color-mix(in oklch, var(--color-accent) 14%, var(--color-surface-3));
+	--fc-event-border-color: var(--color-accent);
+	--calendar-session-rail: var(--color-accent);
+	--calendar-event-ring: 0 0 0 1px var(--color-accent);
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-session-selected]) .fc-event-resizer {
+	display: block;
+}
+
+.calendar-view .fc .fc-event.calendar-task-session .fc-event-resizer::after {
+	background: var(--color-accent);
 }
 
 @media (hover: hover) {
-	.calendar-view .fc .fc-event.calendar-task-session:hover {
+	.calendar-view .fc .fc-event.calendar-task-session:hover:not(.fc-event-dragging) .fc-event-resizer {
+		display: block;
+	}
+
+	.calendar-view .fc .fc-event.calendar-task-session:hover:not(.fc-event-mirror):not(:has([data-session-selected])) {
 		filter: none;
 		background-image: linear-gradient(var(--color-hover), var(--color-hover));
 	}
 }
 
+/* While dragging or resizing a planned block, keep a quiet ghost in its old
+   slot and lift the moving/resizing mirror in the task card's accent state. */
+.calendar-view .fc .fc-event.calendar-task-session.fc-event-dragging {
+	opacity: 0.4;
+	border-style: dashed;
+	border-left-width: 1px;
+}
+
+.calendar-view .fc .fc-event.calendar-task-session.fc-event-mirror {
+	--fc-event-bg-color: color-mix(in oklch, var(--color-accent) 18%, var(--color-surface-3));
+	--fc-event-border-color: var(--color-accent);
+	--fc-event-text-color: var(--color-ink);
+	--calendar-session-rail: var(--color-accent);
+	background: var(--fc-event-bg-color);
+	border: 1px solid var(--fc-event-border-color);
+	border-left: 3px solid var(--calendar-session-rail);
+	color: var(--fc-event-text-color);
+	box-shadow: 0 10px 24px rgb(0 0 0 / 0.35), 0 0 0 1px color-mix(in oklch, var(--color-accent) 35%, transparent);
+}
+
 .calendar-view .fc .fc-event.calendar-task-session > .fc-event-main {
 	width: 100%;
 	min-width: 0;
+	height: 100%;
 	color: var(--fc-event-text-color);
+}
+
+.calendar-view .fc .calendar-session-layout-stacked {
+	padding: 2px 6px;
+}
+
+.calendar-view .fc .calendar-session-layout-compact {
+	padding: 1px 6px;
+	justify-content: center;
+}
+
+.calendar-view .fc .calendar-session-layout-single-line {
+	padding: 0 6px;
+}
+
+.calendar-view .fc .calendar-session-time {
+	color: var(--color-ink-muted);
+	margin-top: 2px;
+	padding-left: 1.125rem;
+}
+
+.calendar-view .fc .calendar-session-layout-compact .calendar-session-time {
+	margin-top: 0;
+}
+
+.calendar-view .fc .calendar-session-layout-single-line .calendar-session-time {
+	margin-top: 0;
+	padding-left: 0;
+}
+
+.calendar-view .fc .calendar-session-content[data-live-drag] .calendar-session-time {
+	color: var(--color-accent);
+	font-weight: 500;
 }
 
 /* A task dragged over a day, or dropped on a time with Due date chosen,

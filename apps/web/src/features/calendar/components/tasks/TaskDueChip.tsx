@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import FlagIcon from '@icon/system/regular/flag.svg';
 import { cn } from '@ui/utils/classname';
+import { Show } from 'solid-js';
 import type { CalendarTask } from '../../core/calendar-task';
 import { TaskCheck } from './TaskCheck';
 
@@ -54,11 +55,12 @@ export function TaskDueChip(props: {
   overdue: boolean;
   canComplete: boolean;
   onComplete: () => void;
+  timeText?: string;
 }) {
   const title = () => props.task.title || t('calendar.untitledTask');
   return (
     <span
-      class="flex h-full min-w-0 items-center gap-1 px-1"
+      class="flex h-full min-w-0 items-center gap-1 px-1.5"
       data-calendar-task-due={props.task.id}
       data-completed={props.task.completed || undefined}
       data-overdue={props.overdue || undefined}
@@ -74,7 +76,55 @@ export function TaskDueChip(props: {
       <span class="calendar-event-title min-w-0 flex-1 truncate">
         {title()}
       </span>
+      <Show when={props.timeText}>
+        {(time) => (
+          <span class="calendar-event-time shrink-0 text-ink-muted tabular-nums">
+            {time()}
+          </span>
+        )}
+      </Show>
       <TaskDueFlag overdue={props.overdue} class="size-3" />
     </span>
+  );
+}
+
+/**
+ * A task due at a specific hour on the time grid: a horizontal deadline pin
+ * anchored to the due hour line, clearly distinct from planned time blocks.
+ */
+export function TaskDueTimedMarker(props: {
+  task: CalendarTask;
+  timeText: string;
+  overdue: boolean;
+  canComplete: boolean;
+  onComplete: () => void;
+}) {
+  const title = () => props.task.title || t('calendar.untitledTask');
+  return (
+    <div
+      class="calendar-task-due-pin flex w-full min-w-0 items-start"
+      data-calendar-task-due={props.task.id}
+      data-timed-due=""
+      data-completed={props.task.completed || undefined}
+      data-overdue={props.overdue || undefined}
+    >
+      <span class="calendar-task-due-pin-pill inline-flex max-w-full min-w-0 items-center gap-1">
+        <TaskDueFlag overdue={props.overdue} class="size-3" />
+        <TaskCheck
+          title={title()}
+          statusId={props.task.statusId}
+          completed={props.task.completed}
+          canComplete={props.canComplete}
+          onComplete={props.onComplete}
+          class="size-3.5"
+        />
+        <span class="calendar-event-title min-w-0 truncate font-medium">
+          {title()}
+        </span>
+        <span class="calendar-task-due-pin-time shrink-0 tabular-nums">
+          {props.timeText}
+        </span>
+      </span>
+    </div>
   );
 }
