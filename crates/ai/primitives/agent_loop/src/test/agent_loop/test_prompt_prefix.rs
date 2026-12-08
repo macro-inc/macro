@@ -2,14 +2,16 @@
 //! a provider caches of request N (its tools, then its system prompt, then its
 //! messages, in the order the provider reads them) is a prefix of request
 //! N+1. Providers cache a request as a byte prefix, so a request that changes
-//! anything before its newest message rewrites the whole conversation at the
-//! uncached price.
+//! anything before its newest message invalidates the cache from that point
+//! onward and bills everything after it at the uncached price.
 //!
 //! Each case scripts a session over a provider stand-in that records every
-//! request body. Sessions route through a real [`ModelRouter`] and replay
-//! earlier turns the way the in-memory runtime does, so every byte is the
-//! one the provider would see. The only breaks allowed are the [`Reset`]s a
-//! case names. Cases that break the invariant today are ignored with the
+//! decoded request body. Sessions route through a real [`ModelRouter`] and
+//! replay earlier turns the way the in-memory runtime does, then compare
+//! canonicalized decoded JSON items in provider cache order (raw transport
+//! formatting such as equivalent string escapes and provider tokenization are
+//! covered by production telemetry). The only breaks allowed are the [`Reset`]s
+//! a case names. Cases that break the invariant today are ignored with the
 //! branch that fixes them; a fix un-ignores its cases.
 
 use super::test_prompt_cache::LoadToolsStandIn;
@@ -392,10 +394,16 @@ impl Conversation {
     /// Every request extends the one before it, except where the case expects
     /// a reset, and each expected reset is real.
     fn assert_prefix_kept(&self) {
+        let mut seen = std::collections::HashSet::new();
         for (position, reset) in &self.resets {
             assert!(
-                *position < self.requests.len(),
-                "{reset:?} expected before a request that was never sent"
+                *position > 0 && *position < self.requests.len(),
+                "{reset:?} expected at invalid request index {position} (must be in 1..{})",
+                self.requests.len()
+            );
+            assert!(
+                seen.insert(*position),
+                "duplicate reset declared at request index {position} ({reset:?})"
             );
         }
         for (index, pair) in self.requests.windows(2).enumerate() {
@@ -408,10 +416,35 @@ impl Conversation {
                 .find(|(position, _)| *position == at)
                 .map(|(_, reset)| *reset);
             match reset {
-                Some(Reset::ModelSwitch | Reset::EffortSwitch | Reset::TierSwitch) => {
+                Some(Reset::ModelSwitch) => {
                     assert_ne!(
-                        earlier.settings, later.settings,
-                        "{context}: expected a {reset:?}, but the request settings did not change"
+                        earlier.model_setting(),
+                        later.model_setting(),
+                        "{context}: expected a ModelSwitch, but the wire model did not change"
+                    );
+                }
+                Some(Reset::EffortSwitch) => {
+                    assert_ne!(
+                        earlier.effort_setting(),
+                        later.effort_setting(),
+                        "{context}: expected an EffortSwitch, but the wire effort setting did not change"
+                    );
+                    assert_eq!(
+                        earlier.settings_without_effort(),
+                        later.settings_without_effort(),
+                        "{context}: EffortSwitch changed an unrelated request setting"
+                    );
+                }
+                Some(Reset::TierSwitch) => {
+                    assert_ne!(
+                        earlier.tier_setting(),
+                        later.tier_setting(),
+                        "{context}: expected a TierSwitch, but the wire tier setting did not change"
+                    );
+                    assert_eq!(
+                        earlier.settings_without_tier(),
+                        later.settings_without_tier(),
+                        "{context}: TierSwitch changed an unrelated request setting"
                     );
                 }
                 Some(Reset::Compaction) => {
@@ -420,6 +453,23 @@ impl Conversation {
                         earlier.standing(),
                         later.standing(),
                         "{context}: compaction may rewrite only the conversation"
+                    );
+                    assert_ne!(
+                        earlier.conversation(),
+                        later.conversation(),
+                        "{context}: expected compaction to rewrite the conversation on the wire"
+                    );
+                    assert!(
+                        !later.conversation().starts_with(earlier.conversation()),
+                        "{context}: compaction must replace earlier conversation rather than append"
+                    );
+                    assert!(
+                        later
+                            .conversation()
+                            .iter()
+                            .any(|(_, item)| item
+                                .contains("The earlier conversation was summarized")),
+                        "{context}: compacted summary did not reach the wire"
                     );
                 }
                 None => {
@@ -442,7 +492,7 @@ fn assistant(parts: Vec<AssistantMessagePart>) -> ChatMessage {
     }
 }
 
-/// `later` starts with every item of `earlier`, byte for byte.
+/// `later` starts with every canonicalized item of `earlier`, in order.
 fn assert_extends(context: &str, earlier: &CachedRequest, later: &CachedRequest) {
     for (index, (label, value)) in earlier.items.iter().enumerate() {
         let Some((later_label, later_value)) = later.items.get(index) else {

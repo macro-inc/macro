@@ -31,15 +31,25 @@ harness's for an external runtime, both carrying `gen_ai.conversation.id`.
 
 Model calls missed the prompt cache because the request rewrote what the
 session had already sent. Providers cache a request as a byte prefix (tools,
-then system, then messages), so such a call pays the uncached price for the
-whole conversation. The span's `macro.genai.prompt_cache.derived_reason`
-says what changed, and `changed_section` which system section.
+then system, then messages), so a mutation invalidates the cache from the
+changed prefix position onward and bills everything after it at the uncached
+price. The span metric covers ingested `chat_streaming` spans with reported
+usage (`macro.genai.prompt_cache.outcome`); `derived_reason` names what
+changed, and `changed_section` which system section.
+
+**Rollout / activation condition:** Deploy cache-miss telemetry first so the
+span metric and dashboard populate. Only activate or unmute the
+`agent-prompt-cache-breaks` monitor after the known prefix fixes deploy and
+the observed baseline drops below the 1% warning / 3% critical thresholds —
+the pre-fix break rate is ~10%, and `pages: false` still opens a GoAlert
+Notify alert. The first call after compaction currently counts as
+`history_changed` until telemetry names compaction itself.
 
 1. **Which change.** The "Cache misses by reason and changed section" widget.
    `tools_changed` is a tool added or reloaded mid-session; `system_changed`
    with a section is that section re-rendered between turns; `history_changed`
    is an earlier message replayed differently (reasoning, signatures, tool
-   results).
+   results) or the first call after compaction.
 2. **Reproduce.** Add or un-ignore the case in
    `crates/ai/primitives/agent_loop/src/test/agent_loop/test_prompt_prefix.rs`;
    it names the first item that changed.

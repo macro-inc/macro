@@ -3,9 +3,16 @@
 //
 // The prompt-cache monitor reads `macro.genai.prompt_cache.outcome` (hit,
 // partial_miss or miss), `macro.genai.prompt_cache.derived_reason` and
-// `macro.genai.prompt_cache.changed_section` on model-call spans, recorded by
-// agent_loop's metered calls. Renaming any of them, or a reason value,
-// empties it. Apply it only once that telemetry is deployed.
+// `macro.genai.prompt_cache.changed_section` on ingested `chat_streaming`
+// spans with reported usage, recorded by agent_loop's metered calls. Renaming
+// any of them, or a reason value, empties it.
+//
+// Rollout: deploy cache-miss telemetry first to collect the span metric and
+// dashboard baseline. Only activate or unmute `agent-prompt-cache-breaks` once
+// the known prefix fixes (`wolf/cache-fixed-tools`,
+// `wolf/cache-reasoning-replay`) deploy and the observed baseline drops below
+// the 1% warning / 3% critical thresholds — pre-fix rate is ~10%, and
+// `pages: false` still opens a GoAlert Notify alert.
 //
 // New resources, not adopted from the UI, so they are not `protect`ed.
 //
@@ -112,8 +119,9 @@ for (const part of PROMPT_PARTS) {
   );
 }
 
-// Every model call's prompt-cache outcome, and for a miss what the request
-// changed: a counted span metric, so it covers every call, not the sample.
+// Ingested `chat_streaming` spans with reported usage and a prompt-cache
+// outcome, and for a miss what the request changed: a counted span metric, so
+// it covers every ingested span with usage rather than only the indexed sample.
 const CACHE_OUTCOME = `${CHAT} @macro.genai.prompt_cache.outcome:*`;
 count('macro.agent.chat.prompt_cache', CACHE_OUTCOME, [
   byProvider,
@@ -441,9 +449,12 @@ prodMonitor('agent-tool-failures', {
 
 // Within a session every request extends the one before it
 // (.agents/rules/ai/prompt-cache.md), so once the known breaks are fixed a
-// call that rewrites its prefix is a regression: one rewrite of a 150k-token
-// GPT-6 Astra ultrafast session costs about $11. Before those fixes, about 1 call in 10 broke the
-// cache, so this fires until they deploy.
+// call that mutates its earlier prefix invalidates the cache from that point
+// onward: one changed tool or system line on a 150k-token GPT-6 Astra
+// ultrafast session costs about $11. Before those fixes deploy, about 1 call
+// in 10 breaks the cache, and `pages: false` still opens a GoAlert Notify
+// alert; keep this monitor muted (or hold activating it) until the fixes
+// deploy and the observed baseline drops below 1%/3%.
 prodMonitor('agent-prompt-cache-breaks', {
   title: CACHE_BREAKS_TITLE,
   service: 'agent-harness-service',
@@ -454,7 +465,7 @@ prodMonitor('agent-prompt-cache-breaks', {
   },
   pages: false,
   description:
-    'Agent model calls missed the prompt cache because the request changed its tools, system prompt or earlier messages mid-session. Find the reason and section in the "Cache misses by reason and changed section" widget.',
+    'Agent model calls missed the prompt cache because the request changed its tools, system prompt or earlier messages mid-session, invalidating the cache from that prefix position onward. Find the reason and section in the "Cache misses by reason and changed section" widget. Activate/unmute only after prefix fixes deploy and baseline is below 1%/3% (compaction misses currently count as history_changed).',
   dashboard: agentSessionsDashboard.url,
   runbook: 'docs/runbooks/agent-sessions.md#prompt-cache-breaks',
   alertDetail:

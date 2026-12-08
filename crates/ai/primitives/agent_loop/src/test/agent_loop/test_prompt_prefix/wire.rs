@@ -3,7 +3,7 @@
 
 use super::Provider;
 use crate::test::agent_loop::util::sse;
-use serde_json::{Value, json};
+use serde_json::{Map, Value, json};
 
 /// One scripted model response.
 pub(super) enum Reply {
@@ -172,66 +172,281 @@ fn gemini_sse(n: usize, reply: &Reply) -> String {
 
 /// What a provider reads of one request for its cache: every setting outside
 /// the cached content (any of which can pick a cache of its own), and the
-/// cached content in the order the provider reads it, one labeled item per
-/// tool, system block and message, as the bytes it was sent as.
+/// cached content in the order the provider reads it, as canonicalized decoded
+/// JSON items (not raw unparsed transport bytes; transport-level formatting
+/// such as equivalent string escapes and provider tokenization are left to
+/// telemetry).
 pub(super) struct CachedRequest {
+    provider: Provider,
     pub(super) settings: Value,
     pub(super) items: Vec<(String, String)>,
+    /// Leading `items` that belong to standing content (tools and system /
+    /// developer preamble); everything after is the conversation.
+    standing_len: usize,
 }
 
 impl CachedRequest {
     pub(super) fn of(provider: Provider, path: &str, body: &Value) -> Self {
         let mut settings = body.clone();
-        let sections: &[&str] = match provider {
+        let object = settings.as_object_mut().unwrap();
+        let mut items = Vec::new();
+        let standing_len = match provider {
             Provider::Anthropic => {
                 // Where a cache breakpoint sits is not part of what is cached.
-                strip_cache_control(&mut settings);
-                &["tools", "system", "messages"]
+                strip_anthropic_breakpoints(object);
+                push_section(&mut items, "tools", object.remove("tools"));
+                push_section(&mut items, "system", object.remove("system"));
+                let standing_len = items.len();
+                push_section(&mut items, "messages", object.remove("messages"));
+                standing_len
             }
             Provider::Responses => {
                 // Some models bill `instructions` uncached on every call.
                 assert!(body.get("instructions").is_none(), "{body}");
-                &["tools", "input"]
+                push_section(&mut items, "tools", object.remove("tools"));
+                push_prefixed_conversation(&mut items, "input", object.remove("input"))
             }
-            Provider::ChatCompletions => &["tools", "messages"],
-            Provider::Gemini => &["tools", "systemInstruction", "contents"],
+            Provider::ChatCompletions => {
+                push_section(&mut items, "tools", object.remove("tools"));
+                push_prefixed_conversation(&mut items, "messages", object.remove("messages"))
+            }
+            Provider::Gemini => {
+                push_section(&mut items, "tools", object.remove("tools"));
+                push_section(
+                    &mut items,
+                    "systemInstruction",
+                    object.remove("systemInstruction"),
+                );
+                let standing_len = items.len();
+                push_section(&mut items, "contents", object.remove("contents"));
+                standing_len
+            }
         };
-        let mut items = Vec::new();
-        for name in sections {
-            let entries = match settings.as_object_mut().unwrap().remove(*name) {
-                None => Vec::new(),
-                Some(Value::Array(entries)) => entries,
-                Some(other) => vec![other],
-            };
+        // Gemini names the model in the path.
+        settings["path"] = json!(path);
+        Self {
+            provider,
+            settings,
+            items,
+            standing_len,
+        }
+    }
+
+    /// Items in the tools and system/developer preamble sections.
+    pub(super) fn standing(&self) -> &[(String, String)] {
+        &self.items[..self.standing_len]
+    }
+
+    /// Items in the conversation after the standing preamble.
+    pub(super) fn conversation(&self) -> &[(String, String)] {
+        &self.items[self.standing_len..]
+    }
+
+    /// The wire field that identifies the model on this provider.
+    pub(super) fn model_setting(&self) -> Value {
+        match self.provider {
+            Provider::Anthropic | Provider::Responses | Provider::ChatCompletions => {
+                self.settings["model"].clone()
+            }
+            Provider::Gemini => self.settings["path"].clone(),
+        }
+    }
+
+    /// The wire field(s) that configure reasoning / thinking effort.
+    pub(super) fn effort_setting(&self) -> Value {
+        match self.provider {
+            Provider::Anthropic => {
+                json!([self.settings["thinking"], self.settings["output_config"]])
+            }
+            Provider::Responses => self.settings["reasoning"].clone(),
+            Provider::ChatCompletions => self.settings["reasoning_effort"].clone(),
+            Provider::Gemini => self.settings["generationConfig"]["thinkingConfig"].clone(),
+        }
+    }
+
+    /// All settings except the provider's effort field(s).
+    pub(super) fn settings_without_effort(&self) -> Value {
+        let mut stripped = self.settings.clone();
+        match self.provider {
+            Provider::Anthropic => {
+                let object = stripped.as_object_mut().unwrap();
+                object.remove("thinking");
+                object.remove("output_config");
+            }
+            Provider::Responses => {
+                stripped.as_object_mut().unwrap().remove("reasoning");
+            }
+            Provider::ChatCompletions => {
+                stripped.as_object_mut().unwrap().remove("reasoning_effort");
+            }
+            Provider::Gemini => {
+                if let Some(config) = stripped
+                    .get_mut("generationConfig")
+                    .and_then(Value::as_object_mut)
+                {
+                    config.remove("thinkingConfig");
+                }
+            }
+        }
+        stripped
+    }
+
+    /// The wire field that configures the service tier or inference speed.
+    pub(super) fn tier_setting(&self) -> Value {
+        match self.provider {
+            Provider::Anthropic => self.settings["speed"].clone(),
+            Provider::Responses | Provider::ChatCompletions => {
+                self.settings["service_tier"].clone()
+            }
+            Provider::Gemini => Value::Null,
+        }
+    }
+
+    /// All settings except the provider's tier / speed field.
+    pub(super) fn settings_without_tier(&self) -> Value {
+        let mut stripped = self.settings.clone();
+        match self.provider {
+            Provider::Anthropic => {
+                stripped.as_object_mut().unwrap().remove("speed");
+            }
+            Provider::Responses | Provider::ChatCompletions => {
+                stripped.as_object_mut().unwrap().remove("service_tier");
+            }
+            Provider::Gemini => {}
+        }
+        stripped
+    }
+}
+
+/// Push a section's items, distinguishing an array (`name[i]`) from a
+/// singleton value (`name`).
+fn push_section(items: &mut Vec<(String, String)>, name: &str, value: Option<Value>) {
+    match value {
+        None => {}
+        Some(Value::Array(entries)) => {
             for (index, entry) in entries.iter().enumerate() {
                 items.push((format!("{name}[{index}]"), entry.to_string()));
             }
         }
-        // Gemini names the model in the path.
-        settings["path"] = json!(path);
-        Self { settings, items }
-    }
-
-    /// Items in the tools and system sections.
-    pub(super) fn standing(&self) -> Vec<&(String, String)> {
-        self.items
-            .iter()
-            .filter(|(label, _)| {
-                ["tools[", "system[", "systemInstruction["]
-                    .iter()
-                    .any(|section| label.starts_with(section))
-            })
-            .collect()
+        Some(other) => items.push((name.to_owned(), other.to_string())),
     }
 }
 
-fn strip_cache_control(value: &mut Value) {
+/// Push a conversation array whose leading `system`/`developer` items form
+/// the standing system prompt, returning the index where conversation starts.
+fn push_prefixed_conversation(
+    items: &mut Vec<(String, String)>,
+    name: &str,
+    value: Option<Value>,
+) -> usize {
     match value {
-        Value::Object(object) => {
-            object.remove("cache_control");
-            object.values_mut().for_each(strip_cache_control);
+        None => items.len(),
+        Some(Value::Array(entries)) => {
+            let mut leading = true;
+            let mut standing_len = items.len();
+            for (index, entry) in entries.iter().enumerate() {
+                let role = entry.get("role").and_then(Value::as_str);
+                leading = leading && matches!(role, Some("system" | "developer"));
+                items.push((format!("{name}[{index}]"), entry.to_string()));
+                if leading {
+                    standing_len = items.len();
+                }
+            }
+            standing_len
         }
-        Value::Array(entries) => entries.iter_mut().for_each(strip_cache_control),
-        _ => {}
+        Some(other) => {
+            let is_system = matches!(
+                other.get("role").and_then(Value::as_str),
+                Some("system" | "developer")
+            );
+            items.push((name.to_owned(), other.to_string()));
+            if is_system {
+                items.len()
+            } else {
+                items.len() - 1
+            }
+        }
     }
+}
+
+/// Strip Anthropic `cache_control` markers only at protocol breakpoint
+/// positions (top level, `tools[i]`, `system[i]`, `messages[i].content[j]`),
+/// leaving any nested `cache_control` key inside tool schemas or tool inputs
+/// intact.
+fn strip_anthropic_breakpoints(body: &mut Map<String, Value>) {
+    body.remove("cache_control");
+    for key in ["tools", "system"] {
+        if let Some(Value::Array(blocks)) = body.get_mut(key) {
+            for block in blocks {
+                if let Value::Object(object) = block {
+                    object.remove("cache_control");
+                }
+            }
+        }
+    }
+    if let Some(Value::Array(messages)) = body.get_mut("messages") {
+        for message in messages {
+            if let Some(Value::Array(content)) = message.get_mut("content") {
+                for block in content {
+                    if let Value::Object(object) = block {
+                        object.remove("cache_control");
+                    }
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn anthropic_breakpoint_stripping_keeps_nested_payload_keys() {
+    let body = json!({
+        "model": "claude-sonnet-5-5",
+        "cache_control": {"type": "ephemeral"},
+        "tools": [{
+            "name": "Configure",
+            "input_schema": {
+                "type": "object",
+                "properties": {"cache_control": {"type": "string"}}
+            },
+            "cache_control": {"type": "ephemeral"}
+        }],
+        "system": [{
+            "type": "text",
+            "text": "You are Macro.",
+            "cache_control": {"type": "ephemeral"}
+        }],
+        "messages": [{
+            "role": "assistant",
+            "content": [{
+                "type": "tool_use",
+                "id": "call_1",
+                "name": "Configure",
+                "input": {"cache_control": "no-store"},
+                "cache_control": {"type": "ephemeral"}
+            }]
+        }]
+    });
+    let cached = CachedRequest::of(Provider::Anthropic, "/v1/messages", &body);
+    assert!(cached.settings.get("cache_control").is_none());
+    assert!(!cached.items[0].1.contains("\"ephemeral\""));
+    assert!(cached.items[0].1.contains("\"cache_control\""));
+    assert!(!cached.items[1].1.contains("\"cache_control\""));
+    assert!(!cached.items[2].1.contains("\"ephemeral\""));
+    assert!(cached.items[2].1.contains("\"no-store\""));
+}
+
+#[test]
+fn singleton_and_one_element_array_sections_produce_distinct_labels() {
+    let singleton = CachedRequest::of(
+        Provider::Anthropic,
+        "/v1/messages",
+        &json!({"model": "claude-sonnet-5-5", "system": "hello", "messages": []}),
+    );
+    let array = CachedRequest::of(
+        Provider::Anthropic,
+        "/v1/messages",
+        &json!({"model": "claude-sonnet-5-5", "system": ["hello"], "messages": []}),
+    );
+    assert_eq!(singleton.items[0].0, "system");
+    assert_eq!(array.items[0].0, "system[0]");
 }
