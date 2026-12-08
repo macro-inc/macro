@@ -76,6 +76,11 @@ describe('onboarding directory adapter', () => {
       ]);
       expect(mocks.query).not.toHaveBeenCalled();
       expect(mocks.catalog).toHaveBeenCalledOnce();
+      catalog.setSearch('airtable_oauth');
+      setPage([entry('airtable_oauth', 'Airtable')]);
+      expect(catalog.entries().map((tool) => tool.slug)).toEqual([
+        'airtable_oauth',
+      ]);
       catalog.setSearch('github');
       setPage([entry('github', 'Directory GitHub')]);
       expect(catalog.entries()).toEqual([

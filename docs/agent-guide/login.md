@@ -373,9 +373,10 @@ Work and personal account buttons use the existing Gmail linking flow. Skipping
 work email skips the secondary-account prompt. Verify that a Google return
 restores the correct step, shows the connected address, and allows continuation.
 
-Tools offer only apps Macro serves natively (the vendor's own MCP server, or
-GitHub's account link), never one that connects through Pipedream or Macro
-Connect. A stable featured list leads: Linear, Notion, GitHub, then startup
+Tools offer only apps with a native connection path (the vendor's own MCP
+server, or GitHub's account link), never an app only Pipedream or Macro Connect
+serves. Which source a connection then uses is still the server's choice: for
+someone on Macro Connect, an app Connect also serves connects through it. A stable featured list leads: Linear, Notion, GitHub, then startup
 tools such as PostHog and Stripe, then tools such as monday.com and Calendly.
 Its names and icons are the native catalog's (`native_apps.json`, checked by a
 test); the rest is one live paginated query of the native scope

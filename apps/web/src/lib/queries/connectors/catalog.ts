@@ -31,7 +31,8 @@ function catalogPlaceholder(
 /**
  * Which apps a catalog search covers: `all` the apps the user can connect,
  * or only those Macro serves `native`ly (the vendor's own MCP server, or
- * GitHub's account link), never through a hosted directory or Macro Connect.
+ * GitHub's account link), leaving out apps only a hosted directory or Macro
+ * Connect serves.
  */
 export type CatalogScope = 'all' | 'native';
 

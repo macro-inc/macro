@@ -14,8 +14,8 @@ export const NATIVE_GITHUB_TOOL = {
 /**
  * Apps shown first, before the native catalog loads, in our preferred browse
  * order. Every one is an app Macro serves natively (its vendor's own MCP
- * server, or GitHub's account link), never through a hosted directory or
- * Macro Connect, and one whose server accepts Macro's OAuth client (Dropbox
+ * server, or GitHub's account link), never one only a hosted directory or
+ * Macro Connect serves, and one whose server accepts Macro's OAuth client (Dropbox
  * and Zendesk's do not). Names and icons are the native catalog's
  * (`native_apps.json` in the connectors crate); a test keeps them equal.
  */

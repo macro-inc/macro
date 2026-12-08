@@ -8,12 +8,13 @@ const FEATURED_SLUGS: ReadonlySet<string> = new Set(
 
 /**
  * Stable featured apps plus one paginated, searchable catalog of the apps
- * Macro serves natively: onboarding never offers an app that would connect
- * through a hosted directory or Macro Connect.
+ * Macro serves natively: onboarding never offers an app only a hosted
+ * directory or Macro Connect serves.
  */
 export function createOnboardingToolCatalog() {
   // Featured apps keep their own entry, so the catalog's copy of one never
-  // shows beside it, on a search either.
+  // shows beside it. A search matches a featured app as the server matches
+  // its copy (name or slug), so excluding the copy never hides a match.
   const catalog = createConnectorCatalogSearch(() => FEATURED_SLUGS, 'native');
   return {
     search: catalog.searchInput,
@@ -21,8 +22,10 @@ export function createOnboardingToolCatalog() {
     entries: () => {
       const search = catalog.search().trim().toLowerCase();
       const featured = search
-        ? ONBOARDING_FEATURED_TOOLS.filter((tool) =>
-            tool.name.toLowerCase().includes(search)
+        ? ONBOARDING_FEATURED_TOOLS.filter(
+            (tool) =>
+              tool.name.toLowerCase().includes(search) ||
+              tool.slug.includes(search)
           )
         : ONBOARDING_FEATURED_TOOLS;
       return [

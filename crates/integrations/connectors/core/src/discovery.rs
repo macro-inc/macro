@@ -39,7 +39,8 @@ pub enum CatalogScope {
     #[default]
     All,
     /// Only apps a native source serves (an overlaid vendor MCP server, or
-    /// GitHub's account link): never the hosted directory or Macro Connect.
+    /// GitHub's account link), never one only the hosted directory or Macro
+    /// Connect serves. Which source a connection uses is still the rules'.
     Native,
 }
 
