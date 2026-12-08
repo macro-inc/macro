@@ -16,6 +16,7 @@ jobs:
     outputs:
       should_run: ${{ steps.filter.outputs.should_run == 'true' && 'true' || 'false' }}
       doppler_candidates: ${{ steps.filter.outputs.doppler_candidates }}
+      rpc_kms_interop: ${{ steps.filter.outputs.rpc_kms_interop }}
       query_data: ${{ steps.filter.outputs.query_data }}
       graphql_schema: ${{ steps.filter.outputs.graphql_schema }}
       rust_packages: ${{ steps.nextest-filter.outputs.rust_packages }}
@@ -80,6 +81,10 @@ jobs:
               - '**/Cargo.toml'
               - 'tooling/xtask/crates/xtask_doppler_bins/**'
               - .github/workflows/code_check_cloud_storage.yml
+            rpc_kms_interop:
+              - 'crates/platform/http/macro_rpc/**'
+              - 'infra/stacks/internal-pki/**'
+              - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_rpc_kms_interop.sh'
             graphql_schema:
               - 'static_assets/schema.graphql'
               - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'
@@ -773,6 +778,24 @@ jobs:
         run: cargo fmt --check
       - name: unused dependencies
         run: cargo shear --format github
+      - name: verify KMS certificates with Rust mTLS
+        if: needs.path-check.outputs.rpc_kms_interop == 'true'
+        run: |
+          set -euo pipefail
+
+          bun install --cwd infra --filter internal-pki-stack --frozen-lockfile
+          rpc_test_output=$(
+            bun infra/stacks/internal-pki/interop-fixture.ts |
+              cargo test --locked -p macro_rpc --lib tls::test::kms_provider_leaf_round_trip -- --exact --ignored --color never
+          ) || {
+            printf '%s\n' "$rpc_test_output"
+            exit 1
+          }
+          printf '%s\n' "$rpc_test_output"
+          if ! grep -Fq 'test result: ok. 1 passed;' <<< "$rpc_test_output"; then
+            echo "Expected the exact KMS mTLS test to run and pass" >&2
+            exit 1
+          fi
       - name: clippy
         run: |
           set -euo pipefail

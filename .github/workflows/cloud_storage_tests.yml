@@ -27,6 +27,7 @@ jobs:
     outputs:
       should_run: ${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && 'true' || 'false' }}
       doppler_candidates: ${{ steps.filter.outputs.doppler_candidates }}
+      rpc_kms_interop: ${{ steps.filter.outputs.rpc_kms_interop }}
       query_data: ${{ steps.filter.outputs.query_data }}
       graphql_schema: ${{ steps.filter.outputs.graphql_schema }}
       rust_packages: ${{ steps.nextest-filter.outputs.rust_packages }}
@@ -92,6 +93,10 @@ jobs:
               - '**/Cargo.toml'
               - 'tooling/xtask/crates/xtask_doppler_bins/**'
               - .github/workflows/code_check_cloud_storage.yml
+            rpc_kms_interop:
+              - 'crates/platform/http/macro_rpc/**'
+              - 'infra/stacks/internal-pki/**'
+              - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_rpc_kms_interop.sh'
             graphql_schema:
               - 'static_assets/schema.graphql'
               - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'
