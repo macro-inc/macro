@@ -585,7 +585,8 @@ function PropertyList(props: {
     () => props.existingPropertyIds ?? [],
     properties,
     () => props.searchTerm,
-    () => props.properties !== undefined
+    () => props.properties !== undefined,
+    () => props.forEntityType
   );
 
   const showTagAssignmentOption = createMemo(() => {

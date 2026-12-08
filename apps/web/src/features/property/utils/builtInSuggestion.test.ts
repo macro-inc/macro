@@ -1,10 +1,16 @@
+import type { PropertyOwner } from '@service-properties/generated/schemas/propertyOwner';
 import { expect, it } from 'vitest';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
+import type { Property, PropertyOption } from '../types';
 import {
   builtInPropertyNamed,
   builtInPropertySuggestion,
 } from './builtInSuggestion';
-import { isFrozenCompanyDealField } from './company-deal-fields';
+import {
+  isFrozenCompanyDealDefinition,
+  isFrozenCompanyDealField,
+} from './company-deal-fields';
+import { withDefinitionOptions } from './select-options';
 
 it('suggests the built-in property a look-alike name duplicates', () => {
   expect(builtInPropertySuggestion('Contact')?.propertyDefinitionId).toBe(
@@ -88,4 +94,86 @@ it('preserves editable custom company fields that are not covered by the write f
       owner: { scope: 'user', user_id: 'user@example.com' },
     })
   ).toBe(false);
+  expect(
+    isFrozenCompanyDealDefinition('COMPANY', {
+      id: field.propertyDefinitionId,
+      owner: field.owner,
+      displayName: field.displayName,
+      valueType: 'TAG',
+      isMultiSelect: false,
+    })
+  ).toBe(false);
+  expect(
+    isFrozenCompanyDealDefinition(undefined, {
+      id: field.propertyDefinitionId,
+      owner: field.owner,
+      displayName: field.displayName,
+      valueType: field.valueType,
+      isMultiSelect: false,
+    })
+  ).toBe(false);
+});
+
+it('restores definition ownership on GraphQL-loaded selects so team Deal Stage stays frozen on companies', () => {
+  const stageOption: PropertyOption = {
+    id: '01970000-0000-7000-8000-000000000010',
+    property_definition_id: field.propertyDefinitionId,
+    display_order: 0,
+    value: { type: 'string', value: 'Discovery' },
+    color: null,
+    created_at: '2026-01-01T00:00:00Z',
+    updated_at: '2026-01-01T00:00:00Z',
+  };
+  const userDealStageId = '01970000-0000-7000-8000-000000000009';
+  const graphqlProperties: Property[] = [
+    {
+      propertyId: 'prop-team-stage',
+      propertyDefinitionId: field.propertyDefinitionId,
+      displayName: 'Deal Stage',
+      valueType: 'SELECT_STRING',
+      isMultiSelect: false,
+      isSystemProperty: false,
+      owner: { scope: 'system' },
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+      value: [stageOption.id],
+    },
+    {
+      propertyId: 'prop-user-stage',
+      propertyDefinitionId: userDealStageId,
+      displayName: 'Deal Stage',
+      valueType: 'SELECT_STRING',
+      isMultiSelect: false,
+      isSystemProperty: false,
+      owner: { scope: 'system' },
+      createdAt: new Date(0),
+      updatedAt: new Date(0),
+      value: ['opt-1'],
+    },
+  ];
+  const optionsByDefinition = new Map<string, PropertyOption[]>([
+    [field.propertyDefinitionId, [stageOption]],
+  ]);
+  const ownersByDefinition = new Map<string, PropertyOwner>([
+    [field.propertyDefinitionId, field.owner],
+    [userDealStageId, { scope: 'user', user_id: 'macro|ada@example.com' }],
+  ]);
+
+  const resolved = withDefinitionOptions(
+    graphqlProperties,
+    optionsByDefinition,
+    ownersByDefinition
+  );
+
+  expect(isFrozenCompanyDealField('COMPANY', resolved[0])).toBe(true);
+  expect(resolved[0].options).toEqual([stageOption]);
+  expect(isFrozenCompanyDealField('COMPANY', resolved[1])).toBe(false);
+  expect(resolved[1].owner).toEqual({
+    scope: 'user',
+    user_id: 'macro|ada@example.com',
+  });
+  // Stable reference when options and owners already match.
+  expect(
+    withDefinitionOptions(resolved, optionsByDefinition, ownersByDefinition)
+  ).toBe(resolved);
 });

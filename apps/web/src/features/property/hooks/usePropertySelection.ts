@@ -1,12 +1,15 @@
+import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { type Accessor, createMemo, createSignal } from 'solid-js';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type { PropertyDefinitionDomain } from '../types';
+import { isFrozenCompanyDealDefinition } from '../utils/company-deal-fields';
 
 export function usePropertySelection(
   existingPropertyIds: () => string[],
   availableProperties: Accessor<PropertyDefinitionDomain[]>,
   searchQuery?: () => string,
-  includeProject: Accessor<boolean> = () => false
+  includeProject: Accessor<boolean> = () => false,
+  forEntityType?: Accessor<EntityType | undefined>
 ) {
   const [selectedPropertyIds, setSelectedPropertyIds] = createSignal<
     Set<string>
@@ -19,6 +22,7 @@ export function usePropertySelection(
   const filteredProperties = createMemo(() => {
     const query = searchQuery ? searchQuery().toLowerCase().trim() : '';
     const existingIds = existingPropertyIdsSet();
+    const targetEntityType = forEntityType?.();
 
     const filtered = availableProperties().filter(
       (property) =>
@@ -33,7 +37,9 @@ export function usePropertySelection(
         // Start Date has its own pill beside Due Date and its own row.
         property.id !== SYSTEM_PROPERTY_IDS.START_DATE &&
         // Time logged is the sum of a task's time entries, never set by hand.
-        property.id !== SYSTEM_PROPERTY_IDS.TIME_LOGGED
+        property.id !== SYSTEM_PROPERTY_IDS.TIME_LOGGED &&
+        // Company deal fields live on pipeline entries and are write-frozen on companies.
+        !isFrozenCompanyDealDefinition(targetEntityType, property)
     );
 
     // Then apply search filter

@@ -231,14 +231,29 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
     return sortPinnedProperties(visible, props.pinnedPropertyDefinitionOrder);
   });
 
-  const gridProperties = createMemo(() =>
+  const frozenDealProperties = createMemo(() =>
+    filteredProperties().filter((property) =>
+      isFrozenCompanyDealField(props.entityType, property)
+    )
+  );
+  const editableProperties = createMemo(() =>
     filteredProperties().filter(
+      (property) => !isFrozenCompanyDealField(props.entityType, property)
+    )
+  );
+  const gridProperties = createMemo(() =>
+    editableProperties().filter(
       (property) => !isNonUserMultiEntityProperty(property)
     )
   );
   const collectionProperties = createMemo(() =>
-    filteredProperties().filter(isNonUserMultiEntityProperty)
+    editableProperties().filter(isNonUserMultiEntityProperty)
   );
+  const hasContentAboveFrozen = () =>
+    (props.showTags !== false && isTaggableEntityType(props.entityType)) ||
+    gridProperties().length > 0 ||
+    collectionProperties().length > 0 ||
+    (props.canEdit && props.showAddProperty !== false);
   const defaultPinnedDefinitionIds = createMemo(
     () =>
       new Set([
@@ -540,6 +555,32 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
             <AddPropertyButton size="xs" class="m-px gap-1.5" />
           </div>
         </Show>
+
+        <Show when={frozenDealProperties().length > 0}>
+          <div
+            class={cn(
+              'flex flex-col gap-1.5',
+              hasContentAboveFrozen() &&
+                'mt-2 border-t border-edge-muted pt-2.5'
+            )}
+          >
+            <SidePanel.Grid class="auto-rows-[minmax(1.75rem,auto)] gap-y-1">
+              <Key each={frozenDealProperties()} by="propertyDefinitionId">
+                {(property) => (
+                  <FrozenCompanyDealRow
+                    property={property()}
+                    getEmptyLabel={emptyLabel}
+                  />
+                )}
+              </Key>
+            </SidePanel.Grid>
+            <p class="text-xs leading-4 text-ink-muted">
+              {t('crm.legacyCompanyDealFieldsNote', {
+                count: frozenDealProperties().length,
+              })}
+            </p>
+          </div>
+        </Show>
       </div>
     </Show>
   );
@@ -791,6 +832,44 @@ function SidePanelPropertyRow(props: {
             </PropertyRowActions.Root>
           </Show>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function FrozenCompanyDealRow(props: {
+  property: Property;
+  getEmptyLabel?: (property: Property) => JSX.Element | undefined;
+}) {
+  const empty = () => !hasValue(props.property);
+  return (
+    <div class="contents">
+      <span class="min-w-0 self-center truncate text-ink-muted">
+        {props.property.displayName}
+      </span>
+      <div class="flex min-w-0 max-w-full items-center self-center overflow-hidden">
+        <PropertyNS.Tooltip
+          property={props.property}
+          triggerClass="inline-flex"
+        >
+          <span class="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 px-2 text-xs text-ink-muted touch:h-9">
+            <Show
+              when={!empty()}
+              fallback={
+                <EmptyPropertyValue
+                  property={props.property}
+                  getEmptyLabel={props.getEmptyLabel}
+                />
+              }
+            >
+              <PropertyNS.Icon
+                property={props.property}
+                class="size-3 shrink-0"
+              />
+              <PropertyNS.Text property={props.property} class="min-w-0" />
+            </Show>
+          </span>
+        </PropertyNS.Tooltip>
       </div>
     </div>
   );
