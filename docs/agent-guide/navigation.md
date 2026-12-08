@@ -719,7 +719,10 @@ External (plug icon, `g x`) appears on the rail only with the
 
 Above Settings, the question-mark **Help** button opens a menu: **Message
 support** opens your support channel (hidden when you have none), **Book a call**
-opens the booking page, and **Email** starts an email to support.
+opens the booking page, and **Email** starts an email to support. **Hide this
+button**, below a divider, removes the Help button from the rail for good on
+this device (saved in localStorage under `macro:pref:sidebar:help-hidden`;
+delete that key to bring it back).
 
 The rail highlights the workspace shown by the **active split**, not every app
 named in the multi-split URL. Nested details keep their owning workspace selected
