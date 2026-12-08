@@ -725,7 +725,6 @@ impl<R: Repository, C: Calendars, D: Directory> Service<R, C, D> {
         };
         if existing.profile_id == profile_id
             && existing.booking.event_type_id == event_id
-            && existing.form_response_row_id == request.form_response_row_id
             && existing.booking.email == request.email.trim().to_lowercase()
             && existing.booking.starts_at == request.starts_at
         {

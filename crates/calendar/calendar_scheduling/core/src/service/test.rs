@@ -50,13 +50,28 @@ async fn booking_retry_is_idempotent_and_another_request_conflicts() {
     let cal = Arc::new(Calendar::default());
     let service = TestService::new(Arc::new(Memory::default()), cal.clone(), Members);
     let p = service.save("admin", None, profile(None)).await.unwrap();
-    let r = request();
+    let response_row_id = Uuid::now_v7();
+    let r = BookingRequest {
+        form_response_row_id: Some(response_row_id),
+        ..request()
+    };
     let a = service
         .book(p.id, p.event_types[0].id, r.clone())
         .await
         .unwrap();
-    let b = service.book(p.id, p.event_types[0].id, r).await.unwrap();
+    let b = service
+        .book(
+            p.id,
+            p.event_types[0].id,
+            BookingRequest {
+                form_response_row_id: Some(Uuid::now_v7()),
+                ..r
+            },
+        )
+        .await
+        .unwrap();
     assert_eq!(a.booking.id, b.booking.id);
+    assert_eq!(b.form_response_row_id, Some(response_row_id));
     assert_eq!(cal.creates.load(Ordering::SeqCst), 1);
     assert!(matches!(
         service.book(p.id, p.event_types[0].id, request()).await,
