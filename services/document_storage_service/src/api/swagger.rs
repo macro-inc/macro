@@ -663,6 +663,8 @@ impl Modify for StableTags {
         webhook_inbound::axum_router::list_webhooks,
         webhook_inbound::axum_router::patch_webhook,
         webhook_inbound::axum_router::validate_webhook,
+        // Served by event_stream_service, which the gateway routes these
+        // `/dss` paths to; documented here so clients keep one storage API.
         event_stream_inbound::stream_router::stream_events,
         event_stream_inbound::stream_router::stream_events_alias,
         event_stream_inbound::stream_router::event_catalog,

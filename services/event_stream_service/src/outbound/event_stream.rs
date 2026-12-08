@@ -1,5 +1,5 @@
-//! Event stream ports backed by DSS-owned services: bot ownership and GitHub
-//! installation claims.
+//! Event stream ports over other domains' repositories: bot ownership and
+//! GitHub installation claims.
 
 use bots_core::models::{BotId, BotOwner};
 use bots_core::ports::BotRepo;
