@@ -65,7 +65,15 @@ async fn events_apply_in_order_and_only_when_verified(pool: PgPool) {
     let keys = JwkSet {
         keys: vec![connector.public_jwk().clone()],
     };
-    let events = ConnectorEvents::new(keys, Arc::new(ConnectorAccess::new(config, grants)));
+    let events = ConnectorEvents::new(
+        keys,
+        Arc::new(ConnectorAccess::new(
+            config,
+            grants,
+            crate::connector::VendorRedirects::new(crate::guarded_http::AddressPolicy::AnyAddress)
+                .unwrap(),
+        )),
+    );
 
     let forged = set(
         &stranger,
