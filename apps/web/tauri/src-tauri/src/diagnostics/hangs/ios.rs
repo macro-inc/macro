@@ -164,8 +164,7 @@ unsafe fn capture(main: MainThread, out: &mut [u64; MAX_FRAMES]) -> usize {
     if read == 0 {
         let mut push = |address: u64| {
             let address = address & ADDRESS_MASK;
-            if address != 0 && count < MAX_FRAMES && (count == 0 || out[count - 1] != address)
-            {
+            if address != 0 && count < MAX_FRAMES && (count == 0 || out[count - 1] != address) {
                 out[count] = address;
                 count += 1;
             }
@@ -211,8 +210,7 @@ unsafe fn capture(_main: MainThread, _out: &mut [u64; MAX_FRAMES]) -> usize {
 fn describe(address: u64) -> String {
     let mut info: libc::Dl_info = unsafe { std::mem::zeroed() };
     // SAFETY: dladdr only reads loader tables; the main thread runs again.
-    if unsafe { libc::dladdr(address as *const c_void, &mut info) } == 0
-        || info.dli_fname.is_null()
+    if unsafe { libc::dladdr(address as *const c_void, &mut info) } == 0 || info.dli_fname.is_null()
     {
         return format!("?+0x{address:x}");
     }
