@@ -80,7 +80,7 @@ impl ShippedMetadata {
     /// `app`'s metadata, or its slug spelled as a name when none was
     /// shipped: an app added to the overlay table before its metadata is
     /// still listed.
-    fn app(&self, app: &ConnectorId) -> CatalogApp {
+    pub(crate) fn app(&self, app: &ConnectorId) -> CatalogApp {
         self.get(app).cloned().unwrap_or_else(|| CatalogApp {
             id: app.clone(),
             name: name_from_slug(app.as_str()),

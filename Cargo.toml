@@ -384,6 +384,7 @@ members = [
   "crates/importers/import_notion/outbound",
   "crates/importers/import_tracker/core",
   "crates/importers/import_tracker/outbound",
+  "crates/integrations/connector_client",
   "crates/integrations/connectors/core",
   "crates/integrations/connectors/inbound",
   "crates/integrations/connectors/outbound",
@@ -739,6 +740,7 @@ insta = { version = "1.48.0", features = ["json"] }
 isocountry = "0.3.2"
 itertools = "0.14"
 jsonschema = { version = "0.58.6", default-features = false }
+oauth2 = { version = "5.0", default-features = false }
 jsonwebtoken = { git = "https://github.com/whutchinson98/jsonwebtoken", features = [
   "rust_crypto",
 ] }
@@ -1151,6 +1153,7 @@ connection_gateway = { path = "services/connection_gateway_service" }
 connection_gateway_client = { path = "crates/clients/services/connection_gateway_client" }
 connection_gateway_models = { path = "crates/types/models/connection_gateway_models" }
 connection_outbound = { path = "crates/comms/connection/outbound", default-features = false }
+connector_client = { path = "crates/integrations/connector_client" }
 connectors_core = { path = "crates/integrations/connectors/core", default-features = false }
 connectors_inbound = { path = "crates/integrations/connectors/inbound", default-features = false }
 connectors_outbound = { path = "crates/integrations/connectors/outbound", default-features = false }

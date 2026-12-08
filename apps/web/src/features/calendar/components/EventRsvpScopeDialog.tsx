@@ -30,6 +30,38 @@ export function EventRsvpScopeDialog(props: {
 }) {
   const say = (read: () => string) => inEnglishWhen(props.english, read);
   const options = () => inEnglishWhen(props.english, scopeOptions);
+
+  // Move initial desktop focus to the selected scope option so Kobalte does
+  // not focus the header close button and open its tooltip over the first item.
+  let radioGroupRef: HTMLDivElement | undefined;
+  const focusSelectedScope = (event: Event) => {
+    const selected =
+      radioGroupRef?.querySelector<HTMLInputElement>(
+        'input[type="radio"]:checked'
+      ) ??
+      radioGroupRef?.querySelector<HTMLInputElement>('input[type="radio"]');
+    if (!selected) return;
+    event.preventDefault();
+    selected.focus({ preventScroll: true });
+  };
+
+  const confirmOnEnter = (event: KeyboardEvent) => {
+    if (
+      event.key !== 'Enter' ||
+      event.repeat ||
+      event.defaultPrevented ||
+      event.isComposing ||
+      event.altKey ||
+      event.ctrlKey ||
+      event.metaKey ||
+      event.shiftKey
+    ) {
+      return;
+    }
+    event.preventDefault();
+    props.onConfirm();
+  };
+
   return (
     <Show
       when={isMobile()}
@@ -37,6 +69,7 @@ export function EventRsvpScopeDialog(props: {
         <Dialog
           open={props.open}
           onOpenChange={(open) => !open && props.onClose()}
+          onOpenAutoFocus={focusSelectedScope}
         >
           <Panel depth={2} class="max-w-[calc(100vw-2rem)] rounded-xl text-ink">
             <Panel.Header class="gap-1 px-2">
@@ -55,10 +88,12 @@ export function EventRsvpScopeDialog(props: {
             </Panel.Header>
             <Panel.Body class="flex flex-col gap-3 p-3">
               <RadioGroup
+                ref={radioGroupRef}
                 value={props.scope}
                 onChange={(value) =>
                   props.onScopeChange(value as CalendarRsvpScope)
                 }
+                onKeyDown={confirmOnEnter}
                 aria-label={say(() => t('calendar.rsvpAppliesTo'))}
                 class="max-w-80 text-sm text-ink-muted"
               >
@@ -127,6 +162,7 @@ export function EventRsvpScopeDialog(props: {
                     );
                     if (option) props.onScopeChange(option.scope);
                   }}
+                  onKeyDown={confirmOnEnter}
                   aria-label={say(() => t('calendar.rsvpAppliesTo'))}
                   class="flex flex-col gap-1"
                 >

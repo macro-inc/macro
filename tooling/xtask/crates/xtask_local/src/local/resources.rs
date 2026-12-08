@@ -64,6 +64,13 @@ pub const IMAP_CREDENTIAL_KMS_ALIAS: &str = "alias/macro-local-imap-credentials"
 /// keys with.
 pub const MICROSOFT_TOKEN_KMS_ALIAS: &str = "alias/macro-local-microsoft-token";
 
+/// The key the services seal connector grants' refresh tokens with
+/// (`CONNECTOR_GRANT_KMS_KEY_ID`).
+pub const CONNECTOR_GRANT_KMS_ALIAS: &str = "alias/macro-local-connector-grants";
+
+/// The local connector service's vault key (`CONNECTOR_KMS_KEY_ID`).
+pub const CONNECTOR_KMS_ALIAS: &str = "alias/macro-local-connector-vault";
+
 /// Asymmetric P-256 key DSS signs its ES256 OpenBao login JWTs with. Its
 /// public half is written to `passwords-jwt.public.pem` in the instance's
 /// generated directory for `infra/local/openbao/bootstrap.py`.

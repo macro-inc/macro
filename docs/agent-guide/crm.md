@@ -890,6 +890,11 @@ the current browser, separately for each pipeline. Choose a sort from **Sort**
 or a table column's menu, leave through Home and reopen Customers, then reload:
 the property and direction stay selected. Another pipeline keeps its own settings.
 Named table and board views retain their shared settings through the same walk.
+A saved-view change blocked by a busy pipeline uses the existing failure toast:
+**This view is busy. Try again in a moment.** The view restores its saved settings
+and reloads; choose the setting again to retry. Verify that the rejected change
+leaves the stored sort untouched and that the same change saves once the pipeline
+is available.
 Ask Macro's `ListPipelines` includes saved view IDs, names and current sort keys.
 `EditPipeline.viewSort` replaces one named view's sort using existing field names;
 `sort: []` clears it. A sort-only edit preserves filters, layout and board grouping.

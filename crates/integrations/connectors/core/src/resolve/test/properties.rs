@@ -153,8 +153,8 @@ proptest! {
         (connections, shuffled) in any_connections()
             .prop_flat_map(|connections| (Just(connections.clone()), Just(connections).prop_shuffle())),
     ) {
-        let resolution = resolve(&user(), &overlays(), connections);
-        let reordered = resolve(&user(), &overlays(), shuffled);
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
+        let reordered = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), shuffled);
 
         let mut keys: Vec<_> = resolution.mcp.resolved().iter().map(|r| r.key.clone()).collect();
         let count = keys.len();
@@ -175,7 +175,7 @@ proptest! {
     fn status_matches_use(
         connections in any_connections(),
     ) {
-        let resolution = resolve(&user(), &overlays(), connections);
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
 
         for resolved in resolution.mcp.resolved() {
             prop_assert_eq!(resolved.status == Status::Connected, resolved.mcp.is_some());
@@ -195,7 +195,7 @@ proptest! {
     fn handles_come_only_from_the_designated_source(
         connections in any_connections(),
     ) {
-        let resolution = resolve(&user(), &overlays(), connections.clone());
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections.clone());
 
         for handle in resolution.mcp.handles() {
             let source = mcp_input(&connections, handle).source;
@@ -211,7 +211,7 @@ proptest! {
     fn disabled_is_never_used(
         connections in any_connections(),
     ) {
-        let resolution = resolve(&user(), &overlays(), connections.clone());
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections.clone());
 
         for handle in resolution.mcp.handles() {
             prop_assert!(mcp_input(&connections, handle).enabled);
@@ -228,7 +228,7 @@ proptest! {
     fn api_comes_from_the_counted_connection(
         connections in any_connections(),
     ) {
-        let resolution = resolve(&user(), &overlays(), connections.clone());
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections.clone());
 
         for handle in resolution.mcp.handles() {
             let Some(app) = app_of(handle.key()) else { continue };
@@ -255,7 +255,7 @@ proptest! {
         connections in any_connections(),
     ) {
         let overlays = overlays();
-        let resolution = resolve(&user(), &overlays, connections.clone());
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays, &ConnectorSupport::default(), connections.clone());
 
         for handle in resolution.mcp.handles() {
             let input = mcp_input(&connections, handle);
@@ -276,7 +276,7 @@ proptest! {
         connections in any_connections(),
         selection in any_selection(),
     ) {
-        let resolution = resolve(&user(), &overlays(), connections);
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
         let scoped = resolution.mcp.scoped(&selection);
 
         let owners: Vec<_> = resolution.mcp.handles().map(|handle| handle.key().clone()).collect();
@@ -300,10 +300,120 @@ proptest! {
     fn only_the_owners_connections(
         connections in any_connections(),
     ) {
-        let resolution = resolve(&user(), &overlays(), connections);
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
 
         for handle in &resolution.api {
             prop_assert_eq!(handle.user(), &user());
+        }
+    }
+}
+
+/// Any connection, the connector's included.
+fn any_connection_with_the_connector(
+    index: usize,
+) -> impl Strategy<Value = SourceConnection<NoSession>> {
+    (any_connection(index), any::<bool>(), 0..APPS.len()).prop_map(
+        |(connection, connector, target)| {
+            if !connector {
+                return connection;
+            }
+            SourceConnection {
+                source: SourceKind::ConnectV2,
+                key: app_key(APPS[target]),
+                ..connection
+            }
+        },
+    )
+}
+
+fn any_connections_with_the_connector() -> impl Strategy<Value = Vec<SourceConnection<NoSession>>> {
+    (0..12usize).prop_flat_map(|count| {
+        (0..count)
+            .map(any_connection_with_the_connector)
+            .collect::<Vec<_>>()
+    })
+}
+
+/// Which apps the connector serves, and of those which with an API.
+fn any_connector_support() -> impl Strategy<Value = ConnectorSupport> {
+    proptest::collection::vec((any::<bool>(), any::<bool>()), APPS.len()).prop_map(|served| {
+        ConnectorSupport::new(
+            APPS.iter()
+                .zip(served)
+                .filter(|(_, (serves, _))| *serves)
+                .map(|(slug, (_, api))| (app(slug), Surfaces::new(true, api))),
+        )
+    })
+}
+
+/// Everything the answer says, API handles included.
+fn full_summary(
+    resolution: &Resolution<NoSession>,
+) -> (Vec<(ConnectorKey, String, Status, bool)>, Vec<ConnectorId>) {
+    (
+        summary(resolution),
+        resolution
+            .api
+            .iter()
+            .map(|handle| handle.app().clone())
+            .collect(),
+    )
+}
+
+proptest! {
+    /// With `connect-v2` off the answer is the one from before the flag:
+    /// whatever the connector holds or serves changes nothing.
+    #[test]
+    fn flag_off_ignores_the_connector(
+        connections in any_connections_with_the_connector(),
+        connector in any_connector_support(),
+    ) {
+        let without: Vec<_> = connections
+            .iter()
+            .filter(|connection| connection.source != SourceKind::ConnectV2)
+            .cloned()
+            .collect();
+
+        let flagged_off = resolve(&user(), ConnectV2Flag::Off, &overlays(), &connector, connections);
+        let before_the_flag = resolve(
+            &user(),
+            ConnectV2Flag::Off,
+            &overlays(),
+            &ConnectorSupport::default(),
+            without,
+        );
+
+        prop_assert_eq!(full_summary(&flagged_off), full_summary(&before_the_flag));
+    }
+
+    /// With `connect-v2` on, an app counts only through the connector (where
+    /// it serves the app) or the GitHub link (GitHub alone): never
+    /// Pipedream, never a native overlay. Servers by URL still count.
+    #[test]
+    fn flag_on_counts_only_the_connector_and_macros_own_apps(
+        connections in any_connections_with_the_connector(),
+        connector in any_connector_support(),
+    ) {
+        let inputs = connections.clone();
+        let resolution = resolve(&user(), ConnectV2Flag::On, &overlays(), &connector, connections);
+
+        for handle in resolution.mcp.handles() {
+            let input = mcp_input(&inputs, handle);
+            match handle.key() {
+                ConnectorKey::App(app) if app.as_str() == "github" => {
+                    prop_assert_eq!(input.source, SourceKind::GithubLink);
+                }
+                ConnectorKey::App(app) => {
+                    prop_assert_eq!(input.source, SourceKind::ConnectV2);
+                    prop_assert!(connector.surfaces(app).is_some());
+                }
+                ConnectorKey::Server(_) => prop_assert_eq!(input.source, SourceKind::Native),
+            }
+        }
+        for handle in &resolution.api {
+            let input = api_input(&inputs, handle);
+            prop_assert_eq!(input.source, SourceKind::ConnectV2);
+            prop_assert!(connector.surfaces(handle.app()).is_some_and(|surfaces| surfaces.api()));
         }
     }
 }

@@ -605,7 +605,7 @@ pub async fn run() -> anyhow::Result<()> {
     // read users' connections through it. Native OAuth state shares the
     // Redis cognition's other state lives in.
     let connectors = connectors_outbound::composition::compose(
-        cognition_config.connectors_config()?,
+        cognition_config.connectors_config().await?,
         pool.clone(),
         Arc::new(
             redis::Client::open(cognition_config.redis_host.as_ref())
@@ -629,7 +629,15 @@ pub async fn run() -> anyhow::Result<()> {
     // authentication_service holds; what this process hands out is always
     // single-user and minutes from expiry.
     let mcp_credentials = WithMacroMcp::new(
-        ConnectorsMcpCredentials::new(Arc::clone(&connectors_service)),
+        // The connector service's connections are signed per request and go
+        // only to its configured API origin (http on a local stack alone).
+        ConnectorsMcpCredentials::new(Arc::clone(&connectors_service)).with_connector(
+            agent_egress_outbound::mcp_credentials::ConnectorOrigin::new(
+                url::Url::parse(service_urls::ConnectorApiUrl::new()?.as_str())
+                    .context("the connector API is not a URL")?,
+                matches!(config.environment, Environment::Local),
+            ),
+        ),
         MacroApiTokenSigner::new(
             pool.clone(),
             config.macro_api_token_issuer.as_ref(),
