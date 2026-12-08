@@ -5,7 +5,7 @@ export default {
   replaceLogo: 'Replace logo',
   resetLogo: 'Reset to automatic',
   logoFailed: 'Could not update company logo. Please try again.',
-  logoFormat: 'Choose a PNG, JPG, WebP, or GIF image smaller than 16 MB',
+  logoFormat: 'Choose a PNG, JPG, WebP, or GIF image up to 2 MiB',
   emailTeam: 'Email team',
   email: 'Email',
   addTask: 'Add task',

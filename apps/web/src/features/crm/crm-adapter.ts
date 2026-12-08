@@ -508,7 +508,7 @@ export function createAppCrmContext(): CrmContext {
               resolveUploadContentType(file) ?? ''
             ) ||
             !file.size ||
-            file.size > 16 * 1000 * 1000
+            file.size > 2 * 1024 * 1024
           ) {
             deps.feedback.failure(t('crmRecord.logoFormat'));
             return;

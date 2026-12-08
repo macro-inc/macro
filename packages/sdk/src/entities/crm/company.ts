@@ -227,7 +227,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   /**
    * Set the logo.
    *
-   * Use a PNG, JPEG, GIF or WebP uploaded by you with macro.images.upload().
+   * Use a PNG, JPEG, GIF or WebP (at most 2 MiB) uploaded by you with macro.images.upload().
    * Replaces the automatic domain logo for the whole team.
    * @write
    * @idempotent
