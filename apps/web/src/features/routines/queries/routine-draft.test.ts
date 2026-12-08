@@ -73,7 +73,7 @@ const legacy = {
 
 function draft(): ScheduleDraft {
   return {
-    ...createEmptyDraft('anthropic/claude-sonnet-4-5'),
+    ...createEmptyDraft('anthropic/claude-sonnet-5-5'),
     name: ' Summary ',
     prompt: ' Summarize updates ',
   };
@@ -678,7 +678,7 @@ describe('routines with steps', () => {
       prompt: '',
       user_prompt: 'Summarize updates',
       mcp_servers: [],
-      model: 'anthropic/claude-sonnet-4-5',
+      model: 'anthropic/claude-sonnet-5-5',
     });
   });
 

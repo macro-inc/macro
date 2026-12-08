@@ -3,6 +3,11 @@ import { format } from 'date-fns';
 import { createRoot, createSignal } from 'solid-js';
 import { afterEach, describe, expect, it, onTestFinished } from 'vitest';
 import {
+  organizerKeptGuests,
+  shownComposerGuests,
+} from '../../core/composer-guests';
+import { createComposerOptionalFields } from '../../primitives/create-composer-optional-fields';
+import {
   type CreateCalendarEventFormControllerOptions,
   createCalendarEventFormController,
 } from './create-calendar-event-form-controller';
@@ -73,6 +78,21 @@ function controllerFor(
   });
 }
 
+it('replaces and removes a saved provider call only in the submitted draft', () => {
+  const controller = controllerFor(
+    { title: 'Saved event', conference: 'google_meet' },
+    { isEdit: true }
+  );
+  expect(controller.submitValues()?.conference).toBeUndefined();
+  controller.setField('conference', 'macro');
+  expect(controller.initialConferenceChoice()).toBe('google_meet');
+  expect(controller.submitValues()?.conference).toBe('none');
+  expect(controller.submitValues()?.conferenceChoice).toBe('macro');
+  controller.setField('conference', 'none');
+  expect(controller.submitValues()?.conference).toBe('none');
+  controller.setField('conference', 'google_meet');
+  expect(controller.submitValues()?.conference).toBeUndefined();
+});
 it('never uses an imported point baseline to create a new zero-duration event', () => {
   const controller = controllerFor({
     title: 'New point',
@@ -354,6 +374,25 @@ describe('a form whose clock is in another zone than the device’s', () => {
     expect(controller.canSave()).toBe(false);
   });
 
+  it('keeps the event’s length in its zone when the start moves', () => {
+    // London skips 01:00–02:00 on March 31, 2030: 2.5 hours in New York are
+    // 90 minutes on the device's clock.
+    onDeviceIn('Europe/London');
+    const controller = controllerFor(
+      {
+        title: 'Offsite',
+        start: '2030-03-31T00:30',
+        end: '2030-03-31T03:00',
+      },
+      inNewYork
+    );
+    controller.setStart('2030-04-01T00:30');
+    expect(controller.state()).toMatchObject({
+      start: '2030-04-01T00:30',
+      end: '2030-04-01T03:00',
+    });
+  });
+
   it('warns about guests once the event ended in its own zone', () => {
     // An hour ago in Kiritimati is tomorrow on a New York device's clock.
     onDeviceIn('America/New_York');
@@ -470,11 +509,31 @@ describe('pastEventWarning', () => {
   });
 });
 
+it('restores the last edited clocks after toggling all-day and moving dates', () => {
+  const controller = controllerFor({
+    title: 'Planning',
+    start: '2030-01-01T12:45',
+    end: '2030-01-01T14:15',
+  });
+  controller.setEnd('2030-01-01T15:30');
+  controller.setAllDay(true);
+  controller.setStart('2030-01-03');
+  controller.setAllDay(false);
+  expect(controller.state()).toMatchObject({
+    allDay: false,
+    start: '2030-01-03T12:45',
+    end: '2030-01-03T15:30',
+  });
+  controller.setAllDay(true);
+  controller.setAllDay(false);
+  expect(controller.state().end).toBe('2030-01-03T15:30');
+});
+
 describe('conferencing selection', () => {
-  it('defaults new events to Macro without requesting provider conferencing', () => {
+  it('leaves the call unset on first use without requesting provider conferencing', () => {
     const controller = controllerFor({ title: 'Planning' });
-    expect(controller.state().conference).toBe('macro');
-    expect(controller.submitValues()?.conferenceChoice).toBe('macro');
+    expect(controller.state().conference).toBe('none');
+    expect(controller.submitValues()?.conferenceChoice).toBe('none');
     expect(controller.submitValues()?.conference).toBeUndefined();
   });
 
@@ -599,14 +658,26 @@ describe('out of office', () => {
       title: 'Sync',
       guests: 'guest@example.com',
       location: 'HQ',
+      description: 'Initial notes',
     });
+    controller.setField('description', 'Edited notes');
     controller.setEventKind('out_of_office');
+    controller.setOutOfOffice({
+      autoDeclineMode: 'decline_all_conflicting_invitations',
+      declineMessage: 'Away',
+    });
     controller.setEventKind('default');
 
     const values = controller.submitValues();
     expect(values?.outOfOffice).toBeUndefined();
     expect(values?.guestEmails).toEqual(['guest@example.com']);
     expect(values?.location).toBe('HQ');
+    expect(values?.description).toBe('Edited notes');
+    controller.setEventKind('out_of_office');
+    expect(controller.state().outOfOffice?.declineMessage).toBe('Away');
+    expect(controller.submitValues()?.description).toBe('');
+    controller.setEventKind('default');
+    controller.setField('description', 'Initial notes');
     expect(controller.isDirty()).toBe(false);
   });
 
@@ -762,7 +833,7 @@ it('drops guest permissions picked before switching to a calendar without them',
   expect(controller.submitValues()?.guestPolicy).toBeUndefined();
 });
 
-it('preserves a requested conference on an unsupported calendar until the user resolves it', () => {
+it('clears an unsupported call when switching to an account without a remembered choice', () => {
   const controller = controllerFor(
     { ...timedRange(3), title: 'Meeting', conference: 'google_meet' },
     {
@@ -786,11 +857,8 @@ it('preserves a requested conference on an unsupported calendar until the user r
     }
   );
   controller.setField('calendarId', 'personal');
-  expect(controller.state().conference).toBe('google_meet');
-  expect(controller.conferenceError()).toContain('cannot create');
-  expect(controller.canSave()).toBe(false);
-  expect(controller.submitValues()).toBeUndefined();
-  controller.setField('conference', 'none');
+  expect(controller.state().conference).toBe('none');
+  expect(controller.conferenceError()).toBeUndefined();
   expect(controller.canSave()).toBe(true);
   expect(controller.submitValues()).toBeDefined();
 });
@@ -896,5 +964,143 @@ describe('moving the start', () => {
     });
     controller.setStart('2030-01-01T08:00');
     expect(controller.state().end).toBe('2030-01-01T09:00');
+  });
+});
+
+it('keeps optional values in summaries until their editor is requested', () => {
+  createRoot((dispose) => {
+    const [value, setValue] = createSignal('Saved notes');
+    const fields = createComposerOptionalFields({
+      value,
+      disabled: () => false,
+    });
+    expect(fields.initiallyVisible('description')).toBe(true);
+    expect(fields.visible('description')).toBe(false);
+    expect(fields.reveal('description')).toBe(true);
+    expect(fields.visible('description')).toBe(true);
+    setValue('Edited notes');
+    expect(fields.visible('description')).toBe(true);
+    expect(value()).toBe('Edited notes');
+    expect(fields.remove('description')).toBe(false);
+    setValue('');
+    expect(fields.remove('description')).toBe(true);
+    expect(fields.visible('description')).toBe(false);
+    dispose();
+  });
+});
+
+it('does not open a disabled optional editor or discard its saved value', () => {
+  createRoot((dispose) => {
+    const value = () => 'Saved location';
+    const fields = createComposerOptionalFields({
+      value,
+      disabled: () => true,
+    });
+    expect(fields.reveal('location')).toBe(false);
+    expect(fields.visible('location')).toBe(false);
+    expect(fields.remove('location')).toBe(false);
+    expect(value()).toBe('Saved location');
+    dispose();
+  });
+});
+
+describe('composer guest picker selection', () => {
+  it('never offers the organizer and keeps them when every guest is unchecked', () => {
+    const organizer = guest('host@example.com');
+    const attendee = guest('person@example.com');
+    let saved = [organizer, attendee];
+    const picker = organizerKeptGuests(saved, 'HOST@example.com', (next) => {
+      saved = next;
+    });
+    expect(picker.pickable).toEqual([attendee]);
+    picker.change([]);
+    expect(saved).toEqual([organizer]);
+  });
+});
+
+describe('the guests the composer lists', () => {
+  const attendee = (
+    email: string,
+    flags: { isOrganizer?: boolean; isSelf?: boolean } = {}
+  ) => ({
+    email,
+    isOptional: false,
+    isOrganizer: flags.isOrganizer ?? false,
+    isSelf: flags.isSelf ?? false,
+    responseStatus: 'accepted' as const,
+  });
+  const emails = (guests: SelectedEventEditorGuest[]) =>
+    guests.map((item) => item.data.email);
+
+  it('lists the viewer invited by someone else, as the only guest', () => {
+    const attendees = [
+      attendee('host@example.com', { isOrganizer: true }),
+      attendee('me@example.com', { isSelf: true }),
+    ];
+    // The editable list leaves out the viewer: only the organizer is chosen.
+    const chosen = [guest('host@example.com')];
+    const shown = shownComposerGuests(chosen, chosen, attendees, []);
+    expect(emails(shown)).toEqual(['host@example.com', 'me@example.com']);
+  });
+
+  it('lists the viewer beside another guest', () => {
+    const attendees = [
+      attendee('host@example.com', { isOrganizer: true }),
+      attendee('me@example.com', { isSelf: true }),
+      attendee('person@example.com'),
+    ];
+    const chosen = [guest('host@example.com'), guest('person@example.com')];
+    const shown = shownComposerGuests(chosen, chosen, attendees, []);
+    expect(emails(shown)).toEqual([
+      'host@example.com',
+      'person@example.com',
+      'me@example.com',
+    ]);
+  });
+
+  it('adds no one when the viewer is already chosen or organizes', () => {
+    const chosen = [guest('host@example.com'), guest('ME@example.com')];
+    expect(
+      shownComposerGuests(
+        chosen,
+        chosen,
+        [
+          attendee('host@example.com', { isOrganizer: true }),
+          attendee('me@example.com', { isSelf: true }),
+        ],
+        []
+      )
+    ).toBe(chosen);
+    const organized = [guest('me@example.com'), guest('person@example.com')];
+    expect(
+      shownComposerGuests(
+        organized,
+        organized,
+        [
+          attendee('me@example.com', { isOrganizer: true, isSelf: true }),
+          attendee('person@example.com'),
+        ],
+        []
+      )
+    ).toBe(organized);
+  });
+
+  it('keeps a viewer removed from the guests they started among', () => {
+    // A meeting their writable secondary calendar organizes lists the viewer
+    // as a guest they may remove.
+    const attendees = [
+      attendee('team@group.example.com', { isOrganizer: true }),
+      attendee('me@example.com', { isSelf: true }),
+      attendee('person@example.com'),
+    ];
+    const started = [
+      guest('team@group.example.com'),
+      guest('me@example.com'),
+      guest('person@example.com'),
+    ];
+    const removed = [started[0], started[2]];
+    expect(
+      emails(shownComposerGuests(removed, started, attendees, []))
+    ).toEqual(['team@group.example.com', 'person@example.com']);
   });
 });

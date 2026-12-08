@@ -29,7 +29,7 @@ export function modelProvider(
   if (slug.startsWith('muse')) return 'muse';
   if (
     id.startsWith('anthropic/') ||
-    /^(claude|sonnet|opus|haiku)(-|$)/.test(slug)
+    /^(claude|sonnet|opus|haiku|fable)(-|\[|$)/.test(slug)
   )
     return 'anthropic';
   if (

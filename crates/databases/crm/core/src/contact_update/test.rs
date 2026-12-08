@@ -9,6 +9,7 @@ fn contact(
     company_domain_emails: &[&str],
 ) -> CrmContact {
     CrmContact {
+        phones: vec![],
         id: Uuid::nil(),
         company_id,
         email: emails.first().map(|email| (*email).to_owned()),

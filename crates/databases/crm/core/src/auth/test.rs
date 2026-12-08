@@ -1,5 +1,95 @@
 use super::*;
+use crate::record_visibility::{
+    PrivateRecordEligibility, PrivateRecordsGate, RecordVisibilityError, RecordVisibilityFacts,
+    RecordVisibilityRepository, RecordVisibilityService,
+};
 use entity_access_core::models::{EntityAccessReceipt, EntityType, TeamRole, ViewAccessLevel};
+
+#[test]
+fn private_record_requires_ownership_evidence_and_no_other_contributor() {
+    let mut facts = RecordVisibilityFacts {
+        private: false,
+        is_owner: false,
+        is_creator: false,
+        own_mail: false,
+        other_mail: false,
+        inherited_private: false,
+        other_private_child: false,
+    };
+    assert_eq!(
+        facts.eligibility(),
+        PrivateRecordEligibility::NoOwnershipEvidence
+    );
+    facts.is_creator = true;
+    assert_eq!(facts.eligibility(), PrivateRecordEligibility::Eligible);
+    facts.other_mail = true;
+    assert_eq!(
+        facts.eligibility(),
+        PrivateRecordEligibility::SharedWithOthers
+    );
+    facts.is_creator = false;
+    facts.own_mail = true;
+    assert_eq!(
+        facts.eligibility(),
+        PrivateRecordEligibility::SharedWithOthers
+    );
+    facts.other_mail = false;
+    assert_eq!(facts.eligibility(), PrivateRecordEligibility::Eligible);
+    facts.other_private_child = true;
+    assert_eq!(
+        facts.eligibility(),
+        PrivateRecordEligibility::SharedWithOthers
+    );
+    facts.other_private_child = false;
+    facts.inherited_private = true;
+    assert_eq!(facts.eligibility(), PrivateRecordEligibility::Inherited);
+}
+
+struct NoVisibilityStorage;
+impl RecordVisibilityRepository for NoVisibilityStorage {
+    async fn company_visibility(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: &str,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        panic!("staged authoring must not reach storage")
+    }
+    async fn contact_visibility(
+        &self,
+        _: Uuid,
+        _: Uuid,
+        _: &str,
+    ) -> Result<Option<RecordVisibilityFacts>, CrmError> {
+        panic!("staged authoring must not reach storage")
+    }
+}
+
+impl PrivateRecordsGate for bool {
+    async fn enabled_for(&self, _: MacroUserIdStr<'_>) -> bool {
+        *self
+    }
+}
+
+#[tokio::test]
+async fn private_record_authoring_stays_closed_even_when_remote_flag_is_enabled()
+-> anyhow::Result<()> {
+    let user = MacroUserIdStr::parse_from_str("macro|member@example.com")?;
+    for enabled in [false, true] {
+        let service = RecordVisibilityService::new(NoVisibilityStorage, enabled);
+        assert!(matches!(
+            service
+                .authorize_change(&EntityAccessAuth::Authenticated(user.clone()))
+                .await,
+            Err(RecordVisibilityError::Unavailable)
+        ));
+        assert!(matches!(
+            service.authorize_change(&EntityAccessAuth::Internal).await,
+            Err(RecordVisibilityError::Record(CrmError::AccessDenied))
+        ));
+    }
+    Ok(())
+}
 
 fn company_uuid() -> Uuid {
     Uuid::from_u128(0x1111_1111_1111_1111_1111_1111_1111_1111)

@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { EventTransparency } from '@service-calendar/generated/schemas/eventTransparency';
 import type { EventVisibility } from '@service-calendar/generated/schemas/eventVisibility';
 import type { CalendarUpdateScope } from '@service-email/client';
@@ -11,9 +12,14 @@ import {
   onCleanup,
 } from 'solid-js';
 import type { EventEditorDisabledFields } from '../components/composer/event-form-model';
-import { eventDateValidationError } from '../components/composer/event-form-model';
+import {
+  eventDateValidationError,
+  eventRangeErrorField,
+} from '../components/composer/event-form-model';
 import { outOfOfficeNoticeFor } from '../components/composer/out-of-office';
+import { availableCalendarCalls } from '../core/calendar-call';
 import type { CalendarComposerOptions } from '../core/composer';
+import { shownComposerGuests } from '../core/composer-guests';
 import { DEFAULT_CALENDAR_SOURCE } from '../types';
 import { isTimedPointEvent } from '../utils/calendar-date';
 import { rezoneRecurrenceUntil } from '../utils/recurrence';
@@ -32,8 +38,10 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   };
   const isEdit = () => options.isEdit ?? false;
   const calendarFirstSync = () => options.calendarFirstSync === true;
+  // A saved event can't move to another calendar: its calendar shows beside
+  // the title instead of as a choice.
   const showsCalendarChoice = () =>
-    !calendarFirstSync() && options.calendarChoiceHidden !== true;
+    !isEdit() && !calendarFirstSync() && options.calendarChoiceHidden !== true;
   const formIsDisabled = () => options.pending || options.disabled === true;
   const fieldIsReadOnly = (field: keyof EventEditorDisabledFields) =>
     options.disabledFields?.[field] === true;
@@ -57,11 +65,23 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     return pastEventWarning() ? ids.pastEventWarning : undefined;
   };
   const capabilities = () => controller.selectedCalendarOption()?.capabilities;
+  const macroCallsEnabled = () => options.macroCallsEnabled ?? true;
   const conferenceLocked = () => {
     if (!isEdit() || capabilities()?.removeConference !== false) return false;
     const original = controller.initialConferenceChoice();
-    return original === 'microsoft_teams' || original === 'existing';
+    return original === 'microsoft_teams';
   };
+  /** The person can add, change or remove the event's call here. */
+  const conferenceEditable = () =>
+    !fieldIsReadOnly('conference') &&
+    (conferenceLocked() ||
+      availableCalendarCalls(
+        macroCallsEnabled(),
+        capabilities()?.conferenceProvider
+      ).length > 0);
+  // With nothing to add, the row shows only a call the event already has.
+  const showsConference = () =>
+    conferenceEditable() || state().conference !== 'none';
   // Outlook refuses to remove the meeting from an existing event, so once the
   // person turns it off only a replacement saves the draft.
   const conferenceRemovalPending = () =>
@@ -84,6 +104,13 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
   const timeZoneRangeInvalid = () =>
     controller.canSave() && !preparedSubmission();
   const canSave = () => controller.canSave() && !timeZoneRangeInvalid();
+  // A time a daylight-saving change skips names no single control.
+  const rangeErrorField = () =>
+    eventRangeErrorField(
+      state(),
+      controller.dateRangeIssue() !== undefined &&
+        controller.dateRangeIssue() !== 'skipped-zone-time'
+    );
   const metadataIsDisabled = () => {
     if (formIsDisabled() || detailsLocked()) return true;
     return fieldIsReadOnly('title');
@@ -166,10 +193,28 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
       return dateRangeDescribedBy();
     },
   };
+  const shownGuests = createMemo(() =>
+    shownComposerGuests(
+      controller.selectedGuests(),
+      controller.initialGuests(),
+      options.attendees,
+      controller.guestOptions()
+    )
+  );
   const guests = {
     options: controller.guestOptions,
+    get organizer() {
+      return options.organizer;
+    },
+    get attendees() {
+      return options.attendees;
+    },
     get selected() {
       return controller.selectedGuests();
+    },
+    /** Everyone the composer lists: the chosen guests and the viewer. */
+    get shown() {
+      return shownGuests();
     },
     onChange: controller.setSelectedGuests,
     get disabled() {
@@ -178,11 +223,15 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     get readOnly() {
       return fieldIsReadOnly('guests');
     },
-    get readOnlyReason() {
-      return options.guestsReadOnlyReason;
-    },
-    get guestListHidden() {
-      return options.guestListHidden;
+    /**
+     * The one line under a guest list the viewer can't change: that it's
+     * hidden, or that only the organizer can invite.
+     */
+    get note() {
+      if (options.guestListHidden) return t('calendar.guestListHidden');
+      return options.guestsReadOnlyReason
+        ? t('calendar.guestInvitesRestricted')
+        : undefined;
     },
     get currentGuests() {
       return options.addOnlyGuests ? controller.initialGuests() : undefined;
@@ -282,6 +331,7 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     isDirty,
     canSave,
     timeZoneRangeInvalid,
+    rangeErrorField,
     metadataIsDisabled,
     visibilityIsDisabled,
     timeZoneIsDisabled,
@@ -306,10 +356,14 @@ export function createCalendarComposer(options: CalendarComposerOptions) {
     detailsLocked,
     pastEventWarning,
     capabilities,
+    macroCallsEnabled,
     calendarColor: () =>
       controller.selectedCalendarOption()?.color ??
       DEFAULT_CALENDAR_SOURCE.color,
     conferenceLocked,
+    conferenceEditable,
+    showsConference,
+    existingConference: () => options.existingConference,
     conferenceRemovalPending,
     undoConferenceRemoval,
     isOutOfOffice,

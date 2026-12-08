@@ -589,7 +589,7 @@ impl Adapter {
             }))
         } else if ListSessionsRequest::matches_method(method) {
             let request: ListSessionsRequest = self::params(params)?;
-            serde_json::to_value(self.list_sessions(request.cwd.as_deref()).await)
+            serde_json::to_value(self.list_sessions(request.cwd.as_deref()).await?)
                 .map_err(Error::into_internal_error)
         } else if NewSessionRequest::matches_method(method) {
             let request: NewSessionRequest = self::params(params.clone())?;
@@ -636,13 +636,17 @@ impl Adapter {
     /// left out. Each carries `updatedAt`, its transcript's last write, when
     /// it has one: the client restores recently active sessions at once, so
     /// work typed into the agent's pane keeps reaching Macro.
-    async fn list_sessions(&self, cwd: Option<&Path>) -> ListSessionsResponse {
+    async fn list_sessions(&self, cwd: Option<&Path>) -> Result<ListSessionsResponse, Error> {
         use futures::StreamExt as _;
         let Some(herdr) = &self.herdr else {
-            return ListSessionsResponse::new(Vec::new());
+            return Ok(ListSessionsResponse::new(Vec::new()));
         };
+        let stored = self
+            .store
+            .list()
+            .map_err(|error| internal_error(format!("could not list native sessions: {error}")))?;
         let mut records: Vec<Record> = futures::stream::iter(
-            self.store.list().into_iter().filter(|record| {
+            stored.into_iter().filter(|record| {
                 record.kind == self.options.kind && cwd.is_none_or(|cwd| record.cwd == cwd)
             }),
         )
@@ -664,7 +668,7 @@ impl Adapter {
         .collect()
         .await;
         records.sort_by(|a, b| a.started.cmp(&b.started).then_with(|| a.id.cmp(&b.id)));
-        ListSessionsResponse::new(
+        Ok(ListSessionsResponse::new(
             records
                 .into_iter()
                 .map(|record| {
@@ -672,7 +676,7 @@ impl Adapter {
                     SessionInfo::new(SessionId::new(record.id), record.cwd).updated_at(updated_at)
                 })
                 .collect(),
-        )
+        ))
     }
 
     fn new_session(self: &Arc<Self>, request: NewSessionRequest) -> Result<Value, Error> {

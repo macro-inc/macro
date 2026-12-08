@@ -35,15 +35,16 @@ and `query-writing`. Operations: [MacroDB runbook](../../../docs/runbooks/macrod
   the id tiebreak in the partial indexes. Queries using a partial index repeat
   its predicate literally (Spam/Trash, `idx_ep_crm_record_references_gin`).
 - Password credentials and TOTP seeds live in OpenBao, never in `password_*`.
-- `crm_company_deal_copies` and its copy-pipeline pointer
-  (`crates/databases/crm/SALES_BACKFILL.md`) must not gain foreign keys or
-  `ON DELETE` actions to pipelines or rows. The retry procedure commits bounded batches:
-  call it outside a transaction; preserve uncopied archived values.
+- `crm_company_deal_copies` and its pipeline pointer must not gain pipeline/row
+  foreign keys or cascades. Retry and cleanup CALLs commit 100-company pages:
+  run outside transactions. Cleanup requires complete snapshot/label matches;
+  keep definitions/options and copy infrastructure for archived restores
+  ([backfill](../../databases/crm/SALES_BACKFILL.md)).
 - `agent_runtime_update` rows settled before migration `20261203194405` have an
   outcome but a NULL `finished_at`. `release_channel` rows are environment data
   written by operator routes (`teammates_admin channels`); no migration seeds
   them, and `resumed_at` is the last unpause.
-- GitHub stack refresh finds every source copy across repository casing through
-  the partial `idx_foreign_entity_github_lower_key`;
-  `github_pull_request.code_review_stack` is nullable for older rows and writers.
-- Nullable review-thread snapshots use `review_threads_fetched_at` for inline cooldown and write fencing; no thread queue or backfill.
+- Stack refresh finds all source copies across repository casing via
+  `idx_foreign_entity_github_lower_key`; `code_review_stack` stays nullable.
+- Nullable thread snapshots use `review_threads_fetched_at` for inline cooldown
+  and write fencing; no thread queue or backfill.

@@ -3,6 +3,10 @@ import {
   ViewShell,
   ViewSidebar,
 } from '@app/components/view-shell';
+import {
+  useCalendarTeamSharingFlag,
+  useCalendarTimeZoneSettingFlag,
+} from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import {
@@ -14,6 +18,7 @@ import { PillTabs } from '@components/app/mobile/PillTabs';
 import { SplitPanel } from '@components/app/split-panel';
 import {
   enableAgentNotifications,
+  enableConversationDefaults,
   enableWhatsappLinked,
 } from '@core/constant/featureFlags';
 import {
@@ -118,6 +123,9 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const navTabs = createMemo(() => navGroups().flatMap((group) => group.items));
   const agentNotifications = useFeatureFlag(enableAgentNotifications);
   const whatsappLinked = useFeatureFlag(enableWhatsappLinked);
+  const conversationDefaults = useFeatureFlag(enableConversationDefaults);
+  const calendarTimeZone = useCalendarTimeZoneSettingFlag();
+  const calendarTeamSharing = useCalendarTeamSharingFlag();
   const outlook = useOutlookAvailable();
   const macroComputers = useMacroComputersRollout();
 
@@ -133,6 +141,9 @@ export function SettingsPanel(props: SettingsPanelProps) {
       desktopDownload: !isPlatform('desktop'),
       agentNotifications: agentNotifications().enabled,
       whatsappLinked: whatsappLinked().enabled,
+      calendarTimeZone: calendarTimeZone(),
+      calendarTeamSharing: calendarTeamSharing(),
+      conversationDefaults: conversationDefaults().enabled,
     })
   );
 

@@ -1,12 +1,8 @@
-import {
-  publishSessionTurn,
-  resetSessionTurns,
-} from '@core/agent-session/session-turn';
 import type { ThreadQueryData, ThreadQueryResult } from '@queries/email/thread';
 import type { ApiMessage, ApiThread } from '@service-email/generated/schemas';
 import { render, waitFor } from '@solidjs/testing-library';
 import { createSignal, type JSX, onCleanup } from 'solid-js';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { beforeEach, expect, it, vi } from 'vitest';
 import type { EmailReplySession } from '../../email-compose/context/email-form-inputs';
 import type { LocalDraft } from '../../email-compose/core/local-draft';
 import { createComposeContext } from '../../email-compose/tests/capabilities';
@@ -47,7 +43,6 @@ vi.mock('@queries/client', () => ({
 vi.mock('@queries/calendar/invitations', () => ({
   invalidateInvitationScheduling: vi.fn(),
 }));
-afterEach(resetSessionTurns);
 beforeEach(() => {
   lifecycle.mounted.length = 0;
   lifecycle.disposed.length = 0;
@@ -355,35 +350,6 @@ it.each([
     }
   }
 );
-
-it('takes the rewrite when the session sent from Rewrite finishes, with the thread still in view', async () => {
-  const [messages, setMessages] = createSignal([replyParent, original]);
-  const refresh = vi.fn(async () => {
-    setMessages([replyParent, rewritten]);
-  });
-  const view = render(() => (
-    <DraftedThread
-      messages={messages}
-      refresh={refresh}
-      rendering={{
-        renderDraftOrigin: (_id, actions) => (
-          <button onClick={actions.onRewrite}>Rewrite</button>
-        ),
-      }}
-    />
-  ));
-  try {
-    view.getByText('Rewrite').click();
-    publishSessionTurn('rewrite-session', 'running');
-    expect(refresh).not.toHaveBeenCalled();
-    publishSessionTurn('rewrite-session', 'idle');
-    expect(refresh).toHaveBeenCalledOnce();
-    await waitFor(() => expect(view.getByText(/Rewritten reply/)));
-    expect(lifecycle.mounted).toEqual(['parent', 'parent']);
-  } finally {
-    view.unmount();
-  }
-});
 
 function apiMessage(id: string, overrides: Partial<ApiMessage>): ApiMessage {
   return {

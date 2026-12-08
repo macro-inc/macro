@@ -1,60 +1,81 @@
-//! Connection gateway HTTP client.
+//! Client for delivering realtime messages and checking entity presence.
 
-use connection_gateway_models::{
-    BatchSendMessageBody, BatchSendUniqueMessagesBody, MessageReceipt, SendMessageBody,
-    UniqueMessage,
-};
+use std::{fmt::Debug, sync::Arc};
 
+use connection_gateway_models::{MessageReceipt, UniqueMessage};
 use entity_kind::Entity;
+use serde::Serialize;
+use serde_json::Value;
+
+use self::http::HttpConnectionGatewayTransport;
 
 mod calendar;
 mod email;
+mod http;
+#[cfg(test)]
+mod test;
 
-/// How long any one call to the connection gateway may take.
-///
-/// Delivery is best-effort for every caller - the gateway drops frames a
-/// consumer cannot take - so a caller gains nothing by waiting indefinitely,
-/// and some lose a great deal: an agent session's frame writer holds a
-/// one-minute budget per frame and tears the session down when it runs out.
-///
-/// Every endpoint here pushes one realtime message and returns; the slowest
-/// runs a p99 of 81ms in production. This is a backstop against the gateway
-/// itself stalling, not a budget anything is expected to spend.
-const REQUEST_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(15);
+/// Wire operations used by the connection gateway client.
+// Use async_trait for the object-safe Arc<dyn ConnectionGatewayTransport>.
+#[async_trait::async_trait]
+pub trait ConnectionGatewayTransport: Debug + Send + Sync {
+    /// Send a message to an entity.
+    async fn send_message(
+        &self,
+        entity: Entity<'_>,
+        message_type: String,
+        message: Value,
+    ) -> anyhow::Result<Vec<MessageReceipt>>;
 
-/// HTTP client for communicating with the connection gateway service.
-#[derive(Clone, Debug)]
-pub struct ConnectionGatewayClient {
-    connection_gateway_url: String,
-    client: reqwest::Client,
+    /// Send the same message to multiple entities.
+    async fn batch_send_message(
+        &self,
+        message_type: String,
+        message: Value,
+        entities: Vec<Entity<'_>>,
+    ) -> anyhow::Result<Vec<MessageReceipt>>;
+
+    /// Send a distinct message to each entity.
+    async fn batch_send_unique_messages(
+        &self,
+        messages: Vec<UniqueMessage>,
+    ) -> anyhow::Result<Vec<MessageReceipt>>;
+
+    /// Send a message to every open connection.
+    async fn broadcast_message(&self, message_type: String, message: Value) -> anyhow::Result<()>;
+
+    /// Get users interacting with the entity.
+    async fn track_entity_users(&self, entity: Entity<'_>) -> anyhow::Result<Vec<String>>;
 }
 
-#[derive(serde::Deserialize, Debug)]
-struct Response {
-    receipts: Vec<MessageReceipt>,
+/// Client for communicating with the connection gateway service.
+#[derive(Clone, Debug)]
+pub struct ConnectionGatewayClient {
+    transport: Arc<dyn ConnectionGatewayTransport>,
 }
 
 impl ConnectionGatewayClient {
-    fn with_trace_headers(&self, request: reqwest::RequestBuilder) -> reqwest::RequestBuilder {
-        let mut headers = reqwest::header::HeaderMap::new();
-        macro_tower_layers::inject_trace_headers(&mut headers);
-        request.headers(headers)
+    /// Create a new connection gateway client using HTTP.
+    pub fn new(internal_auth_key: String, connection_gateway_url: String) -> Self {
+        Self::try_new(internal_auth_key, connection_gateway_url)
+            .expect("valid connection gateway client configuration")
     }
 
-    /// Create a new connection gateway client.
-    pub fn new(internal_auth_key: String, connection_gateway_url: String) -> Self {
-        let mut headers = reqwest::header::HeaderMap::new();
-        headers.insert("x-internal-auth-key", internal_auth_key.parse().unwrap());
-
-        let client = reqwest::Client::builder()
-            .default_headers(headers)
-            .timeout(REQUEST_TIMEOUT)
-            .build()
-            .unwrap();
-
-        Self {
+    /// Create an HTTP client, returning errors for invalid client configuration.
+    pub fn try_new(
+        internal_auth_key: String,
+        connection_gateway_url: String,
+    ) -> anyhow::Result<Self> {
+        Ok(Self::with_transport(HttpConnectionGatewayTransport::new(
+            internal_auth_key,
             connection_gateway_url,
-            client,
+        )?))
+    }
+
+    /// Create a client backed by the supplied transport.
+    pub fn with_transport(transport: impl ConnectionGatewayTransport + 'static) -> Self {
+        Self {
+            transport: Arc::new(transport),
         }
     }
 
@@ -63,108 +84,74 @@ impl ConnectionGatewayClient {
         &self,
         entity: Entity<'_>,
         message_type: String,
-        message: serde_json::Value,
+        message: Value,
     ) -> anyhow::Result<Vec<MessageReceipt>> {
-        let body = SendMessageBody {
-            message_type,
-            message,
-        };
-
-        let request = self.client.post(format!(
-            "{}/message/send/{}/{}",
-            self.connection_gateway_url, entity.entity_type, entity.entity_id
-        ));
-        let res = self
-            .with_trace_headers(request)
-            .json(&body)
-            .send()
-            .await?
-            .json()
-            .await?;
-
-        let receipts: Response = serde_json::from_value(res)?;
-
-        Ok(receipts.receipts)
+        self.transport
+            .send_message(entity, message_type, message)
+            .await
     }
 
-    /// Send a message to multiple entities
+    /// Send a message to multiple entities.
     pub async fn batch_send_message(
         &self,
         message_type: String,
-        message: serde_json::Value,
+        message: Value,
         entities: Vec<Entity<'_>>,
     ) -> anyhow::Result<Vec<MessageReceipt>> {
-        let body = BatchSendMessageBody {
-            message,
-            entities,
-            message_type,
-        };
-        let request = self.client.post(format!(
-            "{}/message/batch_send",
-            self.connection_gateway_url
-        ));
-        let res = self.with_trace_headers(request).json(&body).send().await?;
+        if entities.is_empty() {
+            return Ok(Vec::new());
+        }
 
-        let json = res.json().await?;
-
-        let receipts: Response = serde_json::from_value(json)?;
-
-        Ok(receipts.receipts)
+        self.transport
+            .batch_send_message(message_type, message, entities)
+            .await
     }
 
-    /// Send unique messages to multiple entities
+    /// Serialize a payload and send it to multiple entities.
+    pub async fn batch_send_to_entities<T: Serialize + Sync>(
+        &self,
+        message_type: &str,
+        payload: &T,
+        entities: Vec<Entity<'_>>,
+    ) -> anyhow::Result<Vec<MessageReceipt>> {
+        if entities.is_empty() {
+            return Ok(Vec::new());
+        }
+
+        self.transport
+            .batch_send_message(
+                message_type.to_owned(),
+                serde_json::to_value(payload)?,
+                entities,
+            )
+            .await
+    }
+
+    /// Send unique messages to multiple entities.
     pub async fn batch_send_unique_messages(
         &self,
         messages: Vec<UniqueMessage>,
     ) -> anyhow::Result<Vec<MessageReceipt>> {
-        let body = BatchSendUniqueMessagesBody { messages };
-        let request = self.client.post(format!(
-            "{}/message/batch_send_unique",
-            self.connection_gateway_url
-        ));
-        let res = self.with_trace_headers(request).json(&body).send().await?;
+        if messages.is_empty() {
+            return Ok(Vec::new());
+        }
 
-        let json = res.json().await?;
-
-        let receipts: Response = serde_json::from_value(json)?;
-
-        Ok(receipts.receipts)
+        self.transport.batch_send_unique_messages(messages).await
     }
 
-    /// Send a message to every open connection, whoever it belongs to.
+    /// Send a message to every open connection.
     pub async fn broadcast_message(
         &self,
         message_type: String,
-        message: serde_json::Value,
+        message: Value,
     ) -> anyhow::Result<()> {
-        let body = SendMessageBody {
-            message_type,
-            message,
-        };
-        let request = self
-            .client
-            .post(format!("{}/message/broadcast", self.connection_gateway_url));
-        self.with_trace_headers(request)
-            .json(&body)
-            .send()
-            .await?
-            .error_for_status()?;
-
-        Ok(())
+        self.transport
+            .broadcast_message(message_type, message)
+            .await
     }
 
     /// Get users who are interacting with a given entity.
     pub async fn track_entity_users(&self, entity: Entity<'_>) -> anyhow::Result<Vec<String>> {
-        let request = self.client.get(format!(
-            "{}/track/{}/{}",
-            self.connection_gateway_url, entity.entity_type, entity.entity_id
-        ));
-        let res = self.with_trace_headers(request).send().await?;
-
-        let json = res.json().await?;
-
-        let result: Vec<String> = serde_json::from_value(json)?;
-
-        Ok(result)
+        self.transport.track_entity_users(entity).await
     }
 }

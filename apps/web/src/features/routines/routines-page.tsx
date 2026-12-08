@@ -2,10 +2,12 @@ import { useViewControlHotkeys } from '@app/components/view-shell';
 import { useWorkspaceDrawerEntry } from '@app/features/agents-view/primitives/drawer-navigation';
 import { openAgentsPage } from '@app/features/agents-view/primitives/open-page';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { createSearchParams } from '@app/lib/split-router';
 import {
   SplitHeaderScope,
   useSplitHeaderScope,
 } from '@components/app/SplitHeaderScope';
+import { useEntryState } from '@components/app/split-layout/entry-state';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { openInNewTab } from '@components/app/tab-layout/open-in-new-tab';
@@ -28,10 +30,19 @@ import { useRoutineCatalog } from './queries/catalog';
 import { createRoutineListSource } from './queries/routine-sources';
 import { RoutineDetail } from './routine-detail';
 import { startRoutineDraft } from './routine-draft-start';
-import { routineContent, routineIdFromContent } from './routine-navigation';
+import {
+  routineContent,
+  routineIdFromContent,
+  routineListSearch,
+} from './routine-navigation';
 import { RoutineNew } from './routine-new';
 import { useRoutineRowMenuActions } from './routine-row-menu-actions';
-import { MobileRoutinesListHeader } from './views/mobile/routines-list-header';
+import { RoutinesDraftInput } from './routines-draft-input';
+import {
+  MobileRoutinesCreateAction,
+  MobileRoutinesListLayout,
+  MobileRoutinesListLeading,
+} from './views/mobile/routines-list-header';
 import { RoutinesListView } from './views/routines-list';
 
 function RoutinesContent() {
@@ -40,10 +51,10 @@ function RoutinesContent() {
   const panel = useSplitPanelOrThrow();
   const fromWorkspaceDrawer = useWorkspaceDrawerEntry();
   const selectedId = () => routineIdFromContent(panel.handle.content());
-  const open = (id?: string) =>
+  const open = (id?: string, activate = true) =>
     layout.openWithSplit(routineContent(id), {
       handle: panel.handle,
-      activate: true,
+      activate,
       search: {},
     });
   let focusSearch: (() => void) | undefined;
@@ -75,15 +86,19 @@ function RoutinesContent() {
   const hasPaidAccess = useHasPaidAccess();
   const catalog = useRoutineCatalog();
   const discover = useRoutinesDiscover();
+  const mobileSearch = useEntryState('routines.search', { default: '' });
+  const [listSearch, setListSearch] = createSearchParams(routineListSearch);
+  let creator: ReturnType<typeof layout.popoverSplit>;
   /** New routine: describe it, pick a template, or start fresh. */
   function create() {
-    layout.popoverSplit({
+    if (creator?.isOpen()) return;
+    creator = layout.popoverSplit({
       type: 'component',
       id: 'routine-compose',
       params: { onStart: () => open('new') },
     });
   }
-  /** A template card skips New routine and opens its page already started. */
+  /** Open the editor with its draft filled in from a template. */
   function startFrom(template: RoutineTemplate) {
     startRoutineDraft(
       newRoutineDraft(template, {
@@ -98,64 +113,83 @@ function RoutinesContent() {
       when={selectedId()}
       keyed
       fallback={
-        <RoutinesListView
-          mobileHeader={(focusSearch) => (
-            <MobileRoutinesListHeader
-              fromDrawer={fromWorkspaceDrawer()}
-              onBack={() =>
-                panel.handle.canGoBack()
-                  ? panel.handle.goBack()
-                  : openAgentsPage(layout, 'new')
-              }
-              onSearch={focusSearch}
-              onCreate={create}
-            />
-          )}
-          source={source}
-          userId={userId}
-          registerSearchFocus={(focus) => (focusSearch = focus)}
-          onCreate={() => create()}
-          onOpen={(id) => open(id)}
-          templates={
-            starterTemplates().enabled ? featuredTemplates(catalog(), true) : []
-          }
-          onTemplate={startFrom}
-          discover={discover()}
-          menu={menu}
-        />
+        <>
+          <MobileRoutinesCreateAction onCreate={create} />
+          <RoutinesListView
+            mobileLayout={MobileRoutinesListLayout}
+            mobileLeading={
+              <MobileRoutinesListLeading
+                fromDrawer={fromWorkspaceDrawer()}
+                onBack={() =>
+                  panel.handle.canGoBack()
+                    ? panel.handle.goBack()
+                    : openAgentsPage(layout, 'new')
+                }
+              />
+            }
+            search={isTouchDevice() ? mobileSearch : undefined}
+            source={source}
+            userId={userId}
+            registerSearchFocus={(focus) => (focusSearch = focus)}
+            onCreate={create}
+            onOpen={(id) => open(id)}
+            composer={
+              <RoutinesDraftInput
+                defaultModel={defaultModelForPlan(hasPaidAccess())}
+                onProgress={() => {
+                  if (panel.isPanelActive()) create();
+                }}
+                onReview={() => open('new', panel.isPanelActive())}
+              />
+            }
+            templates={
+              starterTemplates().enabled
+                ? featuredTemplates(catalog(), true)
+                : []
+            }
+            onTemplate={startFrom}
+            discover={discover()}
+            tab={listSearch.tab}
+            onTabChange={(tab) => setListSearch({ tab })}
+            menu={menu}
+          />
+        </>
       }
     >
       {(id) => (
-        <Show
-          when={id !== 'new'}
-          fallback={
-            <RoutineNew
-              onCreated={(id) =>
-                layout.openWithSplit(routineContent(id), {
-                  handle: panel.handle,
-                  activate: true,
-                  search: {},
-                  mergeHistory: isTouchDevice(),
-                })
-              }
-              onCancel={() =>
+        <>
+          <RoutinesTopBar />
+          <Show
+            when={id !== 'new'}
+            fallback={
+              <RoutineNew
+                onCreated={(id) =>
+                  layout.openWithSplit(routineContent(id), {
+                    handle: panel.handle,
+                    activate: true,
+                    search: {},
+                    mergeHistory: isTouchDevice(),
+                  })
+                }
+                onCancel={() =>
+                  isTouchDevice() && panel.handle.canGoBack()
+                    ? panel.handle.goBack()
+                    : open()
+                }
+              />
+            }
+          >
+            <RoutineDetail
+              scheduleId={id}
+              onBack={() =>
                 isTouchDevice() && panel.handle.canGoBack()
                   ? panel.handle.goBack()
                   : open()
               }
+              onOpen={(id) => open(id)}
             />
-          }
-        >
-          <RoutineDetail
-            scheduleId={id}
-            onBack={() =>
-              isTouchDevice() && panel.handle.canGoBack()
-                ? panel.handle.goBack()
-                : open()
-            }
-            onOpen={(id) => open(id)}
-          />
-        </Show>
+          </Show>
+        </>
       )}
     </Show>
   );
@@ -174,8 +208,13 @@ function RoutinesTopBar() {
 export function RoutinesPage() {
   return (
     <SplitHeaderScope.Root when={isTouchDevice()}>
-      <RoutinesTopBar />
-      <Suspense fallback={<RoutineCardsSkeleton />}>
+      <Suspense
+        fallback={
+          <div class="touch:px-3 touch:pt-(--mobile-content-inset-top)">
+            <RoutineCardsSkeleton />
+          </div>
+        }
+      >
         <RoutinesContent />
       </Suspense>
     </SplitHeaderScope.Root>

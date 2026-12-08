@@ -16,12 +16,12 @@ pub(super) async fn get_project_tree(
         WITH RECURSIVE folders AS (
             SELECT child.id, child."parentId" AS parent_id, child.name, 1 AS depth
             FROM "Project" child
-            WHERE child."parentId" = $1 AND child."deletedAt" IS NULL
+            WHERE child."parentId" = $1 AND child."deletedAt" IS NULL AND child.initiative_id IS NULL
             UNION ALL
             SELECT child.id, child."parentId", child.name, folders.depth + 1
             FROM "Project" child
             JOIN folders ON child."parentId" = folders.id
-            WHERE child."deletedAt" IS NULL
+            WHERE child."deletedAt" IS NULL AND child.initiative_id IS NULL
         )
         SELECT
             id AS "id!",

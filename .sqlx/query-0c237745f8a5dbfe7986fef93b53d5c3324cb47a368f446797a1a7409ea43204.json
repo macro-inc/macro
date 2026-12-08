@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE ai_usage_observation\n                       SET finalization = $2, finalized_at = now(), service_tier = $3,\n                           prompt_cache_outcome = $4, prompt_cache_provider_reason = $5,\n                           prompt_cache_derived_reason = $6, prompt_cache_changed_section = $7\n                       WHERE invocation_id = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Jsonb",
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "0c237745f8a5dbfe7986fef93b53d5c3324cb47a368f446797a1a7409ea43204"
+}

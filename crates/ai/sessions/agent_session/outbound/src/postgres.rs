@@ -23,6 +23,7 @@ mod working_branch;
 
 use crate::connection_gateway_realtime::SessionAudience;
 use agent_client_protocol::schema::v1::SessionId;
+use agent_session_core::agent_defaults::{AgentDefault, AgentDefaults};
 use agent_session_core::coding_preferences::CodingPreferences;
 use agent_session_core::error::{AgentSessionError, Result};
 use agent_session_core::model::{
@@ -1466,6 +1467,68 @@ impl<B: BotFacts + 'static> AgentSessionRepo for PgAgentSessionRepo<B> {
         .execute(&self.pool)
         .await
         .context("failed to persist user coding preferences")?;
+        Ok(())
+    }
+
+    async fn user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+    ) -> Result<AgentDefaults> {
+        let row = sqlx::query!(
+            r#"
+            SELECT chat_agent_id, chat_model, code_agent_id, code_model
+            FROM user_agent_defaults
+            WHERE user_id = $1
+            "#,
+            user_id.as_ref(),
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .context("failed to read user agent defaults")?;
+        let Some(row) = row else {
+            return Ok(AgentDefaults::default());
+        };
+        let default = |agent_id: Option<String>, model: Option<String>| {
+            agent_id.map(|agent_id| AgentDefault { agent_id, model })
+        };
+        Ok(AgentDefaults {
+            chat: default(row.chat_agent_id, row.chat_model),
+            code: default(row.code_agent_id, row.code_model),
+        })
+    }
+
+    async fn set_user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        defaults: AgentDefaults,
+    ) -> Result<()> {
+        let (chat_agent_id, chat_model) = defaults.chat.map_or((None, None), |default| {
+            (Some(default.agent_id), default.model)
+        });
+        let (code_agent_id, code_model) = defaults.code.map_or((None, None), |default| {
+            (Some(default.agent_id), default.model)
+        });
+        sqlx::query!(
+            r#"
+            INSERT INTO user_agent_defaults
+                (user_id, chat_agent_id, chat_model, code_agent_id, code_model, modified_at)
+            VALUES ($1, $2, $3, $4, $5, NOW())
+            ON CONFLICT (user_id) DO UPDATE
+            SET chat_agent_id = EXCLUDED.chat_agent_id,
+                chat_model = EXCLUDED.chat_model,
+                code_agent_id = EXCLUDED.code_agent_id,
+                code_model = EXCLUDED.code_model,
+                modified_at = NOW()
+            "#,
+            user_id.as_ref(),
+            chat_agent_id,
+            chat_model,
+            code_agent_id,
+            code_model,
+        )
+        .execute(&self.pool)
+        .await
+        .context("failed to persist user agent defaults")?;
         Ok(())
     }
 

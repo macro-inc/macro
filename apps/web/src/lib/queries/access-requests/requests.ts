@@ -7,7 +7,7 @@ import { useQueries, useQuery } from '@tanstack/solid-query';
 import { ResultAsync } from 'neverthrow';
 import type { Accessor } from 'solid-js';
 import { revalidateActivityQueries } from '../activity/push-registry';
-import { agentSessionKeys } from '../agent-session/keys';
+import { readAgentSessionAgain } from '../agent-session/session';
 import { callKeys } from '../call/keys';
 import { queryClient } from '../client';
 import { invalidateExternalChat } from '../external-chats';
@@ -161,9 +161,10 @@ function refreshAccessDependentReads(entity: ShareEntity) {
       'access-requests'
     );
   if (entity.entityType === 'agent_session')
-    queryClient.invalidateQueries({
-      queryKey: agentSessionKeys.detail(entity.entityId).queryKey,
-    });
+    fireAndForget(
+      readAgentSessionAgain(queryClient, entity.entityId),
+      'access-requests'
+    );
   if (entity.entityType === 'project') {
     // A folder grant changes effective access on its descendants too.
     queryClient.invalidateQueries({ queryKey: accessRequestKeys._def });

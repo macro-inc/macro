@@ -582,6 +582,10 @@ export {
   type AgentOptions,
   type AgentPatch,
 } from './entities/agents/agent';
+export type {
+  ConversationDefault,
+  ConversationDefaults,
+} from './entities/agents/conversation-defaults';
 export type { CodingAgent } from './entities/agents/namespace';
 export { UserApiKey } from './entities/api-keys/api-key';
 export { StaticAudio } from './entities/audio/audio';

@@ -41,6 +41,7 @@ fn overview(record_type: PipelineRecordType) -> PipelineOverview {
     PipelineOverview {
         pipeline: AccessiblePipeline {
             pipeline: Pipeline {
+                last_activity_column_id: None,
                 commercial_fields: Default::default(),
                 id: Uuid::now_v7(),
                 team_id: Uuid::now_v7(),
@@ -242,9 +243,24 @@ struct Records {
     unavailable_contacts: HashSet<String>,
     companies_created: Mutex<Vec<String>>,
     contacts_created: Mutex<Vec<(Uuid, String)>>,
+    phones: Mutex<Vec<(Uuid, phone_number::PhoneNumber)>>,
+    phone_numbers_disabled: bool,
 }
 
 impl TransferRecords for Records {
+    async fn phone_numbers_enabled(&self) -> bool {
+        !self.phone_numbers_disabled
+    }
+
+    async fn add_contact_phones(
+        &self,
+        _: &Viewer,
+        phones: &[(Uuid, phone_number::PhoneNumber)],
+    ) -> Result<u64, TransferError> {
+        self.phones.lock().unwrap().extend_from_slice(phones);
+        Ok(phones.len() as u64)
+    }
+
     async fn company_domains(&self, _: &Viewer) -> Result<HashMap<String, Uuid>, TransferError> {
         Ok(self.domains.clone())
     }
@@ -798,7 +814,7 @@ async fn an_export_writes_people_as_emails_and_reimports() {
         "Company,Domain,Stage,Owner,Revenue,Proposal,Revenue currency,Contract period\n'=Acme,acme.com,Lead,jane@macro.com,48000.1234,,EUR,2026-11-01T00:00:00Z/2026-11-30T00:00:00Z\n"
     );
     let table = parse_csv(&saved[0].1).unwrap();
-    let rows = record_rows(&table, PipelineRecordType::Company).unwrap();
+    let rows = record_rows(&table, PipelineRecordType::Company, false).unwrap();
     assert_eq!(rows.rows[0].name, "=Acme");
     service
         .import_to_pipeline(&viewer(), pipeline, CsvInput::Text(saved[0].1.clone()))
@@ -850,4 +866,79 @@ async fn a_generic_pipeline_exports_its_fields_and_refuses_a_record_import() {
         csv.trim_start_matches('\u{feff}').trim(),
         "Name\nLaunch site"
     );
+}
+
+#[tokio::test]
+async fn csv_phones_are_added_to_existing_people_without_becoming_entry_fields() {
+    let mut contacts = overview(PipelineRecordType::Contact);
+    contacts.fields[0].name = "Contact".into();
+    let pipeline = contacts.pipeline.pipeline.id;
+    let known = Uuid::now_v7();
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(contacts)),
+        Records {
+            contacts: HashMap::from([("person@example.com".to_owned(), known)]),
+            ..Records::default()
+        },
+        Files::default(),
+    );
+    let outcome = service
+        .import_to_pipeline(
+            &viewer(),
+            pipeline,
+            CsvInput::Text(
+                "Email,Phone,Mobile\nperson@example.com,+1 (202) 555-0143; invalid,+12025550144\n"
+                    .into(),
+            ),
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome.added, 1);
+    assert_eq!(outcome.invalid_cells, 1);
+    assert!(outcome.ignored_columns.is_empty());
+    assert_eq!(
+        *service.records.phones.lock().unwrap(),
+        [
+            (
+                known,
+                phone_number::PhoneNumber::parse("+12025550143").unwrap()
+            ),
+            (
+                known,
+                phone_number::PhoneNumber::parse("+12025550144").unwrap()
+            )
+        ]
+    );
+    assert!(service.workflows.added.lock().unwrap()[0].set.is_empty());
+}
+
+#[tokio::test]
+async fn csv_phone_columns_remain_pipeline_fields_when_rollout_is_off() {
+    let mut contacts = overview(PipelineRecordType::Contact);
+    contacts.fields[0].name = "Contact".into();
+    contacts.fields.push(field("Phone", FieldKind::Text));
+    let pipeline = contacts.pipeline.pipeline.id;
+    let known = Uuid::now_v7();
+    let service = CrmTransferServiceImpl::new(
+        Arc::new(Workflows::new(contacts)),
+        Records {
+            contacts: HashMap::from([("person@example.com".to_owned(), known)]),
+            phone_numbers_disabled: true,
+            ..Records::default()
+        },
+        Files::default(),
+    );
+    let outcome = service
+        .import_to_pipeline(
+            &viewer(),
+            pipeline,
+            CsvInput::Text("Email,Phone\nperson@example.com,+12025550143\n".into()),
+        )
+        .await
+        .unwrap();
+    assert_eq!(outcome.added, 1);
+    assert_eq!(outcome.invalid_cells, 0);
+    assert_eq!(outcome.filled_fields, ["Phone"]);
+    assert!(service.records.phones.lock().unwrap().is_empty());
+    assert_eq!(service.workflows.added.lock().unwrap()[0].set.len(), 1);
 }

@@ -6,6 +6,7 @@
  */
 import type { ProjectCreatedAt } from './projectCreatedAt';
 import type { ProjectDeletedAt } from './projectDeletedAt';
+import type { ProjectInitiativeId } from './projectInitiativeId';
 import type { ProjectParentId } from './projectParentId';
 import type { ProjectType } from './projectType';
 import type { ProjectUpdatedAt } from './projectUpdatedAt';
@@ -16,6 +17,8 @@ export interface Project {
   deletedAt?: ProjectDeletedAt;
   /** The id of the project */
   id: string;
+  /** The user-facing project (`initiative.id`) backed by this folder, if any. */
+  initiativeId?: ProjectInitiativeId;
   /** The name of the project */
   name: string;
   /** The parent project id */
