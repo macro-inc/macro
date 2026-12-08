@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14920
 title: "fix(soup): retire cached documents the server no longer has"
 date: 2026-12-08
 area: "soup"
@@ -16,14 +16,14 @@ paths:
   - "crates/graphql/graphql_soup/AGENTS.md"
   - "crates/graphql/graphql_soup/src/objects.rs"
   - "crates/graphql/graphql_soup/src/resolvers.rs"
-  - "postmortems/2026/2026-12-08-pr0-retire-documents-the-server-no-longer-has.md"
+  - "postmortems/2026/2026-12-08-pr14920-retire-documents-the-server-no-longer-has.md"
 severity: user-facing
 source: written
 ---
 
 # fix(soup): retire cached documents the server no longer has
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14920](https://github.com/macro-inc/macro/pull/14920).
 
 ## Symptom
 
