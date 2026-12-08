@@ -1213,19 +1213,34 @@ it.each(['initial', 'continuation'] as const)(
       expect(root.query.data?.pages[0].db_id).toBe('thread-1');
 
       // Revocation before the delayed identity lookup resolves must retire
-      // retention so the replacement read never resurrects the revoked thread.
+      // retention so the replacement read never resurrects the revoked thread,
+      // even if a queued refresh reads page 0 cleanly before page 1 recovers.
       const forbidden = new CombinedError({
         graphQLErrors: [
           { message: 'Access denied', extensions: { code: 'FORBIDDEN' } },
         ],
       });
+      let pendingRefresh: Promise<unknown> | undefined;
       if (pageKind === 'initial') {
         executions[0].emit(undefined, forbidden);
       } else {
         const nextPage = root.query.fetchNextPage();
+        pendingRefresh = root.query.refetch();
         executions[1].emit(undefined, forbidden);
         await nextPage;
+        await vi.advanceTimersByTimeAsync(0);
+        executions[2].emit({
+          user: {
+            ...cachedPage.user,
+            emailThread: {
+              ...cachedPage.user.emailThread!,
+              messages: threadMessages(0, 20),
+            },
+          },
+        });
+        await vi.advanceTimersByTimeAsync(0);
       }
+      expect(executions).toHaveLength(pageKind === 'initial' ? 1 : 4);
       expect(root.query.isError).toBe(true);
       expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
         'FORBIDDEN'
@@ -1233,8 +1248,136 @@ it.each(['initial', 'continuation'] as const)(
 
       answer({ revision: '1', records: [] });
       await vi.advanceTimersByTimeAsync(0);
-      expect(executions).toHaveLength(pageKind === 'initial' ? 2 : 3);
+      await pendingRefresh;
+      expect(executions).toHaveLength(pageKind === 'initial' ? 2 : 5);
       expect(root.query.data).toBeUndefined();
+      executions
+        .at(-1)!
+        .emit(
+          undefined,
+          new CombinedError({ networkError: new TypeError('Failed to fetch') })
+        );
+      expect(root.query.data).toBeUndefined();
+    } finally {
+      root.dispose();
+      vi.useRealTimers();
+    }
+  }
+);
+
+it.each(['recovered', 'dropped'] as const)(
+  'restores retention once a failed continuation page is %s',
+  async (resolution) => {
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+    initializeClientMock.mockReset();
+    executeQueryMock.mockReset();
+    cacheEnabledMock.mockReturnValue(true);
+    let answer = (_result: unknown) => {};
+    hostMock.mockReturnValue({
+      readRecordsByKeys: () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        }),
+      onCacheChanged: () => () => {},
+    });
+    const executions: Array<{
+      emit(data?: EmailThreadPageQuery, error?: CombinedError): void;
+    }> = [];
+    executeQueryMock.mockImplementation(
+      (
+        request: GraphQLRequest<
+          EmailThreadPageQuery,
+          EmailThreadPageQueryVariables
+        >,
+        context: Partial<OperationContext>
+      ) => {
+        const stream = makeSubject<OperationResult<EmailThreadPageQuery>>();
+        const operation = makeOperation('query', request, {
+          url: '/graphql',
+          requestPolicy: 'cache-first',
+          ...context,
+        });
+        executions.push({
+          emit: (data, error) =>
+            stream.next({
+              operation,
+              stale: false,
+              hasNext: false,
+              data,
+              error,
+            }),
+        });
+        return stream.source;
+      }
+    );
+    const root = createRoot((dispose) => ({
+      dispose,
+      ...createGraphqlEmailThreadQuery(
+        () => 'thread-1',
+        () => ({ enabled: true })
+      ),
+    }));
+    try {
+      await vi.advanceTimersByTimeAsync(1000);
+      executions[0].emit({
+        user: {
+          ...cachedPage.user,
+          emailThread: {
+            ...cachedPage.user.emailThread!,
+            messages: threadMessages(0, 20),
+          },
+        },
+      });
+      const failedNext = root.query.fetchNextPage();
+      executions[1].emit(
+        undefined,
+        new CombinedError({
+          graphQLErrors: [
+            { message: 'Access denied', extensions: { code: 'FORBIDDEN' } },
+          ],
+        })
+      );
+      await failedNext;
+      expect(root.query.isError).toBe(true);
+
+      if (resolution === 'recovered') {
+        const retryNext = root.query.fetchNextPage();
+        executions[2].emit({
+          user: {
+            ...cachedPage.user,
+            emailThread: {
+              ...cachedPage.user.emailThread!,
+              messages: threadMessages(20, 5),
+            },
+          },
+        });
+        await retryNext;
+      } else {
+        const refresh = root.query.refetch();
+        executions[2].emit({
+          user: {
+            ...cachedPage.user,
+            emailThread: {
+              ...cachedPage.user.emailThread!,
+              messages: threadMessages(0, 5),
+            },
+          },
+        });
+        await refresh;
+      }
+      expect(root.query.isError).toBe(false);
+      const loaded = root.query.data;
+
+      answer({ revision: '1', records: [] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(root.query.data).toBe(loaded);
+      executions
+        .at(-1)!
+        .emit(
+          undefined,
+          new CombinedError({ networkError: new TypeError('Failed to fetch') })
+        );
+      expect(root.query.data).toBe(loaded);
     } finally {
       root.dispose();
       vi.useRealTimers();

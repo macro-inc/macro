@@ -373,6 +373,30 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       ? returned.canonical
       : target.queried;
   };
+  let revokedGeneration = 0;
+  const revokedPages = new Set<number>();
+  const syncRevokedGeneration = (generation: number) => {
+    if (revokedGeneration === generation) return;
+    revokedPages.clear();
+    revokedGeneration = generation;
+  };
+  let activeQuery: GraphqlEmailThreadQuery<TData> | undefined;
+  const shouldKeepPreviousData = () => {
+    const target = queryTarget();
+    syncRevokedGeneration(target.generation);
+    if (untrack(returnedIdentity)?.generation !== target.generation) {
+      return false;
+    }
+    if (revokedPages.size === 0) return true;
+    // InfiniteQueryObserver surfaces an error while any live page still has
+    // one; a null query error proves failed continuations either recovered or
+    // left the page chain.
+    if (untrack(() => activeQuery?.error) === null) {
+      revokedPages.clear();
+      return true;
+    }
+    return false;
+  };
   const query = createUrqlInfiniteQuery<
     EmailThreadPageQuery,
     EmailThreadPageQueryVariables,
@@ -405,29 +429,31 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       : undefined,
     // A late identity answer can change the policy without changing the
     // loaded thread. Keep its pages through that read, including offline
-    // failures, but never carry them across a route or canonical-ID change.
-    // `returnedIdentity` is read untracked so clean page-0 results do not
-    // re-run the options memo and re-select loaded pages; any query change
-    // already re-runs options through `queryTarget()` and `identity()`.
-    keepPreviousData:
-      untrack(returnedIdentity)?.generation === queryTarget().generation,
+    // failures, but never carry them across a route or canonical-ID change or
+    // while any page holds an unresolved structural access error.
+    // `returnedIdentity` and `activeQuery.error` are read untracked so page
+    // results do not re-run the options memo and re-select loaded pages; any
+    // query change already re-runs options through `queryTarget()` and
+    // `identity()`.
+    keepPreviousData: shouldKeepPreviousData(),
     onResult: (result, { pageIndex }) => {
       const canonical = result.data?.user.emailThread?.id;
       const queried = result.operation.variables.threadId;
       const target = untrack(queryTarget);
       if (queried !== target.queried) return;
+      syncRevokedGeneration(target.generation);
       const revoked = result.error
         ? mapGraphqlThreadError(result.error).errors.some((entry) =>
             STRUCTURAL_THREAD_ERROR_CODES.has(entry.code)
           )
         : result.data?.user.emailThread === null;
       if (revoked) {
-        setReturnedIdentity((previous) =>
-          previous?.generation === target.generation ? undefined : previous
-        );
+        revokedPages.add(pageIndex);
         return;
       }
-      if (pageIndex !== 0 || result.error || !canonical) return;
+      if (result.error || !canonical) return;
+      revokedPages.delete(pageIndex);
+      if (pageIndex !== 0) return;
       setReturnedIdentity((previous) =>
         previous?.generation === target.generation &&
         previous.canonical === canonical
@@ -445,6 +471,7 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       return options().select?.(mapped) ?? (mapped as TData);
     },
   }));
+  activeQuery = query;
   // Cached threads observe the shared email record. Without the cache, the
   // client's revalidation exchange reads this mounted query again after each
   // committed mutation; generic Soup list refreshes never reach it.
