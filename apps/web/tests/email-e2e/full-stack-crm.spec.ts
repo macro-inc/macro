@@ -97,6 +97,9 @@ async function openPrivacy(page: Page, mailbox: Mailbox) {
   await settings.getByRole('searchbox').fill('blocked');
   await settings.getByRole('button', { name: /^Blocked domains/ }).click();
   await expect(
+    settings.getByRole('button', { name: 'Close navigation backdrop' })
+  ).toHaveCount(0);
+  await expect(
     settings.locator('[data-settings-target="blocked-domains"]')
   ).toBeFocused();
 }
