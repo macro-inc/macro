@@ -10,6 +10,7 @@ paths:
   - "apps/web/src/features/crm/README.md"
   - "apps/web/src/features/property/README.md"
   - "apps/web/src/features/property/editor/PropertyEditorModal.tsx"
+  - "apps/web/src/features/property/extractors/PropertyText.tsx"
   - "apps/web/src/features/property/hooks/usePropertySelection.test.ts"
   - "apps/web/src/features/property/hooks/usePropertySelection.ts"
   - "apps/web/src/features/property/side-panel/properties/EntityPropertiesSection.tsx"

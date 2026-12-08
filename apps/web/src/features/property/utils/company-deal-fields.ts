@@ -8,6 +8,18 @@ const LEGACY_COMPANY_DEAL_IDS = new Set([
   '00000001-0000-0000-0000-000000000012',
 ]);
 
+function matchesCompanyDealStageShape(
+  displayName: string,
+  valueType: string,
+  isMultiSelect: boolean
+): boolean {
+  return (
+    displayName === 'Deal Stage' &&
+    valueType === 'SELECT_STRING' &&
+    !isMultiSelect
+  );
+}
+
 function matchesFrozenCompanyDealShape(
   definitionId: string,
   owner: PropertyOwner,
@@ -18,9 +30,44 @@ function matchesFrozenCompanyDealShape(
   return (
     LEGACY_COMPANY_DEAL_IDS.has(definitionId) ||
     (owner.scope === 'team' &&
-      displayName === 'Deal Stage' &&
-      valueType === 'SELECT_STRING' &&
-      !isMultiSelect)
+      matchesCompanyDealStageShape(displayName, valueType, isMultiSelect))
+  );
+}
+
+/**
+ * GraphQL property reads omit `owner` and fill a placeholder `{ scope: 'system' }`
+ * even for non-system definitions. Until the definition catalog supplies the
+ * real owner, a non-system property carrying that placeholder has unresolved
+ * ownership.
+ */
+export function hasUnresolvedPropertyOwner(
+  property: Pick<Property, 'isSystemProperty' | 'owner'>
+): boolean {
+  return (
+    property.isSystemProperty === false && property.owner.scope === 'system'
+  );
+}
+
+/**
+ * Matches a company `Deal Stage` whose ownership could not be resolved yet
+ * (for example, when the catalog read failed with no cached definitions).
+ * Keep it read-only until ownership is confirmed as team- or user-owned.
+ */
+export function isUnresolvedCompanyDealField(
+  entityType: EntityType,
+  property: Pick<
+    Property,
+    'isSystemProperty' | 'owner' | 'displayName' | 'valueType' | 'isMultiSelect'
+  >
+): boolean {
+  return (
+    entityType === 'COMPANY' &&
+    hasUnresolvedPropertyOwner(property) &&
+    matchesCompanyDealStageShape(
+      property.displayName,
+      property.valueType,
+      property.isMultiSelect
+    )
   );
 }
 
@@ -45,6 +92,25 @@ export function isFrozenCompanyDealField(
       property.valueType,
       property.isMultiSelect
     )
+  );
+}
+
+/** True when a company property must stay read-only (frozen or unresolved Deal Stage owner). */
+export function isReadOnlyCompanyDealField(
+  entityType: EntityType,
+  property: Pick<
+    Property,
+    | 'propertyDefinitionId'
+    | 'isSystemProperty'
+    | 'owner'
+    | 'displayName'
+    | 'valueType'
+    | 'isMultiSelect'
+  >
+): boolean {
+  return (
+    isFrozenCompanyDealField(entityType, property) ||
+    isUnresolvedCompanyDealField(entityType, property)
   );
 }
 

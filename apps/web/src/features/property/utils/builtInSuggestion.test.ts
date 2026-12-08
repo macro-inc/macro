@@ -7,8 +7,11 @@ import {
   builtInPropertySuggestion,
 } from './builtInSuggestion';
 import {
+  hasUnresolvedPropertyOwner,
   isFrozenCompanyDealDefinition,
   isFrozenCompanyDealField,
+  isReadOnlyCompanyDealField,
+  isUnresolvedCompanyDealField,
 } from './company-deal-fields';
 import { withDefinitionOptions } from './select-options';
 
@@ -166,8 +169,12 @@ it('restores definition ownership on GraphQL-loaded selects so team Deal Stage s
   );
 
   expect(isFrozenCompanyDealField('COMPANY', resolved[0])).toBe(true);
+  expect(isUnresolvedCompanyDealField('COMPANY', resolved[0])).toBe(false);
+  expect(hasUnresolvedPropertyOwner(resolved[0])).toBe(false);
   expect(resolved[0].options).toEqual([stageOption]);
   expect(isFrozenCompanyDealField('COMPANY', resolved[1])).toBe(false);
+  expect(isReadOnlyCompanyDealField('COMPANY', resolved[1])).toBe(false);
+  expect(hasUnresolvedPropertyOwner(resolved[1])).toBe(false);
   expect(resolved[1].owner).toEqual({
     scope: 'user',
     user_id: 'macro|ada@example.com',
@@ -176,4 +183,67 @@ it('restores definition ownership on GraphQL-loaded selects so team Deal Stage s
   expect(
     withDefinitionOptions(resolved, optionsByDefinition, ownersByDefinition)
   ).toBe(resolved);
+});
+
+it('keeps unresolved company Deal Stage read-only when the catalog fails while leaving other fields editable', () => {
+  const unresolvedDealStage: Property = {
+    propertyId: 'prop-deal-stage',
+    propertyDefinitionId: field.propertyDefinitionId,
+    displayName: 'Deal Stage',
+    valueType: 'SELECT_STRING',
+    isMultiSelect: false,
+    isSystemProperty: false,
+    owner: { scope: 'system' },
+    createdAt: new Date(0),
+    updatedAt: new Date(0),
+    value: ['opt-1'],
+  };
+  const customSelect: Property = {
+    ...unresolvedDealStage,
+    propertyId: 'prop-tier',
+    propertyDefinitionId: '01970000-0000-7000-8000-000000000019',
+    displayName: 'Tier',
+  };
+  const systemStage: Property = {
+    ...unresolvedDealStage,
+    propertyId: 'prop-sys-stage',
+    propertyDefinitionId: '00000001-0000-0000-0000-000000000010',
+    displayName: 'Stage',
+    isSystemProperty: true,
+  };
+
+  // Failed catalog read with nothing cached: empty options and owners maps.
+  const unresolved = withDefinitionOptions(
+    [unresolvedDealStage, customSelect, systemStage],
+    new Map(),
+    new Map()
+  );
+
+  expect(hasUnresolvedPropertyOwner(unresolved[0])).toBe(true);
+  expect(isFrozenCompanyDealField('COMPANY', unresolved[0])).toBe(false);
+  expect(isUnresolvedCompanyDealField('COMPANY', unresolved[0])).toBe(true);
+  expect(isReadOnlyCompanyDealField('COMPANY', unresolved[0])).toBe(true);
+  expect(isReadOnlyCompanyDealField('CONTACT', unresolved[0])).toBe(false);
+
+  // Unrelated custom fields stay editable even when ownership is unresolved.
+  expect(isReadOnlyCompanyDealField('COMPANY', unresolved[1])).toBe(false);
+
+  // System Stage has known system ownership and stays frozen regardless.
+  expect(hasUnresolvedPropertyOwner(unresolved[2])).toBe(false);
+  expect(isFrozenCompanyDealField('COMPANY', unresolved[2])).toBe(true);
+  expect(isUnresolvedCompanyDealField('COMPANY', unresolved[2])).toBe(false);
+
+  // Once the catalog confirms user ownership, Deal Stage becomes editable.
+  const confirmedUser = withDefinitionOptions(
+    unresolved,
+    new Map(),
+    new Map([
+      [
+        unresolvedDealStage.propertyDefinitionId,
+        { scope: 'user', user_id: 'macro|ada@example.com' },
+      ],
+    ])
+  );
+  expect(hasUnresolvedPropertyOwner(confirmedUser[0])).toBe(false);
+  expect(isReadOnlyCompanyDealField('COMPANY', confirmedUser[0])).toBe(false);
 });

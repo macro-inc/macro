@@ -38,7 +38,11 @@ import type {
   PropertyApiValues,
 } from '@property/types';
 import { getEntityValues, hasValue, isDateProperty } from '@property/utils';
-import { isFrozenCompanyDealField } from '@property/utils/company-deal-fields';
+import {
+  isFrozenCompanyDealField,
+  isReadOnlyCompanyDealField,
+  isUnresolvedCompanyDealField,
+} from '@property/utils/company-deal-fields';
 import { type DateField, dateFieldOf } from '@property/utils/start-due';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { useTagsQuery } from '@queries/properties/tags';
@@ -271,7 +275,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
         placeholder.propertyDefinitionId === property.propertyDefinitionId
     );
   const canRemoveFromEntity = (property: Property) =>
-    !isFrozenCompanyDealField(props.entityType, property) &&
+    !isReadOnlyCompanyDealField(props.entityType, property) &&
     !defaultPinnedDefinitionIds().has(property.propertyDefinitionId) &&
     !isDefaultPlaceholder(property);
 
@@ -468,28 +472,40 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
           >
             <Key each={gridProperties()} by="propertyDefinitionId">
               {(property) => (
-                <SidePanelPropertyRow
-                  entityId={props.entityId}
-                  properties={properties}
-                  getEmptyLabel={emptyLabel}
-                  property={property()}
-                  dateField={() => pairedDateField(property())}
-                  otherDateEnd={() => otherDateEnd(property())}
-                  saveOtherDateEnd={(end, value) => saveOne(end, value)}
-                  canRemoveFromEntity={canRemoveFromEntity(property())}
-                  canPinPendingProperty={
-                    props
-                      .defaultTitlePropertyDefinitionIds?.()
-                      .includes(property().propertyDefinitionId) ||
-                    (props.pairStartAndDue?.() &&
-                      property().propertyDefinitionId ===
-                        SYSTEM_PROPERTY_IDS.START_DATE)
+                <Show
+                  when={
+                    !isUnresolvedCompanyDealField(props.entityType, property())
                   }
-                  onRemovePendingProperty={removePendingProperty}
-                  onPropertyPinned={
-                    props.onPropertyPinned ? pinProperty : undefined
+                  fallback={
+                    <ReadOnlyPropertyRow
+                      property={property()}
+                      getEmptyLabel={emptyLabel}
+                    />
                   }
-                />
+                >
+                  <SidePanelPropertyRow
+                    entityId={props.entityId}
+                    properties={properties}
+                    getEmptyLabel={emptyLabel}
+                    property={property()}
+                    dateField={() => pairedDateField(property())}
+                    otherDateEnd={() => otherDateEnd(property())}
+                    saveOtherDateEnd={(end, value) => saveOne(end, value)}
+                    canRemoveFromEntity={canRemoveFromEntity(property())}
+                    canPinPendingProperty={
+                      props
+                        .defaultTitlePropertyDefinitionIds?.()
+                        .includes(property().propertyDefinitionId) ||
+                      (props.pairStartAndDue?.() &&
+                        property().propertyDefinitionId ===
+                          SYSTEM_PROPERTY_IDS.START_DATE)
+                    }
+                    onRemovePendingProperty={removePendingProperty}
+                    onPropertyPinned={
+                      props.onPropertyPinned ? pinProperty : undefined
+                    }
+                  />
+                </Show>
               )}
             </Key>
           </SidePanel.Grid>
@@ -567,7 +583,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
             <SidePanel.Grid class="auto-rows-[minmax(1.75rem,auto)] gap-y-1">
               <Key each={frozenDealProperties()} by="propertyDefinitionId">
                 {(property) => (
-                  <FrozenCompanyDealRow
+                  <ReadOnlyPropertyRow
                     property={property()}
                     getEmptyLabel={emptyLabel}
                   />
@@ -738,7 +754,7 @@ function SidePanelPropertyRow(props: {
             property={props.property}
             canEdit={
               ctx.canEdit &&
-              !isFrozenCompanyDealField(ctx.entityType, props.property)
+              !isReadOnlyCompanyDealField(ctx.entityType, props.property)
             }
             onSave={ctx.saveHandler.saveProperty}
           >
@@ -837,7 +853,7 @@ function SidePanelPropertyRow(props: {
   );
 }
 
-function FrozenCompanyDealRow(props: {
+function ReadOnlyPropertyRow(props: {
   property: Property;
   getEmptyLabel?: (property: Property) => JSX.Element | undefined;
 }) {
@@ -862,7 +878,11 @@ function FrozenCompanyDealRow(props: {
               property={props.property}
               class="size-3 shrink-0"
             />
-            <PropertyNS.Text property={props.property} class="min-w-0" />
+            <PropertyNS.Text
+              property={props.property}
+              fullUserName
+              class="min-w-0"
+            />
           </Show>
         </span>
       </div>

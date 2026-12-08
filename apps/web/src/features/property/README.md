@@ -215,7 +215,9 @@ pills and their cards never show an option ID or misclassify a team-owned field
 that list loaded, so it has usually answered before an item's properties do and
 the hold costs nothing; keep the read on that unfiltered key, since a per-type
 list is one more request after the properties answer. A failed list read shows
-the values as they are.
+the values as they are, leaving non-system properties with GraphQL's placeholder
+system owner so a company `Deal Stage` stays read-only until ownership is
+confirmed as team- or user-owned.
 
 ## Adding a property
 
