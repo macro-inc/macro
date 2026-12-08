@@ -272,9 +272,9 @@ fn service_routes(mode: Mode) -> String {
         }
     }
     // The event stream service keeps the storage service's `/dss` paths, as
-    // the gateway routes them. Caddy orders `handle` routes by path
-    // specificity, so these precede `/dss/*`; the path is kept, since the
-    // service serves its routes under `/dss` too.
+    // the gateway routes them. Caddy puts these `handle` routes before
+    // `handle_path /dss/*` (checked with `caddy adapt`); the path is kept,
+    // since the service serves its routes under `/dss` too.
     for path in EVENT_STREAM_ROUTES {
         out.push_str(&format!(
             "    handle {path} {{\n        reverse_proxy {EVENT_STREAM_TARGET}:8080\n    }}\n"

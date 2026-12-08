@@ -62,6 +62,17 @@ const WEBHOOK_QUEUE_MAX_MESSAGES: i32 = 10;
 const WEBHOOK_QUEUE_WAIT_TIME_SECONDS: i32 = 20;
 /// How long shutdown waits for the consumers to stop.
 const CONSUMER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+/// How often shutdown closes the streams admitted since the last close.
+const SHUTDOWN_CLOSE_INTERVAL: Duration = Duration::from_millis(250);
+/// Request headers the storage service's CORS allows beyond the defaults
+/// (Passwords, the CRM access signal, the mail cache profile).
+const CORS_REQUEST_HEADERS: [&str; 3] = [
+    "x-macro-passwords",
+    "x-macro-crm-access-signal",
+    "x-macro-mail-cache-profile",
+];
+/// The CRM access hint header the storage service exposes.
+const CRM_ACCESS_HEADER: &str = "x-macro-crm-access";
 
 type EntityAccess = entity_access_core::service::EntityAccessServiceImpl<
     entity_access_outbound::PgAccessRepository,
@@ -75,10 +86,8 @@ type ContactReads = contacts_core::list_reads::FlaggedContactReads<
     contacts_outbound::repository::DbContactsRepository,
     Flags,
 >;
-type Claims = outbound::event_stream::InstallationClaims<
-    PgGithubInstallationClaims,
-    PgGithubSyncRepo,
->;
+type Claims =
+    outbound::event_stream::InstallationClaims<PgGithubInstallationClaims, PgGithubSyncRepo>;
 type AudienceResolver = event_stream_core::access::AudienceResolver<
     event_stream_outbound::entity_access::EntityAccessDirectory<EntityAccess>,
     event_stream_outbound::pg_teams::PgTeamDirectory,
@@ -130,9 +139,9 @@ async fn run() -> anyhow::Result<()> {
             PgBotAuthorizer::new(PgBotAuthorizationRepo::new(db.clone())),
             PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
         )
-        .with_harness_authorizer(PgHarnessAuthorizer::new(PgHarnessAuthorizationRepo::new(
-            db.clone(),
-        ))),
+        .with_harness_authorizer(PgHarnessAuthorizer::new(
+            PgHarnessAuthorizationRepo::new(db.clone()),
+        )),
     ));
 
     let flags = Flags::new(
@@ -182,9 +191,7 @@ async fn run() -> anyhow::Result<()> {
     let registry = Arc::new(event_stream_core::registry::Registry::default());
     let audience_resolver: Arc<AudienceResolver> =
         Arc::new(event_stream_core::access::AudienceResolver::new(
-            event_stream_outbound::entity_access::EntityAccessDirectory::new(
-                entity_access.clone(),
-            ),
+            event_stream_outbound::entity_access::EntityAccessDirectory::new(entity_access.clone()),
             event_stream_outbound::pg_teams::PgTeamDirectory::new(db.clone()),
             outbound::stream_contacts::ContactsStreamChecker::new(contact_reads),
             installation_claims(),
@@ -233,7 +240,7 @@ async fn run() -> anyhow::Result<()> {
     ));
     consumers.spawn(run_live_stream_consumer(
         config.kafka_brokers.as_ref().to_owned(),
-        event_stream_core::fan_out::FanOut::new(registry, audience_resolver, feed),
+        event_stream_core::fan_out::FanOut::new(registry.clone(), audience_resolver, feed),
         switches,
         cancellation.clone(),
     ));
@@ -282,7 +289,20 @@ async fn run() -> anyhow::Result<()> {
         .layer(
             ServiceBuilder::new()
                 .layer(MacroRequestIdAndTracingLayer::new(SLOW_REQUEST_THRESHOLD).into_inner())
-                .layer(macro_cors::cors_layer()),
+                // The storage service's CORS, whose paths these are: browser
+                // callers send its headers to every `/dss` route.
+                .layer(
+                    macro_cors::cors_layer_with_headers(
+                        CORS_REQUEST_HEADERS
+                            .iter()
+                            .map(|name| axum::http::HeaderName::from_static(name))
+                            .collect(),
+                    )
+                    .expose_headers([
+                        axum::http::header::RETRY_AFTER,
+                        axum::http::HeaderName::from_static(CRM_ACCESS_HEADER),
+                    ]),
+                ),
         )
         // Health checks stay out of the request logs.
         .route("/health", get(health));
@@ -295,19 +315,32 @@ async fn run() -> anyhow::Result<()> {
         environment = ?config.environment,
         "event stream service listening"
     );
-    // Open streams end only when the consumer closes them, so shutdown
-    // cancels the consumers first; the server then drains.
+    // Open streams end only when they are closed, so shutdown stops the
+    // consumers and closes every stream, again until the server has drained
+    // (a stream still being admitted registers after the first close).
+    let drained = CancellationToken::new();
     let served = axum::serve(listener, app.into_make_service())
         .with_graceful_shutdown({
             let cancellation = cancellation.clone();
+            let drained = drained.clone();
             async move {
                 shutdown_signal().await;
                 tracing::info!("shutting down: closing live streams");
                 cancellation.cancel();
+                tokio::spawn(async move {
+                    loop {
+                        registry.close_all(event_stream_core::models::CloseReason::Shutdown);
+                        tokio::select! {
+                            _ = drained.cancelled() => break,
+                            _ = tokio::time::sleep(SHUTDOWN_CLOSE_INTERVAL) => {}
+                        }
+                    }
+                });
             }
         })
         .await
         .context("http server failed");
+    drained.cancel();
 
     cancellation.cancel();
     consumers.close();

@@ -15,8 +15,9 @@ streams work is `docs/architecture/event-streams.md`.
 - Every task reads every public topic: keep the task count small and don't
   add auto-scaling. Webhook ingestion is one consumer group across tasks.
 - Ingestion only enqueues on the webhook event queue; DSS's worker delivers.
-- Shutdown cancels the consumers first, which closes open streams; the HTTP
-  server cannot drain while they are open.
+- Shutdown cancels the consumers and closes every open stream, repeatedly
+  until the HTTP server drains: it cannot drain while a stream is open.
+- No `/{version}` paths (DSS's `/dss/v1/...` form): no client streams on them.
 
 ## Checks
 
