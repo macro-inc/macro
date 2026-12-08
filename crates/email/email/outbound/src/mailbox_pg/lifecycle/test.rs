@@ -64,9 +64,20 @@ impl InboxLifecycleRepository for CountingRemovals {
     async fn finish_effect(
         &self,
         lease: &InboxLifecycleLease,
-        success: bool,
+        outcome: EffectOutcome,
     ) -> Result<(), MailboxError> {
-        self.repo.finish_effect(lease, success).await
+        self.repo.finish_effect(lease, outcome).await
+    }
+
+    async fn resume_stalled_removals(
+        &self,
+        stalled_for: Duration,
+        limit: u32,
+        after: Option<RemovalCursor>,
+    ) -> Result<RemovalSweep, MailboxError> {
+        self.repo
+            .resume_stalled_removals(stalled_for, limit, after)
+            .await
     }
 }
 fn actor(name: &str) -> InboxActor {
@@ -839,16 +850,22 @@ async fn subscription_cleanup_precedes_revoke_and_delete_even_with_parallel_publ
             lease.effect,
             InboxLifecycleEffect::AccessRemoved { .. }
         ));
-        repo.finish_effect(&lease, true).await.unwrap();
+        repo.finish_effect(&lease, EffectOutcome::Done)
+            .await
+            .unwrap();
     };
     while let Some(lease) = repo.claim_effect(Uuid::now_v7()).await.unwrap() {
         assert!(matches!(
             lease.effect,
             InboxLifecycleEffect::AccessRemoved { .. }
         ));
-        repo.finish_effect(&lease, true).await.unwrap();
+        repo.finish_effect(&lease, EffectOutcome::Done)
+            .await
+            .unwrap();
     }
-    repo.finish_effect(&cleanup, true).await.unwrap();
+    repo.finish_effect(&cleanup, EffectOutcome::Done)
+        .await
+        .unwrap();
     while let Some(lease) = repo.claim_effect(Uuid::now_v7()).await.unwrap() {
         if matches!(lease.effect, InboxLifecycleEffect::DeleteMailbox { .. }) {
             assert!(repo.ready_for_delete(link).await.unwrap());
@@ -859,7 +876,9 @@ async fn subscription_cleanup_precedes_revoke_and_delete_even_with_parallel_publ
             InboxLifecycleEffect::RevokeMicrosoftGrant { .. }
         ));
         assert!(!repo.ready_for_delete(link).await.unwrap());
-        repo.finish_effect(&lease, true).await.unwrap();
+        repo.finish_effect(&lease, EffectOutcome::Done)
+            .await
+            .unwrap();
     }
     panic!("disconnect must eventually publish deletion");
 }
@@ -1209,3 +1228,5 @@ async fn an_imap_resync_reports_and_preserves_the_provider_pause(db: PgPool) {
         "a paused Archive must not claim Inbox is paused"
     );
 }
+
+mod recovery;

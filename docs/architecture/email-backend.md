@@ -316,9 +316,24 @@ Pending-label folding, fallback restoration, batch validation and catalog policy
 live in `domain/message_labels/state.rs`. `PgLabelState` and `PgLabelCatalog`
 adapt the caller's transaction or pool to the existing database statements.
 
-Incremental mailbox purge policy lives in `domain/mailbox/link_manager/purge.rs`.
-`outbound/mailbox_pg/purge.rs` supplies transaction operations; the statement text
-and relational guards remain in `email_db_client::links::delete`.
+Incremental mailbox purge policy lives in `core/src/mailbox/link_manager/purge.rs`.
+`outbound/src/mailbox_pg/purge.rs` supplies transaction operations; the statement text
+and relational guards remain in `email_db_client::links::delete`. Deleting the
+link's row also deletes its queued `delete_mailbox` lifecycle effect, which
+removal recovery keeps until then
+(`core/src/mailbox/lifecycle/recovery.rs`). The default-off service flag
+`enable-email-link-removal-recovery`, evaluated for `email-inbox-lifecycle`,
+also lets failing Microsoft subscription cleanup end after 30 minutes, bounding
+each recovery-enabled cleanup attempt at two minutes inside the three-minute
+claim lease. Effect
+attempts are traced regardless of the flag. Each lifecycle publisher scans for
+orphaned removals every 10 minutes, using bounded pages and a process-local cursor.
+An advisory lock prevents overlapping sweeps, but replicas can sweep sequentially
+within that interval. Each sweep queues at most 100 deletes whose removal began
+over an hour ago. Queued deletes
+are resent after one hour, doubling to 24 hours, until purge removes them. A restart
+revisits pages safely. The publisher owns recovery because the refresh Lambda has
+no PostHog reader.
 
 Scheduled delivery's claim classification, sent-identity adoption and retained
 deletion live in `domain/scheduled_delivery/{state,identity,deletion}.rs`.

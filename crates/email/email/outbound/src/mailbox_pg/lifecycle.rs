@@ -4,10 +4,13 @@ use email_core::{
     models::UserProvider,
 };
 use email_types::service::pubsub::DeletionReason;
+use std::time::Duration;
 
 #[cfg(test)]
 mod test;
 use sqlx::{PgConnection, Postgres, Transaction};
+
+const REMOVAL_SCAN_LIMIT: i64 = 1_000;
 
 /// The `kind` of every [`InboxLifecycleEffect`] this binary can run. A newer
 /// binary can queue kinds this one does not know: it never leases them, and a
@@ -533,7 +536,9 @@ impl InboxLifecycleRepository for PgMailboxSync {
             RETURNING
                 o.id,
                 o.link_id,
-                o.payload
+                o.payload,
+                o.attempts,
+                GREATEST(0, EXTRACT(EPOCH FROM now() - o.created_at))::float8 AS "queued_for_secs!"
             "#,
             lease_id,
             &UNDERSTOOD_EFFECT_KINDS as &[&str],
@@ -545,6 +550,8 @@ impl InboxLifecycleRepository for PgMailboxSync {
                 link_id: row.link_id,
                 effect: serde_json::from_value(row.payload)
                     .map_err(|_| MailboxError::Persistence)?,
+                attempts: row.attempts,
+                queued_for: Duration::try_from_secs_f64(row.queued_for_secs).unwrap_or_default(),
             })
         })
         .transpose()
@@ -552,14 +559,158 @@ impl InboxLifecycleRepository for PgMailboxSync {
     async fn finish_effect(
         &self,
         lease: &InboxLifecycleLease,
-        success: bool,
+        outcome: EffectOutcome,
     ) -> Result<(), MailboxError> {
-        if success {
-            sqlx::query!("DELETE FROM email_mailbox_lifecycle_outbox WHERE id = $1 AND lease_id = $2 AND lease_until > now()",lease.id,lease.lease_id).execute(&self.db).await.map_err(db_error)?;
-        } else {
-            sqlx::query!("UPDATE email_mailbox_lifecycle_outbox SET lease_id = NULL,lease_until = NULL,available_at = now() + make_interval(secs => LEAST(600,attempts * 30)) WHERE id = $1 AND lease_id = $2",lease.id,lease.lease_id).execute(&self.db).await.map_err(db_error)?;
+        match outcome {
+            EffectOutcome::Done => {
+                let deleted = sqlx::query!("DELETE FROM email_mailbox_lifecycle_outbox WHERE id = $1 AND lease_id = $2 AND lease_until > now()",lease.id,lease.lease_id).execute(&self.db).await.map_err(db_error)?;
+                if deleted.rows_affected() == 0 {
+                    return Err(MailboxError::Stale);
+                }
+            }
+            EffectOutcome::Retry => {
+                sqlx::query!("UPDATE email_mailbox_lifecycle_outbox SET lease_id = NULL,lease_until = NULL,available_at = now() + make_interval(secs => LEAST(600,attempts * 30)) WHERE id = $1 AND lease_id = $2",lease.id,lease.lease_id).execute(&self.db).await.map_err(db_error)?;
+            }
+            // A link that is already gone has nothing left to resend for.
+            EffectOutcome::Resend { after } => {
+                sqlx::query!(r#"WITH gone AS (DELETE FROM email_mailbox_lifecycle_outbox o WHERE o.id = $1 AND o.lease_id = $2
+                        AND NOT EXISTS(SELECT 1 FROM email_links l WHERE l.id = o.link_id) RETURNING o.id)
+                    UPDATE email_mailbox_lifecycle_outbox o SET lease_id = NULL,lease_until = NULL,available_at = now() + make_interval(secs => $3)
+                    WHERE o.id = $1 AND o.lease_id = $2 AND NOT EXISTS(SELECT 1 FROM gone)"#,lease.id,lease.lease_id,after.as_secs_f64())
+                    .execute(&self.db).await.map_err(db_error)?;
+            }
         }
         Ok(())
+    }
+    async fn resume_stalled_removals(
+        &self,
+        stalled_for: Duration,
+        limit: u32,
+        after: Option<RemovalCursor>,
+    ) -> Result<RemovalSweep, MailboxError> {
+        let mut tx = self.begin_claim().await?;
+        let sweeping = sqlx::query_scalar!(r#"SELECT pg_try_advisory_xact_lock(hashtextextended('email_mailbox_lifecycle_resume_stalled_removals',0)) AS "locked!""#)
+            .fetch_one(&mut *tx).await.map_err(db_error)?;
+        if !sweeping {
+            return Ok(RemovalSweep {
+                next: after,
+                ..RemovalSweep::default()
+            });
+        }
+        // Bound the scan before checking queued work: retained deletes can
+        // otherwise make an empty sweep read every disconnected inbox.
+        let page = sqlx::query!(
+            r#"
+            SELECT id, disconnect_requested_at AS "requested_at!"
+            FROM email_links
+            WHERE disconnect_requested_at IS NOT NULL AND NOT is_sync_active
+                AND disconnect_requested_at < now() - make_interval(secs => $1)
+                AND (disconnect_requested_at, id) > (
+                    COALESCE($2::timestamptz, '-infinity'),
+                    COALESCE($3::uuid, '00000000-0000-0000-0000-000000000000'))
+            ORDER BY disconnect_requested_at, id
+            LIMIT $4
+            "#,
+            stalled_for.as_secs_f64(),
+            after.map(|cursor| cursor.requested_at),
+            after.map(|cursor| cursor.link_id),
+            REMOVAL_SCAN_LIMIT,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        let page_ids: Vec<_> = page.iter().map(|row| row.id).collect();
+        // Recheck the page under key-share locks. A final purge waits for
+        // these inserts and then removes them after deleting its link row.
+        // Materialize the requested IDs and eligibility before ordering, or
+        // a custom plan can walk every removal through the cursor index.
+        // The final lock lookup rechecks the snapshot without reopening that scan.
+        let stalled = sqlx::query!(
+            r#"
+            WITH page_rows AS MATERIALIZED (
+             SELECT id, macro_id, disconnect_requested_at, is_sync_active
+             FROM email_links WHERE id=ANY($1)
+            ), eligible AS MATERIALIZED (
+             SELECT p.id, p.macro_id, p.disconnect_requested_at, p.is_sync_active FROM page_rows p
+             WHERE p.disconnect_requested_at IS NOT NULL AND NOT p.is_sync_active
+             AND p.disconnect_requested_at < now()-make_interval(secs=>$2)
+             AND NOT EXISTS(
+              SELECT 1 FROM email_mailbox_lifecycle_outbox o WHERE o.link_id=p.id
+              AND (o.payload->>'kind' IN ('cleanup_microsoft_watches','revoke_microsoft_grant','disconnect_imap','delete_mailbox')
+                OR o.payload->>'kind' IS NULL OR NOT o.payload->>'kind'=ANY($3::text[]))
+             )
+            )
+            SELECT l.id,l.disconnect_requested_at AS "requested_at!",
+             NOT EXISTS(SELECT 1 FROM "User" u WHERE u.id=l.macro_id) AS "owner_gone!"
+            FROM eligible e JOIN email_links l ON l.id=e.id
+            WHERE (l.is_sync_active,l.disconnect_requested_at,l.macro_id)
+             IS NOT DISTINCT FROM (e.is_sync_active,e.disconnect_requested_at,e.macro_id)
+            ORDER BY e.disconnect_requested_at,e.id LIMIT $4
+            FOR KEY SHARE OF l SKIP LOCKED
+            "#,
+            &page_ids,
+            stalled_for.as_secs_f64(),
+            &UNDERSTOOD_EFFECT_KINDS as &[&str],
+            i64::from(limit),
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(db_error)?;
+        let mut ids = Vec::with_capacity(stalled.len());
+        let mut links = Vec::with_capacity(stalled.len());
+        let mut payloads = Vec::with_capacity(stalled.len());
+        for row in &stalled {
+            // The original reason was not retained; infer only the cause
+            // reported by the disconnect event and link history.
+            let reason = if row.owner_gone {
+                DeletionReason::UserDeleted
+            } else {
+                DeletionReason::ManuallyDisabled
+            };
+            ids.push(macro_uuid::generate_uuid_v7());
+            links.push(row.id);
+            payloads.push(
+                serde_json::to_value(InboxLifecycleEffect::DeleteMailbox { reason })
+                    .map_err(|_| MailboxError::Persistence)?,
+            );
+        }
+        if !ids.is_empty() {
+            sqlx::query!(
+                r#"
+                INSERT INTO email_mailbox_lifecycle_outbox(id, link_id, payload)
+                SELECT * FROM UNNEST($1::uuid[], $2::uuid[], $3::jsonb[])
+                ON CONFLICT (id) DO NOTHING
+                "#,
+                &ids,
+                &links,
+                &payloads,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(db_error)?;
+        }
+        // A full recovery batch continues after its last queued inbox, so
+        // eligible inboxes later in this page are not skipped. Otherwise move
+        // past the whole inspected page, including blocked inboxes, and wrap
+        // when its end is reached. Publish the cursor only after commit.
+        let next = if stalled.len() == usize::try_from(limit).unwrap_or(usize::MAX) {
+            stalled.last().map(|row| RemovalCursor {
+                requested_at: row.requested_at,
+                link_id: row.id,
+            })
+        } else if page.len() == usize::try_from(REMOVAL_SCAN_LIMIT).unwrap_or(usize::MAX) {
+            page.last().map(|row| RemovalCursor {
+                requested_at: row.requested_at,
+                link_id: row.id,
+            })
+        } else {
+            None
+        };
+        tx.commit().await.map_err(db_error)?;
+        Ok(RemovalSweep {
+            resumed: links,
+            next,
+        })
     }
 }
 

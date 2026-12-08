@@ -19,3 +19,9 @@ The domain: models, ports and services. No I/O. Family guide: [`email`](../AGENT
 - `message_labels`: Optimistic message-label batches and provider-write compensation.
 - `message_reads`: Synced message and thread reads with their legacy access and pagination policies.
 - also: `models`, `read_receipts`, `recent_inbox`, `senders`, `shared_thread_replies`, `assembler`, `ports`, `scheduled`, `scheduled_delivery`, `send_attempt`, `service`, `draft_attachments`, `attachment_cleanup`, `attachment_access`, `message_source`, `inbox_entitlement`, `draft_transfer`, `signature_settings`, `backfill_jobs`, `crm_cleanup`, `telemetry_capture`, `soup`, `trace_context`
+
+- Keep removal recovery default-off through `RemovalRecovery`. Enabled, failed
+  Microsoft subscription cleanup stops blocking after 30 minutes (each attempt
+  is bounded at two minutes inside the three-minute claim lease); sent deletes
+  remain durable with a 1-hour to 24-hour resend backoff. Other effects keep their
+  existing prerequisites. `email.lifecycle.effect` records each attempt/outcome.
