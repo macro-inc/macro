@@ -35,14 +35,10 @@ changes the acting user. A signed `agent_scope` (`SessionScope`: `generation`,
   `conflicting_credentials`.
 - `propagate` answers a recorded sharing refusal with 403 `SharingRefused`
   whatever error the handler mapped it to.
-- `current_routine()` feeds `macro_event_broker::Event.routine_id` and
-  `by_program()` (agent, routine or page) marks label events `automated`, so
-  a routine's writes never start it again and programs' writes count against
-  routines' automated run budget.
-- A signed `routine_cascade` claim becomes `Attribution.cascade`
-  (`current_cascade()`), stamped on `Event.cascade`; a malformed one is
-  dropped. Consumers that republish restore it with `scope_event`, never
-  `scope` (which clears routine and cascade).
+- `current_routine()` feeds `Event.routine_id`, and a signed `routine_cascade`
+  claim becomes `current_cascade()` on `Event.cascade` (malformed: dropped);
+  `by_program()` marks label events `automated`. Republishing consumers restore
+  both with `scope_event`, never `scope`.
 - Never check session state: accepted work can finish after a session ends.
 
 ## Checks
