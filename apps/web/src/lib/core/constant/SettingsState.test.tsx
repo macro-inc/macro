@@ -9,6 +9,13 @@ import {
 } from '@app/lib/split-router';
 import { paneRoute } from '@app/routes/app-route';
 import {
+  registerHotkey,
+  useHotKeyRoot,
+  useHotkeyDOMScope,
+} from '@core/hotkey/hotkeys';
+import { activeScope, setActiveScope } from '@core/hotkey/state';
+import {
+  setSettingsTarget,
   setActiveTabId as setSplitActiveTabId,
   activeTabId as splitActiveTabId,
 } from '@core/signal/settingsTab';
@@ -99,6 +106,8 @@ beforeEach(() => {
   mocks.otherSplit = false;
   mocks.canGoBack = false;
   setSplitActiveTabId('Account');
+  setSettingsTarget(undefined);
+  setActiveScope('global');
 });
 afterEach(cleanup);
 
@@ -339,5 +348,71 @@ describe('settings entry points', () => {
     mocks.otherSplit = true;
     state.restoreMobileDeepLink();
     expect(mocks.removeSplit).toHaveBeenCalledWith('settings-split');
+  });
+
+  it('activates the settings hotkey scope while a target loads without stealing input focus', () => {
+    vi.useFakeTimers();
+    try {
+      mocks.mobile = false;
+      mocks.hasSettingsSplit = true;
+      let state!: ReturnType<typeof useSettingsState>;
+      let settingsScope = '';
+      let escapeCalls = 0;
+
+      function SettingsScopeHarness() {
+        useHotKeyRoot();
+        state = useSettingsState();
+        const [attachHotkeys, scopeId] = useHotkeyDOMScope('settings');
+        settingsScope = scopeId;
+        registerHotkey({
+          hotkey: 'escape',
+          scopeId,
+          description: 'Close settings',
+          keyDownHandler: () => {
+            escapeCalls += 1;
+            return true;
+          },
+        });
+        return (
+          <div data-split-id="settings-split">
+            <div data-settings-panel tabIndex={0} ref={attachHotkeys}>
+              <input aria-label="Domain to block for the team" />
+            </div>
+          </div>
+        );
+      }
+
+      render(() => (
+        <MobileSettingsProvider>
+          <SettingsScopeHarness />
+        </MobileSettingsProvider>
+      ));
+
+      // Pending target: focus stays untouched while the settings scope activates so Escape works.
+      state.openSettings('CRM', {
+        target: 'blocked-domains',
+        focusSelector: 'input',
+      });
+      vi.advanceTimersByTime(20);
+      expect(activeScope()).toBe(settingsScope);
+      document.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'Escape', bubbles: true })
+      );
+      expect(escapeCalls).toBe(1);
+
+      // Revealed input: re-running focusSettingsPanel activates the scope without overriding input focus.
+      const input = screen.getByLabelText('Domain to block for the team');
+      input.focus();
+      setActiveScope('global');
+      state.openSettings('CRM', {
+        target: 'blocked-domains',
+        focusSelector: 'input',
+      });
+      vi.advanceTimersByTime(20);
+      expect(activeScope()).toBe(settingsScope);
+      expect(document.activeElement).toBe(input);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });

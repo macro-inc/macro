@@ -236,3 +236,85 @@ test('clears an abandoned unrevealed target on unmount but preserves it across a
   await expect(input).toBeFocused();
   await expect(input).toBeInViewport();
 });
+
+test('cancels a pending target if the user scrolls before its async section arrives', async ({
+  page,
+}) => {
+  await openFixture(page, 1280, 720);
+
+  await page
+    .getByRole('button', { name: 'Open CRM pending blocked domains' })
+    .click();
+  await expect(page.getByTestId('target-state')).toHaveText('blocked-domains');
+  const input = page.getByLabel('Domain to block for the team');
+  await expect(input).toHaveCount(0);
+
+  const scroller = page.locator('[data-settings-page]');
+  const box = await scroller.boundingBox();
+  expect(box).not.toBeNull();
+  const initialTop = await scroller.evaluate((el) => el.scrollTop);
+  await page.mouse.move(box!.x + box!.width / 2, box!.y + box!.height / 2);
+  await page.mouse.wheel(0, 500);
+
+  await expect(page.getByTestId('target-state')).toHaveText('cleared');
+  await expect
+    .poll(() => scroller.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(initialTop);
+  const scrolledTop = await scroller.evaluate(
+    (el) =>
+      new Promise<number>((resolve) => {
+        let last = el.scrollTop;
+        let stableFrames = 0;
+        const check = () => {
+          const current = el.scrollTop;
+          if (current === last) {
+            stableFrames += 1;
+            if (stableFrames >= 3) {
+              resolve(current);
+              return;
+            }
+          } else {
+            last = current;
+            stableFrames = 0;
+          }
+          requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      })
+  );
+
+  // When the delayed section arrives afterwards, it must not steal scroll or focus.
+  await page
+    .getByRole('button', { name: 'Show blocked domains section' })
+    .click();
+  await expect(input).toBeVisible();
+  await expect(input).not.toBeFocused();
+  const afterMountTop = await scroller.evaluate((el) => el.scrollTop);
+  expect(afterMountTop).toBe(scrolledTop);
+});
+
+test('keeps Escape working while a delayed target loads without stealing focus once it arrives', async ({
+  page,
+}) => {
+  await openFixture(page, 1280, 720);
+
+  // While the delayed section is still absent, Escape must still run the settings hotkey.
+  await page
+    .getByRole('button', { name: 'Open CRM pending blocked domains' })
+    .click();
+  await expect(page.getByTestId('target-state')).toHaveText('blocked-domains');
+  await page.keyboard.press('Escape');
+  await expect(page.getByTestId('escape-count')).toHaveText('1');
+  await expect(page.getByTestId('target-state')).toHaveText('cleared');
+
+  // If the user waits for the delayed section, it still scrolls into view and keeps input focus.
+  await page
+    .getByRole('button', { name: 'Open CRM pending blocked domains' })
+    .click();
+  await page
+    .getByRole('button', { name: 'Show blocked domains section' })
+    .click();
+  const input = page.getByLabel('Domain to block for the team');
+  await expect(input).toBeFocused();
+  await expect(input).toBeInViewport();
+});

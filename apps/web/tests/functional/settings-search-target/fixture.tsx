@@ -8,11 +8,18 @@ import {
 } from '@app/features/settings/primitives';
 import { macroLightTheme } from '@app/features/theme/themes/macro-light';
 import { themeCssVars } from '@app/features/theme/utils/themeCssVars';
+import {
+  registerHotkey,
+  useHotKeyRoot,
+  useHotkeyDOMScope,
+} from '@core/hotkey/hotkeys';
+import { setActiveScope } from '@core/hotkey/state';
 import { setSettingsTarget, settingsTarget } from '@core/signal/settingsTab';
-import { createSignal, For, Show } from 'solid-js';
+import { createEffect, createSignal, For, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 function SettingsSearchTargetFixture() {
+  useHotKeyRoot();
   const [activeTab, setActiveTab] = createSignal<'account' | 'crm' | undefined>(
     'crm'
   );
@@ -21,6 +28,34 @@ function SettingsSearchTargetFixture() {
   const [memberAccessHeight, setMemberAccessHeight] = createSignal(0);
   const [domains, setDomains] = createSignal(['blocked.example.com']);
   const [searchResult, setSearchResult] = createSignal<{ target: string }>();
+  const [escapeCount, setEscapeCount] = createSignal(0);
+  const [attachHotkeys, settingsHotkeyScope] = useHotkeyDOMScope('settings');
+  let panelRef: HTMLDivElement | undefined;
+
+  createEffect(() => {
+    if (!settingsTarget()) return;
+    if (panelRef?.getAttribute('data-hotkey-scope') === settingsHotkeyScope) {
+      setActiveScope(settingsHotkeyScope);
+    }
+  });
+
+  onMount(() => {
+    if (!panelRef) return;
+    attachHotkeys(panelRef);
+    setActiveScope(settingsHotkeyScope);
+    if (!settingsTarget()) panelRef.focus();
+  });
+
+  registerHotkey({
+    hotkey: 'escape',
+    scopeId: settingsHotkeyScope,
+    description: 'Close settings',
+    keyDownHandler: () => {
+      setEscapeCount((count) => count + 1);
+      setActiveTab(undefined);
+      return true;
+    },
+  });
 
   return (
     <div class="flex h-screen w-screen flex-col bg-panel text-ink">
@@ -106,6 +141,7 @@ function SettingsSearchTargetFixture() {
             setActiveTab(undefined);
             setSearchResult(undefined);
             setShowBlockedDomains(false);
+            setActiveScope('global');
             setSettingsTarget({
               target: 'blocked-domains',
               focusSelector: 'input',
@@ -114,6 +150,13 @@ function SettingsSearchTargetFixture() {
           }}
         >
           Open CRM pending blocked domains
+        </button>
+        <button
+          type="button"
+          onMouseDown={(event) => event.preventDefault()}
+          onClick={() => setShowBlockedDomains(true)}
+        >
+          Show blocked domains section
         </button>
         <button
           type="button"
@@ -152,9 +195,15 @@ function SettingsSearchTargetFixture() {
         <output data-testid="target-state">
           {settingsTarget()?.target ?? 'cleared'}
         </output>
+        <output data-testid="escape-count">{escapeCount()}</output>
       </div>
 
-      <div class="relative min-h-0 flex-1 overflow-hidden">
+      <div
+        ref={panelRef}
+        tabIndex={0}
+        data-settings-panel
+        class="relative min-h-0 flex-1 overflow-hidden outline-none"
+      >
         <Show when={activeTab()} keyed>
           {(tab) => (
             <SettingsSearchTarget

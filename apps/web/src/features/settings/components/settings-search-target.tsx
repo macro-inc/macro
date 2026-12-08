@@ -121,19 +121,22 @@ export function SettingsSearchTarget(props: {
       }
     };
 
+    const detachTakeoverListeners = () => {
+      root.removeEventListener('wheel', onUserScroll);
+      root.removeEventListener('touchstart', onUserScroll);
+      root.removeEventListener('pointerdown', onUserScroll);
+      root.removeEventListener('keydown', onUserKeyDown);
+    };
+
     const detachPageTracking = () => {
       resizeObserver?.disconnect();
       resizeObserver = undefined;
-      if (!tracked) return;
-      tracked.page.removeEventListener('wheel', onUserScroll);
-      tracked.page.removeEventListener('touchstart', onUserScroll);
-      tracked.page.removeEventListener('pointerdown', onUserScroll);
-      tracked.page.removeEventListener('keydown', onUserKeyDown);
       tracked = undefined;
     };
 
     const stopTracking = () => {
       observer.disconnect();
+      detachTakeoverListeners();
       detachPageTracking();
     };
 
@@ -167,10 +170,6 @@ export function SettingsSearchTarget(props: {
       }
       detachPageTracking();
       tracked = { page, content, target, focusTarget };
-      page.addEventListener('wheel', onUserScroll, { passive: true });
-      page.addEventListener('touchstart', onUserScroll, { passive: true });
-      page.addEventListener('pointerdown', onUserScroll, { passive: true });
-      page.addEventListener('keydown', onUserKeyDown);
 
       if (typeof ResizeObserver === 'undefined') return;
       resizeObserver = new ResizeObserver(() => {
@@ -230,6 +229,13 @@ export function SettingsSearchTarget(props: {
     const observer = new MutationObserver(() => {
       if (!userScrolled) reveal();
     });
+    // Arm takeover listeners immediately on the mounted root so user scrolling
+    // or navigation while an async section is still loading cancels the pending
+    // request instead of letting it steal scroll/focus once the section arrives.
+    root.addEventListener('wheel', onUserScroll, { passive: true });
+    root.addEventListener('touchstart', onUserScroll, { passive: true });
+    root.addEventListener('pointerdown', onUserScroll, { passive: true });
+    root.addEventListener('keydown', onUserKeyDown);
     reveal();
     // Stay attached through the reveal window so async Suspense/query
     // insertions or removals keep the target in view until the user scrolls.

@@ -31,6 +31,7 @@ import {
   useSettingsTabs,
 } from '@core/constant/settingsTabsConfig';
 import { registerHotkey, useHotkeyDOMScope } from '@core/hotkey/hotkeys';
+import { setActiveScope } from '@core/hotkey/state';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
@@ -139,11 +140,6 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const [searchQuery, setSearchQuery] = createSignal('');
   const [searchSelection, setSearchSelection] =
     createSignal<SettingsSearchResult>();
-  // Drop any prior search hit when an external target takes over so clearing
-  // the target at the end of its reveal window does not jump back to it.
-  createEffect(() => {
-    if (settingsTarget()) setSearchSelection(undefined);
-  });
   const searchResults = createMemo(() =>
     searchSettings(searchGroups(), searchQuery(), {
       outlook: outlook(),
@@ -163,13 +159,27 @@ export function SettingsPanel(props: SettingsPanelProps) {
   const [attachHotkeys, settingsHotkeyScope] = useHotkeyDOMScope('settings');
   let settingsContainerRef: HTMLDivElement | undefined;
 
+  // Drop any prior search hit when an external target takes over so clearing
+  // the target at the end of its reveal window does not jump back to it, and
+  // keep the settings hotkey scope active even while a lazy target loads.
+  createEffect(() => {
+    if (!settingsTarget()) return;
+    setSearchSelection(undefined);
+    if (
+      settingsContainerRef?.getAttribute('data-hotkey-scope') ===
+      settingsHotkeyScope
+    ) {
+      setActiveScope(settingsHotkeyScope);
+    }
+  });
+
   onMount(() => {
     if (!settingsContainerRef) return;
     attachHotkeys(settingsContainerRef);
     // Activate the "settings" hotkey scope immediately so Escape (and the
-    // other settings hotkeys) work as soon as the panel opens, rather than
-    // only after the user clicks into it (the scope only activates on
-    // `focusin`).
+    // other settings hotkeys) work as soon as the panel opens — including
+    // while a lazy target is still loading without moving DOM focus.
+    setActiveScope(settingsHotkeyScope);
     if (!settingsTarget()) settingsContainerRef.focus();
   });
 

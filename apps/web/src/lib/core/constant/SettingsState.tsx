@@ -5,6 +5,7 @@ import { globalSplitManager } from '@app/signal/splitLayout';
 import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import { hotkeyScopeTree, setActiveScope } from '@core/hotkey/state';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
@@ -111,11 +112,10 @@ export const useSettingsState = () => {
   };
 
   const focusSettingsPanel = () => {
-    if (isTouchDevice() || disposed || settingsTarget()) return;
+    if (isTouchDevice() || disposed) return;
     clearTimeout(focusTimer);
     focusTimer = setTimeout(() => {
       focusTimer = undefined;
-      if (settingsTarget()) return;
       const settingsSplit = getSettingsSplit();
 
       if (!settingsSplit) return;
@@ -123,8 +123,17 @@ export const useSettingsState = () => {
       const settingsPanel = document.querySelector<HTMLElement>(
         `[data-split-id="${settingsSplit.id}"] [data-settings-panel]`
       );
+      if (!settingsPanel) return;
 
-      settingsPanel?.focus({ preventScroll: true });
+      if (settingsTarget()) {
+        const scopeId = settingsPanel.getAttribute('data-hotkey-scope');
+        if (scopeId && hotkeyScopeTree.has(scopeId)) {
+          setActiveScope(scopeId);
+        }
+        return;
+      }
+
+      settingsPanel.focus({ preventScroll: true });
     }, 10);
   };
 
