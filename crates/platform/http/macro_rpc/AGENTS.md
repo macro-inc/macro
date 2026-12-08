@@ -23,8 +23,10 @@ steps to add one: [Typed RPC services](../../../../docs/development/rpc.md).
   every call on one connection. `max_concurrent_streams` bounds a connection;
   a service bounds its own expensive work.
 - A stop drains connections: a stream that lasts as long as its caller wants
-  must end at `Draining` (`end_on_drain`), or the stop waits on it.
+  should end promptly at `Draining` (`end_on_drain`).
   The server ends its built-in health watches and reflection streams on drain.
+  It drops any connection still open after `max_connection_age_grace`
+  (30 seconds by default). The same grace applies to aged connections.
 - `RpcServer::set_serving` reports a service's readiness on `grpc.health.v1`.
 - A bidirectional call's outgoing stream is wrapped `Sync`; tonic's call
   future is not provably `Send` otherwise.

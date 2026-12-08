@@ -1,13 +1,18 @@
 use std::convert::Infallible;
 use std::time::Duration;
 
+use futures::StreamExt;
 use hyper_util::rt::TokioIo;
 use pretty_assertions::assert_eq;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+use tonic::transport::Endpoint;
 use tonic_health::pb::HealthCheckRequest;
 use tonic_health::pb::health_check_response::ServingStatus;
 use tonic_health::pb::health_client::HealthClient;
+use tonic_reflection::pb::v1::ServerReflectionRequest;
+use tonic_reflection::pb::v1::server_reflection_client::ServerReflectionClient;
+use tonic_reflection::pb::v1::server_reflection_request::MessageRequest;
 use tower::ServiceExt;
 
 use super::{AcceptBackoff, RpcServer, ServerBuilder, ServerSettings};
@@ -19,6 +24,21 @@ async fn connect(
     tasks: &TaskTracker,
     shutdown: &CancellationToken,
 ) -> tonic::transport::Channel {
+    connect_with_endpoint(
+        server,
+        tasks,
+        shutdown,
+        Endpoint::from_static("http://in-process"),
+    )
+    .await
+}
+
+async fn connect_with_endpoint(
+    server: &RpcServer,
+    tasks: &TaskTracker,
+    shutdown: &CancellationToken,
+    endpoint: Endpoint,
+) -> tonic::transport::Channel {
     let (client_io, server_io) = tokio::io::duplex(64 * 1024);
     tasks.spawn({
         let server = server.clone();
@@ -27,7 +47,7 @@ async fn connect(
         async move { server.serve_connection(server_io, tasks, shutdown).await }
     });
     let mut client_io = Some(client_io);
-    tonic::transport::Endpoint::from_static("http://in-process")
+    endpoint
         .connect_with_connector(tower::service_fn(move |_| {
             let io = client_io.take();
             async move {
@@ -110,10 +130,6 @@ async fn shutdown_ends_a_health_watch_instead_of_waiting_on_it() {
 
 #[tokio::test]
 async fn shutdown_ends_a_reflection_stream_instead_of_waiting_on_it() {
-    use tonic_reflection::pb::v1::server_reflection_client::ServerReflectionClient;
-    use tonic_reflection::pb::v1::server_reflection_request::MessageRequest;
-    use tonic_reflection::pb::v1::{ServerReflectionRequest, ServerReflectionResponse};
-
     let server = ServerBuilder::new(ServerSettings::default())
         .build()
         .await
@@ -137,8 +153,7 @@ async fn shutdown_ends_a_reflection_stream_instead_of_waiting_on_it() {
         .await
         .unwrap()
         .into_inner();
-    let first: Option<ServerReflectionResponse> = answers.message().await.unwrap();
-    assert!(first.is_some());
+    assert!(answers.message().await.unwrap().is_some());
 
     shutdown.cancel();
     tasks.close();
@@ -149,6 +164,40 @@ async fn shutdown_ends_a_reflection_stream_instead_of_waiting_on_it() {
     let ended = answers.message().await.unwrap_err();
     assert_eq!(ended.code(), tonic::Code::Unavailable);
     drop(requests);
+}
+
+#[tokio::test(start_paused = true)]
+async fn shutdown_drops_a_backpressured_reflection_connection_after_its_grace() {
+    let grace = Duration::from_secs(5);
+    let server = ServerBuilder::new(ServerSettings {
+        max_connection_age_grace: grace,
+        ..ServerSettings::default()
+    })
+    .build()
+    .await
+    .unwrap();
+    let tasks = TaskTracker::new();
+    let shutdown = CancellationToken::new();
+    // The client accepts headers but grants no capacity for response data.
+    let endpoint = Endpoint::from_static("http://in-process").initial_stream_window_size(0);
+    let channel = connect_with_endpoint(&server, &tasks, &shutdown, endpoint).await;
+    let mut reflection = ServerReflectionClient::new(channel);
+    let outgoing = futures::stream::iter((0..2).map(|_| ServerReflectionRequest {
+        host: String::new(),
+        message_request: Some(MessageRequest::ListServices(String::new())),
+    }))
+    .chain(futures::stream::pending());
+    let answers = reflection.server_reflection_info(outgoing).await.unwrap();
+
+    let started = tokio::time::Instant::now();
+    shutdown.cancel();
+    tasks.close();
+
+    tokio::time::timeout(Duration::from_secs(10), tasks.wait())
+        .await
+        .expect("the server must finish while the reflection client stays backpressured");
+    assert!(started.elapsed() >= grace);
+    drop(answers);
 }
 
 #[tokio::test(start_paused = true)]

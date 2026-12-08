@@ -265,3 +265,24 @@ async fn a_stream_with_no_practical_start_timeout_starts_instead_of_panicking() 
 
     assert!(matches!(started, RpcError::Unavailable(_)), "{started:?}");
 }
+
+#[tokio::test(start_paused = true)]
+async fn a_stream_deadline_larger_than_grpc_can_encode_is_clamped_on_the_wire() {
+    let deadline = tokio::time::Instant::now()
+        + crate::deadline::MAX_GRPC_TIMEOUT
+        + Duration::from_secs(3_600);
+
+    let result = bidirectional::<Plain, _, u32, _, _>(
+        METHOD,
+        Duration::from_secs(1),
+        Some(deadline),
+        futures::stream::empty::<u32>(),
+        |request| {
+            assert_eq!(request.metadata().get("grpc-timeout").unwrap(), "99999999H");
+            async { Err(Status::unavailable("down")) }
+        },
+    )
+    .await;
+
+    assert!(matches!(result, Err(RpcError::Unavailable(_))));
+}

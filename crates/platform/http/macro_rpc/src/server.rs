@@ -17,9 +17,9 @@
 //! certificate's URI SAN, when it names one, is the caller's
 //! [`PeerIdentity`] on every request of its connection, and `rpc.caller` on
 //! each call's span. A stop
-//! signal lets calls in flight finish. A stream that lasts as long as its
-//! caller wants (an exec) is ended by the stop signal instead, through
-//! [`Draining`] and [`end_on_drain`], so a stop never waits on it.
+//! signal lets calls in flight finish within the connection drain grace.
+//! A stream that lasts as long as its caller wants (an exec) can end as
+//! soon as the stop signal arrives, through [`Draining`] and [`end_on_drain`].
 //! Compression and message limits are
 //! the generated service's to set (its builder methods), with
 //! [`crate::COMPRESSION`].
@@ -65,8 +65,8 @@ pub struct ServerSettings {
     /// presents a re-issued certificate. `None`: as long as the client
     /// keeps it.
     pub max_connection_age: Option<Duration>,
-    /// After [`Self::max_connection_age`], how long calls in flight may run
-    /// on before the connection is dropped.
+    /// How long calls in flight may run before a draining connection is
+    /// dropped, after [`Self::max_connection_age`] or server shutdown.
     pub max_connection_age_grace: Duration,
 }
 
@@ -291,9 +291,15 @@ impl http_body::Body for DrainingBody {
                 }));
             }
         }
-        self.body.as_mut().map_or(Poll::Ready(None), |body| {
+        let frame = self.body.as_mut().map_or(Poll::Ready(None), |body| {
             std::pin::Pin::new(body).poll_frame(context)
-        })
+        });
+        match &frame {
+            Poll::Ready(None | Some(Err(_))) => self.body = None,
+            Poll::Ready(Some(Ok(frame))) if frame.is_trailers() => self.body = None,
+            _ => {}
+        }
+        frame
     }
 
     fn is_end_stream(&self) -> bool {
@@ -342,8 +348,9 @@ impl RpcServer {
     /// Accept mTLS connections (`tls`, e.g. from `pinned_tls`; it must
     /// offer ALPN `h2`) on `listener` until `shutdown`, each handshake and
     /// connection a task on `tasks`. Then every service turns
-    /// `NOT_SERVING`, connections stop taking calls, and calls in flight
-    /// finish: `tasks.wait()` waits for them.
+    /// `NOT_SERVING` and connections stop taking calls. Calls in flight can
+    /// finish during [`ServerSettings::max_connection_age_grace`].
+    /// `tasks.wait()` waits for the connections and their stream tasks.
     pub async fn serve_tls(
         self,
         listener: TcpListener,
@@ -417,8 +424,9 @@ impl RpcServer {
     }
 
     /// Serve one connection (already authenticated) until it closes; on
-    /// `shutdown` it takes no new calls and ends once the ones in flight
-    /// have. Its requests carry no [`PeerIdentity`].
+    /// `shutdown` it takes no new calls and lets the ones in flight finish
+    /// within [`ServerSettings::max_connection_age_grace`].
+    /// Its requests carry no [`PeerIdentity`].
     pub async fn serve_connection<Io>(
         &self,
         io: Io,
@@ -468,25 +476,29 @@ impl RpcServer {
         let connection =
             http2.serve_connection(TokioIo::new(io), TowerToHyperService::new(service));
         let mut connection = std::pin::pin!(connection);
-        let aged = async {
-            match self.settings.max_connection_age {
-                Some(age) => tokio::time::sleep(age).await,
-                None => std::future::pending().await,
+        let drain = async {
+            let aged = async {
+                match self.settings.max_connection_age {
+                    Some(age) => tokio::time::sleep(age).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = shutdown.cancelled() => (),
+                () = aged => (),
             }
         };
         let result = tokio::select! {
             result = connection.as_mut() => result,
-            () = shutdown.cancelled() => {
+            () = drain => {
                 connection.as_mut().graceful_shutdown();
-                connection.await
-            }
-            () = aged => {
-                connection.as_mut().graceful_shutdown();
+                // A peer that stops granting HTTP/2 send capacity can keep
+                // Hyper from polling a body even after drain is signaled.
                 let grace = self.settings.max_connection_age_grace;
                 match tokio::time::timeout(grace, connection.as_mut()).await {
                     Ok(result) => result,
                     Err(_) => {
-                        tracing::debug!("rpc connection dropped after its age grace");
+                        tracing::debug!("rpc connection dropped after its drain grace");
                         Ok(())
                     }
                 }
