@@ -694,9 +694,11 @@ facts and markers of the property records its row facts name in place of any it
 held. A document a record of which the cache lacks or holds in a shape the
 projection refuses keeps what it had, and stays fenced. Shadows are not rewritten:
 their next composition gives them facts, and until then the fence holds. The list
-records them as `property-date-facts:1`, and while the batches run the next one
-(`property-date-facts:1@{partition}.{id}`); an older build drops the entry, and the
-next open starts over. Until the last batch the storage reports the date attributes
+records them as `property-date-facts:2`, and while the batches run the next one
+(`property-date-facts:2@{partition}.{id}`); an older build drops the entry, and the
+next open starts over. Each batch of the document partition then rewrites its
+complete tasks' sort index facts (below) from the facts it holds, so the index is
+written once the dates it reads are current. Until the last batch the storage reports the date attributes
 as backfilling. A 20,000-document cache with eleven property rows each takes 317
 batches of about 15 ms (native, release).
 
@@ -718,9 +720,42 @@ fact: a date (a timed instant, or a whole day read at midnight in a UTC offset
 the request names) or the lowest rank of a set of options, with documents that
 lack it last in either direction, then a second sort fact latest first. One
 `i64` packs both (`pack_sort_key`), so reconciliation and live-query windows
-compare it like a sort fact. No index holds the value, so these queries always
-take the set-based plan, which probes each match's facts by primary key, and
-have no keyset continuation.
+compare it like a sort fact. A key without an index takes the set-based plan,
+which probes each match's facts by primary key; no key has a keyset
+continuation.
+
+A key may name a sort index (`SortKey::index`) the query reads instead, walking
+facts in order and stopping near its page, as single-fact windows do. Tasks
+(`document-sub-type` = `task` in the document partition) carry one for the
+system due and start dates, status and priority
+(`item_filter_index::properties::derive_sort_index`, derived with every
+composition, so projections, optimistic patches and persists agree):
+`psort-a:{definition}` and `psort-d:{definition}` hold `pack_sort_key` of the
+date at offset zero in each direction, a missing date included, and
+`psort-o:{definition}:{option}` holds rank zero and the update time for each
+chosen option. Option ranks live in the request, so a rank change rewrites
+nothing. Custom definitions have no index and stay set-based.
+`storage/property_sort_window.rs` reads it only when every searched partition
+is the document partition and requires `task`, and no document holds
+`psort-u` = the definition (a task whose date facts are not known current, which
+then has no date index facts, or one without an update time for options).
+
+- A date walks the ascending fact with the bounded window's budgets
+  (`max(64, 2 * limit)`, growing to 4,096). A whole day sorts its offset's
+  minutes from where it is held, so the walk reads until nothing unread can
+  sort before the page's last row, then orders what it read by the exact key.
+- An option key walks each rank's options in rank order (options of one rank
+  together, deduplicated), skipping a task in all but its lowest-ranked option,
+  then tasks with no ranked option by their update time.
+
+When a window cannot prove its page within the cap, the set-based plan answers.
+Storage records how each property-sorted query was answered
+(`TursoStorage::take_sort_plan`: `window`, `set-based`, or `fallback:` with
+`scope`, `unproven`, `margin` for whole days the offset could move into the
+page, `cap`, `sparse`, `null-band` or `refused`); hosts return it as `sortPlan`,
+and the web counts it in the Soup cache summary
+(`cache.sort-plan.plan_{plan}.count`) and sets `soup.cache.sort_plan` on the
+enclosing flow.
 
 Soup `PROPERTY` sorts reach it as an entity filter request with a
 `propertySort` (`soup_filter_cache_adapter::property_sort`): a date property
@@ -731,7 +766,10 @@ the sort reads. Before a date sort, the host reconciles a fence query with no
 baseline (`property_sort_fence_query`: the request's partitions joined to
 `date_sort_fence`, limit 1) and answers from the server if it finds a complete
 document; a document whose projection is not complete is never read for its
-facts, as reconciliation places it by server evidence or leaves it out. A live
+facts, as reconciliation places it by server evidence or leaves it out. A date
+with a sort index skips the fence while `TursoStorage::sort_index_ready` (no
+backfill running and no `psort-u` for the definition: two lookup-index probes)
+holds, and runs it otherwise. A live
 query checks the fence when it is read, not on each later change, so a
 document an optimistic whole-day write fences sorts by the facts it still
 holds until the write settles. Its server-page evidence is each row's update time
