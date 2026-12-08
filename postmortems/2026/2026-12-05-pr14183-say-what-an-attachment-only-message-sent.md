@@ -23,8 +23,6 @@ paths:
   - "apps/web/src/features/next-soup/soup-view/views/inbox/utils.test.ts"
   - "apps/web/src/features/next-soup/soup-view/views/inbox/utils.ts"
   - "apps/web/src/features/notifications-inbox/AGENTS.md"
-  - "apps/web/src/features/notifications-inbox/browser-test/message-previews.browser.e2e.ts"
-  - "apps/web/src/features/notifications-inbox/browser-test/notifications-view.tsx"
   - "apps/web/src/features/notifications-inbox/primitives/describe-row.test.ts"
   - "apps/web/src/features/notifications-inbox/primitives/describe-row.ts"
   - "apps/web/src/features/notifications/notification-metadata.ts"
