@@ -606,9 +606,10 @@ encrypts the secret before calling it.
   `document_storage_service` and `event_stream_service` out to every task
   before the MCP server: until a row exists, fan-out queues nothing, and an
   older event stream task commits the records it ingests without matching
-  them. Rolling document storage back loses MCP deliveries queued while
-  old and new tasks overlap, including ones the remaining new tasks publish
-  during it; ordinary webhook messages are unaffected.
+  them. Rolling document storage back loses the MCP deliveries queued while
+  old and new tasks overlap, and every one the event stream service queues
+  while document storage stays rolled back; ordinary webhook messages are
+  unaffected.
 
 ## Operations
 
