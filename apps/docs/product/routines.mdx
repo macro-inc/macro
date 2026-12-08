@@ -84,7 +84,7 @@ To watch only some inboxes, click **+ Filter** under the trigger, choose **Inbox
 - **Call started** — a call you start begins. The routine gets the call and who has joined.
 - **Call ended** — a call you joined ends. The routine gets the participants and the transcript.
 
-Message, mention, deletion, and task triggers can be limited to specific channels, documents, or tasks, or left open to everything you can access. For triggers, that means channels you are in and items you own or that are shared with you, your team, a project, or a channel you are in. A link that lets anyone open an item, or a public channel you haven't joined, doesn't count. Changes made by agents and bots do not fire triggers. A due or start date set by an agent or another routine still runs **Task is due** and **Task starts** when it arrives.
+Message, mention, deletion, and task triggers can be limited to specific channels, documents, or tasks, or left open to everything you can access. For triggers, that means channels you are in and items you own or that are shared with you, your team, a project, or a channel you are in. A link that lets anyone open an item, or a public channel you haven't joined, doesn't count. Changes made by agents, bots and other routines fire triggers too, except a change made by an agent working for you, which never starts your own routines, and a routine's own changes, which never start that routine again. An agent's reply in a channel counts as a new message once it is finished. Changes made by agents, bots and routines start any one routine at most 20 times an hour, so routines can't set each other off forever. A due or start date set by an agent or another routine still runs **Task is due** and **Task starts** when it arrives.
 
 ### Scheduled
 

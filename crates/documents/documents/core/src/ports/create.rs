@@ -6,7 +6,7 @@ use std::sync::Arc;
 use model_owner::CreationPrincipal;
 
 use crate::content::DocumentContent;
-use crate::models::{CreateTaskRequest, DocumentError, NewDocument};
+use crate::models::{CreateTaskRequest, DocumentError, NewDocument, PropertyInput};
 use crate::response::CreateDocumentResponseData;
 
 /// Uploaded document bytes and metadata for a presigned object-storage URL.
@@ -52,6 +52,16 @@ pub trait DocumentCreationService: Send + Sync {
         &self,
         document_id: &str,
     ) -> impl Future<Output = Result<bool, DocumentError>> + Send;
+
+    /// Refuse, before a task is created, values its creator couldn't then
+    /// set on it, so creation fails with the reason instead of making the
+    /// task without them: Assignees with more than one agent, or with an
+    /// agent the creator can't use.
+    fn check_task_property_values(
+        &self,
+        principal: &CreationPrincipal,
+        property_values: Option<&[PropertyInput]>,
+    ) -> impl Future<Output = Result<(), DocumentError>> + Send;
 
     /// Apply task values and blank pins, propagating every invalid ID or write failure.
     fn apply_task_properties_strict(
@@ -123,6 +133,16 @@ where
 
     async fn task_content_exists(&self, document_id: &str) -> Result<bool, DocumentError> {
         (**self).task_content_exists(document_id).await
+    }
+
+    async fn check_task_property_values(
+        &self,
+        principal: &CreationPrincipal,
+        property_values: Option<&[PropertyInput]>,
+    ) -> Result<(), DocumentError> {
+        (**self)
+            .check_task_property_values(principal, property_values)
+            .await
     }
 
     async fn apply_task_properties_strict(

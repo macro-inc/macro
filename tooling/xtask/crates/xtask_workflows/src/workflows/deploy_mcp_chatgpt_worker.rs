@@ -8,10 +8,10 @@
 //! `release-production`. Manual `workflow_dispatch` picks either env.
 //!
 //! Unlike sync-service the worker is stateless (no D1, no Durable Objects), so
-//! it has no migrations, no deferral wait and no live-version comparison: every
-//! run deploys. The one gate is the secrets check, which fails the job before
-//! `wrangler deploy` when a secret the worker needs outside local is missing,
-//! leaving the live version serving.
+//! it has no migrations and no live-version comparison: every run deploys. The
+//! one gate is the secrets check, which fails the job before `wrangler deploy`
+//! when a secret the worker needs outside local is missing, leaving the live
+//! version serving.
 
 use gh_workflow::expr::typed::{Expr, Str, input};
 use gh_workflow::{
