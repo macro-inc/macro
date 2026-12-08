@@ -48,7 +48,7 @@ export function seed(instance: string) {
   mkdirSync(CACHE, { recursive: true });
   const path = join(CACHE, `${SCENARIO_NAME}.json`);
   writeFileSync(path, `${JSON.stringify(scenario(), null, 1)}\n`);
-  const result = Bun.spawnSync(['just', 'seed-scenario', '--instance', instance, 'apply', '--file', path], {
+  const result = Bun.spawnSync(['just', 'seed-scenario', '--instance', instance, 'apply', '--yes', '--file', path], {
     cwd: REPO,
     stdout: 'inherit',
     stderr: 'inherit',

@@ -8,11 +8,13 @@ pub mod status;
 
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, ensure};
+use anyhow::Context;
 use clap::{Args, Subcommand};
+use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 
-use crate::config::{EnvVars, SeedCliContext};
+use crate::config::SeedCliContext;
+use crate::core::target::ScenarioGuard;
 use crate::entity::{channel, channel_message, document};
 
 const LOCAL_E2E_MANIFEST_JSON: &str = include_str!("../../seed/local_e2e/manifest.json");
@@ -204,7 +206,7 @@ pub struct ScenarioArgs {
 pub struct ApplyScenarioArgs {
     /// Path to the scenario JSON file.
     #[arg(long)]
-    pub file: String,
+    pub file: PathBuf,
     /// Drop the local database entirely and re-run migrations before
     /// seeding. Destroys ALL local data, organic included.
     #[arg(long, short = 'f')]
@@ -215,10 +217,10 @@ pub struct ApplyScenarioArgs {
 #[derive(Debug, Args)]
 pub struct ResetScenarioArgs {
     /// Path to the scenario JSON file whose rows should be deleted.
-    #[arg(long, conflicts_with = "all")]
-    pub file: Option<String>,
+    #[arg(long, conflicts_with = "all", required_unless_present = "all")]
+    pub file: Option<PathBuf>,
     /// Delete the rows of every scenario (anything carrying the seed marker).
-    #[arg(long)]
+    #[arg(long, required_unless_present = "file")]
     pub all: bool,
 }
 
@@ -228,7 +230,7 @@ pub struct StatusScenarioArgs {
     /// Path to a scenario JSON file. Omit to discover every applied
     /// scenario by its id marker.
     #[arg(long)]
-    pub file: Option<String>,
+    pub file: Option<PathBuf>,
 }
 
 /// Arguments for printing/verifying a scenario's access matrix.
@@ -236,7 +238,7 @@ pub struct StatusScenarioArgs {
 pub struct MatrixScenarioArgs {
     /// Path to the scenario JSON file.
     #[arg(long)]
-    pub file: String,
+    pub file: PathBuf,
     /// Only print the expected matrix; skip the live database check.
     #[arg(long)]
     pub expected_only: bool,
@@ -260,18 +262,40 @@ pub enum ScenarioCommand {
 }
 
 impl ScenarioArgs {
-    /// Validate environment-sensitive safety checks before connecting to services.
-    pub fn validate_environment(&self, env_vars: &EnvVars) -> anyhow::Result<()> {
+    /// Extra environment opt-in required by destructive scenario subcommands.
+    pub fn scenario_guard(&self) -> ScenarioGuard {
+        match &self.command {
+            ScenarioCommand::LocalE2eSmoke => ScenarioGuard::LocalE2eSeed,
+            ScenarioCommand::Apply(_) | ScenarioCommand::Reset(_) => ScenarioGuard::LocalSeed,
+            ScenarioCommand::Matrix(_) | ScenarioCommand::Status(_) => ScenarioGuard::None,
+        }
+    }
+
+    /// Human description of this mutation, or `None` for read-only scenario commands.
+    pub fn mutation_action(&self) -> Option<String> {
         match &self.command {
             ScenarioCommand::LocalE2eSmoke => {
-                validate_local_e2e_environment(env_vars.database_url.as_ref())
+                Some("reset and seed local-e2e-smoke fixtures".to_owned())
             }
-            ScenarioCommand::Apply(_) | ScenarioCommand::Reset(_) => {
-                validate_scenario_environment(env_vars.database_url.as_ref())
+            ScenarioCommand::Apply(args) if args.force => Some(format!(
+                "DROP SCHEMA public CASCADE, re-migrate, and apply scenario {}",
+                args.file.display()
+            )),
+            ScenarioCommand::Apply(args) => Some(format!(
+                "reset scenario rows and apply {}",
+                args.file.display()
+            )),
+            ScenarioCommand::Reset(args) if args.all => {
+                Some("delete all seeded scenario rows (marker 5eed*)".to_owned())
             }
-            ScenarioCommand::Matrix(_) | ScenarioCommand::Status(_) => {
-                validate_scenario_database_url(env_vars.database_url.as_ref())
-            }
+            ScenarioCommand::Reset(args) => Some(format!(
+                "delete seeded rows for scenario {}",
+                args.file
+                    .as_deref()
+                    .map(|p| p.display().to_string())
+                    .unwrap_or_else(|| "<unspecified>".to_owned())
+            )),
+            ScenarioCommand::Matrix(_) | ScenarioCommand::Status(_) => None,
         }
     }
 
@@ -313,7 +337,7 @@ impl ScenarioArgs {
         // makes DROP DATABASE lose its termination race. Dropping the
         // schema wipes every table (and the migrations ledger) while the
         // connections survive.
-        println!("--force: resetting the local database schema");
+        eprintln!("--force: resetting the local database schema");
         let pool = sqlx::PgPool::connect(database_url)
             .await
             .context("connecting for schema reset")?;
@@ -328,7 +352,7 @@ impl ScenarioArgs {
                 .with_context(|| format!("running `{statement}`"))?;
         }
 
-        println!("--force: running migrations");
+        eprintln!("--force: running migrations");
         macro_db_migrator::MACRO_DB_MIGRATIONS
             .run(&pool)
             .await
@@ -338,10 +362,17 @@ impl ScenarioArgs {
     }
 }
 
-fn load_scenario(file: &str) -> anyhow::Result<spec::ScenarioSpec> {
+fn load_scenario(file: &Path) -> anyhow::Result<spec::ScenarioSpec> {
     let content = std::fs::read_to_string(file)
-        .with_context(|| format!("failed to read scenario file: {file}"))?;
+        .with_context(|| format!("failed to read scenario file: {}", file.display()))?;
     spec::ScenarioSpec::parse(&content)
+}
+
+/// Print the expected access matrix offline without connecting to the local stack.
+pub(crate) fn matrix_expected_only(args: &MatrixScenarioArgs) -> anyhow::Result<()> {
+    let scenario = load_scenario(&args.file)?;
+    matrix::print_expected(&scenario);
+    Ok(())
 }
 
 #[tracing::instrument(skip(ctx), err)]
@@ -405,118 +436,23 @@ async fn status_scenario(ctx: &SeedCliContext, args: &StatusScenarioArgs) -> any
     }
 }
 
-#[allow(clippy::disallowed_methods, reason = "Only used when running locally")]
-fn validate_scenario_environment(database_url: &str) -> anyhow::Result<()> {
-    ensure!(
-        std::env::var("LOCAL_SEED").as_deref() == Ok("true"),
-        "refusing to run scenario seeding without LOCAL_SEED=true"
-    );
-    validate_scenario_database_url(database_url)
-}
-
-/// Like the local-e2e guard, but allows any port so named `run_local`
-/// instances work.
-fn validate_scenario_database_url(database_url: &str) -> anyhow::Result<()> {
-    let parsed = url::Url::parse(database_url).context("DATABASE_URL must be a valid URL")?;
-    let host = parsed.host_str().unwrap_or_default();
-    let username = parsed.username();
-    let database = parsed.path().trim_start_matches('/');
-
-    let is_local_host = matches!(host, "localhost" | "127.0.0.1" | "::1" | "postgres");
-    let is_local_db = username == "user" && database == "macrodb";
-
-    ensure!(
-        is_local_host && is_local_db,
-        "refusing to run scenario seeding against DATABASE_URL host={host:?} user={username:?} database={database:?}; expected the local docker database postgres://user:...@(localhost|127.0.0.1|postgres):<port>/macrodb"
-    );
-
-    Ok(())
-}
-
-#[allow(clippy::disallowed_methods, reason = "Only used when running locally")]
-fn validate_local_e2e_environment(database_url: &str) -> anyhow::Result<()> {
-    ensure!(
-        std::env::var("LOCAL_E2E_SEED").as_deref() == Ok("true"),
-        "refusing to run destructive local-e2e-smoke seed without LOCAL_E2E_SEED=true"
-    );
-
-    validate_local_e2e_database_url(database_url)
-}
-
-fn validate_local_e2e_database_url(database_url: &str) -> anyhow::Result<()> {
-    let parsed = url::Url::parse(database_url).context("DATABASE_URL must be a valid URL")?;
-    let host = parsed.host_str().unwrap_or_default();
-    let username = parsed.username();
-    let database = parsed.path().trim_start_matches('/');
-    let is_local_host = matches!(host, "localhost" | "127.0.0.1" | "::1" | "postgres");
-    let is_local_compose_db = username == "user" && database == "macrodb";
-
-    ensure!(
-        is_local_host && is_local_compose_db,
-        "refusing to run local-e2e-smoke seed against DATABASE_URL host={host:?} user={username:?} database={database:?}; expected a local database postgres://user:...@(localhost|127.0.0.1|postgres):<port>/macrodb"
-    );
-
-    Ok(())
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{local_e2e_seed_data, validate_local_e2e_database_url};
-
-    #[test]
-    fn local_e2e_database_url_accepts_localhost_compose_db() {
-        validate_local_e2e_database_url("postgres://user:password@localhost:5432/macrodb").unwrap();
-        validate_local_e2e_database_url("postgres://user:password@localhost:31000/macrodb")
-            .unwrap();
-        validate_local_e2e_database_url("postgres://user:password@127.0.0.1:5432/macrodb").unwrap();
-        validate_local_e2e_database_url("postgres://user:password@postgres:5432/macrodb").unwrap();
-    }
-
-    #[test]
-    fn local_e2e_database_url_rejects_dev_like_db() {
-        assert!(
-            validate_local_e2e_database_url(
-                "postgres://macrouser:secret@macro-db-dev.example.com:5432/macrodb"
-            )
-            .is_err()
-        );
-    }
-
-    #[test]
-    fn local_e2e_database_url_rejects_wrong_local_user() {
-        assert!(
-            validate_local_e2e_database_url("postgres://macrouser:secret@localhost:5432/macrodb")
-                .is_err()
-        );
-    }
-
-    #[test]
-    fn local_e2e_manifest_user_exists_in_users_json() {
-        let seed_data = local_e2e_seed_data().unwrap();
-
-        assert!(
-            seed_data
-                .users
-                .iter()
-                .any(|user| user.email == seed_data.manifest.user.email)
-        );
-    }
-}
-
 #[tracing::instrument(skip(ctx), err)]
 async fn local_e2e_smoke(ctx: &SeedCliContext) -> anyhow::Result<()> {
     let seed_data = local_e2e_seed_data()?;
-    let local_e2e_user_id = seed_data
-        .users
-        .iter()
-        .find(|user| user.email == seed_data.manifest.user.email)
-        .map(|user| user.user_id.clone())
-        .with_context(|| {
-            format!(
-                "local e2e user {} must exist in users.json",
-                seed_data.manifest.user.email
-            )
-        })?;
+    let local_e2e_user_id = MacroUserIdStr::try_from(
+        seed_data
+            .users
+            .iter()
+            .find(|user| user.email == seed_data.manifest.user.email)
+            .map(|user| user.user_id.clone())
+            .with_context(|| {
+                format!(
+                    "local e2e user {} must exist in users.json",
+                    seed_data.manifest.user.email
+                )
+            })?,
+    )
+    .context("local e2e user_id must be a valid MacroUserIdStr")?;
 
     tracing::info!("resetting local e2e smoke data");
     ctx.db
@@ -575,4 +511,21 @@ async fn local_e2e_smoke(ctx: &SeedCliContext) -> anyhow::Result<()> {
 
     println!("Local e2e smoke seed data ready for {local_e2e_user_id}");
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::local_e2e_seed_data;
+
+    #[test]
+    fn local_e2e_manifest_user_exists_in_users_json() {
+        let seed_data = local_e2e_seed_data().unwrap();
+
+        assert!(
+            seed_data
+                .users
+                .iter()
+                .any(|user| user.email == seed_data.manifest.user.email)
+        );
+    }
 }
