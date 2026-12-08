@@ -766,14 +766,19 @@ export function NewChatPage(props: {
   );
 
   let focusInput: (() => void) | undefined;
-  const chatAboutUpdate = (sessionId: string, sessionName: string) => {
+  // Fill in a complete request about the update, ready to send or edit.
+  const chatAboutUpdate = (
+    sessionId: string,
+    sessionName: string,
+    prompt: string
+  ) => {
     const mention = chatAttachmentMentionToMarkdown({
       documentId: sessionId,
       documentName: sessionName,
       blockName: 'agent',
     });
     setDraft(
-      `${draft().trim()}${draft().trim() ? '\n\n' : ''}${mention}\nAbout this update: `
+      `${draft().trim()}${draft().trim() ? '\n\n' : ''}${mention} ${prompt}`
     );
     focusInput?.();
   };

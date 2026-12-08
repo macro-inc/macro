@@ -69,7 +69,11 @@ describe('createAgentUpdates', () => {
         { ...blocked, id: 'running', turnState: 'running' },
       ]);
       changeSessions = setSessions;
-      createAgentUpdates(sessions, () => 'me');
+      createAgentUpdates(
+        sessions,
+        () => 'me',
+        () => new Map()
+      );
     });
     expect(fake.acquired.mock.calls.map(([id]) => id)).toEqual(['blocked']);
     changeSessions([{ ...blocked, turnState: 'running' }]);
@@ -87,7 +91,8 @@ describe('createAgentUpdates', () => {
       dispose = close;
       const model = createAgentUpdates(
         () => [blocked],
-        () => 'me'
+        () => 'me',
+        () => new Map()
       );
       for (const listener of fake.listeners)
         listener([
@@ -115,6 +120,24 @@ describe('createAgentUpdates', () => {
       type: 'respondToPermission',
       requestId: 7,
       answer: { kind: 'selected', optionId: 'allow' },
+    });
+    dispose();
+  });
+
+  it('hides a dismissed update', () => {
+    let dispose = () => {};
+    createRoot((close) => {
+      dispose = close;
+      const running = { ...blocked, id: 'running', turnState: 'running' };
+      const model = createAgentUpdates(
+        () => [running],
+        () => 'me',
+        () => new Map([['running', Date.now() - 30 * 60_000]])
+      );
+      const update = model.updates()[0];
+      if (!update) throw new Error('Missing update');
+      model.dismiss(update);
+      expect(model.updates()).toEqual([]);
     });
     dispose();
   });

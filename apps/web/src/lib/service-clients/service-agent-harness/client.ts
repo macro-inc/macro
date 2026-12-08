@@ -16,6 +16,7 @@ import type {
   AgentSessionChangesResponse,
   AgentSessionQueueResponse,
   AgentSessionResponse,
+  AgentUpdates,
   AnswerToolApprovalResponse,
   AppConnectedRequest,
   ArchiveCause,
@@ -633,6 +634,16 @@ export const agentHarnessServiceClient = {
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({ url }),
       }
+    );
+  },
+
+  /**
+   * The caller's coding sessions waiting for an answer or stalled, judged by
+   * their newest log entry (a session row's own timestamp misses streaming).
+   */
+  listUpdates() {
+    return fetchWithToken<AgentUpdates>(
+      `${agentHarnessHost}/agent-sessions/updates`
     );
   },
 

@@ -1,8 +1,14 @@
 import { useUserId } from '@core/context/user';
+import { useAgentSessionUpdatesQuery } from '@queries/agent-session/updates';
 import { NotificationStack } from '@ui';
 import { Show } from 'solid-js';
 import { AgentUpdateCard } from '../components/AgentUpdateCard';
-import type { AgentUpdate, UpdateSession } from '../core/agent-update';
+import {
+  type AgentUpdate,
+  chatAboutPrompt,
+  stalledSinceOf,
+  type UpdateSession,
+} from '../core/agent-update';
 import { createAgentUpdates } from '../primitives/create-agent-updates';
 
 /**
@@ -13,12 +19,24 @@ export function AgentUpdatesStack(props: {
   sessions: readonly UpdateSession[];
   onOpenSession: (sessionId: string) => void;
   /** Omitted where there is no composer to attach an update to. */
-  onChatAbout?: (sessionId: string, sessionName: string) => void;
+  onChatAbout?: (
+    sessionId: string,
+    sessionName: string,
+    prompt: string
+  ) => void;
   /** Leave room for the floating composer on the touch home page. */
   home?: boolean;
 }) {
   const ownerId = useUserId();
-  const model = createAgentUpdates(() => props.sessions, ownerId);
+  // Ask the server only while some session could be stalled.
+  const serverUpdates = useAgentSessionUpdatesQuery(ownerId, () =>
+    props.sessions.some((session) => session.turnState === 'running')
+  );
+  const stalledSince = () =>
+    serverUpdates.data
+      ? stalledSinceOf(serverUpdates.data)
+      : new Map<string, number>();
+  const model = createAgentUpdates(() => props.sessions, ownerId, stalledSince);
   return (
     <Show when={model.updates().length > 0}>
       <div
@@ -51,9 +69,14 @@ export function AgentUpdatesStack(props: {
               onChatAbout={
                 props.onChatAbout
                   ? () =>
-                      props.onChatAbout?.(update.sessionId, update.sessionName)
+                      props.onChatAbout?.(
+                        update.sessionId,
+                        update.sessionName,
+                        chatAboutPrompt(update)
+                      )
                   : undefined
               }
+              onDismiss={() => model.dismiss(update)}
               onOpenSession={() => props.onOpenSession(update.sessionId)}
             />
           )}

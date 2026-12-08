@@ -49,3 +49,8 @@ export const agentSessionAutoArchiveKeys = createQueryKeys(
     detail: (sessionId: string) => ({ queryKey: [sessionId] }),
   }
 );
+
+/** The signed-in owner's coding sessions that need attention. */
+export const agentSessionUpdatesKeys = createQueryKeys('agentSessionUpdates', {
+  owner: (userId: string | undefined) => ({ queryKey: [userId] }),
+});

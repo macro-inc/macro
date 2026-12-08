@@ -124,29 +124,53 @@ function summary(
     .exhaustive();
 }
 
+/** A running session counts as stalled after this long without activity. */
+const STALL_MS = 20 * 60_000;
+
+/**
+ * Last activity of each session the server reports as stalled. The server
+ * reads the session's newest log entry; the session row's `updatedAt` is not
+ * bumped while an agent streams, so it can't tell a stall on its own.
+ */
+export function stalledSinceOf(updates: {
+  items: readonly Pick<UpdateItem, 'sessionId' | 'kind' | 'since'>[];
+}): Map<string, number> {
+  const stalled = new Map<string, number>();
+  for (const item of updates.items) {
+    if (item.kind !== 'stalled') continue;
+    const since = new Date(item.since).getTime();
+    if (Number.isFinite(since)) stalled.set(item.sessionId, since);
+  }
+  return stalled;
+}
+
 export function selectAgentUpdates(
   sessions: readonly UpdateSession[],
   pendingBySession: ReadonlyMap<string, readonly PendingInteraction[]>,
   messagesBySession: ReadonlyMap<string, readonly FoldedMessage[]>,
+  stalledSince: ReadonlyMap<string, number>,
   now = Date.now()
 ): AgentUpdate[] {
   return sessions
     .flatMap((session): AgentUpdate[] => {
       const updatedAt = timestamp(session);
       const sessionName = session.name || 'Untitled conversation';
-      if (
-        session.turnState === 'running' &&
-        updatedAt > 0 &&
-        now - updatedAt > 20 * 60_000
-      ) {
+      if (session.turnState === 'running') {
+        const since = stalledSince.get(session.id);
+        if (since === undefined) return [];
+        // A later change to the session itself outdates the server's report.
+        const lastActivity = Math.max(since, updatedAt);
+        if (now - lastActivity <= STALL_MS) return [];
         return [
           {
             kind: 'stalled',
-            id: `${session.id}:stalled`,
+            // A new stall after fresh activity is a new update, even once
+            // an earlier one was dismissed.
+            id: `${session.id}:stalled:${lastActivity}`,
             sessionId: session.id,
             sessionName,
-            updatedAt,
-            summary: `No activity for ${Math.floor((now - updatedAt) / 60_000)} minutes`,
+            updatedAt: lastActivity,
+            summary: `No activity for ${Math.floor((now - lastActivity) / 60_000)} minutes`,
           },
         ];
       }
@@ -164,4 +188,14 @@ export function selectAgentUpdates(
       );
     })
     .toSorted((left, right) => right.updatedAt - left.updatedAt);
+}
+
+/**
+ * What "Chat about this" asks the assistant, after a mention of the session:
+ * a complete request the user can send as is or edit.
+ */
+export function chatAboutPrompt(update: AgentUpdate): string {
+  return update.kind === 'stalled'
+    ? `${update.summary.replace(/^No/, 'has had no')}. Check what it is doing and whether it is stuck.`
+    : `is waiting on me: ${update.summary}. Help me decide how to answer.`;
 }

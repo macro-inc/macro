@@ -3,9 +3,11 @@ import type { AgentUpdates } from '@service-cognition/generated/tools/types';
 import { describe, expect, it } from 'vitest';
 import {
   blockedSessions,
+  chatAboutPrompt,
   eligibleSessions,
   selectAgentUpdates,
   sessionsOf,
+  stalledSinceOf,
   type UpdateSession,
 } from './agent-update';
 
@@ -79,6 +81,7 @@ describe('agent updates selection', () => {
         ['newer', pending.slice(0, 1)],
       ]),
       new Map(),
+      new Map(),
       now
     );
     expect(updates).toHaveLength(4);
@@ -89,28 +92,36 @@ describe('agent updates selection', () => {
     );
   });
 
-  it('shows a running session only after twenty minutes of inactivity', () => {
+  it('shows a running session as stalled only when the server reports it', () => {
+    const running = (id: string, minutesAgo: number): UpdateSession => ({
+      ...mine,
+      id,
+      turnState: 'running',
+      updatedAt: new Date(now - minutesAgo * 60_000).toISOString(),
+    });
     const updates = selectAgentUpdates(
       [
-        {
-          ...mine,
-          id: 'fresh',
-          turnState: 'running',
-          updatedAt: new Date(now - 20 * 60_000).toISOString(),
-        },
-        {
-          ...mine,
-          id: 'stalled',
-          turnState: 'running',
-          updatedAt: new Date(now - 23 * 60_000).toISOString(),
-        },
+        // The row is old, but the agent is streaming: the server omits it.
+        running('streaming', 45),
+        running('fresh', 20),
+        running('stalled', 30),
+        // The session changed after the server's report was taken.
+        running('resumed', 1),
       ],
       new Map(),
       new Map(),
+      new Map([
+        ['fresh', now - 20 * 60_000],
+        ['stalled', now - 23 * 60_000],
+        ['resumed', now - 40 * 60_000],
+      ]),
       now
     );
     expect(updates.map((update) => update.sessionId)).toEqual(['stalled']);
     expect(updates[0]?.summary).toBe('No activity for 23 minutes');
+    expect(chatAboutPrompt(updates[0]!)).toBe(
+      'has had no activity for 23 minutes. Check what it is doing and whether it is stuck.'
+    );
   });
 
   it('keeps requests with a reused request id distinct across turns', () => {
@@ -137,6 +148,7 @@ describe('agent updates selection', () => {
           ],
         ],
       ]),
+      new Map(),
       new Map(),
       now
     );
@@ -184,6 +196,35 @@ describe('sessionsOf', () => {
       ['b', 'running'],
     ]);
     expect(sessions.every((session) => session.ownerId === 'me')).toBe(true);
+  });
+
+  it('reads stall times from the stalled items only', () => {
+    const updates: AgentUpdates = {
+      truncated: false,
+      items: [
+        {
+          sessionId: 'a',
+          sessionName: 'Signing',
+          harness: 'opencode',
+          kind: 'elicitation',
+          summary: 'Which certificate?',
+          since: '2026-10-30T20:01:00Z',
+          options: [],
+        },
+        {
+          sessionId: 'b',
+          sessionName: 'PDF zoom',
+          harness: 'cursor',
+          kind: 'stalled',
+          summary: 'No activity for over 20 minutes',
+          since: '2026-10-30T19:40:00Z',
+          options: [],
+        },
+      ],
+    };
+    expect([...stalledSinceOf(updates)]).toEqual([
+      ['b', new Date('2026-10-30T19:40:00Z').getTime()],
+    ]);
   });
 
   it('shows nothing before the user is known', () => {

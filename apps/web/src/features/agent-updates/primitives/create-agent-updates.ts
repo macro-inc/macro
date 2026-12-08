@@ -25,6 +25,7 @@ import {
   selectAgentUpdates,
   type UpdateSession,
 } from '../core/agent-update';
+import { dismissUpdate, isUpdateDismissed } from './dismissed-updates';
 
 type LiveSession = Pick<
   AgentSession,
@@ -48,10 +49,15 @@ type SessionState = {
   release: () => void;
 };
 
-/** Owns headless folds only while matching sessions remain blocked. */
+/**
+ * Owns headless folds only while matching sessions remain blocked. Running
+ * sessions show as stalled only while `stalledSince` (the server's view of
+ * their newest activity) says so.
+ */
 export function createAgentUpdates(
   sessions: Accessor<readonly UpdateSession[]>,
   ownerId: Accessor<string | undefined>,
+  stalledSince: Accessor<ReadonlyMap<string, number>>,
   source: Source = {
     acquire: AgentSession.acquire,
     answerToolApproval: answerAgentSessionToolApproval,
@@ -168,9 +174,12 @@ export function createAgentUpdates(
       selected(),
       new Map([...opened].map(([id, state]) => [id, state.pending()])),
       new Map([...opened].map(([id, state]) => [id, state.messages()])),
+      stalledSince(),
       now()
-    );
+    ).filter((update) => !isUpdateDismissed(update.id));
   };
+  const dismiss = (update: ReturnType<typeof updates>[number]) =>
+    dismissUpdate(update.id);
   const answer = async (
     update: ReturnType<typeof updates>[number],
     response: {
@@ -218,5 +227,5 @@ export function createAgentUpdates(
       ? state.approvals.answering(update.request.approvalId)
       : state.interactions.answering(update.request);
   };
-  return { updates, answer, answering };
+  return { updates, answer, answering, dismiss };
 }
