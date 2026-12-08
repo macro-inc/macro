@@ -44,6 +44,10 @@ export default defineConfig(async (environment) => {
       rolldownOptions: {
         input: {
           mailCache: resolve(directory, 'mail-cache/index.html'),
+          pipelineViewSettings: resolve(
+            directory,
+            'pipeline-view-settings/index.html'
+          ),
           optimisticMutations: resolve(
             directory,
             'optimistic-mutations/index.html'

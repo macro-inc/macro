@@ -301,7 +301,7 @@ function stopsTypedSearch(
  * a generation once ready stays ready. So when it runs, either the generation
  * is still the expected one and the transition returns unchanged, or it moved
  * and the transition is refused as stale: neither writes anything
- * (`begin_authority_transition` in cache-core).
+ * (`transition_authority` in cache-core).
  */
 function repeatsSettledAuthority(
   request: Extract<QueuedWork, { kind: 'transition-authority' }>,
@@ -1885,12 +1885,17 @@ export class CacheWorkerCore {
           : Telemetry.captureContext();
         const result = await context.run(() =>
           Telemetry.span('crm.access.owner.execute', async (span) => {
+            span.setAttr(
+              'crm.access.denied',
+              request.policy.endsWith(':denied')
+            );
             const result = await this.requireEngine().transitionAuthority(
               request.identity,
               request.expected,
               request.policy
             );
             span.setAttr('crm.access.changed', result.changed);
+            span.setAttr('crm.access.affected_ops', result.affectedOps.length);
             return result;
           })
         );
