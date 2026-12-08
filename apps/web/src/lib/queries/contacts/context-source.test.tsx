@@ -151,19 +151,20 @@ it("leaves the previous account's cached inboxes alone when its account changes"
   }
 });
 
-it('merges sent-mail recipient scores into person facts without blocking base context', async () => {
+it('merges sent-mail recipient scores into person facts and discards them when inboxes change', async () => {
   queryClient.setQueryData(emailKeys.links(VIEWER).queryKey, {
     links: [
       {
-        id: 'inbox',
+        id: 'inbox-a',
         macro_id: VIEWER,
         email_address: 'viewer@example.com',
         is_primary: true,
+        removing: false,
       },
     ],
   });
   queryClient.removeQueries({
-    queryKey: emailKeys.recipientScores(VIEWER).queryKey,
+    queryKey: emailKeys.recipientScores._def,
   });
   const [channels] = createSignal<readonly ContextChannel[]>([
     directMessage('2026-01-03T00:00:00.000Z'),
@@ -182,7 +183,7 @@ it('merges sent-mail recipient scores into person facts without blocking base co
     },
   ];
   queryClient.setQueryData(
-    emailKeys.recipientScores(VIEWER).queryKey,
+    emailKeys.recipientScores(VIEWER, 'inbox-a').queryKey,
     scoreFixture
   );
   await vi.waitFor(() => {
@@ -193,4 +194,28 @@ it('merges sent-mail recipient scores into person facts without blocking base co
   expect(facts()?.get(PEER)?.directMessage?.timestampMs).toBe(
     Date.parse('2026-01-03T00:00:00.000Z')
   );
+
+  // Removing the last inbox immediately drops scores from derived PersonFacts.
+  queryClient.setQueryData(emailKeys.links(VIEWER).queryKey, { links: [] });
+  await vi.waitFor(() => {
+    expect(
+      facts()?.get('macro|correspondent@example.com')?.emailFrecencyMs
+    ).toBeUndefined();
+  });
+
+  // Connecting a replacement inbox does not reuse the removed inbox's scores.
+  queryClient.setQueryData(emailKeys.links(VIEWER).queryKey, {
+    links: [
+      {
+        id: 'inbox-b',
+        macro_id: VIEWER,
+        email_address: 'replacement@example.com',
+        is_primary: true,
+        removing: false,
+      },
+    ],
+  });
+  expect(
+    facts()?.get('macro|correspondent@example.com')?.emailFrecencyMs
+  ).toBeUndefined();
 });

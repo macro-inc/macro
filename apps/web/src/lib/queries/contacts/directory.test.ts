@@ -1207,3 +1207,57 @@ it('classifies exact local part and local-part prefix on server fallback only in
   );
   expect(prefixPage.named?.wordStart).toEqual(['macro|jdoe@example.com']);
 });
+
+it('reserves teammate lookup capacity when 500 scored email recipients are passed and preserves contains matches', async () => {
+  const scored = Array.from(
+    { length: 500 },
+    (_, i) => `macro|scored${i}@example.com`
+  );
+  scored[499] = 'macro|ann.local@example.com';
+  const teammates = ['macro|ann.teammate@example.com'];
+  remote.mockResolvedValue({
+    user: {
+      id: VIEWER,
+      contacts: {
+        nodes: [
+          {
+            id: '10',
+            userId: 'macro|joann@example.com',
+            email: 'joann@example.com',
+            name: 'Robert Smith',
+          },
+          {
+            id: '11',
+            userId: 'macro|jane@example.com',
+            email: 'jane@example.com',
+            name: 'Joanne Smith',
+          },
+        ],
+        nextCursor: null,
+      },
+    },
+  });
+  named.mockResolvedValue({
+    user: { id: VIEWER, contacts: { nodes: [], nextCursor: null } },
+  });
+  lookedUp.mockResolvedValue({
+    user: { id: VIEWER, contactsByUserIds: [] },
+  });
+
+  const page = await readContactDirectory(
+    VIEWER,
+    undefined,
+    {
+      query: 'ann',
+      policy: { mode: 'emailRecipient', excluded: [] },
+      emailRecipients: scored,
+      teammates,
+    },
+    signal()
+  );
+  const lookedUpIds = lookedUp.mock.calls.at(-1)?.[0] as string[];
+  expect(lookedUpIds.length).toBeLessThanOrEqual(500);
+  expect(lookedUpIds).toContain('macro|ann.local@example.com');
+  expect(lookedUpIds).toContain('macro|ann.teammate@example.com');
+  expect(page.named?.contains).toEqual(['macro|jane@example.com']);
+});

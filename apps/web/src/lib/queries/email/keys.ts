@@ -19,7 +19,9 @@ export const emailKeys = createQueryKeys('email', {
   ) => ({ queryKey: [userId, session] }),
   userLabels: (userId: string | undefined) => ({ queryKey: [userId] }),
   linksHealthProbe: (userId: string | undefined) => ({ queryKey: [userId] }),
-  recipientScores: (userId: string | undefined) => ({ queryKey: [userId] }),
+  recipientScores: (userId: string | undefined, inboxScopeKey?: string) => ({
+    queryKey: inboxScopeKey === undefined ? [userId] : [userId, inboxScopeKey],
+  }),
   threads: null,
   thread: (threadId: string) => ({
     queryKey: [threadId],

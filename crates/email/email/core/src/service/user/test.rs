@@ -322,3 +322,39 @@ async fn recipient_scores_skip_repository_when_user_has_no_inboxes() {
     assert!(scores.is_empty());
     assert!(score_args.lock().unwrap().is_empty());
 }
+
+#[tokio::test]
+async fn recipient_scores_keep_viewers_own_primary_inbox_ahead_of_newer_delegated_primaries() {
+    let own_primary_id = Uuid::from_u128(1);
+    let mut own_primary = link(own_primary_id, "viewer@example.com");
+    own_primary.created_at = Utc::now() - chrono::Duration::days(365);
+
+    let mut inboxes = vec![own_primary];
+    for i in 0..22_u128 {
+        let mut delegated = link(
+            Uuid::from_u128(1_000 + i),
+            &format!("delegated-{i}@example.com"),
+        );
+        delegated.macro_id =
+            MacroUserIdStr::try_from_email(&format!("delegated-{i}@example.com")).unwrap();
+        delegated.is_primary = true;
+        delegated.created_at = Utc::now() - chrono::Duration::minutes(i as i64);
+        inboxes.push(delegated);
+    }
+
+    let repo = FakeUserRepo {
+        inboxes,
+        ..Default::default()
+    };
+    let score_args = Arc::clone(&repo.requested_score_args);
+
+    service(repo)
+        .get_user_email_recipient_scores(user_id(), 500)
+        .await
+        .unwrap();
+
+    let calls = score_args.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0.len(), 20);
+    assert_eq!(calls[0].0[0], own_primary_id);
+}

@@ -6,7 +6,10 @@ import { type Accessor, createMemo } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import type { QueryAccount } from '../auth/account-scope';
 import { emailLinksQueryOptions } from '../email/link';
-import { emailRecipientScoresQueryOptions } from '../email/recipient-scores';
+import {
+  connectedInboxScopeKey,
+  emailRecipientScoresQueryOptions,
+} from '../email/recipient-scores';
 import { queryReadyGate } from '../gate';
 import { buildContactContextFacts, type ContextChannel } from './context-facts';
 
@@ -18,10 +21,21 @@ function linksOptions(account: QueryAccount | undefined, enabled: boolean) {
     select: (rows: ListLinksResponse) => ({ account, rows }),
   };
 }
-function scoresOptions(account: QueryAccount | undefined, enabled: boolean) {
+function scoresOptions(
+  account: QueryAccount | undefined,
+  inboxScopeKey: string | undefined
+) {
   return {
-    ...emailRecipientScoresQueryOptions(account, enabled),
-    select: (rows: EmailRecipientScoreRow[]) => ({ account, rows }),
+    ...emailRecipientScoresQueryOptions(
+      account,
+      inboxScopeKey !== undefined,
+      inboxScopeKey
+    ),
+    select: (rows: EmailRecipientScoreRow[]) => ({
+      account,
+      inboxScopeKey,
+      rows,
+    }),
   };
 }
 function sameAccount(a: QueryAccount | undefined, b: QueryAccount): boolean {
@@ -42,19 +56,23 @@ export function createContactContextSource(options: {
   );
   // Sent-mail scores enrich `PersonFacts` asynchronously once ready; never
   // block base channel/inbox context publication while they load, never fetch
-  // when the viewer has no connected inboxes, and degrade cleanly if an older
-  // backend omits the field.
-  const hasInboxes = () => {
+  // when the viewer has no usable connected inboxes, scope cached scores to
+  // the active inbox set so removed/replaced inboxes never leak stale scores,
+  // and degrade cleanly if an older backend omits the field.
+  const inboxScopeKey = createMemo(() => {
     const account = options.account();
-    return (
-      options.enabled() &&
-      !!account &&
-      queryReadyGate(links) &&
-      sameAccount(links.data.account, account) &&
-      links.data.rows.links.length > 0
-    );
-  };
-  const scores = useQuery(() => scoresOptions(options.account(), hasInboxes()));
+    if (
+      !options.enabled() ||
+      !account ||
+      !queryReadyGate(links) ||
+      !sameAccount(links.data.account, account)
+    )
+      return undefined;
+    return connectedInboxScopeKey(unwrap(links.data).rows.links);
+  });
+  const scores = useQuery(() =>
+    scoresOptions(options.account(), inboxScopeKey())
+  );
   return createMemo(() => {
     const account = options.account();
     const channels = options.channels();
@@ -62,8 +80,12 @@ export function createContactContextSource(options: {
       return;
     const l = links.data;
     if (!sameAccount(l.account, account)) return;
+    const scopeKey = inboxScopeKey();
     const emailScores =
-      queryReadyGate(scores) && sameAccount(scores.data.account, account)
+      scopeKey !== undefined &&
+      queryReadyGate(scores) &&
+      sameAccount(scores.data.account, account) &&
+      scores.data.inboxScopeKey === scopeKey
         ? unwrap(scores.data).rows
         : undefined;
     const span = Telemetry.span('contacts.context.derive');

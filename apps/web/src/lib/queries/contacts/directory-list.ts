@@ -83,6 +83,7 @@ function orderServerPage(
   const exactLocalPart = new Set(named.exactLocalPart ?? []);
   const exact = new Set(named.exact);
   const wordStart = new Set(named.wordStart);
+  const contains = new Set(named.contains ?? []);
   const rows = users.map((user, index) => {
     const messaged = toDate(working.directMessages.get(user.id) ?? 0);
     // A missing or unreadable time counts as no direct message.
@@ -91,10 +92,15 @@ function orderServerPage(
       ? (working.emailScores.get(user.id.toLowerCase()) ?? 0)
       : 0;
 
-    let match = 3;
+    let match = 4;
     if (exactLocalPart.has(user.id)) match = 0;
     else if (exact.has(user.id)) match = 1;
     else if (wordStart.has(user.id)) match = 2;
+    else if (contains.has(user.id)) match = 3;
+
+    // Preserve local `cache-core` stage precedence: strong matches (0) >
+    // name-contains (1) > address-only (2), regardless of correspondence band.
+    const stageGroup = match <= 2 ? 0 : match === 3 ? 1 : 2;
 
     if (working.emailRecipient) {
       let band = 2;
@@ -103,10 +109,10 @@ function orderServerPage(
       return {
         user,
         index,
-        loose: match === 3,
+        stageGroup,
         closeness: band,
         // Emailed strong matches use pure frecency (no exact-over-prefix split).
-        match: band === 0 ? 0 : match,
+        match: stageGroup === 0 && band === 0 ? 0 : match,
         score: band === 0 ? emailFrecency : lastMessage,
       };
     }
@@ -118,7 +124,7 @@ function orderServerPage(
     return {
       user,
       index,
-      loose: match === 3,
+      stageGroup,
       closeness,
       match,
       score: lastMessage,
@@ -127,7 +133,7 @@ function orderServerPage(
   return rows
     .sort(
       (a, b) =>
-        Number(a.loose) - Number(b.loose) ||
+        a.stageGroup - b.stageGroup ||
         a.closeness - b.closeness ||
         a.match - b.match ||
         b.score - a.score ||

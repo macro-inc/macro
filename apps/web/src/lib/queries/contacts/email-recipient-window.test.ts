@@ -286,3 +286,80 @@ it('keeps emailRecipient call-site work bounded at N and 2N and ignores unrelate
     },
   ]);
 });
+
+it('keeps name-contains matches ahead of emailed address-only matches on server fallback', async () => {
+  const queryClient = new QueryClient({
+    defaultOptions: { queries: { retry: false } },
+  });
+  const users: IUser[] = [
+    {
+      id: 'macro|joann@example.com',
+      email: 'joann@example.com',
+      name: 'Robert Smith',
+    },
+    {
+      id: 'macro|jane@example.com',
+      email: 'jane@example.com',
+      name: 'Joanne Smith',
+    },
+  ];
+  const reader: typeof readContactDirectory = vi.fn(
+    async (_viewer, _host, request): Promise<ContactDirectoryPage> => ({
+      users,
+      named: {
+        exact: [],
+        wordStart: [],
+        contains: ['macro|jane@example.com'],
+      },
+      query: request.query,
+      source: 'server',
+      sync: 'unavailable',
+      offline: false,
+      nextCursor: null,
+    })
+  );
+
+  let dispose!: () => void;
+  let source!: ReturnType<typeof createContactRecipientSource>;
+  createRoot((cleanup) => {
+    dispose = cleanup;
+    const [search] = createSignal('ann');
+    const [enabled] = createSignal(true);
+    const emailScores = () =>
+      new Map<string, number>([['macro|joann@example.com', 1_796_000_000_000]]);
+    const directMessages = () =>
+      new Map<string, DateValue>([
+        ['macro|jane@example.com', new Date(1_795_000_000_000)],
+      ]);
+    function Harness() {
+      source = createContactRecipientSource(
+        () => ({ userId: VIEWER }),
+        {
+          search,
+          enabled,
+          selfId: () => VIEWER,
+          includeSelf: () => false,
+        },
+        () => false,
+        reader,
+        undefined,
+        { mode: 'emailRecipient', emailScores, directMessages }
+      );
+      return null;
+    }
+    createComponent(QueryClientProvider, {
+      client: queryClient,
+      get children() {
+        return createComponent(Harness, {});
+      },
+    });
+  });
+
+  await flush();
+  expect(source.items().map((item) => item.data.email)).toEqual([
+    'jane@example.com',
+    'joann@example.com',
+  ]);
+  dispose();
+  queryClient.clear();
+});

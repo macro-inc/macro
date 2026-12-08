@@ -93,12 +93,18 @@ where
             return Ok(Vec::new());
         }
 
-        // Primary owned inboxes stay ahead of secondary/delegated ones when a
-        // viewer has many links, matching the composer's From-list precedent.
+        // Keep the viewer's own primary inbox first, followed by other owned
+        // inboxes and then delegated inboxes, so newer delegated primary links
+        // can never push the viewer's own inbox past the 20-inbox cap.
         inboxes.sort_by(|left, right| {
-            right
-                .is_primary
-                .cmp(&left.is_primary)
+            let left_own_primary = left.is_primary && left.macro_id == macro_id;
+            let right_own_primary = right.is_primary && right.macro_id == macro_id;
+            let left_own = left.macro_id == macro_id;
+            let right_own = right.macro_id == macro_id;
+            right_own_primary
+                .cmp(&left_own_primary)
+                .then_with(|| right_own.cmp(&left_own))
+                .then_with(|| right.is_primary.cmp(&left.is_primary))
                 .then_with(|| right.created_at.cmp(&left.created_at))
                 .then_with(|| left.id.cmp(&right.id))
         });

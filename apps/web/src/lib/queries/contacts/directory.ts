@@ -108,8 +108,14 @@ export type ContactDirectoryPage = {
    * names, who lead `users`. `exactLocalPart` (emailRecipient mode only) by
    * exact address local part; `exact` by whole name, first name or address;
    * `wordStart` by a word of their name starting with each typed word, or by
-   * their address/local part starting with the typed text. */
-  named?: { exactLocalPart?: string[]; exact: string[]; wordStart: string[] };
+   * their address/local part starting with the typed text; `contains` by
+   * literal name substring so name-contains stays ahead of address-only hits. */
+  named?: {
+    exactLocalPart?: string[];
+    exact: string[];
+    wordStart: string[];
+    contains?: string[];
+  };
   query: string;
   source: 'cache' | 'server';
   sync: 'cold' | 'partial' | 'snapshot' | 'unavailable';
@@ -287,6 +293,81 @@ function namedBy(
   if (emailRecipient && singleTerm && localPart.startsWith(text))
     return 'wordStart';
   return undefined;
+}
+
+/** Whether every typed word appears inside the person's normalized name,
+ * matching `cache-core`'s `NameStage::Contains` tier so server fallback keeps
+ * name-contains matches ahead of address-only matches. */
+function containsNameTerms(
+  { text, identity }: TypedText,
+  user: IUser
+): boolean {
+  if (!text || identity || text.includes('@')) return false;
+  const name = normalizeNameText(user.name);
+  if (!name) return false;
+  const terms = text.split(' ').filter(Boolean);
+  return terms.length > 0 && terms.every((term) => name.includes(term));
+}
+
+function emailIdMatchesTyped(typed: TypedText, userId: string): boolean {
+  const email = userId.replace(/^macro\|/, '').toLowerCase();
+  if (!email) return false;
+  if (typed.text.includes('@')) return email.startsWith(typed.text);
+  if (typed.text.includes(' ')) return false;
+  const localPart = email.split('@')[0] ?? '';
+  return localPart.startsWith(typed.text);
+}
+
+/** Bounds the server-fallback `contactsByUserIds` lookup to `MAX_NAMED_LOOKUP`
+ * while keeping scored email recipients from starving teammates: local-part /
+ * address matches from `emailRecipients` enter first, teammates keep at least
+ * half of the lookup budget reserved, and remaining slots fill with top scored
+ * correspondents and any overflow teammates. */
+function selectNamedLookupIds(
+  typed: TypedText,
+  mode: ContactPeoplePolicy['mode'],
+  emailRecipients: readonly string[] | undefined,
+  teammates: readonly string[] | undefined
+): string[] {
+  const lookupIds = new Set<string>();
+  const addId = (raw: string, cap = MAX_NAMED_LOOKUP) => {
+    const supported = canonicalContactUserId(raw);
+    if (supported && lookupIds.size < cap) lookupIds.add(supported);
+  };
+  if (typed.identity) {
+    addId(typed.identity);
+    return [...lookupIds];
+  }
+  const teamIds = teammates ?? [];
+  const scoredIds = mode === 'emailRecipient' ? (emailRecipients ?? []) : [];
+  if (!scoredIds.length) {
+    for (const id of teamIds) addId(id);
+    return [...lookupIds];
+  }
+  const reservedForTeammates = Math.min(
+    teamIds.length,
+    Math.floor(MAX_NAMED_LOOKUP / 2)
+  );
+  const matchingScoredCap = MAX_NAMED_LOOKUP - reservedForTeammates;
+  const otherScored: string[] = [];
+  for (const id of scoredIds) {
+    const supported = canonicalContactUserId(id);
+    if (!supported) continue;
+    if (emailIdMatchesTyped(typed, supported)) {
+      if (lookupIds.size < matchingScoredCap) lookupIds.add(supported);
+      else otherScored.push(supported);
+    } else {
+      otherScored.push(supported);
+    }
+  }
+  const teamCap = Math.min(
+    MAX_NAMED_LOOKUP,
+    lookupIds.size + reservedForTeammates
+  );
+  for (const id of teamIds) addId(id, teamCap);
+  for (const id of otherScored) addId(id, MAX_NAMED_LOOKUP);
+  for (const id of teamIds) addId(id, MAX_NAMED_LOOKUP);
+  return [...lookupIds];
 }
 
 /** How far contact hydration has progressed for this storage generation. */
@@ -643,21 +724,14 @@ async function readNamedPeople(
   if (!typed.text) return { exact: [], named: [], lookedUp: [] };
 
   // A whole address names one person; any other text may name a frequent email
-  // recipient (in emailRecipient mode) or a teammate.
-  const lookupIds = new Set<string>();
-  const candidates = typed.identity
-    ? [typed.identity]
-    : [
-        ...(input.policy.mode === 'emailRecipient'
-          ? (request.emailRecipients ?? [])
-          : []),
-        ...(request.teammates ?? []),
-      ];
-  for (const id of candidates) {
-    const supported = canonicalContactUserId(id);
-    if (supported && lookupIds.size < MAX_NAMED_LOOKUP)
-      lookupIds.add(supported);
-  }
+  // recipient (in emailRecipient mode) or a teammate without letting one list
+  // starve the other out of the 500-ID lookup cap.
+  const lookupIds = selectNamedLookupIds(
+    typed,
+    input.policy.mode,
+    request.emailRecipients,
+    request.teammates
+  );
   let timer: ReturnType<typeof setTimeout> | undefined;
   const budget = new Promise<void>((resolve) => {
     timer = setTimeout(resolve, NAMED_READ_BUDGET_MS);
@@ -674,9 +748,9 @@ async function readNamedPeople(
       deadline
     ),
     extraRead(
-      lookupIds.size
+      lookupIds.length
         ? span.span('contacts.read_server_named', () =>
-            fetchContactDirectoryByIds([...lookupIds], signal)
+            fetchContactDirectoryByIds(lookupIds, signal)
           )
         : undefined,
       deadline
@@ -697,7 +771,7 @@ async function readNamedPeople(
     lookedUp: answeredRows(
       lookedUp,
       (answer) => answer.user.contactsByUserIds,
-      lookupIds.size
+      lookupIds.length
     ),
   };
   if ([names, lookedUp].some((read) => read.state === 'late'))
@@ -746,6 +820,11 @@ function listNamedFirst(
     ]),
     wordStart: add(read.filter((user) => namedBy(typed, user, mode))),
   };
+  const contains =
+    mode === 'emailRecipient'
+      ? add(read.filter((user) => containsNameTerms(typed, user)))
+      : [];
+  if (contains.length) named.contains = contains;
   add(people.page);
   return { users: [...listed.values()], named };
 }

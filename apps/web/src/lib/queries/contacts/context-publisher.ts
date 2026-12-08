@@ -140,25 +140,46 @@ export class ContactContextPublisher {
     epoch: string,
     continuity: number,
     span: Span
-  ): Promise<void> {
+  ): Promise<boolean> {
+    let omittedEmailFrecency = false;
     while (!this.full && this.dirty.size) {
       this.assertActive(continuity);
       const batch = [...this.dirty]; // capped before admission, not after copying
-      const updates = batch.map(([userId]) => ({
-        userId,
-        facts: this.wireFacts(this.source?.get(userId) ?? EMPTY_PERSON_FACTS),
-      }));
+      const updates = batch.map(([userId]) => {
+        const raw = this.source?.get(userId) ?? EMPTY_PERSON_FACTS;
+        const facts = this.wireFacts(raw);
+        if (raw.emailFrecencyMs != null && facts.emailFrecencyMs === undefined)
+          omittedEmailFrecency = true;
+        return { userId, facts };
+      });
       await this.write({ kind: 'patch', updates }, epoch, continuity, span);
       // A later change to this same ID survives the earlier write's ack.
       for (const [id, sequence] of batch)
         if (this.dirty.get(id) === sequence) this.dirty.delete(id);
     }
+    return omittedEmailFrecency;
   }
 
-  private async snapshot(continuity: number, span: Span): Promise<void> {
+  private async repairOmittedEmailFrecency(
+    omitted: boolean,
+    continuity: number
+  ): Promise<void> {
+    if (!omitted) return;
+    if (knownPeoplePolicy(this.cache) === undefined && this.cache.search) {
+      await probePeoplePolicy(this.cache, this.scope);
+      this.assertActive(continuity);
+    }
+    if (this.supportsEmailFrecency() && this.source) {
+      for (const [id, facts] of this.source) {
+        if (facts.emailFrecencyMs != null) this.markDirty(id);
+      }
+    }
+  }
+
+  private async snapshot(continuity: number, span: Span): Promise<boolean> {
     this.assertActive(continuity);
     const source = this.source;
-    if (!source) return;
+    if (!source) return false;
     this.full = false;
     this.dirty.clear(); // this snapshot covers all currently queued source values
     const state = await span.run(() => this.cache.context(this.scope));
@@ -166,7 +187,7 @@ export class ContactContextPublisher {
     if (state.kind === 'unsupported') {
       this.unsupported = true;
       this.source = undefined;
-      return;
+      return false;
     }
     const epoch = crypto.randomUUID();
     span.setAttr('contacts.context_epoch', epoch);
@@ -180,10 +201,14 @@ export class ContactContextPublisher {
       continuity,
       span
     );
+    let omittedEmailFrecency = false;
     let updates: PersonFactPatch[] = [];
     for (const [userId, facts] of source) {
-      if (this.full) return; // overflow supersedes the incomplete snapshot
-      updates.push({ userId, facts: this.wireFacts(facts) });
+      if (this.full) return false; // overflow supersedes the incomplete snapshot
+      const wire = this.wireFacts(facts);
+      if (facts.emailFrecencyMs != null && wire.emailFrecencyMs === undefined)
+        omittedEmailFrecency = true;
+      updates.push({ userId, facts: wire });
       if (updates.length === MAX_PEOPLE_BATCH) {
         await this.write({ kind: 'patch', updates }, epoch, continuity, span);
         updates = [];
@@ -191,31 +216,12 @@ export class ContactContextPublisher {
     }
     if (updates.length)
       await this.write({ kind: 'patch', updates }, epoch, continuity, span);
-    await this.patchDirty(epoch, continuity, span);
-    if (this.full) return;
-    const sentEmailFrecency = this.supportsEmailFrecency();
+    if (await this.patchDirty(epoch, continuity, span))
+      omittedEmailFrecency = true;
+    if (this.full) return false;
     await this.write({ kind: 'commit' }, epoch, continuity, span);
     this.epoch = epoch;
-    // Once the first policy-5-compatible snapshot is ready, probe the host's
-    // policy version so policy >= 9 hosts immediately receive emailFrecencyMs
-    // while policy 5-8 native binaries never see an unknown field.
-    if (
-      !sentEmailFrecency &&
-      knownPeoplePolicy(this.cache) === undefined &&
-      this.cache.search
-    ) {
-      const version = await probePeoplePolicy(this.cache, this.scope);
-      this.assertActive(continuity);
-      if (
-        version !== undefined &&
-        version >= EMAIL_RECIPIENT_POLICY_VERSION &&
-        this.source
-      ) {
-        for (const [id, facts] of this.source) {
-          if (facts.emailFrecencyMs != null) this.markDirty(id);
-        }
-      }
-    }
+    return omittedEmailFrecency;
   }
 
   private async publish(): Promise<ContactContextPublishState> {
@@ -226,9 +232,12 @@ export class ContactContextPublisher {
         try {
           do {
             this.assertActive(continuity);
-            if (this.full || !this.epoch) await this.snapshot(continuity, span);
-            else await this.patchDirty(this.epoch, continuity, span);
+            const omitted =
+              this.full || !this.epoch
+                ? await this.snapshot(continuity, span)
+                : await this.patchDirty(this.epoch, continuity, span);
             if (this.unsupported) return 'unsupported';
+            await this.repairOmittedEmailFrecency(omitted, continuity);
           } while (this.full || this.dirty.size);
           return 'ready';
         } catch (error) {

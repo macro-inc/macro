@@ -10,6 +10,7 @@ import {
   ContactContextCanceled,
   ContactContextPublisher,
 } from './context-publisher';
+import { recordPeoplePolicy } from './host-policy';
 
 const SCOPE = {
   identity: 'macro|viewer@example.com',
@@ -305,4 +306,42 @@ it('probes host policy after initial commit and sends emailFrecencyMs only to po
   expect(await pub8.flush()).toBe('ready');
   // Email-only change on a policy 8 host produces zero redundant writes.
   expect(host8.writes).toHaveLength(0);
+});
+
+it('repairs early snapshot rows when policy 9 is discovered mid-snapshot', async () => {
+  const base = cachePort();
+  const host = {
+    ...base,
+    update: vi.fn(async (update) => {
+      const rev = await base.update(update);
+      // Simulate a concurrent people.search recording policy 9 while the
+      // snapshot is in flight (after early rows were serialized without scores).
+      if (update.action.kind === 'patch') recordPeoplePolicy(host, 9);
+      return rev;
+    }),
+    search: vi.fn(async () => ({
+      kind: 'page' as const,
+      policyVersion: 9,
+      people: [],
+      truncated: false,
+      nextCursor: null,
+    })),
+  };
+  const pub = new ContactContextPublisher(host, SCOPE, () => true);
+  pub.replace(
+    new Map([
+      [
+        'macro|freq@example.com',
+        { ...EMPTY_PERSON_FACTS, emailFrecencyMs: 1_796_000_000_000 },
+      ],
+    ])
+  );
+  expect(await pub.flush()).toBe('ready');
+  // Policy was already discovered mid-snapshot so no redundant probe is needed.
+  expect(host.search).not.toHaveBeenCalled();
+  // Follow-up patch after commit delivers the omitted emailFrecencyMs.
+  const patches = host.writes.flatMap((w) =>
+    w.action.kind === 'patch' ? w.action.updates : []
+  );
+  expect(patches.at(-1)?.facts.emailFrecencyMs).toBe(1_796_000_000_000);
 });
