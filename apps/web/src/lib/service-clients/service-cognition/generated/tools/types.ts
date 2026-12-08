@@ -13654,7 +13654,7 @@ export interface ToolTeamInvite {
   role: string;
 }
 /**
- * Load tools by name (from the More Macro Tools list in your instructions, or from `SearchTools` results) so you can call them. After loading, invoke each tool by its name. Only load the tools you actually need.
+ * Load tools by name (from the More Macro Tools list in your instructions, or from `SearchTools` results) so you can call them. After loading, call each tool by its name when it is in your tool list and otherwise through `CallLoadedTool`, with the parameters the result gives. Only load the tools you actually need.
  */
 export interface LoadTools {
   /**
@@ -13668,7 +13668,7 @@ export interface LoadTools {
  */
 export interface LoadToolsResponse {
   /**
-   * Tools that are now loaded and callable by name.
+   * Tools that are now loaded and callable, with their parameters.
    */
   loaded: ToolMatch[];
   /**
@@ -13689,6 +13689,15 @@ export interface ToolMatch {
    * What the tool does.
    */
   description: string;
+  /**
+   * The input schema of a loaded tool. Kept in the result that loaded the
+   * tool, so the model reads it there and a replayed history repeats it
+   * byte for byte, whatever the catalog holds by then. Absent for a match
+   * that was not loaded, and in results recorded before it existed.
+   */
+  parameters?: {
+    [k: string]: unknown;
+  };
 }
 /**
  * Log time the user spent on a task, as the user: there is no logging time for someone else. Needs edit access to the task. One entry is at most 24 hours (1440 minutes); split longer work across days. The task's Time logged property is the sum of its entries and changes only through LogTime, never SetEntityProperty. Returns the entry and the task's new Time logged.
@@ -16510,7 +16519,7 @@ export interface SearchSkillsResponse {
   results: SkillSearchResult[];
 }
 /**
- * Find tools by keyword: Macro tools whose parameters are not loaded yet, and tools from connected integrations (e.g. Slack, Gmail, Linear, GitHub). The top matches are loaded automatically: call them by exact name on your next step. Matches past the auto-load cap come back under `additional_matches` and need `LoadTools` first. Tools sent with every request (such as `ExecuteCode`, when you have it) are never loaded by search; matching ones are named under `already_available`, so call them directly. Searching is cheap, so cast a wide net.
+ * Find tools by keyword: Macro tools whose parameters are not loaded yet, and tools from connected integrations (e.g. Slack, Gmail, Linear, GitHub). The top matches are loaded automatically, with their parameters: call them on your next step, by exact name when they are in your tool list and otherwise through `CallLoadedTool`. Matches past the auto-load cap come back under `additional_matches` and need `LoadTools` first. Tools sent with every request (such as `ExecuteCode`, when you have it) are never loaded by search; matching ones are named under `already_available`, so call them directly. Searching is cheap, so cast a wide net.
  */
 export interface SearchTools {
   /**
@@ -16525,8 +16534,8 @@ export interface SearchTools {
  */
 export interface SearchToolsResponse {
   /**
-   * Top matches, ranked by relevance. These are loaded: call them by exact
-   * name on the next step.
+   * Top matches, ranked by relevance. These are loaded, with their
+   * parameters: call them on the next step.
    */
   results: ToolMatch[];
   /**

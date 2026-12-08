@@ -16895,7 +16895,13 @@ export const ListTeamMembersResponse = z.object({
 export const LoadTools = z.object({ names: z.array(z.string()) });
 
 export const LoadToolsResponse = z.object({
-  loaded: z.array(z.object({ name: z.string(), description: z.string() })),
+  loaded: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string(),
+      parameters: z.any().optional(),
+    })
+  ),
   not_found: z.array(z.string()),
 });
 
@@ -22569,9 +22575,19 @@ export const SearchSkillsResponse = z.object({
 export const SearchTools = z.object({ query: z.string() });
 
 export const SearchToolsResponse = z.object({
-  results: z.array(z.object({ name: z.string(), description: z.string() })),
+  results: z.array(
+    z.object({
+      name: z.string(),
+      description: z.string(),
+      parameters: z.any().optional(),
+    })
+  ),
   additional_matches: z.array(
-    z.object({ name: z.string(), description: z.string() })
+    z.object({
+      name: z.string(),
+      description: z.string(),
+      parameters: z.any().optional(),
+    })
   ),
   already_available: z.array(z.string()).optional(),
 });

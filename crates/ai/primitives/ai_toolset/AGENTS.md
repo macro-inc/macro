@@ -12,7 +12,9 @@ the `src/lib.rs` doc comment before changing it or defining a tool (skill
 - Every tool must declare MCP annotations (`src/annotations.rs`), or it fails
   to compile or register.
 - The tool-search wire types (`src/tool_search.rs`) are also how the agent
-  loop finds the tools a history loaded (`tools_loaded_by`).
+  loop finds the tools a history loaded (`tools_loaded_by`). A loaded match
+  carries its `parameters`: every provider reads a loaded tool's schema only
+  there, so it must stay in the persisted result.
 - `ToolActor` keeps its hand-written `JsonSchema`, the same plain enum
   `add_actor_schema` injects; never derive it. Its refusal names the roles and
   never echoes the value. Public tool inputs stay unchanged.

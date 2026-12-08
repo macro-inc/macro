@@ -20,6 +20,12 @@ pub const SEARCH_TOOLS: &str = "SearchTools";
 /// The name of the tool that loads catalog tools by name.
 pub const LOAD_TOOLS: &str = "LoadTools";
 
+/// The name of the tool that calls a loaded catalog tool on providers whose
+/// request `tools` never change mid-session: a loaded tool's definition reaches
+/// the model inside the result that loaded it, and the model calls it through
+/// this one fixed tool.
+pub const CALL_LOADED_TOOL: &str = "CallLoadedTool";
+
 /// Match `query` against `catalog`, ranked by relevance.
 ///
 /// The query is split into whitespace-separated terms; an item matches if
@@ -105,14 +111,29 @@ pub struct ToolMatch {
     pub name: String,
     /// What the tool does.
     pub description: String,
+    /// The input schema of a loaded tool. Kept in the result that loaded the
+    /// tool, so the model reads it there and a replayed history repeats it
+    /// byte for byte, whatever the catalog holds by then. Absent for a match
+    /// that was not loaded, and in results recorded before it existed.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub parameters: Option<serde_json::Value>,
 }
 
 impl ToolMatch {
-    /// The match for `tool`.
+    /// The match for `tool`, which is not loaded.
     pub fn of(tool: &SearchableTool) -> Self {
         Self {
             name: tool.name.clone(),
             description: tool.description.clone(),
+            parameters: None,
+        }
+    }
+
+    /// The match for `tool`, loaded: with its input schema.
+    pub fn loaded(tool: &SearchableTool) -> Self {
+        Self {
+            parameters: serde_json::to_value(&tool.schema).ok(),
+            ..Self::of(tool)
         }
     }
 }
@@ -122,8 +143,8 @@ impl ToolMatch {
 /// via [`LoadTools`]).
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct SearchToolsResponse {
-    /// Top matches, ranked by relevance. These are loaded: call them by exact
-    /// name on the next step.
+    /// Top matches, ranked by relevance. These are loaded, with their
+    /// parameters: call them on the next step.
     pub results: Vec<ToolMatch>,
     /// Matches past the auto-load cap, ranked. Not callable yet — pass a name
     /// to `LoadTools` if one of these is the tool you need.
@@ -139,7 +160,7 @@ pub struct SearchToolsResponse {
 /// that weren't found.
 #[derive(Debug, Serialize, Deserialize, JsonSchema)]
 pub struct LoadToolsResponse {
-    /// Tools that are now loaded and callable by name.
+    /// Tools that are now loaded and callable, with their parameters.
     pub loaded: Vec<ToolMatch>,
     /// Requested names that don't exist (call `SearchTools` to find valid names).
     pub not_found: Vec<String>,

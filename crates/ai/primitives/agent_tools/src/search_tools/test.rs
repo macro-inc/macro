@@ -165,6 +165,7 @@ fn search_names_a_matching_tool_that_is_already_advertised() {
     let advertised = [ToolMatch {
         name: "ExecuteCode".to_string(),
         description: "Run JavaScript against the Macro SDK".to_string(),
+        parameters: None,
     }];
     let (loader, loaded) = recording_loader();
     let response = search_and_stage(&catalog(), &advertised, "ExecuteCode", Some(&loader));
@@ -184,6 +185,7 @@ fn search_omits_already_available_when_nothing_advertised_matches() {
     let advertised = [ToolMatch {
         name: "ExecuteCode".to_string(),
         description: "Run JavaScript against the Macro SDK".to_string(),
+        parameters: None,
     }];
     let response = search_and_stage(&catalog(), &advertised, "linear", None);
     let json = serde_json::to_value(&response).unwrap();
@@ -195,6 +197,7 @@ fn blank_search_names_no_already_available_tools() {
     let advertised = [ToolMatch {
         name: "ExecuteCode".to_string(),
         description: "Run JavaScript against the Macro SDK".to_string(),
+        parameters: None,
     }];
     let response = search_and_stage(&catalog(), &advertised, "  ", None);
     assert!(response.already_available.is_empty());
@@ -267,5 +270,31 @@ fn tools_are_named_as_the_agent_loop_reads_them() {
         tools
             .tools
             .contains_key(ai_toolset::tool_search::LOAD_TOOLS)
+    );
+}
+
+// --- the loaded tools' parameters ride in the result ---
+
+#[test]
+fn loaded_matches_carry_their_parameters_and_the_rest_do_not() {
+    let big: Vec<SearchableTool> = (0..MAX_AUTO_LOADED_MATCHES + 1)
+        .map(|i| tool(&format!("mcp__svc__tool_{i:02}"), "a tool"))
+        .collect();
+    let searched = search_and_stage(&big, &[], "tool", None);
+    let loaded = load(&catalog(), &["mcp__gmail__list_threads".to_string()], None);
+
+    assert!(
+        searched
+            .results
+            .iter()
+            .chain(&loaded.loaded)
+            .all(|tool| tool.parameters == Some(serde_json::json!(true))),
+        "{searched:?} {loaded:?}"
+    );
+    assert!(
+        searched
+            .additional_matches
+            .iter()
+            .all(|tool| tool.parameters.is_none())
     );
 }
