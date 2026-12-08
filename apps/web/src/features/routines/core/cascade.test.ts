@@ -5,6 +5,7 @@ import {
   type ChainRun,
   chainOutcomeLabel,
   chainRoutineName,
+  chainRoutineOfRun,
   chainTree,
   describeBlock,
   isChainNodeFor,
@@ -92,6 +93,12 @@ describe('a run’s chain of routines', () => {
     const refused = notify?.children[1];
     expect(refused && isChainNodeFor(refused, 'c')).toBe(true);
     expect(refused && isChainNodeFor(refused, 'run-a')).toBe(false);
+  });
+
+  it('finds the routine of a shown run, the first run included', () => {
+    expect(chainRoutineOfRun(CHAIN, 'root-run')?.name).toBe('Triage inbox');
+    expect(chainRoutineOfRun(CHAIN, 'run-b')?.name).toBe('File follow-up task');
+    expect(chainRoutineOfRun(CHAIN, 'run-hidden')).toBeUndefined();
   });
 
   it('lists what one run started, refusals included', () => {

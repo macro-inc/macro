@@ -30,6 +30,8 @@ import {
 } from '../components/routine-run-detail';
 import {
   blockTitle,
+  chainRoutineName,
+  chainRoutineOfRun,
   describeBlock,
   type RunChain,
   startedByLine,
@@ -659,10 +661,18 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
             if (!current) return undefined;
             const name = props.routineName?.(current.routineId);
             const open = props.onOpenRoutine;
+            // A routine that isn't the reader's reads as the chain shows it.
+            const loaded = chain?.();
+            const shown = loaded && chainRoutineOfRun(loaded, current.runId);
             return (
               <RunStartedBy
                 label={record().blocked ? 'Triggered by' : 'Started by'}
-                name={name ?? nameOf(props, current.routineId)}
+                name={
+                  name ??
+                  (shown
+                    ? chainRoutineName(shown)
+                    : nameOf(props, current.routineId))
+                }
                 depth={record().run?.cascade?.depth}
                 onOpen={
                   name && open ? () => open(current.routineId) : undefined

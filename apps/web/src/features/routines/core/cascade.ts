@@ -104,6 +104,15 @@ export function chainTree(chain: RunChain): ChainNode {
   return root;
 }
 
+/** The routine of a run the chain shows, by the run's id. */
+export function chainRoutineOfRun(
+  chain: RunChain,
+  runId: string
+): ChainRoutine | undefined {
+  if (chain.root.runId === runId) return chain.root;
+  return chain.runs.find((run) => run.runId === runId);
+}
+
 /** The runs a run started, or was kept from starting, oldest first. */
 export function runsStartedBy(chain: RunChain, runId: string): ChainRun[] {
   return chain.runs.filter((run) => run.parentRunId === runId);
