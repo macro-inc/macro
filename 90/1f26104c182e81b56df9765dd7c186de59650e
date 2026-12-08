@@ -1,0 +1,31 @@
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-connector.yaml
+  s_8711e0525f9b9a::t_364ad7ca57b2f4 3
+infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml
+  s_8711e0525f9b9a::t_06100a88b5561e 29
+infra/stacks/observability/nixos/grafana-provisioning/connector.nix
+  s_e6aed50c2433b2::t_b4578a11aecfd8 175,183-191,631
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "901f26104c182e81b56df9765dd7c186de59650e",
+  "prompts": {},
+  "sessions": {
+    "s_8711e0525f9b9a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "fa673654-5178-46bc-bea0-b544d1830f47",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_e6aed50c2433b2": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "06e3b142-c177-4479-a9d1-5457bd83e0c1",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
