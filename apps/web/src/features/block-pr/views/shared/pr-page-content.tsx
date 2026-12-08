@@ -96,7 +96,7 @@ export function PrPageContent(props: {
           >
             <div
               ref={setHeader}
-              class="relative mx-auto w-full @min-[1441px]/pr-page:max-w-[1376px]"
+              class="relative mx-auto w-full @min-[1441px]/pr-page:max-w-344"
             >
               {props.header}
             </div>
@@ -114,7 +114,7 @@ export function PrPageContent(props: {
           <Layer depth={1}>
             <div
               class={cn(
-                'relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-offset))] w-full @min-[1441px]/pr-page:max-w-[1376px]',
+                'relative mx-auto min-h-[calc(var(--pr-page-height)-var(--pr-tabs-offset))] w-full @min-[1441px]/pr-page:max-w-344',
                 props.contentClass
               )}
             >

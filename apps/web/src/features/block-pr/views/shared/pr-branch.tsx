@@ -85,7 +85,7 @@ export function PrBranchPopover(props: { page: PrPageReadModel }) {
           <Popover.Trigger as={PrBranchPill} page={props.page} />
           <Popover.Portal>
             <Popover.Content
-              class="menu-surface z-modal min-w-64 max-w-[min(480px,90vw)] rounded-xl"
+              class="menu-surface z-modal min-w-64 max-w-[min(--spacing(120),90vw)] rounded-xl"
               aria-label={t('prPage.branch')}
             >
               <PrBranchNames page={props.page} />

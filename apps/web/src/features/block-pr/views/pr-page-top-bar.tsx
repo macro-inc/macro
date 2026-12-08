@@ -136,7 +136,7 @@ function FloatingDetailsToggle(props: Parameters<typeof PrPageTopBar>[0]) {
         >
           <Show when={props.detailsOpen}>
             <Popover.Content
-              class="menu-surface z-modal flex w-80 max-w-[calc(100vw-24px)] max-h-[70dvh] flex-col overflow-hidden rounded-xl"
+              class="menu-surface z-modal flex w-80 max-w-[calc(100vw-(--spacing(6)))] max-h-[70dvh] flex-col overflow-hidden rounded-xl"
               aria-label={t('prPage.details')}
               inert={!props.detailsOpen}
             >

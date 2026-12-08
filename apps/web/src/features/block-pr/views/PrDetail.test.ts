@@ -1190,7 +1190,7 @@ describe('PR band to strip switch', () => {
           '160px'
         );
         expect(fade?.contains(title)).toBe(false);
-        expect(title.parentElement?.className).toContain('max-w-[1376px]');
+        expect(title.parentElement?.className).toContain('max-w-344');
         expect(
           container.querySelectorAll('[data-pr-status-fade]')
         ).toHaveLength(1);

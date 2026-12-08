@@ -345,7 +345,7 @@ export function PrMergeBox(props: { page: PrPageReadModel; phone?: boolean }) {
                   </For>
                 </Show>
                 {/* Offset the shared Button's 8px padding and 1px border to align icon/name columns. */}
-                <div class="relative -mx-[9px] h-8 touch:h-11">
+                <div class="relative -mx-2.25 h-8 touch:h-11">
                   <Button
                     size="md"
                     variant="ghost"

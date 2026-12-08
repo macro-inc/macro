@@ -43,11 +43,11 @@ export function PrSlimBar(props: {
       </Show>
       <div
         class={cn(
-          'relative mx-auto h-full w-full px-6 @max-[719px]/pr-page:px-4 @min-[1441px]/pr-page:max-w-[1376px]',
+          'relative mx-auto h-full w-full px-6 @max-[719px]/pr-page:px-4 @min-[1441px]/pr-page:max-w-344',
           props.scrolled && '@max-[599px]/pr-page:px-2'
         )}
       >
-        <div class="relative flex h-full items-center gap-2 @min-[720px]/pr-page:pl-[34px] @max-[599px]/pr-page:gap-1">
+        <div class="relative flex h-full items-center gap-2 @min-[720px]/pr-page:pl-8.5 @max-[599px]/pr-page:gap-1">
           <div class="flex min-w-0 flex-1 items-center gap-2 overflow-x-auto [scrollbar-width:none] @max-[599px]/pr-page:gap-1 [&::-webkit-scrollbar]:hidden">
             <div class="shrink-0">
               <PrTabs />

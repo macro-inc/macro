@@ -215,7 +215,7 @@ export function PrBranchPill(
             aria-label={t('prPage.branch')}
           >
             <GitBranch class="size-4 touch:size-5 shrink-0" />
-            <PrMiddleBranch name={head()} class="max-w-[220px]" />
+            <PrMiddleBranch name={head()} class="max-w-55" />
             <Show
               when={props.page.baseIsDefault === false && props.page.baseBranch}
             >
@@ -226,7 +226,7 @@ export function PrBranchPill(
                   </span>
                   <PrMiddleBranch
                     name={base()}
-                    class="max-w-[160px] text-ink-muted"
+                    class="max-w-40 text-ink-muted"
                   />
                 </>
               )}
