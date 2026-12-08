@@ -34,6 +34,7 @@ export function RemoveTeamAgentMenuItem(props: { onSelect: () => void }) {
 export function RemoveTeamAgentDialog(props: {
   agent: RemovableTeamAgent | undefined;
   onClose: () => void;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const remove = useRemoveTeamAgentMutation();
 
@@ -55,6 +56,7 @@ export function RemoveTeamAgentDialog(props: {
     <ConfirmDialog
       open={!!props.agent}
       onOpenChange={(open) => !open && props.onClose()}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       title={t('teamAgents.removeTitle', { name: props.agent?.name ?? '' })}
       tone="danger"
       confirmLabel={t('teamAgents.removeConfirm')}

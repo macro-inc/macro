@@ -161,6 +161,7 @@ function TeammateMenuDialogs(props: {
   action: TeammateMenuAction | undefined;
   agent: TeamAgent;
   onClose: () => void;
+  onCloseAutoFocus: (event: Event) => void;
   onSaveName: (name: string, target?: TeamAgent) => Promise<void>;
   onSaveRole: (role: string, target?: TeamAgent) => Promise<void>;
 }) {
@@ -172,6 +173,7 @@ function TeammateMenuDialogs(props: {
         open={props.action?.kind === 'rename'}
         name={target().name}
         onClose={props.onClose}
+        onCloseAutoFocus={props.onCloseAutoFocus}
         onSave={(name) => props.onSaveName(name, props.action?.agent)}
       />
       <ChangeTeammateRoleDialog
@@ -179,16 +181,19 @@ function TeammateMenuDialogs(props: {
         name={target().name}
         role={target().jobDescription}
         onClose={props.onClose}
+        onCloseAutoFocus={props.onCloseAutoFocus}
         onSave={(role) => props.onSaveRole(role, props.action?.agent)}
       />
       <AgentVoiceDialog
         teamId={target().teamId}
         agent={props.action?.kind === 'voice' ? props.action.agent : undefined}
         onClose={props.onClose}
+        onCloseAutoFocus={props.onCloseAutoFocus}
       />
       <RemoveTeamAgentDialog
         agent={props.action?.kind === 'remove' ? props.action.agent : undefined}
         onClose={props.onClose}
+        onCloseAutoFocus={props.onCloseAutoFocus}
       />
     </>
   );
@@ -201,7 +206,20 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
   const canManage = () => isTeamAdmin(props.agent.teamId);
   // Captures the teammate targeted when opening Rename, Change role, Change voice or Remove.
   const [menuAction, setMenuAction] = createSignal<TeammateMenuAction>();
+  let menuTrigger: HTMLButtonElement | undefined;
   const activeMenuAction = () => (canManage() ? menuAction() : undefined);
+  const restoreMenuFocus = () => {
+    if (menuTrigger?.isConnected) menuTrigger.focus();
+  };
+  const closeMenuDialog = () => {
+    setMenuAction(undefined);
+    // Dialogs mounted inside <Show> unmount before Kobalte runs close autofocus.
+    queueMicrotask(restoreMenuFocus);
+  };
+  const onDialogCloseAutoFocus = (event: Event) => {
+    event.preventDefault();
+    restoreMenuFocus();
+  };
   const listening = createBefore(
     () => props.agent.activity?.listeningUntil ?? undefined
   );
@@ -248,6 +266,9 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
                 userId: props.agent.userId,
                 name: props.agent.name,
               }}
+              triggerRef={(element) => {
+                menuTrigger = element;
+              }}
               onRename={() =>
                 setMenuAction({ kind: 'rename', agent: props.agent })
               }
@@ -287,7 +308,8 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
       <TeammateMenuDialogs
         action={activeMenuAction()}
         agent={props.agent}
-        onClose={() => setMenuAction(undefined)}
+        onClose={closeMenuDialog}
+        onCloseAutoFocus={onDialogCloseAutoFocus}
         onSaveName={editing.saveName}
         onSaveRole={editing.saveRole}
       />

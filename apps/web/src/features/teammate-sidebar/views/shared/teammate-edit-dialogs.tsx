@@ -24,11 +24,13 @@ export function TeammateActionsMenu(props: {
   onChangeRole: () => void;
   onChangeVoice: () => void;
   onRemove: () => void;
+  triggerRef?: (element: HTMLButtonElement) => void;
   onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <Dropdown placement="bottom-end">
       <Dropdown.Trigger
+        ref={props.triggerRef}
         variant="ghost"
         size="icon-sm"
         aria-label={t('teammateSidebar.actionsFor', { name: props.name })}
@@ -72,6 +74,7 @@ export function RenameTeammateDialog(props: {
   name: string;
   onClose: () => void;
   onSave: (name: string) => Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <Show when={props.open}>
@@ -79,6 +82,7 @@ export function RenameTeammateDialog(props: {
         name={props.name}
         onClose={props.onClose}
         onSave={props.onSave}
+        onCloseAutoFocus={props.onCloseAutoFocus}
       />
     </Show>
   );
@@ -88,6 +92,7 @@ function RenameTeammateForm(props: {
   name: string;
   onClose: () => void;
   onSave: (name: string) => Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   // Snapshot the name on open so an in-flight refetch does not clobber edits.
   const initial = untrack(() => props.name);
@@ -100,10 +105,11 @@ function RenameTeammateForm(props: {
   });
 
   const trimmed = () => value().trim();
+  const tooLong = () => Array.from(trimmed()).length > MAX_AGENT_NAME_CHARS;
   const canSubmit = () =>
     !pending() &&
     trimmed().length > 0 &&
-    Array.from(trimmed()).length <= MAX_AGENT_NAME_CHARS &&
+    !tooLong() &&
     trimmed() !== initial.trim();
 
   const submit = async (event: SubmitEvent) => {
@@ -129,6 +135,7 @@ function RenameTeammateForm(props: {
       onOpenChange={(open) => {
         if (!open && !pending()) props.onClose();
       }}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       position="center"
       class="w-110"
       visibleScrim
@@ -153,15 +160,23 @@ function RenameTeammateForm(props: {
                 setValue(next);
                 if (failed()) setFailed(false);
               }}
-              validationState={failed() ? 'invalid' : 'valid'}
+              validationState={failed() || tooLong() ? 'invalid' : 'valid'}
             >
               <TextField.Label>{t('teammateSidebar.rename')}</TextField.Label>
+              {/* No native maxLength: HTML counts UTF-16 code units while the
+                  server validates Unicode code points (Array.from). */}
               <TextField.Input
                 placeholder={t('teammateSidebar.namePlaceholder')}
-                maxLength={MAX_AGENT_NAME_CHARS}
                 readOnly={pending()}
                 onFocus={(event) => event.currentTarget.select()}
               />
+              <Show when={tooLong()}>
+                <TextField.ErrorMessage>
+                  {t('teammateSidebar.nameTooLong', {
+                    max: MAX_AGENT_NAME_CHARS,
+                  })}
+                </TextField.ErrorMessage>
+              </Show>
             </TextField>
             <Show when={failed()}>
               <p role="alert" class="text-sm text-failure">
@@ -200,6 +215,7 @@ export function ChangeTeammateRoleDialog(props: {
   role: string;
   onClose: () => void;
   onSave: (role: string) => Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   return (
     <Show when={props.open}>
@@ -208,6 +224,7 @@ export function ChangeTeammateRoleDialog(props: {
         role={props.role}
         onClose={props.onClose}
         onSave={props.onSave}
+        onCloseAutoFocus={props.onCloseAutoFocus}
       />
     </Show>
   );
@@ -218,6 +235,7 @@ function ChangeTeammateRoleForm(props: {
   role: string;
   onClose: () => void;
   onSave: (role: string) => Promise<void>;
+  onCloseAutoFocus?: (event: Event) => void;
 }) {
   const initialName = untrack(() => props.name);
   const initialRole = untrack(() => props.role);
@@ -230,10 +248,9 @@ function ChangeTeammateRoleForm(props: {
   });
 
   const trimmed = () => value().trim();
+  const tooLong = () => Array.from(trimmed()).length > MAX_PROFILE_CHARS;
   const canSubmit = () =>
-    !pending() &&
-    Array.from(trimmed()).length <= MAX_PROFILE_CHARS &&
-    trimmed() !== initialRole.trim();
+    !pending() && !tooLong() && trimmed() !== initialRole.trim();
 
   const submit = async (event: SubmitEvent) => {
     event.preventDefault();
@@ -258,6 +275,7 @@ function ChangeTeammateRoleForm(props: {
       onOpenChange={(open) => {
         if (!open && !pending()) props.onClose();
       }}
+      onCloseAutoFocus={props.onCloseAutoFocus}
       position="center"
       class="w-110"
       visibleScrim
@@ -282,12 +300,13 @@ function ChangeTeammateRoleForm(props: {
                 setValue(next);
                 if (failed()) setFailed(false);
               }}
-              validationState={failed() ? 'invalid' : 'valid'}
+              validationState={failed() || tooLong() ? 'invalid' : 'valid'}
             >
               <TextField.Label>{t('teammateSidebar.role')}</TextField.Label>
+              {/* No native maxLength: HTML counts UTF-16 code units while the
+                  server validates Unicode code points (Array.from). */}
               <TextField.TextArea
                 placeholder={t('teammateSidebar.rolePlaceholder')}
-                maxLength={MAX_PROFILE_CHARS}
                 rows={4}
                 readOnly={pending()}
                 onKeyDown={(event) => {
@@ -301,6 +320,13 @@ function ChangeTeammateRoleForm(props: {
                   }
                 }}
               />
+              <Show when={tooLong()}>
+                <TextField.ErrorMessage>
+                  {t('teammateSidebar.roleTooLong', {
+                    max: MAX_PROFILE_CHARS,
+                  })}
+                </TextField.ErrorMessage>
+              </Show>
             </TextField>
             <Show when={failed()}>
               <p role="alert" class="text-sm text-failure">

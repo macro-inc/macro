@@ -156,6 +156,67 @@ describe('TeammateActionsMenu', () => {
     expect(trigger.getAttribute('aria-expanded')).toBe('true');
     expect(screen.getAllByRole('group')).toHaveLength(2);
   });
+
+  it('hands focus to a dialog on open and restores it to the menu trigger on close', async () => {
+    const [open, setOpen] = createSignal(false);
+    let triggerElement: HTMLButtonElement | undefined;
+    const restoreFocus = () => {
+      if (triggerElement?.isConnected) triggerElement.focus();
+    };
+
+    render(() => (
+      <>
+        <TeammateActionsMenu
+          name="Atlas"
+          cloneBrain={{
+            userId: 'macro|atlas@agents.macro.invalid',
+            name: 'Atlas',
+          }}
+          triggerRef={(element) => {
+            triggerElement = element;
+          }}
+          onRename={() => setOpen(true)}
+          onChangeRole={vi.fn()}
+          onChangeVoice={vi.fn()}
+          onRemove={vi.fn()}
+          onCloseAutoFocus={(event) => {
+            if (open()) event.preventDefault();
+          }}
+        />
+        <RenameTeammateDialog
+          open={open()}
+          name="Atlas"
+          onClose={() => {
+            setOpen(false);
+            queueMicrotask(restoreFocus);
+          }}
+          onCloseAutoFocus={(event) => {
+            event.preventDefault();
+            restoreFocus();
+          }}
+          onSave={vi.fn(() => Promise.resolve())}
+        />
+      </>
+    ));
+
+    const trigger = screen.getByRole('button', { name: 'Actions for Atlas' });
+    trigger.focus();
+    fireEvent.keyDown(trigger, { key: 'Enter' });
+    const renameItem = await waitFor(() =>
+      screen.getByRole('menuitem', { name: 'Rename' })
+    );
+    renameItem.focus();
+    fireEvent.keyDown(renameItem, { key: 'Enter' });
+
+    const input = await waitFor(() =>
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' })
+    );
+    await waitFor(() => expect(document.activeElement).toBe(input));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Cancel' }));
+    await waitFor(() => expect(open()).toBe(false));
+    await waitFor(() => expect(document.activeElement).toBe(trigger));
+  });
 });
 
 describe('RenameTeammateDialog', () => {
@@ -237,6 +298,45 @@ describe('RenameTeammateDialog', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Save' }));
     await waitFor(() => expect(open()).toBe(false));
     expect(onSave).toHaveBeenCalledTimes(2);
+  });
+
+  it('validates the name length by Unicode code points rather than UTF-16 units', async () => {
+    const onSave = vi.fn(() => Promise.resolve());
+    const [open, setOpen] = createSignal(true);
+
+    render(() => (
+      <RenameTeammateDialog
+        open={open()}
+        name="Atlas"
+        onClose={() => setOpen(false)}
+        onSave={onSave}
+      />
+    ));
+
+    const input = await waitFor(() =>
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' })
+    );
+    expect(input.hasAttribute('maxlength')).toBe(false);
+
+    // 64 ASCII + 1 emoji = 65 code points: rejected with a validation message.
+    const tooLongName = `${'a'.repeat(64)}😀`;
+    fireEvent.input(input, { target: { value: tooLongName } });
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled
+    ).toBe(true);
+    expect(screen.getByText(/at most 64 characters/i)).toBeTruthy();
+
+    // 63 ASCII + 1 emoji = 65 UTF-16 code units, 64 code points: allowed.
+    const exactLimitName = `${'a'.repeat(63)}😀`;
+    fireEvent.input(input, { target: { value: exactLimitName } });
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Save' }).disabled
+    ).toBe(false);
+    expect(screen.queryByText(/at most 64 characters/i)).toBeNull();
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(exactLimitName));
+    await waitFor(() => expect(open()).toBe(false));
   });
 });
 
