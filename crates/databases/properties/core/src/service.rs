@@ -132,9 +132,33 @@ pub trait PropertiesService: Send + Sync + 'static {
         source: Option<PropertyChangeSource>,
     ) -> impl Future<Output = Result<super::model::EntityPropertyMutation, PropertiesErr>> + Send;
 
-    /// Append the project's agent assignees to a newly added task, preserving
-    /// existing assignees and concurrent edits. Both capabilities must belong
-    /// to the same actor. Publishes assignment changes with the task's attribution.
+    /// Refuse, before a task or project exists, Assignees its creator
+    /// couldn't then set on it: more than one agent, or an agent `acting_user`
+    /// can't use (none when a bot creates for a team or channel). Lets
+    /// creation fail with the reason instead of creating the entity without
+    /// its assignees.
+    fn check_new_entity_assignees(
+        &self,
+        acting_user: Option<&MacroUserIdStr<'static>>,
+        entity_type: EntityType,
+        value: &SetPropertyValue,
+    ) -> impl Future<Output = Result<(), PropertiesErr>> + Send;
+
+    /// Attach a property without a value only where the entity lacks it,
+    /// after the same checks as [`Self::set_entity_property`]. A value
+    /// already stored is kept and nothing is published: no value changes,
+    /// and an update without a value would read as a clear.
+    fn attach_entity_property(
+        &self,
+        access: &EditReceipt,
+        property_definition_id: Uuid,
+    ) -> impl Future<Output = Result<(), PropertiesErr>> + Send;
+
+    /// Give a newly added task the project's agent, unless the task already
+    /// has an agent: then it keeps its own. Existing assignees and concurrent
+    /// edits are preserved, and a project holding several agents (saved before
+    /// the one-agent rule) passes on the last listed. Both capabilities must
+    /// belong to the same actor. Publishes the assignment with the task's attribution.
     /// The caller verifies the task's current project membership.
     /// Documents that are no longer tasks are ignored.
     fn inherit_project_agent_assignees(

@@ -46,15 +46,15 @@ async fn inheritance_rejects_non_reference_values_without_overwriting_them(
     )
     .await?;
 
-    let error = add_entity_property_references(
+    let error = add_agent_assignee_unless_assigned(
         &pool,
         &task_id,
         EntityType::Task,
         SystemPropertyKey::ASSIGNEES_UUID,
-        vec![EntityReference::new(
+        EntityReference::new(
             bot_id::CODEX_BOT_ID.into_storage_id().as_ref(),
             EntityType::User,
-        )],
+        ),
     )
     .await
     .unwrap_err();
@@ -74,20 +74,42 @@ async fn inheritance_rejects_non_reference_values_without_overwriting_them(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn inherited_agents_preserve_assignees_and_dedupe_retries(
+async fn attaching_keeps_a_value_stored_first(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let task_id = Uuid::now_v7().to_string();
+    let assignees = SystemPropertyKey::ASSIGNEES_UUID;
+    assert!(attach_entity_property_if_absent(&pool, &task_id, EntityType::Task, assignees).await?);
+    assert!(!attach_entity_property_if_absent(&pool, &task_id, EntityType::Task, assignees).await?);
+
+    let other_task = Uuid::now_v7().to_string();
+    upsert_entity_property(
+        &pool,
+        &other_task,
+        EntityType::Task,
+        assignees,
+        Some(assignment()),
+    )
+    .await?;
+    assert!(
+        !attach_entity_property_if_absent(&pool, &other_task, EntityType::Task, assignees).await?
+    );
+    let stored =
+        get_entity_property_values(&pool, &other_task, EntityType::Task, &[assignees]).await?;
+    assert_eq!(stored.get(&assignees), Some(&assignment()));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_inherited_agent_joins_the_people_already_assigned(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let task_id = Uuid::now_v7().to_string();
     let human = EntityReference::new("macro|owner@example.com", EntityType::User);
+    let teammate = EntityReference::new("macro|teammate@example.com", EntityType::User);
     let codex = EntityReference::new(
         bot_id::CODEX_BOT_ID.into_storage_id().as_ref(),
         EntityType::User,
     );
-    let macro_agent = EntityReference::new(
-        bot_id::MACRO_NEW_BOT_ID.into_storage_id().as_ref(),
-        EntityType::User,
-    );
-    let existing = PropertyValue::EntityRef(vec![human.clone(), codex.clone()]);
+    let existing = PropertyValue::EntityRef(vec![human.clone(), teammate.clone()]);
     upsert_entity_property(
         &pool,
         &task_id,
@@ -97,32 +119,146 @@ async fn inherited_agents_preserve_assignees_and_dedupe_retries(
     )
     .await?;
 
-    let inherited = add_entity_property_references(
+    let inherited = add_agent_assignee_unless_assigned(
         &pool,
         &task_id,
         EntityType::Task,
         SystemPropertyKey::ASSIGNEES_UUID,
-        vec![codex.clone(), macro_agent.clone(), macro_agent.clone()],
+        codex.clone(),
     )
-    .await?;
-    let combined = Some(PropertyValue::EntityRef(vec![
-        human,
-        codex,
-        macro_agent.clone(),
-    ]));
+    .await?
+    .expect("a task without an agent gets one");
+    let combined = Some(PropertyValue::EntityRef(vec![human, teammate, codex]));
     assert_eq!(inherited.previous_value, Some(existing));
     assert_eq!(inherited.value, combined);
 
-    let repeated = add_entity_property_references(
+    // Inheriting again finds the agent and writes nothing.
+    let repeated = add_agent_assignee_unless_assigned(
         &pool,
         &task_id,
         EntityType::Task,
         SystemPropertyKey::ASSIGNEES_UUID,
-        vec![macro_agent],
+        EntityReference::new(
+            bot_id::MACRO_NEW_BOT_ID.into_storage_id().as_ref(),
+            EntityType::User,
+        ),
     )
     .await?;
-    assert_eq!(repeated.previous_value, combined);
-    assert_eq!(repeated.value, combined);
+    assert!(repeated.is_none());
+    let stored = get_entity_property_values(
+        &pool,
+        &task_id,
+        EntityType::Task,
+        &[SystemPropertyKey::ASSIGNEES_UUID],
+    )
+    .await?;
+    assert_eq!(
+        stored.get(&SystemPropertyKey::ASSIGNEES_UUID),
+        combined.as_ref()
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_task_with_its_own_agent_keeps_it(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let task_id = Uuid::now_v7().to_string();
+    let own = PropertyValue::EntityRef(vec![
+        EntityReference::new("macro|owner@example.com", EntityType::User),
+        EntityReference::new(
+            bot_id::MACRO_NEW_BOT_ID.into_storage_id().as_ref(),
+            EntityType::User,
+        ),
+    ]);
+    let written = upsert_entity_property(
+        &pool,
+        &task_id,
+        EntityType::Task,
+        SystemPropertyKey::ASSIGNEES_UUID,
+        Some(own.clone()),
+    )
+    .await?;
+
+    let inherited = add_agent_assignee_unless_assigned(
+        &pool,
+        &task_id,
+        EntityType::Task,
+        SystemPropertyKey::ASSIGNEES_UUID,
+        EntityReference::new(
+            bot_id::CODEX_BOT_ID.into_storage_id().as_ref(),
+            EntityType::User,
+        ),
+    )
+    .await?;
+    assert!(inherited.is_none());
+    let updated_at = sqlx::query_scalar!(
+        "SELECT updated_at FROM entity_properties WHERE entity_id = $1 AND property_definition_id = $2",
+        task_id,
+        SystemPropertyKey::ASSIGNEES_UUID,
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(
+        updated_at, written.property.updated_at,
+        "nothing is written"
+    );
+    let stored = get_entity_property_values(
+        &pool,
+        &task_id,
+        EntityType::Task,
+        &[SystemPropertyKey::ASSIGNEES_UUID],
+    )
+    .await?;
+    assert_eq!(stored.get(&SystemPropertyKey::ASSIGNEES_UUID), Some(&own));
+    Ok(())
+}
+
+/// Inheritance waits for an assignment in flight, then sees its agent.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_agent_assigned_concurrently_is_kept(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    let task_id = Uuid::now_v7().to_string();
+    let mut tx = pool.begin().await?;
+    let blocker = sqlx::query_scalar!("SELECT pg_backend_pid() AS \"pid!\"")
+        .fetch_one(&mut *tx)
+        .await?;
+    let own = PropertyValue::EntityRef(vec![EntityReference::new(
+        bot_id::MACRO_NEW_BOT_ID.into_storage_id().as_ref(),
+        EntityType::User,
+    )]);
+    upsert_entity_property_in_transaction(
+        &mut tx,
+        &task_id,
+        EntityType::Task,
+        SystemPropertyKey::ASSIGNEES_UUID,
+        Some(own.clone()),
+    )
+    .await?;
+
+    let writer_pool = pool.clone();
+    let writer_task = task_id.clone();
+    let writer = tokio::spawn(async move {
+        add_agent_assignee_unless_assigned(
+            &writer_pool,
+            &writer_task,
+            EntityType::Task,
+            SystemPropertyKey::ASSIGNEES_UUID,
+            EntityReference::new(
+                bot_id::CODEX_BOT_ID.into_storage_id().as_ref(),
+                EntityType::User,
+            ),
+        )
+        .await
+    });
+    wait_for_blocked_writer(&pool, blocker).await?;
+    tx.commit().await?;
+    assert!(writer.await??.is_none());
+    let stored = get_entity_property_values(
+        &pool,
+        &task_id,
+        EntityType::Task,
+        &[SystemPropertyKey::ASSIGNEES_UUID],
+    )
+    .await?;
+    assert_eq!(stored.get(&SystemPropertyKey::ASSIGNEES_UUID), Some(&own));
     Ok(())
 }
 
@@ -148,21 +284,21 @@ async fn inherited_agents_merge_with_a_concurrent_assignment(
 
     let writer_pool = pool.clone();
     let writer = tokio::spawn(async move {
-        add_entity_property_references(
+        add_agent_assignee_unless_assigned(
             &writer_pool,
             &task_id,
             EntityType::Task,
             SystemPropertyKey::ASSIGNEES_UUID,
-            vec![EntityReference::new(
+            EntityReference::new(
                 bot_id::CODEX_BOT_ID.into_storage_id().as_ref(),
                 EntityType::User,
-            )],
+            ),
         )
         .await
     });
     wait_for_blocked_writer(&pool, blocker).await?;
     tx.commit().await?;
-    let inherited = writer.await??;
+    let inherited = writer.await??.expect("a person-only task gets the agent");
     assert_eq!(inherited.previous_value, Some(existing));
     assert_eq!(
         inherited.value,
