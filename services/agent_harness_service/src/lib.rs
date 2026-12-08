@@ -714,7 +714,7 @@ pub async fn run() -> anyhow::Result<()> {
     // Notion imports started from sessions, public MCP, and the cognition
     // routes share these jobs and hand their runs over on shutdown.
     let import_jobs = agent_tools::ImportJobs::new();
-    let tool_context = agent_tools::build_tool_service_context_from_env(
+    let mut tool_context = agent_tools::build_tool_service_context_from_env(
         pool.clone(),
         event_broker_tracker.clone(),
         import_jobs.clone(),
@@ -733,12 +733,19 @@ pub async fn run() -> anyhow::Result<()> {
     )
     .await
     .context("failed to build the in-memory agent tool context")?;
+    // Both tool contexts inside this process call the harness's own coding
+    // agent and session action services in-process instead of looping back
+    // through HTTP. Bound immediately after `harness` is constructed and
+    // before any listener or consumer serves work.
+    let late_bound_coding_agents = coding_agents::LateBoundCodingAgentToolContext::new();
+    tool_context.coding_agent_tool_context = late_bound_coding_agents.tool_context();
     let cognition_runtime = agent_harness_service::cognition::build(
         cognition_config,
         pool.clone(),
         event_broker_tracker.clone(),
         import_jobs.clone(),
         &connectors,
+        late_bound_coding_agents.tool_context(),
     )
     .await
     .context("failed to compose cognition APIs")?;
@@ -2097,6 +2104,50 @@ pub async fn run() -> anyhow::Result<()> {
     reviews_cell
         .set(reviews.clone())
         .map_err(|_| anyhow::anyhow!("Review service was initialized twice"))?;
+    let bots_directory = Arc::new(PgBotDirectory::new(
+        PgBotsRepo::new(pool.clone()),
+        computers::harness_service(&pool),
+    ));
+    let routine_sessions = Arc::new(agent_session_core::routines::RoutineSessionsService::new(
+        (*bots_directory).clone(),
+        (*harness).clone(),
+        external_session_requests::BrokerExternalSessionRequests::new(
+            broker.clone(),
+            session_repo.clone(),
+            PgHarnessRepo::new(pool.clone()),
+        ),
+        draining_sessions.clone(),
+        (*harness).clone(),
+        routine_sessions::RoutineConnectedApps::new(Arc::clone(&connectors_service)),
+    ));
+    let coding_agent_service = Arc::new(
+        agent_session_core::coding_agents::CodingAgentServiceImpl::new(
+            coding_agents::AvailableCodingAgents::new(
+                bots_core::service::BotServiceImpl::new(
+                    PgBotsRepo::new(pool.clone()),
+                    broker.clone(),
+                    computers::harness_service(&pool),
+                ),
+                PgHarnessRepo::new(pool.clone()),
+                pool.clone(),
+                codex_connections,
+            ),
+            Arc::clone(&routine_sessions),
+            session_repo.clone(),
+        ),
+    );
+    late_bound_coding_agents
+        .bind(
+            Arc::new(coding_agents::BoundedCodingAgentService::new(Arc::clone(
+                &coding_agent_service,
+            ))),
+            Arc::new(coding_agents::InProcessSessionActions::new(
+                Arc::clone(&entity_access),
+                draining_sessions.clone(),
+                Arc::clone(&harness),
+            )),
+        )
+        .map_err(|error| anyhow::anyhow!("{error}"))?;
     let reattaching = Arc::clone(&harness);
     tokio::spawn(async move {
         while let Some(live) = live_session_reports.recv().await {
@@ -2411,13 +2462,9 @@ pub async fn run() -> anyhow::Result<()> {
         entity_access.clone(),
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
-    let bots_directory = Arc::new(PgBotDirectory::new(
-        PgBotsRepo::new(pool.clone()),
-        computers::harness_service(&pool),
-    ));
     let create_state = CreateSessionState::new(
         harness.clone(),
-        bots_directory.clone(),
+        bots_directory,
         Arc::new(
             external_session_requests::BrokerExternalSessionRequests::new(
                 broker.clone(),
@@ -2429,18 +2476,6 @@ pub async fn run() -> anyhow::Result<()> {
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
         non_user_owners,
     );
-    let routine_sessions = Arc::new(agent_session_core::routines::RoutineSessionsService::new(
-        (*bots_directory).clone(),
-        (*harness).clone(),
-        external_session_requests::BrokerExternalSessionRequests::new(
-            broker.clone(),
-            session_repo.clone(),
-            PgHarnessRepo::new(pool.clone()),
-        ),
-        draining_sessions.clone(),
-        (*harness).clone(),
-        routine_sessions::RoutineConnectedApps::new(Arc::clone(&connectors_service)),
-    ));
     let (http_listening, http_ready) = tokio::sync::watch::channel(false);
     let scheduling_runtime = scheduling::build(
         scheduling::config::Config::from_env()?
@@ -2457,23 +2492,12 @@ pub async fn run() -> anyhow::Result<()> {
         ),
         Arc::clone(&connectors_service),
         owner_zones,
-        Arc::clone(&routine_sessions),
+        routine_sessions,
     )
     .await?;
     let scheduling_router = scheduling_runtime.router.clone();
     let coding_agents = coding_agents::router(
-        coding_agents::AvailableCodingAgents::new(
-            bots_core::service::BotServiceImpl::new(
-                PgBotsRepo::new(pool.clone()),
-                broker.clone(),
-                computers::harness_service(&pool),
-            ),
-            PgHarnessRepo::new(pool.clone()),
-            pool.clone(),
-            codex_connections,
-        ),
-        routine_sessions,
-        session_repo.clone(),
+        coding_agent_service,
         MacroAuthorizationState::new(Arc::new(authorization_service.clone())),
     );
     let computer_claude = computers::claude::router(

@@ -1,22 +1,48 @@
 //! Compose coding-agent discovery and dispatch from the owning domain services.
 
-use std::{collections::HashMap, sync::Arc};
+use std::{
+    collections::HashMap,
+    future::Future,
+    pin::Pin,
+    sync::{Arc, OnceLock},
+    time::Duration,
+};
 
-use agent_session_core::routines::RoutineSessions;
-use agent_session_core::updates::CodingAgentUpdatesRepo;
+use agent_runtime_protocol_core::action::AgentAction;
+use agent_session_core::control::ControlPrincipal;
+use agent_session_core::error::AgentSessionError;
+use agent_session_core::model::AgentSessionId;
+use agent_session_core::ports::{
+    AgentSessionNotificationRecipient, ControlDisposition, ControlEvent,
+};
+use agent_session_core::service::AgentSessionService;
+use agent_session_core::tool_actions::{
+    SessionAction, SessionActionError, SessionActionResult, SessionActions, SessionControlStatus,
+};
+use agent_session_core::updates::AgentUpdates;
+use agent_session_inbound::toolset::CodingAgentToolContext;
 use axum::Router;
 use bots_core::ports::BotService;
 use codex_connection_core::ConnectionService;
+use entity_access_core::models::{
+    AccessError, EditAccessLevel, EntityAccessReceipt, EntityType, OwnerAccessLevel,
+};
+use entity_access_core::ports::EntityAccessService;
 use harness_id::{HarnessId, HarnessSlug};
 use harnesses_core::ports::HarnessRepo;
 use macro_user_id::user_id::MacroUserIdStr;
+use permissions_types::share_permission::team_share::TeamSharePolicyError;
 use sqlx::PgPool;
+use tracing::Instrument as _;
+use uuid::Uuid;
 use {
     agent_session_core::coding_agents::CodingAgent,
     agent_session_core::coding_agents::CodingAgentCandidate,
     agent_session_core::coding_agents::CodingAgentDirectory,
     agent_session_core::coding_agents::CodingAgentError,
-    agent_session_core::coding_agents::CodingAgentServiceImpl,
+    agent_session_core::coding_agents::CodingAgentService,
+    agent_session_core::coding_agents::DispatchCodingAgentRequest,
+    agent_session_core::coding_agents::DispatchedCodingAgent,
 };
 use {
     agent_session_inbound::coding_agents::CodingAgentsState,
@@ -26,6 +52,15 @@ use {
     macro_authorization_core::ports::MacroAuthorizationService,
     macro_authorization_inbound::MacroAuthorizationState,
 };
+
+const DISPATCH_TIMEOUT: Duration = Duration::from_secs(120);
+const LIST_TIMEOUT: Duration = Duration::from_secs(10);
+const UPDATES_TIMEOUT: Duration = Duration::from_secs(30);
+const SESSION_ACTION_TIMEOUT: Duration = Duration::from_secs(30);
+/// Matches `DefaultBodyLimit::max(MAX_COMMAND_BYTES)` on `/internal/coding-agents/*`.
+const MAX_COMMAND_BYTES: usize = 1024 * 1024;
+/// Matches Axum's default 2 MiB JSON body limit on the session action routes.
+const MAX_SESSION_ACTION_BYTES: usize = 2 * 1024 * 1024;
 
 #[cfg(test)]
 mod test;
@@ -200,21 +235,636 @@ impl RuntimeConnections {
     }
 }
 
-/// Reuse authorized session preparation and the normal first-prompt pipeline.
-pub fn router<Directory, Sessions, Updates, Auth>(
-    directory: Directory,
+/// In-process wrapper over [`CodingAgentService`] matching the HTTP
+/// `/internal/coding-agents/*` route and client contract: per-operation
+/// deadlines, 1 MiB command cap before dispatch, non-replayable
+/// [`CodingAgentError::DispatchDeliveryUnknown`] on create/dispatch timeout,
+/// and a content-free `coding_agent` child span.
+pub struct BoundedCodingAgentService<S: ?Sized> {
+    inner: Arc<S>,
+}
+
+impl<S: ?Sized> Clone for BoundedCodingAgentService<S> {
+    fn clone(&self) -> Self {
+        Self {
+            inner: Arc::clone(&self.inner),
+        }
+    }
+}
+
+impl<S: ?Sized> BoundedCodingAgentService<S> {
+    pub fn new(inner: Arc<S>) -> Self {
+        Self { inner }
+    }
+
+    async fn run<T>(
+        operation: &'static str,
+        timeout: Duration,
+        on_timeout: CodingAgentError,
+        fut: impl Future<Output = Result<T, CodingAgentError>>,
+    ) -> Result<T, CodingAgentError> {
+        let span = tracing::info_span!("coding_agent", operation);
+        tokio::time::timeout(timeout, fut)
+            .instrument(span)
+            .await
+            .unwrap_or(Err(on_timeout))
+    }
+}
+
+impl<S: CodingAgentService + ?Sized> CodingAgentService for BoundedCodingAgentService<S> {
+    fn list_updates(
+        &self,
+        user_id: MacroUserIdStr<'static>,
+    ) -> Pin<Box<dyn Future<Output = Result<AgentUpdates, CodingAgentError>> + Send + '_>> {
+        Box::pin(Self::run(
+            "list_updates",
+            UPDATES_TIMEOUT,
+            CodingAgentError::OperationFailed,
+            self.inner.list_updates(user_id),
+        ))
+    }
+
+    fn list(
+        &self,
+        user_id: MacroUserIdStr<'static>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<CodingAgent>, CodingAgentError>> + Send + '_>> {
+        Box::pin(Self::run(
+            "list",
+            LIST_TIMEOUT,
+            CodingAgentError::OperationFailed,
+            self.inner.list(user_id),
+        ))
+    }
+
+    fn create(
+        &self,
+        command: DispatchCodingAgentRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<DispatchedCodingAgent, CodingAgentError>> + Send + '_>>
+    {
+        Box::pin(async move {
+            if command.prompt.len() >= MAX_COMMAND_BYTES
+                || crate::routine_sessions::exceeds_json_limit(&command, MAX_COMMAND_BYTES)
+            {
+                return Err(CodingAgentError::InvalidCommand);
+            }
+            // Cancellation cannot undo session creation or an accepted prompt:
+            // report delivery as unknown so callers never replay automatically.
+            Self::run(
+                "create",
+                DISPATCH_TIMEOUT,
+                CodingAgentError::DispatchDeliveryUnknown,
+                self.inner.create(command),
+            )
+            .await
+        })
+    }
+
+    fn dispatch(
+        &self,
+        command: DispatchCodingAgentRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<DispatchedCodingAgent, CodingAgentError>> + Send + '_>>
+    {
+        Box::pin(async move {
+            if command.prompt.len() >= MAX_COMMAND_BYTES
+                || crate::routine_sessions::exceeds_json_limit(&command, MAX_COMMAND_BYTES)
+            {
+                return Err(CodingAgentError::InvalidCommand);
+            }
+            // Cancellation cannot undo session creation or an accepted prompt:
+            // report delivery as unknown so callers never replay automatically.
+            Self::run(
+                "dispatch",
+                DISPATCH_TIMEOUT,
+                CodingAgentError::DispatchDeliveryUnknown,
+                self.inner.dispatch(command),
+            )
+            .await
+        })
+    }
+}
+
+#[derive(serde::Serialize)]
+struct RenamePayload<'a> {
+    name: &'a str,
+}
+
+#[derive(serde::Serialize)]
+struct PromptPayload<'a> {
+    #[serde(rename = "type")]
+    kind: &'static str,
+    prompt: &'a str,
+}
+
+/// Narrow subset of [`EntityAccessService`] used by [`InProcessSessionActions`].
+pub(crate) trait SessionAccessReceipts: Send + Sync + 'static {
+    fn session_receipt<T: entity_access_core::models::RequiredPermission>(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        session_id: &str,
+    ) -> impl Future<Output = Result<EntityAccessReceipt<T>, AccessError>> + Send;
+}
+
+impl<A: EntityAccessService> SessionAccessReceipts for A {
+    fn session_receipt<T: entity_access_core::models::RequiredPermission>(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        session_id: &str,
+    ) -> impl Future<Output = Result<EntityAccessReceipt<T>, AccessError>> + Send {
+        EntityAccessService::generate_entity_access_receipt::<T>(
+            self,
+            user,
+            None,
+            session_id,
+            EntityType::AgentSession,
+        )
+    }
+}
+
+/// Narrow subset of [`AgentSessionService`] used by [`InProcessSessionActions`].
+pub(crate) trait SessionMetadataActions: Send + Sync + 'static {
+    fn rename_session(
+        &self,
+        access: &EntityAccessReceipt<OwnerAccessLevel>,
+        name: &str,
+    ) -> impl Future<Output = agent_session_core::error::Result<()>> + Send;
+
+    fn set_archived(
+        &self,
+        access: &EntityAccessReceipt<OwnerAccessLevel>,
+        archived: bool,
+    ) -> impl Future<Output = agent_session_core::error::Result<()>> + Send;
+}
+
+impl<T: AgentSessionService> SessionMetadataActions for T {
+    fn rename_session(
+        &self,
+        access: &EntityAccessReceipt<OwnerAccessLevel>,
+        name: &str,
+    ) -> impl Future<Output = agent_session_core::error::Result<()>> + Send {
+        AgentSessionService::rename_session(self, access, name)
+    }
+
+    fn set_archived(
+        &self,
+        access: &EntityAccessReceipt<OwnerAccessLevel>,
+        archived: bool,
+    ) -> impl Future<Output = agent_session_core::error::Result<()>> + Send {
+        AgentSessionService::set_archived(self, access, archived)
+    }
+}
+
+/// Narrow subset of [`AgentSessionNotificationRecipient`] used by
+/// [`InProcessSessionActions`].
+pub(crate) trait SessionControlActions: Send + Sync + 'static {
+    fn session_deleted(
+        &self,
+        id: AgentSessionId,
+    ) -> impl Future<Output = agent_session_core::error::Result<()>> + Send;
+
+    fn control_event(
+        &self,
+        id: AgentSessionId,
+        event: ControlEvent,
+    ) -> impl Future<
+        Output = agent_session_core::error::Result<agent_session_core::ports::AcceptedControl>,
+    > + Send;
+}
+
+impl<T: AgentSessionNotificationRecipient> SessionControlActions for T {
+    fn session_deleted(
+        &self,
+        id: AgentSessionId,
+    ) -> impl Future<Output = agent_session_core::error::Result<()>> + Send {
+        AgentSessionNotificationRecipient::session_deleted(self, id)
+    }
+
+    fn control_event(
+        &self,
+        id: AgentSessionId,
+        event: ControlEvent,
+    ) -> impl Future<
+        Output = agent_session_core::error::Result<agent_session_core::ports::AcceptedControl>,
+    > + Send {
+        AgentSessionNotificationRecipient::control_event(self, id, event)
+    }
+}
+
+/// In-process [`SessionActions`] adapter over the harness's own entity access,
+/// session service, and live control recipient, matching the HTTP session
+/// action routes' authorization, validation, 30 s deadline, content-free span,
+/// and error mapping without a loopback HTTP hop.
+pub struct InProcessSessionActions<Access, Sessions, Recipient> {
+    access: Arc<Access>,
     sessions: Sessions,
-    updates: Updates,
+    recipient: Arc<Recipient>,
+}
+
+impl<Access, Sessions: Clone, Recipient> Clone
+    for InProcessSessionActions<Access, Sessions, Recipient>
+{
+    fn clone(&self) -> Self {
+        Self {
+            access: Arc::clone(&self.access),
+            sessions: self.sessions.clone(),
+            recipient: Arc::clone(&self.recipient),
+        }
+    }
+}
+
+impl<Access, Sessions, Recipient> InProcessSessionActions<Access, Sessions, Recipient>
+where
+    Access: SessionAccessReceipts,
+    Sessions: SessionMetadataActions,
+    Recipient: SessionControlActions,
+{
+    pub fn new(access: Arc<Access>, sessions: Sessions, recipient: Arc<Recipient>) -> Self {
+        Self {
+            access,
+            sessions,
+            recipient,
+        }
+    }
+
+    async fn execute_inner(
+        &self,
+        user: MacroUserIdStr<'static>,
+        session_id: Uuid,
+        action: SessionAction,
+    ) -> Result<SessionActionResult, SessionActionError> {
+        let session_id_str = session_id.to_string();
+        match action {
+            SessionAction::Rename { name } => {
+                let access = self
+                    .access
+                    .session_receipt::<OwnerAccessLevel>(&user, &session_id_str)
+                    .await
+                    .map_err(map_access_error)?;
+                if name.len() >= MAX_SESSION_ACTION_BYTES
+                    || crate::routine_sessions::exceeds_json_limit(
+                        &RenamePayload { name: &name },
+                        MAX_SESSION_ACTION_BYTES,
+                    )
+                {
+                    return Err(SessionActionError::Rejected);
+                }
+                self.sessions
+                    .rename_session(&access, &name)
+                    .await
+                    .map_err(map_session_error)?;
+                Ok(SessionActionResult {
+                    session_id,
+                    message: "Session renamed.".into(),
+                    action_id: None,
+                    status: None,
+                })
+            }
+            SessionAction::Archive { archived } => {
+                let access = self
+                    .access
+                    .session_receipt::<OwnerAccessLevel>(&user, &session_id_str)
+                    .await
+                    .map_err(map_access_error)?;
+                self.sessions
+                    .set_archived(&access, archived)
+                    .await
+                    .map_err(map_session_error)?;
+                Ok(SessionActionResult {
+                    session_id,
+                    message: if archived {
+                        "Session archived."
+                    } else {
+                        "Session unarchived."
+                    }
+                    .into(),
+                    action_id: None,
+                    status: None,
+                })
+            }
+            SessionAction::Delete => {
+                let _access = self
+                    .access
+                    .session_receipt::<OwnerAccessLevel>(&user, &session_id_str)
+                    .await
+                    .map_err(map_access_error)?;
+                self.recipient
+                    .session_deleted(AgentSessionId::new_from_uuid(session_id))
+                    .await
+                    .map_err(map_session_error)?;
+                Ok(SessionActionResult {
+                    session_id,
+                    message: "Session deleted.".into(),
+                    action_id: None,
+                    status: None,
+                })
+            }
+            SessionAction::Prompt { prompt } => {
+                let access = self
+                    .access
+                    .session_receipt::<EditAccessLevel>(&user, &session_id_str)
+                    .await
+                    .map_err(map_access_error)?;
+                if prompt.len() >= MAX_SESSION_ACTION_BYTES
+                    || crate::routine_sessions::exceeds_json_limit(
+                        &PromptPayload {
+                            kind: "prompt",
+                            prompt: &prompt,
+                        },
+                        MAX_SESSION_ACTION_BYTES,
+                    )
+                {
+                    return Err(SessionActionError::Rejected);
+                }
+                if prompt.trim().is_empty() {
+                    return Err(SessionActionError::Forbidden);
+                }
+                let event = ControlEvent::authorized(
+                    AgentAction::prompt(prompt),
+                    None,
+                    None,
+                    None,
+                    ControlPrincipal::Runtime(Some(user)),
+                    access,
+                )
+                .map_err(map_session_error)?;
+                let accepted = self
+                    .recipient
+                    .control_event(AgentSessionId::new_from_uuid(session_id), event)
+                    .await
+                    .map_err(map_session_error)?;
+                Ok(SessionActionResult {
+                    session_id,
+                    message: "Prompt accepted.".into(),
+                    action_id: Some(accepted.action_id.as_uuid()),
+                    status: Some(map_control_disposition(accepted.disposition)),
+                })
+            }
+            SessionAction::Stop => {
+                let access = self
+                    .access
+                    .session_receipt::<EditAccessLevel>(&user, &session_id_str)
+                    .await
+                    .map_err(map_access_error)?;
+                let event = ControlEvent::authorized(
+                    AgentAction::Stop,
+                    None,
+                    None,
+                    None,
+                    ControlPrincipal::Runtime(Some(user)),
+                    access,
+                )
+                .map_err(map_session_error)?;
+                let accepted = self
+                    .recipient
+                    .control_event(AgentSessionId::new_from_uuid(session_id), event)
+                    .await
+                    .map_err(map_session_error)?;
+                Ok(SessionActionResult {
+                    session_id,
+                    message: "Stop accepted.".into(),
+                    action_id: Some(accepted.action_id.as_uuid()),
+                    status: Some(map_control_disposition(accepted.disposition)),
+                })
+            }
+        }
+    }
+}
+
+impl<Access, Sessions, Recipient> SessionActions
+    for InProcessSessionActions<Access, Sessions, Recipient>
+where
+    Access: SessionAccessReceipts,
+    Sessions: SessionMetadataActions,
+    Recipient: SessionControlActions,
+{
+    fn execute(
+        &self,
+        user: MacroUserIdStr<'static>,
+        session_id: Uuid,
+        action: SessionAction,
+    ) -> Pin<Box<dyn Future<Output = Result<SessionActionResult, SessionActionError>> + Send + '_>>
+    {
+        let action_name = match &action {
+            SessionAction::Rename { .. } => "rename",
+            SessionAction::Archive { .. } => "archive",
+            SessionAction::Delete => "delete",
+            SessionAction::Prompt { .. } => "prompt",
+            SessionAction::Stop => "stop",
+        };
+        let span = tracing::info_span!(
+            "agent_session.tool_action",
+            session_id = %session_id,
+            action = action_name,
+        );
+        Box::pin(
+            async move {
+                tokio::time::timeout(
+                    SESSION_ACTION_TIMEOUT,
+                    self.execute_inner(user, session_id, action),
+                )
+                .await
+                .unwrap_or(Err(SessionActionError::Unconfirmed))
+            }
+            .instrument(span),
+        )
+    }
+}
+
+fn map_control_disposition(disposition: ControlDisposition) -> SessionControlStatus {
+    match disposition {
+        ControlDisposition::Sent => SessionControlStatus::Sent,
+        ControlDisposition::Queued => SessionControlStatus::Queued,
+    }
+}
+
+fn map_access_error(error: AccessError) -> SessionActionError {
+    match error {
+        AccessError::Unauthorized
+        | AccessError::UnauthorizedWithMessage(_)
+        | AccessError::NotFound(_) => SessionActionError::Forbidden,
+        AccessError::BadRequest(_) => SessionActionError::Rejected,
+        AccessError::Unavailable(_) | AccessError::Internal(_) => SessionActionError::Unconfirmed,
+    }
+}
+
+fn map_session_error(error: AgentSessionError) -> SessionActionError {
+    match error {
+        AgentSessionError::Forbidden
+        | AgentSessionError::NoRuntimeAccess(_)
+        | AgentSessionError::QueuedControlNotFound => SessionActionError::Forbidden,
+        AgentSessionError::TeamSharing(error) => match error {
+            TeamSharePolicyError::MissingActor | TeamSharePolicyError::NotOwner => {
+                SessionActionError::Forbidden
+            }
+            _ => SessionActionError::Rejected,
+        },
+        AgentSessionError::Disconnected(_)
+        | AgentSessionError::RuntimeUnavailable(_)
+        | AgentSessionError::ElicitationNotPending(_)
+        | AgentSessionError::InvalidSharing(_)
+        | AgentSessionError::InvalidActivityQuery(_)
+        | AgentSessionError::InvalidAgentDefaults(_)
+        | AgentSessionError::SharingChanged
+        | AgentSessionError::QueuedControlNotEditable
+        | AgentSessionError::EmptyQueuedPrompt
+        | AgentSessionError::ControlQueueFull(_)
+        | AgentSessionError::TooManyPreviewIds(_)
+        | AgentSessionError::TooManyPullRequests(_)
+        | AgentSessionError::InvalidPullRequestUrl
+        | AgentSessionError::Archived(_)
+        | AgentSessionError::AnswersConversation(_)
+        | AgentSessionError::PermissionRequestNotFound(_)
+        | AgentSessionError::PermissionOptionUnknown(_)
+        | AgentSessionError::InvalidName(_) => SessionActionError::Rejected,
+        AgentSessionError::Draining(session_id) => {
+            tracing::info!(%session_id, "session action refused: this replica is draining");
+            SessionActionError::Unconfirmed
+        }
+        AgentSessionError::InvalidSessionPurpose
+        | AgentSessionError::NotFound(_)
+        | AgentSessionError::Admission(_)
+        | AgentSessionError::InvalidRepositorySelection(_)
+        | AgentSessionError::AlreadyConnected(_)
+        | AgentSessionError::ManagedElsewhere(_)
+        | AgentSessionError::FencedOut(_)
+        | AgentSessionError::Handshake(_)
+        | AgentSessionError::TeamAgentComputer
+        | AgentSessionError::ThreadSessionExists
+        | AgentSessionError::SessionIdTaken(_)
+        | AgentSessionError::UnknownOwner
+        | AgentSessionError::OwnerNotUser(_)
+        | AgentSessionError::ResumeUnsupported(_)
+        | AgentSessionError::DeliveryTimedOut(_)
+        | AgentSessionError::LogTimedOut(_)
+        | AgentSessionError::Transport(_)
+        | AgentSessionError::Action(_)
+        | AgentSessionError::Acp(_)
+        | AgentSessionError::Unknown(_)
+        | AgentSessionError::Fold(_) => SessionActionError::Unconfirmed,
+    }
+}
+
+/// Startup-only binding cell that hands the in-process coding-agent and
+/// session-action adapters to tool contexts built before the harness exists.
+///
+/// Bound atomically once immediately after [`AgentHarnessService`] is
+/// constructed and before any HTTP listener, background consumer, or runtime
+/// command loop begins serving. Calls arriving before binding fail closed
+/// without panicking.
+#[derive(Clone, Default)]
+pub struct LateBoundCodingAgentToolContext {
+    inner: Arc<OnceLock<CodingAgentToolContext>>,
+}
+
+impl LateBoundCodingAgentToolContext {
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    pub fn tool_context(&self) -> CodingAgentToolContext {
+        CodingAgentToolContext {
+            service: Arc::new(LateBoundCodingAgentService(Arc::clone(&self.inner))),
+            sessions: Arc::new(LateBoundSessionActions(Arc::clone(&self.inner))),
+        }
+    }
+
+    pub fn bind(
+        &self,
+        service: Arc<dyn CodingAgentService>,
+        sessions: Arc<dyn SessionActions>,
+    ) -> Result<(), &'static str> {
+        self.inner
+            .set(CodingAgentToolContext { service, sessions })
+            .map_err(|_| "coding agent tool context was initialized twice")
+    }
+}
+
+struct LateBoundCodingAgentService(Arc<OnceLock<CodingAgentToolContext>>);
+
+impl CodingAgentService for LateBoundCodingAgentService {
+    fn list_updates(
+        &self,
+        user_id: MacroUserIdStr<'static>,
+    ) -> Pin<Box<dyn Future<Output = Result<AgentUpdates, CodingAgentError>> + Send + '_>> {
+        Box::pin(async move {
+            let Some(context) = self.0.get() else {
+                tracing::error!("coding agent service invoked before initialization");
+                return Err(CodingAgentError::OperationFailed);
+            };
+            context.service.list_updates(user_id).await
+        })
+    }
+
+    fn list(
+        &self,
+        user_id: MacroUserIdStr<'static>,
+    ) -> Pin<Box<dyn Future<Output = Result<Vec<CodingAgent>, CodingAgentError>> + Send + '_>> {
+        Box::pin(async move {
+            let Some(context) = self.0.get() else {
+                tracing::error!("coding agent service invoked before initialization");
+                return Err(CodingAgentError::OperationFailed);
+            };
+            context.service.list(user_id).await
+        })
+    }
+
+    fn create(
+        &self,
+        command: DispatchCodingAgentRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<DispatchedCodingAgent, CodingAgentError>> + Send + '_>>
+    {
+        Box::pin(async move {
+            let Some(context) = self.0.get() else {
+                tracing::error!("coding agent service invoked before initialization");
+                return Err(CodingAgentError::OperationFailed);
+            };
+            context.service.create(command).await
+        })
+    }
+
+    fn dispatch(
+        &self,
+        command: DispatchCodingAgentRequest,
+    ) -> Pin<Box<dyn Future<Output = Result<DispatchedCodingAgent, CodingAgentError>> + Send + '_>>
+    {
+        Box::pin(async move {
+            let Some(context) = self.0.get() else {
+                tracing::error!("coding agent service invoked before initialization");
+                return Err(CodingAgentError::OperationFailed);
+            };
+            context.service.dispatch(command).await
+        })
+    }
+}
+
+struct LateBoundSessionActions(Arc<OnceLock<CodingAgentToolContext>>);
+
+impl SessionActions for LateBoundSessionActions {
+    fn execute(
+        &self,
+        user: MacroUserIdStr<'static>,
+        session_id: Uuid,
+        action: SessionAction,
+    ) -> Pin<Box<dyn Future<Output = Result<SessionActionResult, SessionActionError>> + Send + '_>>
+    {
+        Box::pin(async move {
+            let Some(context) = self.0.get() else {
+                tracing::error!("session actions invoked before initialization");
+                return Err(SessionActionError::Unconfirmed);
+            };
+            context.sessions.execute(user, session_id, action).await
+        })
+    }
+}
+
+/// Reuse the shared domain service for the HTTP `/coding-agents` and
+/// `/internal/coding-agents/*` routes.
+pub fn router<Service, Auth>(
+    service: Arc<Service>,
     authorization: MacroAuthorizationState<Auth>,
 ) -> Router
 where
-    Directory: CodingAgentDirectory,
-    Sessions: RoutineSessions,
-    Updates: CodingAgentUpdatesRepo,
+    Service: CodingAgentService,
     Auth: MacroAuthorizationService,
 {
-    coding_agents_router(CodingAgentsState::new(
-        Arc::new(CodingAgentServiceImpl::new(directory, sessions, updates)),
-        authorization,
-    ))
+    coding_agents_router(CodingAgentsState::new(service, authorization))
 }

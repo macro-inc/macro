@@ -108,13 +108,15 @@ impl CognitionRuntime {
 /// and the stalled-import sweeper run on them, and the harness hands them
 /// over on shutdown. `composed` is the process's one connectors composition:
 /// chat, imports, Granola's sync and onboarding read connections through it
-/// and the `/connectors` routes serve it.
+/// and the `/connectors` routes serve it. `coding_agent_tool_context` is the
+/// harness's in-process coding-agent and session-action adapter.
 pub async fn build(
     config: Config,
     db: sqlx::PgPool,
     event_broker_tracker: TaskTracker,
     import_jobs: agent_tools::ImportJobs,
     composed: &connectors_outbound::composition::Composed,
+    coding_agent_tool_context: agent_tools::ToolCodingAgentToolContext,
 ) -> anyhow::Result<CognitionRuntime> {
     let public_url = service_urls::CognitionPublicUrl::new()?;
     let aws_config = macro_aws_config::get_macro_aws_config().await;
@@ -953,10 +955,7 @@ pub async fn build(
             db.clone(),
             entity_access_service.clone(),
         ),
-        coding_agent_tool_context: agent_tools::build_coding_agent_tool_context(
-            service_urls::AgentHarnessServiceUrl::new()?,
-            internal_api_key.clone(),
-        )?,
+        coding_agent_tool_context,
         project_tool_context,
         favorites_tool_context: agent_tools::build_favorites_tool_context(
             favorites_service,
