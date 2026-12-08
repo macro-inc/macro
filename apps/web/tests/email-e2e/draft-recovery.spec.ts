@@ -151,24 +151,38 @@ for (const provider of PROVIDERS) {
         body: 'Thinking of the coast.',
       });
       await routeDraftId(page);
-      await expect
-        .poll(async () =>
-          (await draftThreads(mailbox)).map((thread) => thread.name)
-        )
-        .toEqual(['Offsite plan']);
+      // A subject-only autosave can finish before composeNew types the body.
+      // Establish the server copy this test later compares with the local edit.
+      await expect(async () => {
+        const drafts = await draftThreads(mailbox);
+        expect(drafts.map((thread) => thread.name)).toEqual(['Offsite plan']);
+        const [saved] = await threadMessages(mailbox, drafts[0].id);
+        expect(String(saved.body_html_sanitized)).toContain(
+          'Thinking of the coast.'
+        );
+      }).toPass({ timeout: 30_000 });
 
       // From here on no save reaches the server: what is typed stays local.
-      let dropped = 0;
+      const droppedBodies: string[] = [];
       await page.route(/\/graphql$/, async (route) => {
         if (graphqlOperation(route.request()) !== 'SaveEmailDraft')
           return route.fallback();
-        dropped += 1;
+        const { variables } = route.request().postDataJSON() as {
+          variables: { input: { bodyHtml: string } };
+        };
+        droppedBodies.push(
+          Buffer.from(variables.input.bodyHtml, 'base64url').toString('utf8')
+        );
         await route.abort();
       });
       await body(page).click();
       await page.keyboard.press('ControlOrMeta+End');
       await page.keyboard.type(' Only on this device.');
-      await expect.poll(() => dropped).toBeGreaterThan(0);
+      // Server saves wait for their local copy to commit. An earlier request
+      // is not proof that the last keystroke survived this hard navigation.
+      await expect
+        .poll(() => droppedBodies.at(-1) ?? '')
+        .toContain('Thinking of the coast. Only on this device.');
 
       await mailbox.open('/app/mail/~/settings/account');
       await page.getByRole('button', { name: 'Log out', exact: true }).click();

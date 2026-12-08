@@ -97,31 +97,35 @@ export function EmailParticipants() {
       </Show>
       <Key each={visibleParticipants()} by="email">
         {(participant) => (
-          <EmailUserTooltip
-            recipient={{ email: participant().email, name: participant().name }}
-            photoUrl={participant().photoUrl}
-            // A flex trigger keeps the pill off the text baseline, which an
-            // initials avatar would otherwise lower.
-            triggerClass="flex"
-          >
-            <Badge
-              role="listitem"
-              variant="outline"
-              size="sm"
-              class="gap-1.5 bg-surface-2 border-edge"
+          <div role="listitem" class="inline-flex">
+            <EmailUserTooltip
+              recipient={{
+                email: participant().email,
+                name: participant().name,
+              }}
+              photoUrl={participant().photoUrl}
+              // A flex trigger keeps the pill off the text baseline, which an
+              // initials avatar would otherwise lower.
+              triggerClass="flex"
             >
-              <UserIcon
-                {...getIconProps(participant())}
-                isDeleted={false}
+              <Badge
+                variant="outline"
                 size="sm"
-                suppressClick
-                showTooltip={false}
-              />
-              <span class="truncate max-w-32">
-                {getDisplayName(participant())}
-              </span>
-            </Badge>
-          </EmailUserTooltip>
+                class="gap-1.5 bg-surface-2 border-edge"
+              >
+                <UserIcon
+                  {...getIconProps(participant())}
+                  isDeleted={false}
+                  size="sm"
+                  suppressClick
+                  showTooltip={false}
+                />
+                <span class="truncate max-w-32">
+                  {getDisplayName(participant())}
+                </span>
+              </Badge>
+            </EmailUserTooltip>
+          </div>
         )}
       </Key>
       <Show when={hiddenCount() > 0}>

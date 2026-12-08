@@ -72,7 +72,6 @@ beforeAll(async () => {
     documentStorageSecurityGroupId: 'sg-dss',
     sharedVpcId: 'vpc-shared',
     zoneId: 'Z-main',
-    publishHostname: false,
   });
   await pulumi.runtime.waitForRPCs();
 });
@@ -309,10 +308,13 @@ describe('account vault', () => {
     });
   });
 
-  test('leaves the hostname record to the vault that still serves it', () => {
+  test('serves the hostname from the account vault, even while dev keeps the legacy one', () => {
     expect(
       ofType('aws:route53/record:Record').map((record) => record.name)
-    ).toEqual(['openbao-account-certificate-validation']);
+    ).toEqual([
+      'openbao-account-certificate-validation',
+      'openbao-account-dns',
+    ]);
   });
 
   test('lets a node only write snapshots, under their prefix', async () => {

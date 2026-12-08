@@ -1605,6 +1605,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "The Markdown body could not be rendered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -3724,6 +3734,16 @@
                 }
               }
             }
+          },
+          "502": {
+            "description": "The Markdown body could not be rendered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -4945,6 +4965,22 @@
             }
           }
         ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/DraftReplyInput"
+                  }
+                ]
+              }
+            }
+          }
+        },
         "responses": {
           "200": {
             "description": "",
@@ -5700,9 +5736,13 @@
             "type": ["string", "null"],
             "description": "Macro body format."
           },
+          "body_markdown": {
+            "type": ["string", "null"],
+            "description": "The body written as Markdown, rendered into the HTML and plain-text\nparts before it is stored, the way a confirmed send renders its body.\nLeave `body_text`, `body_html` and `body_macro` out with it."
+          },
           "body_text": {
             "type": ["string", "null"],
-            "description": "Plain text body."
+            "description": "Plain text body, stored and sent verbatim: Markdown in it goes out as\ntyped."
           },
           "cc": {
             "type": ["array", "null"],
@@ -7514,6 +7554,20 @@
           }
         }
       },
+      "DraftReplyInput": {
+        "type": "object",
+        "description": "Optional guidance supplied by the person in the inline composer.",
+        "properties": {
+          "current_draft": {
+            "type": ["string", "null"],
+            "description": "The current composer text to rewrite, including unsaved edits. When\npresent, generation returns text for the composer without saving a draft."
+          },
+          "instruction": {
+            "type": ["string", "null"],
+            "description": "What the reply should say; empty lets the model decide."
+          }
+        }
+      },
       "DraftReplyOrigin": {
         "type": "object",
         "description": "A reply draft Macro wrote, as the thread shows it.",
@@ -7560,13 +7614,17 @@
           "reason": {
             "type": ["string", "null"],
             "description": "Why nothing was written ahead of time."
+          },
+          "text": {
+            "type": ["string", "null"],
+            "description": "Replacement body for an inline rewrite; absent for older servers."
           }
         }
       },
       "DraftReplyResult": {
         "type": "string",
         "description": "What a draft request did.",
-        "enum": ["created", "existing", "skipped"]
+        "enum": ["created", "rewritten", "existing", "skipped"]
       },
       "DraftReplySettings": {
         "type": "object",
@@ -8547,6 +8605,7 @@
           "provider",
           "is_sync_active",
           "sync_status",
+          "removing",
           "needs_reauth",
           "needs_calendar_permission",
           "calendar_disabled",
@@ -8619,11 +8678,16 @@
           "provider": {
             "$ref": "#/components/schemas/UserProvider"
           },
+          "removing": {
+            "type": "boolean",
+            "description": "Whether the inbox was disconnected and its data is still being deleted\nin the background. It leaves the list once that finishes."
+          },
           "settings": {
             "$ref": "#/components/schemas/Settings"
           },
           "sync_status": {
-            "$ref": "#/components/schemas/SyncStatus"
+            "$ref": "#/components/schemas/SyncStatus",
+            "description": "Reports `INACTIVE` while the inbox is being removed: clients released\nbefore `removing` existed only know these values."
           },
           "unreadable_messages": {
             "type": "integer",

@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { usePending } from '@app/observability/flow';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
 import { ShareStatusBadge } from '@core/component/TopBar/ShareStatusBadge';
 import { formatDateAndTime, formatRelativeTimestamp } from '@entity';
@@ -17,10 +18,11 @@ import {
   ContactCompanyField,
   ContactEmailField,
   ContactLinkedinField,
+  ContactPhonesField,
 } from './contact-properties';
 import { ContactVisibilityButton } from './contact-visibility-button';
 import { ContactHeadingActions } from './record-actions';
-import { useSetContactNameMutation } from './use-crm';
+import { useCompanyQuery, useSetContactNameMutation } from './use-crm';
 
 // Renames overwrite `crm_contacts.name`, which is already team-scoped —
 // no global directory involved (unlike company renames).
@@ -62,6 +64,8 @@ export function ContactHeader(props: {
   onOpenCompany?: (companyId: string) => boolean;
 }) {
   const context = useCrmContext();
+  const parent = useCompanyQuery(() => props.contact?.companyId ?? '');
+  usePending('crm.contact.email_status', () => parent.query.isLoading);
   const getInitialsFromName = context.contactInitials;
   // Initials until a profile photo exists for this address.
   const initials = () => {
@@ -123,6 +127,11 @@ export function ContactHeader(props: {
           )}
         </Show>
       </div>
+      <Show when={parent.company()?.emailSync === false}>
+        <span class="self-start text-xs text-ink-muted">
+          {t('crmRecord.emailBlocked')}
+        </span>
+      </Show>
       <Show
         when={props.contact}
         fallback={
@@ -146,6 +155,7 @@ export function ContactHeader(props: {
                 onOpenCompany={props.onOpenCompany}
               />
               <ContactLinkedinField contact={contact()} surface="header" />
+              <ContactPhonesField contact={contact()} surface="header" />
               <ContactHeadingActions contact={contact()} />
               <AddToPipeline
                 record={{

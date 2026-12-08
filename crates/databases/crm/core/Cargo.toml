@@ -10,6 +10,7 @@ default = ["call_link"]
 search = []
 
 [dependencies]
+phone_number = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 async-trait = {workspace = true}

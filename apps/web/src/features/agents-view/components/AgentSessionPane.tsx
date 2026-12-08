@@ -88,20 +88,26 @@ function SessionClearance(
 
 function SessionCommands(props: {
   entity: AgentSessionEntity;
-  onDeleted: () => void;
+  onDeleted: (sessionId: string) => void;
 }) {
   const panel = useSplitPanelOrThrow();
   useBlockEntityCommands({
     id: props.entity.id,
     scopeId: panel.splitHotkeyScope,
     resolveEntity: () => props.entity,
-    onDeleted: props.onDeleted,
+    onDeleted: (entities) => {
+      for (const entity of entities) {
+        if (entity.type === 'agent_session') props.onDeleted(entity.id);
+      }
+    },
   });
   return null;
 }
 
 /** The session's own header on touch, the one its block shows. */
-function SessionMobileHeader(props: { onDeleted: () => void }) {
+function SessionMobileHeader(props: {
+  onDeleted: (sessionId: string) => void;
+}) {
   const { metadata, session } = useAgentSession();
   const header = useAgentSessionHeader({
     session,
@@ -118,7 +124,7 @@ function SessionMobileHeader(props: { onDeleted: () => void }) {
 }
 
 function SessionContent(props: {
-  onDeleted: () => void;
+  onDeleted: (sessionId: string) => void;
   notificationSource: NotificationSource;
 }) {
   const {
@@ -449,7 +455,7 @@ export function AgentSessionPane(props: {
   id: string;
   notificationSource: NotificationSource;
   onSessionId: (sessionId: string) => void;
-  onDeleted: () => void;
+  onDeleted: (sessionId: string) => void;
 }) {
   return (
     <>
