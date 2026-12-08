@@ -1744,6 +1744,11 @@ export function createSoupLiveQuery(
   const localMailPagination = () =>
     Boolean(displayLocalProjection()?.mail) &&
     (Boolean(mailWithServerRestores()) || !networkIsAuthoritative());
+  // An overlay keeps display authority even after its local cursor ends.
+  // The existing server continuation remains reachable in that state.
+  const serverMailContinuation = () =>
+    Boolean(mailWithServerRestores()) &&
+    displayLocalProjection()?.mail?.nextCursor == null;
   const hasRetainedRestoreRows = () => {
     const local = displayLocalProjection();
     return Boolean(
@@ -1877,20 +1882,38 @@ export function createSoupLiveQuery(
     // mobile tab-loading bar or make the view report that it has no data.
     isPlaceholderData: () => false,
     hasNextPage: () =>
-      localMailPagination()
+      localMailPagination() && !serverMailContinuation()
         ? displayLocalProjection()?.mail?.nextCursor != null
         : query.hasNextPage,
     fetchNextPage: async () => {
       const local = displayLocalProjection();
-      if (!local?.mail || !localMailPagination()) {
+      if (!local?.mail || !localMailPagination() || serverMailContinuation()) {
         inStepPageIndex = undefined;
-        await fetchServerNextPage();
+        // Only explicit Load More owns this spinner; background catch-up does not.
+        setFetchingMailPage(serverMailContinuation());
+        try {
+          await fetchServerNextPage();
+        } finally {
+          setFetchingMailPage(false);
+        }
         return;
       }
       const mail = local.mail;
       if (!mail.nextCursor || fetchingMailPage()) return;
       const generation = pagingGeneration;
       const definition = mail.definition;
+      // Hold expiry may prune a new display object without replacing the
+      // evaluation or its cursor. Only a changed evaluation invalidates the read.
+      const evaluationCurrent = () => {
+        const current = displayLocalProjection();
+        return (
+          current?.input === local.input &&
+          current.generation === local.generation &&
+          current.mail?.definition === definition &&
+          current.mail.nextCursor === mail.nextCursor &&
+          current.mail.revision === mail.revision
+        );
+      };
       const initial =
         'initial' in local.input ? local.input.initial : undefined;
       const host = getGraphqlSoupCacheHost();
@@ -1907,7 +1930,7 @@ export function createSoupLiveQuery(
           limit: source.limit,
           mail: { view: mailView, cursor: mail.nextCursor },
         });
-        if (displayLocalProjection() !== local) return;
+        if (!evaluationCurrent()) return;
         if (result.kind === 'stale-cursor') {
           setLocalProjection(undefined);
           setLocalEvaluationTrigger((value) => value + 1);
@@ -1930,8 +1953,7 @@ export function createSoupLiveQuery(
             ),
             mail: { view: mailView, through: result.endCursor ?? undefined },
           });
-          if (displayLocalProjection() !== local || result.kind !== 'mail-page')
-            return;
+          if (!evaluationCurrent() || result.kind !== 'mail-page') return;
         }
         const keys = reconcile
           ? result.keys
@@ -1955,7 +1977,7 @@ export function createSoupLiveQuery(
         });
         if (generation !== pagingGeneration) return;
         if (
-          displayLocalProjection() !== local ||
+          !evaluationCurrent() ||
           result.revision !== mail.revision ||
           selected.kind === 'stale'
         ) {

@@ -6,13 +6,25 @@ area: "email"
 crates:
   - "web"
 paths:
+  - "apps/web/docs/graphql-cache-testing.md"
+  - "apps/web/justfile"
+  - "apps/web/src/lib/queries/email/trash-visibility.ts"
+  - "apps/web/src/lib/queries/soup/graphql/browser-test/mail-flicker.browser.e2e.ts"
+  - "apps/web/src/lib/queries/soup/graphql/browser-test/playwright.config.ts"
+  - "apps/web/src/lib/queries/soup/graphql/browser-test/vite.config.ts"
   - "apps/web/src/lib/queries/soup/graphql/create-soup-live-query.ts"
-  - "apps/web/src/lib/queries/soup/graphql/items.test.ts"
   - "apps/web/src/lib/queries/soup/graphql/email-restore-rows.ts"
+  - "apps/web/src/lib/queries/soup/graphql/items.test.ts"
+  - "apps/web/tests/functional/mail-cache/fixtures.ts"
   - "apps/web/tests/functional/mail-cache/harness.tsx"
+  - "apps/web/tests/functional/mail-cache/index.html"
   - "apps/web/tests/functional/mail-cache/runtime.ts"
-  - "apps/web/tests/functional/vite.config.ts"
   - "apps/web/tests/functional/optimistic-mutations.spec.ts"
+  - "apps/web/tests/functional/vite.config.ts"
+  - "checks/checks/python/web_browser_test_layout.py"
+  - "docs/agent-guide/email.md"
+  - "postmortems/2026/2026-12-07-pr14558-email-restore-handoffs.md"
+  - "rules/ast-grep/web-no-src-browser-test.yml"
 severity: user-facing
 source: written
 ---
@@ -39,7 +51,7 @@ Fixture-only browser rechecks recorded row membership, scroll position, server r
 
 ## Prevention
 
-The list-query regressions block evaluation across persistence and across first mount, verify continuous restored membership, preserve unrelated removals/new-page ordering, and then verify a later coherent negative evaluation removes the row. Simultaneous restores retain local exclusions, and mixed-source rows remain ineligible as cache restore snapshots, including an older incomplete projection held for another pending Undo. An N/2N call-site regression bounds reads to the same visible window. The CI-wired functional browser suite records every DOM membership transition with the real cache worker, using explicit runtime dependencies and the shared app Vite configuration. Legacy module substitutions and the source-tree browser harness are removed. The recording continues through completed local settlement, including final ordering and cache errors. Successive-page regressions cover positive, negative, and incomplete cache answers plus hold release; mixed-row pagination keeps background failures non-blocking. The async regression matrix releases holds during both filtering and record hydration, covers legacy returned versus overlay-only rows, and pages from a nonempty evaluated baseline while a newer server write is pending. Background pagination assertions await an explicit completion signal instead of a timer. Existing restore and stale-server regressions remain required.
+The list-query regressions block evaluation across persistence and across first mount, verify continuous restored membership, preserve unrelated removals/new-page ordering, and then verify a later coherent negative evaluation removes the row. Simultaneous restores retain local exclusions, and mixed-source rows remain ineligible as cache restore snapshots, including an older incomplete projection held for another pending Undo. An N/2N call-site regression bounds reads to the same visible window. The CI-wired functional browser suite records every DOM membership transition with the real cache worker, using explicit runtime dependencies and the shared app Vite configuration. Legacy module substitutions and the source-tree browser harness are removed. The recording continues through completed local settlement, including final ordering and cache errors. Successive-page regressions cover positive, negative, and incomplete cache answers plus hold release; mixed-row pagination keeps background failures non-blocking. The async regression matrix releases holds during both filtering and record hydration, covers legacy returned versus overlay-only rows, and pages from a nonempty evaluated baseline while a newer server write is pending. Background pagination assertions await an explicit completion signal instead of a timer. Pagination regressions cover hold releases during filtering and hydration, exhausted local cursors with server pages behind a restore overlay, and continuation errors after observer settlement. Existing restore and stale-server regressions remain required.
 
 ## Prior art
 

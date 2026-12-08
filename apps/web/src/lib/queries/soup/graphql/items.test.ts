@@ -5399,6 +5399,7 @@ describe('createGraphqlSoupItemsQuery', () => {
           })),
         })
       );
+      const failureClassified = deferred<void>();
       let dispose!: () => void;
       let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
       createRoot((d) => {
@@ -5414,6 +5415,9 @@ describe('createGraphqlSoupItemsQuery', () => {
           () => ({ params: {}, body: {} }) as never,
           () => ({ enabled: true })
         );
+        createComputed(() => {
+          if (query.isFetchNextPageError()) failureClassified.resolve();
+        });
       });
       const evaluation = deferred<void>();
       const write = emailFolderWrite();
@@ -5464,6 +5468,8 @@ describe('createGraphqlSoupItemsQuery', () => {
         fake.executions[1].fail(
           new CombinedError({ networkError: new Error('offline') })
         );
+        await failureClassified.promise;
+        expect(query.isFetchNextPageError()).toBe(true);
         expect(query.error()).toBeUndefined();
         expect(query.data()?.entities).toHaveLength(mixed ? 3 : 2);
         // The write still pending on the first page keeps the local list up.
@@ -8075,12 +8081,12 @@ describe('email restore holds', () => {
   type Hold = 'none' | 'other thread' | 'restored thread';
   const threadKey = (id: string) => `GraphqlSoupEmailThread:${id}`;
 
-  function fixture() {
+  function fixture(onExecute?: (execution: FakeExecution) => void) {
     queryClient.clear();
     vi.clearAllMocks();
     graphqlSoupEntityMock.mockImplementation((record) => record);
     graphqlSoupRecordListedMock.mockImplementation(() => true);
-    const fake = makeFakeClient();
+    const fake = makeFakeClient(onExecute);
     getGraphqlSoupClientMock.mockReturnValue(fake.client);
     getGraphqlCacheHostMock.mockReturnValue({
       onMutationSettled: () => () => {},
@@ -8163,7 +8169,11 @@ describe('email restore holds', () => {
         execution = fake.executions.at(-1)!;
       },
       /** The read lands listing `ids`; its cache write ends with `write`. */
-      serve: (ids: string[], write?: Promise<string | undefined>) =>
+      serve: (
+        ids: string[],
+        write?: Promise<string | undefined>,
+        nextCursor: string | null = null
+      ) =>
         execution.next(
           graphqlSoupPage({
             items: ids.map((id) => ({
@@ -8171,7 +8181,7 @@ describe('email restore holds', () => {
               id,
               inboxVisible: true,
             })),
-            next_cursor: null,
+            next_cursor: nextCursor,
           }),
           write
             ? { source: 'live-network', persistence: write }
@@ -8439,6 +8449,122 @@ describe('email restore holds', () => {
       }
     }
   );
+
+  it.each(['filter', 'records'] as const)(
+    'publishes a pending Mail page after an unrelated hold releases during %s',
+    async (stage) => {
+      const f = fixture();
+      const first = hold('restored thread');
+      const second = hold('other thread');
+      const pendingWrite = deferred<string | undefined>();
+      const started = deferred<void>();
+      const release = deferred<void>();
+      const evaluate = entityFilterMock.getMockImplementation()!;
+      const select = readRecordsByKeysMock.getMockImplementation()!;
+      entityFilterMock.mockImplementation(async (args) => {
+        const result = await evaluate();
+        if (args.mail.cursor) {
+          if (stage === 'filter') {
+            started.resolve();
+            await release.promise;
+          }
+          return {
+            ...result,
+            keys: [threadKey('four')],
+            retainedKeys: [],
+            sortTimestamps: ['2026-01-01T00:00:00Z'],
+          };
+        }
+        return {
+          ...result,
+          retainedKeys: [threadKey('one')],
+          nextCursor: 'next',
+        };
+      });
+      readRecordsByKeysMock.mockImplementation(async (...args) => {
+        if (stage === 'records' && args[2].includes(threadKey('four'))) {
+          started.resolve();
+          await release.promise;
+        }
+        return select(...args);
+      });
+      try {
+        f.serve(['one', 'two']);
+        await f.cache('2', 'one', 'three', 'two');
+        f.read();
+        f.serve(['two'], pendingWrite.promise);
+        first.release();
+        expect(f.ids()).toEqual(['three', 'two']);
+        const next = f.source.fetchNextPage();
+        await started.promise;
+        second.release();
+        expect(f.ids()).toEqual(['three', 'two']);
+        release.resolve();
+        await next;
+        expect(f.ids()).toEqual(['three', 'two', 'four']);
+        expect(f.source.hasNextPage()).toBe(false);
+      } finally {
+        release.resolve();
+        first.release();
+        second.release();
+        f.dispose();
+        pendingWrite.resolve('2');
+      }
+    }
+  );
+
+  it('loads a server continuation behind a restore overlay after the local cursor ends', async () => {
+    const continuation = deferred<FakeExecution>();
+    const f = fixture((execution) => {
+      if ('continuation' in (execution.variables.input as object))
+        continuation.resolve(execution);
+    });
+    const restore = hold('restored thread');
+    const firstWrite = deferred<string | undefined>();
+    const nextWrite = deferred<string | undefined>();
+    try {
+      f.serve(['excluded', 'two'], undefined, 'server-next');
+      await f.cache('2', 'two');
+      f.read();
+      f.serve(['one', 'excluded', 'two'], firstWrite.promise, 'server-next');
+      expect(f.ids()).toEqual(['one', 'two']);
+      expect(f.source.hasNextPage()).toBe(true);
+      const next = f.source.fetchNextPage();
+      const execution = await continuation.promise;
+      expect(f.source.isFetchingNextPage()).toBe(true);
+      expect(execution.variables).toMatchObject({
+        input: { continuation: { cursor: 'server-next' } },
+      });
+      execution.next(
+        graphqlSoupPage({
+          items: ['four', 'excluded'].map((id) => ({
+            __typename: 'GraphqlSoupEmailThread',
+            id,
+            inboxVisible: true,
+          })),
+          next_cursor: null,
+        }),
+        { source: 'live-network', persistence: nextWrite.promise }
+      );
+      await next;
+      // Server pagination cannot bypass the evaluated exclusion or the restore overlay.
+      expect(f.ids()).toEqual(['one', 'two']);
+      expect(f.source.isFetchingNextPage()).toBe(false);
+      expect(f.source.hasNextPage()).toBe(false);
+      // A newer cache write preserves the local exclusion after page persistence.
+      f.push('4', 'one', 'two', 'four');
+      firstWrite.resolve('3');
+      nextWrite.resolve('3');
+      await localRowsPublishedAt('4');
+      expect(f.ids()).toEqual(['one', 'two', 'four']);
+      expect(f.source.cacheMaintained()).toBe(true);
+    } finally {
+      restore.release();
+      f.dispose();
+      firstWrite.resolve('3');
+      nextWrite.resolve('3');
+    }
+  });
 
   it('keeps a positively decided restore after its hold ends during a pending evaluation', async () => {
     const f = fixture();

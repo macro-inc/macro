@@ -46,9 +46,11 @@ export function emailRestoreEvidence(
   returned: readonly string[],
   retained: readonly string[] = []
 ) {
-  const positive = new Set(returned.filter((key) => !retained.includes(key)));
   const retainedRestoreKeys = new Set<string>();
   const decidedRestoreKeys = new Set<string>();
+  if (restored.size === 0) return { retainedRestoreKeys, decidedRestoreKeys };
+  const retainedKeys = new Set(retained);
+  const positive = new Set(returned.filter((key) => !retainedKeys.has(key)));
   for (const record of records) {
     const key = soupItemKey(record);
     if (!restored.has(key)) continue;
