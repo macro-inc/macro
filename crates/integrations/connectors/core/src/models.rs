@@ -228,6 +228,18 @@ pub enum ConnectingFor {
     ManagedAccount,
 }
 
+/// What removing a connection did at the vendor, where its source can tell.
+/// Deleting Macro's row never revokes access by itself.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
+pub enum VendorRevocation {
+    /// The vendor ended the grant.
+    Revoked,
+    /// Nothing could be sent: the vendor may still list access.
+    NotRevocable,
+    /// The vendor refused or couldn't be reached: it may still list access.
+    Failed,
+}
+
 /// Where an OAuth authorization server sent the browser back after a
 /// connect (RFC 6749 §4.1.2, RFC 9207): the web app's callback page posts it
 /// as it arrived.

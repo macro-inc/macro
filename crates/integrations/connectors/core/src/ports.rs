@@ -9,7 +9,7 @@
 use crate::catalog::Overlays;
 use crate::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectRedirect, ConnectStep, ConnectorId,
-    ConnectorKey, ServerUrl, Surfaces, Upstream,
+    ConnectorKey, ServerUrl, Surfaces, Upstream, VendorRevocation,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::Arc;
@@ -237,6 +237,16 @@ pub trait Source<Server: Send + Sync + 'static>: Send + Sync {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), rootcause::Report>;
+
+    /// [`remove`](Self::remove), answering what happened at the vendor where
+    /// this source can tell (`None` where it can't).
+    async fn remove_reporting(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<Option<VendorRevocation>, rootcause::Report> {
+        self.remove(user, key).await.map(|()| None)
+    }
 
     /// Remove the connection as [`remove`](Self::remove) does, for closing
     /// the account: where this source revokes with a provider, a revocation

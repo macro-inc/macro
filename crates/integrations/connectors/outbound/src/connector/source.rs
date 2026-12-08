@@ -14,7 +14,9 @@ use crate::hosted_connections::{
 use connector_client::wire::{ConnectionDetail, Provider as ConnectorProvider};
 use connector_client::{AuthorizationRequest, GrantId, Pkce, Secret, random_state};
 use connectors_core::catalog;
-use connectors_core::models::{ConnectRedirect, ConnectStep, ConnectorId, ConnectorKey, Surfaces};
+use connectors_core::models::{
+    ConnectRedirect, ConnectStep, ConnectorId, ConnectorKey, Surfaces, VendorRevocation,
+};
 use connectors_core::ports::{
     ApiConnection, GrantState, Source, SourceConnection, SourceKind, SourceRefusal,
 };
@@ -121,9 +123,10 @@ impl ConnectorSource {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
         revocation: Revocation,
-    ) -> Result<(), Report> {
+    ) -> Result<Option<VendorRevocation>, Report> {
         let app = app_of_key(key)?;
         let slugs = catalog::slugs_of(app);
+        let mut outcome = None;
         for row in self
             .repo
             .list(user)
@@ -131,10 +134,20 @@ impl ConnectorSource {
             .iter()
             .filter(|row| slugs.contains(&row.app_slug.as_str()))
         {
-            let revoked = self.access.revoke(user, &row.account_id).await;
-            revocation.settle(revoked, "connector_grant")?;
+            // Best effort, a grant the connector couldn't delete counts as
+            // failed at the vendor and the row goes; required, it keeps the
+            // rows and fails.
+            let deleted = match self.access.delete_grant(&row.account_id).await {
+                Ok(deleted) => deleted,
+                Err(error) => {
+                    revocation.settle(Err(error), "connector_grant")?;
+                    Some(VendorRevocation::Failed)
+                }
+            };
+            outcome = outcome.max(deleted);
         }
-        self.repo.delete(user, &slugs).await
+        self.repo.delete(user, &slugs).await?;
+        Ok(outcome)
     }
 }
 
@@ -387,6 +400,18 @@ impl Source<McpServer> for ConnectorSource {
     ) -> Result<(), Report> {
         self.remove_revoking(user, key, Revocation::BestEffort)
             .await
+            .map(|_| ())
+    }
+
+    /// As `remove`, answering what the connector did at the vendor.
+    #[tracing::instrument(skip(self, user), fields(key = %key), err)]
+    async fn remove_reporting(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<Option<VendorRevocation>, Report> {
+        self.remove_revoking(user, key, Revocation::BestEffort)
+            .await
     }
 
     /// As `remove`, but a failed deletion at the connector keeps the rows.
@@ -396,7 +421,9 @@ impl Source<McpServer> for ConnectorSource {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<(), Report> {
-        self.remove_revoking(user, key, Revocation::Required).await
+        self.remove_revoking(user, key, Revocation::Required)
+            .await
+            .map(|_| ())
     }
 }
 

@@ -2205,6 +2205,13 @@ export type RejectToolCallRequest = {
 };
 
 /**
+ * A removed connection.
+ */
+export type RemovedConnector = {
+    vendorRevoke?: null | VendorRevoke;
+};
+
+/**
  * The role of a message participant.
  */
 export type Role = 'user' | 'assistant' | 'system';
@@ -2954,6 +2961,13 @@ export type UserPdfRect = {
 export type UserToolResponseValue = 'PendingUserExecution' | 'Rejected' | {
     UserAction: unknown;
 };
+
+/**
+ * What removing a connection did at the vendor. Removing Macro's
+ * connection never revokes access by itself; this says whether the vendor
+ * did.
+ */
+export type VendorRevoke = 'revoked' | 'notRevocable' | 'failed';
 
 /**
  * A web citation associated with a chat message.
@@ -3813,7 +3827,7 @@ export type RemoveConnectorErrors = {
 export type RemoveConnectorError = RemoveConnectorErrors[keyof RemoveConnectorErrors];
 
 export type RemoveConnectorResponses = {
-    204: void;
+    200: RemovedConnector;
 };
 
 export type RemoveConnectorResponse = RemoveConnectorResponses[keyof RemoveConnectorResponses];
@@ -5056,7 +5070,7 @@ export type RemoveManagedConnectorErrors = {
 export type RemoveManagedConnectorError = RemoveManagedConnectorErrors[keyof RemoveManagedConnectorErrors];
 
 export type RemoveManagedConnectorResponses = {
-    204: void;
+    200: RemovedConnector;
 };
 
 export type RemoveManagedConnectorResponse = RemoveManagedConnectorResponses[keyof RemoveManagedConnectorResponses];

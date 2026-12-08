@@ -137,7 +137,7 @@ async fn an_owner_sees_and_changes_their_teammates_connections_not_their_own() {
         None,
     )
     .await;
-    assert_eq!(status, StatusCode::NO_CONTENT);
+    assert_eq!(status, StatusCode::OK);
     let (_, listed) = send(&router, "GET", TEAMMATE, "owner", None).await;
     assert!(listed.as_array().unwrap().is_empty());
 }

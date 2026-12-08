@@ -7,7 +7,8 @@
 
 use crate::dto::{
     AddServerRequest, CatalogPageResponse, CatalogParams, ConnectStepResponse, ConnectorPath,
-    ConnectorResponse, FinishConnectRequest, Importable, InvalidKey, UpdateConnectorRequest,
+    ConnectorResponse, FinishConnectRequest, Importable, InvalidKey, RemovedResponse,
+    UpdateConnectorRequest,
 };
 use crate::managed::ManagedAccounts;
 use crate::{ConnectorHook, fire};
@@ -705,7 +706,7 @@ where
     operation_id = "remove_connector",
     params(ConnectorPath),
     responses(
-        (status = 204),
+        (status = 200, body = RemovedResponse),
         (status = 400, body = ErrorResponse),
         (status = 401, body = String),
         (status = 403, body = ErrorResponse, description = "Someone else manages this account's connections"),
@@ -720,7 +721,7 @@ pub async fn remove_connector<S, C, Auth>(
     State(state): State<ConnectorsRouterState<S, C, Auth>>,
     authorization: MacroAuthorizationExtractor<Auth, UserOrInternal>,
     Path(path): Path<ConnectorPath>,
-) -> Result<StatusCode, ConnectorsHttpError>
+) -> Result<Json<RemovedResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
     C: ConnectorCatalogService,
@@ -736,15 +737,17 @@ pub(crate) async fn remove_for<S, C, Auth>(
     state: &ConnectorsRouterState<S, C, Auth>,
     user: &MacroUserIdStr<'static>,
     path: &ConnectorPath,
-) -> Result<StatusCode, ConnectorsHttpError>
+) -> Result<Json<RemovedResponse>, ConnectorsHttpError>
 where
     S: ConnectionManagementService,
 {
     let key = path.key()?;
-    state.connectors.remove(user, &key).await?;
+    let revocation = state.connectors.remove(user, &key).await?;
     fire(state.on_removed.as_ref(), user, std::slice::from_ref(&key)).await;
 
-    Ok(StatusCode::NO_CONTENT)
+    Ok(Json(RemovedResponse {
+        vendor_revoke: revocation.map(Into::into),
+    }))
 }
 
 /// Remove every connection an agent teammate's account holds, revoking each

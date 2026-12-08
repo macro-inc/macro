@@ -1376,8 +1376,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedConnector"
+                }
+              }
+            }
           },
           "400": {
             "description": "",
@@ -3471,8 +3478,15 @@
           }
         ],
         "responses": {
-          "204": {
-            "description": ""
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RemovedConnector"
+                }
+              }
+            }
           },
           "400": {
             "description": "",
@@ -7846,6 +7860,23 @@
           }
         }
       },
+      "RemovedConnector": {
+        "type": "object",
+        "description": "A removed connection.",
+        "properties": {
+          "vendorRevoke": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/VendorRevoke",
+                "description": "What happened at the vendor, where its source can tell."
+              }
+            ]
+          }
+        }
+      },
       "Role": {
         "type": "string",
         "description": "The role of a message participant.",
@@ -9112,6 +9143,11 @@
           }
         ],
         "description": "User tools are pending until a user executes them"
+      },
+      "VendorRevoke": {
+        "type": "string",
+        "description": "What removing a connection did at the vendor. Removing Macro's\nconnection never revokes access by itself; this says whether the vendor\ndid.",
+        "enum": ["revoked", "notRevocable", "failed"]
       },
       "WebCitation": {
         "type": "object",

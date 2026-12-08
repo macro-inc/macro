@@ -62,6 +62,7 @@ import type {
   ReadActivityResponse,
   ReadMyActivityParams,
   RejectToolCallRequest,
+  RemovedConnector,
   RunImportOutcome,
   RunImportRequest,
   SendChatMessageResponse,
@@ -1564,9 +1565,9 @@ export const browseConnectorCatalog = async (
  * @summary Remove a connection, revoking it where its provider can. Removing GitHub
 unlinks the account.
  */
-export type removeConnectorResponse204 = {
-  data: void;
-  status: 204;
+export type removeConnectorResponse200 = {
+  data: RemovedConnector;
+  status: 200;
 };
 
 export type removeConnectorResponse400 = {
@@ -1594,7 +1595,7 @@ export type removeConnectorResponse500 = {
   status: 500;
 };
 
-export type removeConnectorResponseSuccess = removeConnectorResponse204 & {
+export type removeConnectorResponseSuccess = removeConnectorResponse200 & {
   headers: Headers;
 };
 export type removeConnectorResponseError = (
@@ -4024,9 +4025,9 @@ export const addManagedConnectorServer = async (
 /**
  * @summary Remove a managed account's connection, revoking it where its provider can.
  */
-export type removeManagedConnectorResponse204 = {
-  data: void;
-  status: 204;
+export type removeManagedConnectorResponse200 = {
+  data: RemovedConnector;
+  status: 200;
 };
 
 export type removeManagedConnectorResponse400 = {
@@ -4055,7 +4056,7 @@ export type removeManagedConnectorResponse500 = {
 };
 
 export type removeManagedConnectorResponseSuccess =
-  removeManagedConnectorResponse204 & {
+  removeManagedConnectorResponse200 & {
     headers: Headers;
   };
 export type removeManagedConnectorResponseError = (

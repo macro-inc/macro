@@ -8,7 +8,7 @@ use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
     ConnectRedirect, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
     ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status,
-    Surfaces, Upstream,
+    Surfaces, Upstream, VendorRevocation,
 };
 use crate::ports::{
     DialedServer, MacroConnectEnabledFlagReader, McpRuntime, OverlayCatalog, ServerDirectory,
@@ -172,12 +172,14 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         name: &str,
     ) -> impl Future<Output = Result<()>> + Send;
 
-    /// Remove a connection. Removing GitHub unlinks the account.
+    /// Remove a connection, and answer what happened at the vendor where its
+    /// source can tell (the worst outcome when several sources held it).
+    /// Removing GitHub unlinks the account.
     fn remove(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> impl Future<Output = Result<()>> + Send;
+    ) -> impl Future<Output = Result<Option<VendorRevocation>>> + Send;
 
     /// Remove every connection an agent account holds in every source,
     /// revoking each where its source can, and answer what was removed.
@@ -1028,15 +1030,21 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
     }
 
     #[tracing::instrument(name = "connectors.remove", skip(self, user), err)]
-    async fn remove(&self, user: &MacroUserIdStr<'static>, key: &ConnectorKey) -> Result<()> {
+    async fn remove(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<Option<VendorRevocation>> {
+        let mut outcome = None;
         for (source, source_key) in self.holding(user, key).await? {
-            source
-                .remove(user, &source_key)
+            let revocation = source
+                .remove_reporting(user, &source_key)
                 .await
                 .map_err(refusal_error)?;
+            outcome = outcome.max(revocation);
         }
 
-        Ok(())
+        Ok(outcome)
     }
 
     #[tracing::instrument(

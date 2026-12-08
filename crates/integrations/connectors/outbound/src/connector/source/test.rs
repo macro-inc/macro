@@ -213,10 +213,11 @@ async fn a_finished_connect_stores_the_grant(pool: PgPool) {
     // The redirect is spent.
     assert!(source.redirect_account(&state).await.unwrap().is_none());
 
-    source
-        .remove(&user(USER), &ConnectorKey::App(notion()))
+    let revoked = source
+        .remove_reporting(&user(USER), &ConnectorKey::App(notion()))
         .await
         .unwrap();
+    assert_eq!(revoked, Some(VendorRevocation::Revoked));
     assert!(source.connections(&user(USER)).await.unwrap().is_empty());
     let deleted = server
         .received_requests()
