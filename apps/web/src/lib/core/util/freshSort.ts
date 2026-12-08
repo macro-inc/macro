@@ -122,9 +122,10 @@ const REMEMBERED_TIMESTAMPS = 50_000;
 const parsedTimestamps = new Map<string, number>();
 
 /** A timestamp's epoch milliseconds. Rows carry ISO strings, and ranking reads
- * every row's on every keystroke, so each string is parsed once. */
+ * every row's on every keystroke, so each string is parsed once. Some sources
+ * pass epoch numbers despite the type, which `Date` reads as date-fns did. */
 function timestampMs(timestamp: DateValue): number {
-  if (typeof timestamp !== 'string') return timestamp.getTime();
+  if (typeof timestamp !== 'string') return new Date(timestamp).getTime();
   const known = parsedTimestamps.get(timestamp);
   if (known !== undefined) return known;
   const ms = new Date(timestamp).getTime();
