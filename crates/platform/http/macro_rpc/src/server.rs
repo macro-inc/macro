@@ -17,9 +17,9 @@
 //! certificate's URI SAN, when it names one, is the caller's
 //! [`PeerIdentity`] on every request of its connection, and `rpc.caller` on
 //! each call's span. A stop
-//! signal lets calls in flight finish. A stream that lasts as long as its
-//! caller wants (an exec) is ended by the stop signal instead, through
-//! [`Draining`] and [`end_on_drain`], so a stop never waits on it.
+//! signal lets calls in flight finish within the connection drain grace.
+//! A stream that lasts as long as its caller wants (an exec) can end as
+//! soon as the stop signal arrives, through [`Draining`] and [`end_on_drain`].
 //! Compression and message limits are
 //! the generated service's to set (its builder methods), with
 //! [`crate::COMPRESSION`].
@@ -65,8 +65,8 @@ pub struct ServerSettings {
     /// presents a re-issued certificate. `None`: as long as the client
     /// keeps it.
     pub max_connection_age: Option<Duration>,
-    /// After [`Self::max_connection_age`], how long calls in flight may run
-    /// on before the connection is dropped.
+    /// How long calls in flight may run before a draining connection is
+    /// dropped, after [`Self::max_connection_age`] or server shutdown.
     pub max_connection_age_grace: Duration,
 }
 
@@ -158,7 +158,7 @@ impl ServerBuilder {
         }
         self.routes
             .add_service(health_service)
-            .add_service(reflection.build_v1()?);
+            .add_service(DrainingReflection(reflection.build_v1()?));
         Ok(RpcServer {
             routes: self.routes.routes().prepare(),
             health,
@@ -168,8 +168,9 @@ impl ServerBuilder {
     }
 }
 
-/// `grpc.health.v1`, its `Watch` streams ended at [`Draining`]: a watcher
-/// lasts as long as it wants, and a stop must not wait on it.
+/// `grpc.health.v1`, its `Watch` streams ended at [`Draining`] (a watcher
+/// lasts as long as it wants, and a stop must not wait on it) or at the
+/// caller's deadline.
 struct DrainingHealth(tonic_health::server::HealthService);
 
 // `#[async_trait]`: tonic-health's generated trait is declared with it.
@@ -192,11 +193,119 @@ impl tonic_health::pb::health_server::Health for DrainingHealth {
         request: tonic::Request<tonic_health::pb::HealthCheckRequest>,
     ) -> Result<tonic::Response<Self::WatchStream>, tonic::Status> {
         let draining = Draining::of(&request);
+        let deadline = crate::deadline::caller_deadline(&request);
         let statuses = self.0.watch(request).await?.into_inner();
-        let statuses = end_on_drain(statuses, draining, || {
+        let statuses = Box::pin(end_on_drain(statuses, draining, || {
             tonic::Status::unavailable("the server is stopping")
+        }));
+        let statuses = crate::deadline::bounded(statuses, deadline, || {
+            tonic::Status::deadline_exceeded("the caller's deadline passed")
         });
         Ok(tonic::Response::new(Box::pin(statuses)))
+    }
+}
+
+/// Reflection, its streams ended at [`Draining`]: a client (`grpcurl`,
+/// `grpcui`) keeps its stream open as long as it likes, and a stop must not
+/// wait on it. End both bodies because the reflection service reads the
+/// request in a separate task that can outlive the response stream.
+#[derive(Clone)]
+struct DrainingReflection<Inner>(Inner);
+
+impl<Inner: NamedService> NamedService for DrainingReflection<Inner> {
+    const NAME: &'static str = Inner::NAME;
+}
+
+impl<Inner> tower::Service<http::Request<tonic::body::Body>> for DrainingReflection<Inner>
+where
+    Inner: tower::Service<
+            http::Request<tonic::body::Body>,
+            Response = http::Response<tonic::body::Body>,
+            Error = Infallible,
+        >,
+    Inner::Future: Send + 'static,
+{
+    type Response = http::Response<tonic::body::Body>;
+    type Error = Infallible;
+    type Future =
+        std::pin::Pin<Box<dyn Future<Output = Result<Self::Response, Self::Error>> + Send>>;
+
+    fn poll_ready(
+        &mut self,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Result<(), Self::Error>> {
+        self.0.poll_ready(context)
+    }
+
+    fn call(&mut self, request: http::Request<tonic::body::Body>) -> Self::Future {
+        let Some(Draining(token)) = request.extensions().get::<Draining>().cloned() else {
+            return Box::pin(self.0.call(request));
+        };
+        let request = request.map(|body| DrainingBody::wrap(body, token.clone(), false));
+        let answer = self.0.call(request);
+        Box::pin(async move {
+            let answer = answer.await?;
+            Ok(answer.map(|body| DrainingBody::wrap(body, token, true)))
+        })
+    }
+}
+
+/// Close the request body and send `UNAVAILABLE` on the response at drain.
+struct DrainingBody {
+    body: Option<tonic::body::Body>,
+    drained: std::pin::Pin<Box<tokio_util::sync::WaitForCancellationFutureOwned>>,
+    send_status: bool,
+}
+
+impl DrainingBody {
+    fn wrap(
+        body: tonic::body::Body,
+        token: CancellationToken,
+        send_status: bool,
+    ) -> tonic::body::Body {
+        tonic::body::Body::new(Self {
+            body: Some(body),
+            drained: Box::pin(token.cancelled_owned()),
+            send_status,
+        })
+    }
+}
+
+impl http_body::Body for DrainingBody {
+    type Data = bytes::Bytes;
+    type Error = tonic::Status;
+
+    fn poll_frame(
+        mut self: std::pin::Pin<&mut Self>,
+        context: &mut std::task::Context<'_>,
+    ) -> std::task::Poll<Option<Result<http_body::Frame<Self::Data>, Self::Error>>> {
+        use std::task::Poll;
+        if self.body.is_some() && self.drained.as_mut().poll(context).is_ready() {
+            self.body = None;
+            if self.send_status {
+                let mut trailers = http::HeaderMap::new();
+                let stopping = tonic::Status::unavailable("the server is stopping");
+                return Poll::Ready(Some(match stopping.add_header(&mut trailers) {
+                    Ok(()) => Ok(http_body::Frame::trailers(trailers)),
+                    Err(status) => Err(status),
+                }));
+            }
+        }
+        let frame = self.body.as_mut().map_or(Poll::Ready(None), |body| {
+            std::pin::Pin::new(body).poll_frame(context)
+        });
+        match &frame {
+            Poll::Ready(None | Some(Err(_))) => self.body = None,
+            Poll::Ready(Some(Ok(frame))) if frame.is_trailers() => self.body = None,
+            _ => {}
+        }
+        frame
+    }
+
+    fn is_end_stream(&self) -> bool {
+        self.body
+            .as_ref()
+            .is_none_or(http_body::Body::is_end_stream)
     }
 }
 
@@ -239,8 +348,9 @@ impl RpcServer {
     /// Accept mTLS connections (`tls`, e.g. from `pinned_tls`; it must
     /// offer ALPN `h2`) on `listener` until `shutdown`, each handshake and
     /// connection a task on `tasks`. Then every service turns
-    /// `NOT_SERVING`, connections stop taking calls, and calls in flight
-    /// finish: `tasks.wait()` waits for them.
+    /// `NOT_SERVING` and connections stop taking calls. Calls in flight can
+    /// finish during [`ServerSettings::max_connection_age_grace`].
+    /// `tasks.wait()` waits for the connections and their stream tasks.
     pub async fn serve_tls(
         self,
         listener: TcpListener,
@@ -314,8 +424,9 @@ impl RpcServer {
     }
 
     /// Serve one connection (already authenticated) until it closes; on
-    /// `shutdown` it takes no new calls and ends once the ones in flight
-    /// have. Its requests carry no [`PeerIdentity`].
+    /// `shutdown` it takes no new calls and lets the ones in flight finish
+    /// within [`ServerSettings::max_connection_age_grace`].
+    /// Its requests carry no [`PeerIdentity`].
     pub async fn serve_connection<Io>(
         &self,
         io: Io,
@@ -365,25 +476,29 @@ impl RpcServer {
         let connection =
             http2.serve_connection(TokioIo::new(io), TowerToHyperService::new(service));
         let mut connection = std::pin::pin!(connection);
-        let aged = async {
-            match self.settings.max_connection_age {
-                Some(age) => tokio::time::sleep(age).await,
-                None => std::future::pending().await,
+        let drain = async {
+            let aged = async {
+                match self.settings.max_connection_age {
+                    Some(age) => tokio::time::sleep(age).await,
+                    None => std::future::pending().await,
+                }
+            };
+            tokio::select! {
+                () = shutdown.cancelled() => (),
+                () = aged => (),
             }
         };
         let result = tokio::select! {
             result = connection.as_mut() => result,
-            () = shutdown.cancelled() => {
+            () = drain => {
                 connection.as_mut().graceful_shutdown();
-                connection.await
-            }
-            () = aged => {
-                connection.as_mut().graceful_shutdown();
+                // A peer that stops granting HTTP/2 send capacity can keep
+                // Hyper from polling a body even after drain is signaled.
                 let grace = self.settings.max_connection_age_grace;
                 match tokio::time::timeout(grace, connection.as_mut()).await {
                     Ok(result) => result,
                     Err(_) => {
-                        tracing::debug!("rpc connection dropped after its age grace");
+                        tracing::debug!("rpc connection dropped after its drain grace");
                         Ok(())
                     }
                 }
