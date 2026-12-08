@@ -1,6 +1,6 @@
 //! Existing outbox transactions; publication order is owned by the domain.
 use super::worker::BackfillSqs;
-use email::domain::backfill_jobs::outbox::*;
+use email_core::backfill_jobs::outbox::*;
 use sqlx::{PgPool, Postgres, Transaction};
 use uuid::Uuid;
 
@@ -188,7 +188,7 @@ impl CrmOutboxTransaction for PgOutboxTransaction {
 impl BackfillOutboxPublisher for BackfillSqs {
     async fn publish(
         &self,
-        message: models_email::service::backfill::BackfillPubsubMessage,
+        message: email_types::service::backfill::BackfillPubsubMessage,
     ) -> anyhow::Result<()> {
         self.0.enqueue_email_backfill_message(message).await
     }

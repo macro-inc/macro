@@ -1,0 +1,42 @@
+[package]
+edition = "2024"
+name = "properties_service"
+publish = false
+version = "0.1.0"
+
+[lib]
+name = "properties_service"
+path = "src/lib.rs"
+
+[[bin]]
+name = "properties_service_openapi"
+path = "src/openapi.rs"
+
+[dependencies]
+axum = { workspace = true, features = ["tower-log", "ws"] }
+entity_access_outbound = { workspace = true, default-features = true }
+properties_types = { workspace = true }
+notification_outbound = { workspace = true, default-features = true }
+serde_json = { workspace = true }
+utoipa = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+properties_inbound = { workspace = true, default-features = true }
+entity_access_core = {workspace = true,  default-features = true}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_outbound = {workspace = true,  default-features = true}
+notification_core = {workspace = true, default-features = false}
+properties_core = {workspace = true, features = ["ai_tools"], default-features = true}
+properties_outbound = {workspace = true, default-features = true}
+
+[dev-dependencies]
+activity_core = { workspace = true, default-features = false }
+anyhow = { workspace = true }
+macro_user_id = { workspace = true }
+model_owner = { workspace = true }
+properties_core = { workspace = true, features = ["ai_tools", "mock"] }
+macro_authorization_inbound = { workspace = true, default-features = false }
+macro_db_migrator = { workspace = true }
+rootcause = { workspace = true }
+sqlx = { workspace = true }
+tower = { workspace = true }
+uuid = { workspace = true }

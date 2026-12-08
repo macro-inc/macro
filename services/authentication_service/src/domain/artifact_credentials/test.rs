@@ -44,12 +44,20 @@ fn request(user: &str, scope: ArtifactScope, lifetime: Duration) -> ArtifactCred
 /// routine's, and lapses within the asked lifetime.
 #[tokio::test]
 async fn a_credential_signs_the_viewer_the_artifact_and_its_scope() {
-    for (scope, name) in [
-        (ArtifactScope::View, "artifact_view"),
-        (ArtifactScope::Use, "artifact_use"),
+    for (scope, name, requested_lifetime) in [
+        (
+            ArtifactScope::View,
+            "artifact_view",
+            Duration::from_secs(300),
+        ),
+        (
+            ArtifactScope::Use,
+            "artifact_use",
+            Duration::from_millis(300_500),
+        ),
     ] {
         let issued = issuer()
-            .issue(request(VIEWER, scope, Duration::from_secs(300)))
+            .issue(request(VIEWER, scope, requested_lifetime))
             .await
             .unwrap();
         let JwtToken::MacroApiToken(claims) = handler(
@@ -67,6 +75,8 @@ async fn a_credential_signs_the_viewer_the_artifact_and_its_scope() {
         assert_eq!(claims.agent_id, None);
         assert_eq!(claims.routine_id, None);
         assert_eq!(claims.agent_correlation_id, None);
+        // Whole seconds, as `exp` is, so a client never holds it past `exp`.
+        assert_eq!(issued.expires_at.timestamp_subsec_nanos(), 0);
         let expires_at = usize::try_from(issued.expires_at.timestamp()).unwrap();
         assert!(expires_at <= claims.exp && claims.exp <= expires_at + 5);
         let lifetime = issued.expires_at - Utc::now();
@@ -80,6 +90,7 @@ async fn a_credential_signs_the_viewer_the_artifact_and_its_scope() {
 async fn a_credential_is_short_lived_and_for_a_known_user() {
     for lifetime in [
         Duration::from_secs(59),
+        Duration::from_millis(900_500),
         Duration::from_secs(15 * 60 + 1),
         Duration::from_secs(24 * 60 * 60),
     ] {
@@ -90,7 +101,7 @@ async fn a_credential_is_short_lived_and_for_a_known_user() {
             Err(ArtifactCredentialError::InvalidLifetime)
         ));
     }
-    for lifetime in [MIN_LIFETIME, MAX_LIFETIME] {
+    for lifetime in [Duration::from_secs(60), Duration::from_secs(900)] {
         assert!(
             issuer()
                 .issue(request(VIEWER, ArtifactScope::Use, lifetime))

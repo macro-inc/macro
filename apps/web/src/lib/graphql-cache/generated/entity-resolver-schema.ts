@@ -9,6 +9,14 @@ export const entityResolverSchema = {
         ['input', 'propertyDefinitionId'],
       ],
     },
+    clearPasswordItemCredentialUse: {
+      targets: ['PasswordItem'],
+      argumentPaths: [['itemId'], ['vaultId']],
+    },
+    createPasswordFolder: {
+      targets: ['PasswordFolder'],
+      argumentPaths: [['id'], ['parentId'], ['vaultId']],
+    },
     createSavedView: {
       targets: ['GraphqlSavedView'],
       argumentPaths: [
@@ -24,13 +32,33 @@ export const entityResolverSchema = {
       targets: ['GraphqlSoupEmailThread'],
       argumentPaths: [['input', 'threadId']],
     },
+    movePasswordFolder: {
+      targets: ['PasswordFolder'],
+      argumentPaths: [['folderId'], ['parentId'], ['vaultId']],
+    },
+    movePasswordItem: {
+      targets: ['PasswordItem'],
+      argumentPaths: [['folderId'], ['itemId'], ['vaultId']],
+    },
     recordChannelActivity: {
       targets: ['GraphqlChannelActivity'],
       argumentPaths: [['input', 'channelId']],
     },
+    renamePasswordFolder: {
+      targets: ['PasswordFolder'],
+      argumentPaths: [['folderId'], ['vaultId']],
+    },
     resolveEmailMessageOperation: {
       targets: ['GraphqlSoupEmailThread'],
       argumentPaths: [['input', 'messageId']],
+    },
+    resolvePasswordAgentAccessRequest: {
+      targets: ['PasswordItem'],
+      argumentPaths: [['itemId'], ['requestId'], ['vaultId']],
+    },
+    revokePasswordAgentAccess: {
+      targets: ['PasswordItem'],
+      argumentPaths: [['agentAccountId'], ['itemId'], ['vaultId']],
     },
     setCalendarColor: {
       targets: ['GraphqlCalendar'],
@@ -51,6 +79,14 @@ export const entityResolverSchema = {
         ['input', 'value', 'entityReference', 'specificMessageId'],
         ['input', 'value', 'selectOption'],
       ],
+    },
+    setPasswordItemFavorite: {
+      targets: ['PasswordItem'],
+      argumentPaths: [['itemId'], ['vaultId']],
+    },
+    sharePasswordItem: {
+      targets: ['PasswordItem'],
+      argumentPaths: [['itemId'], ['vaultId']],
     },
     updateEmailThreadLabel: {
       targets: ['GraphqlSoupEmailThread'],
@@ -91,6 +127,10 @@ export const entityResolverSchema = {
       targets: ['GraphqlSoupInitiative'],
       argumentPaths: [['initiativeId']],
     },
+    passwordVault: {
+      targets: ['PasswordVault'],
+      argumentPaths: [['id']],
+    },
     savedView: {
       targets: ['GraphqlSavedView'],
       argumentPaths: [['id']],
@@ -105,10 +145,12 @@ export const entityResolverSchema = {
         'GraphqlSoupChat',
         'GraphqlSoupCrmCompany',
         'GraphqlSoupCrmContact',
+        'GraphqlSoupDatabase',
         'GraphqlSoupDatabaseRow',
         'GraphqlSoupDocument',
         'GraphqlSoupEmailThread',
         'GraphqlSoupForeignEntity',
+        'GraphqlSoupForm',
         'GraphqlSoupHarness',
         'GraphqlSoupInitiative',
         'GraphqlSoupProject',
@@ -117,9 +159,23 @@ export const entityResolverSchema = {
       ],
       argumentPaths: [['input', 'entityId']],
     },
+    teamAgentMailMessage: {
+      targets: ['TeamAgentMailMessage'],
+      argumentPaths: [['id']],
+    },
+    teamAgentMailbox: {
+      targets: ['TeamAgentMailbox'],
+      argumentPaths: [['agentId']],
+    },
     visibleInitiative: {
       targets: ['GraphqlSoupInitiative'],
       argumentPaths: [['initiativeId']],
+    },
+  },
+  PasswordVault: {
+    item: {
+      targets: ['PasswordItem'],
+      argumentPaths: [['id']],
     },
   },
 } as const;
@@ -139,16 +195,26 @@ export type GeneratedEntityResolverTarget =
   | 'GraphqlSoupChat'
   | 'GraphqlSoupCrmCompany'
   | 'GraphqlSoupCrmContact'
+  | 'GraphqlSoupDatabase'
   | 'GraphqlSoupDatabaseRow'
   | 'GraphqlSoupDocument'
   | 'GraphqlSoupEmailThread'
   | 'GraphqlSoupForeignEntity'
+  | 'GraphqlSoupForm'
   | 'GraphqlSoupHarness'
   | 'GraphqlSoupInitiative'
   | 'GraphqlSoupProject'
   | 'GraphqlSoupReminder'
-  | 'GraphqlSoupTeam';
+  | 'GraphqlSoupTeam'
+  | 'PasswordFolder'
+  | 'PasswordItem'
+  | 'PasswordVault'
+  | 'TeamAgentMailMessage'
+  | 'TeamAgentMailbox';
 export type GeneratedEntityResolverArgumentPath =
+  | readonly ['agentAccountId']
+  | readonly ['agentId']
+  | readonly ['folderId']
   | readonly ['id']
   | readonly ['initiativeId']
   | readonly ['input', 'calendarId']
@@ -164,4 +230,8 @@ export type GeneratedEntityResolverArgumentPath =
   | readonly ['input', 'threadId']
   | readonly ['input', 'value', 'entityReference', 'specificMessageId']
   | readonly ['input', 'value', 'selectOption']
-  | readonly ['sessionId'];
+  | readonly ['itemId']
+  | readonly ['parentId']
+  | readonly ['requestId']
+  | readonly ['sessionId']
+  | readonly ['vaultId'];

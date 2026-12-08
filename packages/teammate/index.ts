@@ -2,11 +2,13 @@
  * The agent's entrypoint: builds its real context and its behavior from the
  * environment it was started with (`behavior/context/startup.ts`). `cli.ts`
  * runs it, or calls one of its capabilities from outside the running process.
- * A configuration it can't start with ends the process with exit code 78.
+ * A configuration it can't start with ends the process with exit code 78;
+ * for `run`, after exporting an `agent.start.failed` span saying why.
  */
 // Bun before 1.4.2 has no Temporal: drop the polyfill once the repo's Bun has it.
 import 'temporal-polyfill/global';
 import { rm } from 'node:fs/promises';
+import { relative } from 'node:path';
 import type { ModelRuntime } from '@earendil-works/pi-coding-agent';
 import {
   inSubprocess,
@@ -23,19 +25,27 @@ import {
 } from '@macro-inc/muppet/utilities/scripts';
 import { isoText } from '@macro-inc/muppet/utilities/time';
 import { authorized } from './behavior/agent/authority.ts';
+import { finishWake } from './behavior/agent/billing.ts';
 import {
   agentLedger,
   budgeted,
+  budgetOwner,
   capped,
+  dailyRoom,
+  fileCreditsTold,
   recordSpend,
+  type Sending,
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
-import { agentPi } from './behavior/agent/pi/index.ts';
+import { mailEvent } from './behavior/agent/guards/mail-wake.ts';
+import { homeSwitches } from './behavior/agent/home-switches.ts';
+import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
+import { readRestored } from './behavior/agent/restored.ts';
 import { scriptChecker } from './behavior/agent/script-checker.ts';
 import { packagedSkills } from './behavior/agent/skills.ts';
-import { capabilityServer, wakeIdAttribute } from './behavior/agent/wake.ts';
+import { wakeIdAttribute } from './behavior/agent/wake.ts';
 import { wakes } from './behavior/agent/wakes.ts';
 import { browserPorts } from './behavior/capabilities/browser/context.ts';
 import { receiptsDirectoryOf } from './behavior/capabilities/chat/context.ts';
@@ -45,19 +55,24 @@ import {
 } from './behavior/capabilities/chat/entry.ts';
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { isHelloScript } from './behavior/capabilities/identity/prompt.ts';
+import { screenPorts } from './behavior/capabilities/screen/context.ts';
+import { wakeStatus } from './behavior/capabilities/status/context.ts';
+import { steerPorts } from './behavior/capabilities/steer/context.ts';
 import { diagnosisEvent } from './behavior/capabilities/telemetry/diagnosis.ts';
 import {
   scriptFailure,
   scriptSpan,
 } from './behavior/capabilities/telemetry/failures.ts';
-import { childEnvironment, claude } from './behavior/context/children.ts';
+import { childEnvironment } from './behavior/context/children.ts';
+import { failure, harnessTimeoutMs } from './behavior/context/harness.ts';
 import { base as makeBase } from './behavior/context/index.ts';
 import { mcpTools } from './behavior/context/mcp-tools.ts';
 import { ownCapabilities } from './behavior/context/own.ts';
 import { piSessions, relayedRuntime } from './behavior/context/pi.ts';
 import { sessionFiles } from './behavior/context/sessions.ts';
 import { timedOut } from './behavior/context/shell.ts';
-import { sideCalls } from './behavior/context/side.ts';
+import { sideCalls, sideRuns } from './behavior/context/side.ts';
 import {
   type Configured,
   exitCodes,
@@ -66,9 +81,11 @@ import {
   startup,
 } from './behavior/context/startup.ts';
 import {
+  reportFailedStart,
   telemetryEnvironment,
   trace,
   traceparentVariable,
+  unconfiguredAgentId,
 } from './behavior/context/telemetry.ts';
 import { startToolHost } from './behavior/context/tool-host/index.ts';
 import { transcripts } from './behavior/context/transcripts.ts';
@@ -93,25 +110,53 @@ export const checkedVariable = 'MUPPET_SCRIPT_CHECKED';
 /** The flag that makes `cli.ts exec` print its result for `inSubprocess` to read. */
 export const resultFlag = '--result-line';
 
-/** The value, or the process ends with the configuration exit code, saying what is wrong. */
-const orExit = <Value>(configured: Configured<Value>): Value => {
+const runsTheAgent = process.argv[2] === 'run';
+
+/**
+ * The value, or the process ends with the configuration exit code, saying
+ * what is wrong: on stderr, and, for `run`, in one exported
+ * `agent.start.failed` span, since its start's own telemetry hasn't begun
+ * (for `launcherFiles` it has, so the span carries the agent's own id).
+ */
+const orExit = async <Value>(configured: Configured<Value>): Promise<Value> => {
   if (configured.kind === 'configured') return configured.value;
   console.error(`can't start: ${configured.message}`);
+  if (runsTheAgent)
+    await reportFailedStart({
+      environment: process.env,
+      agentId: unconfiguredAgentId,
+      message: configured.message,
+      wait: (ms) => Bun.sleep(ms),
+    });
   return process.exit(exitCodes.configuration);
 };
 
-const started = orExit(startup(process.env, [capabilityServer]));
+const started = await orExit(startup(process.env));
 /** The stdio MCP servers every wake gets (the desktop server among them). */
 export const mcpServers = started.mcpServers;
 /** The argv prefix every child process runs under on a computer. */
 export const childSandbox = started.sandbox;
-const built = orExit(makeBase(started));
+const built = await orExit(makeBase(started));
 
 export const base = built.base;
 export const wiring = built.wiring;
 
+// The owner's day (`config.timeZone`) is Macro's answer as the agent starts;
+// scripts read the one the agent's process last learned.
+if (runsTheAgent) await wiring.ownerTimeZone.learn();
+
+// A key a newer template added, or a typo: ignored, and said once per start.
+if (runsTheAgent && base.config.unknownSettings.length > 0)
+  console.warn(
+    JSON.stringify({
+      event: 'teammate.settings.unknown_keys',
+      keys: base.config.unknownSettings,
+    })
+  );
+
 /** The files `cli.ts run` tells its launcher through: the last good HEAD, and the restart marker. */
-export const launcherFiles = (): RunFiles => orExit(runFiles(process.env));
+export const launcherFiles = (): Promise<RunFiles> =>
+  orExit(runFiles(process.env));
 
 // A land can happen in any of the agent's processes (a script, `bin/agent`),
 // so asking for a restart only touches the supervisor's marker, whose path
@@ -130,8 +175,6 @@ const restart =
         exit: () => undefined,
       });
 
-export { claude };
-
 /** Bubblewrap, which the image provides when children run sandboxed. */
 export const sandboxProgram = (): string | undefined => {
   const [program] = started.sandbox;
@@ -143,14 +186,14 @@ export const sandboxProgram = (): string | undefined => {
 
 // One type checker per process, made when first needed. In the agent's
 // process it is on a thread of its own (`checkScriptsOnThread`), built and
-// warmed after the start, and kept for the process's life: a check never
-// holds up chat or the heartbeat. A CLI command (`exec`, `describe`, a
-// function) checks on its main thread instead: it has nothing else to do,
-// and must end when its work does, which a Bun worker thread prevents. The
-// build reads TypeScript and the agent's code; a start needs neither. A
-// failure to make it (a broken tsconfig), or its thread ending or being
-// stopped, fails that call, and the next makes another, so fixing the
-// config needs no restart.
+// warmed once the agent has reported online, and kept for the process's
+// life: a check never holds up chat or the heartbeat. A CLI command
+// (`exec`, `describe`, a function) checks on its main thread instead: it
+// has nothing else to do, and must end when its work does, which a Bun
+// worker thread prevents. The build reads TypeScript and the agent's code;
+// a start needs neither. A failure to make it (a broken tsconfig), or its
+// thread ending or being stopped, fails that call, and the next makes
+// another, so fixing the config needs no restart.
 let onThread = false;
 
 /** Makes this process's script checks on a thread of their own: for the agent's process, which lives long. */
@@ -258,15 +301,20 @@ const checkScript = (source: string, building: Building = check()) =>
     id: () => crypto.randomUUID(),
   })(source);
 
+let warming: Promise<void> | undefined;
+
 /**
  * Builds this process's checker and reads the agent's code into it, by
  * checking a script that does nothing: so the agent's first script is
- * checked warm. Never fails; the first real check would say what is wrong.
+ * checked warm. Once per process: a second call is the first's. Never
+ * fails; the first real check would say what is wrong.
  */
-export const warmScripts = (): Promise<void> =>
-  trace('agent.script_checker.warm', async () => {
+export const warmScripts = (): Promise<void> => {
+  warming ??= trace('agent.script_checker.warm', async () => {
     await checkScript('export const main = () => undefined;');
   }).catch(() => undefined);
+  return warming;
+};
 
 /**
  * The longest the agent's process gives a script's check, out of the
@@ -338,10 +386,19 @@ export const scripts: Scripts = {
           // One deadline for the check and the run: the run gets what the
           // check left.
           const startedAt = performance.now();
-          const checked = await precheck(
-            source,
-            Math.min(checkDeadlineMs, timeoutMs)
-          );
+          // A new agent's hello is checked already (`isHelloScript`): its
+          // first wake never waits on a cold checker.
+          const hello = isHelloScript(source);
+          if (hello) {
+            span.set('agent.script_check.prechecked', 'hello');
+            span.set(
+              'agent.intro.since_start_ms',
+              Math.round(process.uptime() * 1000)
+            );
+          }
+          const checked: Precheck = hello
+            ? { kind: 'checked', errors: undefined }
+            : await precheck(source, Math.min(checkDeadlineMs, timeoutMs));
           // Why this process didn't check it, so its own process checks it cold.
           if (checked.kind === 'unchecked')
             span.set('agent.script_check.skipped', checked.why);
@@ -420,7 +477,7 @@ const spend = recordSpend({
 
 /** Who drives the screen: desktop calls wait for the agent's turn, and their spans record it. */
 const screen = browserPorts(base).driving;
-/** The times a take-over froze this process, for the desktop calls it froze mid-way. */
+/** The times this process was stopped, for the desktop calls a stop caught mid-way. */
 const stops = processStops({ now: () => performance.now() });
 setInterval(stops.tick, 1_000).unref();
 
@@ -437,13 +494,15 @@ const replyRuns = receipts({
 });
 
 // The tool host's commands and the desktop's MCP servers get the baseline, a
-// way back into this agent with no key, and its git identity: nothing else
-// of this process.
+// way back into this agent with no key, its git identity and where spans go:
+// nothing else of this process.
 const toolEnvironment = async () =>
   childEnvironment(process.env, {
     ...(await wiring.relayed()),
     ...launcher,
     ...(await base.environment()),
+    // Where spans go, so a `bin/agent` the shell runs exports its own.
+    ...telemetryEnvironment(process.env),
   });
 
 const sessionStore = sessionFiles({
@@ -473,6 +532,17 @@ const sessionCopies = transcripts({
   join: base.join,
 });
 
+/** Copies a session's new entries, scrubbed, to its committed copy, in its own span. */
+const copyTranscript = (kind: SessionKind, id: string) =>
+  trace('agent.transcript.copy', async (span) => {
+    span.set('agent.session.kind', kind);
+    span.set('gen_ai.conversation.id', id);
+    const copied = await sessionCopies.copy(kind, id);
+    span.set('agent.transcript.entries', copied.entries);
+    span.set('agent.transcript.redactions', copied.redactions);
+    return copied;
+  });
+
 // One model runtime for wakes and side questions, made when first needed.
 let modelRuntime: Promise<ModelRuntime> | undefined;
 const models = (): Promise<ModelRuntime> => {
@@ -481,38 +551,106 @@ const models = (): Promise<ModelRuntime> => {
 };
 
 const side = sideCalls({
+  roles: base.config.roles,
   runtime: models,
   spend,
   trace,
   now: () => base.clock.now().epochMilliseconds,
+  scriptWakeId: started.invocation?.wakeId,
+});
+
+/** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
+const piDirectory = base.join(base.state.run(piOwner), piAgentDirectory);
+// Every session's `<current_time>`: the owner's zone as Macro answers it.
+const time = {
+  now: () => base.clock.now(),
+  ownerZone: wiring.ownerTimeZone.current,
+};
+// Wakes and calls get the packaged skills; side runs only their area's own tools.
+const openSession = piSessions({
+  runtime: models,
+  agentDirectory: piDirectory,
+  skills: [packagedSkills],
+  time: { ...time, askOwner: true },
+});
+
+const toolHost = (environment: Readonly<Record<string, string>>) =>
+  startToolHost({ sandbox: started.sandbox, environment });
+
+// Short runs with an area's own tools (the captcha fallback), on the same ledger.
+const sideRun = sideRuns({
+  roles: base.config.roles,
+  openSession: piSessions({
+    runtime: models,
+    agentDirectory: piDirectory,
+    skills: [],
+    time: { ...time, askOwner: false },
+  }),
+  spend,
+  room: dailyRoom({
+    ledger,
+    caps: base.config.budget,
+    clock: base.clock,
+    timeZone: base.config.timeZone,
+  }),
+  catalog: async ({ provider, id }) => {
+    const found = (await models()).getModel(provider, id);
+    return found === undefined
+      ? undefined
+      : { api: found.api, cost: found.cost };
+  },
+  cwd: piDirectory,
+});
+
+/** The harness's teammate routes, through the agent's own relay. */
+const harness = {
+  relay: base.relay,
+  fetch: (request: Request) => fetch(request),
+  trace,
+  timeoutMs: harnessTimeoutMs,
+};
+
+/** Notes for running wakes, and which wakes are running: the steer area's, on the same disk. */
+export const steer = steerPorts(base);
+
+/** The teammate's Home Manager switches since the last wake, as spans (`behavior/agent/home-switches.ts`). */
+const reportHomeSwitches = homeSwitches({
+  disk: base.disk,
+  trace,
+  log: base.join(
+    base.config.home,
+    '.local',
+    'state',
+    'macro-home',
+    'activations.jsonl'
+  ),
 });
 
 const piAgent = agentPi({
-  model: base.config.model,
-  thinking: base.config.thinking,
-  openSession: piSessions({
-    runtime: models,
-    agentDirectory: base.join(base.state.run(piOwner), piAgentDirectory),
-    skills: [packagedSkills],
-  }),
+  roles: base.config.roles,
+  openSession,
   sessions: sessionStore,
   effects: wiring.effects,
-  ended: async ({ session: { kind, id } }) => {
-    await trace('agent.transcript.copy', async (span) => {
-      span.set('agent.session.kind', kind);
-      span.set('gen_ai.conversation.id', id);
-      const copied = await sessionCopies.copy(kind, id);
-      span.set('agent.transcript.entries', copied.entries);
-      span.set('agent.transcript.redactions', copied.redactions);
-    });
-    // A run's session reaches main with the next batch of the library's commits.
-    (await assistant()).decorations.commits.soon({
-      what: 'session',
-      urgent: false,
+  ended: async (run) => {
+    // Inside the wake's span: a switch it ran is its child. Never fails the wake.
+    await reportHomeSwitches().catch((error: unknown) =>
+      base.log.event('home', {
+        reported: 'failed',
+        error: error instanceof Error ? error.name : 'unknown',
+      })
+    );
+    const { kind, id } = run.session;
+    await copyTranscript(kind, id);
+    const committed = sessionCopies.committed(kind, id);
+    // A run that never opened its session has no transcript and no wake line.
+    if (committed === undefined) return;
+    // The wake's line and its session reach main with the next batch of commits.
+    await (await assistant()).decorations.wakeDigest.ended({
+      ...run,
+      session: { kind, id, path: relative(base.config.root, committed) },
     });
   },
-  toolHost: (environment) =>
-    startToolHost({ sandbox: started.sandbox, environment }),
+  toolHost,
   extraTools: mcpTools({
     servers: started.mcpServers,
     sandbox: started.sandbox,
@@ -529,15 +667,60 @@ const piAgent = agentPi({
   wakeId: () => Bun.randomUUIDv7(),
   started: async (event, id) => {
     wakeIds.started(event, id);
+    wiring.wakeStarted(id);
     const channelId = conversationChannel(event);
     if (channelId !== undefined) await replyRuns.replying(id, channelId);
   },
+  wakeOver: wiring.wakeEnded,
+  billing: {
+    finish: async (wakeId) => {
+      const finished = await finishWake(harness, wakeId);
+      // A wake the harness never heard finish still ends when it goes idle.
+      if (finished.outcome !== 'finished' && finished.outcome !== 'unknown')
+        await base.log.event(wakesLog, {
+          wake_finish: wakeId,
+          ...failure(finished),
+        });
+    },
+  },
   trace,
   screenDriver: async () => (await screen.driver()).kind,
+  // A desktop call a take-over refused: the hand-back wakes the agent to carry on.
+  ownerRefused: async () => {
+    const current = await screen.driver();
+    if (current.kind === 'owner' && current.driveId !== undefined)
+      await screenPorts(base).interrupt(current.driveId);
+  },
   // A reply's request lists its conversation's messages already, and a
   // diagnosis's request names its failure's fields.
-  shownInRequest: [conversationsSource, diagnosisEvent],
+  // A mail wake's request shows its id and risk; its link keys are for the guard alone.
+  shownInRequest: [conversationsSource, diagnosisEvent, mailEvent],
   processStopped: stops.stopped,
+  notes: async (wakeId) => (await steer.deliver(wakeId, 'hook'))?.text,
+  // A job's wake can be called off (`cancelJob`): it registers its stop, then
+  // checks whether its job was called off before that.
+  stops: steer.stops,
+  calledOff: async ({ request }) => {
+    const job = await steer.running.expected(request);
+    if (job === undefined) return false;
+    const digest = await (await assistant()).decorations.jobs.read(job.taskId);
+    return digest?.cancel !== undefined;
+  },
+  running: {
+    started: async ({ event, request }, wakeId) => {
+      // A job's run: the runner filed the job under the request it asks.
+      const job = await steer.running.expected(request);
+      await steer.running.started({
+        wakeId,
+        event: event.name,
+        startedAt: isoText(base.clock.now()),
+        ...(job === undefined ? {} : { job }),
+      });
+    },
+    // A job's notes outlive its wake: the job's next run reads them, or its end answers them.
+    ended: (wakeId) => steer.running.ended(wakeId),
+  },
+  status: wakeStatus(base),
   record: async (entry) => {
     await base.log.event(wakesLog, entry);
     await spend(entry);
@@ -545,7 +728,8 @@ const piAgent = agentPi({
 });
 
 // Every wake first decides who its owner is, then is held to the owner's daily
-// cap, on a ledger that outlives restarts.
+// cap, on a ledger that outlives restarts. A wake that ends with its payer
+// out of AI credits is a pause: the owner hears it once a day.
 export const agent = authorized({
   agent: budgeted({
     agent: piAgent,
@@ -553,9 +737,48 @@ export const agent = authorized({
     caps: base.config.budget,
     clock: base.clock,
     timeZone: base.config.timeZone,
+    credits: fileCreditsTold({
+      disk: base.disk,
+      join: base.join,
+      directory: base.state.run(budgetOwner),
+    }),
+    owner: {
+      tell: (text) =>
+        sendWithin(ownerLineTimeoutMs, async () => {
+          const client = await base.macro();
+          const channel = await client.channels.dm(
+            client.users.byId(base.config.owner)
+          );
+          await channel.send(text);
+        }),
+      log: (entry) => base.log.event(wakesLog, entry),
+      trace,
+    },
   }),
   authority: base.authority,
 });
+
+/** How long a wake waits for its line to the owner to send before going on. */
+const ownerLineTimeoutMs = 10_000;
+
+/** `send`, waited on for at most `ms`: sent, failed, or out of time. */
+const sendWithin = (ms: number, send: () => Promise<void>): Promise<Sending> =>
+  new Promise((resolve) => {
+    const timer = setTimeout(() => resolve({ outcome: 'timed_out' }), ms);
+    send().then(
+      () => {
+        clearTimeout(timer);
+        resolve({ outcome: 'sent' });
+      },
+      (error: unknown) => {
+        clearTimeout(timer);
+        resolve({
+          outcome: 'failed',
+          error: error instanceof Error ? error.name : 'unknown',
+        });
+      }
+    );
+  });
 
 let assembled: Promise<Assistant> | undefined;
 
@@ -572,6 +795,16 @@ export const assistant = (): Promise<Assistant> => {
       base,
       agent,
       side,
+      // A call's brain is a Pi session in its own session file, on the same
+      // runtime and tool host as a wake, and its transcript is kept as one's is.
+      {
+        openSession,
+        sessions: sessionStore,
+        toolHost,
+        transcripts: { copy: copyTranscript },
+        wakeId: () => Bun.randomUUIDv7(),
+      },
+      sideRun,
       await ownCapabilities({
         root: base.config.root,
         join: base.join,
@@ -584,7 +817,9 @@ export const assistant = (): Promise<Assistant> => {
       async (at) =>
         (await base.macro()).me.setNextScheduledWake(
           at === null ? undefined : new Date(at)
-        )
+        ),
+      (after) => readRestored(harness, after),
+      steer
     ))();
   return assembled;
 };

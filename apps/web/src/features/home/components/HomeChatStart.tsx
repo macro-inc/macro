@@ -3,25 +3,16 @@ import {
   ViewShell,
   ViewSidebar,
 } from '@app/components/view-shell';
-import { useSuggestionsFlag } from '@app/features/suggestions/use-suggestions-flag';
-import { DebugSuspense } from '@channel/DebugSuspense';
+import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { DragDropWrapper } from '@core/component/AI/component/DragDrop';
 import { ChatInputProvider } from '@core/component/AI/context';
-import { lazyNamed } from '@core/util/lazyNamed';
-import { Show } from 'solid-js';
+import { Skeleton } from '@ui';
+import { Show, Suspense } from 'solid-js';
 import { HomeAgentComposer } from '../home-agent-composer';
-import { HomeSectionBoundary } from '../home-section-boundary';
 
-// Loaded only for people with suggestions on.
-const HomePriorities = lazyNamed(
-  () => import('@app/features/suggestions/home-priorities'),
-  'HomePriorities'
-);
-
-/** Desktop Home's idle pane: the agent composer, and the priorities when suggestions are on. */
+/** Desktop Home's idle pane: the agent composer, nothing below it. */
 export function HomeChatStart() {
   const shell = useViewShell();
-  const suggestions = useSuggestionsFlag();
   const showHomeTopBar = () =>
     shell.aside.isCollapsed() || shell.aside.isOverlay();
   return (
@@ -45,32 +36,31 @@ export function HomeChatStart() {
               data-home-composer-topbar-align=""
             />
           </Show>
+          {/*
+            The outage notice sits in the space above the composer, a row that
+            never shrinks below 40% - 60px and grows only for a notice taller
+            than that, so dismissing it leaves the composer where it is. The
+            track matches `.newchat` in agents-view.css.
+          */}
           <div
-            class="mx-auto grid min-h-64 min-w-0 w-full max-w-180 flex-1 grid-cols-1 pt-6 pb-16"
-            classList={{
-              'grid-rows-[max(0px,calc(40%-60px))_auto_1fr]': !suggestions(),
-              // Today and the priorities need the room below the composer.
-              'grid-rows-[2.5rem_auto_1fr]': suggestions(),
-            }}
+            class="mx-auto grid min-h-64 min-w-0 w-full max-w-180 flex-1 grid-cols-1 grid-rows-[minmax(max(0px,calc(40%-60px)),auto)_auto_1fr] pt-6 pb-16"
             data-home-composer-align="agents"
           >
-            <div class="self-end" />
             <div class="min-w-0">
-              <DebugSuspense
-                name="Home.agent-composer"
-                fallback={<div class="min-h-24" />}
+              <ConnectorsOutageBanner dismissible />
+            </div>
+            <div class="min-w-0">
+              <Suspense
+                fallback={
+                  <Skeleton.Root label="Loading composer">
+                    <Skeleton.Box radius="xl" class="min-h-24 w-full" />
+                  </Skeleton.Root>
+                }
               >
                 <HomeAgentComposer autoFocus={false} />
-              </DebugSuspense>
+              </Suspense>
             </div>
-            <div class="min-h-0 min-w-0 pb-8">
-              {/* With suggestions on, today and the top priorities sit below the composer. */}
-              <Show when={suggestions()}>
-                <HomeSectionBoundary title="priorities" fallback={null}>
-                  <HomePriorities />
-                </HomeSectionBoundary>
-              </Show>
-            </div>
+            <div />
           </div>
         </div>
       </DragDropWrapper>

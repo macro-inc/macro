@@ -11,9 +11,13 @@ export {
   getDisplayNameParts,
   getInitials,
   getInitialsFromName,
+  getShownEmail,
+  getShownEmailFor,
   isAgentAccount,
   isDeactivatedAccount,
+  isPlaceholderAddress,
   seedMockDisplayNames,
+  shownEmail,
   useDisplayName,
   useDisplayNameParts,
 } from './displayName';

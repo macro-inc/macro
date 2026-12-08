@@ -1,0 +1,2012 @@
+diff --git a/crates/agents/suggestions/Cargo.toml b/crates/agents/suggestions/Cargo.toml
+index 800ae0d2f14..da50248d036 100644
+--- a/crates/agents/suggestions/Cargo.toml
++++ b/crates/agents/suggestions/Cargo.toml
+@@ -10,3 +10,26 @@ suggestions_core = { workspace = true, default-features = false }
+ suggestions_inbound = { workspace = true, default-features = false }
+ suggestions_outbound = { workspace = true, default-features = false }
+ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
++
++[dev-dependencies]
++thiserror = { workspace = true }
++chrono-tz = { workspace = true }
++suggestions_db_utils = { workspace = true }
++suggestions_core = { workspace = true, default-features = false, features = ["test-utils"] }
++async-trait = { workspace = true }
++chrono = { workspace = true }
++entity_kind = { workspace = true }
++feature_flags = { workspace = true }
++futures = { workspace = true }
++macro_db_migrator = { workspace = true }
++macro_user_id = { workspace = true }
++macro_uuid = { workspace = true }
++model_owner = { workspace = true }
++rootcause = { workspace = true }
++serde_json = { workspace = true }
++sqlx = { workspace = true }
++tokio = { workspace = true, features = ["test-util"] }
++axum = { workspace = true }
++macro_authorization = { workspace = true, features = ["axum"] }
++model_user = { workspace = true }
++tower = { workspace = true, features = ["util"] }
+diff --git a/crates/agents/suggestions/core/Cargo.toml b/crates/agents/suggestions/core/Cargo.toml
+index 9919bcd7535..b1dc2b84c61 100644
+--- a/crates/agents/suggestions/core/Cargo.toml
++++ b/crates/agents/suggestions/core/Cargo.toml
+@@ -4,6 +4,10 @@ version = "0.1.0"
+ edition = "2024"
+ publish = false
+ 
++[features]
++# Internals the facade's integration tests check against.
++test-utils = []
++
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ async-trait = { workspace = true }
+@@ -20,13 +24,10 @@ serde = { workspace = true }
+ serde_json = { workspace = true }
+ shown_text = { workspace = true }
+ strum = { workspace = true }
+-suggestions_db_utils = { workspace = true }
+ thiserror = { workspace = true }
+ tokio = { workspace = true }
+ tracing = { workspace = true }
+ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+ 
+ [dev-dependencies]
+-macro_db_migrator = { workspace = true }
+-sqlx = { workspace = true }
+ tokio = { workspace = true, features = ["test-util"] }
+diff --git a/crates/agents/suggestions/core/src/resolution.rs b/crates/agents/suggestions/core/src/resolution.rs
+index e5aa76a0971..d71f8d1ff09 100644
+--- a/crates/agents/suggestions/core/src/resolution.rs
++++ b/crates/agents/suggestions/core/src/resolution.rs
+@@ -19,9 +19,6 @@ use macro_uuid::Uuid;
+ use super::model::{OpenTarget, ResolveReason, SuggestionError, Target};
+ use super::ports::{ResolveSuggestions, SuggestionAccess, SuggestionRepo};
+ 
+-#[cfg(test)]
+-mod test;
+-
+ /// An item an event is about.
+ #[derive(Debug, Clone, PartialEq, Eq)]
+ pub struct Item {
+diff --git a/crates/agents/suggestions/core/src/service.rs b/crates/agents/suggestions/core/src/service.rs
+index 909a8bc840e..fe472d536c3 100644
+--- a/crates/agents/suggestions/core/src/service.rs
++++ b/crates/agents/suggestions/core/src/service.rs
+@@ -37,10 +37,12 @@ use recent::Recent;
+ 
+ mod recent;
+ mod runs;
+-#[cfg(test)]
+-pub(crate) mod test;
+ mod topics;
+ 
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++pub use topics::TOPICS_PER_GENERATION;
++
+ /// The PostHog flag that turns suggestions on for a person.
+ pub const SUGGESTIONS_FLAG: &str = "enable-suggestions";
+ /// Most open suggestions a person may have.
+diff --git a/crates/agents/suggestions/inbound/Cargo.toml b/crates/agents/suggestions/inbound/Cargo.toml
+index 89597715d35..5c39a47e402 100644
+--- a/crates/agents/suggestions/inbound/Cargo.toml
++++ b/crates/agents/suggestions/inbound/Cargo.toml
+@@ -31,6 +31,11 @@ tracing = { workspace = true }
+ utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+ 
+ [dev-dependencies]
++thiserror = { workspace = true }
++suggestions_db_utils = { workspace = true }
++async-trait = { workspace = true }
++feature_flags = { workspace = true }
++futures = { workspace = true }
+ bot_id = { workspace = true }
+ macro_db_migrator = { workspace = true }
+ macro_user_id = { workspace = true }
+@@ -42,3 +47,8 @@ suggestions_outbound = { workspace = true, default-features = false }
+ tokio = { workspace = true, features = ["test-util"] }
+ tokio-util = { workspace = true }
+ tower = { workspace = true }
++
++# Used by the shared Postgres harness in ../tests/support, which the tests
++# include by path and cargo shear does not follow.
++[package.metadata.cargo-shear]
++ignored = ["async-trait", "feature_flags", "futures", "suggestions_db_utils", "thiserror"]
+diff --git a/crates/agents/suggestions/inbound/src/lib.rs b/crates/agents/suggestions/inbound/src/lib.rs
+index 5e46b78daeb..5776d054cc8 100644
+--- a/crates/agents/suggestions/inbound/src/lib.rs
++++ b/crates/agents/suggestions/inbound/src/lib.rs
+@@ -7,3 +7,8 @@
+ pub mod kafka_consumer;
+ pub mod router;
+ pub mod run_consumer;
++
++// The Postgres-backed harness the family's tests share; see `tests/support`.
++#[cfg(test)]
++#[path = "../../tests/support/mod.rs"]
++mod support;
+diff --git a/crates/agents/suggestions/inbound/src/router/test.rs b/crates/agents/suggestions/inbound/src/router/test.rs
+index e944bbb6661..9a206bf1193 100644
+--- a/crates/agents/suggestions/inbound/src/router/test.rs
++++ b/crates/agents/suggestions/inbound/src/router/test.rs
+@@ -6,78 +6,14 @@ use macro_authorization::{
+     CODE_EXECUTION_HEADER, CredentialOrigin, InternalIdentityClaims, MacroAuthorizationError,
+     ValidatedCredential, ValidatedIdentity,
+ };
+-use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use model_owner::CreationPrincipal;
+ use model_user::UserContext;
+ use rootcause::Report;
+-use sqlx::PgPool;
+ use tower::ServiceExt;
+ 
+ use super::*;
+ use suggestions_core::model::GenerationTrigger;
+-use suggestions_core::service::test::{OWNER, entity_suggestion, harness};
+-
+-/// Every bearer token is the owner's own session.
+-#[derive(Clone)]
+-struct Owner;
+-
+-impl MacroAuthorizationService for Owner {
+-    async fn authorize(&self, _: &str) -> Result<UserContext, Report<MacroAuthorizationError>> {
+-        Ok(UserContext {
+-            user_id: OWNER.to_owned(),
+-            fusion_user_id: "owner".to_owned(),
+-            ..Default::default()
+-        })
+-    }
+-
+-    async fn authorize_identity(
+-        &self,
+-        jwt: &str,
+-    ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
+-        self.authorize(jwt).await.map(ValidatedCredential::session)
+-    }
+-
+-    async fn authorize_internal(
+-        &self,
+-        _: &str,
+-        _: InternalIdentityClaims,
+-    ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
+-        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
+-    }
+-}
+-
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn the_person_themself_cannot_attach_a_draft(pool: PgPool) {
+-    let h = harness(pool, true).await;
+-    let session = h.session(OWNER, "suggestions").await;
+-    let suggestion = h
+-        .suggest(session, entity_suggestion("thread:reply"))
+-        .await
+-        .suggestion
+-        .unwrap();
+-    let app: Router = suggestion_router(SuggestionRouterState {
+-        service: Arc::new(h.service),
+-        authorization_state: MacroAuthorizationState::new(Arc::new(Owner)),
+-    });
+-    let response = app
+-        .oneshot(
+-            Request::put(format!("/suggestions/{}/draft", suggestion.id))
+-                .header("authorization", "Bearer owner")
+-                .header("content-type", "application/json")
+-                .body(Body::from(
+-                    serde_json::json!({
+-                        "emailDraftId": Uuid::now_v7(),
+-                        "reason": "Drafted the reply",
+-                    })
+-                    .to_string(),
+-                ))
+-                .unwrap(),
+-        )
+-        .await
+-        .unwrap();
+-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+-}
+ 
+ const USER_ID: &str = "macro|suggestions-router@macro.com";
+ /// The person's own session in the app.
+@@ -312,30 +248,6 @@ impl SuggestionApi for FakeSuggestions {
+     }
+ }
+ 
+-/// The person's own session generates nothing, so it names no topics.
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn the_person_themself_cannot_name_a_topic(pool: PgPool) {
+-    let h = harness(pool, true).await;
+-    h.session(OWNER, "suggestions").await;
+-    let app: Router = suggestion_router(SuggestionRouterState {
+-        service: Arc::new(h.service),
+-        authorization_state: MacroAuthorizationState::new(Arc::new(Owner)),
+-    });
+-    let response = app
+-        .oneshot(
+-            Request::put("/suggestions/topics")
+-                .header("authorization", "Bearer owner")
+-                .header("content-type", "application/json")
+-                .body(Body::from(
+-                    r#"{"key":"event:offsite","name":"Spring offsite"}"#,
+-                ))
+-                .unwrap(),
+-        )
+-        .await
+-        .unwrap();
+-    assert_eq!(response.status(), StatusCode::FORBIDDEN);
+-}
+-
+ /// Send `method uri` with `jwt`, optionally marked as a program's request,
+ /// inside the code-mode invocation `correlation` when given.
+ async fn send(
+diff --git a/crates/agents/suggestions/inbound/src/run_consumer/test.rs b/crates/agents/suggestions/inbound/src/run_consumer/test.rs
+index fc834ca22fb..d7887a7dfa9 100644
+--- a/crates/agents/suggestions/inbound/src/run_consumer/test.rs
++++ b/crates/agents/suggestions/inbound/src/run_consumer/test.rs
+@@ -8,11 +8,11 @@ use serde_json::{Value, json};
+ use sqlx::PgPool;
+ 
+ use super::*;
++use crate::support::runs::run_harness;
++use crate::support::{Harness, OWNER, user};
+ use suggestions_core::model::{SuggestionError, SuggestionState};
+ use suggestions_core::ports::SuggestionRepo as _;
+ use suggestions_core::run::{Advanced, RunStateName};
+-use suggestions_core::service::test::runs::run_harness;
+-use suggestions_core::service::test::{Harness, OWNER, user};
+ use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
+ 
+ type OwnedMessage = macro_event_broker::KafkaMessage<KafkaOwnedMessage>;
+diff --git a/crates/agents/suggestions/core/src/resolution/test.rs b/crates/agents/suggestions/tests/resolution.rs
+similarity index 96%
+rename from crates/agents/suggestions/core/src/resolution/test.rs
+rename to crates/agents/suggestions/tests/resolution.rs
+index c16994fcfb2..46527adb266 100644
+--- a/crates/agents/suggestions/core/src/resolution/test.rs
++++ b/crates/agents/suggestions/tests/resolution.rs
+@@ -1,3 +1,7 @@
++//! Resolving suggestions when their items change, over Postgres.
++
++mod support;
++
+ use std::collections::HashSet;
+ use std::sync::Mutex;
+ 
+@@ -5,12 +9,21 @@ use chrono::Duration;
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use sqlx::PgPool;
+ 
+-use super::*;
+-use crate::model::{
++use std::sync::Arc;
++
++use chrono::Utc;
++use entity_kind::EntityType;
++use macro_user_id::user_id::MacroUserIdStr;
++use macro_uuid::Uuid;
++use suggestions::domain::model::Target;
++use suggestions::domain::model::{
+     Change, ChangeAction, EntityAction, NewKind, RunMode, SuggestionContent, SuggestionState,
+ };
+-use crate::ports::{Limits, Written};
+-use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
++use suggestions::domain::ports::{Limits, Written};
++use suggestions::domain::ports::{ResolveSuggestions, SuggestionAccess, SuggestionRepo};
++use suggestions::domain::resolution::*;
++use suggestions::outbound::pg_suggestion_repo::PgSuggestionRepo;
++use support::insert_user;
+ 
+ const OWNER: &str = "macro|suggestions-resolve-owner@macro.com";
+ const OTHER: &str = "macro|suggestions-resolve-other@macro.com";
+@@ -49,7 +62,7 @@ struct Harness {
+ 
+ async fn harness(pool: PgPool) -> Harness {
+     for id in [OWNER, OTHER] {
+-        suggestions_outbound::pg_suggestion_repo::test::insert_user(&pool, id).await;
++        insert_user(&pool, id).await;
+     }
+     let repo = Arc::new(PgSuggestionRepo::new(pool.clone()));
+     let access = Arc::new(FakeAccess::default());
+diff --git a/crates/agents/suggestions/tests/router.rs b/crates/agents/suggestions/tests/router.rs
+new file mode 100644
+index 00000000000..efecd03f59f
+--- /dev/null
++++ b/crates/agents/suggestions/tests/router.rs
+@@ -0,0 +1,106 @@
++//! The suggestion router over the Postgres-backed service.
++
++mod support;
++
++use std::sync::Arc;
++
++use axum::Router;
++use axum::body::Body;
++use axum::http::{Request, StatusCode};
++use macro_authorization::{
++    InternalIdentityClaims, MacroAuthorizationError, MacroAuthorizationService,
++    MacroAuthorizationState, ValidatedCredential,
++};
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
++use macro_uuid::Uuid;
++use model_user::UserContext;
++use rootcause::Report;
++use sqlx::PgPool;
++use suggestions::inbound::router::{SuggestionRouterState, suggestion_router};
++use support::{OWNER, entity_suggestion, harness};
++use tower::ServiceExt;
++
++/// Every bearer token is the owner's own session.
++#[derive(Clone)]
++struct Owner;
++
++impl MacroAuthorizationService for Owner {
++    async fn authorize(&self, _: &str) -> Result<UserContext, Report<MacroAuthorizationError>> {
++        Ok(UserContext {
++            user_id: OWNER.to_owned(),
++            fusion_user_id: "owner".to_owned(),
++            ..Default::default()
++        })
++    }
++
++    async fn authorize_identity(
++        &self,
++        jwt: &str,
++    ) -> Result<ValidatedCredential, Report<MacroAuthorizationError>> {
++        self.authorize(jwt).await.map(ValidatedCredential::session)
++    }
++
++    async fn authorize_internal(
++        &self,
++        _: &str,
++        _: InternalIdentityClaims,
++    ) -> Result<Option<UserContext>, Report<MacroAuthorizationError>> {
++        Err(Report::new(MacroAuthorizationError::InvalidCredentials))
++    }
++}
++
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn the_person_themself_cannot_attach_a_draft(pool: PgPool) {
++    let h = harness(pool, true).await;
++    let session = h.session(OWNER, "suggestions").await;
++    let suggestion = h
++        .suggest(session, entity_suggestion("thread:reply"))
++        .await
++        .suggestion
++        .unwrap();
++    let app: Router = suggestion_router(SuggestionRouterState {
++        service: Arc::new(h.service),
++        authorization_state: MacroAuthorizationState::new(Arc::new(Owner)),
++    });
++    let response = app
++        .oneshot(
++            Request::put(format!("/suggestions/{}/draft", suggestion.id))
++                .header("authorization", "Bearer owner")
++                .header("content-type", "application/json")
++                .body(Body::from(
++                    serde_json::json!({
++                        "emailDraftId": Uuid::now_v7(),
++                        "reason": "Drafted the reply",
++                    })
++                    .to_string(),
++                ))
++                .unwrap(),
++        )
++        .await
++        .unwrap();
++    assert_eq!(response.status(), StatusCode::FORBIDDEN);
++}
++
++/// The person's own session generates nothing, so it names no topics.
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn the_person_themself_cannot_name_a_topic(pool: PgPool) {
++    let h = harness(pool, true).await;
++    h.session(OWNER, "suggestions").await;
++    let app: Router = suggestion_router(SuggestionRouterState {
++        service: Arc::new(h.service),
++        authorization_state: MacroAuthorizationState::new(Arc::new(Owner)),
++    });
++    let response = app
++        .oneshot(
++            Request::put("/suggestions/topics")
++                .header("authorization", "Bearer owner")
++                .header("content-type", "application/json")
++                .body(Body::from(
++                    r#"{"key":"event:offsite","name":"Spring offsite"}"#,
++                ))
++                .unwrap(),
++        )
++        .await
++        .unwrap();
++    assert_eq!(response.status(), StatusCode::FORBIDDEN);
++}
+diff --git a/crates/agents/suggestions/core/src/service/test.rs b/crates/agents/suggestions/tests/service.rs
+similarity index 80%
+rename from crates/agents/suggestions/core/src/service/test.rs
+rename to crates/agents/suggestions/tests/service.rs
+index 2e281b3fc0e..1959ff7f939 100644
+--- a/crates/agents/suggestions/core/src/service/test.rs
++++ b/crates/agents/suggestions/tests/service.rs
+@@ -1,471 +1,15 @@
+-use std::collections::{HashMap, HashSet};
+-use std::sync::Mutex;
++//! The suggestion service, through its ports, over Postgres.
+ 
+-use entity_kind::EntityType;
+-use feature_flags::outbound::fake::FakeFeatureFlags;
+-use feature_flags::{FlagSnapshot, FlagValue};
+-use macro_db_migrator::MACRO_DB_MIGRATIONS;
+-use sqlx::PgPool;
+-
+-use super::*;
+-use crate::model::{
+-    Category, EntityAction, ResolveReason, RoutineSentencePart, RunMode, SuggestionDraft,
+-    SuggestionStatus, Waiting,
+-};
+-use crate::ports::{FoundDraft, ReplyWaits};
+-use crate::topic::{NameTopic, TopicChange};
+-use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
++mod support;
+ 
++#[path = "service/appearance.rs"]
+ mod appearance;
+-pub(crate) mod runs;
++#[path = "service/runs.rs"]
++mod runs;
++#[path = "service/topics.rs"]
+ mod topics;
+ 
+-pub(crate) const OWNER: &str = "macro|suggestions-owner@macro.com";
+-const OTHER: &str = "macro|suggestions-other@macro.com";
+-
+-pub(crate) fn user(id: &'static str) -> MacroUserIdStr<'static> {
+-    MacroUserIdStr::parse_from_str(id).unwrap()
+-}
+-
+-/// Items the person can open: all but those named in `denied`; those in
+-/// `failing` can't be checked. A part is its item's when its id starts with
+-/// the item's.
+-#[derive(Default)]
+-pub(crate) struct FakeAccess {
+-    denied: Mutex<HashSet<String>>,
+-    failing: Mutex<HashSet<String>>,
+-    /// Parts since deleted.
+-    deleted: Mutex<HashSet<String>>,
+-    /// Items asked about, in order, a question for each.
+-    asked: Mutex<Vec<String>>,
+-}
+-
+-/// The access check couldn't answer.
+-#[derive(Debug, thiserror::Error)]
+-#[error("the access check is down")]
+-pub(crate) struct AccessDown;
+-
+-impl SuggestionAccess for FakeAccess {
+-    type Err = AccessDown;
+-
+-    async fn can_view(&self, _: &MacroUserIdStr<'_>, target: &Target) -> Result<bool, Self::Err> {
+-        self.asked.lock().unwrap().push(target.entity_id.clone());
+-        if self.failing.lock().unwrap().contains(&target.entity_id) {
+-            return Err(AccessDown);
+-        }
+-        Ok(!self.denied.lock().unwrap().contains(&target.entity_id))
+-    }
+-
+-    async fn is_part_of(&self, target: &Target, part: &str) -> Result<bool, Self::Err> {
+-        Ok(part.starts_with(&target.entity_id) && !self.deleted.lock().unwrap().contains(part))
+-    }
+-}
+-
+-/// Unsent email drafts: draft → (whose own inbox it is in, its thread).
+-#[derive(Default)]
+-pub(crate) struct FakeDrafts(Mutex<HashMap<Uuid, (&'static str, Uuid)>>);
+-
+-impl FakeDrafts {
+-    /// A new draft of `owner`'s in `thread`.
+-    fn write(&self, owner: &'static str, thread: Uuid) -> Uuid {
+-        let draft = Uuid::now_v7();
+-        self.0.lock().unwrap().insert(draft, (owner, thread));
+-        draft
+-    }
+-}
+-
+-impl SuggestionDrafts for FakeDrafts {
+-    type Err = std::convert::Infallible;
+-
+-    async fn email_draft(
+-        &self,
+-        user: &MacroUserIdStr<'_>,
+-        draft: Uuid,
+-    ) -> Result<Option<FoundDraft>, Self::Err> {
+-        Ok(self
+-            .0
+-            .lock()
+-            .unwrap()
+-            .get(&draft)
+-            .filter(|(owner, _)| *owner == user.as_ref())
+-            .map(|(_, thread)| FoundDraft {
+-                thread: *thread,
+-                preview: Some(DRAFT_PREVIEW.to_owned()),
+-            }))
+-    }
+-}
+-
+-/// What every fake draft says.
+-pub(crate) const DRAFT_PREVIEW: &str = "Thanks, see you Monday";
+-
+-/// Who each item waits on the person for, by item id; items in `failing`
+-/// can't be read.
+-#[derive(Default)]
+-pub(crate) struct FakeWaits {
+-    waiting: Mutex<HashMap<String, Waiting>>,
+-    failing: Mutex<HashSet<String>>,
+-}
+-
+-#[async_trait::async_trait]
+-impl ReplyWaits for FakeWaits {
+-    async fn waiting(
+-        &self,
+-        _: &MacroUserIdStr<'_>,
+-        target: &Target,
+-    ) -> Result<Option<Waiting>, rootcause::Report> {
+-        if self.failing.lock().unwrap().contains(&target.entity_id) {
+-            return Err(rootcause::report!("the item is unreadable"));
+-        }
+-        Ok(self.waiting.lock().unwrap().get(&target.entity_id).cloned())
+-    }
+-}
+-
+-/// A request's code-mode invocation id is its session's id.
+-struct SameSession;
+-
+-#[async_trait::async_trait]
+-impl RequestSessions for SameSession {
+-    async fn session_of(&self, correlation: Uuid) -> Result<Option<Uuid>, rootcause::Report> {
+-        Ok(Some(correlation))
+-    }
+-}
+-
+-/// Generation sessions as their rows in the database say, as the
+-/// generation crate's adapter reads them.
+-struct RowSessions(PgPool);
+-
+-#[async_trait::async_trait]
+-impl GenerationSessions for RowSessions {
+-    async fn open_session(
+-        &self,
+-        session: Uuid,
+-    ) -> Result<Option<GenerationSession>, rootcause::Report> {
+-        let row = sqlx::query!(
+-            r#"SELECT session_id, generation_id, user_id, kind FROM suggestion_generation_session
+-               WHERE session_id = $1 AND cleanup = 'open'"#,
+-            session,
+-        )
+-        .fetch_optional(&self.0)
+-        .await
+-        .unwrap();
+-        Ok(row.map(|row| GenerationSession {
+-            session: row.session_id,
+-            generation: row.generation_id,
+-            user: MacroUserIdStr::try_from(row.user_id).unwrap(),
+-            kind: row.kind.parse().unwrap(),
+-            surfaces: Vec::new(),
+-            trace_id: None,
+-        }))
+-    }
+-
+-    async fn undeleted(&self, session: Uuid) -> Result<bool, rootcause::Report> {
+-        Ok(sqlx::query_scalar!(
+-            r#"SELECT EXISTS (
+-                   SELECT 1 FROM suggestion_generation_session
+-                   WHERE session_id = $1 AND cleanup <> 'deleted') AS "undeleted!""#,
+-            session,
+-        )
+-        .fetch_one(&self.0)
+-        .await
+-        .unwrap())
+-    }
+-}
+-
+-/// Who read their feed, in which zone.
+-#[derive(Default)]
+-struct FakeAudience(Mutex<Vec<(String, String)>>);
+-
+-#[async_trait::async_trait]
+-impl SuggestionAudience for FakeAudience {
+-    async fn seen(
+-        &self,
+-        user: &MacroUserIdStr<'_>,
+-        timezone: &str,
+-        _: chrono::DateTime<Utc>,
+-    ) -> Result<(), rootcause::Report> {
+-        self.0
+-            .lock()
+-            .unwrap()
+-            .push((user.as_ref().to_owned(), timezone.to_owned()));
+-        Ok(())
+-    }
+-}
+-
+-/// Routine suggestions: those dismissed through the port, and how the ones
+-/// the test words read, in the zones they were asked for. Reading fails
+-/// while `unreadable` is set.
+-#[derive(Default)]
+-struct FakeRoutineSuggestions {
+-    dismissed: Mutex<Vec<Uuid>>,
+-    texts: Mutex<HashMap<Uuid, RoutineText>>,
+-    zones: Mutex<Vec<chrono_tz::Tz>>,
+-    unreadable: std::sync::atomic::AtomicBool,
+-}
+-
+-#[async_trait::async_trait]
+-impl RoutineSuggestions for FakeRoutineSuggestions {
+-    async fn dismiss_suggestion(
+-        &self,
+-        _: &MacroUserIdStr<'static>,
+-        suggestion: Uuid,
+-    ) -> Result<bool, rootcause::Report> {
+-        self.dismissed.lock().unwrap().push(suggestion);
+-        Ok(true)
+-    }
+-
+-    async fn texts(
+-        &self,
+-        _: &MacroUserIdStr<'static>,
+-        suggestions: &[Uuid],
+-        timezone: chrono_tz::Tz,
+-    ) -> Result<Vec<(Uuid, RoutineText)>, rootcause::Report> {
+-        self.zones.lock().unwrap().push(timezone);
+-        if self.unreadable.load(std::sync::atomic::Ordering::SeqCst) {
+-            return Err(rootcause::report!("routine suggestions are unreadable"));
+-        }
+-        let texts = self.texts.lock().unwrap();
+-        Ok(suggestions
+-            .iter()
+-            .filter_map(|id| Some((*id, texts.get(id)?.clone())))
+-            .collect())
+-    }
+-}
+-
+-pub(crate) type Service =
+-    SuggestionService<PgSuggestionRepo, FakeAccess, FakeDrafts, FakeFeatureFlags>;
+-
+-pub(crate) struct Harness {
+-    pub(crate) service: Service,
+-    access: Arc<FakeAccess>,
+-    drafts: Arc<FakeDrafts>,
+-    waits: Arc<FakeWaits>,
+-    audience: Arc<FakeAudience>,
+-    routines: Arc<FakeRoutineSuggestions>,
+-    pool: PgPool,
+-}
+-
+-pub(crate) async fn harness(pool: PgPool, flag: bool) -> Harness {
+-    for id in [OWNER, OTHER] {
+-        suggestions_outbound::pg_suggestion_repo::test::insert_user(&pool, id).await;
+-    }
+-    let mut flags = FakeFeatureFlags::default();
+-    for id in [OWNER, OTHER] {
+-        flags.set(
+-            user(id),
+-            Ok(FlagSnapshot::new([(
+-                SUGGESTIONS_FLAG.to_owned(),
+-                FlagValue::Boolean(flag),
+-            )])),
+-        );
+-    }
+-    let access = Arc::new(FakeAccess::default());
+-    let drafts = Arc::new(FakeDrafts::default());
+-    let waits = Arc::new(FakeWaits::default());
+-    let audience = Arc::new(FakeAudience::default());
+-    let routines = Arc::new(FakeRoutineSuggestions::default());
+-    Harness {
+-        service: SuggestionService::new(
+-            Arc::new(PgSuggestionRepo::new(pool.clone())),
+-            Arc::clone(&access),
+-            Arc::clone(&drafts),
+-            Arc::new(SameSession),
+-            Arc::new(RowSessions(pool.clone())),
+-            audience.clone(),
+-            routines.clone(),
+-            Some(flags),
+-        )
+-        .with_reply_waits(waits.clone()),
+-        access,
+-        drafts,
+-        waits,
+-        audience,
+-        routines,
+-        pool,
+-    }
+-}
+-
+-fn principal(id: &'static str) -> CreationPrincipal {
+-    CreationPrincipal::User(user(id))
+-}
+-
+-fn prompt_suggestion(key: &str, title: &str) -> NewSuggestion {
+-    NewSuggestion {
+-        kind: KindName::Prompt,
+-        dedup_key: key.to_owned(),
+-        title: title.to_owned(),
+-        summary: "Three supplier quotes arrived this week.".to_owned(),
+-        importance: 70,
+-        categories: vec![Category::SaveMoney, Category::SaveMoney],
+-        topic: TopicChange::Keep,
+-        appearance: None,
+-        about: vec![Target {
+-            entity_type: EntityType::EmailThread,
+-            entity_id: "thread-1".to_owned(),
+-            part_id: None,
+-        }],
+-        prompt: Some("Compare the supplier quotes in my inbox and list the cheapest.".to_owned()),
+-        run_mode: Some(RunMode::Background),
+-        sends: None,
+-        action: None,
+-        reason: None,
+-    }
+-}
+-
+-pub(crate) fn entity_suggestion(key: &str) -> NewSuggestion {
+-    NewSuggestion {
+-        kind: KindName::Entity,
+-        dedup_key: key.to_owned(),
+-        title: "Reply to the venue".to_owned(),
+-        summary: "They asked for a headcount by Friday.".to_owned(),
+-        importance: 80,
+-        categories: vec![Category::Important],
+-        topic: TopicChange::Keep,
+-        appearance: None,
+-        about: vec![Target {
+-            entity_type: EntityType::EmailThread,
+-            entity_id: "thread-2".to_owned(),
+-            part_id: None,
+-        }],
+-        prompt: None,
+-        run_mode: None,
+-        sends: None,
+-        action: Some(EntityAction::Reply),
+-        reason: None,
+-    }
+-}
+-
+-/// An entity suggestion to look at an item: done once opened.
+-pub(crate) fn review_suggestion(key: &str) -> NewSuggestion {
+-    NewSuggestion {
+-        title: "Read the venue contract".to_owned(),
+-        summary: "The venue sent its contract.".to_owned(),
+-        action: Some(EntityAction::Review),
+-        ..entity_suggestion(key)
+-    }
+-}
+-
+-/// `suggestion` as the feed shows it to a person who hasn't opened it since
+-/// it was proposed.
+-fn as_new(suggestion: &Suggestion) -> Suggestion {
+-    Suggestion {
+-        is_new: true,
+-        ..suggestion.clone()
+-    }
+-}
+-
+-/// Accepting `suggestion` as it was read.
+-fn shown(suggestion: &Suggestion) -> Accept {
+-    Accept {
+-        shown_updated_at: suggestion.updated_at,
+-        by_person: false,
+-    }
+-}
+-
+-impl Harness {
+-    /// The person accepts suggestion `id` in the app, as it is now.
+-    pub(crate) async fn accept(
+-        &self,
+-        user: &MacroUserIdStr<'static>,
+-        id: Uuid,
+-    ) -> Result<(), SuggestionError> {
+-        let shown = PgSuggestionRepo::new(self.pool.clone())
+-            .suggestion(user, id)
+-            .await
+-            .unwrap()
+-            .map_or_else(Utc::now, |suggestion| suggestion.updated_at);
+-        self.service
+-            .accept(
+-                user,
+-                SuggestionCaller::User,
+-                id,
+-                Accept {
+-                    shown_updated_at: shown,
+-                    by_person: true,
+-                },
+-            )
+-            .await
+-    }
+-
+-    /// An open session of `kind` in `owner`'s running generation, started
+-    /// when none is running.
+-    pub(crate) async fn session(&self, owner: &str, kind: &str) -> Uuid {
+-        sqlx::query!(
+-            r#"INSERT INTO suggestion_generation (id, user_id, trigger, status, started_at)
+-               VALUES ($1, $2, 'nightly', 'generating', now())
+-               ON CONFLICT (user_id) WHERE status = 'generating' DO NOTHING"#,
+-            Uuid::now_v7(),
+-            owner,
+-        )
+-        .execute(&self.pool)
+-        .await
+-        .unwrap();
+-        let generation = sqlx::query_scalar!(
+-            "SELECT id FROM suggestion_generation WHERE user_id = $1 AND status = 'generating'",
+-            owner,
+-        )
+-        .fetch_one(&self.pool)
+-        .await
+-        .unwrap();
+-        let session = Uuid::now_v7();
+-        sqlx::query!(
+-            r#"INSERT INTO suggestion_generation_session
+-                 (session_id, generation_id, user_id, agent_id, kind, opened_at)
+-               VALUES ($1, $2, $3, 'agent', $4, now())"#,
+-            session,
+-            generation,
+-            owner,
+-            kind,
+-        )
+-        .execute(&self.pool)
+-        .await
+-        .unwrap();
+-        session
+-    }
+-
+-    async fn close(&self, session: Uuid) {
+-        sqlx::query!(
+-            r#"UPDATE suggestion_generation_session
+-               SET cleanup = 'deleted', ending = 'finished', ended_at = now(), cleanup_at = now()
+-               WHERE session_id = $1"#,
+-            session,
+-        )
+-        .execute(&self.pool)
+-        .await
+-        .unwrap();
+-        sqlx::query!(
+-            r#"UPDATE suggestion_generation SET status = 'ready'
+-               WHERE id = (SELECT generation_id FROM suggestion_generation_session WHERE session_id = $1)"#,
+-            session,
+-        )
+-        .execute(&self.pool)
+-        .await
+-        .unwrap();
+-    }
+-
+-    pub(crate) async fn suggest(
+-        &self,
+-        session: Uuid,
+-        request: NewSuggestion,
+-    ) -> SuggestionWriteOutcome {
+-        self.service
+-            .suggest(&principal(OWNER), Some(session), request)
+-            .await
+-            .unwrap()
+-    }
+-
+-    async fn changes(&self, suggestion: Uuid) -> Vec<(String, Option<String>)> {
+-        sqlx::query!(
+-            "SELECT action, reason FROM suggestion_change WHERE subject_id = $1 ORDER BY created_at, id",
+-            suggestion,
+-        )
+-        .fetch_all(&self.pool)
+-        .await
+-        .unwrap()
+-        .into_iter()
+-        .map(|row| (row.action, row.reason))
+-        .collect()
+-    }
+-}
++use support::*;
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn an_suggestions_session_adds_an_suggestion_the_person_sees(pool: PgPool) {
+diff --git a/crates/agents/suggestions/core/src/service/test/appearance.rs b/crates/agents/suggestions/tests/service/appearance.rs
+similarity index 100%
+rename from crates/agents/suggestions/core/src/service/test/appearance.rs
+rename to crates/agents/suggestions/tests/service/appearance.rs
+diff --git a/crates/agents/suggestions/core/src/service/test/runs.rs b/crates/agents/suggestions/tests/service/runs.rs
+similarity index 84%
+rename from crates/agents/suggestions/core/src/service/test/runs.rs
+rename to crates/agents/suggestions/tests/service/runs.rs
+index 144ba858813..43fa59eeffe 100644
+--- a/crates/agents/suggestions/core/src/service/test/runs.rs
++++ b/crates/agents/suggestions/tests/service/runs.rs
+@@ -1,274 +1,8 @@
+ //! Background runs, through the service: starting one, and moving it along
+ //! from its session's lifecycle events and the reconcile sweep.
+ 
+-use crate::model::{RunReport, RunStartError, SessionReadError, SessionState, StoredRun};
+-use crate::ports::{RunEventOutcome, RunsReconciled, SuggestionRuns};
+-use crate::run::{Advanced, RunStateName, SessionEvent, SessionNews};
+-
+ use super::*;
+-
+-/// How the fake's next start goes.
+-#[derive(Default, Clone, Copy, PartialEq)]
+-enum StartsAs {
+-    #[default]
+-    Started,
+-    NotStarted,
+-    Uncertain,
+-}
+-
+-/// A run the fake started.
+-#[derive(Clone)]
+-pub(crate) struct Started {
+-    pub(crate) session: Uuid,
+-    pub(crate) action: Uuid,
+-    pub(crate) prompt: String,
+-}
+-
+-/// Run sessions whose state the test sets, recording what they started,
+-/// stopped and deleted. A session with no state set is missing; one in
+-/// `unreadable` exists but can't be read. A stopped session's turn ends
+-/// unfinished, unless `stops_ignored`.
+-#[derive(Default)]
+-pub(crate) struct FakeRuns {
+-    started: Mutex<Vec<Started>>,
+-    state: Mutex<HashMap<Uuid, SessionState>>,
+-    unreadable: Mutex<HashSet<Uuid>>,
+-    stopped: Mutex<Vec<Uuid>>,
+-    stops_ignored: std::sync::atomic::AtomicBool,
+-    deleted: Mutex<Vec<Uuid>>,
+-    delete_fails: std::sync::atomic::AtomicBool,
+-    starts_as: Mutex<StartsAs>,
+-    /// When set, the next start says it began, then waits to be let through
+-    /// before its session opens.
+-    start_gate: Mutex<Option<StartGate>>,
+-}
+-
+-/// Holds a start open: `entered` hears it began, `proceed` lets it go on.
+-struct StartGate {
+-    entered: tokio::sync::oneshot::Sender<()>,
+-    proceed: tokio::sync::oneshot::Receiver<()>,
+-}
+-
+-impl FakeRuns {
+-    fn set(&self, session: Uuid, state: SessionState) {
+-        self.state.lock().unwrap().insert(session, state);
+-    }
+-
+-    fn started(&self) -> Vec<Started> {
+-        self.started.lock().unwrap().clone()
+-    }
+-
+-    pub(crate) fn last(&self) -> Started {
+-        self.started().pop().unwrap()
+-    }
+-}
+-
+-#[async_trait::async_trait]
+-impl RunSessions for FakeRuns {
+-    async fn start(&self, run: &StoredRun, prompt: &str) -> Result<(), RunStartError> {
+-        let gate = self.start_gate.lock().unwrap().take();
+-        if let Some(gate) = gate {
+-            let _ = gate.entered.send(());
+-            let _ = gate.proceed.await;
+-        }
+-        let starts_as = *self.starts_as.lock().unwrap();
+-        if starts_as == StartsAs::NotStarted {
+-            return Err(RunStartError::NotStarted(rootcause::report!(
+-                "the session didn't open"
+-            )));
+-        }
+-        self.started.lock().unwrap().push(Started {
+-            session: run.session,
+-            action: run.action,
+-            prompt: prompt.to_owned(),
+-        });
+-        self.set(run.session, SessionState::Running);
+-        if starts_as == StartsAs::Uncertain {
+-            return Err(RunStartError::Uncertain(rootcause::report!(
+-                "the prompt's answer was lost"
+-            )));
+-        }
+-        Ok(())
+-    }
+-
+-    async fn state(&self, run: &StoredRun) -> Result<SessionState, SessionReadError> {
+-        if self.unreadable.lock().unwrap().contains(&run.session) {
+-            return Err(SessionReadError::Unreadable(rootcause::report!(
+-                "the session service is down"
+-            )));
+-        }
+-        self.state
+-            .lock()
+-            .unwrap()
+-            .get(&run.session)
+-            .copied()
+-            .ok_or(SessionReadError::Missing)
+-    }
+-
+-    /// A document, twice, and the session itself: what the run made, once each.
+-    async fn produced(&self, run: &StoredRun) -> Result<Vec<Target>, rootcause::Report> {
+-        Ok(vec![
+-            comparison_doc(),
+-            comparison_doc(),
+-            session_target(run.session),
+-        ])
+-    }
+-
+-    async fn stop(&self, run: &StoredRun) -> Result<(), rootcause::Report> {
+-        self.stopped.lock().unwrap().push(run.session);
+-        if !self.stops_ignored.load(std::sync::atomic::Ordering::SeqCst) {
+-            self.set(run.session, SessionState::Failed);
+-        }
+-        Ok(())
+-    }
+-
+-    async fn delete(&self, run: &StoredRun) -> Result<(), rootcause::Report> {
+-        if self.delete_fails.load(std::sync::atomic::Ordering::SeqCst) {
+-            return Err(rootcause::report!("the session wasn't deleted"));
+-        }
+-        self.deleted.lock().unwrap().push(run.session);
+-        self.state.lock().unwrap().remove(&run.session);
+-        Ok(())
+-    }
+-}
+-
+-const RUN_AGENT: Uuid = Uuid::from_u128(0xa2a2);
+-
+-fn comparison_doc() -> Target {
+-    Target {
+-        entity_type: EntityType::Document,
+-        entity_id: "comparison-doc".to_owned(),
+-        part_id: None,
+-    }
+-}
+-
+-fn session_target(session: Uuid) -> Target {
+-    Target {
+-        entity_type: EntityType::AgentSession,
+-        entity_id: session.to_string(),
+-        part_id: None,
+-    }
+-}
+-
+-/// A harness whose service runs background suggestions in a [`FakeRuns`].
+-pub(crate) async fn run_harness(pool: PgPool) -> (Harness, Arc<FakeRuns>) {
+-    let mut h = harness(pool, true).await;
+-    let runs = Arc::new(FakeRuns::default());
+-    h.service = h.service.with_runs(runs.clone(), RUN_AGENT);
+-    (h, runs)
+-}
+-
+-impl Harness {
+-    /// A background prompt suggestion of the person's, from a suggestions
+-    /// session.
+-    pub(crate) async fn background(&self, key: &str) -> Suggestion {
+-        let session = self.session(OWNER, "suggestions").await;
+-        self.suggest(
+-            session,
+-            prompt_suggestion(key, "Compare the supplier quotes"),
+-        )
+-        .await
+-        .suggestion
+-        .unwrap()
+-    }
+-
+-    /// Suggestion `id` as the person's feed shows it, open or done.
+-    async fn in_feed(&self, id: Uuid) -> Option<Suggestion> {
+-        let feed = self
+-            .service
+-            .feed(&user(OWNER), SuggestionCaller::User, None, None)
+-            .await
+-            .unwrap();
+-        feed.suggestions
+-            .into_iter()
+-            .chain(feed.done.into_iter().flatten())
+-            .find(|suggestion| suggestion.id == id)
+-    }
+-
+-    /// Suggestion `id` as stored.
+-    pub(crate) async fn stored(&self, id: Uuid) -> Suggestion {
+-        PgSuggestionRepo::new(self.pool.clone())
+-            .suggestion(&user(OWNER), id)
+-            .await
+-            .unwrap()
+-            .unwrap()
+-    }
+-
+-    /// Where run `session` is, as stored.
+-    pub(crate) async fn run_state(&self, session: Uuid) -> RunStateName {
+-        PgSuggestionRepo::new(self.pool.clone())
+-            .run(session)
+-            .await
+-            .unwrap()
+-            .unwrap()
+-            .state
+-            .name()
+-    }
+-
+-    /// Suggestions session `session` rewrites suggestion `id` with `change`.
+-    async fn rewrite_as(
+-        &self,
+-        session: Uuid,
+-        id: Uuid,
+-        change: RewriteSuggestion,
+-    ) -> SuggestionWriteOutcome {
+-        self.service
+-            .rewrite(
+-                &principal(OWNER),
+-                Some(session),
+-                id,
+-                RewriteSuggestion {
+-                    reason: "Things moved".to_owned(),
+-                    ..change
+-                },
+-            )
+-            .await
+-            .unwrap()
+-    }
+-
+-    async fn reconcile(&self) -> RunsReconciled {
+-        self.service.reconcile_runs().await.unwrap()
+-    }
+-
+-    /// One sweep moves run `session`, and only it, to `to`.
+-    async fn sweeps_to(&self, session: Uuid, to: RunStateName) {
+-        let expected = RunsReconciled {
+-            checked: 1,
+-            moved: 1,
+-            settled: usize::from(to.is_settled()),
+-            failed: 0,
+-        };
+-        assert_eq!(self.reconcile().await, expected, "to {to:?}");
+-        assert_eq!(self.run_state(session).await, to);
+-    }
+-
+-    async fn news(&self, session: Uuid, news: SessionNews) -> RunEventOutcome {
+-        self.service
+-            .on_session_event(SessionEvent { session, news })
+-            .await
+-            .unwrap()
+-    }
+-}
+-
+-/// Age every run as if it started, and entered its state, `by` earlier.
+-async fn age_runs(pool: &PgPool, by: chrono::Duration) {
+-    sqlx::query!(
+-        r#"UPDATE suggestion_run
+-           SET started_at = started_at - $1::interval,
+-               state_changed_at = state_changed_at - $1::interval"#,
+-        sqlx::postgres::types::PgInterval::try_from(by).unwrap(),
+-    )
+-    .execute(pool)
+-    .await
+-    .unwrap();
+-}
+-
+-const STAYED: RunsReconciled = RunsReconciled {
+-    checked: 1,
+-    moved: 0,
+-    settled: 0,
+-    failed: 0,
+-};
++use support::runs::*;
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn accepting_a_background_prompt_suggestion_runs_it_and_its_turn_ending_finishes_it(
+diff --git a/crates/agents/suggestions/core/src/service/test/topics.rs b/crates/agents/suggestions/tests/service/topics.rs
+similarity index 99%
+rename from crates/agents/suggestions/core/src/service/test/topics.rs
+rename to crates/agents/suggestions/tests/service/topics.rs
+index 9f99b06337a..077e44847fa 100644
+--- a/crates/agents/suggestions/core/src/service/test/topics.rs
++++ b/crates/agents/suggestions/tests/service/topics.rs
+@@ -1,8 +1,8 @@
+ //! Topics: named by a session, given to suggestions, grouped in the feed.
+ 
+ use super::*;
+-use crate::service::topics::TOPICS_PER_GENERATION;
+-use crate::topic::{Topic, TopicName, TopicReason};
++use suggestions::domain::service::TOPICS_PER_GENERATION;
++use suggestions::domain::topic::{Topic, TopicName, TopicReason};
+ 
+ const VENUE: &str = "event:offsite";
+ 
+diff --git a/crates/agents/suggestions/tests/support/harness.rs b/crates/agents/suggestions/tests/support/harness.rs
+new file mode 100644
+index 00000000000..c0a3302fdd2
+--- /dev/null
++++ b/crates/agents/suggestions/tests/support/harness.rs
+@@ -0,0 +1,497 @@
++//! The harness: the service over Postgres and fakes for its other ports.
++
++pub use std::collections::{HashMap, HashSet};
++pub use std::sync::{Arc, Mutex};
++
++pub use chrono::Utc;
++pub use entity_kind::EntityType;
++pub use feature_flags::outbound::fake::FakeFeatureFlags;
++pub use feature_flags::{FeatureFlags, FlagSnapshot, FlagValue};
++pub use futures::StreamExt as _;
++pub use macro_db_migrator::MACRO_DB_MIGRATIONS;
++pub use macro_user_id::user_id::MacroUserIdStr;
++pub use macro_uuid::Uuid;
++pub use model_owner::CreationPrincipal;
++pub use sqlx::PgPool;
++pub use suggestions_core::check;
++pub use suggestions_core::lifecycle::{self, LifecycleEvent};
++pub use suggestions_core::model::{
++    Accept, AttachDraft, Category, Change, ChangeAction, EntityAction, FeedCounts,
++    GenerationSession, GenerationTrigger, KindName, NewSuggestion, ResolveReason,
++    RetireSuggestionRequest, RewriteSuggestion, RoutineSentencePart, RoutineText, RunMode,
++    RunReport, SessionKind, Suggestion, SuggestionCaller, SuggestionContent, SuggestionDraft,
++    SuggestionError, SuggestionFeed, SuggestionKind, SuggestionState, SuggestionStatus,
++    SuggestionWriteOutcome, SuggestionsReview, Target, Waiting,
++};
++pub use suggestions_core::ports::{
++    FoundDraft, GenerationSessions, Limits, ReplyWaits, RequestSessions, RoutineSuggestions,
++    RunSessions, SuggestionAccess, SuggestionApi, SuggestionAudience, SuggestionDrafts,
++    SuggestionRepo, Written,
++};
++pub use suggestions_core::prompt;
++pub use suggestions_core::service::*;
++pub use suggestions_core::topic::{NameTopic, TopicChange, name_topics_from};
++pub use suggestions_outbound::pg_suggestion_repo::PgSuggestionRepo;
++
++/// A person who can own suggestions.
++pub async fn insert_user(pool: &PgPool, id: &str) {
++    let macro_user_id = Uuid::now_v7();
++    sqlx::query!(
++        r#"INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)"#,
++        macro_user_id,
++        id,
++    )
++    .execute(pool)
++    .await
++    .unwrap();
++    sqlx::query!(
++        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
++        id,
++        macro_user_id,
++    )
++    .execute(pool)
++    .await
++    .unwrap();
++}
++
++pub const OWNER: &str = "macro|suggestions-owner@macro.com";
++pub const OTHER: &str = "macro|suggestions-other@macro.com";
++
++pub fn user(id: &'static str) -> MacroUserIdStr<'static> {
++    MacroUserIdStr::parse_from_str(id).unwrap()
++}
++
++/// Items the person can open: all but those named in `denied`; those in
++/// `failing` can't be checked. A part is its item's when its id starts with
++/// the item's.
++#[derive(Default)]
++pub struct FakeAccess {
++    pub denied: Mutex<HashSet<String>>,
++    pub failing: Mutex<HashSet<String>>,
++    /// Parts since deleted.
++    pub deleted: Mutex<HashSet<String>>,
++    /// Items asked about, in order, a question for each.
++    pub asked: Mutex<Vec<String>>,
++}
++
++/// The access check couldn't answer.
++#[derive(Debug, thiserror::Error)]
++#[error("the access check is down")]
++pub struct AccessDown;
++
++impl SuggestionAccess for FakeAccess {
++    type Err = AccessDown;
++
++    async fn can_view(&self, _: &MacroUserIdStr<'_>, target: &Target) -> Result<bool, Self::Err> {
++        self.asked.lock().unwrap().push(target.entity_id.clone());
++        if self.failing.lock().unwrap().contains(&target.entity_id) {
++            return Err(AccessDown);
++        }
++        Ok(!self.denied.lock().unwrap().contains(&target.entity_id))
++    }
++
++    async fn is_part_of(&self, target: &Target, part: &str) -> Result<bool, Self::Err> {
++        Ok(part.starts_with(&target.entity_id) && !self.deleted.lock().unwrap().contains(part))
++    }
++}
++
++/// Unsent email drafts: draft → (whose own inbox it is in, its thread).
++#[derive(Default)]
++pub struct FakeDrafts(pub Mutex<HashMap<Uuid, (&'static str, Uuid)>>);
++
++impl FakeDrafts {
++    /// A new draft of `owner`'s in `thread`.
++    pub fn write(&self, owner: &'static str, thread: Uuid) -> Uuid {
++        let draft = Uuid::now_v7();
++        self.0.lock().unwrap().insert(draft, (owner, thread));
++        draft
++    }
++}
++
++impl SuggestionDrafts for FakeDrafts {
++    type Err = std::convert::Infallible;
++
++    async fn email_draft(
++        &self,
++        user: &MacroUserIdStr<'_>,
++        draft: Uuid,
++    ) -> Result<Option<FoundDraft>, Self::Err> {
++        Ok(self
++            .0
++            .lock()
++            .unwrap()
++            .get(&draft)
++            .filter(|(owner, _)| *owner == user.as_ref())
++            .map(|(_, thread)| FoundDraft {
++                thread: *thread,
++                preview: Some(DRAFT_PREVIEW.to_owned()),
++            }))
++    }
++}
++
++/// What every fake draft says.
++pub const DRAFT_PREVIEW: &str = "Thanks, see you Monday";
++
++/// Who each item waits on the person for, by item id; items in `failing`
++/// can't be read.
++#[derive(Default)]
++pub struct FakeWaits {
++    pub waiting: Mutex<HashMap<String, Waiting>>,
++    pub failing: Mutex<HashSet<String>>,
++}
++
++#[async_trait::async_trait]
++impl ReplyWaits for FakeWaits {
++    async fn waiting(
++        &self,
++        _: &MacroUserIdStr<'_>,
++        target: &Target,
++    ) -> Result<Option<Waiting>, rootcause::Report> {
++        if self.failing.lock().unwrap().contains(&target.entity_id) {
++            return Err(rootcause::report!("the item is unreadable"));
++        }
++        Ok(self.waiting.lock().unwrap().get(&target.entity_id).cloned())
++    }
++}
++
++/// A request's code-mode invocation id is its session's id.
++pub struct SameSession;
++
++#[async_trait::async_trait]
++impl RequestSessions for SameSession {
++    async fn session_of(&self, correlation: Uuid) -> Result<Option<Uuid>, rootcause::Report> {
++        Ok(Some(correlation))
++    }
++}
++
++/// Generation sessions as their rows in the database say, as the
++/// generation crate's adapter reads them.
++pub struct RowSessions(pub PgPool);
++
++#[async_trait::async_trait]
++impl GenerationSessions for RowSessions {
++    async fn open_session(
++        &self,
++        session: Uuid,
++    ) -> Result<Option<GenerationSession>, rootcause::Report> {
++        let row = sqlx::query!(
++            r#"SELECT session_id, generation_id, user_id, kind FROM suggestion_generation_session
++               WHERE session_id = $1 AND cleanup = 'open'"#,
++            session,
++        )
++        .fetch_optional(&self.0)
++        .await
++        .unwrap();
++        Ok(row.map(|row| GenerationSession {
++            session: row.session_id,
++            generation: row.generation_id,
++            user: MacroUserIdStr::try_from(row.user_id).unwrap(),
++            kind: row.kind.parse().unwrap(),
++            surfaces: Vec::new(),
++            trace_id: None,
++        }))
++    }
++
++    async fn undeleted(&self, session: Uuid) -> Result<bool, rootcause::Report> {
++        Ok(sqlx::query_scalar!(
++            r#"SELECT EXISTS (
++                   SELECT 1 FROM suggestion_generation_session
++                   WHERE session_id = $1 AND cleanup <> 'deleted') AS "undeleted!""#,
++            session,
++        )
++        .fetch_one(&self.0)
++        .await
++        .unwrap())
++    }
++}
++
++/// Who read their feed, in which zone.
++#[derive(Default)]
++pub struct FakeAudience(pub Mutex<Vec<(String, String)>>);
++
++#[async_trait::async_trait]
++impl SuggestionAudience for FakeAudience {
++    async fn seen(
++        &self,
++        user: &MacroUserIdStr<'_>,
++        timezone: &str,
++        _: chrono::DateTime<Utc>,
++    ) -> Result<(), rootcause::Report> {
++        self.0
++            .lock()
++            .unwrap()
++            .push((user.as_ref().to_owned(), timezone.to_owned()));
++        Ok(())
++    }
++}
++
++/// Routine suggestions: those dismissed through the port, and how the ones
++/// the test words read, in the zones they were asked for. Reading fails
++/// while `unreadable` is set.
++#[derive(Default)]
++pub struct FakeRoutineSuggestions {
++    pub dismissed: Mutex<Vec<Uuid>>,
++    pub texts: Mutex<HashMap<Uuid, RoutineText>>,
++    pub zones: Mutex<Vec<chrono_tz::Tz>>,
++    pub unreadable: std::sync::atomic::AtomicBool,
++}
++
++#[async_trait::async_trait]
++impl RoutineSuggestions for FakeRoutineSuggestions {
++    async fn dismiss_suggestion(
++        &self,
++        _: &MacroUserIdStr<'static>,
++        suggestion: Uuid,
++    ) -> Result<bool, rootcause::Report> {
++        self.dismissed.lock().unwrap().push(suggestion);
++        Ok(true)
++    }
++
++    async fn texts(
++        &self,
++        _: &MacroUserIdStr<'static>,
++        suggestions: &[Uuid],
++        timezone: chrono_tz::Tz,
++    ) -> Result<Vec<(Uuid, RoutineText)>, rootcause::Report> {
++        self.zones.lock().unwrap().push(timezone);
++        if self.unreadable.load(std::sync::atomic::Ordering::SeqCst) {
++            return Err(rootcause::report!("routine suggestions are unreadable"));
++        }
++        let texts = self.texts.lock().unwrap();
++        Ok(suggestions
++            .iter()
++            .filter_map(|id| Some((*id, texts.get(id)?.clone())))
++            .collect())
++    }
++}
++
++pub type Service = SuggestionService<PgSuggestionRepo, FakeAccess, FakeDrafts, FakeFeatureFlags>;
++
++pub struct Harness {
++    pub service: Service,
++    pub access: Arc<FakeAccess>,
++    pub drafts: Arc<FakeDrafts>,
++    pub waits: Arc<FakeWaits>,
++    pub audience: Arc<FakeAudience>,
++    pub routines: Arc<FakeRoutineSuggestions>,
++    pub pool: PgPool,
++}
++
++pub async fn harness(pool: PgPool, flag: bool) -> Harness {
++    for id in [OWNER, OTHER] {
++        insert_user(&pool, id).await;
++    }
++    let mut flags = FakeFeatureFlags::default();
++    for id in [OWNER, OTHER] {
++        flags.set(
++            user(id),
++            Ok(FlagSnapshot::new([(
++                SUGGESTIONS_FLAG.to_owned(),
++                FlagValue::Boolean(flag),
++            )])),
++        );
++    }
++    let access = Arc::new(FakeAccess::default());
++    let drafts = Arc::new(FakeDrafts::default());
++    let waits = Arc::new(FakeWaits::default());
++    let audience = Arc::new(FakeAudience::default());
++    let routines = Arc::new(FakeRoutineSuggestions::default());
++    Harness {
++        service: SuggestionService::new(
++            Arc::new(PgSuggestionRepo::new(pool.clone())),
++            Arc::clone(&access),
++            Arc::clone(&drafts),
++            Arc::new(SameSession),
++            Arc::new(RowSessions(pool.clone())),
++            audience.clone(),
++            routines.clone(),
++            Some(flags),
++        )
++        .with_reply_waits(waits.clone()),
++        access,
++        drafts,
++        waits,
++        audience,
++        routines,
++        pool,
++    }
++}
++
++pub fn principal(id: &'static str) -> CreationPrincipal {
++    CreationPrincipal::User(user(id))
++}
++
++pub fn prompt_suggestion(key: &str, title: &str) -> NewSuggestion {
++    NewSuggestion {
++        kind: KindName::Prompt,
++        dedup_key: key.to_owned(),
++        title: title.to_owned(),
++        summary: "Three supplier quotes arrived this week.".to_owned(),
++        importance: 70,
++        categories: vec![Category::SaveMoney, Category::SaveMoney],
++        topic: TopicChange::Keep,
++        appearance: None,
++        about: vec![Target {
++            entity_type: EntityType::EmailThread,
++            entity_id: "thread-1".to_owned(),
++            part_id: None,
++        }],
++        prompt: Some("Compare the supplier quotes in my inbox and list the cheapest.".to_owned()),
++        run_mode: Some(RunMode::Background),
++        sends: None,
++        action: None,
++        reason: None,
++    }
++}
++
++pub fn entity_suggestion(key: &str) -> NewSuggestion {
++    NewSuggestion {
++        kind: KindName::Entity,
++        dedup_key: key.to_owned(),
++        title: "Reply to the venue".to_owned(),
++        summary: "They asked for a headcount by Friday.".to_owned(),
++        importance: 80,
++        categories: vec![Category::Important],
++        topic: TopicChange::Keep,
++        appearance: None,
++        about: vec![Target {
++            entity_type: EntityType::EmailThread,
++            entity_id: "thread-2".to_owned(),
++            part_id: None,
++        }],
++        prompt: None,
++        run_mode: None,
++        sends: None,
++        action: Some(EntityAction::Reply),
++        reason: None,
++    }
++}
++
++/// An entity suggestion to look at an item: done once opened.
++pub fn review_suggestion(key: &str) -> NewSuggestion {
++    NewSuggestion {
++        title: "Read the venue contract".to_owned(),
++        summary: "The venue sent its contract.".to_owned(),
++        action: Some(EntityAction::Review),
++        ..entity_suggestion(key)
++    }
++}
++
++/// `suggestion` as the feed shows it to a person who hasn't opened it since
++/// it was proposed.
++pub fn as_new(suggestion: &Suggestion) -> Suggestion {
++    Suggestion {
++        is_new: true,
++        ..suggestion.clone()
++    }
++}
++
++/// Accepting `suggestion` as it was read.
++pub fn shown(suggestion: &Suggestion) -> Accept {
++    Accept {
++        shown_updated_at: suggestion.updated_at,
++        by_person: false,
++    }
++}
++
++impl Harness {
++    /// The person accepts suggestion `id` in the app, as it is now.
++    pub async fn accept(
++        &self,
++        user: &MacroUserIdStr<'static>,
++        id: Uuid,
++    ) -> Result<(), SuggestionError> {
++        let shown = PgSuggestionRepo::new(self.pool.clone())
++            .suggestion(user, id)
++            .await
++            .unwrap()
++            .map_or_else(Utc::now, |suggestion| suggestion.updated_at);
++        self.service
++            .accept(
++                user,
++                SuggestionCaller::User,
++                id,
++                Accept {
++                    shown_updated_at: shown,
++                    by_person: true,
++                },
++            )
++            .await
++    }
++
++    /// An open session of `kind` in `owner`'s running generation, started
++    /// when none is running.
++    pub async fn session(&self, owner: &str, kind: &str) -> Uuid {
++        sqlx::query!(
++            r#"INSERT INTO suggestion_generation (id, user_id, trigger, status, started_at)
++               VALUES ($1, $2, 'nightly', 'generating', now())
++               ON CONFLICT (user_id) WHERE status = 'generating' DO NOTHING"#,
++            Uuid::now_v7(),
++            owner,
++        )
++        .execute(&self.pool)
++        .await
++        .unwrap();
++        let generation = sqlx::query_scalar!(
++            "SELECT id FROM suggestion_generation WHERE user_id = $1 AND status = 'generating'",
++            owner,
++        )
++        .fetch_one(&self.pool)
++        .await
++        .unwrap();
++        let session = Uuid::now_v7();
++        sqlx::query!(
++            r#"INSERT INTO suggestion_generation_session
++                 (session_id, generation_id, user_id, agent_id, kind, opened_at)
++               VALUES ($1, $2, $3, 'agent', $4, now())"#,
++            session,
++            generation,
++            owner,
++            kind,
++        )
++        .execute(&self.pool)
++        .await
++        .unwrap();
++        session
++    }
++
++    pub async fn close(&self, session: Uuid) {
++        sqlx::query!(
++            r#"UPDATE suggestion_generation_session
++               SET cleanup = 'deleted', ending = 'finished', ended_at = now(), cleanup_at = now()
++               WHERE session_id = $1"#,
++            session,
++        )
++        .execute(&self.pool)
++        .await
++        .unwrap();
++        sqlx::query!(
++            r#"UPDATE suggestion_generation SET status = 'ready'
++               WHERE id = (SELECT generation_id FROM suggestion_generation_session WHERE session_id = $1)"#,
++            session,
++        )
++        .execute(&self.pool)
++        .await
++        .unwrap();
++    }
++
++    pub async fn suggest(&self, session: Uuid, request: NewSuggestion) -> SuggestionWriteOutcome {
++        self.service
++            .suggest(&principal(OWNER), Some(session), request)
++            .await
++            .unwrap()
++    }
++
++    pub async fn changes(&self, suggestion: Uuid) -> Vec<(String, Option<String>)> {
++        sqlx::query!(
++            "SELECT action, reason FROM suggestion_change WHERE subject_id = $1 ORDER BY created_at, id",
++            suggestion,
++        )
++        .fetch_all(&self.pool)
++        .await
++        .unwrap()
++        .into_iter()
++        .map(|row| (row.action, row.reason))
++        .collect()
++    }
++}
+diff --git a/crates/agents/suggestions/tests/support/mod.rs b/crates/agents/suggestions/tests/support/mod.rs
+new file mode 100644
+index 00000000000..4e7c843283e
+--- /dev/null
++++ b/crates/agents/suggestions/tests/support/mod.rs
+@@ -0,0 +1,8 @@
++//! The suggestion service over Postgres, with fakes for everything else: the
++//! harness the service, resolution and adapter tests share.
++#![allow(dead_code, unused_imports)]
++
++pub mod harness;
++pub mod runs;
++
++pub use harness::*;
+diff --git a/crates/agents/suggestions/tests/support/runs.rs b/crates/agents/suggestions/tests/support/runs.rs
+new file mode 100644
+index 00000000000..a2b88040eb6
+--- /dev/null
++++ b/crates/agents/suggestions/tests/support/runs.rs
+@@ -0,0 +1,273 @@
++//! Background runs, through the service: starting one, and moving it along
++//! from its session's lifecycle events and the reconcile sweep.
++
++pub use suggestions_core::model::{
++    RunReport, RunStartError, SessionReadError, SessionState, StoredRun,
++};
++pub use suggestions_core::ports::{RunEventOutcome, RunsReconciled, SuggestionRuns};
++pub use suggestions_core::run::{Advanced, RunStateName, SessionEvent, SessionNews};
++
++pub use super::*;
++
++/// How the fake's next start goes.
++#[derive(Default, Clone, Copy, PartialEq)]
++pub enum StartsAs {
++    #[default]
++    Started,
++    NotStarted,
++    Uncertain,
++}
++
++/// A run the fake started.
++#[derive(Clone)]
++pub struct Started {
++    pub session: Uuid,
++    pub action: Uuid,
++    pub prompt: String,
++}
++
++/// Run sessions whose state the test sets, recording what they started,
++/// stopped and deleted. A session with no state set is missing; one in
++/// `unreadable` exists but can't be read. A stopped session's turn ends
++/// unfinished, unless `stops_ignored`.
++#[derive(Default)]
++pub struct FakeRuns {
++    pub started: Mutex<Vec<Started>>,
++    pub state: Mutex<HashMap<Uuid, SessionState>>,
++    pub unreadable: Mutex<HashSet<Uuid>>,
++    pub stopped: Mutex<Vec<Uuid>>,
++    pub stops_ignored: std::sync::atomic::AtomicBool,
++    pub deleted: Mutex<Vec<Uuid>>,
++    pub delete_fails: std::sync::atomic::AtomicBool,
++    pub starts_as: Mutex<StartsAs>,
++    /// When set, the next start says it began, then waits to be let through
++    /// before its session opens.
++    pub start_gate: Mutex<Option<StartGate>>,
++}
++
++/// Holds a start open: `entered` hears it began, `proceed` lets it go on.
++pub struct StartGate {
++    pub entered: tokio::sync::oneshot::Sender<()>,
++    pub proceed: tokio::sync::oneshot::Receiver<()>,
++}
++
++impl FakeRuns {
++    pub fn set(&self, session: Uuid, state: SessionState) {
++        self.state.lock().unwrap().insert(session, state);
++    }
++
++    pub fn started(&self) -> Vec<Started> {
++        self.started.lock().unwrap().clone()
++    }
++
++    pub fn last(&self) -> Started {
++        self.started().pop().unwrap()
++    }
++}
++
++#[async_trait::async_trait]
++impl RunSessions for FakeRuns {
++    async fn start(&self, run: &StoredRun, prompt: &str) -> Result<(), RunStartError> {
++        let gate = self.start_gate.lock().unwrap().take();
++        if let Some(gate) = gate {
++            let _ = gate.entered.send(());
++            let _ = gate.proceed.await;
++        }
++        let starts_as = *self.starts_as.lock().unwrap();
++        if starts_as == StartsAs::NotStarted {
++            return Err(RunStartError::NotStarted(rootcause::report!(
++                "the session didn't open"
++            )));
++        }
++        self.started.lock().unwrap().push(Started {
++            session: run.session,
++            action: run.action,
++            prompt: prompt.to_owned(),
++        });
++        self.set(run.session, SessionState::Running);
++        if starts_as == StartsAs::Uncertain {
++            return Err(RunStartError::Uncertain(rootcause::report!(
++                "the prompt's answer was lost"
++            )));
++        }
++        Ok(())
++    }
++
++    async fn state(&self, run: &StoredRun) -> Result<SessionState, SessionReadError> {
++        if self.unreadable.lock().unwrap().contains(&run.session) {
++            return Err(SessionReadError::Unreadable(rootcause::report!(
++                "the session service is down"
++            )));
++        }
++        self.state
++            .lock()
++            .unwrap()
++            .get(&run.session)
++            .copied()
++            .ok_or(SessionReadError::Missing)
++    }
++
++    /// A document, twice, and the session itself: what the run made, once each.
++    async fn produced(&self, run: &StoredRun) -> Result<Vec<Target>, rootcause::Report> {
++        Ok(vec![
++            comparison_doc(),
++            comparison_doc(),
++            session_target(run.session),
++        ])
++    }
++
++    async fn stop(&self, run: &StoredRun) -> Result<(), rootcause::Report> {
++        self.stopped.lock().unwrap().push(run.session);
++        if !self.stops_ignored.load(std::sync::atomic::Ordering::SeqCst) {
++            self.set(run.session, SessionState::Failed);
++        }
++        Ok(())
++    }
++
++    async fn delete(&self, run: &StoredRun) -> Result<(), rootcause::Report> {
++        if self.delete_fails.load(std::sync::atomic::Ordering::SeqCst) {
++            return Err(rootcause::report!("the session wasn't deleted"));
++        }
++        self.deleted.lock().unwrap().push(run.session);
++        self.state.lock().unwrap().remove(&run.session);
++        Ok(())
++    }
++}
++
++pub const RUN_AGENT: Uuid = Uuid::from_u128(0xa2a2);
++
++pub fn comparison_doc() -> Target {
++    Target {
++        entity_type: EntityType::Document,
++        entity_id: "comparison-doc".to_owned(),
++        part_id: None,
++    }
++}
++
++pub fn session_target(session: Uuid) -> Target {
++    Target {
++        entity_type: EntityType::AgentSession,
++        entity_id: session.to_string(),
++        part_id: None,
++    }
++}
++
++/// A harness whose service runs background suggestions in a [`FakeRuns`].
++pub async fn run_harness(pool: PgPool) -> (Harness, Arc<FakeRuns>) {
++    let mut h = harness(pool, true).await;
++    let runs = Arc::new(FakeRuns::default());
++    h.service = h.service.with_runs(runs.clone(), RUN_AGENT);
++    (h, runs)
++}
++
++impl Harness {
++    /// A background prompt suggestion of the person's, from a suggestions
++    /// session.
++    pub async fn background(&self, key: &str) -> Suggestion {
++        let session = self.session(OWNER, "suggestions").await;
++        self.suggest(
++            session,
++            prompt_suggestion(key, "Compare the supplier quotes"),
++        )
++        .await
++        .suggestion
++        .unwrap()
++    }
++
++    /// Suggestion `id` as the person's feed shows it, open or done.
++    pub async fn in_feed(&self, id: Uuid) -> Option<Suggestion> {
++        let feed = self
++            .service
++            .feed(&user(OWNER), SuggestionCaller::User, None, None)
++            .await
++            .unwrap();
++        feed.suggestions
++            .into_iter()
++            .chain(feed.done.into_iter().flatten())
++            .find(|suggestion| suggestion.id == id)
++    }
++
++    /// Suggestion `id` as stored.
++    pub async fn stored(&self, id: Uuid) -> Suggestion {
++        PgSuggestionRepo::new(self.pool.clone())
++            .suggestion(&user(OWNER), id)
++            .await
++            .unwrap()
++            .unwrap()
++    }
++
++    /// Where run `session` is, as stored.
++    pub async fn run_state(&self, session: Uuid) -> RunStateName {
++        PgSuggestionRepo::new(self.pool.clone())
++            .run(session)
++            .await
++            .unwrap()
++            .unwrap()
++            .state
++            .name()
++    }
++
++    /// Suggestions session `session` rewrites suggestion `id` with `change`.
++    pub async fn rewrite_as(
++        &self,
++        session: Uuid,
++        id: Uuid,
++        change: RewriteSuggestion,
++    ) -> SuggestionWriteOutcome {
++        self.service
++            .rewrite(
++                &principal(OWNER),
++                Some(session),
++                id,
++                RewriteSuggestion {
++                    reason: "Things moved".to_owned(),
++                    ..change
++                },
++            )
++            .await
++            .unwrap()
++    }
++
++    pub async fn reconcile(&self) -> RunsReconciled {
++        self.service.reconcile_runs().await.unwrap()
++    }
++
++    /// One sweep moves run `session`, and only it, to `to`.
++    pub async fn sweeps_to(&self, session: Uuid, to: RunStateName) {
++        let expected = RunsReconciled {
++            checked: 1,
++            moved: 1,
++            settled: usize::from(to.is_settled()),
++            failed: 0,
++        };
++        assert_eq!(self.reconcile().await, expected, "to {to:?}");
++        assert_eq!(self.run_state(session).await, to);
++    }
++
++    pub async fn news(&self, session: Uuid, news: SessionNews) -> RunEventOutcome {
++        self.service
++            .on_session_event(SessionEvent { session, news })
++            .await
++            .unwrap()
++    }
++}
++
++/// Age every run as if it started, and entered its state, `by` earlier.
++pub async fn age_runs(pool: &PgPool, by: chrono::Duration) {
++    sqlx::query!(
++        r#"UPDATE suggestion_run
++           SET started_at = started_at - $1::interval,
++               state_changed_at = state_changed_at - $1::interval"#,
++        sqlx::postgres::types::PgInterval::try_from(by).unwrap(),
++    )
++    .execute(pool)
++    .await
++    .unwrap();
++}
++
++pub const STAYED: RunsReconciled = RunsReconciled {
++    checked: 1,
++    moved: 0,
++    settled: 0,
++    failed: 0,
++};

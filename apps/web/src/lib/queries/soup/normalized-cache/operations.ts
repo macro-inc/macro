@@ -119,6 +119,157 @@ export function dropSearchEntities(
   });
 }
 
+/**
+ * Removes entities from every cached search now, and from each search still
+ * loading again once it has loaded: its response may have been read before
+ * they went, and a next page is joined to the pages the search held when it
+ * started. Unlike `removeSearchEntities`, it cancels no search.
+ */
+export function dropSearchEntitiesNowAndWhenLoaded(
+  entityIds: Set<string>,
+  matches?: (item: UnifiedSearchResponseItem, id: string) => boolean
+): void {
+  dropSearchEntities(entityIds, matches);
+  whenLoadingSearchesLand((queryKey) =>
+    dropSearchEntities(entityIds, matches, queryKey)
+  );
+}
+
+/**
+ * Calls `landed` with each search loading now once it has loaded. Returns a
+ * function that stops waiting for the ones still loading.
+ */
+function whenLoadingSearchesLand(
+  landed: (queryKey: QueryKey) => void
+): () => void {
+  const cache = queryClient.getQueryCache();
+  const loading = new Set(
+    cache
+      .findAll({
+        queryKey: soupKeys.search._def,
+        predicate: (query) => query.state.fetchStatus !== 'idle',
+      })
+      .map((query) => query.queryHash)
+  );
+  if (loading.size === 0) return () => {};
+
+  const stop = cache.subscribe((event) => {
+    const { query } = event;
+    if (!loading.has(query.queryHash)) return;
+
+    if (event.type === 'removed') {
+      loading.delete(query.queryHash);
+    } else if (query.state.fetchStatus === 'idle') {
+      loading.delete(query.queryHash);
+      landed(query.queryKey);
+    }
+
+    if (loading.size === 0) stop();
+  });
+  return stop;
+}
+
+type SearchEntityRestorePoint = {
+  /** Puts each held result its search has lost since back where it was. */
+  restore: () => void;
+  /** Reads again the searches that held the results. */
+  refresh: () => void;
+};
+
+/**
+ * Where entities of one type sit in the cached search results now. A deletion
+ * the server pushes drops them from every cached search
+ * (`dropDeletedSearchResults`), and restoring them pushes nothing a search
+ * keeps, so whoever restores them puts them back with `restore`.
+ */
+export function searchEntityRestorePoint(
+  entityIds: ReadonlySet<string>,
+  type: UnifiedSearchResponseItem['type'],
+  queryKey: QueryKey = soupKeys.search._def
+): SearchEntityRestorePoint {
+  const held = queryClient
+    .getQueriesData<SoupSearchInfiniteData>({ queryKey })
+    .flatMap(([queryKey, data]) => {
+      const results = (data?.pages ?? []).flatMap((page, pageIndex) =>
+        page.results.flatMap((result, index) => {
+          const id = getSearchResultId(result);
+          return result.type === type && entityIds.has(id)
+            ? [{ id, pageIndex, index, result }]
+            : [];
+        })
+      );
+      return results.length > 0 ? [{ queryKey, results }] : [];
+    });
+
+  return {
+    restore: () => {
+      for (const { queryKey, results } of held) {
+        queryClient.setQueryData<SoupSearchInfiniteData>(queryKey, (prev) => {
+          if (!prev || prev.pages.length === 0) return prev;
+          const listed = new Set(
+            prev.pages.flatMap((page) =>
+              page.results.flatMap((result) =>
+                result.type === type ? [getSearchResultId(result)] : []
+              )
+            )
+          );
+          const lost = results.filter(({ id }) => !listed.has(id));
+          if (lost.length === 0) return prev;
+
+          const pages = [...prev.pages];
+          // In list order, so each one goes back after the ones before it.
+          for (const { pageIndex, index, result } of lost) {
+            const at = Math.min(pageIndex, pages.length - 1);
+            const pageResults = [...pages[at].results];
+            pageResults.splice(Math.min(index, pageResults.length), 0, result);
+            pages[at] = { ...pages[at], results: pageResults };
+          }
+          return { ...prev, pages };
+        });
+      }
+    },
+    refresh: () => {
+      for (const { queryKey } of held) {
+        fireAndForget(
+          queryClient.invalidateQueries({ queryKey, exact: true }),
+          'soup-normalized-cache'
+        );
+      }
+    },
+  };
+}
+
+/**
+ * Takes entities of one type out of every cached search now, and out of each
+ * search still loading once it lands, for a change the server has yet to make.
+ * Its `restore` stops taking them and puts each one back as the search last
+ * held it.
+ */
+export function hideSearchEntities(
+  entityIds: ReadonlySet<string>,
+  type: UnifiedSearchResponseItem['type']
+): SearchEntityRestorePoint {
+  const ids = new Set(entityIds);
+  const matches = (item: UnifiedSearchResponseItem) => item.type === type;
+  const points = [searchEntityRestorePoint(ids, type)];
+  dropSearchEntities(ids, matches);
+  const stop = whenLoadingSearchesLand((queryKey) => {
+    points.push(searchEntityRestorePoint(ids, type, queryKey));
+    dropSearchEntities(ids, matches, queryKey);
+  });
+
+  return {
+    restore: () => {
+      stop();
+      // Newest first: a search that landed later holds the newer copy.
+      for (const point of [...points].reverse()) point.restore();
+    },
+    refresh: () => {
+      for (const point of points) point.refresh();
+    },
+  };
+}
+
 /** What a write tells the Soup lists about the entity it wrote. */
 export type SoupEntityWrite =
   | { ownTouch: true; refreshGraphql?: boolean }

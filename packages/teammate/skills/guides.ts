@@ -30,6 +30,33 @@ export const guides: readonly Guide[] = [
     origin: 'vendored',
     license: 'MIT',
   },
+  {
+    name: 'write-brain-tests',
+    useWhen:
+      'Use when you add or change a capability, skill or migration in your own brain, or a script you wrote has worked twice and should become a tested capability.',
+    never:
+      'Never to test other people’s code, or to skip a test: a new capability without one is refused by land.',
+    origin: 'macro',
+    license: 'AGPL-3.0',
+  },
+  {
+    name: 'patch-library',
+    useWhen:
+      'Use when a bug in a library you run on (@macro-inc/teammate, @macro-inc/muppet, or another installed package) blocks you and you know the line that is wrong: patch it with patchLibrary, recordPatch and land.',
+    never:
+      'Never for your own code (change it in a worktree and land it), and never to change the guards, credentials, redaction, budget enforcement, the vault or patching itself.',
+    origin: 'macro',
+    license: 'AGPL-3.0',
+  },
+  {
+    name: 'home-manager',
+    useWhen:
+      'Use when a tool you want is not on your computer, when you want one set up your way, or to see, undo or clean up what you installed: your environment is yours, in home/ with Home Manager.',
+    never:
+      'Never for your brain’s own JavaScript packages (package.json and bun.lock come with your computer image).',
+    origin: 'macro',
+    license: 'AGPL-3.0',
+  },
 ];
 
 /** The file a guide's instructions are in. */

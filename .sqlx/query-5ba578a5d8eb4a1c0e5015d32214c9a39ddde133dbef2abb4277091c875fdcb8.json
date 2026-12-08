@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    SELECT 1 AS \"writing!\" FROM import_run\n                    WHERE user_id = $1 AND source = $2 AND status = 'importing'\n                      AND review_id = $3\n                    FOR SHARE\n                    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "writing!",
+        "type_info": "Int4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5ba578a5d8eb4a1c0e5015d32214c9a39ddde133dbef2abb4277091c875fdcb8"
+}

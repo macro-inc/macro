@@ -30,15 +30,7 @@ export const makeMarkUnreadAction = () => {
     const failed = targets.filter((_, i) => results[i]?.status === 'rejected');
     if (failed.length > 0) {
       toast.failure(t('entityActions.toastMarkUnreadFailed'));
-      return;
     }
-
-    toast.success(
-      targets.length > 1
-        ? t('entityActions.toastMarkedUnreadCount', { count: targets.length })
-        : t('entityActions.toastMarkedUnread'),
-      { duration: 3_000, stack: true, hideOnMobile: true }
-    );
   };
 
   /** Signature parity with the mark-done actions — no navigation or
@@ -69,22 +61,14 @@ export const makeMarkReadAction = () => {
 
     const results = await Promise.allSettled(
       targets.map((entity) =>
-        markSeenMutation.mutateAsync({ threadId: entity.id })
+        markSeenMutation.mutateAsync({ threadId: entity.id, unread: true })
       )
     );
 
     const failed = targets.filter((_, i) => results[i]?.status === 'rejected');
     if (failed.length > 0) {
       toast.failure(t('entityActions.toastMarkReadFailed'));
-      return;
     }
-
-    toast.success(
-      targets.length > 1
-        ? t('entityActions.toastMarkedReadCount', { count: targets.length })
-        : t('entityActions.toastMarkedRead'),
-      { duration: 3_000, stack: true, hideOnMobile: true }
-    );
   };
 
   /** Signature parity with the mark-done actions — no navigation or

@@ -106,7 +106,8 @@ test('replays a disconnected trash and restores All Mail without a Soup read', a
   await page.context().setOffline(true);
   try {
     await moved.getByRole('button', { name: 'Undo' }).click();
-    await expect(notice(page, 'Restored from Trash')).toBeVisible();
+    // Admitted offline: the row is back before the provider hears of it.
+    await expect.poll(() => rowIds(page)).toContain(thread);
     expect(await isTrashed()).toBe(true);
     injectMissingEffect = true;
   } finally {

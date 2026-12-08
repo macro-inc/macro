@@ -150,6 +150,8 @@ export const designReview = () => {
 export interface CalendarServer {
   /** The events every occurrence read answers with. */
   events: WireItem[];
+  /** The calendars every read of the viewer's calendar list answers with. */
+  calendars: unknown[];
   /** Every event change the app sent, in order. */
   patches: { path: string; eventId: string; body: Record<string, unknown> }[];
   /** The path of every read of the viewer's calendar list. */
@@ -190,6 +192,7 @@ export async function answerCalendar(
   };
   const server: CalendarServer = {
     events: initial.events,
+    calendars: initial.calendars ?? [],
     patches: [],
     calendarListReads: [],
     colorWrites: [],
@@ -221,7 +224,7 @@ export async function answerCalendar(
   const customColors = new Map<string, string>();
   await page.route('**/calendar/calendars', (route) => {
     server.calendarListReads.push(new URL(route.request().url()).pathname);
-    const calendars = (initial.calendars ?? []).map((calendar) => {
+    const calendars = server.calendars.map((calendar) => {
       const { id } = calendar as { id: string };
       return {
         ...(calendar as object),

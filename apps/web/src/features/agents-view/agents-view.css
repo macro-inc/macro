@@ -153,60 +153,6 @@
 		color: var(--green);
 	}
 
-	/* Work mode: a stepped, square "cog" rather than a smooth ring */
-	:where(.agents-scope)[data-mode="work"] .spin {
-		border-radius: 2px;
-		border: 1.5px solid var(--surface-4);
-		border-top-color: var(--ink-subtle);
-		border-right-color: var(--ink-subtle);
-		animation: spin 1.2s steps(8) infinite;
-	}
-
-	@keyframes pulse {
-		0%,
-		100% {
-			opacity: 1;
-		}
-
-		50% {
-			opacity: 0.35;
-		}
-	}
-
-	:where(.agents-scope) .stdot.waiting::after {
-		display: none;
-	}
-
-	:where(.agents-scope) .stdot {
-		display: inline-flex;
-		align-items: center;
-		gap: 5px;
-		font-size: 11px;
-		color: var(--ink-subtle);
-		white-space: nowrap;
-	}
-
-	:where(.agents-scope) .stdot::before {
-		content: "";
-		width: 6px;
-		height: 6px;
-		border-radius: 50%;
-		background: var(--ink-disabled);
-	}
-
-	:where(.agents-scope) .stdot.running::before {
-		background: var(--green);
-		animation: pulse 1.6s ease-in-out infinite;
-	}
-
-	:where(.agents-scope) .stdot.waiting::before {
-		background: var(--amber);
-	}
-
-	:where(.agents-scope) .stdot.failed::before {
-		background: var(--red);
-	}
-
 	/* ---------- Main ---------- */
 	:where(.agents-scope) .main {
 		display: flex;
@@ -306,14 +252,23 @@
 		gap: 20px;
 	}
 
-	/* Keep the greeting above center, independent of the draft and repository bar height. */
+	/* Keep the greeting above center, independent of the draft and repository
+	   bar height. A notice sits in the first row, which never shrinks below
+	   40% - 60px and grows only for a notice taller than that, so showing or
+	   dismissing it leaves the composer put. Home's grid copies this track. */
 	.agents-view .newchat[data-active] {
 		display: grid;
 		grid-template-columns: minmax(0, 1fr);
-		grid-template-rows: max(0px, calc(40% - 60px)) auto 1fr;
+		grid-template-rows: minmax(max(0px, calc(40% - 60px)), auto) auto 1fr;
 		justify-items: center;
 		align-items: start;
 		gap: 0;
+	}
+
+	.agents-view .newchat > .notice {
+		grid-row: 1;
+		width: 100%;
+		max-width: 720px;
 	}
 
 	.agents-view .newchat > .col {
@@ -2141,12 +2096,6 @@
 		flex: 1;
 		overflow: auto;
 		padding: 20px 16px;
-	}
-
-	@keyframes spin {
-		to {
-			transform: rotate(360deg);
-		}
 	}
 
 	/* Bottom padding matches ChannelInputContainer (pb-2.5) so the composer

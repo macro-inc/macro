@@ -1,6 +1,7 @@
 // A reply run sees the card, the reply never waits on the appraisal, and neither can cost a reply.
 import { expect, test } from 'bun:test';
 import { invoke } from '../../../../test/invoke.ts';
+import { currentWake, wakes } from '../../../agent/wakes.ts';
 import { appraiseAfter, showPeople } from '../../../events/handlers/people.ts';
 import type { Conversation, Entry } from '../../chat/entry.ts';
 import type { History } from '../../chat/history.ts';
@@ -141,25 +142,31 @@ test('a broken record costs the card, never the reply', async () => {
 });
 
 test('the appraisal starts after the reply and nothing waits for it', async () => {
-  let answer: (text: string) => void = () => undefined;
+  const answer = Promise.withResolvers<string>();
+  const askedFrom = Promise.withResolvers<string | undefined>();
   let asked = 0;
   const { keeping, log, store } = kept({
     ask: () => {
       asked += 1;
-      return new Promise<string>((resolve) => {
-        answer = resolve;
-      });
+      askedFrom.resolve(currentWake());
+      return answer.promise;
     },
   });
   const people = peoplePort(keeping, { log, stream: 'people' });
+  const registry = wakes();
+  const reply = wake('conversations', conversation(false));
+  registry.started(reply.wake.event, '0190e3b0-0000-7000-8000-0000000000c1');
   // The model hasn't answered, and the hook has already returned.
-  await appraiseAfter(wake('conversations', conversation(false)), { people });
-  expect(await store.load(ada)).toBeUndefined();
-  await appraiseAfter(wake('schedules', conversation(false)), { people });
+  await appraiseAfter(reply, { people, wakes: registry });
+  expect((await store.load(ada))?.events ?? []).toEqual([]);
+  await appraiseAfter(wake('schedules', conversation(false)), {
+    people,
+    wakes: registry,
+  });
   // Let the appraisal reach the model, then let the model answer.
-  while (asked === 0) await Promise.resolve();
+  expect(await askedFrom.promise).toBe('0190e3b0-0000-7000-8000-0000000000c1');
   expect(asked).toBe(1);
-  answer(
+  answer.resolve(
     JSON.stringify({
       events: [
         {
@@ -171,7 +178,9 @@ test('the appraisal starts after the reply and nothing waits for it', async () =
       ],
     })
   );
-  while ((await store.load(ada)) === undefined) await Promise.resolve();
+  while ((await store.load(ada))?.events.length !== 1) await Promise.resolve();
+  // Seen with no model, as well as appraised.
+  expect((await store.load(ada))?.seen?.count).toBe(1);
   expect((await store.load(ada))?.events[0]).toMatchObject({
     act: 'helped',
     private: false,
@@ -183,7 +192,7 @@ test('a failing appraisal never hurts the reply path', async () => {
   const people = peoplePort(
     {
       section: async () => '',
-      appraiseExchange: async () => {
+      observe: async () => {
         throw new Error('boom');
       },
     },
@@ -227,14 +236,21 @@ test("remembering and forgetting act for the message's author by Macro's record,
   expect(told).toContain('Oslo');
   expect(told).not.toContain('Lima');
   expect(told).not.toMatch(/like|trust|respect/);
-  expect(await forgetPerson({ keeping }, asking)).toMatch(/^Forgotten/);
+  expect(await forgetPerson({ keeping, clock }, asking)).toMatch(/^Forgotten/);
   expect(JSON.stringify(await store.load(ada))).not.toContain('Oslo');
   expect(JSON.stringify(await store.load('macro|bo@example.com'))).toContain(
     'Lima'
   );
   // An id is required from Macro's record: input without the message is refused.
   expect(
-    (await invoke(peopleModule, 'forgetPerson', { keeping }, { id: ada })).kind
+    (
+      await invoke(
+        peopleModule,
+        'forgetPerson',
+        { keeping, clock },
+        { id: ada }
+      )
+    ).kind
   ).toBe('invalid');
 });
 
@@ -249,7 +265,7 @@ test("forgetting refuses anyone who isn't a person", async () => {
       await invoke(
         peopleModule,
         'forgetPerson',
-        { keeping: bot },
+        { keeping: bot, clock },
         { channelId: 'c', messageId: 'm' }
       )
     ).kind

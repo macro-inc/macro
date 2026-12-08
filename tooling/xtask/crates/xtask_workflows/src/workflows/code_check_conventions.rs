@@ -8,6 +8,9 @@
 //! `severity: error` findings; `warning`/`hint` rules surface through
 //! CodeRabbit's ast-grep integration on changed code instead. The rules encode
 //! conventions from `docs/development/style-guide.md` at the repo root.
+//!
+//! The Python repository checks run in every `PR CI` run in `repository checks`
+//! (`code_check_repository.rs`) instead.
 
 use gh_workflow::{Event, Job, Level, Permissions, Run, Step, Workflow, WorkflowCall};
 use xtask_paths::RepoGlob;
@@ -18,7 +21,7 @@ use crate::workflows::{runners, steps, vars};
 pub const PATHS: &[RepoGlob<'static>] = &[
     xtask_paths::repo_glob!("crates/**"),
     xtask_paths::repo_glob!("services/**"),
-    xtask_paths::repo_glob!("tooling/xtask/**"),
+    xtask_paths::repo_glob!("tooling/**"),
     xtask_paths::repo_glob!("apps/web/**"),
     xtask_paths::repo_glob!("packages/**"),
     xtask_paths::repo_glob!("rules/**"),

@@ -1,9 +1,10 @@
 /**
  * The judge: a model that grades a run against its fixture's rubric, from
- * what the run did and said, never told which brain or model ran it.
+ * what the run did and said, never told which brain or model ran it. It is
+ * one side call on the package's `deep` role, the teammate's strongest.
  */
-import { query } from '@anthropic-ai/claude-agent-sdk';
 import { z } from 'zod';
+import type { Side } from '../behavior/context/side.ts';
 import type { Fixture } from './fixture.ts';
 import type { RunResult } from './run.ts';
 
@@ -50,33 +51,41 @@ const jsonIn = (text: string): unknown => {
   }
 };
 
-/** Grades a run; the judge's own usage is returned too, for the spend report. */
+/** How long the judge may take over one run. */
+const judgeTimeoutMs = 5 * 60_000;
+
+/** Grades a run with `side`, whose spend lands in `spent`; the judge's own cost is returned too, for the spend report. */
 export const judge = async (
   fixture: Fixture,
   run: RunResult,
-  model: string
-): Promise<{ readonly verdict: Verdict; readonly costUsd: number }> => {
-  let text = '';
+  ask: (spent: (costUsd: number) => void) => Side
+): Promise<{
+  readonly verdict: Verdict;
+  readonly costUsd: number;
+  readonly judged: boolean;
+}> => {
   let costUsd = 0;
-  for await (const message of query({
-    prompt: blind(fixture, run),
-    options: {
-      model,
-      systemPrompt: instructions,
-      tools: [],
-      maxTurns: 1,
-      settingSources: [],
-      env: {
-        PATH: process.env.PATH,
-        HOME: process.env.HOME,
-        CLAUDE_CONFIG_DIR: process.env.CLAUDE_CONFIG_DIR,
+  let text: string;
+  try {
+    text = await ask((cost) => {
+      costUsd += cost;
+    })({
+      prompt: blind(fixture, run),
+      system: instructions,
+      role: 'deep',
+      timeoutMs: judgeTimeoutMs,
+      purpose: 'eval-judge',
+    });
+  } catch (error) {
+    return {
+      verdict: {
+        pass: false,
+        score: 0,
+        reason: `the judge failed: ${error instanceof Error ? error.message : String(error)}`,
       },
-    },
-  })) {
-    if (message.type === 'assistant')
-      for (const block of message.message.content)
-        if (block.type === 'text') text += block.text;
-    if (message.type === 'result') costUsd = message.total_cost_usd;
+      costUsd,
+      judged: false,
+    };
   }
   const parsed = Graded.safeParse(jsonIn(text));
   return {
@@ -88,5 +97,6 @@ export const judge = async (
           reason: `unreadable verdict: ${text.slice(0, 200)}`,
         },
     costUsd,
+    judged: true,
   };
 };

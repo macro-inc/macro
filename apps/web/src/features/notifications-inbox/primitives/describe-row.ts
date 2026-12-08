@@ -4,12 +4,14 @@ import {
   channelPlace,
 } from '@notifications/channel-place';
 import {
+  channelMessagePreview,
   getNotificationAction,
   getNotificationContent,
   getNotificationTargetName,
   pingedBy,
   pingPlace,
   reactionText,
+  withoutReplyQuotes,
 } from '@notifications/notification-metadata';
 import {
   getNotificationSenderFallbackName,
@@ -165,7 +167,7 @@ function describeNotification(
         ? join(actor, 'started a conversation')
         : join(actor, 'invited you to', metadata.content.channelName),
       subject:
-        metadata.content.messageContent ||
+        withoutReplyQuotes(metadata.content.messageContent ?? '').trim() ||
         metadata.content.channelName ||
         entityName,
     }))
@@ -332,7 +334,7 @@ const rootMessage = (row: NotificationInboxRow) => {
         },
         ({ content }) =>
           content.messageId === row.threadId
-            ? content.messageContent
+            ? channelMessagePreview(content)
             : undefined
       )
       .otherwise(() => undefined);
@@ -347,7 +349,8 @@ const spokenText = (notification: UnifiedNotification) =>
     .with({ tag: 'new_email' }, ({ content }) => content.snippet)
     .with(
       { tag: 'channel_invite' },
-      ({ content }) => content.messageContent ?? undefined
+      ({ content }) =>
+        withoutReplyQuotes(content.messageContent ?? '').trim() || undefined
     )
     .otherwise(() => getNotificationContent(notification));
 

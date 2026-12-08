@@ -2,7 +2,7 @@
 import { expect, test } from 'bun:test';
 import type { RunOptions, Started } from '../../../context/shell.ts';
 import { fixedClock } from '../../../context/test/fakes.ts';
-import { xClipboard } from '../clipboard.ts';
+import { serveScript, xClipboard } from '../clipboard.ts';
 
 type Spawned = {
   readonly argv: readonly string[];
@@ -42,20 +42,21 @@ const fake = (
   return { started, ran, clipboard };
 };
 
-test('a copy is served from stdin by a detached xclip that lasts 20 seconds or one paste', async () => {
+test('a copy is served from stdin by a detached xclip that lasts 20 seconds or one paste, marked for the harness meanwhile', async () => {
   const { started, clipboard } = fake();
   await clipboard.put('the-value-0123456789');
   expect(started).toEqual([
     {
       argv: [
-        'timeout',
+        'sh',
+        '-c',
+        serveScript,
+        'sh',
+        'state/shared/clipboard-secrets',
         '20',
-        'xclip',
-        '-selection',
-        'clipboard',
-        '-loops',
         '1',
-        '-quiet',
+        // When the mark's time is up: the 20 s limit and a 10 s margin.
+        '1794398430',
       ],
       options: { stdin: 'the-value-0123456789', detached: true },
     },
@@ -96,7 +97,47 @@ test('a shorter hold is passed to timeout, to the millisecond, and never past 20
   await clipboard.put('code', 8_000);
   await clipboard.put('code', 4_321.9);
   await clipboard.put('code', 60_000);
-  expect(started.map(({ argv }) => argv[1])).toEqual(['8', '4.321', '20']);
+  expect(started.map(({ argv }) => argv[5])).toEqual(['8', '4.321', '20']);
+  // The mark lasts the whole limit and a margin whatever the hold; each put
+  // waits 150 ms to see its server start, so they are made at 12:00:00, .15
+  // and .3.
+  expect(started.map(({ argv }) => argv[7])).toEqual([
+    '1794398430',
+    '1794398431',
+    '1794398431',
+  ]);
+  // Never `timeout 0`, which is no limit at all.
+  await clipboard.put('code', 0.4);
+  expect(started.at(-1)?.argv[5]).toBe('0.001');
+});
+
+test('the server marks the clipboard with when its time is up while xclip serves it, under $HOME, and removes the mark after', async () => {
+  const { mkdtempSync, mkdirSync, writeFileSync, chmodSync, readdirSync } =
+    await import('node:fs');
+  const { join } = await import('node:path');
+  const { tmpdir } = await import('node:os');
+  const home = mkdtempSync(join(tmpdir(), 'clipboard-home-'));
+  const bin = join(home, 'bin');
+  mkdirSync(bin);
+  const marks = 'state/shared/clipboard-secrets';
+  // Stands in for `timeout … xclip`: copies the marks while it serves.
+  writeFileSync(
+    join(bin, 'timeout'),
+    `#!/bin/sh\ncat "$HOME/${marks}"/* > "$HOME/seen"\ncat > /dev/null\nexit 3\n`
+  );
+  chmodSync(join(bin, 'timeout'), 0o755);
+  // Already past, so the shell doesn't wait it out.
+  const ends = String(Math.floor(Date.now() / 1000) - 1);
+  const served = Bun.spawnSync(
+    ['sh', '-c', serveScript, 'sh', marks, '20', '1', ends],
+    {
+      env: { HOME: home, PATH: `${bin}:${process.env.PATH ?? ''}` },
+      stdin: new TextEncoder().encode('the-value'),
+    }
+  );
+  expect(served.exitCode).toBe(3);
+  expect((await Bun.file(join(home, 'seen')).text()).trim()).toBe(ends);
+  expect(readdirSync(join(home, marks))).toEqual([]);
 });
 
 test('xclip waits for the display to be ready', async () => {

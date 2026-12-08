@@ -10,6 +10,8 @@ import type { MergedRecord } from './mergedRecord';
 import type { MergeEmailSync } from './mergeEmailSync';
 import type { MergeMoves } from './mergeMoves';
 import type { MergePreviewBlocked } from './mergePreviewBlocked';
+import type { MergePreviewLinkedinConflict } from './mergePreviewLinkedinConflict';
+import type { MergePreviewPeopleMerges } from './mergePreviewPeopleMerges';
 import type { MergePreviewSharingRules } from './mergePreviewSharingRules';
 import type { MergeRecordType } from './mergeRecordType';
 import type { SharedPipeline } from './sharedPipeline';
@@ -26,8 +28,10 @@ export interface MergePreview {
   /** The domains (or addresses) the record that stays has after the merge,
 its own first. */
   identifiers: string[];
+  linkedinConflict?: MergePreviewLinkedinConflict;
   /** What moves. */
   moves: MergeMoves;
+  peopleMerges?: MergePreviewPeopleMerges;
   /** The kind of record merged. */
   recordType: MergeRecordType;
   /** Changes whenever anything shown here changes; the commit must name it. */

@@ -1,7 +1,7 @@
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { isMobileWidth } from '@core/mobile/mobileWidth';
 import Copy from '@icon/system/regular/copy.svg';
-import { Button, Dialog } from '@ui';
+import { CopyButton, Dialog } from '@ui';
 import { Show } from 'solid-js';
 
 /**
@@ -14,7 +14,7 @@ export function PasteTextViewer(props: {
   onOpenChange: (open: boolean) => void;
   title: string;
   content: string;
-  onCopy: () => void;
+  onCopy: () => Promise<boolean>;
 }) {
   const lineCount = () => props.content.split('\n').length;
   const lineLabel = () =>
@@ -25,15 +25,17 @@ export function PasteTextViewer(props: {
       <span>{props.title}</span>
       <div class="flex items-center gap-2">
         <span>{lineLabel()}</span>
-        <Button
+        <CopyButton
           variant="ghost"
           size="icon-sm"
           class="text-ink-extra-muted/50"
           tooltip="Copy"
-          on:click={() => props.onCopy()}
-        >
-          <Copy class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
+          aria-label="Copy"
+          onClick={() => props.onCopy()}
+          icon={
+            <Copy class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+          }
+        />
       </div>
     </>
   );

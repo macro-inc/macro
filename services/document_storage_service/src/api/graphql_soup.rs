@@ -1,8 +1,10 @@
 mod telemetry;
 
+use std::sync::Arc;
+
 use crate::api::context::{ApiContext, AuthorizationService};
 use crate::api::folders_query::DssFoldersQueryReader;
-use agent_session::outbound::postgres::PgAgentSessionRepo;
+use agent_session_outbound::postgres::PgAgentSessionRepo;
 use async_graphql::{Data, http::GraphiQLSource};
 use async_graphql_axum::{GraphQLRequest, GraphQLResponse};
 use axum::{
@@ -14,18 +16,20 @@ use axum::{
     routing::{get, post},
 };
 use axum_extra::extract::Cached;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
 use complete_graph::{GraphqlRequestParts, MAIL_CACHE_PROFILE_HEADER, MailCacheProfile};
-use entity_registry::OwnerGrantPolicy;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use graphql_soup::email_mutation_thread_loader;
-use macro_authorization::{
-    MacroUserAuthentication, OptionalMacroAuthorizationExtractor, UserOrInternalService,
-    UserOrInternalServiceAuthorization,
-};
 use macro_user_id::user_id::MacroUserIdStr;
 use soup_sync_stream::PageBudget;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternalService,
+    macro_authorization_inbound::UserOrInternalServiceAuthorization,
+};
 
 pub(crate) mod stream;
 mod websocket;
@@ -86,6 +90,7 @@ async fn graphql_handler(
         state.graphql_soup_schema.execute(
             request
                 .data(mail_profile)
+                .data(passwords_viewer(auth.authorization.as_ref()))
                 .data(GraphqlRequestParts::new(request_parts)),
         )
     })
@@ -102,6 +107,15 @@ fn graphql_response(result: async_graphql::Response) -> Response {
     response
 }
 
+/// The span records the account the socket is authenticated as, by its opaque
+/// id. The client's identity check compares Macro user ids and records only a
+/// SHA-256 of the signed-in one (`user.id_hash`), so matching a mismatched
+/// socket to its upgrade goes through `macro_user`, which holds both ids.
+#[tracing::instrument(
+    skip_all,
+    name = "graphql.websocket.upgrade",
+    fields(viewer.id = tracing::field::Empty)
+)]
 async fn subscription_handler(
     State(state): State<ApiContext>,
     Cached(auth): Cached<
@@ -123,10 +137,33 @@ async fn subscription_handler(
     let macro_user_id = acting_user.macro_user_id.clone();
     let organization_id = acting_user.user_context.organization_id.map(i64::from);
     let viewer_id = opaque_viewer_id(acting_user);
+    if let Some(viewer_id) = viewer_id {
+        tracing::Span::current().record("viewer.id", tracing::field::display(viewer_id));
+    }
 
     let schema = state.graphql_soup_schema.clone();
-    let data = graphql_subscription_context_data(&state, macro_user_id, organization_id, viewer_id);
+    let mut data =
+        graphql_subscription_context_data(&state, macro_user_id, organization_id, viewer_id);
+    data.insert(passwords_viewer(auth.authorization.as_ref()));
     upgrade.serve(schema, data)
+}
+
+/// The vault actor: only a person's own signed-in session, as the REST vault
+/// routes require. API keys, SDK and program tokens, bots acting for a user and
+/// internal services read no vault.
+fn passwords_viewer(
+    authorization: Option<&UserOrInternalServiceAuthorization>,
+) -> graphql_passwords::PasswordsViewer {
+    graphql_passwords::PasswordsViewer(match authorization {
+        Some(UserOrInternalServiceAuthorization::User(user))
+            if user.origin == macro_authorization_core::models::CredentialOrigin::Session =>
+        {
+            Some(passwords_core::models::Actor {
+                user_id: user.macro_user_id.clone(),
+            })
+        }
+        _ => None,
+    })
 }
 
 /// The viewer's opaque account id (`macro_user.id`, the FusionAuth user id),
@@ -176,6 +213,9 @@ fn graphql_query_context_data(
     viewer_id: Option<Uuid>,
     stream_page: Option<PageBudget>,
 ) -> async_graphql::Request {
+    let share_provenance = macro_user_id.clone().map(|user| {
+        graphql_soup::share_provenance_loader(user, state.entity_access_service.clone())
+    });
     insert_graphql_context_data(
         &mut req.data,
         state,
@@ -184,6 +224,11 @@ fn graphql_query_context_data(
         viewer_id,
         stream_page,
     );
+    if let Some(loader) = share_provenance {
+        // A stream page is one query: see `insert_graphql_context_data`.
+        loader.enable_all_cache(stream_page.is_some());
+        req.data.insert(loader);
+    }
     req
 }
 
@@ -196,8 +241,7 @@ fn insert_graphql_context_data(
     stream_page: Option<PageBudget>,
 ) {
     data.insert(state.clone());
-    let saved_views: std::sync::Arc<dyn saved_views::domain::SavedViewApi> =
-        state.saved_views.clone();
+    let saved_views: std::sync::Arc<dyn saved_views_core::SavedViewApi> = state.saved_views.clone();
     data.insert(saved_views);
 
     let Some(macro_user_id) = macro_user_id else {
@@ -215,12 +259,20 @@ fn insert_graphql_context_data(
         state.properties_service.clone(),
         read_access.clone(),
     );
+    data.insert(complete_graph::task_dependency_loader(
+        macro_user_id.clone(),
+        complete_graph::PropertiesTaskDependencyReader::new(
+            state.task_dependency_repository.clone(),
+            state.properties_service.clone(),
+            state.entity_access_service.clone(),
+        ),
+    ));
     let property_writer = complete_graph::PropertiesEntityPropertyWriter::new(
         state.properties_service.clone(),
         state.entity_access_service.clone(),
         macro_user_id.clone(),
     )
-    .with_managed_team_definitions(properties::ManagedTeamDefinitions::new(
+    .with_managed_team_definitions(properties_core::managed::ManagedTeamDefinitions::new(
         crate::api::context::managed_team_property_definitions(),
     ));
     let email_content_reader = complete_graph::EmailServiceEmailContentReader::new(
@@ -229,20 +281,25 @@ fn insert_graphql_context_data(
         viewer_id,
     );
     data.insert(macro_user_id.clone());
-    data.insert(entity_mutation::EntityMutationActor {
+    data.insert(entity_mutation_core::EntityMutationActor {
         user_id: macro_user_id.clone(),
         organization_id,
     });
-    data.insert(favorites::domain::models::FavoritesMutationActor {
+    data.insert(favorites_core::models::FavoritesMutationActor {
         user_id: macro_user_id.clone(),
         organization_id,
     });
     data.insert(state.graphql_entity_mutation_service.clone());
     data.insert(state.favorites_mutation_service.clone());
     data.insert(state.favorites_service.clone());
-    data.insert(graphql_soup::FoldersQuery::new(DssFoldersQueryReader(
-        state.projects_state.service.clone(),
-    )));
+    data.insert(graphql_soup::FoldersQuery::new(DssFoldersQueryReader {
+        projects: state.projects_state.service.clone(),
+        readonly_db: state.readonly_db.0.clone(),
+    }));
+    data.insert(complete_graph::AccessInheritanceGraphqlContext::new(
+        std::sync::Arc::new(state.entity_access_management_service.clone()),
+        state.entity_access_service.clone(),
+    ));
     data.insert(state.channel_service.clone());
     data.insert(complete_graph::ChannelQueryContext::new(
         state.channel_service.clone(),
@@ -255,7 +312,6 @@ fn insert_graphql_context_data(
     data.insert(state.graphql_calendar_mutation_context.clone());
     data.insert(state.graphql_crm_mutation_context.clone());
     data.insert(state.graphql_work_feed_context.clone());
-    data.insert(state.graphql_registered_work_context.clone());
     data.insert(state.graphql_notification_inbox_context.clone());
     data.insert(state.graphql_active_notification_ids_context.clone());
     data.insert(state.graphql_initiative_entity_loader.clone());
@@ -279,7 +335,11 @@ fn insert_graphql_context_data(
         macro_user_id.clone(),
     ));
     data.insert(state.graphql_time_tracking_context.clone());
+    data.insert(state.graphql_passwords_context.clone());
+    data.insert(state.graphql_password_vault_hints.clone());
     data.insert(state.graphql_time_report_context.clone());
+    data.insert(state.graphql_team_agent_mail_context.clone());
+    data.insert(state.graphql_team_agent_mail_hints.clone());
     data.insert(graphql_time_tracking::time_entries_loader(
         state.graphql_time_tracking_context.clone(),
         macro_user_id.clone(),
@@ -291,6 +351,7 @@ fn insert_graphql_context_data(
     data.insert(state.graphql_soup_item_loader.clone());
     data.insert(state.agent_session_log_subscriptions.clone());
     data.insert(state.agent_session_activity_subscriptions.clone());
+    data.insert(state.ai_usage_subscriptions.clone());
     // Mutation replies must read their committed state from the primary email
     // service. Ordinary Soup lists and subscriptions retain their own reader.
     data.insert(email_mutation_thread_loader(
@@ -345,6 +406,12 @@ fn insert_graphql_context_data(
     data.insert(metadata);
     data.insert(projections);
     data.insert(permissions);
+    // A request gets its loader from `graphql_query_context_data`; each
+    // WebSocket operation builds its own (`ShareProvenancePerOperation`).
+    data.insert(graphql_soup::ShareProvenanceSource::new(
+        macro_user_id.clone(),
+        state.entity_access_service.clone(),
+    ));
     data.insert(properties);
     data.insert(complete_graph::EmailFocusContext(
         state.email_focus_reader.clone(),
@@ -359,13 +426,18 @@ fn insert_graphql_context_data(
     ));
     data.insert(property_writer);
     data.insert(complete_graph::entity_notifications_loader(
-        macro_user_id,
+        macro_user_id.clone(),
         state.graphql_notification_reader.clone(),
     ));
     // The feed resolver reads the reader directly; the edge goes through
     // the request's DataLoader.
     data.insert(state.activity_reader.clone());
+    let activity_properties: Arc<
+        dyn activity_core::property_visibility::ActivityPropertyVisibility,
+    > = state.properties_service.clone();
+    data.insert(activity_properties);
     data.insert(complete_graph::entity_activity_loader(
+        macro_user_id,
         state.activity_reader.clone(),
     ));
 }

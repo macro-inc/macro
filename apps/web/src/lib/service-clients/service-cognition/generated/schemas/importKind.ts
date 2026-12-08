@@ -40,4 +40,7 @@ export const ImportKind = {
   clickup_folder: 'clickup_folder',
   clickup_list: 'clickup_list',
   clickup_task: 'clickup_task',
+  drive_folder: 'drive_folder',
+  drive_document: 'drive_document',
+  drive_file: 'drive_file',
 } as const;

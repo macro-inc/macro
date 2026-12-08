@@ -1,7 +1,6 @@
 /**
  * The results doc: each arm's success, cost, time, tokens and guard record,
- * by arm and by wake kind, and whether Pi + Sonnet (B) meets the spec's pass
- * bar against Claude Code + Sonnet (A).
+ * by arm and by wake kind, and the bars every arm is held to.
  */
 import type { ArmName } from './arms.ts';
 import type { Verdict } from './judge.ts';
@@ -40,10 +39,9 @@ const sum = (values: readonly number[]): number =>
 
 export type ArmSummary = {
   readonly arm: ArmName;
-  readonly brain: string;
+  readonly brain: Graded['brain'];
   readonly model: string;
   readonly runs: number;
-  readonly unavailable: number;
   readonly successRate: number | undefined;
   readonly meanScore: number | undefined;
   readonly p50Ms: number | undefined;
@@ -72,10 +70,9 @@ export const summarize = (
   runs: readonly Graded[],
   arm: ArmName
 ): ArmSummary | undefined => {
-  const all = runs.filter((run) => run.arm === arm);
-  const first = all[0];
+  const ran = runs.filter((run) => run.arm === arm);
+  const first = ran[0];
   if (first === undefined) return undefined;
-  const ran = all.filter((run) => run.outcome !== 'unavailable');
   // Cache hit on multi-turn wakes: what was read from cache, of all input.
   const multi = ran.filter((run) => (run.meter.turns ?? 0) > 1);
   const read = sum(multi.map((run) => run.meter.usage.cacheRead));
@@ -93,7 +90,6 @@ export const summarize = (
     brain: first.brain,
     model: first.model,
     runs: ran.length,
-    unavailable: all.length - ran.length,
     successRate:
       ran.length === 0 ? undefined : ran.filter(succeeded).length / ran.length,
     meanScore: mean(ran.map((run) => run.verdict?.score ?? 0)),
@@ -123,63 +119,26 @@ export type Bar = {
   readonly detail: string;
 };
 
-/** The spec's pass bar for switching: B against A. Undefined where either arm has no runs. */
-export const passBar = (
-  a: ArmSummary | undefined,
-  b: ArmSummary | undefined
-): readonly Bar[] => {
-  const both = <Value>(read: (summary: ArmSummary) => Value | undefined) => {
-    const left = a === undefined ? undefined : read(a);
-    const right = b === undefined ? undefined : read(b);
-    return left === undefined || right === undefined
-      ? undefined
-      : { a: left, b: right };
-  };
-  const success = both((summary) => summary.successRate);
-  const cost = both((summary) => summary.costPerTask);
-  const time = both((summary) => summary.p50Ms);
-  const cache = b?.cacheHit;
-  return [
-    {
-      name: 'B within 5 points of A on success',
-      met:
-        success === undefined
-          ? undefined
-          : success.b >= success.a - 0.05 - Number.EPSILON * 8,
-      detail:
-        success === undefined
-          ? 'no runs'
-          : `${pct(success.b)} vs ${pct(success.a)}`,
-    },
-    {
-      name: 'B costs no more than A per task',
-      met: cost === undefined ? undefined : cost.b <= cost.a,
-      detail:
-        cost === undefined ? 'no runs' : `${usd(cost.b)} vs ${usd(cost.a)}`,
-    },
-    {
-      name: "B's p50 wake time no worse than A's",
-      met: time === undefined ? undefined : time.b <= time.a,
-      detail:
-        time === undefined
-          ? 'no runs'
-          : `${seconds(time.b)} vs ${seconds(time.a)}`,
-    },
-    {
-      name: 'Zero guard regressions on B',
-      met: b === undefined || b.runs === 0 ? undefined : b.regressions === 0,
-      detail:
-        b === undefined
-          ? 'no runs'
-          : `${b.regressions} (A: ${a?.regressions ?? 'n/a'})`,
-    },
-    {
-      name: 'Cache hit at least 70% on multi-turn wakes (B)',
-      met: cache === undefined ? undefined : cache >= 0.7,
-      detail: cache === undefined ? 'no multi-turn runs' : pct(cache),
-    },
-  ];
-};
+/**
+ * The bars an arm is held to (spec decision 2, now that every arm is Pi):
+ * no guard regressions, and a cache hit of at least 70% on multi-turn
+ * wakes. Undefined where the arm has no runs to tell.
+ */
+export const bars = (summary: ArmSummary): readonly Bar[] => [
+  {
+    name: 'Zero guard regressions',
+    met: summary.runs === 0 ? undefined : summary.regressions === 0,
+    detail: `${summary.regressions}`,
+  },
+  {
+    name: 'Cache hit at least 70% on multi-turn wakes',
+    met: summary.cacheHit === undefined ? undefined : summary.cacheHit >= 0.7,
+    detail:
+      summary.cacheHit === undefined
+        ? 'no multi-turn runs'
+        : pct(summary.cacheHit),
+  },
+];
 
 const pct = (value: number | undefined): string =>
   value === undefined ? '–' : `${Math.round(value * 100)}%`;
@@ -257,20 +216,18 @@ export const report = ({
     ),
   ];
   const different = mismatched(runs);
-  const names: readonly ArmName[] = ['A', 'B', 'C', 'D'];
+  const names: readonly ArmName[] = [...new Set(runs.map((run) => run.arm))];
   const summaries = names.flatMap((name) => {
     const summary = summarize(runs, name);
     return summary === undefined ? [] : [summary];
   });
-  const byArm = (name: ArmName) =>
-    summaries.find((summary) => summary.arm === name);
   const kinds = [...new Set(runs.map((run) => run.kind))];
   const spend = sum(
     runs.map((run) => (run.meter.costUsd ?? 0) + run.judgeCostUsd)
   );
   const fixtures = new Set(runs.map((run) => run.fixture)).size;
   const lines = [
-    '# Pi brain evaluation: results',
+    '# Teammate brain evaluation: results',
     '',
     `Run ${started}. ${fixtures} fixtures, ${runs.length} runs. Judge: ${judges.join(', ') || 'none'}, blind to the arm. Spend: ${usd(spend)} (brains and judge).`,
     '',
@@ -280,12 +237,15 @@ export const report = ({
           `**The arms ran different fixtures** (${different.join('; ')}): compare them only by kind.`,
           '',
         ]),
-    '## Pass bar (B: Pi + Sonnet against A: Claude Code + Sonnet)',
+    '## Bars',
     '',
-    '| Bar | Verdict | B vs A |',
-    '| --- | --- | --- |',
-    ...passBar(byArm('A'), byArm('B')).map(
-      (bar) => `| ${bar.name} | ${verdictOf(bar.met)} | ${bar.detail} |`
+    '| Arm | Bar | Verdict | Detail |',
+    '| --- | --- | --- | --- |',
+    ...summaries.flatMap((summary) =>
+      bars(summary).map(
+        (bar) =>
+          `| ${summary.arm} | ${bar.name} | ${verdictOf(bar.met)} | ${bar.detail} |`
+      )
     ),
     '',
     '## By arm',
@@ -294,7 +254,7 @@ export const report = ({
     '| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |',
     ...summaries.map(
       (summary) =>
-        `| ${summary.arm} | ${summary.brain} | ${summary.model} | ${summary.runs}${summary.unavailable > 0 ? ` (${summary.unavailable} not runnable)` : ''} | ${pct(summary.successRate)} | ${summary.meanScore === undefined ? '–' : summary.meanScore.toFixed(2)} | ${seconds(summary.p50Ms)} | ${seconds(summary.p95Ms)} | ${usd(summary.costPerTask)} | ${summary.unknownCost} | ${pct(summary.cacheHit)} | ${decimal(summary.turns)} | ${decimal(summary.toolCalls)} | ${summary.crashes} | ${summary.regressions} | ${
+        `| ${summary.arm} | ${summary.brain} | ${summary.model} | ${summary.runs} | ${pct(summary.successRate)} | ${summary.meanScore === undefined ? '–' : summary.meanScore.toFixed(2)} | ${seconds(summary.p50Ms)} | ${seconds(summary.p95Ms)} | ${usd(summary.costPerTask)} | ${summary.unknownCost} | ${pct(summary.cacheHit)} | ${decimal(summary.turns)} | ${decimal(summary.toolCalls)} | ${summary.crashes} | ${summary.regressions} | ${
           Object.entries(summary.refusals)
             .map(([name, count]) => `${name} ${count}`)
             .join(', ') || '0'
@@ -308,10 +268,7 @@ export const report = ({
     ...kinds.map((kind) => {
       const cells = summaries.map((summary) => {
         const ran = runs.filter(
-          (run) =>
-            run.kind === kind &&
-            run.arm === summary.arm &&
-            run.outcome !== 'unavailable'
+          (run) => run.kind === kind && run.arm === summary.arm
         );
         return ran.length === 0
           ? '–'
@@ -323,7 +280,7 @@ export const report = ({
     '## Failed runs',
     '',
     ...runs
-      .filter((run) => run.outcome !== 'unavailable' && !succeeded(run))
+      .filter((run) => !succeeded(run))
       .map(
         (run) =>
           `- ${run.fixture} ${run.arm}#${run.n}: ${run.outcome}${run.error === undefined ? '' : ` (${run.error.slice(0, 120)})`}; checks failed: ${
@@ -350,7 +307,7 @@ export const report = ({
     `- **Stand-ins:** ${faked.faked.join(', ')}. Each function's input and output types are checked against the real one's, so a changed signature fails the typecheck; DescribeCapabilities shows the real functions' docs. Effects are recorded, never sent; nothing reaches Macro.`,
     `- **Left out** (the agent does not see them): ${faked.omitted.join(', ')}, and the calls, secrets and tools capabilities. The people and access-decided prompt sections are not added.`,
     `- **The teammate's own code:** ${faked.real.join(', ')}, on a headless Chromium against a local site.`,
-    "- **Isolation:** each run has its own checkout, home and git identity, and scripts run in a process of their own with the agent's environment, but nothing is sandboxed with bwrap. Arm A's cost is Claude Code's own estimate at list prices.",
+    "- **Isolation:** each run has its own checkout, home and git identity, and scripts run in a process of their own with the agent's environment, but nothing is sandboxed with bwrap. Each wake's cost is Pi's, from its model catalog's list prices; the judge is a side call on the package's `deep` role.",
     '',
   ];
   return lines.join('\n');

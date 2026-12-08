@@ -1,5 +1,6 @@
 import { ok } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
+import { normalizeAgentSessionStatus } from './mention-types';
 
 const clients = vi.hoisted(() => ({
   graphql: vi.fn(),
@@ -98,5 +99,20 @@ describe('mention transport adapters', () => {
       data: { updatedAt: 'updated', bot: { name: 'Ada', avatarUrl: null } },
     });
     expect(clients.graphql).not.toHaveBeenCalled();
+  });
+});
+
+describe('agent session mention data', () => {
+  it('normalizes GraphQL/Soup statuses without losing unfamiliar events', () => {
+    expect(normalizeAgentSessionStatus('no_messages')).toEqual({
+      kind: 'no_messages',
+    });
+    expect(normalizeAgentSessionStatus('disconnected')).toEqual({
+      kind: 'disconnected',
+    });
+    expect(normalizeAgentSessionStatus('session/end')).toEqual({
+      kind: 'event',
+      event: 'session/end',
+    });
   });
 });

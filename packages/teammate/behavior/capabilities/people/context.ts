@@ -4,7 +4,7 @@ import type { Base } from '../../context/index.ts';
 import type { Side } from '../../context/side.ts';
 import type { ChatContext } from '../chat/context.ts';
 import { sideAsk } from './ask.ts';
-import { appraiseModel, contextLines, logStream, owner } from './config.ts';
+import { appraiseRole, contextLines, logStream, owner } from './config.ts';
 import { keeping, peoplePort } from './keep.ts';
 import { sdkAuthorOf } from './macro.ts';
 import { store } from './store.ts';
@@ -35,7 +35,7 @@ export const peopleContext = (
         chmod(path, path === directory ? ownerOnlyDirectory : ownerOnlyFile),
     }),
     who: { me: config.me, owner: config.owner, name: config.identity.name },
-    ask: sideAsk({ side, defaultModel: appraiseModel, purpose: 'people.ask' }),
+    ask: sideAsk({ side, role: appraiseRole, purpose: 'people.ask' }),
     authorOf: sdkAuthorOf(macro),
     recent: (channelId) => history.recent(channelId, contextLines),
     log,

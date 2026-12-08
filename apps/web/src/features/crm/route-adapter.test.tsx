@@ -50,10 +50,15 @@ let route: CrmRoute;
 let mounted: CrmRoute[] = [];
 let capture = vi.fn();
 let activate = vi.fn();
+let focusShown = vi.fn();
 
 function Customers() {
   // Each split renders its own route; `route` is the last one mounted.
-  const own = createCrmRoute({ captureEntryState: capture, activate });
+  const own = createCrmRoute({
+    captureEntryState: capture,
+    activate,
+    focusShown,
+  });
   route = own;
   mounted.push(own);
   return (
@@ -103,6 +108,7 @@ const routes: SplitRoutes = {
 function renderCustomers(url: string) {
   capture = vi.fn();
   activate = vi.fn();
+  focusShown = vi.fn();
   mounted = [];
   const history = createMemoryHistory(url);
   const testPolicy = createTestPolicy();
@@ -207,10 +213,11 @@ it('follows a link to a record into the split already showing it', async () => {
   );
 
   // The contact's company link goes to the split showing the company.
-  mounted[1]!.open([maya, acme], { followLink: true });
+  mounted[1]!.open([maya, acme]);
   await settled();
 
   expect(activated).toEqual([paneAt(0)]);
+  expect(focusShown).toHaveBeenCalledTimes(1);
   expect(panes()).toEqual([
     'tab:active section:- records:company:acme:',
     'tab:active section:- records:contact:maya:',
@@ -221,13 +228,84 @@ it('follows a link to a record in place when no other split shows it', async () 
   const { url, shows, canGo } = renderCustomers('/companies/contact/maya');
   await shows('tab:active section:- records:contact:maya:');
 
-  route.open([maya, acme], { followLink: true });
+  route.open([maya, acme]);
   await shows(
     'tab:active section:- records:contact:maya:Maya,company:acme:Acme'
   );
+  expect(focusShown).not.toHaveBeenCalled();
   expect(url()).toBe('/companies/company/acme');
   expect(canGo(-1)).toBe(true);
 });
+
+it.each([
+  {
+    name: 'People',
+    listUrl: '/companies?s1.crm.tab=people',
+    listText: 'tab:people section:- records:',
+    openUrl: '/companies/contact/maya/emails',
+    openText: 'tab:active section:emails records:contact:maya:',
+    record: maya,
+  },
+  {
+    name: 'People when the existing split also carries a CRM tab',
+    listUrl: '/companies?s1.crm.tab=people',
+    listText: 'tab:people section:- records:',
+    openUrl: '/companies/contact/maya/emails?s0.crm.tab=people',
+    openText: 'tab:people section:emails records:contact:maya:',
+    record: maya,
+  },
+  {
+    name: 'Companies',
+    listUrl: '/companies',
+    listText: 'tab:active section:- records:',
+    openUrl: '/companies/company/acme/team',
+    openText: 'tab:active section:team records:company:acme:',
+    record: acme,
+  },
+  {
+    name: 'a pipeline',
+    listUrl: '/companies/pipeline/sales',
+    listText: 'tab:pipeline:sales section:- records:',
+    openUrl: '/companies/company/acme/emails',
+    openText: 'tab:active section:emails records:company:acme:',
+    record: acme,
+  },
+])(
+  'reuses and focuses a split already showing a record opened from $name without leaking the list tab',
+  async ({ listUrl, listText, openUrl, openText, record }) => {
+    const openPath = openUrl.split('?')[0];
+    const openQuery = openUrl.includes('?') ? openUrl.split('?')[1] : '';
+    const listPath = listUrl.split('?')[0];
+    const listQuery = listUrl.includes('?') ? listUrl.split('?')[1] : '';
+    const combinedQuery = [openQuery, listQuery].filter(Boolean).join('&');
+    const initialUrl = `${openPath}/~${listPath}${combinedQuery ? `?${combinedQuery}` : ''}`;
+
+    for (const activeIndex of [0, 1]) {
+      const { activated, activatePane, paneAt, settled, url } =
+        renderCustomers(initialUrl);
+      const panes = () =>
+        screen.getAllByTestId('customers').map((pane) => pane.textContent);
+      await vi.waitFor(() => expect(panes()).toEqual([openText, listText]));
+      activatePane(activeIndex);
+      const before = activated.length;
+      let activatedWhenSourceActivated: number | undefined;
+      activate.mockImplementation(() => {
+        activatedWhenSourceActivated = activated.length;
+      });
+
+      mounted[1]!.open([record]);
+      await settled();
+
+      expect(activate).toHaveBeenCalledTimes(1);
+      expect(activatedWhenSourceActivated).toBe(before);
+      expect(activated.slice(before)).toEqual([paneAt(0)]);
+      expect(focusShown).toHaveBeenCalledTimes(1);
+      expect(panes()).toEqual([openText, listText]);
+      expect(url()).toBe(initialUrl);
+      cleanup();
+    }
+  }
+);
 
 it("shows the company a merged one went into in the merged one's place", async () => {
   const { url, shows, canGo } = renderCustomers('/companies/company/merged');
@@ -695,6 +773,223 @@ it('keeps document metadata in Files and Notes URLs', async () => {
   });
   await vi.waitFor(() => expect(route.item()?.name).toBe('Note'));
   expect(url()).toBe('/companies/company/acme/document/note-1/md');
+});
+
+const thread = {
+  type: 'email' as const,
+  id: 'thread-1',
+  name: 'Thread',
+  ownerId: 'owner',
+  isRead: true,
+  isDraft: false,
+  isImportant: false,
+  done: false,
+};
+const call = {
+  type: 'call' as const,
+  id: 'call-1',
+  name: 'Call',
+  ownerId: 'owner',
+  isActive: false,
+  status: 'ATTENDED' as const,
+  attended: true,
+  participantIds: [],
+};
+
+it.each([
+  ['an email', thread, '/companies/contact/maya/email/thread-1'],
+  ['a call', call, '/companies/contact/maya/call/call-1'],
+])(
+  'opens %s from the Overview over it and closes back to the Overview',
+  async (_kind, entity, itemUrl) => {
+    const { url, shows, canGo, go } = renderCustomers('/companies');
+    route.open([acme, maya]);
+    await shows(
+      'tab:active section:- records:company:acme:Acme,contact:maya:Maya'
+    );
+    expect(route.openItem(entity)).toBe(true);
+    await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
+    expect(url()).toBe(itemUrl);
+    expect(route.item()).toMatchObject({
+      itemType: entity.type,
+      itemId: entity.id,
+    });
+    await shows(
+      'tab:active section:- records:company:acme:Acme,contact:maya:Maya'
+    );
+
+    route.closeItem();
+    await vi.waitFor(() => expect(route.item()).toBeUndefined());
+    expect(url()).toBe('/companies/contact/maya');
+    expect(route.records()).toEqual([acme, maya]);
+    expect(canGo(1)).toBe(true);
+    await go(1);
+    await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
+    expect(url()).toBe(itemUrl);
+  }
+);
+
+it('reloads an email opened from the Overview with its record', async () => {
+  const { shows } = renderCustomers(
+    '/companies/pipeline/sales/company/acme/email/thread-1'
+  );
+  await shows('tab:pipeline:sales section:- records:company:acme:');
+  expect(route.item()).toMatchObject({ itemType: 'email', itemId: 'thread-1' });
+});
+
+it('brings up the split already showing an email opened from the Overview', async () => {
+  const { activated, paneAt, settled, url } = renderCustomers(
+    '/companies/company/acme/~/companies/email/thread-1'
+  );
+  await vi.waitFor(() => expect(mounted).toHaveLength(2));
+  const before = activated.length;
+
+  expect(mounted[0]!.openItem(thread)).toBe(true);
+  await settled();
+
+  expect(activated.slice(before)).toEqual([paneAt(1)]);
+  expect(url()).toBe('/companies/company/acme/~/companies/email/thread-1');
+});
+
+const task = {
+  type: 'document' as const,
+  id: 'task-1',
+  name: 'Follow up',
+  fileType: 'md',
+  subType: { type: 'task' as const },
+};
+const note = {
+  type: 'document' as const,
+  id: 'note-1',
+  name: 'Note',
+  fileType: 'md',
+};
+const openedTask = {
+  itemType: 'document',
+  itemId: 'task-1',
+  itemFileType: 'md',
+  itemSubType: 'task',
+};
+const openedNote = {
+  itemType: 'document',
+  itemId: 'note-1',
+  itemFileType: 'md',
+  itemSubType: undefined,
+};
+const openedThread = { itemType: 'email', itemId: 'thread-1' };
+
+it.each([
+  ['Team', '', acme, 'team', task, openedTask, '/team/document/task-1/md/task'],
+  ['Team', '', acme, 'team', thread, openedThread, '/team/email/thread-1'],
+  ['Team', '', acme, 'team', note, openedNote, '/team/document/note-1/md'],
+  [
+    'Emails',
+    '',
+    acme,
+    'emails',
+    task,
+    openedTask,
+    '/emails/document/task-1/md/task',
+  ],
+  ['Emails', '', acme, 'emails', thread, openedThread, '/emails/thread-1'],
+  [
+    'Emails',
+    '',
+    acme,
+    'emails',
+    note,
+    openedNote,
+    '/emails/document/note-1/md',
+  ],
+  ['Tasks', '', acme, 'tasks', note, openedNote, '/tasks/document/note-1/md'],
+  [
+    'Calls',
+    '',
+    acme,
+    'calls',
+    task,
+    openedTask,
+    '/calls/document/task-1/md/task',
+  ],
+  ['Calls', '', acme, 'calls', thread, openedThread, '/calls/email/thread-1'],
+  [
+    'Projects',
+    '',
+    acme,
+    'projects',
+    task,
+    openedTask,
+    '/projects/document/task-1/md/task',
+  ],
+  [
+    'a pipeline company’s Team',
+    '/pipeline/sales',
+    acme,
+    'team',
+    task,
+    openedTask,
+    '/team/document/task-1/md/task',
+  ],
+  [
+    'a person’s Emails',
+    '',
+    maya,
+    'emails',
+    task,
+    openedTask,
+    '/emails/document/task-1/md/task',
+  ],
+] as const)(
+  'opens a reference on %s as itself and closes back to that tab (%#)',
+  async (_tab, source, record, section, entity, opened, itemPath) => {
+    const { url, shows, go } = renderCustomers(`/companies${source}`);
+    const tab = source ? 'tab:pipeline:sales' : 'tab:active';
+    const records = `records:${record.type}:${record.id}:${record.name}`;
+    const recordUrl = `/companies${source}/${record.type}/${record.id}`;
+    route.open([record]);
+    await shows(`${tab} section:- ${records}`);
+    route.setSection(section);
+    await shows(`${tab} section:${section} ${records}`);
+    expect(route.openItem(entity)).toBe(true);
+    await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
+    expect(url()).toBe(`${recordUrl}${itemPath}`);
+    expect(route.item()).toMatchObject(opened);
+    await shows(`${tab} section:${section} ${records}`);
+
+    route.closeItem();
+    await vi.waitFor(() => expect(route.item()).toBeUndefined());
+    expect(url()).toBe(`${recordUrl}/${section}`);
+    await go(1);
+    await vi.waitFor(() => expect(route.item()?.name).toBe(entity.name));
+    expect(url()).toBe(`${recordUrl}${itemPath}`);
+  }
+);
+
+it('brings up the split already showing a task referenced on Team', async () => {
+  const { activated, paneAt, settled, url } = renderCustomers(
+    '/companies/company/acme/team/~/companies/document/task-1/md/task'
+  );
+  await vi.waitFor(() => expect(mounted).toHaveLength(2));
+  const before = activated.length;
+
+  expect(mounted[0]!.openItem(task)).toBe(true);
+  await settled();
+
+  expect(activated.slice(before)).toEqual([paneAt(1)]);
+  expect(url()).toBe(
+    '/companies/company/acme/team/~/companies/document/task-1/md/task'
+  );
+});
+
+it('reloads a task opened from Team with its tab and closes back to Team', async () => {
+  const { url, shows } = renderCustomers(
+    '/companies/pipeline/sales/company/acme/team/document/task-1/md/task'
+  );
+  await shows('tab:pipeline:sales section:team records:company:acme:');
+  expect(route.item()).toMatchObject(openedTask);
+  route.closeItem();
+  await vi.waitFor(() => expect(route.item()).toBeUndefined());
+  expect(url()).toBe('/companies/pipeline/sales/company/acme/team');
 });
 
 it('opens a file with no file type as an unknown file, not a note', async () => {

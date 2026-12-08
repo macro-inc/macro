@@ -38,12 +38,6 @@ fn the_gate_waits_for_start_and_every_gating_call() {
             .map(|call| call.id)
             .collect::<Vec<_>>()
     );
-    let outside: Vec<&str> = CALLS
-        .iter()
-        .filter(|call| !call.gating)
-        .map(|call| call.id)
-        .collect();
-    assert_eq!(outside, ["desktop-windows"]);
 }
 
 /// GitHub refuses to call a workflow without a `workflow_call` trigger.

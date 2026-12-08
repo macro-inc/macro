@@ -1,5 +1,7 @@
-//! The authenticated user's own channel and Chat section notification settings.
+//! The authenticated user's own channel, Chat section and agent session
+//! notification settings.
 
+pub(crate) mod agent_sessions;
 pub(crate) mod sections;
 
 use axum::{
@@ -7,18 +9,25 @@ use axum::{
     extract::{Path, State},
     http::StatusCode,
     response::{IntoResponse, Response},
-    routing::{get, patch},
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::{EmptyResponse, ErrorResponse};
-use notification::domain::channel_settings::{
-    ChannelKindsChange, ChannelNotificationKind, ChannelNotificationSettings,
-    ChannelNotificationSettingsChange, ChannelNotificationSettingsError, ChannelSettingsWriteError,
+    routing::{get, patch, put},
 };
 use serde::{Deserialize, Serialize};
+use shared_types::response::{EmptyResponse, ErrorResponse};
 use std::collections::BTreeSet;
 use utoipa::{IntoParams, ToSchema};
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
+use {
+    notification_core::channel_settings::ChannelKindsChange,
+    notification_core::channel_settings::ChannelNotificationKind,
+    notification_core::channel_settings::ChannelNotificationSettings,
+    notification_core::channel_settings::ChannelNotificationSettingsChange,
+    notification_core::channel_settings::ChannelNotificationSettingsError,
+    notification_core::channel_settings::ChannelSettingsWriteError,
+};
 
 use crate::api::context::{ApiContext, AuthorizationService};
 
@@ -32,6 +41,14 @@ pub fn router() -> Router<ApiContext> {
         .route(
             "/sections",
             get(sections::list_section_settings).patch(sections::update_section_settings),
+        )
+        .route(
+            "/agent_sessions",
+            get(agent_sessions::list_agent_session_settings),
+        )
+        .route(
+            "/agent_sessions/{session_id}",
+            put(agent_sessions::update_agent_session_settings),
         )
 }
 

@@ -11,12 +11,14 @@ import type {
   GraphqlCrmCompanyLiteral,
   GraphqlCrmContactLiteral,
   GraphqlCrmScope,
+  GraphqlDatabaseLiteral,
   GraphqlDocumentLiteral,
   GraphqlEmailLiteral,
   GraphqlEmailValue,
   GraphqlEntityFilterAst,
   GraphqlFilterPropertiesLiteral,
   GraphqlForeignEntityLiteral,
+  GraphqlFormLiteral,
   GraphqlGithubPullRequestLiteral,
   GraphqlGithubPullRequestReviewStatus,
   GraphqlGithubPullRequestState,
@@ -365,6 +367,9 @@ export type GraphqlTargetLiterals = {
   ghprf: GraphqlGithubPullRequestLiteral;
   asf: GraphqlAgentSessionLiteral;
   propf: GraphqlFilterPropertiesLiteral;
+  /** Databases and forms are opt-in: a query without these lists none. */
+  dbf: GraphqlDatabaseLiteral;
+  formf: GraphqlFormLiteral;
 };
 
 /** Each target's filter before it is encoded. */
@@ -470,5 +475,7 @@ export function graphqlTargetFilters(
   if (trees.ghprf) filters.githubPullRequestFilter = graphqlExpr(trees.ghprf);
   if (trees.asf) filters.agentSessionFilter = graphqlExpr(trees.asf);
   if (trees.propf) filters.propertiesFilter = graphqlExpr(trees.propf);
+  if (trees.dbf) filters.databaseFilter = graphqlExpr(trees.dbf);
+  if (trees.formf) filters.formFilter = graphqlExpr(trees.formf);
   return filters;
 }

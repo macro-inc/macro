@@ -3,6 +3,7 @@ import { MediaPreview } from '@channel/Message/MediaPreview';
 import { staticFileSizedUrl } from '@core/constant/servers';
 import { constrainImageDimensions } from '@macro-inc/lexical-core/utils/media';
 import MicrophoneIcon from '@phosphor/microphone.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import { formatDuration } from '../core/rich';
 import { InboundAttachmentPlaceholder } from './inbound-attachment';
@@ -40,14 +41,16 @@ function boxFor(file: InboundMediaFile, max: number) {
 function Reserved(props: { file: InboundMediaFile; max: number }) {
   return (
     <div
-      role="status"
-      aria-label={`Loading ${props.file.fileName}`}
-      class="max-w-full skeleton-shimmer rounded-2xl bg-skeleton"
+      class="max-w-full"
       style={{
         width: `${boxFor(props.file, props.max).width}px`,
         'aspect-ratio': `${boxFor(props.file, props.max).width} / ${boxFor(props.file, props.max).height}`,
       }}
-    />
+    >
+      <Skeleton.Root label={`Loading ${props.file.fileName}`} class="size-full">
+        <Skeleton.Box class="size-full rounded-2xl" />
+      </Skeleton.Root>
+    </div>
   );
 }
 
@@ -129,11 +132,9 @@ function Audio(props: { file: InboundMediaFile; onError: () => void }) {
       <Show
         when={props.file.url}
         fallback={
-          <div
-            role="status"
-            aria-label={`Loading ${props.file.fileName}`}
-            class="h-10 w-full skeleton-shimmer rounded-full bg-skeleton"
-          />
+          <Skeleton.Root label={`Loading ${props.file.fileName}`}>
+            <Skeleton.Box radius="full" class="h-10 w-full" />
+          </Skeleton.Root>
         }
       >
         {(url) => (

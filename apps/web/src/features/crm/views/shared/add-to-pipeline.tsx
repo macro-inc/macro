@@ -1,10 +1,10 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowCounterClockwiseIcon from '@icon/system/regular/arrow-counter-clockwise.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import { Dropdown } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, For, type JSX, on, Show } from 'solid-js';
 import type { PipelineChoice } from '../../core/add-to-pipeline';
 import { stageColumn } from '../../core/add-to-pipeline';
@@ -16,12 +16,12 @@ import {
 } from '../../primitives/add-to-pipeline';
 import { AddPipelineRecordDialog } from '../add-pipeline-record';
 
-/** The header button, beside the record's visibility control. */
+/** The header's main action, last in the row under the record's name. */
 export function AddToPipelineTrigger() {
   return (
     <Dropdown.Trigger
+      variant="primary"
       size="xs"
-      finish="flat"
       class="shrink-0 gap-1 focus-visible:ring-2 focus-visible:ring-accent/20 touch:min-h-6 touch:min-w-11 touch:my-2.5 touch:before:absolute touch:before:-inset-x-px touch:before:top-1/2 touch:before:h-11 touch:before:-translate-y-1/2 touch:before:content-['']"
     >
       <PlusIcon class="size-3 mobile:size-4" />
@@ -101,14 +101,13 @@ function MenuStatus(props: {
   return (
     <>
       <Show when={kind() === 'loading'}>
-        <div
-          class="flex flex-col gap-2 px-2 py-1.5"
-          role="status"
-          aria-label={t('crm.loadingPipelines')}
+        <Skeleton.Root
+          label={t('crm.loadingPipelines')}
+          class="flex flex-col px-2 py-1.5"
         >
-          <ListSkeleton.Bar class="h-3 w-32" />
-          <ListSkeleton.Bar class="h-3 w-24" />
-        </div>
+          <Skeleton.Line size="sm" width={128} />
+          <Skeleton.Line size="sm" width={96} />
+        </Skeleton.Root>
       </Show>
       <Show when={kind() === 'error'}>
         <Dropdown.Item
@@ -170,15 +169,14 @@ export function StageItems(props: {
         <Show
           when={schema.error()}
           fallback={
-            <div
-              class="flex flex-col gap-2 px-2 py-1.5"
-              role="status"
-              aria-label={t('crm.addToPipelineLoadingStages')}
+            <Skeleton.Root
+              label={t('crm.addToPipelineLoadingStages')}
+              class="flex flex-col px-2 py-1.5"
             >
-              <ListSkeleton.Bar class="h-3 w-24" />
-              <ListSkeleton.Bar class="h-3 w-20" />
-              <ListSkeleton.Bar class="h-3 w-28" />
-            </div>
+              <Skeleton.Line size="sm" width={96} />
+              <Skeleton.Line size="sm" width={80} />
+              <Skeleton.Line size="sm" width={112} />
+            </Skeleton.Root>
           }
         >
           <p class="px-2 py-1.5 text-sm text-ink-muted">

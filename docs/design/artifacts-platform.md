@@ -1,8 +1,10 @@
 # Artifacts platform
 
 **Status:** Product concept agreed. The [data model](#data-model) is agreed
-in outline, the [UI](#ui) is proposed and not agreed, and nothing here is
-implemented. An earlier static artifact stack is open and unmerged
+in outline and the [UI](#ui) is a proposal. The credentials phase implements
+the artifact scopes, `Artifact` attribution and the internal issuer.
+The remaining [phases](#phasing) are planned. An earlier static artifact
+stack is open and unmerged
 ([#9748](https://github.com/macro-inc/macro/pull/9748),
 [#9749](https://github.com/macro-inc/macro/pull/9749),
 [#9777](https://github.com/macro-inc/macro/pull/9777) and
@@ -80,9 +82,9 @@ person using it.
 
 | Exists today | State | What it gives this design |
 | --- | --- | --- |
-| Canvas inline artifact (`packages/graphics`, `features/block-canvas`) | Shipped, ungated | One HTML node inside one canvas. No network, no data, not shareable on its own. |
+| Canvas inline artifact (`packages/graphics`, `apps/web/src/features/block-canvas`) | Shipped, ungated | One HTML node inside one canvas. No network, no data, not shareable on its own. |
 | Standalone artifact (`crates/artifacts` in the open stack) | Proof of concept, not reused | A `Document` with file type `artifact`, immutable versions, scenes, a separate content origin per artifact, `macro.artifacts` in the SDK, `PublishArtifact` in macrod. Static: `connect-src 'self'`, no credential, no data bridge. |
-| Scoped credentials (`crates/agent_correlation`) | Shipped | A signed credential held to a scope: reads only (`dry_run`), or anything but what reaches someone else (`no_send`). Every service that accepts the credential refuses requests outside it, and tests hold both lists to the SDK's catalog. |
+| Scoped credentials (`crates/platform/telemetry/agent_correlation`) | Shipped | A signed credential held to a scope: reads only (`dry_run`), or anything but what reaches someone else (`no_send`). Every service that accepts the credential refuses requests outside it, and tests hold both lists to the SDK's catalog. |
 | Live questions (`DatabaseQueryNode`, `SavedQuery`) | Shipped | A saved `SELECT`, immutable and held on the server, shown in a document as a scalar, table or chart. |
 | Saved views | Shipped | Named filter definitions for email and tasks, evaluated with the viewer's access. |
 | Databases (`crates/databases`) | Shipped | Tables, rows, versions and a journal; also the storage under CRM and forms. |
@@ -277,7 +279,7 @@ it. Three rules hold for every page alike:
    change things.
 2. **A page's calls are a program's, not a person's.** Macro already tells
    the two apart for code an agent writes (`is_program_run` in
-   `crates/macro_authorization`), and refuses a program where only a person
+   `crates/platform/auth/macro_authorization`), and refuses a program where only a person
    may decide: signing in, API keys, bot tokens, invitations, approving a
    review. A page is also refused whatever reaches someone else, carries
    data out, or starts work that outlasts it: sharing, web fetch and search,
@@ -291,7 +293,7 @@ it. Three rules hold for every page alike:
    anything permanently.
 
 All three are enforced by one mechanism Macro already has: a scoped
-credential (`crates/agent_correlation/src/scope.rs`). A credential signs a
+credential (`crates/types/models/agent_attribution/src/scope.rs`). A credential signs a
 scope, and every service that accepts it refuses requests outside the scope.
 Two scopes exist today for background agent runs, and an artifact's two
 scopes start from them:
@@ -314,6 +316,16 @@ write and send marks. See [One credential](#one-credential).
 | Change rows | "Can use" on the artifact | "Can use", and the viewer's own access to that data |
 | Change structure | "Can edit" on the artifact | Not through an artifact |
 | Decided by | The artifact's sharing | The sharing of each thing the page touches |
+
+The [runtime PR (#12879)](https://github.com/macro-inc/macro/pull/12879)
+must enforce the structure rule server-side before it can merge with
+database writes enabled. Check the viewer's access to the signed source
+artifact and whether the target is that artifact's own database. Permit
+structure changes only for Can edit or Owner on that artifact's own
+database. Cover each structure-changing entry point with regression
+tests for Can use on the artifact's own database and for an external
+database even when the viewer can edit it directly. `artifact_use` is
+shared by Can use, Can edit and Owner.
 
 - **Its own database** follows the artifact. Whoever can view the artifact
   reads it, whoever can use it changes its rows, and whoever can edit it
@@ -525,11 +537,13 @@ page ──postMessage──▶ Macro frame ──▶ any Macro service
   program, so every existing refusal for programs applies with no list to
   keep. A scoped token already authenticates as `ScopedMacroApiJwt`, which
   every route that issues a credential refuses.
-- **The scopes** join `SessionScope` in `crates/agent_correlation`.
+- **The scopes** join `SessionScope` in `crates/types/models/agent_attribution`.
   `artifact_view` allows what `dry_run` allows. `artifact_use` allows what
   `no_send` allows, less permanent deletes (`PERMANENT_DELETES`: purging
   from the trash, and deleting what has no trash, such as files,
-  initiatives, call records, routines and passwords; the harness test
+  initiatives, call records, routines and passwords, plus removing a
+  mailbox's CRM records and disconnecting a connector, which revokes the
+  provider's grant; the harness test
   `an_artifact_page_deletes_nothing_for_good` holds it to the SDK's
   catalog) and less changes to who is in the team
   (`TEAM_MEMBERSHIP_CHANGES`). They are separate names so that
@@ -633,15 +647,14 @@ or a shared read. `agent_session_tool_standing_approval` is the precedent.
 ### Running a shared read
 
 A shared read is a saved query (`database_queries`). Rows there are
-immutable and have no sharing of their own. Today nothing runs a saved
-query by id on the server: the browser fetches the SQL and runs it with the
-viewer's access. And the SQL service reads every database its caller can
-open, with the named database only winning unqualified table names.
+immutable and have no sharing of their own. The database SQL service can
+run a saved query by id as a given person, with a View-only catalog for the
+saved query's own database. The ordinary SQL path reads every database
+the caller can open, with the named database used for unqualified tables.
 
-So `crates/databases_sql` gains one method: run a saved query by id, as a
-given person, with a catalog built from that query's database alone and
-with access capped at View (`ViewOnlyAccess` exists for this). That is a
-database feature, usable outside artifacts.
+The shared-read phase extends the saved-query catalog to every database
+covered by the live approval, so the query can join approved databases.
+The catalog keeps the View cap.
 
 The result is the same for every viewer, so it is stored in
 `artifact_shared_results` and refreshed on a schedule, on demand, or when
@@ -678,9 +691,9 @@ follows the form:
 | Can edit | Edit | Derived access |
 
 - **Derived access** is not a table. For forms it is one arm of a SQL
-  `UNION`, repeated in the seven queries that answer "what can this person
+  `UNION`, shared by the queries that answer "what can this person
   do with this database": the database access queries in
-  `crates/entity_access`, the row access queries, and Soup's row reads. The
+  `crates/entities/access/entity_access`, the row access queries, and Soup's row reads. The
   artifact arm joins `artifacts.database_id` to the grants on the artifact
   document and stops when the artifact is trashed. A link grants nothing
   here, so a visitor never reads the database.
@@ -962,7 +975,8 @@ Each step is useful by itself and ships behind the artifacts feature flag.
 3. **The runtime.** The SDK built for a browser with a transport to the
    frame, the frame's bridge, viewer consent, and artifacts nested in
    documents with props, and pinning an artifact to the sidebar rail.
-   Delivers custom views and living documents.
+   Delivers custom views and living documents. The frame must block
+   WebRTC before pages read viewer data (see [Open questions](#open-questions)).
 4. **Its own database.** The `artifacts` table, derived access, row changes
    at "Can use", a channel post granting "Can use", routine code steps that
    reach the owner's connected apps, and routines that feed an artifact's

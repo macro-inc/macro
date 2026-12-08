@@ -1,13 +1,15 @@
-use channels::outbound::pg_channels_repo::PgChannelsRepo;
+use channels_outbound::pg_channels_repo::PgChannelsRepo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::cowlike::CowLike as _;
 use serde_json::json;
-use team_agents::domain::activity::{
-    ActivityKind, ActivityLine, ActivityReport, ActivityReports, ActivityStore,
-};
-use team_agents::outbound::pg_activity::PgActivityStore;
+use team_agents_outbound::pg_activity::PgActivityStore;
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
+use {
+    team_agents_core::activity::ActivityKind, team_agents_core::activity::ActivityLine,
+    team_agents_core::activity::ActivityReport, team_agents_core::activity::ActivityReports,
+    team_agents_core::activity::ActivityStore,
+};
 
 use super::*;
 
@@ -100,10 +102,10 @@ async fn watched_computer(pool: &PgPool) {
     sqlx::query!(
         r#"
         INSERT INTO computer_reservation (
-            id, team_id, host_id, size, vcpus, memory_gib, disk_gib, catalog_entry, name,
+            id, team_id, host_id, vcpus, memory_gib, disk_gib, catalog_entry, name,
             purchase_key, created_by, extra_items, expires_at, agent_user_id
         )
-        VALUES ($1, $2, $3, 'standard', 4, 8, 100, 'standard@2026-11', 'Bot', 'buy-bot',
+        VALUES ($1, $2, $3, 4, 8, 100, 'standard@2026-11', 'Bot', 'buy-bot',
                 'macro|admin@example.com', '[]', now() + interval '1 hour', $4)
         "#,
         computer,
@@ -165,6 +167,7 @@ async fn a_changed_line_reaches_the_people_viewing_its_dm_and_never_the_agent(po
             ActivityReport {
                 line: Some(ActivityLine::try_new("Reading the inbox").unwrap()),
                 kind: ActivityKind::Working,
+                listening_until: None,
             },
         )
         .await
@@ -237,6 +240,7 @@ async fn a_dm_only_the_agent_tracks_is_unwatched_and_a_fresh_socket_watches_the_
             ActivityReport {
                 line: None,
                 kind: ActivityKind::Idle,
+                listening_until: None,
             },
         )
         .await

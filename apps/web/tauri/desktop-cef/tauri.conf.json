@@ -22,7 +22,7 @@
         "width": 800,
         "height": 600,
         "resizable": true,
-        "dragDropEnabled": false,
+        "dragDropEnabled": true,
         "decorations": true,
         "titleBarStyle": "Overlay",
         "trafficLightPosition": {

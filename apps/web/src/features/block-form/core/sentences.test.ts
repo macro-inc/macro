@@ -6,7 +6,11 @@ import {
   localInputFromInstant,
 } from './date-answers';
 import type { FormColumn, FormMetadata } from './form-model';
-import { availabilityLine, formAvailability } from './form-status';
+import {
+  availabilityLine,
+  formAvailability,
+  primaryAction,
+} from './form-status';
 import { rulesSentence } from './rule-sentence';
 
 describe('rulesSentence', () => {
@@ -144,5 +148,31 @@ describe('date answers', () => {
     expect(instant).toBeDefined();
     expect(localInputFromInstant(instant!)).toBe('2026-08-15T09:30');
     expect(instantFromLocalInput('')).toBeUndefined();
+  });
+});
+
+describe('primaryAction', () => {
+  it('offers Publish while nobody responded and the form is shared with no one', () => {
+    expect(
+      primaryAction({ audience: 'members', responses: 0, shared: false })
+    ).toBe('publish');
+  });
+
+  it('offers Open form once it is shared, public, or answered', () => {
+    expect(
+      primaryAction({ audience: 'members', responses: 0, shared: true })
+    ).toBe('open');
+    expect(
+      primaryAction({ audience: 'public', responses: 0, shared: false })
+    ).toBe('open');
+    expect(
+      primaryAction({ audience: 'members', responses: 2, shared: false })
+    ).toBe('open');
+  });
+
+  it('waits on Publish while whether it is shared is still unknown', () => {
+    expect(
+      primaryAction({ audience: 'members', responses: 0, shared: undefined })
+    ).toBe('publish');
   });
 });

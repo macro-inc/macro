@@ -10,7 +10,7 @@ await Bun.write(
     noNewPrivileges: /^NoNewPrivs:\s+1$/m.test(status),
     otherHome: await Bun.file("/home/macro/work/secret").exists(),
     apiKeyInEnvironment: "MACRO_API_KEY" in process.env,
-    // How the runtime starts Claude Code and capability scripts: they must
+    // How the runtime starts the model's tools and capability scripts: they must
     // not see the credential file.
     credentialsInChildren: exitCode([
       "bwrap", "--dev-bind", "/", "/", "--tmpfs", "/run/credentials", "--",

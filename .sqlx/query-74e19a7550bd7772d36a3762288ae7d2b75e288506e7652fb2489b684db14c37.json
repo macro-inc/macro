@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE import_entity\n        SET status = 'staged', waiting_on = NULL, last_error = $2, updated_at = NOW()\n        WHERE waiting_on = ANY($1::uuid[]) AND status = 'importing'\n        RETURNING user_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "74e19a7550bd7772d36a3762288ae7d2b75e288506e7652fb2489b684db14c37"
+}

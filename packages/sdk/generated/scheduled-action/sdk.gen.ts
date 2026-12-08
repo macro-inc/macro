@@ -2,7 +2,7 @@
 
 import { client } from './client.gen.js';
 import type { Client, ClientMeta, Options as Options2, RequestResult, TDataShape } from './client/index.js';
-import type { AcceptSuggestionData, AcceptSuggestionErrors, AcceptSuggestionResponses, ActivateScheduledActionTemplateData, ActivateScheduledActionTemplateErrors, ActivateScheduledActionTemplateResponses, AddSuggestionData, AddSuggestionErrors, AddSuggestionResponses, AttachSuggestionDraftData, AttachSuggestionDraftErrors, AttachSuggestionDraftResponses, CheckScheduledActionData, CheckScheduledActionErrors, CheckScheduledActionResponses, CreateScheduledActionData, CreateScheduledActionErrors, CreateScheduledActionResponses, DeleteScheduledActionData, DeleteScheduledActionErrors, DeleteScheduledActionResponses, DetachScheduledActionData, DetachScheduledActionErrors, DetachScheduledActionResponses, DiscardRoutineDraftJobData, DiscardRoutineDraftJobErrors, DiscardRoutineDraftJobResponses, DismissRoutineSuggestionData, DismissRoutineSuggestionErrors, DismissRoutineSuggestionResponses, DismissSuggestionData, DismissSuggestionErrors, DismissSuggestionResponses, DraftRoutineData, DraftRoutineErrors, DraftRoutineResponses, ExecuteScheduledActionNowData, ExecuteScheduledActionNowErrors, ExecuteScheduledActionNowResponses, GetRoutineDraftJobData, GetRoutineDraftJobErrors, GetRoutineDraftJobResponses, GetScheduledActionData, GetScheduledActionErrors, GetScheduledActionResponses, GetScheduledActionTemplateData, GetScheduledActionTemplateErrors, GetScheduledActionTemplateResponses, GetSuggestionGenerationData, GetSuggestionGenerationErrors, GetSuggestionGenerationResponses, ListRoutineDraftJobsData, ListRoutineDraftJobsErrors, ListRoutineDraftJobsResponses, ListRoutineSuggestionsData, ListRoutineSuggestionsErrors, ListRoutineSuggestionsResponses, ListScheduledActionCodeUpgradesData, ListScheduledActionCodeUpgradesErrors, ListScheduledActionCodeUpgradesResponses, ListScheduledActionHistoryData, ListScheduledActionHistoryErrors, ListScheduledActionHistoryResponses, ListScheduledActionsData, ListScheduledActionsErrors, ListScheduledActionsResponses, ListScheduledActionUnusableItemsData, ListScheduledActionUnusableItemsErrors, ListScheduledActionUnusableItemsResponses, ListSuggestionsData, ListSuggestionsErrors, ListSuggestionsResponses, NameSuggestionTopicData, NameSuggestionTopicErrors, NameSuggestionTopicResponses, RecordSuggestionsSeenData, RecordSuggestionsSeenErrors, RecordSuggestionsSeenResponses, RecordSuggestionsViewedData, RecordSuggestionsViewedErrors, RecordSuggestionsViewedResponses, RegenerateSuggestionsData, RegenerateSuggestionsErrors, RegenerateSuggestionsResponses, ReportSuggestionRunData, ReportSuggestionRunErrors, ReportSuggestionRunResponses, RestoreSuggestionData, RestoreSuggestionErrors, RestoreSuggestionResponses, RetireRoutineSuggestionData, RetireRoutineSuggestionErrors, RetireRoutineSuggestionResponses, RetireSuggestionData, RetireSuggestionErrors, RetireSuggestionResponses, ReviewRoutineSuggestionsData, ReviewRoutineSuggestionsErrors, ReviewRoutineSuggestionsResponses, ReviewSuggestionsData, ReviewSuggestionsErrors, ReviewSuggestionsResponses, RewriteSuggestionData, RewriteSuggestionErrors, RewriteSuggestionResponses, RoutineCatalogData, RoutineCatalogErrors, RoutineCatalogResponses, ScheduledActionHealthData, ScheduledActionHealthResponses, SetScheduledActionAppearanceData, SetScheduledActionAppearanceErrors, SetScheduledActionAppearanceResponses, SetScheduledActionEnabledData, SetScheduledActionEnabledErrors, SetScheduledActionEnabledResponses, ShareScheduledActionTemplateData, ShareScheduledActionTemplateErrors, ShareScheduledActionTemplateResponses, StartRoutineDraftJobData, StartRoutineDraftJobErrors, StartRoutineDraftJobResponses, StartSuggestionGenerationData, StartSuggestionGenerationErrors, StartSuggestionGenerationResponses, StopScheduledActionRunData, StopScheduledActionRunErrors, StopScheduledActionRunResponses, StopSuggestionRunData, StopSuggestionRunErrors, StopSuggestionRunResponses, SuggestRoutineData, SuggestRoutineErrors, SuggestRoutineResponses, UnshareScheduledActionTemplateData, UnshareScheduledActionTemplateErrors, UnshareScheduledActionTemplateResponses, UpdateScheduledActionData, UpdateScheduledActionErrors, UpdateScheduledActionResponses } from './types.gen.js';
+import type { AcceptSuggestionData, AcceptSuggestionErrors, AcceptSuggestionResponses, ActivateScheduledActionTemplateData, ActivateScheduledActionTemplateErrors, ActivateScheduledActionTemplateResponses, AddSuggestionData, AddSuggestionErrors, AddSuggestionResponses, AttachSuggestionDraftData, AttachSuggestionDraftErrors, AttachSuggestionDraftResponses, CheckScheduledActionData, CheckScheduledActionErrors, CheckScheduledActionResponses, CreateScheduledActionData, CreateScheduledActionErrors, CreateScheduledActionResponses, DeleteScheduledActionData, DeleteScheduledActionErrors, DeleteScheduledActionResponses, DetachScheduledActionData, DetachScheduledActionErrors, DetachScheduledActionResponses, DiscardRoutineDraftJobData, DiscardRoutineDraftJobErrors, DiscardRoutineDraftJobResponses, DismissRoutineSuggestionData, DismissRoutineSuggestionErrors, DismissRoutineSuggestionResponses, DismissSuggestionData, DismissSuggestionErrors, DismissSuggestionResponses, DraftRoutineData, DraftRoutineErrors, DraftRoutineResponses, ExecuteScheduledActionNowData, ExecuteScheduledActionNowErrors, ExecuteScheduledActionNowResponses, GetRoutineDraftJobData, GetRoutineDraftJobErrors, GetRoutineDraftJobResponses, GetScheduledActionData, GetScheduledActionErrors, GetScheduledActionResponses, GetScheduledActionRunUsageData, GetScheduledActionRunUsageErrors, GetScheduledActionRunUsageResponses, GetScheduledActionTemplateData, GetScheduledActionTemplateErrors, GetScheduledActionTemplateResponses, GetScheduledActionUsageData, GetScheduledActionUsageErrors, GetScheduledActionUsageResponses, GetSuggestionGenerationData, GetSuggestionGenerationErrors, GetSuggestionGenerationResponses, ListRoutineDraftJobsData, ListRoutineDraftJobsErrors, ListRoutineDraftJobsResponses, ListRoutineSuggestionsData, ListRoutineSuggestionsErrors, ListRoutineSuggestionsResponses, ListScheduledActionCodeUpgradesData, ListScheduledActionCodeUpgradesErrors, ListScheduledActionCodeUpgradesResponses, ListScheduledActionHistoryData, ListScheduledActionHistoryErrors, ListScheduledActionHistoryResponses, ListScheduledActionsData, ListScheduledActionsErrors, ListScheduledActionsResponses, ListScheduledActionsUsageData, ListScheduledActionsUsageErrors, ListScheduledActionsUsageResponses, ListScheduledActionUnusableItemsData, ListScheduledActionUnusableItemsErrors, ListScheduledActionUnusableItemsResponses, ListSuggestionsData, ListSuggestionsErrors, ListSuggestionsResponses, NameSuggestionTopicData, NameSuggestionTopicErrors, NameSuggestionTopicResponses, RecordSuggestionsSeenData, RecordSuggestionsSeenErrors, RecordSuggestionsSeenResponses, RecordSuggestionsViewedData, RecordSuggestionsViewedErrors, RecordSuggestionsViewedResponses, RegenerateSuggestionsData, RegenerateSuggestionsErrors, RegenerateSuggestionsResponses, ReportSuggestionRunData, ReportSuggestionRunErrors, ReportSuggestionRunResponses, RestoreSuggestionData, RestoreSuggestionErrors, RestoreSuggestionResponses, RetireRoutineSuggestionData, RetireRoutineSuggestionErrors, RetireRoutineSuggestionResponses, RetireSuggestionData, RetireSuggestionErrors, RetireSuggestionResponses, ReviewRoutineSuggestionsData, ReviewRoutineSuggestionsErrors, ReviewRoutineSuggestionsResponses, ReviewSuggestionsData, ReviewSuggestionsErrors, ReviewSuggestionsResponses, RewriteSuggestionData, RewriteSuggestionErrors, RewriteSuggestionResponses, RoutineCatalogData, RoutineCatalogErrors, RoutineCatalogResponses, ScheduledActionHealthData, ScheduledActionHealthResponses, SetScheduledActionAppearanceData, SetScheduledActionAppearanceErrors, SetScheduledActionAppearanceResponses, SetScheduledActionEnabledData, SetScheduledActionEnabledErrors, SetScheduledActionEnabledResponses, ShareScheduledActionTemplateData, ShareScheduledActionTemplateErrors, ShareScheduledActionTemplateResponses, SpawnSubRoutineData, SpawnSubRoutineErrors, SpawnSubRoutineResponses, StartRoutineDraftJobData, StartRoutineDraftJobErrors, StartRoutineDraftJobResponses, StartSuggestionGenerationData, StartSuggestionGenerationErrors, StartSuggestionGenerationResponses, StopScheduledActionRunData, StopScheduledActionRunErrors, StopScheduledActionRunResponses, StopSuggestionRunData, StopSuggestionRunErrors, StopSuggestionRunResponses, SuggestRoutineData, SuggestRoutineErrors, SuggestRoutineResponses, UnshareScheduledActionTemplateData, UnshareScheduledActionTemplateErrors, UnshareScheduledActionTemplateResponses, UpdateScheduledActionData, UpdateScheduledActionErrors, UpdateScheduledActionResponses } from './types.gen.js';
 
 export type Options<TData extends TDataShape = TDataShape, ThrowOnError extends boolean = boolean, TResponse = unknown> = Options2<TData, ThrowOnError, TResponse> & {
     /**
@@ -135,6 +135,22 @@ export class Sdk extends HeyApiClient {
         });
     }
 
+    /**
+     * Spawn one of the sub-routines the running routine defines. Only a
+     * routine's run may, proven by its credential as a create is; the new
+     * routine is that routine's sub-routine.
+     */
+    public spawnSubRoutine<ThrowOnError extends boolean = false>(options: Options<SpawnSubRoutineData, ThrowOnError>): RequestResult<SpawnSubRoutineResponses, SpawnSubRoutineErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<SpawnSubRoutineResponses, SpawnSubRoutineErrors, ThrowOnError>({
+            url: '/scheduled-actions/spawn',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
     public listRoutineSuggestions<ThrowOnError extends boolean = false>(options?: Options<ListRoutineSuggestionsData, ThrowOnError>): RequestResult<ListRoutineSuggestionsResponses, ListRoutineSuggestionsErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListRoutineSuggestionsResponses, ListRoutineSuggestionsErrors, ThrowOnError>({ url: '/scheduled-actions/suggestions', ...options });
     }
@@ -173,6 +189,17 @@ export class Sdk extends HeyApiClient {
     public retireRoutineSuggestion<ThrowOnError extends boolean = false>(options: Options<RetireRoutineSuggestionData, ThrowOnError>): RequestResult<RetireRoutineSuggestionResponses, RetireRoutineSuggestionErrors, ThrowOnError> {
         return (options.client ?? this.client).post<RetireRoutineSuggestionResponses, RetireRoutineSuggestionErrors, ThrowOnError>({
             url: '/scheduled-actions/suggestions/{id}/retire',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
+    public listScheduledActionsUsage<ThrowOnError extends boolean = false>(options: Options<ListScheduledActionsUsageData, ThrowOnError>): RequestResult<ListScheduledActionsUsageResponses, ListScheduledActionsUsageErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<ListScheduledActionsUsageResponses, ListScheduledActionsUsageErrors, ThrowOnError>({
+            url: '/scheduled-actions/usage',
             ...options,
             headers: {
                 'Content-Type': 'application/json',
@@ -242,6 +269,17 @@ export class Sdk extends HeyApiClient {
         return (options.client ?? this.client).get<ListScheduledActionHistoryResponses, ListScheduledActionHistoryErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/history', ...options });
     }
 
+    public getScheduledActionRunUsage<ThrowOnError extends boolean = false>(options: Options<GetScheduledActionRunUsageData, ThrowOnError>): RequestResult<GetScheduledActionRunUsageResponses, GetScheduledActionRunUsageErrors, ThrowOnError> {
+        return (options.client ?? this.client).post<GetScheduledActionRunUsageResponses, GetScheduledActionRunUsageErrors, ThrowOnError>({
+            url: '/scheduled-actions/{id}/runs/usage',
+            ...options,
+            headers: {
+                'Content-Type': 'application/json',
+                ...options.headers
+            }
+        });
+    }
+
     /**
      * Stop the routine's run in progress. It ends as stopped shortly after; with no run in progress, nothing changes.
      */
@@ -281,6 +319,10 @@ export class Sdk extends HeyApiClient {
 
     public listScheduledActionUnusableItems<ThrowOnError extends boolean = false>(options: Options<ListScheduledActionUnusableItemsData, ThrowOnError>): RequestResult<ListScheduledActionUnusableItemsResponses, ListScheduledActionUnusableItemsErrors, ThrowOnError> {
         return (options.client ?? this.client).get<ListScheduledActionUnusableItemsResponses, ListScheduledActionUnusableItemsErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/unusable-items', ...options });
+    }
+
+    public getScheduledActionUsage<ThrowOnError extends boolean = false>(options: Options<GetScheduledActionUsageData, ThrowOnError>): RequestResult<GetScheduledActionUsageResponses, GetScheduledActionUsageErrors, ThrowOnError> {
+        return (options.client ?? this.client).get<GetScheduledActionUsageResponses, GetScheduledActionUsageErrors, ThrowOnError>({ url: '/scheduled-actions/{id}/usage', ...options });
     }
 
     /**

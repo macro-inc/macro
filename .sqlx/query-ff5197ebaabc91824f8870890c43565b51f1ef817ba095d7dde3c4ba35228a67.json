@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime_guest_command SET acked_at = now()\n            WHERE id = $1 AND computer_id = $2 AND acked_at IS NULL\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ff5197ebaabc91824f8870890c43565b51f1ef817ba095d7dde3c4ba35228a67"
+}

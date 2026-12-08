@@ -1,0 +1,37 @@
+{
+  "codes": ["out_of_ai_credits"],
+  "header": "x-macro-refusal",
+  "outOfAiCredits": {
+    "status": 403,
+    "bodies": {
+      "anthropic": {
+        "type": "error",
+        "error": {
+          "type": "permission_error",
+          "message": "out_of_ai_credits: You've used this period's included AI. Add credits or turn on automatic reload to keep going."
+        }
+      },
+      "openai": {
+        "error": {
+          "type": "permission_error",
+          "code": "out_of_ai_credits",
+          "message": "out_of_ai_credits: You've used this period's included AI."
+        }
+      },
+      "google": {
+        "error": {
+          "code": 403,
+          "message": "out_of_ai_credits: You've used this period's included AI.",
+          "status": "PERMISSION_DENIED"
+        }
+      },
+      "fireworks": {
+        "error": {
+          "type": "permission_error",
+          "code": "out_of_ai_credits",
+          "message": "out_of_ai_credits: You've used this period's included AI. Add credits or turn on automatic reload to keep going."
+        }
+      }
+    }
+  }
+}

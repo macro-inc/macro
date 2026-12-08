@@ -57,6 +57,9 @@ vi.mock('@queries/team/members', () => ({
     isError: () => false,
   }),
 }));
+vi.mock('@queries/share/outside-team-people', () => ({
+  useOutsideTeamPeople: () => ({ ids: () => [], current: () => true }),
+}));
 vi.mock('@queries/contacts/use-directory', () => ({
   usePinnedContactUsers: () => () => [],
 }));
@@ -77,6 +80,7 @@ vi.mock('./hooks/useEntitiesForProperty', () => ({
             companyOption('cedar'),
           ]
       ).filter((entity) => entity.id.includes(searchQuery().trim())),
+    typedAddress: () => undefined,
   }),
 }));
 vi.mock('../hooks/usePropertyEntityDisplay', () => ({

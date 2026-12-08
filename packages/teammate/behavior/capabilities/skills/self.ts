@@ -11,6 +11,7 @@ import { nextOccurrence } from '@macro-inc/muppet/utilities/schedules/rrule';
 import { epoch } from '@macro-inc/muppet/utilities/schedules/schedule';
 import { milliseconds } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
+import { rateRefusal } from '../self/changes.ts';
 
 /** A schedule as a self skill sees it. */
 export type ScheduleView = {
@@ -72,19 +73,11 @@ export type Applied =
 
 const minute = 60_000;
 const hour = 60 * minute;
-const day = 24 * hour;
 
 /** The base limits on a schedule's spacing, by name: the heartbeat's own, then any other. */
 export const spacing = {
   tick: { least: 15 * minute, most: 4 * hour },
   other: { least: 15 * minute, most: Number.POSITIVE_INFINITY },
-} as const;
-
-/** The rate limits: per target a day, in all a week, and how long an owner's revert freezes a target. */
-export const rates = {
-  perTargetPerDay: 1,
-  perWeek: 3,
-  frozenAfterRevertMs: 7 * day,
 } as const;
 
 /** The shortest gap between a timing's next firings after `now`, in milliseconds. */
@@ -110,9 +103,6 @@ export const gapOf = (
   }
   return shortest;
 };
-
-const ago = (now: Temporal.Instant, at: string): number =>
-  now.epochMilliseconds - Temporal.Instant.from(at).epochMilliseconds;
 
 const words = (ms: number): string =>
   ms % hour === 0 ? `${ms / hour} h` : `${Math.round(ms / minute)} min`;
@@ -143,27 +133,7 @@ export const refusal = (
     return `it would fire every ${words(gap)}; at most every ${words(limits.least)}`;
   if (gap > limits.most)
     return `it would fire only every ${words(gap)}; at least every ${words(limits.most)}`;
-  const applied = changes.filter((change) => change.outcome === 'applied');
-  const reverted = changes.find(
-    (change) =>
-      change.outcome === 'reverted' &&
-      change.target === proposal.name &&
-      ago(now, change.at) < rates.frozenAfterRevertMs
-  );
-  if (reverted !== undefined)
-    return `your owner reverted a change to "${proposal.name}" on ${reverted.at}: it is frozen for 7 days`;
-  if (
-    applied.filter(
-      (change) => change.target === proposal.name && ago(now, change.at) < day
-    ).length >= rates.perTargetPerDay
-  )
-    return `"${proposal.name}" already changed today`;
-  if (
-    applied.filter((change) => ago(now, change.at) < 7 * day).length >=
-    rates.perWeek
-  )
-    return `${rates.perWeek} changes this week already`;
-  return undefined;
+  return rateRefusal(proposal.name, changes, now);
 };
 
 /** The schedule with its new timing, keeping what it does and why it exists. */
@@ -175,6 +145,7 @@ export const retimed = (
     ...(current.why === undefined ? {} : { why: current.why }),
     ...(current.data === undefined ? {} : { data: current.data }),
     ...(current.grace === undefined ? {} : { grace: current.grace }),
+    ...(current.internal === undefined ? {} : { internal: current.internal }),
   };
   if ('every' in timing) return { ...kept, every: timing.every };
   const catchUp = 'rule' in current ? current.catchUp : undefined;

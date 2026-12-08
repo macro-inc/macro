@@ -1,7 +1,10 @@
 import Robot from '@icon/system/regular/robot.svg';
 import type { ToolName } from '@service-cognition/generated/tools/tool';
 import { createSignal, For, Show, Suspense } from 'solid-js';
-import { MagicChip } from '../../../LexicalMarkdown/component/decorator/MagicChip';
+import {
+  MagicChip,
+  MagicChipSkeleton,
+} from '../../../LexicalMarkdown/component/decorator/MagicChip';
 import { BaseTool } from './BaseTool';
 import { Tool } from './Tool';
 import { createToolRenderer, useToolError } from './ToolRenderer';
@@ -83,7 +86,7 @@ export const createAgentSessionHandler = createToolRenderer({
         }
       >
         {(result) => (
-          <Suspense fallback={<p role="status">Loading agent session…</p>}>
+          <Suspense fallback={<MagicChipSkeleton />}>
             <MagicChip
               agentSessionId={result().agent_session_id}
               promptedMessage={{ turn: 0, author: 'user' }}

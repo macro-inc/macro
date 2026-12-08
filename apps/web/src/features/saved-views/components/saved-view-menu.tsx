@@ -6,7 +6,7 @@ import CopyIcon from '@icon/system/regular/copy.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import { CopyButton, Dropdown } from '@ui';
+import { copyFromMenu, Dropdown } from '@ui';
 import { children, type JSX, Show } from 'solid-js';
 
 export function SavedViewMenuItems(props: {
@@ -84,15 +84,13 @@ export function SavedViewMenuItems(props: {
                 </Dropdown.CopyItem>
               }
             >
-              <CopyButton
-                as={MobileDrawer.Item}
-                data-saved-view-copy
-                icon={<LinkIcon class="size-4" />}
+              <Item
                 disabled={props.disabled}
-                onClick={onCopyLink()}
+                onSelect={() => copyFromMenu(onCopyLink())}
               >
+                <LinkIcon class="size-4" />
                 {t('entityActions.copyLinkCommand')}
-              </CopyButton>
+              </Item>
             </Show>
           )}
         </Show>
