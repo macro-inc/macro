@@ -2,7 +2,7 @@
  * @file Simple language query utilities for create.ts and chat usage
  *
  * This module provides unified query functions that work across both
- * block-code (Monaco editor) and lexical-core (markdown blocks) language support.
+ * block-code (CodeMirror editor) and lexical-core (markdown blocks) language support.
  */
 
 import {

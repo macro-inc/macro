@@ -792,8 +792,6 @@ export const createAppViteConfig = (): UserConfigFn => {
       },
       optimizeDeps: {
         include: [
-          'vscode-textmate',
-          'vscode-oniguruma',
           // 'solid-devtools/setup',
           'libheif-js/wasm-bundle',
           // Prebundle lazy spreadsheet worker dependencies before the first
@@ -828,8 +826,6 @@ export const createAppViteConfig = (): UserConfigFn => {
           // app and workspace packages across separate WASM instances.
           'loro-crdt',
           'solid-js',
-          '@codingame/monaco-vscode-api',
-          '@codingame/monaco-vscode-*-common',
         ],
       },
       server: {

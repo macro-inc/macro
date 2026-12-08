@@ -8,8 +8,7 @@
     "../marketing/seo/download-redirects.json"
   ],
   "exclude": [
-    "./src/lib/core/**/*.spec.ts",
-    "./src/features/block-code/scripts/**/*"
+    "./src/lib/core/**/*.spec.ts"
   ],
   "compilerOptions": {
     "strict": true,

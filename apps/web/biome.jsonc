@@ -33,7 +33,7 @@
   },
   "overrides": [
     {
-      "includes": ["scripts/**", "src/features/block-code/scripts/**"],
+      "includes": ["scripts/**"],
       "javascript": {
         "globals": ["Bun"]
       }
