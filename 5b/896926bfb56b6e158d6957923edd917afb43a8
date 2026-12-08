@@ -1,0 +1,106 @@
+Cargo.toml
+  s_08e2df2e7a389b::t_0f94c6a61e6edc 581
+services/event_stream_service/src/config.rs
+  s_08e2df2e7a389b::t_d1088a79cda41e 1-43
+services/event_stream_service/src/main.rs
+  s_08e2df2e7a389b::t_10919b39e6d95e 1-287,289-338,340-407
+  s_08e2df2e7a389b::t_931b3085c189b8 339
+  s_08e2df2e7a389b::t_9cb25e765b6f50 288
+tooling/xtask/crates/xtask_local/src/local/proxy.rs
+  s_08e2df2e7a389b::t_75501a7074b25f 248-252,274-281
+  s_08e2df2e7a389b::t_e5a6766ecee4c8 282
+services/event_stream_service/src/outbound/event_stream.rs
+  s_08e2df2e7a389b::t_22729a003bb13f 1-128
+infra/stacks/event-stream-service/service.ts
+  s_08e2df2e7a389b::t_8687fa056652bf 1-407
+tooling/xtask/crates/xtask_ports/src/layout.rs
+  s_08e2df2e7a389b::t_6dd64b1b1fbe3a 135-136
+services/event_stream_service/AGENTS.md
+  s_08e2df2e7a389b::t_52bc6456412807 1-24
+docker/docker-compose.yml
+  s_08e2df2e7a389b::t_6dd64b1b1fbe3a 111-131
+  s_08e2df2e7a389b::t_0cb52b59d70023 110
+infra/stacks/event-stream-service/package.json
+  s_08e2df2e7a389b::t_156db970d83323 1-7
+crates/integrations/webhook/README.md
+  s_08e2df2e7a389b::t_06507ad6bf248c 5-6
+infra/stacks/event-stream-service/Pulumi.prod.yaml
+  s_08e2df2e7a389b::t_156db970d83323 1-4
+.github/services-config.json
+  s_08e2df2e7a389b::t_51f6f612c71850 343-352
+tooling/xtask/crates/xtask_local/src/local/inventory/test.rs
+  s_08e2df2e7a389b::t_8356093edb09d3 6-7
+docs/architecture/event-streams.md
+  s_08e2df2e7a389b::t_06507ad6bf248c 14-17,127
+nix/cloud-storage.nix
+  s_08e2df2e7a389b::t_3c49a54d068cbf 597-600,906
+  s_08e2df2e7a389b::t_6c8344139c0f5d 596
+infra/stacks/event-stream-service/Pulumi.dev.yaml
+  s_08e2df2e7a389b::t_156db970d83323 1-4
+.github/workflows/deploy-service-generic.yml
+  s_08e2df2e7a389b::t_82d5e6528eb5d0 29
+docs/runbooks/event-streams.md
+  s_08e2df2e7a389b::t_06507ad6bf248c 3-4,18
+infra/stacks/event-stream-service/tsconfig.json
+  s_08e2df2e7a389b::t_156db970d83323 1-3
+services/document_storage_service/Cargo.toml
+  s_08e2df2e7a389b::t_85ba9ded4a62fc 362-363
+.github/workspace-dep-closures.json
+  s_08e2df2e7a389b::t_61669cd1cf9960 15162-15412
+services/document_storage_service/src/api/swagger.rs
+  s_08e2df2e7a389b::t_a302227518b68e 666-667
+services/event_stream_service/src/outbound.rs
+  s_08e2df2e7a389b::t_e3945e7402e51d 1-5
+tooling/xtask/crates/xtask_workflows/src/workflows/deploy_service_generic.rs
+  s_08e2df2e7a389b::t_3c49a54d068cbf 29
+infra/packages/shared/src/gateway_priorities.ts
+  s_08e2df2e7a389b::t_3c49a54d068cbf 10,44-46
+tooling/xtask/crates/xtask_local/src/local/proxy/test.rs
+  s_08e2df2e7a389b::t_85045dd7179cb8 130-146
+infra/stacks/doppler-projects/index.ts
+  s_08e2df2e7a389b::t_3c49a54d068cbf 25
+services/event_stream_service/Cargo.toml
+  s_08e2df2e7a389b::t_e9904301c88575 1-68
+infra/stacks/event-stream-service/Pulumi.yaml
+  s_08e2df2e7a389b::t_156db970d83323 1-3
+infra/stacks/event-stream-service/index.ts
+  s_08e2df2e7a389b::t_8687fa056652bf 9
+  s_08e2df2e7a389b::t_46547c39625ed0 1-8,10-62
+services/event_stream_service/src/doppler_config.rs
+  s_08e2df2e7a389b::t_d1088a79cda41e 1-26
+tooling/xtask/crates/xtask_local/src/local/inventory.rs
+  s_08e2df2e7a389b::t_6dd64b1b1fbe3a 139-149
+  s_08e2df2e7a389b::t_eb8abcd9919234 138
+docs/guides/add-kafka-event.md
+  s_08e2df2e7a389b::t_06507ad6bf248c 115
+Cargo.lock
+  s_f1a7123b5b138c::t_45c7f87b2b400a 12179-12236
+infra/bun.lock
+  s_08e2df2e7a389b::t_b64b8401503f91 141-144,732-733
+services/event_stream_service/CLAUDE.md
+  s_08e2df2e7a389b::t_bfe55f3e79479d 1
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "5b896926bfb56b6e158d6957923edd917afb43a8",
+  "prompts": {},
+  "sessions": {
+    "s_08e2df2e7a389b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "53161e4e-ebc8-47f5-9bdf-714ba62bb902",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_f1a7123b5b138c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5035b29f-2c3e-4386-a693-01b0d9861f08",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
