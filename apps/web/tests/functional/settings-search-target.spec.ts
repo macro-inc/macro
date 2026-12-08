@@ -298,16 +298,19 @@ test('keeps Escape working while a delayed target loads without stealing focus o
 }) => {
   await openFixture(page, 1280, 720);
 
-  // While the delayed section is still absent, Escape must still run the settings hotkey.
+  // While the delayed section is still absent, the settings hotkey scope is active
+  // (even without panel focus) so Escape runs the settings handler immediately.
   await page
     .getByRole('button', { name: 'Open CRM pending blocked domains' })
     .click();
   await expect(page.getByTestId('target-state')).toHaveText('blocked-domains');
+  await expect(page.getByTestId('scope-active')).toHaveText('settings');
   await page.keyboard.press('Escape');
   await expect(page.getByTestId('escape-count')).toHaveText('1');
   await expect(page.getByTestId('target-state')).toHaveText('cleared');
 
-  // If the user waits for the delayed section, it still scrolls into view and keeps input focus.
+  // If the user simply waits for the delayed section, it still scrolls into view,
+  // focuses the add-domain input, and keeps input focus even if panel focus runs again.
   await page
     .getByRole('button', { name: 'Open CRM pending blocked domains' })
     .click();
@@ -317,4 +320,57 @@ test('keeps Escape working while a delayed target loads without stealing focus o
   const input = page.getByLabel('Domain to block for the team');
   await expect(input).toBeFocused();
   await expect(input).toBeInViewport();
+  await page.getByRole('button', { name: 'Run focusSettingsPanel' }).click();
+  await expect(page.getByTestId('scope-active')).toHaveText('settings');
+  await expect(input).toBeFocused();
+});
+
+test('cancels a pending target when the user navigates in the settings sidebar while it loads', async ({
+  page,
+}) => {
+  await openFixture(page, 1280, 720);
+
+  // Click into the sidebar search field and navigate with ArrowDown while the
+  // delayed section is still absent.
+  await page
+    .getByRole('button', { name: 'Open CRM pending blocked domains' })
+    .click();
+  await expect(page.getByTestId('target-state')).toHaveText('blocked-domains');
+  const input = page.getByLabel('Domain to block for the team');
+  await expect(input).toHaveCount(0);
+
+  const search = page.getByRole('searchbox', { name: 'Search settings' });
+  await search.click();
+  await expect(page.getByTestId('target-state')).toHaveText('cleared');
+  await page.keyboard.press('ArrowDown');
+  const navItem = page.getByRole('button', { name: 'CRM navigation item' });
+  await expect(navItem).toBeFocused();
+
+  // When the delayed section arrives afterwards, focus stays in the sidebar and
+  // scrollTop does not jump.
+  const scroller = page.locator('[data-settings-page]');
+  const topBefore = await scroller.evaluate((el) => el.scrollTop);
+  await page
+    .getByRole('button', { name: 'Show blocked domains section' })
+    .click();
+  await expect(input).toBeVisible();
+  await expect(navItem).toBeFocused();
+  await expect(input).not.toBeFocused();
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(topBefore);
+
+  // Keyboard-only navigation in the sidebar (without pointerdown) also cancels a pending target.
+  await page
+    .getByRole('button', { name: 'Open CRM pending blocked domains' })
+    .click();
+  await expect(page.getByTestId('target-state')).toHaveText('blocked-domains');
+  await search.focus();
+  await page.keyboard.press('ArrowDown');
+  await expect(page.getByTestId('target-state')).toHaveText('cleared');
+  await expect(navItem).toBeFocused();
+  await page
+    .getByRole('button', { name: 'Show blocked domains section' })
+    .click();
+  await expect(input).toBeVisible();
+  await expect(navItem).toBeFocused();
+  await expect(input).not.toBeFocused();
 });

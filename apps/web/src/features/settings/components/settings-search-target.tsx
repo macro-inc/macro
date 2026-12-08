@@ -121,11 +121,14 @@ export function SettingsSearchTarget(props: {
       }
     };
 
+    const takeoverHost =
+      root.closest<HTMLElement>('[data-settings-panel]') ?? root;
+
     const detachTakeoverListeners = () => {
-      root.removeEventListener('wheel', onUserScroll);
-      root.removeEventListener('touchstart', onUserScroll);
-      root.removeEventListener('pointerdown', onUserScroll);
-      root.removeEventListener('keydown', onUserKeyDown);
+      takeoverHost.removeEventListener('wheel', onUserScroll);
+      takeoverHost.removeEventListener('touchstart', onUserScroll);
+      takeoverHost.removeEventListener('pointerdown', onUserScroll);
+      takeoverHost.removeEventListener('keydown', onUserKeyDown);
     };
 
     const detachPageTracking = () => {
@@ -229,13 +232,18 @@ export function SettingsSearchTarget(props: {
     const observer = new MutationObserver(() => {
       if (!userScrolled) reveal();
     });
-    // Arm takeover listeners immediately on the mounted root so user scrolling
-    // or navigation while an async section is still loading cancels the pending
-    // request instead of letting it steal scroll/focus once the section arrives.
-    root.addEventListener('wheel', onUserScroll, { passive: true });
-    root.addEventListener('touchstart', onUserScroll, { passive: true });
-    root.addEventListener('pointerdown', onUserScroll, { passive: true });
-    root.addEventListener('keydown', onUserKeyDown);
+    // Arm takeover listeners immediately on the settings panel (including its
+    // sidebar) so scrolling, clicking, or navigating anywhere in settings while
+    // an async section is still loading cancels the pending request instead of
+    // letting reveal() steal scroll or focus once the section arrives.
+    takeoverHost.addEventListener('wheel', onUserScroll, { passive: true });
+    takeoverHost.addEventListener('touchstart', onUserScroll, {
+      passive: true,
+    });
+    takeoverHost.addEventListener('pointerdown', onUserScroll, {
+      passive: true,
+    });
+    takeoverHost.addEventListener('keydown', onUserKeyDown);
     reveal();
     // Stay attached through the reveal window so async Suspense/query
     // insertions or removals keep the target in view until the user scrolls.
