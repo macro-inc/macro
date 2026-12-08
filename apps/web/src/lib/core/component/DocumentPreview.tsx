@@ -46,7 +46,6 @@ import {
   resolveBlockAlias,
 } from '@core/constant/allBlocks';
 import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
-import { getDisplayName, tryMacroId } from '@core/user';
 import { copyBranchNameToClipboard } from '@core/util/branchName';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { parseLocalDate } from '@core/util/local-date';
@@ -106,6 +105,8 @@ import NotFound from './AccessErrorViews/NotFound';
 import Unauthorized from './AccessErrorViews/Unauthorized';
 import { DocumentDownloadButton } from './DocumentDownloadButton';
 import { useItemPreviewData } from './ItemPreview';
+import { PreviewAuthorName } from './PreviewAuthorName';
+import { hasPreviewAuthor } from './preview-author';
 import {
   TaskPropertiesPreview,
   TaskPropertiesPreviewProvider,
@@ -1044,6 +1045,13 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
             const item = accessibleItem();
             return isChannelPreviewItem(item) ? item.messageContext : undefined;
           };
+          const hasAuthor = () =>
+            hasPreviewAuthor({
+              messageContext: messageContext(),
+              owner: accessibleItem().owner,
+            });
+          const bylineTime = () =>
+            messageContext()?.created_at || accessibleItem().updatedAt;
 
           return (
             <TaskPropertiesPreviewProvider
@@ -1088,40 +1096,20 @@ export function DocumentPreviewContent(props: DocumentPreviewContentProps) {
                       <Show
                         when={
                           !isCalendarEventPreviewItem(accessibleItem()) &&
-                          (messageContext()?.sender_id ||
-                            accessibleItem().owner ||
-                            messageContext()?.created_at ||
-                            accessibleItem().updatedAt)
+                          (hasAuthor() || bylineTime())
                         }
                       >
                         <Item.Description class="text-left wrap-anywhere">
-                          <Show
-                            when={
-                              messageContext()?.sender_id ||
-                              accessibleItem().owner
-                            }
-                          >
-                            {(owner) =>
-                              getDisplayName(tryMacroId(owner())) ||
-                              owner().replace('macro|', '')
-                            }
+                          <Show when={hasAuthor()}>
+                            <PreviewAuthorName
+                              messageContext={messageContext()}
+                              owner={accessibleItem().owner}
+                            />
                           </Show>
-                          <Show
-                            when={
-                              (messageContext()?.sender_id ||
-                                accessibleItem().owner) &&
-                              (messageContext()?.created_at ||
-                                accessibleItem().updatedAt)
-                            }
-                          >
+                          <Show when={hasAuthor() && bylineTime()}>
                             {' - '}
                           </Show>
-                          <Show
-                            when={
-                              messageContext()?.created_at ||
-                              accessibleItem().updatedAt
-                            }
-                          >
+                          <Show when={bylineTime()}>
                             {(time) => formatDate(time())}
                           </Show>
                         </Item.Description>
