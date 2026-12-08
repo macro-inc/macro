@@ -114,7 +114,10 @@ fn list_narrows_by_each_filter_and_asks_for_at_most_the_most_by_default() {
         team,
         Some("01930000-0000-7000-8000-0000000000e1".parse().unwrap())
     );
-    assert_eq!(agent.as_deref(), Some("macro|ada@agents.macro.invalid"));
+    assert_eq!(
+        agent.as_ref().map(|agent| agent.as_ref()),
+        Some("macro|ada@agents.macro.invalid")
+    );
     assert_eq!(hibernated, Some(true));
     assert_eq!(limit, MAX_LISTED_COMPUTERS);
 
