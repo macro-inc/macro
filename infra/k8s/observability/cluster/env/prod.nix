@@ -43,10 +43,6 @@
       grafana = "obs-k8s-grafana";
       otlp = "obs-k8s-otlp";
       argocd = "obs-k8s-argocd";
-      # ../aws settings `privateIngest`: the internal NLB behind the
-      # PrivateLink endpoint service. Apply the AWS layer first: a binding to
-      # a missing target group holds every new edge pod unready.
-      otlp-private = "obs-k8s-otlp-private";
     };
     zones = [
       "us-east-2a"
@@ -56,10 +52,18 @@
       "10.88.0.0/24"
       "10.88.1.0/24"
     ];
-    privateIngestSourceCidrs = [
-      "10.88.48.0/27"
-      "10.88.48.32/27"
-    ];
+    # ../aws settings `privateIngest`: the internal NLB behind the
+    # PrivateLink endpoint service. Off until the AWS layer has made its
+    # target group: a binding to a missing one holds every new edge pod
+    # unready. Flip `enable` in a change of its own after that apply.
+    privateIngest = {
+      enable = false;
+      targetGroup = "obs-k8s-otlp-private";
+      sourceCidrs = [
+        "10.88.48.0/27"
+        "10.88.48.32/27"
+      ];
+    };
   };
 
   # ../aws settings `hosts.argocd`, which also makes its DNS record and

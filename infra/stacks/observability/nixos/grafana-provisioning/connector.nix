@@ -31,8 +31,8 @@
 # Rules: group "Connector" in folder Macro. Prod has the rate rules as
 # warning/critical bands and the absolute ones as critical; dev has the
 # absolute ones as warnings, which email the team (alerting.nix routes
-# `environment=dev`). None pages yet (`pages=false`): criticals notify
-# GoAlert. The connector has no Datadog monitors, so no copy in
+# `environment=dev`). Prod criticals hold for 2 minutes before firing. None
+# pages yet (`pages=false`): criticals notify GoAlert. The connector has no Datadog monitors, so no copy in
 # infra/stacks/monitoring.
 { lib }:
 let
@@ -259,7 +259,7 @@ let
           (cell 12 8 (
             withId 5 (
               series "Server error share by endpoint"
-                "Share of the endpoint's answers that were the service's failure (server_error, unavailable, temporarily_unavailable). Alerts: connector-oauth-5xx."
+                "Share of the endpoint's answers that were the service's failure (server_error, unavailable, temporarily_unavailable). On `proxy`, `unavailable` is usually the vendor not answering. Alerts: connector-oauth-5xx (every endpoint but proxy)."
                 "percentunit"
                 [
                   (target "A" "{{endpoint}}" (
@@ -373,7 +373,7 @@ let
           (cell 24 6 (
             withId 14 (
               stacked "Denied and errored by app"
-                "`denied`: the grant doesn't allow the call; `error`: the proxy itself failed."
+                "`denied`: the grant doesn't allow the call; `error`: no answer from the vendor (unreachable or timed out) or the proxy's own failure."
                 "reqps"
                 [
                   (target "A" "{{app}} {{outcome}}" (
@@ -661,7 +661,9 @@ let
       }";
       title = "[${lib.toUpper environment}] ${alert.title} (${severity})";
       condition = "C";
-      for = alert.for or "0s";
+      # Prod criticals hold for 2 minutes, so a one-evaluation flap doesn't
+      # notify; the rest fire on the first evaluation.
+      for = alert.for or (if environment == "prod" && severity == "critical" then "2m" else "0s");
       # A query with no series (nothing happened) is fine; the no-data rule
       # makes its own series.
       noDataState = "OK";
@@ -737,13 +739,14 @@ let
       }
     );
 
-  # A share of `part` in `whole` over `window`, kept only once `part` saw at
-  # least `min` events, so one failure in a quiet window doesn't fire.
+  # A share of `part` in all of `metric` (both narrowed by `scope`) over
+  # `window`, kept only once `part` saw at least `min` events, so one failure
+  # in a quiet window doesn't fire.
   shareOver =
-    window: by: metric: part: min: env:
+    window: by: metric: scope: part: min: env:
     let
       w = "${toString window}s";
-      inc = extra: sumIncrease env w by metric extra;
+      inc = extra: sumIncrease env w by metric "${scope}${extra}";
     in
     "(${inc part}) / (${inc ""}) and on (${by}) (${inc part}) >= ${toString min}";
 
@@ -753,17 +756,19 @@ let
       title = "Connector OAuth endpoint failing";
       panelId = 5;
       window = 600;
-      expr = shareOver 600 "endpoint" answers serverErrors 5;
+      # Not `proxy`: there `unavailable` is mostly a vendor not answering,
+      # which connector-proxy-upstream-5xx and the proxy panels cover.
+      expr = shareOver 600 "endpoint" answers '',endpoint!="proxy"'' serverErrors 5;
       warning = 0.01;
       critical = 0.05;
-      description = "{{ $labels.endpoint }}: {{ humanizePercentage $values.B.Value }} of its answers in 10 minutes were the service's own failure (server_error, unavailable, temporarily_unavailable). Its logs (`connector.oauth`, outcome and status) and error traces are on the dashboard.";
+      description = "{{ $labels.endpoint }}: {{ humanizePercentage $values.B.Value }} of its answers in 10 minutes were the service's own failure (server_error, unavailable, temporarily_unavailable; proxy is left out, its vendor failures have their own alert). Its logs (`connector.oauth`, outcome and status) and error traces are on the dashboard.";
     }
     {
       uid = "connector-proxy-upstream-5xx";
       title = "Connector proxy: vendor answering 5xx";
       panelId = 11;
       window = 900;
-      expr = shareOver 900 "app" proxyRequests '',outcome="upstream_5xx"'' 10;
+      expr = shareOver 900 "app" proxyRequests "" '',outcome="upstream_5xx"'' 10;
       warning = 0.05;
       critical = 0.2;
       description = "{{ $labels.app }}: {{ humanizePercentage $values.B.Value }} of proxied requests in 15 minutes got a 5xx from the vendor. Usually the vendor's outage; check its status page before the connector.";
@@ -773,7 +778,7 @@ let
       title = "Connector token refresh failing";
       panelId = 16;
       window = 1800;
-      expr = shareOver 1800 "app" refreshes '',outcome="error"'' 5;
+      expr = shareOver 1800 "app" refreshes "" '',outcome="error"'' 5;
       warning = 0.1;
       critical = 0.3;
       description = "{{ $labels.app }}: {{ humanizePercentage $values.B.Value }} of token refreshes in 30 minutes failed (`error`, not a revoked grant). Connections stop working once their access tokens expire.";

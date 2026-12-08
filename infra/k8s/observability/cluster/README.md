@@ -462,9 +462,11 @@ controller's readiness gate: a new pod is ready only once the ALB sees it
 healthy. Before the switch no listener rule uses the edge's target groups, so
 the ALB never checks them and a gated pod would never become ready. The
 private ingest NLB's target group (`../aws/` settings `privateIngest`,
-binding `edge-otlp-private`) gates the pods the same way, so the AWS layer
-must create it before the binding is rendered here; its subnets are in the
-edge's NetworkPolicy (`macro.edge.privateIngestSourceCidrs`).
+binding `edge-otlp-private`) gates the pods the same way, so the binding is
+rendered only with `macro.edge.privateIngest.enable` (`env/prod.nix`, off
+until the AWS layer has created the target group; flip it in a change of
+its own after that apply). The same switch adds its subnets to the edge's
+NetworkPolicy (`macro.edge.privateIngest.sourceCidrs`).
 
 **Notifications.** Only one Grafana may notify, and until the switch that
 was the host's. `macro.grafana.notify = false` (`env/prod.nix`) mutes every
