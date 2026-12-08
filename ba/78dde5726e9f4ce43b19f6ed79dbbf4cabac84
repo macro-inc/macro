@@ -1,0 +1,21 @@
+crates/ai/sessions/agent_session/core/src/agent_defaults.rs
+  s_931e428cfe0fc7::t_4165e9bc1a680c 26-29
+packages/sdk/src/entities/agents/conversation-defaults.ts
+  s_931e428cfe0fc7::t_b6814da6e38d6a 13-17
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ba78dde5726e9f4ce43b19f6ed79dbbf4cabac84",
+  "prompts": {},
+  "sessions": {
+    "s_931e428cfe0fc7": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a255fd-d3f0-7ff2-9a82-bf1c43ef712b",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
