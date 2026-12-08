@@ -32,6 +32,9 @@ beforeAll(async () => {
           return { accountId: OPENBAO_ACCOUNT };
         }
         if (args.token === 'aws:kms/getPublicKey:getPublicKey') {
+          expect(args.provider).toContain(
+            'pulumi:providers:aws::openbao-account-dev'
+          );
           return { publicKeyPem: `synthetic PEM for ${args.inputs.keyId}` };
         }
         if (args.token === 'aws:iam/getPolicyDocument:getPolicyDocument') {
