@@ -37,15 +37,15 @@ export type SettingsSearchResult = Setting & {
 const SETTINGS: Setting[] = [
   {
     tab: 'CRM',
-    title: 'Stages',
-    target: 'Stages',
+    title: 'Default stages for new pipelines',
+    target: 'Default stages for new pipelines',
     keywords: 'company deal pipeline reorder rename status sales',
   },
   {
     tab: 'CRM',
-    title: 'Team CRM',
-    target: 'Team CRM',
-    keywords: 'enable disable customers contacts companies team',
+    title: 'Blocked domains',
+    target: 'Blocked domains',
+    keywords: 'email sharing privacy exclude customers contacts companies team',
   },
   {
     tab: 'Shortcuts',

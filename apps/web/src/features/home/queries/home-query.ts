@@ -16,15 +16,10 @@ import { HOME_FACETS, type HomeFacetContext } from '../home-facets';
 import type { HomeTab } from '../types';
 
 export type HomeQueryCapabilities = {
-  foreignEntities: boolean;
   notifiedSort: boolean;
 };
 
-function signalClause(
-  capabilities: HomeQueryCapabilities,
-  now: Date,
-  userId: string | undefined
-): FacetClause {
+function signalClause(now: Date, userId: string | undefined): FacetClause {
   const recent = subWeeks(startOfDay(now), 2).toISOString();
 
   const filters: FacetClause = {
@@ -64,13 +59,11 @@ function signalClause(
     if: clause.eq('initiativeDone', false),
   };
 
-  if (capabilities.foreignEntities) {
-    filters.fef = clause.and(
-      clause.eq('foreignEntitySource', 'github_pull_request'),
-      clause.eq('foreignEntityDone', false),
-      clause.eq('foreignEntityIncludesMe', true)
-    );
-  }
+  filters.fef = clause.and(
+    clause.eq('foreignEntitySource', 'github_pull_request'),
+    clause.eq('foreignEntityDone', false),
+    clause.eq('foreignEntityIncludesMe', true)
+  );
 
   filters.calf = clause.eq('calendarEventDone', false);
 
@@ -89,14 +82,13 @@ function noiseClause(): FacetClause {
 
 function tabClause(
   tab: HomeTab,
-  capabilities: HomeQueryCapabilities,
   now: Date,
   userId: string | undefined
 ): FacetClause {
   return match(tab)
-    .with('signal', () => signalClause(capabilities, now, userId))
+    .with('signal', () => signalClause(now, userId))
     .with('noise', noiseClause)
-    .exhaustive(() => signalClause(capabilities, now, userId));
+    .exhaustive(() => signalClause(now, userId));
 }
 
 export type HomeViewContext = {
@@ -151,12 +143,7 @@ export function buildHomeSoupInput(
 ): { initial: SoupInitialInput } {
   const trees = mergeGraphqlFacetTrees(
     compileGraphqlClause(
-      tabClause(
-        context.tab,
-        context.capabilities,
-        options.now ?? new Date(),
-        context.userId
-      )
+      tabClause(context.tab, options.now ?? new Date(), context.userId)
     ),
     compileGraphqlFacets(context.facets, HOME_FACETS, context.facetContext)
   );

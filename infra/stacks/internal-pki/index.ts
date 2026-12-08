@@ -1,6 +1,11 @@
+import * as aws from '@pulumi/aws';
 import * as pulumi from '@pulumi/pulumi';
-import * as tls from '@pulumi/tls';
 import * as doppler from '@pulumiverse/doppler';
+import {
+  KMS_SIGNING_ALGORITHM,
+  KmsRootCaCert,
+  KmsSignedLeafCert,
+} from './kms-certificates';
 
 type RpcService =
   | 'authentication-service'
@@ -26,47 +31,97 @@ if (stack !== 'dev' && stack !== 'prod') {
   throw new Error('internal-pki requires a dev or prod stack');
 }
 const environment = stack === 'prod' ? 'prd' : 'dev';
-const hoursPerDay = 24;
+const region = new pulumi.Config('aws').require('region');
+// Read the signing principal from stack config as in openbao/account.ts.
+const signingPrincipalArn = new pulumi.Config().require('signingPrincipalArn');
+if (
+  !/^arn:aws:iam::\d{12}:(role|user)\/[\w+=,.@/-]+$/.test(signingPrincipalArn)
+) {
+  throw new Error('signingPrincipalArn must name an IAM role or user');
+}
+const accountId = aws.getCallerIdentityOutput().accountId;
+const accountRootArn = pulumi.interpolate`arn:aws:iam::${accountId}:root`;
 
-const caKey = new tls.PrivateKey(
-  'internal-rpc-ca-key',
-  { algorithm: 'ECDSA', ecdsaCurve: 'P256' },
+const keyPolicy = aws.iam.getPolicyDocumentOutput({
+  statements: [
+    {
+      // Account administrators manage the key and recover its policy. Only
+      // the explicitly named deployment principal gets access to signing.
+      sid: 'AllowAccountKeyAdministration',
+      effect: 'Allow',
+      principals: [{ type: 'AWS', identifiers: [accountRootArn] }],
+      actions: [
+        'kms:CancelKeyDeletion',
+        'kms:DescribeKey',
+        'kms:DisableKey',
+        'kms:EnableKey',
+        'kms:GetKeyPolicy',
+        'kms:GetKeyRotationStatus',
+        'kms:ListResourceTags',
+        'kms:PutKeyPolicy',
+        'kms:ScheduleKeyDeletion',
+        'kms:TagResource',
+        'kms:UntagResource',
+        'kms:UpdateKeyDescription',
+      ],
+      resources: ['*'],
+    },
+    {
+      sid: 'AllowDeploymentReadPublicKey',
+      effect: 'Allow',
+      principals: [{ type: 'AWS', identifiers: [signingPrincipalArn] }],
+      actions: ['kms:GetPublicKey'],
+      resources: ['*'],
+    },
+    {
+      sid: 'AllowDeploymentSignCertificates',
+      effect: 'Allow',
+      principals: [{ type: 'AWS', identifiers: [signingPrincipalArn] }],
+      actions: ['kms:Sign'],
+      resources: ['*'],
+      conditions: [
+        {
+          test: 'StringEquals',
+          variable: 'kms:SigningAlgorithm',
+          values: [KMS_SIGNING_ALGORITHM],
+        },
+      ],
+    },
+  ],
+}).json;
+
+const caKey = new aws.kms.Key(
+  'internal-rpc-ca-signing-key',
+  {
+    description: `Internal RPC CA (${environment})`,
+    customerMasterKeySpec: 'ECC_NIST_P256',
+    keyUsage: 'SIGN_VERIFY',
+    deletionWindowInDays: 30,
+    policy: keyPolicy,
+  },
   { protect: true }
 );
-const ca = new tls.SelfSignedCert(
-  'internal-rpc-ca',
+const ca = new KmsRootCaCert(
+  'internal-rpc-kms-ca',
   {
-    privateKeyPem: caKey.privateKeyPem,
-    subject: { commonName: `Internal RPC CA (${environment})` },
-    isCaCertificate: true,
-    allowedUses: ['cert_signing', 'crl_signing'],
-    validityPeriodHours: 5 * 365 * hoursPerDay,
+    keyArn: caKey.arn,
+    commonName: `Internal RPC CA (${environment})`,
+    region,
   },
   { protect: true }
 );
 
 for (const [service, project] of Object.entries(dopplerProjects)) {
-  const identity = `spiffe://macro.com/${environment}/${service}`;
-  const key = new tls.PrivateKey(`${service}-rpc-key`, {
-    algorithm: 'ECDSA',
-    ecdsaCurve: 'P256',
-  });
-  const request = new tls.CertRequest(`${service}-rpc-request`, {
-    privateKeyPem: key.privateKeyPem,
-    uris: [identity],
-  });
-  const leaf = new tls.LocallySignedCert(`${service}-rpc-leaf`, {
-    certRequestPem: request.certRequestPem,
-    caPrivateKeyPem: caKey.privateKeyPem,
+  const leaf = new KmsSignedLeafCert(`${service}-rpc-kms-leaf`, {
+    keyArn: caKey.arn,
     caCertPem: ca.certPem,
-    validityPeriodHours: 365 * hoursPerDay,
-    earlyRenewalHours: 60 * hoursPerDay,
-    allowedUses: ['digital_signature', 'client_auth', 'server_auth'],
+    identity: `spiffe://macro.com/${environment}/${service}`,
+    region,
   });
 
   const credentials = {
     INTERNAL_RPC_CERTIFICATE: leaf.certPem,
-    INTERNAL_RPC_PRIVATE_KEY: key.privateKeyPem,
+    INTERNAL_RPC_PRIVATE_KEY: leaf.privateKeyPem,
     INTERNAL_RPC_CA_BUNDLE: ca.certPem,
   };
   for (const [name, value] of Object.entries(credentials)) {

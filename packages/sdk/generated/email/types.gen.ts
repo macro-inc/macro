@@ -232,7 +232,14 @@ export type ApiDraftInput = {
      */
     body_macro?: string | null;
     /**
-     * Plain text body.
+     * The body written as Markdown, rendered into the HTML and plain-text
+     * parts before it is stored, the way a confirmed send renders its body.
+     * Leave `body_text`, `body_html` and `body_macro` out with it.
+     */
+    body_markdown?: string | null;
+    /**
+     * Plain text body, stored and sent verbatim: Markdown in it goes out as
+     * typed.
      */
     body_text?: string | null;
     /**
@@ -1909,7 +1916,16 @@ export type Link = {
      */
     photo_url?: string | null;
     provider: UserProvider;
+    /**
+     * Whether the inbox was disconnected and its data is still being deleted
+     * in the background. It leaves the list once that finishes.
+     */
+    removing: boolean;
     settings: Settings;
+    /**
+     * Reports `INACTIVE` while the inbox is being removed: clients released
+     * before `removing` existed only know these values.
+     */
     sync_status: SyncStatus;
     /**
      * Messages whose headers could not be read; full scans retry them.
@@ -3662,6 +3678,10 @@ export type CreateDraftErrors = {
     400: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * The Markdown body could not be rendered
+     */
+    502: ErrorResponse;
 };
 
 export type CreateDraftError = CreateDraftErrors[keyof CreateDraftErrors];
@@ -4472,6 +4492,10 @@ export type SendMessageErrors = {
     403: ErrorResponse;
     404: ErrorResponse;
     500: ErrorResponse;
+    /**
+     * The Markdown body could not be rendered
+     */
+    502: ErrorResponse;
 };
 
 export type SendMessageError = SendMessageErrors[keyof SendMessageErrors];

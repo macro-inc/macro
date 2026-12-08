@@ -24,7 +24,10 @@ export {
 } from './resources/frecency';
 export { createImage } from './resources/image';
 export { versionEnvironment } from './resources/image_version';
-export { InternalRpcLoadBalancer } from './resources/internal_rpc_load_balancer';
+export {
+  INTERNAL_RPC_STOP_TIMEOUT_SECONDS,
+  InternalRpcLoadBalancer,
+} from './resources/internal_rpc_load_balancer';
 export {
   serviceLoadBalancer,
   MacroApplicationLoadBalancer,

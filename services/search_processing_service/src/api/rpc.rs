@@ -1,11 +1,12 @@
 //! Compose the private listener with the same jobs and orchestrator as HTTP.
 
-use std::{sync::Arc, time::Duration};
+use std::{net::Ipv4Addr, sync::Arc, time::Duration};
 
 use anyhow::Context as _;
 use macro_rpc::server::{ServerBuilder, ServerSettings};
 use macro_rpc::tls::InternalRpcCredentials;
 use search_processing_rpc::{BackfillError, BackfillStatus, Backfills, ChannelBackfill, JobId};
+use service_urls::SearchProcessingRpcUrl;
 use tokio::net::TcpListener;
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument as _;
@@ -13,14 +14,13 @@ use tracing::Instrument as _;
 use crate::{
     BackfillServiceImpl,
     api::context::ApiContext,
+    config::Environment,
     domain::{
         jobs::{BackfillJobs, JobStatus},
         models::{ChannelBackfillRequest, DeletionFilter},
         service::BackfillService as _,
     },
 };
-
-const PORT: u16 = 8446;
 
 struct BackfillRpc {
     service: Arc<BackfillServiceImpl>,
@@ -100,6 +100,17 @@ pub(super) struct Listener {
 
 impl Listener {
     pub(super) async fn start(state: &ApiContext, stop: CancellationToken) -> anyhow::Result<Self> {
+        let environment = state.config.environment;
+        let endpoint = if matches!(environment, Environment::Local) {
+            SearchProcessingRpcUrl::new_for_environment(environment)?
+        } else {
+            SearchProcessingRpcUrl::default_for_environment(environment)
+        };
+        let port = endpoint
+            .parse_url()
+            .context("invalid search processing RPC endpoint URL")?
+            .port()
+            .context("search processing RPC endpoint must specify a port")?;
         let credentials = InternalRpcCredentials::load()?;
         let leaf = &credentials.certificate_pem;
         let certificate_expiry = macro_rpc::tls::report_certificate_expiry(leaf)
@@ -124,10 +135,10 @@ impl Listener {
             .build()
             .await
             .context("failed to build search processing RPC server")?;
-        let listener = TcpListener::bind(("0.0.0.0", PORT))
+        let listener = TcpListener::bind((Ipv4Addr::UNSPECIFIED, port))
             .await
             .context("failed to bind search processing RPC listener")?;
-        tracing::info!(port = PORT, "search processing RPC listening");
+        tracing::info!(port, "search processing RPC listening");
 
         tasks.spawn(server.serve_tls(listener, Arc::new(tls), tasks.clone(), stop));
         tasks.close();

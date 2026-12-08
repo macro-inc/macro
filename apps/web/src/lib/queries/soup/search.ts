@@ -279,7 +279,7 @@ function searchChannelQueryOptions(
       ) as WithSearch<ChannelMessageEntity>[];
       // stable per query so first page is enough
       const totalCount = data.pages[0]?.total_count;
-      return { items, totalCount };
+      return { items, totalCount, pageCount: data.pages.length };
     },
     enabled: enabled,
     placeholderData: keepPreviousData,

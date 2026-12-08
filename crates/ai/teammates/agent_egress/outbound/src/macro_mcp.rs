@@ -475,6 +475,8 @@ impl SignedClaims {
             routine_id: self.routine_id,
             routine_run: self.routine_run,
             agent_scope: self.agent_scope.map(|scope| scope.as_str().to_owned()),
+            // Only the authentication service signs an artifact's credential.
+            artifact_id: None,
         }
     }
 }

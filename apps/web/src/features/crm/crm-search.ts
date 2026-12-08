@@ -1,9 +1,30 @@
+import type { CacheHost, SearchDocumentWire } from '@graphql-cache/index';
+import { buildGraphqlEntitiesSoupInput } from '@queries/soup/graphql/entity-input';
 import {
   crmAccessAllowed,
   crmAccessAuthority,
 } from '@service-storage/crm-access-authority';
+import { SoupBackfillDocument } from '@service-storage/graphql/generated/graphql';
+import { hydrateGraphqlSoup } from '@service-storage/graphql-soup-fetch';
+import type { CompanyProjectionHydration } from './context/crm-sources';
+import { materializeCachedGraphqlCrmCompanies as materializeCompanies } from './queries/graphql';
 
-export { materializeCachedGraphqlCrmCompanies } from './queries/graphql';
+const companyHydration: CompanyProjectionHydration = {
+  async hydrateCompanies(ids, signal) {
+    const input = buildGraphqlEntitiesSoupInput(
+      ids.map((entityId) => ({ entityType: 'COMPANY', entityId }))
+    );
+    if (input)
+      await hydrateGraphqlSoup(SoupBackfillDocument, { input }, { signal });
+  },
+};
+export function materializeCachedGraphqlCrmCompanies(
+  cacheHost: Pick<CacheHost, 'readRecordsByKeys'>,
+  documents: SearchDocumentWire[],
+  signal?: AbortSignal
+) {
+  return materializeCompanies(cacheHost, documents, companyHydration, signal);
+}
 
 import { debouncedDependent } from '@core/util/debounce';
 import { queryReadyGate } from '@queries/gate';

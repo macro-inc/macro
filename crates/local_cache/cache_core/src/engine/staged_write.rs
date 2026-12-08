@@ -77,17 +77,7 @@ impl<S: Storage> Engine<S> {
             dependencies,
             completeness,
         } = result;
-        let doc = Self::document(&mut self.docs, write.query)?;
-        let op = doc.operation(write.operation_name)?;
-        Self::complete_network_records(
-            &self.schema,
-            self.response_records,
-            op,
-            (write.variables, write.data),
-            &mut updates,
-            true,
-            false,
-        )?;
+        Self::complete_network_records(&mut updates, true, false)?;
         let plan = self.plan_persist(updates, projections).await?;
         Ok(Some(StagedWrite {
             plan,

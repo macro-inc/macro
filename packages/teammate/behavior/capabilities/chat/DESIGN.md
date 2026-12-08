@@ -99,8 +99,16 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
   cut at 60,000 characters; an email thread as its messages. Everything a person wrote (text,
   file names, subjects) is wrapped as untrusted, and a wrapper tag inside it is broken. Video,
   audio and archives come back as `not_viewable`, and so does HEIC or BMP, which the WebAssembly
-  sharp can't decode. No file is read past 20 MB. The `chat.attachment.view` span records the
-  kind, the outcome and whether the image was resized, never an id, a name or content.
+  sharp can't decode. No file is read past 20 MB. Every read has a deadline (a download 60 s,
+  the SDK's auth headers included; any other read 20 s), and each way tried is a
+  `chat.attachment.fetch` span (`chat.attachment.path`, `fetch_outcome`, `bytes`). When one
+  way fails another is tried: an image Macro's file store won't hand over has its record read
+  (no upload means no file) and is downloaded once more; a file whose extracted text can't be
+  read falls back to its stored file. When all fail, `not_viewable` carries why and `tried`,
+  each way and what came of it, and the reply prompt asks the agent to use what else it has
+  and say what it tried. The `chat.attachment.view` span records the kind, the outcome and
+  whether the image was resized, never an id, a name or content. An image fit that takes over
+  30 seconds returns `not_viewable` with a timeout reason and records a `timeout` outcome.
 - A message is never empty or a bare flag (`--help` is a mistyped command, not something to send).
 - The charter and reply prompt require plain descriptions of actions, never the agent's own
   tool, function, script or command names. Outgoing posts, replies and DMs (including calls

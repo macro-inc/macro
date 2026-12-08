@@ -1,26 +1,41 @@
 # Internal RPC PKI
 
 The `dev` and `prod` Pulumi stacks issue separate roots and populate the
-Doppler `dev` and `prd` configs respectively. The CA private key stays in
-encrypted Pulumi state. Services receive a leaf certificate, its private key,
-and the public CA bundle via their existing Doppler sync.
+Doppler `dev` and `prd` configs respectively. Each CA uses a protected
+P-256 signing key held in AWS KMS. KMS signs the five-year root and each
+one-year service certificate. Pulumi stores the public root and encrypts
+the leaf private keys in state. Services receive their leaf certificate,
+key, and CA bundle via the existing Doppler sync.
 
 ## Rollout
 
-Use the repository’s Pulumi backend. Initialize the `dev` and `prod` stacks
-with `pulumi stack init <stack>` on their first rollout.
-
-1. Before deploying the gRPC-enabled authentication image in an environment,
-   run `pulumi up --stack dev` or `pulumi up --stack prod` from this
-   directory. The manual PKI apply writes the Doppler values. Wait for
-   Doppler to sync them to AWS Secrets Manager.
+0. Use the repository’s Pulumi backend. Initialize each stack with
+   `pulumi stack init <stack>` on its first rollout. Install the dependencies
+   with Bun and use Node.js for Pulumi. Set `signingPrincipalArn` to the
+   authorized IAM role or user that will run this stack with
+   `pulumi config set signingPrincipalArn <iam-arn> --stack <stack>`. Commit
+   the resulting `Pulumi.<stack>.yaml` before the first apply. The stack
+   requires this value per environment. Use the same AWS credentials
+   for Pulumi and the Node SDK. The principal needs permission to manage
+   the key and its policy and write the Doppler values. The key policy grants
+   it `kms:GetPublicKey` and signing with `ECDSA_SHA_256`.
+   [OpenBao deployment principal](../openbao/account.ts).
+   [Pulumi TypeScript runtime guide](https://www.pulumi.com/docs/iac/languages-sdks/javascript/).
+1. Run `pulumi up --stack dev` or `pulumi up --stack prod` from this
+   directory, then wait for Doppler to sync the values to AWS Secrets
+   Manager. This manual apply must reach an environment before the
+   automatic deploy of any image that reads `INTERNAL_RPC_*` does: in dev,
+   before that change merges (Deploy on Push applies it); in prod, before
+   the release that carries it. Such a service fails startup without them.
 2. The authentication stack applies automatically in dev on merge through
    Deploy on Push and in prod at the next release. It provisions the
    internal NLB, its TCP target group and listener on 8445, the NLB security
    group and its rules, ingress on the auth task security group, and the
    private Route53 zone and alias record. The new auth task definition
-   causes a rolling redeploy. Targets stay unregistered while
-   `register_rpc_targets` is false, so this can happen before the PKI apply.
+   causes a rolling redeploy. This infrastructure alone may land before the
+   PKI apply: targets stay unregistered while `register_rpc_targets` is
+   false, and `register_rpc_targets` stays false in an environment until
+   step 1 has reached it.
 3. Deploy the authentication image that listens on TCP 8445. After the new
    tasks are ready, set `authentication-service:register_rpc_targets: true`
    in the corresponding stack YAML on a deployment ref that contains the
@@ -41,7 +56,26 @@ increases and that newly started tasks can connect. Run this maintenance
 before the 30-day paging threshold. CI also checks credentials for callers
 that have yet to emit the expiry gauge.
 
-Plan CA rotation before the five-year root expires. Distribute a bundle with
-both roots and roll the workloads before issuing leaves under the new root.
-Remove the old root from the bundle only after the workloads use the new
-leaves. The CA resources are protected against accidental deletion.
+## Certificate tests
+
+`bun run --cwd infra test:internal-pki` tests issuance and renewal with an
+in-memory signer. The Cloud Storage CI check runs a Rust handshake when
+the PKI or RPC implementation changes. From the repository root, run that
+test by piping in fresh test credentials.
+
+```sh
+bun infra/stacks/internal-pki/interop-fixture.ts |
+  cargo test -p macro_rpc --lib tls::test::kms_provider_leaf_round_trip -- --exact --ignored
+```
+
+## Follow-ups
+
+- Use a dedicated PKI operator role as the signing principal to limit access
+  to certificate issuance.
+- Plan CA rotation before year four. A leaf needs a full year of CA
+  validity. Provision a second protected key and root, publish both roots,
+  and roll workloads before switching signers. Retire the old root after
+  workloads pick up their replacement leaves.
+- Normal renewal preserves a leaf's private key. For a deliberate key
+  rotation, apply `pulumi up --stack <stack> --replace '<leaf-URN>'`.
+  Wait for both Doppler values to sync before rolling the workloads.

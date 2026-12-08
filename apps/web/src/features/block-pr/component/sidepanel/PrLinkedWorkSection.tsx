@@ -1,9 +1,9 @@
 import { SidePanel } from '@components/app/side-panel';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import { useChannelName } from '@core/context/channels';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
-import BuildingsIcon from '@icon/system/regular/buildings.svg';
 import HashIcon from '@icon/system/regular/hash.svg';
 import { Button, cn } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
@@ -224,7 +224,14 @@ export function PrLinkedWorkSection(props: {
                   <For each={current().companyIds}>
                     {(id) => (
                       <LinkRow
-                        icon={BuildingsIcon}
+                        leading={
+                          <CrmRecordIcon
+                            targetType="crm_company"
+                            recordId={id}
+                            size="fill"
+                            class="size-3.5 shrink-0 text-ink-muted"
+                          />
+                        }
                         content={{ type: 'company', id }}
                       >
                         {query.companyName(id) ?? 'Customer'}
