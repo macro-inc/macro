@@ -616,7 +616,7 @@ async fn records_per_live_member(new_members: usize, brokers: Option<&str>) -> V
     let brokers = brokers
         .map(str::to_owned)
         .unwrap_or_else(|| cluster.as_ref().expect("mock").bootstrap_servers());
-    let run = Uuid::new_v4();
+    let run = Uuid::now_v7();
     let live_topics: Vec<_> = [
         "macro.agent_session_lifecycle",
         "macro.calendar",
