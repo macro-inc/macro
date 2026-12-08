@@ -2,10 +2,12 @@
 //!
 //! The email family is about 50 events a second at the median and 150 in the
 //! peak hour, and preview-only: while [`PUBLIC_EVENT_STREAM_EMAIL_FLAG`] is
-//! off, each process' consumer skips it before decoding, so it fills no feed
-//! and reaches no live stream. Webhooks deliver it either way. The host
-//! refreshes the switch in the background (`feature_flags_core::polling`); the
-//! consumer reads one atomic per record.
+//! off, each process' consumer leaves its topic unassigned, so the topic is
+//! never fetched, fills no feed and reaches no live stream. Webhooks deliver
+//! it either way. The host refreshes the switch in the background
+//! (`feature_flags_core::polling`); the consumer compares its assigned topics
+//! with [`StreamSwitches::enabled`] on every heartbeat tick and reassigns when
+//! they differ.
 
 #[cfg(test)]
 mod test;
@@ -34,5 +36,13 @@ impl StreamSwitches {
     /// Whether the consumer reads records of `topic`.
     pub fn consumes(&self, topic: &str) -> bool {
         topic != MacroEmailTopic::TOPIC_STR || self.email.load(Ordering::Relaxed)
+    }
+
+    /// The topics of `all` the consumer reads now, in `all`'s order.
+    pub fn enabled<'a>(&self, all: &[&'a str]) -> Vec<&'a str> {
+        all.iter()
+            .copied()
+            .filter(|topic| self.consumes(topic))
+            .collect()
     }
 }

@@ -190,6 +190,8 @@ struct FlakyIngestionService {
     attempts: Arc<AtomicU32>,
     failures: u32,
     transient: bool,
+    /// What `wants_public_topic` answers for every topic.
+    wants_public: bool,
 }
 
 impl FlakyIngestionService {
@@ -215,6 +217,9 @@ impl FlakyIngestionService {
 }
 
 impl WebhookEventIngestionService for FlakyIngestionService {
+    async fn wants_public_topic(&self, _topic: &str) -> Result<bool, WebhookEventIngestionError> {
+        Ok(self.wants_public)
+    }
     async fn ingest_public_event<E: macro_event_broker_core::TopicEvent>(
         &self,
         _event: Event<E>,
@@ -285,6 +290,7 @@ fn flaky_service(failures: u32, transient: bool) -> (FlakyIngestionService, Arc<
         attempts: attempts.clone(),
         failures,
         transient,
+        wants_public: true,
     };
     (service, attempts)
 }
@@ -321,4 +327,37 @@ async fn permanent_webhook_failures_are_commit_safe_without_retry() {
         .expect("permanent failures are skipped so the offset commits");
 
     assert_eq!(attempts.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn a_public_only_topic_no_webhook_wants_is_skipped_before_decoding() {
+    let (mut service, _) = flaky_service(0, false);
+    service.wants_public = false;
+
+    assert!(skippable(&service, "macro.email").await);
+    // Family-ingested topics always decode: their methods do more than match
+    // public events by name.
+    for topic in FAMILY_INGESTED_TOPICS {
+        assert!(!skippable(&service, topic).await, "{topic} was skipped");
+    }
+
+    service.wants_public = true;
+    assert!(!skippable(&service, "macro.email").await);
+}
+
+#[test]
+fn skipped_offsets_commit_the_next_record_once_and_yield_to_a_later_commit() {
+    let mut skipped = SkippedOffsets::default();
+    skipped.skip("macro.email", 0, 4);
+    skipped.skip("macro.email", 0, 9);
+    skipped.skip("macro.calendar", 1, 2);
+    skipped.covered("macro.calendar", 1);
+
+    let offsets = skipped.take().expect("pending offsets");
+    assert_eq!(offsets.count(), 1);
+    assert_eq!(
+        offsets.find_partition("macro.email", 0).map(|element| element.offset()),
+        Some(rdkafka::Offset::Offset(10))
+    );
+    assert!(skipped.take().is_none());
 }

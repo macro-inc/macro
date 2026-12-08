@@ -1,7 +1,15 @@
 //! Kafka consumer that feeds broker events into webhook ingestion.
 //!
 //! Subscribes to every public topic ([`DeclaredMacroEvent`]) and hands every
-//! decoded event envelope to a [`WebhookEventIngestionService`].
+//! decoded event envelope to a [`WebhookEventIngestionService`]. A record of a
+//! topic ingested only as plain public events (not one of
+//! [`FAMILY_INGESTED_TOPICS`]) is skipped before decoding while no webhook
+//! names any of that topic's events
+//! ([`WebhookEventIngestionService::wants_public_topic`]): most of the email
+//! family's traffic, for example, matches no webhook. Skipped offsets are
+//! committed in batches, at most every [`SKIPPED_COMMIT_INTERVAL`] or with the
+//! next ingested record's commit; a restart before then reads them again and
+//! skips them again.
 //!
 //! Delivery is at-least-once: an event's offset is committed only after the
 //! ingestion service accepted it or permanently rejected it. Transient
@@ -21,14 +29,17 @@
 mod test;
 
 use crate::topics::DeclaredMacroEvent;
+use event_stream_core::topics::FAMILY_INGESTED_TOPICS;
 use anyhow::Context as _;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker_core::{
     MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,
 };
 use macro_event_broker_inbound::kafka_event_consumer::KafkaConsumerAdapter;
+use rdkafka::TopicPartitionList;
 use rdkafka::consumer::CommitMode;
 use rdkafka::message::{BorrowedMessage, Message};
+use std::collections::HashMap;
 use std::future::Future;
 use std::time::Duration;
 use tokio_retry::{RetryIf, strategy::ExponentialBackoff};
@@ -65,6 +76,69 @@ fn ingest_retry_strategy() -> impl Iterator<Item = Duration> {
     ExponentialBackoff::from_millis(2)
         .factor(500)
         .take((MAX_INGEST_ATTEMPTS - 1) as usize)
+}
+
+/// Longest a skipped record's offset waits to be committed when no ingested
+/// record's commit carries it first.
+const SKIPPED_COMMIT_INTERVAL: Duration = Duration::from_secs(1);
+
+/// Offsets of skipped records not committed yet: the next offset to read on
+/// each partition, by topic and partition.
+#[derive(Default)]
+struct SkippedOffsets(HashMap<(String, i32), i64>);
+
+impl SkippedOffsets {
+    fn skip(&mut self, topic: &str, partition: i32, offset: i64) {
+        self.0
+            .insert((topic.to_owned(), partition), offset.saturating_add(1));
+    }
+
+    /// Forget a partition whose later record is being committed anyway.
+    fn covered(&mut self, topic: &str, partition: i32) {
+        self.0.remove(&(topic.to_owned(), partition));
+    }
+
+    /// The pending offsets as a commit list, emptying the set.
+    fn take(&mut self) -> Option<TopicPartitionList> {
+        if self.0.is_empty() {
+            return None;
+        }
+        let mut offsets = TopicPartitionList::new();
+        for ((topic, partition), next) in self.0.drain() {
+            if let Err(error) =
+                offsets.add_partition_offset(&topic, partition, rdkafka::Offset::Offset(next))
+            {
+                tracing::error!(error = ?error, topic, partition, "failed to list a skipped offset");
+            }
+        }
+        Some(offsets)
+    }
+}
+
+/// Commit the offsets of skipped records, logging a failure.
+fn commit_skipped(consumer: &WebhookKafkaConsumer, skipped: &mut SkippedOffsets) {
+    let Some(offsets) = skipped.take() else {
+        return;
+    };
+    if let Err(error) = consumer.inner().commit_offsets(&offsets, CommitMode::Async) {
+        tracing::error!(error = ?error, "failed to commit skipped offsets");
+    }
+}
+
+/// Whether a record of `topic` can be skipped before decoding: its topic is
+/// ingested only as plain public events and no webhook names one of them. A
+/// failed interest check ingests the record as usual.
+async fn skippable<S: WebhookEventIngestionService>(service: &S, topic: &str) -> bool {
+    if FAMILY_INGESTED_TOPICS.contains(&topic) {
+        return false;
+    }
+    match service.wants_public_topic(topic).await {
+        Ok(wanted) => !wanted,
+        Err(error) => {
+            tracing::warn!(error = ?error, topic, "webhook interest check failed; ingesting");
+            false
+        }
+    }
 }
 
 /// Commit `message`'s offset, logging the outcome.
@@ -274,12 +348,17 @@ where
     );
 
     let mut shutdown = std::pin::pin!(shutdown);
+    let mut skipped = SkippedOffsets::default();
+    let mut skipped_commits = tokio::time::interval(SKIPPED_COMMIT_INTERVAL);
+    skipped_commits.set_missed_tick_behavior(tokio::time::MissedTickBehavior::Skip);
     loop {
         tokio::select! {
             _ = &mut shutdown => {
+                commit_skipped(&consumer, &mut skipped);
                 tracing::info!("webhook event consumer shutting down");
                 break;
             }
+            _ = skipped_commits.tick() => commit_skipped(&consumer, &mut skipped),
             result = consumer.recv() => {
                 let message = match result {
                     Ok(message) => message,
@@ -289,6 +368,14 @@ where
                     }
                 };
                 let kafka_message = &**message.inner();
+                if skippable(&service, kafka_message.topic()).await {
+                    skipped.skip(
+                        kafka_message.topic(),
+                        kafka_message.partition(),
+                        kafka_message.offset(),
+                    );
+                    continue;
+                }
                 match message.decode_payload() {
                     Ok(event) => {
                         tracing::trace!(
@@ -316,7 +403,9 @@ where
                 }
 
                 // Commit only after the event was ingested or permanently
-                // rejected: at-least-once, retried across restarts.
+                // rejected: at-least-once, retried across restarts. It
+                // carries any record skipped before it on its partition.
+                skipped.covered(kafka_message.topic(), kafka_message.partition());
                 commit_logged(&consumer, kafka_message);
             }
         }

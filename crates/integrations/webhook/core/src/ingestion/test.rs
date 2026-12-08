@@ -3244,3 +3244,47 @@ async fn a_mail_change_hint_reaches_no_webhook() {
     assert!(lock(&repository.state).match_calls.is_empty());
     assert!(lock(&enqueuer.state).attempted_messages.is_empty());
 }
+
+/// Webhooks naming events, by exact name, for topic-level interest tests.
+struct Names(&'static [&'static str]);
+
+impl crate::ports::WebhookInterest for Names {
+    type Err = std::convert::Infallible;
+    async fn any_webhook_names(&self, event_name: &str) -> Result<bool, Self::Err> {
+        Ok(self.0.contains(&event_name))
+    }
+}
+
+/// A public topic nobody's webhooks name an event of is not wanted, so its
+/// records can be skipped before decoding; one named event makes it wanted.
+#[tokio::test]
+async fn a_public_topic_is_wanted_only_when_a_webhook_names_one_of_its_events() {
+    let unwanted = service(
+        MockAccessService::with_users(Vec::new()),
+        MockRepository::new(Vec::new()),
+        MockEnqueuer::default(),
+    )
+    .with_interest(Arc::new(Names(&["document.updated"])));
+    assert!(!unwanted.wants_public_topic("macro.email").await.unwrap());
+
+    let wanted = service(
+        MockAccessService::with_users(Vec::new()),
+        MockRepository::new(Vec::new()),
+        MockEnqueuer::default(),
+    )
+    .with_interest(Arc::new(Names(&["email.link_connected"])));
+    assert!(wanted.wants_public_topic("macro.email").await.unwrap());
+}
+
+/// A topic with no registered public events is always wanted: it can't be
+/// judged by name.
+#[tokio::test]
+async fn a_topic_without_registered_public_events_is_always_wanted() {
+    let service = service(
+        MockAccessService::with_users(Vec::new()),
+        MockRepository::new(Vec::new()),
+        MockEnqueuer::default(),
+    )
+    .with_interest(Arc::new(Names(&[])));
+    assert!(service.wants_public_topic("macro.not_a_topic").await.unwrap());
+}

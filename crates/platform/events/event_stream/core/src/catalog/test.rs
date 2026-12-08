@@ -360,3 +360,11 @@ fn message_events_register_every_parent_entity_type() {
         }
     }
 }
+
+#[test]
+fn a_topic_lists_the_events_its_union_families_register() {
+    let email: Vec<_> = topic_events("macro.email").collect();
+    assert!(email.contains(&"email.link_connected"));
+    assert!(email.iter().all(|name| CATALOG.iter().any(|entry| entry.name == *name)));
+    assert_eq!(topic_events("macro.not_a_topic").count(), 0);
+}
