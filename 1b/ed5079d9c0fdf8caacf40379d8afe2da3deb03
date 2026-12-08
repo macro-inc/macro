@@ -1,0 +1,61 @@
+infra/k8s/observability/cluster/manifests/prod/alloy-node/NetworkPolicy-alloy-node-egress.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 27-47
+infra/k8s/observability/cluster/manifests/prod/alloy-node/ExternalSecret-forgejo-metrics-token.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-18
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-jwt-secret.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-18
+infra/k8s/observability/cluster/manifests/prod/alloy-node/DaemonSet-alloy-node.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 84-86,130-133
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-google-oauth.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-28
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-db.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-17
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-lfs-jwt-secret.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-18
+infra/k8s/observability/cluster/manifests/prod/alloy-node/ConfigMap-alloy-node.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 152-233
+infra/k8s/observability/cluster/manifests/prod/forgejo/TargetGroupBinding-forgejo.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-12
+infra/k8s/observability/cluster/manifests/prod/forgejo/Deployment-forgejo.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 17,27,164-198
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-internal-token.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-18
+infra/k8s/observability/cluster/manifests/prod/reloader/RoleBinding-reloader-reloader-role-binding-forgejo.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-26
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-secret-key.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-18
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-admin.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-23
+infra/k8s/observability/cluster/manifests/prod/forgejo/PersistentVolumeClaim-forgejo-data.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-16
+infra/k8s/observability/cluster/manifests/prod/forgejo/Secret-forgejo-inline-config.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 26
+infra/k8s/observability/cluster/manifests/prod/reloader/Deployment-reloader-reloader.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 49
+infra/k8s/observability/cluster/env/prod.nix
+  s_7acb3af38f7647::t_e738b6167c821c 113-116
+infra/k8s/observability/cluster/manifests/prod/reloader/Role-reloader-reloader-role-forgejo.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-61
+infra/k8s/observability/cluster/manifests/prod/forgejo/ExternalSecret-forgejo-metrics-token.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 1-18
+infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 29
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-alerting.yaml
+  s_7acb3af38f7647::t_e738b6167c821c 6
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "1bed5079d9c0fdf8caacf40379d8afe2da3deb03",
+  "prompts": {},
+  "sessions": {
+    "s_7acb3af38f7647": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "6653e20c-79e2-4f29-86f0-154d0e0e449e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
