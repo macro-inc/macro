@@ -32,7 +32,7 @@ import { EntityProvider } from '@entity';
 import { staticChannelDirectory } from '@queries/channel/directory';
 import { Route, Router } from '@solidjs/router';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
-import { createSignal, onMount, Show } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 const encode = (html: string) =>
@@ -70,19 +70,9 @@ const rewritten = {
   updated_at: '2026-12-04T04:35:32Z',
 };
 
-const [server, setServer] = createSignal(original);
 // The draft as the open thread last read it.
 const [threadDraft, setThreadDraft] = createSignal(original);
-const [present, setPresent] = createSignal(true);
 const [saved, setSaved] = createSignal<SaveEmailDraft[]>([]);
-const readServer = () =>
-  new Promise<void>((resolve) =>
-    setTimeout(() => {
-      setThreadDraft(server());
-      resolve();
-    }, 50)
-  );
-
 const [ask, setAsk] = createSignal<DraftReplyState>({ phase: 'closed' });
 const [writing, setWriting] = createSignal(false);
 const [instruction, setInstruction] = createSignal('');
@@ -220,13 +210,10 @@ function Thread() {
   const threadContext = {
     ...createThreadContext({
       thread: () => thread([parent, threadDraft()]),
-      refresh: readServer,
     }),
-    present,
+    present: () => true,
   };
   const state = createEmailThreadState(threadContext);
-  // An opened thread shows its cached copy, then the read that revalidates it.
-  onMount(() => setTimeout(() => setThreadDraft(server()), 50));
   return (
     <EmailThreadViewProvider
       value={{
@@ -271,6 +258,7 @@ function Thread() {
 function Fixture() {
   useHotKeyRoot();
   const [open, setOpen] = createSignal(true);
+  const [answer, setAnswer] = createSignal('Rewritten reply');
   return (
     <QueryClientProvider client={new QueryClient()}>
       <AnalyticsContextProvider>
@@ -285,12 +273,6 @@ function Fixture() {
                     <main class="min-h-screen bg-surface p-4 text-ink">
                       <button onClick={() => setOpen((shown) => !shown)}>
                         {open() ? 'Leave thread' : 'Open thread'}
-                      </button>
-                      <button onClick={() => setPresent((shown) => !shown)}>
-                        {present() ? 'Look away' : 'Come back'}
-                      </button>
-                      <button onClick={() => setServer(rewritten)}>
-                        Rewrite on the server
                       </button>
                       <button onClick={() => setThreadDraft(rewritten)}>
                         Refresh draft
@@ -312,7 +294,14 @@ function Fixture() {
                         Complete file upload
                       </button>
                       <input aria-label="Another task" />
-                      <button onClick={() => complete('Rewritten reply')}>
+                      <input
+                        aria-label="Writer response"
+                        value={answer()}
+                        onInput={(event) =>
+                          setAnswer(event.currentTarget.value)
+                        }
+                      />
+                      <button onClick={() => complete(answer())}>
                         Complete writing
                       </button>
                       <button onClick={() => complete(undefined)}>
@@ -325,7 +314,8 @@ function Fixture() {
                         {currentText()}
                       </output>
                       <output hidden data-testid="saved-id">
-                        {saved().at(-1)?.clientHandles?.draftId}
+                        {saved().at(-1)?.draft.db_id ??
+                          saved().at(-1)?.clientHandles?.draftId}
                       </output>
                       <DraftReplyButton draftReply={draftReply} />
                       <output hidden data-testid="save-count">

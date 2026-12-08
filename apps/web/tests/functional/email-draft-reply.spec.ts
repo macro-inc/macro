@@ -261,6 +261,10 @@ for (const mobile of [false, true]) {
       );
       await expect(editor(page)).toContainText('Original reply');
       for (let attempt = 0; attempt < 2; attempt += 1) {
+        const answer = `Rewritten reply ${attempt + 1}`;
+        await page
+          .getByRole('textbox', { name: 'Writer response' })
+          .fill(answer);
         await button(page, 'Rewrite').click();
         await page
           .getByRole('textbox', { name: 'How should Macro change it?' })
@@ -269,7 +273,8 @@ for (const mobile of [false, true]) {
           .getByRole('textbox', { name: 'How should Macro change it?' })
           .press('Enter');
         await button(page, 'Complete writing').click();
-        await expect(editor(page)).toContainText('Rewritten reply');
+        await expect(editor(page)).toContainText(answer);
+        await expect(page.getByTestId('saved-body')).toContainText(answer);
         await expect(page.getByTestId('saved-body')).toContainText(
           'attached-document'
         );
