@@ -50,6 +50,12 @@ and each tab keeps its own instance, scroll, and history. Within one tab an
 entity still has one split: opening it again focuses that split, while
 Cmd+click or **Open in new tab** on it opens another instance in a new tab.
 
+Deleting a project, document, or task removes it from Back and Forward in
+parked tabs as well as the active tab. A parked split currently showing the
+deleted item returns to its preceding page, or its list when nothing came
+before it; it stays in its tab. The active tab and its focus stay unchanged.
+Browser Back and Forward also skip the deleted item.
+
 Reference captures (browser fixture with the desktop gates forced):
 [a three-split tab beside a second tab](media/desktop-tabs/three-split-tab.png)
 and [tabs restored after a reload](media/desktop-tabs/restored-tabs.png).

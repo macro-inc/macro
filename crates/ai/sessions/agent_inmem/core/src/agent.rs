@@ -32,6 +32,7 @@ use agent_client_protocol::{
     Agent, Channel as AcpChannel, Client, ConnectionTo, Error as AcpError,
 };
 use agent_code_mode_core::ExecutionStatus;
+use agent_loop::current_model;
 use agent_loop::types::{AssistantMessagePart, ChatMessage};
 use agent_loop::{McpInfo, StreamAccumulator, StreamPart, ToolResponse};
 use agent_loop::{ModelSpeed, ReasoningEffort};
@@ -41,7 +42,7 @@ use agent_session_core::model::AgentSessionId;
 use agent_tools::user_tool_review::{
     ReviewError, ReviewFieldKind, ReviewForm, ReviewOutcome, ReviewRequest, UserToolReviewer,
 };
-use ai_chat_core::models::current_model;
+use ai_chat_core::models::CHAT_MODELS;
 use async_trait::async_trait;
 use model_owner::Owner;
 use tokio_util::sync::CancellationToken;
@@ -937,7 +938,7 @@ pub async fn serve(state: Arc<AgentState>, acp: AcpChannel) -> Result<(), AcpErr
                         MODEL_CONFIG_ID => {
                             // A composer opened before a model retired still names it.
                             let value = value.to_string();
-                            let value = current_model(&value);
+                            let value = current_model(&value, CHAT_MODELS);
                             if !state.engine.supported_models().contains(&value) {
                                 return responder.respond_with_error(
                                     AcpError::invalid_params().data("unsupported model"),

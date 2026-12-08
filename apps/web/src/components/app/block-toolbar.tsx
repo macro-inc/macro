@@ -38,6 +38,7 @@ export function BlockToolbar(props: {
   entity?: EntityData;
   /** Feature-owned access when the session loads outside legacy Block state. */
   permissions?: Permissions;
+  onDelete?: (id: string) => void;
 }) {
   const activeTools = () =>
     (props.tools ?? []).filter((tool) => !tool.condition || tool.condition());
@@ -73,6 +74,7 @@ export function BlockToolbar(props: {
           tools={props.menuTools}
           entity={props.entity}
           permissions={props.permissions}
+          onDelete={props.onDelete}
           buttonClass="order-first"
         />
       </SplitTitleFileMenu>

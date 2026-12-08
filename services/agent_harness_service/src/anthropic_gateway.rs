@@ -997,6 +997,13 @@ impl Rejection {
             .iter()
             .map(|model| model.request_id())
             .collect();
+        // A release Anthropic retired: name its channel's current release
+        // here, so the caller can switch instead of guessing.
+        if let Some(replacement) = agent_loop::provider_retired(model)
+            .and_then(|channel| agent_loop::latest_in_channel(channel, &allowed))
+        {
+            return Self::model_retired(model, replacement);
+        }
         Self {
             status: StatusCode::BAD_REQUEST,
             kind: "invalid_request_error",
@@ -1008,6 +1015,18 @@ impl Rejection {
                 allowed.join(", ")
             )
             .into(),
+        }
+    }
+
+    /// A release Anthropic retired, with the allowed model that replaces it.
+    fn model_retired(model: &str, replacement: &str) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            kind: "invalid_request_error",
+            outcome: "model_retired",
+            retry_after_seconds: None,
+            refusal: None,
+            message: format!("model `{model}` is retired; use `{replacement}`").into(),
         }
     }
 

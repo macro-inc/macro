@@ -566,7 +566,14 @@ let
     metricsPort = browserMetricsPort;
   };
   waitForDisplay = pkgs.writeShellScript "wait-for-agent-display" ''
-    until [ -S /tmp/.X11-unix/X${toString displayNumber} ]; do sleep 0.2; done
+    # A restart can leave a stale socket until the gate finishes connecting
+    # to Xvnc and replaces it. Wait for an X request to complete.
+    until ${lib.getExe pkgs.xprop} -root WM_NAME >/dev/null 2>&1; do
+      sleep 0.2
+    done
+  '';
+  waitForWindowManager = pkgs.writeShellScript "wait-for-agent-window-manager" ''
+    until ${lib.getExe pkgs.xprop} -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done
   '';
 in
 {
@@ -1063,12 +1070,16 @@ in
         RestrictAddressFamilies = [ "AF_INET" ];
       };
     };
-    # Whatever its menu starts stays in the sandbox.
+    # Whatever its menu starts stays in the sandbox. Started once it
+    # manages the display (it has named itself on the root window), so the
+    # browser, ordered after it, maps its window maximized: a window that
+    # was there first is adopted at the size it had.
     systemd.services.macro-agent-openbox = lib.recursiveUpdate (desktopService
       "Openbox on the agent teammate's display"
       {
         ExecStartPre = waitForDisplay;
         ExecStart = lib.getExe' pkgs.openbox "openbox";
+        ExecStartPost = waitForWindowManager;
       }
       afterDisplay
     ) { environment.XDG_CONFIG_DIRS = "${openboxMenu}:${pkgs.openbox}/etc/xdg:/etc/xdg"; };
@@ -1088,7 +1099,9 @@ in
         };
     # The agent's browser, on its desktop (so a screen share shows it), with
     # DevTools on loopback only and AT-SPI on for computer use. It always
-    # starts: on what the guest daemon published, or directly.
+    # starts: on what the guest daemon published, or directly. Never without
+    # Openbox, whatever starts it: without a window manager
+    # --start-maximized does nothing.
     systemd.services.macro-agent-browser =
       desktopService "Agent teammate's Chromium on ${display}, DevTools on ${browserCdpUrl}"
         {
@@ -1115,7 +1128,10 @@ in
           ];
         }
         {
-          bindsTo = [ "macro-agent-display.service" ];
+          bindsTo = [
+            "macro-agent-display.service"
+            "macro-agent-openbox.service"
+          ];
           after = [
             "macro-agent-display.service"
             "macro-agent-openbox.service"
@@ -1250,8 +1266,12 @@ in
         RestartSec = 5;
       };
     };
-    # The switcher's request restarts the browser. PathChanged, so root
-    # never has to remove what the agent wrote, and reads nothing from it.
+    # The switcher's request restarts the browser if it runs. PathChanged,
+    # so root never has to remove what the agent wrote, and reads nothing
+    # from it. A browser that isn't running yet (the desktop starts once the
+    # agent has, and the daemon publishes the lease before) starts on what
+    # is published then: restarting it here would start it ahead of its
+    # desktop.
     systemd.paths.macro-agent-browser-switch = {
       description = "Watch for the agent teammate's browser switcher asking for a restart";
       wantedBy = [ "multi-user.target" ];
@@ -1265,7 +1285,7 @@ in
       unitConfig.StartLimitIntervalSec = 0;
       serviceConfig = {
         Type = "oneshot";
-        ExecStart = "${config.systemd.package}/bin/systemctl restart macro-agent-browser.service";
+        ExecStart = "${config.systemd.package}/bin/systemctl try-restart macro-agent-browser.service";
         Restart = "on-failure";
         RestartSec = 60;
       };

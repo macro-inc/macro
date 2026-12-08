@@ -188,6 +188,16 @@ export const enableComposerAutoMode = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Lets people choose the agent and model new conversations start on, in Agent
+ * settings and from the model selector's card. Off, saved defaults are ignored.
+ */
+export const enableConversationDefaults = defineFlag({
+  key: 'enable-conversation-defaults',
+  env: 'ENABLE_CONVERSATION_DEFAULTS',
+  default: onInDev,
+});
+
 /** Shows the Reviews shortcut in Tasks; copied Reviews links remain accessible. */
 export const enableTasksReviews = defineFlag({
   key: 'enable-tasks-reviews',
@@ -544,6 +554,12 @@ export const enableCrmPrivateRecords = defineFlag({
 // No dev override: the server requires this same remote flag before merging.
 export const enableCrmMerge = defineFlag({
   key: 'enable-crm-merge',
+});
+
+// Off in every environment until all servers preserve phone rows during merges and cleanup.
+export const enableCrmPhoneNumbers = defineFlag({
+  key: 'enable-crm-phone-numbers',
+  env: 'ENABLE_CRM_PHONE_NUMBERS',
 });
 
 // Company collections are paused until ready; preserve stored lists while off.

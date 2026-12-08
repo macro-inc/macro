@@ -1,12 +1,14 @@
 import type { CellWrite } from '@core/database-sql/generated/types';
 import { type Span, Telemetry } from '@macro-inc/observability';
-import { type Accessor, createSignal, onCleanup } from 'solid-js';
+import { type Accessor, createMemo, createSignal, onCleanup } from 'solid-js';
 import {
+  type DatabaseCsv,
   databaseCsvMessage,
   MAX_CSV_BYTES,
   parseDatabaseCsv,
 } from '../../database/core/csv';
 import type { DatabaseViewColumn } from '../../database/core/database-view';
+import type { CrmContext } from '../context/crm-context';
 import type { PipelineTransfer } from '../context/pipelines';
 import type { Pipeline, TrackedPipeline } from '../core/pipeline';
 import {
@@ -155,10 +157,33 @@ export async function addPipelineRows(input: {
  */
 export function createPipelineImport(
   pipeline: TrackedPipeline,
-  transfer: PipelineTransfer
+  transfer: PipelineTransfer,
+  phoneNumbers: CrmContext['phoneNumbers']
 ) {
-  const [plan, setPlan] = createSignal<PipelineImportPlan>();
-  const [error, setError] = createSignal('');
+  const [source, setSource] = createSignal<{
+    csv: DatabaseCsv;
+    table: PipelineTable;
+  }>();
+  const [readError, setError] = createSignal('');
+  const planned = createMemo(() => {
+    const input = source();
+    if (!input || (pipeline.recordType === 'contact' && phoneNumbers().loading))
+      return;
+    return planPipelineImport(input.csv, {
+      recordType: pipeline.recordType,
+      columns: input.table.columns,
+      primaryColumnId: pipeline.primaryColumnId,
+      phoneNumbersEnabled: phoneNumbers().enabled,
+    });
+  });
+  const plan = () => planned()?.unwrapOr(undefined);
+  const error = () => {
+    const current = planned();
+    return (
+      readError() ||
+      (current?.isErr() ? pipelineImportMessage(current.error) : '')
+    );
+  };
   const [reading, setReading] = createSignal(false);
   const [pending, setPending] = createSignal(false);
   const [resolved, setResolved] = createSignal(0);
@@ -167,7 +192,7 @@ export function createPipelineImport(
   onCleanup(() => controller?.abort());
   async function read(file?: Pick<File, 'size' | 'text'>) {
     setError('');
-    setPlan(undefined);
+    setSource(undefined);
     setResult(undefined);
     if (!file || reading() || pending()) return;
     if (file.size > MAX_CSV_BYTES) {
@@ -183,11 +208,7 @@ export function createPipelineImport(
         return;
       }
       const table = await transfer.readTable(controller.signal);
-      planPipelineImport(csv.value, {
-        recordType: pipeline.recordType,
-        columns: table.columns,
-        primaryColumnId: pipeline.primaryColumnId,
-      }).match(setPlan, (failure) => setError(pipelineImportMessage(failure)));
+      setSource({ csv: csv.value, table });
     } catch {
       setError('Could not read this pipeline. Please try again.');
     } finally {
@@ -204,12 +225,21 @@ export function createPipelineImport(
     const signal = controller.signal;
     const span = Telemetry.span('crm.pipeline.import');
     span.setAttr('crm.pipeline_id', pipeline.id);
-    span.setAttr('crm.import.rows', current.rows.length);
     try {
       // Read again so a retry skips rows an interrupted import already added.
       const table = await span.span('crm.pipeline.read_table', () =>
         transfer.readTable(signal)
       );
+      // Flags and table columns may change while the file or table is read.
+      const input = source();
+      if (!input) throw new PipelineImportRefusal('Choose the CSV again.');
+      setSource({ ...input, table });
+      const current = plan();
+      if (!current)
+        throw new PipelineImportRefusal(
+          error() || 'Phone settings are loading. Retry when they are ready.'
+        );
+      span.setAttr('crm.import.rows', current.rows.length);
       const outcome = await addPipelineRows({
         span,
         pipeline,
@@ -223,7 +253,7 @@ export function createPipelineImport(
       span.setAttr('crm.import.present', outcome.present);
       span.setAttr('crm.import.unresolved', outcome.unresolved);
       setResult(outcome);
-      setPlan(undefined);
+      setSource(undefined);
     } catch (cause) {
       span.error(cause);
       setError(

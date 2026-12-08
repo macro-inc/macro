@@ -7,11 +7,13 @@ publish = false
 [dependencies]
 agent_mailbox_inbound = {workspace = true}
 agent_mailbox_outbound = {workspace = true}
-clap = {workspace = true, features = ["derive", "env"]}
+clap = {workspace = true, features = ["derive"]}
 service_urls = { workspace = true }
 macro_env = {workspace = true}
-rootcause = {workspace = true, features = ["compat-anyhow1"]}
+serde = {workspace = true}
+serde_json = {workspace = true}
 tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
+tracing-subscriber = {workspace = true}
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 
 [dev-dependencies]
@@ -24,8 +26,9 @@ macro_db_migrator = {workspace = true}
 macro_user_id = {workspace = true}
 model_user = {workspace = true}
 reqwest = {workspace = true, features = ["form", "hickory-dns", "json", "rustls"]}
-serde_json = {workspace = true}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
+tempfile = {workspace = true}
 tower = {workspace = true, features = ["util"]}
 urlencoding = {workspace = true}
 uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}

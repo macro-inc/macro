@@ -78,6 +78,8 @@ pub struct PipelineImportOutcome {
     pub skipped_rows: usize,
     /// Pipeline fields the CSV filled.
     pub filled_fields: Vec<String>,
+    /// Phone cells containing a refused number, left out without losing the row.
+    pub invalid_cells: usize,
     /// CSV columns that match no field the import can fill.
     pub ignored_columns: Vec<String>,
     /// Options added to select fields so the CSV's values fit: field, labels.
@@ -193,6 +195,16 @@ impl From<CsvError> for TransferError {
 /// Finds and creates the companies and contacts an import names, as the
 /// viewer.
 pub trait TransferRecords: Send + Sync + 'static {
+    /// Whether phone columns become person fields; false keeps ordinary pipeline columns.
+    fn phone_numbers_enabled(&self) -> impl Future<Output = bool> + Send;
+
+    /// Add normalized CSV phone values to visible people without replacing existing values.
+    fn add_contact_phones(
+        &self,
+        viewer: &Viewer,
+        phones: &[(Uuid, phone_number::PhoneNumber)],
+    ) -> impl Future<Output = Result<u64, TransferError>> + Send;
+
     /// Every company id the viewer's team CRM tracks, by each of its domains.
     fn company_domains(
         &self,
