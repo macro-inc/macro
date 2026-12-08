@@ -30,9 +30,8 @@ the conventions below are what schema review must check. Walkthrough:
   its SDL test; `content` stays on concrete types.
 - `SoupUpdated.item` is non-null: build patches with
   `SoupPatch::hydrate_updated` or `SoupPatch::deleted`, poll hydrations
-  concurrently for DataLoader batching. Infer deletion from a missing item
-  only where `soupUpdates` retires one (`graphql_soup` AGENTS.md); mutation
-  effects omit misses. A mutation keeps its committed outcome when effects
+  concurrently for DataLoader batching; only `soupUpdates` retires a missing
+  item (`graphql_soup`). A mutation keeps its committed outcome when effects
   fail and reports the error at the `effects` path.
 - Never remove or narrow what deployed clients send without a dated
   deprecation (`Remove after YYYY-MM-DD`, at least 30 days out).
