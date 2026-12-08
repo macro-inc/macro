@@ -231,7 +231,8 @@ export class EventStreamService extends pulumi.ComponentResource {
             service: {
               name: 'service',
               image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
+              // Shutdown closes the streams, then waits up to 10 s for the consumers.
+              stopTimeout: 30,
               cpu: stack === 'prod' ? 1024 : 512,
               memory: stack === 'prod' ? 1024 : 512,
               environment: [
