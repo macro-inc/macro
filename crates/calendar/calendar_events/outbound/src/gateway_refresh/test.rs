@@ -159,9 +159,9 @@ async fn requests(server: &MockServer) -> Vec<Vec<(String, Value)>> {
                     .collect(),
                 single => {
                     assert_eq!(body["message_type"], "refresh_calendar");
-                    let recipient = single.replace("%7C", "|");
-                    let recipient = recipient.strip_prefix("/message/send/user/").unwrap();
-                    vec![(recipient.to_owned(), body["message"].clone())]
+                    let recipient = single.strip_prefix("/message/send/user/").unwrap();
+                    let recipient = urlencoding::decode(recipient).unwrap().into_owned();
+                    vec![(recipient, body["message"].clone())]
                 }
             };
             sent.sort_by(|a, b| a.0.cmp(&b.0));

@@ -337,9 +337,9 @@ export class Document
   }
 
   /**
-   * Create a skill: a markdown document containing instructions that AI reads
-   * and follows when the skill is referenced in an AI input, or when a request
-   * matches its `description`.
+   * Create a skill: markdown instructions that AI reads and follows. AI
+   * follows them when the skill is referenced in an AI input, or when a
+   * request matches its `description`.
    */
   static async createSkill(
     client: MacroClient,
@@ -1110,22 +1110,35 @@ export class Document
   }
 
   /**
-   * Add a comment. Starts a new unanchored thread, or replies to an existing
-   * one when `threadId` (the thread's root comment id) is given.
+   * Add a comment; `silent: true` notifies nobody. Starts a new unanchored
+   * thread, or replies to an existing one when `threadId` (the thread's root
+   * comment id) is given.
    *
    * @param body - Plain text, or a rich body composed with {@link msg}.
+   * @param opts.silent - Send no push, email or inbox entry to anyone, owner,
+   *   assignees and mentioned people included; the comment still appears in
+   *   the discussion. Needs the same access as any comment.
    * @returns The created comment.
+   *
+   * @example Link a worker session from its task without notifying anyone.
+   * ```js
+   * await task.comment(msg`Worker session: ${session}`, { silent: true });
+   * ```
    *
    * @write
    */
   async comment(
     body: string | RichMessage,
-    opts?: { threadId?: string },
+    opts?: { threadId?: string; silent?: boolean },
   ): Promise<Comment> {
     const created = await this.mutate((c) =>
       c.storage.entityMessageCreate({
         path: { parent_type: 'document', parent_id: this.id },
-        body: { ...toBody(body), thread_id: opts?.threadId ?? null },
+        body: {
+          ...toBody(body),
+          thread_id: opts?.threadId ?? null,
+          notification_policy: opts?.silent ? 'Silent' : 'Default',
+        },
       }),
     );
     return Comment.from(this.client, this.id, created);

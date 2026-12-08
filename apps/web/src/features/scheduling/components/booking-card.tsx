@@ -1,3 +1,4 @@
+import { DEFAULT_LANGUAGE } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import {
   ContextMenuContent,
@@ -7,6 +8,7 @@ import {
 } from '@core/component/ContextMenu';
 import { touchHandler } from '@core/directive/touchHandler';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { formatDuration } from '@core/util/duration';
 import External from '@icon/system/regular/arrow-square-out.svg';
 import Calendar from '@icon/system/regular/calendar-blank.svg';
 import Check from '@icon/system/regular/check.svg';
@@ -356,7 +358,7 @@ export function BookingCard(props: {
               </div>
               <span class="flex items-center gap-1.5 whitespace-nowrap">
                 <Timer aria-hidden="true" class="size-3.5 shrink-0" />
-                {duration()} mins
+                {formatDuration(duration(), DEFAULT_LANGUAGE)}
               </span>
               <Show when={props.hostNames}>
                 <span class="flex min-w-0 max-w-full shrink-0 items-center gap-1.5">

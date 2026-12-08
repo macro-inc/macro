@@ -64,9 +64,20 @@ impl InboxLifecycleRepository for CountingRemovals {
     async fn finish_effect(
         &self,
         lease: &InboxLifecycleLease,
-        success: bool,
+        outcome: EffectOutcome,
     ) -> Result<(), MailboxError> {
-        self.repo.finish_effect(lease, success).await
+        self.repo.finish_effect(lease, outcome).await
+    }
+
+    async fn resume_stalled_removals(
+        &self,
+        stalled_for: Duration,
+        limit: u32,
+        after: Option<RemovalCursor>,
+    ) -> Result<RemovalSweep, MailboxError> {
+        self.repo
+            .resume_stalled_removals(stalled_for, limit, after)
+            .await
     }
 }
 fn actor(name: &str) -> InboxActor {
@@ -839,16 +850,22 @@ async fn subscription_cleanup_precedes_revoke_and_delete_even_with_parallel_publ
             lease.effect,
             InboxLifecycleEffect::AccessRemoved { .. }
         ));
-        repo.finish_effect(&lease, true).await.unwrap();
+        repo.finish_effect(&lease, EffectOutcome::Done)
+            .await
+            .unwrap();
     };
     while let Some(lease) = repo.claim_effect(Uuid::now_v7()).await.unwrap() {
         assert!(matches!(
             lease.effect,
             InboxLifecycleEffect::AccessRemoved { .. }
         ));
-        repo.finish_effect(&lease, true).await.unwrap();
+        repo.finish_effect(&lease, EffectOutcome::Done)
+            .await
+            .unwrap();
     }
-    repo.finish_effect(&cleanup, true).await.unwrap();
+    repo.finish_effect(&cleanup, EffectOutcome::Done)
+        .await
+        .unwrap();
     while let Some(lease) = repo.claim_effect(Uuid::now_v7()).await.unwrap() {
         if matches!(lease.effect, InboxLifecycleEffect::DeleteMailbox { .. }) {
             assert!(repo.ready_for_delete(link).await.unwrap());
@@ -859,7 +876,9 @@ async fn subscription_cleanup_precedes_revoke_and_delete_even_with_parallel_publ
             InboxLifecycleEffect::RevokeMicrosoftGrant { .. }
         ));
         assert!(!repo.ready_for_delete(link).await.unwrap());
-        repo.finish_effect(&lease, true).await.unwrap();
+        repo.finish_effect(&lease, EffectOutcome::Done)
+            .await
+            .unwrap();
     }
     panic!("disconnect must eventually publish deletion");
 }
@@ -874,13 +893,23 @@ async fn effect_claims_take_due_mailbox_effects_before_gmail_history_and_skip_ba
             provider_id: "history-due".into(),
         },
     };
+    let batch = InboxLifecycleEffect::GmailHistoryBatch {
+        work: vec![email_core::mailbox::gmail_history::HistoryWork::Upsert {
+            provider_id: "batch-due".into(),
+        }],
+    };
     let later = InboxLifecycleEffect::AccessRemoved {
         viewer: "later".into(),
     };
     let due = InboxLifecycleEffect::AccessRemoved {
         viewer: "due".into(),
     };
-    for (effect, delay) in [(later, 3600.0), (history, -120.0), (due, -60.0)] {
+    for (effect, delay) in [
+        (later, 3600.0),
+        (history, -120.0),
+        (batch, -90.0),
+        (due, -60.0),
+    ] {
         sqlx::query!("INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload,available_at) VALUES($1,$2,$3,now() + make_interval(secs => $4))",Uuid::now_v7(),link,serde_json::to_value(effect).unwrap(),delay).execute(&db).await.unwrap();
     }
     let mut claimed = Vec::new();
@@ -888,10 +917,11 @@ async fn effect_claims_take_due_mailbox_effects_before_gmail_history_and_skip_ba
         claimed.push(match lease.effect {
             InboxLifecycleEffect::AccessRemoved { viewer } => viewer,
             InboxLifecycleEffect::GmailHistory { .. } => "history".into(),
+            InboxLifecycleEffect::GmailHistoryBatch { .. } => "history_batch".into(),
             other => panic!("unexpected effect {other:?}"),
         });
     }
-    assert_eq!(claimed, ["due", "history"]);
+    assert_eq!(claimed, ["due", "history", "history_batch"]);
 }
 
 #[test]
@@ -901,6 +931,11 @@ fn every_effect_kind_is_understood() {
             work: email_core::mailbox::gmail_history::HistoryWork::Delete {
                 provider_id: "message".into(),
             },
+        },
+        InboxLifecycleEffect::GmailHistoryBatch {
+            work: vec![email_core::mailbox::gmail_history::HistoryWork::Delete {
+                provider_id: "message".into(),
+            }],
         },
         InboxLifecycleEffect::CleanupMicrosoftWatches {
             grant_generation: 1,
@@ -932,6 +967,7 @@ fn every_effect_kind_is_understood() {
     fn named(effect: &InboxLifecycleEffect) -> &'static str {
         match effect {
             InboxLifecycleEffect::GmailHistory { .. } => "gmail_history",
+            InboxLifecycleEffect::GmailHistoryBatch { .. } => "gmail_history_batch",
             InboxLifecycleEffect::CleanupMicrosoftWatches { .. } => "cleanup_microsoft_watches",
             InboxLifecycleEffect::RevokeMicrosoftGrant { .. } => "revoke_microsoft_grant",
             InboxLifecycleEffect::DisconnectImap { .. } => "disconnect_imap",
@@ -1209,3 +1245,610 @@ async fn an_imap_resync_reports_and_preserves_the_provider_pause(db: PgPool) {
         "a paused Archive must not claim Inbox is paused"
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn disconnect_imap_blocks_mailbox_delete_while_non_blocking_effects_do_not(db: PgPool) {
+    let (repo, link) =
+        super::super::test::fixture_for_provider(&db, email_core::models::UserProvider::Imap).await;
+    sqlx::query!(
+        "UPDATE email_links SET is_sync_active = false, disconnect_requested_at = now() WHERE id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    for (effect, leased) in [
+        (
+            InboxLifecycleEffect::DisconnectImap {
+                sync_generation: 1,
+                grant_generation: 1,
+            },
+            true,
+        ),
+        (
+            InboxLifecycleEffect::DeleteMailbox {
+                reason: DeletionReason::ManuallyDisabled,
+            },
+            false,
+        ),
+        (
+            InboxLifecycleEffect::GmailHistory {
+                work: email_core::mailbox::gmail_history::HistoryWork::Delete {
+                    provider_id: "history".into(),
+                },
+            },
+            true,
+        ),
+        (
+            InboxLifecycleEffect::GmailHistoryBatch {
+                work: vec![email_core::mailbox::gmail_history::HistoryWork::Delete {
+                    provider_id: "history-batch".into(),
+                }],
+            },
+            true,
+        ),
+        (
+            InboxLifecycleEffect::GmailBackfill {
+                job_id: Uuid::now_v7(),
+            },
+            true,
+        ),
+        (
+            InboxLifecycleEffect::AccessRemoved {
+                viewer: "macro|viewer@example.com".into(),
+            },
+            true,
+        ),
+    ] {
+        let lease_id = leased.then(Uuid::now_v7);
+        sqlx::query!(
+            r#"
+            INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload, lease_id, lease_until)
+            VALUES ($1, $2, $3, $4, CASE WHEN $4::uuid IS NOT NULL THEN now() + interval '3 minutes' END)
+            "#,
+            Uuid::now_v7(),
+            link,
+            serde_json::to_value(effect).unwrap(),
+            lease_id,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    assert!(!repo.ready_for_delete(link).await.unwrap());
+    assert!(repo.claim_effect(Uuid::now_v7()).await.unwrap().is_none());
+
+    sqlx::query!(
+        "DELETE FROM email_mailbox_lifecycle_outbox WHERE link_id = $1 AND payload ->> 'kind' = 'disconnect_imap'",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    // Non-blocking effects (gmail_history, gmail_backfill, access_removed) remain
+    // on the link but must not block ready_for_delete or claiming delete_mailbox.
+    assert!(repo.ready_for_delete(link).await.unwrap());
+    let lease = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert!(matches!(
+        lease.effect,
+        InboxLifecycleEffect::DeleteMailbox { .. }
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn effect_claim_and_delete_readiness_stay_index_backed_under_a_gmail_history_backlog(
+    db: PgPool,
+) {
+    let (_, hot_link) =
+        super::super::test::fixture_for_provider(&db, email_core::models::UserProvider::Gmail)
+            .await;
+    let (_, outlook_link) = super::super::test::fixture(&db).await;
+    sqlx::query!(
+        "UPDATE email_links SET is_sync_active = false, disconnect_requested_at = now() WHERE id = $1",
+        hot_link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    // Seed normal queue size first (~10 rows) with blocked Outlook rows and unknown effect.
+    for (link, payload, leased) in [
+        (
+            outlook_link,
+            serde_json::to_value(InboxLifecycleEffect::CleanupMicrosoftWatches {
+                grant_generation: 1,
+                sync_generation: 1,
+                attempt_ids: Vec::new(),
+                provider_ids: Vec::new(),
+            })
+            .unwrap(),
+            true,
+        ),
+        (
+            outlook_link,
+            serde_json::to_value(InboxLifecycleEffect::RevokeMicrosoftGrant {
+                grant_id: Uuid::nil(),
+                generation: 1,
+                owner: "owner".into(),
+            })
+            .unwrap(),
+            false,
+        ),
+        (
+            outlook_link,
+            serde_json::to_value(InboxLifecycleEffect::DeleteMailbox {
+                reason: DeletionReason::ManuallyDisabled,
+            })
+            .unwrap(),
+            false,
+        ),
+    ] {
+        let lease_id = leased.then(Uuid::now_v7);
+        sqlx::query!(
+            r#"
+            INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload, available_at, lease_id, lease_until)
+            VALUES ($1, $2, $3, now() - interval '2 minutes', $4, CASE WHEN $4::uuid IS NOT NULL THEN now() + interval '1 hour' END)
+            "#,
+            Uuid::now_v7(),
+            link,
+            payload,
+            lease_id,
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    // Include normal steady-state gmail_history traffic across other links (~20
+    // rows total) before the initial ANALYZE so stale stats match a normal queue.
+    let steady_links: Vec<Uuid> = (0..5).map(|_| Uuid::now_v7()).collect();
+    let initial_ids: Vec<Uuid> = (0..14).map(|_| Uuid::now_v7()).collect();
+    let initial_links: Vec<Uuid> = (0..14)
+        .map(|i| steady_links[i % steady_links.len()])
+        .collect();
+    sqlx::query!(
+        r#"
+        INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload, available_at)
+        SELECT id, link_id,
+            jsonb_build_object('kind', 'gmail_history', 'work', jsonb_build_object('operation', 'upsert', 'provider_id', 'init-' || ord)),
+            now() - interval '2 minutes' + make_interval(secs => ord * 0.01)
+        FROM unnest($1::uuid[], $2::uuid[]) WITH ORDINALITY AS t(id, link_id, ord)
+        "#,
+        &initial_ids,
+        &initial_links,
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let mut conn = db.acquire().await.unwrap();
+    sqlx::raw_sql(
+        "ANALYZE email_links; ANALYZE email_mailbox_lifecycle_outbox; \
+         ALTER TABLE email_mailbox_lifecycle_outbox SET (autovacuum_enabled = false); \
+         SET random_page_cost = 1.1; SET work_mem = '16MB'; SET jit = off; SET statement_timeout = '10s';",
+    )
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+
+    // Bulk insert 5,000 mixed gmail_history_batch and legacy gmail_history rows
+    // without ANALYZE (stale statistics first).
+    let ids: Vec<Uuid> = (0..5000).map(|_| Uuid::now_v7()).collect();
+    sqlx::query!(
+        r#"
+        INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload, available_at)
+        SELECT id, $1,
+            CASE WHEN ord % 10 = 0
+                THEN jsonb_build_object('kind', 'gmail_history', 'work', jsonb_build_object('operation', 'delete', 'provider_id', 'm-' || ord))
+                ELSE jsonb_build_object('kind', 'gmail_history_batch', 'work', jsonb_build_array(jsonb_build_object('operation', 'delete', 'provider_id', 'b-' || ord)))
+            END,
+            now() - interval '1 minute' + make_interval(secs => ord * 0.001)
+        FROM unnest($2::uuid[]) WITH ORDINALITY AS t(id, ord)
+        "#,
+        hot_link,
+        &ids,
+    )
+    .execute(&mut *conn)
+    .await
+    .unwrap();
+
+    let kinds_literal = UNDERSTOOD_EFFECT_KINDS.join(",");
+    let claim_exec = format!(
+        "EXECUTE claim_plan('{}', '{{{kinds_literal}}}')",
+        Uuid::now_v7()
+    );
+    let ready_exec = format!("EXECUTE ready_plan('{hot_link}', '{{{kinds_literal}}}')");
+
+    for fresh in [false, true] {
+        if fresh {
+            sqlx::raw_sql("ANALYZE email_mailbox_lifecycle_outbox")
+                .execute(&mut *conn)
+                .await
+                .unwrap();
+        }
+        sqlx::raw_sql(&format!(
+            "PREPARE claim_plan(uuid, text[]) AS {}",
+            include_str!("claim_effect.sql")
+        ))
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+        sqlx::raw_sql(&format!(
+            "PREPARE ready_plan(uuid, text[]) AS {}",
+            include_str!("ready_for_delete.sql")
+        ))
+        .execute(&mut *conn)
+        .await
+        .unwrap();
+
+        for mode in ["force_custom_plan", "force_generic_plan"] {
+            sqlx::query!("SELECT set_config('plan_cache_mode', $1, false)", mode)
+                .fetch_one(&mut *conn)
+                .await
+                .unwrap();
+
+            sqlx::raw_sql("BEGIN").execute(&mut *conn).await.unwrap();
+            let claim_plan: serde_json::Value = sqlx::query_scalar(&format!(
+                "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {claim_exec}"
+            ))
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+            sqlx::raw_sql("ROLLBACK").execute(&mut *conn).await.unwrap();
+
+            let claim_root = &claim_plan[0]["Plan"];
+            assert!(
+                !has_outbox_seq_scan(claim_root),
+                "claim_effect seq-scanned outbox (fresh={fresh}, mode={mode}): {claim_plan}"
+            );
+            assert!(
+                !uses_index(claim_root, "email_mailbox_lifecycle_outbox_link"),
+                "claim_effect fell back to unfiltered link_id index (fresh={fresh}, mode={mode}): {claim_plan}"
+            );
+            assert!(
+                uses_index(claim_root, "email_mailbox_lifecycle_outbox_claim_v2"),
+                "claim_effect did not use v2 claim index (fresh={fresh}, mode={mode}): {claim_plan}"
+            );
+            let claim_touched = outbox_rows_touched(claim_root);
+            assert!(
+                claim_touched <= 50,
+                "claim_effect touched {claim_touched} rows (fresh={fresh}, mode={mode}): {claim_plan}"
+            );
+
+            let ready_plan: serde_json::Value = sqlx::query_scalar(&format!(
+                "EXPLAIN (ANALYZE, BUFFERS, FORMAT JSON) {ready_exec}"
+            ))
+            .fetch_one(&mut *conn)
+            .await
+            .unwrap();
+            let ready_root = &ready_plan[0]["Plan"];
+            assert!(
+                !has_outbox_seq_scan(ready_root),
+                "ready_for_delete seq-scanned outbox (fresh={fresh}, mode={mode}): {ready_plan}"
+            );
+            assert!(
+                !uses_index(ready_root, "email_mailbox_lifecycle_outbox_link"),
+                "ready_for_delete fell back to unfiltered link_id index (fresh={fresh}, mode={mode}): {ready_plan}"
+            );
+            assert!(
+                uses_index(
+                    ready_root,
+                    "email_mailbox_lifecycle_outbox_prerequisite_links_v2"
+                ) || uses_index(ready_root, "email_mailbox_lifecycle_outbox_claim_v2"),
+                "ready_for_delete did not use a v2 history-excluding index (fresh={fresh}, mode={mode}): {ready_plan}"
+            );
+            let ready_touched = outbox_rows_touched(ready_root);
+            assert!(
+                ready_touched <= 10,
+                "ready_for_delete touched {ready_touched} rows (fresh={fresh}, mode={mode}): {ready_plan}"
+            );
+        }
+
+        sqlx::raw_sql("DEALLOCATE claim_plan; DEALLOCATE ready_plan;")
+            .execute(&mut *conn)
+            .await
+            .unwrap();
+    }
+}
+
+fn has_outbox_seq_scan(plan: &serde_json::Value) -> bool {
+    let is_seq = plan["Node Type"] == "Seq Scan"
+        && plan["Relation Name"] == "email_mailbox_lifecycle_outbox";
+    is_seq
+        || plan["Plans"]
+            .as_array()
+            .is_some_and(|children| children.iter().any(has_outbox_seq_scan))
+}
+
+fn uses_index(plan: &serde_json::Value, name: &str) -> bool {
+    plan["Index Name"] == name
+        || plan["Plans"]
+            .as_array()
+            .is_some_and(|children| children.iter().any(|child| uses_index(child, name)))
+}
+
+fn outbox_rows_touched(plan: &serde_json::Value) -> u64 {
+    let own = if plan["Relation Name"] == "email_mailbox_lifecycle_outbox" {
+        (plan["Actual Rows"].as_u64().unwrap_or(0)
+            + plan["Rows Removed by Filter"].as_u64().unwrap_or(0))
+            * plan["Actual Loops"].as_u64().unwrap_or(0)
+    } else {
+        0
+    };
+    own + plan["Plans"].as_array().map_or(0, |children| {
+        children.iter().map(outbox_rows_touched).sum::<u64>()
+    })
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn effect_claim_sets_bounded_timeouts_and_keeps_lease_on_decode_error(db: PgPool) {
+    let (repo, link) = super::super::test::fixture(&db).await;
+    sqlx::raw_sql(
+        "CREATE FUNCTION require_claim_timeouts() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN \
+             IF current_setting('statement_timeout') <> '15s' \
+                OR current_setting('lock_timeout') <> '5s' THEN \
+                 RAISE EXCEPTION 'unexpected timeouts: statement=%, lock=%', \
+                     current_setting('statement_timeout'), current_setting('lock_timeout'); \
+             END IF; \
+             RETURN NEW; \
+         END; \
+         $$; \
+         CREATE TRIGGER require_claim_timeouts BEFORE UPDATE ON email_mailbox_lifecycle_outbox \
+         FOR EACH ROW EXECUTE FUNCTION require_claim_timeouts();",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let effect = InboxLifecycleEffect::AccessRemoved {
+        viewer: "macro|viewer@example.com".into(),
+    };
+    let id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload) VALUES ($1, $2, $3)",
+        id,
+        link,
+        serde_json::to_value(effect).unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let lease = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert_eq!(lease.id, id);
+    // SET LOCAL must not leak onto pooled connections after commit.
+    let session_timeout =
+        sqlx::query_scalar!(r#"SELECT current_setting('statement_timeout') AS "timeout!""#)
+            .fetch_one(&db)
+            .await
+            .unwrap();
+    assert_eq!(session_timeout, "0");
+
+    // A statement timeout (SQLSTATE 57014) surfaces as a retryable database failure
+    // and leaves the row unleased so another worker can claim it.
+    let timed_out_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload) VALUES ($1, $2, $3)",
+        timed_out_id,
+        link,
+        serde_json::to_value(InboxLifecycleEffect::AccessRemoved {
+            viewer: "macro|second@example.com".into(),
+        })
+        .unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::raw_sql(
+        "CREATE FUNCTION fail_claim_timeout() RETURNS trigger LANGUAGE plpgsql AS $$ \
+         BEGIN \
+             RAISE EXCEPTION USING ERRCODE = '57014', MESSAGE = 'synthetic statement timeout'; \
+         END; \
+         $$; \
+         CREATE TRIGGER fail_claim_timeout BEFORE UPDATE ON email_mailbox_lifecycle_outbox \
+         FOR EACH ROW EXECUTE FUNCTION fail_claim_timeout();",
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    let failure = repo.claim_effect(Uuid::now_v7()).await.err();
+    assert!(
+        matches!(
+            &failure,
+            Some(MailboxError::Database(DatabaseFailure::Sqlstate(code))) if code == "57014"
+        ),
+        "{failure:?}"
+    );
+    let untouched = sqlx::query!(
+        "SELECT lease_id, attempts FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+        timed_out_id
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((untouched.lease_id, untouched.attempts), (None, 0));
+
+    sqlx::raw_sql("DROP TRIGGER fail_claim_timeout ON email_mailbox_lifecycle_outbox")
+        .execute(&db)
+        .await
+        .unwrap();
+    let retried = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert_eq!(retried.id, timed_out_id);
+
+    // An understood kind with an undecodable payload commits its lease and attempts
+    // before decoding so pollers wait out the 3-minute lease instead of spin-looping.
+    let malformed_id = Uuid::now_v7();
+    let bad_lease_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload) VALUES ($1, $2, $3)",
+        malformed_id,
+        link,
+        serde_json::json!({ "kind": "gmail_history" })
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(matches!(
+        repo.claim_effect(bad_lease_id).await,
+        Err(MailboxError::Persistence)
+    ));
+    let leased = sqlx::query!(
+        "SELECT lease_id, lease_until, attempts FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+        malformed_id
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((leased.lease_id, leased.attempts), (Some(bad_lease_id), 1));
+    assert!(leased.lease_until.is_some());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn gmail_history_batch_is_skipped_by_older_builds_claimed_by_new_and_cleared_on_disconnect(
+    db: PgPool,
+) {
+    use email_core::mailbox::gmail_history::HistoryWork;
+
+    let (repo, link) =
+        super::super::test::fixture_for_provider(&db, email_core::models::UserProvider::Gmail)
+            .await;
+
+    let batch_work = vec![
+        HistoryWork::Upsert {
+            provider_id: "batch-1".into(),
+        },
+        HistoryWork::Delete {
+            provider_id: "batch-2".into(),
+        },
+    ];
+    let batch_id = Uuid::now_v7();
+    let legacy_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload, available_at) VALUES ($1, $2, $3, now() - interval '2 minutes')",
+        batch_id,
+        link,
+        serde_json::to_value(InboxLifecycleEffect::GmailHistoryBatch {
+            work: batch_work.clone(),
+        })
+        .unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload, available_at) VALUES ($1, $2, $3, now() - interval '1 minute')",
+        legacy_id,
+        link,
+        serde_json::to_value(InboxLifecycleEffect::GmailHistory {
+            work: HistoryWork::Labels {
+                provider_id: "legacy-1".into(),
+            },
+        })
+        .unwrap()
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    // An older build's UNDERSTOOD_EFFECT_KINDS omits gmail_history_batch: it claims
+    // the legacy row and leaves gmail_history_batch unleased instead of losing it.
+    let older_kinds: [&str; 7] = [
+        "gmail_history",
+        "cleanup_microsoft_watches",
+        "revoke_microsoft_grant",
+        "disconnect_imap",
+        "delete_mailbox",
+        "gmail_backfill",
+        "access_removed",
+    ];
+    let old_claim = sqlx::query_file!(
+        "src/mailbox_pg/lifecycle/claim_effect.sql",
+        Uuid::now_v7(),
+        &older_kinds as &[&str],
+    )
+    .fetch_optional(&db)
+    .await
+    .unwrap()
+    .unwrap();
+    assert_eq!(old_claim.id, legacy_id);
+    let old_second = sqlx::query_file!(
+        "src/mailbox_pg/lifecycle/claim_effect.sql",
+        Uuid::now_v7(),
+        &older_kinds as &[&str],
+    )
+    .fetch_optional(&db)
+    .await
+    .unwrap();
+    assert!(old_second.is_none());
+    let untouched = sqlx::query!(
+        "SELECT lease_id, attempts FROM email_mailbox_lifecycle_outbox WHERE id = $1",
+        batch_id
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((untouched.lease_id, untouched.attempts), (None, 0));
+
+    // The new build claims and decodes the batch cleanly.
+    let lease = repo.claim_effect(Uuid::now_v7()).await.unwrap().unwrap();
+    assert_eq!(lease.id, batch_id);
+    assert!(
+        matches!(lease.effect, InboxLifecycleEffect::GmailHistoryBatch { ref work } if work == &batch_work)
+    );
+    repo.finish_effect(&lease, EffectOutcome::Done)
+        .await
+        .unwrap();
+
+    // Disconnect deletes both legacy gmail_history and batched gmail_history_batch rows.
+    for effect in [
+        InboxLifecycleEffect::GmailHistory {
+            work: HistoryWork::Delete {
+                provider_id: "frozen-legacy".into(),
+            },
+        },
+        InboxLifecycleEffect::GmailHistoryBatch {
+            work: vec![HistoryWork::Delete {
+                provider_id: "frozen-batch".into(),
+            }],
+        },
+    ] {
+        sqlx::query!(
+            "INSERT INTO email_mailbox_lifecycle_outbox (id, link_id, payload) VALUES ($1, $2, $3)",
+            Uuid::now_v7(),
+            link,
+            serde_json::to_value(effect).unwrap(),
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    let snapshot = repo.snapshot(link).await.unwrap();
+    let owner_actor = InboxActor {
+        macro_id: macro_user_id::user_id::MacroUserIdStr::try_from(snapshot.owner.clone()).unwrap(),
+        credential_owner: snapshot.credential_owner.clone(),
+    };
+    repo.remove(
+        &owner_actor,
+        &snapshot,
+        &InboxRemoval::Disconnect,
+        DeletionReason::ManuallyDisabled,
+    )
+    .await
+    .unwrap();
+
+    let remaining_history = sqlx::query_scalar!(
+        "SELECT count(*) FROM email_mailbox_lifecycle_outbox WHERE link_id = $1 AND payload ->> 'kind' IN ('gmail_history', 'gmail_history_batch')",
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(remaining_history, Some(0));
+}
+
+mod recovery;

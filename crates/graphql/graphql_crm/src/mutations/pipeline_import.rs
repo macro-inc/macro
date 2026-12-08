@@ -381,7 +381,13 @@ impl<P: PipelineService, A: EntityAccessService> CrmPipelineImportApi
 
             // Keep pipeline rows behind their own receipt. The primary Soup
             // loader cannot see a pipeline's internal backing table.
-            let rows = self.pipelines.read_rows(read, &ids).await;
+            // Collision confirmation reads stored cells only so an activity
+            // lookup failure cannot break replay of an already committed import.
+            let rows = if collision.is_some() {
+                self.pipelines.read_stored_rows(read, &ids).await
+            } else {
+                self.pipelines.read_rows(read, &ids).await
+            };
             let rows = match (rows, collision) {
                 (Ok(rows), None) => Some(rows),
                 (Ok(rows), Some(error)) => {

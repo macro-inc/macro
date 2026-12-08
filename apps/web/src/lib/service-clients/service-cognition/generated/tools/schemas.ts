@@ -1784,6 +1784,7 @@ export const SearchToolResponse = z.object({
                 name: z.union([z.string(), z.null()]).optional(),
                 nameHighlighted: z.union([z.string(), z.null()]).optional(),
                 description: z.union([z.string(), z.null()]).optional(),
+                iconUrl: z.union([z.string(), z.null()]).optional(),
                 hidden: z.boolean(),
                 createdAt: z.string().datetime({ offset: true }),
                 updatedAt: z.string().datetime({ offset: true }),

@@ -150,7 +150,7 @@ export const enableEntityAppearance = defineFlag({
   default: onInDev,
 });
 
-/** Browser-style tabs in the macOS desktop title bar; each tab holds a split layout. */
+/** Browser-style window tabs in the macOS and Linux desktop apps; each tab holds a split layout. */
 export const enableDesktopTabs = defineFlag({
   key: 'enable-desktop-tabs',
   env: 'ENABLE_DESKTOP_TABS',
@@ -185,6 +185,16 @@ export const enableTeammatePeople = defineFlag({
 export const enableComposerAutoMode = defineFlag({
   key: 'enable-composer-auto-mode',
   env: 'ENABLE_COMPOSER_AUTO_MODE',
+  default: onInDev,
+});
+
+/**
+ * Lets people choose the agent and model new conversations start on, in Agent
+ * settings and from the model selector's card. Off, saved defaults are ignored.
+ */
+export const enableConversationDefaults = defineFlag({
+  key: 'enable-conversation-defaults',
+  env: 'ENABLE_CONVERSATION_DEFAULTS',
   default: onInDev,
 });
 

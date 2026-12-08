@@ -171,8 +171,36 @@ pub struct ReplyContextMessage {
     pub text: String,
 }
 
+/// Optional guidance supplied by the person in the inline composer.
+#[derive(Default, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize, utoipa::ToSchema)]
+pub struct DraftReplyInput {
+    /// What the reply should say; empty lets the model decide.
+    pub instruction: Option<String>,
+    /// The current composer text to rewrite, including unsaved edits. When
+    /// present, generation returns text for the composer without saving a draft.
+    pub current_draft: Option<String>,
+}
+
+impl DraftReplyInput {
+    /// Reject oversized input instead of silently discarding the person's words.
+    pub fn validate(&self) -> Result<(), DraftReplyError> {
+        if self
+            .instruction
+            .as_ref()
+            .is_some_and(|s| s.chars().count() > 4_000)
+            || self
+                .current_draft
+                .as_ref()
+                .is_some_and(|s| s.chars().count() > 40_000)
+        {
+            return Err(DraftReplyError::InvalidInput);
+        }
+        Ok(())
+    }
+}
+
 /// What the writer is asked to answer.
-#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+#[derive(Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 pub struct ReplyRequest {
     /// The thread, for metering.
     pub thread_id: Uuid,
@@ -184,6 +212,9 @@ pub struct ReplyRequest {
     pub model: Option<DraftModelId>,
     /// Who asked.
     pub trigger: DraftReplyTrigger,
+    /// Optional instructions and current composer text.
+    #[serde(flatten)]
+    pub input: DraftReplyInput,
 }
 
 /// A written reply.
@@ -403,10 +434,12 @@ pub trait DraftReplyRollout: Send + Sync + 'static {
 }
 
 /// What a draft request did.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum DraftReplyOutcome {
     /// A new draft was saved.
     Created(SavedReplyDraft),
+    /// Replacement text for the existing composer; nothing was persisted.
+    Rewritten(String),
     /// The message already had a reply draft, kept as it is, or another
     /// request is writing one.
     Existing {
@@ -432,6 +465,9 @@ pub enum SkipReason {
 /// Why a request failed.
 #[derive(Debug, thiserror::Error)]
 pub enum DraftReplyError {
+    /// Guidance exceeded the request limits.
+    #[error("draft instructions or current text are too long")]
+    InvalidInput,
     /// Draft reply is off for the person.
     #[error("draft reply is not available")]
     Disabled,
@@ -523,8 +559,10 @@ where
         thread_id: Uuid,
         trigger: DraftReplyTrigger,
         now: DateTime<Utc>,
+        input: DraftReplyInput,
     ) -> Result<DraftReplyOutcome, DraftReplyError> {
         self.require_rollout(&user).await?;
+        input.validate()?;
         let span = tracing::Span::current();
         let settings = self
             .store
@@ -545,6 +583,24 @@ where
             .messages
             .last()
             .ok_or(DraftReplyError::NothingToReply)?;
+        if input.current_draft.is_some() && trigger == DraftReplyTrigger::Click {
+            let written = self
+                .writer
+                .write(
+                    &user,
+                    &ReplyRequest {
+                        thread_id,
+                        subject: thread.subject.as_deref().map(|s| truncate(s, LINE_CHARS)),
+                        messages: context_messages(&thread),
+                        model: settings.click_model,
+                        trigger,
+                        input,
+                    },
+                )
+                .await?;
+            span.record("outcome", "rewritten");
+            return Ok(DraftReplyOutcome::Rewritten(written.text));
+        }
         // Any draft in the thread is the person's work in progress.
         if trigger == DraftReplyTrigger::Ahead && thread.has_unsent_draft {
             return Ok(skipped(&span, SkipReason::ThreadHasDraft));
@@ -574,7 +630,7 @@ where
             DraftReplyTrigger::Ahead => settings.ahead_model,
         };
         let outcome = self
-            .write_and_save(&user, &thread, latest.id, trigger, model)
+            .write_and_save(&user, &thread, latest.id, trigger, model, input)
             .await;
         if let Err(report) = self.store.finish_write(write_id).await {
             // The claim lapses after WRITE_CLAIM_SECONDS instead.
@@ -592,6 +648,7 @@ where
         replying_to_id: Uuid,
         trigger: DraftReplyTrigger,
         model: Option<DraftModelId>,
+        input: DraftReplyInput,
     ) -> Result<DraftReplyOutcome, DraftReplyError> {
         let span = tracing::Span::current();
         let request = ReplyRequest {
@@ -600,6 +657,7 @@ where
             messages: context_messages(thread),
             model,
             trigger,
+            input,
         };
         let written = self
             .writer

@@ -1,6 +1,7 @@
 use super::*;
 
 mod all_day;
+mod held_occurrences;
 mod import;
 mod points;
 mod truncate;
@@ -709,11 +710,19 @@ fn exception_changes_refresh_their_series() {
     assert_eq!(classified.refresh_masters.len(), 2);
     assert!(matches!(
         classified.refresh_masters.get("master"),
-        Some(None)
+        Some(SeriesLead {
+            master: None,
+            ical_uid: None,
+            ..
+        })
     ));
     assert!(matches!(
         classified.refresh_masters.get("other"),
-        Some(None)
+        Some(SeriesLead {
+            master: None,
+            ical_uid: Some(uid),
+            ..
+        }) if uid == "other@example.com"
     ));
 }
 
@@ -743,7 +752,10 @@ fn feed_master_payload_survives_exception_placeholders_in_any_order() {
         let classified = classify_changes(changes);
         assert!(matches!(
             classified.refresh_masters.get("master"),
-            Some(Some(payload)) if payload.ical_uid == "series@example.com"
+            Some(SeriesLead {
+                master: Some(payload),
+                ..
+            }) if payload.ical_uid == "series@example.com"
         ));
     }
 }
@@ -820,7 +832,7 @@ fn tail_planning_skips_series_and_singles_the_feed_already_handled() {
         &applied,
     );
 
-    assert_eq!(series.into_iter().collect::<Vec<_>>(), vec!["fresh"]);
+    assert_eq!(series.into_keys().collect::<Vec<_>>(), vec!["fresh"]);
     assert_eq!(
         singles
             .iter()

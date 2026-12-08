@@ -105,7 +105,18 @@ impl LinkPurgeTransaction for PgLinkPurgeTransaction {
         delete::delete_contact_rows(&mut self.0, ids).await
     }
     async fn delete_marked_link(&mut self, link_id: Uuid) -> anyhow::Result<u64> {
-        delete::delete_marked_link(&mut self.0, link_id).await
+        let deleted = delete::delete_marked_link(&mut self.0, link_id).await?;
+        // The removal finished, so nothing sends its delete again. After the
+        // link's own row: a sweep that queued one waits on that row's lock.
+        if deleted > 0 {
+            sqlx::query!(
+                "DELETE FROM email_mailbox_lifecycle_outbox WHERE link_id = $1 AND payload->>'kind' = 'delete_mailbox'",
+                link_id
+            )
+            .execute(&mut *self.0)
+            .await?;
+        }
+        Ok(deleted)
     }
     async fn commit(self) -> anyhow::Result<()> {
         self.0.commit().await?;

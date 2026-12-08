@@ -111,6 +111,7 @@ query MailAccounts {
 		id
 		emailLinks {
 			...MailAccountFields
+			syncStatus
 			sendAs { emailAddress displayName }
 		}
 	}
@@ -426,6 +427,7 @@ fragment SoupItemPreviewFields on GraphqlSoupEntity {
 	... on GraphqlSoupCrmCompany {
 		crmTeamId: teamId
 		crmCompanyName: name
+		iconUrl
 		description
 		emailSync
 		hidden
