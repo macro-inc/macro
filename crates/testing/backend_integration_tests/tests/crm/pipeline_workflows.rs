@@ -1090,6 +1090,9 @@ async fn a_tracked_pipeline_still_requires_a_record(pool: PgPool) {
 #[path = "pipeline_workflows/http.rs"]
 mod http;
 
+#[path = "pipeline_workflows/sort_race.rs"]
+mod sort_race;
+
 #[path = "pipeline_workflows/member_access.rs"]
 mod member_access;
 

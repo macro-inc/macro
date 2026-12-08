@@ -32,7 +32,7 @@ use {
 
 /// Signs every request in as the owner.
 #[derive(Clone)]
-struct OwnerToken;
+pub(super) struct OwnerToken;
 impl JwtValidator for OwnerToken {
     fn validate_credential(
         &self,
@@ -61,7 +61,7 @@ impl JwtValidator for OwnerToken {
 
 /// Keeps saved CSV files in memory.
 #[derive(Clone, Default)]
-struct SavedFiles(Arc<Mutex<Vec<(Uuid, String, String)>>>);
+pub(super) struct SavedFiles(Arc<Mutex<Vec<(Uuid, String, String)>>>);
 impl CsvFiles for SavedFiles {
     async fn read(&self, _: &Viewer, _: Uuid) -> Result<CsvFile, TransferError> {
         Err(TransferError::File("only CSV text is imported here".into()))
@@ -73,7 +73,12 @@ impl CsvFiles for SavedFiles {
     }
 }
 
-async fn call(app: &Router, method: &str, uri: &str, body: Option<Value>) -> (StatusCode, Value) {
+pub(super) async fn call(
+    app: &Router,
+    method: &str,
+    uri: &str,
+    body: Option<Value>,
+) -> (StatusCode, Value) {
     let request = Request::builder()
         .method(method)
         .uri(uri)

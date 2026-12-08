@@ -39,8 +39,10 @@ paths:
   - "crates/databases/crm/inbound/src/toolset/pipelines.rs"
   - "crates/databases/crm/inbound/src/toolset/pipelines/edit_pipeline.rs"
   - "crates/databases/crm/inbound/src/toolset/pipelines/list_pipelines.rs"
+  - "crates/testing/backend_integration_tests/tests/crm/pipeline_workflows.rs"
   - "crates/testing/backend_integration_tests/tests/crm/pipeline_workflows/http.rs"
   - "crates/testing/backend_integration_tests/tests/crm/pipeline_workflows/member_access.rs"
+  - "crates/testing/backend_integration_tests/tests/crm/pipeline_workflows/sort_race.rs"
   - "docs/agent-guide/crm.md"
   - "packages/code-mode-sdk/src/documentation.test.ts"
   - "packages/sdk-mcp/src/__snapshots__/tools.entity.json"
@@ -78,7 +80,7 @@ A customer report prompted inspection of pipeline tools, workflow requests, SDK 
 
 ## Prevention
 
-HTTP coverage saves and clears a sort without changing the filter or board layout; invalid fields, duplicate keys, cross-pipeline views and All records are refused before mutation. Existing access tests cover a view-only member's sort refusal. SDK coverage includes distinct handles for the same pipeline, and generated tool/code-mode contracts keep the capability discoverable. A combined field-deletion and sort regression verifies cleaned filters and board fields, plus the persisted new sort; it fails with HTTP 400 before the ordering fix. A second case verifies that deleting the requested sort field is refused without changing columns or views; before the refusal it returned success with the sort erased. The operation test covers stale-version refusal; it does not inject a concurrent edit between the workflow's read and write.
+HTTP coverage saves and clears a sort without changing the filter or board layout; invalid fields, duplicate keys, cross-pipeline views and All records are refused before mutation. Existing access tests cover a view-only member's sort refusal. SDK coverage includes distinct handles for the same pipeline, and generated tool/code-mode contracts keep the capability discoverable. A combined field-deletion and sort regression verifies cleaned filters and board fields, plus the persisted new sort; it fails with HTTP 400 before the ordering fix. A second case verifies that deleting the requested sort field is refused without changing columns or views; before the refusal it returned success with the sort erased. An HTTP race regression injects a concurrent saved-view filter update between `edit`'s overview read and `apply_ops`, verifying that `/edit` automatically attaches the read table version, refuses with HTTP 409 without overwriting the concurrent filter, and succeeds on retry with the concurrent filter preserved.
 
 ## Prior art
 
