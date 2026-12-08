@@ -106,6 +106,11 @@ Unassigned projects use the same dashed-user No assignee placeholder as tasks.
 Opening a project
 pushes its detail and Back returns to the collection. Project scope applies
 before pagination and cannot be removed by clearing editable filters.
+A project's title menu and its row menu (desktop right-click, touch long-press)
+offer **Favorite**/**Unfavorite**; a row menu acts on the whole selection. The
+sidebar **Favorites** section lists favorited tasks, projects, and folders in
+favorite order. A project favorite opens its Tasks project page (Shift-click: a
+new split); a folder favorite opens like it does in Drive.
 On touch, the Projects section also appears in the sidebar sheet; its plus action
 opens the project composer even while collapsed. Project breadcrumbs retain the
 selected view when returning to the collection.

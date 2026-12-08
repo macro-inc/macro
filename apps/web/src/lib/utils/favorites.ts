@@ -1,3 +1,4 @@
+import { projectHostedContent } from '@app/features/projects/project-content';
 import { reviewsHostedContent } from '@app/features/reviews-view/reviews-hosted-content';
 import { getChannelParams } from '@block-channel/utils/link';
 import { usePrForeignEntityQuery } from '@block-pr/data/queries';
@@ -28,9 +29,13 @@ export function favoriteBlockName(favorite: Favorite) {
 
 /**
  * The split content that opens a favorite. Channel-message favorites open
- * their owning channel; PR favorites open the Reviews detail route.
+ * their owning channel; PR favorites open the Reviews detail route; project
+ * favorites open the Tasks project route.
  */
 export function favoriteSplitContent(favorite: Favorite): SplitContent {
+  if (favorite.entityType === 'initiative') {
+    return projectHostedContent(favorite.entityId, 'overview');
+  }
   if (favorite.entityType === 'foreign_entity') {
     // GitHub PRs are the only foreign-entity favorites exposed by the app today.
     return reviewsHostedContent({ type: 'pr', id: favorite.entityId })!;
