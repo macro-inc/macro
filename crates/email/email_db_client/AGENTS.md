@@ -33,8 +33,11 @@ before treating a helper as a statement-only port.
   abandoned attachments keep their claim and every claim query skips them.
 - Document auto-import (`attachments/provider/upload.rs`) skips drafts;
   `document_email` cascades when a draft row is replaced.
-- Route every new provider string column through `parse::service_to_db`
-  (`varchar` clamping and NUL removal).
+- Route every new provider string column through
+  `email_types::parse::service_to_db` (`varchar` clamping and NUL removal).
+- Backfill jobs, thread summaries, inbox settings and sync tokens, and SFS
+  mappings live in their own families (`email_backfill`, `email_thread_summary`,
+  `email_inbox_state`, `email_sfs_mappings`); don't add them back here.
 - Quote and alias camelCase columns; check the migrations for real spelling.
 - Inbox membership rules live in both `recompute_thread_metadata` and
   `email`'s `thread_mail_projections_by_ids`; change them together.

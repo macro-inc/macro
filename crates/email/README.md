@@ -18,11 +18,23 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`email_api_client`](email_api_client/AGENTS.md) | Provider-neutral email contracts and the Gmail and Outlook adapters. |
 | [`email_api_client/core`](email_api_client/core/AGENTS.md) (package `email_api_client_core`) | Part of the Email feature: the provider-neutral half of email provider integrations. |
 | [`email_api_client/outbound`](email_api_client/outbound/AGENTS.md) (package `email_api_client_outbound`) | Part of the Email feature: the Gmail and Outlook (Microsoft Graph) adapters for the ports in `crates/email/email_api_client/core`, and the Redis admission gate every … |
-| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, contacts, labels, links, attachments, sync tokens, CRM cleanup and backfill — plus … |
+| [`email_backfill`](email_backfill/AGENTS.md) | Part of the Email feature: backfill jobs, their initialization lease and their completion effects. |
+| [`email_backfill/core`](email_backfill/core/AGENTS.md) (package `email_backfill_core`) | Part of `email_backfill`: the `BackfillJobStore` port and the lease and completion rules. No I/O. |
+| [`email_backfill/outbound`](email_backfill/outbound/AGENTS.md) (package `email_backfill_outbound`) | Part of `email_backfill`: the Postgres job store. |
+| [`email_db_client`](email_db_client/AGENTS.md) | Part of the Email feature: SQLx access to MacroDB's email tables — messages, threads, contacts, labels, links, attachments and CRM cleanup — plus legacy ingestion helpers still to move into per-table families. |
+| [`email_inbox_state`](email_inbox_state/AGENTS.md) | Part of the Email feature: per-inbox settings and contacts sync tokens. |
+| [`email_inbox_state/core`](email_inbox_state/core/AGENTS.md) (package `email_inbox_state_core`) | Part of `email_inbox_state`: the settings and sync token ports. No I/O. |
+| [`email_inbox_state/outbound`](email_inbox_state/outbound/AGENTS.md) (package `email_inbox_state_outbound`) | Part of `email_inbox_state`: the Postgres store. |
 | [`email_reply_writer`](email_reply_writer/AGENTS.md) | Part of Email: writes Mail's Draft reply with a model, hosted by the agent harness (plan check, metering). |
 | [`email_reply_writer/core`](email_reply_writer/core/) (package `email_reply_writer_core`) | Part of `email_reply_writer`: the writer service, model choice and prompt. No I/O. |
 | [`email_reply_writer/inbound`](email_reply_writer/inbound/) (package `email_reply_writer_inbound`) | Part of `email_reply_writer`: the internal `POST /email_reply/draft` route. |
 | [`email_reply_writer/outbound`](email_reply_writer/outbound/) (package `email_reply_writer_outbound`) | Part of `email_reply_writer`: the model call through `agent_loop`. |
+| [`email_sfs_mappings`](email_sfs_mappings/AGENTS.md) | Part of the Email feature: which static-file URL each rehosted image source lives at. |
+| [`email_sfs_mappings/core`](email_sfs_mappings/core/AGENTS.md) (package `email_sfs_mappings_core`) | Part of `email_sfs_mappings`: the `SfsMappingStore` port. No I/O. |
+| [`email_sfs_mappings/outbound`](email_sfs_mappings/outbound/AGENTS.md) (package `email_sfs_mappings_outbound`) | Part of `email_sfs_mappings`: the Postgres store. |
+| [`email_thread_summary`](email_thread_summary/AGENTS.md) | Part of the Email feature: the summary a thread shows in a list or search hit. |
+| [`email_thread_summary/core`](email_thread_summary/core/AGENTS.md) (package `email_thread_summary_core`) | Part of `email_thread_summary`: the `ThreadSummaryReader` port. No I/O. |
+| [`email_thread_summary/outbound`](email_thread_summary/outbound/AGENTS.md) (package `email_thread_summary_outbound`) | Part of `email_thread_summary`: the Postgres reader. |
 | `email_formatting` |  |
 | [`email_utils`](email_utils/AGENTS.md) | Part of the Email feature: shared email text handling — HTML sanitization, reply-quote stripping, body parsing, contact name normalization, and sender/generic-address … |
 | `email_validator` |  |
