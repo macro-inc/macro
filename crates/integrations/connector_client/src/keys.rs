@@ -18,12 +18,15 @@ mod test;
 #[error("the connector's keys are unavailable: {0}")]
 pub struct KeysUnavailable(String);
 
+/// The cached set and when it was last fetched.
+type Held = (TimedCache<(), Arc<JwkSet>>, Option<Instant>);
+
 /// The connector's key set at `url`, cached.
 pub struct ConnectorKeys {
     url: Url,
     http: reqwest::Client,
     refetch_after: Duration,
-    cache: Mutex<(TimedCache<(), Arc<JwkSet>>, Option<Instant>)>,
+    cache: Mutex<Held>,
 }
 
 impl ConnectorKeys {
