@@ -26,9 +26,10 @@ import {
   onMount,
 } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type {
-  ConversationDefault,
-  ConversationDefaults,
+import {
+  type ConversationDefault,
+  type ConversationDefaults,
+  savedConversationDefault,
 } from '../core/conversation-defaults';
 import type { AgentsMode, ComposerMode } from '../core/mode';
 import {
@@ -3153,19 +3154,54 @@ describe('agent-led new conversation', () => {
       );
     });
 
+    it('starts a channel default on the newest release when the chat is created', () => {
+      mocks.newerInmemModels = [
+        { id: 'openai/gpt-6.1-astra', name: 'GPT-6.1 Astra' },
+      ];
+      mocks.setConversationDefaults({
+        chat: { agentId: 'macro', model: 'channel:astra' },
+      });
+      const send = page();
+      expect(trigger().textContent).toBe('GPT-6.1 Astra');
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({
+          modelOverride: 'openai/gpt-6.1-astra',
+          modelChannel: 'astra',
+        })
+      );
+    });
+
+    it('reads a default saved as an older model id as its channel', () => {
+      mocks.newerInmemModels = [
+        { id: 'openai/gpt-6.1-astra', name: 'GPT-6.1 Astra' },
+      ];
+      // As the defaults query reads the stored row.
+      mocks.setConversationDefaults({
+        chat: savedConversationDefault('macro', 'openai/gpt-6-astra'),
+      });
+      const send = page();
+      fireEvent.click(screen.getByRole('button', { name: 'Send' }));
+      expect(send).toHaveBeenLastCalledWith(
+        expect.objectContaining({ modelOverride: 'openai/gpt-6.1-astra' })
+      );
+    });
+
     it('swaps for one conversation without changing the default', async () => {
       mocks.setConversationDefaults({
         chat: { agentId: 'macro', model: 'anthropic/claude-opus-5-5' },
       });
       const send = page();
-      await pickModel('GPT-5.6');
+      await pickModel('Sonnet 5.5');
       await openCard();
       expect(footer().textContent).toContain('Default: Opus 5.5');
       fireEvent.keyDown(document, { key: 'Escape' });
 
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
       expect(send).toHaveBeenLastCalledWith(
-        expect.objectContaining({ modelOverride: 'openai/gpt-5.6' })
+        expect.objectContaining({
+          modelOverride: 'anthropic/claude-sonnet-5-5',
+        })
       );
       fireEvent.click(screen.getByRole('button', { name: 'Send' }));
       expect(send).toHaveBeenLastCalledWith(
@@ -3179,7 +3215,7 @@ describe('agent-led new conversation', () => {
         chat: { agentId: 'macro', model: 'anthropic/claude-opus-5-5' },
       });
       page();
-      await pickModel('GPT-5.6');
+      await pickModel('Sonnet 5.5');
       await openCard();
       fireEvent.click(
         within(footer()).getByRole('button', { name: 'Use default' })
@@ -3199,7 +3235,8 @@ describe('agent-led new conversation', () => {
         expect(mocks.savedDefaults).toEqual([
           {
             mode: 'chat',
-            value: { agentId: 'macro', model: 'claude-sonnet-4' },
+            // Saved as its channel, so the default follows newer releases.
+            value: { agentId: 'macro', model: 'channel:sonnet' },
           },
         ])
       );
