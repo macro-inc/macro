@@ -7,8 +7,10 @@ crates:
   - "macro-box"
 paths:
   - "nix/macro-box/_agent.nix"
+  - "nix/macro-box/_desktop-test.nix"
   - "nix/macro-box/_vm-test.nix"
   - "nix/macro-box/files/agent-browser-switch"
+  - "nix/macro-box/files/test-desktop-drive.py"
   - "postmortems/2026/2026-12-07-pr14592-never-start-the-agent-s-browser-ahead-of-openbox.md"
 severity: user-facing
 source: written
@@ -35,14 +37,20 @@ bound to the display (which pulled it in) but listed Openbox only in
 nothing, and Openbox, started 20 s later, adopted the existing window at
 its half-width size.
 
+Restarting the display also exposed a second race. The X gate's old
+socket still existed while the gate waited for Xvnc. Openbox saw the
+socket, tried to connect, and exited. The browser's weak dependency let
+Chromium start after Openbox's readiness wait timed out.
+
 ## Fix
 
 The restart is `systemctl try-restart`, so it only restarts a browser that
 runs; one that hasn't started snapshots the published network when the
-desktop starts it. The browser wants Openbox, so nothing starts it without
-its window manager. Openbox's `ExecStartPost` waits for
-`_NET_SUPPORTING_WM_CHECK` on the root window, so the browser (ordered
-after it) maps its window only once Openbox manages the display.
+desktop starts it. An X request confirms the display can accept clients,
+including across restarts. The browser is bound to Openbox and ordered
+after it, so a failed Openbox start blocks Chromium. Openbox's
+`ExecStartPost` waits for `_NET_SUPPORTING_WM_CHECK` on the root window.
+Chromium maps its window once Openbox manages the display.
 
 ## How it was found
 
@@ -56,6 +64,8 @@ A `macro-box` VM subtest stops the desktop, sends the switcher's request,
 and asserts the browser, Openbox and the display stay down; then starts
 the desktop and asserts the Chromium window is maximized at 1920 px wide,
 and that a request while the browser runs still restarts it.
+The desktop test searches the upload fixture's cached accessibility
+snapshot so it can find controls beyond the inline tree.
 
 ## Prior art
 

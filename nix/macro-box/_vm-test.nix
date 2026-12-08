@@ -835,11 +835,13 @@ pkgs.testers.runNixOSTest {
           display_pid = agent.succeed("systemctl show macro-agent-display.service --property=MainPID --value").strip()
           on_desktop = f"nsenter -t {display_pid} -m -- {sandboxed}"
           xdotool = "${pkgs.lib.getExe pkgs.xdotool}"
+          xprop = "${pkgs.lib.getExe pkgs.xprop}"
           window = agent.wait_until_succeeds(f"{on_desktop} {xdotool} search --onlyvisible --class chromium", timeout=120).split()[0]
+          agent.wait_until_succeeds(
+              f"{on_desktop} {xprop} -id {window} _NET_WM_STATE | grep -q _NET_WM_STATE_MAXIMIZED_HORZ"
+          )
           geometry = agent.succeed(f"{on_desktop} {xdotool} getwindowgeometry --shell {window}").splitlines()
           assert "X=0" in geometry and "Y=0" in geometry and "WIDTH=1920" in geometry, geometry
-          state = agent.succeed(f"{on_desktop} ${pkgs.lib.getExe pkgs.xprop} -id {window} _NET_WM_STATE")
-          assert "_NET_WM_STATE_MAXIMIZED_HORZ" in state, state
           # It started on what is published.
           browsing_residential(3130)
           # A request while the browser runs restarts it.

@@ -106,13 +106,35 @@ assert "xdotool" in clicked, clicked[:2000]
 print("pointer: a click at a point went through xdotool")
 
 # 2. The system file picker, opened from the page's file input.
-until(
-    "the file input in Chromium's tree",
-    lambda: (lambda found: found if "proof file" in found.lower() else None)(
-        text(tool("get_app_state", {"app_name_or_bundle_identifier": "Chromium", "interactive_only": True, "include_screenshot": False}))
-    ),
-)
-tool("click", {"name": "Proof file", "window_title": "Chromium"})
+upload_window = "Desktop upload proof"
+
+
+def file_input():
+    state = json.loads(text(tool("get_app_state", {
+        "title": upload_window,
+        "interactive_only": True,
+        "include_screenshot": False,
+        "max_tree_bytes": 0,
+    })))
+    snapshot = state.get("snapshot_id")
+    if not snapshot:
+        raise SystemExit(state.get("accessibility_error") or state["message"])
+    # Chromium's toolbar can fill the inline result before the page's
+    # controls. Search the cached snapshot, which also contains those nodes.
+    page = json.loads(text(tool("get_tree_page", {
+        "snapshot_id": snapshot,
+        "query": "Proof file",
+        "role": "button",
+    })))
+    if not page["nodes"]:
+        raise SystemExit(f"{state['message']} {page['message']}")
+    return snapshot, page["nodes"][0]["index"]
+
+
+snapshot, file_button = until("the file input in Chromium's tree", file_input)
+tool("click", {"snapshot_id": snapshot, "element_index": file_button, "window_title": upload_window})
+
+
 def titles():
     listed = json.loads(windows())
     return [window.get("title") or "" for window in listed.get("windows", [])]

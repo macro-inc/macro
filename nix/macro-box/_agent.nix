@@ -566,7 +566,11 @@ let
     metricsPort = browserMetricsPort;
   };
   waitForDisplay = pkgs.writeShellScript "wait-for-agent-display" ''
-    until [ -S /tmp/.X11-unix/X${toString displayNumber} ]; do sleep 0.2; done
+    # A restart can leave a stale socket until the gate finishes connecting
+    # to Xvnc and replaces it. Wait for an X request to complete.
+    until ${lib.getExe pkgs.xprop} -root WM_NAME >/dev/null 2>&1; do
+      sleep 0.2
+    done
   '';
   waitForWindowManager = pkgs.writeShellScript "wait-for-agent-window-manager" ''
     until ${lib.getExe pkgs.xprop} -root _NET_SUPPORTING_WM_CHECK | grep -q 'window id'; do sleep 0.1; done
@@ -1124,7 +1128,10 @@ in
           ];
         }
         {
-          bindsTo = [ "macro-agent-display.service" ];
+          bindsTo = [
+            "macro-agent-display.service"
+            "macro-agent-openbox.service"
+          ];
           after = [
             "macro-agent-display.service"
             "macro-agent-openbox.service"
@@ -1133,7 +1140,6 @@ in
           ];
           wants = [
             "macro-agent-cdpgate.service"
-            "macro-agent-openbox.service"
             "macro-agent-bus.service"
             "macro-agent-sound.service"
             "macro-agent-browser-switch.service"
