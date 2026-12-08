@@ -14,6 +14,7 @@ paths:
   - "crates/databases/properties/AGENTS.md"
   - "crates/databases/properties/outbound/src/company_deal_copies.rs"
   - "crates/testing/backend_integration_tests/tests/crm/company_deal_copy.rs"
+  - "crates/testing/backend_integration_tests/tests/crm/sales_backfill.rs"
   - "postmortems/2026/2026-12-08-pr14783-align-copied-company-stage-hiding-with-copy-precedence.md"
 severity: user-facing
 source: written

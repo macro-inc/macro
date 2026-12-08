@@ -32,8 +32,25 @@ const OWNER: &str = "macro|backfill-owner@macro.com";
 const MEMBER: &str = "macro|backfill-member@macro.com";
 const OUTSIDER: &str = "macro|backfill-outsider@macro.com";
 
+const CLEANUP_DEAL_VALUES: i64 = 20261207220738;
+
 async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
     MACRO_DB_MIGRATIONS.run(pool).await
+}
+
+async fn migrate_before_cleanup(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    sqlx::migrate::Migrator {
+        migrations: std::borrow::Cow::Owned(
+            MACRO_DB_MIGRATIONS
+                .iter()
+                .filter(|migration| migration.version < CLEANUP_DEAL_VALUES)
+                .cloned()
+                .collect(),
+        ),
+        ..sqlx::migrate::Migrator::DEFAULT
+    }
+    .run(pool)
+    .await
 }
 
 async fn fixture(pool: &PgPool) -> Uuid {
@@ -214,6 +231,19 @@ async fn copies_populated_visible_companies_with_values_and_team_access(pool: Pg
         PropertyValue::Num(1250.75),
     )
     .await;
+    migrate_before_cleanup(&pool).await.unwrap();
+    let original = sqlx::query_scalar!(
+        "SELECT values FROM entity_properties WHERE entity_type = 'COMPANY' AND entity_id = $1 AND property_definition_id = $2",
+        open.to_string(),
+        SystemPropertyKey::Stage.uuid()
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        original,
+        Some(json!({"type":"SelectOption", "value":[StageOption::Demo.uuid()]}))
+    );
     migrate(&pool).await.unwrap();
     assert_eq!(
         sqlx::query_scalar!("SELECT count(*) FROM database_rows")
@@ -235,10 +265,29 @@ async fn copies_populated_visible_companies_with_values_and_team_access(pool: Pg
         cell(&pool, open, "Revenue").await,
         Some(json!({"type":"Number", "value":1250.75}))
     );
-    let original = sqlx::query_scalar!("SELECT values FROM entity_properties WHERE entity_type = 'COMPANY' AND entity_id = $1 AND property_definition_id = $2", open.to_string(), SystemPropertyKey::Stage.uuid()).fetch_one(&pool).await.unwrap();
     assert_eq!(
-        original,
-        Some(json!({"type":"SelectOption", "value":[StageOption::Demo.uuid()]}))
+        sqlx::query_scalar!(
+            "SELECT values FROM entity_properties WHERE entity_type = 'COMPANY' AND entity_id = $1 AND property_definition_id = $2",
+            open.to_string(),
+            SystemPropertyKey::Stage.uuid()
+        )
+        .fetch_optional(&pool)
+        .await
+        .unwrap(),
+        None,
+        "cleanup deletes verified-copied visible company Stage rows"
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT values FROM entity_properties WHERE entity_type = 'COMPANY' AND entity_id = $1 AND property_definition_id = $2",
+            hidden.to_string(),
+            SystemPropertyKey::Stage.uuid()
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        Some(json!({"type":"SelectOption", "value":[StageOption::Lead.uuid()]})),
+        "cleanup preserves uncopied archived company Stage rows"
     );
     let (pipeline, database, _) = pipeline(&pool, team).await;
     assert_eq!(
