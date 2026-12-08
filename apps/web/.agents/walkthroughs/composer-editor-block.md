@@ -1,19 +1,11 @@
 # Composer, editor, or block
 
-Walkthrough for adding or changing an entity composer, a block view, or a
-Lexical-backed editor surface. Rules cited live in `.agents/rules/web/`.
+Read when adding or changing an entity composer, a block view, or a Lexical-backed editor surface.
 
-## 1. Build a composer from `EntityComposer` slots
+## 1. Build the composer from `EntityComposer` slots
 
-- `EntityComposer` (`src/components/ui/components/EntityComposer.tsx`) is the
-  layout: `Root`, `Header`, `Expand`, `Close`, `Main`, `Title`, `Body`,
-  `Properties`, `Footer`, `Submit`. The host (split, popover, dialog) supplies
-  the surface.
-- Put feature behavior in a parts object over one context, then compose a
-  desktop and a mobile view from the same parts (FE-26,
-  [composition](../ui-components.md#composition)).
-
-From `src/features/task-composer/views/desktop-task-composer.tsx`:
+- Use `EntityComposer` from `@ui` for the layout (`Root`, `Header`, `Expand`, `Close`, `Main`, `Title`, `Body`, `Properties`, `Footer`, `Submit`); the host (split, popover, dialog) supplies the surface: [composers](../ui-components/composers.md).
+- Put feature behavior in a parts object over one context, and compose a desktop and a mobile view from the same parts (FE-26): [compound components](../architecture/compound-components.md).
 
 ```tsx
 <TaskComposerParts.Root composer={props.composer}>
@@ -31,68 +23,35 @@ From `src/features/task-composer/views/desktop-task-composer.tsx`:
 </TaskComposerParts.Root>
 ```
 
-## 2. Keep block code an adapter (FE-34, FE-47)
+## 2. Keep block code an adapter
 
-- `definition.ts` calls `defineBlock` with `component: lazy(() =>
-  import('./<name>-block'))`, a `loading` skeleton, `load`, and its metadata (`name`, `description`,
-  `accepted`, …); no behavior.
-- `<name>-block.tsx` reads block state once (`useBlockId`, `blockData()`,
-  `useCanComment`) and passes props to a feature component that never imports
-  `@core/block`.
+- Make `definition.ts` only register and lazy-load the block: `defineBlock` with `component: lazy(() => import('./<name>-block'))`, a `loading` skeleton, `load`, and metadata, but no behavior (FE-47).
+- Make `<name>-block.tsx` read block state once and pass it as props to a feature component that never imports `@core/block` (FE-34).
+- Never wrap a descendant in `<Block>` to satisfy a dependency; add a feature context or prop instead: [legacy blocks](../architecture/legacy-blocks.md).
 
-From `src/features/block-video/video-block.tsx`:
+## 3. Share a surface between a block and a view
 
-```tsx
-// ✅ block state read here only, handed down as props
-const documentId = useBlockId();
-const canComment = useCanComment();
-<MacroVideoReview
-  documentId={documentId}
-  videoUrl={blockData()?.videoUrl}
-  canComment={canComment()}
-/>
-```
+- Build a surface that renders in both a block and a view (a Drive detail pane) as a provider plus parts, not a host view with slot props: [compound components](../architecture/compound-components.md).
 
-- Never wrap a descendant in `<Block>` to satisfy a dependency; add a feature
-  context or prop instead.
+## 4. Add menus and pills
 
-## 3. Share a surface between block and view
+- Use `Dropdown` and `Select` from `@ui` (FE-53), and wrap the popovers pills open in `MenuLayer`: [menus](../ui-components/menus.md), [popovers](../ui-components/popovers.md).
+- Pass `<EntityComposer.Root depth={1}>` for a composer hosted in a popover split or a dialog, so its menus paint at depth 2; a host whose depth varies by where it opens pins a `Layer` (the calendar composer pins 3): [layer depth](../ui-components/layer-depth.md).
+- Mount menus in the composer's `.portal-scope` (`Dropdown.Content portalScope="local"`) so they stay inside its focus boundary: [layer depth](../ui-components/layer-depth.md).
+- Open dialogs from a composer menu as the dialog rules say: [dialogs](../ui-components/dialogs.md).
 
-- A surface that renders in both a block and a view (a Drive detail pane) is a
-  provider + parts, not a host view with slot props. `MarkdownDocument` is used
-  by `src/features/block-md/component/Block.tsx` and
-  `src/features/drive-view/views/MarkdownDetail.tsx`; pattern in
-  [architecture](../architecture.md).
+## 5. Change editor content and Lexical nodes
 
-## 4. Menus and pills inside the composer
+- For a new or changed node, raise the markdown version counter and render the node at its final height from the first paint: [composers](../ui-components/composers.md).
+- When moving the caret between title and body, focus the target root first.
+- Tag decorator or plugin writes the person did not make with `BACKGROUND_UPDATE_TAGS`, and write only when the value changed.
 
-- Use `Dropdown`/`Select` from `@ui` (FE-53); pills open popovers wrapped in
-  `MenuLayer` ([layers](../ui-components.md#menus-popovers-and-layers)).
-- A composer hosted in a popover split or a dialog passes
-  `<EntityComposer.Root depth={1}>` so its menus are depth 2. A host whose
-  depth varies by where it opens pins a `Layer` (calendar composer: 3).
-- Mount menus in the composer's `.portal-scope` (`Dropdown.Content
-  portalScope="local"`, `EventComposerPopoverPortal`) to stay in its focus
-  boundary.
-- Dialogs started from a composer menu: [dialogs](../ui-components.md#dialogs).
+## 6. Build the mobile composer
 
-## 5. Editor content and Lexical nodes
-
-- New or changed node: bump the version counter and render at final height
-  ([`lexical-nodes.md`](../../../../.agents/rules/web/lexical-nodes.md),
-  [how](../ui-components.md#editors-and-lexical-nodes)).
-- Moving the caret between title and body focuses the target root first
-  (`src/features/block-md/component/title-navigation.ts`).
-- Decorator or plugin writes the person did not make use
-  `BACKGROUND_UPDATE_TAGS` and only fire on a changed value.
-
-## 6. Mobile
-
-- FE-70 (mobile): the mobile composer is its own view under `views/mobile/`;
-  ask how it should behave on phone unless obvious (FE-54) ([mobile](../mobile.md)).
+- Make the mobile composer its own view under `views/mobile/` (FE-70 (mobile)), and ask how it should behave on phones unless that is obvious (FE-54): [mobile](../mobile/overview.md).
 - Swap pickers through the parts' slots rather than branching inside parts.
-
-From `src/features/task-composer/views/mobile/task-composer.tsx`:
+- Keep focus in the title or body when a pill is tapped, so the keyboard stays up (`preventDefault` on the button's pointer and mouse down): [keyboard and focus](../mobile/keyboard-and-focus.md).
+- Open pickers as sheets: [sheets](../mobile/sheets.md).
 
 ```tsx
 <TaskComposerParts.Root
@@ -103,21 +62,11 @@ From `src/features/task-composer/views/mobile/task-composer.tsx`:
 >
 ```
 
-- Tapping a pill keeps focus in the title or body so the keyboard stays up
-  (`preventDefault` on the button's pointer/mouse down). Sheets, keyboard, and
-  focus rules: [`mobile.md` rule](../../../../.agents/rules/web/mobile.md).
-
 ## Check
 
-- Desktop composer opens in split, popover, and dialog hosts; menus and
-  submenus paint at depth 2 above the composer
-  (`src/components/ui/components/Dropdown.test.tsx` covers composer hosts).
-- No new `useBlock*`/`@core/block` import outside `<name>-block.tsx`.
-- A changed node bumped `version.ts`; reload a channel with the node in an
-  older message and confirm the scroll doesn't move.
-- Title Enter/ArrowDown lands the caret in the body; background writes don't
-  steal focus from another field.
-- On a phone: pickers open as sheets, the keyboard stays up after tapping a
-  pill, Enter inserts a newline.
-- Tests: `bun run test <feature path>` and `bun run test src/components/ui`
-  when a primitive changed ([testing](../testing.md)).
+- [ ] The desktop composer opens in split, popover, and dialog hosts, and its menus and submenus paint at depth 2 above it.
+- [ ] No new `useBlock*` or `@core/block` import outside `<name>-block.tsx`.
+- [ ] A changed node raised the version counter; reloading a channel with the node in an older message doesn't move the scroll position.
+- [ ] Enter or ArrowDown in the title lands the caret in the body; background writes don't steal focus from another field.
+- [ ] On a phone, pickers open as sheets, the keyboard stays up after tapping a pill, and Enter inserts a newline.
+- [ ] `bun run test <feature path>` passes, plus `bun run test src/components/ui` (its `Dropdown` tests cover composer hosts) when a primitive changed: [testing](../testing/overview.md).
