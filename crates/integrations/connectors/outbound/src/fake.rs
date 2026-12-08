@@ -10,7 +10,7 @@
 use crate::app_directory::NoAppDirectory;
 use crate::composition::ConnectorCatalog;
 use crate::mcp_runtime::RmcpRuntime;
-use connectors_core::catalog::Overlays;
+use connectors_core::catalog::{NangoApps, NangoPrecedence, Overlays};
 use connectors_core::discovery::Catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
@@ -65,7 +65,8 @@ enum FakeKey {
 impl FakeConnection {
     /// A connection to the catalog app `slug`, held in whichever source the
     /// rules count: the account link for GitHub, the native server for an
-    /// overlaid app, and Pipedream (with API access) for any other.
+    /// overlaid app, and Pipedream (with API access) for any other; with
+    /// `connect-v2` on, the connector or Nango, as the rules pick.
     pub fn app(slug: &str) -> Self {
         Self::new(FakeKey::App(slug.to_owned()))
     }
@@ -208,6 +209,7 @@ pub struct FakeConnectors {
     store: SharedStore,
     pipedream_apps: HashSet<ConnectorId>,
     connector_apps: HashMap<ConnectorId, Surfaces>,
+    nango_apps: HashMap<ConnectorId, NangoPrecedence>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
     flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
     held: Vec<(MacroUserIdStr<'static>, FakeConnection)>,
@@ -231,6 +233,12 @@ impl FakeConnectors {
     pub fn with_connector_app(mut self, slug: &str, api: bool) -> Self {
         self.connector_apps
             .insert(app(slug), Surfaces::new(true, api));
+        self
+    }
+
+    /// Nango serves `slug` under `connect-v2`, over or under the connector.
+    pub fn with_nango_app(mut self, slug: &str, precedence: NangoPrecedence) -> Self {
+        self.nango_apps.insert(app(slug), precedence);
         self
     }
 
@@ -308,11 +316,24 @@ impl FakeConnectors {
             })
             .collect();
         let github_supported = HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))]);
+        let nango_supported = self
+            .nango_apps
+            .keys()
+            .map(|app| {
+                (
+                    app.clone(),
+                    Surfaces::new(true, true)
+                        .naming_account(true)
+                        .downloading(true),
+                )
+            })
+            .collect();
         let sources: Vec<Arc<dyn Source<McpServer>>> = vec![
             Arc::new(source(SourceKind::Native, HashMap::new())),
             Arc::new(source(SourceKind::GithubLink, github_supported)),
             Arc::new(source(SourceKind::Pipedream, pipedream_supported)),
             Arc::new(source(SourceKind::ConnectV2, self.connector_apps.clone())),
+            Arc::new(source(SourceKind::Nango, nango_supported)),
         ];
         let servers = Arc::new(source(SourceKind::Native, HashMap::new()));
 
@@ -321,6 +342,7 @@ impl FakeConnectors {
             Some(servers),
             FakeConnectV2Flag(self.flags.clone()),
             FakeOverlays(overlays),
+            NangoApps::new(self.nango_apps.clone()),
         )
     }
 
@@ -363,15 +385,20 @@ impl FakeConnectors {
                 let app = app(slug);
                 let overlay = self.overlays.iter().find(|(overlaid, _)| *overlaid == app);
                 let served = flagged.then(|| self.connector_apps.get(&app)).flatten();
+                let nango = flagged.then(|| self.nango_apps.get(&app)).flatten();
                 match overlay {
                     _ if app == ConnectorId::github() => {
                         (SourceKind::GithubLink, ConnectorKey::App(app), false)
+                    }
+                    _ if nango == Some(&NangoPrecedence::OverConnector) => {
+                        (SourceKind::Nango, ConnectorKey::App(app), true)
                     }
                     _ if served.is_some() => (
                         SourceKind::ConnectV2,
                         ConnectorKey::App(app),
                         served.is_some_and(|surfaces| surfaces.api()),
                     ),
+                    _ if nango.is_some() => (SourceKind::Nango, ConnectorKey::App(app), true),
                     Some((_, url)) => {
                         (SourceKind::Native, ConnectorKey::Server(url.clone()), false)
                     }

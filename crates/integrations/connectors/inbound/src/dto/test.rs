@@ -134,7 +134,7 @@ fn a_server_connector_names_its_url() {
 }
 
 #[test]
-fn connect_steps_never_say_whose_flow_they_are() {
+fn connect_steps_name_the_dialog_never_the_source() {
     let open = ConnectStepResponse::from(ConnectStep::OpenUrl(
         url::Url::parse("https://connect.example.com/start?x=1").unwrap(),
     ));
@@ -142,6 +142,11 @@ fn connect_steps_never_say_whose_flow_they_are() {
         token: "ctok_1".to_owned(),
         expires_at: "2026-11-22T00:00:00Z".to_owned(),
         link: url::Url::parse("https://connect.example.com/link").unwrap(),
+    });
+    let nango = ConnectStepResponse::from(ConnectStep::NangoConnect {
+        token: "nc_1".to_owned(),
+        expires_at: "2026-12-08T12:30:00Z".to_owned(),
+        link: url::Url::parse("https://connect.nango.dev/?session_token=nc_1").unwrap(),
     });
 
     assert_eq!(
@@ -155,6 +160,15 @@ fn connect_steps_never_say_whose_flow_they_are() {
             "token": "ctok_1",
             "expiresAt": "2026-11-22T00:00:00Z",
             "link": "https://connect.example.com/link",
+        })
+    );
+    assert_eq!(
+        serde_json::to_value(nango).unwrap(),
+        json!({
+            "type": "nangoConnect",
+            "token": "nc_1",
+            "expiresAt": "2026-12-08T12:30:00Z",
+            "link": "https://connect.nango.dev/?session_token=nc_1",
         })
     );
 }

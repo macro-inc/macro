@@ -77,8 +77,8 @@ fn any_selection() -> impl Strategy<Value = Selection> {
     ]
 }
 
-/// The source the model designates for `app`, written out independently of
-/// the resolver.
+/// The source the model designates for `app` with `connect-v2` off, written
+/// out independently of the resolver. Nango never is.
 fn designated(app: &ConnectorId) -> SourceKind {
     if app.as_str() == "github" {
         SourceKind::GithubLink
@@ -153,8 +153,8 @@ proptest! {
         (connections, shuffled) in any_connections()
             .prop_flat_map(|connections| (Just(connections.clone()), Just(connections).prop_shuffle())),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
-        let reordered = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), shuffled);
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), &NangoApps::default(), connections);
+        let reordered = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), &NangoApps::default(), shuffled);
 
         let mut keys: Vec<_> = resolution.mcp.resolved().iter().map(|r| r.key.clone()).collect();
         let count = keys.len();
@@ -175,7 +175,7 @@ proptest! {
     fn status_matches_use(
         connections in any_connections(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), &NangoApps::default(), connections);
 
         for resolved in resolution.mcp.resolved() {
             prop_assert_eq!(resolved.status == Status::Connected, resolved.mcp.is_some());
@@ -195,7 +195,7 @@ proptest! {
     fn handles_come_only_from_the_designated_source(
         connections in any_connections(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections.clone());
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), &NangoApps::default(), connections.clone());
 
         for handle in resolution.mcp.handles() {
             let source = mcp_input(&connections, handle).source;
@@ -211,7 +211,7 @@ proptest! {
     fn disabled_is_never_used(
         connections in any_connections(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections.clone());
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), &NangoApps::default(), connections.clone());
 
         for handle in resolution.mcp.handles() {
             prop_assert!(mcp_input(&connections, handle).enabled);
@@ -228,7 +228,7 @@ proptest! {
     fn api_comes_from_the_counted_connection(
         connections in any_connections(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections.clone());
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), &NangoApps::default(), connections.clone());
 
         for handle in resolution.mcp.handles() {
             let Some(app) = app_of(handle.key()) else { continue };
@@ -255,7 +255,7 @@ proptest! {
         connections in any_connections(),
     ) {
         let overlays = overlays();
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays, &ConnectorSupport::default(), connections.clone());
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays, &ConnectorSupport::default(), &NangoApps::default(), connections.clone());
 
         for handle in resolution.mcp.handles() {
             let input = mcp_input(&connections, handle);
@@ -276,7 +276,7 @@ proptest! {
         connections in any_connections(),
         selection in any_selection(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), &NangoApps::default(), connections);
         let scoped = resolution.mcp.scoped(&selection);
 
         let owners: Vec<_> = resolution.mcp.handles().map(|handle| handle.key().clone()).collect();
@@ -300,7 +300,7 @@ proptest! {
     fn only_the_owners_connections(
         connections in any_connections(),
     ) {
-        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), connections);
+        let resolution = resolve(&user(), ConnectV2Flag::Off, &overlays(), &ConnectorSupport::default(), &NangoApps::default(), connections);
 
         for handle in &resolution.api {
             prop_assert_eq!(handle.user(), &user());
@@ -308,22 +308,45 @@ proptest! {
     }
 }
 
-/// Any connection, the connector's included.
+/// The source the model designates for `app` with `connect-v2` on, written
+/// out independently of the resolver: the GitHub link for GitHub; Nango where
+/// it is over the connector; the connector where it serves the app; Nango
+/// where it is under it; nothing otherwise.
+fn designated_on(
+    app: &ConnectorId,
+    connector: &ConnectorSupport,
+    nango: &NangoApps,
+) -> Option<SourceKind> {
+    let precedence = nango.precedence(app);
+    if app.as_str() == "github" {
+        Some(SourceKind::GithubLink)
+    } else if precedence == Some(NangoPrecedence::OverConnector) {
+        Some(SourceKind::Nango)
+    } else if connector.surfaces(app).is_some() {
+        Some(SourceKind::ConnectV2)
+    } else if precedence == Some(NangoPrecedence::UnderConnector) {
+        Some(SourceKind::Nango)
+    } else {
+        None
+    }
+}
+
+/// Any connection, the connector's and Nango's included.
 fn any_connection_with_the_connector(
     index: usize,
 ) -> impl Strategy<Value = SourceConnection<NoSession>> {
-    (any_connection(index), any::<bool>(), 0..APPS.len()).prop_map(
-        |(connection, connector, target)| {
-            if !connector {
-                return connection;
-            }
-            SourceConnection {
-                source: SourceKind::ConnectV2,
-                key: app_key(APPS[target]),
-                ..connection
-            }
-        },
-    )
+    (any_connection(index), 0..3u8, 0..APPS.len()).prop_map(|(connection, source, target)| {
+        let source = match source {
+            0 => return connection,
+            1 => SourceKind::ConnectV2,
+            _ => SourceKind::Nango,
+        };
+        SourceConnection {
+            source,
+            key: app_key(APPS[target]),
+            ..connection
+        }
+    })
 }
 
 fn any_connections_with_the_connector() -> impl Strategy<Value = Vec<SourceConnection<NoSession>>> {
@@ -346,6 +369,21 @@ fn any_connector_support() -> impl Strategy<Value = ConnectorSupport> {
     })
 }
 
+/// Which apps Nango serves, and how each stands to the connector.
+fn any_nango_apps() -> impl Strategy<Value = NangoApps> {
+    proptest::collection::vec(0..3u8, APPS.len()).prop_map(|served| {
+        NangoApps::new(
+            APPS.iter()
+                .zip(served)
+                .filter_map(|(slug, precedence)| match precedence {
+                    0 => None,
+                    1 => Some((app(slug), NangoPrecedence::OverConnector)),
+                    _ => Some((app(slug), NangoPrecedence::UnderConnector)),
+                }),
+        )
+    })
+}
+
 /// Everything the answer says, API handles included.
 fn full_summary(
     resolution: &Resolution<NoSession>,
@@ -362,58 +400,67 @@ fn full_summary(
 
 proptest! {
     /// With `connect-v2` off the answer is the one from before the flag:
-    /// whatever the connector holds or serves changes nothing.
+    /// whatever the connector or Nango holds or serves changes nothing.
     #[test]
     fn flag_off_ignores_the_connector(
         connections in any_connections_with_the_connector(),
         connector in any_connector_support(),
+        nango in any_nango_apps(),
     ) {
         let without: Vec<_> = connections
             .iter()
-            .filter(|connection| connection.source != SourceKind::ConnectV2)
+            .filter(|connection| {
+                !matches!(connection.source, SourceKind::ConnectV2 | SourceKind::Nango)
+            })
             .cloned()
             .collect();
 
-        let flagged_off = resolve(&user(), ConnectV2Flag::Off, &overlays(), &connector, connections);
+        let flagged_off = resolve(&user(), ConnectV2Flag::Off, &overlays(), &connector, &nango, connections);
         let before_the_flag = resolve(
             &user(),
             ConnectV2Flag::Off,
             &overlays(),
             &ConnectorSupport::default(),
+            &NangoApps::default(),
             without,
         );
 
         prop_assert_eq!(full_summary(&flagged_off), full_summary(&before_the_flag));
     }
 
-    /// With `connect-v2` on, an app counts only through the connector (where
-    /// it serves the app) or the GitHub link (GitHub alone): never
-    /// Pipedream, never a native overlay. Servers by URL still count.
+    /// With `connect-v2` on, an app counts only through the connector, Nango
+    /// (each where the model designates it) or the GitHub link (GitHub
+    /// alone): never Pipedream, never a native overlay. Servers by URL still
+    /// count.
     #[test]
-    fn flag_on_counts_only_the_connector_and_macros_own_apps(
+    fn flag_on_counts_only_the_connector_nango_and_macros_own_apps(
         connections in any_connections_with_the_connector(),
         connector in any_connector_support(),
+        nango in any_nango_apps(),
     ) {
         let inputs = connections.clone();
-        let resolution = resolve(&user(), ConnectV2Flag::On, &overlays(), &connector, connections);
+        let resolution = resolve(&user(), ConnectV2Flag::On, &overlays(), &connector, &nango, connections);
 
         for handle in resolution.mcp.handles() {
             let input = mcp_input(&inputs, handle);
             match handle.key() {
-                ConnectorKey::App(app) if app.as_str() == "github" => {
-                    prop_assert_eq!(input.source, SourceKind::GithubLink);
-                }
                 ConnectorKey::App(app) => {
-                    prop_assert_eq!(input.source, SourceKind::ConnectV2);
-                    prop_assert!(connector.surfaces(app).is_some());
+                    prop_assert_eq!(Some(input.source), designated_on(app, &connector, &nango));
                 }
                 ConnectorKey::Server(_) => prop_assert_eq!(input.source, SourceKind::Native),
             }
         }
         for handle in &resolution.api {
             let input = api_input(&inputs, handle);
-            prop_assert_eq!(input.source, SourceKind::ConnectV2);
-            prop_assert!(connector.surfaces(handle.app()).is_some_and(|surfaces| surfaces.api()));
+            let app = handle.app();
+            prop_assert_eq!(Some(input.source), designated_on(app, &connector, &nango));
+            match input.source {
+                SourceKind::ConnectV2 => prop_assert!(
+                    connector.surfaces(app).is_some_and(|surfaces| surfaces.api())
+                ),
+                SourceKind::Nango => {}
+                other => prop_assert!(false, "API from {other:?}"),
+            }
         }
     }
 }

@@ -41,6 +41,13 @@ const EMBEDDED_DIALOG = {
   link: 'https://connect.example.com/link',
 } as const satisfies ConnectStep;
 
+const NANGO_CONNECT = {
+  type: 'nangoConnect',
+  token: 'nc_1',
+  expiresAt: '2026-12-08T12:30:00Z',
+  link: 'https://connect.nango.dev/?session_token=nc_1',
+} as const satisfies ConnectStep;
+
 const CATALOG_PAGE = {
   apps: [
     {
@@ -91,9 +98,13 @@ describe('the generated connector types match what the server sends', () => {
     );
   });
 
-  it('ConnectStep, both steps', () => {
+  it('ConnectStep, every step', () => {
     expect(schema('ConnectStep').oneOf?.map(propertyKeys)).toEqual(
-      expect.arrayContaining([keys(OPEN_URL), keys(EMBEDDED_DIALOG)])
+      expect.arrayContaining([
+        keys(OPEN_URL),
+        keys(EMBEDDED_DIALOG),
+        keys(NANGO_CONNECT),
+      ])
     );
   });
 

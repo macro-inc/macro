@@ -6,7 +6,7 @@
 //! holds the cases with it on.
 
 use super::*;
-use crate::catalog::Overlays;
+use crate::catalog::{NangoApps, Overlays};
 use crate::models::{ApiRequest, ApiResponse, PermitRefused, Selection, ServerUrl, Upstream};
 use crate::ports::{ApiConnection, GrantState, McpConnection};
 
@@ -16,6 +16,7 @@ use std::sync::Arc;
 pub(super) struct NoSession;
 
 mod connect_v2;
+mod nango;
 mod properties;
 
 /// A connection the rules may pick but no test dials.
@@ -77,7 +78,9 @@ fn overlays() -> Overlays {
 /// where the source can, an API. Its name says which source it came from.
 fn held(source: SourceKind, key: ConnectorKey) -> SourceConnection<NoSession> {
     let api: Option<Arc<dyn ApiConnection>> = match source {
-        SourceKind::Pipedream | SourceKind::ConnectV2 => Some(Arc::new(Undialed)),
+        SourceKind::Pipedream | SourceKind::ConnectV2 | SourceKind::Nango => {
+            Some(Arc::new(Undialed))
+        }
         SourceKind::Native | SourceKind::GithubLink => None,
     };
     SourceConnection {
@@ -121,6 +124,7 @@ fn run(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession> {
         ConnectV2Flag::Off,
         &overlays(),
         &ConnectorSupport::default(),
+        &NangoApps::default(),
         connections,
     )
 }
@@ -348,6 +352,7 @@ fn rule4_an_overlay_under_the_alias_is_the_app() {
         ConnectV2Flag::Off,
         &overlays,
         &ConnectorSupport::default(),
+        &NangoApps::default(),
         vec![held(
             SourceKind::Native,
             server_key("https://mcp.slack.com/mcp"),
@@ -590,6 +595,7 @@ fn clickup_overlaid_counts_only_its_native_sign_in() {
         ConnectV2Flag::Off,
         &overlaid,
         &ConnectorSupport::default(),
+        &NangoApps::default(),
         vec![
             held(SourceKind::Native, server_key(CLICKUP_SERVER)),
             held(SourceKind::Pipedream, app_key("clickup")),

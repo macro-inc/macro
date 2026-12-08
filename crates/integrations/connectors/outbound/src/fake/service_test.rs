@@ -17,6 +17,7 @@ use std::sync::Mutex;
 
 type Connectors = connectors_core::service::Connectors<crate::mcp_runtime::RmcpRuntime>;
 mod connect_v2;
+mod nango;
 mod remove_all;
 
 const STRIPE_SERVER: &str = "https://mcp.stripe.com";
@@ -43,7 +44,8 @@ fn server_key(url: &str) -> ConnectorKey {
 
 /// Every source over one table, with the catalog the tests share:
 /// Pipedream lists Notion, Linear, Granola and Asana; Stripe is overlaid;
-/// the connector serves Linear (with an API), Slack and Stripe.
+/// the connector serves Linear (with an API), Slack and Stripe; Nango serves
+/// Slack over the connector and Microsoft Teams under it.
 struct World {
     store: SharedStore,
     /// Users on the `connect-v2` flag, or whose flag read fails.
@@ -108,6 +110,10 @@ impl World {
                 (app("slack"), Surfaces::new(true, false)),
                 (app("stripe"), Surfaces::new(true, false)),
             ]),
+            SourceKind::Nango => ["slack", "microsoft_teams"]
+                .into_iter()
+                .map(|slug| (app(slug), Surfaces::new(true, true)))
+                .collect(),
             SourceKind::Native => HashMap::new(),
         };
 
@@ -125,6 +131,7 @@ impl World {
             SourceKind::GithubLink,
             SourceKind::Pipedream,
             SourceKind::ConnectV2,
+            SourceKind::Nango,
         ]
         .into_iter()
         .map(|kind| -> Arc<dyn Source<McpServer>> {
@@ -148,7 +155,15 @@ impl World {
             Some(Arc::new(self.source(SourceKind::Native))),
             FakeConnectV2Flag(self.flags.clone()),
             FakeOverlays(Self::overlays()),
+            Self::nango(),
         )
+    }
+
+    fn nango() -> NangoApps {
+        NangoApps::new([
+            (app("slack"), NangoPrecedence::OverConnector),
+            (app("microsoft_teams"), NangoPrecedence::UnderConnector),
+        ])
     }
 
     fn rows(&self) -> Vec<FakeRow> {
@@ -247,7 +262,10 @@ impl Source<McpServer> for Down {
 }
 
 fn row(source: SourceKind, key: ConnectorKey) -> FakeRow {
-    let api = matches!(source, SourceKind::Pipedream | SourceKind::ConnectV2);
+    let api = matches!(
+        source,
+        SourceKind::Pipedream | SourceKind::ConnectV2 | SourceKind::Nango
+    );
     FakeRow::new(user(), source, key, api)
 }
 
@@ -707,7 +725,9 @@ async fn connecting_goes_through_the_source_that_counts() {
     let connectors = world.connectors();
     let opened = |step: ConnectStep| match step {
         ConnectStep::OpenUrl(url) => url.query().unwrap_or_default().to_owned(),
-        ConnectStep::EmbeddedDialog { .. } => panic!("fake sources open URLs"),
+        ConnectStep::EmbeddedDialog { .. } | ConnectStep::NangoConnect { .. } => {
+            panic!("fake sources open URLs")
+        }
     };
 
     let hosted = connectors

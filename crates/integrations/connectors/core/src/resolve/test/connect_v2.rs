@@ -6,7 +6,7 @@ use super::*;
 
 /// The connector serves Slack, Linear and Stripe (an overlaid app), Linear
 /// with an API.
-fn connector() -> ConnectorSupport {
+pub(super) fn connector() -> ConnectorSupport {
     ConnectorSupport::new([
         (app("slack"), Surfaces::new(true, false)),
         (app("linear"), Surfaces::new(true, true)),
@@ -20,6 +20,7 @@ fn run_on(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession
         ConnectV2Flag::On,
         &overlays(),
         &connector(),
+        &NangoApps::default(),
         connections,
     )
 }
@@ -182,6 +183,7 @@ fn flag_off_the_connector_never_counts() {
         ConnectV2Flag::Off,
         &overlays(),
         &connector(),
+        &NangoApps::default(),
         vec![held(SourceKind::ConnectV2, app_key("linear"))],
     );
 
@@ -201,6 +203,14 @@ fn which_sources_each_flag_reads() {
     assert!(!reads(SourceKind::Pipedream, ConnectV2Flag::On));
     assert!(!reads(SourceKind::ConnectV2, ConnectV2Flag::Off));
     assert!(reads(SourceKind::ConnectV2, ConnectV2Flag::On));
+    assert!(!reads(SourceKind::Nango, ConnectV2Flag::Off));
+    assert!(reads(SourceKind::Nango, ConnectV2Flag::On));
+}
+
+#[test]
+fn nango_counts_for_apps_only() {
+    assert!(can_count(SourceKind::Nango, Sought::App(&app("slack"))));
+    assert!(!can_count(SourceKind::Nango, Sought::Servers));
 }
 
 #[test]
@@ -216,8 +226,18 @@ fn a_failed_flag_read_is_off() {
 fn counted_source_table() {
     let overlays = overlays();
     let connector = connector();
-    let on = |slug: &str| counted_source(&app(slug), ConnectV2Flag::On, &overlays, &connector);
-    let off = |slug: &str| counted_source(&app(slug), ConnectV2Flag::Off, &overlays, &connector);
+    let nango = super::nango::nango();
+    let on =
+        |slug: &str| counted_source(&app(slug), ConnectV2Flag::On, &overlays, &connector, &nango);
+    let off = |slug: &str| {
+        counted_source(
+            &app(slug),
+            ConnectV2Flag::Off,
+            &overlays,
+            &connector,
+            &nango,
+        )
+    };
 
     assert_eq!(off("github"), Some(SourceKind::GithubLink));
     assert_eq!(on("github"), Some(SourceKind::GithubLink));
@@ -229,4 +249,11 @@ fn counted_source_table() {
     assert_eq!(on("linear"), Some(SourceKind::ConnectV2));
     assert_eq!(off("asana"), Some(SourceKind::Pipedream));
     assert_eq!(on("asana"), None);
+    // Nango over the connector, under it where it serves the app, and alone
+    // where it doesn't.
+    assert_eq!(off("slack"), Some(SourceKind::Pipedream));
+    assert_eq!(on("slack"), Some(SourceKind::Nango));
+    assert_eq!(on("hubspot"), Some(SourceKind::Nango));
+    assert_eq!(off("microsoft_teams"), Some(SourceKind::Pipedream));
+    assert_eq!(on("microsoft_teams"), Some(SourceKind::Nango));
 }

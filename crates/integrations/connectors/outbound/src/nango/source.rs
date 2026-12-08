@@ -1,0 +1,618 @@
+//! Nango Cloud as a [`Source`]: the rows of `nango_connections`, connected
+//! through Nango's Connect UI, used through Nango's proxy (API) and agent
+//! sessions (MCP).
+
+use crate::hosted_connections::Revocation;
+use crate::nango::api::{NangoClient, ProxyTarget};
+use crate::nango::models::{
+    AgentSession, ConnectSession, IntegrationKey, ListedConnection, NangoApp, NangoConnectionId,
+    NangoRow,
+};
+use crate::nango::repo::NangoRepo;
+use chrono::{DateTime, TimeDelta, Utc};
+use connectors_core::catalog;
+use connectors_core::models::{
+    ApiBytesResponse, ApiRequest, ApiResponse, ConnectStep, ConnectorId, ConnectorKey, Surfaces,
+    Upstream,
+};
+use connectors_core::ports::{
+    ApiConnection, GrantState, McpConnection, Source, SourceConnection, SourceKind, SourceRefusal,
+};
+use macro_user_id::user_id::MacroUserIdStr;
+use mcp_toolset::McpServer;
+use rootcause::Report;
+use std::collections::HashMap;
+use std::sync::{Arc, Mutex, PoisonError};
+
+#[cfg(test)]
+mod test;
+
+/// The Nango catalog tools each app's agent session pins, by app slug. An
+/// app missing here pins none, so its session offers Nango's meta tools.
+const PINNED_TOOLS: &str = include_str!("tools.json");
+
+/// How long before an agent session expires it stops being reused, so a
+/// session is never handed out about to die mid-conversation.
+const SESSION_REFRESH_MARGIN: TimeDelta = TimeDelta::minutes(10);
+
+/// What the Nango source needs from Nango.
+///
+/// `#[async_trait]` because the source and every connection it hands out
+/// share one `Arc<dyn NangoVendor>`.
+#[async_trait::async_trait]
+pub(crate) trait NangoVendor: Send + Sync {
+    /// A connect session opening Nango's Connect UI on `app` for `user`.
+    async fn connect_session(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &NangoApp,
+    ) -> Result<ConnectSession, Report>;
+
+    /// The connections Nango holds for `user` to `app`.
+    async fn connections(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &NangoApp,
+    ) -> Result<Vec<ListedConnection>, Report>;
+
+    /// Delete a connection at Nango; one already gone is not an error.
+    async fn delete_connection(
+        &self,
+        integration_key: &IntegrationKey,
+        connection_id: &NangoConnectionId,
+    ) -> Result<(), Report>;
+
+    /// An agent session pinned to a connection, serving `pinned` tools.
+    async fn agent_session(
+        &self,
+        integration_key: &IntegrationKey,
+        connection_id: &NangoConnectionId,
+        pinned: &[&str],
+    ) -> Result<AgentSession, Report>;
+
+    /// End an agent session, best effort.
+    async fn end_agent_session(&self, session_id: &str);
+
+    /// Open an MCP session on an agent session's server.
+    async fn dial(&self, session: &AgentSession) -> Result<McpServer, Report>;
+
+    /// Call the app's API through Nango's proxy.
+    async fn proxy(&self, target: &ProxyTarget, request: ApiRequest)
+    -> Result<ApiResponse, Report>;
+
+    /// [`proxy`](Self::proxy), keeping the body byte for byte up to `limit`.
+    async fn proxy_bytes(
+        &self,
+        target: &ProxyTarget,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report>;
+}
+
+#[async_trait::async_trait]
+impl NangoVendor for NangoClient {
+    async fn connect_session(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &NangoApp,
+    ) -> Result<ConnectSession, Report> {
+        self.create_connect_session(user, app).await
+    }
+
+    async fn connections(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &NangoApp,
+    ) -> Result<Vec<ListedConnection>, Report> {
+        self.list_connections(user, app).await
+    }
+
+    async fn delete_connection(
+        &self,
+        integration_key: &IntegrationKey,
+        connection_id: &NangoConnectionId,
+    ) -> Result<(), Report> {
+        NangoClient::delete_connection(self, integration_key, connection_id).await
+    }
+
+    async fn agent_session(
+        &self,
+        integration_key: &IntegrationKey,
+        connection_id: &NangoConnectionId,
+        pinned: &[&str],
+    ) -> Result<AgentSession, Report> {
+        self.create_agent_session(integration_key, connection_id, pinned)
+            .await
+    }
+
+    async fn end_agent_session(&self, session_id: &str) {
+        self.delete_agent_session(session_id).await;
+    }
+
+    async fn dial(&self, session: &AgentSession) -> Result<McpServer, Report> {
+        NangoClient::dial(self, session).await
+    }
+
+    async fn proxy(
+        &self,
+        target: &ProxyTarget,
+        request: ApiRequest,
+    ) -> Result<ApiResponse, Report> {
+        NangoClient::proxy(self, target, request).await
+    }
+
+    async fn proxy_bytes(
+        &self,
+        target: &ProxyTarget,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report> {
+        NangoClient::proxy_bytes(self, target, request, limit).await
+    }
+}
+
+/// The agent sessions minted in this process, by connection: reused until
+/// shortly before they expire, so dialing and the egress proxy don't mint
+/// one per call.
+#[derive(Default)]
+pub(crate) struct SessionCache {
+    sessions: Mutex<HashMap<NangoConnectionId, AgentSession>>,
+}
+
+impl SessionCache {
+    fn lock(&self) -> std::sync::MutexGuard<'_, HashMap<NangoConnectionId, AgentSession>> {
+        // A panic while the map was held leaves it whole: every write is one
+        // insert or remove.
+        self.sessions.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// The cached session for `connection`, unless it is near its expiry.
+    fn fresh(&self, connection: &NangoConnectionId, now: DateTime<Utc>) -> Option<AgentSession> {
+        self.lock()
+            .get(connection)
+            .filter(|session| usable(session, now))
+            .cloned()
+    }
+
+    /// Cache `session` for `connection`, sweeping out every expired one.
+    fn keep(&self, connection: NangoConnectionId, session: AgentSession, now: DateTime<Utc>) {
+        let mut sessions = self.lock();
+        sessions.retain(|_, cached| cached.expires_at > now);
+        sessions.insert(connection, session);
+    }
+
+    /// Forget `connection`'s session, answering it so it can be ended.
+    fn take(&self, connection: &NangoConnectionId) -> Option<AgentSession> {
+        self.lock().remove(connection)
+    }
+}
+
+/// Whether `session` may still be handed out at `now`.
+fn usable(session: &AgentSession, now: DateTime<Utc>) -> bool {
+    session.expires_at - SESSION_REFRESH_MARGIN > now
+}
+
+/// The catalog app a key names, or the refusal for a server added by URL.
+fn app_of(key: &ConnectorKey) -> Result<&ConnectorId, Report> {
+    match key {
+        ConnectorKey::App(app) => Ok(app),
+        ConnectorKey::Server(_) => {
+            Err(Report::new(SourceRefusal::Unsupported(key.clone())).into_dynamic())
+        }
+    }
+}
+
+/// Nango as a [`Source`].
+pub(crate) struct NangoSource {
+    vendor: Arc<dyn NangoVendor>,
+    repo: NangoRepo,
+    apps: Arc<HashMap<ConnectorId, NangoApp>>,
+    pinned: Arc<HashMap<ConnectorId, Vec<String>>>,
+    sessions: Arc<SessionCache>,
+}
+
+impl NangoSource {
+    /// A source over `vendor` and `repo`, serving `apps` (the allowlist).
+    /// Built once per process: the agent session cache lives here.
+    pub(crate) fn new(
+        vendor: Arc<dyn NangoVendor>,
+        repo: NangoRepo,
+        apps: Vec<NangoApp>,
+    ) -> Result<Self, Report> {
+        let tools: HashMap<String, Vec<String>> =
+            serde_json::from_str(PINNED_TOOLS).map_err(Report::new)?;
+        let pinned = tools
+            .into_iter()
+            .map(|(slug, tools)| Ok((ConnectorId::parse(&slug).map_err(Report::new)?, tools)))
+            .collect::<Result<_, Report>>()?;
+
+        Ok(Self {
+            vendor,
+            repo,
+            apps: Arc::new(apps.into_iter().map(|app| (app.app.clone(), app)).collect()),
+            pinned: Arc::new(pinned),
+            sessions: Arc::default(),
+        })
+    }
+
+    /// The allowlisted app `app`, or the refusal for any other.
+    fn app(&self, app: &ConnectorId) -> Result<&NangoApp, Report> {
+        self.apps.get(app).ok_or_else(|| {
+            Report::new(SourceRefusal::Unsupported(ConnectorKey::App(app.clone()))).into_dynamic()
+        })
+    }
+
+    /// `row` as a connection. One to an app no longer allowlisted provides
+    /// nothing (the rules don't count it), but is still listed, so closing
+    /// the account deletes it at Nango.
+    fn connection(&self, row: NangoRow) -> Result<SourceConnection<McpServer>, Report> {
+        let app = ConnectorId::parse(&row.app_slug).map_err(Report::new)?;
+        // The row's own integration, so changing the allowlist's key never
+        // breaks a connection made under the old one.
+        let integration_key = IntegrationKey::parse(&row.integration_key)?;
+        let connection_id = NangoConnectionId::parse(&row.connection_id)?;
+        let connection = self.apps.get(&app).map(|configured| {
+            Arc::new(NangoAppConnection {
+                vendor: self.vendor.clone(),
+                sessions: self.sessions.clone(),
+                pinned: self.pinned.get(&app).cloned().unwrap_or_default(),
+                target: ProxyTarget {
+                    app: app.clone(),
+                    integration_key,
+                    connection_id,
+                    api_base: configured.api_base.clone(),
+                },
+            })
+        });
+
+        Ok(SourceConnection {
+            source: SourceKind::Nango,
+            key: ConnectorKey::App(app),
+            source_id: row.app_slug,
+            name: row.server_name,
+            enabled: row.enabled,
+            // Nango refreshes its grants itself; a dead one shows when a
+            // call is refused (no webhook yet).
+            grant: GrantState::Working,
+            mcp: connection
+                .clone()
+                .map(|connection| connection as Arc<dyn McpConnection<McpServer>>),
+            api: connection.map(|connection| connection as Arc<dyn ApiConnection>),
+        })
+    }
+
+    /// The user's rows for `app`, under any of its slugs.
+    async fn held(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &ConnectorId,
+    ) -> Result<Vec<NangoRow>, Report> {
+        let slugs = catalog::slugs_of(app);
+        Ok(self
+            .repo
+            .list(user)
+            .await?
+            .into_iter()
+            .filter(|row| slugs.contains(&row.app_slug.as_str()))
+            .collect())
+    }
+
+    /// Delete a connection at Nango and end its cached session.
+    async fn delete_at_nango(
+        &self,
+        integration_key: &str,
+        connection_id: &str,
+    ) -> Result<(), Report> {
+        let key = IntegrationKey::parse(integration_key)?;
+        let id = NangoConnectionId::parse(connection_id)?;
+        if let Some(session) = self.sessions.take(&id) {
+            self.vendor.end_agent_session(&session.session_id).await;
+        }
+        self.vendor.delete_connection(&key, &id).await
+    }
+
+    async fn remove_revoking(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+        revocation: Revocation,
+    ) -> Result<(), Report> {
+        let app = app_of(key)?;
+        for row in self.held(user, app).await? {
+            let deleted = self
+                .delete_at_nango(&row.integration_key, &row.connection_id)
+                .await;
+            revocation.settle(deleted, "nango_connection")?;
+        }
+
+        self.repo.delete(user, &catalog::slugs_of(app)).await
+    }
+}
+
+#[async_trait::async_trait]
+impl Source<McpServer> for NangoSource {
+    fn kind(&self) -> SourceKind {
+        SourceKind::Nango
+    }
+
+    #[tracing::instrument(name = "nango.connections", skip_all, err)]
+    async fn connections(
+        &self,
+        user: &MacroUserIdStr<'static>,
+    ) -> Result<Vec<SourceConnection<McpServer>>, Report> {
+        let rows = self.repo.list(user).await?;
+
+        // A malformed row cannot be any app; skip it rather than fail every
+        // other connection.
+        Ok(rows
+            .into_iter()
+            .filter_map(|row| {
+                self.connection(row)
+                    .inspect_err(
+                        |error| tracing::warn!(error = ?error, "skipping a malformed Nango row"),
+                    )
+                    .ok()
+            })
+            .collect())
+    }
+
+    /// Every allowlisted app, with MCP tools and its REST API.
+    async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, Report> {
+        Ok(self.apps.contains_key(app).then(|| {
+            Surfaces::new(true, true)
+                .naming_account(true)
+                .downloading(true)
+        }))
+    }
+
+    #[tracing::instrument(name = "nango.holders", skip(self), fields(app = %app), err)]
+    async fn holders(&self, app: &ConnectorId) -> Result<Vec<MacroUserIdStr<'static>>, Report> {
+        self.repo.holders(&catalog::slugs_of(app)).await
+    }
+
+    /// Nango's Connect UI, limited to the app's integration.
+    #[tracing::instrument(name = "nango.start_connect", skip(self, user), fields(key = %key), err)]
+    async fn start_connect(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<ConnectStep, Report> {
+        let app = self.app(app_of(key)?)?;
+        let session = self.vendor.connect_session(user, app).await?;
+
+        Ok(ConnectStep::NangoConnect {
+            token: session.token,
+            expires_at: session.expires_at,
+            link: session.connect_link,
+        })
+    }
+
+    /// Record the connection Nango holds for the user to `app`.
+    ///
+    /// Nothing the browser reports is trusted: Nango lists the connections
+    /// tagged with this user and app, and the newest is stored and turned
+    /// on. Every other one listed, and the one the row held before, is
+    /// deleted at Nango (best effort): each is billed, and none is used.
+    #[tracing::instrument(name = "nango.complete_connect", skip(self, user), fields(app = %app), err)]
+    async fn complete_connect(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &ConnectorId,
+    ) -> Result<SourceConnection<McpServer>, Report> {
+        let configured = self.app(app)?;
+        let listed = self.vendor.connections(user, configured).await?;
+        let newest = listed
+            .iter()
+            .max_by_key(|connection| connection.created)
+            .ok_or_else(|| {
+                Report::new(SourceRefusal::NotFound(ConnectorKey::App(app.clone()))).into_dynamic()
+            })?;
+        NangoConnectionId::parse(&newest.connection_id)?;
+
+        let before = self.held(user, app).await?;
+        let row = NangoRow {
+            user: user.clone(),
+            app_slug: app.as_str().to_owned(),
+            server_name: configured.name.clone(),
+            integration_key: newest.provider_config_key.clone(),
+            connection_id: newest.connection_id.clone(),
+            enabled: true,
+        };
+        let replaced = self.repo.upsert(&row).await?;
+
+        // Clean-up after the new row is stored, so a failure here never
+        // loses the connection.
+        let mut stale: Vec<(String, String)> = listed
+            .iter()
+            .filter(|connection| connection.connection_id != newest.connection_id)
+            .map(|connection| {
+                (
+                    connection.provider_config_key.clone(),
+                    connection.connection_id.clone(),
+                )
+            })
+            .collect();
+        if let Some(replaced) = replaced
+            && !stale.iter().any(|(_, id)| *id == replaced)
+        {
+            let key = before
+                .iter()
+                .find(|held| held.connection_id == replaced)
+                .map_or_else(
+                    || configured.integration_key.as_str().to_owned(),
+                    |held| held.integration_key.clone(),
+                );
+            stale.push((key, replaced));
+        }
+        for (key, id) in stale {
+            let _ = self
+                .delete_at_nango(&key, &id)
+                .await
+                .inspect_err(|error| tracing::warn!(error = ?error, "could not delete a replaced Nango connection"));
+        }
+
+        let stored = self
+            .held(user, app)
+            .await?
+            .into_iter()
+            .next()
+            .ok_or_else(|| rootcause::report!("the stored Nango row disappeared"))?;
+        self.connection(stored)
+    }
+
+    #[tracing::instrument(name = "nango.set_enabled", skip(self, user), fields(key = %key), err)]
+    async fn set_enabled(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+        enabled: bool,
+    ) -> Result<(), Report> {
+        let app = app_of(key)?;
+        let changed = self
+            .repo
+            .set_enabled(user, &catalog::slugs_of(app), enabled)
+            .await?;
+        if changed == 0 {
+            return Err(Report::new(SourceRefusal::NotFound(key.clone())).into_dynamic());
+        }
+
+        Ok(())
+    }
+
+    #[tracing::instrument(name = "nango.rename", skip(self, user, name), fields(key = %key), err)]
+    async fn rename(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+        name: &str,
+    ) -> Result<(), Report> {
+        let app = app_of(key)?;
+        let changed = self
+            .repo
+            .rename(user, &catalog::slugs_of(app), name)
+            .await?;
+        if changed == 0 {
+            return Err(Report::new(SourceRefusal::NotFound(key.clone())).into_dynamic());
+        }
+
+        Ok(())
+    }
+
+    /// Delete the user's connections to the app at Nango, then the rows.
+    /// Deleting at Nango is best effort, so a failure there never strands
+    /// the row. Nango dropping its credentials does not revoke the grant at
+    /// the vendor, so nothing is reported about it.
+    #[tracing::instrument(name = "nango.remove", skip(self, user), fields(key = %key), err)]
+    async fn remove(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), Report> {
+        self.remove_revoking(user, key, Revocation::BestEffort)
+            .await
+    }
+
+    /// As `remove`, but a failed delete at Nango keeps the rows and fails.
+    #[tracing::instrument(name = "nango.close", skip(self, user), fields(key = %key), err)]
+    async fn close(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<(), Report> {
+        self.remove_revoking(user, key, Revocation::Required).await
+    }
+}
+
+/// One Nango connection, used for MCP (an agent session) and for its app's
+/// API (the proxy).
+struct NangoAppConnection {
+    vendor: Arc<dyn NangoVendor>,
+    sessions: Arc<SessionCache>,
+    pinned: Vec<String>,
+    target: ProxyTarget,
+}
+
+impl NangoAppConnection {
+    /// The cached agent session, or a new one.
+    async fn session(&self) -> Result<AgentSession, Report> {
+        match self.sessions.fresh(&self.target.connection_id, Utc::now()) {
+            Some(session) => Ok(session),
+            None => self.mint().await,
+        }
+    }
+
+    /// A new agent session, cached for the next caller.
+    async fn mint(&self) -> Result<AgentSession, Report> {
+        let pinned: Vec<&str> = self.pinned.iter().map(String::as_str).collect();
+        let session = self
+            .vendor
+            .agent_session(
+                &self.target.integration_key,
+                &self.target.connection_id,
+                &pinned,
+            )
+            .await?;
+        self.sessions.keep(
+            self.target.connection_id.clone(),
+            session.clone(),
+            Utc::now(),
+        );
+        Ok(session)
+    }
+}
+
+#[async_trait::async_trait]
+impl McpConnection<McpServer> for NangoAppConnection {
+    /// The cached session's server; one that no longer opens (ended, or
+    /// refused) is dropped and a new session minted, once.
+    async fn dial(&self) -> Result<McpServer, Report> {
+        let Some(cached) = self.sessions.fresh(&self.target.connection_id, Utc::now()) else {
+            let session = self.mint().await?;
+            return self.vendor.dial(&session).await;
+        };
+
+        match self.vendor.dial(&cached).await {
+            Ok(server) => Ok(server),
+            Err(error) => {
+                tracing::warn!(error = ?error, "a cached Nango agent session did not open; minting another");
+                if let Some(dropped) = self.sessions.take(&self.target.connection_id) {
+                    self.vendor.end_agent_session(&dropped.session_id).await;
+                }
+                let session = self.mint().await?;
+                self.vendor.dial(&session).await
+            }
+        }
+    }
+
+    async fn upstream(&self) -> Result<Upstream, Report> {
+        let session = self.session().await?;
+        Ok(Upstream::new(
+            session.mcp_url,
+            Some(session.session_token),
+            http::HeaderMap::new(),
+        ))
+    }
+}
+
+#[async_trait::async_trait]
+impl ApiConnection for NangoAppConnection {
+    fn credential_identity(&self) -> Option<&str> {
+        Some(self.target.connection_id.as_str())
+    }
+
+    fn downloads_bytes(&self) -> bool {
+        true
+    }
+
+    async fn call(&self, request: ApiRequest) -> Result<ApiResponse, Report> {
+        self.vendor.proxy(&self.target, request).await
+    }
+
+    async fn call_bytes(
+        &self,
+        request: ApiRequest,
+        limit: u64,
+    ) -> Result<ApiBytesResponse, Report> {
+        self.vendor.proxy_bytes(&self.target, request, limit).await
+    }
+}

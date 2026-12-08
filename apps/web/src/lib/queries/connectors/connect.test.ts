@@ -208,6 +208,35 @@ describe('connecting on a page', () => {
     }
   );
 
+  it("opens Nango's Connect page in the reserved tab and polls until the connection exists", async () => {
+    vi.useFakeTimers();
+    const tab = {
+      closed: false,
+      close: mocks.closeTab,
+      location: { href: '' },
+    };
+    mocks.reservePopup.mockReturnValue(tab);
+    mocks.start.mockResolvedValue(
+      ok({
+        type: 'nangoConnect',
+        token: 'nc_fixture',
+        expiresAt: '2026-12-08T12:30:00Z',
+        link: 'https://connect.nango.example/?session_token=nc_fixture',
+      })
+    );
+    mocks.complete
+      .mockResolvedValueOnce(NOT_FOUND)
+      .mockResolvedValueOnce(connector('app/microsoft_teams'));
+    const pending = connectConnector({ key: 'app/microsoft_teams' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await pending).toBe('connected');
+    expect(mocks.assignUrl).toHaveBeenCalledWith(
+      tab,
+      'https://connect.nango.example/?session_token=nc_fixture'
+    );
+    expect(mocks.open).not.toHaveBeenCalled();
+  });
+
   it('stops when the user closes the page without connecting', async () => {
     mocks.reservePopup.mockReturnValue({ closed: true });
     mocks.start.mockResolvedValue(

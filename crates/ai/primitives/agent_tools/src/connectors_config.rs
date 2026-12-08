@@ -10,6 +10,7 @@ use {
     connectors_outbound::composition::AesKey, connectors_outbound::composition::ConnectorConfig,
     connectors_outbound::composition::ConnectorsConfig,
     connectors_outbound::composition::FeatureFlagsConfig,
+    connectors_outbound::composition::NangoConfig, connectors_outbound::composition::NangoSettings,
     connectors_outbound::composition::OAuthClientMetadata,
     connectors_outbound::composition::PIPEDREAM_DEFAULT_API_URL,
     connectors_outbound::composition::PIPEDREAM_DEFAULT_MCP_URL,
@@ -36,6 +37,10 @@ maybe_env_var! {
         PipedreamApiUrl,
         /// Base URL of the Pipedream MCP server.
         PipedreamMcpUrl,
+        /// The Nango environment's secret API key. Unset: no Nango.
+        NangoSecretKey,
+        /// Nango's allowlist as JSON; unset: the defaults.
+        NangoApps,
         /// PostHog project token.
         PosthogApiKey,
         /// Regional PostHog origin; defaults to the US origin.
@@ -101,6 +106,10 @@ pub async fn connectors_config_from_env(
         mcp_oauth_client: mcp_oauth_client()?,
         mcp_pre_registered: pre_registered_providers(),
         pipedream,
+        nango: nango_settings(NangoEnvValues {
+            secret_key: value!(nango_secret_key),
+            apps: value!(nango_apps),
+        })?,
         connector: connector_config(environment).await?,
         connect_v2_local_rollout: connect_v2_local_rollout(environment)?,
         feature_flags: feature_flags_config(
@@ -161,6 +170,42 @@ pub fn pipedream_settings(
         },
         webhook_uri,
     })
+}
+
+/// A host's Nango values, as read from its configuration.
+#[derive(Default)]
+pub struct NangoEnvValues {
+    /// `NANGO_SECRET_KEY`: the Nango environment's secret API key.
+    pub secret_key: Option<String>,
+    /// `NANGO_APPS`: the allowlist as JSON, each app slug to its
+    /// `integration_key`, `api_base` and `precedence` (`over_connector` or
+    /// `under_connector`).
+    pub apps: Option<String>,
+}
+
+/// Nango's settings, or `None` without a secret key (no Nango). A
+/// malformed `NANGO_APPS` is an error, so a bad value stops startup rather
+/// than silently dropping an app.
+pub fn nango_settings(values: NangoEnvValues) -> anyhow::Result<Option<NangoSettings>> {
+    let Some(secret_key) = values.secret_key.filter(|key| !key.trim().is_empty()) else {
+        tracing::info!("Nango key not set; Nango connectors disabled");
+        return Ok(None);
+    };
+    let apps = match values.apps.filter(|apps| !apps.trim().is_empty()) {
+        Some(json) => connectors_outbound::composition::parse_nango_apps(&json)
+            .map_err(|error| anyhow::anyhow!("NANGO_APPS is malformed: {error}"))?,
+        None => connectors_outbound::composition::nango_default_apps(),
+    };
+    let api_url = url::Url::parse(service_urls::NangoApiUrl::new()?.as_str())
+        .context("the Nango API is not a URL")?;
+
+    Ok(Some(NangoSettings {
+        client: NangoConfig {
+            secret_key,
+            api_url,
+        },
+        apps,
+    }))
 }
 
 /// The OAuth client Macro signs in to users' MCP servers as: its metadata

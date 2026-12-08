@@ -27,6 +27,8 @@ pub mod guarded_http;
 pub(crate) mod hosted_connections;
 /// The rmcp client the connectors dial with, and a user's MCP tools.
 pub mod mcp_runtime;
+/// Nango Cloud as a source of connections.
+pub(crate) mod nango;
 /// MCP servers users connect to directly by URL.
 pub(crate) mod native;
 /// The overlay table, for the domain's catalog.

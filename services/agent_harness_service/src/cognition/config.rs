@@ -60,6 +60,12 @@ maybe_env_vars!(
     /// unauthenticated because Pipedream is the caller. When unset, the
     /// webhook route is not mounted.
     pub struct PipedreamWebhookSecret;
+    /// The Nango environment's secret API key. When unset, Nango Cloud
+    /// connectors are off.
+    pub struct NangoSecretKey;
+    /// Nango's allowlist as JSON (app slug to integration key, API base and
+    /// precedence over the connector). When unset, the code's defaults.
+    pub struct NangoApps;
     /// PostHog project token. When unset, integration analytics are not sent.
     pub struct PosthogApiKey;
     /// PostHog ingestion origin. Falls back to the US origin when unset.
@@ -147,6 +153,10 @@ pub struct Config {
     pub pipedream_webhook_uri: PipedreamWebhookUri,
     /// Shared secret guarding the public Pipedream webhook route.
     pub pipedream_webhook_secret: PipedreamWebhookSecret,
+    /// The Nango environment's secret API key.
+    pub nango_secret_key: NangoSecretKey,
+    /// Nango's allowlist as JSON.
+    pub nango_apps: NangoApps,
     /// PostHog project token for integration connect/disconnect analytics.
     pub posthog_api_key: PosthogApiKey,
     /// PostHog ingestion origin for integration analytics.
@@ -228,6 +238,12 @@ impl Config {
             mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::from_env(
             )?,
             pipedream,
+            nango: agent_tools::connectors_config::nango_settings(
+                agent_tools::connectors_config::NangoEnvValues {
+                    secret_key: value(self.nango_secret_key.value()),
+                    apps: value(self.nango_apps.value()),
+                },
+            )?,
             connector: agent_tools::connectors_config::connector_config(self.environment).await?,
             connect_v2_local_rollout: agent_tools::connectors_config::connect_v2_local_rollout(
                 self.environment,
@@ -338,6 +354,8 @@ impl Config {
             pipedream_allowed_origins: PipedreamAllowedOrigins::Unset,
             pipedream_webhook_uri: PipedreamWebhookUri::Unset,
             pipedream_webhook_secret: PipedreamWebhookSecret::Unset,
+            nango_secret_key: NangoSecretKey::Unset,
+            nango_apps: NangoApps::Unset,
             posthog_api_key: PosthogApiKey::Unset,
             posthog_host: PosthogHost::Unset,
             internal_api_key: InternalApiKey::Comptime(""),

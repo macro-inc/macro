@@ -881,6 +881,7 @@ fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Comp
             ),
             mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::empty(),
             pipedream: None,
+            nango: None,
             connector: None,
             feature_flags: None,
             connect_v2_local_rollout: false,

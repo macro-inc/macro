@@ -163,7 +163,9 @@ async fn flag_on_connecting_goes_through_the_connector() {
     let connectors = world.connectors();
     let opened = |step: ConnectStep| match step {
         ConnectStep::OpenUrl(url) => url.query().unwrap_or_default().to_owned(),
-        ConnectStep::EmbeddedDialog { .. } => panic!("fake sources open URLs"),
+        ConnectStep::EmbeddedDialog { .. } | ConnectStep::NangoConnect { .. } => {
+            panic!("fake sources open URLs")
+        }
     };
 
     let linear = connectors

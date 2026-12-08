@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH previous AS (\n                SELECT connection_id\n                FROM nango_connections\n                WHERE user_id = $1 AND app_slug = $2\n            )\n            INSERT INTO nango_connections\n                (user_id, app_slug, server_name, integration_key, connection_id, enabled)\n            VALUES ($1, $2, $3, $4, $5, TRUE)\n            ON CONFLICT (user_id, app_slug) DO UPDATE\n            SET integration_key = EXCLUDED.integration_key,\n                connection_id = EXCLUDED.connection_id,\n                enabled = TRUE,\n                updated_at = NOW()\n            RETURNING (SELECT connection_id FROM previous) AS \"previous?\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "previous?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "d405948c3878505a338642deb0ca021e3f9bce2eccc482b5672baba792e6b7d3"
+}

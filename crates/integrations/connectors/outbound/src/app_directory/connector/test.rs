@@ -41,7 +41,7 @@ fn entry(slug: &str, name: &str, icon: Option<&str>) -> ConnectorCatalogApp {
 }
 
 fn connector_directory(apps: Vec<ConnectorCatalogApp>) -> ConnectorAppDirectory {
-    ConnectorAppDirectory::new(Arc::new(Listing(apps)), shipped())
+    ConnectorAppDirectory::new(Arc::new(Listing(apps)), shipped(), Vec::new())
 }
 
 fn ids(page: &CatalogPage) -> Vec<&str> {
@@ -62,6 +62,41 @@ async fn lists_github_and_the_connectors_apps_only() {
     let page = directory.search(&user(), None, None, 50).await.unwrap();
 
     assert_eq!(ids(&page), ["github", "linear", "slack"]);
+    assert_eq!(
+        page.apps[2].icon_url.as_deref(),
+        Some("https://connector.example/slack.svg")
+    );
+}
+
+/// Nango serves Microsoft Teams and Slack; the connector lists Slack only.
+/// Teams is listed from the shipped metadata, and Slack keeps the
+/// connector's entry.
+#[tokio::test]
+async fn lists_the_apps_only_nango_serves() {
+    let shipped = Arc::new(
+        ShippedMetadata::parse(
+            r#"{
+                "microsoft_teams": {"name": "Microsoft Teams", "description": "Chat.", "icon_url": null, "categories": ["Communication"]},
+                "github": {"name": "GitHub", "description": "Code hosting.", "icon_url": null, "categories": []}
+            }"#,
+        )
+        .unwrap(),
+    );
+    let directory = ConnectorAppDirectory::new(
+        Arc::new(Listing(vec![entry(
+            "slack",
+            "Slack",
+            Some("https://connector.example/slack.svg"),
+        )])),
+        shipped,
+        vec![app("microsoft_teams"), app("slack")],
+    );
+
+    let page = directory.search(&user(), None, None, 50).await.unwrap();
+
+    assert_eq!(ids(&page), ["github", "microsoft_teams", "slack"]);
+    assert_eq!(page.apps[1].name, "Microsoft Teams");
+    assert_eq!(page.apps[1].categories, ["Communication"]);
     assert_eq!(
         page.apps[2].icon_url.as_deref(),
         Some("https://connector.example/slack.svg")

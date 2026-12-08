@@ -2,7 +2,7 @@
 //! implementation of all three. They are the only way in: no other crate can
 //! read a source's store or the overlay table, or build a handle by hand.
 
-use crate::catalog::{ConnectorSupport, Overlays};
+use crate::catalog::{ConnectorSupport, NangoApps, NangoPrecedence, Overlays};
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
     ConnectRedirect, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
@@ -242,6 +242,8 @@ struct Inner<Server: Send + Sync + 'static> {
     servers: Option<Arc<dyn ServerDirectory<Server>>>,
     connect_v2: Box<dyn ReadConnectV2Flag>,
     overlays: Box<dyn ReadOverlays>,
+    /// The apps Nango serves under `connect-v2`; empty without Nango.
+    nango: Arc<NangoApps>,
 }
 
 /// [`ConnectV2FlagReader`], object-safe (`#[async_trait]`) so [`Connectors`]
@@ -309,6 +311,7 @@ struct Snapshot<Server> {
     flag: ConnectV2Flag,
     overlays: Overlays,
     connector: ConnectorSupport,
+    nango: Arc<NangoApps>,
     connections: Vec<SourceConnection<Server>>,
 }
 
@@ -319,6 +322,7 @@ impl<Server> Snapshot<Server> {
             self.flag,
             &self.overlays,
             &self.connector,
+            &self.nango,
             self.connections.clone(),
         )
     }
@@ -331,12 +335,15 @@ type HeldConnection<'a, Runtime> = (
 );
 
 impl<Runtime: McpRuntime> Connectors<Runtime> {
-    /// The services over `sources` (at most one of each kind).
+    /// The services over `sources` (at most one of each kind), with `nango`
+    /// the apps the Nango source serves under `connect-v2` (empty without
+    /// it).
     pub fn new(
         sources: Vec<Arc<dyn Source<Runtime::Server>>>,
         servers: Option<Arc<dyn ServerDirectory<Runtime::Server>>>,
         connect_v2: impl ConnectV2FlagReader,
         overlays: impl OverlayCatalog,
+        nango: NangoApps,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -344,6 +351,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                 servers,
                 connect_v2: Box::new(connect_v2),
                 overlays: Box::new(overlays),
+                nango: Arc::new(nango),
             }),
             runtime: PhantomData,
         }
@@ -402,6 +410,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             flag,
             overlays,
             connector,
+            nango: Arc::clone(&self.inner.nango),
             connections,
         })
     }
@@ -487,14 +496,19 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         let (flag, overlays) = futures::join!(self.flag(user), self.inner.overlays.read());
         let overlays = overlays?;
 
+        // Nango over the connector counts whatever the connector serves, so
+        // the connector is not asked.
+        let nango = &self.inner.nango;
+        let nango_over = nango.precedence(app) == Some(NangoPrecedence::OverConnector);
         let mut connector = ConnectorSupport::default();
-        if let (ConnectV2Flag::On, Some(source)) = (flag, self.source(SourceKind::ConnectV2))
+        if let (ConnectV2Flag::On, false, Some(source)) =
+            (flag, nango_over, self.source(SourceKind::ConnectV2))
             && let Some(surfaces) = source.supports(app).await?
         {
             connector = ConnectorSupport::new([(app.clone(), surfaces)]);
         }
 
-        let kind = resolve::counted_source(app, flag, &overlays, &connector)
+        let kind = resolve::counted_source(app, flag, &overlays, &connector, nango)
             .ok_or_else(|| ConnectorsError::UnknownApp(app.clone()))?;
         let source = self
             .source(kind)
@@ -625,12 +639,13 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     snapshot.flag,
                     &snapshot.overlays,
                     &snapshot.connector,
+                    &snapshot.nango,
                 ) else {
                     continue;
                 };
                 let surfaces = match counted {
                     SourceKind::ConnectV2 => snapshot.connector.surfaces(app).unwrap_or_default(),
-                    SourceKind::Pipedream => Surfaces::new(true, true)
+                    SourceKind::Pipedream | SourceKind::Nango => Surfaces::new(true, true)
                         .naming_account(true)
                         .downloading(true),
                     SourceKind::Native | SourceKind::GithubLink => Surfaces::new(true, false),

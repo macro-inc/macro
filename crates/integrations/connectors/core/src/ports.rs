@@ -26,6 +26,8 @@ pub enum SourceKind {
     /// The connector service (ConnectV2), with Macro as its OAuth client
     /// (`connector_connections`, `connector_grants`).
     ConnectV2,
+    /// Nango Cloud (`nango_connections`), through Nango-managed OAuth apps.
+    Nango,
 }
 
 impl SourceKind {
@@ -35,7 +37,7 @@ impl SourceKind {
     pub(crate) fn signed_in_account_only(self) -> bool {
         match self {
             Self::GithubLink => true,
-            Self::Native | Self::Pipedream | Self::ConnectV2 => false,
+            Self::Native | Self::Pipedream | Self::ConnectV2 | Self::Nango => false,
         }
     }
 }

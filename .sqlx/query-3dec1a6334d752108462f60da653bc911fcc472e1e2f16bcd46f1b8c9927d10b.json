@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM nango_connections\n            WHERE user_id = $1 AND app_slug = ANY($2)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3dec1a6334d752108462f60da653bc911fcc472e1e2f16bcd46f1b8c9927d10b"
+}

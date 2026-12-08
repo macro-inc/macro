@@ -1,6 +1,7 @@
 //! The catalog for a user on the ConnectV2 rollout (`connect-v2`): one entry
-//! per connector provider (one OAuth client, one grant), and GitHub, Macro's
-//! own (the account link). No Pipedream directory and no native overlays.
+//! per connector provider (one OAuth client, one grant), every app Nango
+//! serves that the connector doesn't list, and GitHub, Macro's own (the
+//! account link). No Pipedream directory and no native overlays.
 //!
 //! [`FlaggedAppDirectory`] picks per user: the flag off (or unreadable, or a
 //! process without the connector) answers exactly as the catalog did before
@@ -40,23 +41,33 @@ pub(crate) trait ConnectorAppCatalog: Send + Sync {
     async fn apps(&self) -> Result<Vec<ConnectorCatalogApp>, Report>;
 }
 
-/// [`AppDirectory`] over the connector's catalog and GitHub.
+/// [`AppDirectory`] over the connector's catalog, Nango's allowlist and
+/// GitHub.
 pub(crate) struct ConnectorAppDirectory {
     connector: Arc<dyn ConnectorAppCatalog>,
     shipped: Arc<ShippedMetadata>,
+    nango: Vec<ConnectorId>,
 }
 
 impl ConnectorAppDirectory {
+    /// The catalog over `connector`, with `nango` the apps Nango serves.
     pub(crate) fn new(
         connector: Arc<dyn ConnectorAppCatalog>,
         shipped: Arc<ShippedMetadata>,
+        nango: Vec<ConnectorId>,
     ) -> Self {
-        Self { connector, shipped }
+        Self {
+            connector,
+            shipped,
+            nango,
+        }
     }
 
-    /// GitHub and every app the connector serves, by name. The connector's
-    /// name, description and icon win where it lists them; otherwise the
-    /// shipped ones stay (it lists no categories at all).
+    /// GitHub, every app the connector serves and every app Nango serves,
+    /// by name. The connector's name, description and icon win where it
+    /// lists them; otherwise the shipped ones stay (it lists no categories
+    /// at all). An app only Nango serves is listed from the shipped
+    /// metadata. The entry names an app, never which source counts for it.
     async fn apps(&self) -> Result<Vec<NativeApp>, Report> {
         let github = ConnectorId::github();
         let mut apps: HashMap<ConnectorId, NativeApp> = HashMap::from([(
@@ -66,6 +77,15 @@ impl ConnectorAppDirectory {
                 hosted_lists_it: false,
             },
         )]);
+        for app in &self.nango {
+            apps.insert(
+                app.clone(),
+                NativeApp {
+                    app: self.shipped.app(app),
+                    hosted_lists_it: false,
+                },
+            );
+        }
 
         for connector_app in self.connector.apps().await? {
             for id in &connector_app.ids {

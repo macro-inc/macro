@@ -146,6 +146,16 @@ async function followStep(
       popup?.close();
       return await connectInDialog(args, dialog, span, userId);
     })
+    .with({ type: 'nangoConnect' }, async (nango) => {
+      span.setAttr('connector.step', 'nangoConnect');
+      // Nango's hosted Connect page in the reserved tab or the system
+      // browser, polled like any consent page.
+      assignOauthUrl(popup, nango.link);
+      return await span.span(
+        'connector.consent',
+        async () => await pollCompletion(args, popup, userId, span)
+      );
+    })
     .exhaustive(() => {
       throw new Error('The server answered with an unknown connect step');
     });

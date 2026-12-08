@@ -215,6 +215,17 @@ pub enum ConnectStep {
         /// A page that opens the same flow in a browser tab.
         link: Url,
     },
+    /// Open Nango's Connect UI with this short-lived connect-session token
+    /// (the web: `@nangohq/frontend` in an iframe; native: `link` in the
+    /// browser).
+    NangoConnect {
+        /// The connect-session token the Connect UI opens with.
+        token: String,
+        /// RFC 3339 expiry of the token.
+        expires_at: String,
+        /// Nango's hosted page that opens the same flow in a browser tab.
+        link: Url,
+    },
 }
 
 /// Whose connection is being made: the signed-in account's own, or a managed

@@ -53,6 +53,11 @@ fn convert_service_url_has_no_trailing_slash() {
 }
 
 #[test]
+fn nango_api_url_parses() {
+    assert_parses_for_all_environments(NangoApiUrl::default_for_environment);
+}
+
+#[test]
 fn search_processing_service_url_parses() {
     assert_parses_for_all_environments(SearchProcessingServiceUrl::default_for_environment);
 }

@@ -23,6 +23,10 @@ use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
 use crate::hosted_connections::{HostedRepo, Provider};
 use crate::mcp_runtime::RmcpRuntime;
+use crate::nango::api::NangoClient;
+use crate::nango::models::NangoApp;
+use crate::nango::repo::NangoRepo;
+use crate::nango::source::NangoSource;
 use crate::native::oauth::OAuthService;
 use crate::native::pg_server_repo::PgServerRepo;
 use crate::native::redis_state_store::RedisOAuthStateStore;
@@ -32,7 +36,7 @@ use crate::overlays::PgOverlayCatalog;
 use crate::pipedream::api::PipedreamClient;
 use crate::pipedream::source::PipedreamSource;
 use authentication_service_client::AuthServiceClient;
-use connectors_core::catalog::Overlays;
+use connectors_core::catalog::{NangoApps, Overlays};
 use connectors_core::discovery::{AppDirectory, Catalog};
 use connectors_core::ports::{ConnectV2FlagReader, OverlayCatalog, ServerDirectory, Source};
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
@@ -62,6 +66,10 @@ pub type Permitted<'a> = connectors_core::models::Permitted<'a, mcp_toolset::Mcp
 // composition root never reaches into a source's module.
 pub use crate::connector::ConnectorConfig;
 pub use crate::connector::signing::{SigningKey, signer as connector_signer};
+pub use crate::nango::{
+    NangoAppSettings, NangoConfig, default_apps as nango_default_apps,
+    parse_apps as parse_nango_apps,
+};
 pub use crate::native::models::{AesKey, OAuthClientMetadata};
 #[cfg(feature = "providers")]
 pub use crate::native::provider_registry::PreRegisteredProviders;
@@ -69,6 +77,7 @@ pub use crate::pipedream::api::{
     DEFAULT_API_URL as PIPEDREAM_DEFAULT_API_URL, DEFAULT_MCP_URL as PIPEDREAM_DEFAULT_MCP_URL,
     PipedreamConfig,
 };
+pub use connectors_core::catalog::NangoPrecedence;
 
 /// How long one read of the rollout flag may take before it counts as off.
 const FLAG_READ_TIMEOUT: Duration = Duration::from_secs(3);
@@ -90,6 +99,9 @@ pub struct ConnectorsConfig {
     pub mcp_pre_registered: PreRegisteredProviders,
     /// Pipedream, when this process has its credentials.
     pub pipedream: Option<PipedreamSettings>,
+    /// Nango Cloud, when this process has its secret key. It counts only
+    /// for users on `connect-v2`, so only beside the connector.
+    pub nango: Option<NangoSettings>,
     /// The connector service (ConnectV2), when this process is one of its
     /// OAuth clients (`CONNECTOR_CLIENT_ID`). Without it, nobody is on
     /// ConnectV2, whatever the flag says.
@@ -119,6 +131,15 @@ pub struct PipedreamSettings {
     pub webhook_uri: Option<String>,
 }
 
+/// Nango Cloud's settings: how to reach it, and the apps it serves.
+pub struct NangoSettings {
+    /// The environment's key and Nango's API origin.
+    pub client: NangoConfig,
+    /// The allowlist: each app's integration, API base and precedence over
+    /// the connector.
+    pub apps: Vec<NangoAppSettings>,
+}
+
 /// The catalog of connectable apps the `/connectors` routes and the
 /// discovery tool browse.
 pub type ConnectorCatalog = Catalog<Connectors>;
@@ -144,9 +165,10 @@ pub struct Composed {
 /// The connection services over every source this process is configured
 /// for.
 ///
-/// Native servers and the GitHub link are always on; Pipedream and the
-/// connector service only with their credentials, and each only for the
-/// users its side of the `connect-v2` flag reads.
+/// Native servers and the GitHub link are always on; Pipedream, the
+/// connector service and Nango only with their credentials, and each only
+/// for the users its side of the `connect-v2` flag reads (Nango, like the
+/// connector, only flag on).
 pub fn build(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -163,7 +185,7 @@ pub fn build(
 /// metadata shipped in `app_directory/native_apps.json`. With Pipedream it is
 /// Pipedream's directory with those apps' native entries in place, and the
 /// native catalog alone while Pipedream's directory is down. A user on the
-/// `connect-v2` flag sees the connector's apps and GitHub instead.
+/// `connect-v2` flag sees the connector's apps, Nango's and GitHub instead.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -227,12 +249,41 @@ pub fn compose(
         .zip(connector_events_keys)
         .map(|(access, keys)| ConnectorEvents::new(keys, access));
 
+    let shipped = Arc::new(ShippedMetadata::load()?);
+
+    // Nango: its allowlist feeds the rules; without it the rules never name
+    // Nango, and nothing of it is read.
+    let (nango, nango_apps) = match config.nango {
+        Some(settings) => {
+            let apps = settings
+                .apps
+                .iter()
+                .map(|app| NangoApp::new(app, shipped.app(&app.app).name))
+                .collect::<Result<Vec<_>, Report>>()?;
+            let allowlist = NangoApps::new(
+                settings
+                    .apps
+                    .iter()
+                    .map(|app| (app.app.clone(), app.precedence)),
+            );
+            let redirects =
+                VendorRedirects::new(AddressPolicy::for_environment(config.environment))?;
+            let client = NangoClient::new(settings.client, redirects)?;
+            let source = NangoSource::new(Arc::new(client), NangoRepo::new(pool.clone()), apps)?;
+            (Some(Arc::new(source)), allowlist)
+        }
+        None => (None, NangoApps::default()),
+    };
+
     let mut sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
     if let Some(client) = &pipedream {
         sources.push(Arc::new(PipedreamSource::new(
             client.clone(),
             HostedRepo::new(pool.clone(), Provider::Pipedream),
         )));
+    }
+    if let Some(source) = nango {
+        sources.push(source);
     }
     if let Some(access) = &connector {
         sources.push(Arc::new(ConnectorSource::new(
@@ -265,7 +316,6 @@ pub fn compose(
     ));
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
-    let shipped = Arc::new(ShippedMetadata::load()?);
     let native_directory = NativeAppDirectory::new(overlays.clone(), Arc::clone(&shipped));
     let directory: Arc<dyn AppDirectory> = match &pipedream {
         Some(client) => Arc::new(MergedAppDirectory::new(
@@ -278,6 +328,7 @@ pub fn compose(
         Arc::new(ConnectorAppDirectory::new(
             Arc::new(ConnectorAppCatalog(access)),
             shipped,
+            nango_apps.apps().cloned().collect(),
         )) as Arc<dyn AppDirectory>
     });
     let directory: Arc<dyn AppDirectory> = Arc::new(FlaggedAppDirectory::new(
@@ -291,6 +342,7 @@ pub fn compose(
         Some(native as Arc<dyn ServerDirectory<McpServer>>),
         flag,
         overlays.clone(),
+        nango_apps,
     );
 
     Ok(Composed {

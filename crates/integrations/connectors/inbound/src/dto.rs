@@ -290,7 +290,8 @@ impl ConnectorResponse {
     }
 }
 
-/// What the user must do next to connect. It never says whose flow it is.
+/// What the user must do next to connect. It names the dialog the web opens,
+/// never which source counts.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, ToSchema)]
 #[serde(
     tag = "type",
@@ -317,6 +318,20 @@ pub enum ConnectStepResponse {
         /// A page that opens the same flow in a browser tab.
         link: String,
     },
+    /// Open Nango's Connect UI with this short-lived connect-session token
+    /// (the web: `@nangohq/frontend`; native: `link` in the system
+    /// browser). When it reports a connection, or closes, call
+    /// `POST /connectors/{kind}/{id}/complete`; it answers 404 until the
+    /// connection exists.
+    NangoConnect {
+        /// The connect-session token the Connect UI opens with.
+        token: String,
+        /// RFC 3339 expiry of the token.
+        #[serde(rename = "expiresAt")]
+        expires_at: String,
+        /// Nango's hosted page that opens the same flow in a browser tab.
+        link: String,
+    },
 }
 
 impl From<ConnectStep> for ConnectStepResponse {
@@ -328,6 +343,15 @@ impl From<ConnectStep> for ConnectStepResponse {
                 expires_at,
                 link,
             } => Self::EmbeddedDialog {
+                token,
+                expires_at,
+                link: link.into(),
+            },
+            ConnectStep::NangoConnect {
+                token,
+                expires_at,
+                link,
+            } => Self::NangoConnect {
                 token,
                 expires_at,
                 link: link.into(),

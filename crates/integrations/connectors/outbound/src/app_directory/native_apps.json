@@ -1362,6 +1362,15 @@
       "Developer Tools"
     ]
   },
+  "hubspot": {
+    "name": "HubSpot",
+    "description": "CRM for contacts, companies, deals and marketing.",
+    "icon_url": null,
+    "categories": [
+      "Sales & CRM",
+      "Marketing"
+    ]
+  },
   "hubstaff": {
     "name": "Hubstaff",
     "description": "Employee time tracking, productivity monitoring and payroll.",
@@ -1810,6 +1819,14 @@
     "categories": [
       "Communication",
       "Marketing"
+    ]
+  },
+  "microsoft_teams": {
+    "name": "Microsoft Teams",
+    "description": "Chat, meetings and channels for teams in Microsoft 365.",
+    "icon_url": null,
+    "categories": [
+      "Communication"
     ]
   },
   "middesk": {
@@ -2843,6 +2860,14 @@
     "categories": [
       "Documents & Files",
       "Productivity"
+    ]
+  },
+  "slack": {
+    "name": "Slack",
+    "description": "Team messaging for channels, direct messages and huddles.",
+    "icon_url": null,
+    "categories": [
+      "Communication"
     ]
   },
   "smartlead": {

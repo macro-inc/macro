@@ -29,6 +29,7 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
         #[cfg(feature = "providers")]
         mcp_pre_registered: PreRegisteredProviders::empty(),
         pipedream: None,
+        nango: None,
         connector: None,
         feature_flags: None,
         connect_v2_local_rollout: false,
@@ -145,4 +146,25 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
         )
         .await
         .unwrap();
+}
+
+/// A Nango allowlist entry whose API base is not https stops startup: the
+/// proxy would otherwise send the grant over plain HTTP.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_nango_app_without_an_https_api_base_stops_startup(pool: PgPool) {
+    let (mut config, redis, auth_service) = setup();
+    config.nango = Some(NangoSettings {
+        client: NangoConfig {
+            secret_key: "nango-test-key".to_owned(),
+            api_url: Url::parse("https://api.nango.dev").unwrap(),
+        },
+        apps: vec![NangoAppSettings {
+            app: ConnectorId::parse("hubspot").unwrap(),
+            integration_key: "hubspot".to_owned(),
+            api_base: Url::parse("http://api.hubapi.com").unwrap(),
+            precedence: NangoPrecedence::OverConnector,
+        }],
+    });
+
+    assert!(build(config, pool, redis, auth_service).is_err());
 }

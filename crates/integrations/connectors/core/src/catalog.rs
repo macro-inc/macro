@@ -99,3 +99,44 @@ impl ConnectorSupport {
         self.apps.get(app).copied()
     }
 }
+
+/// Whether an allowlisted app goes to Nango even where the connector serves
+/// it.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum NangoPrecedence {
+    /// Nango counts even where the connector serves the app (the connector's
+    /// OAuth app for it is not approved yet: Slack, HubSpot).
+    OverConnector,
+    /// The connector counts where it serves the app; Nango only where it
+    /// doesn't.
+    UnderConnector,
+}
+
+/// The apps Nango serves under `connect-v2` (its allowlist), each with its
+/// precedence over the connector. Static per process: built once from
+/// configuration. Empty when Nango is not configured, so the rules never name
+/// it.
+#[derive(Clone, Debug, Default)]
+pub struct NangoApps {
+    apps: HashMap<ConnectorId, NangoPrecedence>,
+}
+
+impl NangoApps {
+    /// The allowlist.
+    pub fn new(entries: impl IntoIterator<Item = (ConnectorId, NangoPrecedence)>) -> Self {
+        Self {
+            apps: entries.into_iter().collect(),
+        }
+    }
+
+    /// `app`'s precedence, or `None` when Nango does not serve it.
+    pub fn precedence(&self, app: &ConnectorId) -> Option<NangoPrecedence> {
+        self.apps.get(app).copied()
+    }
+
+    /// Every allowlisted app, in no particular order.
+    pub fn apps(&self) -> impl Iterator<Item = &ConnectorId> {
+        self.apps.keys()
+    }
+}
