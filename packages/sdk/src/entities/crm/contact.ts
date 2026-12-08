@@ -352,9 +352,9 @@ export class Contact extends PropertiedEntity<ContactDetail> {
   }
 
   /**
-   * Add a comment; pass `silent: true` to notify nobody. Starts a new thread,
-   * or replies to an existing one when `threadId` (the thread's root comment
-   * id) is given.
+   * Add a comment. Starts a new thread, or replies to an existing one when
+   * `threadId` (the thread's root comment id) is given; `silent: true`
+   * notifies nobody.
    *
    * @param body - Plain text, or a rich body composed with {@link msg}.
    * @param opts.silent - Send no push, email or inbox entry to anyone; the
