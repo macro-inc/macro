@@ -48,13 +48,40 @@ const DEFAULT_STAGES: [&str; 7] = [
     "Churned",
 ];
 
+const RETRY_BEFORE_CLEANUP: i64 = 20261207220315;
+const CLEANUP_DEAL_VALUES: i64 = 20261207220738;
+
 async fn migrate(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
-    // These historical-copy tests intentionally stop before source deletion.
+    // These historical-copy tests intentionally stop before source deletion so
+    // lock tests do not contend with later unrelated DDL migrations.
     sqlx::migrate::Migrator {
         migrations: std::borrow::Cow::Owned(
             MACRO_DB_MIGRATIONS
                 .iter()
-                .filter(|migration| migration.version < 20261207220315)
+                .filter(|migration| migration.version < RETRY_BEFORE_CLEANUP)
+                .cloned()
+                .collect(),
+        ),
+        ..sqlx::migrate::Migrator::DEFAULT
+    }
+    .run(pool)
+    .await
+}
+
+/// Applies the full current schema except the retry and source-deletion calls
+/// so tests that exercise current repositories (such as restore) see current
+/// columns while keeping uncopied source rows observable.
+async fn migrate_past_cleanup(pool: &PgPool) -> Result<(), sqlx::migrate::MigrateError> {
+    sqlx::migrate::Migrator {
+        migrations: std::borrow::Cow::Owned(
+            MACRO_DB_MIGRATIONS
+                .iter()
+                .filter(|migration| {
+                    !matches!(
+                        migration.version,
+                        RETRY_BEFORE_CLEANUP | CLEANUP_DEAL_VALUES
+                    )
+                })
                 .cloned()
                 .collect(),
         ),
@@ -1656,7 +1683,7 @@ async fn restoring_an_archived_company_copies_its_deal_once(pool: PgPool) {
     stage(&pool, archived, StageOption::Demo).await;
     owner(&pool, archived, MEMBER).await;
     revenue(&pool, archived, 1250.75).await;
-    migrate(&pool).await.unwrap();
+    migrate_past_cleanup(&pool).await.unwrap();
     assert!(copy(&pool, archived).await.is_none());
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
@@ -1744,7 +1771,7 @@ async fn a_failed_deal_copy_rolls_back_restore(pool: PgPool) {
         json!({"type":"Number","value":"invalid"}),
     )
     .await;
-    migrate(&pool).await.unwrap();
+    migrate_past_cleanup(&pool).await.unwrap();
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let error = repo
         .set_company_hidden(&team, &archived, false)
@@ -2100,7 +2127,7 @@ async fn cleanup_preserves_complete_snapshots_for_restore(pool: PgPool) {
     revenue(&pool, locked, 123.0).await;
     let extra = company(&pool, team, false).await;
     owner(&pool, extra, OWNER).await;
-    migrate(&pool).await.unwrap();
+    migrate_past_cleanup(&pool).await.unwrap();
     let removed = copy(&pool, locked).await.unwrap();
     sqlx::query!("DELETE FROM database_rows WHERE id = $1", removed.row)
         .execute(&pool)
