@@ -33,6 +33,8 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Storage invariants
 
+- Pipeline writes return typed contention on lock timeout; keep their 5 s wait and lifecycle lock strength.
+
 - `crm_contact_emails.team_id` is derived from its contact on every alias
   insert/update, including merge reassignment. Contacts do not move between
   teams; extend alias maintenance before introducing a contact-team writer.
