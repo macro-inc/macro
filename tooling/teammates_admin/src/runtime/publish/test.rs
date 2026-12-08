@@ -1,23 +1,38 @@
 use super::*;
 
 #[test]
-fn the_bucket_comes_from_nix_cache_url() {
-    assert_eq!(
-        bucket_of("s3://macro-nix-cache?region=us-east-1").unwrap(),
-        ("macro-nix-cache".to_owned(), "us-east-1".to_owned())
-    );
-    assert_eq!(
-        bucket_of("s3://macro-nix-cache?compression=zstd&region=us-west-2").unwrap(),
-        ("macro-nix-cache".to_owned(), "us-west-2".to_owned())
-    );
+fn release_targets_only_the_shared_catalog() {
+    for env in [Environment::Develop, Environment::Local] {
+        assert_eq!(
+            ReleaseTarget::resolve(env).err().unwrap().exit,
+            Exit::Refused
+        );
+    }
+
+    let target = ReleaseTarget::resolve(Environment::Production).unwrap();
+    assert_eq!(target.bucket, "macro-nix-cache");
+    assert_eq!(target.region, "us-east-1");
+    assert_eq!(target.endpoint, "https://s3.us-east-1.amazonaws.com");
+    target
+        .verify_cache("s3://macro-nix-cache?compression=zstd&region=us-east-1")
+        .unwrap();
+
     for url in [
         "https://macro-nix-cache?region=us-east-1",
         "s3://macro-nix-cache",
         "s3://macro-nix-cache?compression=zstd",
-        "s3://Macro?region=us-east-1",
+        "s3://other-bucket?region=us-east-1",
+        "s3://macro-nix-cache?region=us-west-2",
+        "s3://macro-nix-cache?region=us-east-1&region=us-west-2",
         "s3://macro-nix-cache?region=",
+        "s3://macro-nix-cache?region=us-east-1&endpoint=storage.example.invalid",
+        "s3://macro-nix-cache?region=us-east-1&endp%6fint=storage.example.invalid",
     ] {
-        assert!(bucket_of(url).is_err(), "{url}");
+        assert_eq!(
+            target.verify_cache(url).unwrap_err().exit,
+            Exit::Refused,
+            "{url}"
+        );
     }
 }
 
