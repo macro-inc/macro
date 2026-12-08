@@ -55,6 +55,10 @@ pub(crate) struct FakeRow {
     /// The vendor account its credential is for, as `credential_identity`
     /// reports it.
     pub(crate) account: String,
+    /// Whether its API names `account`.
+    pub(crate) names_account: bool,
+    /// Whether its API carries raw response bodies.
+    pub(crate) downloads: bool,
 }
 
 /// Answers an API call from what it asks for, as a model of a vendor API.
@@ -89,6 +93,8 @@ impl FakeRow {
             in_turn: Arc::default(),
             responder: None,
             account: DEFAULT_ACCOUNT.to_owned(),
+            names_account: false,
+            downloads: false,
         }
     }
 }
@@ -144,10 +150,10 @@ impl FakeSource {
                 response: row.response.clone(),
                 in_turn: row.in_turn.clone(),
                 responder: row.responder.clone(),
-                // Macro Connect names no credential, as `ConnectApp` does not.
-                account: (row.source != SourceKind::Connect).then(|| row.account.clone()),
-                // Nor does it carry raw bodies.
-                downloads: row.source != SourceKind::Connect,
+                // The connector names no credential and carries no raw
+                // bodies unless the test set the connection up to.
+                account: row.names_account.then(|| row.account.clone()),
+                downloads: row.downloads,
                 store: self.store.clone(),
             }) as Arc<dyn ApiConnection>
         });

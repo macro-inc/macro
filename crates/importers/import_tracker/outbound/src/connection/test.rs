@@ -445,11 +445,9 @@ async fn a_download_keeps_the_body_byte_for_byte() {
         .with_catalog_app("google_drive")
         .with_connection(
             &support::user(),
-            FakeConnection::app("google_drive").answering_in_turn([bytes(
-                StatusCode::OK,
-                &pdf,
-                "application/pdf",
-            )]),
+            FakeConnection::app("google_drive")
+                .downloading_bytes()
+                .answering_in_turn([bytes(StatusCode::OK, &pdf, "application/pdf")]),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
     let session = connections.open(&support::user()).await.unwrap();
@@ -475,11 +473,9 @@ async fn a_download_longer_than_its_limit_is_dropped_unread() {
         .with_catalog_app("google_drive")
         .with_connection(
             &support::user(),
-            FakeConnection::app("google_drive").answering_in_turn([bytes(
-                StatusCode::OK,
-                &[7; 11],
-                "application/octet-stream",
-            )]),
+            FakeConnection::app("google_drive")
+                .downloading_bytes()
+                .answering_in_turn([bytes(StatusCode::OK, &[7; 11], "application/octet-stream")]),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
     let session = connections.open(&support::user()).await.unwrap();
@@ -510,11 +506,13 @@ async fn a_google_403_rate_limit_is_held_and_retried() {
         .with_catalog_app("google_drive")
         .with_connection(
             &support::user(),
-            FakeConnection::app("google_drive").answering_in_turn([
-                limited.clone(),
-                limited,
-                bytes(StatusCode::OK, b"done", "text/markdown"),
-            ]),
+            FakeConnection::app("google_drive")
+                .downloading_bytes()
+                .answering_in_turn([
+                    limited.clone(),
+                    limited,
+                    bytes(StatusCode::OK, b"done", "text/markdown"),
+                ]),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
     let session = connections.open(&support::user()).await.unwrap();
@@ -574,11 +572,13 @@ async fn a_google_export_size_refusal_is_typed_as_too_large() {
         .with_catalog_app("google_drive")
         .with_connection(
             &support::user(),
-            FakeConnection::app("google_drive").answering_in_turn([bytes(
-                StatusCode::FORBIDDEN,
-                br#"{"error":{"code":403,"errors":[{"reason":"exportSizeLimitExceeded"}]}}"#,
-                "application/json",
-            )]),
+            FakeConnection::app("google_drive")
+                .downloading_bytes()
+                .answering_in_turn([bytes(
+                    StatusCode::FORBIDDEN,
+                    br#"{"error":{"code":403,"errors":[{"reason":"exportSizeLimitExceeded"}]}}"#,
+                    "application/json",
+                )]),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
     let session = connections.open(&support::user()).await.unwrap();
@@ -611,7 +611,9 @@ async fn google_quota_still_exhausted_after_every_retry_is_typed_rate_limited() 
         .with_catalog_app("google_drive")
         .with_connection(
             &support::user(),
-            FakeConnection::app("google_drive").answering_in_turn(std::iter::repeat_n(limited, 5)),
+            FakeConnection::app("google_drive")
+                .downloading_bytes()
+                .answering_in_turn(std::iter::repeat_n(limited, 5)),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
     let session = connections.open(&support::user()).await.unwrap();
@@ -666,13 +668,13 @@ async fn a_final_quota_answer_on_a_download_still_holds_the_account() {
             .with_catalog_app("google_drive")
             .with_connection(
                 &support::user(),
-                FakeConnection::app("google_drive").answering_in_turn(
-                    std::iter::repeat_n(limited, 5).chain([bytes(
+                FakeConnection::app("google_drive")
+                    .downloading_bytes()
+                    .answering_in_turn(std::iter::repeat_n(limited, 5).chain([bytes(
                         StatusCode::OK,
                         br#"{"size":"1"}"#,
                         "application/json",
-                    )]),
-                ),
+                    )])),
             );
         let connections =
             Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
@@ -721,13 +723,13 @@ async fn a_final_google_403_rate_limit_on_a_read_still_holds_the_account() {
         .with_catalog_app("google_drive")
         .with_connection(
             &support::user(),
-            FakeConnection::app("google_drive").answering_in_turn(
-                std::iter::repeat_n(limited, 5).chain([bytes(
+            FakeConnection::app("google_drive")
+                .downloading_bytes()
+                .answering_in_turn(std::iter::repeat_n(limited, 5).chain([bytes(
                     StatusCode::OK,
                     br#"{"files":[]}"#,
                     "application/json",
-                )]),
-            ),
+                )])),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
     let session = connections.open(&support::user()).await.unwrap();
@@ -750,14 +752,16 @@ async fn a_google_failure_keeps_none_of_googles_text() {
         .with_catalog_app("google_drive")
         .with_connection(
             &support::user(),
-            FakeConnection::app("google_drive").answering_in_turn([
-                failing,
-                bytes(
-                    StatusCode::OK,
-                    br#"{"files": "Secret plan.docx"#,
-                    "application/json",
-                ),
-            ]),
+            FakeConnection::app("google_drive")
+                .downloading_bytes()
+                .answering_in_turn([
+                    failing,
+                    bytes(
+                        StatusCode::OK,
+                        br#"{"files": "Secret plan.docx"#,
+                        "application/json",
+                    ),
+                ]),
         );
     let connections = Connections::google(Arc::new(fake.build()), "google_drive", Duration::ZERO);
     let session = connections.open(&support::user()).await.unwrap();

@@ -17,9 +17,11 @@ async fn read(standin: AttioStandin) -> import_attio_core::Inventory {
         .with_catalog_app("attio")
         .with_connection(
             &user(),
-            FakeConnection::app("attio").answering_with(move |call| {
-                standin.respond(&call.method, &call.url, call.body.as_ref())
-            }),
+            FakeConnection::app("attio")
+                .naming_its_account()
+                .answering_with(move |call| {
+                    standin.respond(&call.method, &call.url, call.body.as_ref())
+                }),
         );
     AttioApi::new(Arc::new(fake.build()))
         .inventory(&user(), &|_| {})

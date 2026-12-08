@@ -300,6 +300,7 @@ async fn read_while_connection_changes(
     let fake = fake.with_connection(
         &user(),
         FakeConnection::app(ATTIO_APP)
+            .naming_its_account()
             .with_account("first")
             .answering_with(move |call| {
                 let response = standin.respond(&call.method, &call.url, call.body.as_ref());
@@ -441,6 +442,7 @@ async fn a_reads_connection_check_fails_once_the_account_changes_or_goes() {
         .with_connection(
             &user(),
             FakeConnection::app(ATTIO_APP)
+                .naming_its_account()
                 .with_account("first")
                 .answering_with(move |call| {
                     standin.respond(&call.method, &call.url, call.body.as_ref())

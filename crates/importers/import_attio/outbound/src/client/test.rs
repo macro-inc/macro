@@ -55,7 +55,9 @@ fn connected(responses: Vec<ApiResponse>) -> (FakeConnectors, Arc<Connectors>) {
         .with_catalog_app(ATTIO_APP)
         .with_connection(
             &user(),
-            FakeConnection::app(ATTIO_APP).answering_in_turn(responses),
+            FakeConnection::app(ATTIO_APP)
+                .naming_its_account()
+                .answering_in_turn(responses),
         );
     let service = Arc::new(fake.build());
     (fake, service)

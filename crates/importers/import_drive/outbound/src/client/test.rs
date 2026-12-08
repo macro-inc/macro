@@ -45,7 +45,9 @@ fn connected(responses: Vec<ApiBytesResponse>) -> (FakeConnectors, Arc<Connector
         .with_catalog_app(DRIVE_APP)
         .with_connection(
             &user(),
-            FakeConnection::app(DRIVE_APP).answering_in_turn(responses),
+            FakeConnection::app(DRIVE_APP)
+                .downloading_bytes()
+                .answering_in_turn(responses),
         );
     let service = Arc::new(fake.build());
     (fake, service)

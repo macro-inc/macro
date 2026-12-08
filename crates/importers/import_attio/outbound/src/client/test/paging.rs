@@ -137,15 +137,17 @@ async fn read_changing(
         .with_catalog_app(ATTIO_APP)
         .with_connection(
             &user(),
-            FakeConnection::app(ATTIO_APP).answering_with(move |call| {
-                let response = model.respond(&call.method, &call.url, call.body.as_ref());
-                if call.url.ends_with("/v2/objects/companies/records/query") {
-                    let mut answered = answered.lock().unwrap();
-                    *answered += 1;
-                    between(&model, *answered);
-                }
-                response
-            }),
+            FakeConnection::app(ATTIO_APP)
+                .naming_its_account()
+                .answering_with(move |call| {
+                    let response = model.respond(&call.method, &call.url, call.body.as_ref());
+                    if call.url.ends_with("/v2/objects/companies/records/query") {
+                        let mut answered = answered.lock().unwrap();
+                        *answered += 1;
+                        between(&model, *answered);
+                    }
+                    response
+                }),
         );
     connections(Arc::new(fake.build()))
         .inventory(&user(), &|_| {})

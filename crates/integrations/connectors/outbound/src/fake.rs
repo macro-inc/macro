@@ -54,6 +54,8 @@ pub struct FakeConnection {
     in_turn: Vec<ApiBytesResponse>,
     responder: Option<Responder>,
     account: String,
+    names_account: bool,
+    downloads: bool,
 }
 
 #[derive(Clone, Debug)]
@@ -87,6 +89,8 @@ impl FakeConnection {
             in_turn: Vec::new(),
             responder: None,
             account: source::DEFAULT_ACCOUNT.to_owned(),
+            names_account: false,
+            downloads: false,
         }
     }
 
@@ -133,9 +137,25 @@ impl FakeConnection {
     }
 
     /// The vendor account its credential is for (default `fake`), which
-    /// `ApiHandle::uses_same_credential` compares.
+    /// `ApiHandle::uses_same_credential` compares when its API names it
+    /// ([`naming_its_account`](Self::naming_its_account)).
     pub fn with_account(mut self, account: &str) -> Self {
         self.account = account.to_owned();
+        self
+    }
+
+    /// Its API names the vendor account its credential is for. The
+    /// connector's API connections don't, so a connection is like the
+    /// connector's unless a test asks for this.
+    pub fn naming_its_account(mut self) -> Self {
+        self.names_account = true;
+        self
+    }
+
+    /// Its API carries raw response bodies (downloads). The connector's API
+    /// connections don't.
+    pub fn downloading_bytes(mut self) -> Self {
+        self.downloads = true;
         self
     }
 
@@ -371,6 +391,8 @@ impl FakeConnectors {
         ));
         row.responder = connection.responder.clone();
         row.account = connection.account.clone();
+        row.names_account = connection.names_account;
+        row.downloads = connection.downloads;
 
         row
     }
