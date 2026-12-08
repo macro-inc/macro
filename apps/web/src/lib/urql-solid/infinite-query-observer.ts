@@ -21,11 +21,14 @@ import {
 } from './trace-parent-exchange';
 import type {
   UrqlInfiniteData,
+  UrqlInfiniteQueryFetchNextPageOptions,
   UrqlInfiniteQueryOptions,
+  UrqlInfiniteQueryPageError,
   UrqlInfiniteQueryRefetchOptions,
   UrqlInfiniteQueryResult,
   UrqlQueryOptions,
   UrqlQueryRefetchOptions,
+  UrqlQueryResult,
 } from './types';
 import { getQueryStatus, ObserverResult, toCombinedError } from './utils';
 
@@ -43,12 +46,18 @@ type InfiniteResult<
   SelectedData,
 > = UrqlInfiniteQueryResult<PageData, Variables, PageParam, SelectedData>;
 
+type PageErrorOrigin = 'background' | 'explicit';
+
+const EMPTY_PAGE_ERRORS: readonly UrqlInfiniteQueryPageError[] = [];
+
 type Page<PageData, Variables extends AnyVariables, PageParam> = {
   pageIndex: number;
   pageParam: PageParam;
   variables: Variables;
   observer: QueryObserver<PageData, Variables>;
   unsubscribe: () => void;
+  /** Origin of this continuation page's current error, when loaded via fetchNextPage. */
+  errorOrigin?: PageErrorOrigin;
 };
 
 type InfiniteQueryKey<PageParam> = {
@@ -64,6 +73,7 @@ type InfiniteQueryObserverState<SelectedData> = {
   fetchingNextPage: boolean;
   refetching: boolean;
   paginationError: CombinedError | undefined;
+  paginationErrorOrigin?: PageErrorOrigin;
   /** A continuation page that failed to refetch; its stale rows stay mounted. */
   refetchError: CombinedError | undefined;
   /** Continuation pages are being read again from the cursors that follow. */
@@ -233,6 +243,9 @@ export class InfiniteQueryObserver<
   private fetchNextPromise:
     | Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>>
     | undefined;
+  private fetchNextOrigin: PageErrorOrigin = 'explicit';
+  private fetchNextTarget: Page<PageData, Variables, PageParam> | undefined;
+  private fetchNextSettled = false;
   private refetchPromise:
     | Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>>
     | undefined;
@@ -316,7 +329,6 @@ export class InfiniteQueryObserver<
       page.observer.getCurrentResult()
     );
     this.noteLatestSend();
-    const pageError = pageResults.find((page) => page.error)?.error ?? null;
     const fetching = pageResults.some((page) => page.fetching);
     const stale = pageResults.some((page) => page.stale);
     const pageIsFetching = pageResults.some((page) => page.isFetching);
@@ -331,12 +343,10 @@ export class InfiniteQueryObserver<
       derivationError = nextPage.error;
     }
 
-    const error =
-      this.state.paginationError ??
-      derivationError ??
-      pageError ??
-      this.chainError() ??
-      null;
+    const pageErrors = this.stablePageErrors(
+      this.collectPageErrors(derivationError, pageResults)
+    );
+    const error = pageErrors[0]?.error ?? null;
     const hasNextPage =
       !this.state.paginationError &&
       !derivationError &&
@@ -349,6 +359,7 @@ export class InfiniteQueryObserver<
     return {
       data,
       error,
+      pageErrors,
       fetching,
       stale,
       status,
@@ -408,6 +419,67 @@ export class InfiniteQueryObserver<
     return this.state.refetchError ?? this.state.repairError;
   }
 
+  private collectPageErrors(
+    derivationError: CombinedError | null,
+    pageResults: readonly UrqlQueryResult<PageData, Variables>[]
+  ): UrqlInfiniteQueryPageError[] {
+    const errors: UrqlInfiniteQueryPageError[] = [];
+    if (this.state.paginationError) {
+      errors.push({
+        error: this.state.paginationError,
+        source:
+          this.state.paginationErrorOrigin === 'background'
+            ? 'background-continuation'
+            : this.state.paginationErrorOrigin === 'explicit'
+              ? 'continuation'
+              : 'chain',
+      });
+    }
+    if (derivationError) {
+      errors.push({ error: derivationError, source: 'chain' });
+    }
+    for (let index = 0; index < this.pages.length; index += 1) {
+      const page = this.pages[index];
+      const pageErr = pageResults[index]?.error;
+      if (!page || !pageErr) continue;
+      errors.push({
+        error: pageErr,
+        source:
+          page.pageIndex === 0
+            ? 'first-page'
+            : page.errorOrigin === 'background'
+              ? 'background-continuation'
+              : page.errorOrigin === 'explicit'
+                ? 'continuation'
+                : 'chain',
+      });
+    }
+    const chainErr = this.chainError();
+    if (chainErr) {
+      errors.push({ error: chainErr, source: 'chain' });
+    }
+    return errors;
+  }
+
+  private stablePageErrors(
+    next: UrqlInfiniteQueryPageError[]
+  ): readonly UrqlInfiniteQueryPageError[] {
+    if (next.length === 0) return EMPTY_PAGE_ERRORS;
+    const prev = this.currentResult?.pageErrors;
+    if (
+      prev &&
+      prev.length === next.length &&
+      prev.every(
+        (entry, index) =>
+          entry.error === next[index]?.error &&
+          entry.source === next[index]?.source
+      )
+    ) {
+      return prev;
+    }
+    return next;
+  }
+
   setReference(
     result: InfiniteResult<PageData, Variables, PageParam, SelectedData>
   ): void {
@@ -445,7 +517,10 @@ export class InfiniteQueryObserver<
 
     this.cancelActions();
     this.destroyPages(1);
-    this.setState({ paginationError: undefined });
+    this.setState({
+      paginationError: undefined,
+      paginationErrorOrigin: undefined,
+    });
     this.emit();
   };
 
@@ -455,22 +530,45 @@ export class InfiniteQueryObserver<
   ): Promise<'read' | 'unread'> => this.pageReads.readSince(order, signal);
 
   readonly fetchNextPage = (
-    refetchOptions: UrqlQueryRefetchOptions = {}
+    refetchOptions: UrqlInfiniteQueryFetchNextPageOptions = {}
   ): Promise<InfiniteResult<PageData, Variables, PageParam, SelectedData>> => {
-    if (this.fetchNextPromise) return this.fetchNextPromise;
+    const { background = false, ...pageRefetchOptions } = refetchOptions;
+    if (this.fetchNextPromise) {
+      if (!background && this.fetchNextOrigin === 'background') {
+        this.fetchNextOrigin = 'explicit';
+        if (this.fetchNextSettled) {
+          if (this.fetchNextTarget?.errorOrigin === 'background') {
+            this.fetchNextTarget.errorOrigin = 'explicit';
+            this.emit();
+          } else if (
+            this.state.paginationError &&
+            this.state.paginationErrorOrigin === 'background'
+          ) {
+            this.setState({ paginationErrorOrigin: 'explicit' });
+            this.emit();
+          }
+        }
+      }
+      return this.fetchNextPromise;
+    }
 
+    this.fetchNextOrigin = background ? 'background' : 'explicit';
+    this.fetchNextTarget = undefined;
+    this.fetchNextSettled = false;
     const signal = this.actionController.signal;
     // A repair can drop the pages a next page would follow. A failed refetch
     // belongs to whoever started it; this page still loads.
     const pending = this.refetchPromise ?? this.repairPromise;
     const action = pending
       ? afterSettled(pending, () =>
-          this.runFetchNextPage(refetchOptions, signal)
+          this.runFetchNextPage(pageRefetchOptions, signal)
         )
-      : this.runFetchNextPage(refetchOptions, signal);
+      : this.runFetchNextPage(pageRefetchOptions, signal);
     const trackedAction = action.finally(() => {
       if (this.fetchNextPromise === trackedAction) {
         this.fetchNextPromise = undefined;
+        this.fetchNextTarget = undefined;
+        this.fetchNextSettled = false;
         this.repairContinuations();
       }
     });
@@ -676,6 +774,7 @@ export class InfiniteQueryObserver<
               ? previousResult.data
               : undefined,
           paginationError: undefined,
+          paginationErrorOrigin: undefined,
         });
         this.queryKey = queryKey;
         this.destroyPages();
@@ -772,6 +871,7 @@ export class InfiniteQueryObserver<
 
   private destroyPage(page: Page<PageData, Variables, PageParam>): void {
     if (page === this.failedNextPage) this.failedNextPage = undefined;
+    if (page === this.fetchNextTarget) this.fetchNextTarget = undefined;
     // A page discarded before the next result keeps its send counted.
     this.noteSendOf(page);
     this.detachedPages.delete(page);
@@ -781,14 +881,21 @@ export class InfiniteQueryObserver<
 
   private handlePageUpdate(page: Page<PageData, Variables, PageParam>): void {
     const result = page.observer.getCurrentResult();
+    const isTarget =
+      this.state.fetchingNextPage && page === this.fetchNextTarget;
 
-    if (
-      this.failedNextPage === page &&
-      result.isFetched &&
-      !result.isFetching &&
-      !result.error
-    ) {
-      this.failedNextPage = undefined;
+    if (!result.fetching) {
+      if (result.error) {
+        if (isTarget) page.errorOrigin = this.fetchNextOrigin;
+      } else if (result.isFetched && !result.isFetching) {
+        page.errorOrigin = undefined;
+        if (this.failedNextPage === page) {
+          this.failedNextPage = undefined;
+        }
+      }
+      if (isTarget && !result.isFetching) {
+        this.fetchNextSettled = true;
+      }
     }
 
     this.repairWaitsForPage = false;
@@ -801,6 +908,9 @@ export class InfiniteQueryObserver<
     this.actionController = new AbortController();
     this.stopRepair();
     this.fetchNextPromise = undefined;
+    this.fetchNextOrigin = 'explicit';
+    this.fetchNextTarget = undefined;
+    this.fetchNextSettled = false;
     this.refetchPromise = undefined;
     this.failedNextPage = undefined;
     this.setState({
@@ -1118,6 +1228,32 @@ export class InfiniteQueryObserver<
     }
   }
 
+  private pruneUnreachableEmptyPages(
+    keep?: Page<PageData, Variables, PageParam>
+  ): void {
+    for (let index = this.pages.length - 1; index > 0; index -= 1) {
+      const page = this.pages[index];
+      if (!page) continue;
+      if (page.observer.getCurrentResult().data !== undefined) break;
+      if (page === keep) continue;
+      this.pages.splice(index, 1);
+      this.destroyPage(page);
+    }
+    for (let index = 1; index < this.pages.length; index += 1) {
+      const page = this.pages[index];
+      if (page) page.pageIndex = index;
+    }
+  }
+
+  private finishFetchNextPage(): void {
+    this.fetchNextPromise = undefined;
+    this.fetchNextTarget = undefined;
+    this.fetchNextSettled = false;
+    this.setState({ fetchingNextPage: false });
+    this.emit();
+    this.repairContinuations();
+  }
+
   private async runFetchNextPage(
     refetchOptions: UrqlQueryRefetchOptions,
     signal: AbortSignal
@@ -1129,7 +1265,11 @@ export class InfiniteQueryObserver<
     const nextPage = this.resolveNextPageParam();
 
     if (nextPage.error) {
-      this.setState({ paginationError: nextPage.error });
+      this.fetchNextSettled = true;
+      this.setState({
+        paginationError: nextPage.error,
+        paginationErrorOrigin: this.fetchNextOrigin,
+      });
       this.emit();
 
       if (refetchOptions.throwOnError) throw nextPage.error;
@@ -1156,7 +1296,11 @@ export class InfiniteQueryObserver<
         new Error('infinite query returned a repeated page parameter')
       );
 
-      this.setState({ paginationError: error });
+      this.fetchNextSettled = true;
+      this.setState({
+        paginationError: error,
+        paginationErrorOrigin: this.fetchNextOrigin,
+      });
       this.emit();
 
       if (refetchOptions.throwOnError) throw error;
@@ -1165,36 +1309,50 @@ export class InfiniteQueryObserver<
     }
 
     this.failedNextPage = undefined;
-    this.setState({ fetchingNextPage: true });
+    this.setState({
+      fetchingNextPage: true,
+      paginationError: undefined,
+      paginationErrorOrigin: undefined,
+    });
     this.emit();
 
     // Building the page runs the caller's variables, which can throw; the
-    // finally below must still end fetchingNextPage.
+    // finally below must still end fetchingNextPage without touching a new
+    // fetch started synchronously from the idle emission.
+    let finished = false;
+    const finish = () => {
+      if (finished) return;
+      finished = true;
+      this.finishFetchNextPage();
+    };
     let page = existing;
     try {
+      this.pruneUnreachableEmptyPages(existing);
       page ??= this.appendPage(pageParam, this.pages.length, undefined, false);
+      this.fetchNextTarget = page;
       await page.observer.refetch(refetchOptions);
 
       if (signal.aborted) return this.actionResult();
 
       const error = page.observer.getCurrentResult().error;
 
+      this.fetchNextSettled = true;
+      page.errorOrigin = error ? this.fetchNextOrigin : undefined;
       this.failedNextPage = error ? page : undefined;
-      this.emit();
+      finish();
 
       return this.actionResult();
     } catch (cause) {
       if (signal.aborted) return this.actionResult();
 
+      this.fetchNextSettled = true;
+      if (page) page.errorOrigin = this.fetchNextOrigin;
       this.failedNextPage = page;
-      this.emit();
+      finish();
 
       throw cause;
     } finally {
-      if (!signal.aborted) {
-        this.setState({ fetchingNextPage: false });
-        this.emit();
-      }
+      if (!signal.aborted) finish();
     }
   }
 
@@ -1212,10 +1370,16 @@ export class InfiniteQueryObserver<
     // A first-page read leaves a Load More that failed past the pages it
     // does not read as it is: the page clears it once it recovers, and goes
     // with it when the read replaces or drops the page.
-    if (scope === 'chain') this.failedNextPage = undefined;
+    if (scope === 'chain') {
+      this.failedNextPage = undefined;
+      for (const page of this.pages) {
+        if (page.errorOrigin === 'explicit') page.errorOrigin = undefined;
+      }
+    }
     this.setState({
       refetching: true,
       paginationError: undefined,
+      paginationErrorOrigin: undefined,
       refetchError: undefined,
     });
     this.emit();
@@ -1259,7 +1423,10 @@ export class InfiniteQueryObserver<
         const nextPage = this.resolveNextPageParam(previousData);
 
         if (nextPage.error) {
-          this.setState({ paginationError: nextPage.error });
+          this.setState({
+            paginationError: nextPage.error,
+            paginationErrorOrigin: undefined,
+          });
           this.emit();
           if (refetchOptions.throwOnError) throw nextPage.error;
           break;

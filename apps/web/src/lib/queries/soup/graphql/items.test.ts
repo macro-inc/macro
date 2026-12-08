@@ -9174,12 +9174,15 @@ describe('email restore holds', () => {
   });
 
   it('does not misattribute an earlier page live failure while fetching a later continuation page', async () => {
+    const initials: FakeExecution[] = [];
     const continuations: FakeExecution[] = [];
     let waitingContinuation = deferred<FakeExecution>();
     const f = fixture((execution) => {
       if ('continuation' in (execution.variables.input as object)) {
         continuations.push(execution);
         waitingContinuation.resolve(execution);
+      } else {
+        initials.push(execution);
       }
     });
     const restore = hold('restored thread');
@@ -9207,6 +9210,12 @@ describe('email restore holds', () => {
       );
       await loadPage1;
 
+      const page0Error = new CombinedError({
+        graphQLErrors: [new Error('page 0 error')],
+      });
+      initials.at(-1)!.fail(page0Error);
+      expect(f.source.error()).toBe(page0Error);
+
       // Fetch page 2 while page 1 receives an unrelated live failure.
       waitingContinuation = deferred<FakeExecution>();
       const loadPage2 = f.source.fetchNextPage();
@@ -9215,6 +9224,8 @@ describe('email restore holds', () => {
         graphQLErrors: [new Error('page 1 live error')],
       });
       page1Exec.fail(page1LiveError);
+      // Page 1's live failure must not be misattributed as page 2's explicit error.
+      expect(f.source.error()).toBe(page0Error);
       page2Exec.next(
         graphqlSoupPage({
           items: ['four'].map((id) => ({
@@ -9229,7 +9240,7 @@ describe('email restore holds', () => {
       await loadPage2;
 
       expect(f.source.isFetchNextPageError()).toBe(false);
-      // Recover page 1; no stale explicit continuation failure should remain.
+      // Recover page 1 and page 0; no stale explicit continuation failure should remain.
       page1Exec.next(
         graphqlSoupPage({
           items: ['three'].map((id) => ({
@@ -9240,6 +9251,18 @@ describe('email restore holds', () => {
           next_cursor: 'server-next-2',
         }),
         { source: 'live-network', persistence: page1Write.promise }
+      );
+      expect(f.source.error()).toBe(page0Error);
+      initials.at(-1)!.next(
+        graphqlSoupPage({
+          items: ['one', 'excluded', 'two'].map((id) => ({
+            __typename: 'GraphqlSoupEmailThread',
+            id,
+            inboxVisible: true,
+          })),
+          next_cursor: 'server-next-1',
+        }),
+        { source: 'live-network', persistence: firstWrite.promise }
       );
       expect(f.source.error()).toBeUndefined();
       expect(continuations).toHaveLength(2);
@@ -9360,6 +9383,371 @@ describe('email restore holds', () => {
     }
   });
 
+  it('ignores a live error from an orphaned failed page while a shifted-cursor explicit continuation is pending', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const initials: FakeExecution[] = [];
+    let waitingContinuation = deferred<FakeExecution>();
+    let catchUpSettled = deferred<void>();
+    const f = fixture(
+      (execution) => {
+        if ('continuation' in (execution.variables.input as object)) {
+          waitingContinuation.resolve(execution);
+        } else {
+          initials.push(execution);
+        }
+      },
+      {
+        onServerPageCatchUpSettled: () => {
+          catchUpSettled.resolve();
+          catchUpSettled = deferred<void>();
+        },
+      }
+    );
+    const restore = hold('restored thread');
+    const firstWrite = deferred<string | undefined>();
+    const evaluate = entityFilterMock.getMockImplementation()!;
+    entityFilterMock.mockImplementation(async (args) => {
+      const result = await evaluate();
+      if (args.mail.cursor) {
+        return {
+          ...result,
+          keys: [threadKey('three')],
+          retainedKeys: [],
+          sortTimestamps: ['2026-01-01T00:00:00Z'],
+          nextCursor: null,
+        };
+      }
+      return {
+        ...result,
+        nextCursor: 'local-next',
+      };
+    });
+    try {
+      f.serve(['excluded', 'two'], undefined, 'server-next-1');
+      await f.cache('2', 'two');
+      f.read();
+      f.serve(['one', 'excluded', 'two'], firstWrite.promise, 'server-next-1');
+
+      await f.source.fetchNextPage();
+      const bgContinuation = await waitingContinuation.promise;
+      const settled = catchUpSettled.promise;
+      bgContinuation.fail(
+        new CombinedError({
+          graphQLErrors: [new Error('orphaned page 1 background')],
+        })
+      );
+      await settled;
+      expect(f.source.error()).toBeUndefined();
+
+      // Page 0 shifts cursor while page 1 stays subscribed without data.
+      initials.at(-1)!.next(
+        graphqlSoupPage({
+          items: ['one', 'excluded', 'two'].map((id) => ({
+            __typename: 'GraphqlSoupEmailThread',
+            id,
+            inboxVisible: true,
+          })),
+          next_cursor: 'server-next-2',
+        }),
+        { source: 'live-network', persistence: firstWrite.promise }
+      );
+
+      // Start explicit Load More for page 2, then deliver a live error on orphaned page 1.
+      waitingContinuation = deferred<FakeExecution>();
+      const failedNext = f.source.fetchNextPage();
+      const page2Exec = await waitingContinuation.promise;
+      bgContinuation.fail(
+        new CombinedError({
+          graphQLErrors: [new Error('orphaned page 1 live error')],
+        })
+      );
+      expect(f.source.error()).toBeUndefined();
+
+      const explicitError = new CombinedError({
+        networkError: new Error('explicit page 2 error'),
+      });
+      page2Exec.fail(explicitError);
+      await failedNext;
+      expect(f.source.error()).toBe(explicitError);
+    } finally {
+      restore.release();
+      f.dispose();
+      firstWrite.resolve('3');
+      online.mockRestore();
+    }
+  });
+
+  it('keeps an orphaned background GraphQL error hidden after a shifted-cursor explicit retry succeeds', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const initials: FakeExecution[] = [];
+    let waitingContinuation = deferred<FakeExecution>();
+    let catchUpSettled = deferred<void>();
+    const f = fixture(
+      (execution) => {
+        if ('continuation' in (execution.variables.input as object)) {
+          waitingContinuation.resolve(execution);
+        } else {
+          initials.push(execution);
+        }
+      },
+      {
+        onServerPageCatchUpSettled: () => {
+          catchUpSettled.resolve();
+          catchUpSettled = deferred<void>();
+        },
+      }
+    );
+    const restore = hold('restored thread');
+    const firstWrite = deferred<string | undefined>();
+    const nextWrite = deferred<string | undefined>();
+    const evaluate = entityFilterMock.getMockImplementation()!;
+    entityFilterMock.mockImplementation(async (args) => {
+      const result = await evaluate();
+      if (args.mail.cursor) {
+        return {
+          ...result,
+          keys: [threadKey('three')],
+          retainedKeys: [],
+          sortTimestamps: ['2026-01-01T00:00:00Z'],
+          nextCursor: null,
+        };
+      }
+      return {
+        ...result,
+        nextCursor: 'local-next',
+      };
+    });
+    try {
+      f.serve(['excluded', 'two'], undefined, 'server-next-1');
+      await f.cache('2', 'two');
+      f.read();
+      f.serve(['one', 'excluded', 'two'], firstWrite.promise, 'server-next-1');
+
+      await f.source.fetchNextPage();
+      const bgContinuation = await waitingContinuation.promise;
+      const settled = catchUpSettled.promise;
+      bgContinuation.fail(
+        new CombinedError({
+          graphQLErrors: [new Error('orphaned page 1 GraphQL error')],
+        })
+      );
+      await settled;
+      expect(f.source.error()).toBeUndefined();
+
+      initials.at(-1)!.next(
+        graphqlSoupPage({
+          items: ['one', 'excluded', 'two'].map((id) => ({
+            __typename: 'GraphqlSoupEmailThread',
+            id,
+            inboxVisible: true,
+          })),
+          next_cursor: 'server-next-2',
+        }),
+        { source: 'live-network', persistence: firstWrite.promise }
+      );
+
+      // Explicit Load More fails on page 2, then succeeds on retry with another cursor.
+      waitingContinuation = deferred<FakeExecution>();
+      const explicitError = new CombinedError({
+        networkError: new Error('explicit page 2 error'),
+      });
+      const failedNext = f.source.fetchNextPage();
+      const page2Exec = await waitingContinuation.promise;
+      page2Exec.fail(explicitError);
+      await failedNext;
+      expect(f.source.error()).toBe(explicitError);
+
+      waitingContinuation = deferred<FakeExecution>();
+      const retry = f.source.fetchNextPage();
+      const retryExec = await waitingContinuation.promise;
+      retryExec.next(
+        graphqlSoupPage({
+          items: ['four'].map((id) => ({
+            __typename: 'GraphqlSoupEmailThread',
+            id,
+            inboxVisible: true,
+          })),
+          next_cursor: 'server-next-3',
+        }),
+        { source: 'live-network', persistence: nextWrite.promise }
+      );
+      await retry;
+
+      expect(f.source.isFetchNextPageError()).toBe(false);
+      expect(f.source.hasNextPage()).toBe(true);
+      expect(f.source.error()).toBeUndefined();
+    } finally {
+      restore.release();
+      f.dispose();
+      firstWrite.resolve('3');
+      nextWrite.resolve('3');
+      online.mockRestore();
+    }
+  });
+
+  it('clears an orphaned explicit continuation error when a shifted-cursor retry succeeds', async () => {
+    const initials: FakeExecution[] = [];
+    let waitingContinuation = deferred<FakeExecution>();
+    const f = fixture((execution) => {
+      if ('continuation' in (execution.variables.input as object)) {
+        waitingContinuation.resolve(execution);
+      } else {
+        initials.push(execution);
+      }
+    });
+    const restore = hold('restored thread');
+    const firstWrite = deferred<string | undefined>();
+    const nextWrite = deferred<string | undefined>();
+    try {
+      f.serve(['excluded', 'two'], undefined, 'server-next-1');
+      await f.cache('2', 'two');
+      f.read();
+      f.serve(['one', 'excluded', 'two'], firstWrite.promise, 'server-next-1');
+
+      const explicitError = new CombinedError({
+        networkError: new Error('explicit cursor-1 error'),
+      });
+      const failedNext = f.source.fetchNextPage();
+      const firstContinuation = await waitingContinuation.promise;
+      firstContinuation.fail(explicitError);
+      await failedNext;
+      expect(f.source.isFetchNextPageError()).toBe(true);
+      expect(f.source.error()).toBe(explicitError);
+
+      // Page 0 shifts cursor; explicit Load More succeeds on the new cursor.
+      initials.at(-1)!.next(
+        graphqlSoupPage({
+          items: ['one', 'excluded', 'two'].map((id) => ({
+            __typename: 'GraphqlSoupEmailThread',
+            id,
+            inboxVisible: true,
+          })),
+          next_cursor: 'server-next-2',
+        }),
+        { source: 'live-network', persistence: firstWrite.promise }
+      );
+
+      waitingContinuation = deferred<FakeExecution>();
+      const shiftedRetry = f.source.fetchNextPage();
+      const shiftedContinuation = await waitingContinuation.promise;
+      shiftedContinuation.next(
+        graphqlSoupPage({
+          items: ['four'].map((id) => ({
+            __typename: 'GraphqlSoupEmailThread',
+            id,
+            inboxVisible: true,
+          })),
+          next_cursor: 'server-next-3',
+        }),
+        { source: 'live-network', persistence: nextWrite.promise }
+      );
+      await shiftedRetry;
+
+      expect(f.source.isFetchNextPageError()).toBe(false);
+      expect(f.source.hasNextPage()).toBe(true);
+      expect(f.source.error()).toBeUndefined();
+    } finally {
+      restore.release();
+      f.dispose();
+      firstWrite.resolve('3');
+      nextWrite.resolve('3');
+    }
+  });
+
+  it('surfaces a live first-page GraphQL error on the first notification after background catch-up starts', async () => {
+    const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
+    const initials: FakeExecution[] = [];
+    const continuation = deferred<FakeExecution>();
+    let catchUpSettled = deferred<void>();
+    const f = fixture(
+      (execution) => {
+        if ('continuation' in (execution.variables.input as object)) {
+          continuation.resolve(execution);
+        } else {
+          initials.push(execution);
+        }
+      },
+      {
+        onServerPageCatchUpSettled: () => {
+          catchUpSettled.resolve();
+          catchUpSettled = deferred<void>();
+        },
+      }
+    );
+    const observedAfterLiveFail: (CombinedError | undefined)[] = [];
+    let recordObserved = false;
+    const observeDispose = createRoot((dispose) => {
+      createComputed(() => {
+        const current = f.source.error();
+        if (recordObserved) observedAfterLiveFail.push(current);
+      });
+      return dispose;
+    });
+    const evaluate = entityFilterMock.getMockImplementation()!;
+    entityFilterMock.mockImplementation(async (args) => {
+      const result = await evaluate();
+      if (args.mail.cursor) {
+        return {
+          ...result,
+          keys: [threadKey('three')],
+          retainedKeys: [],
+          sortTimestamps: ['2026-01-01T00:00:00Z'],
+          nextCursor: null,
+        };
+      }
+      return {
+        ...result,
+        nextCursor: 'local-next',
+      };
+    });
+    try {
+      f.serve(['one', 'two'], undefined, 'server-next');
+      await f.cache('2', 'one', 'two');
+
+      // Start background catch-up first (no page-0 error yet).
+      await f.source.fetchNextPage();
+      const bgContinuation = await continuation.promise;
+      expect(f.source.error()).toBeUndefined();
+
+      // Now deliver a live page-0 GraphQL error while background catch-up is running.
+      const livePage0Error = new CombinedError({
+        graphQLErrors: [new Error('live page 0 forbidden')],
+      });
+      recordObserved = true;
+      initials.at(-1)!.fail(livePage0Error);
+      expect(f.source.error()).toBe(livePage0Error);
+      expect(observedAfterLiveFail).toEqual([livePage0Error]);
+
+      // Background catch-up failing leaves page 0's error visible and stays hidden after recovery.
+      const settled = catchUpSettled.promise;
+      bgContinuation.fail(
+        new CombinedError({
+          graphQLErrors: [new Error('background catch-up error')],
+        })
+      );
+      await settled;
+      expect(f.source.error()).toBe(livePage0Error);
+
+      recordObserved = false;
+      initials.at(-1)!.next(
+        graphqlSoupPage({
+          items: ['one', 'two'].map((id) => ({
+            __typename: 'GraphqlSoupEmailThread',
+            id,
+            inboxVisible: true,
+          })),
+          next_cursor: 'server-next',
+        }),
+        { source: 'live-network', revision: '2' }
+      );
+      expect(f.source.error()).toBeUndefined();
+    } finally {
+      observeDispose();
+      f.dispose();
+      online.mockRestore();
+    }
+  });
+
   it('does not promote a settled background failure when an explicit retry starts right after catch-up settles', async () => {
     const online = vi.spyOn(navigator, 'onLine', 'get').mockReturnValue(true);
     let waitingContinuation = deferred<FakeExecution>();
@@ -9407,13 +9795,8 @@ describe('email restore holds', () => {
           !f.source.isFetchingNextPage()
         ) {
           triggered = true;
-          // Land between action.finally clearing fetchNextPromise and
-          // fetchServerNextPage resuming its await to clear the old attempt.
-          queueMicrotask(() => {
-            queueMicrotask(() => {
-              queuedRetry = f.source.fetchNextPage();
-            });
-          });
+          // Trigger synchronously as soon as background catch-up settles.
+          queuedRetry = f.source.fetchNextPage();
         }
       });
       return dispose;

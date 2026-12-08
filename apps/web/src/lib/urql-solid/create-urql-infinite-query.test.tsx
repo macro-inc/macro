@@ -1884,4 +1884,140 @@ describe('createUrqlInfiniteQuery', () => {
     expect(query.isError).toBe(true);
     expect(query.hasNextPage).toBe(false);
   });
+
+  it('preserves background errorOrigin across stale empty re-execution frames', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
+    const bg = query.fetchNextPage({ background: true });
+    const bgError1 = new CombinedError({
+      graphQLErrors: [new Error('bg failure 1')],
+    });
+    fake.executions[1]?.fail(bgError1);
+    await bg;
+    expect(query.pageErrors).toEqual([
+      { error: bgError1, source: 'background-continuation' },
+    ]);
+
+    // A stale replay frame (no data, no error, stale: true) must not clear background origin.
+    fake.executions[1]?.reply(null, { stale: true, hasNext: false });
+    const bgError2 = new CombinedError({
+      graphQLErrors: [new Error('bg failure 2')],
+    });
+    fake.executions[1]?.fail(bgError2);
+    expect(query.pageErrors).toEqual([
+      { error: bgError2, source: 'background-continuation' },
+    ]);
+  });
+
+  it('prunes unreachable empty continuation pages when fetching a shifted cursor', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
+    const failed = query.fetchNextPage();
+    const err1 = new CombinedError({
+      networkError: new Error('explicit cursor-1 failed'),
+    });
+    fake.executions[1]?.fail(err1);
+    await failed;
+    expect(query.pageErrors).toEqual([{ error: err1, source: 'continuation' }]);
+
+    // Page 0 shifts to cursor-2; fetching cursor-2 prunes orphaned cursor-1.
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-2' });
+    const shifted = query.fetchNextPage();
+    expect(fake.executions[1]?.unsubscribed).toBe(true);
+    fake.executions[2]?.next({ values: ['second'], nextCursor: 'cursor-3' });
+    await shifted;
+
+    expect(query.data).toEqual(['first', 'second']);
+    expect(query.isFetchNextPageError).toBe(false);
+    expect(query.error).toBeNull();
+    expect(query.pageErrors).toEqual([]);
+  });
+
+  it('allows a synchronous retry from a reactive subscriber when fetchNextPage settles', async () => {
+    const fake = makeFakeClient();
+    let query!: ReturnType<
+      typeof createUrqlInfiniteQuery<Page, Variables, string | null, string[]>
+    >;
+    let retryPromise: Promise<unknown> | undefined;
+    let triggered = false;
+    const dispose = createRoot((rootDispose) => {
+      query = createUrqlInfiniteQuery<Page, Variables, string | null, string[]>(
+        () => ({
+          query: DOCUMENT,
+          client: fake.client,
+          initialPageParam: null,
+          variables: (cursor) => ({ cursor }),
+          getNextPageParam: (lastPage) => lastPage.nextCursor,
+          select: ({ pages }) => pages.flatMap((page) => page.values),
+        })
+      );
+      createComputed(() => {
+        if (
+          !triggered &&
+          query.isFetchNextPageError &&
+          !query.isFetchingNextPage
+        ) {
+          triggered = true;
+          retryPromise = query.fetchNextPage();
+        }
+      });
+      return rootDispose;
+    });
+    disposals.push(dispose);
+
+    fake.executions[0]?.next({ values: ['first'], nextCursor: 'cursor-1' });
+    const bg = query.fetchNextPage({ background: true });
+    const bgError = new CombinedError({
+      graphQLErrors: [new Error('settled bg failure')],
+    });
+    fake.executions[1]?.fail(bgError);
+    await bg;
+
+    expect(fake.executions).toHaveLength(3);
+    expect(query.isFetchingNextPage).toBe(true);
+    expect(query.pageErrors).toEqual([
+      { error: bgError, source: 'background-continuation' },
+    ]);
+
+    fake.executions[2]?.next({ values: ['second'], nextCursor: null });
+    await retryPromise;
+    expect(query.data).toEqual(['first', 'second']);
+    expect(query.pageErrors).toEqual([]);
+  });
 });

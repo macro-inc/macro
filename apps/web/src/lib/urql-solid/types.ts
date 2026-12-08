@@ -61,6 +61,29 @@ export type UrqlQueryRefetchOptions = {
   throwOnError?: boolean;
 };
 
+/** Options for fetching the next page of an infinite query. */
+export type UrqlInfiniteQueryFetchNextPageOptions = UrqlQueryRefetchOptions & {
+  /**
+   * Marks a background catch-up read so errors on its target page stay
+   * attributed as background-owned unless an explicit caller joins or retries
+   * that page.
+   */
+  background?: boolean;
+};
+
+/** Where an error on an infinite query came from. */
+export type UrqlInfiniteQueryErrorSource =
+  | 'first-page'
+  | 'continuation'
+  | 'background-continuation'
+  | 'chain';
+
+/** One active error in an infinite query chain and its page/origin source. */
+export type UrqlInfiniteQueryPageError = {
+  readonly error: CombinedError;
+  readonly source: UrqlInfiniteQueryErrorSource;
+};
+
 /** Refetch options for a paged query. */
 export type UrqlInfiniteQueryRefetchOptions = UrqlQueryRefetchOptions & {
   /**
@@ -231,6 +254,8 @@ export type UrqlInfiniteQueryResult<
 > = {
   readonly data: SelectedData | undefined;
   readonly error: CombinedError | null;
+  /** Every active error in the chain with its page/origin source. */
+  readonly pageErrors: readonly UrqlInfiniteQueryPageError[];
   readonly fetching: boolean;
   readonly stale: boolean;
   readonly status: UrqlQueryStatus;
@@ -278,7 +303,7 @@ export type UrqlInfiniteQueryResult<
   /** Discards every continuation page while retaining the live initial page. */
   resetToInitialPage(): void;
   fetchNextPage(
-    options?: UrqlQueryRefetchOptions
+    options?: UrqlInfiniteQueryFetchNextPageOptions
   ): Promise<
     UrqlInfiniteQueryResult<PageData, Variables, PageParam, SelectedData>
   >;

@@ -11,8 +11,11 @@ export { createUrqlQuery } from './create-urql-query';
 export type {
   UrqlClientSource,
   UrqlInfiniteData,
+  UrqlInfiniteQueryErrorSource,
+  UrqlInfiniteQueryFetchNextPageOptions,
   UrqlInfiniteQueryOptions,
   UrqlInfiniteQueryPageContext,
+  UrqlInfiniteQueryPageError,
   UrqlInfiniteQueryResult,
   UrqlMutationExecutionOptions,
   UrqlMutationExecutor,
