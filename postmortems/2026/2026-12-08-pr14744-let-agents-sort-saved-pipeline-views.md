@@ -66,9 +66,11 @@ Ask Macro could not persist a requested pipeline sort through the pipeline workf
 
 Pipeline workflow results discarded saved views already present in the table response. The edit model only accepted pipeline metadata, fields and options. The SDK exposed low-level operation batches but lacked a field-name sort operation, so neither discovery nor the normal workflow expressed the requested change.
 
+The first sort implementation appended the copied saved query after schema edits. Deleting a filtered field cleaned its references, but the later sort update restored the old filter and failed validation.
+
 ## Fix
 
-Expose saved views and current sorts, resolve sort fields by name, and update the saved query through the existing authorized operation path. Preserve filters and layout under the table's read version. Refuse browser-local All records explicitly. Expose the saved-view operation through SDK handles and invalidate both participating table caches after success.
+Expose saved views and current sorts, resolve sort fields by name, and update the saved query through the existing authorized operation path. Preserve filters and layout under the table's read version. Apply the sort operation before schema edits so normal deletion cleanup removes stale references. Refuse browser-local All records explicitly. Expose the saved-view operation through SDK handles and invalidate both participating table caches after success.
 
 ## How it was found
 
@@ -76,7 +78,7 @@ A customer report prompted inspection of pipeline tools, workflow requests, SDK 
 
 ## Prevention
 
-HTTP coverage saves and clears a sort without changing the filter or board layout; invalid fields, duplicate keys, cross-pipeline views and All records are refused before mutation. Existing access tests cover a view-only member's sort refusal. SDK coverage includes distinct handles for the same pipeline, and generated tool/code-mode contracts keep the capability discoverable. The operation test covers stale-version refusal; it does not inject a concurrent edit between the workflow's read and write.
+HTTP coverage saves and clears a sort without changing the filter or board layout; invalid fields, duplicate keys, cross-pipeline views and All records are refused before mutation. Existing access tests cover a view-only member's sort refusal. SDK coverage includes distinct handles for the same pipeline, and generated tool/code-mode contracts keep the capability discoverable. A combined field-deletion and sort regression verifies cleaned filters and board fields, plus the persisted new sort; it fails with HTTP 400 before the ordering fix. The operation test covers stale-version refusal; it does not inject a concurrent edit between the workflow's read and write.
 
 ## Prior art
 

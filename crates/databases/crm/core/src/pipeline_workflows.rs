@@ -1634,6 +1634,11 @@ where
         let overview = self.overview(&view).await?;
         let table = overview.pipeline.pipeline.table_id;
         let mut ops = Vec::new();
+        // Apply the copied query before schema edits clean deleted field and
+        // option references, so this update cannot restore those references.
+        if let Some(sort) = &edit.view_sort {
+            ops.push(ops::sort_view(&overview, sort)?);
+        }
         for (from, to) in &edit.rename_fields {
             let field = overview.field(from)?;
             ops.push(DatabaseOp::Column {
@@ -1687,9 +1692,6 @@ where
                     option: field.option(label).map_err(WorkflowError::Invalid)?,
                 },
             });
-        }
-        if let Some(sort) = &edit.view_sort {
-            ops.push(ops::sort_view(&overview, sort)?);
         }
         if ops.is_empty() && edit.name.is_none() && edit.sharing.is_none() {
             return Err(WorkflowError::Invalid(

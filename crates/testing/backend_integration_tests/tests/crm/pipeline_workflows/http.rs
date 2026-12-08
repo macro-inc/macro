@@ -586,6 +586,44 @@ async fn http_routes_add_find_update_remove_edit_and_move_csv_by_name(pool: PgPo
     );
     assert_eq!(unchanged_view["layout"], layout);
 
+    // Deleting a filtered field must clean the saved query after the sort edit.
+    let (status, edited) = call(
+        &app,
+        "POST",
+        &format!("/crm/pipelines/{id}/edit"),
+        Some(json!({
+            "removeFields": ["Priority"],
+            "viewSort": {"viewId": saved_view, "sort": [{"field": "Stage", "direction": "descending"}]}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{edited}");
+    assert!(
+        edited["fields"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .all(|field| field["name"] != "Priority")
+    );
+    let (status, cleaned) = call(&app, "GET", &format!("/crm/pipelines/{id}/table"), None).await;
+    assert_eq!(status, StatusCode::OK, "{cleaned}");
+    let cleaned_view = cleaned["views"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|view| view["id"] == json!(saved_view))
+        .unwrap();
+    assert_eq!(
+        cleaned_view["query"],
+        json!({
+            "filter": null,
+            "sort": [{"column": stage_id, "direction": "descending"}]
+        })
+    );
+    let mut cleaned_layout = layout.clone();
+    cleaned_layout["cardFields"] = json!([]);
+    assert_eq!(cleaned_view["layout"], cleaned_layout);
+
     // A session that may not share edits the pipeline but not its sharing.
     let no_send = agent_attribution::context::Attribution {
         scope: Some(agent_attribution::scope::SessionScope::NoSend),
