@@ -4,7 +4,7 @@ export type { EmailFormRecipients } from '../core/email-recipient';
 
 import type { EmailRecipient } from '@app/features/email-compose/core/email-recipient';
 import type { EmailMessage } from '@app/features/email-message/core/email-message';
-import { createSignal, type Setter } from 'solid-js';
+import { batch, createSignal, type Setter, untrack } from 'solid-js';
 import { createStore, reconcile, unwrap } from 'solid-js/store';
 import { match } from 'ts-pattern';
 import type { EmailFormContextInputs } from '../context/email-form-inputs';
@@ -336,14 +336,23 @@ export function createEmailFormState(
     return next;
   };
 
+  // Capturing a draft retains its sender without undoing edited recipients.
+  const retainSender = (inboxId: string | undefined, email?: string) =>
+    untrack(() =>
+      batch(() => {
+        setSelectedInboxId(inboxId);
+        if (!senderChoice() || senderChoice()?.email !== email)
+          setSenderChoice({ email });
+      })
+    );
+
   // Change the inbox this compose sends from. For an active reply, re-derive the
   // recipients against the newly selected inbox (the sender comparison changes).
   const setSelectedInbox = (
     inboxId: string | undefined,
     senderEmail?: string
   ) => {
-    setSelectedInboxId(inboxId);
-    setSenderChoice({ email: senderEmail });
+    retainSender(inboxId, senderEmail);
     if (!replyingTo || draft || state.replyType === 'forward') return;
     const recalculated =
       state.replyType === 'reply-all'
@@ -435,6 +444,7 @@ export function createEmailFormState(
     selectedInboxId,
     senderEmail,
     setSelectedInbox,
+    retainSender,
     editRevision,
     reset: () => reset(getInitialState()),
     clear: () => reset({ ...EMPTY_FORM_STATE }),

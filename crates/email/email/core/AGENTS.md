@@ -24,3 +24,5 @@ The domain: models, ports and services. No I/O. Family guide: [`email`](../AGENT
 - `message_labels`: Optimistic message-label batches and provider-write compensation.
 - `message_reads`: Synced message and thread reads with their legacy access and pagination policies.
 - also: `markdown_body`, `models`, `read_receipts`, `recent_inbox`, `senders`, `shared_thread_replies`, `assembler`, `ports`, `scheduled`, `scheduled_delivery`, `send_attempt`, `service`, `draft_attachments`, `attachment_cleanup`, `attachment_access`, `message_source`, `inbox_entitlement`, `draft_transfer`, `signature_settings`, `backfill_jobs`, `crm_cleanup`, `telemetry_capture`, `soup`, `trace_context`
+
+- Treat an inbox with a disconnect or deletion timestamp as `Removing` before every other sync status; retain it for status displays and exclude it from usable inbox choices.
