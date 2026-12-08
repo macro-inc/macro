@@ -6,6 +6,7 @@
 // CRM, and has one contact, at a company domain no other test writes to.
 
 import type { Page } from '@playwright/test';
+import type { CrmContactResponse } from '../../src/lib/service-clients/service-storage/generated/schemas/crmContactResponse';
 import { body, loadAppSteadily } from './harness/drafts';
 import { expect, type Mailbox, test } from './harness/fixtures';
 import { readMailbox } from './harness/journeys';
@@ -66,7 +67,7 @@ async function teamWithContact(mailbox: Mailbox) {
   expect(shared.enabled).toBe(true);
   const domain = companyDomain(mailbox);
   const grace = `grace@${domain}`;
-  const contact = await crm<{ id: string }>(mailbox, '/contacts', {
+  const contact = await crm<CrmContactResponse>(mailbox, '/contacts', {
     method: 'POST',
     body: { name: 'Grace', email: grace },
   });
@@ -112,6 +113,10 @@ for (const provider of PROVIDERS) {
       mailbox,
     }) => {
       const { team, grace, contact } = await teamWithContact(mailbox);
+      // Manual creation files this address under its domain's company.
+      // Sending must preserve that company and the existing contact.
+      expect(contact.companyId).toEqual(expect.any(String));
+      expect(contact.companyDomainEmails).toEqual([grace]);
       await mailbox.open(`/app/companies/contact/${contact.id}`);
       await expect(
         page
@@ -168,7 +173,9 @@ for (const provider of PROVIDERS) {
          JOIN crm_contact_emails e ON e.contact_id = c.id
          WHERE c.team_id = '${team.id}' AND e.email = '${grace}'`
       );
-      expect(records).toEqual([{ id: contact.id, company_id: null }]);
+      expect(records).toEqual([
+        { id: contact.id, company_id: contact.companyId },
+      ]);
       expect(await sources()).toEqual([{ contact_id: contact.id }]);
 
       // The sent message is mail with the contact: the record lists it, for
