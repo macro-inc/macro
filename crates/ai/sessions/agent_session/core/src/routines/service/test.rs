@@ -385,7 +385,7 @@ async fn external_preparation_uses_requested_identity_and_model() {
 }
 
 /// Only a routine's run is refused at once on an offline machine and held
-/// to the routine route's deadline: an agent's dispatch or a draft has
+/// to the routine budget: an agent's dispatch or a draft has
 /// someone waiting, and waits as the composer does.
 #[tokio::test(start_paused = true)]
 async fn only_a_routine_run_refuses_an_offline_machine() {
@@ -423,7 +423,7 @@ async fn only_a_routine_run_refuses_an_offline_machine() {
 }
 
 /// A routine's run has one budget from the moment preparing starts: a slow
-/// persona lookup leaves the runtime less time, never more than the route.
+/// persona lookup leaves the runtime less time, never more than the scheduler's bound.
 /// The runtime is handed the run's own deadline, the very instant that cuts
 /// the run off, so the requester's refusal lands on the same timer tick.
 #[tokio::test(start_paused = true)]
@@ -438,8 +438,8 @@ async fn a_slow_lookup_comes_out_of_a_routine_runs_budget() {
     );
 }
 
-/// Past the budget the run fails as uncertain, before the route cuts the
-/// scheduler off: in the lookup, or while a late answer is being claimed.
+/// Past the budget the run fails as uncertain, before the scheduler's
+/// bound drops the call: in the lookup, or while a late answer is being claimed.
 #[tokio::test(start_paused = true)]
 async fn a_routine_run_fails_at_its_budget_wherever_the_time_went() {
     let slow = std::time::Duration::from_secs(60);

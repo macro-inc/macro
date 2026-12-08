@@ -253,7 +253,7 @@ async fn an_offline_harness_is_still_asked_when_someone_waits(pool: PgPool) {
 }
 
 /// A slow publish comes out of the caller's deadline, not on top of it, so
-/// a routine is still refused before its route cuts it off.
+/// a routine is still refused before the scheduler's bound drops the call.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_slow_publish_counts_against_the_callers_deadline(pool: PgPool) {
     let fx = Fixture::new(pool).await;
