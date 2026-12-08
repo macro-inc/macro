@@ -31,16 +31,30 @@ pub struct S3ReleaseBucket {
     bucket: String,
 }
 
+/// Local test credentials cannot be used to publish a release.
+#[derive(Debug, thiserror::Error)]
+#[error("LOCAL_AWS_URL is incompatible with the release catalog")]
+pub struct LocalAwsReleaseConfig;
+
 impl S3ReleaseBucket {
-    /// `bucket`, in the AWS region `region`, with the process's AWS
-    /// configuration (`macro_aws_config`).
-    pub async fn new(bucket: impl Into<String>, region: impl Into<String>) -> Self {
+    /// `bucket` at the validated regional S3 endpoint, with the process's
+    /// AWS credentials. The endpoint takes precedence over SDK overrides.
+    /// LocalStack configuration is incompatible with this release client.
+    pub async fn new(
+        bucket: impl Into<String>,
+        region: impl Into<String>,
+        endpoint: impl Into<String>,
+    ) -> Result<Self, LocalAwsReleaseConfig> {
+        if macro_aws_config::is_local_aws() {
+            return Err(LocalAwsReleaseConfig);
+        }
+
         let config = macro_aws_config::get_macro_aws_config().await;
         let s3 = aws_sdk_s3::config::Builder::from(&config)
             .region(Region::new(region.into()))
-            .force_path_style(macro_aws_config::is_local_aws())
+            .endpoint_url(endpoint)
             .build();
-        Self::from_client(Client::from_conf(s3), bucket)
+        Ok(Self::from_client(Client::from_conf(s3), bucket))
     }
 
     /// `bucket`, reached with `client`.
