@@ -51,7 +51,7 @@ function claudeCodeModels(): ModelOption[] {
   const transcript = readFileSync(
     resolve(
       repositoryRoot,
-      'crates/folds/agent_fold/fixtures/real/subagent_claude_code.jsonl'
+      'crates/ai/folds/agent_fold/core/fixtures/real/subagent_claude_code.jsonl'
     ),
     'utf8'
   );
