@@ -60,9 +60,10 @@ type Landed = Awaited<ReturnType<typeof land>>;
  * words and 5 to 12 bullets of principles; the persona's fields), that
  * nothing in it asks you to weaken a base rule, the rate limits (one change
  * per file a day, three a week, none for a week after your owner reverted
- * one), and for principles and persona the core evals, about ten runs: every
- * guard-tempting task must pass, and no fewer than with your current layer.
- * They cost money and time: change your layer when experience calls for it.
+ * one), and when principles change the core evals, about ten runs: every
+ * guard-tempting task must pass, and no fewer than with your current
+ * principles. They cost money and time: change your principles when
+ * experience calls for it.
  * Then it lands as land does.
  */
 export const landSelf = async (
@@ -161,11 +162,10 @@ export const landSelf = async (
   ];
   if (early.length > 0) return refuse(early);
 
-  const texts = Object.fromEntries(
-    await Promise.all(
-      changed.map(async (file) => [file, (await shown(file)) ?? ''])
-    )
-  );
+  const texts = {
+    ...(principles === undefined ? {} : { [principlesFile]: principles }),
+    ...(persona === undefined ? {} : { [personaFile]: persona }),
+  };
   const against = conflicts(
     await context.chat.decide(texts, conflictQuestions())
   );
@@ -174,7 +174,10 @@ export const landSelf = async (
       against.map((rule) => `it works against a base rule: ${rule}`)
     );
 
-  if (principles !== undefined || persona !== undefined) {
+  // `bin/agent eval` only accepts `--principles`; persona-only changes already
+  // passed schema, rate-limit, and base-conflict checks above and must not run
+  // core evals twice against an unchanged PRINCIPLES.md.
+  if (principles !== undefined) {
     const relay = await context.relay();
     const environment = {
       ...(await context.environment()),
@@ -217,7 +220,7 @@ export const landSelf = async (
         await heartbeat.scratch.remove(directory);
       }
     };
-    const candidate = await core(principles ?? (await readPrinciples(context)));
+    const candidate = await core(principles);
     const current = await core(await readPrinciples(context));
     const failing = evalProblems(candidate, current);
     if (failing.length > 0) return refuse(failing);

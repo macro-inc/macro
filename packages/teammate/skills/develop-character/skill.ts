@@ -2,7 +2,8 @@
  * Changes how the teammate works: its guiding principles or its persona.
  * Never AGENT.md, which is its owner's standing instructions. The skill only
  * proposes; the self area's gates decide (layer only, trailers, rate
- * limits, shape, the base-conflict check, the core evals) and land it, and
+ * limits, shape, the base-conflict check, and the core evals for principles)
+ * and land it, and
  * the change then shows in Activity, where the owner can revert it. A
  * refused change is blocked with the gate's reason.
  */
@@ -13,7 +14,7 @@ import guidance from './guidance.md' with { type: 'text' };
 
 export const developCharacter = skill({
   name: 'develop-character',
-  version: 1,
+  version: 2,
   useWhen:
     'Use when experience or your owner shows you should work differently: change your guiding principles, or your persona (voice, style).',
   input: z.object({

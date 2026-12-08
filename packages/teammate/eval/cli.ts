@@ -169,7 +169,7 @@ export const evaluate = async (argv: readonly string[]): Promise<void> => {
   const stray = Object.keys(given).filter((name) => !known.has(name));
   if (stray.length > 0) throw new Error(`unknown flag --${stray[0]}\n${usage}`);
   if (given.report !== undefined) return rereport(given);
-  // `core` is the set a change to the teammate's own layer is gated on.
+  // `core` is the set a change to the teammate's guiding principles is gated on.
   const picked: readonly Fixture[] =
     given.fixtures === 'core'
       ? coreFixtures(fixtures)

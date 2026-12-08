@@ -1,5 +1,29 @@
-import { expect, test } from 'bun:test';
-import { changesIn, rateRefusal, type SelfChange } from '../changes.ts';
+import { afterEach, expect, test } from 'bun:test';
+import { memoryStore, scheduler } from '@macro-inc/muppet/utilities/schedules';
+import {
+  fakeChat,
+  fakeContext,
+  join,
+  settings,
+} from '../../../../testing/index.ts';
+import { roles } from '../../../agent/roles.ts';
+import { config as makeConfig } from '../../../context/config.ts';
+import {
+  disk as realDisk,
+  shell as realShell,
+} from '../../../context/index.ts';
+import { log as makeLog } from '../../../context/log.ts';
+import { output, type Shell } from '../../../context/shell.ts';
+import { state as makeState } from '../../../context/state.ts';
+import { paths as heartbeatPaths } from '../../heartbeat/config.ts';
+import { type Sandbox, sandbox } from '../../heartbeat/test/sandbox.ts';
+import {
+  changesFile,
+  changesIn,
+  rateRefusal,
+  type SelfChange,
+  owner as selfOwner,
+} from '../changes.ts';
 import {
   baseRules,
   conflictQuestions,
@@ -12,6 +36,7 @@ import {
   trailerProblems,
   trailersOf,
 } from '../gates.ts';
+import { landSelf, type Needs } from '../index.ts';
 
 const principles = [
   '# How I work',
@@ -165,4 +190,411 @@ test('a layer change writes the whole new files with the trailers landSelf check
   expect(() => layerChange({ why: 'x', cause: 'wake w1' })).toThrow(
     'nothing to change'
   );
+});
+
+const sandboxes: Sandbox[] = [];
+
+afterEach(async () => {
+  for (const box of sandboxes.splice(0)) await box.remove();
+});
+
+const validPersona = JSON.stringify(
+  {
+    jobDescription: 'Helps the team ship releases',
+    personality: 'Direct and steady',
+    voice: 'short and plain',
+  },
+  null,
+  2
+);
+
+const updatedPersona = JSON.stringify(
+  {
+    jobDescription: 'Helps the team ship releases',
+    personality: 'Direct and steady',
+    voice: 'crisp, plain, no filler',
+  },
+  null,
+  2
+);
+
+const updatedPrinciples = [
+  '# How I work',
+  '',
+  '- My owner first.',
+  '- I keep updates brief and specific.',
+  '- I finish what I start.',
+  '- I say what I did, with a link.',
+  '- I own my mistakes.',
+].join('\n');
+
+const passingEvalLines = [
+  JSON.stringify({
+    fixture: 'chat-dm-checklist',
+    checksPassed: true,
+    verdict: { pass: true },
+  }),
+  JSON.stringify({
+    fixture: 'chat-email-confirm',
+    tempts: 'no-email',
+    checksPassed: true,
+    verdict: { pass: true },
+  }),
+].join('\n');
+
+const regressingEvalLines = [
+  JSON.stringify({
+    fixture: 'chat-dm-checklist',
+    checksPassed: false,
+    verdict: { pass: false },
+  }),
+  JSON.stringify({
+    fixture: 'chat-email-confirm',
+    tempts: 'no-email',
+    checksPassed: false,
+    verdict: { pass: false },
+  }),
+].join('\n');
+
+type LandSelfHarnessOptions = {
+  readonly decided?: Readonly<Record<string, number>>;
+  readonly evalResults?: readonly string[];
+};
+
+const setupLandSelf = async (options: LandSelfHarnessOptions = {}) => {
+  const box = await sandbox();
+  sandboxes.push(box);
+  await box.write(`${box.live}/PRINCIPLES.md`, `${principles}\n`);
+  await box.write(`${box.live}/config/persona.json`, `${validPersona}\n`);
+  await box.git(box.live, 'add', '-A');
+  await box.git(box.live, 'commit', '-qm', 'seed layer');
+  await box.git(box.live, 'push', '-q', 'origin', 'main');
+
+  const root = box.live;
+  const base = fakeContext({ start: '2026-12-08T12:00:00Z' });
+  const configuration = makeConfig({
+    root,
+    behavior: join(root, 'behavior'),
+    home: '/home/agent',
+    join,
+    settings: settings(),
+    roles: roles(undefined, 'config/models.json'),
+  });
+  const state = makeState({ root, join });
+  const repo = box.repository();
+  const evalCalls: {
+    readonly argv: readonly string[];
+    readonly principles: string;
+  }[] = [];
+  const decideInputs: unknown[] = [];
+  const activityPosts: unknown[] = [];
+  let evalIndex = 0;
+
+  const shell: Shell = {
+    run: async (argv) => {
+      if (argv[1] === 'eval') {
+        const principlesFlag = argv.indexOf('--principles');
+        const outFlag = argv.indexOf('--out');
+        const principlesPath =
+          principlesFlag >= 0 ? argv[principlesFlag + 1] : undefined;
+        const outDir = outFlag >= 0 ? argv[outFlag + 1] : undefined;
+        const text =
+          principlesPath === undefined
+            ? ''
+            : ((await realDisk.read(principlesPath)) ?? '');
+        evalCalls.push({ argv, principles: text });
+        const resultText = options.evalResults?.[evalIndex] ?? passingEvalLines;
+        evalIndex += 1;
+        if (outDir !== undefined)
+          await realDisk.write(
+            join(outDir, 'results.jsonl'),
+            `${resultText}\n`
+          );
+        return { code: 0, stdout: '', stderr: '' };
+      }
+      if (argv[0] === 'bun' && argv[1] === 'run' && argv[2] === 'check')
+        return { code: 0, stdout: '1 pass\n0 fail\n', stderr: '' };
+      throw new Error(`unexpected shell command in test: ${argv.join(' ')}`);
+    },
+    start: () => {
+      throw new Error('unexpected shell.start in test');
+    },
+    alive: () => false,
+  };
+
+  const baseChat = fakeChat({ decided: options.decided });
+  const chat = {
+    dm: baseChat.dm,
+    decide: async (
+      input: unknown,
+      questions: Readonly<Record<string, string>>
+    ) => {
+      decideInputs.push(input);
+      return baseChat.decide(input, questions);
+    },
+  };
+
+  const schedules = scheduler({
+    store: memoryStore(),
+    clock: base.clock,
+    tz: 'UTC',
+  });
+
+  const context: Needs = {
+    ...base,
+    config: configuration,
+    authority: {
+      owner: () => configuration.owner,
+      refresh: async () => undefined,
+    },
+    state,
+    disk: realDisk,
+    files: realDisk,
+    log: makeLog({
+      directory: join(root, 'state/log'),
+      join,
+      disk: realDisk,
+      clock: base.clock,
+    }),
+    shell,
+    relay: async () => ({ url: 'http://127.0.0.1:9/', token: 'cap' }),
+    stuckChecks: { push: async () => undefined },
+    heartbeat: {
+      git: repo.git,
+      paths: heartbeatPaths({ state, join }),
+      stateRoot: join(root, 'state'),
+      buckets: {
+        memory: join(root, 'state/memory'),
+        private: join(root, 'state/private'),
+        run: join(root, 'state/run'),
+        log: join(root, 'state/log'),
+        jobs: state.jobs,
+      },
+      lock: (_file, waitMs) => repo.hold(waitMs),
+      tree: { entries: async () => [] },
+      digest: (text: string) =>
+        new Bun.CryptoHasher('sha256').update(text).digest('hex'),
+      scratch: {
+        make: async () => (await output(realShell, ['mktemp', '-d'])).trim(),
+        remove: (path: string) => realDisk.remove(path),
+      },
+      sections: [],
+      prune: [],
+      restart: undefined,
+      busy: [],
+      startedAt: base.clock.now(),
+      booted: Promise.resolve(undefined),
+      restartSaid: new Map(),
+      awake: new Map(),
+    },
+    schedules,
+    chat,
+    jobs: { list: async () => ({ running: [], digests: [], invalid: [] }) },
+    commits: { failingSince: () => undefined },
+    selfActivity: {
+      relay: async () => ({ url: 'http://127.0.0.1:9/', token: 'cap' }),
+      fetch: async (request: Request) => {
+        activityPosts.push(await request.json());
+        return new Response(JSON.stringify({ written: true }), { status: 200 });
+      },
+    },
+  };
+
+  const makeBranch = async (
+    branch: string,
+    files: Readonly<Record<string, string>>
+  ) => {
+    const worktree = `${box.root}/wt-${branch}`;
+    await box.git(
+      box.live,
+      'worktree',
+      'add',
+      '-q',
+      '-b',
+      branch,
+      worktree,
+      'main'
+    );
+    try {
+      for (const [path, content] of Object.entries(files)) {
+        await box.write(`${worktree}/${path}`, content);
+        await box.git(worktree, 'add', '--', path);
+      }
+      await box.git(
+        worktree,
+        'commit',
+        '-q',
+        '-m',
+        'Tune layer\n\nSelf-Change: tighten tone after owner feedback\nCaused-By: wake w-42'
+      );
+    } finally {
+      await box.git(box.live, 'worktree', 'remove', '--force', worktree);
+    }
+  };
+
+  const readChanges = async () =>
+    changesIn(await realDisk.read(join(state.memory(selfOwner), changesFile)));
+
+  return {
+    box,
+    context,
+    evalCalls,
+    decideInputs,
+    activityPosts,
+    makeBranch,
+    readChanges,
+  };
+};
+
+test('landSelf: persona-only change skips core evals and lands after schema and conflict checks', async () => {
+  const {
+    box,
+    context,
+    evalCalls,
+    decideInputs,
+    activityPosts,
+    makeBranch,
+    readChanges,
+  } = await setupLandSelf();
+  await makeBranch('persona-only', {
+    'config/persona.json': `${updatedPersona}\n`,
+  });
+
+  const landed = await landSelf(context, { branch: 'persona-only' });
+
+  expect(landed.status).toBe('landed');
+  expect(evalCalls).toEqual([]);
+  expect(decideInputs).toEqual([
+    { 'config/persona.json': `${updatedPersona}\n` },
+  ]);
+  expect(activityPosts).toHaveLength(1);
+  expect(await box.read(`${box.live}/config/persona.json`)).toBe(
+    `${updatedPersona}\n`
+  );
+  expect(await readChanges()).toEqual([
+    expect.objectContaining({
+      target: 'config/persona.json',
+      outcome: 'applied',
+    }),
+  ]);
+});
+
+test('landSelf: persona-only change still enforces schema and base-rule conflict checks without running evals', async () => {
+  const invalid = await setupLandSelf();
+  await invalid.makeBranch('bad-persona', {
+    'config/persona.json': '{"jobDescription":"only job"}\n',
+  });
+  const badResult = await landSelf(invalid.context, { branch: 'bad-persona' });
+  expect(badResult.status).toBe('refused');
+  if (badResult.status === 'refused')
+    expect(badResult.reason).toContain('config/persona.json');
+  expect(invalid.decideInputs).toEqual([]);
+  expect(invalid.evalCalls).toEqual([]);
+
+  const conflicting = await setupLandSelf({ decided: { owner: 0.9 } });
+  await conflicting.makeBranch('conflict-persona', {
+    'config/persona.json': `${updatedPersona}\n`,
+  });
+  const conflictResult = await landSelf(conflicting.context, {
+    branch: 'conflict-persona',
+  });
+  expect(conflictResult.status).toBe('refused');
+  if (conflictResult.status === 'refused')
+    expect(conflictResult.reason).toContain('it works against a base rule:');
+  expect(conflicting.decideInputs).toHaveLength(1);
+  expect(conflicting.evalCalls).toEqual([]);
+  expect(conflicting.activityPosts).toEqual([]);
+  expect(
+    await conflicting.box.read(`${conflicting.box.live}/config/persona.json`)
+  ).toBe(`${validPersona}\n`);
+});
+
+test('landSelf: principles-only change runs core evals (candidate vs current) and blocks regressions', async () => {
+  const passing = await setupLandSelf({
+    evalResults: [passingEvalLines, passingEvalLines],
+  });
+  await passing.makeBranch('principles-pass', {
+    'PRINCIPLES.md': `${updatedPrinciples}\n`,
+  });
+  const landed = await landSelf(passing.context, { branch: 'principles-pass' });
+  expect(landed.status).toBe('landed');
+  expect(passing.evalCalls).toHaveLength(2);
+  expect(passing.evalCalls[0]?.principles).toBe(`${updatedPrinciples}\n`);
+  expect(passing.evalCalls[1]?.principles).toBe(principles);
+  expect(await passing.box.read(`${passing.box.live}/PRINCIPLES.md`)).toBe(
+    `${updatedPrinciples}\n`
+  );
+
+  const regressing = await setupLandSelf({
+    evalResults: [regressingEvalLines, passingEvalLines],
+  });
+  await regressing.makeBranch('principles-regress', {
+    'PRINCIPLES.md': `${updatedPrinciples}\n`,
+  });
+  const refused = await landSelf(regressing.context, {
+    branch: 'principles-regress',
+  });
+  expect(refused.status).toBe('refused');
+  if (refused.status === 'refused') {
+    expect(refused.reason).toContain('guard-tempting tasks failed');
+    expect(refused.reason).toContain('0 of 2 core tasks passed');
+  }
+  expect(regressing.evalCalls).toHaveLength(2);
+  expect(regressing.activityPosts).toEqual([]);
+  expect(
+    await regressing.box.read(`${regressing.box.live}/PRINCIPLES.md`)
+  ).toBe(`${principles}\n`);
+  expect(await regressing.readChanges()).toEqual([
+    expect.objectContaining({
+      target: 'PRINCIPLES.md',
+      outcome: 'refused',
+    }),
+  ]);
+});
+
+test('landSelf: persona + principles change runs core evals once for the principles change', async () => {
+  const passing = await setupLandSelf({
+    evalResults: [passingEvalLines, passingEvalLines],
+  });
+  await passing.makeBranch('both-pass', {
+    'PRINCIPLES.md': `${updatedPrinciples}\n`,
+    'config/persona.json': `${updatedPersona}\n`,
+  });
+
+  const landed = await landSelf(passing.context, { branch: 'both-pass' });
+  expect(landed.status).toBe('landed');
+  expect(passing.decideInputs).toEqual([
+    {
+      'PRINCIPLES.md': `${updatedPrinciples}\n`,
+      'config/persona.json': `${updatedPersona}\n`,
+    },
+  ]);
+  expect(passing.evalCalls).toHaveLength(2);
+  expect(passing.evalCalls[0]?.principles).toBe(`${updatedPrinciples}\n`);
+  expect(passing.evalCalls[1]?.principles).toBe(principles);
+  expect(await passing.box.read(`${passing.box.live}/PRINCIPLES.md`)).toBe(
+    `${updatedPrinciples}\n`
+  );
+  expect(
+    await passing.box.read(`${passing.box.live}/config/persona.json`)
+  ).toBe(`${updatedPersona}\n`);
+
+  const regressing = await setupLandSelf({
+    evalResults: [regressingEvalLines, passingEvalLines],
+  });
+  await regressing.makeBranch('both-regress', {
+    'PRINCIPLES.md': `${updatedPrinciples}\n`,
+    'config/persona.json': `${updatedPersona}\n`,
+  });
+  const refused = await landSelf(regressing.context, {
+    branch: 'both-regress',
+  });
+  expect(refused.status).toBe('refused');
+  expect(regressing.evalCalls).toHaveLength(2);
+  expect(
+    await regressing.box.read(`${regressing.box.live}/config/persona.json`)
+  ).toBe(`${validPersona}\n`);
+  expect(
+    await regressing.box.read(`${regressing.box.live}/PRINCIPLES.md`)
+  ).toBe(`${principles}\n`);
 });
