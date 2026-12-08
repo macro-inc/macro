@@ -1,0 +1,73 @@
+bun.lock
+  s_1cc69024e0baa4::t_c490f1f90534c4 462
+crates/integrations/connectors/inbound/AGENTS.md
+  s_1cc69024e0baa4::t_854c54c26adbb8 7-8
+crates/macro_db/macro_db_client/migrations/20261208160000_create_connector_grants.sql
+  s_48f6692d685305::t_e7b95eee50c10e 1-4
+crates/macro_db/macro_db_client/migrations/20261208160100_create_connector_connections.sql
+  s_48f6692d685305::t_79a625f1cd40a5 1-2
+packages/sdk/generated/cognition/index.ts
+  s_88c70d9d0885b3::t_27dfc9d931fd76 4
+packages/sdk/generated/cognition/sdk.gen.ts
+  s_88c70d9d0885b3::t_d56c7a8bb4c3b6 5,291-307
+packages/sdk/generated/cognition/types.gen.ts
+  s_88c70d9d0885b3::t_d0b656ec381406 1065-1087,2207-2213,2965-2971,3739-3766,3830,5073
+packages/sdk/specs/cognition.json
+  s_88c70d9d0885b3::t_ccc61ddd2685ee 1214-1282,1379-1387,3481-3489,6179-6201,7863-7879,9147-9151
+packages/sdk/src/coverage/skipped.ts
+  s_1cc69024e0baa4::t_8a178e34a8eb38 213
+rules/ast-grep-tests/__snapshots__/rust-connect-v2-flag-in-policy-snapshot.yml
+  s_1cc69024e0baa4::t_bf79a28b827e1e 1-23
+rules/ast-grep-tests/__snapshots__/ts-connection-state-through-connectors-queries-snapshot.yml
+  s_1cc69024e0baa4::t_cbad44dca93e4b 160-171
+rules/ast-grep-tests/__snapshots__/tsx-connection-state-through-connectors-queries-snapshot.yml
+  s_1cc69024e0baa4::t_3f1151d1042970 160-171
+rules/ast-grep-tests/ts-connection-state-through-connectors-queries-test.yml
+  s_ddd049938c3cb3::t_7bd29ad6621ff2 3-4,17-18
+rules/ast-grep-tests/tsx-connection-state-through-connectors-queries-test.yml
+  s_ddd049938c3cb3::t_7b16c19ba37601 3-4,17-18
+rules/ast-grep/ts-connection-state-through-connectors-queries.yml
+  s_ddd049938c3cb3::t_5a763156c5f021 6,15-17,35-40
+rules/ast-grep/tsx-connection-state-through-connectors-queries.yml
+  s_ddd049938c3cb3::t_70fc98baa65f60 6,15-17,35-40
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "42f898859dfc4089a80e33355e292d1a50dbead6",
+  "prompts": {},
+  "sessions": {
+    "s_1cc69024e0baa4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4f7cefa-f0ff-4daa-975f-332789aee290",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_48f6692d685305": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "773ef45e-7e7b-4b78-929f-8173fe7c4cfc",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_88c70d9d0885b3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "104ec7dd-1eee-49b2-82c3-fa035c9e0e59",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ddd049938c3cb3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e2bcae4-2204-4169-85b3-5f86c941c33c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
