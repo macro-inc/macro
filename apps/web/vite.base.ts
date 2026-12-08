@@ -1,6 +1,6 @@
 import { exec, execSync } from 'node:child_process';
 import { unwatchFile, watchFile } from 'node:fs';
-import { resolve } from 'node:path';
+import { relative, resolve } from 'node:path';
 import tailwind from '@tailwindcss/vite';
 import { Features } from 'lightningcss';
 import {
@@ -791,17 +791,24 @@ export const createAppViteConfig = (): UserConfigFn => {
         },
       },
       optimizeDeps: {
+        // The startup scan follows static and dynamic imports from these. It
+        // does not follow `new Worker(new URL(...))` or `?worker` imports, so
+        // worker entries are listed too: a dependency only a worker imports
+        // would otherwise be bundled when a view first starts the worker,
+        // re-bundling dependencies mid-session and, when chunks change,
+        // reloading the page (and discarding a draft).
+        // `just check-dev-deps` fails when the scan misses a dependency.
+        entries: [
+          ...Object.values(HTML_ENTRIES).map((entry) =>
+            relative(__dirname, entry)
+          ),
+          'src/**/*[.-]worker.{ts,js}',
+          '!src/**/browser-test/**',
+        ],
         include: [
           'vscode-textmate',
           'vscode-oniguruma',
           // 'solid-devtools/setup',
-          'libheif-js/wasm-bundle',
-          // Prebundle lazy spreadsheet worker dependencies before the first
-          // use, which would otherwise reload the page and discard its draft.
-          '@ironcalc/wasm',
-          'exceljs',
-          'fflate',
-          'saxes',
         ],
         // loro-crdt is a wasm singleton. The app imports it directly (the dep
         // optimizer pre-bundles a copy) while the linked `@loro-mirror/core` workspace
