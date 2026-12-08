@@ -2,7 +2,7 @@
 
 End-to-end suite for integrations (`crates/integrations/connectors`): Macro on dev, driven
 through its public API and an agent session, as two test accounts, against the
-real Pipedream, Macro Connect, a native MCP server and the GitHub link.
+real Pipedream, a native MCP server and the GitHub link.
 `tests/connectors.rs` holds the scenarios. An agent check ends its turn with a
 `CONNECTORS-E2E <nonce> tools=… called=… ok=…` line and archives the session.
 
@@ -12,11 +12,11 @@ Without both API keys every scenario prints `SKIP` and passes; a scenario whose
 fixture is unset skips the same way. CI reads secrets and repository variables
 (`.github/workflows/connectors_e2e.yml`):
 
-- Secrets: `CONNECTORS_E2E_FLAGGED_API_KEY` (account on `macro-connect`),
-  `CONNECTORS_E2E_UNFLAGGED_API_KEY` (off the rollout),
+- Secrets: `CONNECTORS_E2E_FLAGGED_API_KEY` and
+  `CONNECTORS_E2E_UNFLAGGED_API_KEY` (the two test accounts),
   `CONNECTORS_E2E_ALERT_BOT_TOKEN`.
-- Variables: `CONNECTORS_E2E_CONNECT_APP` and `CONNECTORS_E2E_PIPEDREAM_APP`
-  (app slugs connected per account), `CONNECTORS_E2E_GITHUB_LINKED`
+- Variables: `CONNECTORS_E2E_PIPEDREAM_APP` (an app slug the unflagged
+  account connected), `CONNECTORS_E2E_GITHUB_LINKED`
   (non-empty when linked), `CONNECTORS_E2E_MCP_SERVER_URL` (no sign-in),
   `CONNECTORS_E2E_NOTION_PAGE`, `CONNECTORS_E2E_ALERT_WEBHOOK_URL`.
 
@@ -38,6 +38,5 @@ fixture is unset skips the same way. CI reads secrets and repository variables
 - A scenario restores what it changed (re-enables, removes the server it
   added) even when it fails, so the next run starts clean.
 
-Rules: `rules/ast-grep/rust-macro-connect-flag-in-policy.yml`,
-`rules/ast-grep/ts-connection-state-through-connectors-queries.yml`; alerts:
+Rules: `rules/ast-grep/ts-connection-state-through-connectors-queries.yml`; alerts:
 `docs/development/ci.md`.
