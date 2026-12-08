@@ -11,10 +11,11 @@ vault"): a Raft cluster of EC2 nodes with EBS volumes, in its own VPC in
 differ only in stack config.
 
 Dev also still runs the **legacy vault** (`legacy-vault.ts`, the table below,
-`openbao:legacyVault: true`) in the main account's shared VPC. It serves DSS
-through `openbao-dev.macro-internal.com` until dev moves to the account vault,
-which starts empty; dev Passwords data is not carried over ("Moving the vault
-to the OpenBao account").
+`openbao:legacyVault: true`) in the main account's shared VPC. The first apply
+of the cutover revision adopts the `openbao-dev.macro-internal.com` record and
+points it at the account vault's PrivateLink endpoint. The legacy vault stays
+available through its internal ALB for rollback. The account vault starts
+empty ("Moving the vault to the OpenBao account").
 
 | Piece | Choice |
 | --- | --- |
@@ -302,24 +303,62 @@ migrate from one AWS KMS seal to another. Dev Passwords data is disposable, so
 the replacement starts empty and nothing is copied: every dev team's items and
 TOTP enrollments are lost at the switch. Every step needs explicit permission.
 
-1. **Deploy** this stack (`deploy-openbao`, env `dev`, action `up`). It creates the
-   replacement and keeps the legacy service, storage and DNS record in place.
+1. **Prepare on the pre-cutover revision.** Use the account vault deployed by
+   the revision that kept `openbao-dns` on the legacy ALB. If it still needs
+   deployment, deploy that revision before merging the cutover, while it is on
+   `main`. The first apply of the cutover revision changes live DNS. Complete
+   the initialization, provisioning and smoke tests below before that apply.
 2. **Initialize** the replacement once, on any one node ("Initializing the
-   account vault"). Upload the values to Doppler `openbao/dev` as
+   account vault"). Store the new values in Doppler `openbao/dev` as
    `OPENBAO_ACCOUNT_ROOT_TOKEN` and `OPENBAO_ACCOUNT_RECOVERY_KEY`, next to the
-   legacy ones. The other nodes join it by themselves.
-3. **Provision** the dev teams on the replacement with
-   `infra/openbao/provision.py --connect 127.0.0.1:28443` and its root token
-   ([procedure](../../openbao/README.md)).
-4. **Switch traffic**: the account vault owns the hostname record (the legacy
-   one's record moved to it by a Pulumi alias, an in-place update), so the name
-   now points at `consumerEndpointDnsName`. Check from DSS's network that the
-   name resolves to the replacement.
-5. **Remove the legacy vault** in a follow-up change: drop
-   set `openbao:legacyVault: false` in `Pulumi.dev.yaml`, then delete
-   `legacy-vault.ts` and the setting. Its
-   seal key, EFS volume and backup vault are `protect` + `retainOnDelete`:
-   unprotect them in state first, and delete them by hand only when asked.
+   legacy ones. Verify that Raft is initialized and unsealed, the expected
+   nodes have joined, the PrivateLink endpoint is accepted and `available`,
+   and the NLB targets are healthy. Through the account operator tunnel on
+   port 28443, verify TLS for the original hostname and confirm that the
+   `passwords` audit device is enabled with `log_raw = false`.
+3. **Provision** the replacement using its own `OPENBAO_ACCOUNT_ROOT_TOKEN`
+   as `BAO_TOKEN` and the account tunnel at `127.0.0.1:28443`. Use the public
+   key, issuer and algorithm of the **currently running DSS signer** for team,
+   lifecycle and provisioner JWT auth. Confirm which signer the running tasks
+   use before selecting the key. For RS256, follow the
+   [provisioning procedure](../../openbao/README.md), substituting the account
+   token and `infra/openbao/provision.py --connect 127.0.0.1:28443` and passing
+   both `--provisioner-public-key` and `--provisioner-issuer` on the first run.
+   If DSS uses ES256, use bootstrap tooling that supports ES256 for all three
+   auth paths. From the DSS network, smoke-test fresh authenticated operations
+   against `consumerEndpointDnsName` while preserving the original hostname
+   for TLS and HTTP, for example with `curl --connect-to` and the endpoint
+   DNS name as the destination. Verify team access, lifecycle login and scoped
+   provisioning before changing DNS.
+4. **Switch traffic by applying this revision** (`deploy-openbao`, env `dev`,
+   action `up` from `main`). Review the dev preview for the exact revision
+   before approving the apply. It must show the account vault adopting the
+   existing `openbao-dns` record and updating its alias target to
+   `consumerEndpointDnsName` in place, with no DNS create, delete or replace
+   and no unexpected legacy resource changes. After the apply, check from the
+   DSS network that the hostname resolves to the replacement and repeat the
+   authenticated smoke tests on fresh connections through the normal hostname.
+5. **Retire the legacy vault** in a follow-up change after verification is
+   complete and the rollback window closes. Set `openbao:legacyVault: false`
+   in `Pulumi.dev.yaml`, then delete `legacy-vault.ts` and the setting. Its
+   seal key, EFS volume and backup vault are `protect` + `retainOnDelete`.
+   Unprotect them in state first, and delete them by hand only when asked.
+
+### DNS rollback
+
+Keep the legacy service, ALB and storage running through verification. To
+roll back traffic, keep the adopted record under the account vault component
+and change its alias target and target zone ID to the retained legacy ALB's
+DNS name and hosted zone ID. Preview the rollback revision and require a
+single in-place DNS retarget with no DNS create, delete or replace before
+applying it. The pre-cutover program lacks a reverse Pulumi alias and cannot
+safely adopt the record back. Allow for cached DNS answers and existing
+connections to the replacement. Verify DNS and fresh authenticated requests
+to the legacy vault from the DSS network.
+
+DNS rollback restores routing only. Each vault has its own Raft data and
+service tokens. Writes made after cutover stay on the replacement, and DSS
+must obtain fresh tokens from the legacy vault after rollback.
 
 ## First deploy and init (once)
 
@@ -366,17 +405,19 @@ TOTP enrollments are lost at the switch. Every step needs explicit permission.
 
 ## Operator tunnel
 
-Operators reach the verified HTTPS origin through an SSM port-forward that runs
-inside the OpenBao task and connects to the internal ALB. The ALB admits the
-task's security group for exactly this. TLS is still checked against
+Operators reach the legacy vault's verified HTTPS origin through an SSM
+port-forward that runs inside the OpenBao task and connects to the retained
+ALB's DNS name. The ALB admits the task's security group for this connection.
+TLS is still checked against
 `openbao-dev.macro-internal.com`, so the client knows it is talking to this
 vault:
 
 ```sh
 target=<ecs:<cluster>_<task id>_<openbao container runtime id>, as in step 3 above>
+legacy_alb_dns_name=<DNS name of the retained internal ALB>
 aws ssm start-session --target "$target" \
   --document-name AWS-StartPortForwardingSessionToRemoteHost \
-  --parameters '{"host":["openbao-dev.macro-internal.com"],"portNumber":["443"],"localPortNumber":["18443"]}'
+  --parameters "host=$legacy_alb_dns_name,portNumber=443,localPortNumber=18443"
 # in another shell:
 curl --connect-to openbao-dev.macro-internal.com:443:127.0.0.1:18443 \
   https://openbao-dev.macro-internal.com/v1/sys/health
@@ -385,8 +426,9 @@ curl --connect-to openbao-dev.macro-internal.com:443:127.0.0.1:18443 \
 Only the TCP endpoint moves to the local port. The origin stays exactly
 `https://openbao-dev.macro-internal.com`, with no port, in both the Host header
 and the TLS name, so you don't need to bind local port 443. Hosted provisioning
-connects the same way, through its `--connect 127.0.0.1:18443` option. Use the
-tunnel for provisioning and any other administration. The plain
+connects the same way, through `--connect 127.0.0.1:18443` for the legacy vault
+or `--connect 127.0.0.1:28443` for the account vault. Use the target vault's
+tunnel and credentials for provisioning and any other administration. The plain
 port-forward to 8200 in step 3 is only for the one-time init.
 
 ## Provisioning
