@@ -13,8 +13,11 @@ import { createSignal, For, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 function SettingsSearchTargetFixture() {
-  const [mounted, setMounted] = createSignal(true);
+  const [activeTab, setActiveTab] = createSignal<'account' | 'crm' | undefined>(
+    'crm'
+  );
   const [showMemberSkeleton, setShowMemberSkeleton] = createSignal(true);
+  const [showBlockedDomains, setShowBlockedDomains] = createSignal(true);
   const [memberAccessHeight, setMemberAccessHeight] = createSignal(0);
   const [domains, setDomains] = createSignal(['blocked.example.com']);
   const [searchResult, setSearchResult] = createSignal<{ target: string }>();
@@ -70,7 +73,80 @@ function SettingsSearchTargetFixture() {
         >
           Pick Default stages search hit
         </button>
-        <button type="button" onClick={() => setMounted(false)}>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab(undefined);
+            setShowBlockedDomains(true);
+            setSearchResult({ target: 'my-blocked-domains' });
+            setSettingsTarget({
+              target: 'blocked-domains',
+              focusSelector: 'input',
+            });
+            setActiveTab('crm');
+          }}
+        >
+          Reopen CRM with retained search hit and target
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab(undefined);
+            setShowBlockedDomains(true);
+            setSettingsTarget(undefined);
+            setSearchResult({ target: 'my-blocked-domains' });
+            setActiveTab('crm');
+          }}
+        >
+          Reopen CRM with retained search hit only
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setActiveTab(undefined);
+            setSearchResult(undefined);
+            setShowBlockedDomains(false);
+            setSettingsTarget({
+              target: 'blocked-domains',
+              focusSelector: 'input',
+            });
+            setActiveTab('crm');
+          }}
+        >
+          Open CRM pending blocked domains
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setShowBlockedDomains(true);
+            setActiveTab('crm');
+          }}
+        >
+          Remount CRM with blocked domains
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSearchResult(undefined);
+            setShowBlockedDomains(true);
+            setActiveTab('account');
+          }}
+        >
+          Open Account tab
+        </button>
+        <button
+          type="button"
+          onClick={() => {
+            setSettingsTarget({
+              target: 'blocked-domains',
+              focusSelector: 'input',
+            });
+            setActiveTab('crm');
+          }}
+        >
+          Forward blocked domains target to CRM
+        </button>
+        <button type="button" onClick={() => setActiveTab(undefined)}>
           Unmount page
         </button>
         <output data-testid="target-state">
@@ -79,58 +155,80 @@ function SettingsSearchTargetFixture() {
       </div>
 
       <div class="relative min-h-0 flex-1 overflow-hidden">
-        <Show when={mounted()}>
-          <SettingsSearchTarget result={searchResult()}>
-            <SettingsPage title="CRM">
-              <Show when={showMemberSkeleton()}>
-                <div class="h-24 w-full" data-testid="member-access-skeleton">
-                  Loading member access
-                </div>
+        <Show when={activeTab()} keyed>
+          {(tab) => (
+            <SettingsSearchTarget
+              result={tab === 'crm' ? searchResult() : undefined}
+            >
+              <Show
+                when={tab === 'crm'}
+                fallback={
+                  <SettingsPage title="Account">
+                    <SettingsSection title="Profile">
+                      <SettingsCard>
+                        <div class="h-60 p-4">Account profile</div>
+                      </SettingsCard>
+                    </SettingsSection>
+                  </SettingsPage>
+                }
+              >
+                <SettingsPage title="CRM">
+                  <Show when={showMemberSkeleton()}>
+                    <div
+                      class="h-24 w-full"
+                      data-testid="member-access-skeleton"
+                    >
+                      Loading member access
+                    </div>
+                  </Show>
+                  <Show when={memberAccessHeight() > 0}>
+                    <div
+                      style={{ height: `${memberAccessHeight()}px` }}
+                      data-testid="member-access-list"
+                    >
+                      Who can use CRM
+                    </div>
+                  </Show>
+                  <SettingsSection title="Your email contribution">
+                    <SettingsCard>
+                      <div class="h-60 p-4">Sharing on</div>
+                    </SettingsCard>
+                  </SettingsSection>
+                  <Show when={showBlockedDomains()}>
+                    <SettingsSection title="Blocked domains">
+                      <SettingsCard>
+                        <For each={domains()}>
+                          {(domain) => <SettingsRow label={domain} />}
+                        </For>
+                        <form class="flex gap-2 px-6 py-3">
+                          <input
+                            aria-label="Domain to block for the team"
+                            class="settings-input min-w-0 flex-1"
+                            placeholder="example.com"
+                          />
+                        </form>
+                      </SettingsCard>
+                    </SettingsSection>
+                  </Show>
+                  <SettingsSection title="My blocked domains">
+                    <SettingsCard>
+                      <div class="h-64 p-4">Personal blocked domains</div>
+                    </SettingsCard>
+                  </SettingsSection>
+                  <SettingsSection title="Shared mailboxes">
+                    <SettingsCard>
+                      <div class="h-56 p-4">Shared mailboxes</div>
+                    </SettingsCard>
+                  </SettingsSection>
+                  <SettingsSection title="Default stages for new pipelines">
+                    <SettingsCard>
+                      <div class="h-[600px] p-4">Default stages</div>
+                    </SettingsCard>
+                  </SettingsSection>
+                </SettingsPage>
               </Show>
-              <Show when={memberAccessHeight() > 0}>
-                <div
-                  style={{ height: `${memberAccessHeight()}px` }}
-                  data-testid="member-access-list"
-                >
-                  Who can use CRM
-                </div>
-              </Show>
-              <SettingsSection title="Your email contribution">
-                <SettingsCard>
-                  <div class="h-60 p-4">Sharing on</div>
-                </SettingsCard>
-              </SettingsSection>
-              <SettingsSection title="Blocked domains">
-                <SettingsCard>
-                  <For each={domains()}>
-                    {(domain) => <SettingsRow label={domain} />}
-                  </For>
-                  <form class="flex gap-2 px-6 py-3">
-                    <input
-                      aria-label="Domain to block for the team"
-                      class="settings-input min-w-0 flex-1"
-                      placeholder="example.com"
-                    />
-                  </form>
-                </SettingsCard>
-              </SettingsSection>
-              <SettingsSection title="My blocked domains">
-                <SettingsCard>
-                  <div class="h-64 p-4">Personal blocked domains</div>
-                </SettingsCard>
-              </SettingsSection>
-              <SettingsSection title="Shared mailboxes">
-                <SettingsCard>
-                  <div class="h-56 p-4">Shared mailboxes</div>
-                </SettingsCard>
-              </SettingsSection>
-              <SettingsSection title="Default stages for new pipelines">
-                <SettingsCard>
-                  <div class="h-[600px] p-4">Default stages</div>
-                </SettingsCard>
-              </SettingsSection>
-            </SettingsPage>
-          </SettingsSearchTarget>
+            </SettingsSearchTarget>
+          )}
         </Show>
       </div>
     </div>

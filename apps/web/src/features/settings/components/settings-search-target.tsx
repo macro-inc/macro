@@ -1,4 +1,8 @@
-import { setSettingsTarget, settingsTarget } from '@core/signal/settingsTab';
+import {
+  type SettingsTarget,
+  setSettingsTarget,
+  settingsTarget,
+} from '@core/signal/settingsTab';
 import { createEffect, type JSX, onCleanup, untrack } from 'solid-js';
 import type { SettingsSearchResult } from '../core/settings-search';
 
@@ -44,6 +48,8 @@ function desiredScrollTop(
   return maxScroll > 0 ? Math.min(clampedTop, maxScroll) : clampedTop;
 }
 
+let mountedTargets = 0;
+
 /** Waits for a routed/lazy settings page, then reveals its matching control. */
 export function SettingsSearchTarget(props: {
   /** A settings search hit, or any control to point out by its target. */
@@ -52,23 +58,52 @@ export function SettingsSearchTarget(props: {
 }) {
   let root!: HTMLDivElement;
   let lastSearchResult: Pick<SettingsSearchResult, 'target'> | undefined;
+  let hasRun = false;
+  let currentRequest: SettingsTarget | undefined;
+  let currentRevealed = false;
+
+  mountedTargets += 1;
+  onCleanup(() => {
+    mountedTargets -= 1;
+    const pending = currentRequest ?? untrack(settingsTarget);
+    if (!pending || untrack(settingsTarget) !== pending) return;
+    if (currentRevealed) {
+      setSettingsTarget(undefined);
+      return;
+    }
+    // Wait a microtask before clearing an unrevealed request so a synchronous
+    // tab swap that unmounts this page and mounts the destination page keeps
+    // the request alive, while an abandoned unmount clears it.
+    queueMicrotask(() => {
+      if (mountedTargets === 0 && untrack(settingsTarget) === pending) {
+        setSettingsTarget(undefined);
+      }
+    });
+  });
+
   createEffect(() => {
     const request = settingsTarget();
     const searchResult = props.result;
     const searchResultChanged = searchResult !== lastSearchResult;
-    lastSearchResult = searchResult;
+    const initialRun = !hasRun;
+    hasRun = true;
 
-    // A newly picked search result supersedes any active external request.
-    if (searchResultChanged && searchResult && request) {
+    // A search result picked after mount supersedes any active external request.
+    if (!initialRun && searchResultChanged && searchResult && request) {
+      currentRequest = undefined;
+      currentRevealed = false;
       setSettingsTarget(undefined);
       return;
     }
+
+    lastSearchResult = searchResult;
+    currentRequest = request;
+    currentRevealed = false;
 
     const result = request ?? (searchResultChanged ? searchResult : undefined);
     if (!result) return;
     let highlighted: HTMLElement | undefined;
     let focusedElement: HTMLElement | undefined;
-    let revealed = false;
     let userScrolled = false;
     let tracked:
       | {
@@ -188,7 +223,7 @@ export function SettingsSearchTarget(props: {
         target.classList.add('ring-2', 'ring-accent', 'ring-offset-2');
         highlighted = target;
       }
-      revealed = true;
+      currentRevealed = true;
       return true;
     };
 
@@ -208,7 +243,6 @@ export function SettingsSearchTarget(props: {
       clearTimeout(timeout);
       stopTracking();
       highlighted?.classList.remove('ring-2', 'ring-accent', 'ring-offset-2');
-      if (revealed) clearRequest();
     });
   });
   return (
