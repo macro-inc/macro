@@ -1,0 +1,23 @@
+crates/email/email/core/src/cascade_header/test.rs
+  s_46b25d283ea5d8::t_f3e4323579e7dc 91
+  s_46b25d283ea5d8::t_17d2726bd6a71f 92-93
+  s_46b25d283ea5d8::t_2e74a6ebf4587f 87-90,94-111
+crates/email/email/core/src/cascade_header.rs
+  s_46b25d283ea5d8::t_28cb566e1b4be2 6-12,16,24,40-43,46-53,81,83-92,101-102,104-108,115-120
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "912f7de24b4c92e4d32cc04c5976a450634280e7",
+  "prompts": {},
+  "sessions": {
+    "s_46b25d283ea5d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6fbac81-eba5-4f01-b25c-110cb17aef21",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
