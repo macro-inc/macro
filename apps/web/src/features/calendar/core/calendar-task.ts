@@ -59,9 +59,16 @@ export function taskDueGridSpan(
 ): { start: Date; end?: Date; allDay: boolean } | undefined {
   if (!task.due) return undefined;
   if (task.timed) {
+    const nextDay = startOfDay(addDays(task.due, 1));
+    const end = new Date(
+      Math.min(
+        addMinutes(task.due, TIMED_DUE_MARKER_MINUTES).getTime(),
+        nextDay.getTime()
+      )
+    );
     return {
       start: task.due,
-      end: addMinutes(task.due, TIMED_DUE_MARKER_MINUTES),
+      end,
       allDay: false,
     };
   }

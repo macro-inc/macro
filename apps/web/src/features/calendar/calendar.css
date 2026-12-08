@@ -1241,12 +1241,16 @@ html[data-touch-device="true"] .calendar-view-content {
 	border-left-width: 1px;
 }
 
-.calendar-view .fc .fc-event.calendar-task-session:has([data-completed]),
-.calendar-agenda-session[data-completed] {
+.calendar-view .fc .fc-event.calendar-task-session:not(.calendar-task-session-logged):not(.calendar-task-session-missed):has([data-completed]),
+.calendar-agenda-session:not([data-session-kind="logged"]):not([data-session-kind="missed"])[data-completed] {
 	--fc-event-bg-color: var(--color-surface-2);
 	--fc-event-border-color: color-mix(in oklch, var(--color-content-0) 10%, transparent);
-	--fc-event-text-color: var(--color-ink-muted);
 	--calendar-session-rail: color-mix(in oklch, var(--color-task-status-completed) 48%, var(--color-surface-2));
+}
+
+.calendar-view .fc .fc-event.calendar-task-session:has([data-completed]),
+.calendar-agenda-session[data-completed] {
+	--fc-event-text-color: var(--color-ink-muted);
 }
 
 .calendar-view .fc .fc-event.calendar-task-session:has([data-completed]) .calendar-event-title,
@@ -1304,7 +1308,7 @@ html[data-touch-device="true"] .calendar-view-content {
 	border: 1px solid var(--fc-event-border-color);
 	border-left: 3px solid var(--calendar-session-rail);
 	color: var(--fc-event-text-color);
-	box-shadow: 0 10px 24px rgb(0 0 0 / 0.35), 0 0 0 1px color-mix(in oklch, var(--color-accent) 35%, transparent);
+	box-shadow: var(--shadow-menu), 0 0 0 1px color-mix(in oklch, var(--color-accent) 35%, transparent);
 }
 
 .calendar-view .fc .fc-event.calendar-task-session > .fc-event-main {

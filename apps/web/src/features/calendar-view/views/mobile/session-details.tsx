@@ -1,13 +1,12 @@
-import { DesktopCalendarTime } from '@app/components/date-time-range/DesktopCalendarTime';
 import {
-  dayOffsetBetween,
-  dayTimeOptions,
-  endTimeOptions,
+  PhoneClockPill,
+  PhoneClockWheels,
+} from '@app/components/date-time-range/PhoneClockControls';
+import {
   formatDuration,
-  selectedTimeOptionId,
+  parseTimeValue,
 } from '@app/components/date-time-range/time-options';
 import { WhenMonth } from '@app/features/calendar/components/composer/when/WhenMonth';
-import { WhenTimeOptions } from '@app/features/calendar/components/composer/when/WhenTimeOptions';
 import type { SessionDetailsProps } from '@app/features/calendar/components/sessions/SessionDetails';
 import { TaskCheck } from '@app/features/calendar/components/tasks/TaskCheck';
 import {
@@ -21,7 +20,6 @@ import {
   sameSessionSpan,
   sessionDurationMinutes,
   sessionLocalDate,
-  sessionLocalDateTime,
   sessionLocalTime,
 } from '@app/features/calendar/core/session-edit';
 import { whenDateLabel } from '@app/features/calendar/core/when-summary';
@@ -36,26 +34,41 @@ import StopIcon from '@icon/system/fill/stop-fill.svg';
 import ArrowRightIcon from '@icon/system/regular/arrow-right.svg';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
+import ClockIcon from '@icon/system/regular/clock.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { Button } from '@ui';
-import { createSignal, For, Match, Show, Switch } from 'solid-js';
+import {
+  createSignal,
+  createUniqueId,
+  For,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 
 type ActivePicker = 'day' | 'start' | 'end';
 
 function MobileSessionDetailsBody(props: SessionDetailsProps) {
   const title = () => props.block.task?.title || t('calendar.untitledTask');
   const [activePicker, setActivePicker] = createSignal<ActivePicker>();
-  let resetTimeInput: (() => void) | undefined;
+  const startWheelsId = createUniqueId();
+  const endWheelsId = createUniqueId();
+  let dayTrigger: HTMLButtonElement | undefined;
+  let startTrigger: HTMLButtonElement | undefined;
+  let endTrigger: HTMLButtonElement | undefined;
 
   const startDate = () => sessionLocalDate(props.block.start);
   const startTime = () => sessionLocalTime(props.block.start);
   const endTime = () => sessionLocalTime(props.block.end);
-  const startDateTime = () => sessionLocalDateTime(props.block.start);
-  const endDateTime = () => sessionLocalDateTime(props.block.end);
+  const dayLabel = () => whenDateLabel(startDate(), formatLocale());
   const durationMinutes = () =>
     sessionDurationMinutes(props.block.start, props.block.end);
   const canEditTime = () =>
     props.block.movable && props.onChangeTime !== undefined;
+  const endMinMinutes = () => {
+    const startMinutes = parseTimeValue(startTime()) ?? 0;
+    return Math.min(24 * 60 - 1, startMinutes + 1);
+  };
 
   const commit = (
     next: SessionTimeSpan | undefined,
@@ -69,16 +82,23 @@ function MobileSessionDetailsBody(props: SessionDetailsProps) {
     props.onChangeTime(next, field);
   };
 
-  const openPicker = (picker: ActivePicker, reset?: () => void) => {
-    if (activePicker() !== picker) resetTimeInput?.();
-    resetTimeInput = reset;
-    setActivePicker(picker);
+  const togglePicker = (picker: ActivePicker) => {
+    setActivePicker((current) => (current === picker ? undefined : picker));
   };
 
-  const closePicker = (picker?: ActivePicker) => {
-    if (picker && activePicker() !== picker) return;
-    resetTimeInput = undefined;
+  const closePickerOnEscape = (event: KeyboardEvent) => {
+    const current = activePicker();
+    if (event.key !== 'Escape' || !current) return;
+    event.preventDefault();
+    event.stopPropagation();
     setActivePicker(undefined);
+    const trigger =
+      current === 'day'
+        ? dayTrigger
+        : current === 'start'
+          ? startTrigger
+          : endTrigger;
+    trigger?.focus({ preventScroll: true });
   };
 
   return (
@@ -117,140 +137,159 @@ function MobileSessionDetailsBody(props: SessionDetailsProps) {
           <span class="text-sm text-ink-muted tabular-nums">{props.when}</span>
         }
       >
-        <SheetGroup>
-          <SheetRow>
-            <div class="flex min-h-11 w-full items-center justify-between gap-2">
-              <span class="text-sm text-ink-muted">
-                {t('calendar.sessionDayLabel')}
-              </span>
-              <Button
-                variant="value"
-                size="sm"
-                class="h-9 gap-1.5 rounded-full px-3 text-sm tabular-nums"
-                aria-label={t('calendar.sessionEditDay')}
-                aria-expanded={activePicker() === 'day'}
-                aria-haspopup="grid"
-                onClick={() => {
-                  if (activePicker() === 'day') closePicker('day');
-                  else openPicker('day');
-                }}
-              >
-                <CalendarBlankIcon
-                  aria-hidden="true"
-                  class="size-4 shrink-0 text-ink-muted"
+        <div onKeyDown={closePickerOnEscape}>
+          <SheetGroup>
+            <SheetRow icon={<CalendarBlankIcon class="size-[18px]" />}>
+              <div class="flex min-h-11 w-full items-center justify-between gap-2">
+                <span class="text-sm text-ink-muted">
+                  {t('calendar.sessionDayLabel')}
+                </span>
+                <Button
+                  ref={dayTrigger}
+                  variant="value"
+                  size="md"
+                  class="rounded-full px-3 text-base tabular-nums"
+                  aria-label={`${t('calendar.sessionEditDay')}: ${dayLabel()}`}
+                  aria-expanded={activePicker() === 'day'}
+                  aria-haspopup="grid"
+                  onClick={() => togglePicker('day')}
+                >
+                  {dayLabel()}
+                </Button>
+              </div>
+            </SheetRow>
+
+            <Show when={activePicker() === 'day'}>
+              <div class="px-3 pb-2">
+                <WhenMonth
+                  weekStartsOn={props.weekStartsOn}
+                  size="phone"
+                  value={props.block.start}
+                  onChange={(date) => {
+                    commit(
+                      changeSessionDay(
+                        props.block.start,
+                        props.block.end,
+                        date
+                      ),
+                      'day'
+                    );
+                    setActivePicker(undefined);
+                    dayTrigger?.focus({ preventScroll: true });
+                  }}
                 />
-                <span>{whenDateLabel(startDate(), formatLocale())}</span>
-              </Button>
-            </div>
-          </SheetRow>
+              </div>
+            </Show>
 
-          <Show when={activePicker() === 'day'}>
-            <div class="px-3 pb-2">
-              <WhenMonth
-                weekStartsOn={props.weekStartsOn}
-                size="phone"
-                value={props.block.start}
-                onChange={(date) => {
-                  commit(
-                    changeSessionDay(props.block.start, props.block.end, date),
-                    'day'
-                  );
-                  closePicker('day');
-                }}
-              />
-            </div>
-          </Show>
+            <SheetRow icon={<ClockIcon class="size-[18px]" />}>
+              <div class="flex min-h-11 w-full flex-wrap items-center justify-between gap-2">
+                <span class="text-sm text-ink-muted">
+                  {t('calendar.sessionTimeLabel')}
+                </span>
+                <div class="flex items-center gap-1.5">
+                  <PhoneClockPill
+                    label={t('calendar.sessionStartTime')}
+                    value={startTime()}
+                    format={props.timeFormat}
+                    controls={startWheelsId}
+                    endpoint="start"
+                    expanded={activePicker() === 'start'}
+                    onClick={(button) => {
+                      startTrigger = button;
+                      togglePicker('start');
+                    }}
+                  />
+                  <ArrowRightIcon
+                    aria-hidden="true"
+                    class="size-3.5 shrink-0 text-ink-muted"
+                  />
+                  <PhoneClockPill
+                    label={t('calendar.sessionEndTime')}
+                    value={endTime()}
+                    format={props.timeFormat}
+                    controls={endWheelsId}
+                    endpoint="end"
+                    expanded={activePicker() === 'end'}
+                    onClick={(button) => {
+                      endTrigger = button;
+                      togglePicker('end');
+                    }}
+                  />
+                </div>
+              </div>
+            </SheetRow>
 
-          <SheetRow>
-            <div class="flex min-h-11 w-full flex-wrap items-center justify-between gap-2">
-              <span class="text-sm text-ink-muted">
-                {t('calendar.sessionTimeLabel')}
-              </span>
-              <div class="flex items-center gap-1.5">
-                <DesktopCalendarTime
+            <Show when={activePicker() === 'start'}>
+              <div id={startWheelsId} class="px-3 pb-2">
+                <PhoneClockWheels
                   label={t('calendar.sessionStartTime')}
                   value={startTime()}
                   format={props.timeFormat}
-                  options={dayTimeOptions(props.timeFormat)}
-                  selectedId={selectedTimeOptionId(startTime(), 0)}
-                  open={activePicker() === 'start'}
-                  compact
-                  class="h-9 w-27.5 flex-none rounded-full text-base"
-                  onOpen={(reset) => openPicker('start', reset)}
-                  onClose={() => closePicker('start')}
-                  onChange={(option) =>
+                  onChange={(time) =>
                     commit(
                       changeSessionStart(
                         props.block.start,
                         props.block.end,
-                        option.value
+                        time
                       ),
                       'start'
                     )
                   }
-                  renderOptions={(options) => (
-                    <WhenTimeOptions {...options} date={startDateTime()} />
-                  )}
                 />
-                <ArrowRightIcon
-                  aria-hidden="true"
-                  class="size-3.5 shrink-0 text-ink-muted"
-                />
-                <DesktopCalendarTime
+              </div>
+            </Show>
+
+            <Show when={activePicker() === 'end'}>
+              <div id={endWheelsId} class="px-3 pb-2">
+                <PhoneClockWheels
                   label={t('calendar.sessionEndTime')}
                   value={endTime()}
                   format={props.timeFormat}
-                  options={endTimeOptions(startTime(), props.timeFormat)}
-                  selectedId={selectedTimeOptionId(
-                    endTime(),
-                    dayOffsetBetween(startDateTime(), endDateTime())
-                  )}
-                  open={activePicker() === 'end'}
-                  compact
-                  class="h-9 w-27.5 flex-none rounded-full text-base"
-                  onOpen={(reset) => openPicker('end', reset)}
-                  onClose={() => closePicker('end')}
-                  onChange={(option) =>
-                    commit(changeSessionEnd(props.block.start, option), 'end')
+                  minMinutes={endMinMinutes()}
+                  onChange={(time) =>
+                    commit(
+                      changeSessionEnd(props.block.start, {
+                        value: time,
+                        dayOffset: 0,
+                      }),
+                      'end'
+                    )
                   }
-                  renderOptions={(options) => (
-                    <WhenTimeOptions {...options} date={startDateTime()} />
-                  )}
                 />
               </div>
-            </div>
-          </SheetRow>
+            </Show>
 
-          <SheetRow>
-            <div
-              role="group"
-              aria-label={t('calendar.sessionDurationLabel')}
-              class="grid w-full grid-cols-4 gap-1.5 py-1"
-            >
-              <For each={PHONE_SESSION_DURATION_PRESETS}>
-                {(minutes) => {
-                  const active = () => durationMinutes() === minutes;
-                  return (
-                    <Button
-                      variant={active() ? 'secondary' : 'ghost'}
-                      size="sm"
-                      aria-pressed={active()}
-                      class="tabular-nums"
-                      onClick={() =>
-                        commit(
-                          changeSessionDuration(props.block.start, minutes),
-                          'duration'
-                        )
-                      }
-                    >
-                      {formatDuration(minutes)}
-                    </Button>
-                  );
-                }}
-              </For>
+            <div class="px-3 py-2">
+              <div
+                role="group"
+                aria-label={t('calendar.sessionDurationLabel')}
+                class="grid w-full grid-cols-4 gap-1.5"
+              >
+                <For each={PHONE_SESSION_DURATION_PRESETS}>
+                  {(minutes) => {
+                    const active = () => durationMinutes() === minutes;
+                    return (
+                      <Button
+                        variant={active() ? 'secondary' : 'ghost'}
+                        size="sm"
+                        aria-pressed={active()}
+                        class="tabular-nums"
+                        onClick={() =>
+                          commit(
+                            changeSessionDuration(props.block.start, minutes),
+                            'duration'
+                          )
+                        }
+                      >
+                        {formatDuration(minutes)}
+                      </Button>
+                    );
+                  }}
+                </For>
+              </div>
             </div>
-          </SheetRow>
-        </SheetGroup>
+          </SheetGroup>
+        </div>
       </Show>
 
       <Show when={props.block.kind !== 'logged'}>

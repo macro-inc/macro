@@ -112,14 +112,12 @@ export function SessionBlockContent(props: {
               <span class="calendar-event-title min-w-0 max-w-full shrink truncate font-medium leading-tight">
                 {title()}
               </span>
-              <Show when={props.timerSeconds}>
-                {(seconds) => (
-                  <TimerCount
-                    compact
-                    seconds={seconds()}
-                    class="ms-auto shrink-0 text-xs leading-tight text-failure"
-                  />
-                )}
+              <Show when={props.timerSeconds !== undefined}>
+                <TimerCount
+                  compact
+                  seconds={props.timerSeconds ?? 0}
+                  class="ms-auto shrink-0 text-xs leading-tight text-failure"
+                />
               </Show>
             </span>
             <Show when={timeText()}>
@@ -148,7 +146,7 @@ export function SessionBlockContent(props: {
           {title()}
         </span>
         <Show
-          when={props.timerSeconds}
+          when={props.timerSeconds !== undefined}
           fallback={
             <Show when={timeText()}>
               {(text) => (
@@ -159,13 +157,11 @@ export function SessionBlockContent(props: {
             </Show>
           }
         >
-          {(seconds) => (
-            <TimerCount
-              compact
-              seconds={seconds()}
-              class="shrink-0 text-xs leading-tight text-failure"
-            />
-          )}
+          <TimerCount
+            compact
+            seconds={props.timerSeconds ?? 0}
+            class="shrink-0 text-xs leading-tight text-failure"
+          />
         </Show>
       </Show>
     </div>

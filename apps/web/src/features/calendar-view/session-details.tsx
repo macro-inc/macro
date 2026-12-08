@@ -12,6 +12,7 @@ export function SessionDetailsOverlay(
   props: SessionDetailsProps & {
     anchor: () => HTMLElement | undefined;
     title: string;
+    outsidePress?: 'event' | 'menu';
     onClose: () => void;
   }
 ) {
@@ -22,6 +23,7 @@ export function SessionDetailsOverlay(
         <SessionDetailsPopover
           anchor={props.anchor}
           title={props.title}
+          outsidePress={props.outsidePress}
           onClose={props.onClose}
         >
           <SessionDetails {...props} />

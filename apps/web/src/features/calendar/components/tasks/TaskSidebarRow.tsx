@@ -41,7 +41,7 @@ export function TaskSidebarRow(props: {
       ref={props.ref}
       class={cn(
         'group/task relative isolate flex min-w-0 items-center rounded-lg not-touch:hover:bg-hover',
-        props.onRemove && 'pr-7'
+        props.onRemove && 'pr-7 touch:pr-10'
       )}
       data-calendar-task={props.task.id}
     >
@@ -75,7 +75,7 @@ export function TaskSidebarRow(props: {
                 <span
                   role="img"
                   aria-label={t('calendar.taskPlanned')}
-                  class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border border-accent/30 bg-accent-bg px-1.5 text-[11px] font-medium text-accent-ink tabular-nums"
+                  class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border border-accent/30 bg-accent-bg px-1.5 text-xs font-medium text-accent-ink tabular-nums"
                   data-calendar-task-planned=""
                 >
                   <CalendarCheckIcon
@@ -99,7 +99,7 @@ export function TaskSidebarRow(props: {
                         })
                       : t('calendar.taskPlanned')
                   }
-                  class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border border-accent/30 bg-accent-bg px-1.5 text-[11px] font-medium text-accent-ink tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-accent not-touch:hover:bg-accent-hover touch:min-h-8 touch:px-2"
+                  class="inline-flex h-5 shrink-0 items-center gap-1 rounded-md border border-accent/30 bg-accent-bg px-1.5 text-xs font-medium text-accent-ink tabular-nums outline-none focus-visible:outline-2 focus-visible:outline-accent not-touch:hover:bg-accent-hover touch:min-h-11 touch:px-2.5"
                   on:pointerdown={stopDrag}
                   on:mousedown={stopDrag}
                   onClick={(event) => {

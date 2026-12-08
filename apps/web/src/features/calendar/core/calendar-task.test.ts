@@ -270,6 +270,13 @@ describe('taskDueGridSpan', () => {
       end: new Date(2026, 11, 9, 16, 15),
       allDay: false,
     });
+    expect(
+      taskDueGridSpan({ due: new Date(2026, 11, 9, 23, 50), timed: true })
+    ).toEqual({
+      start: new Date(2026, 11, 9, 23, 50),
+      end: new Date(2026, 11, 10, 0, 0),
+      allDay: false,
+    });
   });
 });
 

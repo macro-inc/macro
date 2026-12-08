@@ -294,6 +294,13 @@ export function CalendarSessions(props: {
     fireAndForget(save(), 'calendar.sessions.edit');
   };
 
+  createEffect(() => {
+    const blockId = selectedBlockId();
+    if (blockId && !reads.pending() && !blocksById().has(blockId)) {
+      closeDetails();
+    }
+  });
+
   return (
     <Show when={selectedBlockId()} keyed>
       {(blockId) => (

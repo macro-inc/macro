@@ -13,7 +13,10 @@ import {
 import { useCalendarTaskActions } from '@app/features/calendar/hooks/use-calendar-task-actions';
 import { createBoundaryNow } from '@app/features/calendar/primitives/create-boundary-now';
 import { createLocalToday } from '@app/features/calendar/primitives/create-local-today';
-import type { CalendarTaskItem } from '@app/features/calendar/utils/calendar-task-entity';
+import {
+  type CalendarTaskItem,
+  calendarTaskOf,
+} from '@app/features/calendar/utils/calendar-task-entity';
 import { formatEventScheduleInEnglish } from '@app/features/calendar/utils/event-schedule';
 import { useTimeTracking } from '@app/features/time-tracking/context/time-tracking-context';
 import { formatLength } from '@app/features/time-tracking/core/format-length';
@@ -21,14 +24,23 @@ import {
   createPlannedSessionsInRange,
   createPlannedSessionWrites,
 } from '@app/features/time-tracking/primitives/create-planned-sessions';
-import type { PlannedSession } from '@app/features/time-tracking/queries/planned-sessions';
+import {
+  type PlannedSession,
+  sessionTaskEntity,
+} from '@app/features/time-tracking/queries/planned-sessions';
 import { createTimerActions } from '@app/features/time-tracking/views/shared/timer-actions';
 import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { addDays, differenceInMinutes, startOfDay } from 'date-fns';
-import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  Show,
+} from 'solid-js';
 import { SessionDetailsOverlay } from '../../session-details';
 
 /** Which of my tasks the Tasks list marks planned, and whether a row can be dropped or edited. */
@@ -111,6 +123,12 @@ export function PlannedTasks(props: {
     return sessionId ? sessionsById().get(sessionId) : undefined;
   });
 
+  createEffect(() => {
+    if (selected()?.sessionId && !reads.pending() && !selectedSession()) {
+      closeDetails();
+    }
+  });
+
   const selectedBlock = createMemo(
     (): CalendarSessionBlock<CalendarTaskItem> | undefined => {
       const current = selected();
@@ -118,14 +136,16 @@ export function PlannedTasks(props: {
       if (!current?.sessionId || !session) return undefined;
       const start = new Date(session.startsAt);
       const end = new Date(session.endsAt);
-      const closed = current.task.completed || current.task.canceled;
+      const entity = sessionTaskEntity(session.task);
+      const task = entity ? calendarTaskOf(entity) : current.task;
+      const closed = task.completed || task.canceled;
       return {
         id: session.id,
         blockId: `task-session:${session.id}`,
         taskId: session.taskId,
         start,
         end,
-        task: current.task,
+        task,
         kind: end <= now() ? 'missed' : 'planned',
         movable: !closed,
       };
@@ -202,6 +222,7 @@ export function PlannedTasks(props: {
               <SessionDetailsOverlay
                 anchor={() => selected()?.anchor}
                 title={block().task?.title || t('calendar.untitledTask')}
+                outsidePress="menu"
                 onClose={closeDetails}
                 block={block()}
                 when={formatEventScheduleInEnglish(

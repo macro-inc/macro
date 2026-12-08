@@ -19,7 +19,7 @@ import TrashIcon from '@icon/system/regular/trash.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Popover } from '@kobalte/core/popover';
 import { Button, MenuLayer } from '@ui';
-import { createSignal, For, Match, Show, Switch } from 'solid-js';
+import { createMemo, createSignal, For, Match, Show, Switch } from 'solid-js';
 import type { CalendarSessionBlock } from '../../core/calendar-session';
 import {
   changeSessionDay,
@@ -84,6 +84,11 @@ export function SessionDetails(props: SessionDetailsProps) {
   const endTime = () => sessionLocalTime(props.block.end);
   const startDateTime = () => sessionLocalDateTime(props.block.start);
   const endDateTime = () => sessionLocalDateTime(props.block.end);
+  const dayLabel = () => whenDateLabel(startDate(), formatLocale());
+  const startOptions = createMemo(() => dayTimeOptions(props.timeFormat));
+  const endOptions = createMemo(() =>
+    endTimeOptions(startTime(), props.timeFormat)
+  );
   const durationMinutes = () =>
     sessionDurationMinutes(props.block.start, props.block.end);
   const canEditTime = () =>
@@ -180,8 +185,8 @@ export function SessionDetails(props: SessionDetailsProps) {
                   ref={dayTrigger}
                   variant="value"
                   size="sm"
-                  class="h-8 gap-1.5 px-2.5 text-xs tabular-nums"
-                  aria-label={t('calendar.sessionEditDay')}
+                  class="gap-1.5 px-2.5 text-xs tabular-nums"
+                  aria-label={`${t('calendar.sessionEditDay')}: ${dayLabel()}`}
                   aria-expanded={activePicker() === 'day'}
                   aria-haspopup="grid"
                   onClick={() => {
@@ -193,7 +198,7 @@ export function SessionDetails(props: SessionDetailsProps) {
                     aria-hidden="true"
                     class="size-3.5 shrink-0 text-ink-muted"
                   />
-                  <span>{whenDateLabel(startDate(), formatLocale())}</span>
+                  <span>{dayLabel()}</span>
                 </Button>
               </div>
               <Show when={activePicker() === 'day'}>
@@ -201,7 +206,6 @@ export function SessionDetails(props: SessionDetailsProps) {
                   <MenuLayer>
                     <Popover.Content
                       class="menu-surface z-action-menu rounded-xl p-2 outline-none"
-                      onOpenAutoFocus={(event) => event.preventDefault()}
                       onPointerDownOutside={closeMenuWithoutCreatingEvent}
                       onEscapeKeyDown={(event) => {
                         event.preventDefault();
@@ -240,7 +244,7 @@ export function SessionDetails(props: SessionDetailsProps) {
               label={t('calendar.sessionStartTime')}
               value={startTime()}
               format={props.timeFormat}
-              options={dayTimeOptions(props.timeFormat)}
+              options={startOptions()}
               selectedId={selectedTimeOptionId(startTime(), 0)}
               open={activePicker() === 'start'}
               compact
@@ -272,7 +276,7 @@ export function SessionDetails(props: SessionDetailsProps) {
               label={t('calendar.sessionEndTime')}
               value={endTime()}
               format={props.timeFormat}
-              options={endTimeOptions(startTime(), props.timeFormat)}
+              options={endOptions()}
               selectedId={selectedTimeOptionId(
                 endTime(),
                 dayOffsetBetween(startDateTime(), endDateTime())
