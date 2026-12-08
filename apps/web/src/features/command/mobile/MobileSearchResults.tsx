@@ -81,6 +81,7 @@ import { createSearchingLine } from '../views/searching-line';
 import { createMobileSearchEntry } from './create-mobile-search-entry';
 import { createSearchPagination } from './create-search-pagination';
 import { createSearchResultWindow } from './create-search-result-window';
+import { createSearchRowStore } from './create-search-row-store';
 import { createSearchScrollRestoration } from './create-search-scroll-restoration';
 import {
   createMobileSearchSuggestions,
@@ -226,6 +227,9 @@ function MobileNameResults(props: {
     discard: source.hasAuthoritativeError,
   });
   const items = results.items;
+  // The VList keys rows by object: keep each result's row, and its icon's
+  // queries, mounted across keystrokes.
+  const rows = createSearchRowStore(items, itemKey);
   const searchingLine = createSearchingLine(
     source.isSearchingEntities,
     () => items().length > 0
@@ -352,7 +356,7 @@ function MobileNameResults(props: {
       <Show when={items().length > 0}>
         <VList
           ref={setVirtualizer}
-          data={items()}
+          data={rows()}
           role="region"
           aria-label={t('commandMenu.searchResults')}
           class="min-h-0 flex-1 overscroll-none"
