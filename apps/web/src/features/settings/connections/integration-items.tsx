@@ -200,9 +200,8 @@ export function useEmailItems(
 /**
  * One GitHub row for the account link (pull requests, reviews, repositories)
  * and the agent tools, which are managed from its menu. Whether GitHub is
- * connected is the connectors list's answer: for someone on Macro Connect a
- * linked account does not count. The link supplies only the username and
- * the GitHub App setup.
+ * connected is the connectors list's answer. The link supplies only the
+ * username and the GitHub App setup.
  */
 export function useGithubItem(
   model: Accessor<ConnectionsModel>

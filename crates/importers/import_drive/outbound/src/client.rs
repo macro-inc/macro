@@ -162,7 +162,7 @@ impl<S: ApiConnectionsService> DriveApi<S> {
     }
 
     /// The user's Drive session. A connection that cannot download file
-    /// contents (Macro Connect's) is not connected: a plan through it could
+    /// contents is not connected: a plan through it could
     /// be approved but never copy a file.
     async fn session(&self, user: &MacroUserIdStr<'static>) -> Result<Session<S>, DriveError> {
         let session = self.0.open(user).await.map_err(map_error)?;

@@ -27,7 +27,6 @@ export enum ServiceUrl {
   TELEMETRY_INTAKE_URL = 'TELEMETRY_INTAKE_URL',
   MCP_SERVER_URL = 'MCP_SERVER_URL',
   MCP_CHATGPT_SERVICE_URL = 'MCP_CHATGPT_SERVICE_URL',
-  CONNECT_API_URL = 'CONNECT_API_URL',
 }
 
 /**
@@ -68,7 +67,6 @@ const DEV_SERVICE_URLS: ServiceUrlMap = {
   [ServiceUrl.MCP_SERVER_URL]: 'https://dev-gateway.macro.com/mcp',
   [ServiceUrl.MCP_CHATGPT_SERVICE_URL]:
     'https://mcp-chatgpt-worker-dev.macroverse.workers.dev',
-  [ServiceUrl.CONNECT_API_URL]: 'https://connect-dev.macro.com',
 };
 
 /**
@@ -100,7 +98,6 @@ const PROD_SERVICE_URLS: ServiceUrlMap = {
   [ServiceUrl.MCP_SERVER_URL]: 'https://gateway.macro.com/mcp',
   [ServiceUrl.MCP_CHATGPT_SERVICE_URL]:
     'https://mcp-chatgpt-worker.macroverse.workers.dev',
-  [ServiceUrl.CONNECT_API_URL]: 'https://connect.macro.com',
 };
 
 /**

@@ -55,18 +55,6 @@ async fn usable_app_connections_are_connected() {
     assert_eq!(connected, [app("figma"), app("github"), app("linear")]);
 }
 
-/// A flagged owner's connection through Macro Connect counts; an unflagged
-/// owner's would not, which the services decide.
-#[tokio::test]
-async fn a_flagged_owners_connect_connection_is_connected() {
-    let fake = FakeConnectors::new()
-        .with_connect_app("linear", true)
-        .with_macro_connect_enabled(&owner())
-        .with_connection(&owner(), held("linear"));
-
-    assert_eq!(sorted_slugs(&apps(&fake)).await, ["linear"]);
-}
-
 /// The aliases of one app count as that app.
 #[tokio::test]
 async fn an_aliased_app_is_connected_under_its_canonical_slug() {
