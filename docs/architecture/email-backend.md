@@ -329,9 +329,11 @@ removal recovery keeps until then
 (`core/src/mailbox/lifecycle/recovery.rs`). The default-off service flag
 `enable-email-link-removal-recovery`, evaluated for `email-inbox-lifecycle`,
 also lets failing Microsoft subscription cleanup end after 30 minutes. Effect
-attempts are traced regardless of the flag. The lifecycle publisher scans for
-orphaned removals every 10 minutes, using bounded pages and a process-local cursor;
-it queues at most 100 deletes whose removal began over an hour ago. Queued deletes
+attempts are traced regardless of the flag. Each lifecycle publisher scans for
+orphaned removals every 10 minutes, using bounded pages and a process-local cursor.
+An advisory lock prevents overlapping sweeps, but replicas can sweep sequentially
+within that interval. Each sweep queues at most 100 deletes whose removal began
+over an hour ago. Queued deletes
 are resent after one hour, doubling to 24 hours, until purge removes them. A restart
 revisits pages safely. The publisher owns recovery because the refresh Lambda has
 no PostHog reader.
