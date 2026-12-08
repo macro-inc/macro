@@ -108,7 +108,7 @@ describe('standalone compose controller', () => {
         await vi.advanceTimersByTimeAsync(0);
         expect(context.notices.feedback.failure).toHaveBeenCalledTimes(2);
         expect(context.drafts.transferDraft).not.toHaveBeenCalled();
-        expect(root.state.context.fromAddress?.()).toBeUndefined();
+        expect(root.state.context.fromAddress?.()).toBe(inbox.email_address);
         expect(
           root.editor.getEditorState().read(() => $getRoot().getTextContent())
         ).toBe('Keep this authored message');

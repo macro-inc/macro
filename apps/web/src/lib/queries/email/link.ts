@@ -122,7 +122,10 @@ export function emailLinksQueryOptions(
       // A recovery read also settles Mail's separate account list. Refresh
       // only on completion, not on every interval while deletion continues.
       if (removalFinished)
-        fireAndForget(refreshSenderCatalog(), 'email-link-removal-complete');
+        fireAndForget(
+          refreshSenderCatalog({ afterPending: true }),
+          'email-link-removal-complete'
+        );
       return withInboxRemovals(queryClient, account, links);
     },
     enabled: !!account && enabled,
@@ -294,9 +297,11 @@ export function useNonPrimaryEmailLinkIdHeader() {
     nonPrimaryEmailLinkIdHeader(linkId, primaryLinkId());
 }
 
-async function refreshSenderCatalog(): Promise<void> {
+async function refreshSenderCatalog(options?: {
+  afterPending?: boolean;
+}): Promise<void> {
   try {
-    await refreshMailAccounts();
+    await refreshMailAccounts(undefined, options);
   } catch (error) {
     Telemetry.error(error);
   }

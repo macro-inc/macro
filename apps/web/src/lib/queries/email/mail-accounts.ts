@@ -1,3 +1,4 @@
+import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
 import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/normalized-cache-exchange';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { MailAccountsDocument } from '@service-storage/graphql/generated/graphql';
@@ -10,30 +11,53 @@ import { queryClient } from '../client';
 import { confirmedInboxRemovalIds } from './link-removal';
 
 /** Reconcile account edits with mounted composers and the durable catalog. */
-export function refreshMailAccounts(parentSpan?: Span): Promise<void> {
+export function refreshMailAccounts(
+  parentSpan?: Span,
+  options: { afterPending?: boolean } = {}
+): Promise<void> {
   const refresh = async (span: Span) => {
     try {
       const client = getGraphqlSoupClient();
+      const isCurrent = captureQueryAuthorization();
       const operation = client.createRequestOperation(
         'query',
         createRequest(MailAccountsDocument, {}),
-        { requestPolicy: 'network-only' }
+        {
+          requestPolicy: 'network-only',
+          ...(options.afterPending && { allowOfflineFallback: false }),
+        }
       );
       const fetch = operation.context.fetch;
       // urql schedules the transport later. Re-enter the refresh context at
       // dispatch, retaining the client's configured authentication/cache host.
-      const result = await client
-        .executeRequestOperation({
-          ...operation,
-          context: {
-            ...operation.context,
-            ...(fetch && {
-              fetch: (input: RequestInfo | URL, init?: RequestInit) =>
-                span.run(() => fetch(input, init)),
-            }),
-          },
-        })
-        .toPromise();
+      const read = () =>
+        client
+          .executeRequestOperation({
+            ...operation,
+            context: {
+              ...operation.context,
+              ...(fetch && {
+                fetch: (input: RequestInfo | URL, init?: RequestInit) =>
+                  span.run(() => fetch(input, init)),
+              }),
+            },
+          })
+          .toPromise();
+      if (options.afterPending) {
+        // urql can join a pre-removal request even with network-only. Drain
+        // that result and its write before issuing the completion read.
+        const pending = await read();
+        const metadata = normalizedCacheResultMetadata(pending);
+        if (metadata?.source === 'live-network') {
+          try {
+            await metadata.persistence;
+          } catch (error) {
+            Telemetry.error(error);
+          }
+        }
+        if (!isCurrent() || client !== getGraphqlSoupClient()) return;
+      }
+      const result = await read();
       // A nullable sendAs error must not discard healthy inboxes or their aliases.
       if (!result.data)
         throw (

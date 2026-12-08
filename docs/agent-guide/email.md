@@ -164,7 +164,8 @@ removal shows the completion toast, once; other tabs update their lists silently
 While an owned inbox is removing, the open links query also checks every 30
 seconds so a missed completion event does not leave the row stuck. Recovery
 checks stop when no owned removal remains; shared removals do not start them.
-When a read confirms completion, it refreshes Mail's account catalog once too.
+When a read confirms completion, it drains any older account-catalog request
+and then reads Mail's catalog afresh, so an earlier response cannot keep the row.
 Reloading that tab or changing sign-in drops the pending notice. Removing a
 delegated inbox still drops its row and shows its immediate confirmation.
 In the initiating session, a successful owned removal stays disabled even if
@@ -176,7 +177,9 @@ The original sender stays selected even when it was chosen implicitly. A saved
 draft whose inbox is unavailable keeps the existing sender-switch restriction:
 reconnect its original inbox before changing its sender. Its text remains intact.
 Edits made after Send is refused still save locally under that original inbox,
-even when another connected inbox has become primary.
+even when another connected inbox has become primary. This also applies before
+the first Send: the first autosave retains the inbox and sender address together;
+a disconnected sender never takes its address from another usable inbox.
 
 Each inbox row shows import progress and **Reconnect** when sign-in is needed;
 a delegate of an IMAP inbox sees **Ask the inbox owner to reconnect.** instead,

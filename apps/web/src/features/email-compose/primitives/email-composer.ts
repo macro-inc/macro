@@ -19,6 +19,7 @@ import {
   createSignal,
   on,
   onCleanup,
+  untrack,
 } from 'solid-js';
 import { unwrap } from 'solid-js/store';
 import type { MessageOperationSourceFactory } from '../../email-message/context/message-operation-source';
@@ -198,7 +199,7 @@ export function createEmailComposer(props: EmailComposerOptions) {
   const link = createMemo(() => {
     const inboxes = props.accounts.inboxes();
     if (inboxes.length === 0) return undefined;
-    // An explicit sender must resolve before sending from that account.
+    // An explicit or captured sender must resolve before sending from that account.
     const selectedInboxId = form.selectedInboxId();
     if (selectedInboxId !== undefined) {
       return inboxes.find((inbox) => inbox.id === selectedInboxId);
@@ -382,8 +383,17 @@ export function createEmailComposer(props: EmailComposerOptions) {
     ) {
       return null;
     }
+    // Retain the inbox and address together on the first draft capture, before
+    // either can disappear from the usable catalog. Explicit sender changes
+    // replace this same form identity before capturing their next draft.
+    const currentLink = link();
+    if (currentLink)
+      form.retainSender(
+        currentLink.id,
+        form.senderEmail() ?? currentLink.email_address
+      );
     return {
-      sender_email: form.senderEmail() ?? link()?.email_address,
+      sender_email: form.senderEmail(),
       bcc: form.recipients().bcc.map(convertEmailRecipientToContactInfo),
       body_html: prepared.bodyHtml,
       cc: form.recipients().cc.map(convertEmailRecipientToContactInfo),
@@ -552,15 +562,18 @@ export function createEmailComposer(props: EmailComposerOptions) {
     string | undefined
   >({
     ...createDraftSaveNotice(props.notices.feedback),
-    capture: () => ({
-      draft: collectDraft(),
-      // Losing access pauses sending, but must not move later local edits to
-      // the adapter's primary inbox under the same saved draft identity.
-      inboxId: form.selectedInboxId() ?? persistedInboxId() ?? activeInboxId(),
-      generation: identityVersion,
-      revision: editVersion,
-      attachments: [...form.attachments.list()],
-    }),
+    // Capturing must not subscribe the provider that mounted this composer;
+    // retaining the sender would otherwise reenter that mount.
+    capture: () =>
+      untrack(() => ({
+        draft: collectDraft(),
+        // Losing access pauses sending, but must not move later local edits to
+        // the adapter's primary inbox under the same saved draft identity.
+        inboxId: form.selectedInboxId() ?? persistedInboxId(),
+        generation: identityVersion,
+        revision: editVersion,
+        attachments: [...form.attachments.list()],
+      })),
     persist: persistDraft,
     saveLocalSnapshot: async (snapshot) => {
       if (snapshot.generation !== identityVersion) return;

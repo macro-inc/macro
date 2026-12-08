@@ -89,6 +89,54 @@ const directions = [
   ['Gmail', 'Outlook', gmail, outlook],
 ] as const;
 
+it('retains the autosaved inbox and sender when it disconnects before the first Send', async () => {
+  const context = createComposeContext();
+  const original = { ...gmail, id: 'inbox' };
+  const other = { ...outlook, id: 'other' };
+  const [inboxes, setInboxes] = createSignal([original, other]);
+  context.accounts.inboxes = inboxes;
+  context.accounts.primaryId = () => inboxes()[0]?.id;
+  context.drafts.saveLocalDraft = (input) =>
+    localDrafts.saveLocalDraft({
+      ...input,
+      inboxId: input.inboxId ?? context.accounts.primaryId(),
+    });
+  const saved = Promise.withResolvers<SaveEmailDraft>();
+  context.drafts.saveDraft = vi.fn(async (input) => {
+    saved.resolve(input);
+    return {
+      draftId: input.draft.db_id ?? input.clientHandles!.draftId,
+      threadId: input.draft.thread_db_id ?? input.clientHandles?.threadId,
+      inboxId: input.inboxId,
+    };
+  });
+  const root = mountEmailComposer(context);
+  try {
+    root.edit('Autosave before sending');
+    const input = await saved.promise;
+    const draftId = input.draft.db_id ?? input.clientHandles!.draftId;
+    expect(await localDrafts.readLocalDraft(draftId)).toMatchObject({
+      inboxId: original.id,
+      senderEmail: original.email_address,
+    });
+
+    setInboxes([other]);
+    root.edit('Keep the original envelope');
+    await root.state.flushLocal();
+    expect(await localDrafts.readLocalDraft(draftId)).toMatchObject({
+      inboxId: original.id,
+      senderEmail: original.email_address,
+      content: { sender_email: original.email_address },
+    });
+    root.state.context.onSend();
+    await root.state.flushLocal();
+    expect(context.delivery.sendMessage).not.toHaveBeenCalled();
+    expect(root.state.context.fromAddress?.()).toBe(original.email_address);
+  } finally {
+    root.dispose();
+  }
+});
+
 it.each([true, false])(
   'keeps later local edits on the disconnected sender after Send is refused (explicit: %s)',
   async (explicit) => {
