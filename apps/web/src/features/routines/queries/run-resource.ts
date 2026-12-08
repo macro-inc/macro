@@ -286,9 +286,9 @@ export function toHistoryRecord(record: {
 
 function toChainRoutine(routine: CascadeRunRoutine): ChainRoutine {
   return {
-    routineId: routine.routine_id,
+    ...(routine.routine_id ? { routineId: routine.routine_id } : {}),
     ...(routine.routine_name ? { name: routine.routine_name } : {}),
-    ...(routine.owner ? { owner: routine.owner } : {}),
+    ...(routine.others ? { others: true } : {}),
     ...(routine.deleted ? { deleted: true } : {}),
     ...(routine.run_id ? { runId: routine.run_id } : {}),
   };
@@ -302,13 +302,16 @@ export function toRunChain(response: RunCascadeResponse): RunChain {
     runs: response.runs.map((run) => ({
       ...toChainRoutine(run),
       id: run.id,
-      parentRunId: run.parent_run_id,
-      parentRoutineId: run.parent_routine_id,
+      ...(run.parent_run_id ? { parentRunId: run.parent_run_id } : {}),
+      ...(run.parent_routine_id
+        ? { parentRoutineId: run.parent_routine_id }
+        : {}),
       depth: run.depth,
       via: run.via,
       outcome: run.outcome,
       blockedCount: run.blocked_count,
       createdAt: run.created_at,
     })),
+    hiddenRuns: response.hidden_runs ?? 0,
   };
 }

@@ -1774,8 +1774,10 @@ its probability bar, each action with a check or a cross and its reason, and
 of routines adds **Started by <routine> ↗ · step N of a chain** under its
 header (the link opens that routine when it is yours), a **Started** list of
 the runs it started or was kept from starting, and **View chain**, a tree from
-the chain's first run (**started the chain**) with **← this run** marked (another person's routine
-reads **a routine of <name>**, a deleted one **a deleted routine**). Below 720px the list
+the chain's first run (**started the chain**) with **← this run** marked (only the reader's
+routines, the runs that started them and the runs they started; another
+person's routine reads **someone else’s routine**, a deleted one **a deleted
+routine**, and the rest folds into **N more runs**). Below 720px the list
 shows alone and a run opens full width with a **Runs** back button. A run that
 only ran its agent opens its session when clicked or on Enter; Shift opens it
 in another split. **Back to routines** returns to the list in the same pane.

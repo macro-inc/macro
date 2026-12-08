@@ -81,8 +81,6 @@ type RoutineHistoryProps = {
    * loops; undefined for one they can't see or that is gone.
    */
   routineName?: (id: string) => string | undefined;
-  /** A person's name for their user id. */
-  person?: (id: string) => string;
   /** The chain of routines of a run or "Not started" record, by its id. */
   createRunChain?: (
     runId: Accessor<string | undefined>
@@ -679,13 +677,11 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                   <RunStartedList
                     chain={loaded()}
                     recordId={record().id ?? ''}
-                    person={props.person ?? (() => 'someone')}
                     onOpenRoutine={props.onOpenRoutine}
                   />
                   <RunChainView
                     chain={loaded()}
                     recordId={record().id ?? ''}
-                    person={props.person ?? (() => 'someone')}
                     onOpenRoutine={props.onOpenRoutine}
                     open={open}
                   />

@@ -30,6 +30,7 @@ function run(
     id,
     routineId,
     name: NAMES[routineId],
+    routineId,
     runId: `run-${id}`,
     parentRunId,
     parentRoutineId: 'triage',
@@ -45,6 +46,7 @@ function run(
 // Triage inbox → Notify team → (File follow-up task, Triage inbox refused).
 const CHAIN: RunChain = {
   cascadeId: 'root-run',
+  hiddenRuns: 0,
   root: { routineId: 'triage', name: 'Triage inbox', runId: 'root-run' },
   runs: [
     run('a', 'notify', 'root-run'),
@@ -69,12 +71,20 @@ describe('a run’s chain of routines', () => {
     ]);
   });
 
-  it('keeps a run whose parent the bounded read left out, under the first run', () => {
+  it('hangs a run whose parent isn’t shown under the first run, behind the hidden runs', () => {
     const tree = chainTree({
       ...CHAIN,
-      runs: [run('x', 'notify', 'run-missing')],
+      root: { others: true },
+      hiddenRuns: 3,
+      runs: [
+        run('x', 'notify', 'run-missing'),
+        run('y', 'file', '', { parentRunId: undefined }),
+        run('z', 'file', 'run-x'),
+      ],
     });
-    expect(tree.children.map((node) => node.key)).toEqual(['x']);
+    expect(tree.children).toEqual([]);
+    expect(tree.detached.map((node) => node.key)).toEqual(['x', 'y']);
+    expect(tree.detached[0]?.children.map((node) => node.key)).toEqual(['z']);
   });
 
   it('finds this run by its run id, and a "Not started" record by its row id', () => {
@@ -102,16 +112,9 @@ describe('a run’s chain of routines', () => {
   });
 
   it('names only the reader’s own routines', () => {
-    const person = (id: string) => (id === 'user-dana' ? 'Dana' : id);
-    expect(chainRoutineName({ routineId: 'a', name: 'Mine' }, person)).toBe(
-      'Mine'
-    );
-    expect(
-      chainRoutineName({ routineId: 'a', owner: 'user-dana' }, person)
-    ).toBe('a routine of Dana');
-    expect(chainRoutineName({ routineId: 'a', deleted: true }, person)).toBe(
-      'a deleted routine'
-    );
+    expect(chainRoutineName({ routineId: 'a', name: 'Mine' })).toBe('Mine');
+    expect(chainRoutineName({ others: true })).toBe('someone else’s routine');
+    expect(chainRoutineName({ deleted: true })).toBe('a deleted routine');
   });
 });
 

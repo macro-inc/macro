@@ -515,7 +515,6 @@ export function RoutineDetailView(props: {
                 records={props.source.history()}
                 routineId={routine().id}
                 routineName={props.source.routineName}
-                person={person}
                 createRunChain={props.source.createRunChain}
                 onOpenSettings={() => setTab('settings')}
                 describeStart={(record) =>

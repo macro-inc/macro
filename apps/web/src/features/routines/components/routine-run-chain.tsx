@@ -9,6 +9,7 @@ import {
   chainOutcomeLabel,
   chainRoutineName,
   chainTree,
+  hiddenRunsLabel,
   isChainNodeFor,
   type RunChain,
   runsStartedBy,
@@ -19,8 +20,6 @@ type ChainProps = {
   chain: RunChain;
   /** The run (or "Not started" record) the page shows. */
   recordId: string;
-  /** A person's name for their user id. */
-  person: (id: string) => string;
   /** Opens one of the reader's routines. */
   onOpenRoutine?: (id: string) => void;
 };
@@ -38,14 +37,18 @@ function clockTime(iso: string): string {
 /** A routine's name, a link when the reader owns it. */
 function RoutineName(props: {
   routine: ChainRoutine;
-  person: (id: string) => string;
   onOpenRoutine?: (id: string) => void;
   class?: string;
 }) {
-  const name = () => chainRoutineName(props.routine, props.person);
+  const name = () => chainRoutineName(props.routine);
+  const open = () => {
+    const id = props.routine.routineId;
+    const open = props.onOpenRoutine;
+    return id && open ? () => open(id) : undefined;
+  };
   return (
     <Show
-      when={props.routine.name ? props.onOpenRoutine : undefined}
+      when={open()}
       fallback={
         <span class={cn('min-w-0 truncate', props.class)}>{name()}</span>
       }
@@ -57,7 +60,7 @@ function RoutineName(props: {
             'min-w-0 truncate text-left underline-offset-2 not-touch:hover:underline',
             props.class
           )}
-          onClick={() => open()(props.routine.routineId)}
+          onClick={() => open()()}
         >
           {name()}
         </button>
@@ -93,7 +96,6 @@ export function RunStartedList(props: ChainProps) {
               <li class="flex min-w-0 flex-wrap items-baseline gap-x-2 gap-y-0.5 text-sm">
                 <RoutineName
                   routine={run}
-                  person={props.person}
                   onOpenRoutine={props.onOpenRoutine}
                   class="font-medium text-ink"
                 />
@@ -123,7 +125,6 @@ function ChainBranch(props: ChainProps & { node: ChainNode; depth: number }) {
       >
         <RoutineName
           routine={props.node.routine}
-          person={props.person}
           onOpenRoutine={props.onOpenRoutine}
           class="text-ink"
         />
@@ -146,9 +147,26 @@ function ChainBranch(props: ChainProps & { node: ChainNode; depth: number }) {
           <span class="text-xs font-medium text-ink-muted">← this run</span>
         </Show>
       </div>
-      <Show when={props.node.children.length > 0}>
+      <Show
+        when={
+          props.node.children.length > 0 ||
+          props.node.detached.length > 0 ||
+          (props.depth === 0 && props.chain.hiddenRuns > 0)
+        }
+      >
         <ul class="ml-3 grid min-w-0 gap-1 border-l border-edge pl-2">
           <For each={props.node.children}>
+            {(child) => (
+              <ChainBranch {...props} node={child} depth={props.depth + 1} />
+            )}
+          </For>
+          {/* The runs the reader isn't shown, then those of theirs they led to. */}
+          <Show when={props.depth === 0 && props.chain.hiddenRuns > 0}>
+            <li class="px-2 py-1 text-xs text-ink-muted">
+              {hiddenRunsLabel(props.chain.hiddenRuns)}
+            </li>
+          </Show>
+          <For each={props.node.detached}>
             {(child) => (
               <ChainBranch {...props} node={child} depth={props.depth + 1} />
             )}
@@ -168,7 +186,7 @@ export function RunChainView(props: ChainProps & { open?: boolean }) {
   const [open, setOpen] = createSignal(props.open ?? false);
   const tree = () => chainTree(props.chain);
   return (
-    <Show when={props.chain.runs.length > 0}>
+    <Show when={props.chain.runs.length > 0 || props.chain.hiddenRuns > 0}>
       <section aria-label="Chain" class="grid gap-1.5">
         <button
           type="button"
