@@ -1491,6 +1491,188 @@ it('clears a server NOT_FOUND once a slow-identity unsynced local draft loads fr
   }
 });
 
+it('does not carry NOT_FOUND when a failed resolver returns emailThread: null with a non-structural error', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  initializeClientMock.mockReset();
+  executeQueryMock.mockReset();
+  cacheEnabledMock.mockReturnValue(true);
+  let answer = (_result: unknown) => {};
+  hostMock.mockReturnValue({
+    readRecordsByKeys: () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    onCacheChanged: () => () => {},
+  });
+  const executions: Array<{
+    emit(
+      data?: EmailThreadPageQuery,
+      error?: CombinedError,
+      stale?: boolean,
+      metadata?: NormalizedCacheResultMetadata
+    ): void;
+  }> = [];
+  executeQueryMock.mockImplementation(
+    (
+      request: GraphQLRequest<
+        EmailThreadPageQuery,
+        EmailThreadPageQueryVariables
+      >,
+      context: Partial<OperationContext>
+    ) => {
+      const stream = makeSubject<OperationResult<EmailThreadPageQuery>>();
+      const operation = makeOperation('query', request, {
+        url: '/graphql',
+        requestPolicy: 'cache-first',
+        ...context,
+      });
+      executions.push({
+        emit: (data, error, stale = false, metadata) => {
+          const base: OperationResult<EmailThreadPageQuery> = {
+            operation,
+            stale,
+            hasNext: false,
+            data,
+            error,
+          };
+          stream.next(metadata ? withResultMetadata(base, metadata) : base);
+        },
+      });
+      return stream.source;
+    }
+  );
+  const root = createRoot((dispose) => ({
+    dispose,
+    ...createGraphqlEmailThreadQuery(
+      () => 'thread-1',
+      () => ({ enabled: true })
+    ),
+  }));
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(executions).toHaveLength(1);
+    executions[0].emit(
+      { user: { ...cachedPage.user, emailThread: null } },
+      new CombinedError({
+        graphQLErrors: [
+          { message: 'Lookup failed', extensions: { code: 'INTERNAL' } },
+        ],
+      })
+    );
+    expect(root.query.isError).toBe(true);
+
+    answer({ revision: '1', records: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(executions).toHaveLength(2);
+    expect(root.query.isError).toBe(false);
+    executions[1].emit(cachedPage, undefined, true, {
+      source: 'normalized-cache-hit',
+    });
+    expect(root.query.isError).toBe(false);
+    expect(root.query.isSuccess).toBe(true);
+    expect(root.query.data?.pages[0].db_id).toBe('thread-1');
+  } finally {
+    root.dispose();
+    vi.useRealTimers();
+  }
+});
+
+it('does not retain a mixed page chain across a same-ID policy change when an alias repoints to another canonical thread', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  initializeClientMock.mockReset();
+  executeQueryMock.mockReset();
+  cacheEnabledMock.mockReturnValue(true);
+  let answer = (_result: unknown) => {};
+  hostMock.mockReturnValue({
+    readRecordsByKeys: () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    onCacheChanged: () => () => {},
+  });
+  const executions: Array<{
+    offset: number;
+    emit(data?: EmailThreadPageQuery, error?: CombinedError): void;
+  }> = [];
+  executeQueryMock.mockImplementation(
+    (
+      request: GraphQLRequest<
+        EmailThreadPageQuery,
+        EmailThreadPageQueryVariables
+      >,
+      context: Partial<OperationContext>
+    ) => {
+      const stream = makeSubject<OperationResult<EmailThreadPageQuery>>();
+      const operation = makeOperation('query', request, {
+        url: '/graphql',
+        requestPolicy: 'cache-first',
+        ...context,
+      });
+      executions.push({
+        offset: request.variables.offset,
+        emit: (data, error) =>
+          stream.next({
+            operation,
+            stale: false,
+            hasNext: false,
+            data,
+            error,
+          }),
+      });
+      return stream.source;
+    }
+  );
+  const pageFor = (id: string, start: number, count: number) => ({
+    user: {
+      ...cachedPage.user,
+      emailThread: {
+        ...cachedPage.user.emailThread!,
+        id,
+        messages: threadMessages(start, count),
+      },
+    },
+  });
+  const root = createRoot((dispose) => ({
+    dispose,
+    ...createGraphqlEmailThreadQuery(
+      () => 'alias-a',
+      () => ({ enabled: true })
+    ),
+  }));
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    executions[0].emit(pageFor('thread-b', 0, 20));
+    const nextPage = root.query.fetchNextPage();
+    executions[1].emit(pageFor('thread-b', 20, 5));
+    await nextPage;
+    expect(root.query.data?.pages.map((page) => page.db_id)).toEqual([
+      'thread-b',
+      'thread-b',
+    ]);
+
+    // Refetch publishes thread-c on page 0 while page 1 still holds thread-b.
+    const pendingRefresh = root.query.refetch();
+    executions[2].emit(pageFor('thread-c', 0, 20));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(executions.map((entry) => entry.offset)).toEqual([0, 20, 0, 20]);
+
+    answer({ revision: '1', records: [] });
+    await vi.advanceTimersByTimeAsync(0);
+    await pendingRefresh;
+    expect(executions).toHaveLength(5);
+    expect(executions[4].offset).toBe(0);
+    expect(root.query.data).toBeUndefined();
+    executions[4].emit(
+      undefined,
+      new CombinedError({ networkError: new TypeError('Failed to fetch') })
+    );
+    expect(root.query.data).toBeUndefined();
+  } finally {
+    root.dispose();
+    vi.useRealTimers();
+  }
+});
+
 it.each(['recovered', 'dropped', 'dropped-then-offline'] as const)(
   'restores retention once a failed continuation page is %s',
   async (resolution) => {

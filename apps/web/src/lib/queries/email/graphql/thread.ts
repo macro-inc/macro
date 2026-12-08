@@ -140,6 +140,24 @@ function isNotFoundOnlyError(error: CombinedError): boolean {
   );
 }
 
+function structuralThreadError(
+  result: Pick<OperationResult<EmailThreadPageQuery>, 'data' | 'error'>
+): CombinedError | undefined {
+  if (result.error) {
+    return isStructuralThreadError(mapGraphqlThreadError(result.error))
+      ? result.error
+      : undefined;
+  }
+  if (result.data?.user.emailThread === null) {
+    return new CombinedError({
+      networkError: new ThrownResultError([
+        { code: 'NOT_FOUND', message: 'Email thread not found' },
+      ]),
+    });
+  }
+  return undefined;
+}
+
 /**
  * How long an open thread waits for the cache to tell a local draft from a
  * server thread before reading it from the server. The lookup normally answers
@@ -402,14 +420,22 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       : target.queried;
   };
   let revokedGeneration = 0;
+  let lastObserverKey = '';
   let livePageCount = 0;
+  let livePageCanonicalId: string | undefined;
+  let livePagesConsistent = false;
   const revokedPages = new Set<number>();
   const authoritativePages = new Set<number>();
+  const resetLivePages = () => {
+    authoritativePages.clear();
+    livePageCount = 0;
+    livePageCanonicalId = undefined;
+    livePagesConsistent = false;
+  };
   const syncRevokedGeneration = (generation: number) => {
     if (revokedGeneration === generation) return;
     revokedPages.clear();
-    authoritativePages.clear();
-    livePageCount = 0;
+    resetLivePages();
     revokedGeneration = generation;
   };
   let activeQuery: GraphqlEmailThreadQuery<TData> | undefined;
@@ -429,18 +455,28 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
   };
   const shouldKeepPreviousData = () => {
     const target = queryTarget();
+    const kind = identity()?.kind;
+    const observerKey = `${target.generation}:${threadRequestPolicy(kind)}:${unresolvedInCache(kind) ? 'no-persist' : 'persist'}`;
+    const observerChanged = observerKey !== lastObserverKey;
+    lastObserverKey = observerKey;
     syncRevokedGeneration(target.generation);
-    if (untrack(returnedIdentity)?.generation !== target.generation) {
+    const returned = untrack(returnedIdentity);
+    if (
+      returned?.generation !== target.generation ||
+      !livePagesConsistent ||
+      livePageCanonicalId !== returned.canonical
+    ) {
+      if (observerChanged) resetLivePages();
       return false;
     }
     if (
       revokedPages.size > 0 ||
       untrack(revokedError)?.generation === target.generation
     ) {
-      authoritativePages.clear();
-      livePageCount = 0;
+      if (observerChanged) resetLivePages();
       return false;
     }
+    if (observerChanged) authoritativePages.clear();
     return true;
   };
   const query = createUrqlInfiniteQuery<
@@ -487,17 +523,7 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       const target = untrack(queryTarget);
       if (queried !== target.queried) return;
       syncRevokedGeneration(target.generation);
-      const structuralError =
-        result.error &&
-        isStructuralThreadError(mapGraphqlThreadError(result.error))
-          ? result.error
-          : result.data?.user.emailThread === null
-            ? new CombinedError({
-                networkError: new ThrownResultError([
-                  { code: 'NOT_FOUND', message: 'Email thread not found' },
-                ]),
-              })
-            : undefined;
+      const structuralError = structuralThreadError(result);
       if (structuralError) {
         authoritativePages.delete(pageIndex);
         revokedPages.add(pageIndex);
@@ -545,6 +571,11 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
     },
     select: ({ pages, pageParams }) => {
       livePageCount = pages.length;
+      const firstId = pages[0]?.user.emailThread?.id;
+      livePageCanonicalId = firstId;
+      livePagesConsistent =
+        firstId !== undefined &&
+        pages.every((page) => page.user.emailThread?.id === firstId);
       const mapped = {
         pages: pages.map((page) =>
           mapGraphqlEmailThreadPage(threadFromPage(page))
