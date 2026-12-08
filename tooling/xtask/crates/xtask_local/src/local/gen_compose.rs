@@ -98,6 +98,9 @@ pub struct Sidecars {
     /// The fake deadsimple.email API, in place of the provider. On when the
     /// stack is self-contained and the env names no real provider key.
     pub agent_mailbox_fake_vendor: bool,
+    /// The connector service, built from the macro-inc/connect checkout the
+    /// env names (`MACRO_LOCAL_CONNECTOR`).
+    pub connector: bool,
 }
 
 impl Sidecars {
@@ -113,6 +116,7 @@ impl Sidecars {
             model_emulator: model_emulator::stands_in(mode, env),
             capsolver_emulator: capsolver_emulator::stands_in(mode, env),
             agent_mailbox_fake_vendor: agent_mailbox_fake_vendor::stands_in(mode, env),
+            connector: super::connector::checkout(mode, env).is_some(),
         }
     }
 }
@@ -275,6 +279,13 @@ pub fn generate(
                 ..Default::default()
             }),
         );
+    }
+    if sidecars.connector {
+        for (name, service) in
+            super::connector::services(instance, |alias| net_aliases(&[("services", &[alias])]))?
+        {
+            services.insert(name, Some(service));
+        }
     }
     if sidecars.model_emulator {
         services.insert(

@@ -57,6 +57,7 @@ fn overview(record_type: PipelineRecordType) -> PipelineOverview {
             },
             grant: AccessLevel::Owner,
         },
+        views: Vec::new(),
         fields: vec![
             field("Company", FieldKind::Record(record_type)),
             PipelineField {

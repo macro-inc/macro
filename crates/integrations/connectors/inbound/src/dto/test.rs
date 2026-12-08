@@ -174,7 +174,7 @@ fn a_flagged_import_changes_surface_only_for_users_with_its_flag_on() {
         Connector::new(app(slug), "x".to_owned(), Status::Connected, true, surfaces)
     };
     let api_only = connector("google_drive", Surfaces::new(false, true).downloading(true));
-    // Macro Connect's API, which cannot download file contents.
+    // An API that cannot download file contents.
     let no_downloads = connector("google_drive", Surfaces::new(false, true));
     let mcp_only = connector("google_drive", Surfaces::new(true, false));
 
@@ -194,4 +194,20 @@ fn a_flagged_import_changes_surface_only_for_users_with_its_flag_on() {
     assert!(!on.available(&no_downloads));
     assert!(!on.available(&mcp_only));
     assert!(on.available(&connector("hubspot", Surfaces::new(true, false))));
+}
+
+#[test]
+fn a_removal_says_what_happened_at_the_vendor() {
+    use connectors_core::models::VendorRevocation;
+    let body = |revocation: Option<VendorRevocation>| {
+        serde_json::to_value(RemovedResponse {
+            vendor_revoke: revocation.map(Into::into),
+        })
+        .unwrap()
+    };
+    assert_eq!(
+        body(Some(VendorRevocation::NotRevocable)),
+        serde_json::json!({"vendorRevoke": "notRevocable"})
+    );
+    assert_eq!(body(None), serde_json::json!({"vendorRevoke": null}));
 }
