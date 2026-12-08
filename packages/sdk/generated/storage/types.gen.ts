@@ -40866,6 +40866,41 @@ export type GetGithubPullRequestChangesPatchResponses = {
 
 export type GetGithubPullRequestChangesPatchResponse = GetGithubPullRequestChangesPatchResponses[keyof GetGithubPullRequestChangesPatchResponses];
 
+export type GetGithubPullRequestImageData = {
+    body?: never;
+    path: {
+        /**
+         * The caller's foreign entity record for the pull request
+         */
+        id: string;
+    };
+    query: {
+        /**
+         * The attachment URL as the pull request's Markdown writes it
+         */
+        url: string;
+    };
+    url: '/github_pull_requests/{id}/image';
+};
+
+export type GetGithubPullRequestImageErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    415: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type GetGithubPullRequestImageError = GetGithubPullRequestImageErrors[keyof GetGithubPullRequestImageErrors];
+
+export type GetGithubPullRequestImageResponses = {
+    /**
+     * The image
+     */
+    200: unknown;
+};
+
 export type CreateHarnessPairingData = {
     body: CreatePairingRequest;
     path?: never;
