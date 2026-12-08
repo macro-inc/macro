@@ -210,11 +210,13 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.create_contact_for_team_with_id(team_id, email, name, now, None, None)
+        self.create_contact_for_team_with_id(team_id, email, name, now, None, None, None)
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
     /// `import` stamps an import request's receipt in the same transaction.
+    /// `actor` is the authenticated member: stamp it as creator and refuse
+    /// another member's private record or private parent on replay.
     fn create_contact_for_team_with_id(
         &self,
         team_id: &uuid::Uuid,
@@ -223,6 +225,7 @@ pub trait CompaniesRepository:
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// [`Self::create_contact_for_team`] for an address on a company domain:
@@ -233,7 +236,9 @@ pub trait CompaniesRepository:
     /// blocks the domain or its company is hidden. Returns
     /// [`CrmError::ContactAlreadyExistsForCompany`] when that company, or a
     /// contact without a company, already has the address. Records no mailbox
-    /// source and reads no mail. The caller rules out personal and generic
+    /// source and reads no mail. A company privately reserved by another member
+    /// returns [`CrmError::CompanyDomainPrivate`], including when mail is blocked.
+    /// The caller rules out personal and generic
     /// provider domains and ensures directory metadata for the domain.
     fn create_contact_for_email_domain(
         &self,
@@ -242,11 +247,13 @@ pub trait CompaniesRepository:
         name: &str,
         now: DateTime<Utc>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send {
-        self.create_contact_for_email_domain_with_id(team_id, email, name, now, None, None)
+        self.create_contact_for_email_domain_with_id(team_id, email, name, now, None, None, None)
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
     /// `import` stamps an import request's receipt in the same transaction.
+    /// `actor` is the authenticated member: stamp it as creator and refuse
+    /// another member's private record or private parent on replay.
     fn create_contact_for_email_domain_with_id(
         &self,
         team_id: &uuid::Uuid,
@@ -255,6 +262,7 @@ pub trait CompaniesRepository:
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// The domains `team_id` keeps out of email sync, alphabetically.
@@ -364,11 +372,14 @@ pub trait CompaniesRepository:
             include_hidden,
             None,
             None,
+            None,
         )
     }
 
     /// Create a manual record, reusing the same ID on replay when supplied.
     /// `import` stamps an import request's receipt in the same transaction.
+    /// `actor` is the authenticated member: stamp it as creator and refuse
+    /// another member's private record or private parent on replay.
     #[allow(clippy::too_many_arguments)]
     fn create_contact_for_company_with_id(
         &self,
@@ -380,6 +391,7 @@ pub trait CompaniesRepository:
         include_hidden: bool,
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
+        actor: Option<&str>,
     ) -> impl Future<Output = Result<CrmContact, CrmError>> + Send;
 
     /// Reserve `request` for a record of `kind`, or read its receipt when it

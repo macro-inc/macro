@@ -455,12 +455,16 @@ it, including mail contributed by a former team member. A legacy record with nei
 eligible owner. Contributor provenance remains relevant after consent withdrawal
 while the source rows remain on the record.
 
-Manual company creation and imports record the authenticated member as creator;
+Manual company/person creation and imports record the authenticated member as creator;
 shared-mail and unknown internal authors remain unattributed. Creation and domain
 edits disclose only that a domain is kept private when its holder belongs to
 another member, including to admins and team owners. The private owner retains
 the ordinary duplicate-domain response. Replaying a company creation by ID
-cannot retrieve another member's private record.
+cannot retrieve another member's private record. Person creation also checks its
+private parent before replaying an ID. Filing a new person by email refuses another
+member's private company domain, even if the team blocks mail from that domain;
+it never falls back to creating an unfiled Team person there. A company created
+implicitly by a manual person receives that same creator attribution.
 
 This is a staged foundation, not an available privacy control. The server's
 authoring boundary always refuses changes, even with `enable-crm-private-records`

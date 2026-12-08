@@ -384,3 +384,186 @@ async fn page_route_refuses_outsiders_and_hides_archived_rows_from_members(
     assert_eq!(archived.len(), 11);
     Ok(())
 }
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/private_previews.sql")
+)]
+async fn private_company_manual_people_respect_reservation_and_creator(pool: PgPool) {
+    let app = super::previews::app(pool.clone());
+    let expected = serde_json::json!({
+        "message": "a teammate keeps a company with this domain private",
+        "companyId": null,
+        "companyName": null,
+    });
+    let mut exposed = Vec::new();
+    for (index, actor) in [
+        "macro|teammate@example.com",
+        "macro|admin@example.com",
+        "macro|team-owner@example.com",
+    ]
+    .into_iter()
+    .enumerate()
+    {
+        let (status, response) = super::previews::send(
+            &app,
+            actor,
+            "/contacts",
+            Some(serde_json::json!({
+                "name": "[dev-verify] Requested person",
+                "email": format!("person-{index}@private.example.com"),
+            })),
+        )
+        .await;
+        if status != StatusCode::CONFLICT || response != expected {
+            exposed.push(actor);
+        }
+    }
+    assert!(exposed.is_empty(), "private filing reached {exposed:?}");
+
+    let owner = "macro|record-owner@example.com";
+    for (path, email, expected_parent) in [
+        (
+            "/contacts".to_owned(),
+            Some("owner-person@private.example.com"),
+            Some(Uuid::from_u128(101)),
+        ),
+        ("/contacts".to_owned(), None, None),
+        (
+            format!("/companies/{}/contacts", Uuid::from_u128(101)),
+            Some("parent-person@example.com"),
+            Some(Uuid::from_u128(101)),
+        ),
+    ] {
+        let (status, response) = super::previews::send(
+            &app,
+            owner,
+            &path,
+            Some(serde_json::json!({"name": "[dev-verify] Owned person", "email": email})),
+        )
+        .await;
+        assert_eq!(status, StatusCode::OK, "{response}");
+        let id = Uuid::parse_str(response["id"].as_str().unwrap()).unwrap();
+        let stored = sqlx::query!(
+            "SELECT company_id, created_by FROM crm_contacts WHERE id = $1",
+            id
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(stored.company_id, expected_parent);
+        assert_eq!(stored.created_by.as_deref(), Some(owner));
+    }
+    // A company made implicitly by a manual person has the same creator.
+    let (status, response) = super::previews::send(
+        &app, owner, "/contacts",
+        Some(serde_json::json!({"name": "[dev-verify] New company person", "email": "person@new-company.example.com"})),
+    ).await;
+    assert_eq!(status, StatusCode::OK, "{response}");
+    let id = Uuid::parse_str(response["id"].as_str().unwrap()).unwrap();
+    let stored = sqlx::query!(
+        "SELECT ct.created_by AS contact_creator, co.created_by AS company_creator FROM crm_contacts ct JOIN crm_companies co ON co.id = ct.company_id WHERE ct.id = $1", id,
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(stored.contact_creator.as_deref(), Some(owner));
+    assert_eq!(stored.company_creator.as_deref(), Some(owner));
+
+    sqlx::query!(
+        "INSERT INTO crm_blocked_domains(team_id, domain) VALUES ($1, 'private.example.com')",
+        Uuid::from_u128(10),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let (status, response) = super::previews::send(
+        &app, "macro|teammate@example.com", "/contacts",
+        Some(serde_json::json!({"name": "[dev-verify] Blocked domain person", "email": "blocked-person@private.example.com"})),
+    ).await;
+    assert_eq!(status, StatusCode::CONFLICT);
+    assert_eq!(response, expected);
+    let created = sqlx::query_scalar!(
+        "SELECT COUNT(*) FROM crm_contacts WHERE team_id = $1 AND email = 'blocked-person@private.example.com'",
+        Uuid::from_u128(10),
+    ).fetch_one(&pool).await.unwrap();
+    assert_eq!(created, Some(0));
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures("fixtures/private_previews.sql")
+)]
+async fn private_people_create_replays_require_both_owners(pool: PgPool) {
+    use crm_core::{companies_repo::CompaniesRepository, model::CrmError};
+
+    let repo = CompaniesRepositoryImpl::new(pool);
+    let team = Uuid::from_u128(10);
+    let now = chrono::Utc::now();
+    for actor in [
+        Some("macro|teammate@example.com"),
+        Some("macro|admin@example.com"),
+        Some("macro|team-owner@example.com"),
+        None,
+    ] {
+        for id in [1001, 1002, 1003, 1006] {
+            let result = repo
+                .create_contact_for_team_with_id(
+                    &team,
+                    None,
+                    "[dev-verify] Replay",
+                    now,
+                    Some(Uuid::from_u128(id)),
+                    None,
+                    actor,
+                )
+                .await;
+            assert!(
+                matches!(result, Err(CrmError::ContactNotFoundForTeam)),
+                "{actor:?}: {result:?}"
+            );
+        }
+        let result = repo
+            .create_contact_for_company_with_id(
+                &team,
+                &Uuid::from_u128(102),
+                None,
+                "[dev-verify] Replay",
+                now,
+                true,
+                Some(Uuid::from_u128(1002)),
+                None,
+                actor,
+            )
+            .await;
+        assert!(
+            matches!(result, Err(CrmError::ContactNotFoundForTeam)),
+            "{actor:?}: {result:?}"
+        );
+    }
+    let owner = Some("macro|record-owner@example.com");
+    for id in [1001, 1002, 1003] {
+        let replay = repo
+            .create_contact_for_team_with_id(
+                &team,
+                None,
+                "[dev-verify] Replay",
+                now,
+                Some(Uuid::from_u128(id)),
+                None,
+                owner,
+            )
+            .await
+            .unwrap();
+        assert_eq!(replay.id, Uuid::from_u128(id));
+    }
+    let result = repo
+        .create_contact_for_team_with_id(
+            &team,
+            None,
+            "[dev-verify] Replay",
+            now,
+            Some(Uuid::from_u128(1006)),
+            None,
+            owner,
+        )
+        .await;
+    assert!(matches!(result, Err(CrmError::ContactNotFoundForTeam)));
+}

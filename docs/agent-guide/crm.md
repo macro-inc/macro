@@ -186,6 +186,13 @@ from any section; the row leaves Archived and returns to ordinary lists and Cmd-
 an archived company require that company to be restored first. There is no permanent
 explanatory banner or recovery UI inside Cmd-K.
 
+Manual company and person creation records the authenticated creator. An email
+at another member's private company domain is refused without revealing the
+company's identity, including when mail from that domain is blocked. The private
+owner may still add a person there. Replaying a person creation cannot bypass
+its own or its parent company's private ownership. Private authoring remains
+unavailable during the staged rollout.
+
 Verify company domain validation by creating a company with an allowed business
 domain, then adding a contact whose email matches it. Personal email provider
 domains must still be rejected as company domains.

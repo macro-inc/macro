@@ -26,6 +26,7 @@ async fn manual_contact_replay_stays_scoped_to_its_company(pool: PgPool) -> anyh
             false,
             Some(id),
             None,
+            None,
         ),
         repo.create_contact_for_company_with_id(
             &team_id,
@@ -35,6 +36,7 @@ async fn manual_contact_replay_stays_scoped_to_its_company(pool: PgPool) -> anyh
             now,
             false,
             Some(id),
+            None,
             None,
         ),
     )?;
@@ -50,6 +52,7 @@ async fn manual_contact_replay_stays_scoped_to_its_company(pool: PgPool) -> anyh
             now,
             false,
             Some(id),
+            None,
             None,
         )
         .await,
@@ -581,6 +584,7 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_contact(
         now,
         Some(reservation.record_id),
         mark.clone(),
+        None,
     )
     .await?;
     sqlx::query!(
@@ -598,6 +602,7 @@ async fn a_stale_import_writer_does_not_remake_a_deleted_contact(
             now,
             Some(reservation.record_id),
             mark,
+            None,
         )
         .await;
 

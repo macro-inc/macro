@@ -230,6 +230,7 @@ impl CompaniesRepository for StubRepo {
         _include_hidden: bool,
         _id: Option<uuid::Uuid>,
         _import: Option<crate::import_requests::ImportMark>,
+        _actor: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
         self.created_contact_emails
             .lock()
@@ -290,6 +291,7 @@ impl CompaniesRepository for StubRepo {
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
         _import: Option<crate::import_requests::ImportMark>,
+        _actor: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }
@@ -302,6 +304,7 @@ impl CompaniesRepository for StubRepo {
         _now: DateTime<Utc>,
         _id: Option<uuid::Uuid>,
         _import: Option<crate::import_requests::ImportMark>,
+        _actor: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
         unimplemented!()
     }

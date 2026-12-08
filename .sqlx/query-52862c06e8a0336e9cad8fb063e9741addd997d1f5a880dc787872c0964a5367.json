@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT ((ct.visibility = 'team' OR ct.user_id = $3)\n                        AND (ct.company_id IS NULL OR co.visibility = 'team' OR co.user_id = $3))\n                       IS TRUE AS \"visible!\"\n               FROM crm_contacts ct\n               LEFT JOIN crm_companies co ON co.id = ct.company_id AND co.team_id = ct.team_id\n               WHERE ct.id = $1 AND ct.team_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "visible!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "52862c06e8a0336e9cad8fb063e9741addd997d1f5a880dc787872c0964a5367"
+}

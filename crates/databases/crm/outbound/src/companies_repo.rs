@@ -1169,6 +1169,34 @@ impl CompaniesRepositoryImpl {
         Ok((winner, false))
     }
 
+    /// Refuse a replay before hydrating a private person or its private parent.
+    /// The caller holds the team's privacy lock through hydration.
+    async fn refuse_private_contact(
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        team_id: &Uuid,
+        id: &Uuid,
+        actor: Option<&str>,
+    ) -> Result<(), CrmError> {
+        let visible = sqlx::query_scalar!(
+            r#"SELECT ((ct.visibility = 'team' OR ct.user_id = $3)
+                        AND (ct.company_id IS NULL OR co.visibility = 'team' OR co.user_id = $3))
+                       IS TRUE AS "visible!"
+               FROM crm_contacts ct
+               LEFT JOIN crm_companies co ON co.id = ct.company_id AND co.team_id = ct.team_id
+               WHERE ct.id = $1 AND ct.team_id = $2"#,
+            id,
+            team_id,
+            actor,
+        )
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if visible == Some(false) {
+            return Err(CrmError::ContactNotFoundForTeam);
+        }
+        Ok(())
+    }
+
     /// Inserts a `manually_created` contact for the team. With
     /// `file_by_domain`, the contact goes under the company for its email
     /// domain when [`Self::company_for_manual_contact`] names one.
@@ -1185,6 +1213,7 @@ impl CompaniesRepositoryImpl {
         file_by_domain: bool,
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
+        actor: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
         let normalized_email = email.map(str::to_ascii_lowercase);
         let domain = normalized_email
@@ -1192,11 +1221,12 @@ impl CompaniesRepositoryImpl {
             .and_then(|email| email.split_once('@'))
             .map(|(_, domain)| domain);
 
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = self.begin_population().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::lock_email_privacy(&mut tx, *team_id, false).await?;
 
         // Serialize manual identity creation with other writes for this domain.
         // Contribution exclusions never change record visibility.
@@ -1211,6 +1241,7 @@ impl CompaniesRepositoryImpl {
         if let Some(id) = id {
             Self::lock_team_domain(&mut tx, team_id, &format!("create-contact:{id}")).await?;
             Self::refuse_made_import(&mut tx, import.as_ref()).await?;
+            Self::refuse_private_contact(&mut tx, team_id, &id, actor).await?;
             if let Some(contact) = Self::read_contact(&mut *tx, team_id, &id, false).await? {
                 Self::mark_import(&mut tx, import).await?;
                 tx.commit()
@@ -1222,7 +1253,8 @@ impl CompaniesRepositoryImpl {
 
         let company_id = match domain.filter(|_| file_by_domain) {
             Some(domain) => {
-                match Self::company_for_manual_contact(&mut tx, team_id, domain, now).await? {
+                match Self::company_for_manual_contact(&mut tx, team_id, domain, now, actor).await?
+                {
                     ManualContactCompany::Company { id, .. } => Some(id),
                     ManualContactCompany::BlockedDomain | ManualContactCompany::Hidden => None,
                 }
@@ -1236,8 +1268,8 @@ impl CompaniesRepositoryImpl {
             Some(company_id) => sqlx::query_scalar!(
                 r#"
                 INSERT INTO crm_contacts
-                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created, id)
-                SELECT $1, $2, $3, $4, $5, $5, TRUE, COALESCE($6, gen_random_uuid())
+                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created, id, created_by)
+                SELECT $1, $2, $3, $4, $5, $5, TRUE, COALESCE($6, gen_random_uuid()), $7
                 WHERE NOT EXISTS (
                     SELECT 1 FROM crm_contacts
                     WHERE team_id = $1 AND LOWER(email) = $3 AND company_id IS NULL
@@ -1251,14 +1283,15 @@ impl CompaniesRepositoryImpl {
                 name,
                 now,
                 id,
+                actor,
             )
             .fetch_optional(&mut *tx)
             .await,
             None => sqlx::query_scalar!(
                 r#"
                 INSERT INTO crm_contacts
-                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created, id)
-                VALUES ($1, NULL, $2, $3, $4, $4, TRUE, COALESCE($5, gen_random_uuid()))
+                    (team_id, company_id, email, name, first_interaction, last_interaction, manually_created, id, created_by)
+                VALUES ($1, NULL, $2, $3, $4, $4, TRUE, COALESCE($5, gen_random_uuid()), $6)
                 ON CONFLICT (team_id, LOWER(email)) WHERE company_id IS NULL DO NOTHING
                 RETURNING id
                 "#,
@@ -1267,6 +1300,7 @@ impl CompaniesRepositoryImpl {
                 name,
                 now,
                 id,
+                actor,
             )
             .fetch_optional(&mut *tx)
             .await,
@@ -1466,8 +1500,9 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
+        actor: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
-        self.insert_manual_contact(team_id, email, name, now, false, id, import)
+        self.insert_manual_contact(team_id, email, name, now, false, id, import, actor)
             .await
     }
 
@@ -1480,9 +1515,10 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         now: DateTime<Utc>,
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
+        actor: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
         let contact = self
-            .insert_manual_contact(team_id, Some(email), name, now, true, id, import)
+            .insert_manual_contact(team_id, Some(email), name, now, true, id, import, actor)
             .await?;
         tracing::Span::current().record("filed", contact.company_id.is_some());
         Ok(contact)
@@ -1652,14 +1688,16 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         include_hidden: bool,
         id: Option<uuid::Uuid>,
         import: Option<ImportMark>,
+        actor: Option<&str>,
     ) -> Result<CrmContact, CrmError> {
         let normalized_email = email.map(str::to_ascii_lowercase);
 
-        let mut tx = self
-            .pool
-            .begin()
+        let mut tx = self.begin_population().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::lock_email_privacy(&mut tx, *team_id, false).await?;
 
         if let Some((_, domain)) = normalized_email
             .as_deref()
@@ -1675,6 +1713,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         if let Some(id) = id {
             Self::lock_team_domain(&mut tx, team_id, &format!("create-contact:{id}")).await?;
             Self::refuse_made_import(&mut tx, import.as_ref()).await?;
+            Self::refuse_private_contact(&mut tx, team_id, &id, actor).await?;
         }
 
         // Scope + authorize on the company row. FOR UPDATE serializes
@@ -1689,11 +1728,13 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             WHERE id = $1
               AND team_id = $2
               AND ($3 OR hidden = FALSE)
+              AND (visibility = 'team' OR user_id = $4)
             FOR UPDATE
             "#,
             company_id,
             team_id,
             include_hidden,
+            actor,
         )
         .fetch_optional(&mut *tx)
         .await
@@ -1726,8 +1767,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         let row = sqlx::query!(
             r#"
             INSERT INTO crm_contacts
-                (company_id, email, name, first_interaction, last_interaction, hidden, manually_created, team_id, id)
-            VALUES ($1, $2, $3, $4, $4, $5, TRUE, $6, COALESCE($7, gen_random_uuid()))
+                (company_id, email, name, first_interaction, last_interaction, hidden, manually_created, team_id, id, created_by)
+            VALUES ($1, $2, $3, $4, $4, $5, TRUE, $6, COALESCE($7, gen_random_uuid()), $8)
             ON CONFLICT (company_id, email) DO NOTHING
             RETURNING id
             "#,
@@ -1738,6 +1779,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             company.hidden,
             team_id,
             id,
+            actor,
         )
         .fetch_optional(&mut *tx)
         .await
