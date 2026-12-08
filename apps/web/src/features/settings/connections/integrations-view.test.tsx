@@ -26,6 +26,7 @@ const mocks = vi.hoisted(() => ({
   importChannels: vi.fn(),
   failure: vi.fn(),
   granolaConnected: false,
+  connectV2: false,
 }));
 const [state, setState] = createSignal<ImportState>({ runs: [], entities: [] });
 vi.mock('@core/context/user', () => ({ useUserId: () => () => 'me' }));
@@ -54,6 +55,7 @@ vi.mock('@queries/connectors', () => ({
   appConnectorKey: (slug: string) => `app/${slug}`,
   connectConnector: mocks.connect,
   readConnectors: mocks.readConnectors,
+  useConnectV2Enabled: () => () => mocks.connectV2,
   useConnectors: () => ({
     list: () => mocks.connectors,
     ready: () => true,
@@ -82,7 +84,7 @@ vi.mock('./add-custom-mcp-dialog', () => ({ AddCustomMcpDialog: () => null }));
 vi.mock('./integration-items', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./integration-items')>();
   const item = (name: string, Actions: () => JSX.Element) => ({
-    id: name,
+    id: name.toLowerCase(),
     name,
     icon: null,
     description: `${name} description`,
@@ -419,6 +421,29 @@ describe('unified Integrations page', () => {
     expect(names.slice(0, 3)).toEqual(['Team tools', 'Granola', 'PostHog']);
     expect(names).toContain('GitHub');
     expect(screen.getByText('Integration catalog')).toBeTruthy();
+  });
+
+  it('with connect-v2 on, shows featured rows only once held; the catalog lists the rest', () => {
+    mocks.connectV2 = true;
+    try {
+      mocks.connectors = [connector({ type: 'app', slug: 'linear' }, 'Linear')];
+      render(() => (
+        <IntegrationsView
+          onOpenEmailSettings={() => {}}
+          onOpenMacroMcp={() => {}}
+        />
+      ));
+      const names = screen
+        .getAllByRole('row')
+        .map((row) => row.querySelector('span.font-medium')?.textContent);
+      expect(names).toContain('linear');
+      expect(names).toContain('GitHub');
+      expect(names).not.toContain('Slack');
+      expect(names).not.toContain('notion');
+      expect(names).not.toContain('Granola');
+    } finally {
+      mocks.connectV2 = false;
+    }
   });
 
   it('lists native Linear and Notion connections as servers, with the server status', () => {

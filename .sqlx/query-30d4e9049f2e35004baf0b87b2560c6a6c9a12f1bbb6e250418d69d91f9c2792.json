@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE connector_grants\n            SET wanted_scopes = ARRAY(\n                    SELECT DISTINCT scope FROM unnest(wanted_scopes || $2::TEXT[]) AS scope\n                    ORDER BY scope\n                ),\n                wants_step_up = TRUE,\n                updated_at = NOW()\n            WHERE grant_id = $1\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "30d4e9049f2e35004baf0b87b2560c6a6c9a12f1bbb6e250418d69d91f9c2792"
+}

@@ -1,0 +1,23 @@
+id: rust-connect-v2-flag-in-policy
+snapshots:
+  ? |
+    async fn on(flags: &Flags, user: &User) -> bool { flags.is_enabled("connect-v2", user).await }
+  : labels:
+    - source: '"connect-v2"'
+      style: primary
+      start: 67
+      end: 79
+  ? |
+    const FLAG: &str = r#"connect-v2"#;
+  : labels:
+    - source: r#"connect-v2"#
+      style: primary
+      start: 19
+      end: 34
+  ? |
+    pub const CONNECT_V2_FLAG: &str = "connect-v2";
+  : labels:
+    - source: '"connect-v2"'
+      style: primary
+      start: 34
+      end: 46

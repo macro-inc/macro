@@ -428,6 +428,9 @@ fn a_run_that_sends_nothing_is_refused_every_send_in_the_sdk() {
         // Rejecting a pending tool call runs nothing; running or rewriting
         // one is refused.
         "cognition.rejectToolCall",
+        // Finishing a connection the person started with the connector
+        // (its consent redirect); nothing is sent.
+        "cognition.finishConnectorCallback",
         // Withdrawing the person's own request, like a channel's.
         "storage.accessRequestsCancel",
         // Unauthenticated: a credential adds nothing.

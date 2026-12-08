@@ -3,7 +3,7 @@ language: tsx
 # Twin of ts-connection-state-through-connectors-queries — ast-grep rules are
 # single-language, and `typescript` only scans .ts files.
 severity: error
-message: Read and change connections only through lib/queries/connectors/ (useConnectors); never the cognition client's connector endpoints or types.
+message: Read and change connections only through lib/queries/connectors/ (useConnectors); never the cognition client's connector endpoints or types, or the connect-v2 flag.
 note: |-
   The server decides what a user has connected (crates/integrations/connectors): which
   source counts, whether the connection is usable, and how to connect. The
@@ -12,7 +12,9 @@ note: |-
   - no call of a connector, MCP server or Pipedream method on
     `cognitionApiServiceClient`;
   - no import of the cognition client's connector, MCP server or Pipedream
-    types, from the client or its generated schemas.
+    types, from the client or its generated schemas;
+  - no reading of the `connect-v2` flag's definition (`connectV2`); use
+    `useConnectV2Enabled`.
   Use the hook and mutations in lib/queries/connectors/ and the types they
   export.
 files:
@@ -30,6 +32,12 @@ utils:
     regex: ^['"](@service-cognition|(\.{1,2}/)+(.+/)?service-clients/service-cognition)/client(\.ts)?['"]$
 rule:
   any:
+    # The connect-v2 flag by its definition: read it through
+    # useConnectV2Enabled in lib/queries/connectors.
+    - kind: import_specifier
+      has:
+        field: name
+        regex: ^connectV2$
     # Connector types and values imported from the cognition client.
     - kind: import_specifier
       has:
