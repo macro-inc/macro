@@ -5,6 +5,7 @@
  * API for managing scheduled actions
  * OpenAPI spec version: 0.1.0
  */
+import type { ExecutionResultBlocked } from './executionResultBlocked';
 import type { ExecutionResultCondition } from './executionResultCondition';
 import type { ExecutionResultConfigurationRevision } from './executionResultConfigurationRevision';
 import type { ExecutionResultError } from './executionResultError';
@@ -17,6 +18,7 @@ import type { ExecutionResultStepsItem } from './executionResultStepsItem';
 Null/string column values predate this envelope and refer to legacy chats.
  */
 export interface ExecutionResult {
+  blocked?: ExecutionResultBlocked;
   condition?: ExecutionResultCondition;
   /** The routine configuration the run used. Step paths only name the same
 steps in that configuration; a later edit can put another step there. */

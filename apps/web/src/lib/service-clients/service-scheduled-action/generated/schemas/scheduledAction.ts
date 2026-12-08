@@ -8,6 +8,7 @@
 
 import type { ActionKind } from './actionKind';
 import type { ActionTrigger } from './actionTrigger';
+import type { AutomatedRuns } from './automatedRuns';
 import type { EntityAppearance } from './entityAppearance';
 import type { RoutineTask } from './routineTask';
 import type { RunVisibility } from './runVisibility';
@@ -22,6 +23,9 @@ import type { ScheduledActionTemplateId } from './scheduledActionTemplateId';
 export interface ScheduledAction {
   /** Optional presentation overrides; absent values use routine defaults. */
   appearance?: EntityAppearance;
+  /** How many runs agents, bots and other routines may start of it an
+hour; absent is the default, 20. */
+  automated_runs?: AutomatedRuns;
   claimed?: ScheduledActionClaimed;
   /** Independent of execution bookkeeping in `updated_at`. */
   configuration_revision: number;

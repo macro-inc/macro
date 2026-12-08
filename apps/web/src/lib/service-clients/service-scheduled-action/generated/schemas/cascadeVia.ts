@@ -6,10 +6,14 @@
  * OpenAPI spec version: 0.1.0
  */
 
-export type RunStartOneOfThreeKind =
-  (typeof RunStartOneOfThreeKind)[keyof typeof RunStartOneOfThreeKind];
+/**
+ * How a run started by another run was launched.
+ */
+export type CascadeVia = (typeof CascadeVia)[keyof typeof CascadeVia];
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
-export const RunStartOneOfThreeKind = {
+export const CascadeVia = {
   event: 'event',
+  run_now: 'run_now',
+  once: 'once',
 } as const;

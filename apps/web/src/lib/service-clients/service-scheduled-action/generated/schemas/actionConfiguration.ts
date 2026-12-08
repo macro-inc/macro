@@ -8,6 +8,7 @@
 
 import type { ActionKind } from './actionKind';
 import type { ActionTrigger } from './actionTrigger';
+import type { AutomatedRuns } from './automatedRuns';
 import type { EntityAppearance } from './entityAppearance';
 import type { RoutineTask } from './routineTask';
 import type { RunVisibility } from './runVisibility';
@@ -21,6 +22,9 @@ export interface ActionConfiguration {
 unless the owner chose the routine's appearance, which only the
 appearance endpoint does; absent leaves the stored one. */
   appearance?: EntityAppearance;
+  /** How many runs agents, bots and other routines may start of it an
+hour; absent is the default, 20. A person's change always starts it. */
+  automated_runs?: AutomatedRuns;
   /** What the routine is for, in the owner's words; empty when unset. */
   description?: string;
   enabled: boolean;

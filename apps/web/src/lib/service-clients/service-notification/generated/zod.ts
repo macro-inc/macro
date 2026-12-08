@@ -2890,6 +2890,41 @@ export const listTypedNotificationsResponse = zod
                     .object({
                       content: zod
                         .object({
+                          reason: zod
+                            .enum([
+                              'cycle',
+                              'depth',
+                              'fan_out',
+                              'cascade_size',
+                              'automated_budget',
+                            ])
+                            .describe(
+                              "Why a routine's trigger didn't start a run: the cascade limit or cycle\nthat refused it."
+                            ),
+                          routineId: zod
+                            .uuid()
+                            .describe("The routine that wasn't started."),
+                          routineName: zod
+                            .string()
+                            .describe("The routine's name."),
+                          runId: zod
+                            .uuid()
+                            .describe(
+                              'The \"Not started\" history record of that refusal, which opens its\nchain (`GET \/scheduled-actions\/{id}\/runs\/{run_id}\/cascade`).'
+                            ),
+                        })
+                        .describe(
+                          "A cycle or a cascade limit kept one of the recipient's routines from\nstarting. Sent at most once per routine a day; its history lists every\nrefusal."
+                        ),
+                      tag: zod.enum(['routine_runs_not_started']),
+                    })
+                    .describe(
+                      "A cycle or a cascade limit kept one of the user's routines from\nstarting; at most once per routine a day."
+                    ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
                           agent: zod
                             .enum(['claude'])
                             .describe(
@@ -5347,6 +5382,41 @@ export const bulkGetTypedNotificationsByEventItemIdsResponse = zod
                     .object({
                       content: zod
                         .object({
+                          reason: zod
+                            .enum([
+                              'cycle',
+                              'depth',
+                              'fan_out',
+                              'cascade_size',
+                              'automated_budget',
+                            ])
+                            .describe(
+                              "Why a routine's trigger didn't start a run: the cascade limit or cycle\nthat refused it."
+                            ),
+                          routineId: zod
+                            .uuid()
+                            .describe("The routine that wasn't started."),
+                          routineName: zod
+                            .string()
+                            .describe("The routine's name."),
+                          runId: zod
+                            .uuid()
+                            .describe(
+                              'The \"Not started\" history record of that refusal, which opens its\nchain (`GET \/scheduled-actions\/{id}\/runs\/{run_id}\/cascade`).'
+                            ),
+                        })
+                        .describe(
+                          "A cycle or a cascade limit kept one of the recipient's routines from\nstarting. Sent at most once per routine a day; its history lists every\nrefusal."
+                        ),
+                      tag: zod.enum(['routine_runs_not_started']),
+                    })
+                    .describe(
+                      "A cycle or a cascade limit kept one of the user's routines from\nstarting; at most once per routine a day."
+                    ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
                           agent: zod
                             .enum(['claude'])
                             .describe(
@@ -7754,6 +7824,41 @@ export const getTypedNotificationsByEventItemIdResponse = zod
                     .object({
                       content: zod
                         .object({
+                          reason: zod
+                            .enum([
+                              'cycle',
+                              'depth',
+                              'fan_out',
+                              'cascade_size',
+                              'automated_budget',
+                            ])
+                            .describe(
+                              "Why a routine's trigger didn't start a run: the cascade limit or cycle\nthat refused it."
+                            ),
+                          routineId: zod
+                            .uuid()
+                            .describe("The routine that wasn't started."),
+                          routineName: zod
+                            .string()
+                            .describe("The routine's name."),
+                          runId: zod
+                            .uuid()
+                            .describe(
+                              'The \"Not started\" history record of that refusal, which opens its\nchain (`GET \/scheduled-actions\/{id}\/runs\/{run_id}\/cascade`).'
+                            ),
+                        })
+                        .describe(
+                          "A cycle or a cascade limit kept one of the recipient's routines from\nstarting. Sent at most once per routine a day; its history lists every\nrefusal."
+                        ),
+                      tag: zod.enum(['routine_runs_not_started']),
+                    })
+                    .describe(
+                      "A cycle or a cascade limit kept one of the user's routines from\nstarting; at most once per routine a day."
+                    ),
+                  zod
+                    .object({
+                      content: zod
+                        .object({
                           agent: zod
                             .enum(['claude'])
                             .describe(
@@ -10077,6 +10182,39 @@ export const getTypedNotificationByIdResponse = zod
             })
             .describe(
               "One of the user's routines finished a run, successfully or not."
+            ),
+          zod
+            .object({
+              content: zod
+                .object({
+                  reason: zod
+                    .enum([
+                      'cycle',
+                      'depth',
+                      'fan_out',
+                      'cascade_size',
+                      'automated_budget',
+                    ])
+                    .describe(
+                      "Why a routine's trigger didn't start a run: the cascade limit or cycle\nthat refused it."
+                    ),
+                  routineId: zod
+                    .uuid()
+                    .describe("The routine that wasn't started."),
+                  routineName: zod.string().describe("The routine's name."),
+                  runId: zod
+                    .uuid()
+                    .describe(
+                      'The \"Not started\" history record of that refusal, which opens its\nchain (`GET \/scheduled-actions\/{id}\/runs\/{run_id}\/cascade`).'
+                    ),
+                })
+                .describe(
+                  "A cycle or a cascade limit kept one of the recipient's routines from\nstarting. Sent at most once per routine a day; its history lists every\nrefusal."
+                ),
+              tag: zod.enum(['routine_runs_not_started']),
+            })
+            .describe(
+              "A cycle or a cascade limit kept one of the user's routines from\nstarting; at most once per routine a day."
             ),
           zod
             .object({

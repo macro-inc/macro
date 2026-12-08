@@ -11,6 +11,7 @@ import type {
   ActionConfigurationUpdate,
   AiAdmissionErrorBody,
   AttachDraft,
+  CascadeRefusedBody,
   CatalogEntry,
   CheckRoutineRequest,
   CodeUpgrade,
@@ -46,6 +47,7 @@ import type {
   RoutinesUsageRequest,
   RoutineTemplate,
   RoutineUsageSummary,
+  RunCascadeResponse,
   RunReport,
   RunUsage,
   RunUsageRequest,
@@ -1766,7 +1768,7 @@ export type executeScheduledActionNowResponse404 = {
 };
 
 export type executeScheduledActionNowResponse409 = {
-  data: string;
+  data: CascadeRefusedBody;
   status: 409;
 };
 
@@ -1960,6 +1962,74 @@ export const getScheduledActionRunUsage = async (
     status: res.status,
     headers: res.headers,
   } as getScheduledActionRunUsageResponse;
+};
+
+/**
+ * The chain of routines a run of this routine is part of: the chain's first run, and every run another run in it started or was kept from starting. Routines the reader doesn't own are named only by their owner.
+ */
+export type getScheduledActionRunCascadeResponse200 = {
+  data: RunCascadeResponse;
+  status: 200;
+};
+
+export type getScheduledActionRunCascadeResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type getScheduledActionRunCascadeResponse404 = {
+  data: string;
+  status: 404;
+};
+
+export type getScheduledActionRunCascadeResponse500 = {
+  data: string;
+  status: 500;
+};
+
+export type getScheduledActionRunCascadeResponseSuccess =
+  getScheduledActionRunCascadeResponse200 & {
+    headers: Headers;
+  };
+export type getScheduledActionRunCascadeResponseError = (
+  | getScheduledActionRunCascadeResponse401
+  | getScheduledActionRunCascadeResponse404
+  | getScheduledActionRunCascadeResponse500
+) & {
+  headers: Headers;
+};
+
+export type getScheduledActionRunCascadeResponse =
+  | getScheduledActionRunCascadeResponseSuccess
+  | getScheduledActionRunCascadeResponseError;
+
+export const getGetScheduledActionRunCascadeUrl = (
+  id: string,
+  runId: string
+) => {
+  return `/scheduled-actions/${id}/runs/${runId}/cascade`;
+};
+
+export const getScheduledActionRunCascade = async (
+  id: string,
+  runId: string,
+  options?: RequestInit
+): Promise<getScheduledActionRunCascadeResponse> => {
+  const res = await fetch(getGetScheduledActionRunCascadeUrl(id, runId), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: getScheduledActionRunCascadeResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as getScheduledActionRunCascadeResponse;
 };
 
 /**

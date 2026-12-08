@@ -10,5 +10,5 @@ export type NotifEventOneOfSevennineTag =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const NotifEventOneOfSevennineTag = {
-  runtime_access_removed: 'runtime_access_removed',
+  ping: 'ping',
 } as const;

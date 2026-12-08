@@ -4,16 +4,16 @@
  * notification_service
  * OpenAPI spec version: 0.1.0
  */
-import type { ComputerSetupMetadata } from './computerSetupMetadata';
+import type { AgentSignInExpiryMetadata } from './agentSignInExpiryMetadata';
 import type { NotifEventOneOfSevenfiveTag } from './notifEventOneOfSevenfiveTag';
 
 /**
- * A Macro computer the user bought finished first-time setup, or
-could not be set up.
+ * An agent's sign-in on one of the team's Macro computers is about
+to expire, expired, or was rejected.
  */
 export type NotifEventOneOfSevenfive = {
-  /** A Macro computer the user bought finished first-time setup, or
-could not be set up. */
-  content: ComputerSetupMetadata;
+  /** An agent's sign-in on one of the team's Macro computers is about
+to expire, expired, or was rejected. */
+  content: AgentSignInExpiryMetadata;
   tag: NotifEventOneOfSevenfiveTag;
 };

@@ -4028,6 +4028,21 @@
           },
           {
             "type": "object",
+            "description": "A cycle or a cascade limit kept one of the user's routines from\nstarting; at most once per routine a day.",
+            "required": ["content", "tag"],
+            "properties": {
+              "content": {
+                "$ref": "#/components/schemas/RoutineRunsNotStartedMetadata",
+                "description": "A cycle or a cascade limit kept one of the user's routines from\nstarting; at most once per routine a day."
+              },
+              "tag": {
+                "type": "string",
+                "enum": ["routine_runs_not_started"]
+              }
+            }
+          },
+          {
+            "type": "object",
             "description": "An agent's sign-in on one of the team's Macro computers is about\nto expire, expired, or was rejected.",
             "required": ["content", "tag"],
             "properties": {
@@ -4516,6 +4531,17 @@
         "description": "Permission level used by an access request, excluding ownership.",
         "enum": ["view", "comment", "edit"]
       },
+      "RoutineNotStartedReason": {
+        "type": "string",
+        "description": "Why a routine's trigger didn't start a run: the cascade limit or cycle\nthat refused it.",
+        "enum": [
+          "cycle",
+          "depth",
+          "fan_out",
+          "cascade_size",
+          "automated_budget"
+        ]
+      },
       "RoutineRunFinishedMetadata": {
         "type": "object",
         "description": "One of the recipient's routines finished a run. Every run notifies,\nwhether it succeeded or failed.",
@@ -4547,6 +4573,31 @@
         "type": "string",
         "description": "How a routine run ended, as its notification reports it.",
         "enum": ["succeeded", "failed"]
+      },
+      "RoutineRunsNotStartedMetadata": {
+        "type": "object",
+        "description": "A cycle or a cascade limit kept one of the recipient's routines from\nstarting. Sent at most once per routine a day; its history lists every\nrefusal.",
+        "required": ["routineId", "routineName", "reason", "runId"],
+        "properties": {
+          "reason": {
+            "$ref": "#/components/schemas/RoutineNotStartedReason",
+            "description": "Why, for the refusal that sent this."
+          },
+          "routineId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The routine that wasn't started."
+          },
+          "routineName": {
+            "type": "string",
+            "description": "The routine's name."
+          },
+          "runId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The \"Not started\" history record of that refusal, which opens its\nchain (`GET /scheduled-actions/{id}/runs/{run_id}/cascade`)."
+          }
+        }
       },
       "RuntimeAccessRemovedMetadata": {
         "type": "object",

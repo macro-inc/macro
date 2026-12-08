@@ -11,6 +11,7 @@ import type { ActionConfigurationUpdateEnabled } from './actionConfigurationUpda
 import type { ActionConfigurationUpdateRunVisibility } from './actionConfigurationUpdateRunVisibility';
 import type { ActionKind } from './actionKind';
 import type { ActionTrigger } from './actionTrigger';
+import type { AutomatedRuns } from './automatedRuns';
 import type { EntityAppearance } from './entityAppearance';
 import type { RoutineTask } from './routineTask';
 
@@ -23,6 +24,9 @@ export interface ActionConfigurationUpdate {
   /** An icon and colour an agent picked, as on create. Saved only when the
 update is made for the routine's owner; skipped for anyone else. */
   appearance?: EntityAppearance;
+  /** The routine's own limit on runs agents, bots and other routines
+start; absent keeps the stored one. */
+  automated_runs?: AutomatedRuns;
   /** An empty string clears it. */
   description?: ActionConfigurationUpdateDescription;
   /**

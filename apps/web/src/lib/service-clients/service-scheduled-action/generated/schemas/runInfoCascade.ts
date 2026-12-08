@@ -5,8 +5,6 @@
  * API for managing scheduled actions
  * OpenAPI spec version: 0.1.0
  */
+import type { RunCascade } from './runCascade';
 
-/**
- * The item the event is about.
- */
-export type RunStartOneOfThreeEntityId = string | null;
+export type RunInfoCascade = null | RunCascade;
