@@ -6459,7 +6459,7 @@ export interface ConfigureAgent {
    */
   mcpScope?: AgentMcpScopeSummary | null;
   /**
-   * The complete list of connected apps for the `selected` MCP scope, each as its Pipedream app slug (e.g. `linear`) and display name. A slug Pipedream does not list as a connectable app is rejected and nothing is saved. Forbidden with `owner_connections`.
+   * The complete list of connected apps for the `selected` MCP scope, each as its app slug (e.g. `linear`) and display name. A slug the catalog does not list as a connectable app is rejected and nothing is saved. Forbidden with `owner_connections`.
    */
   mcpServers?: AgentMcpServerSummary[] | null;
   /**
@@ -6472,11 +6472,11 @@ export interface ConfigureAgent {
   isCoding?: boolean | null;
 }
 /**
- * One Pipedream app an agent lists under the `selected` MCP scope.
+ * One connected app an agent lists under the `selected` MCP scope.
  */
 export interface AgentMcpServerSummary {
   /**
-   * Pipedream app slug, e.g. `linear`.
+   * App slug, e.g. `linear`.
    */
   appSlug: string;
   /**
@@ -8866,11 +8866,11 @@ export interface RoutineConfiguration {
   dangerouslyOperateAsUser?: boolean | null;
 }
 /**
- * A Pipedream app a routine requires.
+ * A connected app a routine requires.
  */
 export interface RoutineApp {
   /**
-   * Pipedream app slug, e.g. `linear`.
+   * App slug, e.g. `linear`.
    */
   appSlug: string;
   /**

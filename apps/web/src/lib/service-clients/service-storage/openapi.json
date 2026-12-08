@@ -37743,12 +37743,12 @@
       },
       "AgentMcpServer": {
         "type": "object",
-        "description": "One Pipedream app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.",
+        "description": "One connected app an agent lists under [`AgentMcpServers::Selected`].\n\nOnly the catalog identity is stored. Whether a given person has connected\nthe app is theirs, resolved at call time by the egress proxy, never here.",
         "required": ["app_slug", "server_name"],
         "properties": {
           "app_slug": {
             "type": "string",
-            "description": "Pipedream app slug, e.g. `linear`."
+            "description": "App slug, e.g. `linear`."
           },
           "server_name": {
             "type": "string",
@@ -37788,7 +37788,7 @@
             }
           }
         ],
-        "description": "Which Pipedream MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
+        "description": "Which connected MCP servers an agent's sessions are handed.\n\nOne value for the whole choice, so a selection can never travel without\nits scope or a scope without its selection. Serialized with a `scope` tag,\nwhich the generated TypeScript sees as a discriminated union."
       },
       "AgentPullRequestState": {
         "type": "string",

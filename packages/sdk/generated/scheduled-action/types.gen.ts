@@ -108,14 +108,14 @@ export type ActionTrigger = {
 };
 
 /**
- * One Pipedream app an agent lists under [`AgentMcpServers::Selected`].
+ * One connected app an agent lists under [`AgentMcpServers::Selected`].
  *
  * Only the catalog identity is stored. Whether a given person has connected
  * the app is theirs, resolved at call time by the egress proxy, never here.
  */
 export type AgentMcpServer = {
     /**
-     * Pipedream app slug, e.g. `linear`.
+     * App slug, e.g. `linear`.
      */
     app_slug: string;
     /**

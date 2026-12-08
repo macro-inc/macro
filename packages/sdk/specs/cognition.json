@@ -4984,29 +4984,6 @@
                 "description": "The page."
               }
             }
-          },
-          {
-            "type": "object",
-            "description": "Open the embedded connect dialog with this short-lived token. When it\nreports success, call `POST /connectors/{kind}/{id}/complete`.",
-            "required": ["token", "expiresAt", "link", "type"],
-            "properties": {
-              "expiresAt": {
-                "type": "string",
-                "description": "RFC 3339 expiry of the token."
-              },
-              "link": {
-                "type": "string",
-                "description": "A page that opens the same flow in a browser tab."
-              },
-              "token": {
-                "type": "string",
-                "description": "The token the dialog opens with."
-              },
-              "type": {
-                "type": "string",
-                "enum": ["embeddedDialog"]
-              }
-            }
           }
         ],
         "description": "What the user must do next to connect. It never says whose flow it is."

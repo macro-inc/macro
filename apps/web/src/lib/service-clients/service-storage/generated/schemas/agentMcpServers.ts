@@ -8,7 +8,7 @@ import type { AgentMcpServersOneOf } from './agentMcpServersOneOf';
 import type { AgentMcpServersOneOfThree } from './agentMcpServersOneOfThree';
 
 /**
- * Which Pipedream MCP servers an agent's sessions are handed.
+ * Which connected MCP servers an agent's sessions are handed.
 
 One value for the whole choice, so a selection can never travel without
 its scope or a scope without its selection. Serialized with a `scope` tag,
