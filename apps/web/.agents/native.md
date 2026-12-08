@@ -17,7 +17,7 @@ Native-side gotchas (command parity, OTA floors, capabilities, WASM):
   floor. Guard with `typeof X.y` or `X.y ?? fallback`, or use a helper such as
   `anyAbortSignal` from `@core/util/abort-signal`; replace
   `Promise.withResolvers` with `new Promise`.
-- Never register a service worker: see the startup bundle rule.
+- Never register an asset-caching service worker (`public/sw.js` only retires old ones): see the startup bundle rule.
 
 ## Tauri IPC (FE-56)
 
@@ -27,29 +27,26 @@ Native-side gotchas (command parity, OTA floors, capabilities, WASM):
 - An optional native feature probes the command and falls back on older
   binaries (see [optional plugins](native-releases.md#optional-native-plugins-that-do-not-raise-the-floor)).
 
-From `src/lib/tauri/MacrodPairingApprover.tsx` (unlisten may resolve after
-unmount):
+- FE-56 covers `invoke`, `listen`, `addPluginListener`, `unregister`, and
+  plugin wrappers: native resources are often gone at teardown, so the call
+  rejects.
+- `UnlistenFn` is typed `() => void` but returns the IPC promise. For a listener
+  still pending at cleanup, await it in a named helper. From
+  `src/components/app/tab-layout/close-tab-shortcut.ts`:
 
-```tsx
-onMount(() => {
-  let disposed = false;
-  let unlisten: UnlistenFn | undefined;
-  const subscribe = async () => {
-    unlisten = await onMacrodStatus(handleStatus);
-    if (disposed) {
-      fireAndForget(unlisten(), 'macrod-pairing-approver'); // ✅ not `unlisten()`
-      return;
-    }
-    // …
-  };
-  fireAndForget(subscribe(), 'macrod-pairing-approver');
-  onCleanup(() => {
-    disposed = true;
-    const dispose = unlisten;
-    if (dispose) fireAndForget(dispose(), 'macrod-pairing-approver');
-  });
-});
+```ts
+const unlisten = window.listen(CLOSE_TAB_EVENT, () => { /* … */ });
+onCleanup(() => fireAndForget(stopListening(unlisten), SURFACE));
+
+async function stopListening(unlisten: Promise<UnlistenFn>): Promise<void> {
+  const stop = await unlisten;
+  fireAndForget(stop(), SURFACE);
+}
 ```
+
+- A channel `onmessage` handler catches its own errors; one throw stalls every
+  later message. The ast-grep rule also catches IPC chains returned from an
+  `onCleanup` arrow; plain unlisten calls still need review.
 
 ## Web Workers must be lazy
 

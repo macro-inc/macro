@@ -29,7 +29,7 @@ Follows [`ui.md`](../../../../.agents/rules/web/ui.md),
    by a block and a view use a provider plus parts
    ([architecture](../architecture.md)). Keep data fetching in the use-case
    view and pass results down ([ui components](../ui-components.md)).
-5. **Style through props.** FE-63: expose `variant`, `size`, `fullWidth`,
+5. **Style through props.** FE-63 and the `ui-primitives` rule: expose `variant`, `size`, `fullWidth`,
    `iconOnly`, never `itemClass`/`labelClass` hooks; `class` only places the
    root. Use semantic tokens (FE-25), gap-based layout (FE-74), and the
    [tokens and spacing](../design-system.md#tokens-and-theming) guidance.

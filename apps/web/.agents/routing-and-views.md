@@ -22,7 +22,7 @@ Step by step: [new view](walkthroughs/new-view.md).
 - The feature's `route-views.tsx` exports the route view (`ActivityRouteView`
   in `features/activity/route-views.tsx`): `withAuth`, `usePageViewTracking`,
   URL state, and host callbacks around the feature view. `AppView`
-  (`app-route-shell.tsx`) does tracking and detail gating for list hosts.
+  (`components/app/split-layout/split-router/app-route-shell.tsx`) does tracking and detail gating for list hosts.
 - Lazy loading, `LIKELY_NEXT_VIEWS` / `OTHER_APP_VIEWS`, and the static import
   inside `route-views.tsx`: [performance](performance.md#startup-bundle).
 - Agent access (`info: OPEN_TO_AGENTS`) and its server table:
@@ -39,7 +39,7 @@ Step by step: [new view](walkthroughs/new-view.md).
 - Write transient changes with `{ history: 'replace' }`.
 - A renamed path keeps the old one in `aliases` (`routineCreateRoute`).
 - A retired route keeps its `defineRoute` and redirects in
-  `split-router/app-middleware.ts` (`crmRetiredDatabaseRoute`,
+  `components/app/split-layout/split-router/app-middleware.ts` (`crmRetiredDatabaseRoute`,
   `isCrmRetiredDatabasesRoute`); never delete an id saved layouts may hold.
 
 From `src/features/activity/activity-search.ts` and `route-views.tsx`:

@@ -76,11 +76,8 @@ From `src/features/channel/Channel/ChannelDetail.tsx` (detail header):
 
 ## Button variant policy
 
-- `primary` (the default) is solid neutral: main create, save, submit, invite,
-  approve, continue. Keep existing primary consumers, selected-state controls
-  included. `accent` only for intended theme-color emphasis.
-- Quiet Back, Close, Cancel, and unframed inline utilities pass explicit
-  `variant="ghost"`; omitting the variant means primary.
+- The rule sets primary, ghost, and accent. Primary covers create, save,
+  submit, invite, approve, continue, and existing selected-state controls.
 - Send in Home/AI chat, channels, and email is the shared flat `SendButton`.
   `ViewCreateButton` stays `variant="secondary" finish="raised"`.
 - Filled variants and `ButtonGroup` frames are raised on desktop and glass on

@@ -18,16 +18,12 @@ chrome-devtools MCP lessons: read them, don't repeat them here.
   context; it returns a verdict and screenshot paths.
 - For a bug in a running stack (traces, service logs, the shared headless Chrome
   on CDP 9222), use the `live-debug` skill.
-- Headless Chromium gets no PostHog flags (see the agent guide); set a normal
-  Chrome `userAgent` when a check depends on a flag.
 - `console.trace` in a handler or effect shows which caller changed state.
 
 ## Signing in
 
-- Local stack (`just run_local`): passwordless email login; the code comes back
-  in the login response and the app verifies it itself
-  ([login](../../../docs/agent-guide/login.md)). Unauthenticated sessions land on
-  `/app/welcome`; after login go to `/app/home`.
+- Local stack (`just run_local`): [login](../../../docs/agent-guide/login.md).
+  Unauthenticated sessions land on `/app/welcome`; after login go to `/app/home`.
 - Hosted dev backend (`bun run dev`): use email-code sign-in, or inject a bearer
   token as below.
 
@@ -60,10 +56,6 @@ The app authenticates with cookies (`credentials: 'include'`;
    URL again (`{ waitUntil: 'domcontentloaded' }`) and it loads signed in.
 4. WebSockets aren't covered (route interception is HTTP only), so real-time
    updates won't arrive; fine for most UI checks.
-
-From Playwright you can also attach to the shared headless Chrome with
-`chromium.connectOverCDP('http://localhost:9222')` (`live-debug` skill), whose
-login persists across sessions.
 
 ## Instrumenting a flash, blank, or remount
 

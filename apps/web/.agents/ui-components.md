@@ -38,10 +38,8 @@ const recipientSelector = (field: RecipientFieldId) => (
 
 ## Primitives
 
-- Port from shadcn-solid by keeping upstream structure and behavior, then
-  reshape exports into `Object.assign(Root, { Part })` and swap palette,
-  surface, border, and status classes for semantic tokens (inputs: `bg-input`,
-  `border-edge-muted`, `text-ink`, `text-ink-placeholder`).
+- A port's compound API is `Object.assign(Root, { Part })`; input tokens are
+  `bg-input`, `border-edge-muted`, `text-ink`, `text-ink-placeholder`.
 - Gallery page: a co-located `*.docs.tsx` exporting `defineDoc({ name,
   category, exports, import, demos })`; wrap each demo in
   `// #region demo:<id>` so the gallery shows its real source
@@ -201,22 +199,14 @@ From `src/features/projects/project-entity-actions.tsx`:
   keep determinate progress bars when progress is known. `ToastContent` is
   only for isolated gallery regions.
 
-From `src/features/channel/Call/FullScreenCallPrompt.tsx`:
-
-```tsx
-const toastId = toast.custom(
-  {
-    title: 'Lock-screen calls',
-    dismissLabel: t('common.notNow'),
-    icon: PhoneIncoming,
-    color: 'var(--color-accent)',
-    content: () => <div class="text-xs text-ink-extra-muted">…</div>,
-    actions: [{ label: 'Allow', onClick: /* … */ }],
-  },
-  { persistent: true, onUserDismiss: () => props.onHide() }
-);
-onCleanup(() => toast.dismiss(toastId));
-```
+- Status icons anchor to the title's first line. The desktop close icon is a
+  ghost `icon-sm`. Keep desktop queueing, mobile replacement, separate
+  persistent regions, and existing suppression.
+- Android file preparation shows one danger Cancel and no Dismiss. Draft-save
+  recovery's only action is Save as new draft, with a desktop close icon.
+  App-update titles stay neutral.
+- Labels are getters so they follow language changes: see the
+  `BrowserNotificationModal` example in [i18n](i18n.md).
 
 ## Editors and Lexical nodes
 

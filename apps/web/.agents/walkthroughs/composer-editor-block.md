@@ -34,7 +34,8 @@ From `src/features/task-composer/views/desktop-task-composer.tsx`:
 ## 2. Keep block code an adapter (FE-34, FE-47)
 
 - `definition.ts` calls `defineBlock` with `component: lazy(() =>
-  import('./<name>-block'))`, a `loading` skeleton, and `load`; nothing else.
+  import('./<name>-block'))`, a `loading` skeleton, `load`, and its metadata (`name`, `description`,
+  `accepted`, …); no behavior.
 - `<name>-block.tsx` reads block state once (`useBlockId`, `blockData()`,
   `useCanComment`) and passes props to a feature component that never imports
   `@core/block`.
@@ -87,8 +88,8 @@ const canComment = useCanComment();
 
 ## 6. Mobile
 
-- FE-54: the mobile composer is its own view under `views/mobile/`; ask how it
-  should behave on phone unless obvious ([mobile](../mobile.md)).
+- FE-70 (mobile): the mobile composer is its own view under `views/mobile/`;
+  ask how it should behave on phone unless obvious (FE-54) ([mobile](../mobile.md)).
 - Swap pickers through the parts' slots rather than branching inside parts.
 
 From `src/features/task-composer/views/mobile/task-composer.tsx`:

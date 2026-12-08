@@ -52,7 +52,7 @@ touches them. Every task: [solid](.agents/solid.md), [architecture](.agents/arch
 | User-visible text | [i18n](.agents/i18n.md) | `update-translations` skill |
 | Tests | [testing](.agents/testing.md), `writing-typescript-unit-tests` skill | [debugging](.agents/debugging.md) |
 | Startup, bundle, slow UI | [performance](.agents/performance.md) | `perf-investigation` skill |
-| Tauri, iOS, Android, WKWebView | [native](.agents/native.md) | [native releases](.agents/native-releases.md) |
+| Tauri, iOS, Android, WKWebView | [native](.agents/native.md); `tauri/` code: [native releases](.agents/native-releases.md) | [Android](../../docs/development/android.md) |
 | Verify or debug in a browser | [debugging](.agents/debugging.md) | `live-debug`, `local-preview` skills |
 | Feature flag, tour | `feature-flags`, `add-tour` skills | |
 

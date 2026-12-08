@@ -73,11 +73,10 @@ function hasPipelines(teamId: Accessor<string | undefined>) {
 - Add specs to an existing suite under `tests/`: `email-e2e/`, `channels-e2e/`,
   `functional/` (cache, optimistic mutations), `engines/pptx/`, `ui/{auth,onboarding,database,i18n}`.
   Run its `just test-*-browser` recipe (commands in [`AGENTS.md`](../AGENTS.md#commands))
-  or `bunx playwright test --config <suite>/playwright.config.ts`. Otherwise verify in
+  or, inside the Nix shell, `env -u LD_LIBRARY_PATH bunx playwright test --config <suite>/playwright.config.ts` as the recipes do. Otherwise verify in
   the running app (`just run_local`, `local-preview` skill).
-- `src/**/browser-test/` folders are migration exceptions
-  (`checks/checks/python/web_browser_test_layout.py`); add nothing there.
-- Test Vite configs use the shared app setup and pass dependencies explicitly; no
+- Existing `src/**/browser-test/` folders are migration exceptions listed in
+  `checks/checks/python/web_browser_test_layout.py`. Test Vite configs: no
   `resolve.alias` / `resolveId` module substitution.
 - `just test-functional` builds a production-like bundle and serves it with
   `vite preview`; fixtures relying on dev-only behavior fail there. CI sets
@@ -116,12 +115,12 @@ stale subscribers, unrelated-field notifications), not only the settled value.
 | Async query reader | [document-query-reader.test.ts](../src/lib/graphql-cache/exchange/document-query-reader.test.ts) | An older reply never publishes over an accepted newer revision; invalidated reads can't resurrect a view. |
 | Response shape | [live-query.test.ts](../src/lib/graphql-cache/exchange/live-query.test.ts) | Retained proxies keep entity identity; conflicting patches reject atomically; 1,000-row notification-cost tests. |
 | Exchange and Solid adapter | [normalized-cache-exchange.test.ts](../src/lib/graphql-cache/exchange/normalized-cache-exchange.test.ts) | A successful response retries local settlement without another request; old storage generations can't settle new transactions. |
-| Mutation coverage | [mutation-coverage.test.ts](../src/lib/queries/mutation-coverage.test.ts) | Every mutation document declares optimism or an authoritative/inactive policy. |
+| Mutation coverage | [mutation-coverage.test.ts](../src/lib/queries/mutation-coverage.test.ts) | Every mutation document declares optimism or an authoritative/inactive policy; resolver declarations can't drift from registration. |
 | Project adapters, mentions | [projects.test.tsx](../src/features/projects/projects.test.tsx), [mentions.test.tsx](../src/lib/queries/agent-session/mentions.test.tsx) | Stable lookups don't vanish as siblings mount; disabled or denied identities stay hidden. |
 | Rename, initiative transport | [rename.test.tsx](../src/features/entity/queries/rename.test.tsx), [initiative.test.ts](../src/lib/service-clients/service-storage/initiative.test.ts) | Failed optimistic names don't linger; queued responses are acknowledgements; domain error codes survive settlement. |
 | Project creation, task assignment | [create-project.test.ts](../src/features/projects/queries/create-project.test.ts), [project-sources.test.ts](../src/features/projects/queries/project-sources.test.ts) | Old operations can't publish into a replacement cache; per-task failures are kept. |
 | Coordinator catch-up | [coordinator-cache-changes.test.ts](../src/lib/graphql-cache/worker/coordinator-cache-changes.test.ts), [parking.browser.e2e.ts](../src/lib/graphql-cache/worker/browser-test/parking.browser.e2e.ts) | One broad refresh per drained batch with all writes kept; old revisions never cross epochs. |
-| Mail membership | [reconciliation.rs](../../../crates/local_cache/soup_filter_cache_adapter/src/mail/test/reconciliation.rs), [mail-reconciliation.browser.e2e.ts](../src/lib/graphql-cache/worker/browser-test/mail-reconciliation.browser.e2e.ts) | Contradicted facts stop matching without deleting threads; backfill gaps aren't negative evidence. |
+| Mail membership | [reconciliation.rs](../../../crates/local_cache/soup_filter_cache_adapter/src/mail/test/reconciliation.rs), [mail-reconciliation.browser.e2e.ts](../src/lib/graphql-cache/worker/browser-test/mail-reconciliation.browser.e2e.ts) | Contradicted facts stop matching without deleting threads; backfill gaps aren't negative evidence, nor is a gap queued writes explain (a pending mark-read doesn't keep a row the page left out; a pending Undo of an archive does). |
 | Mail render transitions | [mail-flicker.browser.e2e.ts](../src/lib/queries/soup/graphql/browser-test/mail-flicker.browser.e2e.ts) | Repaired revisits show exactly the server IDs at every row change, not only at the end. |
 | Refresh ordering | [trailing-refetch.test.ts](../src/lib/queries/trailing-refetch.test.ts) | A change during a pending read gets a trailing read; disposed owners stop. |
 | Cache handover | [checker/README.md](../src/lib/graphql-cache/checker/README.md) | No page loses its cache or a queued write; one engine holds the database; every request settles. |
@@ -129,6 +128,8 @@ stale subscribers, unrelated-field notifications), not only the settled value.
 - The shared Rust oracle ([optimistic_model.rs](../../../crates/local_cache/cache_core/tests/support/optimistic_model.rs))
   uses plain document lists and pending edits, never the cache's own
   normalization or reads, to build expected results.
+- Frontend tests use Solid's browser build and check both the immutable result
+  and the live reactive objects: one can be right while the other is stale.
 - Keep named regression and structural-cost tests beside generated ones; turn
   each minimized counterexample into a named test.
 
@@ -163,9 +164,13 @@ Confidence boundaries:
 - Entity reuse needs selected `id` and concrete `__typename`; without them
   snapshots replace entities. Aliases named `constructor`, `prototype` or
   `__proto__` fall back to whole-result replacement.
+- A storage reset reported with `queue: reset` discards a retained server
+  response; late replies from the old generation are fenced.
 - Settlement retry is not exactly-once network execution: non-idempotent server
   mutations need idempotency keys or reconciliation.
 - Filter membership and order need a supported query plan or membership recipe;
   property tests don't prove arbitrary server filters can be kept locally.
 - Full coverage also needs cross-tab browser checks of optimistic edits and
-  rollback with delayed responses ([task verification](../../../docs/agent-guide/tasks.md)).
+  rollback with delayed responses ([task verification](../../../docs/agent-guide/tasks.md)),
+  storage-failure and worker-takeover tests against the real adapters, and
+  longer rotating-seed runs. Defaults: 256 proptest and 250 fast-check cases.

@@ -91,7 +91,8 @@ export function useAgentSessionQuery(id: Accessor<string>) {
   `entityFilter`) are cached too: build them at module scope over snapshots taken
   in the accessor, as `driveItemFilter(current, viewer, context, …)` in
   `src/features/drive-view/queries/drive-data-source.ts`.
-- The ast-grep rule sees functions written in options; it does not see
+- Name factories `…Options`: the ast-grep rule treats only those names as
+  factories. It sees functions written in options; it does not see
   references to hook-local functions or wrapper-hook arguments. Check those by hand.
 - `src/lib/urql-solid` hooks are exempt: their observers are per mount.
 
@@ -176,9 +177,7 @@ export function useSetCalendarColorMutation() {
   `src/lib/queries/calendar/setting-saves.ts`).
 - Lists that poll or refetch under open pickers set `reconcile: 'id'`
   (`useSchedulesQuery` in `src/features/routines/queries/schedules.ts`).
-- FE-59 ownerless mutation: export a plain function beside the hook that builds
-  the same options, as `recordHistoryView` in `src/lib/queries/history/history.ts`
-  (`getMutationCache().build(queryClient, upsertToHistoryMutationOptions())`).
+- A mutation run after an `await` or from a handler: [solid async and owners](solid.md#async-and-owners) (FE-59).
 - Put user-flow spans in the `mutationFn` (`saveCalendarColor` uses
   `Telemetry.span('calendar.set_color', …)`); see the `instrumentation` skill.
 

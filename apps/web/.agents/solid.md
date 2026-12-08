@@ -96,7 +96,7 @@ From `src/features/projects/views/projects-list.tsx`:
   a handler has no owner.
 
 ```tsx
-// ❌ src/features/settings/NativeApp.tsx: every props.updates read calls useTauri()
+// ❌ src/features/settings/NativeApp.tsx (an existing violation): every props.updates read calls useTauri()
 return <NativeAppPage updates={useTauri()} />;
 // ✅ src/components/app/BundleUpdateProgressBar.tsx
 const tauri = useTauri();
@@ -105,19 +105,9 @@ const progress = createMemo(() => { const s = tauri?.bundleUpdateStatus(); /* �
 
 ## Reading queries in components
 
-- A pending query's `data` suspends the nearest `<Suspense>`: the subtree detaches
-  (blank flash, lost scroll, remounted editors). `isLoading` is not enough: a
-  disabled or paused query is pending without loading. Other query fields are
-  plain store reads.
-- `createMemo` runs eagerly, so a `<Show>`/`<Match>` further down does not guard
-  it. Gate with `queryReadyGate` (`src/lib/queries/gate.ts`), which also narrows
-  `data`. From `src/features/email-view/components/EmailEmptyState.tsx`:
-
-```ts
-const blocked = () =>
-  queryReadyGate(links) ? blockedInbox(links.data.links, inView) : undefined;
-```
-
+- `createMemo` runs eagerly, so a `<Show>`/`<Match>` further down does not
+  guard a `query.data` read in it. Suspension and `queryReadyGate`:
+  [data call sites](data.md#call-sites-fe-29-fe-48-fe-05).
 - FE-52: a flag that is still loading is not "off"; read it in the accessor that
   uses it, not into a `const` at mount.
 

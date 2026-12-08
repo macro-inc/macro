@@ -8,9 +8,8 @@ flows: the `perf-investigation` skill.
 
 ## Startup bundle
 
-- Load a view-sized, block, or modal component with `lazy()` from
-  `@core/util/lazy` (default export) or `lazyNamed` from `@core/util/lazyNamed`
-  (named export), and render it inside a `<Suspense>` with a skeleton fallback.
+- `lazy` (`@core/util/lazy`) takes a default export, `lazyNamed`
+  (`@core/util/lazyNamed`) a named one.
 
 From `src/features/channel/Call/discussion/CallDiscussionContent.tsx`:
 
@@ -29,9 +28,7 @@ const ChannelCallPanel = lazyNamed(
 >
 ```
 
-- A route's view is lazy once, in `src/routes/lazy-route-views.ts`; the
-  feature's `route-views.tsx` imports the view statically so preloading the
-  route chunk loads all of it.
+- A route's view is lazy once, in `src/routes/lazy-route-views.ts`:
 
 From `src/routes/lazy-route-views.ts`:
 
@@ -60,11 +57,10 @@ export const CalendarRouteView = withAuth(() => {
 const CalendarView = lazyNamed(() => import('./calendar-view'), 'CalendarView');
 ```
 
-- Register the new view in `LIKELY_NEXT_VIEWS` (views a session likely opens
-  next; web warms them at idle) or `OTHER_APP_VIEWS` (native also warms these,
-  after the likely ones) at the bottom of `src/routes/lazy-route-views.ts`.
-  `warmRouteViews()` in `src/routes/shells.tsx` calls each `.preload()` one at a
-  time, skipping Save-Data connections and hidden tabs.
+- `LIKELY_NEXT_VIEWS` / `OTHER_APP_VIEWS` sit at the bottom of
+  `src/routes/lazy-route-views.ts`. `warmRouteViews()` in `src/routes/shells.tsx`
+  calls each `.preload()` one at a time; it skips Save-Data connections and
+  waits for a hidden tab to become visible.
 - Preload on intent with the component's `.preload()` (returned by `lazy()`,
   e.g. `CommandUniversalInput.preload()` in `src/features/command/CommandMenu.tsx`);
   a failed load is forgotten, so the next mount or preload retries.

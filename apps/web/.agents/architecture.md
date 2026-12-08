@@ -156,26 +156,7 @@ export function RowActionButtons(props: {
 
 ## Tauri IPC (FE-56)
 
-- Covers `invoke`, `listen`, `addPluginListener`, `unregister`, and plugin
-  wrappers: native resources are often gone at teardown, so the call rejects.
-- `UnlistenFn` is typed `() => void` but returns the IPC promise. For a listener
-  still pending at cleanup, await it in a named helper. From
-  `src/components/app/tab-layout/close-tab-shortcut.ts`:
-
-```ts
-const unlisten = window.listen(CLOSE_TAB_EVENT, () => { /* … */ });
-onCleanup(() => fireAndForget(stopListening(unlisten), SURFACE));
-
-async function stopListening(unlisten: Promise<UnlistenFn>): Promise<void> {
-  const stop = await unlisten;
-  fireAndForget(stop(), SURFACE);
-}
-```
-
-- A channel `onmessage` handler catches its own errors; one throw stalls every
-  later message. The ast-grep rule also catches IPC chains returned from an
-  `onCleanup` arrow; plain unlisten calls still need review.
-- WKWebView and platform behavior: [native](native.md).
+- Teardown, unlisten, and channel handlers: [native](native.md#tauri-ipc-fe-56).
 
 ## Libraries
 
@@ -232,7 +213,7 @@ const settling = () => search().trim() !== query();
   `AsyncBatcher` and `Queuer` for request coalescing. `effect` lives in
   `lib/graphql-cache/worker/**` and the Soup/contacts backfill and sync stream
   modules, never beside neverthrow.
-- **FE-76** The root `typescript` export has no compiler API. `typescript/async` is
+- **FE-76 (libraries)** The root `typescript` export has no compiler API. `typescript/async` is
   for Bun (the sync API can't use Bun's pipes). Import `typescript6`
   (`npm:typescript@6.0.3`) only for synchronous callers under Bun or checker-heavy
   generators, and patch dependencies that need the classic API to it

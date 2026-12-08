@@ -22,9 +22,8 @@ and copy it.
   in the same order, it was adaptation and may stay.
 - `isTouchDevice()` and `isMobile()` live in `@core/mobile/`; `isMobile()` is
   touch plus UIKit compact width when available, else under 640px.
-- `HoverCard` renders nothing on touch: give it a tap path that opens a sheet,
-  as `UserCardTrigger` does. Tooltips stay off on touch in focus and
-  controlled-open states too.
+- Give a `HoverCard` a tap path that opens a sheet, as `UserCardTrigger` does.
+  Tooltips stay off on touch in focus and controlled-open states too.
 - `@ui` Button already sizes itself for touch (`touch:min-h-9`); list rows are
   `touch:min-h-[44px]`.
 - Row press: mark the element that paints the row `data-press-surface` (or use
@@ -51,7 +50,8 @@ and copy it.
   `Portal`, `Overlay`, `Content`, `Handle`, then content in
   `MobileDrawer.ScrollBody`. `@ui` `Dialog` / `ConfirmDialog` already become
   drawers on phones.
-- At phone width there are no submenus: drill in place with a back row.
+- Instead of a submenu, drill in place with a back row. Focus returns to the
+  opener when a drawer closes.
 - Focus: the sheet focuses itself; only a text field as first tab stop keeps
   focus. Name another target with `initialFocusEl` or `onInitialFocus`, never
   your own autofocus.
@@ -66,8 +66,9 @@ and copy it.
   cancel `pointerdown` and `mousedown` on rows (and on its opener) so the field
   keeps the keyboard. Users: `Property.SheetEditor`, `InlineTagsSheetPill`,
   `routine-knob-entity.tsx`. Short lists (status, priority) stay dropdowns.
-- Backdrop taps only dismiss: `MobileDrawer` swallows the rest of the tap even
-  when the sheet unmounts on close. A drag dismissal the owner refuses snaps
+- Backdrop taps only dismiss: `MobileDrawer` swallows the rest of a tap that
+  really closed the sheet, even when it unmounts on close; a sheet kept open
+  under a stacked one stays pressable. A drag dismissal the owner refuses snaps
   back. Add no per-sheet delays or click guards.
 - Sheets, touch dialogs, and `Dropdown` menus close on navigation. A raw
   Kobalte `Dialog` overlay renders `DialogClosesOnNavigation` in its root.
@@ -100,8 +101,7 @@ Sheet parts live in `src/components/app/mobile/` (`SheetGroup`, `SheetRow`,
   utility, `--mobile-sheet-radius` in `index.css`), and groups and rows inside
   sheets: `SheetGroup` is `rounded-3xl bg-panel p-1`, so a row inside is
   `rounded-[20px]` (`MobileDrawer.Item`).
-- Size rows and actions with `sheetRowButtonClasses` / `sheetActionClasses`,
-  not Button sizes.
+- Row and action sizing helpers: [`src/components/app/AGENTS.md`](../src/components/app/AGENTS.md).
 
 From `src/components/app/mobile/MobileSheetParts.docs.tsx`:
 
@@ -134,8 +134,8 @@ From `src/components/app/mobile/MobileSheetParts.docs.tsx`:
   `usePreserveFocusOnButtonTaps`; sibling regions get `data-keep-keyboard`.
   Dismiss with `useTouchOutsideToDismissKeyboard`.
 - iOS swipe-down dismisses the keyboard (`SwipeDownDismissKeyboard`); mark a
-  composer's own scroll box `data-composer-scroll` so a drag there scrolls the
-  draft first.
+  composer's own scroll box `data-composer-scroll` (a `textarea` already
+  counts) so a drag there scrolls the draft first.
 - In JS read `virtualKeyboardVisible()`. Sheets with inputs call
   `scrollToFocusedInput` from the scroll body's `onFocusIn`, which reveals only
   covered fields. Remeasure iOS viewport clearance on fold or rotation.
@@ -157,7 +157,9 @@ export const openBulkEditModal = (session: BulkEditSession) => {
 ## Layout and chrome
 
 - Reserve the top inset with `touch:pt-(--mobile-content-inset-top)` on every
-  full-frame view; `ViewShell.Header` already does for collection controls.
+  full-frame view, record tabs included; `--safe-top` or phone width alone
+  misses tablets and floating navigation. `ViewShell.Header` already does it
+  for collection controls.
   When an in-flow header consumes it, reset the variable to `0px` on its
   content subtree; otherwise pad the scroller with the top and bottom insets so
   content scrolls under the chrome.
@@ -175,6 +177,14 @@ export const openBulkEditModal = (session: BulkEditSession) => {
   File blocks use `MobileBlockHeader`. A new detail header is Back, title with
   menu, and Info; other actions go in the title menu or a sheet. A header
   split from a shared one keeps its islands until someone decides otherwise.
+- A mobile view never renders `SplitHeaderRight` or
+  `SidePanel.HeaderActionsOutlet` either. Headers whose views are not yet split
+  still wrap contributions in `HeaderIsland`: the touch header ignores taps
+  outside islands.
+- Selection in ink: a selected pill is `bg-ink text-surface`; a selected dock
+  button or drawer row stays full ink while siblings dim
+  (`text-ink-extra-muted`, `aria-current="page"`). Accent is for attention
+  only: unread dots, filter counts.
 - Bottom chrome: `FloatRegion` or `FloatRegionOrInline` with
   `px-(--mobile-chrome-gutter) pointer-events-auto`, styled `island` / `glass`,
   sized with px `--mobile-chrome-*` tokens; actions per FE-75 (design-system).
@@ -215,8 +225,7 @@ sections.
 - Wide desktop docks the panel as a `Resize.Panel`; narrow desktop overlays the
   content (`absolute inset-0 … bg-surface`) with a ghost "Back to content"
   button above `SidePanelOutlet`; touch opens a bottom `MobileDrawer`.
-- Use `SidePanel.Layout`'s `dockedWidth` per host, never change shared widths
-  (`src/components/app/AGENTS.md`).
+- Panel widths: [`src/components/app/AGENTS.md`](../src/components/app/AGENTS.md).
 
 ## Platform pitfalls
 

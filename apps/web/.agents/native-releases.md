@@ -119,9 +119,8 @@ working and the native/web contract stays compatible.
    - asks App Store Connect whether Apple approved the version + build at the
      PR head; if so, re-runs the failed jobs of the PR's latest `PR CI` run and
      comments;
-   - also checks the latest standalone web workflow run on the same head, so
-     failed checks from before the CI migration refresh even when a newer
-     `PR CI` run passes.
+   - also re-runs a failed standalone web workflow run on the same head, even
+     when a newer `PR CI` run passes.
 
    The gate turns green on its own; the PR merges if auto-merge is on.
    Re-running the job by hand works too. The watcher stops after two automatic
@@ -318,9 +317,8 @@ The label means "release this and merge it when Apple approves".
   held, so it never goes live on its own (prod deploy releases only the version
   + build committed on `main`), but it blocks the next submission: the comment
   asks you to remove it in App Store Connect (Developer Reject) before
-  re-adding the label. A version created before releases were held may still
-  release on approval; the comment then says it is going live, and the
-  follow-up release should ship as soon as possible.
+  re-adding the label. If the comment says the version is going live instead,
+  ship the follow-up release as soon as possible.
 
 ## Credentials note
 
