@@ -215,8 +215,12 @@ fn forget_version(storage: &TursoStorage) {
 /// What an open of this build does with the attachment facts: the storage
 /// then holds the batch it found, as after a reopen.
 fn reopen(storage: &TursoStorage) -> Option<Position> {
-    let position = crate::storage::mail_attachments::open(&storage.connection()).unwrap();
+    let backfills = crate::storage::derived_sorts::ensure_version(&storage.connection()).unwrap();
+    let position =
+        crate::storage::mail_attachments::open(&storage.connection(), backfills.attachments)
+            .unwrap();
     *storage.attachment_facts.lock().unwrap() = position;
+    *storage.date_facts.lock().unwrap() = backfills.dates;
     position
 }
 
@@ -432,7 +436,7 @@ fn a_new_cache_records_that_it_needs_no_attachment_facts() {
     assert_eq!(
         raw_scalar(
             &storage,
-            "SELECT COUNT(*) FROM meta WHERE key = 'sort_fact_derivations' AND value LIKE '%;mail-attachment-facts:1'"
+            "SELECT COUNT(*) FROM meta WHERE key = 'sort_fact_derivations' AND value LIKE '%;mail-attachment-facts:1;property-date-facts:1'"
         ),
         1
     );

@@ -15,6 +15,7 @@ mod filter_scope_semantics;
 mod id_list_semantics;
 mod mail_attachments;
 mod migration;
+mod property_dates;
 // Its I/O, CPU and memory counters read Linux's `/proc`.
 #[cfg(target_os = "linux")]
 mod migration_cost;
@@ -2259,6 +2260,7 @@ fn fault_storage(io: Arc<FaultIo>) -> TursoStorage {
         connection,
         storage_upgraded_from: None,
         attachment_facts: std::sync::Mutex::new(None),
+        date_facts: std::sync::Mutex::new(None),
         fault: Mutex::new(None),
     }
 }

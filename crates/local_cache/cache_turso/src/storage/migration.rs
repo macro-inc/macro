@@ -381,6 +381,42 @@ pub mod test_hooks {
         ))
     }
 
+    /// Leaves the property date facts as a build without them leaves a cache
+    /// it wrote: no authoritative document has them or their markers, and the
+    /// derived-sort rule list has no entry for them, so the next open of this
+    /// build has every batch to write. The storage itself goes on as it was
+    /// opened. Only other crates' tests call it.
+    #[cfg(feature = "migration-test-hooks")]
+    pub fn forget_date_facts(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {
+        storage.require_healthy()?;
+        let connection = storage.connection();
+        storage.latch_result(driver::write_transaction(
+            &connection,
+            driver::Durability::Cache,
+            || {
+                driver::execute(
+                    &connection,
+                    "DELETE FROM sort_facts WHERE attribute > 'property-date-' AND attribute < 'property-date.'",
+                    vec![],
+                )?;
+                driver::execute(
+                    &connection,
+                    "DELETE FROM exact_facts WHERE attribute > 'property-row:' AND attribute < 'property-row;' AND value = ?1",
+                    vec![turso_core::Value::from_blob(
+                        item_filter_index::properties::document_date_facts_marker()
+                            .value
+                            .as_bytes()
+                            .to_vec(),
+                    )],
+                )?;
+                super::super::derived_sorts::save_date_position(
+                    &connection,
+                    Some(super::super::property_dates::Position::START),
+                )
+            },
+        ))
+    }
+
     /// Adds a table no storage version has, so the next open of this
     /// database must reset it.
     pub fn add_unknown_table(storage: &mut TursoStorage) -> Result<(), TursoStorageError> {

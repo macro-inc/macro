@@ -45,28 +45,137 @@ pub(super) const OPTIMISTIC: Tables = Tables {
     optimistic: true,
 };
 
-/// The list this build writes: its rules, then where the attachment facts
-/// stand, `None` once every document has them.
-fn fingerprint(
-    derivations: &[SortFactDerivation],
-    attachments: Option<mail_attachments::Position>,
-) -> String {
-    let attachments = match attachments {
-        None => Some(MAIL_ATTACHMENT_FACTS.to_owned()),
-        Some(mail_attachments::Position::Queue) => None,
-        Some(position) => Some(format!("{MAIL_ATTACHMENT_FACTS}@{}", position.encode())),
+/// The property date facts (`property_dates`), listed after the attachment
+/// facts the same way: this entry once every document has them, followed by
+/// `@` and the next batch while their backfill runs, none before it starts.
+const PROPERTY_DATE_FACTS: &str = "property-date-facts:1";
+
+/// Where each backfill this list records stands.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(super) struct Backfills {
+    /// The Mail attachment facts' next batch, `None` once written.
+    pub(super) attachments: Option<mail_attachments::Position>,
+    /// The property date facts' next batch, `None` once written.
+    pub(super) dates: Option<property_dates::Position>,
+}
+
+impl Backfills {
+    /// A cache that holds no document: none lacks a fact.
+    const WRITTEN: Self = Self {
+        attachments: None,
+        dates: None,
     };
+}
+
+/// A backfill's entry: its name once written, none before it starts, and
+/// its name, `@` and its position while it runs.
+fn entry(name: &str, position: Option<String>) -> Option<String> {
+    match position {
+        None => Some(name.to_owned()),
+        Some(position) if position.is_empty() => None,
+        Some(position) => Some(format!("{name}@{position}")),
+    }
+}
+
+/// The list this build writes: its rules, then where each backfill stands.
+fn fingerprint(derivations: &[SortFactDerivation], backfills: Backfills) -> String {
+    let attachments = entry(
+        MAIL_ATTACHMENT_FACTS,
+        backfills
+            .attachments
+            .map(mail_attachments::Position::encode),
+    );
+    let dates = entry(
+        PROPERTY_DATE_FACTS,
+        backfills.dates.map(property_dates::Position::encode),
+    );
     derivations
         .iter()
         .map(SortFactDerivation::fingerprint)
         .chain(attachments)
+        .chain(dates)
         .collect::<Vec<_>>()
         .join(";")
 }
 
+/// The backfills a list this build wrote records, or `None` for a list it
+/// did not write: its rules then an entry per backfill, in that order.
+fn parse(applied: &str) -> Option<Backfills> {
+    let mut entries = applied
+        .split(';')
+        .filter(|entry| !entry.is_empty())
+        .peekable();
+    for derivation in SORT_FACT_DERIVATIONS {
+        if entries.next()? != derivation.fingerprint() {
+            return None;
+        }
+    }
+    // A backfill's entry: `None` once written, else where it stands (empty
+    // before it starts).
+    let mut backfill = |name: &str| -> Option<String> {
+        let Some(entry) = entries.peek() else {
+            return Some(String::new());
+        };
+        if *entry == name {
+            entries.next();
+            return None;
+        }
+        match entry
+            .strip_prefix(name)
+            .and_then(|rest| rest.strip_prefix('@'))
+        {
+            Some(position) => {
+                let position = position.to_owned();
+                entries.next();
+                Some(position)
+            }
+            None => Some(String::new()),
+        }
+    };
+    let attachments = match backfill(MAIL_ATTACHMENT_FACTS) {
+        None => None,
+        Some(position) if position.is_empty() => Some(mail_attachments::Position::Queue),
+        Some(position) => Some(mail_attachments::Position::decode(&position)?),
+    };
+    let dates = match backfill(PROPERTY_DATE_FACTS) {
+        None => None,
+        Some(position) if position.is_empty() => Some(property_dates::Position::START),
+        Some(position) => Some(property_dates::Position::decode(&position)?),
+    };
+    entries
+        .next()
+        .is_none()
+        .then_some(Backfills { attachments, dates })
+}
+
+fn saved(connection: &Db) -> Result<String, TursoStorageError> {
+    let versions = driver::query(connection, META_SELECT, vec![text(VERSION_KEY)])?;
+    Ok(match versions.as_slice() {
+        [row] => required_text(row, 0)?,
+        _ => String::new(),
+    })
+}
+
+fn save(connection: &Db, backfills: Backfills) -> Result<(), TursoStorageError> {
+    driver::execute(
+        connection,
+        META_UPSERT,
+        vec![
+            text(VERSION_KEY),
+            text(&fingerprint(SORT_FACT_DERIVATIONS, backfills)),
+        ],
+    )?;
+    Ok(())
+}
+
+/// The backfills the saved list records, as this build reads them.
+fn current(connection: &Db) -> Result<Backfills, TursoStorageError> {
+    parse(&saved(connection)?).ok_or_else(invariant)
+}
+
 /// Records a new cache: it holds no document, so none lacks a fact.
 pub(super) fn save_version(connection: &Db) -> Result<(), TursoStorageError> {
-    save_attachment_position(connection, None)
+    save(connection, Backfills::WRITTEN)
 }
 
 /// Records where the attachment facts stand, `None` once they are written.
@@ -74,63 +183,60 @@ pub(super) fn save_attachment_position(
     connection: &Db,
     position: Option<mail_attachments::Position>,
 ) -> Result<(), TursoStorageError> {
-    driver::execute(
+    let backfills = current(connection)?;
+    save(
         connection,
-        META_UPSERT,
-        vec![
-            text(VERSION_KEY),
-            text(&fingerprint(SORT_FACT_DERIVATIONS, position)),
-        ],
-    )?;
-    Ok(())
+        Backfills {
+            attachments: position,
+            ..backfills
+        },
+    )
+}
+
+/// Records where the property date facts stand, `None` once they are written.
+pub(super) fn save_date_position(
+    connection: &Db,
+    position: Option<property_dates::Position>,
+) -> Result<(), TursoStorageError> {
+    let backfills = current(connection)?;
+    save(
+        connection,
+        Backfills {
+            dates: position,
+            ..backfills
+        },
+    )
 }
 
 /// Applies each current rule the cache was not last written with to every
-/// stored document once, and returns where the Mail attachment facts stand:
-/// `None` once every document has them, else the batch their backfill
-/// writes next ([`mail_attachments::step`], run after the open). A rule
-/// already applied is left alone, so adding one does not rewrite what the
-/// others derived. A list this build did not write keeps the attachment
-/// entry only when it says they are written; their backfill then starts over.
-pub(super) fn ensure_version(
-    connection: &Db,
-) -> Result<Option<mail_attachments::Position>, TursoStorageError> {
-    let versions = driver::query(connection, META_SELECT, vec![text(VERSION_KEY)])?;
-    let applied = match versions.as_slice() {
-        [row] => required_text(row, 0)?,
-        _ => String::new(),
-    };
-    if applied == fingerprint(SORT_FACT_DERIVATIONS, None) {
-        return Ok(None);
-    }
-    let started = fingerprint(
-        SORT_FACT_DERIVATIONS,
-        Some(mail_attachments::Position::Queue),
-    );
-    if applied == started {
-        return Ok(Some(mail_attachments::Position::Queue));
-    }
-    let resumed = applied
-        .strip_prefix(&started)
-        .and_then(|rest| rest.strip_prefix(if started.is_empty() { "" } else { ";" }))
-        .and_then(|entry| entry.strip_prefix(MAIL_ATTACHMENT_FACTS))
-        .and_then(|entry| entry.strip_prefix('@'))
-        .and_then(mail_attachments::Position::decode);
-    if let Some(position) = resumed {
-        return Ok(Some(position));
+/// stored document once, and returns where each backfill stands: `None`
+/// once every document has its facts, else the batch it writes next
+/// ([`mail_attachments::step`], [`property_dates::step`], run after the
+/// open). A rule already applied is left alone, so adding one does not
+/// rewrite what the others derived. A list this build did not write keeps a
+/// backfill's entry only when it says its facts are written; it then starts
+/// over. A build without a backfill's facts drops its entry this way, and
+/// may since have written documents without them.
+pub(super) fn ensure_version(connection: &Db) -> Result<Backfills, TursoStorageError> {
+    let applied = saved(connection)?;
+    if let Some(backfills) = parse(&applied) {
+        return Ok(backfills);
     }
     let applied = applied.split(';').collect::<BTreeSet<_>>();
-    let position =
-        (!applied.contains(MAIL_ATTACHMENT_FACTS)).then_some(mail_attachments::Position::Queue);
+    let backfills = Backfills {
+        attachments: (!applied.contains(MAIL_ATTACHMENT_FACTS))
+            .then_some(mail_attachments::Position::Queue),
+        dates: (!applied.contains(PROPERTY_DATE_FACTS)).then_some(property_dates::Position::START),
+    };
     driver::write_transaction(connection, driver::Durability::Cache, || {
         for derivation in SORT_FACT_DERIVATIONS {
             if !applied.contains(derivation.fingerprint().as_str()) {
                 derive(connection, derivation)?;
             }
         }
-        save_attachment_position(connection, position)
+        save(connection, backfills)
     })?;
-    Ok(position)
+    Ok(backfills)
 }
 
 /// `?start, ?start+1, ...` for `count` parameters.

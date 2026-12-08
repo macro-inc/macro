@@ -223,6 +223,9 @@ pub struct TursoStorage {
     /// The batch of Mail attachment facts [`Self::write_attachment_facts`]
     /// writes next; `None` once every document has them.
     attachment_facts: std::sync::Mutex<Option<mail_attachments::Position>>,
+    /// The batch of property date facts [`Self::write_attachment_facts`]
+    /// writes after the Mail ones; `None` once every document has them.
+    date_facts: std::sync::Mutex<Option<property_dates::Position>>,
     #[cfg(all(test, not(target_arch = "wasm32")))]
     fault: Mutex<Option<TestFault>>,
 }
@@ -267,6 +270,7 @@ impl TursoStorage {
                     health: AtomicU8::new(0),
                     connection: Db::cached(session.connection()).with_wal_flush(wal_flush),
                     attachment_facts: std::sync::Mutex::new(initialized.attachment_facts),
+                    date_facts: std::sync::Mutex::new(initialized.date_facts),
                     session,
                 },
                 if fresh {
@@ -978,6 +982,7 @@ fn open_native_database(
             connection: Db::cached(connection),
             storage_upgraded_from: initialized.storage_upgraded_from,
             attachment_facts: std::sync::Mutex::new(initialized.attachment_facts),
+            date_facts: std::sync::Mutex::new(initialized.date_facts),
             #[cfg(all(test, not(target_arch = "wasm32")))]
             fault: Mutex::new(None),
         },
@@ -1158,7 +1163,9 @@ impl TursoStorage {
     /// before it had them (`storage/mail_attachments.rs`), in a transaction of
     /// its own: at most 64 threads' documents, or the Mail shadows, whose
     /// kinds it marks uncertain (the open writes the queued writes' Mail
-    /// documents). Run it
+    /// documents). Once those are written, it writes the property date facts
+    /// the same way (`storage/property_dates.rs`): at most 64 Soup documents
+    /// a batch, which their attributes' backfill reports. Run it
     /// between requests, or before reading a page that reads the facts as
     /// evidence ([`PredicateIndexStorage::finish_backfill`]), until it reports
     /// [`AttachmentFactsStep::done`]; until then the storage reports the
@@ -1171,6 +1178,44 @@ impl TursoStorage {
     /// again.
     pub fn write_attachment_facts(&self) -> Result<AttachmentFactsStep, TursoStorageError> {
         self.require_healthy()?;
+        if !self.mail_attachment_facts_pending() && self.date_facts_pending() {
+            return self.write_date_facts();
+        }
+        let mut step = self.write_mail_attachment_facts()?;
+        step.done = step.done && !self.date_facts_pending();
+        Ok(step)
+    }
+
+    /// One batch of property date facts (`property_dates`), the Mail ones'
+    /// counterpart in [`Self::write_attachment_facts`].
+    fn write_date_facts(&self) -> Result<AttachmentFactsStep, TursoStorageError> {
+        let mut position = self
+            .date_facts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner);
+        let Some(at) = *position else {
+            return Ok(AttachmentFactsStep {
+                documents: 0,
+                done: !self.mail_attachment_facts_pending(),
+            });
+        };
+        let step = self.latch_result(driver::write_transaction(
+            &self.connection,
+            driver::Durability::Cache,
+            || {
+                let step = property_dates::step(&self.connection, at)?;
+                derived_sorts::save_date_position(&self.connection, step.next)?;
+                Ok(step)
+            },
+        ))?;
+        *position = step.next;
+        Ok(AttachmentFactsStep {
+            documents: step.documents,
+            done: step.next.is_none() && !self.mail_attachment_facts_pending(),
+        })
+    }
+
+    fn write_mail_attachment_facts(&self) -> Result<AttachmentFactsStep, TursoStorageError> {
         let mut position = self
             .attachment_facts
             .lock()
@@ -1212,10 +1257,21 @@ impl TursoStorage {
 
     /// Whether [`Self::write_attachment_facts`] has batches left to write.
     pub fn attachment_facts_pending(&self) -> bool {
+        self.mail_attachment_facts_pending() || self.date_facts_pending()
+    }
+
+    fn mail_attachment_facts_pending(&self) -> bool {
         self.attachment_facts
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner)
             .is_some_and(|at| at != mail_attachments::Position::Doubted)
+    }
+
+    fn date_facts_pending(&self) -> bool {
+        self.date_facts
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+            .is_some()
     }
 
     /// The end of the WAL. A caller that computed something from storage
@@ -2108,14 +2164,23 @@ impl Storage for TursoStorage {
 
 impl PredicateIndexStorage for TursoStorage {
     fn backfilling(&self, attribute: &Token) -> bool {
+        if item_filter_index::properties::is_property_sort_attribute(attribute) {
+            return self.date_facts_pending();
+        }
         attribute.as_str() == item_filter_index::mail::ATTACHMENT_ATTRIBUTE
-            && self.attachment_facts_pending()
+            && self.mail_attachment_facts_pending()
     }
 
     fn finish_backfill(&self, attribute: &Token) -> Result<u64, Self::Error> {
+        let dates = item_filter_index::properties::is_property_sort_attribute(attribute);
         let mut batches = 0;
         while self.backfilling(attribute) {
-            self.write_attachment_facts()?;
+            self.require_healthy()?;
+            if dates {
+                self.write_date_facts()?;
+            } else {
+                self.write_mail_attachment_facts()?;
+            }
             batches += 1;
         }
         Ok(batches)
@@ -4022,6 +4087,9 @@ struct Initialized {
     /// The batch of Mail attachment facts to write next; `None` once every
     /// document has them, as in a new database.
     attachment_facts: Option<mail_attachments::Position>,
+    /// The batch of property date facts to write next; `None` once every
+    /// document has them, as in a new database.
+    date_facts: Option<property_dates::Position>,
 }
 
 /// What one call of [`TursoStorage::write_attachment_facts`] did.
@@ -4168,7 +4236,8 @@ fn initialize(
     validate_queue_consistency(connection)?;
     validate_optimistic_shadow_consistency(connection)?;
     page_retention::compact_legacy_pages(connection)?;
-    let attachment_facts = mail_attachments::open(connection)?;
+    let backfills = derived_sorts::ensure_version(connection)?;
+    let attachment_facts = mail_attachments::open(connection, backfills.attachments)?;
     ensure_search_projection_version(connection)?;
     calendar::ensure_projection_version(connection)?;
     people_sql::open(connection)?;
@@ -4176,6 +4245,7 @@ fn initialize(
         format_migrated,
         storage_upgraded_from,
         attachment_facts,
+        date_facts: backfills.dates,
     })
 }
 
@@ -6395,6 +6465,7 @@ mod mutation_retry;
 mod name_search;
 mod page_retention;
 mod people_sql;
+mod property_dates;
 mod queue_salvage;
 mod record_batch;
 mod schema_store;

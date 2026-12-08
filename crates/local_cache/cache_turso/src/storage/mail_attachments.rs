@@ -75,13 +75,17 @@ pub(super) enum Position {
     Doubted,
 }
 
-/// Where the batches stand once the open has read it
-/// (`derived_sorts::ensure_version`) and written the queued writes' batch.
+/// Where the batches stand, from `position`, the one the open read
+/// (`derived_sorts::ensure_version`), once it has written the queued writes'
+/// batch.
 /// That batch goes in the open, before an engine loads the queue, so no
 /// engine holds a queued layer a batch rewrites. An open that finds no
 /// marked shadow left records the facts written.
-pub(super) fn open(connection: &Db) -> Result<Option<Position>, TursoStorageError> {
-    match derived_sorts::ensure_version(connection)? {
+pub(super) fn open(
+    connection: &Db,
+    position: Option<Position>,
+) -> Result<Option<Position>, TursoStorageError> {
+    match position {
         // The queued writes' batch rewrites their optimistic layers, which a
         // crash must not take back, as a tier's rewrite in `schema_store`.
         Some(Position::Queue) => {

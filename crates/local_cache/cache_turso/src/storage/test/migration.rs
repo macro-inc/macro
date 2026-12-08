@@ -211,6 +211,7 @@ fn upgrade_reports_the_previous_version_once() {
             format_migrated: false,
             storage_upgraded_from: Some(11),
             attachment_facts: None,
+            date_facts: None,
         }
     );
     assert_eq!(open(), Initialized::default(), "nothing is left to upgrade");

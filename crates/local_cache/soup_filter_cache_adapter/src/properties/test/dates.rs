@@ -498,3 +498,125 @@ fn optimistic_date_writes_patch_an_instant_and_fence_anything_else() {
         assert_eq!(fenced(&mut engine, 3).await, vec![project(100)]);
     });
 }
+
+/// The batches that give a cache written before the facts existed its date
+/// facts derive what a projection of the same records writes.
+#[test]
+fn the_backfill_writes_what_the_projection_writes() {
+    pollster::block_on(async {
+        let database = cache_turso::TursoMemoryDatabase::new("property-dates-backfill.db");
+        let mut engine = Engine::new(database.open("property-dates-backfill").unwrap());
+        let items = page(vec![
+            (
+                100,
+                vec![
+                    date(3, 3001, date_value("2026-11-18T00:00:00Z", false)),
+                    date(4, 4001, date_value("2026-11-18T09:00:00Z", true)),
+                    property(1, 11),
+                ],
+            ),
+            (101, vec![date(3, 3002, Value::Null)]),
+            (
+                102,
+                vec![date(3, 3003, date_value("2026-11-19T00:00:00Z", true))],
+            ),
+            (103, vec![]),
+        ]);
+        write(&mut engine, DATES, &Map::new(), &items, VIEWER).await;
+        let mut projected = Vec::new();
+        for n in 100..=103 {
+            projected.push(document(&engine, project(n)).await);
+        }
+        let mut storage = engine.into_storage();
+        cache_turso::migration_test_hooks::forget_date_facts(&mut storage).unwrap();
+        storage.try_close().unwrap();
+
+        let mut engine = Engine::new(database.open("property-dates-backfill").unwrap());
+        let token = date_day_attribute(Uuid::from_u128(3));
+        assert!(engine.storage().backfilling(&token));
+        assert_eq!(
+            fenced(&mut engine, 3).await.len(),
+            4,
+            "every document is fenced until its facts are written"
+        );
+        engine.storage().finish_backfill(&token).unwrap();
+        assert!(!engine.storage().backfilling(&token));
+        for (n, expected) in (100..=103).zip(projected) {
+            assert_eq!(document(&engine, project(n)).await, expected, "{n}");
+        }
+        assert!(fenced(&mut engine, 3).await.is_empty());
+    });
+}
+
+/// What the batches cost over a native file cache of 20,000 documents with
+/// eleven property rows each, four of them dates. Run with `--release --ignored --nocapture`.
+#[test]
+#[ignore = "measurement: the date facts backfill over a production-size cache"]
+fn date_facts_backfill_cost() {
+    let count: u128 = 20_000;
+    let directory = std::env::temp_dir().join(format!("date-backfill-{}", std::process::id()));
+    std::fs::create_dir_all(&directory).unwrap();
+    let path = directory.join("cache.db");
+    pollster::block_on(async {
+        let database = cache_turso::TursoFileDatabase::new(&path).unwrap();
+        let mut engine = Engine::new(database.open("date-backfill").unwrap());
+        let row = |document: u128, definition: u128, value: Value| json!({"id": id(document * 100 + definition), "propertyDefinitionId": id(definition), "value": value});
+        let mut start = 0;
+        while start < count {
+            let items = (start..(start + 500).min(count))
+                .map(|n| {
+                    let mut properties = (1..=7)
+                        .map(|definition| {
+                            row(n, definition, json!({"__typename": "GraphqlSelectOptionPropertyValue", "optionIds": [id(1000 + n % 5)]}))
+                        })
+                        .collect::<Vec<_>>();
+                    properties.push(row(n, 8, date_value("2026-11-18T00:00:00Z", false)));
+                    properties.push(row(n, 9, date_value("2026-11-18T09:30:00Z", true)));
+                    properties.push(row(n, 10, Value::Null));
+                    properties.push(row(n, 11, date_value("2026-12-01T00:00:00Z", false)));
+                    json!({
+                        "__typename": "GraphqlSoupProject", "id": id(1_000_000 + n), "isFavorited": false,
+                        "cacheProjection": null, "ownerId": VIEWER, "parentId": null,
+                        "createdAt": "2025-01-01T00:00:00Z", "updatedAt": "2025-01-02T00:00:00Z",
+                        "notifications": [], "properties": properties,
+                    })
+                })
+                .collect::<Vec<_>>();
+            let page = json!({"user": {"id": VIEWER, "soup": {"items": items}}});
+            write(&mut engine, DATES, &Map::new(), &page, VIEWER).await;
+            start += 500;
+        }
+        let mut storage = engine.into_storage();
+        cache_turso::migration_test_hooks::forget_date_facts(&mut storage).unwrap();
+        storage.try_close().unwrap();
+
+        let opened = std::time::Instant::now();
+        let storage = database.open("date-backfill").unwrap();
+        let open = opened.elapsed();
+        let token = date_day_attribute(Uuid::from_u128(8));
+        let mut batches = Vec::new();
+        let total = std::time::Instant::now();
+        while storage.backfilling(&token) {
+            let batch = std::time::Instant::now();
+            let step = storage.write_attachment_facts().unwrap();
+            batches.push((batch.elapsed(), step.documents));
+        }
+        let total = total.elapsed();
+        let mut times = batches.iter().map(|(time, _)| *time).collect::<Vec<_>>();
+        times.sort();
+        let percentile = |p: usize| times[(times.len() - 1) * p / 100];
+        let documents: u64 = batches.iter().map(|(_, documents)| documents).sum();
+        println!(
+            "documents={documents} batches={} open={open:?} total={total:?} p50={:?} p95={:?} max={:?}",
+            batches.len(),
+            percentile(50),
+            percentile(95),
+            times.last().unwrap()
+        );
+        let mut engine = Engine::new(storage);
+        let stored = document(&engine, project(1_000_000)).await;
+        assert_eq!(date_facts(&stored).len(), 3);
+        assert!(fenced(&mut engine, 8).await.is_empty());
+    });
+    std::fs::remove_dir_all(&directory).unwrap();
+}
