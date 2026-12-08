@@ -10,6 +10,7 @@ agent_loop = { workspace = true }
 ai_usage_core = { workspace = true }
 async-trait = { workspace = true }
 feature_flags_core = { workspace = true, default-features = false }
+genai_telemetry = { workspace = true }
 lexical_client = { workspace = true }
 macro_user_id = { workspace = true }
 message_translation_core = { workspace = true }

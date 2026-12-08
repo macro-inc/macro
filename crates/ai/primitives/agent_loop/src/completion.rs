@@ -44,17 +44,7 @@ pub async fn complete<M: ToString>(
     recorder: &dyn UsageRecorder,
     ctx: UsageContext,
 ) -> anyhow::Result<String> {
-    complete_once(
-        model,
-        system_prompt,
-        user_message,
-        None,
-        false,
-        recorder,
-        ctx,
-        false,
-    )
-    .await
+    complete_inner(model, system_prompt, user_message, recorder, ctx, false).await
 }
 
 /// A one-shot answer that must finish naturally before it replaces user content.
@@ -67,54 +57,13 @@ pub async fn complete_without_truncation<M: ToString>(
     recorder: &dyn UsageRecorder,
     ctx: UsageContext,
 ) -> anyhow::Result<String> {
-    complete_once(
-        model,
-        system_prompt,
-        user_message,
-        None,
-        false,
-        recorder,
-        ctx,
-        true,
-    )
-    .await
+    complete_inner(model, system_prompt, user_message, recorder, ctx, true).await
 }
 
-/// One-shot completion with provider parameters and optional content-free telemetry.
-/// This uses the same financial admission and usage recording as [`complete`].
-// Provider errors can echo response content. The calling domain records a safe
-// error category instead of letting this span log the raw provider error.
-#[tracing::instrument(skip_all)]
-pub async fn complete_with_params<M: ToString>(
+async fn complete_inner<M: ToString>(
     model: M,
     system_prompt: &str,
     user_message: &str,
-    additional_params: Option<serde_json::Value>,
-    suppress_content_telemetry: bool,
-    recorder: &dyn UsageRecorder,
-    ctx: UsageContext,
-) -> anyhow::Result<String> {
-    complete_once(
-        model,
-        system_prompt,
-        user_message,
-        additional_params,
-        suppress_content_telemetry,
-        recorder,
-        ctx,
-        false,
-    )
-    .await
-}
-
-/// The body of the one-shot completions above, under each one's own span.
-#[allow(clippy::too_many_arguments)]
-async fn complete_once<M: ToString>(
-    model: M,
-    system_prompt: &str,
-    user_message: &str,
-    additional_params: Option<serde_json::Value>,
-    suppress_content_telemetry: bool,
     recorder: &dyn UsageRecorder,
     ctx: UsageContext,
     require_complete: bool,
@@ -124,7 +73,7 @@ async fn complete_once<M: ToString>(
     MeteringContext::carry(metering, async {
         let model = model.to_string();
         let routed = ModelRouter::shared()?.route_or_default(&model)?;
-        let telemetry = telemetry_for(&ctx, &routed, suppress_content_telemetry);
+        let telemetry = telemetry_for(&ctx, &routed);
         let protocol = routed.protocol();
         let finished = Arc::new(AtomicBool::new(false));
         let response = match routed {
@@ -137,7 +86,6 @@ async fn complete_once<M: ToString>(
                     system_prompt,
                     user_message,
                     telemetry,
-                    additional_params.clone(),
                 )
                 .await?
             }
@@ -150,7 +98,6 @@ async fn complete_once<M: ToString>(
                     system_prompt,
                     user_message,
                     telemetry,
-                    additional_params.clone(),
                 )
                 .await?
             }
@@ -163,7 +110,6 @@ async fn complete_once<M: ToString>(
                     system_prompt,
                     user_message,
                     telemetry,
-                    additional_params.clone(),
                 )
                 .await?
             }
@@ -176,7 +122,6 @@ async fn complete_once<M: ToString>(
                     system_prompt,
                     user_message,
                     telemetry,
-                    additional_params,
                 )
                 .await?
             }
@@ -227,7 +172,7 @@ pub async fn complete_with_history_and_params<M: ToString>(
     MeteringContext::carry(metering, async {
         let model = model.to_string();
         let routed = ModelRouter::shared()?.route_or_default(&model)?;
-        let telemetry = telemetry_for(&ctx, &routed, false);
+        let telemetry = telemetry_for(&ctx, &routed);
         let protocol = routed.protocol();
         let response = match routed {
             RoutedModel::Anthropic(m) => {
@@ -318,17 +263,13 @@ pub(crate) fn image_user_message(
 
 /// GenAI telemetry for a one-shot completion: named after the feature making
 /// it, reporting the routed model, with no conversation (a one-shot has none).
-fn telemetry_for(
-    ctx: &UsageContext,
-    routed: &RoutedModel<'_>,
-    suppress_content: bool,
-) -> GenAiContext {
-    let policy = if suppress_content {
-        ContentPolicy::disabled()
-    } else {
-        ContentPolicy::current()
-    };
-    let telemetry = GenAiContext::new(None, ctx.feature.to_string(), policy, true);
+fn telemetry_for(ctx: &UsageContext, routed: &RoutedModel<'_>) -> GenAiContext {
+    let telemetry = GenAiContext::new(
+        None,
+        ctx.feature.to_string(),
+        ContentPolicy::current(),
+        true,
+    );
     telemetry.set_model(routed.provider(), routed.model_name());
     telemetry
 }
@@ -370,17 +311,13 @@ async fn prompt_once<M: CompletionModel + 'static>(
     system_prompt: &str,
     user_message: &str,
     telemetry: GenAiContext,
-    additional_params: Option<serde_json::Value>,
 ) -> anyhow::Result<PromptResponse> {
-    let mut builder = AgentBuilder::new(completion_model)
+    let agent = AgentBuilder::new(completion_model)
         .name(telemetry.agent_name())
         .record_content_telemetry(false)
         .preamble(system_prompt)
-        .max_tokens(ONE_SHOT_MAX_TOKENS);
-    if let Some(params) = additional_params {
-        builder = builder.additional_params(params);
-    }
-    let agent = builder.build();
+        .max_tokens(ONE_SHOT_MAX_TOKENS)
+        .build();
 
     agent
         .prompt(user_message)

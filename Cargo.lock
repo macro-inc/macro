@@ -18911,6 +18911,7 @@ dependencies = [
  "ai_usage_core",
  "async-trait",
  "feature_flags_core",
+ "genai_telemetry",
  "lexical_client",
  "macro_user_id",
  "message_translation_core",

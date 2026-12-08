@@ -22,9 +22,9 @@ enum Reply {
     Same { already_in_target: bool },
 }
 
-/// Usage-recorded Gemini completions with provider-default thinking and no content
-/// telemetry: one prompt, a JSON part in, `{"text"}` or
-/// `{"already_in_target": true}` out. Takes Markdown or HTML directly.
+/// Usage-recorded Gemini completions that must finish, with no content telemetry:
+/// one prompt, a JSON part in, `{"text"}` or `{"already_in_target": true}` out.
+/// Takes Markdown or HTML directly.
 #[derive(Clone)]
 pub struct GeminiTranslator(pub Arc<dyn UsageRecorder>);
 
@@ -32,7 +32,7 @@ impl Translator for GeminiTranslator {
     const IDENTITY: TranslatorIdentity = TranslatorIdentity {
         model: "google/gemini-4-hydrogen",
         // Bump when the prompt or the reply parsing changes.
-        version: "11",
+        version: "12",
     };
     type Err = std::io::Error;
 
@@ -46,17 +46,15 @@ impl Translator for GeminiTranslator {
         let system = format!("{PROMPT}\nTarget language: {}", target.as_str());
         let input =
             serde_json::to_string(&Input { format, text: part }).map_err(std::io::Error::other)?;
-        // Use the current model's defaults instead of carrying forward retired
-        // model-specific thinking parameters. Agent records usage for every HTTP attempt.
-        let raw = agent_loop::complete_with_params(
+        // A cut-off answer (token limit, safety stop) is an error, never a partial
+        // translation. Usage is recorded for every HTTP attempt; spans carry no content.
+        let raw = genai_telemetry::withhold_content(agent_loop::complete_without_truncation(
             Self::IDENTITY.model,
             &system,
             &input,
-            None,
-            true,
             self.0.as_ref(),
             UsageContext::new(AiFeature::MessageTranslation, user),
-        )
+        ))
         .await
         .map_err(|_| std::io::Error::other("translation model failed"))?;
         Ok(match serde_json::from_str::<Reply>(raw.trim()) {

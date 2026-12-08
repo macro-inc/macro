@@ -350,17 +350,23 @@ async fn retries_a_provider_error_or_unreadable_reply_once() {
         assert_eq!(calls.load(Ordering::SeqCst), 2);
     }
 
-    let (service, calls) = build(
-        MemoryCache::default(),
-        Source(ContentFormat::Markdown, "Hello".to_owned()),
-        Arc::new(Paragraphs::default()),
-        |_, _| Ok(None),
-    );
-    assert!(matches!(
-        service.translate(user(), channel()).await,
-        Err(TranslationError::Provider)
-    ));
-    assert_eq!(calls.load(Ordering::SeqCst), 2);
+    // An unreadable reply, or a cut-off answer the adapter rejects, fails twice.
+    for reply in [
+        (|_, _| Ok(None)) as fn(usize, &str) -> Result<Option<TranslatedPart>, std::io::Error>,
+        |_, _| Err(std::io::Error::other("the model did not finish its answer")),
+    ] {
+        let (service, calls) = build(
+            MemoryCache::default(),
+            Source(ContentFormat::Markdown, "Hello".to_owned()),
+            Arc::new(Paragraphs::default()),
+            reply,
+        );
+        assert!(matches!(
+            service.translate(user(), channel()).await,
+            Err(TranslationError::Provider)
+        ));
+        assert_eq!(calls.load(Ordering::SeqCst), 2);
+    }
 }
 
 #[tokio::test]

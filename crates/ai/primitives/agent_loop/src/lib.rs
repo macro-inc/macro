@@ -28,7 +28,7 @@ pub use accumulator::StreamAccumulator;
 pub use agent_loop::{AgentLoop, Session};
 pub use completion::{
     complete, complete_about_image, complete_with_history, complete_with_history_and_params,
-    complete_with_params, complete_without_truncation,
+    complete_without_truncation,
 };
 pub use convert::{merge_consecutive_parts, to_rig_messages, to_rig_messages_limited};
 pub use error::AgentError;
