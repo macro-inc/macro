@@ -174,38 +174,6 @@ where
         }
     }
 
-    /// An app in scope the owner cannot use yet: addressed for them anyway
-    /// where its counted source can, so the session lists its real tools;
-    /// otherwise answered with the connect prompt.
-    async fn unconnected(
-        &self,
-        scoped: &McpConnections,
-        key: &ConnectorKey,
-    ) -> Result<McpResolution, EgressError> {
-        let permitted = scoped
-            .permit_unconnected(key)
-            .map_err(|refused| match refused {
-                PermitRefused::OutOfScope => EgressError::OutOfScope,
-                PermitRefused::NotUsable(status) => EgressError::Internal(rootcause::report!(
-                    "an app in scope was refused as {status:?}"
-                )),
-            })?;
-        match self.connections.upstream(permitted).await {
-            Ok(upstream) => {
-                upstream_call(upstream, self.connector.as_ref()).map(McpResolution::Unconnected)
-            }
-            // Its source reaches it only through the owner's own connection.
-            Err(
-                ConnectorsError::NotFound(_)
-                | ConnectorsError::UnknownApp(_)
-                | ConnectorsError::NeedsReauth(_),
-            ) => Ok(McpResolution::NotConnected),
-            Err(error) => Err(EgressError::Upstream(rootcause::report!(
-                "could not address {key} for an owner who has not connected it: {error}"
-            ))),
-        }
-    }
-
     /// The owner's upstream for `destination`, as this agent's selection
     /// permits it.
     async fn connected(
@@ -223,7 +191,7 @@ where
             Err(PermitRefused::NotUsable(status)) => match key {
                 ConnectorKey::App(_) => {
                     tracing::debug!(?status, "the owner cannot use this app yet");
-                    self.unconnected(&scoped, &key).await
+                    Ok(McpResolution::NotConnected)
                 }
                 // Found among the usable connections above, so not reached;
                 // answered as a server with nowhere to go all the same.

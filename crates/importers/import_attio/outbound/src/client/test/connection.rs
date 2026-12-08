@@ -219,7 +219,7 @@ fn an_error_keeps_no_provider_text_or_proxy_url() {
         map_error(
             read,
             TrackerError::Transport(rootcause::report!(
-                "error sending request for url (https://api.pipedream.com/v1/connect/proxy/x?{}): {}",
+                "error sending request for url (https://connector.example.com/api/proxy/x?{}): {}",
                 URL_SENTINEL,
                 BODY_SENTINEL
             )),

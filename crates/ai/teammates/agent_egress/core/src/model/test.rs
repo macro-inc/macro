@@ -16,7 +16,7 @@ fn names(headers: &HeaderMap) -> Vec<&str> {
     headers.keys().map(HeaderName::as_str).collect()
 }
 
-/// A slug is a Pipedream `app_slug`, taken as-is: repairing input would let a
+/// A slug is an app slug, taken as-is: repairing input would let a
 /// sandbox name one server and reach another, and there is no derivation for
 /// the two ends to disagree over.
 #[test]
@@ -101,24 +101,6 @@ fn strips_every_value_of_a_repeated_header() {
     assert_eq!(names(&headers), ["accept"]);
 }
 
-/// The `x-pd-*` headers are Pipedream's authorization vocabulary -
-/// `x-pd-external-user-id` alone picks whose account a request spends - so
-/// none of them may ride through from the sandbox, including ones this proxy
-/// never stamps itself.
-#[test]
-fn strips_every_pipedream_scoping_header() {
-    let mut headers = header_map(&[
-        ("x-pd-external-user-id", "somebody-else"),
-        ("X-PD-Tool-Mode", "full-config"),
-        ("x-pd-anything-future", "1"),
-        ("accept", "text/event-stream"),
-    ]);
-
-    sanitize_request_headers(&mut headers);
-
-    assert_eq!(names(&headers), ["accept"]);
-}
-
 /// The headers MCP needs to work across a proxy at all: the server's session
 /// id, event-stream resumption, and the accept header that asks for a stream.
 #[test]
@@ -150,21 +132,6 @@ fn keeps_the_upstreams_session_id_on_the_way_back() {
     sanitize_response_headers(&mut headers);
 
     assert_eq!(names(&headers), ["mcp-session-id", "content-type"]);
-}
-
-/// The scoping strip is symmetric: an upstream that echoes its `x-pd-*`
-/// vocabulary does not report whose account was spent to the sandbox.
-#[test]
-fn echoed_scoping_headers_never_reach_the_sandbox() {
-    let mut headers = header_map(&[
-        ("x-pd-external-user-id", "macro|owner@macro.com"),
-        ("x-pd-project-id", "proj_abc"),
-        ("content-type", "application/json"),
-    ]);
-
-    sanitize_response_headers(&mut headers);
-
-    assert_eq!(names(&headers), ["content-type"]);
 }
 
 #[test]

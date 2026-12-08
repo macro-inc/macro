@@ -161,7 +161,7 @@ pub enum SessionStatus {
     Disconnected,
 }
 
-/// Which Pipedream MCP servers a session is handed: the agent's own choice,
+/// Which connected MCP servers a session is handed: the agent's own choice,
 /// plus any apps a routine requires, snapshotted onto the session at creation
 /// like `instructions`. The servers
 /// it resolves to are re-listed before each prompt, so an app the owner

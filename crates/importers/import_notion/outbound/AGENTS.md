@@ -9,7 +9,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Activation and fixtures
 
-- Keep normal `connectors` and its API re-exports: its legacy provider/default
-  request must remain outside the pure core. Do not replace it with a core-only
-  dependency without explicitly qualifying the activation change.
+- Keep connection resolution and API transport in the outbound adapter;
+  the pure core consumes only the `NotionApi` port.
 - Provider wire fixtures live in `outbound/fixtures`; tests retain every payload.
