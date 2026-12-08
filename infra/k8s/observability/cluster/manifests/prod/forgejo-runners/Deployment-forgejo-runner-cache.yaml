@@ -1,0 +1,69 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: forgejo-runner-cache
+  namespace: forgejo-runners
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/name: forgejo-runner-cache
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      labels:
+        app.kubernetes.io/name: forgejo-runner-cache
+    spec:
+      automountServiceAccountToken: false
+      containers:
+        - command:
+            - /bin/forgejo-runner
+            - cache-server
+            - --dir=/cache
+            - --port=4001
+            - --secret=$(CACHE_SECRET)
+          env:
+            - name: CACHE_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: cache-secret
+                  name: forgejo-runner-cache
+          image: data.forgejo.org/forgejo/runner:13.3.0@sha256:99467ac759767c1e47088d766dc452d70a64cd737b077e9a374cf97927c2f015
+          name: cache
+          ports:
+            - containerPort: 4001
+              name: cache
+          readinessProbe:
+            tcpSocket:
+              port: 4001
+          resources:
+            limits:
+              memory: 1Gi
+            requests:
+              cpu: 100m
+              memory: 256Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - mountPath: /cache
+              name: cache
+      enableServiceLinks: false
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: forgejo-runner-cache
+      volumes:
+        - name: cache
+          persistentVolumeClaim:
+            claimName: forgejo-runner-cache

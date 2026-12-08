@@ -2638,6 +2638,41 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         Ok(())
     }
 
+    #[tracing::instrument(skip_all, fields(%company_id), err)]
+    async fn set_company_custom_logo(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        file_id: Option<uuid::Uuid>,
+        actor: &str,
+        include_hidden: bool,
+    ) -> Result<(), CrmError> {
+        let updated = sqlx::query_scalar!(
+            r#"
+            UPDATE crm_companies
+            SET custom_logo_file_id = $3
+            WHERE id = $1 AND team_id = $2
+              AND EXISTS (
+                  SELECT 1 FROM team_user
+                  WHERE team_id = $2 AND user_id = $4
+                    AND (crm_access OR team_role <> 'member')
+                    AND (NOT crm_companies.hidden OR ($5 AND team_role <> 'member'))
+              )
+            RETURNING id
+            "#,
+            company_id,
+            team_id,
+            file_id,
+            actor,
+            include_hidden,
+        )
+        .fetch_optional(&self.pool)
+        .await
+        .map_err(|error| CrmError::StorageLayerError(error.into()))?;
+        updated.ok_or(CrmError::CompanyNotFoundForTeam)?;
+        Ok(())
+    }
+
     #[tracing::instrument(skip(self), err)]
     async fn set_contact_hidden(
         &self,
@@ -3081,7 +3116,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         user_id: &str,
         company_ids: &[uuid::Uuid],
-        hidden: Option<bool>,
+        hidden: crm_core::companies_repo::CrmCompanyHiddenFilter,
         search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
@@ -3112,11 +3147,13 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // pg_soup_repo/expanded/by_cursor.rs. NULL = first page.
         let cursor_ts = cursor.as_ref().map(|c| c.last_sort_ts);
         let cursor_id = cursor.as_ref().map(|c| c.last_id.to_string());
+        let hidden_param = hidden.as_sql_param();
 
         // Rows arrive contiguous per company with the primary domain first.
-        // `$5` (`hidden`) defaults to visible-only when `NULL`; the
-        // admin/owner role check for `Some(true)` is enforced upstream
-        // in soup's axum router.
+        // `$5` (`hidden_param`): `Some(false)` = active only, `Some(true)` =
+        // archived only, `None` = both on explicit-id branches (browse branches
+        // always default `NULL` to `FALSE`). Admin/owner role checks are
+        // enforced upstream in `CrmService::list_companies_for_soup`.
         let query = sqlx::query_file_as!(
             CompanySoupRow,
             "src/companies_repo/list_companies_for_soup.sql",
@@ -3124,7 +3161,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             company_ids,
             limit,
             sort_method_str,
-            hidden,
+            hidden_param,
             cursor_ts,
             cursor_id,
             user_id,
@@ -3157,7 +3194,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?
         };
 
-        Ok(fold_company_soup_rows(rows))
+        fold_company_soup_rows(rows)
     }
 
     #[tracing::instrument(skip(self), err)]
@@ -3536,6 +3573,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             r#"
             SELECT
                 c.id                AS "company_id!",
+                c.custom_logo_file_id AS "custom_logo_file_id?",
                 c.team_id           AS "company_team_id!",
                 c.email_sync        AS "company_email_sync!",
                 c.hidden            AS "company_hidden!",
@@ -3568,7 +3606,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 d.domain            AS "domain?",
                 d.created_at        AS "domain_created_at?",
                 COALESCE(c.custom_name, dd.name) AS "display_name?",
-                dd.description      AS "dir_description?"
+                dd.description      AS "dir_description?",
+                dd.icon_url         AS "dir_icon_url?"
             FROM crm_companies c
             LEFT JOIN crm_domains d ON d.company_id = c.id
             LEFT JOIN crm_domain_directory dd
@@ -3601,6 +3640,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         // the directory.
         let name = first.display_name.clone();
         let description = first.dir_description.clone();
+        let custom_logo_file_id = first.custom_logo_file_id;
+        let icon_url = company_logo_url(custom_logo_file_id, first.dir_icon_url.clone())?;
 
         let mut company = CrmCompany {
             id: first.company_id,
@@ -3639,6 +3680,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         };
 
         Ok(Some(CrmCompanyWithContacts {
+            icon_url,
+            custom_logo_file_id,
             company,
             name,
             description,
@@ -3837,5 +3880,24 @@ fn team_gone<Mark>(import: Option<&Mark>) -> CrmError {
     match import {
         Some(_) => CrmError::ImportTeamChanged,
         None => CrmError::CrmDisabledForTeam,
+    }
+}
+
+/// Resolve only after company access has admitted the row. Static image bytes
+/// use the same unguessable-id model as channel and profile pictures.
+pub(crate) fn company_logo_url(
+    file_id: Option<uuid::Uuid>,
+    automatic: Option<String>,
+) -> Result<Option<String>, CrmError> {
+    match file_id {
+        Some(id) => {
+            let base = service_urls::StaticFilePublicUrl::new()
+                .map_err(|error| CrmError::StorageLayerError(error.into()))?;
+            Ok(Some(format!(
+                "{}/file/{id}",
+                base.as_ref().trim_end_matches('/')
+            )))
+        }
+        None => Ok(automatic),
     }
 }

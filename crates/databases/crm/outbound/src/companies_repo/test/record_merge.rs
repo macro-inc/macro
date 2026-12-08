@@ -3685,6 +3685,44 @@ mod tools {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_merge_preserves_the_survivors_logo_override_like_its_name(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    for kept_logo in [Some(Uuid::from_u128(77)), None] {
+        let stays = world.company("Stays", true, &[]).await;
+        let merged = world.company("Merged", true, &[]).await;
+        sqlx::query!(
+            "UPDATE crm_companies SET custom_logo_file_id = $2 WHERE id = $1",
+            stays,
+            kept_logo
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "UPDATE crm_companies SET custom_logo_file_id = $2 WHERE id = $1",
+            merged,
+            Uuid::from_u128(88)
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        world
+            .merge(&targets(stays, &[merged]), SharingRulesChoice::Keep)
+            .await
+            .unwrap();
+        let record = sqlx::query!(
+            "SELECT custom_name, custom_logo_file_id FROM crm_companies WHERE id = $1",
+            stays
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(record.custom_name.as_deref(), Some("Stays"));
+        assert_eq!(record.custom_logo_file_id, kept_logo);
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_people_merge_unions_phone_numbers_and_binds_them_to_the_review(pool: PgPool) {
     let world = World::new(pool.clone()).await;
     let stays = world

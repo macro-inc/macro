@@ -421,13 +421,6 @@ export default {
     guideProject: 'Regroupez les tâches liées autour d’un objectif commun.',
     guideTag:
       'Ajoutez des tags pour organiser et filtrer votre travail entre projets.',
-    guideConversation: 'Démarrez une conversation avec un agent existant.',
-    guideWorkAgent:
-      'Créez un assistant avec des instructions et un accès à votre espace Macro.',
-    guideCodingAgent:
-      'Créez un agent qui travaille dans un environnement de code connecté.',
-    guideRoutine:
-      'Configurez un agent pour qu’il s’exécute selon un planning récurrent.',
     guideCompany:
       'Suivez une organisation, ses membres et votre relation avec elle.',
     guideContact:

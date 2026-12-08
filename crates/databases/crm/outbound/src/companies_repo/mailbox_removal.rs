@@ -441,10 +441,10 @@ impl CompaniesRepositoryImpl {
         sqlx::query!(
             r#"INSERT INTO crm_companies (id, team_id, email_sync, created_at, hidden, updated_at,
                                          first_interaction, last_interaction, custom_name, manually_created,
-                                         archive_preserves_email)
+                                         custom_logo_file_id, archive_preserves_email)
                SELECT c.id, $2, c.email_sync, c.created_at, c.hidden, now(),
                       c.first_interaction, c.last_interaction, c.custom_name, c.manually_created,
-                      COALESCE(c.archive_preserves_email, FALSE)
+                      c.custom_logo_file_id, COALESCE(c.archive_preserves_email, FALSE)
                FROM crm_removed_records r
                CROSS JOIN LATERAL jsonb_populate_record(NULL::crm_companies, r.snapshot->'company') c
                WHERE r.removal_id = $1 AND r.record_type = 'company' AND r.record_id = ANY($3)"#,

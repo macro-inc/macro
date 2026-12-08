@@ -76,7 +76,7 @@ fn docker_computers_dial_the_stack_in_network() {
             ),
             (
                 "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL".to_string(),
-                "http://document-storage-service:8080".to_string(),
+                format!("http://proxy:{}/dss", instance.port(Port::ComputerGateway)),
             ),
             (
                 "OVERRIDE_AGENT_GIT_SERVICE_URL".to_string(),

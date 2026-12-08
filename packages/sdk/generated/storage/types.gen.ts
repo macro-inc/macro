@@ -7359,6 +7359,10 @@ export type CrmCompanyResponse = {
      */
     createdAt: string;
     /**
+     * Custom static image id, absent for an automatic logo.
+     */
+    customLogoFileId?: string | null;
+    /**
      * Display description from the primary domain's directory entry.
      */
     description?: string | null;
@@ -7382,6 +7386,10 @@ export type CrmCompanyResponse = {
      * hidden companies so they can render the right toggle state.
      */
     hidden: boolean;
+    /**
+     * Effective company logo URL.
+     */
+    iconUrl?: string | null;
     /**
      * The id of the company.
      */
@@ -23970,6 +23978,19 @@ export type SetCompanyHiddenRequest = {
     hidden: boolean;
 };
 
+export type SetCompanyLogoRequest = {
+    fileId: string;
+    source: 'file';
+} | {
+    source: 'public_url';
+    /**
+     * Public HTTP(S) PNG, JPEG, GIF or WebP image, at most 2 MiB. Copied into static storage.
+     */
+    url: string;
+} | {
+    source: 'automatic';
+};
+
 /**
  * Request body for `PUT /companies/{company_id}/name`.
  */
@@ -25233,6 +25254,10 @@ export type SoupCrmCompanySoupPropertiesField = {
      */
     createdAt: string;
     /**
+     * Custom static image id, absent for an automatic logo.
+     */
+    customLogoFileId?: string | null;
+    /**
      * Display description from the primary domain's directory entry.
      */
     description?: string | null;
@@ -25251,7 +25276,7 @@ export type SoupCrmCompanySoupPropertiesField = {
      */
     hidden: boolean;
     /**
-     * Logo URL resolved from the primary domain directory entry.
+     * Effective logo URL: custom static image, otherwise the primary domain logo.
      */
     iconUrl?: string | null;
     /**
@@ -35004,6 +35029,33 @@ export type SetCompanyHiddenResponses = {
 };
 
 export type SetCompanyHiddenResponse = SetCompanyHiddenResponses[keyof SetCompanyHiddenResponses];
+
+export type SetCrmCompanyLogoData = {
+    body: SetCompanyLogoRequest;
+    path: {
+        /**
+         * The CRM company whose logo changes
+         */
+        company_id: string;
+    };
+    query?: never;
+    url: '/crm/companies/{company_id}/logo';
+};
+
+export type SetCrmCompanyLogoErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmCompanyLogoError = SetCrmCompanyLogoErrors[keyof SetCrmCompanyLogoErrors];
+
+export type SetCrmCompanyLogoResponses = {
+    204: void;
+};
+
+export type SetCrmCompanyLogoResponse = SetCrmCompanyLogoResponses[keyof SetCrmCompanyLogoResponses];
 
 export type SetCrmCompanyNameData = {
     body: SetCompanyNameRequest;

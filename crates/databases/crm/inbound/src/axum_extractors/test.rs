@@ -463,6 +463,14 @@ impl CrmService for FakeCrmService {
         panic!("unexpected set_company_hidden call")
     }
 
+    async fn set_company_logo(
+        &self,
+        _: &CrmCompanyReceipt<ViewAccessLevel>,
+        _: crm_core::company_logo::CompanyLogoUpdate,
+    ) -> Result<(), CrmError> {
+        panic!("unexpected set_company_logo call")
+    }
+
     async fn set_company_name(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,
@@ -564,7 +572,7 @@ impl CrmService for FakeCrmService {
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _user_id: &str,
         _company_ids: &[Uuid],
-        _hidden: Option<bool>,
+        _hidden: crm_core::companies_repo::CrmCompanyHiddenFilter,
         _search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,

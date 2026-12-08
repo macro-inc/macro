@@ -229,6 +229,9 @@ pub struct Config {
     pub gtm_invite_link_ttl_hours: GtmInviteLinkTtlHours,
     /// Whether the computers agents worker runs (see [`ComputersAgentEffects`]).
     pub computers_agent_effects: ComputersAgentEffects,
+    /// Relay durable team admission notifications once readers support the new kind.
+    #[macro_config_default(false)]
+    pub team_join_notification_delivery: bool,
     /// The stripe price id for the Premium plan seat
     pub stripe_price_id: StripePriceId,
     /// The stripe price id for the original Max plan seat (optional, see

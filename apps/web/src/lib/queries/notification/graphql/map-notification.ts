@@ -439,6 +439,26 @@ function mapGraphqlNotificationMetadata(
           },
         }) satisfies NotifEventMember<'inbox_reauth_required'>
     )
+    .with({ __typename: 'GraphqlTeamMemberJoinedMetadata' }, (metadata) => {
+      const joinMethod = match(metadata.teamMemberJoinedJoinMethod)
+        .with('INVITE_ACCEPTED', () => 'inviteAccepted' as const)
+        .with('DOMAIN_AUTO_JOIN', () => 'domainAutoJoin' as const)
+        .with('INVITE_LINK', () => 'inviteLink' as const)
+        .with('TEAM_AGENT', () => 'teamAgent' as const)
+        .exhaustive(() => undefined);
+      if (!joinMethod) return unexpectedNotificationMetadata();
+
+      return {
+        tag: 'team_member_joined',
+        content: {
+          teamId: metadata.teamMemberJoinedTeamId,
+          teamName: metadata.teamMemberJoinedTeamName,
+          memberId: metadata.teamMemberJoinedMemberId,
+          memberName: metadata.teamMemberJoinedMemberName,
+          joinMethod,
+        },
+      } satisfies NotifEventMember<'team_member_joined'>;
+    })
     .with(
       { __typename: 'GraphqlCrmEmailSharingChangedMetadata' },
       (metadata) => {

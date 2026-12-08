@@ -14,14 +14,14 @@ Models, ports and services; no I/O. Family guide: [`crm`](../AGENTS.md).
 - `email_policy_api`: Per-mailbox & shared-inbox rule authoring, consent CAS and provenance.
 - `email_policy_preview`: Bounded async mailbox count previews.
 - `email_policy_work`: Generation-bound history and live-source reconciliation.
-- `generic_email_domains`: Generic/personal domains excluded from CRM population.
+- `generic_email_domains`: Generic/personal domains excluded from CRM.
 - `companies_repo`: CRM companies persistence port.
 - `company_metadata_resolver`: Domain-to-company metadata port.
 - `service`: CRM use cases; lost live hints use eligible stored mail, while
   personal contacts keep exclusion-first admission.
 - `stages`: Team default stages for new pipelines (`edit_stages_role` for writes).
 - `contact_filing`: Operator-run filing of manual contacts by email domain.
-- also: `auth`, `call_links`, `search_repo`, `search_service`, `association`, `contact_listing`, `crm_csv`, `crm_transfer`, `import_requests`, `mailbox_removal`, `pipeline_workflows`, `pipelines`, `previews`, `record_import`, `record_merge`, `pipeline_commercial`, `contact_update`, `company_domains`, `company_search`, `contact_linkedin`, `contact_phones`
+- also: `auth`, `call_links`, `company_logo`, `search_repo`, `search_service`, `association`, `contact_listing`, `crm_csv`, `crm_transfer`, `import_requests`, `mailbox_removal`, `pipeline_workflows`, `pipelines`, `previews`, `record_import`, `record_merge`, `pipeline_commercial`, `contact_update`, `company_domains`, `company_search`, `contact_linkedin`, `contact_phones`
 
 ## Boundaries
 

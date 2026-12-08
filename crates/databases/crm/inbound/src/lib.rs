@@ -21,3 +21,6 @@ pub mod record_merge;
 
 /// Removing what one mailbox alone added, and the CRM Trash.
 pub mod mailbox_removal;
+
+/// Company logo requests shared by HTTP and agent tools.
+pub mod company_logo;

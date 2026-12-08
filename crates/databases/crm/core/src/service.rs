@@ -13,7 +13,9 @@ pub use create_as::ImportContactParent;
 use crate::contact_phones::{MAX_CONTACT_PHONES, PhoneSource, parse_contact_phones_with_limit};
 use crate::{
     auth::{CrmCompanyReceipt, CrmContactReceipt, CrmTeamReceipt},
-    companies_repo::{CompaniesRepository, CrmCompanyListSort, CrmCompanySoupCursor},
+    companies_repo::{
+        CompaniesRepository, CrmCompanyHiddenFilter, CrmCompanyListSort, CrmCompanySoupCursor,
+    },
     company_domains::{CompanyDomainEditor, CompanyDomainUpdate},
     company_metadata_resolver::{CompanyMetadataResolver, DomainResolution},
     generic_email_domains::{is_generic_email_domain, is_personal_email_domain},
@@ -338,6 +340,14 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         name: &str,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Replace the company's automatic logo with a caller-owned static image,
+    /// import a public image, or reset to automatic. Uses the same access as rename.
+    fn set_company_logo(
+        &self,
+        access: &CrmCompanyReceipt<ViewAccessLevel>,
+        update: crate::company_logo::CompanyLogoUpdate,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Toggle the `hidden` flag on the contact addressed by `access`.
     /// Hiding is a display-only opt-out and does not affect
     /// populate/depopulate. Requires an admin/owner role on the receipt;
@@ -459,16 +469,19 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
     /// `UserHistory` join); see
     /// [`CompaniesRepository::list_companies_for_soup`].
     ///
-    /// `hidden = Some(true)` requires an admin/owner role on the
-    /// receipt; the service returns [`CrmError::AdminRoleRequired`]
-    /// otherwise. `search` narrows the list by shown name or domain.
+    /// `HiddenOnly` requires an admin/owner role on the receipt; the service
+    /// returns [`CrmError::AdminRoleRequired`] otherwise. `IncludeHidden`
+    /// resolves both active and archived companies for explicit-ID reads by
+    /// admins/owners and narrows to active companies for plain members (or
+    /// when `company_ids` is empty). `search` narrows the list by shown name
+    /// or domain.
     #[allow(clippy::too_many_arguments)]
     fn list_companies_for_soup(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
         user_id: &str,
         company_ids: &[uuid::Uuid],
-        hidden: Option<bool>,
+        hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
@@ -885,6 +898,8 @@ where
     /// [`CrmServiceImpl::enrich_pending_domains`]. The resolver itself is
     /// best-effort — when it is unavailable the entry stays pending.
     metadata_resolver: R,
+    pub(super) company_logo_images:
+        Option<std::sync::Arc<dyn crate::company_logo::CompanyLogoImages>>,
     /// Absent means thread-exclusion writes are unavailable.
     thread_exclusion_gate: Option<std::sync::Arc<dyn super::email_privacy::ThreadExclusionGate>>,
     /// Absent or failed evaluation refuses secondary and shared-inbox opt-in.
@@ -903,6 +918,7 @@ where
         Self {
             companies_repository: self.companies_repository.clone(),
             metadata_resolver: self.metadata_resolver.clone(),
+            company_logo_images: self.company_logo_images.clone(),
             thread_exclusion_gate: self.thread_exclusion_gate.clone(),
             multi_inbox_email_gate: self.multi_inbox_email_gate.clone(),
             selective_email_gate: self.selective_email_gate.clone(),
@@ -1059,11 +1075,21 @@ where
         Self {
             companies_repository,
             metadata_resolver,
+            company_logo_images: None,
             thread_exclusion_gate: None,
             multi_inbox_email_gate: None,
             selective_email_gate: None,
             phone_rollout: Default::default(),
         }
+    }
+
+    /// Supply static image storage for custom company logo writes.
+    pub fn with_company_logo_images(
+        mut self,
+        images: std::sync::Arc<dyn crate::company_logo::CompanyLogoImages>,
+    ) -> Self {
+        self.company_logo_images = Some(images);
+        self
     }
 
     /// Supply the rollout gate shared by every phone write path; otherwise writes stay off.
@@ -1403,6 +1429,14 @@ where
         self.companies_repository
             .set_company_custom_name(&team_id, &company_id, name, access.include_hidden())
             .await
+    }
+
+    async fn set_company_logo(
+        &self,
+        access: &CrmCompanyReceipt<ViewAccessLevel>,
+        update: crate::company_logo::CompanyLogoUpdate,
+    ) -> Result<(), CrmError> {
+        self.update_company_logo(access, update).await
     }
 
     #[tracing::instrument(skip(self, access), err)]
@@ -1753,7 +1787,7 @@ where
         access: &CrmTeamReceipt<MemberTeamRole>,
         user_id: &str,
         company_ids: &[uuid::Uuid],
-        hidden: Option<bool>,
+        hidden: CrmCompanyHiddenFilter,
         search: Option<&str>,
         sort: CrmCompanyListSort,
         cursor: Option<CrmCompanySoupCursor>,
@@ -1764,9 +1798,29 @@ where
             Err(CrmError::AccessDenied) => return Ok(vec![]),
             Err(error) => return Err(error),
         }
-        if hidden == Some(true) && !access.include_hidden() {
-            return Err(CrmError::AdminRoleRequired);
-        }
+        let effective_hidden = match hidden {
+            CrmCompanyHiddenFilter::VisibleOnly => CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::HiddenOnly => {
+                if !access.include_hidden() {
+                    return Err(CrmError::AdminRoleRequired);
+                }
+                CrmCompanyHiddenFilter::HiddenOnly
+            }
+            CrmCompanyHiddenFilter::IncludeHidden => {
+                // Match single-company REST reads (`get_company_for_team`):
+                // admins/owners see archived companies on bounded exact-id
+                // hydrations (`1..=MAX_EXACT_ID_INCLUDE_HIDDEN`); plain members,
+                // empty-id browse lists, and oversized batches stay active-only.
+                if !company_ids.is_empty()
+                    && company_ids.len() <= crate::companies_repo::MAX_EXACT_ID_INCLUDE_HIDDEN
+                    && access.include_hidden()
+                {
+                    CrmCompanyHiddenFilter::IncludeHidden
+                } else {
+                    CrmCompanyHiddenFilter::VisibleOnly
+                }
+            }
+        };
         let team_id = access.team_id();
         let search = search.and_then(super::company_search::company_search_text);
         self.companies_repository
@@ -1774,7 +1828,7 @@ where
                 &team_id,
                 user_id,
                 company_ids,
-                hidden,
+                effective_hidden,
                 search.as_deref(),
                 sort,
                 cursor,
@@ -2292,6 +2346,14 @@ impl CrmService for NoOpCrmService {
         unimplemented!("NoOpCrmService.set_company_name")
     }
 
+    async fn set_company_logo(
+        &self,
+        _: &CrmCompanyReceipt<ViewAccessLevel>,
+        _: crate::company_logo::CompanyLogoUpdate,
+    ) -> Result<(), CrmError> {
+        unimplemented!("NoOpCrmService.set_company_logo")
+    }
+
     async fn set_contact_hidden(
         &self,
         _access: &CrmContactReceipt<EditAccessLevel>,
@@ -2386,7 +2448,7 @@ impl CrmService for NoOpCrmService {
         _access: &CrmTeamReceipt<MemberTeamRole>,
         _user_id: &str,
         _company_ids: &[uuid::Uuid],
-        _hidden: Option<bool>,
+        _hidden: CrmCompanyHiddenFilter,
         _search: Option<&str>,
         _sort: CrmCompanyListSort,
         _cursor: Option<CrmCompanySoupCursor>,
