@@ -12,7 +12,9 @@ import { debounce } from '@core/util/debounce';
  * The tag copies what it needs from an event while it handles it, so once
  * clicks settle, drop the element and callback references from the events
  * the tag pushed itself (`gtm.` names). Commands and events the app queued
- * are left alone: the tag may not have handled them yet.
+ * are left alone: the tag may not have handled them yet. A Tag Manager
+ * container that loads after a release replays these events without their
+ * elements; the app's container is empty, so nothing reads them.
  */
 const SETTLE_MS = 3000;
 const GOOGLE_TAG_EVENT_PREFIX = 'gtm.';
