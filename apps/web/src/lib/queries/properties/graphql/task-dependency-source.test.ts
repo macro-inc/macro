@@ -871,8 +871,8 @@ it('every reader reads a related task a write added after the task read, however
   // A reader mounting after the write still reads the added task.
   setLateMounted(true);
   await loaded.promise;
-  expect(sent.every((op) => op.name === 'TaskDependencyStates')).toBe(true);
-  expect([...new Set(sent.flatMap((op) => op.ids))]).toEqual([added]);
+  // Both readers share one read of the added task.
+  expect(sent).toEqual([{ name: 'TaskDependencyStates', ids: [added] }]);
 });
 
 it.each([{ degree: 50 }, { degree: 100 }])(
