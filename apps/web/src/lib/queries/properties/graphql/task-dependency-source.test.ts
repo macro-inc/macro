@@ -927,7 +927,7 @@ it('a reader mounting under the task host after its read uses the host query', a
     });
     TaskDependencyQueryContext.Provider({
       value: { taskId: task, query: host },
-      children: () => {
+      get children() {
         createEffect(() => {
           if (mounted()) late = createTaskDependencyQuery(() => task);
         });

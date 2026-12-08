@@ -436,10 +436,7 @@ impl SoupEntityEdges for TestEdges {
         Ok(Vec::new())
     }
 
-    async fn resolve_blocker_tasks(
-        _: &Context<'_>,
-        _: Uuid,
-    ) -> async_graphql::Result<Vec<String>> {
+    async fn resolve_blocker_tasks(_: &Context<'_>, _: Uuid) -> async_graphql::Result<Vec<String>> {
         Ok(Vec::new())
     }
 

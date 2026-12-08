@@ -98,7 +98,10 @@ type TaskProperties = HashMap<Uuid, Vec<EntityPropertyWithDefinition>>;
 /// mutation roots do not name it.
 #[derive(Clone, Copy)]
 pub struct TaskStatePropertyLoader(
-    for<'a, 'b> fn(&'a Context<'b>, Vec<Uuid>) -> BoxFuture<'a, async_graphql::Result<TaskProperties>>,
+    for<'a, 'b> fn(
+        &'a Context<'b>,
+        Vec<Uuid>,
+    ) -> BoxFuture<'a, async_graphql::Result<TaskProperties>>,
 );
 
 /// Point dependency states at the request's entity property loader.
@@ -488,8 +491,10 @@ pub async fn load_task_dependencies(
     task_id: Uuid,
 ) -> async_graphql::Result<Option<GraphqlTaskDependencyState>> {
     let loader = dependency_loader(ctx)?;
-    let (state, properties) =
-        futures::join!(load_root(loader, task_id), task_properties(ctx, vec![task_id]));
+    let (state, properties) = futures::join!(
+        load_root(loader, task_id),
+        task_properties(ctx, vec![task_id])
+    );
     let Some(state) = state? else {
         return Ok(None);
     };

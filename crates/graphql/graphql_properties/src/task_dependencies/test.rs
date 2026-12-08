@@ -107,7 +107,11 @@ impl Query {
         Ok(TaskEntity(Uuid::parse_str(id.as_str())?))
     }
 
-    async fn page(&self, ctx: &Context<'_>, ids: Vec<ID>) -> async_graphql::Result<Vec<TaskEntity>> {
+    async fn page(
+        &self,
+        ctx: &Context<'_>,
+        ids: Vec<ID>,
+    ) -> async_graphql::Result<Vec<TaskEntity>> {
         let ids = ids
             .iter()
             .map(|id| Uuid::parse_str(id.as_str()))
@@ -149,8 +153,10 @@ impl EntityPropertyReader for CountingProperties {
         _user_id: &MacroUserIdStr<'static>,
         _scope: crate::definitions::GraphqlPropertyDefinitionScope,
         _for_entity_type: Option<properties_types::EntityType>,
-    ) -> Result<Vec<properties_types::service::property_definition::PropertyDefinition>, rootcause::Report>
-    {
+    ) -> Result<
+        Vec<properties_types::service::property_definition::PropertyDefinition>,
+        rootcause::Report,
+    > {
         Ok(vec![])
     }
 
@@ -162,7 +168,7 @@ impl EntityPropertyReader for CountingProperties {
     ) -> Result<
         Vec<properties_types::service::property_definition_with_options::PropertyDefinitionWithOptions>,
         rootcause::Report,
-    > {
+    >{
         Ok(vec![])
     }
 
@@ -192,7 +198,10 @@ impl EntityPropertyReader for CountingProperties {
         HashMap<entity_kind::Entity<'static>, Vec<EntityPropertyWithDefinition>>,
         rootcause::Report,
     > {
-        let mut ids = keys.iter().map(|key| key.entity_id.to_string()).collect::<Vec<_>>();
+        let mut ids = keys
+            .iter()
+            .map(|key| key.entity_id.to_string())
+            .collect::<Vec<_>>();
         ids.sort();
         self.calls.lock().unwrap().push(ids);
         Ok(keys.iter().cloned().map(|key| (key, vec![])).collect())
@@ -423,7 +432,11 @@ impl TaskDependencyReader for BlockerReader {
                     let root = *id == self.root;
                     let facts = TaskDependencyState {
                         task_id: *id,
-                        blocker_ids: if root { self.prerequisites.clone() } else { vec![] },
+                        blocker_ids: if root {
+                            self.prerequisites.clone()
+                        } else {
+                            vec![]
+                        },
                         ..TaskDependencyState::default()
                     };
                     let blocker_receipts = if root {
@@ -440,7 +453,13 @@ impl TaskDependencyReader for BlockerReader {
                     } else {
                         vec![]
                     };
-                    (*id, TaskDependencyData { facts, blocker_receipts })
+                    (
+                        *id,
+                        TaskDependencyData {
+                            facts,
+                            blocker_receipts,
+                        },
+                    )
                 })
                 .collect())
         })
@@ -466,7 +485,10 @@ async fn blocker_states_cover_only_visible_prerequisites_the_viewer_can_read() {
         .await;
     assert!(response.errors.is_empty(), "{:?}", response.errors);
     let data = response.data.into_json().unwrap();
-    assert_eq!(data["blockers"], serde_json::json!([{ "id": public.to_string() }]));
+    assert_eq!(
+        data["blockers"],
+        serde_json::json!([{ "id": public.to_string() }])
+    );
 
     let hidden_root = schema_with(
         BlockerReader {
@@ -481,7 +503,10 @@ async fn blocker_states_cover_only_visible_prerequisites_the_viewer_can_read() {
         .execute(format!(r#"{{ blockers(id:"{root}") {{ id }} }}"#))
         .await;
     assert!(response.errors.is_empty(), "{:?}", response.errors);
-    assert_eq!(response.data.into_json().unwrap()["blockers"], serde_json::json!([]));
+    assert_eq!(
+        response.data.into_json().unwrap()["blockers"],
+        serde_json::json!([])
+    );
 }
 
 #[tokio::test]
@@ -502,7 +527,10 @@ async fn a_task_and_its_dependency_state_share_one_property_read() {
         ))
         .await;
     assert!(response.errors.is_empty(), "{:?}", response.errors);
-    assert_eq!(*properties.calls.lock().unwrap(), vec![vec![task.to_string()]]);
+    assert_eq!(
+        *properties.calls.lock().unwrap(),
+        vec![vec![task.to_string()]]
+    );
 }
 
 #[tokio::test]
@@ -532,7 +560,9 @@ async fn a_cached_page_loads_its_task_states_in_one_batch() {
         .collect::<Vec<_>>()
         .join(",");
     let response = schema
-        .execute(format!(r#"{{ page(ids:[{ids}]) {{ taskDependencies {{ id }} }} }}"#))
+        .execute(format!(
+            r#"{{ page(ids:[{ids}]) {{ taskDependencies {{ id }} }} }}"#
+        ))
         .await;
     assert!(response.errors.is_empty(), "{:?}", response.errors);
     let mut sorted = tasks.clone();
