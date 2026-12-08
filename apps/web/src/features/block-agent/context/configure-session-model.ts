@@ -1,4 +1,5 @@
 import type { AgentSession } from '@core/agent-session/AgentSession';
+import { assertConcreteModel } from '@core/component/AI/constant/model-channels';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type EffortSelection,
@@ -56,6 +57,7 @@ export async function configureSessionModel(
   model: string | undefined,
   effort?: EffortSelection
 ) {
+  assertConcreteModel(model);
   if (model && (await session.snapshot()).metadata.model !== model) {
     await confirmSessionControl(session, { type: 'setModel', model });
   }

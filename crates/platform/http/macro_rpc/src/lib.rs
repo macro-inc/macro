@@ -31,6 +31,8 @@ pub mod deadline;
 pub mod error;
 pub mod server;
 pub mod telemetry;
+#[cfg(feature = "test-support")]
+pub mod test_support;
 pub mod tls;
 
 /// Encodings every server accepts and answers with, and every client

@@ -38,6 +38,29 @@ fn request(model: Option<&str>) -> WriteReplyRequest {
         ],
         model: model.map(str::to_owned),
         trigger: ReplyTrigger::Click,
+        instruction: None,
+        current_draft: None,
+    }
+}
+
+#[test]
+fn writer_accepts_requests_from_each_email_service_version() {
+    let legacy = serde_json::json!({
+        "thread_id": Uuid::nil(),
+        "messages": [],
+        "trigger": "click"
+    });
+    let parsed: WriteReplyRequest = serde_json::from_value(legacy.clone()).unwrap();
+    assert!(parsed.instruction.is_none());
+    assert!(parsed.current_draft.is_none());
+
+    for instruction in ["", "Make it shorter"] {
+        let mut guided = legacy.clone();
+        guided["instruction"] = instruction.into();
+        guided["current_draft"] = "My current edits".into();
+        let parsed: WriteReplyRequest = serde_json::from_value(guided).unwrap();
+        assert_eq!(parsed.instruction.as_deref(), Some(instruction));
+        assert_eq!(parsed.current_draft.as_deref(), Some("My current edits"));
     }
 }
 
@@ -242,7 +265,11 @@ async fn requests_outside_the_bounds_are_refused_before_the_model() {
     let mut many = request(None);
     many.messages = vec![many.messages[1].clone(); MAX_THREAD_MESSAGES + 1];
 
-    for invalid in [empty, long, many] {
+    let mut long_instruction = request(None);
+    long_instruction.instruction = Some("x".repeat(4_001));
+    let mut long_draft = request(None);
+    long_draft.current_draft = Some("x".repeat(40_001));
+    for invalid in [empty, long, many, long_instruction, long_draft] {
         let error = service.write(owner(), invalid).await.unwrap_err();
         assert!(matches!(error, WriteReplyError::InvalidRequest));
     }
@@ -264,12 +291,16 @@ fn the_model_reads_who_wrote_each_message_and_which_to_answer() {
 #[test]
 fn a_reply_loses_the_fence_and_subject_line_a_model_wraps_it_in() {
     assert_eq!(
-        clean_reply("```text\nSubject: Re: Venues\nHi Priya,\n\nYes.\n```").as_deref(),
+        clean_reply(
+            "```text\nSubject: Re: Venues\nHi Priya,\n\nYes.\n```",
+            false
+        )
+        .as_deref(),
         Some("Hi Priya,\n\nYes.")
     );
-    assert_eq!(clean_reply("```\n```"), None);
-    assert_eq!(clean_reply("Subject: Re: Venues\n"), None);
-    assert_eq!(clean_reply("```\nSubject: Re: Venues\n```"), None);
+    assert_eq!(clean_reply("```\n```", false), None);
+    assert_eq!(clean_reply("Subject: Re: Venues\n", false), None);
+    assert_eq!(clean_reply("```\nSubject: Re: Venues\n```", false), None);
 }
 
 #[test]
@@ -279,7 +310,7 @@ fn a_reply_that_runs_on_is_cut_at_a_line_break() {
         .collect::<Vec<_>>()
         .join("\n");
 
-    let cut = clean_reply(&long).unwrap();
+    let cut = clean_reply(&long, false).unwrap();
 
     assert!(cut.chars().count() <= MAX_REPLY_CHARS);
     assert!(cut.ends_with("word"));
@@ -341,4 +372,28 @@ async fn the_deadline_counts_the_plan_check_too() {
         .unwrap_err();
 
     assert!(matches!(error, WriteReplyError::Timeout), "{error:?}");
+}
+
+#[test]
+fn the_model_reads_the_instruction_and_current_edits() {
+    let mut parsed = request(None);
+    parsed.instruction = Some("Make it shorter".into());
+    parsed.current_draft = Some("My current unsaved draft".into());
+    let input = model_input(&parsed);
+    assert!(
+        input.contains(
+            "Current draft to rewrite (the person's own text):\nMy current unsaved draft"
+        )
+    );
+    assert!(input.ends_with("The person's instruction:\nMake it shorter\n"));
+}
+
+#[test]
+fn a_long_rewrite_is_preserved_or_refused_but_never_cut() {
+    let written = "x".repeat(8_000);
+    assert_eq!(
+        clean_reply(&written, true).as_deref(),
+        Some(written.as_str())
+    );
+    assert!(clean_reply(&"x".repeat(MAX_REWRITE_CHARS + 1), true).is_none());
 }

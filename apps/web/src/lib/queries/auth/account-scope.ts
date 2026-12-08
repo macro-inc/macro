@@ -11,6 +11,7 @@ import { channelKeys } from '../channel/keys';
 import { forgetOwnChannelWrites } from '../channel/own-writes';
 import { queryClient } from '../client';
 import { emailKeys } from '../email/keys';
+import { forgetInboxRemovals } from '../email/link-removal';
 import { storageKeys } from '../storage/keys';
 import { authKeys } from './keys';
 
@@ -120,6 +121,7 @@ export async function resetQueryAccountSession(): Promise<void> {
   const epoch = session().epoch + 1;
   setSession({ epoch, pending: true });
   forgetOwnChannelWrites(queryClient);
+  forgetInboxRemovals(queryClient);
   const cache = queryClient.getQueryCache();
   for (const query of cache.findAll({
     predicate: (query) =>
