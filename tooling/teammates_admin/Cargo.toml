@@ -17,6 +17,7 @@ default = ["operator"]
 operator = [
   "dep:agent_git_core",
   "dep:agent_git_outbound",
+  "dep:agent_mailbox_core",
   "dep:hosted_runtimes_core",
   "dep:hosted_runtimes_inbound",
   "dep:macro_authorization_inbound",
@@ -36,6 +37,7 @@ release = ["operator", "dep:hosted_runtimes_outbound", "hosted_runtimes_outbound
 [dependencies]
 agent_git_core = { workspace = true, optional = true, default-features = false }
 agent_git_outbound = { workspace = true, optional = true, features = ["client"] }
+agent_mailbox_core = { workspace = true, optional = true, default-features = false }
 # The drive record's times (`guest/agent_home/screen.rs`).
 chrono = { workspace = true }
 clap = { workspace = true }
