@@ -64,11 +64,13 @@ export function HelpMenu() {
               {t('nav.helpEmail', { email: SUPPORT_EMAIL })}
             </Dropdown.Item>
           </Dropdown.Group>
-          <Dropdown.Separator class="my-1.5 h-px border-0 bg-edge-muted" />
-          <Dropdown.Item class="gap-2" onSelect={() => setHidden(true)}>
-            <EyeSlashIcon class="size-4 shrink-0 text-ink-muted" />
-            {t('nav.helpHide')}
-          </Dropdown.Item>
+          <Dropdown.Separator class="m-0 h-px border-0 bg-edge-muted" />
+          <Dropdown.Group>
+            <Dropdown.Item class="gap-2" onSelect={() => setHidden(true)}>
+              <EyeSlashIcon class="size-4 shrink-0 text-ink-muted" />
+              {t('nav.helpHide')}
+            </Dropdown.Item>
+          </Dropdown.Group>
         </Dropdown.Content>
       </Dropdown>
     </Show>
