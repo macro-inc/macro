@@ -18,10 +18,13 @@
 #   sessions are in the database. No Valkey.
 # - Sign-in is Google only, for accounts in macro.com: an OAuth source the
 #   chart creates at startup with the required claim `hd = macro.com`, and
-#   accounts made on first sign-in. Password sign-in is off in the web UI; the
-#   break-glass admin `forgejo-admin` uses the API (basic auth) or the CLI in
-#   the pod (README "Forgejo").
-# - HTTP only, no SSH: clone over HTTPS.
+#   accounts made on first sign-in. Passwords work nowhere: not in the web UI
+#   and not as HTTP basic auth. The API and git over HTTPS take access tokens
+#   (and OAuth2 tokens of applications users register); the break-glass admin
+#   `forgejo-admin` uses the CLI in the pod (README "Forgejo").
+# - Git over SSH through its own Network Load Balancer (`ssh`): Forgejo's
+#   built-in SSH server on `ssh.port`, keys users add in their settings, host
+#   keys generated once on the volume.
 #
 # Until `macro.forgejo.database` is set (after ../aws/ is applied) Forgejo
 # runs 0 replicas and nothing here needs AWS: no ExternalSecrets, no
@@ -46,6 +49,8 @@ let
   };
   # The chart's Service: `<release>-http`.
   service = "forgejo-http";
+  # The chart's SSH Service: port 22 to the container's SSH_LISTEN_PORT.
+  sshService = "forgejo-ssh";
   claimName = "forgejo-data";
   uid = 1000;
 
@@ -92,8 +97,15 @@ let
       ROOT_URL = "https://${cfg.hostname}/";
       PROTOCOL = "http";
       HTTP_PORT = port;
-      DISABLE_SSH = true;
-      START_SSH_SERVER = false;
+      # Forgejo's own SSH server (no OpenSSH in the rootless image), which
+      # keeps its host keys in APP_DATA_PATH/ssh on the volume. Clone URLs
+      # read git@<ssh.hostname>:<owner>/<repo>.git.
+      DISABLE_SSH = false;
+      START_SSH_SERVER = true;
+      SSH_DOMAIN = cfg.ssh.hostname;
+      SSH_PORT = 22;
+      SSH_LISTEN_PORT = cfg.ssh.port;
+      BUILTIN_SSH_SERVER_USER = "git";
       LFS_START_SERVER = true;
       # Notification links come from ROOT_URL; there is no mailer.
       OFFLINE_MODE = true;
@@ -118,6 +130,10 @@ let
       DISABLE_REGISTRATION = false;
       ALLOW_ONLY_EXTERNAL_REGISTRATION = true;
       ENABLE_INTERNAL_SIGNIN = false;
+      # Basic auth with a password (the break-glass admin's is the only one).
+      # Access and OAuth2 tokens still work as the basic-auth password, which
+      # is how git over HTTPS sends them.
+      ENABLE_BASIC_AUTHENTICATION = false;
       REQUIRE_SIGNIN_VIEW = true;
       DEFAULT_KEEP_EMAIL_PRIVATE = true;
       ENABLE_NOTIFY_MAIL = false;
@@ -130,6 +146,11 @@ let
       # no password to link with exists.
       ACCOUNT_LINKING = "auto";
     };
+    # Forgejo as an OAuth2 provider: users register applications (SDK
+    # clients) under Settings > Applications.
+    oauth2.ENABLED = true;
+    # The API's docs at /api/swagger (behind sign-in, REQUIRE_SIGNIN_VIEW).
+    api.ENABLE_SWAGGER = true;
     openid = {
       ENABLE_OPENID_SIGNIN = false;
       ENABLE_OPENID_SIGNUP = false;
@@ -385,6 +406,26 @@ in
       type = types.str;
       description = "The ALB target group (by name) Forgejo's pods register in (`../aws/`).";
     };
+    ssh = {
+      hostname = mkOption {
+        type = types.str;
+        description = "Hostname of the SSH load balancer (`../aws/` settings `forgejo.ssh`): SSH_DOMAIN.";
+      };
+      targetGroup = mkOption {
+        type = types.str;
+        description = "The SSH load balancer's target group (by name) Forgejo's pods register in (`../aws/`).";
+      };
+      port = mkOption {
+        type = types.port;
+        default = 2222;
+        description = "Forgejo's SSH_LISTEN_PORT, the target group's port.";
+      };
+      sourceCidrs = mkOption {
+        type = types.listOf types.str;
+        default = config.macro.edge.albSourceCidrs;
+        description = "Where the SSH load balancer's traffic and health checks come from (`../aws/` output `forgejo_ssh_source_cidrs`).";
+      };
+    };
     bucket = mkOption {
       type = types.str;
       default = "macro-forgejo";
@@ -480,10 +521,6 @@ in
 
       helm.releases.forgejo = {
         chart = charts.forgejo-helm.forgejo;
-        # No SSH: drop the chart's SSH Service (it has no switch for it).
-        transformer = builtins.filter (
-          object: !(object.kind == "Service" && object.metadata.name == "forgejo-ssh")
-        );
         values = {
           image = {
             inherit (cfg.image) tag digest;
@@ -509,7 +546,10 @@ in
           # The chart's `helm test` pod; Argo CD would run it as a plain Pod.
           test.enabled = false;
 
-          service.http.port = port;
+          service = {
+            http.port = port;
+            ssh.port = 22;
+          };
           persistence = {
             enabled = true;
             # Not before the database: a claim with no pod stays Pending,
@@ -663,6 +703,11 @@ in
                   ];
                 ports = workload.tcpPorts [ port ];
               }
+              # Git over SSH from its load balancer: traffic and health checks.
+              {
+                from = workload.cidrs cfg.ssh.sourceCidrs;
+                ports = workload.tcpPorts [ cfg.ssh.port ];
+              }
             ];
             egress = [
               {
@@ -740,6 +785,22 @@ in
               serviceRef = {
                 name = service;
                 inherit port;
+              };
+            };
+          })
+          (builtins.toJSON {
+            apiVersion = "elbv2.k8s.aws/v1beta1";
+            kind = "TargetGroupBinding";
+            metadata = {
+              name = "forgejo-ssh";
+              annotations."argocd.argoproj.io/sync-options" = "SkipDryRunOnMissingResource=true";
+            };
+            spec = {
+              targetGroupName = cfg.ssh.targetGroup;
+              targetType = "ip";
+              serviceRef = {
+                name = sshService;
+                port = 22;
               };
             };
           })

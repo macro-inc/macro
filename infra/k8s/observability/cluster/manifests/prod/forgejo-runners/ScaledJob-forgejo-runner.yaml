@@ -80,9 +80,6 @@ spec:
               - dockerd
               - --host=tcp://127.0.0.1:2375
               - --tls=false
-            env:
-              - name: DOCKER_TLS_CERTDIR
-                value: ""
             image: docker.io/library/docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
             name: dind
             resources:
@@ -96,11 +93,14 @@ spec:
             securityContext:
               privileged: true
             startupProbe:
+              exec:
+                command:
+                  - docker
+                  - --host=tcp://127.0.0.1:2375
+                  - version
               failureThreshold: 60
               periodSeconds: 2
-              tcpSocket:
-                host: 127.0.0.1
-                port: 2375
+              timeoutSeconds: 2
             volumeMounts:
               - mountPath: /var/lib/docker
                 name: docker
