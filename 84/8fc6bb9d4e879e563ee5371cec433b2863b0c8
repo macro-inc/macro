@@ -1,0 +1,25 @@
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/browseConnectorCatalogParams.ts
+  s_7b204123dc5663::t_da53f4ddf7adfa 24-25
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_7b204123dc5663::t_abfbc44d2a447d 1252
+packages/sdk/generated/cognition/types.gen.ts
+  s_7b204123dc5663::t_bf4d2b8f0e901e 3720-3721
+packages/sdk/specs/cognition.json
+  s_7b204123dc5663::t_02f3b74b1cd040 1252
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "848fc6bb9d4e879e563ee5371cec433b2863b0c8",
+  "prompts": {},
+  "sessions": {
+    "s_7b204123dc5663": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6f78a29-564f-41da-a541-a42eda33f1a1",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
