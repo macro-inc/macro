@@ -15,11 +15,10 @@ syntax = "proto3";
 
 package agent_harness.v1;
 
-// Agent teammates' workspace repos. Every call is safe to repeat: creating
-// again re-keys the same repo, and the rest converge.
+// Agent teammates' workspace repos.
 service AgentRepos {
   // Create an agent's repo and mint its token, or re-key it for the same
-  // team. The answer's token is the only copy; earlier ones stop working.
+  // team. Send once: an overlapping attempt can revoke the returned token.
   rpc CreateRepo(CreateRepoRequest) returns (CreateRepoResponse);
   // Recreate a missing repo under the token it was created with, never
   // replacing a live one.

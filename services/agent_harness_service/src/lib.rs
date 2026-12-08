@@ -2691,7 +2691,7 @@ pub async fn run() -> anyhow::Result<()> {
             actions: Arc::clone(&scheduling_runtime.owned_actions),
             connections: Arc::clone(&cognition_runtime.agent_connections),
         }),
-        rpc::INTERNAL_RPC_PORT,
+        rpc::listen_port(config.environment)?,
     )
     .await?;
     let screen_router = computer_operator.as_ref().map(|operator| {

@@ -4,7 +4,11 @@
 //! request the client never sends is refused, and a caller the policy does
 //! not list never reaches the fake.
 
+use std::convert::Infallible;
+use std::future::{Ready, ready};
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
+use std::task::{Context, Poll};
 
 use hyper_util::rt::TokioIo;
 use macro_rpc::error::RpcError;
@@ -12,6 +16,9 @@ use macro_rpc::server::{PeerIdentity, ServerBuilder, ServerSettings};
 use pretty_assertions::assert_eq;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
+use tonic::body::Body;
+use tonic::codegen::http;
+use tonic::server::NamedService;
 use uuid::Uuid;
 
 use crate::api::{
@@ -208,10 +215,13 @@ async fn connect(
         ServerBuilder::new(ServerSettings::default()),
         Arc::clone(&harness),
         harness,
-    )
-    .build()
-    .await
-    .unwrap();
+    );
+    let channel = connect_to(server, identity).await;
+    (HarnessRpcClient::over_channel(channel.clone()), channel)
+}
+
+async fn connect_to(server: ServerBuilder, identity: Option<&str>) -> tonic::transport::Channel {
+    let server = server.build().await.unwrap();
     let (client_io, server_io) = tokio::io::duplex(1024 * 1024);
     let peer = identity.map(PeerIdentity::new);
     tokio::spawn(async move {
@@ -226,7 +236,7 @@ async fn connect(
     });
 
     let mut client_io = Some(client_io);
-    let channel = tonic::transport::Endpoint::from_static("http://in-process")
+    tonic::transport::Endpoint::from_static("http://in-process")
         .connect_with_connector(tower::service_fn(move |_| {
             let io = client_io.take();
             async move {
@@ -235,8 +245,44 @@ async fn connect(
             }
         }))
         .await
-        .unwrap();
-    (HarnessRpcClient::over_channel(channel.clone()), channel)
+        .unwrap()
+}
+
+/// Count calls that get a bare UNAVAILABLE, as when delivery is ambiguous.
+#[derive(Clone)]
+struct UnavailableRepos(Arc<AtomicUsize>);
+
+impl NamedService for UnavailableRepos {
+    const NAME: &'static str = "agent_harness.v1.AgentRepos";
+}
+
+impl tower::Service<http::Request<Body>> for UnavailableRepos {
+    type Response = http::Response<Body>;
+    type Error = Infallible;
+    type Future = Ready<Result<Self::Response, Self::Error>>;
+
+    fn poll_ready(&mut self, _: &mut Context<'_>) -> Poll<Result<(), Self::Error>> {
+        Poll::Ready(Ok(()))
+    }
+
+    fn call(&mut self, _: http::Request<Body>) -> Self::Future {
+        self.0.fetch_add(1, Ordering::Relaxed);
+        ready(Ok(tonic::Status::unavailable("answer lost").into_http()))
+    }
+}
+
+#[tokio::test]
+async fn create_repo_does_not_retry_after_an_unavailable_response() {
+    let attempts = Arc::new(AtomicUsize::new(0));
+    let server = ServerBuilder::new(ServerSettings::default())
+        .add_service(UnavailableRepos(Arc::clone(&attempts)));
+    let client = HarnessRpcClient::over_channel(connect_to(server, Some(AUTH)).await);
+
+    let error = client.create_repo(repo(TEAM), seed()).await.unwrap_err();
+
+    assert_eq!(error.grpc_code(), tonic::Code::Unavailable);
+    assert_eq!(error.code(), None);
+    assert_eq!(attempts.load(Ordering::Relaxed), 1);
 }
 
 fn code<Value: std::fmt::Debug>(
@@ -451,9 +497,41 @@ async fn a_caller_the_policy_does_not_list_is_refused_without_reaching_the_servi
     let (anonymous, _) = connect(Arc::clone(&harness), None).await;
 
     for refused in [
+        email.create_repo(repo(TEAM), seed()).await.unwrap_err(),
+        email
+            .ensure_repo(repo(TEAM), seed(), RepoToken::new("mrt_original").unwrap())
+            .await
+            .unwrap_err(),
         email.delete_repo(user(AGENT)).await.unwrap_err(),
+        email.voice(repo(TEAM)).await.unwrap_err(),
+        email
+            .set_voice(repo(TEAM), "aura-2-thalia-en".to_owned())
+            .await
+            .unwrap_err(),
+        email
+            .set_profile(
+                repo(TEAM),
+                ProfileChange {
+                    name: Some("Ada".to_owned()),
+                    job_description: None,
+                },
+            )
+            .await
+            .unwrap_err(),
+        email
+            .purge_owned_agent_session(Uuid::now_v7(), Owner::Team(TEAM.parse().unwrap()))
+            .await
+            .unwrap_err(),
+        email
+            .purge_owned_scheduled_action(Uuid::now_v7(), Owner::Team(TEAM.parse().unwrap()))
+            .await
+            .unwrap_err(),
         outside
             .delete_user_agent_sessions(user(AGENT))
+            .await
+            .unwrap_err(),
+        email
+            .delete_user_scheduled_actions(user(AGENT))
             .await
             .unwrap_err(),
         anonymous

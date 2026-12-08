@@ -25,8 +25,8 @@ place proto and the `api` types meet. Callers and the harness see only the
   model shape, repo token format) and answer `InvalidRequest`.
 - Proto fields stay wire compatible: add fields with new numbers, never
   reuse one.
-- Every RPC is safe to repeat and retried while the harness is unreachable;
-  a new RPC that is not (a metered model call) must use `Idempotency::Once`.
+- `CreateRepo` rotates the repo token and uses `Idempotency::Once`. The other
+  RPCs use `Idempotency::Idempotent` and can be retried on transport failure.
 - `RepoToken` is a secret and redacts `Debug`; the generated messages that
   carry it (`CreateRepoResponse`, `EnsureRepoRequest`) do not, so never
   format them.

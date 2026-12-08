@@ -12,15 +12,15 @@ use crate::api::{
 };
 use crate::errors::CallError;
 
-/// Agent teammates' workspace repos. Every call is safe to repeat.
+/// Agent teammates' workspace repos.
 pub trait AgentRepos: Send + Sync + 'static {
     /// Why a request failed.
     type Error: CallError;
 
     /// Create the agent's repo and mint its token, or re-key it for the
-    /// same team: a retry after a lost answer still ends with one working
-    /// token, the one answered. `TeamMismatch` when the repo is another
-    /// team's, `MissingCreator` when the seed names no owner.
+    /// same team. Send once because an overlapping attempt can revoke the
+    /// returned token. `TeamMismatch` when the repo is another team's,
+    /// `MissingCreator` when the seed names no owner.
     fn create_repo(
         &self,
         repo: AgentRepo,

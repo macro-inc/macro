@@ -116,11 +116,11 @@ impl AgentRepos for HarnessRpcClient {
         repo: AgentRepo,
         seed: PersonaSeed,
     ) -> Result<RepoToken, HarnessRpcError> {
-        // Repeating it re-keys the same repo; the last answer's token is the
-        // live one.
+        // A retry can race an earlier attempt that still holds its token
+        // rotation in flight, leaving the returned token revoked.
         let answer = unary(
             method(AGENT_REPOS, "CreateRepo"),
-            Idempotency::Idempotent,
+            Idempotency::Once,
             REPO_TIMEOUT,
             convert::create_repo_request(repo, seed),
             |request| {

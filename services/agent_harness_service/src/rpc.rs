@@ -19,7 +19,9 @@ use agent_session_core::ports::AgentSessionNotificationRecipient;
 use anyhow::Context as _;
 use connectors_core::models::ConnectorsError;
 use futures::future::BoxFuture;
+use macro_env::Environment;
 use macro_rpc::tls::InternalRpcCredentials;
+use service_urls::AgentHarnessRpcUrl;
 use shared_entity_registry::OwnedPurgeOutcome;
 use tokio_util::sync::CancellationToken;
 use tokio_util::task::TaskTracker;
@@ -28,8 +30,6 @@ use uuid::Uuid;
 #[cfg(test)]
 mod test;
 
-/// The internal gRPC API's port, beside the HTTP API's.
-pub(crate) const INTERNAL_RPC_PORT: u16 = 8449;
 /// How long internal calls in flight may run on at shutdown.
 const INTERNAL_RPC_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
 /// How long a caller's connection lives before the server asks it to
@@ -40,6 +40,20 @@ const INTERNAL_RPC_MAX_CONNECTION_AGE: Duration = Duration::from_secs(30 * 60);
 /// An aged connection's calls in flight may finish for this long: a purge
 /// tears down sessions and their sandboxes.
 const INTERNAL_RPC_MAX_CONNECTION_AGE_GRACE: Duration = Duration::from_secs(5 * 60);
+
+/// The internal gRPC API's port. Locally, honor
+/// `OVERRIDE_AGENT_HARNESS_RPC_URL` so parallel stacks can bind separate ports.
+pub(crate) fn listen_port(environment: Environment) -> anyhow::Result<u16> {
+    let url = if matches!(environment, Environment::Local) {
+        AgentHarnessRpcUrl::new_for_environment(environment)?
+    } else {
+        AgentHarnessRpcUrl::default_for_environment(environment)
+    };
+    url.parse_url()
+        .context("the agent harness RPC URL is invalid")?
+        .port()
+        .context("the agent harness RPC URL names no port")
+}
 
 /// Scheduled actions' owner removal, as the harness's scheduling runtime
 /// serves it. A trait object (a boxed future, not `async_trait`) because
