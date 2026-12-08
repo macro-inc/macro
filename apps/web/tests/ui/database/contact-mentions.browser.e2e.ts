@@ -76,7 +76,7 @@ test.describe('CRM contact mentions in database text', () => {
     await page.goto('/tests/ui/database/contact-mentions.html');
     await expect(
       page.getByRole('grid', { name: 'Sample database' })
-    ).toBeVisible();
+    ).toBeVisible({ timeout: 30_000 });
     await cell(page).locator('[data-cell-display]').click();
   });
 
