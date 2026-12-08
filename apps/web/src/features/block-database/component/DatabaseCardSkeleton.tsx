@@ -6,7 +6,7 @@ export function DatabaseGridSkeleton() {
   return (
     <Skeleton.Table
       label="Loading records"
-      class="border-t border-edge-divider"
+      class="rounded-lg border border-edge-frame"
       rows={3}
       columns={2}
       toolbar={false}

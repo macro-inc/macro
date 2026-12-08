@@ -577,6 +577,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
             >
               <Skeleton.Table
                 label="Loading records"
+                class="rounded-lg border border-edge-frame"
                 rows={3}
                 columns={2}
                 toolbar={false}

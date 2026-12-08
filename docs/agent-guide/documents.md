@@ -445,8 +445,9 @@ icon to open the inline editor. Databases created with `/database` start expande
 Edit cells, add rows or columns, select a table with the **Database table** picker,
 choose a saved view with **Database view** when the table has views, filter, and
 sort in the document using the same toolbar controls as the full database app.
-An inline table fits its rows, with three rows of space when empty and up to
-12 records before an **Open to see all records** link. Its header controls
+An inline table fits its rows inside a rounded frame with a filled header row,
+with three rows of space when empty and up to 12 records before an **Open to
+see all records** link. Its header controls
 appear on hover or keyboard focus and stay visible on touch devices.
 The **Filter** and **Sort** icons open their panels. The pickers support keyboard
 navigation and mark the selected table. Rows added or edited elsewhere, including

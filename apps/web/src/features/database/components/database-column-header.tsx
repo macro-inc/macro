@@ -18,6 +18,7 @@ import { Button } from '@ui/components/Button';
 import { ConfirmDialog } from '@ui/components/ConfirmDialog';
 import { DeleteDialog } from '@ui/components/DeleteDialog';
 import { Dropdown } from '@ui/components/Dropdown';
+import { cn } from '@ui/utils/classname';
 import type { JSX } from 'solid-js';
 import { createSignal, createUniqueId, For, onCleanup, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
@@ -387,7 +388,10 @@ export function DatabaseColumnHeader(props: DatabaseColumnHeaderProps) {
           aria-keyshortcuts={canRename() ? 'F2 Shift+F10' : 'Shift+F10'}
           tabIndex={columnRename.target() ? -1 : 0}
           disabled={!!columnRename.target()}
-          class="relative min-w-0 border-r border-edge-muted/50 outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/50 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ink/50"
+          class={cn(
+            'relative min-w-0 border-r outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ink/50 [&_button:focus-visible]:ring-2 [&_button:focus-visible]:ring-ink/50',
+            props.compact ? 'border-edge-frame' : 'border-edge-muted/50'
+          )}
           onDblClick={(
             event: MouseEvent & { currentTarget: HTMLDivElement }
           ) => {

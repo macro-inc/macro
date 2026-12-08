@@ -1,6 +1,6 @@
 import '@fontsource-variable/inter';
 import '../../../index.css';
-import { createSignal } from 'solid-js';
+import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 import { macroDarkTheme } from '../../theme/themes/macro-dark';
 import { macroLightTheme } from '../../theme/themes/macro-light';
@@ -20,6 +20,9 @@ const params = new URLSearchParams(location.search);
 const MODE = params.get('mode');
 const SHIFT_OPEN_TITLE = MODE === 'shift-open-title';
 const ORDINARY_MENTION = MODE === 'ordinary-mention';
+// The compact table a document embeds, between two paragraphs.
+const COMPACT = MODE === 'compact';
+const CAN_EDIT = !params.has('readonly');
 
 function titleColumnConfig(): DatabaseViewColumn {
   if (SHIFT_OPEN_TITLE) {
@@ -99,15 +102,30 @@ Reflect.set(window, 'openedMentions', openedMentions);
 
 function Fixture() {
   return (
-    <div class="flex h-dvh flex-col bg-panel text-ink">
+    <div
+      class="bg-panel text-ink"
+      classList={{ 'flex h-dvh flex-col': !COMPACT, 'h-dvh p-10': COMPACT }}
+    >
+      <Show when={COMPACT}>
+        <p class="mb-4">The paragraph before the table.</p>
+      </Show>
       <DatabaseTableView
         name="Tasks"
+        preview={
+          COMPACT
+            ? {
+                recordCount: ROWS.length,
+                blankRowId: 'blank',
+                footer: <p class="mt-4">The paragraph after the table.</p>,
+              }
+            : undefined
+        }
         rows={ROWS}
         columns={COLUMNS}
         titleColumnId="title"
         sort={[]}
         widths={{ title: 180, owner: 140, notes: 220 }}
-        canEdit
+        canEdit={CAN_EDIT}
         pending={false}
         getRowTitle={(row) => String(row.cells.title)}
         onOpen={() => {}}
@@ -117,7 +135,7 @@ function Fixture() {
           <GridCell
             column={column()}
             value={row().cells[column().id] ?? null}
-            canEdit
+            canEdit={CAN_EDIT}
             renderMentionValue={
               SHIFT_OPEN_TITLE || ORDINARY_MENTION
                 ? (id) => <span>{id}</span>
