@@ -1172,7 +1172,7 @@ async fn diagnostics_rejection_falls_back_to_unmutated_request_non_streaming() {
             // Call 2 first send carries comparison_response_id -> provider returns 400 (0 tokens billed).
             Err(http_client::Error::InvalidStatusCodeWithMessage(
                 reqwest::StatusCode::BAD_REQUEST,
-                r#"{"error":{"message":"unknown parameter prompt_cache_options"}}"#.to_owned(),
+                r#"{"error":{"type":"invalid_request_error","param":"prompt_cache_options.comparison_response_id","message":"Unknown parameter: 'prompt_cache_options.comparison_response_id'."}}"#.to_owned(),
             )),
             // Call 2 fallback retry without prompt_cache_options -> succeeds.
             Ok(Bytes::from_static(
@@ -1275,7 +1275,7 @@ async fn diagnostics_rejection_falls_back_to_unmutated_request_streaming() {
             // First send carries injected diagnostics -> provider rejects with 400 (0 tokens billed).
             Err(http_client::Error::InvalidStatusCodeWithMessage(
                 reqwest::StatusCode::BAD_REQUEST,
-                r#"{"type":"error","error":{"type":"invalid_request_error","message":"diagnostics not supported"}}"#.to_owned(),
+                r#"{"type":"error","error":{"type":"invalid_request_error","message":"diagnostics: Extra inputs are not permitted"}}"#.to_owned(),
             )),
             // Fallback retry without diagnostics succeeds with a full SSE stream.
             Ok(sse),
@@ -1448,7 +1448,23 @@ async fn non_diagnostic_unreadable_status_only_and_usage_bearing_400s_never_retr
             "usage_bearing_400",
             http_client::Error::InvalidStatusCodeWithMessage(
                 reqwest::StatusCode::BAD_REQUEST,
-                r#"{"error":{"message":"invalid comparison_response_id"},"usage":{"input_tokens":0,"output_tokens":0}}"#
+                r#"{"error":{"type":"invalid_request_error","param":"prompt_cache_options.comparison_response_id","message":"invalid comparison_response_id"},"usage":{"input_tokens":0,"output_tokens":0}}"#
+                    .to_owned(),
+            ),
+        ),
+        (
+            "non_validation_error_type_400",
+            http_client::Error::InvalidStatusCodeWithMessage(
+                reqwest::StatusCode::BAD_REQUEST,
+                r#"{"error":{"type":"server_error","param":"prompt_cache_options","message":"prompt_cache_options"}}"#
+                    .to_owned(),
+            ),
+        ),
+        (
+            "conflicting_param_tools_with_mention_in_message",
+            http_client::Error::InvalidStatusCodeWithMessage(
+                reqwest::StatusCode::BAD_REQUEST,
+                r#"{"error":{"type":"invalid_request_error","param":"tools","message":"Tool named prompt_cache_options is not declared"}}"#
                     .to_owned(),
             ),
         ),
@@ -1517,6 +1533,59 @@ async fn non_diagnostic_unreadable_status_only_and_usage_bearing_400s_never_retr
         })
         .await;
     assert_eq!(transport.bodies.lock().unwrap().len(), 2);
+
+    // Anthropic negative cases: conflicting param, nested unrelated param, and
+    // bare-prose "diagnostics" without a qualified field reference never retry.
+    let anthropic_body = json!({"model":"claude-opus-4-8","max_tokens":50,"messages":[{"role":"user","content":"hi"}]});
+    let anthropic_req = || {
+        Request::builder()
+            .uri("https://api.anthropic.com/v1/messages")
+            .body(Bytes::from(serde_json::to_vec(&anthropic_body).unwrap()))
+            .unwrap()
+    };
+    for (label, err_body) in [
+        (
+            "anthropic_param_tools_with_prose_diagnostics",
+            r#"{"type":"error","error":{"type":"invalid_request_error","param":"tools","message":"Tool named diagnostics is not declared"}}"#,
+        ),
+        (
+            "anthropic_param_metadata_diagnostics_enabled",
+            r#"{"type":"error","error":{"type":"invalid_request_error","param":"metadata.diagnostics_enabled","message":"diagnostics: Extra inputs are not permitted"}}"#,
+        ),
+        (
+            "anthropic_bare_prose_diagnostics_without_param",
+            r#"{"type":"error","error":{"type":"invalid_request_error","message":"Tool named diagnostics is not declared"}}"#,
+        ),
+    ] {
+        let transport = ScriptedTransport {
+            bodies: Arc::default(),
+            send_outcomes: Arc::new(Mutex::new(std::collections::VecDeque::from([Err(
+                http_client::Error::InvalidStatusCodeWithMessage(
+                    reqwest::StatusCode::BAD_REQUEST,
+                    err_body.to_owned(),
+                ),
+            )]))),
+            stream_outcomes: Arc::default(),
+        };
+        let journal = Arc::new(Observations::default());
+        let client =
+            MeteredHttpClient::new(transport.clone(), "anthropic", WireProtocol::Anthropic);
+        let context =
+            MeteringContext::tracking_only(journal.clone(), UsageContext::system(AiFeature::Chat));
+        context
+            .scope(async {
+                assert!(
+                    client.send::<_, Bytes>(anthropic_req()).await.is_err(),
+                    "{label} must surface original error"
+                );
+            })
+            .await;
+        assert_eq!(
+            transport.bodies.lock().unwrap().len(),
+            1,
+            "{label} must not retry"
+        );
+    }
 }
 
 #[tokio::test]
@@ -1653,7 +1722,7 @@ async fn late_rejection_of_older_comparison_id_preserves_newer_stored_id() {
                         }
                         Err(http_client::Error::InvalidStatusCodeWithMessage(
                             reqwest::StatusCode::BAD_REQUEST,
-                            r#"{"error":{"param":"prompt_cache_options.comparison_response_id","message":"comparison_response_id rejected"}}"#
+                            r#"{"error":{"type":"invalid_request_error","param":"prompt_cache_options.comparison_response_id","message":"comparison_response_id rejected"}}"#
                                 .to_owned(),
                         ))
                     }

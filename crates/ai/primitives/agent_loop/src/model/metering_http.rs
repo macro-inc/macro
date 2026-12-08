@@ -329,11 +329,15 @@ fn is_pre_execution_rejection_status(status: u16) -> bool {
     matches!(status, 400 | 422)
 }
 
-/// Positive-evidence predicate for a pre-execution provider rejection of the
-/// injected diagnostics field: the error body must parse as a JSON object with
-/// no non-null `usage` field and an `error` object whose `param` or `message`
-/// explicitly names the injected field for `endpoint`. Missing, unreadable,
-/// non-JSON, usage-bearing, or unrelated errors return `false`.
+/// Positive-evidence predicate for a pre-execution provider validation
+/// rejection of the injected diagnostics field:
+/// - Response body parses as a JSON object with no non-null `usage` field.
+/// - `error.type == "invalid_request_error"`.
+/// - When `error.param` is a non-empty string, it must exactly match one of
+///   the injected parameter paths for `endpoint` (never falling through to
+///   `error.message` when `error.param` names another field).
+/// - Only when `error.param` is absent or null, `error.message` must contain a
+///   qualified field reference (never bare prose like `"Tool named diagnostics"`).
 fn is_diagnostics_rejection_body(endpoint: DiagnosticEndpoint, bytes: &[u8]) -> bool {
     let Ok(value) = serde_json::from_slice::<Value>(bytes) else {
         return false;
@@ -354,16 +358,42 @@ fn is_diagnostics_rejection_body(endpoint: DiagnosticEndpoint, bytes: &[u8]) -> 
     let Some(Value::Object(error)) = root.get("error") else {
         return false;
     };
-    let tokens: &[&str] = match endpoint {
-        DiagnosticEndpoint::OpenAiResponses => &["prompt_cache_options", "comparison_response_id"],
-        DiagnosticEndpoint::AnthropicMessages => &["diagnostics", "previous_message_id"],
+    if error.get("type").and_then(Value::as_str) != Some("invalid_request_error") {
+        return false;
+    }
+    let exact_params: &[&str] = match endpoint {
+        DiagnosticEndpoint::OpenAiResponses => &[
+            "prompt_cache_options",
+            "prompt_cache_options.comparison_response_id",
+            "comparison_response_id",
+        ],
+        DiagnosticEndpoint::AnthropicMessages => &[
+            "diagnostics",
+            "diagnostics.previous_message_id",
+            "previous_message_id",
+        ],
     };
-    ["param", "message"].into_iter().any(|field| {
-        error
-            .get(field)
-            .and_then(Value::as_str)
-            .is_some_and(|text| tokens.iter().any(|token| text.contains(token)))
-    })
+    match error.get("param") {
+        Some(Value::String(param)) if !param.is_empty() => {
+            return exact_params.contains(&param.as_str());
+        }
+        Some(Value::Null) | None => {}
+        Some(_) => return false,
+    }
+    let message_refs: &[&str] = match endpoint {
+        DiagnosticEndpoint::OpenAiResponses => &["prompt_cache_options", "comparison_response_id"],
+        DiagnosticEndpoint::AnthropicMessages => &[
+            "previous_message_id",
+            "\"diagnostics\"",
+            "'diagnostics'",
+            "diagnostics:",
+            "diagnostics.",
+        ],
+    };
+    error
+        .get("message")
+        .and_then(Value::as_str)
+        .is_some_and(|text| message_refs.iter().any(|token| text.contains(token)))
 }
 
 fn diagnostics_rejection_from_error(
