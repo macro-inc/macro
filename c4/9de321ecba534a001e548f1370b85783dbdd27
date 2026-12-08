@@ -1,0 +1,34 @@
+apps/web/src/features/routines/queries/routine-draft.test.ts
+  s_3aaf761c975ba5::t_04acafac4c58f3 467-496
+apps/web/src/features/routines/draft-storage.ts
+  s_3aaf761c975ba5::t_9fb233e7299782 113-121
+apps/web/src/features/routines/queries/routine-draft.ts
+  s_3aaf761c975ba5::t_9fb233e7299782 117,124-138,171,318,395,416-419,472,497,514-516
+apps/web/src/features/routines/views/routine-sections.tsx
+  s_3aaf761c975ba5::t_519c08844581ea 4,197-200,202-211
+  s_3aaf761c975ba5::t_3c0b86ffaff815 201
+apps/web/src/features/routines/components/routine-automated-runs.tsx
+  s_3aaf761c975ba5::t_aa81712967d2c0 42
+  s_3aaf761c975ba5::t_34ab7901fdbc26 1-41,43-73
+apps/web/src/features/routines/core/draft.ts
+  s_3aaf761c975ba5::t_18ad6dbe6eb9ad 6
+  s_3aaf761c975ba5::t_9fb233e7299782 95-99
+apps/web/src/features/routines/components/routine-editor.tsx
+  s_3aaf761c975ba5::t_3c0b86ffaff815 54-56
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "c49de321ecba534a001e548f1370b85783dbdd27",
+  "prompts": {},
+  "sessions": {
+    "s_3aaf761c975ba5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86844763-c312-4f06-a4f8-160ac0faed68",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
