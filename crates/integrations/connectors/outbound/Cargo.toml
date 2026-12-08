@@ -16,7 +16,6 @@ aes-gcm = { workspace = true }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
 async-trait = { workspace = true }
-aws-sdk-kms = { workspace = true }
 authentication_service_client = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }

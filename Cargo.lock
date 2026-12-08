@@ -7737,7 +7737,6 @@ dependencies = [
  "anyhow",
  "async-trait",
  "authentication_service_client",
- "aws-sdk-kms",
  "axum",
  "base64 0.22.1",
  "bytes",

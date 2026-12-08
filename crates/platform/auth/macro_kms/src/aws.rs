@@ -5,7 +5,7 @@
 
 use aws_sdk_kms::error::{ProvideErrorMetadata, SdkError};
 use aws_sdk_kms::primitives::Blob;
-use aws_sdk_kms::types::DataKeySpec;
+use aws_sdk_kms::types::{DataKeySpec, MessageType, SigningAlgorithmSpec};
 use tracing::Span;
 
 use crate::context::EncryptionContext;
@@ -30,6 +30,52 @@ impl AwsKms {
         Self {
             client: aws_sdk_kms::Client::new(config),
         }
+    }
+}
+
+impl AwsKms {
+    /// The public half of the asymmetric key `key` (SubjectPublicKeyInfo
+    /// DER) and the key's bare id, for a signing key (`kms:GetPublicKey`).
+    #[tracing::instrument(name = "kms.public_key", skip_all, fields(kms.key_id = key.as_str()), err)]
+    pub async fn public_key(&self, key: &KmsKeyId) -> Result<(Vec<u8>, String), KmsError> {
+        let response = self
+            .client
+            .get_public_key()
+            .key_id(key.as_str())
+            .send()
+            .await
+            .map_err(|error| from_sdk(&error))?;
+        let der = response.public_key.ok_or(KmsError::refused())?.into_inner();
+        // The bare key id, also when configured by alias or ARN.
+        let id = response
+            .key_id
+            .as_deref()
+            .and_then(|arn| arn.rsplit('/').next())
+            .unwrap_or(key.as_str())
+            .to_owned();
+        Ok((der, id))
+    }
+
+    /// `kms:Sign` of a SHA-256 `digest` with the ECC_NIST_P256 key `key`
+    /// (ECDSA_SHA_256): the DER signature. The key never leaves KMS.
+    #[tracing::instrument(name = "kms.sign", skip_all, fields(kms.key_id = key.as_str(), kms.outcome = tracing::field::Empty), err)]
+    pub async fn sign_digest(&self, key: &KmsKeyId, digest: &[u8]) -> Result<Vec<u8>, KmsError> {
+        let result = async {
+            let response = self
+                .client
+                .sign()
+                .key_id(key.as_str())
+                .message(Blob::new(digest))
+                .message_type(MessageType::Digest)
+                .signing_algorithm(SigningAlgorithmSpec::EcdsaSha256)
+                .send()
+                .await
+                .map_err(|error| from_sdk(&error))?;
+            Ok(response.signature.ok_or(KmsError::refused())?.into_inner())
+        }
+        .await;
+        record_outcome(&result);
+        result
     }
 }
 
