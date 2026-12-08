@@ -392,29 +392,37 @@ where
     /// durable queue, which the runtime's next dial dispatches
     /// (`dial_reattach` restores any session with a waiting queue), and is
     /// answered as queued, not as an error, once delivery finds no runtime.
+    /// A journaled conversation message is already durable: it stays queued
+    /// in its journal, whose recovery sweep routes it again, rather than
+    /// failing its turn here.
     ///
-    /// This replica's copy of the session's queue is dropped first: it may
-    /// be left from an earlier fallback and miss what another replica has
-    /// since dispatched, and persisting it would bring those prompts back.
+    /// This replica keeps no copy of the session's queue across the command:
+    /// a copy left from an earlier fallback could miss what another replica
+    /// has since dispatched and bring it back, and a copy holding entries
+    /// keeps the session's worker from ever retiring.
     async fn execute_unclaimed(
         &self,
         session_id: AgentSessionId,
         command: HarnessCommand,
     ) -> Result<CommandOutcome> {
+        if matches!(command, HarnessCommand::ConversationMessage(_))
+            && self.conversation_turns.is_some()
+        {
+            tracing::info!(%session_id, "no replica holds the session's runtime; the conversation message stays journaled");
+            return Ok(CommandOutcome::Queued);
+        }
         tracing::info!(%session_id, "no replica holds the session's runtime; running the command here");
         let queued_action = match &command {
             HarnessCommand::Deliver(deliver) if deliver.action.occupies_turn() => Some(deliver.id),
             _ => None,
         };
-        if !self.busy.is_pending(session_id) {
-            self.forget_queue(session_id);
-        }
-        match self.execute(session_id, command).await {
-            Err(error)
-                if is_runtime_disconnected(&error)
-                    && queued_action
-                        .is_some_and(|action_id| self.queues.contains(session_id, action_id)) =>
-            {
+        self.forget_unattached_queue(session_id);
+        let result = self.execute(session_id, command).await;
+        let queued =
+            queued_action.is_some_and(|action_id| self.queues.contains(session_id, action_id));
+        self.forget_unattached_queue(session_id);
+        match result {
+            Err(error) if is_runtime_disconnected(&error) && queued => {
                 tracing::info!(
                     %session_id,
                     "prompt queued until the session's runtime connects"
@@ -422,6 +430,16 @@ where
                 Ok(CommandOutcome::Queued)
             }
             result => result,
+        }
+    }
+
+    /// Drop this replica's copy of the queue of a session it runs nothing
+    /// for: no runtime attached here and no command in flight.
+    fn forget_unattached_queue(&self, session_id: AgentSessionId) {
+        if !self.busy.is_pending(session_id)
+            && self.sessions.attached_mcp_servers(session_id).is_none()
+        {
+            self.forget_queue(session_id);
         }
     }
 

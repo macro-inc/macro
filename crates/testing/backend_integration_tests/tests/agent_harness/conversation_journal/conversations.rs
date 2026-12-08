@@ -411,6 +411,72 @@ async fn an_external_persona_conversation_binds_the_connected_runtime_without_sp
     assert!(runtime.agent().received_notifications().is_empty());
 }
 
+/// No replica holds the persona's runtime, so nobody claims the forwarded
+/// message. It stays queued in the journal rather than failing its turn, and
+/// recovery delivers it once the runtime is connected.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_message_for_an_external_persona_whose_runtime_is_away_waits_in_the_journal(
+    pool: sqlx::PgPool,
+) {
+    use agent_session_core::agent_conversation::AgentConversationRepo;
+    use channels_core::agent_dm::AgentDmRepo;
+    use {
+        agent_harness_core::conversation_turns::ConversationTurnState,
+        agent_harness_core::conversation_turns::ConversationTurnStore,
+    };
+    let journal = pg_journal(&pool);
+    let ((service, _, containers, _, runtimes), _) = harness_with_ports_and_journal(
+        PromptContextMock::default(),
+        PromptComposerMock::default(),
+        KindDefaultPolicies,
+        HarnessDefaultCodingAgents,
+        EgressProvisionerMock::new(),
+        Some(journal.clone()),
+    );
+    let mut command = direct_command();
+    command.bot_id = BotId::new_from_uuid(macro_uuid::generate_uuid_v7());
+    command.runtime.kind = AgentKind::External;
+    command.runtime.harness = "external".to_owned();
+    let channel = channels_outbound::pg_channels_repo::PgChannelsRepo::new(pool.clone())
+        .ensure(mention_origin(&command).sender.clone(), command.bot_id)
+        .await
+        .unwrap()
+        .dm
+        .channel_id;
+    let session = crate::support::postgres_sessions(pool)
+        .current_or_create(conversation(channel, &command))
+        .await
+        .unwrap();
+    mention_origin_mut(&mut command).parent = MessageParent::Channel(channel);
+    let source = mention_origin(&command).message_id;
+    let (session, command) = service
+        .admit_conversation_message(session, command)
+        .await
+        .unwrap()
+        .expect("the message is admitted");
+
+    let outcome = service
+        .execute(
+            session,
+            HarnessCommand::ConversationMessage(command.clone()),
+        )
+        .await
+        .expect("a message for a runtime that is away is accepted");
+    assert_eq!(outcome, CommandOutcome::Queued);
+    let waiting = journal.get(source, command.bot_id).await.unwrap().unwrap();
+    assert_eq!(waiting.state, ConversationTurnState::Queued);
+    assert_eq!(containers.spawned(), 0);
+
+    let runtime = ContainerMock::default();
+    runtimes.attach(harness_for_bot(command.bot_id), runtime.clone());
+    let (recovered, ()) = tokio::join!(
+        service.recover_conversations(),
+        complete_bound_handshake(&runtime)
+    );
+    recovered.unwrap();
+    assert_eq!(prompts(&runtime.agent()).len(), 1);
+}
+
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn a_completed_conversation_message_never_runs_again_when_the_broker_replays_it(
     pool: sqlx::PgPool,
