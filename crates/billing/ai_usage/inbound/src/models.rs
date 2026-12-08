@@ -194,11 +194,13 @@ pub struct UsageLedgerEntry {
     pub audio_seconds: Option<f64>,
     /// Vendor credits consumed, absent for token and audio billing.
     pub provider_credits: Option<u64>,
-    /// Applied pricing, if known.
+    /// Applied current metered analytics pricing, if known (subject to model
+    /// repricing; distinct from settled billing charges).
     pub price: Option<Price>,
     /// Whether this invocation counted toward quota.
     pub count_usage: bool,
-    /// Whether an agent's own API key paid for this invocation.
+    /// Whether this row currently references an agent's own API key (cleared if
+    /// the key is later deleted).
     pub paid_by_agent_api_key: bool,
     /// Related entity id, if any.
     pub entity_id: Option<Uuid>,
@@ -240,10 +242,10 @@ impl From<domain::UsageLedgerEntry> for UsageLedgerEntry {
             entity_type,
             agent_session_id: entry.agent_session_id,
             agent_user_id: entry.agent_user_id,
-            routine_id: entry.routine.map(|routine| routine.routine_id),
-            routine_root_id: entry.routine.map(|routine| routine.root_id),
-            routine_run_id: entry.routine.and_then(|routine| routine.run_id),
-            routine_step: entry.routine.and_then(|routine| routine.step),
+            routine_id: entry.routine_id,
+            routine_root_id: entry.routine_root_id,
+            routine_run_id: entry.routine_run_id,
+            routine_step: entry.routine_step,
         }
     }
 }

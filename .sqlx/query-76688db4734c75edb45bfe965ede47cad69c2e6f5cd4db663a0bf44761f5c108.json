@@ -1,6 +1,6 @@
 {
   "db_name": "PostgreSQL",
-  "query": "\n                WITH page_bounds AS MATERIALIZED (\n                    SELECT created_at\n                    FROM ai_usage\n                    WHERE agent_session_id = $1\n                      AND user_id = $2\n                      AND count_usage = TRUE\n                      AND created_at >= $3\n                      AND created_at < $4\n                    ORDER BY created_at DESC\n                    LIMIT $5\n                )\n                SELECT\n                    id,\n                    feature,\n                    entity,\n                    agent_api_key_id,\n                    agent_session_id,\n                    agent_user_id,\n                    routine_id,\n                    routine_root_id,\n                    routine_run_id,\n                    routine_step,\n                    count_usage,\n                    model,\n                    input_tokens,\n                    output_tokens,\n                    cache_read_input_tokens,\n                    cache_write_input_tokens,\n                    audio_seconds,\n                    provider_credits,\n                    price_per_million_in,\n                    price_per_million_out,\n                    price_per_million_cache_read,\n                    price_per_million_cache_write,\n                    price_per_audio_minute,\n                    price_per_provider_credit,\n                    total,\n                    created_at\n                FROM ai_usage\n                WHERE agent_session_id = $1\n                  AND user_id = $2\n                  AND count_usage = TRUE\n                  AND created_at >= (SELECT MIN(created_at) FROM page_bounds)\n                  AND created_at < $4\n                ORDER BY created_at DESC, id DESC\n                LIMIT $5\n                ",
+  "query": "\n                SELECT\n                    id,\n                    feature,\n                    entity,\n                    agent_api_key_id,\n                    agent_session_id,\n                    agent_user_id,\n                    routine_id,\n                    routine_root_id,\n                    routine_run_id,\n                    routine_step,\n                    count_usage,\n                    model,\n                    input_tokens,\n                    output_tokens,\n                    cache_read_input_tokens,\n                    cache_write_input_tokens,\n                    audio_seconds,\n                    provider_credits,\n                    price_per_million_in,\n                    price_per_million_out,\n                    price_per_million_cache_read,\n                    price_per_million_cache_write,\n                    price_per_audio_minute,\n                    price_per_provider_credit,\n                    total,\n                    created_at\n                FROM ai_usage\n                WHERE user_id = $1\n                  AND agent_session_id = $2\n                  AND count_usage = TRUE\n                  AND created_at >= $3\n                  AND created_at < $4\n                  AND (created_at, id) < ($5, $6)\n                ORDER BY created_at DESC, id DESC\n                LIMIT $7\n                ",
   "describe": {
     "columns": [
       {
@@ -136,10 +136,12 @@
     ],
     "parameters": {
       "Left": [
-        "Uuid",
         "Text",
+        "Uuid",
         "Timestamptz",
         "Timestamptz",
+        "Timestamptz",
+        "Uuid",
         "Int8"
       ]
     },
@@ -172,5 +174,5 @@
       false
     ]
   },
-  "hash": "b4888a5bac14550b339bdc44a5384a9f9f331a9b55103f468a4ccbe023ff5483"
+  "hash": "76688db4734c75edb45bfe965ede47cad69c2e6f5cd4db663a0bf44761f5c108"
 }

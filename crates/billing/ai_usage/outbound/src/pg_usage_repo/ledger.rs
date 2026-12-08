@@ -1,34 +1,31 @@
-//! Index-backed, keyset-paginated ledger queries for a single user.
+//! Single-pass, index-backed, keyset-paginated ledger queries for a single user.
 //!
-//! Each query first bounds the page's oldest `created_at` in a `MATERIALIZED`
-//! `page_bounds` CTE ordered strictly by `created_at DESC LIMIT $limit` — matching
-//! the existing `(user_id, created_at DESC)`, partial counted, and
-//! `(agent_session_id, created_at)` indexes with no sort node. The outer query
-//! then fetches rows from that timestamp upward and applies the deterministic
-//! `(created_at DESC, id DESC)` tie-breaker over only that page-sized slice, so
-//! Postgres never falls back to sorting a user's entire history when row
-//! estimates are small or stale.
+//! Each query scans one composite keyset index ordered by
+//! `(created_at DESC, id DESC)` — `ai_usage_user_created_id_idx`,
+//! `ai_usage_counted_user_created_id_idx`, or
+//! `ai_usage_user_session_created_id_idx` — using PostgreSQL row-value keyset
+//! comparison `(created_at, id) < ($before_at, $before_id)` so page work stays
+//! bounded at `LIMIT` even under timestamp tie groups, absent sessions, or
+//! generic prepared-statement plans.
 
 use super::{UsageColumns, db_error, parse_usage};
 use ai_usage_core::{
-    AiFeature, Result, RoutineUsage, UsageError, UsageLedgerEntry, UsageLedgerParams,
+    AiFeature, LEDGER_MIN_CREATED_AT, Result, UsageError, UsageLedgerEntry, UsageLedgerParams,
 };
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
 use sqlx::PgPool;
 
-/// Concrete lower bound used when a ledger query omits `from` so Postgres keeps
-/// `created_at` in the index condition under generic prepared-statement plans.
-const LEDGER_MIN_CREATED_AT: DateTime<Utc> = DateTime::UNIX_EPOCH;
-
-/// Concrete upper bound (`9999-12-31T23:59:59Z`) used when a ledger query omits
-/// `until` so Postgres keeps `created_at` in the index condition under generic
-/// prepared-statement plans.
-const LEDGER_MAX_CREATED_AT: DateTime<Utc> = match DateTime::from_timestamp(253_402_300_799, 0) {
-    Some(ts) => ts,
-    None => unreachable!(),
-};
+/// Exclusive upper-bound sentinel (`10000-01-01T00:00:00Z`) used when a ledger
+/// query omits `until`, so PostgreSQL keeps `created_at` in the index condition
+/// under generic prepared-statement plans while still including rows at
+/// [`ai_usage_core::LEDGER_MAX_CREATED_AT`] (`9999-12-31T23:59:59.999999Z`).
+const LEDGER_EXCLUSIVE_MAX_CREATED_AT: DateTime<Utc> =
+    match DateTime::from_timestamp(253_402_300_800, 0) {
+        Some(ts) => ts,
+        None => unreachable!(),
+    };
 
 struct LedgerRow {
     id: Uuid,
@@ -66,28 +63,33 @@ impl LedgerRow {
             .parse()
             .map_err(|e| UsageError::Other(anyhow::anyhow!("invalid feature: {e}")))?;
 
-        let agent_user_id = self
-            .agent_user_id
-            .map(MacroUserIdStr::try_from)
-            .transpose()
-            .map_err(|e| UsageError::Other(anyhow::anyhow!("invalid agent id: {e}")))?;
+        let agent_user_id =
+            self.agent_user_id
+                .and_then(|raw| match MacroUserIdStr::try_from(raw) {
+                    Ok(id) => Some(id),
+                    Err(error) => {
+                        tracing::warn!(
+                            row_id = %self.id,
+                            error = ?error,
+                            "ignoring malformed agent_user_id in ai_usage ledger row"
+                        );
+                        None
+                    }
+                });
 
-        let routine = match (self.routine_id, self.routine_root_id) {
-            (Some(routine_id), Some(root_id)) => {
-                let step = self
-                    .routine_step
-                    .map(u16::try_from)
-                    .transpose()
-                    .map_err(|error| UsageError::Other(error.into()))?;
-                Some(RoutineUsage {
-                    routine_id,
-                    root_id,
-                    run_id: self.routine_run_id,
-                    step,
-                })
-            }
-            _ => None,
-        };
+        let routine_step = self
+            .routine_step
+            .and_then(|step| match u16::try_from(step) {
+                Ok(step) => Some(step),
+                Err(_) => {
+                    tracing::warn!(
+                        row_id = %self.id,
+                        routine_step = step,
+                        "ignoring invalid negative routine_step in ai_usage ledger row"
+                    );
+                    None
+                }
+            });
 
         let cost = parse_usage(UsageColumns {
             model: self.model,
@@ -113,7 +115,10 @@ impl LedgerRow {
             entity: self.entity,
             agent_session_id: self.agent_session_id,
             agent_user_id,
-            routine,
+            routine_id: self.routine_id,
+            routine_root_id: self.routine_root_id,
+            routine_run_id: self.routine_run_id,
+            routine_step,
             count_usage: self.count_usage,
             paid_by_agent_api_key: self.agent_api_key_id.is_some(),
             cost,
@@ -129,7 +134,7 @@ pub(super) async fn query_user_ledger(
 ) -> Result<Vec<UsageLedgerEntry>> {
     let user_id = user.as_ref();
     let from = params.from.unwrap_or(LEDGER_MIN_CREATED_AT);
-    let until = params.until.unwrap_or(LEDGER_MAX_CREATED_AT);
+    let until = params.until.unwrap_or(LEDGER_EXCLUSIVE_MAX_CREATED_AT);
     let limit = i64::from(fetch_limit);
 
     let mut tx = pool.begin().await.map_err(db_error)?;
@@ -141,20 +146,19 @@ pub(super) async fn query_user_ledger(
         .execute(&mut *tx)
         .await
         .map_err(db_error)?;
+    // Every ledger query has an exact composite keyset index ordered by
+    // (created_at DESC, id DESC). Disabling incremental sort locally prevents
+    // PG14 from picking Incremental Sort over the global ai_usage_created_at_idx
+    // for heavy MCV users under custom plans.
+    sqlx::query!("SET LOCAL enable_incremental_sort = off")
+        .execute(&mut *tx)
+        .await
+        .map_err(db_error)?;
 
     let rows = match (params.agent_session_id, params.counted_only, params.cursor) {
         (None, false, None) => sqlx::query_as!(
             LedgerRow,
             r#"
-                WITH page_bounds AS MATERIALIZED (
-                    SELECT created_at
-                    FROM ai_usage
-                    WHERE user_id = $1
-                      AND created_at >= $2
-                      AND created_at < $3
-                    ORDER BY created_at DESC
-                    LIMIT $4
-                )
                 SELECT
                     id,
                     feature,
@@ -184,7 +188,7 @@ pub(super) async fn query_user_ledger(
                     created_at
                 FROM ai_usage
                 WHERE user_id = $1
-                  AND created_at >= (SELECT MIN(created_at) FROM page_bounds)
+                  AND created_at >= $2
                   AND created_at < $3
                 ORDER BY created_at DESC, id DESC
                 LIMIT $4
@@ -200,17 +204,6 @@ pub(super) async fn query_user_ledger(
         (None, false, Some(cursor)) => sqlx::query_as!(
             LedgerRow,
             r#"
-                WITH page_bounds AS MATERIALIZED (
-                    SELECT created_at
-                    FROM ai_usage
-                    WHERE user_id = $1
-                      AND created_at >= $2
-                      AND created_at < $3
-                      AND created_at <= $4
-                      AND (created_at < $4 OR id < $5)
-                    ORDER BY created_at DESC
-                    LIMIT $6
-                )
                 SELECT
                     id,
                     feature,
@@ -240,10 +233,9 @@ pub(super) async fn query_user_ledger(
                     created_at
                 FROM ai_usage
                 WHERE user_id = $1
-                  AND created_at >= (SELECT MIN(created_at) FROM page_bounds)
+                  AND created_at >= $2
                   AND created_at < $3
-                  AND created_at <= $4
-                  AND (created_at < $4 OR id < $5)
+                  AND (created_at, id) < ($4, $5)
                 ORDER BY created_at DESC, id DESC
                 LIMIT $6
                 "#,
@@ -260,16 +252,6 @@ pub(super) async fn query_user_ledger(
         (None, true, None) => sqlx::query_as!(
             LedgerRow,
             r#"
-                WITH page_bounds AS MATERIALIZED (
-                    SELECT created_at
-                    FROM ai_usage
-                    WHERE user_id = $1
-                      AND count_usage = TRUE
-                      AND created_at >= $2
-                      AND created_at < $3
-                    ORDER BY created_at DESC
-                    LIMIT $4
-                )
                 SELECT
                     id,
                     feature,
@@ -300,7 +282,7 @@ pub(super) async fn query_user_ledger(
                 FROM ai_usage
                 WHERE user_id = $1
                   AND count_usage = TRUE
-                  AND created_at >= (SELECT MIN(created_at) FROM page_bounds)
+                  AND created_at >= $2
                   AND created_at < $3
                 ORDER BY created_at DESC, id DESC
                 LIMIT $4
@@ -316,18 +298,6 @@ pub(super) async fn query_user_ledger(
         (None, true, Some(cursor)) => sqlx::query_as!(
             LedgerRow,
             r#"
-                WITH page_bounds AS MATERIALIZED (
-                    SELECT created_at
-                    FROM ai_usage
-                    WHERE user_id = $1
-                      AND count_usage = TRUE
-                      AND created_at >= $2
-                      AND created_at < $3
-                      AND created_at <= $4
-                      AND (created_at < $4 OR id < $5)
-                    ORDER BY created_at DESC
-                    LIMIT $6
-                )
                 SELECT
                     id,
                     feature,
@@ -358,10 +328,9 @@ pub(super) async fn query_user_ledger(
                 FROM ai_usage
                 WHERE user_id = $1
                   AND count_usage = TRUE
-                  AND created_at >= (SELECT MIN(created_at) FROM page_bounds)
+                  AND created_at >= $2
                   AND created_at < $3
-                  AND created_at <= $4
-                  AND (created_at < $4 OR id < $5)
+                  AND (created_at, id) < ($4, $5)
                 ORDER BY created_at DESC, id DESC
                 LIMIT $6
                 "#,
@@ -378,16 +347,6 @@ pub(super) async fn query_user_ledger(
         (Some(session_id), false, None) => sqlx::query_as!(
             LedgerRow,
             r#"
-                WITH page_bounds AS MATERIALIZED (
-                    SELECT created_at
-                    FROM ai_usage
-                    WHERE agent_session_id = $1
-                      AND user_id = $2
-                      AND created_at >= $3
-                      AND created_at < $4
-                    ORDER BY created_at DESC
-                    LIMIT $5
-                )
                 SELECT
                     id,
                     feature,
@@ -416,15 +375,15 @@ pub(super) async fn query_user_ledger(
                     total,
                     created_at
                 FROM ai_usage
-                WHERE agent_session_id = $1
-                  AND user_id = $2
-                  AND created_at >= (SELECT MIN(created_at) FROM page_bounds)
+                WHERE user_id = $1
+                  AND agent_session_id = $2
+                  AND created_at >= $3
                   AND created_at < $4
                 ORDER BY created_at DESC, id DESC
                 LIMIT $5
                 "#,
-            session_id,
             user_id,
+            session_id,
             from,
             until,
             limit,
@@ -435,18 +394,6 @@ pub(super) async fn query_user_ledger(
         (Some(session_id), false, Some(cursor)) => sqlx::query_as!(
             LedgerRow,
             r#"
-                WITH page_bounds AS MATERIALIZED (
-                    SELECT created_at
-                    FROM ai_usage
-                    WHERE agent_session_id = $1
-                      AND user_id = $2
-                      AND created_at >= $3
-                      AND created_at < $4
-                      AND created_at <= $5
-                      AND (created_at < $5 OR id < $6)
-                    ORDER BY created_at DESC
-                    LIMIT $7
-                )
                 SELECT
                     id,
                     feature,
@@ -475,17 +422,16 @@ pub(super) async fn query_user_ledger(
                     total,
                     created_at
                 FROM ai_usage
-                WHERE agent_session_id = $1
-                  AND user_id = $2
-                  AND created_at >= (SELECT MIN(created_at) FROM page_bounds)
+                WHERE user_id = $1
+                  AND agent_session_id = $2
+                  AND created_at >= $3
                   AND created_at < $4
-                  AND created_at <= $5
-                  AND (created_at < $5 OR id < $6)
+                  AND (created_at, id) < ($5, $6)
                 ORDER BY created_at DESC, id DESC
                 LIMIT $7
                 "#,
-            session_id,
             user_id,
+            session_id,
             from,
             until,
             cursor.created_at,
@@ -498,17 +444,6 @@ pub(super) async fn query_user_ledger(
         (Some(session_id), true, None) => sqlx::query_as!(
             LedgerRow,
             r#"
-                WITH page_bounds AS MATERIALIZED (
-                    SELECT created_at
-                    FROM ai_usage
-                    WHERE agent_session_id = $1
-                      AND user_id = $2
-                      AND count_usage = TRUE
-                      AND created_at >= $3
-                      AND created_at < $4
-                    ORDER BY created_at DESC
-                    LIMIT $5
-                )
                 SELECT
                     id,
                     feature,
@@ -537,16 +472,16 @@ pub(super) async fn query_user_ledger(
                     total,
                     created_at
                 FROM ai_usage
-                WHERE agent_session_id = $1
-                  AND user_id = $2
+                WHERE user_id = $1
+                  AND agent_session_id = $2
                   AND count_usage = TRUE
-                  AND created_at >= (SELECT MIN(created_at) FROM page_bounds)
+                  AND created_at >= $3
                   AND created_at < $4
                 ORDER BY created_at DESC, id DESC
                 LIMIT $5
                 "#,
-            session_id,
             user_id,
+            session_id,
             from,
             until,
             limit,
@@ -557,19 +492,6 @@ pub(super) async fn query_user_ledger(
         (Some(session_id), true, Some(cursor)) => sqlx::query_as!(
             LedgerRow,
             r#"
-                WITH page_bounds AS MATERIALIZED (
-                    SELECT created_at
-                    FROM ai_usage
-                    WHERE agent_session_id = $1
-                      AND user_id = $2
-                      AND count_usage = TRUE
-                      AND created_at >= $3
-                      AND created_at < $4
-                      AND created_at <= $5
-                      AND (created_at < $5 OR id < $6)
-                    ORDER BY created_at DESC
-                    LIMIT $7
-                )
                 SELECT
                     id,
                     feature,
@@ -598,18 +520,17 @@ pub(super) async fn query_user_ledger(
                     total,
                     created_at
                 FROM ai_usage
-                WHERE agent_session_id = $1
-                  AND user_id = $2
+                WHERE user_id = $1
+                  AND agent_session_id = $2
                   AND count_usage = TRUE
-                  AND created_at >= (SELECT MIN(created_at) FROM page_bounds)
+                  AND created_at >= $3
                   AND created_at < $4
-                  AND created_at <= $5
-                  AND (created_at < $5 OR id < $6)
+                  AND (created_at, id) < ($5, $6)
                 ORDER BY created_at DESC, id DESC
                 LIMIT $7
                 "#,
-            session_id,
             user_id,
+            session_id,
             from,
             until,
             cursor.created_at,

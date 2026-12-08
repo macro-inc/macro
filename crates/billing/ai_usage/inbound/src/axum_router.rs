@@ -1,18 +1,23 @@
 //! HTTP API for AI usage ledger queries and admin cost / model re-pricing.
 //!
-//! - `GET /ai-usage/ledger` is available to any authenticated acting user and
-//!   strictly returns that user's own usage rows.
+//! - `GET /ai-usage/ledger` is gated by `UserOrInternal`: it permits direct
+//!   user sessions, user API keys, code-mode `ScopedMacroApiJwt`, agent
+//!   teammates using their own user API key, explicit account-manager grants
+//!   (matching `/ai-billing/summary`), and internal callers acting for a user,
+//!   and strictly returns that user's own usage rows. Delegated bot and harness
+//!   credentials are rejected with `403 Forbidden`; unauthenticated and
+//!   identityless internal callers are rejected with `401 Unauthorized`.
 //! - `/ai-cost/*` routes are restricted to Macro admins — callers whose user id
 //!   resolves to an `@macro.com` email.
 
 use super::models::{UsageLedgerEntry, UsageLedgerResponse, UsageSummary};
 use ai_usage_core::{
     AiFeature, DEFAULT_LEDGER_LIMIT, ModelPricing, UsageApiParams, UsageError, UsageLedgerCursor,
-    UsageLedgerParams, UsageService,
+    UsageLedgerParams, UsageService, is_valid_ledger_timestamp,
 };
 use axum::{
     Json, Router,
-    extract::{FromRef, Query, State},
+    extract::{FromRef, Query, State, rejection::QueryRejection},
     http::StatusCode,
     response::{IntoResponse, Response},
     routing::{get, post},
@@ -21,12 +26,12 @@ use base64::{Engine as _, engine::general_purpose::URL_SAFE_NO_PAD};
 use chrono::{DateTime, SecondsFormat, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
+use model_error_response::ErrorResponse;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use utoipa::{IntoParams, ToSchema};
 use {
     macro_authorization_core::ports::MacroAuthorizationService,
-    macro_authorization_inbound::ActingUser,
     macro_authorization_inbound::MacroAuthorizationExtractor,
     macro_authorization_inbound::MacroAuthorizationState,
     macro_authorization_inbound::UserOrInternal,
@@ -145,17 +150,18 @@ impl<T, Auth> FromRef<AiUsageRouterState<T, Auth>> for MacroAuthorizationState<A
 #[derive(Debug, Default, Deserialize, IntoParams)]
 #[into_params(parameter_in = Query)]
 pub struct UsageLedgerQuery {
-    /// Inclusive lower bound on `created_at` (RFC 3339).
+    /// Inclusive lower bound on `created_at` (microsecond-aligned RFC 3339 UTC, `1970-01-01T00:00:00Z..=9999-12-31T23:59:59.999999Z`).
     pub from: Option<DateTime<Utc>>,
-    /// Exclusive upper bound on `created_at` (RFC 3339).
+    /// Exclusive upper bound on `created_at` (microsecond-aligned RFC 3339 UTC, `1970-01-01T00:00:00Z..=9999-12-31T23:59:59.999999Z`).
     pub until: Option<DateTime<Utc>>,
-    /// Optional filter to one agent session (still strictly scoped to the caller).
+    /// Optional filter to caller's usage rows attributed to one agent session.
     pub agent_session_id: Option<Uuid>,
     /// When true, return only rows counted toward quota (`count_usage = true`).
     pub counted_only: Option<bool>,
     /// Opaque cursor returned by a previous page.
     pub cursor: Option<String>,
     /// Page size (`1..=500`, default `100`).
+    #[param(minimum = 1, maximum = 500, default = 100)]
     pub limit: Option<u32>,
 }
 
@@ -164,7 +170,7 @@ fn encode_ledger_cursor(cursor: UsageLedgerCursor) -> String {
         "{}|{}",
         cursor
             .created_at
-            .to_rfc3339_opts(SecondsFormat::Nanos, true),
+            .to_rfc3339_opts(SecondsFormat::Micros, true),
         cursor.id
     );
     URL_SAFE_NO_PAD.encode(raw)
@@ -179,6 +185,9 @@ fn decode_ledger_cursor(cursor: &str) -> Result<UsageLedgerCursor, &'static str>
     let created_at = DateTime::parse_from_rfc3339(timestamp)
         .map_err(|_| "invalid ledger cursor")?
         .with_timezone(&Utc);
+    if !is_valid_ledger_timestamp(created_at) {
+        return Err("invalid ledger cursor");
+    }
     let id = Uuid::parse_str(id).map_err(|_| "invalid ledger cursor")?;
     Ok(UsageLedgerCursor { created_at, id })
 }
@@ -223,6 +232,13 @@ fn error_response(error: UsageError, context: &str) -> Response {
 }
 
 /// List one page of the authenticated caller's own AI usage ledger.
+///
+/// Authorized via `UserOrInternal`: permits direct user sessions, user API
+/// keys, code-mode `ScopedMacroApiJwt`, agent teammates using their own user
+/// API key, explicit account-manager grants (matching `/ai-billing/summary`),
+/// and internal services acting for a verified user. Rejects bot and harness
+/// credentials with `403 Forbidden`, and unauthenticated or identityless
+/// internal callers with `401 Unauthorized`.
 #[utoipa::path(
     get,
     path = "/ai-usage/ledger",
@@ -231,7 +247,8 @@ fn error_response(error: UsageError, context: &str) -> Response {
     responses(
         (status = 200, description = "Page of the caller's AI usage ledger", body = UsageLedgerResponse),
         (status = 400, description = "Invalid query parameter or cursor", body = ErrorBody),
-        (status = 401, description = "Unauthorized"),
+        (status = 401, description = "Unauthorized", body = ErrorResponse),
+        (status = 403, description = "Forbidden (delegated bot or harness credentials are not permitted)", body = ErrorResponse),
         (status = 500, description = "Internal server error", body = ErrorBody),
     ),
     tag = "ai_usage"
@@ -242,9 +259,22 @@ fn error_response(error: UsageError, context: &str) -> Response {
 )]
 pub async fn list_usage_ledger_handler<T: UsageService, Auth: MacroAuthorizationService>(
     State(service): State<Arc<T>>,
-    user: MacroAuthorizationExtractor<Auth, ActingUser>,
-    Query(query): Query<UsageLedgerQuery>,
+    user: MacroAuthorizationExtractor<Auth, UserOrInternal>,
+    query: Result<Query<UsageLedgerQuery>, QueryRejection>,
 ) -> Response {
+    let Query(query) = match query {
+        Ok(query) => query,
+        Err(rejection) => {
+            return (
+                StatusCode::BAD_REQUEST,
+                Json(ErrorBody {
+                    error: rejection.body_text(),
+                }),
+            )
+                .into_response();
+        }
+    };
+
     let cursor = match query
         .cursor
         .as_deref()

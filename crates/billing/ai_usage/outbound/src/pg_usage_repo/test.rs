@@ -1329,7 +1329,10 @@ async fn ledger_roundtrips_attribution_and_all_billing_units(pool: PgPool) {
     );
     assert_eq!(token_row.agent_session_id, Some(session_id));
     assert_eq!(token_row.agent_user_id, Some(agent));
-    assert_eq!(token_row.routine, Some(routine));
+    assert_eq!(token_row.routine_id, Some(routine.routine_id));
+    assert_eq!(token_row.routine_root_id, Some(routine.root_id));
+    assert_eq!(token_row.routine_run_id, routine.run_id);
+    assert_eq!(token_row.routine_step, routine.step);
     assert!(token_row.count_usage);
     assert!(!token_row.paid_by_agent_api_key);
     assert_eq!(token_row.cost.amount, token_amount);
@@ -1350,4 +1353,136 @@ async fn ledger_roundtrips_attribution_and_all_billing_units(pool: PgPool) {
     assert_eq!(credit_row.cost.amount, credit_amount);
     assert_eq!(credit_row.cost.price, credit_price);
     assert!(!credit_row.count_usage);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn ledger_preserves_partial_routine_attribution_and_tolerates_corrupt_fields(pool: PgPool) {
+    let repo = PgUsageRepo::new(pool.clone());
+    let alice = MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap();
+    let routine_id = macro_uuid::Uuid::from_u128(201);
+    let routine_run_id = macro_uuid::Uuid::from_u128(202);
+    let legacy_entity_id = macro_uuid::Uuid::from_u128(203);
+
+    // Partial routine attribution (routine_id + routine_run_id without routine_root_id),
+    // negative routine_step, and malformed agent_user_id must not fail the page.
+    sqlx::query!(
+        r#"
+        INSERT INTO ai_usage (
+            id, feature, user_id, entity, model, input_tokens, output_tokens,
+            count_usage, routine_id, routine_root_id, routine_run_id, routine_step,
+            agent_user_id, created_at
+        )
+        VALUES (
+            $1, 'chat_rename', $2, $3, 'claude-opus-5', 10, 5,
+            FALSE, $4, NULL, $5, -1,
+            'not-a-valid-macro-user-id', '2026-12-01T10:00:00.123456Z'
+        )
+        "#,
+        macro_uuid::Uuid::from_u128(301),
+        alice.as_ref(),
+        legacy_entity_id,
+        routine_id,
+        routine_run_id,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let rows = repo
+        .query_user_ledger(&alice, &UsageLedgerParams::default(), 50)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 1);
+    let row = &rows[0];
+    assert_eq!(row.routine_id, Some(routine_id));
+    assert_eq!(row.routine_root_id, None);
+    assert_eq!(row.routine_run_id, Some(routine_run_id));
+    assert_eq!(row.routine_step, None);
+    assert_eq!(row.agent_user_id, None);
+    // Historical unstamped chat_rename row keeps entity id but stays untyped.
+    assert_eq!(row.entity, Some(legacy_entity_id));
+    assert_eq!(row.entity_type(), None);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn ledger_sql_handles_microsecond_and_supported_range_boundaries(pool: PgPool) {
+    let repo = PgUsageRepo::new(pool.clone());
+    let service = UsageServiceImpl::new(repo);
+    let alice = MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap();
+
+    let id_min = macro_uuid::Uuid::from_u128(401);
+    let id_mid_a = macro_uuid::Uuid::from_u128(402);
+    let id_mid_b = macro_uuid::Uuid::from_u128(403);
+    let id_max = macro_uuid::Uuid::from_u128(404);
+
+    let t_min = ai_usage_core::LEDGER_MIN_CREATED_AT;
+    let t_mid_a: DateTime<Utc> = "2026-12-01T10:15:30.123456Z".parse().unwrap();
+    let t_mid_b: DateTime<Utc> = "2026-12-01T10:15:30.123457Z".parse().unwrap();
+    let t_max = ai_usage_core::LEDGER_MAX_CREATED_AT;
+
+    for (id, created_at) in [
+        (id_min, t_min),
+        (id_mid_a, t_mid_a),
+        (id_mid_b, t_mid_b),
+        (id_max, t_max),
+    ] {
+        sqlx::query!(
+            r#"
+            INSERT INTO ai_usage (id, feature, user_id, model, input_tokens, output_tokens, count_usage, created_at)
+            VALUES ($1, 'chat', $2, 'claude-opus-5', 10, 5, TRUE, $3)
+            "#,
+            id,
+            alice.as_ref(),
+            created_at,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // Omitted bounds include both LEDGER_MIN_CREATED_AT and LEDGER_MAX_CREATED_AT.
+    let all = service
+        .list_user_ledger(alice.clone(), UsageLedgerParams::default())
+        .await
+        .unwrap();
+    assert_eq!(
+        all.entries.iter().map(|e| e.id).collect::<Vec<_>>(),
+        vec![id_max, id_mid_b, id_mid_a, id_min]
+    );
+
+    // Exact microsecond window [t_mid_a, t_mid_b) selects only id_mid_a.
+    let exact_us = service
+        .list_user_ledger(
+            alice.clone(),
+            UsageLedgerParams {
+                from: Some(t_mid_a),
+                until: Some(t_mid_b),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        exact_us.entries.iter().map(|e| e.id).collect::<Vec<_>>(),
+        vec![id_mid_a]
+    );
+
+    // Cursor from id_mid_b advances cleanly to id_mid_a and id_min.
+    let after_mid_b = service
+        .list_user_ledger(
+            alice,
+            UsageLedgerParams {
+                cursor: Some(ai_usage_core::UsageLedgerCursor {
+                    created_at: t_mid_b,
+                    id: id_mid_b,
+                }),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        after_mid_b.entries.iter().map(|e| e.id).collect::<Vec<_>>(),
+        vec![id_mid_a, id_min]
+    );
 }

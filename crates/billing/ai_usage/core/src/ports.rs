@@ -322,6 +322,29 @@ pub const DEFAULT_LEDGER_LIMIT: u32 = 100;
 /// Maximum page size for [`UsageService::list_user_ledger`].
 pub const MAX_LEDGER_LIMIT: u32 = 500;
 
+/// Earliest supported UTC timestamp for [`UsageService::list_user_ledger`]
+/// bounds and cursors (`1970-01-01T00:00:00Z`).
+pub const LEDGER_MIN_CREATED_AT: DateTime<Utc> = DateTime::UNIX_EPOCH;
+
+/// Latest supported UTC timestamp for [`UsageService::list_user_ledger`]
+/// bounds and cursors (`9999-12-31T23:59:59.999999Z`, exact PostgreSQL
+/// `timestamptz` microsecond precision within RFC 3339 4-digit UTC years).
+pub const LEDGER_MAX_CREATED_AT: DateTime<Utc> =
+    match DateTime::from_timestamp(253_402_300_799, 999_999_000) {
+        Some(ts) => ts,
+        None => unreachable!(),
+    };
+
+/// Return whether `ts` has PostgreSQL microsecond precision (no leap seconds or
+/// sub-microsecond nanoseconds) and falls within
+/// [`LEDGER_MIN_CREATED_AT`]..=[`LEDGER_MAX_CREATED_AT`].
+pub fn is_valid_ledger_timestamp(ts: DateTime<Utc>) -> bool {
+    let nanos = ts.timestamp_subsec_nanos();
+    nanos < 1_000_000_000
+        && nanos.is_multiple_of(1_000)
+        && (LEDGER_MIN_CREATED_AT..=LEDGER_MAX_CREATED_AT).contains(&ts)
+}
+
 /// Keyset pagination cursor for [`UsageService::list_user_ledger`], identifying
 /// the last returned row in `(created_at DESC, id DESC)` order.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -391,11 +414,18 @@ pub struct UsageLedgerEntry {
     pub agent_session_id: Option<Uuid>,
     /// Agent teammate that made the invocation when billed to the caller, if any.
     pub agent_user_id: Option<MacroUserIdStr<'static>>,
-    /// Routine run attribution, if any.
-    pub routine: Option<RoutineUsage>,
+    /// Routine that made the invocation, if any.
+    pub routine_id: Option<Uuid>,
+    /// Top-level routine the invocation rolls up to, if any.
+    pub routine_root_id: Option<Uuid>,
+    /// Routine run that made the invocation, if any.
+    pub routine_run_id: Option<Uuid>,
+    /// Program step index within the routine run, if any.
+    pub routine_step: Option<u16>,
     /// Whether this invocation counted toward quota.
     pub count_usage: bool,
-    /// Whether an agent's own API key paid for this invocation.
+    /// Whether this row currently references an agent's own API key (cleared if
+    /// the key is later deleted).
     pub paid_by_agent_api_key: bool,
     /// Measured usage, model, resolved price, and timestamp.
     pub cost: Usage,
@@ -405,7 +435,8 @@ impl UsageLedgerEntry {
     /// Return the unambiguous entity kind when [`Self::entity`] is present.
     ///
     /// Returns `None` when no entity id was recorded or when the feature can
-    /// refer to multiple entity kinds.
+    /// refer to multiple entity kinds (including historical unstamped
+    /// `chat_rename` rows whose `agent_session_id` is absent).
     pub fn entity_type(&self) -> Option<UsageEntityType> {
         let entity_id = self.entity?;
         match self.feature {
@@ -415,7 +446,7 @@ impl UsageLedgerEntry {
                 if self.agent_session_id == Some(entity_id) {
                     Some(UsageEntityType::AgentSession)
                 } else {
-                    Some(UsageEntityType::Chat)
+                    None
                 }
             }
             AiFeature::AgentActivitySummary => Some(UsageEntityType::AgentSession),

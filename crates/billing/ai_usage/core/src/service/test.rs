@@ -693,7 +693,10 @@ fn ledger_entry(id: u128, created_at: &str, feature: AiFeature) -> UsageLedgerEn
         entity: None,
         agent_session_id: None,
         agent_user_id: None,
-        routine: None,
+        routine_id: None,
+        routine_root_id: None,
+        routine_run_id: None,
+        routine_step: None,
         count_usage: true,
         paid_by_agent_api_key: false,
         cost: Usage {
@@ -776,6 +779,65 @@ async fn list_user_ledger_rejects_invalid_limit_and_time_range() {
     }
 
     assert!(repo.ledger_calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn list_user_ledger_rejects_submicrosecond_leap_second_and_out_of_range_timestamps() {
+    let repo = FakeRepo::default();
+    let service = UsageServiceImpl::new(repo.clone());
+    let alice = MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap();
+
+    let sub_micro: chrono::DateTime<Utc> = "2026-12-01T10:15:30.123456789Z".parse().unwrap();
+    let leap_second: chrono::DateTime<Utc> = "2026-12-31T23:59:60Z".parse().unwrap();
+    let pre_1970: chrono::DateTime<Utc> = "1969-12-31T23:59:59.999999Z".parse().unwrap();
+    let post_9999: chrono::DateTime<Utc> =
+        chrono::DateTime::from_timestamp(253_402_300_800, 0).expect("year 10000 timestamp");
+
+    for bad_ts in [sub_micro, leap_second, pre_1970, post_9999] {
+        for params in [
+            UsageLedgerParams {
+                from: Some(bad_ts),
+                ..Default::default()
+            },
+            UsageLedgerParams {
+                until: Some(bad_ts),
+                ..Default::default()
+            },
+            UsageLedgerParams {
+                cursor: Some(UsageLedgerCursor {
+                    created_at: bad_ts,
+                    id: macro_uuid::Uuid::from_u128(1),
+                }),
+                ..Default::default()
+            },
+        ] {
+            let error = service
+                .list_user_ledger(alice.clone(), params)
+                .await
+                .unwrap_err();
+            assert!(
+                matches!(error, UsageError::InvalidLedgerQuery(_)),
+                "expected InvalidLedgerQuery for {bad_ts:?}, got {error:?}"
+            );
+        }
+    }
+
+    assert!(repo.ledger_calls.lock().unwrap().is_empty());
+
+    // Exact microsecond boundary instants (1970-01-01T00:00:00Z and 9999-12-31T23:59:59.999999Z)
+    // are accepted and forwarded.
+    service
+        .list_user_ledger(
+            alice,
+            UsageLedgerParams {
+                from: Some(LEDGER_MIN_CREATED_AT),
+                until: Some(LEDGER_MAX_CREATED_AT),
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(repo.ledger_calls.lock().unwrap().len(), 1);
 }
 
 #[tokio::test]
@@ -862,13 +924,12 @@ fn ledger_entry_entity_type_maps_unambiguous_features_and_omits_ambiguous_ones()
         make(AiFeature::ChatRename, Some(id), Some(id)),
         Some(UsageEntityType::AgentSession)
     );
-    assert_eq!(
-        make(AiFeature::ChatRename, Some(id), None),
-        Some(UsageEntityType::Chat)
-    );
+    // Historical unstamped ChatRename rows (pre-agent_session_id column) could
+    // refer to either a chat or an agent session, so they remain untyped.
+    assert_eq!(make(AiFeature::ChatRename, Some(id), None), None);
     assert_eq!(
         make(AiFeature::ChatRename, Some(id), Some(other_session)),
-        Some(UsageEntityType::Chat)
+        None
     );
     assert_eq!(
         make(AiFeature::AgentActivitySummary, Some(id), Some(id)),

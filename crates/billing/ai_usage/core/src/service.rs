@@ -188,6 +188,17 @@ where
             ));
         }
 
+        for ts in [
+            params.from,
+            params.until,
+            params.cursor.map(|cursor| cursor.created_at),
+        ]
+        .into_iter()
+        .flatten()
+        {
+            validate_ledger_timestamp(ts)?;
+        }
+
         if let (Some(from), Some(until)) = (params.from, params.until)
             && from >= until
         {
@@ -216,6 +227,21 @@ where
             next_cursor,
         })
     }
+}
+
+fn validate_ledger_timestamp(ts: chrono::DateTime<chrono::Utc>) -> Result<()> {
+    let nanos = ts.timestamp_subsec_nanos();
+    if nanos >= 1_000_000_000 || !nanos.is_multiple_of(1_000) {
+        return Err(UsageError::InvalidLedgerQuery(
+            "timestamps must be microsecond-aligned UTC without leap seconds",
+        ));
+    }
+    if !(LEDGER_MIN_CREATED_AT..=LEDGER_MAX_CREATED_AT).contains(&ts) {
+        return Err(UsageError::InvalidLedgerQuery(
+            "timestamps must be between 1970-01-01T00:00:00Z and 9999-12-31T23:59:59.999999Z",
+        ));
+    }
+    Ok(())
 }
 
 /// Group recorded completions by feature and roll up dollar totals.
