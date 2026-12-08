@@ -2,10 +2,7 @@ import {
   notRunningLabel,
   teamAgentRunState,
 } from '@app/features/settings/core/team-agent-setup';
-import {
-  RemoveTeamAgentDialog,
-  RemoveTeamAgentMenuItem,
-} from '@app/features/settings/views/remove-team-agent';
+import { RemoveTeamAgentDialog } from '@app/features/settings/views/remove-team-agent';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { beginInteraction, TraceFlow } from '@app/observability/flow';
@@ -15,10 +12,9 @@ import { isMobile } from '@core/mobile/isMobile';
 import { agentInitial } from '@core/user/agent-initial';
 import { createBefore } from '@core/util/before';
 import { lazyNamed } from '@core/util/lazyNamed';
-import DotsThreeIcon from '@icon/system/regular/dots-three.svg';
 import { useIsTeamAdmin } from '@queries/team/teams';
 import type { TeamAgent } from '@service-auth/team-agents';
-import { Dropdown, Tabs } from '@ui';
+import { Tabs } from '@ui';
 import { createSignal, Match, Show, Suspense, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import {
@@ -33,6 +29,11 @@ import {
 import { TEAMMATE_PANES, type TeammatePane } from '../../core/panes';
 import { createTeammateEdits } from '../../primitives/teammate-edits';
 import { AdminsOnly, PaneLoading, PaneMessage } from '../panes/pane-states';
+import {
+  ChangeTeammateRoleDialog,
+  RenameTeammateDialog,
+  TeammateActionsMenu,
+} from './teammate-edit-dialogs';
 import { TeammateFaceDialog } from './teammate-face-dialog';
 
 // The frame and head render with the conversation; each pane's code loads
@@ -150,32 +151,17 @@ function DraftTeammateBody(props: { draft: TeammateDraft }) {
   );
 }
 
-/** The teammate's ⋯ in the head, for the team's owners and admins. */
-function TeammateMenu(props: { name: string; onRemove: () => void }) {
-  return (
-    <Dropdown placement="bottom-end">
-      <Dropdown.Trigger
-        variant="ghost"
-        size="icon-sm"
-        aria-label={t('teammateSidebar.actionsFor', { name: props.name })}
-        tooltip={t('teammateSidebar.actionsFor', { name: props.name })}
-      >
-        <DotsThreeIcon class="size-4" />
-      </Dropdown.Trigger>
-      <Dropdown.Content class="min-w-44">
-        <RemoveTeamAgentMenuItem onSelect={props.onRemove} />
-      </Dropdown.Content>
-    </Dropdown>
-  );
-}
+type TeammateMenuAction = {
+  kind: 'rename' | 'role' | 'remove';
+  agent: TeamAgent;
+};
 
 function AgentTeammateBody(props: { agent: TeamAgent }) {
   const sidebar = useTeammateSidebarOrThrow();
   const editing = createTeammateEdits(() => props.agent);
   const isTeamAdmin = useIsTeamAdmin();
-  // Removing it ends the sidebar (the teammate is no longer the team's);
-  // the conversation stays, read only.
-  const [removing, setRemoving] = createSignal(false);
+  // Captures the teammate targeted when opening Rename, Change role or Remove.
+  const [menuAction, setMenuAction] = createSignal<TeammateMenuAction>();
   const listening = createBefore(
     () => props.agent.activity?.listeningUntil ?? undefined
   );
@@ -216,9 +202,20 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
         edits={editing.edits()}
         menu={
           isTeamAdmin(props.agent.teamId) ? (
-            <TeammateMenu
+            <TeammateActionsMenu
               name={props.agent.name}
-              onRemove={() => setRemoving(true)}
+              onRename={() =>
+                setMenuAction({ kind: 'rename', agent: props.agent })
+              }
+              onChangeRole={() =>
+                setMenuAction({ kind: 'role', agent: props.agent })
+              }
+              onRemove={() =>
+                setMenuAction({ kind: 'remove', agent: props.agent })
+              }
+              onCloseAutoFocus={(event) => {
+                if (menuAction()) event.preventDefault();
+              }}
             />
           ) : undefined
         }
@@ -240,9 +237,24 @@ function AgentTeammateBody(props: { agent: TeamAgent }) {
         onClose={editing.closeFace}
         onSave={editing.saveFace}
       />
+      <RenameTeammateDialog
+        open={menuAction()?.kind === 'rename'}
+        name={menuAction()?.agent.name ?? props.agent.name}
+        onClose={() => setMenuAction(undefined)}
+        onSave={(name) => editing.saveName(name, menuAction()?.agent)}
+      />
+      <ChangeTeammateRoleDialog
+        open={menuAction()?.kind === 'role'}
+        name={menuAction()?.agent.name ?? props.agent.name}
+        role={menuAction()?.agent.jobDescription ?? props.agent.jobDescription}
+        onClose={() => setMenuAction(undefined)}
+        onSave={(role) => editing.saveRole(role, menuAction()?.agent)}
+      />
       <RemoveTeamAgentDialog
-        agent={removing() ? props.agent : undefined}
-        onClose={() => setRemoving(false)}
+        agent={
+          menuAction()?.kind === 'remove' ? menuAction()?.agent : undefined
+        }
+        onClose={() => setMenuAction(undefined)}
       />
       <nav
         aria-label={t('teammateSidebar.panes')}

@@ -23,19 +23,36 @@ export function createTeammateEdits(agent: () => TeamAgent) {
   const [picture] = useProfilePictureUrl(agent().userId);
   const [faceOpen, setFaceOpen] = createSignal(false);
 
-  const send = (request: UpdateTeamAgent) => {
-    const current = agent();
-    return update.mutateAsync({
-      teamId: current.teamId,
-      userId: current.userId,
+  const send = (
+    request: UpdateTeamAgent,
+    target: Pick<TeamAgent, 'teamId' | 'userId'> = agent()
+  ) =>
+    update.mutateAsync({
+      teamId: target.teamId,
+      userId: target.userId,
       request,
     });
+
+  /** Renames the teammate; rejects so dialog callers can show the error inline. */
+  const saveName = async (
+    name: string,
+    target?: Pick<TeamAgent, 'teamId' | 'userId'>
+  ) => {
+    await send({ name }, target);
+  };
+
+  /** Updates the teammate's role; rejects so dialog callers can show the error inline. */
+  const saveRole = async (
+    jobDescription: string,
+    target?: Pick<TeamAgent, 'teamId' | 'userId'>
+  ) => {
+    await send({ jobDescription }, target);
   };
 
   const rename = async (name: string) => {
     const previous = agent().name;
     try {
-      await send({ name });
+      await saveName(name);
     } catch {
       toast.failure(t('teammateSidebar.renameFailed', { name: previous }));
     }
@@ -43,7 +60,7 @@ export function createTeammateEdits(agent: () => TeamAgent) {
 
   const setRole = async (jobDescription: string) => {
     try {
-      await send({ jobDescription });
+      await saveRole(jobDescription);
     } catch {
       toast.failure(t('teammateSidebar.roleFailed'));
     }
@@ -77,6 +94,8 @@ export function createTeammateEdits(agent: () => TeamAgent) {
     faceOpen,
     closeFace: () => setFaceOpen(false),
     saveFace,
+    saveName,
+    saveRole,
     /** The teammate's picture now, which the editor starts from. */
     pictureUrl: () => picture() || undefined,
     /** The look its picture was drawn from, when it was drawn here. */

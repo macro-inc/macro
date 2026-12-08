@@ -5,7 +5,13 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
-import { afterEach, expect, it, vi } from 'vitest';
+import { createSignal } from 'solid-js';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import {
+  ChangeTeammateRoleDialog,
+  RenameTeammateDialog,
+  TeammateActionsMenu,
+} from '../views/shared/teammate-edit-dialogs';
 import { TeammateIdentity } from './teammate-identity';
 
 afterEach(cleanup);
@@ -85,4 +91,183 @@ it('puts the role back on Escape', async () => {
     expect(screen.getByText('Keeps the nightly exports running')).toBeTruthy()
   );
   expect(onRoleChange).not.toHaveBeenCalled();
+});
+
+describe('TeammateActionsMenu', () => {
+  it('offers Rename, Change role, and Remove agent actions', async () => {
+    const onRename = vi.fn();
+    const onChangeRole = vi.fn();
+    const onRemove = vi.fn();
+
+    render(() => (
+      <TeammateIdentity
+        face={<span>face</span>}
+        name="Atlas"
+        role="Keeps the nightly exports running"
+        status="Online"
+        tone="live"
+        menu={
+          <TeammateActionsMenu
+            name="Atlas"
+            onRename={onRename}
+            onChangeRole={onChangeRole}
+            onRemove={onRemove}
+          />
+        }
+      />
+    ));
+
+    const trigger = screen.getByRole('button', { name: 'Actions for Atlas' });
+
+    const choose = async (label: string) => {
+      fireEvent.keyDown(trigger, { key: 'Enter' });
+      const item = await waitFor(() =>
+        screen.getByRole('menuitem', { name: label })
+      );
+      item.focus();
+      fireEvent.keyDown(item, { key: 'Enter' });
+      await waitFor(() =>
+        expect(trigger.getAttribute('aria-expanded')).toBe('false')
+      );
+    };
+
+    await choose('Rename');
+    expect(onRename).toHaveBeenCalledOnce();
+
+    await choose('Change role');
+    expect(onChangeRole).toHaveBeenCalledOnce();
+
+    await choose('Remove agent');
+    expect(onRemove).toHaveBeenCalledOnce();
+
+    expect(screen.getAllByRole('group')).toHaveLength(2);
+  });
+});
+
+describe('RenameTeammateDialog', () => {
+  it('validates, disables while saving, and submits the trimmed name', async () => {
+    let finishSave!: () => void;
+    const onSave = vi.fn(
+      () =>
+        new Promise<void>((resolve) => {
+          finishSave = resolve;
+        })
+    );
+    const [open, setOpen] = createSignal(true);
+
+    render(() => (
+      <RenameTeammateDialog
+        open={open()}
+        name="Atlas"
+        onClose={() => setOpen(false)}
+        onSave={onSave}
+      />
+    ));
+
+    const input = await waitFor(() =>
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' })
+    );
+    const saveButton = () =>
+      screen.getByRole<HTMLButtonElement>('button', { name: /Save/ });
+
+    // Unchanged or blank input cannot be submitted.
+    expect(saveButton().disabled).toBe(true);
+    fireEvent.input(input, { target: { value: '   ' } });
+    expect(saveButton().disabled).toBe(true);
+
+    fireEvent.input(input, { target: { value: '  Atlas Prime  ' } });
+    expect(saveButton().disabled).toBe(false);
+
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith('Atlas Prime'));
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Saving…' })
+        .disabled
+    ).toBe(true);
+    expect(
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Cancel' }).disabled
+    ).toBe(true);
+
+    finishSave();
+    await waitFor(() => expect(open()).toBe(false));
+  });
+
+  it('keeps the dialog and draft open on failure so the admin can retry', async () => {
+    const onSave = vi
+      .fn<(name: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error('network'))
+      .mockResolvedValueOnce(undefined);
+    const [open, setOpen] = createSignal(true);
+
+    render(() => (
+      <RenameTeammateDialog
+        open={open()}
+        name="Atlas"
+        onClose={() => setOpen(false)}
+        onSave={onSave}
+      />
+    ));
+
+    const input = await waitFor(() =>
+      screen.getByRole<HTMLInputElement>('textbox', { name: 'Name' })
+    );
+    fireEvent.input(input, { target: { value: 'Atlas Two' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+
+    await waitFor(() =>
+      expect(screen.getByRole('alert').textContent).toContain('Atlas')
+    );
+    expect(open()).toBe(true);
+    expect(input.value).toBe('Atlas Two');
+
+    fireEvent.click(screen.getByRole('button', { name: 'Save' }));
+    await waitFor(() => expect(open()).toBe(false));
+    expect(onSave).toHaveBeenCalledTimes(2);
+  });
+});
+
+describe('ChangeTeammateRoleDialog', () => {
+  it('saves an updated role, allows clearing it, and keeps the draft on error', async () => {
+    const onSave = vi
+      .fn<(role: string) => Promise<void>>()
+      .mockRejectedValueOnce(new Error('failed'))
+      .mockResolvedValueOnce(undefined);
+    const [open, setOpen] = createSignal(true);
+
+    render(() => (
+      <ChangeTeammateRoleDialog
+        open={open()}
+        name="Atlas"
+        role="Helper"
+        onClose={() => setOpen(false)}
+        onSave={onSave}
+      />
+    ));
+
+    const input = await waitFor(() =>
+      screen.getByRole<HTMLTextAreaElement>('textbox', { name: 'Role' })
+    );
+    const saveButton = () =>
+      screen.getByRole<HTMLButtonElement>('button', { name: 'Save' });
+
+    expect(saveButton().disabled).toBe(true);
+
+    // Clearing an existing role is allowed by the backend.
+    fireEvent.input(input, { target: { value: '   ' } });
+    expect(saveButton().disabled).toBe(false);
+
+    fireEvent.click(saveButton());
+    await waitFor(() => expect(onSave).toHaveBeenCalledWith(''));
+    await waitFor(() => expect(screen.getByRole('alert')).toBeTruthy());
+    expect(open()).toBe(true);
+
+    fireEvent.input(input, { target: { value: '  Owns nightly releases  ' } });
+    expect(screen.queryByRole('alert')).toBeNull();
+    fireEvent.click(saveButton());
+
+    await waitFor(() =>
+      expect(onSave).toHaveBeenLastCalledWith('Owns nightly releases')
+    );
+    await waitFor(() => expect(open()).toBe(false));
+  });
 });

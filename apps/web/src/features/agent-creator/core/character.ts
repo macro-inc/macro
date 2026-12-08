@@ -24,5 +24,8 @@ export const PERSONALITY_PRESETS = ['concise', 'friendly', 'thorough'] as const;
 
 export type PersonalityPreset = (typeof PERSONALITY_PRESETS)[number];
 
+/** Longest agent name, in characters; matches the server's limit. */
+export const MAX_NAME_CHARS = 64;
+
 /** Longest role or personality, in characters; matches the server's limit. */
 export const MAX_PROFILE_CHARS = 4000;
