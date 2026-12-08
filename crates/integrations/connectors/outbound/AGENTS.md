@@ -14,7 +14,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `guarded_http`: Address-guarded HTTP clients for user-chosen servers.
 - `hosted_connections`: The table hosted sources keep their connections in.
 - `mcp_runtime`: The rmcp client the connectors dial with, and a user's MCP tools.
-- `nango`: Nango Cloud as a source: connect sessions, `nango_connections` rows, API through Nango's proxy (only under each app's `api_base`), MCP through agent sessions pinned to the connection (`tools.json`), cached per process.
+- `nango`: Nango Cloud as a source, read only flag on for its allowlist (`NangoApps`, each app over or under the connector; runbook `docs/runbooks/nango.md`): connect sessions, its own `nango_connections` rows (never `pipedream_mcp_connections`, whose replace would take a Pipedream row), API through Nango's proxy only under each app's `api_base`, MCP through agent sessions pinned to the connection (`tools.json`), cached per process until 10 minutes before expiry.
 - `native`: MCP servers users connect to directly by URL.
 - `overlays`: The overlay table, for the domain's catalog.
 - `pipedream`: Pipedream as a source of connections.

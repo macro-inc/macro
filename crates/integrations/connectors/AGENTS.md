@@ -25,13 +25,6 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
 - The connector source (`connector_client`) keeps `connector_connections`
   and KMS-sealed `connector_grants`; its calls are DPoP-signed per request
   (`RequestSigner`), and egress sends them only to the configured origin.
-- Nango (`outbound/src/nango`, runbook `docs/runbooks/nango.md`) counts
-  only flag on, for its static allowlist (`NangoApps`, from `NANGO_APPS` or
-  the defaults); each app is over or under the connector, applied only in
-  `resolve.rs`. Its rows live in `nango_connections`, never in
-  `pipedream_mcp_connections`, so flag-on connects never replace a
-  Pipedream row. Agent sessions are cached per process until 10 minutes
-  before expiry; the proxy refuses any URL outside the app's `api_base`.
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the
   address actually connected to; the egress proxy shares it.
