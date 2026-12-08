@@ -57,6 +57,7 @@ vi.mock('@service-cognition/client', () => ({
   },
 }));
 
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { trashEntity } from '@queries/storage/entity-mutations';
 import { getOperationAST } from 'graphql';
 import {
@@ -165,6 +166,18 @@ describe('entity callers', () => {
     });
     expect(mocks.removeHistory).not.toHaveBeenCalled();
     expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+
+  it('drops nothing when the cache is replaced during the access read', async () => {
+    const missing = err([{ code: 'NOT_FOUND', message: 'Resource not found' }]);
+    const access = Promise.withResolvers<typeof missing>();
+    mocks.metadata.mockReturnValue(access.promise);
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    const deleting = deleteItem({ itemType: 'document', id: 'gone' });
+    await cacheSessionGeneration.transition(async () => {});
+    access.resolve(missing);
+    await expect(deleting).resolves.toBe(false);
+    expect(mocks.deleteRecords).not.toHaveBeenCalled();
   });
 
   it('fails the delete when the cache will not drop a missing document', async () => {

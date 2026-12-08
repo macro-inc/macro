@@ -245,12 +245,10 @@ export async function trashEntity(
     await deleteEntity(entity, trashGraphqlEntity, onDeletion, trace);
   } catch (error) {
     if (
-      !(await forgetRefusedMissingDocument(
-        entity,
-        error,
-        onDeletion,
-        isCurrent
-      ))
+      !(await forgetRefusedMissingDocument(entity, error, onDeletion, {
+        isCurrent,
+        generation,
+      }))
     )
       throw error;
   }
@@ -262,7 +260,10 @@ async function forgetRefusedMissingDocument(
   entity: EntityRefInput,
   error: unknown,
   onDeletion: OnSoupDeletion | undefined,
-  isCurrent: () => boolean
+  {
+    isCurrent,
+    generation,
+  }: { isCurrent: () => boolean; generation: CacheGeneration }
 ): Promise<boolean> {
   if (entity.type !== 'DOCUMENT' || !isCurrent()) return false;
   const refused = [...MISSING_DOCUMENT_CODES, ...REFUSED_DOCUMENT_CODES].some(
@@ -271,7 +272,7 @@ async function forgetRefusedMissingDocument(
   if (!refused) return false;
   const access = await readDocumentDeleteAccess(String(entity.id));
   if (access.kind !== 'missing' || !isCurrent()) return false;
-  return forgetMissingEntity(entity, onDeletion);
+  return forgetMissingEntity(entity, onDeletion, generation);
 }
 
 const MISSING_DOCUMENT_CODES = new Set(['NOT_FOUND', 'GONE']);
@@ -304,18 +305,23 @@ export async function readDocumentDeleteAccess(
   return { kind: 'unknown' };
 }
 
+type CacheGeneration = ReturnType<typeof cacheSessionGeneration.capture>;
+
 /** Drops this device's copy of an entity the server no longer has, which no
  * delete can reach: a device that missed its trashing, or a permanent delete,
  * keeps listing it. The lists the cache does not keep current (all of them
  * without a live cache) read again, and the server leaves the entity out.
- * False when the cache refused to drop it or the session changed meanwhile. */
+ * `generation` is the cache the caller's reads answered for; when it has been
+ * replaced since, nothing is dropped. False when the cache refused to drop it
+ * or the cache changed meanwhile. */
 export async function forgetMissingEntity(
   entity: EntityRefInput,
-  onDeletion?: OnSoupDeletion
+  onDeletion?: OnSoupDeletion,
+  generation: CacheGeneration = cacheSessionGeneration.capture()
 ): Promise<boolean> {
   const key = soupEntityKey(entity);
   if (!key) return true;
-  const generation = cacheSessionGeneration.capture();
+  if (!cacheSessionGeneration.isCurrent(generation)) return false;
   const host = getGraphqlCacheHost();
   onDeletion?.onDispatched(soupOperationTime());
   if (!host) {

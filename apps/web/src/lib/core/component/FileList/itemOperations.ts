@@ -1,5 +1,6 @@
 import { analytics } from '@app/lib/analytics';
 import { catchToResult } from '@core/util/result';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { queryAccountSession } from '@queries/auth/account-scope';
 import { removeHistoryItem } from '@queries/history/history';
 import { duplicateDatabase } from '@queries/storage/databases';
@@ -117,6 +118,8 @@ export async function deleteItem(
   const { itemType, id } = args;
 
   const session = queryAccountSession();
+  // The cache the access read answers for: a drop applies to it only.
+  const generation = cacheSessionGeneration.capture();
   const access = await deleteAccess(itemType, id);
   if (session !== queryAccountSession()) return false;
   if (access.kind === 'unknown') return false;
@@ -130,7 +133,8 @@ export async function deleteItem(
     if (session !== queryAccountSession()) return false;
     const forgotten = await forgetMissingEntity(
       { type: 'DOCUMENT', id },
-      onGraphqlDeletion
+      onGraphqlDeletion,
+      generation
     );
     if (forgotten) refetchResources();
     return forgotten;
