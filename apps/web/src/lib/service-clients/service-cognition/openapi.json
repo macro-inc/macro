@@ -5007,9 +5007,32 @@
                 "enum": ["embeddedDialog"]
               }
             }
+          },
+          {
+            "type": "object",
+            "description": "Open Nango's Connect UI with this short-lived connect-session token (the\nweb: `@nangohq/frontend` in an iframe; native: `link` in the browser).",
+            "required": ["token", "expiresAt", "link", "type"],
+            "properties": {
+              "expiresAt": {
+                "type": "string",
+                "description": "RFC 3339 expiry of the token."
+              },
+              "link": {
+                "type": "string",
+                "description": "Nango's hosted page that opens the same flow in a browser tab."
+              },
+              "token": {
+                "type": "string",
+                "description": "The connect-session token Connect UI opens with."
+              },
+              "type": {
+                "type": "string",
+                "enum": ["nangoConnect"]
+              }
+            }
           }
         ],
-        "description": "What the user must do next to connect. It never says whose flow it is."
+        "description": "What the user must do next to connect. It names the dialog the web opens, never which source counts."
       },
       "ConnectedServer": {
         "type": "object",

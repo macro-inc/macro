@@ -41,6 +41,13 @@ const EMBEDDED_DIALOG = {
   link: 'https://connect.example.com/link',
 } as const satisfies ConnectStep;
 
+const NANGO_CONNECT = {
+  type: 'nangoConnect',
+  token: 'nc_1',
+  expiresAt: '2026-12-08T12:30:00Z',
+  link: 'https://connect.nango.dev/?session_token=nc_1',
+} as const satisfies ConnectStep;
+
 const CATALOG_PAGE = {
   apps: [
     {
@@ -91,9 +98,27 @@ describe('the generated connector types match what the server sends', () => {
     );
   });
 
-  it('ConnectStep, both steps', () => {
-    expect(schema('ConnectStep').oneOf?.map(propertyKeys)).toEqual(
-      expect.arrayContaining([keys(OPEN_URL), keys(EMBEDDED_DIALOG)])
+  it('ConnectStep, every step', () => {
+    const steps = schema('ConnectStep').oneOf ?? [];
+    expect(steps.map(propertyKeys)).toEqual(
+      expect.arrayContaining([
+        keys(OPEN_URL),
+        keys(EMBEDDED_DIALOG),
+        keys(NANGO_CONNECT),
+      ])
+    );
+    // Steps with the same keys differ only by their type literal.
+    expect(
+      steps.map(
+        (step) =>
+          (step.properties?.type as { enum?: string[] } | undefined)?.enum
+      )
+    ).toEqual(
+      expect.arrayContaining([
+        [OPEN_URL.type],
+        [EMBEDDED_DIALOG.type],
+        [NANGO_CONNECT.type],
+      ])
     );
   });
 

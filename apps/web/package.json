@@ -116,6 +116,7 @@
     "@macro-inc/machine": "workspace:*",
     "@macro-inc/observability": "workspace:*",
     "@macro-inc/spreadsheet": "workspace:*",
+    "@nangohq/frontend": "^0.72.8",
     "@noble/hashes": "^1.8.0",
     "@normy/query-core": "^0.21.0",
     "@novnc/novnc": "1.7.0",

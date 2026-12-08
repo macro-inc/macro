@@ -5,9 +5,13 @@
  * OpenAPI spec version: 1.0.0
  */
 import type { ConnectStepOneOf } from './connectStepOneOf';
+import type { ConnectStepOneOfFive } from './connectStepOneOfFive';
 import type { ConnectStepOneOfThree } from './connectStepOneOfThree';
 
 /**
- * What the user must do next to connect. It never says whose flow it is.
+ * What the user must do next to connect. It names the dialog the web opens, never which source counts.
  */
-export type ConnectStep = ConnectStepOneOf | ConnectStepOneOfThree;
+export type ConnectStep =
+  | ConnectStepOneOf
+  | ConnectStepOneOfThree
+  | ConnectStepOneOfFive;

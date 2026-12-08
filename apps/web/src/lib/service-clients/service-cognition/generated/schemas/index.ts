@@ -114,6 +114,8 @@ export * from './connectorTargetOneOfThreeType';
 export * from './connectorTargetOneOfType';
 export * from './connectStep';
 export * from './connectStepOneOf';
+export * from './connectStepOneOfFive';
+export * from './connectStepOneOfFiveType';
 export * from './connectStepOneOfThree';
 export * from './connectStepOneOfThreeType';
 export * from './connectStepOneOfType';

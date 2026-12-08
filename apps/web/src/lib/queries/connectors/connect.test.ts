@@ -1,3 +1,4 @@
+import type { openNangoConnectUI } from '@core/nango/connect-ui';
 import type { openPipedreamConnectUI } from '@core/pipedream/connect-ui';
 import type { Connector } from '@service-cognition/generated/schemas';
 import { err, ok } from 'neverthrow';
@@ -10,6 +11,7 @@ const mocks = vi.hoisted(() => ({
   complete: vi.fn(),
   open: vi.fn(),
   openNative: vi.fn(),
+  openNango: vi.fn(),
   closeDialog: vi.fn(),
   closeTab: vi.fn(),
   reservePopup: vi.fn(),
@@ -23,6 +25,9 @@ vi.mock('@core/pipedream/connect-native', () => ({
 }));
 vi.mock('@core/pipedream/connect-ui', () => ({
   openPipedreamConnectUI: mocks.open,
+}));
+vi.mock('@core/nango/connect-ui', () => ({
+  openNangoConnectUI: mocks.openNango,
 }));
 vi.mock('@core/pipedream/oauth-popup', () => ({
   reserveOauthPopup: mocks.reservePopup,
@@ -353,5 +358,105 @@ describe('connecting GitHub', () => {
       tab,
       'https://app.example/app/connect/github'
     );
+  });
+});
+
+const NANGO = {
+  type: 'nangoConnect' as const,
+  token: 'nc_fixture',
+  expiresAt: '2026-12-08T12:30:00Z',
+  link: 'https://connect.nango.dev/?session_token=nc_fixture',
+};
+
+type NangoOptions = Parameters<typeof openNangoConnectUI>[0];
+
+/** Start connecting and wait for Nango's Connect UI to open. */
+async function openNango(key: string, container?: HTMLElement) {
+  mocks.start.mockResolvedValue(ok(NANGO));
+  const opened = Promise.withResolvers<NangoOptions>();
+  mocks.openNango.mockImplementation(async (options: NangoOptions) => {
+    opened.resolve(options);
+    return { close: mocks.closeDialog };
+  });
+  const pending = connectConnector({ key, container });
+  return { pending, options: await opened.promise };
+}
+
+describe('connecting through Nango Connect', () => {
+  it('opens the Nango UI with the token, then records the connection', async () => {
+    mocks.complete.mockResolvedValue(connector('app/microsoft-teams'));
+    const container = document.createElement('div');
+    const { pending, options } = await openNango(
+      'app/microsoft-teams',
+      container
+    );
+    expect(options).toMatchObject({ token: 'nc_fixture', container });
+    expect(mocks.open).not.toHaveBeenCalled();
+    // The tab reserved in the click is not needed for a dialog.
+    expect(mocks.closeTab).toHaveBeenCalledOnce();
+    expect(mocks.assignUrl).not.toHaveBeenCalled();
+    options.onEvent({ type: 'success', connectionId: 'conn_fixture' });
+    expect(await pending).toBe('connected');
+    expect(mocks.complete).toHaveBeenCalledWith({
+      key: 'app/microsoft-teams',
+    });
+    expect(mocks.setData).toHaveBeenCalledOnce();
+    expect(mocks.closeDialog).toHaveBeenCalled();
+  });
+
+  it('waits for the server to list a connection Nango reported', async () => {
+    vi.useFakeTimers();
+    mocks.complete
+      .mockResolvedValueOnce(NOT_FOUND)
+      .mockResolvedValueOnce(NOT_FOUND)
+      .mockResolvedValueOnce(connector('app/slack'));
+    const { pending, options } = await openNango('app/slack');
+    options.onEvent({ type: 'success', connectionId: 'conn_fixture' });
+    await vi.runAllTimersAsync();
+    expect(await pending).toBe('connected');
+    expect(mocks.complete).toHaveBeenCalledTimes(3);
+  });
+
+  it('asks the server once when the UI closes without reporting a connection', async () => {
+    const { pending, options } = await openNango('app/slack');
+    options.onEvent({ type: 'close' });
+    expect(await pending).toBe('closed');
+    expect(mocks.complete).toHaveBeenCalledOnce();
+    expect(mocks.setData).not.toHaveBeenCalled();
+  });
+
+  it('keeps errors inside the UI, where the user can retry', async () => {
+    mocks.complete.mockResolvedValue(connector('app/slack'));
+    const { pending, options } = await openNango('app/slack');
+    options.onEvent({ type: 'error' });
+    expect(mocks.complete).not.toHaveBeenCalled();
+    options.onEvent({ type: 'success', connectionId: 'conn_fixture' });
+    expect(await pending).toBe('connected');
+  });
+
+  it('uses the system browser and polls in the native apps', async () => {
+    vi.useFakeTimers();
+    mocks.native = true;
+    mocks.reservePopup.mockReturnValue(null);
+    mocks.start.mockResolvedValue(ok(NANGO));
+    mocks.complete
+      .mockResolvedValueOnce(NOT_FOUND)
+      .mockResolvedValueOnce(connector('app/slack'));
+    const pending = connectConnector({ key: 'app/slack' });
+    await vi.advanceTimersByTimeAsync(2000);
+    expect(await pending).toBe('connected');
+    expect(mocks.assignUrl).toHaveBeenCalledWith(null, NANGO.link);
+    expect(mocks.openNango).not.toHaveBeenCalled();
+    expect(mocks.openNative).not.toHaveBeenCalled();
+    expect(mocks.complete).toHaveBeenCalledTimes(2);
+  });
+
+  it('does not record a connection after the user changes accounts', async () => {
+    mocks.complete.mockResolvedValue(connector('app/slack'));
+    const { pending, options } = await openNango('app/slack');
+    mocks.userId = 'user-two';
+    options.onEvent({ type: 'success', connectionId: 'conn_fixture' });
+    expect(await pending).toBe('closed');
+    expect(mocks.setData).not.toHaveBeenCalled();
   });
 });

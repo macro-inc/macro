@@ -1,9 +1,6 @@
 import { SERVER_HOSTS } from '@core/constant/servers';
-import {
-  openPipedreamConnectUI,
-  type PipedreamConnectEvent,
-  type PipedreamConnectUI,
-} from '@core/pipedream/connect-ui';
+import { openNangoConnectUI } from '@core/nango/connect-ui';
+import { openPipedreamConnectUI } from '@core/pipedream/connect-ui';
 import { assignOauthUrl, reserveOauthPopup } from '@core/pipedream/oauth-popup';
 import { isTauri } from '@core/util/platform';
 import { ThrownResultError, throwOnErr } from '@core/util/result';
@@ -69,8 +66,8 @@ const sleep = (ms: number) =>
  * The server answers with a page to open (consent in a popup on the web, the
  * system browser in the native apps; its completion is polled, because the
  * page cannot message this tab) or an embedded dialog with a short-lived
- * token (Pipedream's Connect UI, in an iframe on the web and the system
- * browser in the native apps). The web never chooses between them, for
+ * token (Pipedream's or Nango's Connect UI, in an iframe on the web and the
+ * system browser in the native apps). The web never chooses between them, for
  * GitHub either: when GitHub's connection is the account link, the page the
  * server answers with is the app's own `/app/connect/github`, which starts it.
  *
@@ -144,7 +141,38 @@ async function followStep(
     .with({ type: 'embeddedDialog' }, async (dialog) => {
       span.setAttr('connector.step', 'embeddedDialog');
       popup?.close();
-      return await connectInDialog(args, dialog, span, userId);
+      const open = isTauri()
+        ? (await import('@core/pipedream/connect-native'))
+            .openNativePipedreamConnectUI
+        : openPipedreamConnectUI;
+      return await connectInDialog(args, span, userId, (onEvent) =>
+        open({
+          token: dialog.token,
+          app: dialogApp(args.key, dialog.link),
+          container: args.container,
+          onEvent,
+        })
+      );
+    })
+    .with({ type: 'nangoConnect' }, async (session) => {
+      span.setAttr('connector.step', 'nangoConnect');
+      if (isTauri()) {
+        // The native webviews load no third-party pages: Connect UI opens in
+        // the system browser, which cannot report back, so poll like a page.
+        assignOauthUrl(popup, session.link);
+        return await span.span(
+          'connector.consent',
+          async () => await pollCompletion(args, popup, userId, span)
+        );
+      }
+      popup?.close();
+      return await connectInDialog(args, span, userId, (onEvent) =>
+        openNangoConnectUI({
+          token: session.token,
+          container: args.container,
+          onEvent,
+        })
+      );
     })
     .exhaustive(() => {
       throw new Error('The server answered with an unknown connect step');
@@ -243,7 +271,14 @@ const parseUrl = Result.fromThrowable(
   () => ({ kind: 'invalid-url' as const })
 );
 
-type DialogResult = Exclude<PipedreamConnectEvent, { type: 'error' }>;
+/** What every connect dialog reports, whoever runs it. */
+type DialogEvent = { type: 'success' | 'error' | 'close' };
+type DialogResult = { type: 'success' | 'close' };
+
+/** Opens a connect dialog that reports to `onEvent`; `close` removes it. */
+type DialogOpener = (
+  onEvent: (event: DialogEvent) => void
+) => { close: () => void } | Promise<{ close: () => void }>;
 
 /** The app the dialog's own link names (a vendor slug), else the key's slug. */
 function dialogApp(key: string, link: string): string {
@@ -253,38 +288,30 @@ function dialogApp(key: string, link: string): string {
 }
 
 /**
- * Run the embedded connect dialog with the server's token. A dialog can close
+ * Run a connect dialog opened with the server's token. A dialog can close
  * without reporting success although the account was made (an OAuth provider
  * severs its consent popup's opener), so a close also asks the server once.
  */
 async function connectInDialog(
   args: ConnectArgs,
-  dialog: Extract<ConnectStep, { type: 'embeddedDialog' }>,
   span: Span,
-  userId: string | undefined
+  userId: string | undefined,
+  open: DialogOpener
 ): Promise<ConnectOutcome> {
-  const openDialog = isTauri()
-    ? (await import('@core/pipedream/connect-native'))
-        .openNativePipedreamConnectUI
-    : openPipedreamConnectUI;
   if (currentUserId() !== userId) return 'closed';
-  let ui: PipedreamConnectUI | undefined;
-  const result = await span.span(
-    'connector.dialog',
-    async () =>
-      await new Promise<DialogResult>((resolve) => {
-        ui = openDialog({
-          token: dialog.token,
-          app: dialogApp(args.key, dialog.link),
-          container: args.container,
-          // 'error' events are shown inside the dialog itself; the user can
-          // retry there or close, so they don't settle the flow.
-          onEvent: (event) => {
-            if (event.type !== 'error') resolve(event);
-          },
-        });
-      })
-  );
+  let ui: { close: () => void } | undefined;
+  const result = await span.span('connector.dialog', async () => {
+    let settle: (result: DialogResult) => void = () => {};
+    const settled = new Promise<DialogResult>((resolve) => {
+      settle = resolve;
+    });
+    ui = await open((event) => {
+      // 'error' events are shown inside the dialog itself; the user can
+      // retry there or close, so they don't settle the flow.
+      if (event.type !== 'error') settle({ type: event.type });
+    });
+    return await settled;
+  });
   try {
     if (currentUserId() !== userId) return 'closed';
     span.setAttr('connector.dialog_result', result.type);
