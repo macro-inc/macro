@@ -98,12 +98,14 @@ const runWorker = async (
     killGroup(child);
   }, remainingMs);
 
-  let stdout: Uint8Array;
+  let stdoutBuffer: ArrayBuffer;
   let stderr: string;
   let code: number;
   try {
-    [stdout, stderr, code] = await Promise.all([
-      new Response(child.stdout).bytes(),
+    // Bun 1.3.13's `Response.bytes()` can resolve multi-chunk ReadableStreams
+    // as a raw ArrayBuffer instead of Uint8Array; wrap `arrayBuffer()` explicitly.
+    [stdoutBuffer, stderr, code] = await Promise.all([
+      new Response(child.stdout).arrayBuffer(),
       new Response(child.stderr).text(),
       child.exited,
     ]);
@@ -114,7 +116,7 @@ const runWorker = async (
   }
 
   if (timedOut) throw new ImageFitTimeoutError(timeoutMs);
-  return { code, stdout, stderr };
+  return { code, stdout: new Uint8Array(stdoutBuffer), stderr };
 };
 
 const parseWorkerOutput = (stdout: Uint8Array): Shrunk => {
