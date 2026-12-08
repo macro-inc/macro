@@ -40,6 +40,7 @@ jev_classifier_core = {workspace = true,  default-features = false}
 jev_classifier_outbound = {workspace = true, default-features = false}
 ai_usage_core = {workspace = true, default-features = false}
 ai_usage_outbound = {workspace = true, default-features = false}
+bots_core = { workspace = true }
 bots_outbound = {workspace = true,  default-features = false}
 entity_access_core = {workspace = true,  default-features = true}
 entity_registry_core = {workspace = true, default-features = false}
