@@ -1,0 +1,21 @@
+infra/stacks/agent-harness-service/connector_client.test.ts
+  s_b3491192167e2b::t_56ba4c7bb760ce 184,214-217,228-231
+infra/stacks/agent-harness-service/connector_client.ts
+  s_b3491192167e2b::t_e0197019030dd2 120-123,355-361
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "f39d507b9c110d8b81bd8381b87a24be29c5f70e",
+  "prompts": {},
+  "sessions": {
+    "s_b3491192167e2b": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "c9ad9bec-a386-42fc-bc0b-7617269719bb",
+        "model": "claude-mythos-5-2"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
