@@ -313,7 +313,13 @@ export const assistant = (
   const workLog = workLogContext(base, later.decorations.jobs);
   // The agent's own face, name, role and voice in Macro.
   const profile = profileContext(base);
-  const ownProfile = { trace: base.trace, ...profile.decorations };
+  const ownProfile = {
+    trace: base.trace,
+    ...profile.decorations,
+    chat: chat.decorations.chat,
+    receipts: chat.decorations.receipts,
+    typing: chat.decorations.typing,
+  };
   const calls = callsContext(base, {
     workNote: (row) => logWork({ workLog: workLog.decorations.workLog }, row),
     chat: chat.decorations.chat,

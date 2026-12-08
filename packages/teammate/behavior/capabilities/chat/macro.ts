@@ -39,6 +39,13 @@ export type Picture = {
   readonly height: number;
 };
 
+/** An audio clip to attach to a message, played inline like a voice memo. */
+export type Audio = {
+  readonly bytes: Uint8Array<ArrayBuffer>;
+  readonly fileName: string;
+  readonly contentType: `audio/${string}`;
+};
+
 /**
  * What a message says: Macro markdown, or a `msg` template's content with
  * the mentions its chips and cards carry (`@macro-inc/sdk`'s `msg` and
@@ -67,11 +74,12 @@ export type Chat = {
   /** Joins a team channel, which the agent must do before posting in it. */
   readonly join: (channelId: string) => Promise<void>;
   readonly leave: (channelId: string) => Promise<void>;
-  /** Posts in a channel, with `pictures` shown below the text. */
+  /** Posts in a channel, with `pictures` shown below the text and `audio` played inline. */
   readonly send: (
     channelId: string,
     text: Body,
-    pictures?: readonly Picture[]
+    pictures?: readonly Picture[],
+    audio?: readonly Audio[]
   ) => Promise<Posted>;
   /** Posts in the DM with a user, opening it if needed. */
   readonly dm: (
@@ -213,6 +221,14 @@ const uploaded = (macro: Macro, pictures: readonly Picture[]) =>
     )
   );
 
+/** Each audio clip stored as static audio, in order, to attach to a message. */
+const uploadedAudio = (macro: Macro, clips: readonly Audio[]) =>
+  Promise.all(
+    clips.map(({ bytes, fileName, contentType }) =>
+      macro.audio.upload(bytes, { fileName, contentType })
+    )
+  );
+
 export const sdkChat = ({
   macro: connect,
   myName,
@@ -333,12 +349,18 @@ export const sdkChat = ({
       const macro = await connect();
       await macro.channels.byId(channelId).leave();
     },
-    send: async (channelId, text, pictures = []) => {
+    send: async (channelId, text, pictures = [], clips = []) => {
       const macro = await connect();
-      const images = await uploaded(macro, pictures);
+      const [images, audio] = await Promise.all([
+        uploaded(macro, pictures),
+        uploadedAudio(macro, clips),
+      ]);
       const message = await macro.channels
         .byId(channelId)
-        .send(linked(text, macro.webAppUrl), { images });
+        .send(linked(text, macro.webAppUrl), {
+          images,
+          ...(audio.length === 0 ? {} : { audio }),
+        });
       return { channelId, messageId: message.id };
     },
     dm: async (userId, text, pictures = []) => {

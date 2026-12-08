@@ -17,6 +17,8 @@ import { behavior } from '@macro-inc/muppet/core/behavior';
 import { module } from '@macro-inc/muppet/core/capability';
 import { z } from 'zod';
 import type { Base } from '../../context/index.ts';
+import { type AnswerContext, deliverPost } from '../chat/index.ts';
+import type { Chat } from '../chat/macro.ts';
 import type { ProfileContext, ProfilePorts, VoiceOption } from './context.ts';
 
 export type Needs = Pick<Base, 'trace'> & {
@@ -27,6 +29,13 @@ export type Needs = Pick<Base, 'trace'> & {
 export type VoiceNeeds = Pick<Base, 'trace'> & {
   readonly profile: Pick<ProfilePorts, 'voices' | 'update'>;
 };
+
+/** What sending voice samples needs: the voices, their samples, and chat's posting and receipts. */
+export type SampleNeeds = Pick<Base, 'trace'> &
+  AnswerContext & {
+    readonly profile: Pick<ProfilePorts, 'voices' | 'voiceSamples'>;
+    readonly chat: Pick<Chat, 'send'>;
+  };
 
 const Look = z.object({
   colour: z.enum(PORTRAIT_COLOURS),
@@ -175,7 +184,7 @@ const mostSamples = 4;
  * order so they can answer with one. Then `setVoice` the one they pick.
  */
 export const sendVoiceSamples = (
-  context: Needs,
+  context: SampleNeeds,
   input: {
     readonly voices: readonly string[];
     readonly channelId: string;
@@ -199,12 +208,11 @@ export const sendVoiceSamples = (
         `voices: ${unknown.join(', ')} aren't among your voices; pick models from listVoices`
       );
     span.set('profile.samples', models.length);
-    const messageId = await context.profile.sendSamples({
-      models,
-      channelId,
-      text,
+    const posted = await deliverPost(context, channelId, async () => {
+      const audio = await context.profile.voiceSamples(models);
+      return context.chat.send(channelId, text, undefined, audio);
     });
-    return { messageId, voices: models.length };
+    return { messageId: posted.messageId, voices: models.length };
   });
 
 export const profileModule = module({
@@ -215,5 +223,6 @@ export const profileModule = module({
   functions: { updateMyProfile, listVoices, sendVoiceSamples, setVoice },
 });
 
-export const profileCapabilities =
-  behavior<ProfileContext>().capability(profileModule);
+export const profileCapabilities = behavior<
+  ProfileContext & SampleNeeds
+>().capability(profileModule);
