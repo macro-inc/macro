@@ -15,9 +15,7 @@ use connectors_core::discovery::Catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
 };
-use connectors_core::ports::{
-    GrantState, OverlayCatalog, Source, SourceKind,
-};
+use connectors_core::ports::{GrantState, OverlayCatalog, Source, SourceKind};
 
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
@@ -287,11 +285,7 @@ impl FakeConnectors {
         ];
         let servers = Arc::new(source(SourceKind::Native, HashMap::new()));
 
-        Connectors::new(
-            sources,
-            Some(servers),
-            FakeOverlays(overlays),
-        )
+        Connectors::new(sources, Some(servers), FakeOverlays(overlays))
     }
 
     /// The services and an empty catalog for testing routes without a hosted directory.

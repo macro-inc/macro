@@ -863,4 +863,3 @@ async fn a_fake_account_switch_is_another_credential_and_a_disable_disconnects()
             .is_none()
     );
 }
-

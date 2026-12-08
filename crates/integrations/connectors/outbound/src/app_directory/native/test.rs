@@ -147,7 +147,10 @@ async fn search_matches_name_or_slug_and_pages_by_offset() {
 async fn an_app_no_native_source_serves_is_not_found_and_advertises_nothing() {
     let directory = directory(&["sentry"]);
 
-    let missing = directory.retrieve(&user(USER), &app("gmail")).await.unwrap();
+    let missing = directory
+        .retrieve(&user(USER), &app("gmail"))
+        .await
+        .unwrap();
     let tools = directory.tools(&user(USER), &app("sentry")).await.unwrap();
 
     assert_eq!(missing, None);

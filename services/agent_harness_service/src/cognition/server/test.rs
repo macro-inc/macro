@@ -110,12 +110,14 @@ async fn attio_offers_import_only_through_a_connection_that_names_its_account() 
     let pipedream = FakeConnectors::new()
         .with_catalog_app("attio")
         .with_connection(&owner, FakeConnection::app("attio").named("Attio"));
-    let unnamed = FakeConnectors::new().with_catalog_app("attio").with_connection(
-        &owner,
-        FakeConnection::app("attio")
-            .named("Attio")
-            .naming_no_account(),
-    );
+    let unnamed = FakeConnectors::new()
+        .with_catalog_app("attio")
+        .with_connection(
+            &owner,
+            FakeConnection::app("attio")
+                .named("Attio")
+                .naming_no_account(),
+        );
 
     for (connectors, offered) in [(pipedream, true), (unnamed, false)] {
         let rows = listed(&owner, &connectors).await;
