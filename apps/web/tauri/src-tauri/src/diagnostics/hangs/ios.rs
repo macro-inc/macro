@@ -80,7 +80,7 @@ fn watch<R: tauri::Runtime>(app: tauri::AppHandle<R>, main: MainThread) {
         let Some(duration) = hang.hang() else {
             continue;
         };
-        let report = samples.into_hang(epoch_ms(sent_at), duration);
+        let report = samples.into_hang(epoch_ms(sent_at), duration, describe_stack);
         tracing::warn!(
             duration_ms = report.duration_ms,
             stack = %report.stack.join(" | "),
@@ -101,11 +101,17 @@ fn epoch_ms(time: SystemTime) -> u64 {
         .as_millis() as u64
 }
 
-fn sample(main: MainThread) -> Vec<String> {
+/// Raw return addresses only: symbol lookup takes the loader's lock, which the
+/// stuck main thread may hold, so it waits until the main thread answers.
+fn sample(main: MainThread) -> Vec<u64> {
     let mut addresses = [0u64; MAX_FRAMES];
     // SAFETY: see `capture`.
     let count = unsafe { capture(main, &mut addresses) };
-    addresses[..count].iter().map(|&pc| describe(pc)).collect()
+    addresses[..count].to_vec()
+}
+
+fn describe_stack(addresses: Vec<u64>) -> Vec<String> {
+    addresses.into_iter().map(describe).collect()
 }
 
 #[cfg(target_arch = "aarch64")]

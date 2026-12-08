@@ -85,15 +85,25 @@ impl HangWatch {
     }
 }
 
-/// The first sample, and the latest one that differs from it.
-#[derive(Debug, Default)]
-pub struct Samples {
-    first: Option<Vec<String>>,
-    later: Option<Vec<String>>,
+/// The first sample, and the latest one that differs from it. Kept raw while
+/// the hang lasts, so nothing that could wait on the main thread runs then.
+#[derive(Debug)]
+pub struct Samples<T> {
+    first: Option<T>,
+    later: Option<T>,
 }
 
-impl Samples {
-    pub fn push(&mut self, stack: Vec<String>) {
+impl<T> Default for Samples<T> {
+    fn default() -> Self {
+        Self {
+            first: None,
+            later: None,
+        }
+    }
+}
+
+impl<T: PartialEq> Samples<T> {
+    pub fn push(&mut self, stack: T) {
         match &self.first {
             None => self.first = Some(stack),
             Some(first) if *first == stack => self.later = None,
@@ -101,12 +111,17 @@ impl Samples {
         }
     }
 
-    pub fn into_hang(self, started_at_ms: u64, duration: Duration) -> MainThreadHang {
+    pub fn into_hang(
+        self,
+        started_at_ms: u64,
+        duration: Duration,
+        describe: impl Fn(T) -> Vec<String>,
+    ) -> MainThreadHang {
         MainThreadHang {
             started_at_ms,
             duration_ms: duration.as_millis() as u64,
-            stack: self.first.unwrap_or_default(),
-            later_stack: self.later,
+            stack: self.first.map(&describe).unwrap_or_default(),
+            later_stack: self.later.map(&describe),
         }
     }
 }

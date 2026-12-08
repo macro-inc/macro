@@ -48,7 +48,7 @@ fn samples_keep_the_first_and_the_latest_different_stack() {
     samples.push(stack("a"));
     samples.push(stack("b"));
     samples.push(stack("c"));
-    let hang = samples.into_hang(10, Duration::from_millis(2500));
+    let hang = samples.into_hang(10, Duration::from_millis(2500), |stack| stack);
     assert_eq!(hang.stack, stack("a"));
     assert_eq!(hang.later_stack, Some(stack("c")));
     assert_eq!(hang.duration_ms, 2500);
@@ -57,14 +57,21 @@ fn samples_keep_the_first_and_the_latest_different_stack() {
     same.push(stack("a"));
     same.push(stack("b"));
     same.push(stack("a"));
-    assert_eq!(same.into_hang(0, HANG_THRESHOLD).later_stack, None);
+    assert_eq!(
+        same.into_hang(0, HANG_THRESHOLD, |stack| stack).later_stack,
+        None
+    );
 }
 
 #[test]
 fn the_buffer_drains_and_keeps_the_newest() {
     let mut buffer = HangBuffer::default();
     for started_at_ms in 0..20 {
-        buffer.push(Samples::default().into_hang(started_at_ms, HANG_THRESHOLD));
+        buffer.push(Samples::<Vec<String>>::default().into_hang(
+            started_at_ms,
+            HANG_THRESHOLD,
+            |stack| stack,
+        ));
     }
     let taken = buffer.take();
     assert_eq!(taken.len(), 16);

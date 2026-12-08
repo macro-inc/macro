@@ -505,7 +505,10 @@ waiting on them fire late. A watchdog thread (`src/diagnostics/hangs/ios.rs`)
 pings the main queue once a second. When an answer takes 2 s or more it
 suspends the main thread for a moment, copies its return addresses (frame
 pointers, bounded to the main thread's stack; no allocation or lock while
-suspended), resumes it, and resamples every 4 s while the hang lasts. Time the
+suspended), resumes it, and resamples every 4 s while the hang lasts. Symbol
+lookup waits until the main thread answers, since it takes the loader's lock,
+which a stuck main thread may hold. A hang that ends within the wait that
+crosses 2 s is reported without a stack. Time the
 whole process spent suspended in the background is not counted: a wait that
 overshoots its timeout by a second discards that ping. A hang is timed from
 the ping that found it, so `duration_ms` can be up to a second short.
