@@ -330,6 +330,12 @@ impl project_templates_core::capture::Source for CaptureSource<'_> {
         })
     }
 
+    #[tracing::instrument(
+        name = "project_template.capture.read_task_properties",
+        skip_all,
+        fields(task_count = ids.len()),
+        err
+    )]
     async fn task_properties(
         &self,
         receipt: &entity_access_core::models::EntityAccessReceipt<
@@ -346,25 +352,22 @@ impl project_templates_core::capture::Source for CaptureSource<'_> {
             entity_access_core::models::EntityAccessAuth::Authenticated(user) => user,
             _ => return Err(project_templates_core::Error::Forbidden),
         };
+        // One access query for every task; a task the viewer can no longer
+        // see is left out, and capture refuses a project with a missing task.
+        let receipts = self
+            .access
+            .generate_document_view_access_receipts(user, ids)
+            .await
+            .map_err(capture_error)?;
+        let receipts: Vec<_> = ids
+            .iter()
+            .filter_map(|id| receipts.get(id).cloned())
+            .collect();
         let mut result = std::collections::HashMap::new();
-        for chunk in ids.chunks(100) {
-            let mut receipts = Vec::with_capacity(chunk.len());
-            for id in chunk {
-                let task = self
-                    .access
-                    .generate_entity_access_receipt::<entity_access_core::models::ViewAccessLevel>(
-                        user,
-                        None,
-                        id,
-                        entity_access_core::models::EntityType::Document,
-                    )
-                    .await
-                    .map_err(capture_error)?;
-                receipts.push(task);
-            }
+        for chunk in receipts.chunks(100) {
             let rows = self
                 .properties
-                .get_bulk_entity_properties(&receipts, Vec::new())
+                .get_bulk_entity_properties(chunk, Vec::new())
                 .await
                 .map_err(capture_error)?;
             for (key, values) in rows {
@@ -374,29 +377,56 @@ impl project_templates_core::capture::Source for CaptureSource<'_> {
         Ok(result)
     }
 
-    async fn task(
+    #[tracing::instrument(
+        name = "project_template.capture.read_tasks",
+        skip_all,
+        fields(task_count = ids.len()),
+        err
+    )]
+    async fn tasks(
         &self,
         receipt: &entity_access_core::models::EntityAccessReceipt<
             entity_access_core::models::ViewAccessLevel,
         >,
-        id: &str,
-    ) -> Result<project_templates_core::capture::CapturedTask, project_templates_core::Error> {
-        use documents_core::ports::DocumentService;
+        ids: &[String],
+    ) -> Result<
+        std::collections::HashMap<String, project_templates_core::capture::CapturedTask>,
+        project_templates_core::Error,
+    > {
         use entity_access_core::ports::EntityAccessService;
+        use futures::{StreamExt, TryStreamExt};
         let user = match receipt.auth() {
             entity_access_core::models::EntityAccessAuth::Authenticated(user) => user,
             _ => return Err(project_templates_core::Error::Forbidden),
         };
-        let access = self
+        let receipts = self
             .access
-            .generate_entity_access_receipt::<entity_access_core::models::ViewAccessLevel>(
-                user,
-                None,
-                id,
-                entity_access_core::models::EntityType::Document,
-            )
+            .generate_document_view_access_receipts(user, ids)
             .await
             .map_err(capture_error)?;
+
+        // Each body is a separate editing-worker request: read several at
+        // once rather than paying every round trip in turn.
+        futures::stream::iter(receipts)
+            .map(|(id, access)| async move { Ok((id, self.task(access).await?)) })
+            .buffer_unordered(CAPTURE_READ_CONCURRENCY)
+            .try_collect()
+            .await
+    }
+}
+
+/// Editing-worker reads one capture keeps in flight.
+const CAPTURE_READ_CONCURRENCY: usize = 8;
+
+impl CaptureSource<'_> {
+    /// Read one visible task's title and Markdown.
+    async fn task(
+        &self,
+        access: entity_access_core::models::EntityAccessReceipt<
+            entity_access_core::models::ViewAccessLevel,
+        >,
+    ) -> Result<project_templates_core::capture::CapturedTask, project_templates_core::Error> {
+        use documents_core::ports::DocumentService;
         let response = self
             .documents
             .service

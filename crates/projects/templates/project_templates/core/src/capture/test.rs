@@ -33,3 +33,101 @@ fn a_captured_whole_day_names_the_day_it_is_read_as() {
     let timed = due(DateValue::with_time(at("2026-12-11T00:00:00Z")));
     assert_eq!(day(&timed, DUE, LOS_ANGELES), on("2026-12-10"));
 }
+
+/// A project of three tasks, the middle one completed, that records which
+/// task bodies capture asks for.
+struct ThreeTasks {
+    body_requests: std::sync::Mutex<Vec<Vec<String>>>,
+}
+
+impl Source for ThreeTasks {
+    async fn project(
+        &self,
+        _receipt: EntityAccessReceipt<ViewAccessLevel>,
+    ) -> Result<CapturedProject, Error> {
+        Ok(CapturedProject {
+            title: "Launch".to_owned(),
+            markdown: String::new(),
+            properties: Vec::new(),
+            task_ids: vec!["first".to_owned(), "done".to_owned(), "last".to_owned()],
+        })
+    }
+
+    async fn task_properties(
+        &self,
+        _receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        ids: &[String],
+    ) -> Result<HashMap<String, Vec<CapturedProperty>>, Error> {
+        Ok(ids
+            .iter()
+            .map(|id| {
+                let status = if id == "done" {
+                    StatusOption::COMPLETED_UUID
+                } else {
+                    StatusOption::NOT_STARTED_UUID
+                };
+                let property = CapturedProperty {
+                    id: SystemPropertyKey::STATUS_UUID,
+                    multi: false,
+                    metadata: false,
+                    data_type: properties_types::DataType::SelectString,
+                    owner: properties_types::PropertyOwner::System,
+                    value: Some(PropertyValue::SelectOption(vec![status])),
+                };
+                (id.clone(), vec![property])
+            })
+            .collect())
+    }
+
+    async fn tasks(
+        &self,
+        _receipt: &EntityAccessReceipt<ViewAccessLevel>,
+        ids: &[String],
+    ) -> Result<HashMap<String, CapturedTask>, Error> {
+        self.body_requests.lock().unwrap().push(ids.to_vec());
+        // Answer in reverse, as concurrent reads may finish.
+        Ok(ids
+            .iter()
+            .rev()
+            .map(|id| {
+                let task = CapturedTask {
+                    title: format!("Task {id}"),
+                    markdown: String::new(),
+                };
+                (id.clone(), task)
+            })
+            .collect())
+    }
+}
+
+#[tokio::test]
+async fn capture_reads_open_task_bodies_in_one_batch_and_keeps_project_order() {
+    let source = ThreeTasks {
+        body_requests: std::sync::Mutex::new(Vec::new()),
+    };
+    let receipt = EntityAccessReceipt::try_new_authenticated_user(
+        macro_user_id::user_id::MacroUserIdStr::parse_from_str("macro|user@example.com").unwrap(),
+        entity_access_core::models::Entity {
+            entity_id: Uuid::nil().to_string(),
+            entity_type: entity_access_core::models::EntityType::Initiative,
+        },
+        entity_access_core::models::EntityPermission::AccessLevel {
+            access_level: entity_access_core::models::AccessLevel::View,
+        },
+    )
+    .unwrap();
+    let service = Service(source);
+
+    let configuration = service.capture(receipt, "UTC").await.unwrap();
+
+    let titles: Vec<_> = configuration
+        .starter_tasks
+        .iter()
+        .map(|task| task.configuration.title.clone().unwrap())
+        .collect();
+    assert_eq!(titles, ["Task first", "Task last"]);
+    assert_eq!(
+        *service.0.body_requests.lock().unwrap(),
+        [vec!["first".to_owned(), "last".to_owned()]]
+    );
+}
