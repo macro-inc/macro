@@ -94,6 +94,13 @@ export function usePipelineTableQuery(
   );
 }
 
+function compareViews(left: DatabaseView, right: DatabaseView): number {
+  if (left.position !== right.position)
+    return left.position < right.position ? -1 : 1;
+  if (left.id !== right.id) return left.id < right.id ? -1 : 1;
+  return 0;
+}
+
 /**
  * Stored views of a pipeline's table, written as database view ops through the
  * pipeline's own endpoint. Its storage database is not the viewer's to address.
@@ -158,14 +165,41 @@ export function createPipelineViews(
   /** A batch adding a column and then changing `view`. */
   const withColumn = (view: DatabaseView, ops: DatabaseOp[]) => {
     const canCache = captureQueryAuthorization();
+    const sequence = ++updateSequence;
+    latestUpdates.set(view.id, sequence);
+    const isLatest = () => latestUpdates.get(view.id) === sequence;
+    if (!confirmedViews.has(view.id)) {
+      confirmedViews.set(view.id, cachedView(view.id) ?? view);
+    }
+    const rollback = () => {
+      if (!isLatest()) return;
+      const saved = confirmedViews.get(view.id);
+      latestUpdates.delete(view.id);
+      confirmedViews.delete(view.id);
+      if (!canCache() || !saved) return;
+      patchViews((views) =>
+        views.map((existing) => (existing.id === saved.id ? saved : existing))
+      );
+    };
     return inOrder(view.id, () =>
-      apply(ops)
+      apply(ops, rollback)
         .andThen(lastView)
         .map((stored) => {
-          if (!canCache()) return;
-          upsert(stored);
-          // The new column arrives with the table read.
-          deps.client.invalidateQueries({ queryKey: key });
+          if (isLatest()) {
+            latestUpdates.delete(view.id);
+            confirmedViews.delete(view.id);
+            if (canCache()) upsert(stored);
+          } else if (canCache()) {
+            confirmedViews.set(view.id, stored);
+          }
+          if (canCache()) {
+            // The new column arrives with the table read.
+            deps.client.invalidateQueries({ queryKey: key });
+          }
+        })
+        .mapErr((failure) => {
+          rollback();
+          return failure;
         })
     );
   };
@@ -303,14 +337,8 @@ export function createPipelineViews(
       const sequence = ++updateSequence;
       latestUpdates.set(view.id, sequence);
       const isLatest = () => latestUpdates.get(view.id) === sequence;
-      const previous = deps.client.getQueryData<TableDetail>(key)?.views;
-      const previousIndex =
-        previous?.findIndex((existing) => existing.id === view.id) ?? -1;
       if (!confirmedViews.has(view.id)) {
-        confirmedViews.set(
-          view.id,
-          (previousIndex >= 0 ? previous?.[previousIndex] : undefined) ?? view
-        );
+        confirmedViews.set(view.id, cachedView(view.id) ?? view);
       }
       patchViews((views) =>
         views.filter((existing) => existing.id !== view.id)
@@ -324,11 +352,11 @@ export function createPipelineViews(
         patchViews((views) => {
           if (views.some((existing) => existing.id === saved.id)) return views;
           const next = [...views];
-          const at =
-            previousIndex >= 0
-              ? Math.min(previousIndex, next.length)
-              : next.length;
-          next.splice(at, 0, saved);
+          const at = next.findIndex(
+            (existing) => compareViews(saved, existing) < 0
+          );
+          if (at < 0) next.push(saved);
+          else next.splice(at, 0, saved);
           return next;
         });
       };

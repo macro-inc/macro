@@ -5,7 +5,7 @@ import type { TableDetail } from '@service-storage/generated/schemas/tableDetail
 import { QueryClient } from '@tanstack/solid-query';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
 import { afterEach, expect, it, vi } from 'vitest';
-import { allRecordsView } from '../../database/core/views';
+import { allRecordsView, boardLayout } from '../../database/core/views';
 import type { Pipeline } from '../core/pipeline';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
@@ -284,8 +284,8 @@ it('preserves an earlier saved update when a queued follow-up update fails', asy
 });
 
 it('restores a view in its original position when removal is refused', async () => {
-  const first = stored({ id: 'first', name: 'First' });
-  const second = stored({ id: 'second', name: 'Second' });
+  const first = stored({ id: 'first', name: 'First', position: 'a0' });
+  const second = stored({ id: 'second', name: 'Second', position: 'a1' });
   const { views, applyCrmPipelineOps, cached } = setup([first, second]);
   applyCrmPipelineOps.mockImplementation(() => {
     expect(cached()).toEqual([second]);
@@ -297,4 +297,78 @@ it('restores a view in its original position when removal is refused', async () 
   const result = await views.remove(first);
   expect(result.isErr()).toBe(true);
   expect(cached()).toEqual([first, second]);
+});
+
+it('restores canonical view order when two overlapping removals are refused', async () => {
+  const first = stored({ id: 'first', name: 'First', position: 'a0' });
+  const second = stored({ id: 'second', name: 'Second', position: 'a1' });
+  const third = stored({ id: 'third', name: 'Third', position: 'a2' });
+  const { views, applyCrmPipelineOps, cached } = setup([first, second, third]);
+  const removeFirst = Promise.withResolvers<void>();
+  const removeSecond = Promise.withResolvers<void>();
+  applyCrmPipelineOps
+    .mockReturnValueOnce(
+      ResultAsync.fromSafePromise(removeFirst.promise).andThen(() =>
+        errAsync([
+          { code: 'CONTENDED', message: 'Pipeline is busy', refusal: null },
+        ])
+      )
+    )
+    .mockReturnValueOnce(
+      ResultAsync.fromSafePromise(removeSecond.promise).andThen(() =>
+        errAsync([
+          { code: 'CONTENDED', message: 'Pipeline is busy', refusal: null },
+        ])
+      )
+    );
+
+  const firstRemoval = views.remove(first);
+  const secondRemoval = views.remove(second);
+  expect(cached()).toEqual([third]);
+
+  // First fails before second: both captured optimistic index 0 previously,
+  // which produced [second, first, third] instead of [first, second, third].
+  removeFirst.resolve();
+  expect((await firstRemoval).isErr()).toBe(true);
+  removeSecond.resolve();
+  expect((await secondRemoval).isErr()).toBe(true);
+  expect(cached()).toEqual([first, second, third]);
+});
+
+it('preserves a committed board layout when a queued rename fails afterwards', async () => {
+  const tableView = stored({ name: 'Pipeline' });
+  const boardView: DatabaseView = {
+    ...tableView,
+    layout: boardLayout('status-col', []),
+  };
+  const { views, applyCrmPipelineOps, cached } = setup([tableView]);
+  const boardWrite = Promise.withResolvers<AppliedOps>();
+  applyCrmPipelineOps
+    .mockReturnValueOnce(ResultAsync.fromSafePromise(boardWrite.promise))
+    .mockReturnValueOnce(
+      errAsync([
+        { code: 'CONTENDED', message: 'Pipeline is busy', refusal: null },
+      ])
+    );
+
+  const boardChange = views.showAsBoardWithStatusColumn(tableView, []);
+  const queuedRename = views.update(tableView, { name: 'Renamed' });
+  expect(cached()?.[0]?.name).toBe('Renamed');
+
+  boardWrite.resolve({
+    results: [
+      {
+        kind: 'view',
+        table: 'records',
+        view: tableView.id,
+        tableVersion: 2,
+        change: { kind: 'updated', view: boardView },
+      },
+    ],
+    changes: [],
+  });
+
+  expect((await boardChange).isOk()).toBe(true);
+  expect((await queuedRename).isErr()).toBe(true);
+  expect(cached()?.[0]).toEqual(boardView);
 });
