@@ -1,0 +1,437 @@
+services/email_service/src/api/sign_in_email_test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 75
+crates/platform/auth/macro_auth/src/middleware/decode_jwt.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 496
+services/static_file_service/src/api/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 86,135-169
+  s_46b25d283ea5d8::t_2a330a75411a50 170-172
+services/authentication_service/src/api/middleware/refuse_program_sign_in/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 66
+crates/clients/services/authentication_service_client/src/error/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 1-7,9,28-110
+apps/web/src/components/diff-view/README.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 13-27,35-38,42-43
+apps/web/src/lib/service-clients/service-storage/graphql/AGENTS.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 10
+apps/web/src/features/block-pr/views/mobile/pr-page-mobile.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 197-201
+crates/platform/auth/macro_authorization/inbound/src/axum/program.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 16-18,26
+crates/platform/auth/macro_authorization/inbound/src/axum.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 162
+docs/README.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 62-63
+.agents/skills/pattern-scoped-jwt/SKILL.md
+  s_14e686c89db799::t_d24030428b53b9 1-64
+crates/platform/auth/macro_auth/src/middleware/decode_jwt/fusionauth_access_token_test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 109
+crates/graphql/graphql_properties/src/mutations/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 445-448,456-457,582-585,593-594
+crates/testing/backend_integration_tests/tests/crm/http/email_privacy.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 80
+crates/types/models/shared_types/src/authentication/artifact_credential.rs
+  s_14e686c89db799::t_d24030428b53b9 1-44
+apps/web/src/lib/service-clients/service-storage/graphql/entity-properties.graphql
+  s_46b25d283ea5d8::t_4ea9b5a181a711 4-5,13-15
+crates/ai/teammates/agent_egress/outbound/src/macro_mcp.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 551-552
+apps/web/src/features/block-pr/data/pr-page-large-sample.ts
+  s_14e686c89db799::t_d24030428b53b9 1-150
+crates/projects/folder/inbound/src/axum_router/tests.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 548
+infra/stacks/observability/nixos/grafana-provisioning/alerting.nix
+  s_46b25d283ea5d8::t_4ea9b5a181a711 14,382-385,392,439,441-444,455-467,495-501,564-566,606-609
+crates/accounts/teams/AGENTS.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 18-19
+apps/web/tests/functional/pr-page-large.spec.ts
+  s_14e686c89db799::t_d24030428b53b9 1-195
+crates/testing/backend_integration_tests/tests/crm/pipeline_workflows/http.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 52
+infra/stacks/website/index.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 512-513
+services/agent_harness_service/src/code_mode.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 175-177
+crates/databases/properties/inbound/src/axum_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 275
+services/image_proxy_service/src/api/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 482
+crates/testing/backend_integration_tests/tests/crm/pipelines.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 848
+crates/platform/auth/macro_authorization/outbound/src/macro_auth.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 48-79
+services/authentication_service/src/server.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 1058-1064,1106
+apps/web/src/lib/utils/create-render-queue.test.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 38-43
+apps/web/src/features/meetings/views/incoming-channel-call-notification.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 15,27-35,68-73
+crates/graphql/complete_graph/src/lib.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 86
+crates/graphql/graphql_properties/AGENTS.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 10
+apps/web/src/components/diff-view/create-diff-reveal.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 2-3,5-24,26-31,33-39,41-50,52-65,67-84,88,90,93-95,98-106,109,111-128,132-144,149-151,154-162
+apps/web/src/lib/i18n/locales/en/calls.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 66-67
+services/agent_harness_service/src/computers/events/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 43
+services/authentication_service/src/api/middleware/refuse_program_agent_setup/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 65
+crates/testing/backend_integration_tests/tests/crm/http/previews.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 73,136
+crates/types/models/agent_attribution/src/context.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 41-43,165-166
+crates/graphql/graphql_time_tracking/src/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 439-442
+crates/types/models/agent_attribution/src/scope/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 283-284,317-318,377-378,386-515
+crates/types/models/shared_types/src/authentication/mod.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 1
+services/agent_harness_service/src/routine_code/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 347
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-dashboards-macro-slo.yaml
+  s_46b25d283ea5d8::t_4ea9b5a181a711 3
+services/authentication_service/src/api/internal/artifact_credential.rs
+  s_14e686c89db799::t_d24030428b53b9 1-61
+apps/web/src/features/meetings/components/incoming-call-stack.test.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 83
+crates/graphql/graphql_properties/src/mutations.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 873,891,951
+services/authentication_service/src/api/middleware/refuse_program_link/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 66
+apps/web/src/features/meetings/views/incoming-call-notifications.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 145
+apps/web/src/features/block-pr/views/shared/pr-page.docs.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 29,880-884
+  s_46b25d283ea5d8::t_ab6be6d26bbe78 885-886
+apps/web/tests/functional/pr-page-large/fixture.tsx
+  s_14e686c89db799::t_d24030428b53b9 1-24
+crates/databases/properties_service/tests/properties_access/crm_contact_access.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 57
+crates/graphql/graphql_properties/src/task_dependencies.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 6,9,58-60,76,92-200,207-208,211-245,259,268-271,280,458-461,463-467,471-472,478-481,485-488,493-502,559,563-564,570-571,590-591
+crates/databases/crm/inbound/src/axum_extractors/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 78
+crates/graphql/graphql_soup/src/resolvers.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 466
+crates/platform/auth/macro_authorization/core/src/harness_authorizer.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 110
+crates/platform/auth/macro_authorization/core/src/service/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 186,339,568
+services/agent_harness_service/src/computers/next_wake/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 47
+crates/integrations/webhook/inbound/src/axum_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 140
+services/authentication_service/src/api/internal.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 11,28
+apps/web/src/features/block-pr/AGENTS.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 11,24,33-34
+apps/web/src/components/diff-view/AGENTS.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 5-6
+crates/comms/external_chat/inbound/src/router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 49
+crates/ai/code_mode/agent_code_mode/inbound/src/axum_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 78
+infra/k8s/observability/cluster/manifests/prod/grafana/Deployment-grafana.yaml
+  s_46b25d283ea5d8::t_4ea9b5a181a711 29
+services/authentication_service/src/domain/artifact_credentials.rs
+  s_14e686c89db799::t_d24030428b53b9 1-153,156-160
+  s_46b25d283ea5d8::t_7b0bcbf0f7856f 154-155
+apps/web/src/index.css
+  s_46b25d283ea5d8::t_4ea9b5a181a711 690-692
+services/authentication_service/src/outbound/token_subjects.rs
+  s_14e686c89db799::t_d24030428b53b9 1-38
+services/mcp_auth_proxy_service/src/inbound/middleware/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 52,69,75-77,108-115,125,132,183
+crates/ai/sessions/agent_harness/inbound/src/runtime_gateway/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 47,84
+apps/web/src/features/meetings/views/incoming-channel-call-notification.test.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 29,35,43,58,76-95
+  s_46b25d283ea5d8::t_725de5b8138090 96
+infra/stacks/observability/nixos/goalert.nix
+  s_46b25d283ea5d8::t_4ea9b5a181a711 28-32
+crates/testing/backend_integration_tests/tests/whatsapp_linked/http.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 91,129
+services/mcp_auth_proxy_service/src/inbound/middleware.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 182-183,185,190
+apps/web/src/features/meetings/components/incoming-call-stack.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 70-71
+crates/platform/auth/macro_auth/src/middleware/decode_jwt/agent_test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 22,99,133,174
+services/authentication_service/src/api/jwt/macro_api_token/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 95
+crates/platform/auth/macro_authorization/inbound/src/axum/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 233,2090,2443-2534
+  s_46b25d283ea5d8::t_9338def374d227 2535
+static_assets/schema.graphql
+  s_46b25d283ea5d8::t_4ea9b5a181a711 11505-11509
+crates/testing/local_e2e_test_support/src/jwt.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 105
+apps/web/tests/functional/changes-pane-large/index.html
+  s_14e686c89db799::t_d24030428b53b9 1-5
+crates/ai/sessions/agent_session/inbound/src/axum_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 127,160,211,1986,2024
+services/agent_harness_service/src/teammates/people/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 443
+services/authentication_service/src/domain/artifact_credentials/test.rs
+  s_14e686c89db799::t_d24030428b53b9 1-122
+postmortems/2026/2026-12-08-pr14689-count-a-phone-projects-files-section-in-its-task-list-offset.md
+  s_14e686c89db799::t_d24030428b53b9 1-67
+crates/graphql/graphql_initiative/src/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 106-110
+  s_46b25d283ea5d8::t_665923e6fcc0c4 104-105
+apps/web/src/features/property/views/task-dependency-pills.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 2,164-165
+crates/platform/auth/macro_authorization/inbound/src/axum/program_json.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 14-15,46-48
+crates/ai/suggestions/suggestions/inbound/src/router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 59
+crates/clients/services/authentication_service_client/src/lib.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 2
+infra/stacks/observability/README.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 1033-1034,1047-1052
+services/authentication_service/src/domain.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 3
+crates/clients/services/authentication_service_client/Cargo.toml
+  s_46b25d283ea5d8::t_4ea9b5a181a711 8,11,20-23
+crates/platform/auth/macro_authorization/core/src/bot_authorizer.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 160
+crates/documents/documents/inbound/src/axum_router/tests.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 1089
+crates/platform/telemetry/agent_correlation/inbound/src/test.rs
+  s_46b25d283ea5d8::t_31692c089f609c 343,592
+  s_46b25d283ea5d8::t_4ea9b5a181a711 64,262,574-591,593-672,728-740,811,957
+crates/graphql/graphql_favorite/src/mutations/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 60-66
+apps/web/src/components/diff-view/DiffView.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 10-13,17-21,36,48-52,179-182,208-221,229-247,258,280,282-283,292-301,306-344,354,357-359,361-362,364,390,414-423,476,550-570,572-597,600-602,604-605,607-645,647
+apps/web/src/components/diff-view/DiffExcerpt.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 1-4,7,9,26-35,68,90
+apps/web/src/features/block-pr/data/pr-page-samples.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 15,39-40,67-93,186-187,198-201,208,321,578-579
+crates/platform/auth/macro_authorization/outbound/src/macro_auth/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 153,184,212,236,261
+crates/search/search_service/inbound/src/api/search/simple/simple_unified/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 62,708,864
+infra/stacks/observability/nixos/grafana-provisioning/slo/default.nix
+  s_46b25d283ea5d8::t_4ea9b5a181a711 16-19,497-499
+crates/entities/access/entity_access/inbound/src/axum_extractors/principal/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 22,67,96
+apps/web/src/features/property/queries/task-dependencies.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 7-8,17,24-25,35-97,99-100,106,116-117,133,142-218,274,290
+crates/testing/backend_integration_tests/tests/crm/http/email_policy.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 81
+crates/platform/auth/macro_authorization/inbound/src/axum/user/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 44
+crates/testing/backend_integration_tests/tests/crm/pipelines/member_access.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 223
+apps/web/src/components/diff-view/pierre/PierreFileDiff.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 9-12,15,17,23-24,69-84,101-104,108-122,125,139-140,142-150,154-166,203-207,209-221,235-253,290
+crates/testing/backend_integration_tests/tests/bots/axum_router.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 486
+infra/k8s/observability/cluster/modules/derived-metrics/errors.nix
+  s_46b25d283ea5d8::t_4ea9b5a181a711 337,406
+postmortems/2026/2026-12-07-pr14629-show-the-incoming-call-tooltip-above-the-card-and-open-the-channel.md
+  s_14e686c89db799::t_d24030428b53b9 1-65
+crates/ai/cloud_agents/bots/inbound/src/channel_webhook_router/tests.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 764,857
+apps/web/src/features/block-md/component/InlineTaskProperties.test.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 141
+crates/ai/sessions/agent_session/inbound/src/coding_agents/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 40
+crates/platform/auth/macro_authorization/inbound/src/axum/program/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 39-48
+crates/testing/backend_integration_tests/tests/crm/http/company_contacts.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 64
+crates/testing/backend_integration_tests/tests/crm/http/member_access.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 72
+postmortems/2026/2026-12-07-pr14652-read-a-task-s-dependencies-once.md
+  s_14e686c89db799::t_d24030428b53b9 1-99
+apps/web/tests/functional/vite.config.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 51-52
+crates/graphql/graphql_properties/src/lib.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 53-56
+crates/clients/services/authentication_service_client/src/artifact_credential.rs
+  s_14e686c89db799::t_d24030428b53b9 1-84
+apps/web/src/features/projects/views/mobile/project-workspace.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 24,29,55-58,100-106,129-132
+apps/web/src/features/property/README.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 66,72
+crates/graphql/complete_graph/src/edges.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 46-47,130-136,192-197,245-252
+services/agent_harness_service/src/operational_telemetry/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 63
+crates/ai/sessions/agent_harness/inbound/src/tool_approvals/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 107
+crates/entities/registry/entity_registry/core/src/creation_principal/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 24
+crates/platform/auth/macro_auth/src/macro_api_token.rs
+  s_46b25d283ea5d8::t_4a2222732e4747 58-63
+  s_46b25d283ea5d8::t_4ea9b5a181a711 144-146,171
+crates/platform/auth/macro_authorization/AGENTS.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 20-22,25
+docs/runbooks/slo.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 6-9,48-50
+crates/databases/database_sql/database_sql_runner/inbound/src/axum_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 53
+apps/web/src/features/meetings/components/incoming-call-notification.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 5-6,26-31,36-56,89-116,141-179
+  s_46b25d283ea5d8::t_e12ea6e649e48b 180
+crates/comms/contacts/inbound/src/http/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 174
+crates/platform/auth/macro_auth/AGENTS.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 21-23
+apps/web/src/features/property/views/task-status-blockers.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 10,43
+crates/platform/auth/macro_authorization/core/src/models/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 21
+crates/accounts/account_manager/inbound/src/axum_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 117
+crates/graphql/graphql_properties/src/task_dependencies/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 2,6-27,85-208,243-247,272-288,342,381-385,411-575
+crates/platform/telemetry/agent_correlation/AGENTS.md
+  s_46b25d283ea5d8::t_4a2222732e4747 39-41
+  s_46b25d283ea5d8::t_4ea9b5a181a711 7-8,30-32
+apps/web/src/features/channel/Call/join-channel-call.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 3,13-14
+services/agent_harness_service/src/computers/claude/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 34
+infra/stacks/observability/nixos/grafana-provisioning/slo/SLO.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 6-8
+crates/entities/access/entity_access/inbound/src/axum_extractors/test_support.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 305
+apps/web/src/components/diff-view/model/patch.test.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 14,27,38,273-406
+  s_46b25d283ea5d8::t_c051ba2da5a7fc 407
+apps/web/src/features/block-pr/views/shared/pr-timeline.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 19,23,28,33,450-452,456-457,488-613,661-678
+apps/web/src/features/channel/Call/open-channel-call-tab.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 2,16-17
+crates/accounts/teams/inbound/src/axum_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 1152-1154,1163-1169
+apps/web/src/features/block-pr/views/pr-page-view.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 196-200
+docs/design/artifacts-platform.md
+  s_14e686c89db799::t_d24030428b53b9 1-1066
+crates/platform/events/event_stream/inbound/src/stream_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 207
+apps/web/src/lib/queries/properties/graphql/task-dependency-source.test.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 1,3-9,15-16,34-36,381,429-431,574-576,629-631,649-979
+crates/types/models/shared_types/Cargo.toml
+  s_46b25d283ea5d8::t_4ea9b5a181a711 16
+apps/web/src/features/meetings/incoming-channel-calls.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 10,22,70-73,96-97,100-104,113-118
+crates/ai/teammates/team_agents/inbound/src/people_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 43
+crates/accounts/teams/inbound/src/axum_router.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 150,192,214,216-217
+crates/ai/cloud_agents/harnesses/inbound/src/axum_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 87
+apps/web/tests/functional/changes-pane-large/fixture.tsx
+  s_14e686c89db799::t_d24030428b53b9 1-61
+crates/graphql/graphql_soup/src/objects.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 110-115,145-146,154,156,278-292,993-1002
+  s_46b25d283ea5d8::t_722a4dd69a8149 1003-1004
+crates/graphql/graphql_entity_mutation/src/mutations/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 64-68
+  s_46b25d283ea5d8::t_25d79e6df8814f 62-63
+crates/platform/auth/macro_authorization/core/src/models.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 25-26,45-47,58-59,69-71,84-86,355-356,385
+crates/platform/auth/macro_authorization/inbound/src/axum/policy.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 38-41
+crates/types/models/agent_attribution/Cargo.toml
+  s_46b25d283ea5d8::t_4ea9b5a181a711 18-20
+crates/ai/routines/scheduled_action/inbound/src/axum_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 222
+apps/web/src/features/meetings/context/incoming-channel-calls.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 7-8
+infra/k8s/observability/cluster/README.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 251,253
+infra/k8s/observability/cluster/manifests/prod/grafana/ConfigMap-grafana-alerting.yaml
+  s_46b25d283ea5d8::t_4ea9b5a181a711 5-6
+crates/comms/ai_chat/inbound/src/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 569
+.github/workspace-dep-closures.json
+  s_46b25d283ea5d8::t_4ea9b5a181a711 5724,5811,6616,16318,20854,28642
+crates/entities/access/entity_access/inbound/src/axum_extractors/initiative/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 95
+crates/types/models/agent_attribution/src/scope.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 22-52,251-318,390-391,401-402,413-424,428-431,448-453,463-467
+apps/web/src/features/channel/Call/focus-channel-split.ts
+  s_14e686c89db799::t_d24030428b53b9 1-25
+apps/web/src/lib/utils/create-render-queue.ts
+  s_46b25d283ea5d8::t_4ea9b5a181a711 40-43
+crates/platform/auth/macro_authorization/inbound/Cargo.toml
+  s_46b25d283ea5d8::t_4ea9b5a181a711 31
+crates/ai/suggestions/suggestion_generation/inbound/src/router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 41
+crates/databases/databases/inbound/src/axum_router/test/fakes.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 81
+crates/databases/forms/inbound/src/axum_router/test/fakes.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 76
+apps/web/src/features/block-md/component/InlineTaskProperties.tsx
+  s_46b25d283ea5d8::t_4ea9b5a181a711 26-29,68,223-228,230-246,249-257,259-266,268-274,276-324,326-364
+.agents/rules/rust/security.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 16-17
+apps/web/tests/functional/pr-page-large/index.html
+  s_14e686c89db799::t_d24030428b53b9 1-5
+crates/comms/channels/inbound/src/axum_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 770
+crates/clients/services/authentication_service_client/src/error.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 12-13
+crates/platform/auth/macro_authorization/inbound/src/axum/user.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 110
+crates/ai/sessions/agent_session/inbound/src/routine_sessions/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 55,99
+infra/stacks/observability/nixos/grafana-provisioning/slo/dashboards.nix
+  s_46b25d283ea5d8::t_4ea9b5a181a711 586
+crates/comms/channels/inbound/src/list_router/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 133
+services/authentication_service/src/api/context.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 90-93,366-367
+services/authentication_service/src/api/jwt/macro_api_token.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 134
+infra/stacks/observability/nixos/grafana-provisioning/error-tracking.nix
+  s_46b25d283ea5d8::t_4ea9b5a181a711 6-9,34,464-465,475-476,485,487,491,545
+services/agent_harness_service/src/code_mode/test.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 637-638,651-819
+  s_46b25d283ea5d8::t_7b3039b18482c6 820
+services/authentication_service/AGENTS.md
+  s_46b25d283ea5d8::t_4ea9b5a181a711 18-20
+services/authentication_service/src/outbound.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 19
+services/document_storage_service/src/api/graphql_soup.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 262,268,372-374,406,409
+apps/web/src/features/block-pr/views/shared/pr-large-preview.tsx
+  s_14e686c89db799::t_d24030428b53b9 1-82
+crates/platform/telemetry/agent_correlation/inbound/src/lib.rs
+  s_46b25d283ea5d8::t_4ea9b5a181a711 135-137,139-145,147-152,183-191,198,205,325-327,353,392,476
+Cargo.lock
+  s_46b25d283ea5d8::t_f604e0b7a931d3 4069,4072,4078,4081,17933,25401
+apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts
+  s_46b25d283ea5d8::t_de5dc40f0a8e36 27077-27086,27095-27104,46880
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "171a330a36c0504f5ecbaf1536f0dd5d3cc65611",
+  "prompts": {},
+  "sessions": {
+    "s_14e686c89db799": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "5e78dff2-0ef2-4424-ae5c-ea0b43e36ced",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_46b25d283ea5d8": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d6fbac81-eba5-4f01-b25c-110cb17aef21",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
