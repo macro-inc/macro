@@ -369,6 +369,7 @@ fn only_the_webviews_own_origins_load_in_the_webview() {
     }
     for input in [
         "https://macro.com/app/component/doc123",
+        "https://pipedream.com/_static/connect.html?token=ctok_1&app=github",
         "https://example.com/",
         "about:blank",
         "file:///etc/passwd",
