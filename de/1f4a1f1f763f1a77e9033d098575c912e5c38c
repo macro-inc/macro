@@ -1,0 +1,19 @@
+apps/web/src/features/routines/views/routine-history.tsx
+  s_3aaf761c975ba5::t_53a527ae706a4e 265-266
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "de1f4a1f1f763f1a77e9033d098575c912e5c38c",
+  "prompts": {},
+  "sessions": {
+    "s_3aaf761c975ba5": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "86844763-c312-4f06-a4f8-160ac0faed68",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
