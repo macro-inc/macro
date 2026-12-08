@@ -562,3 +562,13 @@ test('OpenBao watches leader churn, snapshot age and signing, paging only prod s
     expect(handles(dev.inputs.message)).toEqual([]);
   }
 });
+
+test('prompt cache break monitor stays muted via downtime until prefix fixes deploy', () => {
+  const downtime = resources.find(
+    (r) =>
+      r.type === 'datadog:index/downtimeSchedule:DowntimeSchedule' &&
+      r.name === 'agent-prompt-cache-breaks-downtime'
+  );
+  expect(downtime?.inputs.scope).toBe('*');
+  expect(downtime?.inputs.oneTimeSchedule).toEqual({});
+});

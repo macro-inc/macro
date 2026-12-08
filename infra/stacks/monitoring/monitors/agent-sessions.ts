@@ -8,11 +8,12 @@
 // any of them, or a reason value, empties it.
 //
 // Rollout: deploy cache-miss telemetry first to collect the span metric and
-// dashboard baseline. Only activate or unmute `agent-prompt-cache-breaks` once
-// the known prefix fixes (`wolf/cache-fixed-tools`,
-// `wolf/cache-reasoning-replay`) deploy and the observed baseline drops below
-// the 1% warning / 3% critical thresholds — pre-fix rate is ~10%, and
-// `pages: false` still opens a GoAlert Notify alert.
+// dashboard baseline. `agent-prompt-cache-breaks` is muted by
+// `agent-prompt-cache-breaks-downtime` so an early stack apply collects the
+// metric without sending GoAlert Notify alerts (~10% pre-fix break rate).
+// Delete that downtime resource only once the known prefix fixes
+// (`wolf/cache-fixed-tools`, `wolf/cache-reasoning-replay`) deploy and the
+// observed baseline drops below the 1% warning / 3% critical thresholds.
 //
 // New resources, not adopted from the UI, so they are not `protect`ed.
 //
@@ -453,9 +454,9 @@ prodMonitor('agent-tool-failures', {
 // onward: one changed tool or system line on a 150k-token GPT-6 Astra
 // ultrafast session costs about $11. Before those fixes deploy, about 1 call
 // in 10 breaks the cache, and `pages: false` still opens a GoAlert Notify
-// alert; keep this monitor muted (or hold activating it) until the fixes
+// alert, so the monitor stays muted via `DowntimeSchedule` until the fixes
 // deploy and the observed baseline drops below 1%/3%.
-prodMonitor('agent-prompt-cache-breaks', {
+const promptCacheBreaks = prodMonitor('agent-prompt-cache-breaks', {
   title: CACHE_BREAKS_TITLE,
   service: 'agent-harness-service',
   query: `sum(last_4h):${CACHE_BREAKS_QUERY} > ${CACHE_BREAKS_CRITICAL}`,
@@ -465,7 +466,7 @@ prodMonitor('agent-prompt-cache-breaks', {
   },
   pages: false,
   description:
-    'Agent model calls missed the prompt cache because the request changed its tools, system prompt or earlier messages mid-session, invalidating the cache from that prefix position onward. Find the reason and section in the "Cache misses by reason and changed section" widget. Activate/unmute only after prefix fixes deploy and baseline is below 1%/3% (compaction misses currently count as history_changed).',
+    'Agent model calls missed the prompt cache because the request changed its tools, system prompt or earlier messages mid-session, invalidating the cache from that prefix position onward. Find the reason and section in the "Cache misses by reason and changed section" widget. Remove agent-prompt-cache-breaks-downtime only after prefix fixes deploy and baseline is below 1%/3% (compaction misses currently count as history_changed).',
   dashboard: agentSessionsDashboard.url,
   runbook: 'docs/runbooks/agent-sessions.md#prompt-cache-breaks',
   alertDetail:
@@ -473,4 +474,15 @@ prodMonitor('agent-prompt-cache-breaks', {
   warningDetail:
     '{{value}}% of model calls broke the prompt cache (warning threshold {{warn_threshold}}%)',
   recoveryDetail: '{{value}}% of model calls broke the prompt cache',
+});
+
+// Fires by design until cache-miss telemetry and the known prefix fixes deploy
+// in prod and the baseline drops below 1%/3%. Delete this downtime once ready.
+new datadog.DowntimeSchedule('agent-prompt-cache-breaks-downtime', {
+  scope: '*',
+  monitorIdentifier: { monitorId: promptCacheBreaks.id.apply(Number) },
+  // No start or end: muted from creation until this resource is deleted.
+  oneTimeSchedule: {},
+  message:
+    'Muted until cache-miss telemetry and prompt-prefix fixes deploy and baseline is below 1%/3%.',
 });

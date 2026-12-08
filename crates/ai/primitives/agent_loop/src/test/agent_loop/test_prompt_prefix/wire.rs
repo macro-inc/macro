@@ -173,9 +173,10 @@ fn gemini_sse(n: usize, reply: &Reply) -> String {
 /// What a provider reads of one request for its cache: every setting outside
 /// the cached content (any of which can pick a cache of its own), and the
 /// cached content in the order the provider reads it, as canonicalized decoded
-/// JSON items (not raw unparsed transport bytes; transport-level formatting
-/// such as equivalent string escapes and provider tokenization are left to
-/// telemetry).
+/// JSON items (not raw unparsed transport bytes; raw transport formatting such
+/// as equivalent JSON string escapes and provider tokenization are outside
+/// decoded-JSON inspection, while production telemetry observes actual cache
+/// outcomes).
 pub(super) struct CachedRequest {
     provider: Provider,
     pub(super) settings: Value,
@@ -242,6 +243,23 @@ impl CachedRequest {
         &self.items[self.standing_len..]
     }
 
+    /// Role and concatenated text of conversation item `index`, for verifying
+    /// compacted notice and summary entries on the wire.
+    pub(super) fn conversation_entry(&self, index: usize) -> Option<(String, String)> {
+        let (_, raw) = self.conversation().get(index)?;
+        let value: Value = serde_json::from_str(raw).ok()?;
+        let role = value.get("role")?.as_str()?.to_owned();
+        let text = match value.get("content").or_else(|| value.get("parts"))? {
+            Value::String(text) => text.clone(),
+            Value::Array(blocks) => blocks
+                .iter()
+                .filter_map(|block| block.get("text").and_then(Value::as_str))
+                .collect::<String>(),
+            _ => return None,
+        };
+        Some((role, text))
+    }
+
     /// The wire field that identifies the model on this provider.
     pub(super) fn model_setting(&self) -> Value {
         match self.provider {
@@ -252,29 +270,40 @@ impl CachedRequest {
         }
     }
 
-    /// The wire field(s) that configure reasoning / thinking effort.
+    /// The wire leaf field(s) that configure reasoning / thinking effort.
     pub(super) fn effort_setting(&self) -> Value {
         match self.provider {
-            Provider::Anthropic => {
-                json!([self.settings["thinking"], self.settings["output_config"]])
-            }
-            Provider::Responses => self.settings["reasoning"].clone(),
+            Provider::Anthropic => json!([
+                self.settings.pointer("/output_config/effort"),
+                self.settings.pointer("/thinking/budget_tokens"),
+            ]),
+            Provider::Responses => self
+                .settings
+                .pointer("/reasoning/effort")
+                .cloned()
+                .unwrap_or(Value::Null),
             Provider::ChatCompletions => self.settings["reasoning_effort"].clone(),
-            Provider::Gemini => self.settings["generationConfig"]["thinkingConfig"].clone(),
+            Provider::Gemini => json!([
+                self.settings
+                    .pointer("/generationConfig/thinkingConfig/thinkingLevel"),
+                self.settings
+                    .pointer("/generationConfig/thinkingConfig/thinkingBudget"),
+            ]),
         }
     }
 
-    /// All settings except the provider's effort field(s).
+    /// All settings except the provider's effort leaf field(s), keeping
+    /// sibling fields (such as `reasoning.summary`, `output_config.*`, and
+    /// `thinking.display`) in the unrelated-settings comparison.
     pub(super) fn settings_without_effort(&self) -> Value {
         let mut stripped = self.settings.clone();
         match self.provider {
             Provider::Anthropic => {
-                let object = stripped.as_object_mut().unwrap();
-                object.remove("thinking");
-                object.remove("output_config");
+                remove_leaf_and_prune_empty(&mut stripped, "output_config", "effort");
+                remove_leaf_and_prune_empty(&mut stripped, "thinking", "budget_tokens");
             }
             Provider::Responses => {
-                stripped.as_object_mut().unwrap().remove("reasoning");
+                remove_leaf_and_prune_empty(&mut stripped, "reasoning", "effort");
             }
             Provider::ChatCompletions => {
                 stripped.as_object_mut().unwrap().remove("reasoning_effort");
@@ -284,7 +313,19 @@ impl CachedRequest {
                     .get_mut("generationConfig")
                     .and_then(Value::as_object_mut)
                 {
-                    config.remove("thinkingConfig");
+                    if let Some(thinking) = config
+                        .get_mut("thinkingConfig")
+                        .and_then(Value::as_object_mut)
+                    {
+                        thinking.remove("thinkingLevel");
+                        thinking.remove("thinkingBudget");
+                        if thinking.is_empty() {
+                            config.remove("thinkingConfig");
+                        }
+                    }
+                    if config.is_empty() {
+                        stripped.as_object_mut().unwrap().remove("generationConfig");
+                    }
                 }
             }
         }
@@ -315,6 +356,25 @@ impl CachedRequest {
             Provider::Gemini => {}
         }
         stripped
+    }
+}
+
+/// Remove `leaf` from object `parent` inside `settings`, pruning `parent` if
+/// it becomes empty so sibling fields remain comparable while an effort-only
+/// container compares equal to an absent one.
+fn remove_leaf_and_prune_empty(settings: &mut Value, parent: &str, leaf: &str) {
+    let Some(root) = settings.as_object_mut() else {
+        return;
+    };
+    let empty = root
+        .get_mut(parent)
+        .and_then(Value::as_object_mut)
+        .is_some_and(|object| {
+            object.remove(leaf);
+            object.is_empty()
+        });
+    if empty {
+        root.remove(parent);
     }
 }
 
@@ -449,4 +509,55 @@ fn singleton_and_one_element_array_sections_produce_distinct_labels() {
     );
     assert_eq!(singleton.items[0].0, "system");
     assert_eq!(array.items[0].0, "system[0]");
+}
+
+#[test]
+fn effort_comparison_isolates_leaf_and_preserves_sibling_settings() {
+    let responses_low = CachedRequest::of(
+        Provider::Responses,
+        "/v1/responses",
+        &json!({"model": "gpt-6.2-sol", "reasoning": {"effort": "low", "summary": "auto"}, "input": []}),
+    );
+    let responses_summary_changed = CachedRequest::of(
+        Provider::Responses,
+        "/v1/responses",
+        &json!({"model": "gpt-6.2-sol", "reasoning": {"effort": "low", "summary": "detailed"}, "input": []}),
+    );
+    assert_eq!(
+        responses_low.effort_setting(),
+        responses_summary_changed.effort_setting()
+    );
+    assert_ne!(
+        responses_low.settings_without_effort(),
+        responses_summary_changed.settings_without_effort()
+    );
+
+    let anthropic_low = CachedRequest::of(
+        Provider::Anthropic,
+        "/v1/messages",
+        &json!({
+            "model": "claude-sonnet-5-5",
+            "thinking": {"type": "adaptive", "display": "summarized"},
+            "output_config": {"effort": "low", "format": "json"},
+            "messages": []
+        }),
+    );
+    let anthropic_sibling_changed = CachedRequest::of(
+        Provider::Anthropic,
+        "/v1/messages",
+        &json!({
+            "model": "claude-sonnet-5-5",
+            "thinking": {"type": "adaptive", "display": "omitted"},
+            "output_config": {"effort": "high", "format": "json"},
+            "messages": []
+        }),
+    );
+    assert_ne!(
+        anthropic_low.effort_setting(),
+        anthropic_sibling_changed.effort_setting()
+    );
+    assert_ne!(
+        anthropic_low.settings_without_effort(),
+        anthropic_sibling_changed.settings_without_effort()
+    );
 }

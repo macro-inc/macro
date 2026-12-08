@@ -38,11 +38,12 @@ usage (`macro.genai.prompt_cache.outcome`); `derived_reason` names what
 changed, and `changed_section` which system section.
 
 **Rollout / activation condition:** Deploy cache-miss telemetry first so the
-span metric and dashboard populate. Only activate or unmute the
-`agent-prompt-cache-breaks` monitor after the known prefix fixes deploy and
-the observed baseline drops below the 1% warning / 3% critical thresholds —
-the pre-fix break rate is ~10%, and `pages: false` still opens a GoAlert
-Notify alert. The first call after compaction currently counts as
+span metric and dashboard populate. The `agent-prompt-cache-breaks` monitor is
+declared muted via `agent-prompt-cache-breaks-downtime` so an early stack
+apply collects the baseline without triggering GoAlert Notify alerts (~10%
+pre-fix break rate). Delete that downtime resource only after the known prefix
+fixes deploy and the observed baseline drops below the 1% warning / 3% critical
+thresholds. The first call after compaction currently counts as
 `history_changed` until telemetry names compaction itself.
 
 1. **Which change.** The "Cache misses by reason and changed section" widget.

@@ -9,10 +9,11 @@
 //! decoded request body. Sessions route through a real [`ModelRouter`] and
 //! replay earlier turns the way the in-memory runtime does, then compare
 //! canonicalized decoded JSON items in provider cache order (raw transport
-//! formatting such as equivalent string escapes and provider tokenization are
-//! covered by production telemetry). The only breaks allowed are the [`Reset`]s
-//! a case names. Cases that break the invariant today are ignored with the
-//! branch that fixes them; a fix un-ignores its cases.
+//! formatting such as equivalent JSON string escapes and provider tokenization
+//! are outside decoded-JSON inspection; production telemetry observes actual
+//! cache outcomes). The only breaks allowed are the [`Reset`]s a case names.
+//! Cases that break the invariant today are ignored with the branch that fixes
+//! them; a fix un-ignores its cases.
 
 use super::test_prompt_cache::LoadToolsStandIn;
 use super::util::{self, ScriptedProvider};
@@ -213,6 +214,10 @@ impl AiToolSet<()> for SessionTools {
     }
 }
 
+const COMPACTION_NOTICE: &str =
+    "The earlier conversation was summarized to keep it within your context.";
+const COMPACTION_SUMMARY: &str = "The user looked up a.";
+
 /// A scripted session: each turn opens a fresh agent-loop session over the
 /// replayed history, as the in-memory runtime does, and every request any
 /// turn sends is kept for [`Conversation::assert_prefix_kept`].
@@ -376,15 +381,12 @@ impl Conversation {
     fn compact(&mut self) {
         self.history = vec![
             ChatMessage {
-                content: ChatMessageContent::Text(
-                    "The earlier conversation was summarized to keep it within your context."
-                        .to_owned(),
-                ),
+                content: ChatMessageContent::Text(COMPACTION_NOTICE.to_owned()),
                 role: Role::User,
                 attachments: None,
             },
             assistant(vec![AssistantMessagePart::Text {
-                text: "The user looked up a.".to_owned(),
+                text: COMPACTION_SUMMARY.to_owned(),
             }]),
         ];
         self.gemini_saved = vec![None];
@@ -463,13 +465,19 @@ impl Conversation {
                         !later.conversation().starts_with(earlier.conversation()),
                         "{context}: compaction must replace earlier conversation rather than append"
                     );
-                    assert!(
-                        later
-                            .conversation()
-                            .iter()
-                            .any(|(_, item)| item
-                                .contains("The earlier conversation was summarized")),
-                        "{context}: compacted summary did not reach the wire"
+                    assert_eq!(
+                        later.conversation_entry(0),
+                        Some(("user".to_owned(), COMPACTION_NOTICE.to_owned())),
+                        "{context}: compacted user notice missing or wrong role on the wire"
+                    );
+                    let assistant_role = match self.provider {
+                        Provider::Gemini => "model",
+                        _ => "assistant",
+                    };
+                    assert_eq!(
+                        later.conversation_entry(1),
+                        Some((assistant_role.to_owned(), COMPACTION_SUMMARY.to_owned())),
+                        "{context}: compacted assistant summary missing or wrong role on the wire"
                     );
                 }
                 None => {
