@@ -353,6 +353,34 @@ describe('desktop tab layers', () => {
     }
   });
 
+  it("a tab evicted to a capture comes back with its views' draft and scroll", async () => {
+    const { router, tabManager, manager } = setup('/channels/channel-one');
+    await flush(router);
+    const first = tabManager.activeTabId();
+    const [firstPane] = router.panes();
+    // What a view keeps in entry state (`useEntryState`): its draft and scroll.
+    manager
+      .getSplit(splitOf(firstPane!))!
+      .registerEntryStateCaptor('view.draft', () => 'first tab draft');
+    manager
+      .getSplit(splitOf(firstPane!))!
+      .registerEntryStateCaptor('view.scroll', () => 640);
+
+    for (let i = 0; i <= MAX_PARKED_TABS; i += 1) {
+      tabManager.newTab();
+      await flush(router);
+    }
+    // Evicted: the tab's views unmounted.
+    expect(manager.splitState(splitOf(firstPane!))).toBeUndefined();
+
+    tabManager.activateTab(first);
+    await flush(router);
+    const [restored] = router.panes();
+    expect(
+      manager.getSplit(splitOf(restored!))?.currentEntryState()
+    ).toMatchObject({ 'view.draft': 'first tab draft', 'view.scroll': 640 });
+  });
+
   it('closing a background tab forgets its splits', async () => {
     const { router, tabManager, manager } = setup('/channels/channel-one');
     await flush(router);
