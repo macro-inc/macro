@@ -1974,6 +1974,7 @@ export function createWorkerCacheHost(options: WorkerHostOptions): CacheHost {
     // ever talks to its own engine. Serving the worker from another build
     // would need a capability round-trip here.
     liveQueryRows: true,
+    propertySorts: true,
     people: createPeopleCache({
       snapshot: (request, traceparent) =>
         initializedRequest({ kind: 'contact-snapshot', request, traceparent }),

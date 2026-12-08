@@ -33,6 +33,10 @@ pub struct EntityFilterRequest {
     pub baseline: Option<Vec<PredicateBaselineEntry>>,
     /// Independent local Mail page request, never a server cursor.
     pub mail: Option<mail::PageRequest>,
+    /// Orders a `PROPERTY` sort by this property; absent for timestamp sorts.
+    /// Only `graphql_cache_entity_filter_property_sort` callers send it.
+    #[serde(default)]
+    pub property_sort: Option<soup_filter_cache_adapter::property_sort::PropertySort>,
 }
 
 /// Server membership evidence supplied by the caller for this exact query.
@@ -41,8 +45,32 @@ pub struct EntityFilterRequest {
 pub struct PredicateBaselineEntry {
     /// Normalized entity key.
     pub key: String,
-    /// RFC 3339 timestamp retaining sub-millisecond sort precision.
+    /// RFC 3339 timestamp retaining sub-millisecond sort precision; for a
+    /// property sort, the row's update time.
     pub sort_timestamp: String,
+    /// A property sort's key for the row; absent when it has none.
+    #[serde(default)]
+    pub sort_primary: Option<i64>,
+}
+
+impl PredicateBaselineEntry {
+    fn into_entry(
+        self,
+        property_sort: bool,
+        sort_direction: &str,
+    ) -> Result<cache_core::predicate::reconciliation::PredicateBaselineEntry, String> {
+        if property_sort {
+            return soup_filter_cache_adapter::property_sort::property_sort_baseline_entry(
+                self.key,
+                self.sort_primary,
+                &self.sort_timestamp,
+                sort_direction,
+            )
+            .map_err(|error| error.to_string());
+        }
+        soup_filter_cache_adapter::reconciliation_baseline_entry(self.key, &self.sort_timestamp)
+            .map_err(|error| error.to_string())
+    }
 }
 
 /// Native/browser-compatible filter result. Mail uses the shared adapter's
@@ -126,6 +154,9 @@ pub(super) async fn filter(
             );
         }
     }
+    if request.property_sort.is_some() && request.mail.is_some() {
+        return Err("a property sort cannot page cached Mail".to_owned());
+    }
     if let Some(mail_request) = request.mail {
         let baseline = request
             .baseline
@@ -153,13 +184,28 @@ pub(super) async fn filter(
         .map(EntityFilterResult::Mail)
         .map_err(|error| error.to_string());
     }
-    let outcome = compile_filter_request(
-        request.filters,
-        &request.sort_method,
-        &request.sort_direction,
-        request.limit,
-    )
+    let outcome = match &request.property_sort {
+        Some(sort) => {
+            if request.sort_method != "PROPERTY" {
+                return Err("a property sort needs the PROPERTY sort method".to_owned());
+            }
+            soup_filter_cache_adapter::property_sort::compile_current_property_sort_request(
+                engine.storage(),
+                request.filters,
+                &request.sort_direction,
+                request.limit,
+                sort,
+            )
+        }
+        None => compile_filter_request(
+            request.filters,
+            &request.sort_method,
+            &request.sort_direction,
+            request.limit,
+        ),
+    }
     .map_err(|error| error.to_string())?;
+    let property_sort = request.property_sort.is_some();
     let result = match outcome {
         SoupFilterCompileOutcome::Unsupported => PredicateFilterResult::Unsupported,
         SoupFilterCompileOutcome::Supported(query) if request.baseline.is_some() => {
@@ -169,14 +215,8 @@ pub(super) async fn filter(
             }
             let baseline = baseline
                 .into_iter()
-                .map(|entry| {
-                    soup_filter_cache_adapter::reconciliation_baseline_entry(
-                        entry.key,
-                        &entry.sort_timestamp,
-                    )
-                })
-                .collect::<Result<Vec<_>, _>>()
-                .map_err(|error| error.to_string())?;
+                .map(|entry| entry.into_entry(property_sort, &request.sort_direction))
+                .collect::<Result<Vec<_>, _>>()?;
             if let Some(live) = request.live_query {
                 let selection = selections
                     .get(engine.schema(), live.document, live.fragment_name)

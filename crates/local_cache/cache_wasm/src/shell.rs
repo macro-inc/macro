@@ -476,13 +476,41 @@ struct JsEntityFilterRequest {
     limit: u16,
     baseline: Option<Vec<JsPredicateBaselineEntry>>,
     mail: Option<soup_filter_cache_adapter::mail::PageRequest>,
+    /// Orders a `PROPERTY` sort by this property; absent for timestamp sorts.
+    #[serde(default)]
+    property_sort: Option<soup_filter_cache_adapter::property_sort::PropertySort>,
 }
 
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct JsPredicateBaselineEntry {
     key: String,
+    /// The sort timestamp; for a property sort, the row's update time.
     sort_timestamp: String,
+    /// A property sort's key for the row; absent when it has none.
+    #[serde(default)]
+    sort_primary: Option<i64>,
+}
+
+impl JsPredicateBaselineEntry {
+    fn into_entry(
+        self,
+        property_sort: bool,
+        sort_direction: &str,
+    ) -> Result<
+        cache_core::predicate::reconciliation::PredicateBaselineEntry,
+        soup_filter_cache_adapter::SoupFilterCacheAdapterError,
+    > {
+        if property_sort {
+            return soup_filter_cache_adapter::property_sort::property_sort_baseline_entry(
+                self.key,
+                self.sort_primary,
+                &self.sort_timestamp,
+                sort_direction,
+            );
+        }
+        soup_filter_cache_adapter::reconciliation_baseline_entry(self.key, &self.sort_timestamp)
+    }
 }
 
 #[derive(Serialize)]
@@ -2545,6 +2573,9 @@ impl CacheEngine {
                     ));
                 }
             }
+            if request.property_sort.is_some() && request.mail.is_some() {
+                return Err(err_js("a property sort cannot page cached Mail"));
+            }
             if let Some(mail) = request.mail {
                 let baseline = request
                     .baseline
@@ -2578,13 +2609,28 @@ impl CacheEngine {
                 })?;
                 return to_js(&result);
             }
-            let outcome = compile_filter_request(
-                request.filters,
-                &request.sort_method,
-                &request.sort_direction,
-                request.limit,
-            )
+            let outcome = match &request.property_sort {
+                Some(sort) => {
+                    if request.sort_method != "PROPERTY" {
+                        return Err(err_js("a property sort needs the PROPERTY sort method"));
+                    }
+                    soup_filter_cache_adapter::property_sort::compile_current_property_sort_request(
+                        state.engine_mut()?.storage(),
+                        request.filters,
+                        &request.sort_direction,
+                        request.limit,
+                        sort,
+                    )
+                }
+                None => compile_filter_request(
+                    request.filters,
+                    &request.sort_method,
+                    &request.sort_direction,
+                    request.limit,
+                ),
+            }
             .map_err(err_js)?;
+            let property_sort = request.property_sort.is_some();
             let result = match outcome {
                 SoupFilterCompileOutcome::Unsupported => JsEntityFilterResult::Unsupported,
                 SoupFilterCompileOutcome::Supported(query) if request.baseline.is_some() => {
@@ -2596,12 +2642,7 @@ impl CacheEngine {
                     }
                     let baseline = baseline
                         .into_iter()
-                        .map(|entry| {
-                            soup_filter_cache_adapter::reconciliation_baseline_entry(
-                                entry.key,
-                                &entry.sort_timestamp,
-                            )
-                        })
+                        .map(|entry| entry.into_entry(property_sort, &request.sort_direction))
                         .collect::<Result<Vec<_>, _>>()
                         .map_err(err_js)?;
                     if let Some(live) = request.live_query {

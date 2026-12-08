@@ -716,6 +716,28 @@ pub async fn graphql_cache_entity_filter_rows(
         .await
 }
 
+/// [`graphql_cache_entity_filter_rows`] for pages that may sort by a property
+/// (`propertySort`). A separate command, so a page on a binary without
+/// property sorts finds it missing and asks the server.
+#[tauri::command]
+#[tracing::instrument(
+    name = "graphql_cache.native.entity_filter",
+    skip_all,
+    fields(graphql_cache.ipc.command = "entity_filter_property_sort", graphql_cache.live_query.row = request.live_query.as_ref().and_then(|live| live.row).map(soup_filter_cache_adapter::live_query::LiveRowName::as_str), upstream.trace_id = upstream_trace_id(traceparent.as_deref())),
+    err
+)]
+pub async fn graphql_cache_entity_filter_property_sort(
+    state: State<'_, CacheState>,
+    request: EntityFilterRequest,
+    traceparent: Option<String>,
+    request_id: Option<String>,
+) -> Result<EntityFilterResult, String> {
+    let releases = request.live_query.as_ref().is_some_and(|live| live.release);
+    reading_handle(&state, request_id.filter(|_| !releases))?
+        .entity_filter(request)
+        .await
+}
+
 /// Reads a registered live view without resending its selection and predicate.
 #[tauri::command]
 #[tracing::instrument(

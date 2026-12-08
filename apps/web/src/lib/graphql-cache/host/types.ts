@@ -168,6 +168,12 @@ export interface CacheHost {
    * a reply read after that was not shaped.
    */
   readonly liveQueryRows?: boolean;
+  /**
+   * The host answers `PROPERTY` sorts that name a `propertySort`. May turn
+   * false once, when a native binary turns out not to have them; a request
+   * sent after that is answered `unsupported`.
+   */
+  readonly propertySorts?: boolean;
   /** Stable id of this context; used to namespace operation ids. */
   readonly clientId: string;
   /** True for the storage-free fallback when browser cache APIs are unsupported,

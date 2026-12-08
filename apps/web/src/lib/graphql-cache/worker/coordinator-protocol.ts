@@ -31,6 +31,8 @@ import {
   isValidSyncStartArgs,
   isWorkerMessage,
   MAX_MAIL_THROUGH_ROWS,
+  MAX_PROPERTY_SORT_OFFSET_MINUTES,
+  MAX_PROPERTY_SORT_RANKS,
   MAX_RECONCILIATION_BASELINE,
   MAX_RECORD_SELECTION_PAGE_SIZE,
   type WorkerMessage,
@@ -524,6 +526,45 @@ const isWriteRegistration = (value: unknown): boolean =>
     isNonEmptyString(value.opId) &&
     isEntityResolvers(value.entityResolvers));
 
+const isUuidString = (value: unknown): value is string =>
+  typeof value === 'string' &&
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(value);
+
+const isPropertySort = (value: unknown): boolean => {
+  if (!isRecord(value)) return false;
+  if (value.kind === 'date')
+    return (
+      hasOnlyKeys(value, ['kind', 'definitionId', 'offsetMinutes']) &&
+      isUuidString(value.definitionId) &&
+      isSafeInteger(value.offsetMinutes) &&
+      Math.abs(value.offsetMinutes) <= MAX_PROPERTY_SORT_OFFSET_MINUTES
+    );
+  return (
+    value.kind === 'option' &&
+    hasOnlyKeys(value, ['kind', 'definitionId', 'ranks']) &&
+    isUuidString(value.definitionId) &&
+    Array.isArray(value.ranks) &&
+    value.ranks.length <= MAX_PROPERTY_SORT_RANKS &&
+    value.ranks.every(
+      (rank) =>
+        isRecord(rank) &&
+        hasOnlyKeys(rank, ['optionId', 'rank']) &&
+        isUuidString(rank.optionId) &&
+        isSafeInteger(rank.rank)
+    )
+  );
+};
+
+/** A sort method, with the property a `PROPERTY` sort names and nothing else. */
+const isEntityFilterSort = (request: UnknownRecord): boolean =>
+  request.propertySort === undefined
+    ? ['CREATED_AT', 'UPDATED_AT', 'VIEWED_AT', 'VIEWED_UPDATED'].includes(
+        request.sortMethod as string
+      )
+    : request.sortMethod === 'PROPERTY' &&
+      request.mail === undefined &&
+      isPropertySort(request.propertySort);
+
 const isSearchRequest = (value: unknown): boolean => {
   if (!isRecord(value)) return false;
   return (
@@ -898,11 +939,10 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
           'baseline',
           'mail',
           'liveQuery',
+          'propertySort',
         ]) &&
         isRecord(request.filters) &&
-        ['CREATED_AT', 'UPDATED_AT', 'VIEWED_AT', 'VIEWED_UPDATED'].includes(
-          request.sortMethod as string
-        ) &&
+        isEntityFilterSort(request) &&
         (request.sortDirection === 'ASC' || request.sortDirection === 'DESC') &&
         (through === undefined
           ? isValidCacheSearchLimit(request.limit)
@@ -956,10 +996,13 @@ export function isCacheRequest(value: unknown): value is CacheRequest {
             request.baseline.every(
               (entry) =>
                 isRecord(entry) &&
-                hasOnlyKeys(entry, ['key', 'sortTimestamp']) &&
+                hasOnlyKeys(entry, ['key', 'sortTimestamp', 'sortPrimary']) &&
                 isValidNormalizedRecordKey(entry.key) &&
                 typeof entry.sortTimestamp === 'string' &&
-                entry.sortTimestamp.length <= 64
+                entry.sortTimestamp.length <= 64 &&
+                (entry.sortPrimary === undefined ||
+                  (request.propertySort !== undefined &&
+                    isSafeInteger(entry.sortPrimary)))
             )))
       );
     }

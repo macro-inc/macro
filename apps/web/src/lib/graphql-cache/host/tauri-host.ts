@@ -135,6 +135,8 @@ const ENTITY_FILTER_COMMAND = 'graphql_cache_entity_filter';
 const ENTITY_FILTER_RESUME_COMMAND = 'graphql_cache_entity_filter_resume';
 // The same read for pages that name a row shape; absent on older binaries.
 const ENTITY_FILTER_ROWS_COMMAND = 'graphql_cache_entity_filter_rows';
+const ENTITY_FILTER_PROPERTY_SORT_COMMAND =
+  'graphql_cache_entity_filter_property_sort';
 /** The request for a binary without row shapes: the same view, selected records. */
 function withoutRow(args: EntityFilterCacheArgs): EntityFilterCacheArgs {
   if (args.liveQuery?.row === undefined) return args;
@@ -170,6 +172,7 @@ const TIMED_COMMANDS: ReadonlySet<string> = new Set([
   'graphql_cache_search',
   ENTITY_FILTER_COMMAND,
   ENTITY_FILTER_ROWS_COMMAND,
+  ENTITY_FILTER_PROPERTY_SORT_COMMAND,
   ENTITY_FILTER_RESUME_COMMAND,
   CALENDAR_RANGE_COMMAND,
   PEOPLE_CONTEXT_COMMAND,
@@ -267,6 +270,8 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   let entityFilterUnavailable = false;
   // Binaries before live-view row shapes send selected records instead.
   let entityFilterRowsUnavailable = false;
+  // Binaries before property sorts answer them from the server.
+  let propertySortUnavailable = false;
   // Binaries before incremental watches still serve full reads.
   let watchUnavailable = false;
   // An older native build has no sync fence; after its first refusal no edit
@@ -287,7 +292,10 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   // registered view when the binary still holds it.
   const readEntityFilter = async (
     args: EntityFilterCacheArgs,
-    command: 'graphql_cache_entity_filter' | 'graphql_cache_entity_filter_rows'
+    command:
+      | typeof ENTITY_FILTER_COMMAND
+      | typeof ENTITY_FILTER_ROWS_COMMAND
+      | typeof ENTITY_FILTER_PROPERTY_SORT_COMMAND
   ): Promise<EntityFilterCacheResult> => {
     const live = args.liveQuery;
     if (live?.release) liveQueries.delete(live.id);
@@ -778,6 +786,9 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     get liveQueryRows() {
       return !entityFilterRowsUnavailable;
     },
+    get propertySorts() {
+      return !propertySortUnavailable;
+    },
     people: createPeopleCache({
       async snapshot(args, traceparent) {
         await ready;
@@ -981,6 +992,23 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     ): Promise<EntityFilterCacheResult> {
       await ready;
       if (entityFilterUnavailable) return { kind: 'unsupported' };
+      if (requested.propertySort !== undefined) {
+        if (propertySortUnavailable) return { kind: 'unsupported' };
+        try {
+          // Row shapes predate property sorts: a binary with this command
+          // shapes rows too.
+          return await readEntityFilter(
+            requested,
+            ENTITY_FILTER_PROPERTY_SORT_COMMAND
+          );
+        } catch (error) {
+          if (!isMissingCommand(error, ENTITY_FILTER_PROPERTY_SORT_COMMAND))
+            throw error;
+          // `propertySorts` turns false, so pages ask the server from here on.
+          propertySortUnavailable = true;
+          return { kind: 'unsupported' };
+        }
+      }
       const shaped = requested.liveQuery?.row !== undefined;
       if (shaped && !entityFilterRowsUnavailable) {
         try {

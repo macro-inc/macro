@@ -31,6 +31,7 @@
     "graphql_cache_delete_records",
     "graphql_cache_enqueue_optimistic_mutation",
     "graphql_cache_entity_filter",
+    "graphql_cache_entity_filter_property_sort",
     "graphql_cache_entity_filter_resume",
     "graphql_cache_entity_filter_rows",
     "graphql_cache_hydrate",

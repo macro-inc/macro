@@ -136,6 +136,9 @@ export function createRetirableCacheHost(inner: CacheHost): CacheHost {
     get liveQueryRows() {
       return current.liveQueryRows;
     },
+    get propertySorts() {
+      return current.propertySorts;
+    },
     get disabled() {
       return current.disabled;
     },

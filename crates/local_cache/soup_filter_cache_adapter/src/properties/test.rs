@@ -638,3 +638,151 @@ fn inbox_view_derivation_covers_every_stored_mail_profile() {
         );
     }
 }
+
+fn status_project(n: u128, options: &[u128], updated_at: &str) -> Value {
+    let properties = if options.is_empty() {
+        json!([])
+    } else {
+        let options = options.iter().map(|option| id(*option)).collect::<Vec<_>>();
+        json!([{"id": id(n + 2000), "propertyDefinitionId": id(1), "value": {
+            "__typename": "GraphqlSelectOptionPropertyValue", "optionIds": options}}])
+    };
+    json!({
+        "__typename": "GraphqlSoupProject", "id": id(n), "isFavorited": false, "cacheProjection": null,
+        "ownerId": VIEWER, "parentId": null, "createdAt": "2025-01-01T00:00:00Z", "updatedAt": updated_at,
+        "notifications": [], "properties": properties,
+    })
+}
+
+fn option_sort() -> crate::property_sort::PropertySort {
+    serde_json::from_value(json!({"kind": "option", "definitionId": id(1), "ranks": [
+        {"optionId": id(11), "rank": 2}, {"optionId": id(12), "rank": 0},
+    ]}))
+    .unwrap()
+}
+
+#[test]
+fn option_sort_orders_by_lowest_rank_then_latest_update_with_no_value_last() {
+    pollster::block_on(async {
+        let mut engine =
+            Engine::new(cache_turso::TursoStorage::open_in_memory("option-sort").unwrap());
+        // Option 13 has no rank, as a deleted option has none.
+        let items = json!([
+            status_project(101, &[11], "2025-01-03T00:00:00Z"),
+            status_project(102, &[12], "2025-01-01T00:00:00Z"),
+            status_project(103, &[11], "2025-01-05T00:00:00Z"),
+            status_project(104, &[13], "2025-01-04T00:00:00Z"),
+            status_project(105, &[], "2025-01-02T00:00:00Z"),
+            status_project(106, &[11, 12], "2025-01-02T00:00:00Z"),
+        ]);
+        let data = json!({"user": {"id": VIEWER, "soup": {"items": items}}});
+        write(&mut engine, QUERY, &Map::new(), &data, VIEWER).await;
+        let mut filter = filters(None);
+        filter["projectFilter"] = json!({"literal": {"owner": VIEWER}});
+        let keys = |numbers: &[u128]| {
+            numbers
+                .iter()
+                .map(|n| RecordKey::new(format!("GraphqlSoupProject:{}", id(*n))).unwrap())
+                .collect::<Vec<_>>()
+        };
+        for (direction, expected) in [
+            ("ASC", keys(&[106, 102, 103, 101, 104, 105])),
+            ("DESC", keys(&[103, 101, 106, 102, 104, 105])),
+        ] {
+            let crate::SoupFilterCompileOutcome::Supported(query) =
+                crate::property_sort::compile_current_property_sort_request(
+                    engine.storage(),
+                    filter.clone(),
+                    direction,
+                    100,
+                    &option_sort(),
+                )
+                .unwrap()
+            else {
+                panic!("an option sort over cached projects is answered locally");
+            };
+            assert_eq!(
+                engine.query_predicate_index(&query).await.unwrap().value,
+                cache_core::predicate::PredicateQueryResult::Complete(expected.clone()),
+                "{direction}"
+            );
+            // A server page in the same order reconciles to it.
+            let rank = |n: u128| match n {
+                101 | 103 => Some(2),
+                102 | 106 => Some(0),
+                _ => None,
+            };
+            let updated = |n: u128| match n {
+                101 => "2025-01-03T00:00:00Z",
+                102 => "2025-01-01T00:00:00Z",
+                103 => "2025-01-05T00:00:00Z",
+                104 => "2025-01-04T00:00:00Z",
+                _ => "2025-01-02T00:00:00Z",
+            };
+            let baseline = [101, 102, 103, 104, 105, 106]
+                .into_iter()
+                .map(|n| {
+                    crate::property_sort::property_sort_baseline_entry(
+                        format!("GraphqlSoupProject:{}", id(n)),
+                        rank(n),
+                        updated(n),
+                        direction,
+                    )
+                    .unwrap()
+                })
+                .collect::<Vec<_>>();
+            assert_eq!(
+                engine
+                    .reconcile_predicate_index(&query, &baseline)
+                    .await
+                    .unwrap()
+                    .value
+                    .keys,
+                expected
+            );
+        }
+    });
+}
+
+#[test]
+fn property_sort_requests_are_strict_and_compile_dates_in_the_viewer_offset() {
+    assert!(
+        serde_json::from_value::<crate::property_sort::PropertySort>(json!({
+            "kind": "date", "definitionId": id(1), "offsetMinutes": 0, "zone": "UTC"
+        }))
+        .is_err()
+    );
+    let sort = serde_json::from_value(json!({
+        "kind": "date", "definitionId": id(1), "offsetMinutes": -300
+    }))
+    .unwrap();
+    let storage = cache_turso::TursoStorage::open_in_memory("date-sort-compile").unwrap();
+    let mut filter = filters(None);
+    filter["projectFilter"] = json!({"literal": {"owner": VIEWER}});
+    let crate::SoupFilterCompileOutcome::Supported(query) =
+        crate::property_sort::compile_current_property_sort_request(
+            &storage, filter, "ASC", 50, &sort,
+        )
+        .unwrap()
+    else {
+        panic!("a date sort compiles");
+    };
+    let query = query.as_query();
+    assert_eq!(query.sort_direction, predicate_index::SortDirection::Asc);
+    assert_eq!(
+        query.tie_break_direction,
+        predicate_index::SortDirection::Desc
+    );
+    assert_eq!(
+        query.sort_key,
+        Some(predicate_index::SortKey {
+            primary: predicate_index::SortKeyPrimary::Date {
+                instant: facts::date_instant_attribute(Uuid::from_u128(1)),
+                whole_day: facts::date_day_attribute(Uuid::from_u128(1)),
+                whole_day_offset_minutes: -300,
+            },
+            direction: predicate_index::SortDirection::Asc,
+            secondary: vocabulary::updated_at(),
+        })
+    );
+}

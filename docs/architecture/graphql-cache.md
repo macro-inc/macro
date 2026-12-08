@@ -722,6 +722,18 @@ compare it like a sort fact. No index holds the value, so these queries always
 take the set-based plan, which probes each match's facts by primary key, and
 have no keyset continuation.
 
+Soup `PROPERTY` sorts reach it as an entity filter request with a
+`propertySort` (`soup_filter_cache_adapter::property_sort`): a date property
+with the viewer's UTC offset, or an option property with each option's rank
+(its `display_order`). The filter compiles as an update-time sort does, and the
+request is answered from the server while storage is still writing the facts
+the sort reads. Its server-page evidence is each row's update time
+(`sortTimestamp`) and key (`sortPrimary`: the date in minutes with the same
+offset, or the lowest rank), which the adapter packs as the query does. Hosts
+that accept it say so (`CacheHost.propertySorts`); native hosts send it through
+`graphql_cache_entity_filter_property_sort`, and a binary without that command
+leaves property sorts to the server for the rest of the session.
+
 The fallback SQL materializes Boolean result sets once, but enumerates a universe only
 within the requested profile and partition. Empty predicates do not enumerate
 cached documents. Conjunctions with an indexable positive term filter one scoped

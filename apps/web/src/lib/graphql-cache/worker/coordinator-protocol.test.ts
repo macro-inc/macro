@@ -426,6 +426,72 @@ describe('coordinator runtime protocol', () => {
     expect(valid(1)).toBe(false);
   });
 
+  it('accepts a property sort only with the PROPERTY method and its own evidence', () => {
+    const definitionId = '00000000-0000-4000-8000-000000000001';
+    const request = {
+      filters: {},
+      sortMethod: 'PROPERTY',
+      sortDirection: 'ASC',
+      limit: 50,
+      propertySort: { kind: 'date', definitionId, offsetMinutes: -300 },
+    };
+    const valid = (value: unknown) =>
+      isCacheRequest({ id: 1, kind: 'entity-filter', request: value });
+    const entry = {
+      key: 'GraphqlSoupDocument:one',
+      sortTimestamp: '2026-01-01T00:00:00Z',
+    };
+    expect(valid(request)).toBe(true);
+    expect(
+      valid({ ...request, baseline: [{ ...entry, sortPrimary: 5 }] })
+    ).toBe(true);
+    expect(valid({ ...request, baseline: [entry] })).toBe(true);
+    expect(valid({ ...request, sortMethod: 'UPDATED_AT' })).toBe(false);
+    expect(valid({ ...request, propertySort: undefined })).toBe(false);
+    expect(valid({ ...request, mail: { view: 'INBOX' } })).toBe(false);
+    expect(
+      valid({
+        ...request,
+        propertySort: { ...request.propertySort, offsetMinutes: 18 * 60 + 1 },
+      })
+    ).toBe(false);
+    expect(
+      valid({
+        ...request,
+        propertySort: { ...request.propertySort, zone: 'UTC' },
+      })
+    ).toBe(false);
+    expect(
+      valid({
+        ...request,
+        propertySort: {
+          kind: 'option',
+          definitionId,
+          ranks: [{ optionId: definitionId, rank: 0 }],
+        },
+      })
+    ).toBe(true);
+    expect(
+      valid({
+        ...request,
+        propertySort: { kind: 'option', definitionId: 'status', ranks: [] },
+      })
+    ).toBe(false);
+    expect(
+      valid({ ...request, baseline: [{ ...entry, sortPrimary: 0.5 }] })
+    ).toBe(false);
+    // A timestamp sort carries no property key.
+    expect(
+      valid({
+        filters: {},
+        sortMethod: 'UPDATED_AT',
+        sortDirection: 'DESC',
+        limit: 50,
+        baseline: [{ ...entry, sortPrimary: 5 }],
+      })
+    ).toBe(false);
+  });
+
   it('validates Mail pages and reads through a position', () => {
     const request = {
       filters: {},

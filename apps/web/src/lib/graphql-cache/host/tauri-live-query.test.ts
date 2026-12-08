@@ -272,6 +272,43 @@ describe('native retained view transport', () => {
       host.dispose();
     });
 
+    it('sends a property sort through its own command and asks the server on an older binary', async () => {
+      const sorted: EntityFilterCacheArgs = {
+        ...args,
+        sortMethod: 'PROPERTY',
+        propertySort: {
+          kind: 'date',
+          definitionId: '00000000-0000-4000-8000-000000000001',
+          offsetMinutes: 0,
+        },
+      };
+      invoke.mockImplementation(async (command: string) => {
+        if (command === 'graphql_cache_current_authority')
+          return testAuthority('scope-1');
+        if (command === 'graphql_cache_entity_filter_property_sort')
+          throw new Error(
+            'Command graphql_cache_entity_filter_property_sort not found'
+          );
+        return update;
+      });
+      const host = createTauriCacheHost({ scope: 'scope-1' });
+      expect(host.propertySorts).toBe(true);
+      await expect(host.entityFilter(sorted)).resolves.toEqual({
+        kind: 'unsupported',
+      });
+      expect(host.propertySorts).toBe(false);
+      await expect(host.entityFilter(sorted)).resolves.toEqual({
+        kind: 'unsupported',
+      });
+      // Other sorts still read the cache.
+      await host.entityFilter(args);
+      expect(commands()).toEqual([
+        'graphql_cache_entity_filter_property_sort',
+        'graphql_cache_entity_filter',
+      ]);
+      host.dispose();
+    });
+
     it('reads an unshaped view through the old command', async () => {
       const host = createTauriCacheHost({ scope: 'scope-1' });
       await host.entityFilter(args);

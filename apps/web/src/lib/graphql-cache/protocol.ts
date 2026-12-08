@@ -164,6 +164,24 @@ export const CHANNEL_LIST_ROW_NAME = 'channel-list';
 /** Maximum server-page membership evidence in one reconciliation request. */
 export const MAX_RECONCILIATION_BASELINE = 5_000;
 
+/** Most option ranks one property sort may carry. */
+export const MAX_PROPERTY_SORT_RANKS = 1_024;
+/** Largest UTC offset a date property sort may name, in minutes. */
+export const MAX_PROPERTY_SORT_OFFSET_MINUTES = 18 * 60;
+
+/**
+ * The property a `PROPERTY` sort orders by (`property_sort::PropertySort`).
+ * A date without a time sorts at midnight `offsetMinutes` east of UTC; an
+ * option property by the lowest rank of its chosen options.
+ */
+export type EntityFilterPropertySort =
+  | { kind: 'date'; definitionId: string; offsetMinutes: number }
+  | {
+      kind: 'option';
+      definitionId: string;
+      ranks: Array<{ optionId: string; rank: number }>;
+    };
+
 /** Initial-page candidates, optionally reconciled with same-query server pages. */
 export type EntityFilterCacheArgs = {
   /** Opt into an engine-maintained fragment view and incremental results. */
@@ -180,11 +198,29 @@ export type EntityFilterCacheArgs = {
     row?: typeof CHANNEL_LIST_ROW_NAME;
   };
   filters: Record<string, unknown>;
-  sortMethod: 'CREATED_AT' | 'UPDATED_AT' | 'VIEWED_AT' | 'VIEWED_UPDATED';
+  sortMethod:
+    | 'CREATED_AT'
+    | 'UPDATED_AT'
+    | 'VIEWED_AT'
+    | 'VIEWED_UPDATED'
+    | 'PROPERTY';
   sortDirection: 'ASC' | 'DESC';
   limit: number;
-  /** Omit for exact evaluation; even an empty array requests reconciliation. */
-  baseline?: Array<{ key: string; sortTimestamp: string }>;
+  /**
+   * The property a `PROPERTY` sort orders by. Only hosts with
+   * `propertySorts` accept it, and only with that sort method.
+   */
+  propertySort?: EntityFilterPropertySort;
+  /**
+   * Omit for exact evaluation; even an empty array requests reconciliation.
+   * For a property sort, `sortTimestamp` is the row's update time and
+   * `sortPrimary` its key (`propertySortPrimary`), absent when it has none.
+   */
+  baseline?: Array<{
+    key: string;
+    sortTimestamp: string;
+    sortPrimary?: number;
+  }>;
   /** Explicit cached-Mail pagination, independent of server cursors. */
   mail?: {
     view: 'ALL' | 'INBOX' | 'DRAFTS' | 'SENT';

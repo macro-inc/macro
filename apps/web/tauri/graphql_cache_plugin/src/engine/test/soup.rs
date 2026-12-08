@@ -647,6 +647,7 @@ fn native_general_soup_filter_and_server_baseline_reconciliation() {
     reconciled.baseline = Some(vec![PredicateBaselineEntry {
         key: project_key.clone(),
         sort_timestamp: TIMESTAMP.into(),
+        sort_primary: None,
     }]);
     let page = evaluate(&handle, reconciled);
     assert_eq!(page["kind"], "reconciled");
@@ -658,6 +659,7 @@ fn native_general_soup_filter_and_server_baseline_reconciliation() {
             .map(|_| PredicateBaselineEntry {
                 key: project_key.clone(),
                 sort_timestamp: TIMESTAMP.into(),
+                sort_primary: None,
             })
             .collect(),
     );
@@ -666,6 +668,37 @@ fn native_general_soup_filter_and_server_baseline_reconciliation() {
     let mut unsupported = general_request();
     unsupported.sort_method = "VIEWED_UPDATED".into();
     assert_eq!(evaluate(&handle, unsupported)["kind"], "unsupported");
+    // A property sort compiles through the same filter; its baseline carries
+    // the row's key and update time.
+    let mut sorted = general_request();
+    sorted.sort_method = "PROPERTY".into();
+    sorted.property_sort = Some(
+        serde_json::from_value(json!({
+            "kind": "date",
+            "definitionId": "00000000-0000-4000-8000-000000000001",
+            "offsetMinutes": 0,
+        }))
+        .unwrap(),
+    );
+    sorted.baseline = Some(vec![PredicateBaselineEntry {
+        key: project_key.clone(),
+        sort_timestamp: TIMESTAMP.into(),
+        sort_primary: None,
+    }]);
+    let page = evaluate(&handle, sorted);
+    assert_eq!(page["kind"], "reconciled");
+    assert_eq!(page["keys"], json!([project_key]));
+    let mut mismatched = general_request();
+    mismatched.property_sort = Some(
+        serde_json::from_value(json!({
+            "kind": "date",
+            "definitionId": "00000000-0000-4000-8000-000000000001",
+            "offsetMinutes": 0,
+        }))
+        .unwrap(),
+    );
+    let error = block_on(handle.entity_filter(mismatched)).err().unwrap();
+    assert_eq!(error, "a property sort needs the PROPERTY sort method");
 }
 
 #[test]
