@@ -537,7 +537,7 @@ impl Source<McpServer> for ConnectorSource {
     }
 }
 
-/// The apps the connector serves, for the catalog of a user on ConnectV2:
+/// The apps the connector serves, for the catalog:
 /// one per provider, whatever products its client covers.
 pub(crate) struct ConnectorCatalog(pub(crate) Arc<ConnectorAccess>);
 
