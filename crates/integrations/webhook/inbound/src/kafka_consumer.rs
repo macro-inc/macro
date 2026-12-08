@@ -29,8 +29,8 @@
 mod test;
 
 use crate::topics::DeclaredMacroEvent;
-use event_stream_core::topics::FAMILY_INGESTED_TOPICS;
 use anyhow::Context as _;
+use event_stream_core::topics::FAMILY_INGESTED_TOPICS;
 use kafka_util::{GroupName, InitialOffset, KafkaEventConsumer};
 use macro_event_broker_core::{
     MacroEvent as _, MacroEventCollection as _, MacroEventConsumerService,

@@ -3286,5 +3286,10 @@ async fn a_topic_without_registered_public_events_is_always_wanted() {
         MockEnqueuer::default(),
     )
     .with_interest(Arc::new(Names(&[])));
-    assert!(service.wants_public_topic("macro.not_a_topic").await.unwrap());
+    assert!(
+        service
+            .wants_public_topic("macro.not_a_topic")
+            .await
+            .unwrap()
+    );
 }

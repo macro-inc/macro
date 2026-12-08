@@ -356,7 +356,9 @@ fn skipped_offsets_commit_the_next_record_once_and_yield_to_a_later_commit() {
     let offsets = skipped.take().expect("pending offsets");
     assert_eq!(offsets.count(), 1);
     assert_eq!(
-        offsets.find_partition("macro.email", 0).map(|element| element.offset()),
+        offsets
+            .find_partition("macro.email", 0)
+            .map(|element| element.offset()),
         Some(rdkafka::Offset::Offset(10))
     );
     assert!(skipped.take().is_none());
