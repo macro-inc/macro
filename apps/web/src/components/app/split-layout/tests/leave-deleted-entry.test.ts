@@ -1,3 +1,4 @@
+import { leaveDeletedTasks } from '@app/features/tasks-view/leave-deleted-tasks';
 import {
   createMemoryHistory,
   createMemoryPaneStore,
@@ -19,9 +20,14 @@ import {
   homeSplitRoute,
   legacyContentRoute,
   notFoundRoute,
+  projectDetailRoute,
+  projectTaskRoute,
   taskDetailRoute,
   tasksSplitRoute,
+  tasksTimeRoute,
+  tasksTimeTaskRoute,
 } from '@app/routes/routes';
+import { leaveDeletedMarkdownBlock } from '@block-md/leave-deleted-markdown-block';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it } from 'vitest';
 import { leaveDeletedEntry, showsDocument } from '../leave-deleted-entry';
@@ -40,7 +46,14 @@ const routes: SplitRoutes = {
             driveRootDocumentRoute,
           ],
         },
-        { ...tasksSplitRoute, children: [taskDetailRoute] },
+        {
+          ...tasksSplitRoute,
+          children: [
+            taskDetailRoute,
+            { ...projectDetailRoute, children: [projectTaskRoute] },
+            { ...tasksTimeRoute, children: [tasksTimeTaskRoute] },
+          ],
+        },
         legacyContentRoute,
         notFoundRoute,
       ],
@@ -86,6 +99,7 @@ function openApp(url: string, list: string) {
     router.panes().map((of) => describeEntry(router.entry(of)!));
   return {
     router,
+    browser,
     pane,
     history,
     shown,
@@ -214,5 +228,99 @@ describe('leaving a deleted task', () => {
     await app.leave(deleted);
 
     expect(app.history()).toEqual(['view-tasks']);
+  });
+});
+
+describe('leaving a deleted legacy markdown block', () => {
+  it.each(['/md', '/task'])(
+    'keeps the Home fallback for a direct %s link without reopening it from browser history',
+    async (path) => {
+      const app = openApp(`${path}/${deleted}`, '/home');
+
+      await leaveDeletedMarkdownBlock(app.router, deleted, (options) =>
+        app.router.navigatePane(app.pane, '/home', options)
+      );
+
+      expect(app.history()).toEqual(['view-home']);
+      expect(app.browser.entries().map((entry) => entry.path)).toEqual([
+        '/home',
+      ]);
+      expect(await app.traverse('back')).toEqual(['view-home']);
+      expect(await app.traverse('forward')).toEqual(['view-home']);
+    }
+  );
+
+  it('keeps the owning list destination and removes every alias of the deleted task', async () => {
+    const app = openApp('/tasks', '/tasks');
+    await app.open(`/tasks/${deleted}`);
+    await app.open(`/task/${deleted}`);
+
+    await leaveDeletedMarkdownBlock(app.router, deleted, (options) =>
+      app.router.navigatePane(app.pane, '/tasks', options)
+    );
+
+    expect(app.history()).toEqual(['view-tasks', 'view-tasks']);
+    expect(await app.traverse('back')).toEqual(['view-tasks']);
+    expect(await app.traverse('forward')).toEqual(['view-tasks']);
+  });
+});
+
+describe('deleting directly opened tasks', () => {
+  it.each([
+    ['/tasks', 'view-tasks'],
+    ['/tasks/time/week/task', 'tasks-time'],
+    ['/tasks/time/team/task', 'tasks-time'],
+    [
+      '/tasks/projects/01992d2f-8444-7000-8000-0000000000a1/tasks/task',
+      'tasks-project',
+    ],
+  ])(
+    'replaces a lone task at %s with its list, including browser history',
+    async (path, expectedView) => {
+      const list = path.endsWith('/task') ? path.slice(0, -5) : path;
+      const app = openApp(`${path}/${deleted}`, list);
+
+      await leaveDeletedTasks(app.router, [deleted]);
+
+      expect(app.browser.entries().map((entry) => entry.path)).toEqual([list]);
+      expect(app.shown()).toEqual([expectedView]);
+      expect(await app.traverse('back')).toEqual([expectedView]);
+      expect(await app.traverse('forward')).toEqual([expectedView]);
+    }
+  );
+
+  it.each([
+    '/tasks',
+    '/tasks/time/week/task',
+    '/tasks/time/team/task',
+    '/tasks/projects/01992d2f-8444-7000-8000-0000000000a1/tasks/task',
+  ])(
+    'closes an empty-history task at %s deleted from another split',
+    async (path) => {
+      const app = openApp(`${path}/${deleted}`, '/tasks');
+      await app.openBeside('/tasks');
+
+      await leaveDeletedTasks(app.router, [deleted]);
+
+      expect(app.shown()).toEqual(['view-tasks']);
+      expect(await app.traverse('back')).toEqual(['view-tasks']);
+      expect(await app.traverse('forward')).toEqual(['view-tasks']);
+    }
+  );
+
+  it('returns to an earlier surviving task and keeps other open tasks', async () => {
+    const app = openApp('/tasks', '/tasks');
+    await app.open(`/tasks/${other}`);
+    await app.open(`/tasks/${deleted}`);
+    await app.openBeside('/tasks/time/week');
+
+    await leaveDeletedTasks(app.router, [deleted]);
+
+    expect(app.history()).toEqual(['view-tasks', `tasks-task:${other}`]);
+    expect(app.shown()).toEqual([`tasks-task:${other}`, 'tasks-time']);
+    expect(await app.traverse('forward')).toEqual([
+      `tasks-task:${other}`,
+      'tasks-time',
+    ]);
   });
 });

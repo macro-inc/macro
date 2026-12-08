@@ -91,11 +91,10 @@ pub enum BackfillOperation {
     // address, so a brand-new user has contacts before full backfill completes.
     // handle_contacts_sync re-seeds the full contact set at job completion.
     SeedSentContact(JobScopedPayload<SeedSentContactPayload>),
-    // Idempotently records a contact the requesting user has emailed into the
-    // CRM tables (crm_companies, crm_domains, crm_contacts, crm_contact_sources).
-    // Fanned out one-per-recipient from BackfillMessage when the message was
-    // sent by the user. No-op if the user has no team or the contact's domain
-    // has been opted out by the team (crm_companies.email_sync = false).
+    // A CRM population an older release queued here, one per message and
+    // address. Producers now ask through the CRM population queue
+    // (`crm_population::CrmPopulationMessage`); the backfill worker forwards
+    // these there as new requests, without running them.
     PopulateCrmContact(LinkScopedPayload<PopulateCrmContactPayload>),
     // Walks the CRM cascade in reverse for one (link, contact_email): drops
     // the matching crm_contact_sources row, then crm_contacts when no other
@@ -104,10 +103,11 @@ pub enum BackfillOperation {
     // is deleted. Ignores the company-level email_sync killswitch so that
     // deletions stay reflected in the CRM tables even on opted-out domains.
     DepopulateCrmContact(LinkScopedPayload<DepopulateCrmContactPayload>),
-    // Fans out PopulateCrmContact messages for every contact a user has
-    // previously emailed. Resolves the user's link + team itself (bails if
-    // either is missing). Triggered when a user gets added to a team so
-    // their historical sent-mail recipients seed the team's CRM tables.
+    // Asks for a CRM population of every contact a user has previously
+    // emailed, in batches on the CRM population queue. Resolves the user's
+    // link + team itself (bails if either is missing). Triggered when a user
+    // gets added to a team so their historical correspondents seed the
+    // team's CRM tables.
     PopulateCrmForUser(PopulateCrmForUserPayload),
     /// One durable, generation-bound page of policy history. Never adopts a later grant.
     PopulateCrmPolicy(PopulateCrmPolicyPayload),
@@ -166,7 +166,7 @@ impl BackfillOperation {
 #[serde(rename_all = "camelCase")]
 pub struct BackfillPubsubMessage {
     // the operation being performed (init, backfill_thread, backfill_message,
-    // populate_crm_contact, populate_crm_for_user). Each variant carries its
+    // populate_crm_for_user, ...). Each variant carries its
     // own link_id/job_id/macro_id as needed — see JobScopedPayload,
     // LinkScopedPayload, and PopulateCrmForUserPayload.
     pub backfill_operation: BackfillOperation,
@@ -315,32 +315,19 @@ pub struct PopulateCrmContactPayload {
     /// no display name was associated with the address.
     #[serde(default)]
     pub contact_name: Option<String>,
-    /// Earliest interaction timestamp the producer knows about for this
-    /// contact. Per-message paths set this to `message.internal_date_ts`
-    /// (or `Utc::now()` when the message has none). The historical seed
-    /// (`populate_crm_for_user`) sets it to MIN(internal_date_ts)
-    /// across the contact's matching messages. Written to
-    /// `first_interaction` on INSERT and LEAST-merged into the stored
-    /// value on UPDATE (only when `is_sent=true` — received-direction
-    /// populates don't pull the anchor backwards).
+    /// Earliest interaction known to the producer. This is a compatibility
+    /// hint for the no-change precheck, not a timestamp to persist. The write
+    /// recomputes the earliest eligible sent interaction from stored mail;
+    /// received-only history cannot move an existing anchor backwards.
     pub first_at: DateTime<Utc>,
-    /// Latest interaction timestamp the producer knows about for this
-    /// contact. Per-message paths set this to `message.internal_date_ts`
-    /// (or `Utc::now()` when the message has none). The historical seed
-    /// sets it to MAX(internal_date_ts) across the contact's matching
-    /// messages. Written to `last_interaction` on INSERT and
-    /// GREATEST-merged into the stored value on UPDATE regardless of
-    /// direction.
+    /// Latest interaction known to the producer, used by the no-change precheck.
+    /// Persistence recomputes the latest eligible stored interaction instead.
     pub last_at: DateTime<Utc>,
-    /// `true` when the populating message was sent BY the user; `false`
-    /// when it was received. Controls the consumer's insert semantics:
-    /// `true` may INSERT a new `crm_companies` row for an unknown
-    /// domain; `false` no-ops when the company isn't already tracked
-    /// (received-direction populates only update existing rows). When
-    /// the company IS tracked, both directions insert-or-update the
-    /// `crm_contacts` row and add a `crm_contact_sources` row. See
-    /// [`crm_core::service::CrmService::populate_contact`] for the
-    /// full matrix.
+    /// Whether the producer observed sent mail. A true hint permits metadata
+    /// lookup for an unknown company, but only eligible stored sent history can
+    /// create it. Received-only history can update an existing company. Missing
+    /// coalesced live-mail hints are recovered from eligible stored mail before
+    /// this precheck; historical jobs keep their original consent authority.
     #[serde(default)]
     pub is_sent: bool,
 }

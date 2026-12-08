@@ -30,7 +30,7 @@ INTEGERS = {"pr", "paths_total"}
 SEVERITIES = {"user-facing", "internal", "ci"}
 SOURCES = {"written", "backfilled", "enriched"}
 # Template text that only appears unfilled; a body may still mention `YYYY-MM-DD`.
-PLACEHOLDERS = ("fix(scope): summary", "merged YYYY-MM-DD", "/pull/0)")
+PLACEHOLDERS = ("fix(scope): summary", "/pull/0)")
 LINE = re.compile(r"^(?P<key>[a-z_]+):(?: (?P<value>.*))?$")
 ITEM = re.compile(r"^  - (?P<value>.+)$")
 PLAIN = re.compile(r"^[A-Za-z0-9][A-Za-z0-9._-]*$")

@@ -535,6 +535,12 @@ export const enableCrmSelectiveEmailContribution = defineFlag({
   env: 'ENABLE_CRM_SELECTIVE_EMAIL_CONTRIBUTION',
 });
 
+// Internal rollout only. Keep off in dev until every privacy reader and cache
+// transition ships; the server also refuses authoring during the staged rollout.
+export const enableCrmPrivateRecords = defineFlag({
+  key: 'enable-crm-private-records',
+});
+
 // No dev override: the server requires this same remote flag before merging.
 export const enableCrmMerge = defineFlag({
   key: 'enable-crm-merge',
@@ -655,11 +661,6 @@ export const enableMicrosoftSignup = defineFlag({
   default: onInDev,
 });
 
-export const enableSoupGroupBy = defineFlag({
-  key: 'enable-soup-group-by',
-  default: onInDev,
-});
-
 /**
  * Typed search in the Search view: operators in its field with their
  * suggestions and tips, and the phone's operator pills. Off, the Search view
@@ -668,18 +669,6 @@ export const enableSoupGroupBy = defineFlag({
 export const enableSearchOperators = defineFlag({
   key: 'enable-search-operators',
   env: 'ENABLE_SEARCH_OPERATORS',
-  default: onInDev,
-});
-
-// Persist soup filters, predicates and tabs across reloads. PostHog controls
-// production rollout; VITE_ENABLE_SOUP_FILTER_PERSISTENCE overrides locally.
-export const enableSoupFilterPersistence = defineFlag({
-  key: 'enable-soup-filter-persistence',
-  env: 'ENABLE_SOUP_FILTER_PERSISTENCE',
-});
-
-export const enableSupportedSoupForeignEntities = defineFlag({
-  key: 'enable-supported-soup-foreign-entities',
   default: onInDev,
 });
 

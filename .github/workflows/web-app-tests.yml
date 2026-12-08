@@ -119,15 +119,19 @@ jobs:
               - 'apps/docs/**'
               - '.github/actions/setup-reqs-web/**'
             i18n_changed:
+              - 'apps/web/tests/ui/i18n/**'
               - 'apps/web/src/lib/i18n/**'
               - 'apps/web/src/lib/core/component/ContextMenu.tsx'
               - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'
               - 'apps/web/src/components/ui/components/Dropdown.tsx'
               - 'apps/web/src/features/settings/**'
             database_grid_changed:
+              - 'apps/web/tests/ui/database/**'
               - 'apps/web/src/features/database/**'
               - 'apps/web/src/components/gantt/**'
             pptx_changed:
+              - 'apps/web/tests/engines/pptx/**'
+              - 'apps/web/scripts/sandboxed-frame-bundle.ts'
               - 'apps/web/src/features/block-pptx/**'
               - 'apps/web/src/lib/core/pptx-engine/**'
               - 'apps/web/src/lib/service-clients/service-sync/**'
@@ -537,7 +541,7 @@ jobs:
         if: failure()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          path: apps/web/src/features/block-pptx/browser-test/test-results
+          path: apps/web/tests/engines/pptx/test-results
           name: pptx-browser-test-results
           if-no-files-found: ignore
           retention-days: '7'
