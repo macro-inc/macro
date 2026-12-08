@@ -12,7 +12,7 @@ alwaysApply: false
 # Frontend data fetching
 
 Queries, caching, and where data is fetched. Query call sites in views (FE-29, FE-48)
-are in [`ui.md`](ui.md#query-call-sites). Details: [data](../../../apps/web/.agents/data.md).
+are in [`ui.md`](ui.md#query-call-sites). Details: [data](../../../apps/web/.agents/data/overview.md).
 
 - **FE-01** Never call a service client outside the `queries` package: UI calling an
   endpoint usually re-fetches what a query already caches (ast-grep

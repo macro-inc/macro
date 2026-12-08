@@ -25,4 +25,4 @@ backend; `desktop-cef/` for shipped macOS Chromium; native plugins).
 ## Related
 
 - [`src-tauri/README.md`](src-tauri/README.md) · [`desktop-cef/AGENTS.md`](desktop-cef/AGENTS.md)
-- [iOS releases](../.agents/native-releases.md) · [native gotchas](../.agents/native.md)
+- [iOS releases](../.agents/native/releases.md) · [native gotchas](../.agents/native/overview.md)

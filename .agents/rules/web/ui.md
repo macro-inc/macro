@@ -11,7 +11,7 @@ alwaysApply: false
 
 # UI conventions
 
-Details: [ui components](../../../apps/web/.agents/ui-components.md).
+Details: [ui components](../../../apps/web/.agents/ui-components/overview.md).
 
 - **FE-53** Use the shared `@ui` components (`apps/web/src/components/ui`,
   browse at `/app/component/ui`), never a one-off button, dialog, menu, or
@@ -42,7 +42,7 @@ Details: [ui components](../../../apps/web/.agents/ui-components.md).
 - Menu actions share one glyph across header/context/mobile menus
   ([canonical icons](../../../apps/web/src/components/icon/system/README.md#menu-action-icons))
   in normal icon color (accent only for active state). Follow
-  [copy rules](../../../apps/web/.agents/design-system.md#copy-actions-and-menu-icons)
+  [copy rules](../../../apps/web/.agents/design-system/ui-copy.md)
   and `Dropdown.MultiSelectItem` ([pattern](../../../docs/agent-guide/ui-conventions.md#multiselect-dropdowns)).
 - No `toast.success` when the UI already shows the result; reserve it for
   off-screen/unshown outcomes or Undo/Open (`toast.alert`/`toast.loading` otherwise).

@@ -9,7 +9,7 @@ alwaysApply: false
 
 # Solid reactivity and async
 
-Details: [solid](../../../apps/web/.agents/solid.md).
+Details: [solid](../../../apps/web/.agents/solid/overview.md).
 
 - **FE-08** No ad hoc global state modules: subtree state lives in a scoped Context.
 - **FE-09** Derive, don't sync: never copy one signal into another in an effect.

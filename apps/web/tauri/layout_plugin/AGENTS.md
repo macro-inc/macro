@@ -24,7 +24,7 @@ attributes. It has no app-data or network access and exposes no commands.
 ## Checks
 
 - Compile with Xcode 27.1 (the iOS 27.1 SDK); CI pins it, see
-  [Xcode version](../../.agents/native-releases.md#xcode-version). Guard new APIs
+  [Xcode version](../../.agents/native/release-setup.md#xcode-version). Guard new APIs
   with availability checks for iOS 15+.
 - Exercise closed, open, rotated, partially folded, and both Split View sides
   on the Duo simulator. Check a conventional iPhone as well.

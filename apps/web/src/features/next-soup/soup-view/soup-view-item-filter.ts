@@ -14,7 +14,7 @@ import { withDocumentTabEntityScope } from './document-tab-scope';
 // The functions built here land in cached query `meta`, which TanStack keeps
 // for gcTime after the soup view unmounts. They are created at module scope
 // over plain snapshots so the cache never retains the view provider's scope
-// (see "Query callback lifetimes" in apps/web/.agents/data.md).
+// (apps/web/.agents/data/queries.md).
 
 export type ReadFilter = 'all' | 'unread' | 'read';
 

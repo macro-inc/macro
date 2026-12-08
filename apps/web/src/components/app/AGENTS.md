@@ -39,5 +39,5 @@ swipe rows open to verify text reflows without clipping.
 
 ## Guides
 
-- [Mobile patterns](../../../.agents/mobile.md)
+- [Mobile patterns](../../../.agents/mobile/overview.md)
 - [PR ownership](../../features/block-pr/AGENTS.md)

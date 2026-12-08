@@ -391,7 +391,7 @@ and `previous_document_last_navigation_at_ms`, plus
 `previous_document_last_memory_warning_at_ms` for its last iOS memory warning.
 Compare those timestamps with `native_last_termination_ms`. They need the same
 recovery lease as replay below. The other `previous_document_*` fields come from
-the session-storage [frontend checkpoint](../../.agents/native.md#native-reload-diagnostics),
+the session-storage [frontend checkpoint](../../.agents/native/reload-diagnostics.md),
 which also covers older binaries but records counts, not routes.
 Heartbeats record visibility and connectivity every five seconds while visible
 and at visibility transitions; background throttling is expected. They provide
@@ -702,7 +702,7 @@ versionCode that implements the command and `MIN_NATIVE_BUILD_IOS` to the first
 iOS CFBundleVersion that implements it. Set both together: build numbers are
 independent. Production builds (`just build-prod`) read both from
 `apps/web/min-native-build.json`; `just ios-bump` raises the iOS one (see
-`apps/web/.agents/native-releases.md`) and `just android-bump` the Android one (see
+`apps/web/.agents/native/releases.md`) and `just android-bump` the Android one (see
 `docs/development/android.md`). The schema 3 manifest carries
 `minNativeBuilds: { android, ios }`;
 the endpoint returns the requesting platform's minimum in its existing response.

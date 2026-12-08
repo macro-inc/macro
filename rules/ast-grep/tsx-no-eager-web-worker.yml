@@ -3,7 +3,7 @@ language: tsx
 # Twin of ts-no-eager-web-worker — ast-grep rules are single-language, and
 # `typescript` only scans .ts files.
 severity: error
-message: Construct Web Workers lazily inside a function or method, never at module top level. Eager module workers deadlock iOS WKWebView over `tauri://` (see apps/web/.agents/native.md).
+message: Construct Web Workers lazily inside a function or method, never at module top level. Eager module workers deadlock iOS WKWebView over `tauri://` (see apps/web/.agents/native/web-workers.md).
 note: |-
   On iOS WKWebView, eagerly calling `new Worker(...)` (or instantiating a
   `?worker` default import) at module load time deadlocks the WebContent

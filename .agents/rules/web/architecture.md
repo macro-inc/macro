@@ -9,7 +9,7 @@ alwaysApply: false
 
 # Frontend architecture and TypeScript
 
-Details: [architecture](../../../apps/web/.agents/architecture.md).
+Details: [architecture](../../../apps/web/.agents/architecture/overview.md).
 
 - **FE-16** Keep modules single-purpose: feature logic out of generic utils, generic and
   collaboration logic free of feature specifics, styling out of business logic.

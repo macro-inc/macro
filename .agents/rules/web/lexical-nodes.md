@@ -10,7 +10,7 @@ alwaysApply: false
 
 # Lexical nodes
 
-Details: [editors](../../../apps/web/.agents/ui-components.md#editors-and-lexical-nodes).
+Details: [editors](../../../apps/web/.agents/ui-components/composers.md).
 
 ## Bump the version counter
 
