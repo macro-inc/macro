@@ -304,14 +304,15 @@ describe('parseExistingPhone and reformatPhoneForCountry', () => {
     const germanNumber = ['+', '49', '49', '30', '1234567'].join('');
     const reopened = parseExistingPhone(germanNumber, 'US');
     expect(reopened.country).toBe('DE');
-    expect(reopened.national).toBe('04930 1234567');
+    expect(reopened.national).toBe('4930 1234567');
     expect(toE164PhoneNumber(reopened.national, reopened.country)).toBe(
       germanNumber
     );
+    expect(toE164PhoneNumber('04930 1234567', 'DE')).toBe(germanNumber);
 
     const pasted = applyPhoneInput(germanNumber, 'US');
     expect(pasted.country).toBe('DE');
-    expect(pasted.value).toBe('04930 1234567');
+    expect(pasted.value).toBe('4930 1234567');
     expect(toE164PhoneNumber(pasted.value, pasted.country)).toBe(germanNumber);
 
     const edited = applyPhoneInput(
@@ -322,6 +323,47 @@ describe('parseExistingPhone and reformatPhoneForCountry', () => {
     expect(toE164PhoneNumber(edited.value, edited.country)).toBe(
       ['+', '49', '49', '30', '1234568'].join('')
     );
+  });
+
+  it('preserves international numbers typed one key at a time after stripping the prefix', () => {
+    const typeKeys = (
+      sequence: string,
+      initialCountry: 'US' | 'GB'
+    ): { country: string; value: string; e164: string | undefined } => {
+      let country = initialCountry as ReturnType<
+        typeof applyPhoneInput
+      >['country'];
+      let value = '';
+      for (const ch of sequence) {
+        const next = applyPhoneInput(`${value}${ch}`, country, value);
+        country = next.country;
+        value = next.value;
+      }
+      return { country, value, e164: toE164PhoneNumber(value, country) };
+    };
+
+    const germanNumber = ['+', '49', '49', '30', '1234567'].join('');
+    expect(typeKeys(germanNumber, 'US')).toEqual({
+      country: 'DE',
+      value: '4930 1234567',
+      e164: germanNumber,
+    });
+    expect(typeKeys(`00${germanNumber.slice(1)}`, 'US')).toEqual({
+      country: 'DE',
+      value: '4930 1234567',
+      e164: germanNumber,
+    });
+
+    expect(typeKeys('+14155550199', 'GB')).toEqual({
+      country: 'US',
+      value: '(415) 555-0199',
+      e164: '+14155550199',
+    });
+    expect(typeKeys('+14155550199', 'US')).toEqual({
+      country: 'US',
+      value: '(415) 555-0199',
+      e164: '+14155550199',
+    });
   });
 
   it('reformats existing national digits when switching country', () => {

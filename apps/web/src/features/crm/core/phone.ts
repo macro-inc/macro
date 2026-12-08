@@ -227,8 +227,12 @@ export function formatLocalPhoneDigits(
 ): string {
   if (!digits) return '';
 
-  const national = new AsYouType(country).input(digits);
-  if (national !== digits) return national;
+  const ayt = new AsYouType(country);
+  const national = ayt.input(digits);
+  // `AsYouType(country)` strips a bare leading sequence that matches the
+  // country's own calling code (e.g. `4930…` under `DE` formats as `49 30 …`).
+  // Reject that interpretation and group via `+<callingCode><digits>` instead.
+  if (national !== digits && !ayt.getCallingCode()) return national;
 
   const prefix = `+${getCountryCallingCode(country)}`;
   const international = new AsYouType().input(`${prefix}${digits}`);
@@ -236,18 +240,13 @@ export function formatLocalPhoneDigits(
     return international.slice(prefix.length + 1);
   }
 
-  return national;
+  return ayt.getCallingCode() ? digits : national;
 }
 
 /**
  * Chooses the cleanest editable national format for `parsed` that still
- * round-trips back to `parsed.number` under `country`.
- *
- * Normally we omit a redundant trunk `0` because the picker already shows the
- * calling code, but when the subscriber number starts with the country's own
- * calling code (e.g. a German `04930…` number under `+49`), omitting `0` makes
- * `parsePhoneNumberFromString` strip the leading `49` a second time on save.
- * Keeping `formatNational()` (with trunk `0`) preserves the exact digits.
+ * round-trips back to `parsed.number` under `country`, falling back to
+ * `formatNational()` or the original `fallback` string if needed.
  */
 function formatEditableNational(
   parsed: NonNullable<ReturnType<typeof parsePhoneNumberFromString>>,
@@ -446,9 +445,21 @@ export function toE164PhoneNumber(
   const trimmed = value.trim();
   if (!trimmed || !PHONE_INPUT_CHARS.test(trimmed)) return undefined;
 
-  const normalized = LEADING_DOUBLE_ZERO.test(trimmed)
-    ? `+${trimmed.slice(2)}`
-    : trimmed;
+  let normalized: string;
+  if (trimmed.startsWith('+')) {
+    normalized = trimmed;
+  } else if (LEADING_DOUBLE_ZERO.test(trimmed)) {
+    normalized = `+${trimmed.slice(2)}`;
+  } else {
+    // The country picker already supplies the calling code, so prepend it
+    // explicitly: bare national parsing strips a leading sequence matching the
+    // country's own calling code (for example `4930…` under `+49`), while
+    // `+<callingCode><digits>` preserves those digits and still drops national
+    // trunk prefixes (such as `0` in UK/DE/FR or `1` in US).
+    const localDigits = extractDigits(trimmed);
+    if (!localDigits) return undefined;
+    normalized = `+${getCountryCallingCode(country)}${localDigits}`;
+  }
 
   const parsed = parsePhoneNumberFromString(normalized, country);
   if (!parsed || parsed.ext || !parsed.isPossible()) return undefined;
