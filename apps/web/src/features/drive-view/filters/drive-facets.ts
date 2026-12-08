@@ -46,6 +46,7 @@ export type DriveFacetEntity = EntityWithProperties<EntityData>;
 type DriveFacetOption = FacetOption<DriveFacetEntity, DriveFacetContext>;
 
 type DocumentTypeOptionId =
+  | 'project'
   | 'database'
   | 'form'
   | 'doc-markdown'
@@ -75,6 +76,15 @@ const namedDocumentSubtype = clause.or(
 );
 
 const TYPE_OPTIONS: DriveFacetOption[] = [
+  {
+    id: 'project',
+    clause: {
+      df: clause.eq('id', NIL_UUID),
+      pf: clause.not(clause.eq('folderId', NIL_UUID)),
+    },
+    predicate: (entity) =>
+      entity.type === 'project' && Boolean(entity.initiativeId),
+  },
   typeOption(
     'database',
     clause.eq('id', NIL_UUID),

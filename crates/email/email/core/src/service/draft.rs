@@ -1,4 +1,5 @@
 use crate::{
+    markdown_body::MarkdownBodyRenderer,
     models::{
         CreateDraftInput, CreatedDraft, DeletedUserDraft, EmailErr, Link, ParsedAddresses,
         ResolvedDraftInput, SavedUserDraft, SimpleMessageInfo, ThreadRow,
@@ -512,6 +513,10 @@ where
             }
             result => result?,
         };
+        // A save that switches inboxes deletes the stored draft below, so a
+        // body that cannot be rendered or decoded is refused before that.
+        render_markdown_body(self.markdown_renderer.as_ref(), &mut input).await?;
+        decode_and_sanitize_html_body(&mut input)?;
         let source_inbox = self
             .validate_existing_message(link_id, accessible_inboxes, &mut input, defer_inbox_move)
             .await?;
@@ -526,8 +531,6 @@ where
         }
 
         self.validate_thread_hint(link_id, &mut input).await?;
-
-        decode_and_sanitize_html_body(&mut input)?;
 
         // On send (not drafts), inject the inbox's signature into the body per
         // the user's settings + per-message override. Best-effort: never blocks
@@ -1005,6 +1008,30 @@ pub(super) fn resolve_target_link<'a>(
             .find(|link| link.is_primary && &link.macro_id == caller),
     }
     .ok_or(EmailErr::InboxNotFound)
+}
+
+/// Replaces a Markdown body with its HTML and plain-text parts, rendered the
+/// way a confirmed send renders its body, so both send the same email.
+async fn render_markdown_body(
+    renderer: &dyn MarkdownBodyRenderer,
+    input: &mut CreateDraftInput,
+) -> Result<(), EmailErr> {
+    let Some(markdown) = input.body_markdown.take() else {
+        return Ok(());
+    };
+
+    let has_other_body =
+        input.body_text.is_some() || input.body_html.is_some() || input.body_macro.is_some();
+    if has_other_body {
+        return Err(EmailErr::InvalidDraft(
+            "A Markdown body cannot be combined with a text, HTML or Macro body".into(),
+        ));
+    }
+
+    let rendered = renderer.render(&markdown).await?;
+    input.body_html = Some(URL_SAFE_NO_PAD.encode(rendered.html));
+    input.body_text = Some(rendered.text);
+    Ok(())
 }
 
 /// Decodes the base64 `body_html` and sanitizes it against the shared email

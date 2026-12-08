@@ -1,0 +1,50 @@
+[package]
+name = "agent_git_integration_tests"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[[test]]
+name = "brain_migrations"
+path = "tests/brain_migrations.rs"
+
+[[test]]
+name = "repo_create_spans"
+path = "tests/repo_create_spans.rs"
+
+[[test]]
+name = "smart_http"
+path = "tests/smart_http.rs"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+
+[dev-dependencies]
+agent_credentials = {workspace = true}
+agent_git_core = {workspace = true }
+agent_git_inbound = {workspace = true}
+agent_git_outbound = {workspace = true, features = ["client"]}
+axum = {workspace = true, features = ["tower-log"]}
+chrono = {workspace = true, features = ["serde"]}
+feature_flags_core = {workspace = true}
+flate2 = {workspace = true}
+macro_authorization_core = {workspace = true}
+macro_authorization_inbound = {workspace = true}
+macro_authorization_outbound = {workspace = true, features = ["postgres"]}
+macro_db_migrator = {workspace = true}
+macro_user_id = {workspace = true}
+opentelemetry = {workspace = true, features = ["trace"]}
+opentelemetry_sdk = {workspace = true, features = ["testing", "trace"]}
+reqwest = {workspace = true, features = ["form", "hickory-dns", "json", "rustls"]}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+serde_json = {workspace = true}
+sha2 = {workspace = true}
+sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
+teams_outbound = {workspace = true }
+tempfile = {workspace = true}
+tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
+tokio-util = {workspace = true, features = ["io", "rt"]}
+tracing = {workspace = true}
+tracing-opentelemetry = {workspace = true}
+tracing-subscriber = {workspace = true, features = ["env-filter", "json"]}
+uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}

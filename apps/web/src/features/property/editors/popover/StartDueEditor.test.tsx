@@ -71,6 +71,7 @@ function setup(options: {
     canEdit: () => true,
     editorOpen,
     openEditor: () => setEditorOpen(true),
+    editorSection: () => undefined,
     closeEditor: () => setEditorOpen(false),
     restoreFocus: () => {},
     onSave: options.onSave,

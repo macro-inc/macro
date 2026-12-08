@@ -69,6 +69,7 @@ impl JwtValidator for Credentials {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: user.into(),
                 fusion_user_id: "fixture".into(),
                 organization_id: None,
@@ -112,12 +113,20 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
     .await?;
     sqlx::query!("INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'owner'), ($1, $3, 'member')", team, OWNER, MEMBER).execute(&pool).await?;
     let company = insert_company(&pool, team, true, &["company.example.com"]).await?;
+    sqlx::query!(
+        "INSERT INTO crm_domain_directory (domain, icon_url) VALUES ('company.example.com', 'https://example.com/logo.png')"
+    ).execute(&pool).await?;
     let contact = Uuid::now_v7();
     sqlx::query!("INSERT INTO crm_contacts (id, company_id, email, first_interaction, last_interaction) VALUES ($1, $2, 'contact@company.example.com', now(), now())", contact, company).execute(&pool).await?;
-    let service = Arc::new(CrmServiceImpl::new(
-        CompaniesRepositoryImpl::new(pool.clone()),
-        NoOpCompanyMetadataResolver,
-    ));
+    let phone_rollout = crm_core::contact_phones::ContactPhonesRollout::default();
+    phone_rollout.set(true);
+    let service = Arc::new(
+        CrmServiceImpl::new(
+            CompaniesRepositoryImpl::new(pool.clone()),
+            NoOpCompanyMetadataResolver,
+        )
+        .with_phone_rollout(std::sync::Arc::new(phone_rollout)),
+    );
     let access = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
         pool.clone(),
     )));
@@ -157,6 +166,11 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
         .route(
             "/crm/companies/{company_id}",
             get(axum_router::get_company::handler::<_, (), _, _>),
+        )
+        .route(
+            "/crm/contacts/{contact_id}/phones",
+            get(axum_router::contact_phones::get_handler::<_, (), _, _>)
+                .put(axum_router::contact_phones::set_handler::<_, (), _, _>),
         )
         .route(
             "/crm/contacts/{contact_id}",
@@ -207,9 +221,36 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
             serde_json::from_slice(&axum::body::to_bytes(authority.into_body(), 4096).await?)?;
         assert_eq!(authority["team_id"], team.to_string());
         assert_eq!(authority["allowed"], enabled);
+        for body in [
+            serde_json::json!({"phones": ["+12025550143"]}),
+            serde_json::json!({"phones": ["+12025550144"], "append": true}),
+            serde_json::json!({"phones": ["+12025550145"]}),
+            serde_json::json!({"phones": []}),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("PUT")
+                        .uri(format!("/crm/contacts/{contact}/phones"))
+                        .header("authorization", "Bearer member")
+                        .header("content-type", "application/json")
+                        .body(Body::from(body.to_string()))?,
+                )
+                .await?;
+            if enabled {
+                assert_eq!(response.status(), StatusCode::OK);
+            } else {
+                assert!(matches!(
+                    response.status(),
+                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+                ));
+            }
+        }
         for path in [
             format!("/crm/companies/{company}"),
             format!("/crm/contacts/{contact}"),
+            format!("/crm/contacts/{contact}/phones"),
             "/crm/contacts".into(),
             "/crm/settings".into(),
         ] {
@@ -242,29 +283,28 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
                 .is_empty(),
             !enabled
         );
-        assert_eq!(
-            search
-                .enrich_companies(&receipt, &[company])
-                .await?
-                .is_empty(),
-            !enabled
-        );
-        assert_eq!(
-            service
-                .list_companies_for_soup(
-                    &receipt,
-                    MEMBER,
-                    &[],
-                    None,
-                    None,
-                    CrmCompanyListSort::UpdatedAt,
-                    None,
-                    50
-                )
-                .await?
-                .is_empty(),
-            !enabled
-        );
+        let enriched = search.enrich_companies(&receipt, &[company]).await?;
+        let listed = service
+            .list_companies_for_soup(
+                &receipt,
+                MEMBER,
+                &[company],
+                None,
+                None,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                50,
+            )
+            .await?;
+        for records in [enriched, listed] {
+            assert_eq!(records.is_empty(), !enabled);
+            if enabled {
+                assert_eq!(
+                    records[0].icon_url.as_deref(),
+                    Some("https://example.com/logo.png")
+                );
+            }
+        }
         let contacts = service
             .list_contacts_for_soup(
                 MEMBER,

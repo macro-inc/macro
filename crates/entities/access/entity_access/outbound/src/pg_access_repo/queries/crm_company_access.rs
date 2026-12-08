@@ -38,6 +38,7 @@ pub async fn get_crm_company_access(
            AND tu.user_id = $1
            AND (tu.crm_access OR tu.team_role <> 'member')
         WHERE c.id = $2
+          AND (c.visibility = 'team' OR c.user_id = $1)
         "#,
         user_id.as_ref(),
         company_id,
@@ -89,10 +90,11 @@ pub async fn get_team_crm_company_access(
             team_id AS "team_id!",
             'member'::team_role AS "team_role!: TeamRole"
         FROM (
-            SELECT team_id, hidden FROM crm_companies WHERE id = $1 OFFSET 0
+            SELECT team_id, hidden, visibility FROM crm_companies WHERE id = $1 OFFSET 0
         ) company
         WHERE team_id = $2
           AND hidden = false
+          AND visibility = 'team'
         "#,
         company_id,
         team_id,

@@ -35,6 +35,12 @@ describe('render queue', () => {
     queue.enqueue('view', run);
     queue.clear();
     expect(queue.hasPending()).toBe(false);
+    const kept = vi.fn();
+    queue.enqueue('passed', run);
+    queue.enqueue('visible', kept);
+    queue.cancel('passed');
+    await vi.runAllTimersAsync();
+    expect(kept).toHaveBeenCalledOnce();
     await vi.runAllTimersAsync();
     expect(run).not.toHaveBeenCalled();
     queue.enqueue('view', run);
