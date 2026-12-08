@@ -23,6 +23,7 @@ import {
   setActiveScope,
 } from '@core/hotkey/state';
 import { setSettingsTarget, settingsTarget } from '@core/signal/settingsTab';
+import { Dialog } from '@ui';
 import { createEffect, createSignal, onMount, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
@@ -37,6 +38,7 @@ function SettingsSearchTargetFixture() {
   const [domains, setDomains] = createSignal(['blocked.example.com']);
   const [searchResult, setSearchResult] = createSignal<{ target: string }>();
   const [escapeCount, setEscapeCount] = createSignal(0);
+  const [dialogOpen, setDialogOpen] = createSignal(false);
   const [attachHotkeys, settingsHotkeyScope] = useHotkeyDOMScope('settings');
   let panelRef: HTMLDivElement | undefined;
   let sidebarSearchRef: HTMLInputElement | undefined;
@@ -125,6 +127,19 @@ function SettingsSearchTargetFixture() {
             }
           >
             Open blocked domains target
+          </button>
+          <button
+            type="button"
+            onClick={() =>
+              setSettingsTarget({
+                target: 'blocked-domains',
+              })
+            }
+          >
+            Open blocked domains section target
+          </button>
+          <button type="button" onClick={() => setDialogOpen(true)}>
+            Open standalone privacy dialog
           </button>
           <button
             type="button"
@@ -371,6 +386,10 @@ function SettingsSearchTargetFixture() {
             </Show>
           </div>
         </div>
+        <Dialog open={dialogOpen()} onOpenChange={setDialogOpen}>
+          <Dialog.Title>Standalone privacy dialog</Dialog.Title>
+          <DomainBlocklist source={privacySource} scope="team" />
+        </Dialog>
       </div>
     </CrmProvider>
   );

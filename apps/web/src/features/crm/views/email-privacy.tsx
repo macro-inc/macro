@@ -226,11 +226,13 @@ export function DomainBlocklist(props: {
                 // Escape cancels a composition before it leaves the field. Safari
                 // reports that key as not composing; its key code still marks it.
                 if (event.isComposing || event.keyCode === 229) return;
+                const panel = event.currentTarget.closest<HTMLElement>(
+                  '[data-settings-panel]'
+                );
+                if (!panel) return;
                 event.preventDefault();
                 event.currentTarget.blur();
-                event.currentTarget
-                  .closest<HTMLElement>('[data-settings-panel]')
-                  ?.focus({ preventScroll: true });
+                panel.focus({ preventScroll: true });
               }}
             />
             <Button

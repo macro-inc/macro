@@ -3,6 +3,7 @@ import {
   setSettingsTarget,
   settingsTarget,
 } from '@core/signal/settingsTab';
+import { isEditableInput } from '@core/util/isEditableInput';
 import { createEffect, type JSX, onCleanup, untrack } from 'solid-js';
 import type { SettingsSearchResult } from '../core/settings-search';
 
@@ -16,6 +17,14 @@ const USER_NAV_KEYS = new Set([
   'End',
   'Tab',
 ]);
+
+function isEditableTarget(target: EventTarget | null): boolean {
+  return (
+    target instanceof Element &&
+    (Boolean(isEditableInput(target)) ||
+      (target instanceof HTMLElement && target.isContentEditable))
+  );
+}
 
 function desiredScrollTop(
   page: HTMLElement,
@@ -150,7 +159,9 @@ export function SettingsSearchTarget(props: {
     };
 
     const onUserKeyDown = (event: KeyboardEvent) => {
-      if (!USER_NAV_KEYS.has(event.key)) return;
+      const isSpaceScroll =
+        event.key === ' ' && !isEditableTarget(event.target);
+      if (!USER_NAV_KEYS.has(event.key) && !isSpaceScroll) return;
       userScrolled = true;
       stopTracking();
       clearRequest();

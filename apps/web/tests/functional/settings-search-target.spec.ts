@@ -407,4 +407,77 @@ test('escapes out of the focused add-domain field to the panel and then closes s
   await page.keyboard.press('Escape');
   await expect(otherInput).toBeFocused();
   await expect(page.getByTestId('escape-count')).toHaveText('1');
+
+  // Outside a settings panel (e.g. CrmEmailPrivacyDialog), Escape in the domain
+  // input leaves the event alone so the dialog closes normally.
+  await page
+    .getByRole('button', { name: 'Open standalone privacy dialog' })
+    .click();
+  const dialog = page.getByRole('dialog', {
+    name: 'Standalone privacy dialog',
+  });
+  await expect(dialog).toBeVisible();
+  const dialogInput = dialog.getByLabel('Domain to block for the team');
+  await dialogInput.focus();
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+});
+
+test('stops tracking on Space scroll when a non-editable section is focused, but not while typing Space in an input', async ({
+  page,
+}) => {
+  await openFixture(page, 1280, 720);
+
+  // Typing Space in the focused add-domain text input does not cancel tracking.
+  await page
+    .getByRole('button', { name: 'Open blocked domains target' })
+    .click();
+  const input = page.getByLabel('Domain to block for the team');
+  await expect(input).toBeFocused();
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('target-state')).toHaveText('blocked-domains');
+
+  // Pressing Space while a non-editable section is focused scrolls the page,
+  // clears the target, and prevents a later skeleton collapse from pulling scroll back.
+  await page
+    .getByRole('button', { name: 'Open blocked domains section target' })
+    .click();
+  const section = page.locator('[data-settings-target="blocked-domains"]');
+  await expect(section).toBeFocused();
+  const scroller = page.locator('[data-settings-page]');
+  const initialTop = await scroller.evaluate((el) => el.scrollTop);
+
+  await page.keyboard.press('Space');
+  await expect(page.getByTestId('target-state')).toHaveText('cleared');
+  await expect
+    .poll(() => scroller.evaluate((el) => el.scrollTop))
+    .toBeGreaterThan(initialTop);
+  const scrolledTop = await scroller.evaluate(
+    (el) =>
+      new Promise<number>((resolve) => {
+        let last = el.scrollTop;
+        let stableFrames = 0;
+        const check = () => {
+          const current = el.scrollTop;
+          if (current === last) {
+            stableFrames += 1;
+            if (stableFrames >= 3) {
+              resolve(current);
+              return;
+            }
+          } else {
+            last = current;
+            stableFrames = 0;
+          }
+          requestAnimationFrame(check);
+        };
+        requestAnimationFrame(check);
+      })
+  );
+
+  await page
+    .getByRole('button', { name: 'Collapse member access skeleton' })
+    .click();
+  await expect(page.getByTestId('member-access-skeleton')).toHaveCount(0);
+  expect(await scroller.evaluate((el) => el.scrollTop)).toBe(scrolledTop);
 });
