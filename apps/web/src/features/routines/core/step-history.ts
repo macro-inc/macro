@@ -1,5 +1,6 @@
 import { isSameDay, isSameYear, subDays } from 'date-fns';
 import { match } from 'ts-pattern';
+import { blockTitle } from './cascade';
 import type { HistoryRecord, HistorySkip, HistoryStep } from './history';
 import type { StepDraft } from './routine-steps';
 
@@ -47,7 +48,8 @@ export function describeHistoryStep(
 
 /**
  * How a run ended. A run its trigger's condition skipped is neither a
- * success nor a failure, and one whose decisions led to no action changed
+ * success nor a failure, nor is a trigger a cycle or a limit kept from
+ * starting one (blocked), and one whose decisions led to no action changed
  * nothing.
  */
 export type RunOutcome =
@@ -56,10 +58,12 @@ export type RunOutcome =
   | 'failed'
   | 'stopped'
   | 'skipped'
+  | 'blocked'
   | 'nothing';
 
 export function runOutcome(record: HistoryRecord): RunOutcome {
   if (!record.id) return 'running';
+  if (record.blocked) return 'blocked';
   if (record.skipped) return 'skipped';
   // A stopped run is recorded as unsuccessful, but nothing went wrong.
   if (record.stopped) return 'stopped';
@@ -90,6 +94,7 @@ export function summarizeRun(
   record: HistoryRecord,
   steps: StepDraft[] | undefined
 ): string {
+  if (record.blocked) return blockTitle(record.blocked.reason);
   if (record.skipped) {
     return record.skipped.reason === 'not_met'
       ? 'Skipped: condition not met'
@@ -102,6 +107,42 @@ export function summarizeRun(
   }
   const [first] = record.steps ?? [];
   return first ? describeHistoryStep(first, steps) : 'Ran';
+}
+
+/**
+ * Where a skipped or "Not started" record sits in its run of consecutive
+ * records of the same kind.
+ */
+export type SkipRun = { first: HistoryRecord; length: number };
+
+/** Records that didn't run fold together by why. */
+export function foldKind(
+  record: HistoryRecord
+): 'skipped' | 'blocked' | undefined {
+  if (record.blocked) return 'blocked';
+  return record.skipped ? 'skipped' : undefined;
+}
+
+/**
+ * Each skipped or "Not started" record's run of consecutive records of the
+ * same kind, which the history collapses into one row.
+ */
+export function skipRuns(records: readonly HistoryRecord[]) {
+  const runs = new Map<HistoryRecord, SkipRun>();
+  let run: SkipRun | undefined;
+  let kind: ReturnType<typeof foldKind>;
+  for (const record of records) {
+    const next = foldKind(record);
+    if (!next) {
+      run = undefined;
+      continue;
+    }
+    if (!run || next !== kind) run = { first: record, length: 0 };
+    kind = next;
+    run.length += 1;
+    runs.set(record, run);
+  }
+  return runs;
 }
 
 /** Runs of one day, newest first, under the day's label. */

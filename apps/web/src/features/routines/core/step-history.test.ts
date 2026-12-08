@@ -4,6 +4,7 @@ import {
   describeHistoryStep,
   runDays,
   runOutcome,
+  skipRuns,
   stepAtPath,
   stepsForRun,
   summarizeRun,
@@ -128,5 +129,35 @@ describe('routine run outcomes', () => {
       ['Yesterday', ['c']],
       [expect.stringMatching(/Oct 20/), ['d']],
     ]);
+  });
+});
+
+describe('"Not started" records', () => {
+  const blocked = (id: string) => ({
+    id,
+    success: false,
+    error: 'Not started: this routine was already part of the chain.',
+    blocked: { reason: 'cycle' as const, path: [], count: 1 },
+  });
+
+  it('are neither runs nor failures', () => {
+    expect(runOutcome(blocked('b'))).toBe('blocked');
+    expect(summarizeRun(blocked('b'), undefined)).toBe('Not started: loop');
+  });
+
+  it('fold with neighbours of their own kind, never with skips', () => {
+    const ran = { id: 'ran', success: true };
+    const skipped = {
+      id: 's',
+      success: true,
+      skipped: { reason: 'not_met' as const, probability: 0.1 },
+    };
+    const [b1, b2, b3] = [blocked('b1'), blocked('b2'), blocked('b3')];
+    const runs = skipRuns([b1, b2, skipped, ran, b3]);
+    expect(runs.get(b1)).toEqual({ first: b1, length: 2 });
+    expect(runs.get(b2)).toBe(runs.get(b1));
+    expect(runs.get(skipped)).toEqual({ first: skipped, length: 1 });
+    expect(runs.has(ran)).toBe(false);
+    expect(runs.get(b3)).toEqual({ first: b3, length: 1 });
   });
 });
