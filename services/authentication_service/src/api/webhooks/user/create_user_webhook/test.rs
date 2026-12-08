@@ -767,7 +767,17 @@ mod recovery_integration {
         let err = resolve_existing_signup_account(&adapter, &incoming)
             .await
             .expect_err("concurrent cleanup must fail fast while advisory lock is held");
-        assert!(matches!(err, SignupRecoveryError::Infrastructure(_)));
+        assert!(
+            matches!(
+                err,
+                SignupRecoveryError::Infrastructure(ref inner)
+                    if matches!(
+                        inner.downcast_ref::<crate::outbound::signup_recovery::AccountDeletionLockError>(),
+                        Some(crate::outbound::signup_recovery::AccountDeletionLockError::AlreadyInProgress)
+                    )
+            ),
+            "expected AccountDeletionLockError::AlreadyInProgress, got: {err:?}"
+        );
         assert!(
             deletion.deleted_accounts.lock().unwrap().is_empty(),
             "duplicate delete_user_data must not run while another cleanup holds the lock"
@@ -825,7 +835,17 @@ mod recovery_integration {
         let err = resolve_existing_signup_account(&adapter, &incoming)
             .await
             .expect_err("rekey must fail fast while delete_user_webhook holds account guard");
-        assert!(matches!(err, SignupRecoveryError::Infrastructure(_)));
+        assert!(
+            matches!(
+                err,
+                SignupRecoveryError::Infrastructure(ref inner)
+                    if matches!(
+                        inner.downcast_ref::<crate::outbound::signup_recovery::AccountDeletionLockError>(),
+                        Some(crate::outbound::signup_recovery::AccountDeletionLockError::AlreadyInProgress)
+                    )
+            ),
+            "expected AccountDeletionLockError::AlreadyInProgress, got: {err:?}"
+        );
 
         let still_old =
             macro_db_client::user::get::get_user_profile_by_fusionauth_user_id_and_email(
