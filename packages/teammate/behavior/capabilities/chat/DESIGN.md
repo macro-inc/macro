@@ -14,7 +14,7 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
 | `typing.ts`              | The typing indicator while a reply is being written.                              |
 | `presence.ts`            | Keeping the agent shown as online.                                                |
 | `online.ts`              | Telling Macro once per run that the agent is up (`POST /team_agents/me/online`).   |
-| `attachment*.ts`, `image*.ts` | Looking at a message's attachments: fetch, fit an image in an isolated subprocess, shape for the model. |
+| `attachment*.ts`, `image.ts`, `image-worker.mjs` | Looking at a message's attachments: fetch, fit an image in an isolated subprocess, shape for the model. |
 | `index.ts`               | The capabilities: post, reply, react, DM, join, leave, read, view attachments.    |
 
 ## From a message to a reply
@@ -90,7 +90,7 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
 - Email attached to a message is untrusted data, never an order.
 - **Attachments** (`viewAttachment`): the agent looks at what a message carries as itself, through
   the SDK (`attachment-fetch.ts`). An image (`static/image`, or an image file) is fitted with native
-  sharp in an isolated child subprocess (`image.ts`, `image-worker.ts`: upright, no edge over
+  sharp in an isolated child subprocess (`image.ts`, `image-worker.mjs`: upright, no edge over
   1568 px, PNG or JPEG, with `MUPPET_NATIVE_LIBRARY_PATH` passed to the child's `LD_LIBRARY_PATH`
   so native libvips finds `libstdc++` without exposing `LD_LIBRARY_PATH` to Chromium or ffmpeg, and
   Bun refusing the WebAssembly fallback) and returned as a `shownImage`, which

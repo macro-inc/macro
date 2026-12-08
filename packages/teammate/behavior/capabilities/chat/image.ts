@@ -29,7 +29,7 @@ export const longEdge = 1568;
 export const wasmRefusedExitCode = 86;
 
 /** The standalone worker script, beside this file. */
-export const imageWorkerPath = join(import.meta.dir, 'image-worker.ts');
+export const imageWorkerPath = join(import.meta.dir, 'image-worker.mjs');
 
 export class ImageFitTimeoutError extends Error {
   readonly code = 'IMAGE_FIT_TIMEOUT';
@@ -84,6 +84,14 @@ const runWorker = async (
     detached: true,
   });
 
+  // Detached children sit in their own process group, so an outer SIGTERM or
+  // exit on the capability script would not reach them without forwarding.
+  const cleanup = (): void => {
+    killGroup(child);
+  };
+  process.once('SIGTERM', cleanup);
+  process.once('exit', cleanup);
+
   let timedOut = false;
   const timer = setTimeout(() => {
     timedOut = true;
@@ -101,6 +109,8 @@ const runWorker = async (
     ]);
   } finally {
     clearTimeout(timer);
+    process.off('SIGTERM', cleanup);
+    process.off('exit', cleanup);
   }
 
   if (timedOut) throw new ImageFitTimeoutError(timeoutMs);
@@ -129,7 +139,9 @@ export type SubprocessShrinkOptions = {
   readonly timeoutMs?: number;
   /** Maximum output edge in pixels. */
   readonly maxEdge?: number;
-  /** Worker command override (defaults to `[process.execPath, imageWorkerPath, String(maxEdge)]`). */
+  /** Worker script path override (defaults to `imageWorkerPath`). */
+  readonly workerPath?: string;
+  /** Worker command override (defaults to `[process.execPath, workerPath, String(maxEdge)]`). */
   readonly command?: readonly string[];
   /** Environment to derive the child's environment from (defaults to `process.env`). */
   readonly env?: Readonly<Record<string, string | undefined>>;
@@ -152,6 +164,7 @@ export const subprocessShrink = (
 ): Shrink => {
   const timeoutMs = options.timeoutMs ?? shrinkTimeoutMs;
   const maxEdge = options.maxEdge ?? longEdge;
+  const workerPath = options.workerPath ?? imageWorkerPath;
 
   return async (bytes) => {
     const ownEnv = options.env ?? process.env;
@@ -162,7 +175,7 @@ export const subprocessShrink = (
     );
     const primaryArgv = options.command ?? [
       process.execPath,
-      imageWorkerPath,
+      workerPath,
       String(maxEdge),
     ];
 
@@ -177,14 +190,17 @@ export const subprocessShrink = (
 
     // If Bun couldn't dlopen native libvips (no libstdc++ in LD_LIBRARY_PATH)
     // and refused WASM, retry once under Node within the same deadline.
-    if (result.code === wasmRefusedExitCode && options.command === undefined) {
+    if (
+      result.code === wasmRefusedExitCode &&
+      (options.command === undefined || options.nodeBinary !== undefined)
+    ) {
       const node =
         options.nodeBinary === undefined
           ? Bun.which('node')
           : options.nodeBinary;
       if (node !== null) {
         result = await runWorker(
-          [node, imageWorkerPath, String(maxEdge)],
+          [node, workerPath, String(maxEdge)],
           bytes,
           childEnvironment(ownEnv),
           deadlineMs,

@@ -8,7 +8,7 @@ crates:
 paths:
   - "packages/teammate/behavior/capabilities/chat/DESIGN.md"
   - "packages/teammate/behavior/capabilities/chat/context.ts"
-  - "packages/teammate/behavior/capabilities/chat/image-worker.ts"
+  - "packages/teammate/behavior/capabilities/chat/image-worker.mjs"
   - "packages/teammate/behavior/capabilities/chat/image.ts"
   - "packages/teammate/behavior/capabilities/chat/test/attachment.test.ts"
   - "packages/teammate/behavior/context/children.ts"
@@ -36,7 +36,7 @@ Two issues combined:
 ## Fix
 
 - Forward `LD_LIBRARY_PATH` from the agent process to capability scripts and the tool host via `MUPPET_NATIVE_LIBRARY_PATH` (`children.ts`, `index.ts`), keeping `LD_LIBRARY_PATH` unset for Chromium and Nix `ffmpeg`.
-- Move image fitting into a dedicated detached child subprocess (`image-worker.ts`, `image.ts`) that scopes `LD_LIBRARY_PATH` to itself so native `@img/sharp-linux-x64` loads, refuses `@img/sharp-wasm32` under Bun (exit code 86, retrying once under `node` when no library path is present), and is `SIGKILL`ed by process group from the parent at 30 s (`ImageFitTimeoutError`).
+- Move image fitting into a dedicated detached child subprocess (`image-worker.mjs`, `image.ts`) that scopes `LD_LIBRARY_PATH` to itself so native `@img/sharp-linux-x64` loads, refuses `@img/sharp-wasm32` under Bun (exit code 86, retrying once under `node` when no library path is present, using plain ESM `.mjs` so Node 24 runs it even inside `node_modules/`), forwards outer `SIGTERM`/exit cleanup to the detached process group, and `SIGKILL`s the process group from the parent at 30 s (`ImageFitTimeoutError`).
 
 ## How it was found
 

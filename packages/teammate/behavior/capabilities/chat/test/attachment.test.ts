@@ -1,4 +1,6 @@
 import { expect, test } from 'bun:test';
+import { existsSync } from 'node:fs';
+import { join } from 'node:path';
 import { Macro } from '@macro-inc/sdk';
 import sharp from 'sharp';
 import { invoke } from '../../../../test/invoke.ts';
@@ -13,9 +15,11 @@ import {
 } from '../attachment-fetch.ts';
 import {
   ImageFitTimeoutError,
+  imageWorkerPath,
   longEdge,
   sharpShrink,
   subprocessShrink,
+  wasmRefusedExitCode,
 } from '../image.ts';
 import { chatModule } from '../index.ts';
 
@@ -140,6 +144,44 @@ test('a capability script without LD_LIBRARY_PATH still shrinks cleanly via the 
     },
   });
   const shrunk = await shrink(tall);
+  expect(shrunk.mimeType).toBe('image/png');
+  expect(shrunk.resized).toBe(true);
+  const meta = await sharp(shrunk.bytes).metadata();
+  expect([meta.width, meta.height]).toEqual([627, longEdge]);
+});
+
+test('when Bun refuses WASM (exit 86), the worker falls back to Node and runs image-worker.mjs even under node_modules', async () => {
+  const node = Bun.which('node');
+  if (node === null) return;
+
+  const tall = await sharp({
+    create: {
+      width: 1200,
+      height: 3000,
+      channels: 4,
+      background: { r: 60, g: 130, b: 200, alpha: 0.6 },
+    },
+  })
+    .png()
+    .toBuffer();
+
+  // Deployed runtime bundles resolve the worker under node_modules/@macro-inc/teammate/.
+  // Node 24 refuses to strip TypeScript types under node_modules, so the worker must be .mjs.
+  const nodeModulesWorker = join(
+    import.meta.dir,
+    '../../../../../../node_modules/@macro-inc/teammate/behavior/capabilities/chat/image-worker.mjs'
+  );
+  const workerPath = existsSync(nodeModulesWorker)
+    ? nodeModulesWorker
+    : imageWorkerPath;
+
+  const fallback = subprocessShrink({
+    command: [process.execPath, '-e', `process.exit(${wasmRefusedExitCode})`],
+    workerPath,
+    nodeBinary: node,
+    env: { PATH: process.env.PATH, HOME: process.env.HOME },
+  });
+  const shrunk = await fallback(tall);
   expect(shrunk.mimeType).toBe('image/png');
   expect(shrunk.resized).toBe(true);
   const meta = await sharp(shrunk.bytes).metadata();

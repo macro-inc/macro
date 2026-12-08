@@ -5,10 +5,12 @@
  * transparency or JPEG (quality 85) otherwise, and writes a JSON header line
  * followed by the raw output bytes to stdout.
  *
- * Uses only Node-compatible APIs and no relative `.ts` imports so both Bun and
- * Node can execute it directly. Under Bun, refuses sharp's WebAssembly
- * fallback (`@img/sharp-wasm32`), whose Emscripten pthreads deadlock on
- * `Atomics.wait` and freeze the main thread.
+ * Plain ESM JavaScript (`.mjs`) with only Node-compatible APIs so both Bun and
+ * Node can execute it directly, including when resolved under `node_modules/`
+ * in a deployed runtime bundle (Node 24 refuses to strip TypeScript types under
+ * `node_modules/`). Under Bun, refuses sharp's WebAssembly fallback
+ * (`@img/sharp-wasm32`), whose Emscripten pthreads deadlock on `Atomics.wait`
+ * and freeze the main thread.
  */
 import { z } from 'zod';
 
@@ -22,15 +24,15 @@ const defaultMaxEdge = 1568;
 
 const MaxEdge = z.coerce.number().int().positive();
 
-const readStdin = async (): Promise<Buffer> => {
-  const chunks: Buffer[] = [];
+const readStdin = async () => {
+  const chunks = [];
   for await (const chunk of process.stdin) {
     chunks.push(Buffer.isBuffer(chunk) ? chunk : Buffer.from(chunk));
   }
   return Buffer.concat(chunks);
 };
 
-const writeStdout = (chunk: Uint8Array): Promise<void> =>
+const writeStdout = (chunk) =>
   new Promise((resolve, reject) => {
     process.stdout.write(chunk, (error) => {
       if (error != null) reject(error);
@@ -38,7 +40,7 @@ const writeStdout = (chunk: Uint8Array): Promise<void> =>
     });
   });
 
-const main = async (): Promise<void> => {
+const main = async () => {
   const maxEdgeArg = process.argv[2];
   const maxEdge =
     maxEdgeArg === undefined ? defaultMaxEdge : MaxEdge.parse(maxEdgeArg);
@@ -82,7 +84,7 @@ const main = async (): Promise<void> => {
 
 try {
   await main();
-} catch (error: unknown) {
+} catch (error) {
   const message = error instanceof Error ? error.message : String(error);
   process.stderr.write(`${message}\n`);
   process.exit(1);
