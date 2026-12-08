@@ -241,9 +241,7 @@ fn status<Server>(key: &ConnectorKey, connection: &SourceConnection<Server>) -> 
 
     match (key, connection.grant) {
         (_, GrantState::Working | GrantState::NeedsScope)
-        | (ConnectorKey::Server(_), GrantState::Missing) => {
-            Status::Connected
-        }
+        | (ConnectorKey::Server(_), GrantState::Missing) => Status::Connected,
         (_, GrantState::Dead) | (ConnectorKey::App(_), GrantState::Missing) => Status::NeedsReauth,
     }
 }

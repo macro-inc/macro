@@ -200,8 +200,7 @@ export function LeftoverRow(props: { leftover: Leftover }) {
       .with('connected', () => (
         <ConnectionRowActions
           primary={
-            props.leftover.kind === 'app' &&
-            props.leftover.needsMoreAccess ? (
+            props.leftover.kind === 'app' && props.leftover.needsMoreAccess ? (
               <ConnectAction
                 label="Grant access"
                 onClick={startConnect}

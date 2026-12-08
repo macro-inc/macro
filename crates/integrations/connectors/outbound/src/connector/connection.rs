@@ -101,7 +101,10 @@ impl GrantConnection {
         let Ok(mut headers) = self.headers(&Method::POST, url).await else {
             return;
         };
-        headers.insert(header::CONTENT_TYPE, HeaderValue::from_static("application/json"));
+        headers.insert(
+            header::CONTENT_TYPE,
+            HeaderValue::from_static("application/json"),
+        );
         headers.insert(
             header::ACCEPT,
             HeaderValue::from_static("application/json, text/event-stream"),
