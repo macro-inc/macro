@@ -1,0 +1,9 @@
+# Seeds for failure cases proptest has generated in the past. It is
+# automatically read and these particular cases re-run before any
+# novel cases are generated.
+#
+# It is recommended to check this file in to source control so that
+# everyone who runs the test benefits from these saved cases.
+cc 6caef38e30f4e4e8d2fc9c8cd97ffda60baba5ae1d97fa69e626169abc5f886a # shrinks to connect = [(ConnectorId("stripe"), Surfaces { mcp: true, api: false, api_names_account: false, api_downloads: false })], connections = [SourceConnection { source: Native, key: Server(ServerUrl("https://mcp.stripe.com")), source_id: "000", enabled: false, grant: Working, mcp: true, api: false, .. }]
+cc bf8c30e912e67484e64a88036386107e76089e5601e1e6d58d933dd2317a599d # shrinks to macro_connect_enabled = On, connect = [(ConnectorId("confluence"), Surfaces { mcp: true, api: true, api_names_account: false, api_downloads: false })], connections = [SourceConnection { source: Native, key: Server(ServerUrl("https://mcp.atlassian.com/v1/sse")), source_id: "000", enabled: true, grant: Working, mcp: true, api: true, .. }]
+cc ab32707edc4d44e03ef7fab616e969e93af75c06be737835fa481101571d7775 # shrinks to macro_connect_enabled = On, connect = [(ConnectorId("jira"), Surfaces { mcp: true, api: false, api_names_account: false, api_downloads: false })], connections = [SourceConnection { source: Native, key: Server(ServerUrl("https://mcp.atlassian.com/v1/sse")), source_id: "000", enabled: true, grant: Working, mcp: true, api: false, .. }]

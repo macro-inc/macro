@@ -149,7 +149,7 @@ fn github_macro_connect_off_counts_the_account_link() {
 }
 
 #[test]
-fn github_account_link_wins_even_when_connect_lists_it() {
+fn github_macro_connect_on_still_counts_the_account_link() {
     let resolution = run(MacroConnectEnabledFlag::On, every_source(app_key("github")));
     assert_eq!(
         handle_name(&resolution, &app_key("github")).as_deref(),
@@ -158,7 +158,7 @@ fn github_account_link_wins_even_when_connect_lists_it() {
 }
 
 #[test]
-fn github_link_remains_connected_when_connect_lists_it() {
+fn github_macro_connect_on_with_only_the_link_is_connected() {
     let resolution = run(
         MacroConnectEnabledFlag::On,
         vec![held(SourceKind::GithubLink, app_key("github"))],

@@ -149,6 +149,7 @@ pub(crate) fn counted_source(
     macro_connect_enabled: MacroConnectEnabledFlag,
     connect: &ConnectSupport,
 ) -> Option<SourceKind> {
+    // Macro's GitHub account link never moves to Connect.
     if *app == ConnectorId::github() {
         Some(SourceKind::GithubLink)
     } else if macro_connect_enabled == MacroConnectEnabledFlag::On

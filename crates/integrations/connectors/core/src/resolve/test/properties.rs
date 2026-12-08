@@ -257,7 +257,9 @@ proptest! {
             let held_through_connect = connections.iter().any(|input| {
                 input.source == SourceKind::Connect && input.key == ConnectorKey::App(app.clone())
             });
-            if app != ConnectorId::github() && connect.surfaces(&app).is_some() && !held_through_connect {
+            let counts_connect = designated(MacroConnectEnabledFlag::On, &connect, &app)
+                == Some(SourceKind::Connect);
+            if counts_connect && !held_through_connect {
                 prop_assert_eq!(resolution.mcp.status(&ConnectorKey::App(app)), Status::NotConnected);
             }
         }
