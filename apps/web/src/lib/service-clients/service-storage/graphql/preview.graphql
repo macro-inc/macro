@@ -115,3 +115,12 @@ fragment ItemPreviewFields on GraphqlSoupEntity {
 	}
     ... on GraphqlSoupInitiative { appearance }
 }
+
+# Cached company titles remain readable before the logo projection is hydrated.
+fragment ItemPreviewCompanyCachedIdentity on GraphqlSoupCrmCompany {
+  __typename
+  id
+  displayName
+  companyName: name
+  domains
+}
