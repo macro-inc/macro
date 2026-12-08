@@ -1,0 +1,21 @@
+apps/web/src/features/settings/connections/integrations-view.tsx
+  s_099fba25aca65c::t_947edef91045a9 46,48
+apps/web/src/lib/service-clients/service-cognition/client.ts
+  s_099fba25aca65c::t_a0d34b7b83c908 22,28,221-232,243-244,248-251
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "051fd27276546dba0ee6511cab6ce832f4f633cd",
+  "prompts": {},
+  "sessions": {
+    "s_099fba25aca65c": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "dea7a9b1-7002-4523-b6ec-420e0adbc9b3",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

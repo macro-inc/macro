@@ -1,0 +1,87 @@
+.sqlx/query-0e9cf0711ae9ce6d3505662c9e17bb84165a17d0b77013f69057b42fcb2a8de0.json
+  s_5d1882011a9f38::t_bc85b80e57832a 1-18
+.sqlx/query-39d56de9b1961cad21d61ff10b9187c9362c704fc21b946478b9e4e21500ee2c.json
+  s_5d1882011a9f38::t_d13036b186cdc4 1-46
+.sqlx/query-45bfa882e9b8ca94c1c8a8dc848277dbbee57ae8dca3305017ffe8930c3995a8.json
+  s_5d1882011a9f38::t_59d1737891fe17 1-35
+.sqlx/query-45c3d3852ac56e799b8478a2042eaf34ca7786d747a81a04965590ae71217491.json
+  s_5d1882011a9f38::t_8781a1619b5d8d 1-15
+.sqlx/query-476d4f01cf3e22b84b35ce750b663072bb0fdb47432f685ddd9802db51a67134.json
+  s_5d1882011a9f38::t_6d7f2456629e57 1-35
+.sqlx/query-4840af80106a46d73480ef03ae63e1c372b41965cdcb88868d713b05011f098e.json
+  s_5d1882011a9f38::t_8f2ec18b80b43d 1-19
+.sqlx/query-539ba816f12d8bcacd2773b5594a7fb5481831a64152a1ea48b7279b12eafdc6.json
+  s_5d1882011a9f38::t_3f8ad9dcb02eb6 1-22
+.sqlx/query-5a143c50e12a262e2ff89df0a5e07b77be94315290ddb400f90edb0f1cddef84.json
+  s_5d1882011a9f38::t_8068add7ced6ff 1-22
+.sqlx/query-5fe9275e2d7a526d3467ca661dcb3cff22bc5db8aa05b4e6fe7764838c33b8c7.json
+  s_5d1882011a9f38::t_5167fdef80334a 1-20
+.sqlx/query-65f37d581a44bdab2ab57c831e13411f61c8ba44cb1103c1668b103fb7425e72.json
+  s_5d1882011a9f38::t_2afb85060a41e1 1-14
+.sqlx/query-670653d6680e00d537ef7301f66fd2889fe4cdf8dad5fede9c2db0c38d578e1c.json
+  s_5d1882011a9f38::t_e68c28093f4412 1-22
+.sqlx/query-847ada024b56d23c9ba8881fa238e34bf9d6deedceb5a1582bd65135ec9a0e8c.json
+  s_5d1882011a9f38::t_7b761170aa40b8 1-16
+.sqlx/query-a18b0df7471ea722b97092a6c6bda6844d60e4936f5b7c7dc080c3e9e428e379.json
+  s_5d1882011a9f38::t_d390e75420ec3f 1-15
+.sqlx/query-dd808fd2427facdec6c7cca71f29f9d813089d47af9687e366ec4ea51204535a.json
+  s_5d1882011a9f38::t_2d23025b1e7250 1-16
+.sqlx/query-e0775b01751cda391be1d86e34791479fc7847eda490c06514bf412f3cd9dc27.json
+  s_5d1882011a9f38::t_67a871fdb67644 1-16
+.sqlx/query-e3e2163a0fc61970d294dec1a5317e3724d6270d793ffd713c82511e4d65945d.json
+  s_5d1882011a9f38::t_40906a64e44b32 1-20
+.sqlx/query-f307b2eadc5f004b6091d93e47a4ac74ce12ea72f0d6d9124abe79cc9e56b79d.json
+  s_5d1882011a9f38::t_adc3f029a6eb94 1-14
+.sqlx/query-fadb9e79d7cdbc8d3030802d53abae0e92e726ee5d8e18f7fd5d9b928547e995.json
+  s_5d1882011a9f38::t_113bfe334c3edc 1-17
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequest.ts
+  s_1cc69024e0baa4::t_552a31ecd2f3b9 1-24
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestCode.ts
+  s_1cc69024e0baa4::t_8b4c2858557f98 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestError.ts
+  s_1cc69024e0baa4::t_b5ffa3228041ec 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/finishConnectRequestIss.ts
+  s_1cc69024e0baa4::t_1554b9a7f2a6aa 1-11
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/removedConnector.ts
+  s_1cc69024e0baa4::t_d96807418471d2 1-14
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/removedConnectorVendorRevoke.ts
+  s_1cc69024e0baa4::t_050d0ca12bc36c 1-9
+apps/web/src/lib/service-clients/service-cognition/generated/client.ts
+  s_ddd049938c3cb3::t_199e42602b3c43 38,65,1417-1491,1568-1570,1598,4028-4030,4059
+apps/web/src/lib/service-clients/service-cognition/generated/schemas/index.ts
+  s_ddd049938c3cb3::t_1221c63cd65a72 168-171,313-314,454
+apps/web/src/lib/service-clients/service-cognition/openapi.json
+  s_ddd049938c3cb3::t_8fb4c9df722a7a 1214-1282,1379-1387,3481-3489,6179-6201,7863-7879,9147-9151
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "bca7b66727afcbc69f3549d4e12b587b7bfa9a62",
+  "prompts": {},
+  "sessions": {
+    "s_1cc69024e0baa4": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "d4f7cefa-f0ff-4daa-975f-332789aee290",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_5d1882011a9f38": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "99e010f5-32a5-4e71-867a-34828b4ffc4c",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_ddd049938c3cb3": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "0e2bcae4-2204-4169-85b3-5f86c941c33c",
+        "model": "unknown"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
