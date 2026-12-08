@@ -303,6 +303,8 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
+   * Query pipeline rows; `maxItems` caps results.
+   *
    * Query pipeline rows, optionally restricting the query to typed row handles; `maxItems` caps the total.
    *
    * @readonly
@@ -341,6 +343,8 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
+   * Add companies or contacts as pipeline entries.
+   *
    * Add companies or contacts as entries (deals), filling fields by name: a
    * stage by its label, a person as `'me'` or an email. A generic pipeline's
    * entries name no record, only fields. A record already in the pipeline is
@@ -382,6 +386,8 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
+   * Set entry fields by name, atomically.
+   *
    * Set fields of entries by name, all or nothing: a stage by its label, a
    * person as `'me'` or an email, `null` to empty. Name an entry, or a company
    * or contact with exactly one entry here. Pass `baseVersion` (from
@@ -436,6 +442,8 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
+   * Delete entries by entry, company or contact.
+   *
    * Delete entries: each entry given, and every entry of each company or
    * contact given. The companies and contacts stay in the CRM. Returns the
    * deleted entries as they were.

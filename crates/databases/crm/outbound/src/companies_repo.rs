@@ -15,6 +15,7 @@ mod contact_filing;
 mod contact_listing;
 #[cfg(feature = "merge")]
 pub(crate) mod contact_merge;
+mod contact_phones;
 mod contact_update;
 mod email_policy;
 mod email_privacy;
@@ -757,6 +758,7 @@ impl CompaniesRepositoryImpl {
                     WHERE ce.contact_id = ct.id
                     ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT ce.email FROM crm_contact_emails ce
                     WHERE ce.contact_id = ct.id
@@ -3036,6 +3038,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     WHERE ce.contact_id = ct.id
                     ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT ce.email FROM crm_contact_emails ce
                     WHERE ce.contact_id = ct.id
@@ -3092,6 +3095,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 email: row.email,
                 name: row.name,
                 linkedin_url: row.linkedin_url,
+                phones: row.phones,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
                 last_interaction: row.last_interaction,
@@ -3132,6 +3136,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     WHERE ce.contact_id = ct.id
                     ORDER BY ce.email <> LOWER(BTRIM(ct.email)), ce.created_at, ce.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT ce.email FROM crm_contact_emails ce
                     WHERE ce.contact_id = ct.id
@@ -3171,6 +3176,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 email: row.email,
                 name: row.name,
                 linkedin_url: row.linkedin_url,
+                phones: row.phones,
                 hidden: row.hidden,
                 first_interaction: row.first_interaction,
                 last_interaction: row.last_interaction,
@@ -3209,6 +3215,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                     WHERE held.contact_id = ct.id
                     ORDER BY held.email <> LOWER(BTRIM(ct.email)), held.created_at, held.email
                 ) AS "emails!",
+                ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = ct.id ORDER BY p.created_at, p.phone) AS "phones!",
                 ARRAY(
                     SELECT held.email FROM crm_contact_emails held
                     WHERE held.contact_id = ct.id
@@ -3248,6 +3255,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             email: row.email,
             name: row.name,
             linkedin_url: row.linkedin_url,
+            phones: row.phones,
             hidden: row.hidden,
             first_interaction: row.first_interaction,
             last_interaction: row.last_interaction,

@@ -21,6 +21,7 @@ reqwest = { workspace = true, optional = true }
 static_file_service_client = { workspace = true, optional = true }
 macro_tower_layers = { workspace = true, optional = true }
 service_urls = { workspace = true }
+phone_number = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 async-trait = { workspace = true }

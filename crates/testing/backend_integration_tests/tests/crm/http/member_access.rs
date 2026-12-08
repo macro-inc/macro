@@ -145,11 +145,14 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
     .await?;
     let contact = Uuid::now_v7();
     sqlx::query!("INSERT INTO crm_contacts (id, company_id, email, first_interaction, last_interaction) VALUES ($1, $2, 'contact@company.example.com', now(), now())", contact, company).execute(&pool).await?;
+    let phone_rollout = crm_core::contact_phones::ContactPhonesRollout::default();
+    phone_rollout.set(true);
     let service = Arc::new(
         CrmServiceImpl::new(
             CompaniesRepositoryImpl::new(pool.clone()),
             NoOpCompanyMetadataResolver,
         )
+        .with_phone_rollout(std::sync::Arc::new(phone_rollout))
         .with_company_logo_images(Arc::new(LogoImages)),
     );
     let access = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
@@ -195,6 +198,11 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
         .route(
             "/crm/companies/{company_id}",
             get(axum_router::get_company::handler::<_, (), _, _>),
+        )
+        .route(
+            "/crm/contacts/{contact_id}/phones",
+            get(axum_router::contact_phones::get_handler::<_, (), _, _>)
+                .put(axum_router::contact_phones::set_handler::<_, (), _, _>),
         )
         .route(
             "/crm/contacts/{contact_id}",
@@ -245,9 +253,36 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
             serde_json::from_slice(&axum::body::to_bytes(authority.into_body(), 4096).await?)?;
         assert_eq!(authority["team_id"], team.to_string());
         assert_eq!(authority["allowed"], enabled);
+        for body in [
+            serde_json::json!({"phones": ["+12025550143"]}),
+            serde_json::json!({"phones": ["+12025550144"], "append": true}),
+            serde_json::json!({"phones": ["+12025550145"]}),
+            serde_json::json!({"phones": []}),
+        ] {
+            let response = app
+                .clone()
+                .oneshot(
+                    Request::builder()
+                        .method("PUT")
+                        .uri(format!("/crm/contacts/{contact}/phones"))
+                        .header("authorization", "Bearer member")
+                        .header("content-type", "application/json")
+                        .body(Body::from(body.to_string()))?,
+                )
+                .await?;
+            if enabled {
+                assert_eq!(response.status(), StatusCode::OK);
+            } else {
+                assert!(matches!(
+                    response.status(),
+                    StatusCode::UNAUTHORIZED | StatusCode::FORBIDDEN | StatusCode::NOT_FOUND
+                ));
+            }
+        }
         for path in [
             format!("/crm/companies/{company}"),
             format!("/crm/contacts/{contact}"),
+            format!("/crm/contacts/{contact}/phones"),
             "/crm/contacts".into(),
             "/crm/settings".into(),
         ] {

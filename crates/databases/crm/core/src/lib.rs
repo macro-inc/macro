@@ -91,6 +91,9 @@ pub mod record_import;
 /// Merging duplicate companies or contacts into the one that stays.
 pub mod record_merge;
 
+/// Owner-only record visibility, eligibility and staged authoring.
+pub mod record_visibility;
+
 /// Pipeline outcome and per-amount currency fields.
 pub mod pipeline_commercial;
 
@@ -103,3 +106,5 @@ pub mod company_domains;
 pub mod company_search;
 /// A person's LinkedIn profile link, as it is stored.
 pub(crate) mod contact_linkedin;
+/// Contact telephone values and storage port.
+pub mod contact_phones;

@@ -8264,6 +8264,25 @@ export const createCrmCompanyResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -8425,6 +8444,25 @@ export const getCompanyByDomainResponse = zod
                       .optional()
                       .describe(
                         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+                      ),
+                    phones: zod
+                      .array(
+                        zod
+                          .object({
+                            formatted: zod
+                              .string()
+                              .describe('Number formatted for reading.'),
+                            phone: zod
+                              .string()
+                              .describe('E.164 number used in a tel: link.'),
+                          })
+                          .describe(
+                            'A canonical dial target with its human-readable label.'
+                          )
+                      )
+                      .optional()
+                      .describe(
+                        'Phone numbers; omitted by servers that predate phone editing.'
                       ),
                     updatedAt: zod.iso
                       .datetime({})
@@ -8746,6 +8784,25 @@ export const getCompanyResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -8889,6 +8946,19 @@ export const listCompanyContactsResponseItem = zod
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
       ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -8988,6 +9058,19 @@ export const createCrmContactResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -9104,6 +9187,25 @@ export const listCompanyContactsPageResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -9213,6 +9315,25 @@ export const addCrmCompanyDomainResponse = zod
               .optional()
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+              ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
               ),
             updatedAt: zod.iso
               .datetime({})
@@ -9373,6 +9494,25 @@ export const removeCrmCompanyDomainResponse = zod
               .optional()
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+              ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
               ),
             updatedAt: zod.iso
               .datetime({})
@@ -9630,6 +9770,25 @@ export const searchContactsResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -9728,6 +9887,19 @@ export const createCrmTeamContactResponse = zod
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
       ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -9817,6 +9989,25 @@ export const getContactByEmailResponse = zod
               .describe(
                 'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
               ),
+            phones: zod
+              .array(
+                zod
+                  .object({
+                    formatted: zod
+                      .string()
+                      .describe('Number formatted for reading.'),
+                    phone: zod
+                      .string()
+                      .describe('E.164 number used in a tel: link.'),
+                  })
+                  .describe(
+                    'A canonical dial target with its human-readable label.'
+                  )
+              )
+              .optional()
+              .describe(
+                'Phone numbers; omitted by servers that predate phone editing.'
+              ),
             updatedAt: zod.iso
               .datetime({})
               .describe('When the contact record was last updated.'),
@@ -9902,6 +10093,19 @@ export const getContactResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -10025,6 +10229,19 @@ export const setCrmContactCompanyResponse = zod
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
       ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -10103,6 +10320,19 @@ export const unlinkCrmContactCompanyResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -10191,6 +10421,19 @@ export const setCrmContactEmailResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -10282,6 +10525,19 @@ export const addCrmContactEmailResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -10375,6 +10631,19 @@ export const removeCrmContactEmailResponse = zod
       .optional()
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
       ),
     updatedAt: zod.iso
       .datetime({})
@@ -10483,6 +10752,19 @@ export const setCrmContactLinkedinResponse = zod
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
       ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -10561,6 +10843,19 @@ export const removeCrmContactLinkedinResponse = zod
       .describe(
         'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
       ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
     updatedAt: zod.iso
       .datetime({})
       .describe('When the contact record was last updated.'),
@@ -10589,6 +10884,205 @@ export const setCrmContactNameBody = zod
       ),
   })
   .describe('Request body for `PUT \/contacts\/{contact_id}\/name`.');
+
+/**
+ * @summary Read a person's phone numbers, subject to the contact's visibility.
+ */
+export const getCrmContactPhonesParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to read'),
+});
+
+export const getCrmContactPhonesResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
+
+/**
+ * @summary Set a contact's phone numbers, for anyone who may rename the contact.
+Replaces existing numbers, or adds to them when append is true. Idempotent.
+ */
+export const setCrmContactPhonesParams = zod.object({
+  contact_id: zod.uuid().describe('The contact to update'),
+});
+
+export const setCrmContactPhonesBody = zod
+  .object({
+    append: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Add CSV-imported numbers without replacing existing values. Defaults to false.'
+      ),
+    phones: zod
+      .array(zod.string())
+      .describe(
+        'Numbers with country codes. An empty list clears numbers only when append is false or omitted.'
+      ),
+  })
+  .describe("Set a contact's phone numbers.");
+
+export const setCrmContactPhonesResponse = zod
+  .object({
+    companyDomain: zod
+      .boolean()
+      .optional()
+      .describe(
+        "Whether the contact has an address on one of its company's domains.\nSuch a contact cannot be unlinked from the company or moved to another.\nOlder servers omit this classification; clients must then keep it read-only."
+      ),
+    companyDomainEmails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        "The addresses on one of the company's domains. The last one cannot be\nremoved while the contact is linked to the company."
+      ),
+    companyId: zod
+      .uuid()
+      .nullish()
+      .describe(
+        'The id of the company the contact belongs to; absent for a\ncontact without a company.'
+      ),
+    createdAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was created.'),
+    email: zod
+      .string()
+      .nullish()
+      .describe(
+        "The contact's primary email address; absent for contacts added by\nname alone."
+      ),
+    emails: zod
+      .array(zod.string())
+      .optional()
+      .describe(
+        'Every address the contact is known by: the primary first, then the\nrest oldest first. Older servers omit it; clients then show `email`.'
+      ),
+    firstInteraction: zod.iso
+      .datetime({})
+      .describe('Earliest known interaction with this contact.'),
+    hidden: zod
+      .boolean()
+      .describe(
+        'Whether the contact is hidden from CRM listings for the\nrequesting team. Non-admin viewers never see `hidden = true`\nrows (the endpoint filters them out); admin\/owner callers see\nhidden contacts so they can render the right toggle state.'
+      ),
+    id: zod.uuid().describe('The id of the contact record.'),
+    lastInteraction: zod.iso
+      .datetime({})
+      .describe('Most recent known interaction with this contact.'),
+    linkedinUrl: zod
+      .string()
+      .nullish()
+      .describe(
+        "The person's LinkedIn profile (`https:\/\/www.linkedin.com\/in\/<slug>`),\nnull when unset. Older servers omit it; clients then can't set one."
+      ),
+    name: zod
+      .string()
+      .nullish()
+      .describe('Display name observed for the contact, if any.'),
+    personalEmail: zod
+      .boolean()
+      .optional()
+      .describe(
+        'Whether the primary address uses a known personal provider. Linking\nor switching the company needs this and `companyDomain = false`.\nOlder servers omit this classification; clients must then keep it read-only.'
+      ),
+    phones: zod
+      .array(
+        zod
+          .object({
+            formatted: zod.string().describe('Number formatted for reading.'),
+            phone: zod.string().describe('E.164 number used in a tel: link.'),
+          })
+          .describe('A canonical dial target with its human-readable label.')
+      )
+      .optional()
+      .describe(
+        'Phone numbers; omitted by servers that predate phone editing.'
+      ),
+    updatedAt: zod.iso
+      .datetime({})
+      .describe('When the contact record was last updated.'),
+  })
+  .describe(
+    'A CRM contact as returned by `GET \/crm\/companies\/{company_id}\/contacts`.'
+  );
 
 /**
  * @summary Read the caller's mailbox consent and both exclusion lists.
