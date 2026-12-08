@@ -21,16 +21,27 @@ import { createServer } from 'vite';
 /** Module requests that do not run through import analysis. */
 const NOT_CRAWLED =
   /[?&](url|raw|inline|init)\b|\.(css|wasm|png|jpe?g|gif|webp|svg|woff2?|ttf|glb|mp4|webm|mov)(\?|$)/;
+/** A `?worker&url` import is a module exporting the worker entry's URL. */
+const WORKER_IMPORT = /[?&](shared)?worker\b(?!.*[?&]inline\b)/;
 /** Worker entry URLs Vite writes into the module that starts the worker. */
 const WORKER_URL = /["'](\/[^"']+\?worker_file[^"']*)["']/g;
 const CONCURRENCY = 32;
 
+const crawled = (url: string) => WORKER_IMPORT.test(url) || !NOT_CRAWLED.test(url);
+
+/** The modules an HTML entry loads: module script sources, and the absolute
+ * paths inline module scripts import. */
 function moduleScripts(htmlPath: string): string[] {
   const html = readFileSync(htmlPath, 'utf8');
-  const scripts = html.matchAll(
-    /<script\b[^>]*type="module"[^>]*\bsrc="([^"]+)"/g
+  const sources = [...html.matchAll(/<script\b[^>]*type="module"[^>]*\bsrc="([^"]+)"/g)].map(
+    (match) => match[1] ?? ''
   );
-  return [...scripts].map((match) => match[1]);
+  const inline = [...html.matchAll(/<script\b[^>]*type="module"[^>]*>([\s\S]*?)<\/script>/g)]
+    .flatMap((match) => [
+      ...(match[1] ?? '').matchAll(/(?:\bfrom|\bimport\s*\(?)\s*["'](\/[^"']+)["']/g),
+    ])
+    .map((match) => match[1] ?? '');
+  return [...sources, ...inline];
 }
 
 function errorLine(error: unknown): string {
@@ -95,7 +106,7 @@ async function main() {
           importers.set(file, [...(importers.get(file) ?? []), url]);
           continue;
         }
-        if (seen.has(next) || NOT_CRAWLED.test(next)) continue;
+        if (seen.has(next) || !crawled(next)) continue;
         seen.add(next);
         pending.push(next);
       }
@@ -131,8 +142,10 @@ async function main() {
       `Crawled ${seen.size} modules from ${htmlEntries.length} HTML entries; the startup scan found ${scanned.size} dependencies.`
     );
     if (failures.length > 0) {
-      console.log(`${failures.length} modules failed to transform (not counted):`);
-      for (const failure of failures.slice(0, 20)) console.log(`  ${failure}`);
+      // What only they import went unchecked.
+      console.error(`${failures.length} modules failed to transform:`);
+      for (const failure of failures.slice(0, 20)) console.error(`  ${failure}`);
+      process.exitCode = 1;
     }
     if (late.length > 0) {
       console.error(
