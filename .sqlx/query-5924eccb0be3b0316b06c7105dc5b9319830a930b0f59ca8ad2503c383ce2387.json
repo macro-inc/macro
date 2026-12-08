@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT (\n                    EXISTS (SELECT 1 FROM action_execution_record WHERE id = $1 AND action_id = $2)\n                    OR EXISTS (SELECT 1 FROM scheduled_action WHERE id = $2 AND claim_token = $1)\n                    OR EXISTS (\n                        SELECT 1 FROM scheduled_action_cascade_run\n                        WHERE parent_run_id = $1 AND parent_action_id = $2\n                          AND outcome = 'admitted'\n                    )\n                    OR EXISTS (\n                        SELECT 1 FROM scheduled_action_cascade_run\n                        WHERE parent_run_id = $1 AND parent_action_id = $2\n                          AND outcome <> 'admitted'\n                    )\n                ) AS \"owned!\"\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "owned!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "5924eccb0be3b0316b06c7105dc5b9319830a930b0f59ca8ad2503c383ce2387"
+}

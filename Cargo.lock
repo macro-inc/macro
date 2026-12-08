@@ -23488,13 +23488,16 @@ dependencies = [
 name = "routines_inbound"
 version = "0.1.0"
 dependencies = [
+ "agent_attribution",
  "ai_toolset",
  "anyhow",
  "async-trait",
+ "macro_user_id",
  "routines_core",
  "schemars 1.2.1",
  "serde",
  "serde_json",
+ "tokio",
  "uuid",
  "workspace-hack",
 ]
@@ -23503,6 +23506,7 @@ dependencies = [
 name = "routines_outbound"
 version = "0.1.0"
 dependencies = [
+ "agent_attribution",
  "ai_toolset",
  "anyhow",
  "async-trait",

@@ -272,6 +272,8 @@ pub(crate) async fn api_context(deps: ApiDependencies) -> anyhow::Result<ApiCont
     let outlook_api =
         outlook_mailbox_api(email_api_client_outbound::microsoft_gate::RequestBudget::Live)?;
     let transfer_bytes = Arc::new(email_core::mailbox::drafts::content::DraftContentService {
+        // Reads draft bytes only; nothing here sends.
+        cascade_header: None,
         repository: EmailPgRepo::new(
             db.clone(),
             std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),

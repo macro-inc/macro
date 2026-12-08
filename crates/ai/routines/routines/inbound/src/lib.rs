@@ -22,8 +22,31 @@ use uuid::Uuid;
 pub struct RoutineToolContext {
     /// Owning-service client.
     pub service: Option<Arc<dyn RoutineService>>,
+    /// The routine run's cascade the calling agent session works in, set by
+    /// the host per turn: routines these tools start or arm continue that
+    /// run's chain, and are refused when that would close a cycle.
+    pub cascade: Option<agent_attribution::Cascade>,
 }
 impl RoutineToolContext {
+    /// Run `work` in the calling session's routine cascade, when it has one,
+    /// so the routine client sends it with the request.
+    async fn in_cascade<F: Future>(&self, work: F) -> F::Output {
+        match self.cascade {
+            Some(cascade) if agent_attribution::context::current_cascade().is_none() => {
+                agent_attribution::context::scope_event(
+                    agent_attribution::context::EventAttribution {
+                        correlation_id: agent_attribution::context::current(),
+                        routine_id: agent_attribution::context::current_routine(),
+                        cascade: Some(cascade),
+                    },
+                    work,
+                )
+                .await
+            }
+            _ => work.await,
+        }
+    }
+
     fn service(&self) -> ToolResult<&dyn RoutineService> {
         self.service.as_deref().ok_or_else(|| {
             error(anyhow::anyhow!(
@@ -75,8 +98,11 @@ impl AsyncTool<RoutineToolContext> for CreateRoutine {
         request: RequestContext,
     ) -> ToolResult<Self::Output> {
         context
-            .service()?
-            .create(&request.user_id, &self.configuration)
+            .in_cascade(
+                context
+                    .service()?
+                    .create(&request.user_id, &self.configuration),
+            )
             .await
             .map_err(error)
     }
@@ -205,8 +231,8 @@ impl AsyncTool<RoutineToolContext> for UpdateRoutine {
                     .await
             }
             RoutineChange::Configuration { configuration } => {
-                service
-                    .update(&request.user_id, self.routine_id, configuration)
+                context
+                    .in_cascade(service.update(&request.user_id, self.routine_id, configuration))
                     .await
             }
         }
@@ -236,8 +262,11 @@ impl AsyncTool<RoutineToolContext> for RunRoutine {
         request: RequestContext,
     ) -> ToolResult<Self::Output> {
         context
-            .service()?
-            .run_now(&request.user_id, self.routine_id)
+            .in_cascade(
+                context
+                    .service()?
+                    .run_now(&request.user_id, self.routine_id),
+            )
             .await
             .map_err(error)
     }
@@ -282,3 +311,6 @@ impl AsyncTool<RoutineToolContext> for DeleteRoutine {
         })
     }
 }
+
+#[cfg(test)]
+mod test;

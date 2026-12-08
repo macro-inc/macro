@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT EXISTS (\n                    SELECT 1 FROM scheduled_action_cascade_run\n                    WHERE action_id = $1 AND event_id = $2 AND outcome = 'admitted'\n                ) AS \"admitted!\"\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "admitted!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "ef23df03b2a91c1be3776caa94c610f8b50c06644a25bed8eb7114100d974672"
+}

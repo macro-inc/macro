@@ -64,6 +64,7 @@ fn prepared() -> PreparedSend {
         source_inbox: None,
         undo_delay_secs: 5,
         message: ResolvedDraftInput {
+            cascade: None,
             draft_generation: 0,
             db_id: message(),
             thread_db_id: input.thread_db_id.unwrap(),

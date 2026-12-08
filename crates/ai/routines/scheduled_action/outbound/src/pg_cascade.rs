@@ -3,7 +3,9 @@
 //! advisory lock, and the history records of refused triggers.
 //!
 //! Lock order is always the action row (the caller's `FOR UPDATE`), then the
-//! chain's advisory lock; nothing takes them in reverse.
+//! chain's advisory lock. Recording a refusal takes no advisory lock: it only
+//! waits on the action row (its foreign key and `notify_once`), and refused
+//! rows never share an index entry with admitted ones.
 
 use agent_attribution::{Cascade, CascadePath};
 use chrono::{DateTime, Timelike, Utc};
@@ -50,6 +52,25 @@ pub(crate) async fn admit_counted(
         runs = tracing::field::Empty,
     );
     async {
+        // A redelivered event already admitted keeps its row, whatever the
+        // chain's counts are now.
+        if let Some(event_id) = event_id {
+            let admitted = sqlx::query_scalar!(
+                r#"
+                SELECT EXISTS (
+                    SELECT 1 FROM scheduled_action_cascade_run
+                    WHERE action_id = $1 AND event_id = $2 AND outcome = 'admitted'
+                ) AS "admitted!"
+                "#,
+                action_id,
+                event_id,
+            )
+            .fetch_one(&mut *tx)
+            .await?;
+            if admitted {
+                return Ok(Ok(()));
+            }
+        }
         sqlx::query!("SET LOCAL statement_timeout = '5s'")
             .execute(&mut *tx)
             .await?;
@@ -99,7 +120,7 @@ pub(crate) async fn admit_counted(
                 (id, cascade_id, parent_run_id, parent_action_id, action_id, depth, path, via,
                  event_id, outcome, run_id)
             VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'admitted', $10)
-            ON CONFLICT (action_id, event_id) DO NOTHING
+            ON CONFLICT (action_id, event_id) WHERE outcome = 'admitted' DO NOTHING
             "#,
             generate_uuid_v7(),
             admission.cascade_id,
@@ -446,6 +467,12 @@ pub(crate) async fn run_chain(
                     OR EXISTS (
                         SELECT 1 FROM scheduled_action_cascade_run
                         WHERE parent_run_id = $1 AND parent_action_id = $2
+                          AND outcome = 'admitted'
+                    )
+                    OR EXISTS (
+                        SELECT 1 FROM scheduled_action_cascade_run
+                        WHERE parent_run_id = $1 AND parent_action_id = $2
+                          AND outcome <> 'admitted'
                     )
                 ) AS "owned!"
                 "#,

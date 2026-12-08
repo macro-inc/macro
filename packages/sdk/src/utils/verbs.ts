@@ -92,7 +92,7 @@ const methods: Record<string, Partial<Record<SdkVerb, string>>> = {
     generated: 'suggestRoutine',
     checked: 'checkScheduledAction',
     listed: 'listScheduledActions listScheduledActionHistory listSuggestions',
-    read: 'getScheduledAction getScheduledActionTemplate reviewSuggestions reviewRoutineSuggestions',
+    read: 'getScheduledAction getScheduledActionTemplate getScheduledActionRunCascade reviewSuggestions reviewRoutineSuggestions',
     created:
       'createScheduledAction spawnSubRoutine addSuggestion nameSuggestionTopic',
     deleted: 'deleteScheduledAction',

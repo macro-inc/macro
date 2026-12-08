@@ -268,6 +268,7 @@ export {
 } from './mentions';
 export type { RequestActivity } from './utils/activity';
 export { MacroRateLimitedError } from './utils/unwrap';
+export { MacroRoutineCascadeError } from './utils/unwrap';
 /**
  * The authenticated SDK client; every namespace hangs off it.
  *
@@ -793,6 +794,9 @@ export type {
 } from './entities/routines/routine';
 export {
   Routine,
+  type RoutineAutomatedRuns,
+  type RoutineBlocked,
+  RoutineChainRun,
   RoutineExecution,
   type RoutineOptions,
 } from './entities/routines/routine';

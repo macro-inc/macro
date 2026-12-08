@@ -5,6 +5,7 @@ edition = "2024"
 publish = false
 
 [dependencies]
+agent_attribution = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 ai_toolset = { workspace = true }
 anyhow = { workspace = true }
@@ -14,3 +15,7 @@ schemars = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 uuid = { workspace = true }
+
+[dev-dependencies]
+macro_user_id = { workspace = true }
+tokio = { workspace = true }

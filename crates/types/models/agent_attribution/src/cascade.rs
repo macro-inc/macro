@@ -7,6 +7,12 @@
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use uuid::Uuid;
 
+/// The header an internal Macro service sends a run's cascade in, beside its
+/// internal API key, when it acts for a run with that key instead of the
+/// run's signed token (an agent's native routine tools). Read only from a
+/// request whose internal key was verified; never from a user's.
+pub const INTERNAL_CASCADE_HEADER: &str = "x-macro-internal-routine-cascade";
+
 /// Longest chain a stamp can describe: the type's bound, above the default
 /// depth limit routines enforce.
 pub const MAX_CASCADE_PATH: usize = 8;
@@ -152,6 +158,17 @@ impl Cascade {
     /// Whether `routine` is part of this chain.
     pub fn contains(&self, routine: Uuid) -> bool {
         self.path.contains(routine)
+    }
+
+    /// The stamp as [`INTERNAL_CASCADE_HEADER`]'s value: JSON.
+    pub fn to_header(&self) -> Option<String> {
+        serde_json::to_string(self).ok()
+    }
+
+    /// The stamp an [`INTERNAL_CASCADE_HEADER`] value carries; `None` when it
+    /// doesn't parse or its path is empty or too long.
+    pub fn from_header(value: &str) -> Option<Self> {
+        serde_json::from_str(value).ok()
     }
 
     /// The stamp of a run of `routine` that this run starts. `None` when the

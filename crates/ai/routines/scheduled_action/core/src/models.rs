@@ -293,6 +293,12 @@ pub struct ActionConfigurationUpdate {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     #[schema(nullable = false)]
     pub automated_runs: Option<crate::cascade::AutomatedRuns>,
+    /// The run whose request makes this update, from its credential, when a
+    /// routine run's work makes it: a once trigger it sets continues that
+    /// run's chain. Never on the wire.
+    #[serde(skip)]
+    #[schema(ignore)]
+    pub armed_by: Option<agent_attribution::Cascade>,
 }
 
 impl ActionConfigurationUpdate {
@@ -313,6 +319,7 @@ impl ActionConfigurationUpdate {
             automated_runs: self.automated_runs.or(stored.automated_runs),
             armed_by: None,
         }
+        .armed_for(self.armed_by)
     }
 }
 

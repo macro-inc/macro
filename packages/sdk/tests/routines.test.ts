@@ -6,7 +6,7 @@ import type {
 } from '../generated/scheduled-action/types.gen';
 import { Link } from '../src/entities/email/link';
 import type { RoutineKnobOptions } from '../src/entities/routines/routine';
-import { Macro } from '../src/macro';
+import { Macro, MacroRoutineCascadeError } from '../src/macro';
 import { MacroApiError } from '../src/utils';
 
 const originalFetch = globalThis.fetch;
@@ -781,4 +781,146 @@ test('spawning a sub-routine sends its id, inputs and when, and refuses an unkno
     } as never),
   ).rejects.toThrow('routines.spawn does not take `input`');
   expect(requests).toHaveLength(1);
+});
+
+test('a run started by another names that run, a refused trigger says why, and the chain reads as handles', async () => {
+  const requests: string[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input);
+      requests.push(new URL(request.url).pathname);
+      if (request.url.endsWith('/history'))
+        return Response.json([
+          {
+            id: 'run-2',
+            action_id: 'routine-1',
+            created_at: '',
+            start_time: '',
+            end_time: '',
+            is_success: true,
+            result: {
+              version: 1,
+              run: {
+                at: '2026-12-07T10:00:00Z',
+                started_by: {
+                  kind: 'event',
+                  event: 'channel.message_posted',
+                  caused_by: { routine_id: 'routine-a', run_id: 'run-a' },
+                },
+                cascade: { id: 'run-a', depth: 1 },
+              },
+            },
+          },
+          {
+            id: 'refused-1',
+            action_id: 'routine-1',
+            created_at: '',
+            start_time: '',
+            end_time: '',
+            is_success: false,
+            result: {
+              version: 1,
+              error: 'Not started',
+              blocked: { reason: 'cycle', via: 'event', count: 2, path: [] },
+            },
+          },
+        ]);
+      return Response.json({
+        cascade_id: 'run-a',
+        root: { routine_id: 'routine-a', routine_name: 'Triage', run_id: 'run-a' },
+        runs: [
+          {
+            id: 'row-1',
+            routine_id: 'routine-1',
+            owner: 'macro|dana@example.test',
+            run_id: 'run-2',
+            parent_run_id: 'run-a',
+            parent_routine_id: 'routine-a',
+            depth: 1,
+            via: 'event',
+            outcome: 'admitted',
+            blocked_count: 0,
+            created_at: '2026-12-07T10:00:00Z',
+          },
+        ],
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const routine = new Macro({
+    token: 'user',
+    hosts: { 'scheduled-action': 'https://routines.test' },
+  }).routines.byId('routine-1');
+  const [started, refused] = await routine.history();
+  expect(started.causedBy?.routine.id).toBe('routine-a');
+  expect(started.causedBy?.run.id).toBe('run-a');
+  expect(started.blocked).toBeUndefined();
+  expect(refused.causedBy).toBeUndefined();
+  expect(refused.blocked).toMatchObject({ reason: 'cycle', count: 2 });
+  const chain = await started.chain();
+  expect(requests.at(-1)).toBe(
+    '/scheduled-actions/routine-1/runs/run-2/cascade',
+  );
+  expect(chain.map((run) => run.routine.id)).toEqual(['routine-a', 'routine-1']);
+  expect(chain[0].routineName).toBe('Triage');
+  expect(chain[1].owner?.id).toBe('macro|dana@example.test');
+  expect(chain[1].startedBy?.id).toBe('run-a');
+});
+
+test('a refused launch from a run throws a typed cascade error', async () => {
+  globalThis.fetch = Object.assign(
+    async () =>
+      Response.json(
+        {
+          error: 'cycle',
+          code: 'cascade_cycle',
+          reason: 'cycle',
+          path: ['routine-1'],
+        },
+        { status: 409 },
+      ),
+    { preconnect: originalFetch.preconnect },
+  );
+  const routine = new Macro({
+    token: 'user',
+    hosts: { 'scheduled-action': 'https://routines.test' },
+  }).routines.byId('routine-1');
+  const error = await routine.execute().catch((caught: unknown) => caught);
+  expect(error).toBeInstanceOf(MacroRoutineCascadeError);
+  expect(error).toMatchObject({ code: 'cascade_cycle', reason: 'cycle' });
+});
+
+test('a routine sets its automated run limit, or takes only people’s changes', async () => {
+  const bodies: unknown[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input);
+      bodies.push(await request.json());
+      return Response.json({
+        ...record,
+        automated_runs: { kind: 'per_hour', runs: 40 },
+      });
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const macro = new Macro({
+    token: 'user',
+    hosts: { 'scheduled-action': 'https://routines.test' },
+  });
+  const options = {
+    name: 'Daily report',
+    trigger: { type: 'cron', schedule: '0 9 * * *', timezone: 'UTC' },
+    prompt: 'Summarize',
+    userPrompt: 'Daily summary',
+  } as const;
+  const routine = await macro.routines.create({
+    ...options,
+    automatedRuns: { perHour: 40 },
+  });
+  expect(await routine.automatedRuns()).toEqual({ perHour: 40 });
+  await routine.update({ ...options, automatedRuns: 'never' });
+  expect(bodies[0]).toMatchObject({
+    automated_runs: { kind: 'per_hour', runs: 40 },
+  });
+  expect(bodies[1]).toMatchObject({ automated_runs: { kind: 'never' } });
 });

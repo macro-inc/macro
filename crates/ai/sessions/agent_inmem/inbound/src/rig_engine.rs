@@ -88,6 +88,7 @@ pub struct RigTurnEngine<Memory> {
     gate: Arc<dyn NativeToolGate>,
     gemini_4_client: Option<Gemini4Client>,
     supported_models: Vec<&'static str>,
+    cascades: Option<Arc<dyn agent_session_core::cascades::SessionCascades>>,
 }
 
 impl<Memory: MemoryService> RigTurnEngine<Memory> {
@@ -111,7 +112,19 @@ impl<Memory: MemoryService> RigTurnEngine<Memory> {
             gate: Arc::new(UngatedNativeTools),
             gemini_4_client: None,
             supported_models: agent_inmem_core::models::advertised_models(&[]),
+            cascades: None,
         }
+    }
+
+    /// Read each turn's session cascade through `cascades`, so the routines
+    /// its native routine tools start or arm continue the run's chain.
+    #[must_use]
+    pub fn with_cascades(
+        mut self,
+        cascades: Arc<dyn agent_session_core::cascades::SessionCascades>,
+    ) -> Self {
+        self.cascades = Some(cascades);
+        self
     }
 
     /// Ask `gate` before each of Macro's own tools runs.
@@ -434,7 +447,8 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
         let session_skills = Arc::clone(&self.session_skills);
         let session_docs = Arc::clone(&self.session_docs);
         let entity_routing = Arc::clone(&self.entity_routing);
-        let tool_context = self.tool_context.clone();
+        let mut tool_context = self.tool_context.clone();
+        let cascades = self.cascades.clone();
         let gate = Arc::clone(&self.gate);
         let gemini_4_client = self.gemini_4_client.clone();
         let metering = agent_loop::MeteringContext::current();
@@ -447,6 +461,23 @@ impl<Memory: MemoryService> TurnEngine for RigTurnEngine<Memory> {
                 let Some(model) = select_auto_model(auto_model.as_ref(), &request).await else {
                     return;
                 };
+                // A routine run's session: its native routine tools carry the
+                // run's cascade. Unread, they can't tell a cycle apart, so the
+                // turn fails rather than launch routines outside the chain.
+                if let Some(cascades) = &cascades {
+                    match cascades.cascade(request.session_id.as_uuid()).await {
+                        Ok(cascade) => tool_context.schedule_tool_context.cascade = cascade,
+                        Err(error) => {
+                            tracing::error!(?error, "could not read the session's routine cascade");
+                            let _ = parts
+                                .send(Err(AgentError::Other(anyhow::anyhow!(
+                                    "the session's routine chain could not be read"
+                                ))))
+                                .await;
+                            return;
+                        }
+                    }
+                }
                 request.model = model;
                 // Every Gemini model replays through one path; any other
                 // model reads the plain history.

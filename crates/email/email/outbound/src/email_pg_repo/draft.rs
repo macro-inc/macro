@@ -729,6 +729,12 @@ pub(super) async fn snapshot_outlook_draft(
                 'body_macro', m.body_macro,
                 'headers_json', m.headers_jsonb,
                 'actor_id', $3::text,
+                'cascade', (
+                    SELECT
+                        cascade
+                    FROM email_scheduled_messages
+                    WHERE
+                        message_id = m.id),
                 'send_time', (
                     SELECT
                         send_time

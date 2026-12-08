@@ -608,6 +608,7 @@ pub fn configuration(events: bool) -> ActionConfiguration {
 /// Clients deployed before the activation endpoint send `enabled` with every update.
 fn update(config: ActionConfiguration) -> ActionConfigurationUpdate {
     ActionConfigurationUpdate {
+        armed_by: None,
         automated_runs: None,
         name: config.name,
         trigger: config.trigger,

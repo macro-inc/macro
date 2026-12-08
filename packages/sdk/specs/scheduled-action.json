@@ -207,7 +207,7 @@
             }
           },
           "409": {
-            "description": "The routine already has the most active sub-routines it can",
+            "description": "The routine already has the most active sub-routines it can; or, for a routine run's request arming a once trigger, a `CascadeRefusedBody` (code `cascade_cycle` or `cascade_limit`)",
             "content": {
               "text/plain": {
                 "schema": {
@@ -753,7 +753,7 @@
             }
           },
           "409": {
-            "description": "The routine already has the most active sub-routines it can",
+            "description": "The routine already has the most active sub-routines it can; or, for a routine run's request arming a once trigger, a `CascadeRefusedBody` (code `cascade_cycle` or `cascade_limit`)",
             "content": {
               "text/plain": {
                 "schema": {
@@ -1702,11 +1702,11 @@
             }
           },
           "409": {
-            "description": "Action is already running",
+            "description": "Action is already running (a plain message), or, for a routine run's request, starting it would close a cycle or pass a chain limit",
             "content": {
-              "text/plain": {
+              "application/json": {
                 "schema": {
-                  "type": "string"
+                  "$ref": "#/components/schemas/CascadeRefusedBody"
                 }
               }
             }
@@ -1867,6 +1867,75 @@
           },
           "404": {
             "description": "No such routine",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/scheduled-actions/{id}/runs/{run_id}/cascade": {
+      "get": {
+        "tags": ["scheduled actions"],
+        "description": "The chain of routines a run of this routine is part of: the chain's first run, and every run another run in it started or was kept from starting. Routines the reader doesn't own are named only by their owner.",
+        "operationId": "get_scheduled_action_run_cascade",
+        "parameters": [
+          {
+            "name": "id",
+            "in": "path",
+            "description": "ID of the scheduled action",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "run_id",
+            "in": "path",
+            "description": "ID of one of its runs: its history record's id",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/RunCascadeResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "No such routine, or the run is not one of its runs",
             "content": {
               "text/plain": {
                 "schema": {
@@ -3631,6 +3700,10 @@
             "$ref": "#/components/schemas/EntityAppearance",
             "description": "An icon and colour an agent picked for what the routine does. Saved\nunless the owner chose the routine's appearance, which only the\nappearance endpoint does; absent leaves the stored one."
           },
+          "automated_runs": {
+            "$ref": "#/components/schemas/AutomatedRuns",
+            "description": "How many runs agents, bots and other routines may start of it an\nhour; absent is the default, 20. A person's change always starts it."
+          },
           "description": {
             "type": "string",
             "description": "What the routine is for, in the owner's words; empty when unset."
@@ -3665,6 +3738,10 @@
           "appearance": {
             "$ref": "#/components/schemas/EntityAppearance",
             "description": "An icon and colour an agent picked, as on create. Saved only when the\nupdate is made for the routine's owner; skipped for anyone else."
+          },
+          "automated_runs": {
+            "$ref": "#/components/schemas/AutomatedRuns",
+            "description": "The routine's own limit on runs agents, bots and other routines\nstart; absent keeps the stored one."
           },
           "description": {
             "type": ["string", "null"],
@@ -3993,6 +4070,250 @@
         },
         "additionalProperties": false
       },
+      "AutomatedRuns": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "Up to `runs` an hour.",
+            "required": ["runs", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["per_hour"]
+              },
+              "runs": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Runs an hour, 1 to 120.",
+                "maximum": 120,
+                "minimum": 1
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "None: only people's changes start it.",
+            "required": ["kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["never"]
+              }
+            }
+          }
+        ],
+        "description": "How many runs agents, bots and other routines may start of a routine. A\nperson's change always starts it."
+      },
+      "BlockReason": {
+        "type": "string",
+        "description": "Why a trigger was kept from starting a run.",
+        "enum": [
+          "cycle",
+          "depth",
+          "fan_out",
+          "cascade_size",
+          "automated_budget"
+        ]
+      },
+      "BlockedRun": {
+        "type": "object",
+        "description": "A trigger that a cycle or a limit kept from starting a run. No agent ran.",
+        "required": ["reason", "via", "count"],
+        "properties": {
+          "caused_by": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/CausedBy",
+                "description": "The run whose change was the trigger; absent for an agent's or a\nbot's change that named no run."
+              }
+            ]
+          },
+          "count": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Triggers folded into this record: 1 for the first.",
+            "minimum": 0
+          },
+          "entity_id": {
+            "type": ["string", "null"],
+            "description": "The item the event was about."
+          },
+          "event": {
+            "type": ["string", "null"],
+            "description": "The event's name, for an event trigger."
+          },
+          "limit": {
+            "type": ["integer", "null"],
+            "format": "int32",
+            "description": "The limit that was reached; absent for a cycle.",
+            "minimum": 0
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The chain's routines, first to the run that triggered it, for the\nloop's message. Empty when no run triggered it."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/BlockReason",
+            "description": "Why it was kept from starting."
+          },
+          "via": {
+            "$ref": "#/components/schemas/CascadeVia",
+            "description": "How the trigger came: an event, run now, or a once trigger."
+          }
+        }
+      },
+      "CascadeRefusedBody": {
+        "type": "object",
+        "description": "A routine run's request refused because it would close a cycle of\nroutines or pass a chain limit: `cascade_cycle` or `cascade_limit`.",
+        "required": ["error", "code", "reason", "path"],
+        "properties": {
+          "code": {
+            "$ref": "#/components/schemas/CascadeRefusedCode",
+            "description": "`cascade_cycle` or `cascade_limit`."
+          },
+          "error": {
+            "type": "string",
+            "description": "Human-readable explanation."
+          },
+          "path": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "The chain's routines, first to the requesting run's."
+          },
+          "reason": {
+            "$ref": "#/components/schemas/BlockReason",
+            "description": "Which limit, or `cycle`."
+          }
+        }
+      },
+      "CascadeRefusedCode": {
+        "type": "string",
+        "description": "Stable codes for a refused launch.",
+        "enum": ["cascade_cycle", "cascade_limit"]
+      },
+      "CascadeRunOutcome": {
+        "type": "string",
+        "description": "What became of a trigger in a chain.",
+        "enum": [
+          "admitted",
+          "cycle",
+          "depth",
+          "fan_out",
+          "cascade_size",
+          "automated_budget"
+        ]
+      },
+      "CascadeRunResponse": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/CascadeRunRoutine",
+            "description": "The routine started, or kept from starting, and its run."
+          },
+          {
+            "type": "object",
+            "required": [
+              "id",
+              "parent_run_id",
+              "parent_routine_id",
+              "depth",
+              "via",
+              "outcome",
+              "blocked_count",
+              "created_at"
+            ],
+            "properties": {
+              "blocked_count": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Further refused triggers folded into this one.",
+                "minimum": 0
+              },
+              "created_at": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it was admitted or first refused."
+              },
+              "depth": {
+                "type": "integer",
+                "format": "int32",
+                "description": "Hops from the chain's first run.",
+                "minimum": 0
+              },
+              "event_id": {
+                "type": ["string", "null"],
+                "format": "uuid",
+                "description": "The event, for an event trigger."
+              },
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The lineage row's id; a refused trigger's history record has it too."
+              },
+              "outcome": {
+                "$ref": "#/components/schemas/CascadeRunOutcome",
+                "description": "Admitted, or why not."
+              },
+              "parent_routine_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "That run's routine."
+              },
+              "parent_run_id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "The run that started it."
+              },
+              "via": {
+                "$ref": "#/components/schemas/CascadeVia",
+                "description": "How it was launched: an event, run now, or a once trigger."
+              }
+            }
+          }
+        ],
+        "description": "One run in a chain: started by another run, or kept from starting."
+      },
+      "CascadeRunRoutine": {
+        "type": "object",
+        "description": "A routine as a chain shows it to its reader.",
+        "required": ["routine_id"],
+        "properties": {
+          "deleted": {
+            "type": "boolean",
+            "description": "Whether it was deleted since."
+          },
+          "owner": {
+            "type": ["string", "null"],
+            "description": "Its owner, when someone else owns it; absent when the reader does or\nit was deleted."
+          },
+          "routine_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The routine."
+          },
+          "routine_name": {
+            "type": ["string", "null"],
+            "description": "Its name, when the reader owns it."
+          },
+          "run_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "The run, when it started: its history record's id."
+          }
+        }
+      },
+      "CascadeVia": {
+        "type": "string",
+        "description": "How a run started by another run was launched.",
+        "enum": ["event", "run_now", "once"]
+      },
       "CatalogEntry": {
         "type": "object",
         "description": "One of Macro's routines, ready to start a new routine from.",
@@ -4090,6 +4411,23 @@
         "type": "string",
         "description": "A filter on the feed. Not kinds: a suggestion may have several.",
         "enum": ["important", "revisit", "save_money", "make_money"]
+      },
+      "CausedBy": {
+        "type": "object",
+        "description": "Which run started a run.",
+        "required": ["routine_id", "run_id"],
+        "properties": {
+          "routine_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The routine whose run it was."
+          },
+          "run_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The run: its history record's id."
+          }
+        }
       },
       "CheckRoutineRequest": {
         "type": "object",
@@ -5099,6 +5437,17 @@
         "description": "Version 1 execution metadata stored in the existing JSON result column.\nNull/string column values predate this envelope and refer to legacy chats.",
         "required": ["version"],
         "properties": {
+          "blocked": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BlockedRun",
+                "description": "Present when a cycle or a limit kept a trigger from starting a run.\nNo step ran; `error` says why for clients that predate this."
+              }
+            ]
+          },
           "condition": {
             "oneOf": [
               {
@@ -6755,6 +7104,47 @@
         },
         "additionalProperties": false
       },
+      "RunCascade": {
+        "type": "object",
+        "description": "A run's place in its chain of routines: the chain's id (its first run's\nid) and how many hops from that run it is.",
+        "required": ["id", "depth"],
+        "properties": {
+          "depth": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Hops from the chain's first run: 0 for the first.",
+            "minimum": 0
+          },
+          "id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The chain: the id of its first run."
+          }
+        }
+      },
+      "RunCascadeResponse": {
+        "type": "object",
+        "description": "A run's chain of routines, for its page: the chain's first run and every\nrun started, or kept from starting, since. Routines another person owns\nare named only by their owner; deleted ones by nothing.",
+        "required": ["cascade_id", "root", "runs"],
+        "properties": {
+          "cascade_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The chain: the id of its first run."
+          },
+          "root": {
+            "$ref": "#/components/schemas/CascadeRunRoutine",
+            "description": "The chain's first run: nothing started it."
+          },
+          "runs": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/CascadeRunResponse"
+            },
+            "description": "Runs other runs started, or were kept from starting, oldest first."
+          }
+        }
+      },
       "RunInfo": {
         "type": "object",
         "description": "What the run page says about a run: what started it, when it counts as\nhappening, and since when.",
@@ -6764,6 +7154,17 @@
             "type": "string",
             "format": "date-time",
             "description": "When the run counts as happening: its trigger's time."
+          },
+          "cascade": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/RunCascade",
+                "description": "The run's chain of routines; absent on runs recorded before chains\nwere."
+              }
+            ]
           },
           "code_acts_as": {
             "oneOf": [
@@ -6815,6 +7216,17 @@
             "description": "One of its schedules came due.",
             "required": ["schedule", "timezone", "kind"],
             "properties": {
+              "caused_by": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CausedBy",
+                    "description": "The run that armed it, for a once trigger another run set."
+                  }
+                ]
+              },
               "kind": {
                 "type": "string",
                 "enum": ["schedule"]
@@ -6834,6 +7246,17 @@
             "description": "An event it watches happened.",
             "required": ["event", "kind"],
             "properties": {
+              "caused_by": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CausedBy",
+                    "description": "The run whose change the event was, when another routine's run\nmade it."
+                  }
+                ]
+              },
               "entity_id": {
                 "type": ["string", "null"],
                 "description": "The item the event is about."
@@ -6856,6 +7279,17 @@
               "by": {
                 "type": "string",
                 "description": "Who started it."
+              },
+              "caused_by": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/CausedBy",
+                    "description": "The run that started it with \"run now\", when another routine's\nrun did."
+                  }
+                ]
               },
               "kind": {
                 "type": "string",
@@ -6998,6 +7432,10 @@
           "appearance": {
             "$ref": "#/components/schemas/EntityAppearance",
             "description": "Optional presentation overrides; absent values use routine defaults."
+          },
+          "automated_runs": {
+            "$ref": "#/components/schemas/AutomatedRuns",
+            "description": "How many runs agents, bots and other routines may start of it an\nhour; absent is the default, 20."
           },
           "claimed": {
             "type": ["string", "null"],

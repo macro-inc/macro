@@ -348,10 +348,26 @@ pub fn attachment_failure_limit(error: &MailboxError) -> Option<i16> {
 pub struct MailboxProjectionService<R, E> {
     repo: R,
     effects: E,
+    cascade_header: Option<crate::cascade_header::CascadeHeaderKey>,
 }
 impl<R, E> MailboxProjectionService<R, E> {
     pub fn new(repo: R, effects: E) -> Self {
-        Self { repo, effects }
+        Self {
+            repo,
+            effects,
+            cascade_header: None,
+        }
+    }
+
+    /// Check the `X-Macro-Cascade` header on received mail with `key`, so mail
+    /// a routine run sent keeps the run's chain.
+    #[must_use]
+    pub fn with_cascade_header(
+        mut self,
+        key: Option<crate::cascade_header::CascadeHeaderKey>,
+    ) -> Self {
+        self.cascade_header = key;
+        self
     }
 }
 impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProjectionService<R, E> {
@@ -653,7 +669,8 @@ impl<R: MailboxProjectionRepository, E: MailboxProjectionEffects> MailboxProject
                     let gained = labels_gained.as_ref().filter(|_| !import);
                     let event =
                         live_event(&context, *is_new, *is_new_thread, *was_draft, actor.clone())
-                            .filter(|_| !import);
+                            .filter(|_| !import)
+                            .map(|event| received_in_cascade(event, &context, self.cascade_header));
                     let (carried, apart) =
                         match (event.as_ref().map(EmailMacroEvent::arrival_gains), gained) {
                             (Some(ArrivalGains::OnThisEvent), Some(gained)) => {
@@ -788,6 +805,23 @@ fn invitation_snapshots(parts: &[CalendarPart]) -> Vec<CalendarInvitation> {
         let _ = parts;
         Vec::new()
     }
+}
+
+/// Received mail a routine run sent from a Macro inbox stays in its chain:
+/// its verified `X-Macro-Cascade` header stamps the event, so a mail loop
+/// between two inboxes stops at its repeat.
+fn received_in_cascade(
+    event: EmailMacroEvent,
+    context: &ProjectionContext,
+    key: Option<crate::cascade_header::CascadeHeaderKey>,
+) -> EmailMacroEvent {
+    let Some(current) = context.message.as_ref() else {
+        return event;
+    };
+    if current.message.is_sent || current.message.is_draft {
+        return event;
+    }
+    event.with_cascade(key.and_then(|key| key.from_headers(current.message.headers_json.as_ref())))
 }
 
 fn live_event(

@@ -11,6 +11,9 @@ and schedule storage belong to the scheduled-action service that
   credential, so a routine `CreateRoutine` makes is always top-level and
   `ListRoutines` returns top-level routines only. Sub-routines come from a
   run's code step or an agent session (see `crates/ai/routines/scheduled_action`).
+  Inside a routine run's session the host sets `RoutineToolContext.cascade`,
+  and the client sends it (`INTERNAL_CASCADE_HEADER`), so routines the tools
+  start or arm continue the run's chain and are refused for a cycle.
 - `requiredApps` and `dangerouslyOperateAsUser` (code steps write as the user;
   set only when the user explicitly asks) keep their saved values when an
   update omits them.

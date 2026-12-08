@@ -554,6 +554,7 @@ async fn main() -> anyhow::Result<()> {
         worker_cancellation_token.clone(),
     ));
     let draft_content = Arc::new(email_core::mailbox::drafts::content::DraftContentService {
+        cascade_header,
         repository: email_outbound::EmailPgRepo::new(
             db.clone(),
             std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
@@ -701,7 +702,8 @@ async fn main() -> anyhow::Result<()> {
                 properties: system_properties_service.clone(),
                 notifications_enabled: config.notifications_enabled,
             },
-        ),
+        )
+        .with_cascade_header(cascade_header),
         worker_cancellation_token.clone(),
     ));
 

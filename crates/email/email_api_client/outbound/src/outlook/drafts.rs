@@ -280,7 +280,7 @@ impl MailboxDraftClient for OutlookApiClientRepository {
         token: &AccessToken,
         request: &DraftRequest,
     ) -> Result<ProviderDraft, EmailApiError> {
-        let body = draft_body(request)?;
+        let body = draft_body(request, Write::Create)?;
         let standalone = self.endpoint(&["me", "messages"])?;
         let response = match &request.reply_to {
             Some(parent) => {
@@ -333,7 +333,7 @@ impl MailboxDraftClient for OutlookApiClientRepository {
                 token,
                 Method::PATCH,
                 self.endpoint(&["me", "messages", id.as_str()])?,
-                Some(&draft_body(request)?),
+                Some(&draft_body(request, Write::Update)?),
                 Some(expected_version),
             )
             .await?;
@@ -543,7 +543,15 @@ impl MailboxDraftClient for OutlookApiClientRepository {
     }
 }
 
-fn draft_body(request: &DraftRequest) -> Result<Value, EmailApiError> {
+/// Whether a draft write creates the message or updates it: Graph takes
+/// `internetMessageHeaders` only when a message is created.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Write {
+    Create,
+    Update,
+}
+
+fn draft_body(request: &DraftRequest, write: Write) -> Result<Value, EmailApiError> {
     let content = &request.content;
     let mut properties = vec![
         json!({"id": CORRELATION_PROPERTY, "value": request.correlation.to_string()}),
@@ -591,7 +599,7 @@ fn draft_body(request: &DraftRequest) -> Result<Value, EmailApiError> {
             content.message.body_text.as_deref().unwrap_or_default(),
         ),
     };
-    Ok(json!({
+    let mut body = json!({
         "subject": content.message.subject,
         "body": {"contentType":body_type,"content":body},
         "from": recipient(&content.from),
@@ -599,7 +607,23 @@ fn draft_body(request: &DraftRequest) -> Result<Value, EmailApiError> {
         "ccRecipients": recipients(content.message.cc.as_deref()),
         "bccRecipients": recipients(content.message.bcc.as_deref()),
         "singleValueExtendedProperties": properties
-    }))
+    });
+    // A routine run's mail carries its signed cascade, as Gmail's MIME does.
+    if write == Write::Create
+        && let Some(cascade) = &content.cascade_header
+        && let Some(fields) = body.as_object_mut()
+    {
+        if cascade.contains(['\r', '\n', '\0']) {
+            return Err(EmailApiError::Permanent {
+                message: "invalid cascade header".into(),
+            });
+        }
+        fields.insert(
+            "internetMessageHeaders".into(),
+            json!([{ "name": email_api_client_core::models::CASCADE_HEADER, "value": cascade }]),
+        );
+    }
+    Ok(body)
 }
 
 fn recipient(contact: &ContactInfo) -> Value {
