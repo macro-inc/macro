@@ -1,0 +1,41 @@
+crates/testing/model_emulator/src/script.rs
+  s_044497820e8be9::t_0db23b93c1b9bb 4,72-86,249
+crates/testing/model_emulator/src/lib.rs
+  s_044497820e8be9::t_0db23b93c1b9bb 39,180
+crates/testing/model_emulator/src/test.rs
+  s_044497820e8be9::t_0db23b93c1b9bb 66,71,135,245
+  s_044497820e8be9::t_474f368f1fea77 10,284-340
+  s_044497820e8be9::t_fba069f14c48d3 341-342
+crates/testing/model_emulator/Cargo.toml
+  s_044497820e8be9::t_24de3a6cad9644 11,19
+crates/testing/model_emulator/src/routes.rs
+  s_044497820e8be9::t_24de3a6cad9644 3-6,37-38,53,55-71,73-78,80-98,101,106-116,118-126,136-137
+  s_044497820e8be9::t_474f368f1fea77 17,72,79,117
+  s_7c8c313aed4870::t_7d62a5334ad96b 12,138-142,144
+crates/testing/model_emulator/AGENTS.md
+  s_044497820e8be9::t_60f402bf721f1c 29-31,33
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "96a62637fe7605ea85295e291d7aef353ac7caf6",
+  "prompts": {},
+  "sessions": {
+    "s_044497820e8be9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e87d242-59b0-41ee-853b-d1c0e656ed00",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    },
+    "s_7c8c313aed4870": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "b53fff01-0d9e-4d91-b0f2-1ce87b48787e",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}

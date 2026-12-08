@@ -1,0 +1,19 @@
+apps/web/tests/perf/desktop-tabs/compare.ts
+  s_044497820e8be9::t_c2f8684bbde91b 54-56,62-67
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "b5ab7281618abc39923fe57178e2f61a51268d84",
+  "prompts": {},
+  "sessions": {
+    "s_044497820e8be9": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "8e87d242-59b0-41ee-853b-d1c0e656ed00",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
