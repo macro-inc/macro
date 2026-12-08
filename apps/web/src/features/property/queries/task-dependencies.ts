@@ -35,7 +35,7 @@ import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 /** The fields dependency readers use from a task's dependency query. */
 export type TaskDependencyQuery = Pick<
   ReturnType<typeof createOwnTaskDependencyQuery>,
-  'data' | 'error' | 'isLoading' | 'refetch'
+  'data' | 'error' | 'isLoading' | 'refetch' | 'answered'
 >;
 
 /**
@@ -73,8 +73,26 @@ export function createTaskDependencyQuery(
       return pick().isLoading;
     },
     refetch: (...args) => pick().refetch(...args),
+    answered: () => pick().answered(),
   };
 }
+
+type TaskEntity = Pick<
+  NonNullable<ReturnType<typeof createOwnTaskDependencyQuery>['data']>,
+  'id' | 'taskDependencies' | 'blockerTasks' | 'dependentTasks'
+>;
+type TaskDependencyRecord = TaskEntity['taskDependencies'];
+
+/** Every task the record references, whether or not the viewer can read it. */
+function referencedTaskIds(record: TaskDependencyRecord): string[] {
+  return (record?.properties ?? []).flatMap((property) =>
+    property.value?.__typename === 'GraphqlEntityReferencePropertyValue'
+      ? property.value.references.map((reference) => reference.entityId)
+      : []
+  );
+}
+
+const NO_ANSWER = { key: '', ids: new Set<string>() as ReadonlySet<string> };
 
 function createOwnTaskDependencyQuery(taskId: Accessor<string>) {
   const [policyRefreshPaused, setPolicyRefreshPaused] = createSignal(false);
@@ -121,7 +139,49 @@ function createOwnTaskDependencyQuery(taskId: Accessor<string>) {
       { defer: true }
     )
   );
-  return query;
+  const answered = createAnsweredReferences(() =>
+    query.error ? undefined : query.data
+  );
+  return {
+    get data() {
+      return query.data;
+    },
+    get error() {
+      return query.error;
+    },
+    get isLoading() {
+      return query.isLoading;
+    },
+    refetch: query.refetch,
+    answered,
+  };
+}
+
+/**
+ * The references a task read answered for: all those the task's record held
+ * when its related lists arrived. Kept per read, not per reader: a write
+ * updates the record in place but not the lists, so a reader mounted after the
+ * write still reads what the write added.
+ */
+export function createAnsweredReferences(
+  entity: Accessor<TaskEntity | null | undefined>
+): Accessor<ReadonlySet<string>> {
+  const answered = createMemo<typeof NO_ANSWER>((previous) => {
+    const current = entity();
+    if (!current) return NO_ANSWER;
+    const key = [
+      current.id,
+      ...[...(current.blockerTasks ?? []), ...(current.dependentTasks ?? [])]
+        .map((state) => state.id)
+        .sort(),
+    ].join(' ');
+    if (previous.key === key) return previous;
+    return {
+      key,
+      ids: new Set(untrack(() => referencedTaskIds(current.taskDependencies))),
+    };
+  }, NO_ANSWER);
+  return () => answered().ids;
 }
 
 /**
@@ -131,7 +191,6 @@ function createOwnTaskDependencyQuery(taskId: Accessor<string>) {
  * appears later, added by a write, is read on its own.
  */
 export function createRelatedTaskStates(
-  taskId: Accessor<string>,
   query: TaskDependencyQuery,
   ids: Accessor<readonly string[]>
 ) {
@@ -143,19 +202,8 @@ export function createRelatedTaskStates(
       )
     );
   });
-  // The references the lists answered for, taken when the lists change.
-  const answered = createMemo<{ key: string; ids: ReadonlySet<string> }>(
-    (previous) => {
-      if (!query.data) return { key: '', ids: new Set() };
-      const key = [taskId(), ...[...listed().keys()].sort()].join(' ');
-      return previous.key === key
-        ? previous
-        : { key, ids: new Set(untrack(ids)) };
-    },
-    { key: '', ids: new Set() }
-  );
   const added = createTaskDependencyStatesSource(() =>
-    ids().filter((id) => !listed().has(id) && !answered().ids.has(id))
+    ids().filter((id) => !listed().has(id) && !query.answered().has(id))
   );
   const states = createMemo(() => {
     const merged = new Map(listed());
@@ -239,7 +287,7 @@ export function createTaskDependencyModel(
       ? value.references
       : [];
   };
-  const related = createRelatedTaskStates(taskId, query, () => {
+  const related = createRelatedTaskStates(query, () => {
     const ids: string[] = [];
     if (direction !== 'dependents') {
       ids.push(

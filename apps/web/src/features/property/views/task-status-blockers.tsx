@@ -40,15 +40,12 @@ export function TaskStatusBlockers(props: {
         state()?.openBlockerIds.includes(reference.entityId)
     );
   };
-  const related = createRelatedTaskStates(
-    () => props.taskId,
-    query,
-    () =>
-      blockers()
-        .filter((reference) =>
-          state()?.visibleBlockerIds.includes(reference.entityId)
-        )
-        .map((reference) => reference.entityId)
+  const related = createRelatedTaskStates(query, () =>
+    blockers()
+      .filter((reference) =>
+        state()?.visibleBlockerIds.includes(reference.entityId)
+      )
+      .map((reference) => reference.entityId)
   );
   const { properties } = useEntityProperties(props.taskId, 'TASK', false);
   const save = useBulkSaveEntityPropertiesMutation();

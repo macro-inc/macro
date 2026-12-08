@@ -1,6 +1,7 @@
 import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import {
+  createAnsweredReferences,
   createRelatedTaskStates,
   createTaskDependencyModel,
   createTaskDependencyQuery,
@@ -799,7 +800,7 @@ it('dependency readers share the task properties read and its related states', a
   expect(model?.pending()).toBe(false);
 });
 
-it('reads on its own only a related task a write added after the task read', async () => {
+it('every reader reads a related task a write added after the task read, however late it mounts', async () => {
   const task = taskUuid(1);
   const blocker = taskUuid(2);
   const unreadable = taskUuid(3);
@@ -810,24 +811,53 @@ it('reads on its own only a related task a write added after the task read', asy
       taskDependencyStates: ids.map((id) => dependencyState(id)),
     },
   }));
-  const entity = {
+  // The task read lists only the blocker it can read; its record also
+  // references a task the viewer cannot read.
+  const read = (references: string[]) => ({
     __typename: 'GraphqlSoupDocument' as const,
     id: task,
+    taskDependencies: dependencyState(task, {
+      properties: [
+        referenceProperty(SYSTEM_PROPERTY_IDS.DEPENDS_ON, references),
+      ],
+    }),
     blockerTasks: [dependencyState(blocker)],
     dependentTasks: [],
-  };
-  const [ids, setIds] = createSignal<string[]>([blocker, unreadable]);
+  });
+  const [entity, setEntity] = createSignal(read([blocker, unreadable]));
+  const [lateMounted, setLateMounted] = createSignal(false);
+  const referenced = () =>
+    entity().taskDependencies.properties.flatMap((property) =>
+      property.value.references.map((reference) => reference.entityId)
+    );
+  const [readers, setReaders] = createSignal<
+    ReturnType<typeof createRelatedTaskStates>[]
+  >([]);
   const loaded = Promise.withResolvers<void>();
-  let related: ReturnType<typeof createRelatedTaskStates> | undefined;
   const dispose = createRoot((dispose) => {
     const query = {
-      data: entity,
+      get data() {
+        return entity();
+      },
       error: undefined,
       isLoading: false,
-    } as unknown as Parameters<typeof createRelatedTaskStates>[1];
-    related = createRelatedTaskStates(() => task, query, ids);
+      refetch: () => undefined,
+      answered: createAnsweredReferences(entity as never),
+    } as unknown as Parameters<typeof createRelatedTaskStates>[0];
+    setReaders([createRelatedTaskStates(query, referenced)]);
     createEffect(() => {
-      if (related?.states().has(added)) loaded.resolve();
+      if (lateMounted())
+        setReaders((current) => [
+          ...current,
+          createRelatedTaskStates(query, referenced),
+        ]);
+    });
+    createEffect(() => {
+      if (
+        readers().length === 2 &&
+        readers().every((reader) => reader.states().has(added))
+      )
+        loaded.resolve();
     });
     return dispose;
   });
@@ -835,10 +865,14 @@ it('reads on its own only a related task a write added after the task read', asy
   await Promise.resolve();
   // The unreadable reference was answered by the task read: no request.
   expect(sent).toEqual([]);
-  expect([...(related?.states().keys() ?? [])]).toEqual([blocker]);
-  setIds([blocker, unreadable, added]);
+  expect([...readers()[0].states().keys()]).toEqual([blocker]);
+  // A write adds a blocker to the task's record, not to the read's lists.
+  setEntity(read([blocker, unreadable, added]));
+  // A reader mounting after the write still reads the added task.
+  setLateMounted(true);
   await loaded.promise;
-  expect(sent).toEqual([{ name: 'TaskDependencyStates', ids: [added] }]);
+  expect(sent.every((op) => op.name === 'TaskDependencyStates')).toBe(true);
+  expect([...new Set(sent.flatMap((op) => op.ids))]).toEqual([added]);
 });
 
 it.each([{ degree: 50 }, { degree: 100 }])(
