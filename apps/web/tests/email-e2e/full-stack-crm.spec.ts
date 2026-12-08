@@ -82,18 +82,19 @@ async function openEmails(page: Page, mailbox: Mailbox, contactId: string) {
 /** The CRM's page of Settings, with the lists of excluded domains. */
 async function openPrivacy(page: Page, mailbox: Mailbox) {
   await mailbox.open('/app/mail/~/settings/crm');
-  await expect(page.getByText('Blocked domains', { exact: true })).toHaveCount(
-    1
-  );
-  const navigation = page.getByRole('button', {
+  const settings = page.locator('[data-settings-panel]');
+  await expect(
+    settings.getByText('Blocked domains', { exact: true })
+  ).toHaveCount(1);
+  const navigation = settings.getByRole('button', {
     name: 'Show navigation',
     exact: true,
   });
   if (await navigation.isVisible()) await navigation.click();
-  await page.getByRole('searchbox').fill('blocked');
-  await page.getByRole('button', { name: /^Blocked domains/ }).click();
+  await settings.getByRole('searchbox').fill('blocked');
+  await settings.getByRole('button', { name: /^Blocked domains/ }).click();
   await expect(
-    page.locator('[data-settings-target="blocked-domains"]')
+    settings.locator('[data-settings-target="blocked-domains"]')
   ).toBeFocused();
 }
 
