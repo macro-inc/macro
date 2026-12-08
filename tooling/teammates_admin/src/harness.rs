@@ -34,8 +34,11 @@ impl Harness {
             .map_err(|_| rootcause::report!("INTERNAL_API_KEY is not a header value"))?;
         key.set_sensitive(true);
         Ok(Self {
-            client: reqwest::Client::builder().timeout(timeout).build()?,
-            base: AgentHarnessServiceUrl::new_for_environment(env)?
+            client: reqwest::Client::builder()
+                .timeout(timeout)
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?,
+            base: AgentHarnessServiceUrl::default_for_environment(env)
                 .to_string()
                 .trim_end_matches('/')
                 .to_owned(),
