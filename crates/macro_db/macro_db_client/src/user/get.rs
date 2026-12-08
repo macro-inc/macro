@@ -186,6 +186,42 @@ pub async fn get_user_info_by_email(
     Ok(user_info)
 }
 
+/// Profile and confirmation state loaded when FusionAuth populates a JWT.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct JwtUserInfo {
+    pub id: String,
+    pub email: String,
+    pub organization_id: Option<i32>,
+    pub macro_user_id: uuid::Uuid,
+    pub signup_confirmed: bool,
+}
+
+/// Loads the user profile and its `macro_user.signup_confirmed` flag for JWT
+/// population, avoiding a write on logins whose signup is already confirmed.
+#[tracing::instrument(skip_all, err)]
+pub async fn get_jwt_user_info_by_email(
+    db: &sqlx::Pool<sqlx::Postgres>,
+    email: &str,
+) -> Result<JwtUserInfo, sqlx::Error> {
+    sqlx::query_as!(
+        JwtUserInfo,
+        r#"
+        SELECT
+            u.id,
+            u.email,
+            u."organizationId" AS "organization_id?",
+            u.macro_user_id,
+            m.signup_confirmed
+        FROM "User" u
+        INNER JOIN macro_user m ON m.id = u.macro_user_id
+        WHERE u."email" = $1
+        "#,
+        email
+    )
+    .fetch_one(db)
+    .await
+}
+
 /// Gets the user profile
 #[tracing::instrument(skip(db))]
 pub async fn get_user_profile(

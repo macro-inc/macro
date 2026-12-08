@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE macro_user_email_verification\n        SET is_verified = $3\n        WHERE macro_user_id = $1\n          AND lower(email) = $2\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "6c02d2a2bae2a22d6e1430b0d0fef8480b23a3cd01ae06b26960277fed1bddc3"
+}

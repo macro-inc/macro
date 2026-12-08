@@ -203,6 +203,7 @@ fn completion_row(link: bool) -> Row {
 }
 fn crm_row() -> Row {
     Row::Crm(CrmOutboxRow {
+        mailbox_link_id: Uuid::from_u128(3),
         link_id: None,
         consent_incarnation: None,
         policy_version: None,
@@ -328,6 +329,7 @@ async fn each_drain_preserves_the_fifty_row_batch_cap() {
 #[tokio::test]
 async fn modern_crm_history_pages_go_to_the_population_queue() {
     let f = queued(Row::Crm(CrmOutboxRow {
+        mailbox_link_id: Uuid::from_u128(3),
         link_id: Some(Uuid::from_u128(3)),
         consent_incarnation: Some(Uuid::from_u128(4)),
         policy_version: Some(7),
@@ -398,6 +400,7 @@ async fn crm_failure_keeps_the_locked_row_for_retry() {
 async fn malformed_crm_owner_fails_only_when_current_consent_is_enabled() {
     for enabled in [true, false] {
         let f = queued(Row::Crm(CrmOutboxRow {
+            mailbox_link_id: Uuid::from_u128(3),
             link_id: None,
             consent_incarnation: None,
             policy_version: None,

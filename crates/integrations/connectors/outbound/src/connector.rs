@@ -23,6 +23,7 @@ mod connection;
 mod events;
 mod flows;
 mod grants;
+mod redirects;
 pub mod signing;
 mod source;
 
@@ -30,6 +31,7 @@ pub(crate) use access::ConnectorAccess;
 pub use events::ConnectorEvents;
 pub(crate) use flows::RedisFlows;
 pub(crate) use grants::GrantsRepo;
+pub(crate) use redirects::VendorRedirects;
 pub(crate) use source::{ConnectorCatalog, ConnectorSource};
 
 use connector_client::Signer;

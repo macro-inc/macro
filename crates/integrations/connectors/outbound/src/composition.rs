@@ -15,7 +15,7 @@ use crate::app_directory::native::{NativeAppDirectory, ShippedMetadata};
 use crate::connect_v2_flag::CachedConnectV2Flag;
 use crate::connector::{
     ConnectorAccess, ConnectorCatalog as ConnectorAppCatalog, ConnectorEvents, ConnectorSource,
-    GrantsRepo, RedisFlows,
+    GrantsRepo, RedisFlows, VendorRedirects,
 };
 use crate::connector_connections::ConnectionsRepo;
 use crate::github_link::GithubLinkSource;
@@ -211,10 +211,17 @@ pub fn compose(
         .connector
         .as_ref()
         .and_then(|connector| connector.events_jwks.clone());
-    let connector = config.connector.map(|connector| {
-        let grants = GrantsRepo::new(pool.clone(), connector.grant_cipher.clone());
-        Arc::new(ConnectorAccess::new(connector, grants))
-    });
+    let connector = config
+        .connector
+        .map(|connector| {
+            let grants = GrantsRepo::new(pool.clone(), connector.grant_cipher.clone());
+            // Vendors' redirects resolve under the same address policy as
+            // users' servers: no private addresses outside a local stack.
+            let redirects =
+                VendorRedirects::new(AddressPolicy::for_environment(config.environment))?;
+            Ok::<_, Report>(Arc::new(ConnectorAccess::new(connector, grants, redirects)))
+        })
+        .transpose()?;
     let connector_events = connector
         .clone()
         .zip(connector_events_keys)
