@@ -229,9 +229,9 @@ describe('account vault', () => {
   test('pins each node interface to a fixed address in its zone', () => {
     expect(
       ofType('aws:ec2/networkInterface:NetworkInterface').map(
-        (networkInterface) => networkInterface.inputs.privateIp
+        (networkInterface) => networkInterface.inputs.privateIps
       )
-    ).toEqual(['10.89.0.10', '10.89.1.11', '10.89.2.12']);
+    ).toEqual([['10.89.0.10'], ['10.89.1.11'], ['10.89.2.12']]);
   });
 
   test('lets only the deploy role and break-glass administer the seal key, without grants', async () => {

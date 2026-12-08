@@ -43,6 +43,8 @@ export type DriveContext = {
   tutorials: Accessor<readonly TutorialId[]>;
   /** Whether the redesigned Drive workspace flag is enabled. */
   redesignEnabled?: Accessor<boolean>;
+  /** Whether projects appear as containers in Drive (`enable-project-folders`). */
+  projectFoldersEnabled?: Accessor<boolean>;
 };
 
 const Context = createContext<DriveContext>();

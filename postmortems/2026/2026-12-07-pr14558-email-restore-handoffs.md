@@ -6,7 +6,6 @@ area: "email"
 crates:
   - "web"
 paths:
-  - "apps/web/src/lib/graphql-cache/generated/entity-resolver-schema.ts"
   - "apps/web/src/lib/queries/soup/graphql/create-soup-live-query.ts"
   - "apps/web/src/lib/queries/soup/graphql/items.test.ts"
   - "apps/web/src/lib/queries/soup/graphql/email-restore-rows.ts"
@@ -20,7 +19,7 @@ source: written
 
 # fix(email): keep restored rows through list handoffs
 
-[#14558](https://github.com/macro-inc/macro/pull/14558), not merged.
+[#14558](https://github.com/macro-inc/macro/pull/14558).
 
 ## Symptom
 

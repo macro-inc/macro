@@ -4,9 +4,9 @@ import {
   CREATE_MENU_COMMAND_SCOPE,
 } from '@app/constants/hotkeys';
 import { type CategoryFilter, CommandState } from '@app/features/command';
+import { useCreateMenuCommands } from '@app/features/command/create-menu-commands';
 import {
   createMenuOpen,
-  openCreateMenuFromShortcut,
   setCreateMenuOpen,
   useCreateCommands,
 } from '@app/features/command/Launcher';
@@ -251,17 +251,14 @@ export default function GlobalShortcuts() {
     hotkey: 'c',
     scopeId: 'global',
     description: () => t('commands.create'),
-    keyDownHandler: (event) => {
+    keyDownHandler: () => {
       const willOpen = !createMenuOpen();
 
       if (willOpen) {
         analytics.track('create_menu_open', { from: 'global_hotkey' });
-        // Only a real key press starts a chord; the command menu passes none.
-        if (event) openCreateMenuFromShortcut();
-        else setCreateMenuOpen(true);
-      } else {
-        setCreateMenuOpen(false);
       }
+
+      setCreateMenuOpen((prev) => !prev);
       return true;
     },
     displayPriority: 10,
@@ -272,26 +269,7 @@ export default function GlobalShortcuts() {
   });
 
   const createCommands = useCreateCommands();
-  createCommands.forEach((item) => {
-    registerHotkey({
-      hotkeyToken: item.hotkeyToken,
-      hotkey: item.hotkey,
-      scopeId: CREATE_MENU_COMMAND_SCOPE,
-      description: item.description,
-      condition: () =>
-        (item.condition?.() ?? true) && (item.enabled?.() ?? true),
-      // Entries that deliberately share a key (the flagged agent pair) opt
-      // into 'add' so both survive registration and the dispatcher picks the
-      // one whose condition passes, rather than the later silently winning.
-      registrationType: item.registrationType,
-      keyDownHandler: item.keyDownHandler,
-      icon: Plus,
-      tags: item.tags,
-      keywords: item.keywords,
-      hide: () => !(item.enabled?.() ?? true),
-      runWithInputFocused: item.runWithInputFocused ?? true,
-    });
-  });
+  useCreateMenuCommands(createCommands);
 
   registerHotkey({
     hotkey: 'escape',

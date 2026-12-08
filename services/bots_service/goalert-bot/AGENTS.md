@@ -13,11 +13,7 @@ effect table, auth and setup. Which alerts page lives in `infra/stacks/monitorin
 ## Gotchas
 
 - GoAlert abandons a webhook after ~3s and never retries: keep a request to one
-  KV read (or one `ServiceSummary` Durable Object call), parallel channel calls,
-  and one KV write. Anything slower (GoAlert API reads) runs after the response
-  through `waitUntil` and must never block or fail the post.
-- GoAlert API keys are bound to one query: changing `UNACKNOWLEDGED_ALERTS_QUERY`
-  needs a new `GOALERT_API_KEY` created with the new text.
+  KV read, parallel channel calls, and one KV write. Don't add fetches.
 - Import `@macro-inc/observability/worker` only from `src/worker.ts`: it loads
   `cloudflare:workers`, which Bun tests cannot resolve. Spans elsewhere use
   `Telemetry` from `@macro-inc/observability` (`src/traced.ts`).
