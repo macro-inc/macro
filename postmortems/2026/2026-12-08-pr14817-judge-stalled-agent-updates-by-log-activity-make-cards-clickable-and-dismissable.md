@@ -8,6 +8,7 @@ crates:
   - "agent_session_core"
   - "agent_session_inbound"
 paths:
+  - "apps/web/src/features/agents-view/views/NewChatPage.tsx"
   - "apps/web/src/features/agent-updates/components/AgentUpdateCard.tsx"
   - "apps/web/src/features/agent-updates/core/agent-update.test.ts"
   - "apps/web/src/features/agent-updates/core/agent-update.ts"
@@ -15,7 +16,6 @@ paths:
   - "apps/web/src/features/agent-updates/primitives/create-agent-updates.ts"
   - "apps/web/src/features/agent-updates/primitives/dismissed-updates.ts"
   - "apps/web/src/features/agent-updates/views/AgentUpdatesStack.tsx"
-  - "apps/web/src/features/agents-view/views/NewChatPage.tsx"
   - "apps/web/src/lib/queries/agent-session/keys.ts"
   - "apps/web/src/lib/queries/agent-session/updates.ts"
   - "apps/web/src/lib/service-clients/service-agent-harness/client.ts"
@@ -27,6 +27,8 @@ paths:
   - "crates/ai/sessions/agent_session/core/src/updates/test.rs"
   - "crates/ai/sessions/agent_session/inbound/src/axum_router/test/updates.rs"
   - "crates/ai/sessions/agent_session/inbound/src/axum_router/updates.rs"
+  - "packages/sdk/generated/agent-harness/types.gen.ts"
+  - "packages/sdk/specs/agent-harness.json"
   - "postmortems/2026/2026-12-08-pr14817-judge-stalled-agent-updates-by-log-activity-make-cards-clickable-and-dismissable.md"
 severity: user-facing
 source: written

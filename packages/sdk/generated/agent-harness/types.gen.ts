@@ -4418,7 +4418,13 @@ export type PreviewAgentSessionsResponse2 = PreviewAgentSessionsResponses[keyof 
 export type ListAgentSessionUpdatesData = {
     body?: never;
     path?: never;
-    query?: never;
+    query?: {
+        /**
+         * `stalled` lists only stalled sessions and reads no session log, for clients that
+         * refresh on a timer; omitted lists every kind.
+         */
+        kind?: string;
+    };
     url: '/agent-sessions/updates';
 };
 

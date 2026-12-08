@@ -1063,6 +1063,17 @@
         "tags": ["agent-sessions"],
         "summary": "The caller's coding sessions waiting for their answer, or stalled for over 20 minutes,\nnewest activity first.",
         "operationId": "list_agent_session_updates",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "query",
+            "description": "`stalled` lists only stalled sessions and reads no session log, for clients that\nrefresh on a timer; omitted lists every kind.",
+            "required": false,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
