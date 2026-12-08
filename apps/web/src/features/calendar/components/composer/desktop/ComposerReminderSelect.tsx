@@ -44,9 +44,8 @@ export function ComposerReminderSelect() {
       >
         <ComposerMenuTrigger
           label={t('calendar.reminder')}
-          row
           disabled={disabled()}
-          field
+          plain
         >
           {minutes().length
             ? t('calendar.reminderCount', { count: minutes().length })
