@@ -348,6 +348,7 @@ where
                 queue_messages
                     .with_state_decisions(results)
                     .map(|msg| msg.with_timestamps(created_at, updated_at))
+                    .map(QueueMessage::with_delivery_trace_context)
                     .collect(),
             )
             .await

@@ -172,6 +172,7 @@ where
         &self,
         message: QueueMessage<'static, serde_json::Value, serde_json::Value>,
     ) -> Vec<Result<DeliverySuccess, Report<DeliveryFailure>>> {
+        message.link_delivery_trace();
         let access_request = message.message_type() == "entity_access_requested";
         let message_type = message.message_type().to_owned();
         let content = message.into_inner();
