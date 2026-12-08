@@ -6280,6 +6280,10 @@ export interface Booking {
    */
   eventTypeId: string;
   /**
+   * The source form row, included in the authorized booking list.
+   */
+  formResponseRowId?: string | null;
+  /**
    * Snapshot of the meeting title.
    */
   title: string;

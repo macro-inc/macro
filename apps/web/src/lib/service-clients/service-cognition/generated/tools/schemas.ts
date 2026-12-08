@@ -925,6 +925,7 @@ export const ChangeBooking = z
 export const Booking = z.object({
   id: z.string().uuid(),
   eventTypeId: z.string().uuid(),
+  formResponseRowId: z.union([z.string().uuid(), z.null()]).optional(),
   title: z.string(),
   name: z.string(),
   email: z.string(),
@@ -15320,6 +15321,7 @@ export const BookingsResult = z.object({
     z.object({
       id: z.string().uuid(),
       eventTypeId: z.string().uuid(),
+      formResponseRowId: z.union([z.string().uuid(), z.null()]).optional(),
       title: z.string(),
       name: z.string(),
       email: z.string(),
