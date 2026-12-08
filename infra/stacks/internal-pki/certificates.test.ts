@@ -1,7 +1,10 @@
 import { expect, test } from 'bun:test';
 import { createPrivateKey, X509Certificate } from 'node:crypto';
+import { readFileSync } from 'node:fs';
+import { resolve } from 'node:path';
 import { AltName, BasicConstraints, Certificate, ExtKeyUsage } from 'pkijs';
 import { DAY_MS, issueLeaf, issueRoot } from './certificates';
+import { dopplerProjects } from './doppler-projects';
 import { FakeKmsSigner } from './fake-kms';
 import { leafNeedsRenewal } from './kms-certificates';
 
@@ -84,4 +87,51 @@ test('a leaf requires the root signing key and enough remaining CA validity', as
   await expect(
     issueLeaf(signer, ca, identity, issuedAt + 5 * 365 * DAY_MS - DAY_MS)
   ).rejects.toThrow('full leaf lifetime');
+});
+
+type InternalRpcOwner = {
+  identity: string;
+  doppler_project: string;
+  binaries: string[];
+};
+
+type ServiceInventory = {
+  services: Record<
+    string,
+    {
+      bootstrap_pending?: string | null;
+      deploy_enabled?: boolean;
+      internal_rpc?: InternalRpcOwner[];
+    }
+  >;
+};
+
+test('PKI leaf identities and Doppler projects match active services-config.json declarations', () => {
+  const inventoryPath = resolve(
+    import.meta.dir,
+    '../../../.github/services-config.json'
+  );
+  const inventory = JSON.parse(
+    readFileSync(inventoryPath, 'utf8')
+  ) as ServiceInventory;
+
+  const inventoryPairs: [string, string][] = [];
+  const seenIdentities = new Set<string>();
+  for (const service of Object.values(inventory.services)) {
+    if (service.bootstrap_pending != null || service.deploy_enabled === false) {
+      continue;
+    }
+    for (const owner of service.internal_rpc ?? []) {
+      expect(seenIdentities.has(owner.identity)).toBe(false);
+      seenIdentities.add(owner.identity);
+      inventoryPairs.push([owner.identity, owner.doppler_project]);
+    }
+  }
+
+  const pkiPairs = Object.entries(dopplerProjects).sort(([a], [b]) =>
+    a.localeCompare(b)
+  );
+  inventoryPairs.sort(([a], [b]) => a.localeCompare(b));
+
+  expect(pkiPairs).toEqual(inventoryPairs);
 });
