@@ -54,6 +54,13 @@ describe('shouldCaptureAgentsRoute', () => {
     expect(
       shouldCaptureAgentsRoute({
         type: 'component',
+        id: 'agents',
+        params: { agentsRoute: agentDmRouteId('agent-draft-456') },
+      })
+    ).toBe(false);
+    expect(
+      shouldCaptureAgentsRoute({
+        type: 'component',
         id: agentDmRouteId('channel-real-dm'),
       })
     ).toBe(true);
@@ -72,6 +79,24 @@ describe('leaveAgentCreator', () => {
     const content: SplitContent = {
       type: 'component',
       id: agentDmRouteId(draftId),
+    };
+
+    leaveAgentCreator({ draftId, content, handle, dismissDraft, leaveAgents });
+
+    expect(dismissDraft).toHaveBeenCalledWith(draftId);
+    expect(leaveAgents).toHaveBeenCalledWith(handle);
+    expect(handle.close).not.toHaveBeenCalled();
+  });
+
+  it('matches component params.agentsRoute before content.id', () => {
+    const draftId = 'agent-draft-param';
+    const handle = fakeHandle(true);
+    const dismissDraft = vi.fn();
+    const leaveAgents = vi.fn();
+    const content: SplitContent = {
+      type: 'component',
+      id: 'agents',
+      params: { agentsRoute: agentDmRouteId(draftId) },
     };
 
     leaveAgentCreator({ draftId, content, handle, dismissDraft, leaveAgents });

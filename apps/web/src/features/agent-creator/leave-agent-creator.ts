@@ -5,14 +5,24 @@ import type {
 } from '@components/app/split-layout/layoutManager';
 import { isAgentDraftId } from './primitives/agent-drafts';
 
+/** The component route a split shows, as the Agents workspace names it. */
+export function componentAgentsRoute(
+  content: SplitContent
+): string | undefined {
+  if (content.type !== 'component') return undefined;
+  const route = content.params?.agentsRoute;
+  return typeof route === 'string' ? route : content.id;
+}
+
 /**
  * Whether view restoration should remember an Agents route. Ephemeral
  * `agent-draft-` URLs live only in memory and are dismissed when left;
  * capturing them would reopen a fresh creator on the next Agents rail click.
  */
 export function shouldCaptureAgentsRoute(content: SplitContent): boolean {
-  if (content.type !== 'component') return true;
-  const channelId = parseAgentDmRoute(content.id)?.channelId;
+  const route = componentAgentsRoute(content);
+  if (!route) return true;
+  const channelId = parseAgentDmRoute(route)?.channelId;
   return !isAgentDraftId(channelId);
 }
 
@@ -32,10 +42,8 @@ export function leaveAgentCreator(options: {
   const { draftId, content, handle, dismissDraft, leaveAgents } = options;
   dismissDraft(draftId);
 
-  if (
-    content.type === 'component' &&
-    parseAgentDmRoute(content.id)?.channelId === draftId
-  ) {
+  const route = componentAgentsRoute(content);
+  if (route && parseAgentDmRoute(route)?.channelId === draftId) {
     leaveAgents(handle);
     return;
   }

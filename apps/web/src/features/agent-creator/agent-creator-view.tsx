@@ -19,14 +19,7 @@ import { useCurrentTeamQuery, useIsTeamAdmin } from '@queries/team/teams';
 import { useCreateTeamAgentMutation } from '@queries/team-agents/team-agents';
 import type { TeamAgent } from '@service-auth/team-agents';
 import { Button } from '@ui';
-import {
-  createEffect,
-  type JSX,
-  Match,
-  onCleanup,
-  onMount,
-  Switch,
-} from 'solid-js';
+import { createEffect, type JSX, Match, onCleanup, Switch } from 'solid-js';
 import { useInviteAgentsAccess } from '../settings/primitives/can-invite-agents';
 import {
   TeammateSidebarProvider,
@@ -34,7 +27,7 @@ import {
 } from '../teammate-sidebar/views/teammate-sidebar';
 import { AgentFaceAvatar } from './components/agent-face-avatar';
 import type { ConfirmComputer } from './components/confirm-step';
-import { leaveAgentCreator } from './leave-agent-creator';
+import { componentAgentsRoute, leaveAgentCreator } from './leave-agent-creator';
 import {
   agentDraft,
   dismissAgentDraft,
@@ -45,6 +38,7 @@ import { createAgentCreator } from './primitives/create-agent-creator';
 import { storeFace } from './queries/store-face';
 import { AgentCreatorConversation } from './views/agent-creator-conversation';
 import type { AgentCreatorModel } from './views/shared/creator-form';
+import { CreatorMessage } from './views/shared/creator-message';
 
 /**
  * Where the creator's conversation is shown: its header parts and body. The
@@ -155,46 +149,6 @@ export function AgentCreatorView(props: {
   );
 }
 
-/** A line in place of the creator, clear of touch's floating chrome. */
-function CreatorMessage(props: {
-  children: JSX.Element;
-  onDismiss: () => void;
-  isActive: () => boolean;
-}) {
-  onMount(() => {
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (
-        event.key !== 'Escape' ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        !props.isActive()
-      ) {
-        return;
-      }
-      event.preventDefault();
-      props.onDismiss();
-    };
-    document.addEventListener('keydown', onKeyDown);
-    onCleanup(() => document.removeEventListener('keydown', onKeyDown));
-  });
-
-  return (
-    <div class="mx-auto flex max-w-md flex-wrap items-center gap-2 px-5 py-10 text-sm text-ink-muted touch:pt-[calc(var(--mobile-content-inset-top,0px)+2.5rem)]">
-      {props.children}
-    </div>
-  );
-}
-
-/** The component route a split shows, as the Agents workspace names it. */
-function componentRoute(content: SplitContent): string | undefined {
-  if (content.type !== 'component') return;
-  const route = content.params?.agentsRoute;
-  return typeof route === 'string' ? route : content.id;
-}
-
 function ProductionAgentCreator(props: {
   teamId: string;
   draftId: string;
@@ -207,7 +161,7 @@ function ProductionAgentCreator(props: {
   // Opened beside the Agents sidebar, the new DM stays there; elsewhere it
   // opens as the channel.
   const dmContent = (content: SplitContent): SplitContent => {
-    const hostRoute = componentRoute(panel.handle.content());
+    const hostRoute = componentAgentsRoute(panel.handle.content());
     if (
       content.type === 'channel' &&
       hostRoute &&

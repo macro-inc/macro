@@ -5,18 +5,11 @@ import { type JSX, onCleanup, onMount, Show } from 'solid-js';
 import { CreatorSteps } from '../components/creator-steps';
 import { canDismissAgentCreator } from '../core/add-state';
 import { type AgentCreatorModel, CreatorForm } from './shared/creator-form';
-
-const OPEN_OVERLAY_SELECTOR =
-  '[role="dialog"][data-expanded], [role="alertdialog"][data-expanded], [role="menu"][data-expanded], [role="listbox"][data-expanded]';
-const OVERLAY_ANCESTOR_SELECTOR =
-  '[role="dialog"], [role="alertdialog"], [role="menu"], [role="listbox"]';
-
-function hasBlockingOverlay(target: EventTarget | null): boolean {
-  if (target instanceof Element && target.closest(OVERLAY_ANCESTOR_SELECTOR)) {
-    return true;
-  }
-  return document.querySelector(OPEN_OVERLAY_SELECTOR) !== null;
-}
+import {
+  hasBlockingOverlay,
+  isInsideBackdropClientArea,
+  shouldDismissOnEscape,
+} from './shared/dismiss-guards';
 
 /**
  * The creator as a DM with the agent being invited: where its conversation
@@ -44,18 +37,14 @@ export function AgentCreatorConversation(props: {
   onMount(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (
-        event.key !== 'Escape' ||
-        event.defaultPrevented ||
-        event.isComposing ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey
+        !props.onDismiss ||
+        !shouldDismissOnEscape(event, {
+          canDismiss: canDismiss(),
+          isActive: props.isActive ? props.isActive() : true,
+        })
       ) {
         return;
       }
-      if (!props.onDismiss || !canDismiss()) return;
-      if (props.isActive && !props.isActive()) return;
-      if (hasBlockingOverlay(event.target)) return;
       event.preventDefault();
       props.onDismiss();
     };
@@ -72,13 +61,21 @@ export function AgentCreatorConversation(props: {
         data-agent-creator-backdrop
         class="flex min-h-0 grow flex-col overflow-y-auto px-3 py-6 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1rem)] touch:pb-[calc(var(--mobile-content-inset-bottom,var(--safe-bottom,0px))+0.75rem)]"
         onPointerDown={(event) => {
-          backdropPointerDown = event.target === event.currentTarget;
+          backdropPointerDown =
+            event.button === 0 &&
+            event.target === event.currentTarget &&
+            !hasBlockingOverlay(event.target) &&
+            isInsideBackdropClientArea(event, event.currentTarget);
         }}
         onClick={(event) => {
-          if (backdropPointerDown && event.target === event.currentTarget) {
-            dismiss();
-          }
+          const shouldDismiss =
+            backdropPointerDown &&
+            event.button === 0 &&
+            event.target === event.currentTarget &&
+            !hasBlockingOverlay(event.target) &&
+            isInsideBackdropClientArea(event, event.currentTarget);
           backdropPointerDown = false;
+          if (shouldDismiss) dismiss();
         }}
       >
         <div

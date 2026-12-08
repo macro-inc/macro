@@ -15,6 +15,7 @@ import {
 } from '../primitives/create-agent-creator';
 import { AgentCreatorConversation } from './agent-creator-conversation';
 import type { AgentCreatorModel } from './shared/creator-form';
+import { CreatorMessage } from './shared/creator-message';
 
 const initialOf = (name: string) => name.trim()[0]?.toUpperCase() ?? 'A';
 
@@ -103,19 +104,52 @@ describe('AgentCreatorConversation dismissal', () => {
     expect(onDismiss).toHaveBeenCalledTimes(1);
 
     setActive(true);
-    const dialog = document.createElement('div');
-    dialog.setAttribute('role', 'dialog');
-    dialog.setAttribute('data-expanded', '');
-    document.body.appendChild(dialog);
+    const blockingOverlays: HTMLElement[] = [
+      Object.assign(document.createElement('div'), {}),
+      Object.assign(document.createElement('div'), {}),
+      Object.assign(document.createElement('div'), {}),
+      Object.assign(document.createElement('div'), {}),
+      document.createElement('dialog'),
+      document.createElement('aside'),
+    ];
+    blockingOverlays[0]!.setAttribute('role', 'dialog');
+    blockingOverlays[0]!.setAttribute('data-expanded', '');
+    blockingOverlays[1]!.setAttribute('role', 'dialog');
+    blockingOverlays[1]!.setAttribute('data-open', '');
+    blockingOverlays[2]!.setAttribute('data-corvu-drawer-content', '');
+    blockingOverlays[2]!.setAttribute('data-open', '');
+    blockingOverlays[3]!.setAttribute('aria-modal', 'true');
+    blockingOverlays[4]!.setAttribute('open', '');
+    blockingOverlays[5]!.setAttribute('data-teammate-sidebar', '');
+
+    for (const overlay of blockingOverlays) {
+      document.body.appendChild(overlay);
+      try {
+        fireEvent.keyDown(document, { key: 'Escape' });
+        expect(onDismiss).toHaveBeenCalledTimes(1);
+      } finally {
+        overlay.remove();
+      }
+    }
+
+    // A docked or inert teammate sidebar does not block Escape.
+    const dockedSidebar = document.createElement('aside');
+    dockedSidebar.setAttribute('data-teammate-sidebar', '');
+    dockedSidebar.setAttribute('data-docked', '');
+    const inertSidebar = document.createElement('aside');
+    inertSidebar.setAttribute('data-teammate-sidebar', '');
+    inertSidebar.setAttribute('inert', '');
+    document.body.append(dockedSidebar, inertSidebar);
     try {
       fireEvent.keyDown(document, { key: 'Escape' });
-      expect(onDismiss).toHaveBeenCalledTimes(1);
+      expect(onDismiss).toHaveBeenCalledTimes(2);
     } finally {
-      dialog.remove();
+      dockedSidebar.remove();
+      inertSidebar.remove();
     }
   });
 
-  it('dismisses on outside backdrop click without firing on inside clicks or drag-out', () => {
+  it('dismisses on outside backdrop click without firing on inside clicks, scrollbars, non-primary buttons, or open overlays', () => {
     const onDismiss = vi.fn();
     const { container } = render(() => {
       const { model } = makeModel();
@@ -129,24 +163,83 @@ describe('AgentCreatorConversation dismissal', () => {
       );
     });
 
-    const backdrop = container.querySelector('[data-agent-creator-backdrop]');
+    const backdrop = container.querySelector<HTMLElement>(
+      '[data-agent-creator-backdrop]'
+    );
     const surface = container.querySelector('[data-agent-creator-surface]');
     expect(backdrop).not.toBeNull();
     expect(surface).not.toBeNull();
 
+    Object.defineProperty(backdrop!, 'clientWidth', {
+      configurable: true,
+      value: 800,
+    });
+    Object.defineProperty(backdrop!, 'clientHeight', {
+      configurable: true,
+      value: 600,
+    });
+    backdrop!.getBoundingClientRect = () => ({
+      left: 100,
+      top: 50,
+      right: 915,
+      bottom: 665,
+      width: 815,
+      height: 615,
+      x: 100,
+      y: 50,
+      toJSON: () => ({}),
+    });
+
+    const pointerDown = (
+      target: Element,
+      init: { button: number; clientX: number; clientY: number }
+    ) => {
+      fireEvent(
+        target,
+        new MouseEvent('pointerdown', { bubbles: true, ...init })
+      );
+    };
+
     // Clicking inside the surface never dismisses.
-    fireEvent.pointerDown(surface!);
-    fireEvent.click(surface!);
+    pointerDown(surface!, { button: 0, clientX: 300, clientY: 300 });
+    fireEvent.click(surface!, { button: 0, clientX: 300, clientY: 300 });
     expect(onDismiss).not.toHaveBeenCalled();
 
     // Dragging from inside the surface and releasing on the backdrop never dismisses.
-    fireEvent.pointerDown(surface!);
-    fireEvent.click(backdrop!);
+    pointerDown(surface!, { button: 0, clientX: 300, clientY: 300 });
+    fireEvent.click(backdrop!, { button: 0, clientX: 120, clientY: 70 });
     expect(onDismiss).not.toHaveBeenCalled();
 
-    // Clicking directly on the backdrop dismisses.
-    fireEvent.pointerDown(backdrop!);
-    fireEvent.click(backdrop!);
+    // Right-click and middle-click on the backdrop never dismiss.
+    pointerDown(backdrop!, { button: 2, clientX: 120, clientY: 70 });
+    fireEvent.click(backdrop!, { button: 2, clientX: 120, clientY: 70 });
+    pointerDown(backdrop!, { button: 1, clientX: 120, clientY: 70 });
+    fireEvent.click(backdrop!, { button: 1, clientX: 120, clientY: 70 });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    // Clicking on the vertical scrollbar (x >= clientWidth) or horizontal scrollbar (y >= clientHeight) never dismisses.
+    pointerDown(backdrop!, { button: 0, clientX: 905, clientY: 200 });
+    fireEvent.click(backdrop!, { button: 0, clientX: 905, clientY: 200 });
+    pointerDown(backdrop!, { button: 0, clientX: 200, clientY: 655 });
+    fireEvent.click(backdrop!, { button: 0, clientX: 200, clientY: 655 });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    // Backdrop click while an overlay (e.g. narrow teammate sidebar or Corvu drawer) is open never dismisses.
+    const drawer = document.createElement('div');
+    drawer.setAttribute('data-corvu-drawer-content', '');
+    drawer.setAttribute('data-open', '');
+    document.body.appendChild(drawer);
+    try {
+      pointerDown(backdrop!, { button: 0, clientX: 120, clientY: 70 });
+      fireEvent.click(backdrop!, { button: 0, clientX: 120, clientY: 70 });
+      expect(onDismiss).not.toHaveBeenCalled();
+    } finally {
+      drawer.remove();
+    }
+
+    // Primary click directly inside the backdrop client area dismisses.
+    pointerDown(backdrop!, { button: 0, clientX: 120, clientY: 70 });
+    fireEvent.click(backdrop!, { button: 0, clientX: 120, clientY: 70 });
     expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 
@@ -255,5 +348,47 @@ describe('AgentCreatorConversation dismissal', () => {
 
     fireEvent.keyDown(document, { key: 'Escape' });
     expect(screen.queryByPlaceholderText('Macronaught')).toBeNull();
+  });
+});
+
+describe('CreatorMessage Escape dismissal', () => {
+  it('dismisses on Escape when active and ignores Escape while overlays are open', () => {
+    const onDismiss = vi.fn();
+    const [active, setActive] = createSignal(true);
+
+    render(() => (
+      <CreatorMessage onDismiss={onDismiss} isActive={active}>
+        <span>Only team owners and admins can invite agents.</span>
+      </CreatorMessage>
+    ));
+
+    const narrowSidebar = document.createElement('aside');
+    narrowSidebar.setAttribute('data-teammate-sidebar', '');
+    document.body.appendChild(narrowSidebar);
+    try {
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onDismiss).not.toHaveBeenCalled();
+    } finally {
+      narrowSidebar.remove();
+    }
+
+    const corvuDrawer = document.createElement('div');
+    corvuDrawer.setAttribute('data-corvu-drawer-content', '');
+    corvuDrawer.setAttribute('data-open', '');
+    document.body.appendChild(corvuDrawer);
+    try {
+      fireEvent.keyDown(document, { key: 'Escape' });
+      expect(onDismiss).not.toHaveBeenCalled();
+    } finally {
+      corvuDrawer.remove();
+    }
+
+    setActive(false);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onDismiss).not.toHaveBeenCalled();
+
+    setActive(true);
+    fireEvent.keyDown(document, { key: 'Escape' });
+    expect(onDismiss).toHaveBeenCalledTimes(1);
   });
 });
