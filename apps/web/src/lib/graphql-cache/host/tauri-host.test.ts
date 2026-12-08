@@ -312,9 +312,11 @@ describe('createTauriCacheHost', () => {
     notifyChanged({ payload: { revision: '11' } });
     expect(changes).toEqual(['11']);
 
-    // A reset at revision 51 fences strictly older pre-reset revisions like 50.
+    // A reset at revision 51 fences strictly older pre-reset revisions like 50,
+    // including an out-of-order earlier reset event.
     notifyChanged({ payload: { revision: '51', reset: true } });
     notifyChanged({ payload: { revision: '50' } });
+    notifyChanged({ payload: { revision: '50', reset: true } });
     expect(changes).toEqual(['11', '51']);
     host.dispose();
   });

@@ -597,7 +597,6 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     listen<CacheChangedPayload>(CACHE_CHANGED_EVENT, (event) => {
       const revision = parseCacheRevision(event.payload.revision);
       if (
-        !event.payload.reset &&
         resetBoundaryRevision !== undefined &&
         BigInt(revision) < resetBoundaryRevision
       ) {
