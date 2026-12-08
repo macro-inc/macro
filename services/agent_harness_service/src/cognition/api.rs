@@ -186,7 +186,7 @@ fn api_router(api_context: ApiContext) -> Router {
         ))
         .with_state(api_context.clone());
 
-    // Authorization servers, Macro Connect and Pipedream call these
+    // Authorization servers and Pipedream call these
     // themselves, at paths registered with them, so they sit outside the
     // authenticated router. Pipedream's webhook is guarded by the secret
     // baked into the configured `webhook_uri`; unset, it is not mounted.

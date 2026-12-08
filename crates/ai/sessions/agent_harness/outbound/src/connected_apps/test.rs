@@ -14,13 +14,11 @@ async fn name(fake: &FakeConnectors, app_slug: &str) -> Option<String> {
 
 /// A usable connection answers with its display name, through whichever
 /// source counts for the app: the hosted catalog, the vendor's own server
-/// for an overlaid app, or Macro Connect for a user on it.
+/// for an overlaid app, or the account link for GitHub.
 #[tokio::test]
 async fn a_usable_connection_answers_with_its_name() {
     let fake = FakeConnectors::new()
         .with_overlay("sentry", "https://mcp.sentry.dev/mcp")
-        .with_connect_app("asana", false)
-        .with_macro_connect_enabled(&user())
         .with_connection(&user(), FakeConnection::app("stripe").named("Stripe"))
         .with_connection(&user(), FakeConnection::app("sentry").named("Sentry"))
         .with_connection(&user(), FakeConnection::app("asana").named("Asana"));

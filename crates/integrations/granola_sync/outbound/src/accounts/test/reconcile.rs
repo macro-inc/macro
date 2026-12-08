@@ -407,14 +407,13 @@ async fn connecting_granola_restarts_the_sync() {
 /// right after connecting.
 #[tokio::test]
 async fn connecting_granola_without_api_access_starts_nothing() {
-    let flagged = user("flagged");
+    let tools_only = user("tools-only");
     let fake = FakeConnectors::new()
-        .with_connect_app("granola", false)
-        .with_macro_connect_enabled(&flagged)
-        .with_connection(&flagged, FakeConnection::app("granola"));
+        .with_overlay("granola", "https://mcp.granola.ai/mcp")
+        .with_connection(&tools_only, FakeConnection::app("granola"));
     let service = service(FakeRepo::default(), &fake);
 
-    service.connected(flagged).await.unwrap();
+    service.connected(tools_only).await.unwrap();
 
     assert!(service.granola.registered.lock().unwrap().is_empty());
 }

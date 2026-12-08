@@ -24,7 +24,7 @@ data synthetic and its "not Attio" label. Check: `cargo test -p import_attio_cor
 - Fields the docs mark required stay required in wire shapes; never
   `#[serde(default)]` one. Values without timestamps or type are skipped with a
   warning. Fixtures come from Attio's OpenAPI document, not captures.
-- A connection with no vendor credential (Macro Connect) is refused before any
+- A connection with no vendor credential is refused before any
   read (`UnverifiableConnection`). `read` re-resolves the connection afterwards
   (`ConnectionChanged`) and the import re-checks before staging; `inventory`
   skips it, for callers that stage nothing.
