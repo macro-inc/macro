@@ -13,6 +13,7 @@ ai_usage_core = {workspace = true}
 anyhow = {workspace = true}
 aws-sdk-secretsmanager = {workspace = true, features = ["default-https-client", "rt-tokio"]}
 clap = {workspace = true, features = ["derive"]}
+document_id = { workspace = true }
 embedding = {workspace = true}
 futures = {workspace = true}
 lexical_client = {workspace = true}
@@ -20,13 +21,16 @@ service_urls = { workspace = true }
 macro_aws_config = {workspace = true}
 macro_env = {workspace = true}
 macro_env_var = {workspace = true}
-secretsmanager_client = {workspace = true}
+serde = { workspace = true }
 serde_json = {workspace = true}
 sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
 task_dedup_core = {workspace = true}
 task_dedup_outbound = {workspace = true}
 tokio = {workspace = true, features = ["macros", "rt-multi-thread"]}
 tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+url = { workspace = true }
+urlencoding = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
 
 [dev-dependencies]
@@ -37,5 +41,5 @@ macro_db_migrator = {workspace = true}
 uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}
 
 [package.metadata.cargo-shear]
-# The environment variable macros expand to tracing instrumentation.
-ignored = ["tracing"]
+# The shared deployment module is loaded through #[path] from both binaries.
+ignored = ["aws-sdk-secretsmanager", "macro_aws_config", "service_urls", "url", "urlencoding"]
