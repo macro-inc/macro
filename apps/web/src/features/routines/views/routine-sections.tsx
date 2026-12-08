@@ -1,6 +1,7 @@
 import UserIcon from '@icon/system/regular/user.svg';
 import { ToggleSwitch } from '@ui';
 import { type Accessor, type JSX, Show } from 'solid-js';
+import { AutomatedRunsControl } from '../components/routine-automated-runs';
 import { ConnectionRows } from '../components/routine-connections';
 import { RoutineSettingRow } from '../components/routine-editor';
 import {
@@ -193,6 +194,21 @@ export function routineSections(props: {
             {props.runsAs()}
           </span>
         </RoutineSettingRow>
+        {/* Only changes start event routines, so only they have the limit. */}
+        <Show when={triggers().some((trigger) => trigger.kind === 'event')}>
+          <RoutineSettingRow
+            label="Runs started by agents and other routines"
+            description="People’s changes always start it. This limits how often agents’, bots’ and other routines’ changes do."
+          >
+            <AutomatedRunsControl
+              value={props.draft()?.automatedRuns}
+              disabled={!props.draft()}
+              onChange={(automatedRuns) =>
+                props.onChange((draft) => ({ ...draft, automatedRuns }))
+              }
+            />
+          </RoutineSettingRow>
+        </Show>
         {/* Only code steps change who writes; Ask AI steps stay the agent's. */}
         <Show when={hasCodeStep()}>
           <RoutineSettingRow

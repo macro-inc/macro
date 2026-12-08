@@ -51,8 +51,9 @@ export function RoutineSettingRow(props: {
   children?: JSX.Element;
 }) {
   return (
-    <div class="flex min-h-16 items-center gap-4 border-t border-edge-divider px-6 py-4 first:border-t-0 @max-[600px]/routine:px-4">
-      <div class="flex min-w-0 flex-1 flex-col gap-0.5">
+    <div class="flex min-h-16 flex-wrap items-center gap-4 border-t border-edge-divider px-6 py-4 first:border-t-0 @max-[600px]/routine:px-4">
+      {/* A control too wide to sit beside the label on a phone goes under it. */}
+      <div class="flex min-w-0 flex-1 basis-60 flex-col gap-0.5">
         <span class="text-base text-ink wrap-anywhere">{props.label}</span>
         <Show when={props.description}>
           {(description) => (

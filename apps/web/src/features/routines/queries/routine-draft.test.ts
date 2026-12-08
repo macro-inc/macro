@@ -464,6 +464,36 @@ describe('run visibility', () => {
   });
 });
 
+describe('runs agents and other routines start', () => {
+  it('loads, changes, and duplicates the limit, sending it only when changed', () => {
+    const limited: ScheduledAction = {
+      ...events,
+      automated_runs: { kind: 'per_hour', runs: 40 },
+    };
+    const loaded = loadedDraft(limited);
+    expect(loaded.automatedRuns).toEqual({ kind: 'per_hour', runs: 40 });
+    const unchanged = draftToUpdateBody(loaded, limited);
+    expect(unchanged).not.toHaveProperty('automated_runs');
+    expect(unchanged && isUnchangedUpdate(unchanged, limited)).toBe(true);
+    const never = draftToUpdateBody(
+      { ...loaded, automatedRuns: { kind: 'never' } },
+      limited
+    );
+    expect(never).toMatchObject({ automated_runs: { kind: 'never' } });
+    expect(never && isUnchangedUpdate(never, limited)).toBe(false);
+    expect(scheduleToDuplicateBody(limited)).toMatchObject({
+      automated_runs: { kind: 'per_hour', runs: 40 },
+    });
+  });
+
+  it('creates a routine with the default unless one was picked', () => {
+    expect(draftToCreateBody(draft())).not.toHaveProperty('automated_runs');
+    expect(
+      draftToCreateBody({ ...draft(), automatedRuns: { kind: 'never' } })
+    ).toMatchObject({ automated_runs: { kind: 'never' } });
+  });
+});
+
 describe('routine required apps', () => {
   it('reads, creates, and updates the apps a routine requires', () => {
     const withApps: ScheduledAction = {
