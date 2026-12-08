@@ -8,8 +8,8 @@ crates:
 paths:
   - "apps/web/src/features/crm/pipeline-adapter.tsx"
   - "apps/web/src/features/crm/pipeline-view-state.ts"
-  - "apps/web/src/features/crm/browser-test/pipelines.tsx"
-  - "apps/web/src/features/crm/browser-test/pipelines.browser.e2e.ts"
+  - "apps/web/tests/functional/pipeline-view-settings/fixture.tsx"
+  - "apps/web/tests/functional/pipeline-view-settings.spec.ts"
 severity: user-facing
 source: written
 ---
