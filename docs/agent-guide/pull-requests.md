@@ -377,9 +377,10 @@ controls, narrow diff controls, phone safe areas, and drawer focus restoration.
 A failed first load
 shows a local Retry control without blanking unrelated app chrome.
 Description and comment screenshots hosted on GitHub (including
-`blob/…?raw=true` links, and private-repository attachments in the browser)
-render in the body, in the browser and the desktop app; one that cannot load
-shows as its link, never "This image could not be found."
+`blob/…?raw=true` links) render in the body, in the browser and the desktop
+app; private-repository attachments render in the browser and show as their
+link in the desktop and mobile apps. An image that cannot load shows as its
+link, never "This image could not be found."
 
 The PR page and Reviews list read the same normalized GraphQL Soup records.
 The page uses an exact internal-record-ID Soup query, so subscription updates

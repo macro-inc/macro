@@ -36,22 +36,29 @@ export function isGithubAttachmentUrl(src: string): boolean {
   return false;
 }
 
+type PullRequestImageContext = {
+  /** The foreign entity record of the pull request, once the page has it. */
+  pullRequestId: string | undefined;
+  /** Running in the desktop or mobile app. */
+  native: boolean;
+};
+
 /**
- * Where to load a remote markdown image on the pull request behind foreign
- * entity record `pullRequestId`. A GitHub attachment loads through the pull
- * request's image route, which reads it with the viewer's GitHub access and
- * authenticates by session cookie; every other image is a
- * {@link displayImageUrl}.
+ * Where to load a remote markdown image on a pull request's page. A GitHub
+ * attachment loads through the pull request's image route, which reads it
+ * with the viewer's GitHub access and authenticates by session cookie; every
+ * other image is a {@link displayImageUrl}. The native apps keep the session
+ * cookie outside their webview, so there attachments use the image proxy too.
  */
 export function pullRequestImageSource(
-  pullRequestId: string,
+  context: PullRequestImageContext,
   src: string
 ): MarkdownImageSource {
-  if (!isGithubAttachmentUrl(src)) {
+  if (!context.pullRequestId || context.native || !isGithubAttachmentUrl(src)) {
     return { src: displayImageUrl(src), credentials: false };
   }
   return {
-    src: `${SERVER_HOSTS['document-storage-service']}/github_pull_requests/${encodeURIComponent(pullRequestId)}/image?url=${encodeURIComponent(src)}`,
+    src: `${SERVER_HOSTS['document-storage-service']}/github_pull_requests/${encodeURIComponent(context.pullRequestId)}/image?url=${encodeURIComponent(src)}`,
     credentials: true,
   };
 }

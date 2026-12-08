@@ -14,7 +14,9 @@ describe('pullRequestImageSource', () => {
       'https://github.com/macro-inc/macro/assets/50156/e219d3e6-d2cd-4222-8f04-9838f84db1a3',
       'https://private-user-images.githubusercontent.com/50156/670603650-e219d3e6-d2cd-4222-8f04-9838f84db1a3.png?jwt=expired',
     ]) {
-      expect(pullRequestImageSource(pullRequestId, src)).toEqual({
+      expect(
+        pullRequestImageSource({ pullRequestId, native: false }, src)
+      ).toEqual({
         src: route(src),
         credentials: true,
       });
@@ -31,10 +33,27 @@ describe('pullRequestImageSource', () => {
       'https://github.com/macro-inc/macro/blob/pr-assets/shot.png?raw=true',
       'not a url',
     ]) {
-      expect(pullRequestImageSource(pullRequestId, src)).toEqual({
+      expect(
+        pullRequestImageSource({ pullRequestId, native: false }, src)
+      ).toEqual({
         src: displayImageUrl(src),
         credentials: false,
       });
     }
+  });
+
+  it('uses the image proxy in the native apps and before the page loads', () => {
+    const attachment =
+      'https://github.com/user-attachments/assets/e219d3e6-d2cd-4222-8f04-9838f84db1a3';
+    const proxied = { src: displayImageUrl(attachment), credentials: false };
+    expect(
+      pullRequestImageSource({ pullRequestId, native: true }, attachment)
+    ).toEqual(proxied);
+    expect(
+      pullRequestImageSource(
+        { pullRequestId: undefined, native: false },
+        attachment
+      )
+    ).toEqual(proxied);
   });
 });

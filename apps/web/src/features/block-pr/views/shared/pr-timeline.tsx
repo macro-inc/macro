@@ -9,7 +9,6 @@ import {
 } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
 import { MarkdownImageSourceContext } from '@core/component/LexicalMarkdown/context/MarkdownImageSourceContext';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { displayImageUrl } from '@core/util/imageProxy';
 import { isTauri } from '@core/util/platform';
 import ArrowBendUpLeft from '@icon/system/regular/arrow-bend-up-left.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
@@ -57,15 +56,11 @@ import { PrGithubAvatar, PrOpenedDate } from './pr-header';
  */
 function PrMarkdownContext(props: ParentProps) {
   const { page } = usePrPage();
-  const imageSource = (src: string) => {
-    const pullRequestId = page()?.id;
-    // The route authenticates by session cookie, which the native apps keep
-    // outside their webview, so there attachments use the image proxy.
-    if (!pullRequestId || isTauri()) {
-      return { src: displayImageUrl(src), credentials: false };
-    }
-    return pullRequestImageSource(pullRequestId, src);
-  };
+  const imageSource = (src: string) =>
+    pullRequestImageSource(
+      { pullRequestId: page()?.id, native: isTauri() },
+      src
+    );
   return (
     <StaticMarkdownContext>
       <MarkdownImageSourceContext.Provider value={imageSource}>
