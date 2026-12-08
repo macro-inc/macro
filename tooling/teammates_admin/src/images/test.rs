@@ -103,6 +103,7 @@ fn publish_reads_the_workflows_manifest() {
         version,
         manifest: path,
         by,
+        yes,
     } = parse(&[
         "publish",
         "--version",
@@ -116,6 +117,7 @@ fn publish_reads_the_workflows_manifest() {
     else {
         panic!("not publish");
     };
+    assert!(!yes);
     let ImagesCommand::Publish {
         version,
         source_sha,
