@@ -1,6 +1,6 @@
 //! `Connectors end-to-end` — the `connectors_e2e` suite: Macro's connectors
 //! on dev, driven through the public API and an agent session as two test
-//! accounts, against the real Pipedream, Macro Connect, a native MCP server
+//! accounts, against the connector service, a native MCP server
 //! and the GitHub account link. Generated into `connectors_e2e.yml`.
 //!
 //! It runs nightly against what is deployed to dev, and by hand
@@ -111,10 +111,6 @@ fn run_suite() -> Step<Run> {
         .add_env((
             "CONNECTORS_E2E_CONNECT_APP",
             vars::CONNECTORS_E2E_CONNECT_APP,
-        ))
-        .add_env((
-            "CONNECTORS_E2E_PIPEDREAM_APP",
-            vars::CONNECTORS_E2E_PIPEDREAM_APP,
         ))
         .add_env((
             "CONNECTORS_E2E_GITHUB_LINKED",

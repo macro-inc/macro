@@ -1,6 +1,5 @@
 // Existing log contracts in the connectors crate: the native stack's
-// linked_github and oauth adapters and callback parser, and the Pipedream
-// stack's authenticated webhook.
+// linked_github and oauth adapters and callback parser.
 // Match final failures, not the normal HTTP 401 challenge that starts OAuth.
 import * as datadog from '@pulumi/datadog';
 import { goalertWebhooks } from '../goalert';
@@ -21,10 +20,10 @@ Check the authentication-service response and the caller's resolved AUTHENTICATI
     name: 'oauth-connection-flow-failing',
     title: 'OAuth connection flows failing',
     filter:
-      'env:prod @target:connectors* ("exchange_code_for_token failed" OR "MCP OAuth provider rejected authorization" OR "Pipedream connect flow failed") -@error:(*access_denied* OR *user_cancelled* OR *user_canceled*) -@reason:(*access_denied* OR *user_cancelled* OR *user_canceled*)',
+      'env:prod @target:connectors* ("exchange_code_for_token failed" OR "MCP OAuth provider rejected authorization") -@error:(*access_denied* OR *user_cancelled* OR *user_canceled*) -@reason:(*access_denied* OR *user_cancelled* OR *user_canceled*)',
     window: '1h',
     threshold: 3,
-    description: `At least three native MCP or Pipedream OAuth flows failed in an hour. These are completed failures from the token exchange, provider callback, or authenticated Pipedream webhook; explicit user-denial and cancellation codes are excluded.
+    description: `At least three native MCP OAuth flows failed in an hour. These are completed failures from the token exchange or provider callback; explicit user-denial and cancellation codes are excluded.
 
 Inspect the provider, error/reason, and callback URL in the logs. Check app credentials, allowed redirects, requested scopes, and organization approval. A single user's permissions can also cause repeated failures; this alert is a triage signal, not proof of an app-wide outage.`,
   },

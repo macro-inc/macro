@@ -50,7 +50,7 @@ pub struct LocalEnv {
     preview_ssh_proxy_host: Option<String>,
     preview_ssh_port: u16,
     preview_https_port: u16,
-    /// Browser-facing origin for post-login redirects and Pipedream CORS.
+    /// Browser-facing origin for post-login redirects.
     /// Both attached and headless frontends are exposed through HTTPS.
     frontend_origin: String,
     /// Browser-facing route to document cognition's MCP OAuth callback.
@@ -167,14 +167,6 @@ impl LocalEnv {
         env.insert(
             "OVERRIDE_STATIC_FILE_PUBLIC_URL".into(),
             self.static_file_public_url.clone(),
-        );
-        // Pipedream's hosted Connect UI refuses to be opened from an origin
-        // outside this list, and document_cognition's own local default only
-        // names port 3000 - a named instance's frontend lives on a derived
-        // port, so connecting an app there would fail at the consent popup.
-        env.insert(
-            "PIPEDREAM_ALLOWED_ORIGINS".into(),
-            self.frontend_origin.clone(),
         );
         // Calendar ingestion/sync ships dark (both flags default off in
         // deployed envs); local stacks keep it on for development.
@@ -790,26 +782,6 @@ impl BootStubEnv {
             "MACRO_DB_URL".into(),
             "postgres://user:password@postgres:5432/macrodb".into(),
         );
-        // The harness requires Pipedream credentials even when integrations
-        // are unused. Real credentials can override these boot placeholders.
-        env.insert(
-            "PIPEDREAM_CLIENT_ID".into(),
-            "local-pipedream-client".into(),
-        );
-        env.insert(
-            "PIPEDREAM_CLIENT_SECRET".into(),
-            "local-pipedream-secret".into(),
-        );
-        env.insert("PIPEDREAM_PROJECT_ID".into(), "proj_local".into());
-        // the harness cognition module mounts the Pipedream webhook when both
-        // values are set. Nothing local can receive Pipedream's callbacks, so
-        // these only need to be well-formed: the URI must carry the same
-        // secret the route checks against.
-        env.insert(
-            "PIPEDREAM_WEBHOOK_URI".into(),
-            "http://localhost:8080/pipedream/mcp/webhook?secret=local".into(),
-        );
-        env.insert("PIPEDREAM_WEBHOOK_SECRET".into(), "local".into());
         // search_processing_service; the local cluster has the security plugin
         // disabled so these are accepted but ignored (same as opensearch.rs).
         env.insert("OPENSEARCH_USERNAME".into(), "macrouser".into());

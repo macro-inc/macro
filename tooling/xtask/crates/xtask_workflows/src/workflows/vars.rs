@@ -51,12 +51,9 @@ pub const CONNECTORS_E2E_ALERT_WEBHOOK_URL: Var = Var("CONNECTORS_E2E_ALERT_WEBH
 
 /// What the connectors suite's test accounts hold, repo *variables*
 /// (`crates/testing/connectors_e2e/AGENTS.md`): an app the flagged account connected
-/// through Macro Connect, an app the unflagged account connected through
-/// Pipedream, whether the unflagged account linked GitHub, an MCP server that
-/// needs no sign-in, and a Notion page to import.
+/// through the connector, whether the unflagged account linked GitHub, an MCP
+/// server that needs no sign-in, and a Notion page to import.
 pub const CONNECTORS_E2E_CONNECT_APP: Var = Var("CONNECTORS_E2E_CONNECT_APP");
-/// See [`CONNECTORS_E2E_CONNECT_APP`].
-pub const CONNECTORS_E2E_PIPEDREAM_APP: Var = Var("CONNECTORS_E2E_PIPEDREAM_APP");
 /// See [`CONNECTORS_E2E_CONNECT_APP`].
 pub const CONNECTORS_E2E_GITHUB_LINKED: Var = Var("CONNECTORS_E2E_GITHUB_LINKED");
 /// See [`CONNECTORS_E2E_CONNECT_APP`].

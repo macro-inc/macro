@@ -26,7 +26,7 @@ spec:
     metadata:
       annotations:
         checksum/config: 1a6898a961e0789abacb8110313db492de460f1776e9b919af580944c4039a63
-        checksum/provisioning: 22656dea5a1fa5c4e8c9436add641889244df6ce455beb6724e93bc6b16c933c
+        checksum/provisioning: ec6c085c8e2bc6f4a329c7bfd1792a2435c510a4a17eedb3e9ec5b3a352ee75c
         checksum/sc-dashboard-provider-config: e70bf6a851099d385178a76de9757bb0bef8299da6d8443602590e44f05fdf24
         kubectl.kubernetes.io/default-container: grafana
       labels:
