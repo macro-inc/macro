@@ -5639,9 +5639,12 @@
       "crates/accounts/teams/core",
       "crates/accounts/teams/outbound",
       "crates/ai/teammates/harnessd_protocol",
+      "crates/aws/macro_aws_config",
+      "crates/aws/secretsmanager_client",
       "crates/aws/sqs_client",
       "crates/billing/ai_admission",
       "crates/billing/ai_billing",
+      "crates/billing/ai_billing/cli",
       "crates/billing/ai_billing/core",
       "crates/billing/ai_billing/outbound",
       "crates/billing/ai_usage",
@@ -5671,6 +5674,7 @@
       "crates/platform/config/feature_flags/core",
       "crates/platform/config/macro_env",
       "crates/platform/config/macro_env_var",
+      "crates/platform/config/remote_env_var",
       "crates/platform/events/broadcast",
       "crates/platform/events/event_access",
       "crates/platform/events/macro_event_broker",
@@ -5707,8 +5711,7 @@
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
       "crates/types/primitives/subsequence_match",
-      "crates/workspace_hack",
-      "tooling/ai_billing_cli"
+      "crates/workspace_hack"
     ],
     "ai_billing_core": [
       "crates/billing/ai_admission",
