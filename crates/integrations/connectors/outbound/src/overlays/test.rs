@@ -19,7 +19,7 @@ async fn reads_the_overlay_table(pool: PgPool) {
 }
 
 /// Apps whose vendor refuses Macro's client (registration or metadata
-/// document), checked 2026-11-22: they are served by Pipedream, not overlaid.
+/// document), checked 2026-11-22: they are served by the connector, not overlaid.
 const REFUSE_MACRO: &[&str] = &[
     "air",
     "alegra",
@@ -95,7 +95,7 @@ const REFUSE_MACRO: &[&str] = &[
 ];
 
 /// An app whose vendor refuses Macro's client is not overlaid: an overlay row
-/// made it unconnectable and hid its Pipedream connections. Figma's server
+/// made it unconnectable and hid its the connector connections. Figma's server
 /// goes with it, so nothing at that URL is an app.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn apps_that_refuse_macro_are_not_overlaid(pool: PgPool) {
@@ -115,10 +115,10 @@ async fn apps_that_refuse_macro_are_not_overlaid(pool: PgPool) {
     );
 }
 
-/// ClickUp is served by Pipedream so its grant backs the ClickUp importer's
+/// ClickUp is served by the connector so its grant backs the ClickUp importer's
 /// REST reads; nothing at ClickUp's MCP server is an app any more.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn clickup_is_handed_back_to_pipedream(pool: PgPool) {
+async fn clickup_is_handed_back_to_connector(pool: PgPool) {
     let overlays = PgOverlayCatalog::new(pool).overlays().await.unwrap();
 
     assert!(!overlays.is_overlaid(&ConnectorId::parse("clickup").unwrap()));
@@ -131,7 +131,7 @@ async fn clickup_is_handed_back_to_pipedream(pool: PgPool) {
 }
 
 /// Notion and Linear are served by their vendors' MCP servers while
-/// Pipedream cannot serve them: a native row at either server is the app.
+/// the connector cannot serve them: a native row at either server is the app.
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn notion_and_linear_are_overlaid(pool: PgPool) {
     let overlays = PgOverlayCatalog::new(pool).overlays().await.unwrap();

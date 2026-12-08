@@ -9,8 +9,8 @@
 //!   (`{app origin}/app/connectors/callback`), which posts `code`, `state`
 //!   and `iss` to `/connectors/callback`; the code is redeemed there for the
 //!   signed-in user who started the flow (or who manages its account).
-//! - A connection is one grant: a `connect` row in
-//!   `pipedream_mcp_connections` whose `account_id` is the grant id, and its
+//! - A connection is one grant: a row in
+//!   `connector_connections` whose `grant_id` is the grant id, and its
 //!   sealed refresh token and status in `connector_grants`.
 //! - MCP and API calls go through the connector's proxy with the grant's
 //!   access token and a DPoP proof per request ([`crate::signed_mcp`]).

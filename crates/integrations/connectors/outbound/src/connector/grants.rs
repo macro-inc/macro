@@ -2,7 +2,7 @@
 //! token sealed with KMS (bound to its user and grant), and its status as the
 //! connector last reported it.
 
-use crate::hosted_connections::parse_user;
+use crate::connector_connections::parse_user;
 use connector_client::{GrantId, Secret};
 use macro_kms::{
     ContextKey, DirectCipher, EncryptionContext, Kms, KmsCiphertext, KmsKeyArn, Plaintext, Purpose,

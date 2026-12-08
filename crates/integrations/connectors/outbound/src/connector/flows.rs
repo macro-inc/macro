@@ -29,7 +29,7 @@ pub(crate) struct Flow {
 impl Flow {
     /// The account the connection is for.
     pub(crate) fn user(&self) -> Result<MacroUserIdStr<'static>, Report> {
-        crate::hosted_connections::parse_user(&self.user)
+        crate::connector_connections::parse_user(&self.user)
     }
 }
 

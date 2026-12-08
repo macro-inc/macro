@@ -5,7 +5,7 @@
 //! |---|---|---|---|
 //! | GitHub | the account link | Connect | the account link |
 //! | An overlaid app | native | Connect | native |
-//! | Any other catalog app | Pipedream | Connect | Pipedream |
+//! | Any other catalog app | unavailable | Connect | unavailable |
 //! | A server added by URL | its own row | its own row | its own row |
 //!
 //! A connection through any other source is ignored (rule 1), a disabled one
@@ -73,7 +73,7 @@ pub(crate) fn resolve<Server>(
         for key in identify(&connection, overlays) {
             let counts = match &key {
                 ConnectorKey::App(app) => {
-                    connection.source
+                    Some(connection.source)
                         == counted_source(app, macro_connect_enabled, overlays, connect)
                 }
                 ConnectorKey::Server(_) => connection.source == SourceKind::Native,
@@ -178,17 +178,17 @@ pub(crate) fn counted_source(
     macro_connect_enabled: MacroConnectEnabledFlag,
     overlays: &Overlays,
     connect: &ConnectSupport,
-) -> SourceKind {
+) -> Option<SourceKind> {
     if macro_connect_enabled == MacroConnectEnabledFlag::On && connect.surfaces(app).is_some() {
-        return SourceKind::Connect;
+        return Some(SourceKind::Connect);
     }
 
     if *app == ConnectorId::github() {
-        SourceKind::GithubLink
+        Some(SourceKind::GithubLink)
     } else if overlays.is_overlaid(app) {
-        SourceKind::Native
+        Some(SourceKind::Native)
     } else {
-        SourceKind::Pipedream
+        None
     }
 }
 
@@ -198,10 +198,8 @@ pub(crate) fn can_count(source: SourceKind, sought: Sought<'_>) -> bool {
     match (source, sought) {
         (SourceKind::Native, _) => true,
         (SourceKind::GithubLink, Sought::App(app)) => *app == ConnectorId::github(),
-        (SourceKind::Pipedream | SourceKind::Connect, Sought::App(_)) => true,
-        (SourceKind::GithubLink | SourceKind::Pipedream | SourceKind::Connect, Sought::Servers) => {
-            false
-        }
+        (SourceKind::Connect, Sought::App(_)) => true,
+        (SourceKind::GithubLink | SourceKind::Connect, Sought::Servers) => false,
     }
 }
 
@@ -231,12 +229,11 @@ fn rank(status: Status) -> u8 {
     }
 }
 
-/// Whether `source` provides an API for `app` (rule 6): Pipedream for every
-/// app, Connect where its catalog lists API access, native servers and the
+/// Whether `source` provides an API for `app` (rule 6): the connector where
+/// its catalog lists API access, native servers and the
 /// GitHub link never.
 fn source_provides_api(source: SourceKind, app: &ConnectorId, connect: &ConnectSupport) -> bool {
     match source {
-        SourceKind::Pipedream => true,
         SourceKind::Connect => connect.surfaces(app).is_some_and(|surfaces| surfaces.api()),
         SourceKind::Native | SourceKind::GithubLink => false,
     }

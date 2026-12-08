@@ -144,7 +144,10 @@ async fn an_owner_sees_and_changes_their_teammates_connections_not_their_own() {
 
 #[tokio::test]
 async fn an_owner_connects_and_adds_a_server_for_their_teammate() {
-    let fake = FakeConnectors::new().with_catalog_app("linear");
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_macro_connect_enabled(&user("owner"))
+        .with_macro_connect_enabled(&user(AGENT));
     let router = router(&fake);
 
     let (status, step) = send(
@@ -219,6 +222,7 @@ async fn anyone_else_finds_no_such_account() {
 #[tokio::test]
 async fn a_teammate_cannot_change_its_own_connections() {
     let fake = FakeConnectors::new()
+        .with_macro_connect_enabled(&user("owner"))
         .with_catalog_app("linear")
         .with_connection(&user(AGENT), FakeConnection::app("linear"));
     let router = router(&fake);
@@ -299,7 +303,10 @@ async fn an_owner_adds_only_an_https_server_for_their_teammate() {
 
 #[tokio::test]
 async fn a_persons_change_never_waits_on_the_managed_directory() {
-    let fake = FakeConnectors::new().with_catalog_app("linear");
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_macro_connect_enabled(&user("owner"))
+        .with_macro_connect_enabled(&user(AGENT));
     let router = router_over(&fake, std::sync::Arc::new(DirectoryDown));
 
     let (status, _) = send(

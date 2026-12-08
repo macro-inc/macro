@@ -5,7 +5,6 @@
 
 use super::ConnectorConfig;
 use super::grants::{GrantStatus, GrantsRepo};
-use crate::hosted_connections::RevokeGrant;
 use connector_client::wire::{OAuthErrorCode, Provider, TokenResponse, VendorRevoke};
 use connector_client::{
     CATALOG_SCOPE, ClientOptions, ConnectorClient, Error as ClientError, GRANT_MANAGEMENT_SCOPE,
@@ -232,9 +231,8 @@ impl ConnectorAccess {
     }
 
     /// Delete the grant at the connector (Grant Management), then Macro's
-    /// copy, and answer what the connector did at the vendor. An id that is
-    /// no grant (an old Macro Connect row's app id) or a grant the connector
-    /// no longer has is already gone: `None`.
+    /// copy, and answer what the connector did at the vendor. An invalid grant
+    /// id or a grant the connector no longer has is already gone: `None`.
     #[tracing::instrument(name = "connector.delete_grant", skip(self), fields(vendor_revoke = tracing::field::Empty), err)]
     pub(crate) async fn delete_grant(
         &self,
@@ -255,17 +253,5 @@ impl ConnectorAccess {
         self.drop_token(&grant_id);
         self.grants.delete(&grant_id).await?;
         Ok(outcome)
-    }
-}
-
-#[async_trait::async_trait]
-impl RevokeGrant for ConnectorAccess {
-    /// [`ConnectorAccess::delete_grant`], the vendor's answer dropped.
-    async fn revoke(
-        &self,
-        _user: &MacroUserIdStr<'static>,
-        account_id: &str,
-    ) -> Result<(), Report> {
-        self.delete_grant(account_id).await.map(|_| ())
     }
 }

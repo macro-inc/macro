@@ -11,7 +11,7 @@ mod test;
 /// GitHub's slug, the app the Macro account link connects.
 pub(crate) const GITHUB_SLUG: &str = "github";
 
-/// Pipedream slugs that name the same app as another slug, with the slug
+/// App slugs that name the same app as another slug, with the slug
 /// they fold to.
 const ALIASES: &[(&str, &str)] = &[("slack_v2", "slack")];
 

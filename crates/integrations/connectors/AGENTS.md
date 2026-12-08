@@ -2,7 +2,7 @@
 
 The apps and MCP servers a user connects, which connection counts for each app,
 and how chat, agents, the sandbox proxy, imports and the web reach them. No
-other crate may name a source (native, GitHub link, Pipedream, Macro Connect)
+other crate may name a source (native, GitHub link, connector)
 or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
 
 ## Checks
@@ -18,10 +18,10 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
   tests first.
 - `outbound/src/macro_connect_flag.rs` alone reads the `macro-connect`
   flag; the string is in no other Rust file (CI checks). On, an app the
-  connector service lists goes through it; off, today's sources.
+  connector service lists goes through it; off, native integrations only.
 - Macro is an OAuth client of the connector service (closed source, never
-  here; `outbound/src/connector/`). A grant is a `connect` row
-  (`account_id` = grant id) plus `connector_grants`; a row without one
+  here; `outbound/src/connector/`). A connection is a `connector_connections` row
+  (`grant_id`) plus `connector_grants`; a row without a grant
   needs reconnecting. Only the flow's account redeems a redirect.
 - Every call to a user's server goes through `McpHttp`
   (`outbound/guarded_http.rs`), which refuses non-public addresses on the
@@ -34,8 +34,9 @@ or tell which one holds a connection. Layers: [`core`](core/AGENTS.md), [`inboun
 - Revalidate a REST credential after an async fetch with
   `ApiHandle::uses_same_credential`; Macro Connect names no account, so callers
   that must revalidate refuse that route up front.
-- `pipedream_mcp_connections` is keyed `(user_id, app_slug)` for both hosted
-  providers: completing through one replaces and revokes the other's row.
+- `connector_connections` is keyed `(user_id, app_slug)`; completing a flow
+  updates its grant pointer without revoking another grant. Only reconnects
+  of `needs_reauth` grants ask the connector to replace that grant.
 - GitHub's `mcp_servers` row stores only the link's toggle and name; the link
   source owns GitHub.
 - Deleting an app's `mcp_overlays` row changes which source counts for it as

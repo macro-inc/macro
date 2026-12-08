@@ -79,6 +79,7 @@ fn connect() -> ConnectSupport {
         (app("granola"), Surfaces::new(true, false)),
         (app("linear"), Surfaces::new(true, true)),
         (app("jira"), Surfaces::new(true, true)),
+        (app("slack"), Surfaces::new(true, true)),
     ])
 }
 
@@ -86,7 +87,7 @@ fn connect() -> ConnectSupport {
 /// where the source can, an API. Its name says which source it came from.
 fn held(source: SourceKind, key: ConnectorKey) -> SourceConnection<NoSession> {
     let api: Option<Arc<dyn ApiConnection>> = match source {
-        SourceKind::Pipedream | SourceKind::Connect => Some(Arc::new(Undialed)),
+        SourceKind::Connect => Some(Arc::new(Undialed)),
         SourceKind::Native | SourceKind::GithubLink => None,
     };
     SourceConnection {
@@ -147,7 +148,6 @@ fn handle_name(resolution: &Resolution<NoSession>, key: &ConnectorKey) -> Option
 fn every_source(key: ConnectorKey) -> Vec<SourceConnection<NoSession>> {
     vec![
         held(SourceKind::GithubLink, key.clone()),
-        held(SourceKind::Pipedream, key.clone()),
         held(SourceKind::Connect, key),
     ]
 }
@@ -212,58 +212,6 @@ fn github_macro_connect_on_connect_does_not_serve_it_counts_the_link() {
 // The table: an overlaid app.
 
 #[test]
-fn overlaid_app_macro_connect_off_counts_native() {
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![
-            held(SourceKind::Native, server_key(STRIPE_SERVER)),
-            held(SourceKind::Pipedream, app_key("stripe")),
-            held(SourceKind::Connect, app_key("stripe")),
-        ],
-    );
-
-    assert_eq!(
-        handle_name(&resolution, &app_key("stripe")).as_deref(),
-        Some("Native")
-    );
-    assert_eq!(resolution.mcp.resolved().len(), 1);
-}
-
-#[test]
-fn overlaid_app_macro_connect_on_connect_serves_it_counts_connect() {
-    let resolution = run(
-        MacroConnectEnabledFlag::On,
-        vec![
-            held(SourceKind::Native, server_key(STRIPE_SERVER)),
-            held(SourceKind::Pipedream, app_key("stripe")),
-            held(SourceKind::Connect, app_key("stripe")),
-        ],
-    );
-
-    assert_eq!(
-        handle_name(&resolution, &app_key("stripe")).as_deref(),
-        Some("Connect")
-    );
-    assert_eq!(resolution.mcp.resolved().len(), 1);
-}
-
-#[test]
-fn overlaid_app_macro_connect_on_connect_does_not_serve_it_counts_native() {
-    let resolution = run(
-        MacroConnectEnabledFlag::On,
-        vec![
-            held(SourceKind::Native, server_key(FIGMA_SERVER)),
-            held(SourceKind::Pipedream, app_key("figma")),
-        ],
-    );
-
-    assert_eq!(
-        handle_name(&resolution, &app_key("figma")).as_deref(),
-        Some("Native")
-    );
-}
-
-#[test]
 fn overlaid_app_native_row_without_a_grant_needs_reauth() {
     let resolution = run(
         MacroConnectEnabledFlag::Off,
@@ -281,54 +229,6 @@ fn overlaid_app_native_row_without_a_grant_needs_reauth() {
 }
 
 // The table: any other catalog app.
-
-#[test]
-fn catalog_app_macro_connect_off_counts_pipedream() {
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![
-            held(SourceKind::Pipedream, app_key("linear")),
-            held(SourceKind::Connect, app_key("linear")),
-        ],
-    );
-
-    assert_eq!(
-        handle_name(&resolution, &app_key("linear")).as_deref(),
-        Some("Pipedream")
-    );
-}
-
-#[test]
-fn catalog_app_macro_connect_on_connect_serves_it_counts_connect() {
-    let resolution = run(
-        MacroConnectEnabledFlag::On,
-        vec![
-            held(SourceKind::Pipedream, app_key("linear")),
-            held(SourceKind::Connect, app_key("linear")),
-        ],
-    );
-
-    assert_eq!(
-        handle_name(&resolution, &app_key("linear")).as_deref(),
-        Some("Connect")
-    );
-}
-
-#[test]
-fn catalog_app_macro_connect_on_connect_does_not_serve_it_counts_pipedream() {
-    let resolution = run(
-        MacroConnectEnabledFlag::On,
-        vec![held(SourceKind::Pipedream, app_key("asana"))],
-    );
-
-    assert_eq!(resolution.mcp.status(&app_key("asana")), Status::Connected);
-    assert_eq!(
-        handle_name(&resolution, &app_key("asana")).as_deref(),
-        Some("Pipedream")
-    );
-}
-
-// The table: a server added by URL.
 
 #[test]
 fn url_server_counts_its_own_row_whatever_the_flag() {
@@ -375,26 +275,6 @@ fn url_server_whose_grant_is_dead_needs_reauth() {
 // Rule 1: any other source is ignored.
 
 #[test]
-fn rule1_flagged_users_pipedream_connection_to_a_connect_app_is_not_connected() {
-    let resolution = run(
-        MacroConnectEnabledFlag::On,
-        vec![held(SourceKind::Pipedream, app_key("linear"))],
-    );
-
-    assert_eq!(
-        resolution.mcp.status(&app_key("linear")),
-        Status::NotConnected
-    );
-    assert_eq!(resolution.mcp.handles().count(), 0);
-    assert!(resolution.mcp.destinations().is_empty());
-    assert!(resolution.api.is_empty());
-    assert_eq!(
-        resolution.mcp.permit(&app_key("linear")).unwrap_err(),
-        PermitRefused::NotUsable(Status::NotConnected)
-    );
-}
-
-#[test]
 fn rule1_flagged_users_native_connection_to_a_connect_app_is_not_connected() {
     let resolution = run(
         MacroConnectEnabledFlag::On,
@@ -425,118 +305,6 @@ fn rule1_unflagged_users_connect_connection_is_not_used() {
     );
     assert_eq!(resolution.mcp.handles().count(), 0);
     assert!(resolution.api.is_empty());
-}
-
-#[test]
-fn rule1_pipedream_connection_to_an_overlaid_app_is_ignored() {
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![held(SourceKind::Pipedream, app_key("figma"))],
-    );
-
-    assert_eq!(
-        resolution.mcp.status(&app_key("figma")),
-        Status::NotConnected
-    );
-    assert!(resolution.api.is_empty());
-}
-
-// Rule 2: a disabled connection is not connected.
-
-#[test]
-fn rule2_disabled_connection_is_not_connected() {
-    let url = "https://tools.example.com/mcp";
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![
-            disabled(held(SourceKind::Pipedream, app_key("linear"))),
-            disabled(held(SourceKind::Native, server_key(url))),
-        ],
-    );
-
-    assert_eq!(resolution.mcp.status(&app_key("linear")), Status::Disabled);
-    assert_eq!(resolution.mcp.status(&server_key(url)), Status::Disabled);
-    assert_eq!(resolution.mcp.handles().count(), 0);
-    assert!(resolution.api.is_empty());
-    assert_eq!(
-        resolution.mcp.permit(&app_key("linear")).unwrap_err(),
-        PermitRefused::NotUsable(Status::Disabled)
-    );
-}
-
-#[test]
-fn rule2_disabled_counted_connection_does_not_fall_back_to_another_source() {
-    let resolution = run(
-        MacroConnectEnabledFlag::On,
-        vec![
-            disabled(held(SourceKind::Connect, app_key("linear"))),
-            held(SourceKind::Pipedream, app_key("linear")),
-        ],
-    );
-
-    assert_eq!(resolution.mcp.status(&app_key("linear")), Status::Disabled);
-    assert_eq!(resolution.mcp.handles().count(), 0);
-}
-
-// Rule 3: at most one connection per app.
-
-#[test]
-fn rule3_two_connections_to_one_app_give_one_answer() {
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![
-            held(SourceKind::Pipedream, app_key("slack_v2")),
-            held(SourceKind::Pipedream, app_key("slack")),
-            held(
-                SourceKind::Native,
-                server_key("https://tools.example.com/mcp"),
-            ),
-            held(
-                SourceKind::Native,
-                server_key("https://tools.example.com/mcp/"),
-            ),
-        ],
-    );
-
-    assert_eq!(resolution.mcp.resolved().len(), 2);
-    assert_eq!(resolution.mcp.handles().count(), 2);
-    assert_eq!(resolution.api.len(), 1);
-}
-
-#[test]
-fn rule3_the_usable_connection_wins() {
-    let mut usable = held(SourceKind::Pipedream, app_key("slack"));
-    usable.source_id = "slack_v2".to_owned();
-    usable.name = "usable".to_owned();
-    let mut off = disabled(held(SourceKind::Pipedream, app_key("slack")));
-    off.source_id = "slack".to_owned();
-
-    for connections in [
-        vec![usable.clone(), off.clone()],
-        vec![off.clone(), usable.clone()],
-    ] {
-        let resolution = run(MacroConnectEnabledFlag::Off, connections);
-
-        assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Connected);
-        assert_eq!(
-            handle_name(&resolution, &app_key("slack")).as_deref(),
-            Some("usable")
-        );
-    }
-}
-
-// Rule 4: `slack` and `slack_v2` are one app.
-
-#[test]
-fn rule4_slack_v2_is_slack() {
-    assert_eq!(app("slack_v2"), app("slack"));
-
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![held(SourceKind::Pipedream, app_key("slack_v2"))],
-    );
-
-    assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Connected);
 }
 
 #[test]
@@ -576,28 +344,6 @@ fn rule5_native_row_at_the_overlay_url_is_the_app() {
         resolution.mcp.status(&server_key(STRIPE_SERVER)),
         Status::NotConnected
     );
-}
-
-#[test]
-fn rule5_native_row_to_a_vendor_that_is_not_overlaid_is_a_url_server() {
-    let linear_server = "https://mcp.linear.app/mcp";
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![
-            held(SourceKind::Native, server_key(linear_server)),
-            held(SourceKind::Pipedream, app_key("linear")),
-        ],
-    );
-
-    assert_eq!(
-        resolution.mcp.status(&server_key(linear_server)),
-        Status::Connected
-    );
-    assert_eq!(
-        handle_name(&resolution, &app_key("linear")).as_deref(),
-        Some("Pipedream")
-    );
-    assert_eq!(resolution.mcp.handles().count(), 2);
 }
 
 #[test]
@@ -686,6 +432,7 @@ fn shared_overlay_address_row_counts_only_for_the_apps_native_serves() {
 fn shared_overlay_address_row_is_ignored_when_connect_serves_every_app_there() {
     let connect = ConnectSupport::new([
         (app("jira"), Surfaces::new(true, true)),
+        (app("slack"), Surfaces::new(true, true)),
         (app("confluence"), Surfaces::new(true, false)),
     ]);
     let resolution = resolve(
@@ -700,17 +447,6 @@ fn shared_overlay_address_row_is_ignored_when_connect_serves_every_app_there() {
 }
 
 // Rule 6: API access comes from the counted connection.
-
-#[test]
-fn rule6_pipedream_provides_an_api_for_every_app() {
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![held(SourceKind::Pipedream, app_key("asana"))],
-    );
-
-    assert_eq!(resolution.api.len(), 1);
-    assert_eq!(resolution.api[0].app(), &app("asana"));
-}
 
 #[test]
 fn rule6_connect_provides_an_api_only_where_its_catalog_lists_one() {
@@ -748,126 +484,6 @@ fn rule6_native_and_the_github_link_never_provide_an_api() {
 }
 
 #[test]
-fn rule6_the_api_comes_from_the_connection_that_counts() {
-    let pipedream = held(SourceKind::Pipedream, app_key("linear"));
-    let connect = held(SourceKind::Connect, app_key("linear"));
-    let connect_api = connect.api.clone().unwrap();
-
-    let resolution = run(MacroConnectEnabledFlag::On, vec![pipedream, connect]);
-
-    assert_eq!(resolution.api.len(), 1);
-    assert!(Arc::ptr_eq(resolution.api[0].connection(), &connect_api));
-}
-
-#[test]
-fn rule6_flagged_user_has_no_api_for_an_app_connect_holds_as_mcp_only() {
-    let resolution = run(
-        MacroConnectEnabledFlag::On,
-        vec![
-            held(SourceKind::Pipedream, app_key("granola")),
-            held(SourceKind::Connect, app_key("granola")),
-        ],
-    );
-
-    assert_eq!(
-        resolution.mcp.status(&app_key("granola")),
-        Status::Connected
-    );
-    assert!(resolution.api.is_empty());
-}
-
-// Rule 7: an agent reaches only the apps it was given.
-
-#[test]
-fn rule7_selected_apps_reach_only_those_apps() {
-    let url = "https://tools.example.com/mcp";
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![
-            held(SourceKind::Pipedream, app_key("linear")),
-            held(SourceKind::Pipedream, app_key("asana")),
-            held(SourceKind::Native, server_key(url)),
-        ],
-    );
-    let scoped = resolution.mcp.scoped(&Selection::Apps(vec![app("linear")]));
-
-    let keys: Vec<_> = scoped
-        .handles()
-        .map(|handle| handle.key().clone())
-        .collect();
-    assert_eq!(keys, vec![app_key("linear")]);
-    assert_eq!(scoped.destinations(), vec![app_key("linear")]);
-    assert!(scoped.permit(&app_key("linear")).is_ok());
-    assert_eq!(
-        scoped.permit(&app_key("asana")).unwrap_err(),
-        PermitRefused::OutOfScope
-    );
-    assert_eq!(
-        scoped.permit(&server_key(url)).unwrap_err(),
-        PermitRefused::OutOfScope
-    );
-}
-
-#[test]
-fn rule7_selected_app_not_connected_is_advertised_and_asks_to_connect() {
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![held(SourceKind::Pipedream, app_key("linear"))],
-    );
-    let scoped = resolution
-        .mcp
-        .scoped(&Selection::Apps(vec![app("linear"), app("notion")]));
-
-    assert_eq!(
-        scoped.destinations(),
-        vec![app_key("linear"), app_key("notion")]
-    );
-    assert_eq!(
-        scoped.permit(&app_key("notion")).unwrap_err(),
-        PermitRefused::NotUsable(Status::NotConnected)
-    );
-}
-
-#[test]
-fn rule7_all_apps_still_gets_a_connect_prompt_for_an_unconnected_app() {
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![held(SourceKind::Pipedream, app_key("linear"))],
-    );
-    let scoped = resolution.mcp.scoped(&Selection::All);
-
-    assert_eq!(scoped.destinations(), vec![app_key("linear")]);
-    assert_eq!(
-        scoped.permit(&app_key("notion")).unwrap_err(),
-        PermitRefused::NotUsable(Status::NotConnected)
-    );
-}
-
-#[test]
-fn rule7_scoping_again_only_narrows() {
-    let resolution = run(
-        MacroConnectEnabledFlag::Off,
-        vec![
-            held(SourceKind::Pipedream, app_key("linear")),
-            held(SourceKind::Pipedream, app_key("asana")),
-        ],
-    );
-    let scoped = resolution
-        .mcp
-        .scoped(&Selection::Apps(vec![app("linear")]))
-        .scoped(&Selection::All)
-        .scoped(&Selection::Apps(vec![app("linear"), app("asana")]));
-
-    assert_eq!(
-        scoped.permit(&app_key("asana")).unwrap_err(),
-        PermitRefused::OutOfScope
-    );
-    assert!(scoped.permit(&app_key("linear")).is_ok());
-}
-
-// Rule 8: a GitHub link whose token stopped working needs reauthorization.
-
-#[test]
 fn rule8_github_link_with_a_dead_token_needs_reauth() {
     let resolution = run(
         MacroConnectEnabledFlag::Off,
@@ -891,132 +507,233 @@ fn rule8_github_link_with_a_dead_token_needs_reauth() {
 // Rule 9: a failed flag read counts as flag off.
 
 #[test]
-fn rule9_failed_flag_read_counts_as_off() {
-    let macro_connect_enabled =
-        MacroConnectEnabledFlag::from_read(Err(rootcause::report!("flag service unreachable")));
-    assert_eq!(macro_connect_enabled, MacroConnectEnabledFlag::Off);
+fn connector_apps_require_both_rollout_and_catalog_support() {
+    for (flag, slug, expected) in [
+        (MacroConnectEnabledFlag::Off, "linear", Status::NotConnected),
+        (MacroConnectEnabledFlag::On, "linear", Status::Connected),
+        (MacroConnectEnabledFlag::On, "asana", Status::NotConnected),
+    ] {
+        let resolution = run(flag, vec![held(SourceKind::Connect, app_key(slug))]);
+        assert_eq!(resolution.mcp.status(&app_key(slug)), expected);
+        assert_eq!(
+            resolution.mcp.resolved().len(),
+            usize::from(expected == Status::Connected)
+        );
+    }
+}
 
+#[test]
+fn aliases_resolve_once_and_prefer_a_usable_connection() {
+    let mut off = disabled(held(SourceKind::Connect, app_key("slack")));
+    off.source_id = "slack".into();
+    let mut on = held(SourceKind::Connect, app_key("slack_v2"));
+    on.source_id = "slack_v2".into();
+    let resolution = run(MacroConnectEnabledFlag::On, vec![off, on]);
+    assert_eq!(resolution.mcp.resolved().len(), 1);
+    assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Connected);
+    assert_eq!(resolution.api.len(), 1);
+}
+
+#[test]
+fn disabled_connector_does_not_fall_back_to_native_overlay() {
     let resolution = run(
-        macro_connect_enabled,
+        MacroConnectEnabledFlag::On,
         vec![
-            held(SourceKind::Pipedream, app_key("linear")),
-            held(SourceKind::Connect, app_key("linear")),
+            disabled(held(SourceKind::Connect, app_key("stripe"))),
+            held(SourceKind::Native, server_key(STRIPE_SERVER)),
         ],
     );
-    assert_eq!(
-        handle_name(&resolution, &app_key("linear")).as_deref(),
-        Some("Pipedream")
-    );
+    assert_eq!(resolution.mcp.status(&app_key("stripe")), Status::Disabled);
+    assert_eq!(resolution.mcp.handles().count(), 0);
 }
 
 #[test]
-fn rule9_a_read_flag_is_what_it_reads() {
-    assert_eq!(
-        MacroConnectEnabledFlag::from_read(Ok(true)),
-        MacroConnectEnabledFlag::On
-    );
-    assert_eq!(
-        MacroConnectEnabledFlag::from_read(Ok(false)),
-        MacroConnectEnabledFlag::Off
-    );
-}
-
-// ClickUp, handed back to Pipedream (no overlay) for its importer.
-
-const CLICKUP_SERVER: &str = "https://mcp.clickup.com/mcp";
-
-/// While ClickUp was overlaid, its Pipedream grant did not count and its
-/// native sign-in was the app, with no API.
-#[test]
-fn clickup_overlaid_counts_only_its_native_sign_in() {
-    let overlaid = Overlays::new([(app("clickup"), ServerUrl::parse(CLICKUP_SERVER).unwrap())]);
-    let resolution = resolve(
-        &user(),
+fn overlaid_app_macro_connect_off_counts_native() {
+    let resolution = run(
         MacroConnectEnabledFlag::Off,
-        &overlaid,
-        &connect(),
         vec![
-            held(SourceKind::Native, server_key(CLICKUP_SERVER)),
-            held(SourceKind::Pipedream, app_key("clickup")),
+            held(SourceKind::Native, server_key(STRIPE_SERVER)),
+            held(SourceKind::Connect, app_key("stripe")),
         ],
     );
 
     assert_eq!(
-        handle_name(&resolution, &app_key("clickup")).as_deref(),
+        handle_name(&resolution, &app_key("stripe")).as_deref(),
         Some("Native")
     );
-    assert!(resolution.api.is_empty());
+    assert_eq!(resolution.mcp.resolved().len(), 1);
 }
 
-/// After the hand-back, a user who only signed in natively keeps that
-/// sign-in as a server added by URL; the ClickUp app reads as not connected
-/// and gives no API until they connect it again.
 #[test]
-fn clickup_native_only_grant_is_a_url_server_after_the_hand_back() {
-    for flag in [MacroConnectEnabledFlag::Off, MacroConnectEnabledFlag::On] {
-        let resolution = run(
-            flag,
-            vec![held(SourceKind::Native, server_key(CLICKUP_SERVER))],
-        );
-
-        assert_eq!(
-            resolution.mcp.status(&server_key(CLICKUP_SERVER)),
-            Status::Connected
-        );
-        assert_eq!(
-            resolution.mcp.status(&app_key("clickup")),
-            Status::NotConnected
-        );
-        assert!(resolution.api.is_empty());
-    }
-}
-
-/// After the hand-back, an existing Pipedream ClickUp grant counts again and
-/// gives the importer ClickUp's API, beside any native sign-in. Macro Connect
-/// does not list ClickUp, so a flagged user is served by Pipedream too.
-#[test]
-fn clickup_pipedream_grant_counts_with_api_after_the_hand_back() {
-    for flag in [MacroConnectEnabledFlag::Off, MacroConnectEnabledFlag::On] {
-        let resolution = run(
-            flag,
-            vec![
-                held(SourceKind::Native, server_key(CLICKUP_SERVER)),
-                held(SourceKind::Pipedream, app_key("clickup")),
-            ],
-        );
-
-        assert_eq!(
-            handle_name(&resolution, &app_key("clickup")).as_deref(),
-            Some("Pipedream")
-        );
-        assert_eq!(
-            resolution.mcp.status(&server_key(CLICKUP_SERVER)),
-            Status::Connected
-        );
-        assert_eq!(resolution.api.len(), 1);
-        assert_eq!(resolution.api[0].app(), &app("clickup"));
-    }
-}
-
-/// If Macro Connect lists ClickUp, a flagged user's Connect grant is the
-/// one that counts, and its API only where Connect's catalog offers one.
-#[test]
-fn clickup_listed_by_macro_connect_counts_connect_for_a_flagged_user() {
-    let listed = ConnectSupport::new([(app("clickup"), Surfaces::new(true, false))]);
-    let resolution = resolve(
-        &user(),
+fn overlaid_app_macro_connect_on_connect_serves_it_counts_connect() {
+    let resolution = run(
         MacroConnectEnabledFlag::On,
-        &overlays(),
-        &listed,
         vec![
-            held(SourceKind::Pipedream, app_key("clickup")),
-            held(SourceKind::Connect, app_key("clickup")),
+            held(SourceKind::Native, server_key(STRIPE_SERVER)),
+            held(SourceKind::Connect, app_key("stripe")),
         ],
     );
 
     assert_eq!(
-        handle_name(&resolution, &app_key("clickup")).as_deref(),
+        handle_name(&resolution, &app_key("stripe")).as_deref(),
         Some("Connect")
     );
-    assert!(resolution.api.is_empty());
+    assert_eq!(resolution.mcp.resolved().len(), 1);
+}
+
+#[test]
+fn overlaid_app_macro_connect_on_connect_does_not_serve_it_counts_native() {
+    let resolution = run(
+        MacroConnectEnabledFlag::On,
+        vec![held(SourceKind::Native, server_key(FIGMA_SERVER))],
+    );
+
+    assert_eq!(
+        handle_name(&resolution, &app_key("figma")).as_deref(),
+        Some("Native")
+    );
+}
+
+#[test]
+fn rule3_two_connections_to_one_app_give_one_answer() {
+    let resolution = run(
+        MacroConnectEnabledFlag::On,
+        vec![
+            held(SourceKind::Connect, app_key("slack_v2")),
+            held(SourceKind::Connect, app_key("slack")),
+            held(
+                SourceKind::Native,
+                server_key("https://tools.example.com/mcp"),
+            ),
+            held(
+                SourceKind::Native,
+                server_key("https://tools.example.com/mcp/"),
+            ),
+        ],
+    );
+
+    assert_eq!(resolution.mcp.resolved().len(), 2);
+    assert_eq!(resolution.mcp.handles().count(), 2);
+    assert_eq!(resolution.api.len(), 1);
+}
+
+#[test]
+fn rule3_the_usable_connection_wins() {
+    let mut usable = held(SourceKind::Connect, app_key("slack"));
+    usable.source_id = "slack_v2".to_owned();
+    usable.name = "usable".to_owned();
+    let mut off = disabled(held(SourceKind::Connect, app_key("slack")));
+    off.source_id = "slack".to_owned();
+
+    for connections in [
+        vec![usable.clone(), off.clone()],
+        vec![off.clone(), usable.clone()],
+    ] {
+        let resolution = run(MacroConnectEnabledFlag::On, connections);
+
+        assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Connected);
+        assert_eq!(
+            handle_name(&resolution, &app_key("slack")).as_deref(),
+            Some("usable")
+        );
+    }
+}
+
+#[test]
+fn rule4_slack_v2_is_slack() {
+    assert_eq!(app("slack_v2"), app("slack"));
+
+    let resolution = run(
+        MacroConnectEnabledFlag::On,
+        vec![held(SourceKind::Connect, app_key("slack_v2"))],
+    );
+
+    assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Connected);
+}
+
+#[test]
+fn rule7_selected_apps_reach_only_those_apps() {
+    let url = "https://tools.example.com/mcp";
+    let resolution = run(
+        MacroConnectEnabledFlag::On,
+        vec![
+            held(SourceKind::Connect, app_key("linear")),
+            held(SourceKind::Connect, app_key("slack")),
+            held(SourceKind::Native, server_key(url)),
+        ],
+    );
+    let scoped = resolution.mcp.scoped(&Selection::Apps(vec![app("linear")]));
+
+    let keys: Vec<_> = scoped
+        .handles()
+        .map(|handle| handle.key().clone())
+        .collect();
+    assert_eq!(keys, vec![app_key("linear")]);
+    assert_eq!(scoped.destinations(), vec![app_key("linear")]);
+    assert!(scoped.permit(&app_key("linear")).is_ok());
+    assert_eq!(
+        scoped.permit(&app_key("slack")).unwrap_err(),
+        PermitRefused::OutOfScope
+    );
+    assert_eq!(
+        scoped.permit(&server_key(url)).unwrap_err(),
+        PermitRefused::OutOfScope
+    );
+}
+
+#[test]
+fn rule7_selected_app_not_connected_is_advertised_and_asks_to_connect() {
+    let resolution = run(
+        MacroConnectEnabledFlag::On,
+        vec![held(SourceKind::Connect, app_key("linear"))],
+    );
+    let scoped = resolution
+        .mcp
+        .scoped(&Selection::Apps(vec![app("linear"), app("notion")]));
+
+    assert_eq!(
+        scoped.destinations(),
+        vec![app_key("linear"), app_key("notion")]
+    );
+    assert_eq!(
+        scoped.permit(&app_key("notion")).unwrap_err(),
+        PermitRefused::NotUsable(Status::NotConnected)
+    );
+}
+
+#[test]
+fn rule7_all_apps_still_gets_a_connect_prompt_for_an_unconnected_app() {
+    let resolution = run(
+        MacroConnectEnabledFlag::On,
+        vec![held(SourceKind::Connect, app_key("linear"))],
+    );
+    let scoped = resolution.mcp.scoped(&Selection::All);
+
+    assert_eq!(scoped.destinations(), vec![app_key("linear")]);
+    assert_eq!(
+        scoped.permit(&app_key("notion")).unwrap_err(),
+        PermitRefused::NotUsable(Status::NotConnected)
+    );
+}
+
+#[test]
+fn rule7_scoping_again_only_narrows() {
+    let resolution = run(
+        MacroConnectEnabledFlag::On,
+        vec![
+            held(SourceKind::Connect, app_key("linear")),
+            held(SourceKind::Connect, app_key("slack")),
+        ],
+    );
+    let scoped = resolution
+        .mcp
+        .scoped(&Selection::Apps(vec![app("linear")]))
+        .scoped(&Selection::All)
+        .scoped(&Selection::Apps(vec![app("linear"), app("slack")]));
+
+    assert_eq!(
+        scoped.permit(&app_key("slack")).unwrap_err(),
+        PermitRefused::OutOfScope
+    );
+    assert!(scoped.permit(&app_key("linear")).is_ok());
 }

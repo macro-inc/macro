@@ -10,7 +10,7 @@ use std::collections::HashSet;
 
 use connectors_e2e::{
     Account, CONNECT_APP, ConnectStep, Connector, GITHUB_LINKED, MCP_SERVER_URL, NOTION_PAGE,
-    PIPEDREAM_APP, Report, Status, Suite, Target, app_key, skip,
+    Report, Status, Suite, Target, app_key, skip,
 };
 use rootcause::prelude::*;
 
@@ -105,30 +105,6 @@ async fn macro_connect_connection_works_end_to_end() -> Result<(), Report> {
     Ok(())
 }
 
-/// Pipedream, for the unflagged account: an app it connected through
-/// Pipedream is connected, provides MCP and the API, and is usable.
-#[tokio::test(flavor = "multi_thread")]
-async fn pipedream_connection_works_end_to_end() -> Result<(), Report> {
-    let scenario = "pipedream_connection_works_end_to_end";
-    let Some(suite) = Suite::from_env(scenario)? else {
-        return Ok(());
-    };
-    let Some(app) = suite.fixtures.pipedream_app.clone() else {
-        skip(scenario, PIPEDREAM_APP);
-        return Ok(());
-    };
-    let connector = hosted_app_cycle(&suite.unflagged, &app).await?;
-    assert!(
-        connector.mcp,
-        "a Pipedream connection provides MCP: {connector:?}"
-    );
-    assert!(
-        connector.api,
-        "a Pipedream connection provides the API: {connector:?}"
-    );
-    Ok(())
-}
-
 /// The GitHub account link, for the unflagged account: GitHub is connected,
 /// provides MCP but not the API, and is usable.
 #[tokio::test(flavor = "multi_thread")]
@@ -218,9 +194,6 @@ async fn removing_a_hosted_connection_disconnects_it() -> Result<(), Report> {
     let mut removals = Vec::new();
     if let Some(app) = &suite.fixtures.connect_app {
         removals.push((&suite.flagged, app.clone()));
-    }
-    if let Some(app) = &suite.fixtures.pipedream_app {
-        removals.push((&suite.unflagged, app.clone()));
     }
     if suite.fixtures.github_linked {
         removals.push((&suite.unflagged, "github".to_owned()));
@@ -391,12 +364,6 @@ async fn disable_then_enable(account: &Account, key: &str) -> Result<(), Report>
 fn expect_a_step(step: ConnectStep) -> Result<(), Report> {
     let page = match &step {
         ConnectStep::OpenUrl { url } => url,
-        ConnectStep::EmbeddedDialog { token, link, .. } => {
-            if token.is_empty() {
-                bail!("the connect dialog has no token: {step:?}");
-            }
-            link
-        }
     };
     if !page.starts_with("https://") {
         bail!("the connect step opens no https page: {step:?}");

@@ -12,10 +12,8 @@ use sqlx::PgPool;
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
-/// What new rows store in `account_id`. Sync used to follow one Pipedream
-/// account; it now follows whatever Granola connection the connectors
-/// services count for the user, which names no account, so the column only
-/// keeps older rows' values.
+/// Sync follows the Granola connection the connectors service counts for
+/// the user. The required account column stores this fixed marker.
 const CONNECTION_ACCOUNT: &str = "connection";
 
 /// Signing secrets are encrypted at rest and bound to their connection ID.

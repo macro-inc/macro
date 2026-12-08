@@ -475,3 +475,21 @@ fn only_a_dpop_challenge_is_the_connectors() {
     );
     assert_eq!(resource_challenge(StatusCode::FORBIDDEN, &dpop), None);
 }
+
+#[tokio::test]
+async fn providers_preserve_public_icon_urls_and_allow_missing_icons() {
+    let mock = Mock::start(vec![answer(
+        200, &[],
+        r#"[{"id":"fake","name":"Fake","kind":"api","icon_url":"https://public.example/icons/fake.svg?v=abc123"},{"id":"another","name":"Another","kind":"mcp"}]"#,
+    )]).await;
+    let providers = mock
+        .client
+        .providers(&Secret::new("catalog"))
+        .await
+        .unwrap();
+    assert_eq!(
+        providers[0].icon_url.as_ref().unwrap().as_str(),
+        "https://public.example/icons/fake.svg?v=abc123"
+    );
+    assert_eq!(providers[1].icon_url, None);
+}

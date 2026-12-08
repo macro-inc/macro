@@ -1,6 +1,6 @@
 use super::*;
 use crate::connector::{ConnectorConfig, GrantsRepo};
-use crate::hosted_connections::parse_user;
+use crate::connector_connections::parse_user;
 use connector_client::jose::sign;
 use connector_client::{GrantId, LocalSigner, Secret, Signer};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -26,13 +26,11 @@ async fn set(signer: &LocalSigner, seq: u64, event: Value) -> Vec<u8> {
     .into_bytes()
 }
 
-fn status(pool: &PgPool) -> impl Future<Output = Option<String>> + '_ {
-    async move {
-        sqlx::query_scalar!("SELECT status FROM connector_grants WHERE grant_id = 'g1'")
-            .fetch_optional(pool)
-            .await
-            .unwrap()
-    }
+async fn status(pool: &PgPool) -> Option<String> {
+    sqlx::query_scalar!("SELECT status FROM connector_grants WHERE grant_id = 'g1'")
+        .fetch_optional(pool)
+        .await
+        .unwrap()
 }
 
 /// Each event changes the grant as it says, in the grant's order; one the

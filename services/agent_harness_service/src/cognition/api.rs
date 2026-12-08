@@ -186,10 +186,6 @@ fn api_router(api_context: ApiContext) -> Router {
         ))
         .with_state(api_context.clone());
 
-    // Authorization servers, the connector service and Pipedream call these
-    // themselves, at paths registered with them, so they sit outside the
-    // authenticated router. Pipedream's webhook is guarded by the secret
-    // baked into the configured `webhook_uri`; unset, it is not mounted.
     let app = Router::new()
         .nest("/{version}", internal_router.clone())
         .merge(internal_router)
@@ -209,10 +205,5 @@ fn api_router(api_context: ApiContext) -> Router {
         None => app,
     };
 
-    match api_context.config.pipedream_webhook_secret.value() {
-        Some(secret) => app.merge(connectors_inbound::callbacks::pipedream_webhook_router(
-            secret.to_owned(),
-        )),
-        None => app,
-    }
+    app
 }

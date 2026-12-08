@@ -168,7 +168,7 @@ fn folder_access_errors_remain_run_wide_but_database_access_is_source_scoped() {
         DatabaseWriteFailure::FolderUnavailable
     ));
     assert!(matches!(
-        super::database_folder_access_failure(AccessError::NotFound("private folder".into())),
+        super::database_folder_access_failure(AccessError::NotFound("private folder")),
         DatabaseWriteFailure::FolderUnavailable
     ));
     assert!(matches!(

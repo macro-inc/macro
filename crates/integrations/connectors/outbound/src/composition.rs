@@ -6,17 +6,15 @@
 //! Call one of them once per process, at startup: the flag's cache, the
 //! overlay table's cache and Connect's catalog cache live in what it builds.
 
-use crate::app_directory::HostedAppDirectory;
-use crate::app_directory::merged::MergedAppDirectory;
 use crate::app_directory::native::{ConnectCatalog, NativeAppDirectory, ShippedMetadata};
 use crate::connector::{
     ConnectorAccess, ConnectorCatalog as ConnectorAppCatalog, ConnectorEvents, ConnectorSource,
     GrantsRepo, RedisFlows,
 };
+use crate::connector_connections::ConnectionsRepo;
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
-use crate::hosted_connections::{HostedRepo, Provider, RevokeGrant};
 use crate::macro_connect_flag::CachedMacroConnectEnabledFlag;
 use crate::mcp_runtime::RmcpRuntime;
 use crate::native::oauth::OAuthService;
@@ -25,8 +23,6 @@ use crate::native::redis_state_store::RedisOAuthStateStore;
 use crate::native::sign_in::OAuthSignIn;
 use crate::native::source::NativeSource;
 use crate::overlays::PgOverlayCatalog;
-use crate::pipedream::api::PipedreamClient;
-use crate::pipedream::source::PipedreamSource;
 use authentication_service_client::AuthServiceClient;
 use connectors_core::catalog::Overlays;
 use connectors_core::discovery::{AppDirectory, Catalog};
@@ -38,7 +34,6 @@ use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use rootcause::Report;
-use rootcause::compat::IntoRootcause as _;
 use sqlx::PgPool;
 use std::sync::Arc;
 use std::time::Duration;
@@ -63,10 +58,6 @@ pub use crate::connector::signing::{SigningKey, signer as connector_signer};
 pub use crate::native::models::{AesKey, OAuthClientMetadata};
 #[cfg(feature = "providers")]
 pub use crate::native::provider_registry::PreRegisteredProviders;
-pub use crate::pipedream::api::{
-    DEFAULT_API_URL as PIPEDREAM_DEFAULT_API_URL, DEFAULT_MCP_URL as PIPEDREAM_DEFAULT_MCP_URL,
-    PipedreamConfig,
-};
 
 /// How long one read of the rollout flag may take before it counts as off.
 const FLAG_READ_TIMEOUT: Duration = Duration::from_secs(3);
@@ -86,8 +77,6 @@ pub struct ConnectorsConfig {
     /// registering one on the fly.
     #[cfg(feature = "providers")]
     pub mcp_pre_registered: PreRegisteredProviders,
-    /// Pipedream, when this process has its credentials.
-    pub pipedream: Option<PipedreamSettings>,
     /// The connector service (Macro Connect), when this process is one of
     /// its OAuth clients.
     pub connector: Option<ConnectorConfig>,
@@ -97,15 +86,6 @@ pub struct ConnectorsConfig {
     /// A local stack's switch putting every user on Macro Connect, PostHog
     /// unread. Refused outside [`Environment::Local`].
     pub macro_connect_local_rollout: bool,
-}
-
-/// Pipedream's client settings, and where it reports connect-flow outcomes.
-pub struct PipedreamSettings {
-    /// The client.
-    pub client: PipedreamConfig,
-    /// The webhook Pipedream posts connect-flow outcomes to, when this
-    /// process serves one.
-    pub webhook_uri: Option<String>,
 }
 
 /// The PostHog project the rollout flag is read from.
@@ -141,8 +121,8 @@ pub struct Composed {
 /// The connection services over every source this process is configured
 /// for.
 ///
-/// Native servers and the GitHub link are always on; Pipedream and Macro
-/// Connect only with their credentials.
+/// Native servers and the GitHub link are always on; the connector service
+/// requires its client credentials.
 pub fn build(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -156,9 +136,7 @@ pub fn build(
 ///
 /// The catalog lists every app a native source connects (the overlay
 /// table, GitHub, and Connect's apps for a user on its rollout), with the
-/// metadata shipped in `app_directory/native_apps.json`. With Pipedream it is
-/// Pipedream's directory with those apps' native entries in place, and the
-/// native catalog alone while Pipedream's directory is down.
+/// metadata shipped in `app_directory/native_apps.json`.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -189,19 +167,6 @@ pub fn compose(
         &config.app_origin,
     )?;
 
-    // Pipedream and Connect share one table keyed by user and app, so each
-    // revokes the other's grant when a connection through it replaces one.
-    let pipedream = match config.pipedream {
-        Some(settings) => {
-            let client = PipedreamClient::new(settings.client).into_rootcause()?;
-            let client = match settings.webhook_uri {
-                Some(uri) => client.with_webhook_uri(uri),
-                None => client,
-            };
-            Some(Arc::new(client))
-        }
-        None => None,
-    };
     let connector_events_keys = config
         .connector
         .as_ref()
@@ -220,25 +185,11 @@ pub fn compose(
         .map(|access| Arc::new(ConnectorAppCatalog(access)) as Arc<dyn ConnectCatalog>);
 
     let mut sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
-    if let Some(client) = &pipedream {
-        let connect_grants = connect
-            .clone()
-            .map(|connect| connect as Arc<dyn RevokeGrant>);
-        sources.push(Arc::new(PipedreamSource::new(
-            client.clone(),
-            HostedRepo::new(pool.clone(), Provider::Pipedream),
-            connect_grants,
-        )));
-    }
     if let Some(access) = connect {
-        let pipedream_grants = pipedream
-            .clone()
-            .map(|client| client as Arc<dyn RevokeGrant>);
         sources.push(Arc::new(ConnectorSource::new(
             access,
-            HostedRepo::new(pool.clone(), Provider::Connect),
+            ConnectionsRepo::new(pool.clone()),
             Arc::new(RedisFlows::new(redis)),
-            pipedream_grants,
         )));
     }
 
@@ -269,13 +220,7 @@ pub fn compose(
         connect_catalog,
         Arc::new(ShippedMetadata::load()?),
     );
-    let directory: Arc<dyn AppDirectory> = match &pipedream {
-        Some(client) => Arc::new(MergedAppDirectory::new(
-            native_directory,
-            HostedAppDirectory::new(client.clone()),
-        )),
-        None => Arc::new(native_directory),
-    };
+    let directory: Arc<dyn AppDirectory> = Arc::new(native_directory);
 
     let connectors = Connectors::new(
         sources,

@@ -188,7 +188,9 @@ async fn another_users_connections_are_not_listed() {
 
 #[tokio::test]
 async fn connecting_answers_the_step_to_take() {
-    let fake = FakeConnectors::new().with_catalog_app("linear");
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_macro_connect_enabled(&user("owner"));
     let harness = harness(&fake);
 
     let (status, body) = harness
@@ -246,7 +248,9 @@ async fn connecting_an_app_nobody_serves_is_not_found() {
 
 #[tokio::test]
 async fn completing_records_the_connection_and_tells_the_hook() {
-    let fake = FakeConnectors::new().with_catalog_app("linear");
+    let fake = FakeConnectors::new()
+        .with_catalog_app("linear")
+        .with_macro_connect_enabled(&user("owner"));
     let harness = harness(&fake);
 
     let (status, body) = harness

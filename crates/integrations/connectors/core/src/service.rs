@@ -7,8 +7,8 @@ use crate::catalog::{ConnectSupport, Overlays};
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
     ConnectRedirect, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
-    ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status,
-    Surfaces, Upstream, VendorRevocation,
+    ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Upstream,
+    VendorRevocation,
 };
 use crate::ports::{
     DialedServer, MacroConnectEnabledFlagReader, McpRuntime, OverlayCatalog, ServerDirectory,
@@ -16,7 +16,7 @@ use crate::ports::{
 };
 use crate::resolve::{self, MacroConnectEnabledFlag, Resolution};
 use macro_user_id::user_id::MacroUserIdStr;
-use std::collections::{BTreeMap, HashMap, HashSet};
+use std::collections::{HashMap, HashSet};
 use std::marker::PhantomData;
 use std::sync::Arc;
 
@@ -53,12 +53,7 @@ pub trait McpConnectionsService: Send + Sync + 'static {
         connections: &[McpHandle<Self::Server>],
     ) -> impl Future<Output = Self::Tools> + Send;
 
-    /// The upstream call for the sandbox proxy. Takes proof the session may
-    /// reach it. For an app the user cannot use yet
-    /// ([`McpConnections::permit_unconnected`]), the upstream its counted
-    /// source addresses them at without a connection, which lists tools but
-    /// must not be sent a call; [`ConnectorsError::NotFound`] when that
-    /// source cannot address them.
+    /// The upstream call for a connection the session is permitted to use.
     fn upstream(
         &self,
         permitted: Permitted<'_, Self::Server>,
@@ -504,7 +499,8 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             connect = ConnectSupport::new([(app.clone(), surfaces)]);
         }
 
-        let kind = resolve::counted_source(app, macro_connect_enabled, &overlays, &connect);
+        let kind = resolve::counted_source(app, macro_connect_enabled, &overlays, &connect)
+            .ok_or_else(|| ConnectorsError::UnknownApp(app.clone()))?;
         let source = self
             .source(kind)
             .ok_or_else(|| ConnectorsError::UnknownApp(app.clone()))?;
@@ -514,26 +510,6 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         };
 
         Ok((source, key))
-    }
-
-    /// The upstream an app's counted source addresses a user at who holds
-    /// no usable connection to it, or [`ConnectorsError::NotFound`] when that
-    /// source cannot.
-    async fn address_unconnected(
-        &self,
-        permitted: &Permitted<'_, Runtime::Server>,
-    ) -> Result<Upstream> {
-        let key = permitted.key();
-        let ConnectorKey::App(app) = key else {
-            return Err(ConnectorsError::NotFound(key.clone()));
-        };
-        let user = permitted.user();
-        let (source, _) = self.designated(user, app).await?;
-        source
-            .address_unconnected(user, app)
-            .await
-            .map_err(refusal_error)?
-            .ok_or_else(|| ConnectorsError::NotFound(key.clone()))
     }
 
     /// Every connection the user holds that is to `key`, each with the
@@ -600,60 +576,21 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         user: &MacroUserIdStr<'static>,
         snapshot: &Snapshot<Runtime::Server>,
     ) -> Vec<Connector> {
-        let resolution = snapshot.resolve(user);
-        let mut listed: BTreeMap<ConnectorKey, Connector> = BTreeMap::new();
-        for resolved in resolution.mcp.resolved() {
-            listed.insert(
-                resolved.key.clone(),
+        snapshot
+            .resolve(user)
+            .mcp
+            .resolved()
+            .iter()
+            .map(|resolved| {
                 Connector::new(
                     resolved.key.clone(),
                     resolved.name.clone(),
                     resolved.status,
                     true,
                     resolved.surfaces,
-                ),
-            );
-        }
-
-        // A connection the rules ignore still shows, as not connected, so the
-        // user sees why and can connect the app the way that counts. It
-        // reports what the counted source would provide.
-        for connection in &snapshot.connections {
-            for key in resolve::identify(connection, &snapshot.overlays) {
-                let ConnectorKey::App(app) = &key else {
-                    continue;
-                };
-                if listed.contains_key(&key) {
-                    continue;
-                }
-
-                let counted = resolve::counted_source(
-                    app,
-                    snapshot.macro_connect_enabled,
-                    &snapshot.overlays,
-                    &snapshot.connect,
-                );
-                let surfaces = match counted {
-                    SourceKind::Connect => snapshot.connect.surfaces(app).unwrap_or_default(),
-                    SourceKind::Pipedream => Surfaces::new(true, true)
-                        .naming_account(true)
-                        .downloading(true),
-                    SourceKind::Native | SourceKind::GithubLink => Surfaces::new(true, false),
-                };
-                listed.insert(
-                    key.clone(),
-                    Connector::new(
-                        key,
-                        connection.name.clone(),
-                        Status::NotConnected,
-                        true,
-                        surfaces,
-                    ),
-                );
-            }
-        }
-
-        listed.into_values().collect()
+                )
+            })
+            .collect()
     }
 }
 
@@ -737,10 +674,12 @@ impl<Runtime: McpRuntime> McpConnectionsService for Connectors<Runtime> {
 
     #[tracing::instrument(name = "connectors.upstream", skip_all, err, fields(connector = %permitted.key()))]
     async fn upstream(&self, permitted: Permitted<'_, Runtime::Server>) -> Result<Upstream> {
-        match permitted.handle() {
-            Some(handle) => handle.connection().upstream().await.map_err(refusal_error),
-            None => self.address_unconnected(&permitted).await,
-        }
+        permitted
+            .handle()
+            .connection()
+            .upstream()
+            .await
+            .map_err(refusal_error)
     }
 }
 
@@ -878,11 +817,6 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
             }
             ConnectorKey::App(app) => {
                 let (source, source_key) = self.designated(user, app).await?;
-                // Pipedream's directory is its own: an app it does not list
-                // cannot be connected through it.
-                if source.kind() == SourceKind::Pipedream && source.supports(app).await?.is_none() {
-                    return Err(ConnectorsError::UnknownApp(app.clone()));
-                }
                 (source, source_key)
             }
         };

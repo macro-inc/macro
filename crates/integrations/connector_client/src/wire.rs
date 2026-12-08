@@ -333,7 +333,7 @@ pub struct Provider {
     pub name: String,
     /// REST or MCP.
     pub kind: ProviderKind,
-    /// Its icon.
+    /// Absolute public-edge icon URL, used as-is; absent when no icon is supplied.
     #[serde(default)]
     pub icon_url: Option<Url>,
     /// The scopes it offers.
