@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14912
 title: "fix(analytics): stop loading Google tags in native apps"
 date: 2026-12-08
 area: "analytics"
@@ -14,7 +14,7 @@ source: written
 
 # fix(analytics): stop loading Google tags in native apps
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14912](https://github.com/macro-inc/macro/pull/14912).
 
 ## Symptom
 
