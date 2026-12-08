@@ -80,9 +80,9 @@ fn an_app_no_provider_serves_is_unsupported() {
 }
 
 /// Apps Macro imports from keep a connection that gives their API: through
-/// the connector's REST provider, or Pipedream while the connector has none.
+/// the connector's REST provider when available, otherwise its MCP provider.
 #[test]
-fn an_app_macro_imports_from_needs_the_connectors_api() {
+fn an_import_app_prefers_rest_but_can_connect_over_mcp() {
     let catalog = [
         provider("hubspot-mcp", ProviderKind::Mcp),
         provider("attio-mcp", ProviderKind::Mcp),
@@ -91,8 +91,15 @@ fn an_app_macro_imports_from_needs_the_connectors_api() {
         provider("jira", ProviderKind::Api),
     ];
     for app_slug in ["hubspot", "attio", "clickup"] {
-        assert_eq!(surfaces(&app(app_slug), &catalog), None, "{app_slug}");
-        assert!(connect_provider(&app(app_slug), &catalog).is_none());
+        assert_eq!(
+            surfaces(&app(app_slug), &catalog),
+            Some(Surfaces::new(true, false)),
+            "{app_slug}"
+        );
+        assert_eq!(
+            connect_provider(&app(app_slug), &catalog).unwrap().id,
+            format!("{app_slug}-mcp")
+        );
     }
     assert_eq!(connect_provider(&app("jira"), &catalog).unwrap().id, "jira");
     assert_eq!(

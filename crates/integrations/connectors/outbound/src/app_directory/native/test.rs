@@ -68,14 +68,12 @@ impl ConnectCatalog for FakeConnect {
         Ok(vec![
             ConnectCatalogApp {
                 ids: vec![app("notion")],
-                replaces_hosted: true,
                 name: "Notion (Connect)".to_owned(),
                 description: Some("Notion through Connect.".to_owned()),
                 icon_url: Some("https://connect.example/notion.svg".to_owned()),
             },
             ConnectCatalogApp {
                 ids: vec![app("acme")],
-                replaces_hosted: false,
                 name: "Acme".to_owned(),
                 description: None,
                 icon_url: None,
@@ -199,20 +197,6 @@ async fn connect_being_down_leaves_the_rest_of_the_catalog() {
     let page = directory.search(&user(ON), None, None, 20).await.unwrap();
 
     assert_eq!(ids(&page), vec!["github", "sentry"]);
-}
-
-#[tokio::test]
-async fn only_apps_the_hosted_directory_does_not_list_are_marked_so() {
-    let directory = directory(&["sentry"], Some(FakeConnect { down: false }));
-
-    let apps = directory.apps(&user(ON)).await.unwrap();
-
-    let beyond: Vec<_> = apps
-        .iter()
-        .filter(|native| !native.hosted_lists_it)
-        .map(|native| native.app.id.as_str())
-        .collect();
-    assert_eq!(beyond, vec!["acme"]);
 }
 
 #[tokio::test]

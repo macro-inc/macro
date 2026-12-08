@@ -29,13 +29,12 @@ const GRANTS: &[GrantState] = &[GrantState::Working, GrantState::Missing, GrantS
 const SOURCES: &[SourceKind] = &[
     SourceKind::Native,
     SourceKind::GithubLink,
-    SourceKind::Pipedream,
     SourceKind::Connect,
 ];
 
 /// Any connection a source could report. Native rows are servers and every
 /// other source names an app. As in the model, every connection provides
-/// MCP and Pipedream always an API; Connect, native and link rows sometimes
+/// MCP; connector, native and link rows sometimes
 /// offer one, to check the resolver decides. `index` keeps ids distinct.
 fn any_connection(index: usize) -> impl Strategy<Value = SourceConnection<NoSession>> {
     (
@@ -51,7 +50,6 @@ fn any_connection(index: usize) -> impl Strategy<Value = SourceConnection<NoSess
                 SourceKind::Native => server_key(SERVERS[target % SERVERS.len()]),
                 _ => app_key(APPS[target % APPS.len()]),
             };
-            let api = api || source == SourceKind::Pipedream;
             let api: Option<Arc<dyn ApiConnection>> = api.then(|| Arc::new(Undialed) as _);
             SourceConnection {
                 source,
@@ -102,15 +100,15 @@ fn designated(
     macro_connect_enabled: MacroConnectEnabledFlag,
     connect: &ConnectSupport,
     app: &ConnectorId,
-) -> SourceKind {
+) -> Option<SourceKind> {
     if macro_connect_enabled == MacroConnectEnabledFlag::On && connect.surfaces(app).is_some() {
-        SourceKind::Connect
+        Some(SourceKind::Connect)
     } else if app.as_str() == "github" {
-        SourceKind::GithubLink
+        Some(SourceKind::GithubLink)
     } else if overlays().is_overlaid(app) {
-        SourceKind::Native
+        Some(SourceKind::Native)
     } else {
-        SourceKind::Pipedream
+        None
     }
 }
 
@@ -221,7 +219,7 @@ proptest! {
     }
 
     /// FlaggedUsersUseOnlyConnect, UnflaggedUsersNeverUseConnect and
-    /// OverlaidAppsNeverUsePipedream: every app handle comes from the source
+    /// OverlaidAppsUseDesignatedSource: every app handle comes from the source
     /// the table designates, and every URL server from a native row.
     #[test]
     fn handles_come_only_from_the_designated_source(
@@ -235,7 +233,7 @@ proptest! {
         for handle in resolution.mcp.handles() {
             let source = mcp_input(&connections, handle).source;
             match app_of(handle.key()) {
-                Some(app) => prop_assert_eq!(source, designated(macro_connect_enabled, &connect, app)),
+                Some(app) => prop_assert_eq!(Some(source), designated(macro_connect_enabled, &connect, app)),
                 None => prop_assert_eq!(source, SourceKind::Native),
             }
             if macro_connect_enabled == MacroConnectEnabledFlag::Off {
@@ -299,9 +297,9 @@ proptest! {
             let Some(app) = app_of(handle.key()) else { continue };
             let input = mcp_input(&connections, handle);
             let source_has_api = match designated(macro_connect_enabled, &connect, app) {
-                SourceKind::Pipedream => true,
-                SourceKind::Connect => connect.surfaces(app).is_some_and(|surfaces| surfaces.api()),
-                SourceKind::Native | SourceKind::GithubLink => false,
+
+                Some(SourceKind::Connect) => connect.surfaces(app).is_some_and(|surfaces| surfaces.api()),
+                Some(SourceKind::Native | SourceKind::GithubLink) | None => false,
             };
             let api = resolution.api.iter().find(|api| api.app() == app);
 
@@ -312,7 +310,7 @@ proptest! {
         }
         for handle in &resolution.api {
             let source = api_input(&connections, handle).source;
-            prop_assert!(matches!(source, SourceKind::Pipedream | SourceKind::Connect));
+            prop_assert!(matches!(source, SourceKind::Connect));
         }
     }
 

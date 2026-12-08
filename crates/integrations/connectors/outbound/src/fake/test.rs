@@ -16,7 +16,7 @@ fn get(url: &str) -> ApiRequest {
 }
 
 #[tokio::test]
-async fn text_and_byte_answers_share_one_queue_in_order() {
+async fn a_connector_api_answers_text_and_refuses_downloads() {
     let owner = user();
     let pdf = vec![0x25, 0x50, 0x44, 0x46, 0xff, 0x00];
     let fake = FakeConnectors::new()
@@ -50,16 +50,12 @@ async fn text_and_byte_answers_share_one_queue_in_order() {
         .unwrap();
     let download = connectors
         .call_bytes(&handle, get("https://example.test/download"), 1024)
-        .await
-        .unwrap();
+        .await;
 
     assert_eq!(listing.body, r#"{"files":[]}"#);
-    assert_eq!(download.body, pdf);
+    assert!(download.is_err());
     let urls: Vec<_> = fake.api_calls().into_iter().map(|call| call.url).collect();
-    assert_eq!(
-        urls,
-        ["https://example.test/list", "https://example.test/download"]
-    );
+    assert_eq!(urls, ["https://example.test/list"]);
 }
 
 #[tokio::test]

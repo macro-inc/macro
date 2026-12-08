@@ -1,16 +1,12 @@
-//! The connector as a [`Source`]: rows with `provider = 'connect'` in
-//! `pipedream_mcp_connections`, each naming one of Macro's grants at the
-//! connector (`account_id`), whose refresh token and status live in
-//! `connector_grants`.
+//! The connector as a source: connection rows point to grants whose tokens
+//! and status live in `connector_grants`.
 
 use super::access::ConnectorAccess;
 use super::apps::{api_mcp_server, app_of, connect_provider, surfaces, surfaces_of};
 use super::connection::{ConnectorApp, GrantConnection};
 use super::flows::{Flow, Flows};
 use super::grants::{GrantStatus, StoredGrant};
-use crate::hosted_connections::{
-    Grant, HostedRepo, HostedRow, Provider, Revocation, RevokeGrant, revoke_replaced,
-};
+use crate::connector_connections::{ConnectionRow, ConnectionsRepo, Revocation};
 use connector_client::wire::{
     ConnectionDetail, GrantAction, OAuthErrorCode, Provider as ConnectorProvider,
 };
@@ -48,25 +44,20 @@ fn app_of_key(key: &ConnectorKey) -> Result<&ConnectorId, Report> {
 /// The connector as a [`Source`].
 pub(crate) struct ConnectorSource {
     access: Arc<ConnectorAccess>,
-    repo: HostedRepo,
+    repo: ConnectionsRepo,
     flows: Arc<dyn Flows>,
-    /// Revokes a Pipedream grant a connector connection replaced; `None`
-    /// where Pipedream is not configured.
-    pipedream_grants: Option<Arc<dyn RevokeGrant>>,
 }
 
 impl ConnectorSource {
     pub(crate) fn new(
         access: Arc<ConnectorAccess>,
-        repo: HostedRepo,
+        repo: ConnectionsRepo,
         flows: Arc<dyn Flows>,
-        pipedream_grants: Option<Arc<dyn RevokeGrant>>,
     ) -> Self {
         Self {
             access,
             repo,
             flows,
-            pipedream_grants,
         }
     }
 
@@ -84,13 +75,13 @@ impl ConnectorSource {
 
     fn connection(
         &self,
-        row: HostedRow,
+        row: ConnectionRow,
         grant: Option<&StoredGrant>,
         catalog: &[ConnectorProvider],
     ) -> Result<SourceConnection<McpServer>, Report> {
         let app = ConnectorId::parse(&row.app_slug).map_err(Report::new)?;
         let key = ConnectorKey::App(app);
-        // A row with no grant here is an old Macro Connect connection.
+        // A surviving row with no grant needs reconnecting.
         let mcp_server = grant.and_then(|grant| api_mcp_server(&grant.provider_id, catalog));
         let (grant_state, provided) = match grant {
             Some(grant) => (
@@ -102,7 +93,7 @@ impl ConnectorSource {
             ),
             None => (GrantState::Dead, Surfaces::new(true, false)),
         };
-        let grant_id = GrantId::parse(row.account_id.clone()).map_err(Report::new)?;
+        let grant_id = GrantId::parse(row.grant_id.clone()).map_err(Report::new)?;
         let app = Arc::new(ConnectorApp(Arc::new(GrantConnection::new(
             self.access.clone(),
             row.user.clone(),
@@ -137,7 +128,7 @@ impl ConnectorSource {
             .await?
             .into_iter()
             .filter(|row| slugs.contains(&row.app_slug.as_str()))
-            .map(|row| row.account_id)
+            .map(|row| row.grant_id)
             .collect();
         if ids.is_empty() {
             return Ok(None);
@@ -171,7 +162,7 @@ impl ConnectorSource {
             // Best effort, a grant the connector couldn't delete counts as
             // failed at the vendor and the row goes; required, it keeps the
             // rows and fails.
-            let deleted = match self.access.delete_grant(&row.account_id).await {
+            let deleted = match self.access.delete_grant(&row.grant_id).await {
                 Ok(deleted) => deleted,
                 Err(error) => {
                     revocation.settle(Err(error), "connector_grant")?;
@@ -201,7 +192,7 @@ impl Source<McpServer> for ConnectorSource {
         if rows.is_empty() {
             return Ok(Vec::new());
         }
-        let ids: Vec<String> = rows.iter().map(|row| row.account_id.clone()).collect();
+        let ids: Vec<String> = rows.iter().map(|row| row.grant_id.clone()).collect();
         let grants: HashMap<String, StoredGrant> = self
             .access
             .grants()
@@ -215,7 +206,7 @@ impl Source<McpServer> for ConnectorSource {
         Ok(rows
             .into_iter()
             .filter_map(|row| {
-                let grant = grants.get(&row.account_id);
+                let grant = grants.get(&row.grant_id);
                 self.connection(row, grant, &catalog)
                     .inspect_err(|error| tracing::warn!(error = ?error, "skipping a malformed connector row"))
                     .ok()
@@ -345,8 +336,7 @@ impl Source<McpServer> for ConnectorSource {
     }
 
     /// Redeem the code (RFC 9207's `iss` checked first), keep the grant's
-    /// sealed refresh token, and store the row for the app, replacing (and
-    /// revoking) whatever the user held for it.
+    /// sealed refresh token, and store the app row without deleting other grants.
     #[tracing::instrument(name = "connector.finish_connect", skip_all, fields(app = tracing::field::Empty, grant_id = tracing::field::Empty), err)]
     async fn finish_redirect(
         &self,
@@ -416,23 +406,14 @@ impl Source<McpServer> for ConnectorSource {
             .iter()
             .find(|provider| provider.id == flow.provider)
             .map_or_else(|| app.as_str().to_owned(), |provider| provider.name.clone());
-        let row = HostedRow {
+        let row = ConnectionRow {
             user: user.clone(),
             app_slug: app.as_str().to_owned(),
             server_name: name,
-            account_id: grant_id.as_str().to_owned(),
+            grant_id: grant_id.as_str().to_owned(),
             enabled: true,
         };
-        let replaced = self.repo.replace(&row, &catalog::slugs_of(&app)).await?;
-        let kept = Grant {
-            provider: Provider::Connect,
-            account_id: row.account_id.clone(),
-        };
-        revoke_replaced(user, &kept, replaced, |provider| match provider {
-            Provider::Connect => Some(self.access.clone() as Arc<dyn RevokeGrant>),
-            Provider::Pipedream => self.pipedream_grants.clone(),
-        })
-        .await;
+        self.repo.put(&row).await?;
         Ok(app)
     }
 
@@ -543,7 +524,6 @@ impl crate::app_directory::native::ConnectCatalog for ConnectorCatalog {
             }
             apps.push(crate::app_directory::native::ConnectCatalogApp {
                 ids: vec![app],
-                replaces_hosted: false,
                 name: provider.name.clone(),
                 description: None,
                 icon_url: provider.icon_url.as_ref().map(ToString::to_string),

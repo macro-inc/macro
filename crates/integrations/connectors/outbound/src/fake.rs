@@ -22,7 +22,7 @@ use connectors_core::ports::{
 use macro_user_id::user_id::MacroUserIdStr;
 use mcp_toolset::McpServer;
 use source::{FakeRow, FakeSource, FakeStore, SharedStore, lock};
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 use std::sync::Arc;
 
 pub use source::{ApiCall, Responder};
@@ -66,7 +66,7 @@ impl FakeConnection {
     /// A connection to the catalog app `slug`, held in whichever source the
     /// rules count for its user: Connect for a flagged user when Connect
     /// serves it, the account link for GitHub, the native server for an
-    /// overlaid app, and Pipedream (with API access) for any other.
+    /// overlaid app. Other apps require the flag and connector catalog entry.
     pub fn app(slug: &str) -> Self {
         Self::new(FakeKey::App(slug.to_owned()))
     }
@@ -184,7 +184,6 @@ impl FakeAccounts {
 #[derive(Default)]
 pub struct FakeConnectors {
     store: SharedStore,
-    pipedream_apps: HashSet<ConnectorId>,
     connect_apps: HashMap<ConnectorId, Surfaces>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
     flags: HashMap<MacroUserIdStr<'static>, Result<bool, String>>,
@@ -198,9 +197,10 @@ impl FakeConnectors {
         Self::default()
     }
 
-    /// `slug` is in Pipedream's directory.
+    /// The connector serves `slug` with MCP and API access.
     pub fn with_catalog_app(mut self, slug: &str) -> Self {
-        self.pipedream_apps.insert(app(slug));
+        self.connect_apps
+            .insert(app(slug), Surfaces::new(true, true));
         self
     }
 
@@ -223,6 +223,12 @@ impl FakeConnectors {
         self
     }
 
+    /// The rollout is explicitly off for `user`, including seeded app connections.
+    pub fn with_macro_connect_disabled(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags.insert(user.clone(), Ok(false));
+        self
+    }
+
     /// Reading the rollout flag for `user` fails.
     pub fn with_macro_connect_enabled_flag_failing(
         mut self,
@@ -240,12 +246,22 @@ impl FakeConnectors {
         self
     }
 
-    /// `user` holds `connection`.
+    /// `user` holds `connection`. A nonnative app also seeds connector support
+    /// and enables the rollout unless an explicit flag value was set.
     pub fn with_connection(
         mut self,
         user: &MacroUserIdStr<'static>,
         connection: FakeConnection,
     ) -> Self {
+        if let FakeKey::App(slug) = &connection.key {
+            let id = app(slug);
+            if id != ConnectorId::github() && !self.overlays.iter().any(|(app, _)| *app == id) {
+                self.connect_apps
+                    .entry(id)
+                    .or_insert(Surfaces::new(true, true));
+                self.flags.entry(user.clone()).or_insert(Ok(true));
+            }
+        }
         self.held.push((user.clone(), connection));
         self
     }
@@ -258,11 +274,10 @@ impl FakeConnectors {
     /// On a slug or URL that does not parse: a test set-up mistake.
     pub fn build(&self) -> Connectors {
         let overlays = Overlays::new(self.overlays.clone());
-        let mut pipedream_apps = self.pipedream_apps.clone();
         let rows = self
             .held
             .iter()
-            .map(|(user, connection)| self.row(user, connection, &mut pipedream_apps))
+            .map(|(user, connection)| self.row(user, connection))
             .collect();
         *lock(&self.store) = FakeStore {
             rows,
@@ -276,22 +291,10 @@ impl FakeConnectors {
             supported,
             overlays: overlays.clone(),
         };
-        let pipedream_supported = pipedream_apps
-            .into_iter()
-            .map(|app| {
-                (
-                    app,
-                    Surfaces::new(true, true)
-                        .naming_account(true)
-                        .downloading(true),
-                )
-            })
-            .collect();
         let github_supported = HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))]);
         let sources: Vec<Arc<dyn Source<McpServer>>> = vec![
             Arc::new(source(SourceKind::Native, HashMap::new())),
             Arc::new(source(SourceKind::GithubLink, github_supported)),
-            Arc::new(source(SourceKind::Pipedream, pipedream_supported)),
             Arc::new(source(SourceKind::Connect, self.connect_apps.clone())),
         ];
         let servers = Arc::new(source(SourceKind::Native, HashMap::new()));
@@ -326,12 +329,7 @@ impl FakeConnectors {
 
     /// The row `connection` is stored as for `user`, in the source that
     /// counts for them.
-    fn row(
-        &self,
-        user: &MacroUserIdStr<'static>,
-        connection: &FakeConnection,
-        pipedream_apps: &mut HashSet<ConnectorId>,
-    ) -> FakeRow {
+    fn row(&self, user: &MacroUserIdStr<'static>, connection: &FakeConnection) -> FakeRow {
         let flagged = matches!(self.flags.get(user), Some(Ok(true)));
         let (source, key, api) = match &connection.key {
             FakeKey::Server(url) => (
@@ -355,10 +353,7 @@ impl FakeConnectors {
                     (None, Some((_, url))) => {
                         (SourceKind::Native, ConnectorKey::Server(url.clone()), false)
                     }
-                    (None, None) => {
-                        pipedream_apps.insert(app.clone());
-                        (SourceKind::Pipedream, ConnectorKey::App(app), true)
-                    }
+                    (None, None) => (SourceKind::Connect, ConnectorKey::App(app), true),
                 }
             }
         };

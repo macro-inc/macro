@@ -1,5 +1,5 @@
 //! The composed services over the real native store and overlay table, with
-//! Pipedream and Connect unconfigured and the account link unreachable.
+//! the connector unconfigured and the account link unreachable.
 
 use super::*;
 use connectors_core::models::{AddedBy, ConnectorId, ConnectorKey, ServerUrl, Status};
@@ -28,7 +28,7 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
         ),
         #[cfg(feature = "providers")]
         mcp_pre_registered: PreRegisteredProviders::empty(),
-        pipedream: None,
+
         connector: None,
         feature_flags: None,
         macro_connect_local_rollout: false,
@@ -79,7 +79,7 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
     let composed = compose(config, pool, redis, auth_service).unwrap();
     let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap();
 
-    // Without Pipedream the catalog is every app a native source connects,
+    // Without the connector the catalog is every app a native source connects,
     // with its shipped name, description, icon and categories.
     let page = composed
         .catalog
@@ -102,7 +102,7 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
         .unwrap();
     assert_eq!(browsed.apps.len(), 50);
     assert!(browsed.next_cursor.is_some());
-    // The account link's GitHub is in it; an app only Pipedream serves is
+    // The account link's GitHub is in it; an app only the connector serves is
     // not, since nothing could connect it.
     let github = composed
         .catalog

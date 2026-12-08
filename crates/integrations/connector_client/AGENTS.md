@@ -24,5 +24,7 @@ in `src/wire.rs`; the KMS `Signer` lives in `connectors_outbound`
 - Proxy paths go byte for byte: a path `url::Url` would rewrite (dot
   segments, raw or encoded; characters it percent-encodes) is refused, since
   the rewritten path can name another route.
+- Use each provider's absolute `icon_url` unchanged; it names a public SVG
+  asset, not a public catalog or app page. Missing icons are allowed.
 - Never log a token, code, verifier, assertion or proof; `Secret` redacts
   `Debug` and zeroizes.

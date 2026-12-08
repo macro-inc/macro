@@ -19,7 +19,6 @@ async-trait = { workspace = true }
 authentication_service_client = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
-chrono = { workspace = true }
 connector_client = { workspace = true }
 connectors_core = { workspace = true, default-features = false }
 futures = { workspace = true }
@@ -56,5 +55,4 @@ axum = { workspace = true }
 macro_db_migrator = { workspace = true }
 rmcp = { workspace = true, features = ["server"] }
 tokio = { workspace = true, features = ["io-util", "test-util"] }
-tracing-subscriber = { workspace = true }
 wiremock = { workspace = true }

@@ -44,9 +44,8 @@ pub(crate) fn api_mcp_server(provider: &str, catalog: &[Provider]) -> Option<url
 }
 
 /// Apps whose connection must give their REST API, because Macro's
-/// importers (or Granola's sync) read it: the connector serves one of these
-/// only through a REST provider, and not at all while it lists none (so the
-/// app stays with Pipedream until the connector gives it an API).
+/// importers (or Granola's sync) read it. Prefer REST when available;
+/// otherwise connect over MCP so agents still get tools.
 const API_FIRST_APPS: &[&str] = &["attio", "clickup", "granola", "hubspot", "jira"];
 
 /// The app `provider` serves, or `None` when its id reads as no app slug.
@@ -98,7 +97,7 @@ pub(crate) fn surfaces(app: &ConnectorId, catalog: &[Provider]) -> Option<Surfac
 }
 
 /// The provider a user connecting `app` goes through: for an app whose API
-/// Macro reads ([`API_FIRST_APPS`]) its REST provider, or none; otherwise
+/// Macro reads ([`API_FIRST_APPS`]) prefer its REST provider; otherwise
 /// its MCP provider named like the app, else any MCP provider, else its
 /// REST API. Ties go by id.
 pub(crate) fn connect_provider<'a>(
@@ -108,11 +107,14 @@ pub(crate) fn connect_provider<'a>(
     let serving = serving(app, catalog);
     if API_FIRST_APPS.contains(&app.as_str()) {
         let api = |provider: &&&Provider| provider.kind == ProviderKind::Api;
-        return serving
+        let rest = serving
             .iter()
             .find(|provider| api(provider) && plain_slug(&provider.id) == app.as_str())
             .or_else(|| serving.iter().find(api))
             .copied();
+        if rest.is_some() {
+            return rest;
+        }
     }
     let mcp = |provider: &&&Provider| provider.kind == ProviderKind::Mcp;
     serving

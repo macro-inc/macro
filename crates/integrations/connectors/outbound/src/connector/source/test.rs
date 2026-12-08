@@ -19,7 +19,7 @@ const OTHER: &str = "macro|other@example.com";
 const CLIENT: &str = "macro-test";
 
 fn user(id: &str) -> MacroUserIdStr<'static> {
-    crate::hosted_connections::parse_user(id).unwrap()
+    crate::connector_connections::parse_user(id).unwrap()
 }
 
 /// Flows in memory.
@@ -100,7 +100,7 @@ async fn mount_connector(server: &MockServer) {
     Mock::given(method("GET"))
         .and(path("/providers"))
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([
-            {"id": "notion-mcp", "name": "Notion", "kind": "mcp"},
+            {"id": "notion-mcp", "name": "Notion", "kind": "mcp", "icon_url": "https://public.example/icons/notion-mcp.svg?v=abc123"},
             {"id": "linear", "name": "Linear", "kind": "api", "mcp_url": "https://mcp.linear.app/mcp"},
             {"id": "slack", "name": "Slack", "kind": "api", "mcp_url": "https://slack.connector.invalid/mcp"},
         ])))
@@ -136,9 +136,8 @@ fn source(pool: &PgPool, server: &MockServer) -> (ConnectorSource, Arc<MemoryFlo
     let flows = Arc::new(MemoryFlows::default());
     let source = ConnectorSource::new(
         Arc::new(ConnectorAccess::new(config, grants)),
-        HostedRepo::new(pool.clone(), Provider::Connect),
+        ConnectionsRepo::new(pool.clone()),
         flows.clone(),
-        None,
     );
     (source, flows)
 }
@@ -153,9 +152,7 @@ async fn start(source: &ConnectorSource, flows: &MemoryFlows, server: &MockServe
         .start_connect(&user(USER), &ConnectorKey::App(notion()))
         .await
         .unwrap();
-    let ConnectStep::OpenUrl(url) = step else {
-        panic!("not a page to open");
-    };
+    let ConnectStep::OpenUrl(url) = step;
     assert_eq!(url.path(), "/authorize");
     assert!(url.query().unwrap().contains("request_uri=urn"));
     let pushed = server
@@ -287,14 +284,14 @@ async fn a_redirect_is_refused_unless_it_checks_out(pool: PgPool) {
     assert!(!exchanged, "no refused redirect redeems its code");
 }
 
-/// An old Macro Connect row, with no grant here, must be authorized again.
+/// A connection whose grant is missing must be authorized again.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
 )]
-async fn an_old_macro_connect_row_needs_reauthorizing(pool: PgPool) {
+async fn a_connection_with_a_missing_grant_needs_reauthorizing(pool: PgPool) {
     sqlx::query!(
-        "INSERT INTO pipedream_mcp_connections (user_id, app_slug, server_name, account_id, provider) VALUES ($1, 'notion', 'Notion', 'notion', 'connect')",
+        "INSERT INTO connector_connections (user_id, app_slug, server_name, grant_id) VALUES ($1, 'notion', 'Notion', 'notion')",
         USER,
     )
     .execute(&pool)
@@ -322,7 +319,7 @@ async fn rest_grant_upstream(
     provider: &str,
 ) -> (MockServer, connectors_core::models::Upstream) {
     sqlx::query!(
-        "INSERT INTO pipedream_mcp_connections (user_id, app_slug, server_name, account_id, provider) VALUES ($1, $2, $2, 'g-rest', 'connect')",
+        "INSERT INTO connector_connections (user_id, app_slug, server_name, grant_id) VALUES ($1, $2, $2, 'g-rest')",
         USER,
         app,
     )
@@ -497,7 +494,7 @@ async fn connect_again(
     status: super::super::grants::GrantStatus,
 ) -> (ConnectorSource, Arc<MemoryFlows>, String) {
     sqlx::query!(
-        "INSERT INTO pipedream_mcp_connections (user_id, app_slug, server_name, account_id, provider) VALUES ($1, 'notion', 'Notion', 'g-old', 'connect')",
+        "INSERT INTO connector_connections (user_id, app_slug, server_name, grant_id) VALUES ($1, 'notion', 'Notion', 'g-old')",
         USER,
     )
     .execute(pool)
@@ -595,7 +592,11 @@ async fn a_reconnect_keeps_the_grant_id(pool: PgPool) {
 async fn a_second_account_keeps_the_first(pool: PgPool) {
     use super::super::grants::GrantStatus;
     let server = connector().await;
-    let _ = connect_again(&pool, &server, GrantStatus::Active).await;
+    let (source, _, state) = connect_again(&pool, &server, GrantStatus::Active).await;
+    source
+        .finish_redirect(&user(USER), &redirect(&state, &server.uri()))
+        .await
+        .unwrap();
     let sent = pars(&server.received_requests().await.unwrap());
     assert_eq!(sent.len(), 1);
     assert!(!sent[0].contains("grant_id="), "{}", sent[0]);
@@ -655,7 +656,7 @@ async fn a_grant_the_connector_no_longer_takes_gets_a_fresh_one(pool: PgPool) {
         .mount(&server)
         .await;
     mount_connector(&server).await;
-    let (_, flows, state) = connect_again(&pool, &server, GrantStatus::NeedsReauth).await;
+    let (source, flows, state) = connect_again(&pool, &server, GrantStatus::NeedsReauth).await;
     let sent = pars(&server.received_requests().await.unwrap());
     assert_eq!(sent.len(), 2);
     assert!(!sent[1].contains("grant_id="));
@@ -667,6 +668,39 @@ async fn a_grant_the_connector_no_longer_takes_gets_a_fresh_one(pool: PgPool) {
             .unwrap()
             .unwrap()
             .replacing
+            .is_none()
+    );
+    source
+        .finish_redirect(&user(USER), &redirect(&state, &server.uri()))
+        .await
+        .unwrap();
+    assert!(!deleted_any(&server).await);
+    assert_eq!(
+        status_of(&pool, "g-old").await.as_deref(),
+        Some("needs_reauth")
+    );
+    assert_eq!(
+        source.repo.list(&user(USER)).await.unwrap()[0].grant_id,
+        "g1"
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn catalog_uses_the_providers_public_icon_without_rewriting(pool: PgPool) {
+    use crate::app_directory::native::ConnectCatalog;
+    let server = connector().await;
+    let (source, _) = source(&pool, &server);
+    let apps = ConnectorCatalog(source.access).apps().await.unwrap();
+    let notion_app = apps.iter().find(|app| app.ids.contains(&notion())).unwrap();
+    assert_eq!(
+        notion_app.icon_url.as_deref(),
+        Some("https://public.example/icons/notion-mcp.svg?v=abc123")
+    );
+    assert!(
+        apps.iter()
+            .find(|app| app.ids.contains(&ConnectorId::parse("linear").unwrap()))
+            .unwrap()
+            .icon_url
             .is_none()
     );
 }

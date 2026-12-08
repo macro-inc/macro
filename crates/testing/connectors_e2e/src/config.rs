@@ -12,8 +12,6 @@ pub const FLAGGED_API_KEY: &str = "CONNECTORS_E2E_FLAGGED_API_KEY";
 pub const UNFLAGGED_API_KEY: &str = "CONNECTORS_E2E_UNFLAGGED_API_KEY";
 /// An app the flagged account connected through Macro Connect.
 pub const CONNECT_APP: &str = "CONNECTORS_E2E_CONNECT_APP";
-/// An app the unflagged account connected through Pipedream.
-pub const PIPEDREAM_APP: &str = "CONNECTORS_E2E_PIPEDREAM_APP";
 /// Set when the unflagged account has linked its GitHub account.
 pub const GITHUB_LINKED: &str = "CONNECTORS_E2E_GITHUB_LINKED";
 /// A real MCP server that needs no sign-in; the suite adds and removes it.
@@ -38,8 +36,6 @@ pub struct Fixtures {
     /// An app slug the flagged account connected through Macro Connect, one
     /// Connect supports.
     pub connect_app: Option<String>,
-    /// An app slug the unflagged account connected through Pipedream.
-    pub pipedream_app: Option<String>,
     /// Whether the unflagged account has linked its GitHub account.
     pub github_linked: bool,
     /// A real MCP server that needs no sign-in.
@@ -67,7 +63,6 @@ impl Suite {
             unflagged: Account::new(AccountKind::Unflagged, &unflagged)?,
             fixtures: Fixtures {
                 connect_app: setting(CONNECT_APP),
-                pipedream_app: setting(PIPEDREAM_APP),
                 github_linked: setting(GITHUB_LINKED).is_some(),
                 mcp_server_url: setting(MCP_SERVER_URL),
                 notion_page: setting(NOTION_PAGE),

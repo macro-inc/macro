@@ -11,16 +11,16 @@ use {
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn agents_are_named_by_their_own_bot_rows(pool: PgPool) -> anyhow::Result<()> {
     let macro_user_id = uuid::Uuid::now_v7();
-    sqlx::query(
+    sqlx::query!(
         "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, 'owner@example.com', 'owner@example.com', 'stripe_owner')",
+        macro_user_id,
     )
-    .bind(macro_user_id)
     .execute(&pool)
     .await?;
-    sqlx::query(
+    sqlx::query!(
         r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ('macro|owner@example.com', 'owner@example.com', $1)"#,
+        macro_user_id,
     )
-    .bind(macro_user_id)
     .execute(&pool)
     .await?;
     let owner = MacroUserIdStr::try_from("macro|owner@example.com".to_owned())?;

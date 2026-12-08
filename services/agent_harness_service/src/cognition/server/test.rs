@@ -23,7 +23,7 @@ use {
     macro_authorization_outbound::NoopMacroAuthJwtValidator,
 };
 
-/// ClickUp is imported through its REST API, so a Pipedream ClickUp
+/// ClickUp is imported through its REST API, so a connector ClickUp
 /// connection (which provides it) offers Import.
 #[tokio::test]
 async fn connected_clickup_reports_import_available_through_its_api() {
@@ -100,26 +100,17 @@ async fn listed(owner: &MacroUserIdStr<'static>, connectors: &FakeConnectors) ->
     serde_json::from_slice(&body).unwrap()
 }
 
-/// Attio's import checks, before staging, that it still reads the account
-/// it planned from, so only a connection naming its vendor credential
-/// (Pipedream's) offers Import. A Macro Connect grant provides the REST API
-/// too, but the import would refuse it, so it offers none.
+/// The connector does not name a vendor credential for an import to revalidate.
 #[tokio::test]
-async fn attio_offers_import_only_through_a_connection_that_names_its_account() {
+async fn attio_does_not_offer_import_without_a_named_account() {
     let owner = MacroUserIdStr::try_from_email("owner@example.com").unwrap();
-    let pipedream = FakeConnectors::new()
-        .with_catalog_app("attio")
-        .with_connection(&owner, FakeConnection::app("attio").named("Attio"));
     let connect = FakeConnectors::new()
         .with_connect_app("attio", true)
         .with_macro_connect_enabled(&owner)
         .with_connection(&owner, FakeConnection::app("attio").named("Attio"));
-
-    for (connectors, offered) in [(pipedream, true), (connect, false)] {
-        let rows = listed(&owner, &connectors).await;
-        let attio = rows.iter().find(|row| row["key"] == "app/attio").unwrap();
-        assert_eq!(attio["status"], "connected");
-        assert_eq!(attio["api"], true);
-        assert_eq!(attio["importAvailable"], offered, "{attio}");
-    }
+    let rows = listed(&owner, &connect).await;
+    let attio = rows.iter().find(|row| row["key"] == "app/attio").unwrap();
+    assert_eq!(attio["status"], "connected");
+    assert_eq!(attio["api"], true);
+    assert_eq!(attio["importAvailable"], false);
 }
