@@ -18,4 +18,6 @@ principals, policies or 403s here. Check: `cargo test -p macro_auth`.
   verified context set them, never from request input.
 - Code-mode credentials in a narrower scope, and routine dry runs (`dry_run`),
   sign `agent_scope` so services with no database can enforce it; it only
-  narrows what the credential may do.
+  narrows what the credential may do. An artifact page's credential, signed
+  only by `authentication_service`'s internal issuing route, signs
+  `artifact_id` beside an artifact scope (`artifact_view`, `artifact_use`).
