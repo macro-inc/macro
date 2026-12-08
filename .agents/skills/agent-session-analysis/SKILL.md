@@ -32,8 +32,9 @@ Two sources, used together:
   `prompt_cache_provider_reason`, Macro's `prompt_cache_derived_reason` (what
   changed since the session's previous call; `unexplained` means no
   request-side change was detected, e.g. provider routing, eviction, or TTL)
-  and `service_tier`. The same fields are `macro.genai.prompt_cache.*` on
-  `chat`/`chat_streaming`.
+  and `service_tier`. On `chat`/`chat_streaming` spans, the cache fields are
+  `macro.genai.prompt_cache.*` and `service_tier` is
+  `macro.genai.response.service_tier`.
 
 ## One session
 

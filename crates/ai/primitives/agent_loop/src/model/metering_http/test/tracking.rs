@@ -396,7 +396,7 @@ async fn anthropic_calls_ask_for_a_diagnosis_against_the_previous_message_of_the
             br#"{"id":"msg_2","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":0,"cache_creation_input_tokens":3100,"speed":"standard"},"diagnostics":{"cache_miss_reason":{"type":"system_changed","cache_missed_input_tokens":3000}}}"#,
         ),
         Bytes::from_static(
-            br#"{"id":"msg_3","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":0,"cache_creation_input_tokens":3100,"speed":"standard"},"diagnostics":null}"#,
+            br#"{"id":"msg_3","usage":{"input_tokens":10,"output_tokens":5,"cache_read_input_tokens":0,"cache_creation_input_tokens":3100,"service_tier":"standard"},"diagnostics":null}"#,
         ),
     ]);
     let client = MeteredHttpClient::new(transport.clone(), "anthropic", WireProtocol::Anthropic);

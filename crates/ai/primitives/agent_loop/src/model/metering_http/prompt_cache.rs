@@ -317,25 +317,35 @@ impl RequestShape {
         }
     }
 
-    /// The first system prompt section whose hash differs from `previous`'s.
+    /// The first system prompt section whose hash or presence differs from
+    /// `previous`'s. When a middle section is removed, names the removed
+    /// section rather than the unchanged section that shifted into its slot.
     fn changed_section(&self, previous: &Self) -> Option<&'static str> {
         let (Some(current), Some(previous)) = (&self.sections, &previous.sections) else {
             return None;
         };
-        let changed = current
+        if let Some((index, (cur, prev))) = current
             .iter()
             .zip(previous.iter())
-            .find(|(current, previous)| current != previous)
-            .map(|(current, _)| current)
-            .or_else(|| current.get(previous.len()));
-        match changed {
-            Some(section) => Some(section.section.into()),
-            // The session dropped its last section(s).
-            None if current.len() < previous.len() => previous
-                .get(current.len())
-                .map(|section| section.section.into()),
-            None => None,
+            .enumerate()
+            .find(|(_, (cur, prev))| cur != prev)
+        {
+            if cur.section == prev.section {
+                return Some(cur.section.into());
+            }
+            let prev_removed = !current[index..]
+                .iter()
+                .any(|section| section.section == prev.section);
+            return Some(if prev_removed {
+                prev.section.into()
+            } else {
+                cur.section.into()
+            });
         }
+        current
+            .get(previous.len())
+            .or_else(|| previous.get(current.len()))
+            .map(|section| section.section.into())
     }
 }
 
@@ -479,7 +489,7 @@ impl CacheProbe {
     /// the call as its lineage's previous one if no newer call already landed.
     pub(super) fn finish(self, facts: &Facts, span: &tracing::Span) -> CallDiagnostics {
         let service_tier = facts
-            .delivered_speed()
+            .diagnostic_service_tier()
             .and_then(|tier| tier.parse::<ServiceTier>().ok());
         if let Some(tier) = service_tier {
             span.set_str(attr::MACRO_RESPONSE_SERVICE_TIER, tier.as_str());

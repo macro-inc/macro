@@ -403,8 +403,25 @@ fn the_first_changed_section_is_named() {
         section(PromptSection::Preamble, "1"),
         section(PromptSection::SessionNote, "2"),
     ]);
+    let with_following = shape(vec![
+        section(PromptSection::Preamble, "1"),
+        section(PromptSection::Memory, "3"),
+        section(PromptSection::SdkDocs, "5"),
+    ]);
+    let middle_removed = shape(vec![
+        section(PromptSection::Preamble, "1"),
+        section(PromptSection::SdkDocs, "5"),
+    ]);
     assert_eq!(memory_changed.changed_section(&before), Some("memory"));
     assert_eq!(memory_dropped.changed_section(&before), Some("memory"));
     assert_eq!(before.changed_section(&memory_dropped), Some("memory"));
+    assert_eq!(
+        middle_removed.changed_section(&with_following),
+        Some("memory")
+    );
+    assert_eq!(
+        with_following.changed_section(&middle_removed),
+        Some("memory")
+    );
     assert_eq!(before.changed_section(&before), None);
 }

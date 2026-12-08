@@ -864,6 +864,22 @@ impl Facts {
         }
     }
 
+    /// Served tier for telemetry diagnostics only; falls back to Anthropic's
+    /// `usage.service_tier` when `usage.speed` is absent without changing
+    /// pricing's [`Self::delivered_speed`].
+    fn diagnostic_service_tier(&self) -> Option<&str> {
+        self.delivered_speed().or_else(|| {
+            (self.protocol == WireProtocol::Anthropic)
+                .then(|| {
+                    self.usage
+                        .as_ref()
+                        .and_then(|usage| usage.get("service_tier"))
+                        .and_then(Value::as_str)
+                })
+                .flatten()
+        })
+    }
+
     fn evidence(&self) -> UsageEvidence {
         if self.invalid {
             return UsageEvidence::Missing(UnresolvedReason::UnsupportedDimensions);
