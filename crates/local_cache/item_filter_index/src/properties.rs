@@ -18,6 +18,27 @@ pub fn row_attribute(definition: Uuid) -> Token {
     Token::new(format!("property-row:{definition}")).expect("UUID attribute is bounded")
 }
 
+/// Sort fact holding a timed date value of one property definition, in UTC
+/// microseconds.
+pub fn date_instant_attribute(definition: Uuid) -> Token {
+    Token::new(format!("property-date-at:{definition}")).expect("UUID attribute is bounded")
+}
+
+/// Sort fact holding a whole-day date value of one property definition: the
+/// day's UTC midnight in microseconds. The server stores a date without a time
+/// at UTC midnight and sorts it at midnight in the viewer's zone, so a reader
+/// applies the viewer's offset (`predicate_index::SortKeyPrimary::Date`).
+pub fn date_day_attribute(definition: Uuid) -> Token {
+    Token::new(format!("property-date-day:{definition}")).expect("UUID attribute is bounded")
+}
+
+/// Whether a sort fact belongs to this property projection family.
+pub fn is_property_sort_attribute(attribute: &Token) -> bool {
+    ["property-date-at:", "property-date-day:"]
+        .iter()
+        .any(|prefix| attribute.as_str().starts_with(prefix))
+}
+
 /// Whether an attribute belongs to this property projection family.
 pub fn is_property_attribute(attribute: &Token) -> bool {
     ["property-select:", "property-entity:", "property-row:"]
