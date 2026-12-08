@@ -4,5 +4,5 @@ The inbound adapters: HTTP routes, AI tools, workers and listeners that drive th
 
 ## Map
 
-- `axum_router`: Admin-only HTTP API for querying AI cost and re-pricing models.
-- `models`: HTTP representations of usage.
+- `axum_router`: HTTP API for user-scoped AI usage ledger queries (`GET /ai-usage/ledger`) and admin-only cost summaries / model re-pricing (`/ai-cost/*`).
+- `models`: HTTP representations of usage and ledger entries.

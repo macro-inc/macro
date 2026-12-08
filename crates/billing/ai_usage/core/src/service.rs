@@ -175,6 +175,47 @@ where
         let pricing = pricing.validate()?;
         self.repo.set_pricing(&model, pricing).await
     }
+
+    #[tracing::instrument(skip(self), err)]
+    async fn list_user_ledger(
+        &self,
+        actor: macro_user_id::user_id::MacroUserIdStr<'static>,
+        params: UsageLedgerParams,
+    ) -> Result<UsageLedgerPage> {
+        if params.limit == 0 || params.limit > MAX_LEDGER_LIMIT {
+            return Err(UsageError::InvalidLedgerQuery(
+                "limit must be between 1 and 500",
+            ));
+        }
+
+        if let (Some(from), Some(until)) = (params.from, params.until)
+            && from >= until
+        {
+            return Err(UsageError::InvalidLedgerQuery("from must be before until"));
+        }
+
+        // Fetch one extra row to determine whether another page exists without a COUNT query.
+        let mut entries = self
+            .repo
+            .query_user_ledger(&actor, &params, params.limit + 1)
+            .await?;
+
+        let limit = params.limit as usize;
+        let next_cursor = if entries.len() > limit {
+            entries.truncate(limit);
+            entries.last().map(|entry| UsageLedgerCursor {
+                created_at: entry.cost.created_at,
+                id: entry.id,
+            })
+        } else {
+            None
+        };
+
+        Ok(UsageLedgerPage {
+            entries,
+            next_cursor,
+        })
+    }
 }
 
 /// Group recorded completions by feature and roll up dollar totals.

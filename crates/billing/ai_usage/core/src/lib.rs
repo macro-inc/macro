@@ -27,10 +27,12 @@ pub use call_diagnostics::{
 };
 pub use counting::{AiUsageEnforcement, NON_BILLABLE_AI_FEATURES, is_billable_feature};
 pub use ports::{
-    AiFeature, CompletionUsage, FeatureUsage, FinancialFuture, FinancialRateResolver,
-    FinancialUsage, InvocationFunding, ModelPricing, NoOpUsageRecorder, Price, Result,
-    RoutineUsage, SYSTEM_USER_ID, Usage, UsageAmount, UsageApiParams, UsageContext, UsageError,
-    UsageEvent, UsageRecorder, UsageRepo, UsageService, UsageSummary, normalize_model_id,
+    AiFeature, CompletionUsage, DEFAULT_LEDGER_LIMIT, FeatureUsage, FinancialFuture,
+    FinancialRateResolver, FinancialUsage, InvocationFunding, MAX_LEDGER_LIMIT, ModelPricing,
+    NoOpUsageRecorder, Price, Result, RoutineUsage, SYSTEM_USER_ID, Usage, UsageAmount,
+    UsageApiParams, UsageContext, UsageEntityType, UsageError, UsageEvent, UsageLedgerCursor,
+    UsageLedgerEntry, UsageLedgerPage, UsageLedgerParams, UsageRecorder, UsageRepo, UsageService,
+    UsageSummary, normalize_model_id,
 };
 pub use service::UsageServiceImpl;
 

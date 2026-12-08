@@ -1,7 +1,7 @@
 use super::*;
 use ai_usage_core::service::UsageServiceImpl;
 use ai_usage_core::{
-    AiFeature, CompletionUsage, SYSTEM_USER_ID, Usage, UsageApiParams, UsageContext,
+    AiFeature, CompletionUsage, SYSTEM_USER_ID, Usage, UsageApiParams, UsageContext, UsageService,
 };
 use chrono::Utc;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -941,4 +941,413 @@ async fn analytics_database_failure_preserves_sqlx_source(pool: sqlx::PgPool) {
         report.downcast_current_context::<sqlx::Error>(),
         Some(sqlx::Error::PoolClosed)
     ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn ledger_strictly_isolates_users_including_session_filter(pool: PgPool) {
+    let repo = PgUsageRepo::new(pool);
+    let alice = MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap();
+    let bob = MacroUserIdStr::try_from("macro|bob@example.com".to_owned()).unwrap();
+    let alice_session = macro_uuid::generate_uuid_v7();
+    let bob_session = macro_uuid::generate_uuid_v7();
+
+    let mut alice_row = completion(AiFeature::AgentSession, "claude-opus-5", 100, 50);
+    alice_row.user = alice.clone();
+    alice_row.agent_session_id = Some(alice_session);
+    repo.insert_usage(&alice_row, true).await.unwrap();
+
+    let mut bob_row = completion(AiFeature::AgentSession, "claude-opus-5", 200, 80);
+    bob_row.user = bob.clone();
+    bob_row.agent_session_id = Some(bob_session);
+    repo.insert_usage(&bob_row, true).await.unwrap();
+
+    let alice_all = repo
+        .query_user_ledger(&alice, &UsageLedgerParams::default(), 50)
+        .await
+        .unwrap();
+    assert_eq!(alice_all.len(), 1);
+    assert_eq!(alice_all[0].agent_session_id, Some(alice_session));
+
+    // Passing another user's agent_session_id must still return nothing.
+    let cross_session = repo
+        .query_user_ledger(
+            &alice,
+            &UsageLedgerParams {
+                agent_session_id: Some(bob_session),
+                ..Default::default()
+            },
+            50,
+        )
+        .await
+        .unwrap();
+    assert!(cross_session.is_empty());
+
+    let cross_session_counted = repo
+        .query_user_ledger(
+            &alice,
+            &UsageLedgerParams {
+                agent_session_id: Some(bob_session),
+                counted_only: true,
+                ..Default::default()
+            },
+            50,
+        )
+        .await
+        .unwrap();
+    assert!(cross_session_counted.is_empty());
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn ledger_keyset_pagination_breaks_identical_timestamps_deterministically(pool: PgPool) {
+    let repo = PgUsageRepo::new(pool.clone());
+    let service = UsageServiceImpl::new(repo);
+    let alice = MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap();
+
+    let t1: DateTime<Utc> = "2026-12-01T10:00:00Z".parse().unwrap();
+    let t2: DateTime<Utc> = "2026-12-01T11:00:00Z".parse().unwrap();
+    let t3: DateTime<Utc> = "2026-12-01T12:00:00Z".parse().unwrap();
+
+    // Three rows share identical timestamp t2 to force deterministic id DESC tie-breaking.
+    let expected = [
+        (macro_uuid::Uuid::from_u128(50), t3),
+        (macro_uuid::Uuid::from_u128(40), t2),
+        (macro_uuid::Uuid::from_u128(30), t2),
+        (macro_uuid::Uuid::from_u128(20), t2),
+        (macro_uuid::Uuid::from_u128(10), t1),
+    ];
+
+    for (id, created_at) in expected {
+        sqlx::query!(
+            r#"
+            INSERT INTO ai_usage (id, feature, user_id, model, input_tokens, output_tokens, count_usage, created_at)
+            VALUES ($1, 'chat', $2, 'claude-opus-5', 10, 5, TRUE, $3)
+            "#,
+            id,
+            alice.as_ref(),
+            created_at,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    let mut seen = Vec::new();
+    let mut cursor = None;
+    loop {
+        let page = service
+            .list_user_ledger(
+                alice.clone(),
+                UsageLedgerParams {
+                    cursor,
+                    limit: 2,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap();
+        seen.extend(
+            page.entries
+                .iter()
+                .map(|entry| (entry.id, entry.cost.created_at)),
+        );
+        cursor = page.next_cursor;
+        if cursor.is_none() {
+            break;
+        }
+    }
+
+    assert_eq!(seen, expected);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn ledger_filters_time_window_counted_only_and_session(pool: PgPool) {
+    let repo = PgUsageRepo::new(pool.clone());
+    let alice = MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap();
+    let session = macro_uuid::generate_uuid_v7();
+    let other_session = macro_uuid::generate_uuid_v7();
+
+    let key_id = sqlx::query_scalar!(
+        r#"
+        WITH owner_identity AS (
+            INSERT INTO macro_user (id, username, email, stripe_customer_id)
+            VALUES (gen_random_uuid(), 'alice@example.com', 'alice@example.com', 'stripe_alice')
+            RETURNING id
+        ), owner_profile AS (
+            INSERT INTO "User" ("id", "email", "macro_user_id")
+            SELECT 'macro|alice@example.com', 'alice@example.com', id FROM owner_identity
+            RETURNING "id"
+        ), agent AS (
+            INSERT INTO bots (id, kind, name, handle, has_agent, owner_user_id)
+            SELECT gen_random_uuid(), 'owned', 'Agent', 'alice-agent', true, "id" FROM owner_profile
+            RETURNING id
+        )
+        INSERT INTO agent_api_keys (
+            bot_id, provider, key_ciphertext, encryption_version, kms_key_id, key_prefix
+        )
+        SELECT id, 'anthropic', '\x01'::bytea, 1, 'kms-key', 'sk-ant-' FROM agent
+        RETURNING bot_id
+        "#
+    )
+    .fetch_one(&pool)
+    .await
+    .unwrap();
+
+    let t1: DateTime<Utc> = "2026-12-01T10:00:00Z".parse().unwrap();
+    let t2: DateTime<Utc> = "2026-12-01T11:00:00Z".parse().unwrap();
+    let t3: DateTime<Utc> = "2026-12-01T12:00:00Z".parse().unwrap();
+    let t4: DateTime<Utc> = "2026-12-01T13:00:00Z".parse().unwrap();
+
+    let id_t1 = macro_uuid::Uuid::from_u128(101);
+    let id_t2_counted = macro_uuid::Uuid::from_u128(102);
+    let id_t3_uncounted_key = macro_uuid::Uuid::from_u128(103);
+    let id_t4_other = macro_uuid::Uuid::from_u128(104);
+
+    for (id, created_at, count_usage, api_key, sid) in [
+        (id_t1, t1, true, None, Some(session)),
+        (id_t2_counted, t2, true, None, Some(session)),
+        (id_t3_uncounted_key, t3, false, Some(key_id), Some(session)),
+        (id_t4_other, t4, true, None, Some(other_session)),
+    ] {
+        sqlx::query!(
+            r#"
+            INSERT INTO ai_usage (
+                id, feature, user_id, model, input_tokens, output_tokens,
+                count_usage, agent_api_key_id, agent_session_id, created_at
+            )
+            VALUES ($1, 'agent_session', $2, 'claude-opus-5', 100, 50, $3, $4, $5, $6)
+            "#,
+            id,
+            alice.as_ref(),
+            count_usage,
+            api_key,
+            sid,
+            created_at,
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+    }
+
+    // from is inclusive (t2), until is exclusive (t4): matches t3 and t2.
+    let windowed = repo
+        .query_user_ledger(
+            &alice,
+            &UsageLedgerParams {
+                from: Some(t2),
+                until: Some(t4),
+                ..Default::default()
+            },
+            50,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        windowed.iter().map(|entry| entry.id).collect::<Vec<_>>(),
+        vec![id_t3_uncounted_key, id_t2_counted]
+    );
+    assert!(windowed[0].paid_by_agent_api_key);
+    assert!(!windowed[0].count_usage);
+    assert!(!windowed[1].paid_by_agent_api_key);
+    assert!(windowed[1].count_usage);
+
+    // counted_only excludes uncounted / agent-api-key rows.
+    let counted = repo
+        .query_user_ledger(
+            &alice,
+            &UsageLedgerParams {
+                counted_only: true,
+                ..Default::default()
+            },
+            50,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        counted.iter().map(|entry| entry.id).collect::<Vec<_>>(),
+        vec![id_t4_other, id_t2_counted, id_t1]
+    );
+
+    // session + counted_only + cursor pagination.
+    let session_counted = repo
+        .query_user_ledger(
+            &alice,
+            &UsageLedgerParams {
+                agent_session_id: Some(session),
+                counted_only: true,
+                ..Default::default()
+            },
+            50,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        session_counted
+            .iter()
+            .map(|entry| entry.id)
+            .collect::<Vec<_>>(),
+        vec![id_t2_counted, id_t1]
+    );
+
+    let session_page2 = repo
+        .query_user_ledger(
+            &alice,
+            &UsageLedgerParams {
+                agent_session_id: Some(session),
+                counted_only: true,
+                cursor: Some(ai_usage_core::UsageLedgerCursor {
+                    created_at: t2,
+                    id: id_t2_counted,
+                }),
+                ..Default::default()
+            },
+            50,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        session_page2
+            .iter()
+            .map(|entry| entry.id)
+            .collect::<Vec<_>>(),
+        vec![id_t1]
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn ledger_roundtrips_attribution_and_all_billing_units(pool: PgPool) {
+    let repo = PgUsageRepo::new(pool);
+    let alice = MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap();
+    let agent = MacroUserIdStr::try_from("macro|helper@example.com".to_owned()).unwrap();
+    let entity_id = macro_uuid::generate_uuid_v7();
+    let session_id = macro_uuid::generate_uuid_v7();
+    let routine = ai_usage_core::RoutineUsage {
+        routine_id: macro_uuid::Uuid::from_u128(11),
+        root_id: macro_uuid::Uuid::from_u128(12),
+        run_id: Some(macro_uuid::Uuid::from_u128(13)),
+        step: Some(2),
+    };
+
+    let token_amount = UsageAmount::Tokens {
+        input: 2_000,
+        output: 1_000,
+        cache_read: 40_000,
+        cache_write: 5_000,
+    };
+    let token_price = Price::compute(
+        repo.get_pricing("claude-opus-5").await.unwrap().unwrap(),
+        token_amount,
+    );
+    repo.insert_usage(
+        &CompletionUsage {
+            feature: AiFeature::RoutineCondition,
+            user: alice.clone(),
+            entity: Some(entity_id),
+            agent_api_key_id: None,
+            agent_session_id: Some(session_id),
+            agent_user_id: Some(agent.clone()),
+            routine: Some(routine),
+            cost: Usage {
+                amount: token_amount,
+                model: "claude-opus-5".to_string(),
+                price: token_price,
+                created_at: Utc::now(),
+            },
+        },
+        true,
+    )
+    .await
+    .unwrap();
+
+    let audio_amount = UsageAmount::Audio {
+        duration: std::time::Duration::from_millis(90_500),
+    };
+    let audio_price = Price::compute(
+        repo.get_pricing("whisper-1").await.unwrap().unwrap(),
+        audio_amount,
+    );
+    repo.insert_usage(
+        &CompletionUsage {
+            feature: AiFeature::Dictation,
+            user: alice.clone(),
+            entity: None,
+            agent_api_key_id: None,
+            agent_session_id: None,
+            agent_user_id: None,
+            routine: None,
+            cost: Usage {
+                amount: audio_amount,
+                model: "whisper-1".to_string(),
+                price: audio_price,
+                created_at: Utc::now(),
+            },
+        },
+        false,
+    )
+    .await
+    .unwrap();
+
+    let credit_amount = UsageAmount::ProviderCredits { credits: 3 };
+    let credit_price = Price::compute(
+        repo.get_pricing("tavily").await.unwrap().unwrap(),
+        credit_amount,
+    );
+    repo.insert_usage(
+        &CompletionUsage {
+            feature: AiFeature::WebSearch,
+            user: alice.clone(),
+            entity: None,
+            agent_api_key_id: None,
+            agent_session_id: None,
+            agent_user_id: None,
+            routine: None,
+            cost: Usage {
+                amount: credit_amount,
+                model: "tavily".to_string(),
+                price: credit_price,
+                created_at: Utc::now(),
+            },
+        },
+        false,
+    )
+    .await
+    .unwrap();
+
+    let rows = repo
+        .query_user_ledger(&alice, &UsageLedgerParams::default(), 50)
+        .await
+        .unwrap();
+    assert_eq!(rows.len(), 3);
+
+    let token_row = rows
+        .iter()
+        .find(|row| row.feature == AiFeature::RoutineCondition)
+        .unwrap();
+    assert_eq!(token_row.entity, Some(entity_id));
+    assert_eq!(
+        token_row.entity_type(),
+        Some(ai_usage_core::UsageEntityType::ScheduledAction)
+    );
+    assert_eq!(token_row.agent_session_id, Some(session_id));
+    assert_eq!(token_row.agent_user_id, Some(agent));
+    assert_eq!(token_row.routine, Some(routine));
+    assert!(token_row.count_usage);
+    assert!(!token_row.paid_by_agent_api_key);
+    assert_eq!(token_row.cost.amount, token_amount);
+    assert_eq!(token_row.cost.price, token_price);
+
+    let audio_row = rows
+        .iter()
+        .find(|row| row.feature == AiFeature::Dictation)
+        .unwrap();
+    assert_eq!(audio_row.cost.amount, audio_amount);
+    assert_eq!(audio_row.cost.price, audio_price);
+    assert!(!audio_row.count_usage);
+
+    let credit_row = rows
+        .iter()
+        .find(|row| row.feature == AiFeature::WebSearch)
+        .unwrap();
+    assert_eq!(credit_row.cost.amount, credit_amount);
+    assert_eq!(credit_row.cost.price, credit_price);
+    assert!(!credit_row.count_usage);
 }

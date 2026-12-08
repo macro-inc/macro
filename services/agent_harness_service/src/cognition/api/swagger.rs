@@ -136,6 +136,7 @@ use utoipa::OpenApi;
             onboarding_api::dismiss_prompt_handler,
             ai_usage_api::get_usage_handler,
             ai_usage_api::set_pricing_handler,
+            ai_usage_api::list_usage_ledger_handler,
             connectors_api::list_connectors,
             connectors_api::add_server,
             connectors_api::browse_catalog,
@@ -311,7 +312,10 @@ use utoipa::OpenApi;
                 ai_usage_inbound::models::CompletionUsage,
                 ai_usage_inbound::models::Usage,
                 ai_usage_inbound::models::Price,
+                ai_usage_inbound::models::UsageLedgerResponse,
+                ai_usage_inbound::models::UsageLedgerEntry,
                 ai_usage_core::AiFeature,
+                ai_usage_core::UsageEntityType,
 
                 // Connectors
                 ConnectorResponse,

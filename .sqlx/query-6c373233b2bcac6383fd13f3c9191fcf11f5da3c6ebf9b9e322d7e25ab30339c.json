@@ -1,0 +1,178 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                WITH page_bounds AS MATERIALIZED (\n                    SELECT created_at\n                    FROM ai_usage\n                    WHERE agent_session_id = $1\n                      AND user_id = $2\n                      AND count_usage = TRUE\n                      AND created_at >= $3\n                      AND created_at < $4\n                      AND created_at <= $5\n                      AND (created_at < $5 OR id < $6)\n                    ORDER BY created_at DESC\n                    LIMIT $7\n                )\n                SELECT\n                    id,\n                    feature,\n                    entity,\n                    agent_api_key_id,\n                    agent_session_id,\n                    agent_user_id,\n                    routine_id,\n                    routine_root_id,\n                    routine_run_id,\n                    routine_step,\n                    count_usage,\n                    model,\n                    input_tokens,\n                    output_tokens,\n                    cache_read_input_tokens,\n                    cache_write_input_tokens,\n                    audio_seconds,\n                    provider_credits,\n                    price_per_million_in,\n                    price_per_million_out,\n                    price_per_million_cache_read,\n                    price_per_million_cache_write,\n                    price_per_audio_minute,\n                    price_per_provider_credit,\n                    total,\n                    created_at\n                FROM ai_usage\n                WHERE agent_session_id = $1\n                  AND user_id = $2\n                  AND count_usage = TRUE\n                  AND created_at >= (SELECT MIN(created_at) FROM page_bounds)\n                  AND created_at < $4\n                  AND created_at <= $5\n                  AND (created_at < $5 OR id < $6)\n                ORDER BY created_at DESC, id DESC\n                LIMIT $7\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "feature",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "entity",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "agent_api_key_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "agent_session_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 5,
+        "name": "agent_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "routine_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "routine_root_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 8,
+        "name": "routine_run_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 9,
+        "name": "routine_step",
+        "type_info": "Int2"
+      },
+      {
+        "ordinal": 10,
+        "name": "count_usage",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 11,
+        "name": "model",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "input_tokens",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 13,
+        "name": "output_tokens",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 14,
+        "name": "cache_read_input_tokens",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 15,
+        "name": "cache_write_input_tokens",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 16,
+        "name": "audio_seconds",
+        "type_info": "Float8"
+      },
+      {
+        "ordinal": 17,
+        "name": "provider_credits",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 18,
+        "name": "price_per_million_in",
+        "type_info": "Float4"
+      },
+      {
+        "ordinal": 19,
+        "name": "price_per_million_out",
+        "type_info": "Float4"
+      },
+      {
+        "ordinal": 20,
+        "name": "price_per_million_cache_read",
+        "type_info": "Float4"
+      },
+      {
+        "ordinal": 21,
+        "name": "price_per_million_cache_write",
+        "type_info": "Float4"
+      },
+      {
+        "ordinal": 22,
+        "name": "price_per_audio_minute",
+        "type_info": "Float4"
+      },
+      {
+        "ordinal": 23,
+        "name": "price_per_provider_credit",
+        "type_info": "Float4"
+      },
+      {
+        "ordinal": 24,
+        "name": "total",
+        "type_info": "Float4"
+      },
+      {
+        "ordinal": 25,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Timestamptz",
+        "Timestamptz",
+        "Timestamptz",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false
+    ]
+  },
+  "hash": "6c373233b2bcac6383fd13f3c9191fcf11f5da3c6ebf9b9e322d7e25ab30339c"
+}

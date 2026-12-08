@@ -1,15 +1,81 @@
 //! Postgres-backed storage adapter for AI usage and pricing.
 
+mod ledger;
 #[cfg(test)]
 mod test;
 
 use crate::usage_changes;
 use ai_usage_core::{
     AiFeature, CompletionUsage, ModelPricing, Price, Result, Usage, UsageAmount, UsageApiParams,
-    UsageError, UsageRepo, normalize_model_id,
+    UsageError, UsageLedgerEntry, UsageLedgerParams, UsageRepo, normalize_model_id,
 };
+use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use sqlx::PgPool;
+
+pub(super) struct UsageColumns {
+    pub model: String,
+    pub input_tokens: i64,
+    pub output_tokens: i64,
+    pub cache_read_input_tokens: i64,
+    pub cache_write_input_tokens: i64,
+    pub audio_seconds: Option<f64>,
+    pub provider_credits: Option<i64>,
+    pub price_per_million_in: Option<f32>,
+    pub price_per_million_out: Option<f32>,
+    pub price_per_million_cache_read: Option<f32>,
+    pub price_per_million_cache_write: Option<f32>,
+    pub price_per_audio_minute: Option<f32>,
+    pub price_per_provider_credit: Option<f32>,
+    pub total: Option<f32>,
+    pub created_at: DateTime<Utc>,
+}
+
+pub(super) fn parse_usage(cols: UsageColumns) -> Result<Usage> {
+    let price = match (
+        cols.price_per_million_in,
+        cols.price_per_million_out,
+        cols.total,
+    ) {
+        (Some(per_in), Some(per_out), Some(total)) => Some(Price {
+            pricing: match (cols.price_per_audio_minute, cols.price_per_provider_credit) {
+                (_, Some(per_credit)) => ModelPricing::ProviderCredits { per_credit },
+                (Some(per_minute), None) => ModelPricing::Audio { per_minute },
+                (None, None) => ModelPricing::Tokens {
+                    input: per_in,
+                    output: per_out,
+                    cache_read: cols.price_per_million_cache_read,
+                    cache_write: cols.price_per_million_cache_write,
+                },
+            },
+            total,
+        }),
+        _ => None,
+    };
+
+    let amount = match (cols.audio_seconds, cols.provider_credits) {
+        (Some(seconds), _) => UsageAmount::Audio {
+            duration: std::time::Duration::try_from_secs_f64(seconds)
+                .map_err(|error| UsageError::Other(error.into()))?,
+        },
+        (None, Some(credits)) => UsageAmount::ProviderCredits {
+            credits: credits.max(0) as u64,
+        },
+        (None, None) => UsageAmount::Tokens {
+            input: cols.input_tokens.max(0) as u64,
+            output: cols.output_tokens.max(0) as u64,
+            cache_read: cols.cache_read_input_tokens.max(0) as u64,
+            cache_write: cols.cache_write_input_tokens.max(0) as u64,
+        },
+    };
+
+    Ok(Usage {
+        amount,
+        model: cols.model,
+        price,
+        created_at: cols.created_at,
+    })
+}
 
 /// Postgres-backed [`UsageRepo`].
 #[derive(Clone)]
@@ -345,23 +411,23 @@ impl UsageRepo for PgUsageRepo {
                     .map_err(|e| UsageError::Other(anyhow::anyhow!("invalid feature: {e}")))?;
                 let user = MacroUserIdStr::try_from(r.user_id)
                     .map_err(|e| UsageError::Other(anyhow::anyhow!("invalid user id: {e}")))?;
-
-                let price = match (r.price_per_million_in, r.price_per_million_out, r.total) {
-                    (Some(per_in), Some(per_out), Some(total)) => Some(Price {
-                        pricing: match (r.price_per_audio_minute, r.price_per_provider_credit) {
-                            (_, Some(per_credit)) => ModelPricing::ProviderCredits { per_credit },
-                            (Some(per_minute), None) => ModelPricing::Audio { per_minute },
-                            (None, None) => ModelPricing::Tokens {
-                                input: per_in,
-                                output: per_out,
-                                cache_read: r.price_per_million_cache_read,
-                                cache_write: r.price_per_million_cache_write,
-                            },
-                        },
-                        total,
-                    }),
-                    _ => None,
-                };
+                let cost = parse_usage(UsageColumns {
+                    model: r.model,
+                    input_tokens: r.input_tokens,
+                    output_tokens: r.output_tokens,
+                    cache_read_input_tokens: r.cache_read_input_tokens,
+                    cache_write_input_tokens: r.cache_write_input_tokens,
+                    audio_seconds: r.audio_seconds,
+                    provider_credits: r.provider_credits,
+                    price_per_million_in: r.price_per_million_in,
+                    price_per_million_out: r.price_per_million_out,
+                    price_per_million_cache_read: r.price_per_million_cache_read,
+                    price_per_million_cache_write: r.price_per_million_cache_write,
+                    price_per_audio_minute: r.price_per_audio_minute,
+                    price_per_provider_credit: r.price_per_provider_credit,
+                    total: r.total,
+                    created_at: r.created_at,
+                })?;
 
                 Ok(CompletionUsage {
                     feature,
@@ -377,29 +443,19 @@ impl UsageRepo for PgUsageRepo {
                     // The admin report doesn't show it; routine usage is read
                     // by the routine's own queries.
                     routine: None,
-                    cost: Usage {
-                        amount: match (r.audio_seconds, r.provider_credits) {
-                            (Some(seconds), _) => UsageAmount::Audio {
-                                duration: std::time::Duration::try_from_secs_f64(seconds)
-                                    .map_err(|error| UsageError::Other(error.into()))?,
-                            },
-                            (None, Some(credits)) => UsageAmount::ProviderCredits {
-                                credits: credits.max(0) as u64,
-                            },
-                            (None, None) => UsageAmount::Tokens {
-                                input: r.input_tokens.max(0) as u64,
-                                output: r.output_tokens.max(0) as u64,
-                                cache_read: r.cache_read_input_tokens.max(0) as u64,
-                                cache_write: r.cache_write_input_tokens.max(0) as u64,
-                            },
-                        },
-                        model: r.model,
-                        price,
-                        created_at: r.created_at,
-                    },
+                    cost,
                 })
             })
             .collect()
+    }
+
+    async fn query_user_ledger(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        params: &UsageLedgerParams,
+        fetch_limit: u32,
+    ) -> Result<Vec<UsageLedgerEntry>> {
+        ledger::query_user_ledger(&self.inner, user, params, fetch_limit).await
     }
 }
 
@@ -408,6 +464,6 @@ fn token_column(tokens: u64) -> i64 {
     i64::try_from(tokens).unwrap_or(i64::MAX)
 }
 
-fn db_error(e: sqlx::Error) -> UsageError {
+pub(super) fn db_error(e: sqlx::Error) -> UsageError {
     UsageError::Db(rootcause::report!(e).into_dynamic())
 }

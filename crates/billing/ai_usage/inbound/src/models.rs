@@ -2,7 +2,7 @@
 //! the domain represents billing units with enums.
 
 use ai_usage_core as domain;
-use ai_usage_core::{AiFeature, ModelPricing, UsageAmount};
+use ai_usage_core::{AiFeature, ModelPricing, UsageAmount, UsageEntityType};
 use chrono::{DateTime, Utc};
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -169,6 +169,92 @@ impl From<domain::UsageSummary> for UsageSummary {
             total: summary.total,
         }
     }
+}
+
+/// One row from the caller's AI usage ledger, with attribution and cost.
+#[derive(Serialize, ToSchema)]
+pub struct UsageLedgerEntry {
+    /// Unique row identifier.
+    pub id: Uuid,
+    /// Recording timestamp.
+    pub created_at: DateTime<Utc>,
+    /// Feature that performed the invocation.
+    pub feature: AiFeature,
+    /// Provider model identifier.
+    pub model: String,
+    /// Uncached input tokens; zero for audio and credit billing.
+    pub input_tokens: u64,
+    /// Output tokens; zero for audio and credit billing.
+    pub output_tokens: u64,
+    /// Input tokens read from a prompt cache; zero for audio and credit billing.
+    pub cache_read_input_tokens: u64,
+    /// Input tokens written to a prompt cache; zero for audio and credit billing.
+    pub cache_write_input_tokens: u64,
+    /// Audio duration in seconds, absent for token and credit billing.
+    pub audio_seconds: Option<f64>,
+    /// Vendor credits consumed, absent for token and audio billing.
+    pub provider_credits: Option<u64>,
+    /// Applied pricing, if known.
+    pub price: Option<Price>,
+    /// Whether this invocation counted toward quota.
+    pub count_usage: bool,
+    /// Whether an agent's own API key paid for this invocation.
+    pub paid_by_agent_api_key: bool,
+    /// Related entity id, if any.
+    pub entity_id: Option<Uuid>,
+    /// Unambiguous kind of the related entity, if known.
+    pub entity_type: Option<UsageEntityType>,
+    /// Agent session whose work made the invocation, if any.
+    pub agent_session_id: Option<Uuid>,
+    /// Agent teammate that made the invocation when billed to the caller, if any.
+    pub agent_user_id: Option<MacroUserIdStr<'static>>,
+    /// Routine that made the invocation, if any.
+    pub routine_id: Option<Uuid>,
+    /// Top-level routine the invocation rolls up to, if any.
+    pub routine_root_id: Option<Uuid>,
+    /// Routine run that made the invocation, if any.
+    pub routine_run_id: Option<Uuid>,
+    /// Program step index within the routine run, if any.
+    pub routine_step: Option<u16>,
+}
+
+impl From<domain::UsageLedgerEntry> for UsageLedgerEntry {
+    fn from(entry: domain::UsageLedgerEntry) -> Self {
+        let entity_type = entry.entity_type();
+        let usage = Usage::from(entry.cost);
+        Self {
+            id: entry.id,
+            created_at: usage.created_at,
+            feature: entry.feature,
+            model: usage.model,
+            input_tokens: usage.input_tokens,
+            output_tokens: usage.output_tokens,
+            cache_read_input_tokens: usage.cache_read_input_tokens,
+            cache_write_input_tokens: usage.cache_write_input_tokens,
+            audio_seconds: usage.audio_seconds,
+            provider_credits: usage.provider_credits,
+            price: usage.price,
+            count_usage: entry.count_usage,
+            paid_by_agent_api_key: entry.paid_by_agent_api_key,
+            entity_id: entry.entity,
+            entity_type,
+            agent_session_id: entry.agent_session_id,
+            agent_user_id: entry.agent_user_id,
+            routine_id: entry.routine.map(|routine| routine.routine_id),
+            routine_root_id: entry.routine.map(|routine| routine.root_id),
+            routine_run_id: entry.routine.and_then(|routine| routine.run_id),
+            routine_step: entry.routine.and_then(|routine| routine.step),
+        }
+    }
+}
+
+/// Paginated response for the caller's AI usage ledger.
+#[derive(Serialize, ToSchema)]
+pub struct UsageLedgerResponse {
+    /// Ledger rows ordered newest first.
+    pub entries: Vec<UsageLedgerEntry>,
+    /// Opaque cursor for fetching the next older page, or null when exhausted.
+    pub next_cursor: Option<String>,
 }
 
 #[cfg(test)]

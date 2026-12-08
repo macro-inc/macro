@@ -252,6 +252,8 @@ struct FakeRepo {
     pricing: std::sync::Arc<std::sync::Mutex<Option<ModelPricing>>>,
     rows: std::sync::Arc<std::sync::Mutex<Vec<CompletionUsage>>>,
     counting: std::sync::Arc<std::sync::Mutex<Vec<bool>>>,
+    ledger_rows: std::sync::Arc<std::sync::Mutex<Vec<(MacroUserIdStr<'static>, UsageLedgerEntry)>>>,
+    ledger_calls: std::sync::Arc<std::sync::Mutex<Vec<(MacroUserIdStr<'static>, u32)>>>,
     recorded: std::sync::Arc<tokio::sync::Notify>,
 }
 
@@ -274,6 +276,28 @@ impl UsageRepo for FakeRepo {
 
     async fn query_usage(&self, _params: &UsageApiParams) -> Result<Vec<CompletionUsage>> {
         Ok(self.rows.lock().unwrap().clone())
+    }
+
+    async fn query_user_ledger(
+        &self,
+        user: &MacroUserIdStr<'_>,
+        _params: &UsageLedgerParams,
+        fetch_limit: u32,
+    ) -> Result<Vec<UsageLedgerEntry>> {
+        self.ledger_calls.lock().unwrap().push((
+            MacroUserIdStr::try_from(user.as_ref().to_owned()).unwrap(),
+            fetch_limit,
+        ));
+        let rows = self
+            .ledger_rows
+            .lock()
+            .unwrap()
+            .iter()
+            .filter(|(owner, _)| owner.as_ref() == user.as_ref())
+            .take(fetch_limit as usize)
+            .map(|(_, entry)| entry.clone())
+            .collect();
+        Ok(rows)
     }
 }
 
@@ -659,5 +683,232 @@ async fn credits_and_other_units_never_price_each_other() {
             None,
             "{pricing:?} {amount:?}"
         );
+    }
+}
+
+fn ledger_entry(id: u128, created_at: &str, feature: AiFeature) -> UsageLedgerEntry {
+    UsageLedgerEntry {
+        id: macro_uuid::Uuid::from_u128(id),
+        feature,
+        entity: None,
+        agent_session_id: None,
+        agent_user_id: None,
+        routine: None,
+        count_usage: true,
+        paid_by_agent_api_key: false,
+        cost: Usage {
+            amount: UsageAmount::Tokens {
+                input: 100,
+                output: 50,
+                cache_read: 0,
+                cache_write: 0,
+            },
+            model: "claude-opus-5".to_string(),
+            price: None,
+            created_at: created_at.parse().unwrap(),
+        },
+    }
+}
+
+#[tokio::test]
+async fn list_user_ledger_allows_non_admin_and_scopes_to_actor() {
+    let repo = FakeRepo::default();
+    let alice = MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap();
+    let bob = MacroUserIdStr::try_from("macro|bob@example.com".to_owned()).unwrap();
+
+    let alice_entry = ledger_entry(1, "2026-12-01T10:00:00Z", AiFeature::Chat);
+    let bob_entry = ledger_entry(2, "2026-12-01T11:00:00Z", AiFeature::Chat);
+    repo.ledger_rows
+        .lock()
+        .unwrap()
+        .extend([(alice.clone(), alice_entry), (bob, bob_entry)]);
+
+    let service = UsageServiceImpl::new(repo.clone());
+    let page = service
+        .list_user_ledger(alice.clone(), UsageLedgerParams::default())
+        .await
+        .unwrap();
+
+    assert_eq!(page.entries.len(), 1);
+    assert_eq!(page.entries[0].id, macro_uuid::Uuid::from_u128(1));
+    assert_eq!(page.next_cursor, None);
+    assert_eq!(
+        *repo.ledger_calls.lock().unwrap(),
+        vec![(alice, DEFAULT_LEDGER_LIMIT + 1)]
+    );
+}
+
+#[tokio::test]
+async fn list_user_ledger_rejects_invalid_limit_and_time_range() {
+    let repo = FakeRepo::default();
+    let service = UsageServiceImpl::new(repo.clone());
+    let alice = MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap();
+
+    for limit in [0, MAX_LEDGER_LIMIT + 1] {
+        let error = service
+            .list_user_ledger(
+                alice.clone(),
+                UsageLedgerParams {
+                    limit,
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(error, UsageError::InvalidLedgerQuery(_)));
+    }
+
+    let t1 = "2026-12-01T10:00:00Z".parse().unwrap();
+    let t2 = "2026-12-01T09:00:00Z".parse().unwrap();
+    for (from, until) in [(t1, t1), (t1, t2)] {
+        let error = service
+            .list_user_ledger(
+                alice.clone(),
+                UsageLedgerParams {
+                    from: Some(from),
+                    until: Some(until),
+                    ..Default::default()
+                },
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(error, UsageError::InvalidLedgerQuery(_)));
+    }
+
+    assert!(repo.ledger_calls.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn list_user_ledger_sets_next_cursor_only_when_extra_row_exists() {
+    let repo = FakeRepo::default();
+    let alice = MacroUserIdStr::try_from("macro|alice@example.com".to_owned()).unwrap();
+
+    let e1 = ledger_entry(10, "2026-12-01T12:00:00Z", AiFeature::Chat);
+    let e2 = ledger_entry(9, "2026-12-01T11:00:00Z", AiFeature::Chat);
+    let e3 = ledger_entry(8, "2026-12-01T10:00:00Z", AiFeature::Chat);
+    repo.ledger_rows.lock().unwrap().extend([
+        (alice.clone(), e1),
+        (alice.clone(), e2.clone()),
+        (alice.clone(), e3),
+    ]);
+
+    let service = UsageServiceImpl::new(repo.clone());
+
+    // Limit 2 with 3 rows: truncates to 2 and emits cursor from 2nd row.
+    let page = service
+        .list_user_ledger(
+            alice.clone(),
+            UsageLedgerParams {
+                limit: 2,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(page.entries.len(), 2);
+    assert_eq!(page.entries[0].id, macro_uuid::Uuid::from_u128(10));
+    assert_eq!(page.entries[1].id, macro_uuid::Uuid::from_u128(9));
+    assert_eq!(
+        page.next_cursor,
+        Some(UsageLedgerCursor {
+            created_at: e2.cost.created_at,
+            id: e2.id,
+        })
+    );
+
+    // Exact page size (limit 3 with 3 rows): returns all 3 with no next cursor.
+    let exact = service
+        .list_user_ledger(
+            alice,
+            UsageLedgerParams {
+                limit: 3,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(exact.entries.len(), 3);
+    assert_eq!(exact.next_cursor, None);
+}
+
+#[test]
+fn ledger_entry_entity_type_maps_unambiguous_features_and_omits_ambiguous_ones() {
+    let id = macro_uuid::Uuid::from_u128(42);
+    let other_session = macro_uuid::Uuid::from_u128(99);
+
+    let make = |feature: AiFeature,
+                entity: Option<macro_uuid::Uuid>,
+                session: Option<macro_uuid::Uuid>| {
+        let mut entry = ledger_entry(1, "2026-12-01T10:00:00Z", feature);
+        entry.entity = entity;
+        entry.agent_session_id = session;
+        entry.entity_type()
+    };
+
+    // Missing entity always maps to None.
+    assert_eq!(make(AiFeature::AiEditing, None, None), None);
+    assert_eq!(make(AiFeature::Chat, None, None), None);
+
+    // Unambiguous mappings.
+    assert_eq!(
+        make(AiFeature::AiEditing, Some(id), None),
+        Some(UsageEntityType::Document)
+    );
+    assert_eq!(
+        make(AiFeature::Chat, Some(id), None),
+        Some(UsageEntityType::Chat)
+    );
+    assert_eq!(
+        make(AiFeature::ChatRename, Some(id), Some(id)),
+        Some(UsageEntityType::AgentSession)
+    );
+    assert_eq!(
+        make(AiFeature::ChatRename, Some(id), None),
+        Some(UsageEntityType::Chat)
+    );
+    assert_eq!(
+        make(AiFeature::ChatRename, Some(id), Some(other_session)),
+        Some(UsageEntityType::Chat)
+    );
+    assert_eq!(
+        make(AiFeature::AgentActivitySummary, Some(id), Some(id)),
+        Some(UsageEntityType::AgentSession)
+    );
+    assert_eq!(
+        make(AiFeature::EmailFocus, Some(id), None),
+        Some(UsageEntityType::EmailThread)
+    );
+    assert_eq!(
+        make(AiFeature::EmailDraftReply, Some(id), None),
+        Some(UsageEntityType::EmailThread)
+    );
+    assert_eq!(
+        make(AiFeature::EmailDraftReplyFree, Some(id), None),
+        Some(UsageEntityType::EmailThread)
+    );
+    assert_eq!(
+        make(AiFeature::RoutineCondition, Some(id), None),
+        Some(UsageEntityType::ScheduledAction)
+    );
+
+    // Ambiguous features never guess an entity type.
+    for feature in [
+        AiFeature::AgentSession,
+        AiFeature::NonBillableAgentSession,
+        AiFeature::WebSearch,
+        AiFeature::Memory,
+        AiFeature::Automation,
+        AiFeature::DynamicCompletionsApi,
+        AiFeature::CallSummary,
+        AiFeature::ChannelBot,
+        AiFeature::AiProjection,
+        AiFeature::Import,
+        AiFeature::AgentRepositoryChoice,
+        AiFeature::AgentModeChoice,
+        AiFeature::Dictation,
+        AiFeature::ImageGeneration,
+        AiFeature::RoutineCodeUpgrade,
+    ] {
+        assert_eq!(make(feature, Some(id), None), None, "{feature:?}");
     }
 }
