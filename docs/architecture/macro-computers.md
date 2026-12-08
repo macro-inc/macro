@@ -2,8 +2,8 @@
 
 How Macro computers work: hosted VMs a team gets, each running macrod so it
 shows up in Settings → Runtimes like a paired machine. Computers are free for
-teams on a paid plan: nothing charges or bills a computer, and it stays until
-the team releases it or removes the agent teammate it was bought for. The code lives in
+enterprise teams and teams with an active paid subscription. A computer stays
+until the team releases it or removes the agent teammate it was bought for. The code lives in
 `crates/ai/teammates/hosted_runtimes` (see its `AGENTS.md` for navigation), with the control
 plane wired in `services/agent_harness_service/src/computers.rs` and the routes
 mounted by authentication_service.
@@ -190,8 +190,7 @@ attempt, so a busy database never fails a computer or abandons an effect.
   `ComputerRepo::allocation`, gives the one computer's `vcpus`, `memoryGb`
   and `diskGb` and reports `soldOut` while no host can sell one; a purchase
   no host can fit returns `ComputerError::SoldOut` (409, "No capacity for a
-  computer right now"). A team on a trial is refused the offer as a purchase
-  is.
+  computer right now"). Offers and purchases use the same paid-plan check.
   `allocation` reads the same holdings per host; see
   Observability for its gauges.
 - **Overcommit** (`domain/overcommit.rs`, pure): each host row holds its
@@ -263,9 +262,11 @@ attempt, so a busy database never fails a computer or abandons an effect.
   [computer overcommit runbook](../runbooks/computer-overcommit.md).
 - **Purchase**: `ComputerService::purchase(PurchaseRequest { purchase_key, team_id, created_by, name })`
   → `Purchase::{Ready(id), Confirming(id)}`. It checks the team's plan first
-  (`ports::PaidPlan::require_paid_plan`: a trial is `PaidPlanError::TeamOnTrial`,
-  403 with `code: "team_on_trial"`; no subscription is 422). The client's
-  `purchase_key` (one per Buy dialog, reused on retry) makes
+  through `ports::PaidPlan::require_paid_plan`. Enterprise teams pass without
+  a Stripe subscription. Other teams need an active Stripe subscription.
+  A trial returns 403 with `code: "team_on_trial"`, and a missing or inactive
+  subscription returns 422. The client's `purchase_key` (one per Buy dialog,
+  reused on retry) makes
   `ComputerRepo::reserve` return what the key already led to
   (`Reserved::{New, Pending, Purchased}`), so a retry never buys a second
   computer; a key used by another team is `PurchaseKeyConflict`. A
