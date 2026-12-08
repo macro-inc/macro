@@ -16,6 +16,10 @@ paths:
   - "apps/web/src/features/crm/core/contact.test.ts"
   - "apps/web/src/features/crm/core/contact.ts"
   - "apps/web/src/lib/i18n/locales/en/crm.ts"
+  - "apps/web/tests/functional/crm-contact-email.spec.ts"
+  - "apps/web/tests/functional/crm-contact-email/fixture.tsx"
+  - "apps/web/tests/functional/crm-contact-email/index.html"
+  - "apps/web/tests/functional/vite.config.ts"
 severity: user-facing
 source: written
 ---
@@ -42,7 +46,7 @@ User report after seeing a single long email address truncated by the Primary ba
 
 ## Prevention
 
-Added `apps/web/src/features/crm/components/contact-email-property.test.tsx` and `orderPrimaryFirst` / `contactEmails` tests in `apps/web/src/features/crm/core/contact.test.ts` verifying primary-first ordering with no Primary badge and focus preservation after Make primary.
+Added `apps/web/src/features/crm/components/contact-email-property.test.tsx` and `orderPrimaryFirst` / `contactEmails` tests in `apps/web/src/features/crm/core/contact.test.ts` verifying primary-first ordering with no Primary badge, plus `apps/web/tests/functional/crm-contact-email.spec.ts` verifying in a real browser that Make primary moves the address to the top and keeps focus on it.
 
 ## Prior art
 
