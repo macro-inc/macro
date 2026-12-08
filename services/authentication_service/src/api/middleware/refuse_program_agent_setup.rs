@@ -8,11 +8,14 @@ use axum::{
     middleware::Next,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{
-    AnyPrincipal, MacroAuthorization, MacroAuthorizationState, OptionalMacroAuthorizationExtractor,
-    is_program_run,
+use shared_types::response::ErrorResponse;
+use {
+    macro_authorization_core::models::MacroAuthorization,
+    macro_authorization_inbound::AnyPrincipal,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_inbound::OptionalMacroAuthorizationExtractor,
+    macro_authorization_inbound::is_program_run,
 };
-use model::response::ErrorResponse;
 
 #[cfg(test)]
 mod test;
@@ -51,7 +54,7 @@ pub(in crate::api) async fn handler(
             Some(attribution) => is_program_run(attribution, &parts.headers),
             None => parts
                 .headers
-                .contains_key(macro_authorization::CODE_EXECUTION_HEADER),
+                .contains_key(macro_authorization_inbound::CODE_EXECUTION_HEADER),
         };
     if program {
         tracing::warn!(?attribution, bot, "refused an agent's setup to a program");

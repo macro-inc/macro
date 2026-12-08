@@ -13,13 +13,7 @@ export function purchaseRefusalOf(
   if (!(error instanceof ThrownResultError)) return undefined;
   return match(error.errors[0]?.code)
     .returnType<PurchaseRefusalErrorCode | undefined>()
-    .with(
-      'TEAM_ON_TRIAL',
-      'PAYMENT_DECLINED',
-      'NO_ROOM',
-      'INVITE_IN_PROGRESS',
-      (code) => code
-    )
+    .with('TEAM_ON_TRIAL', 'NO_ROOM', 'INVITE_IN_PROGRESS', (code) => code)
     .otherwise(() => undefined);
 }
 

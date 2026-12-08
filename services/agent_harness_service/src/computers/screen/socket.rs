@@ -9,18 +9,25 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use axum::extract::ws::{Message, Utf8Bytes, WebSocket};
-use computer_screen::domain::models::{
-    DriveEnd, DriveId, EndReason, Lease, Mode, ScreenGrant, SessionId, Surface, TakeOver, Transport,
-};
-use computer_screen::domain::service::ScreenError;
+use computer_screen_core::service::ScreenError;
 use futures::{SinkExt as _, StreamExt as _};
-use hosted_runtimes::domain::ids::ComputerId;
+use hosted_runtimes_core::ids::ComputerId;
 use macro_user_id::user_id::MacroUserIdStr;
-use team_agents::domain::activity::{Activity, ActivityChange, ActivityEvent};
 use tokio::sync::{Notify, broadcast, mpsc, watch};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument as _;
 use tracing::field::Empty;
+use {
+    computer_screen_core::models::DriveId, computer_screen_core::models::EndReason,
+    computer_screen_core::models::Lease, computer_screen_core::models::Mode,
+    computer_screen_core::models::ScreenGrant, computer_screen_core::models::SessionId,
+    computer_screen_core::models::Surface, computer_screen_core::models::TakeOver,
+    computer_screen_core::models::Transport,
+};
+use {
+    team_agents_core::activity::Activity, team_agents_core::activity::ActivityChange,
+    team_agents_core::activity::ActivityEvent,
+};
 
 use super::media::{
     DrivingUntil, FromViewer, MediaContext, MediaEnd, MediaError, MediaRun, ScreenMedia, ToViewer,
@@ -37,7 +44,7 @@ mod test;
 
 /// How often a viewer's access is checked again, and its socket marked as
 /// still open.
-pub const REAUTHORIZE_EVERY: Duration = computer_screen::domain::service::SESSION_TOUCH_EVERY;
+pub const REAUTHORIZE_EVERY: Duration = computer_screen_core::service::SESSION_TOUCH_EVERY;
 /// How often driver input renews the lease at most.
 const RENEW_EVERY: Duration = Duration::from_secs(15);
 /// Frames buffered between media and a slow viewer.
@@ -98,8 +105,8 @@ pub enum ErrorCode {
     TunnelFailed,
     /// Too many screens are open on the computer, or by this person on it.
     TooManySockets,
-    /// The agent couldn't be paused on this computer, so this take-over
-    /// was refused; a later one may work.
+    /// The agent on this computer couldn't be told a person drives, so
+    /// this take-over was refused; a later one may work.
     AgentNotPausable,
     /// Whether this viewer may still drive couldn't be checked, so this
     /// take-over was refused; a later one may work.
@@ -304,7 +311,7 @@ pub(super) fn session_span(
         otel.status_code = Empty,
     );
     // The socket continues the ticket request's trace.
-    hosted_runtimes::domain::telemetry::attach(&span, traceparent);
+    genai_telemetry::propagation::attach(&span, traceparent);
     tracing::info!(parent: &span, "computer.screen.ticket_redeemed");
     span
 }
@@ -690,39 +697,6 @@ impl Connection {
         Ok(woken)
     }
 
-    /// When `was` was this socket's lease and `now` isn't, and its drive
-    /// ended because the agent couldn't be kept paused, say so, whichever
-    /// path noticed first (a renewal, a lease change, the lapse timer), so
-    /// the viewer never claims the agent is paused.
-    async fn report_drive_end(
-        &self,
-        sender: &Outbox,
-        was: Option<Lease>,
-        now: Option<&Lease>,
-    ) -> Result<(), Stalled> {
-        let Some(was) = was.filter(|was| was.session_id == self.session) else {
-            return Ok(());
-        };
-        if drives_here(now, self.session) {
-            return Ok(());
-        }
-        match self.deps.screens.drive_end(&was).await {
-            Ok(Some(DriveEnd::Unpaused)) => {
-                Self::error(
-                    sender,
-                    ErrorCode::AgentNotPausable,
-                    "The agent couldn't be kept paused, so it has the computer back.",
-                )
-                .await
-            }
-            Ok(_) => Ok(()),
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not read how a drive ended");
-                Ok(())
-            }
-        }
-    }
-
     /// Read the agent's status line again. A failed read keeps the line
     /// shown rather than ending the socket or blanking it.
     async fn reread_activity(&mut self, agent: &MacroUserIdStr<'_>) {
@@ -778,7 +752,7 @@ impl Connection {
         );
         // A changed line continues the trace of the report that wrote it,
         // through its relay; a reread stays in the socket's.
-        hosted_runtimes::domain::telemetry::attach(&span, traceparent.as_deref());
+        genai_telemetry::propagation::attach(&span, traceparent.as_deref());
         let shown = self
             .state(sender, lease, surface)
             .instrument(span.clone())
@@ -1004,7 +978,7 @@ impl Connection {
                             Err(ScreenError::AgentNotPausable) => Self::error(
                                 sender,
                                 ErrorCode::AgentNotPausable,
-                                "Couldn't pause the agent on this computer, so it can't be taken over right now.",
+                                "Couldn't tell the agent on this computer that you are taking over, so it can't be taken over right now.",
                             ).await,
                             Err(error) => return internal(&error),
                         },
@@ -1062,16 +1036,12 @@ impl Connection {
                                     }
                                     Err(Injection::NotDriving) => {
                                         // The drive may have ended unseen
-                                        // while the injector connected: say
-                                        // how, as the other paths do.
-                                        let was = lease.take();
+                                        // while the injector connected.
                                         lease = match self.deps.screens.lease(computer).await {
                                             Ok(lease) => lease,
                                             Err(error) => return internal(&error),
                                         };
-                                        if self.state(sender, lease.as_ref(), surface).await.is_err()
-                                            || self.report_drive_end(sender, was, lease.as_ref()).await.is_err()
-                                        {
+                                        if self.state(sender, lease.as_ref(), surface).await.is_err() {
                                             return Ending::plain(EndReason::Stopped);
                                         }
                                         Self::error(sender, ErrorCode::NotDriver, "input is dropped while you are not driving").await
@@ -1101,14 +1071,11 @@ impl Connection {
                                 if renewed.is_none() {
                                     // Read again: a lapsed lease is released
                                     // (and its drive ended) by the read.
-                                    let was = lease.take();
                                     lease = match self.deps.screens.lease(computer).await {
                                         Ok(lease) => lease,
                                         Err(error) => return internal(&error),
                                     };
-                                    if self.state(sender, lease.as_ref(), surface).await.is_err()
-                                        || self.report_drive_end(sender, was, lease.as_ref()).await.is_err()
-                                    {
+                                    if self.state(sender, lease.as_ref(), surface).await.is_err() {
                                         return Ending::plain(EndReason::Stopped);
                                     }
                                 } else {
@@ -1127,14 +1094,11 @@ impl Connection {
                         Err(broadcast::error::RecvError::Closed) => false,
                     };
                     if relevant {
-                        let was = lease.take();
                         lease = match self.deps.screens.lease(computer).await {
                             Ok(lease) => lease,
                             Err(error) => return internal(&error),
                         };
-                        if self.state(sender, lease.as_ref(), surface).await.is_err()
-                            || self.report_drive_end(sender, was, lease.as_ref()).await.is_err()
-                        {
+                        if self.state(sender, lease.as_ref(), surface).await.is_err() {
                             return Ending::plain(EndReason::Stopped);
                         }
                     }
@@ -1161,14 +1125,11 @@ impl Connection {
                 }
 
                 () = sleep_until_some(lapse) => {
-                    let was = lease.take();
                     lease = match self.deps.screens.lease(computer).await {
                         Ok(lease) => lease,
                         Err(error) => return internal(&error),
                     };
-                    if self.state(sender, lease.as_ref(), surface).await.is_err()
-                        || self.report_drive_end(sender, was, lease.as_ref()).await.is_err()
-                    {
+                    if self.state(sender, lease.as_ref(), surface).await.is_err() {
                         return Ending::plain(EndReason::Stopped);
                     }
                 }

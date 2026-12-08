@@ -84,9 +84,9 @@ export const makeFavoriteAction = () => {
               ? 'entityActions.toastRemovedFromFavorites'
               : 'entityActions.toastAddedToFavorites'
           );
-    if (failed === 0 && queued === 0) {
-      toast.success(summary);
-    } else if (failed === 0) {
+    // A favorite that went through shows as the star and the Favorites list.
+    if (failed === 0 && queued === 0) return;
+    if (failed === 0) {
       toast.alert(t('entityActions.toastWaitingToSync', { message: summary }));
     } else if (succeeded === 0) {
       toast.failure(t('entityActions.toastFavoritesUpdateFailed'));

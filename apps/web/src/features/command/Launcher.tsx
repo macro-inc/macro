@@ -1,6 +1,7 @@
 import { openAgentComposer } from '@app/features/agents-view/primitives/open-composer';
 import { createAiDocument } from '@app/features/block-ai/queries/create-ai';
 import { createFigDocument } from '@app/features/block-fig/queries/create-fig';
+import { createPresentationDocument } from '@app/features/block-pptx/queries/create-presentation';
 import { createPsdDocument } from '@app/features/block-psd/queries/create-psd';
 import { createSpreadsheetDocument } from '@app/features/block-spreadsheet/queries/create-spreadsheet';
 import { EMAIL_COMPOSE_TO_INPUT_ID } from '@app/features/email-compose/core/constants';
@@ -17,7 +18,10 @@ import {
   enableAiEditor,
   enableCarouselCreateMenu,
   enableFigViewer,
+  enablePptxCreate,
+  enablePptxEditor,
   enablePsdEditor,
+  enableSlides,
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import {
@@ -61,6 +65,7 @@ import {
   ToggleSwitch,
 } from '@ui';
 import { getNormalizedKeyString } from '@ui/components/Hotkey';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createMemo,
@@ -107,6 +112,8 @@ const [launcherSearchMode, setLauncherSearchModePreference] = makePersisted(
   { name: LAUNCHER_SEARCH_MODE_STORE }
 );
 
+export { launcherSearchMode };
+
 export function useRecentCreateMenuBlocks(items: Accessor<CreatableBlock[]>) {
   return createMemo(() => recentLauncherBlocks(items(), launcherFrecencyStore));
 }
@@ -141,6 +148,13 @@ function matchesLauncherSearch(item: CreatableBlock, query: string) {
     .toLowerCase();
 
   return terms.every((term) => searchableText.includes(term));
+}
+
+/** New presentations need both their own flag and the editor that opens them. */
+function pptxCreateEnabled(): boolean {
+  return (
+    isFeatureEnabled(enablePptxCreate) && isFeatureEnabled(enablePptxEditor)
+  );
 }
 
 const createBlock = async (spec: {
@@ -339,6 +353,37 @@ export function runCreateAction(
         openCreated,
       }).catch(reportCreateBlockError);
       return;
+    case 'pptx': {
+      if (!pptxCreateEnabled()) return;
+      const span = Telemetry.span('doc.create');
+      span.setAttr('doc.type', 'pptx');
+      span.setAttr('doc.source', source);
+      span
+        .run(() =>
+          createBlock({
+            blockName: 'pptx',
+            loading: true,
+            span,
+            createFn: async () => {
+              const id = await createPresentationDocument({
+                title: t('create.presentationDefaultName'),
+                projectId: options.projectId,
+                source,
+              });
+              if (!id) toast.failure(t('create.couldNotCreatePresentation'));
+              return id;
+            },
+            shouldInsert,
+            openCreated,
+          })
+        )
+        .catch((error) => {
+          span.error(error);
+          reportCreateBlockError(error);
+        })
+        .finally(() => span.end());
+      return;
+    }
     case 'ai':
       if (!isFeatureEnabled(enableAiEditor)) return;
       createBlock({
@@ -362,6 +407,29 @@ export function runCreateAction(
           });
           if ('error' in result) {
             toast.failure(t('create.couldNotCreateCanvas'));
+            return;
+          }
+          return result.documentId ?? undefined;
+        },
+        shouldInsert,
+        openCreated,
+      }).catch(reportCreateBlockError);
+      return;
+    case 'slides':
+      if (!isFeatureEnabled(enableSlides)) return;
+      // A deck is a canvas opened as its slides; the first one is added as
+      // it opens.
+      createBlock({
+        blockName: 'slides',
+        loading: true,
+        createFn: async () => {
+          const result = await createCanvasFile({
+            title: t('create.slidesDefaultName'),
+            projectId: options.projectId,
+            source,
+          });
+          if ('error' in result) {
+            toast.failure(t('create.couldNotCreateDeck'));
             return;
           }
           return result.documentId ?? undefined;
@@ -769,6 +837,29 @@ const createBlocks = (
     },
   },
   {
+    id: 'Deck',
+    get label() {
+      return t('create.slidesLabel');
+    },
+    enabled: () => isFeatureEnabled(enableSlides),
+    icon: getIconConfig('slides').icon,
+    description: () => t('create.slidesDescription'),
+    get launcherHint() {
+      return t('create.slidesHint');
+    },
+    keywords: ['new', 'make', 'add', 'slides', 'presentation', 'deck', 'pitch'],
+    blockName: 'slides',
+    hotkeyToken: TOKENS.create.slides,
+    altHotkeyToken: TOKENS.create.slidesNewSplit,
+    hotkey: 'r',
+    keyDownHandler: () => {
+      createAction('slides', {
+        shouldInsert: pressedKeys().has('shift'),
+      });
+      return true;
+    },
+  },
+  {
     id: 'Photoshop file',
     get label() {
       return t('create.photoshopLabel');
@@ -807,6 +898,36 @@ const createBlocks = (
     hotkey: 'i',
     keyDownHandler: () => {
       createAction('fig', { shouldInsert: pressedKeys().has('shift') });
+      return true;
+    },
+  },
+  {
+    id: 'PowerPoint',
+    get label() {
+      return t('create.presentationLabel');
+    },
+    enabled: pptxCreateEnabled,
+    icon: getIconConfig('pptx').icon,
+    description: () => t('create.presentationDescription'),
+    get launcherHint() {
+      return t('create.presentationHint');
+    },
+    keywords: [
+      'new',
+      'make',
+      'add',
+      'powerpoint',
+      'pptx',
+      'presentation',
+      'slides',
+      'deck',
+    ],
+    blockName: 'pptx',
+    hotkeyToken: TOKENS.create.presentation,
+    altHotkeyToken: TOKENS.create.presentationNewSplit,
+    hotkey: 'w',
+    keyDownHandler: () => {
+      createAction('pptx', { shouldInsert: pressedKeys().has('shift') });
       return true;
     },
   },
@@ -928,10 +1049,16 @@ export function useCreateMenuBlocks(
   const psdFlag = useFeatureFlag(enablePsdEditor);
   const figFlag = useFeatureFlag(enableFigViewer);
   const aiFlag = useFeatureFlag(enableAiEditor);
+  const pptxCreateFlag = useFeatureFlag(enablePptxCreate);
+  const pptxEditorFlag = useFeatureFlag(enablePptxEditor);
+  const slidesFlag = useFeatureFlag(enableSlides);
   return createMemo(() => {
     psdFlag();
     figFlag();
     aiFlag();
+    pptxCreateFlag();
+    pptxEditorFlag();
+    slidesFlag();
     return (source() ?? commands).filter((block) => {
       return block.enabled?.() ?? true;
     });
@@ -961,6 +1088,16 @@ export const [createMenuOpen, setCreateMenuOpen] = createControlledOpenSignal(
   false,
   { id: 'launcher' }
 );
+
+const [createMenuLayoutMounts, setCreateMenuLayoutMounts] = createSignal(0);
+
+/**
+ * Whether the desktop create menu is open but its lazily loaded layout has not
+ * mounted yet, so nothing in it has taken focus or its keys.
+ */
+export function createMenuLayoutPending(): boolean {
+  return createMenuOpen() && !isMobile() && createMenuLayoutMounts() === 0;
+}
 
 type LauncherMenuItemProps = {
   creatableBlock: CreatableBlock;
@@ -1267,6 +1404,11 @@ export const LauncherShell = (
 
   onCleanup(hkGroup.dispose);
 
+  onMount(() => {
+    setCreateMenuLayoutMounts((count) => count + 1);
+    onCleanup(() => setCreateMenuLayoutMounts((count) => count - 1));
+  });
+
   const bodyState: LauncherBodyState = {
     sections,
     blocks,
@@ -1427,13 +1569,32 @@ export const LauncherShell = (
   );
 };
 
+/** The create menu's pane, search row, option list, and preview. */
+function LauncherSkeleton() {
+  return (
+    <div class="elevated-surface create-menu-pane w-200 max-w-[calc(100vw-16px)] touch:mobile-sheet">
+      <Skeleton.Root label="Loading create menu" class="flex flex-col">
+        <div class="flex h-12 items-center border-b border-edge-muted px-4">
+          <Skeleton.Line width={160} />
+        </div>
+        <div class="flex h-80 min-h-0">
+          <Skeleton.List count={8} class="w-64 shrink-0 p-2 touch:w-full" />
+          <div class="min-w-0 flex-1 p-4 touch:hidden">
+            <Skeleton.Box radius="lg" class="size-full" />
+          </div>
+        </div>
+      </Skeleton.Root>
+    </div>
+  );
+}
+
 const DetailsLauncher = lazy(() => import('./DetailsLauncher'));
 const CarouselLauncher = lazy(() => import('./CarouselLauncher'));
 
 export const LauncherInner = (props: LauncherInnerProps) => {
   const carouselFlag = useFeatureFlag(enableCarouselCreateMenu);
   return (
-    <Suspense>
+    <Suspense fallback={<LauncherSkeleton />}>
       <Show
         when={carouselFlag().enabled}
         fallback={<DetailsLauncher {...props} />}

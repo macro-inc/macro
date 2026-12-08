@@ -394,6 +394,9 @@ type MentionsPluginProps = {
   peerIdValidator?: PeerIdValidator;
   sourceDocumentId?: string;
   disableMentionTracking?: boolean;
+  /** Whether what is typed after `@` names no one: the search collapses back
+   * to text and the menu closes. */
+  keepsAsText?: (term: string) => boolean;
 };
 
 /**
@@ -763,9 +766,9 @@ function registerMentionsPlugin(
       COMMAND_PRIORITY_NORMAL
     ),
 
-    registerInlineMenuTrigger(editor, '@', () => {
-      editor.dispatchCommand(TYPE_AT_SYMBOL_COMMAND, undefined);
-    }),
+    registerInlineMenuTrigger(editor, '@', () =>
+      editor.dispatchCommand(TYPE_AT_SYMBOL_COMMAND, undefined)
+    ),
 
     editor.registerCommand(
       TYPE_AT_SYMBOL_COMMAND,
@@ -925,7 +928,13 @@ function registerMentionsPlugin(
           {
             onDestroy: () => menu?.closeMenu(),
             onCreate: () => menu?.openMenu(),
-            onUpdate: (search) => menu?.setSearchTerm(search),
+            onUpdate: (search) => {
+              if (props.keepsAsText?.(search)) {
+                editor.dispatchCommand(CLOSE_INLINE_SEARCH_COMMAND, undefined);
+                return;
+              }
+              menu?.setSearchTerm(search);
+            },
           },
           props.peerIdValidator
         )

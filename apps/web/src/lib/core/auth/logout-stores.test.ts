@@ -89,14 +89,26 @@ vi.mock('@queries/email/outbox-session', () => ({
   setEmailOutboxSession: vi.fn(),
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
+  closeGraphqlSoupWebSockets: vi.fn(),
   recordGraphqlMutationQueueCleared: vi.fn(async () => {}),
   setGraphqlSoupSessionActive: () => {
     if (soupSession.fail) throw soupSession.fail;
   },
 }));
-vi.mock('@service-auth/client', () => ({
-  authServiceClient: { logout: vi.fn() },
-}));
+vi.mock('@service-auth/client', async () => {
+  const { ok } = await import('neverthrow');
+  return { authServiceClient: { logout: vi.fn(async () => ok({})) } };
+});
+// No network: a real refresh would wait out its deadline.
+vi.mock('./session-refresh', async () => {
+  const { ok } = await import('neverthrow');
+  return {
+    ensureFreshSession: vi.fn(async () => ok(undefined)),
+    suspendSessionRefresh: vi.fn(async () => {}),
+    resumeSessionRefresh: vi.fn(),
+    refreshSessionForSignOut: vi.fn(async () => ok(undefined)),
+  };
+});
 vi.mock('./push-registration-lifecycle', () => ({
   unregisterPushRegistrationsForLogout: vi.fn(async () => {}),
 }));
@@ -196,6 +208,12 @@ const span = (name: string) => {
   return found[0];
 };
 
+// Transform the logout graph while collecting, which has no time budget; the
+// first test's imports would otherwise do it inside its 5 s. Tests still
+// evaluate fresh modules.
+await import('./logout');
+vi.resetModules();
+
 afterEach(() => {
   vi.restoreAllMocks();
   vi.resetModules();
@@ -208,7 +226,13 @@ afterEach(() => {
   client.current = undefined;
 });
 
-it("leaves none of a signed-out user's Soup backfill checkpoints or channel and email thread stores", async () => {
+// The first test pays for `signIn`'s imports on freshly reset modules, a few
+// seconds locally and past the 5 s default on loaded CI runners.
+const FIRST_IMPORT_TIMEOUT_MS = 20_000;
+
+it("leaves none of a signed-out user's Soup backfill checkpoints or channel and email thread stores", {
+  timeout: FIRST_IMPORT_TIMEOUT_MS,
+}, async () => {
   const { clearLocalAuthSession, store } = await signIn();
   const backfill = [
     `graphql-soup-backfill:v19:${USER}:core`,

@@ -19,6 +19,11 @@ const token: MeetingCredentials = {
   participantId: 'guest-1',
   started: false,
   shareToken: 'meeting-secret',
+  recordingEnabled: true,
+  consentRequired: false,
+  canStopRecording: false,
+  recordingStopped: false,
+  canResumeRecording: false,
 };
 const preferences = { microphoneEnabled: false, cameraEnabled: false };
 
@@ -39,6 +44,7 @@ function setup(overrides: Partial<MeetingSessionCapabilities> = {}) {
     disconnect: vi.fn(async () => {
       activeCallId = null;
     }),
+    mediaPath: () => 'browser',
     ...overrides,
   };
   let dispose!: () => void;

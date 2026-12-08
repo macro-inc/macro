@@ -52,6 +52,7 @@ const KIND_FILTER_BY_TYPENAME: Readonly<Record<string, KindFilter>> = {
   GraphqlSoupCalendarEvent: 'calendarEventFilter',
   GraphqlSoupInitiative: 'initiativeFilter',
   GraphqlSoupDatabaseRow: 'databaseRowFilter',
+  GraphqlSoupForeignEntity: 'foreignEntityFilter',
 };
 
 // A filter on the nil id selects nothing, and so does one that requires it.
@@ -101,11 +102,11 @@ export function soupFiltersForKind(
 
 export type OrExpr<T> = T | { or: { left: OrExpr<T>; right: OrExpr<T> } };
 
-/**
- * The entity types an exact Soup lookup takes: the properties service's,
- * plus agent sessions, which that service has no type for.
- */
-export type SoupLookupEntityType = EntityType | 'AGENT_SESSION';
+/** The entity types an exact Soup lookup takes, including internal foreign records. */
+export type SoupLookupEntityType =
+  | EntityType
+  | 'AGENT_SESSION'
+  | 'FOREIGN_ENTITY';
 
 /** A Soup entity with a known identity, independent of list membership. */
 export type SoupEntityRef = {
@@ -132,16 +133,16 @@ export function soupTagEntityType(
       .with('initiative', () => 'INITIATIVE' as const)
       .with('crmCompany', () => 'COMPANY' as const)
       .with('databaseRow', () => 'DATABASE_ROW' as const)
-      // An agent session is read by id only when a caller names it with
-      // `AGENT_SESSION`; its tag reads nothing, so feeds read again instead.
-      .with('agentSession', () => undefined)
+      // These sources use server-owned feed updates, not client insertion.
+      .with('agentSession', 'foreignEntity', () => undefined)
       // No by-id Soup input reads these.
       .with(
         'channelThread',
-        'foreignEntity',
         'crmContact',
         'harness',
         'team',
+        'database',
+        'form',
         () => undefined
       )
       // A tag from a newer server than this client: read nothing.
@@ -162,6 +163,7 @@ export function soupEntityRefKey(entity: SoupEntityRef): string | undefined {
     .with('CALENDAR_EVENT', () => 'GraphqlSoupCalendarEvent')
     .with('INITIATIVE', () => 'GraphqlSoupInitiative')
     .with('DATABASE_ROW', () => 'GraphqlSoupDatabaseRow')
+    .with('FOREIGN_ENTITY', () => 'GraphqlSoupForeignEntity')
     .with('AGENT_SESSION', () => 'GraphqlSoupAgentSession')
     .exhaustive(() => undefined);
   return typename ? `${typename}:${entity.entityId}` : undefined;
@@ -197,6 +199,7 @@ export function soupEntityKey(entity: {
       () => 'GraphqlSoupCrmCompany'
     )
     .with('calendar_event', 'calendarEvent', () => 'GraphqlSoupCalendarEvent')
+    .with('foreign', 'foreignEntity', () => 'GraphqlSoupForeignEntity')
     .with('initiative', 'INITIATIVE', () => 'GraphqlSoupInitiative')
     .otherwise(() => undefined);
   return typename ? `${typename}:${entity.id}` : undefined;
@@ -242,10 +245,14 @@ export function buildGraphqlEntitiesSoupInput(
   const agentSessionFilter = balancedOr(
     ids('AGENT_SESSION').map((id) => ({ literal: { id } }))
   );
+  const foreignEntityFilter = balancedOr(
+    ids('FOREIGN_ENTITY').map((id) => ({ literal: { id } }))
+  );
   const filters: GraphqlEntityFilterAst = {
     ...base,
     ...(databaseRowFilter ? { databaseRowFilter } : {}),
     ...(agentSessionFilter ? { agentSessionFilter } : {}),
+    foreignEntityFilter: foreignEntityFilter ?? base.foreignEntityFilter,
     documentFilter:
       balancedOr(ids('DOCUMENT', 'TASK').map((id) => ({ literal: { id } }))) ??
       base.documentFilter,
@@ -332,11 +339,29 @@ export function buildGraphqlEntitySoupInput(
     .with('AGENT_SESSION', () => ({
       agentSessionFilter: { literal: { id: entityId } },
     }))
+    .with('FOREIGN_ENTITY', () => ({
+      foreignEntityFilter: { literal: { id: entityId } },
+    }))
     // Users and CRM contacts are not Soup items.
     .with('USER', 'CONTACT', () => undefined)
     .exhaustive(() => undefined);
   if (!targetFilter) return undefined;
+  return exactEntitySoupInput(targetFilter);
+}
 
+/**
+ * An exact one-contact Soup query. CRM contacts join Soup only through their
+ * opt-in filter, so the query selects nothing else.
+ */
+export function buildGraphqlCrmContactSoupInput(contactId: string): SoupInput {
+  return exactEntitySoupInput({
+    crmContactFilter: { literal: { id: contactId } },
+  });
+}
+
+function exactEntitySoupInput(
+  targetFilter: Partial<GraphqlEntityFilterAst>
+): SoupInput {
   const filters: GraphqlEntityFilterAst = {
     ...NO_DEFAULT_KINDS,
     ...targetFilter,

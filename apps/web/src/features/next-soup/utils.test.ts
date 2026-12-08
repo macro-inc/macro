@@ -351,11 +351,12 @@ describe('project rows', () => {
   );
 
   it.each([
-    [false, 'reply'],
-    [true, undefined],
+    [false, false, 'reply'],
+    [true, false, undefined],
+    [true, true, 'reply'],
   ] as const)(
-    'opens a project row at its discussion message on desktop, not on touch (touch: %s)',
-    async (touch, discussionId) => {
+    'opens a project row at its discussion message on desktop, and on touch only from the notification list (touch: %s, notification list: %s)',
+    async (touch, commentOnTouch, discussionId) => {
       vi.mocked(isTouchDevice).mockReturnValue(touch);
       const openWithSplit = vi.fn(() => ({ status: 'opened' }));
       setGlobalSplitManager({
@@ -390,7 +391,10 @@ describe('project rows', () => {
         },
       };
       const row = { ...entity, notifications: () => [notification] };
-      await openEntityInSplitFromUnifiedList(row, { openInNewSplit: true });
+      await openEntityInSplitFromUnifiedList(row, {
+        openInNewSplit: true,
+        commentOnTouch,
+      });
       expect(openWithSplit).toHaveBeenCalledExactlyOnceWith(
         expect.objectContaining({
           type: 'initiative',
@@ -2400,6 +2404,65 @@ describe('getDocumentCommentTarget', () => {
       expect.objectContaining({ activate: true })
     );
     expect(goToLocationFromParams).not.toHaveBeenCalled();
+  });
+
+  it('from the notification list on touch, opens the document at its comment through its route', async () => {
+    vi.mocked(isTouchDevice).mockReturnValue(true);
+    const openWithSplit = vi.fn(() => ({ status: 'opened' }));
+    const getBlockHandle = vi.fn();
+    setGlobalSplitManager({
+      paneShowing: vi.fn(),
+      activeSplit: vi.fn(),
+      getOrchestrator: vi.fn(() => ({ getBlockHandle })),
+      getSplitByContent: vi.fn(),
+      openWithSplit,
+    } as unknown as SplitManager);
+
+    await openEntityInSplitFromUnifiedList(
+      documentRow([commentNotification('n1', 'comment-1')]),
+      { commentOnTouch: true }
+    );
+
+    expect(openWithSplit).toHaveBeenCalledWith(
+      { type: 'md', id: 'doc-1', params: { comment_id: 'comment-1' } },
+      expect.objectContaining({
+        activate: true,
+        search: {
+          'markdown-detail': {
+            documentId: ['doc-1'],
+            commentId: ['comment-1'],
+            seek: [expect.any(String)],
+          },
+        },
+      })
+    );
+    // A touch page may mount the block twice, so the route carries the comment.
+    expect(getBlockHandle).not.toHaveBeenCalled();
+  });
+
+  it('carries a document comment into the touch fallback of the Inbox preview route', () => {
+    const navigation = homePreviewNavigation(
+      documentRow([commentNotification('n1', 'comment-1')]) as never
+    );
+    expect(
+      homePreviewLegacyTarget(navigation.params, {
+        channel: { messageId: '', threadId: '' },
+        document: { commentId: 'comment-1' },
+      })
+    ).toEqual({
+      type: 'md',
+      id: 'doc-1',
+      params: { comment_id: 'comment-1' },
+      entryMetadata: {
+        search: {
+          'markdown-detail': {
+            documentId: ['doc-1'],
+            commentId: ['comment-1'],
+            seek: [expect.any(String)],
+          },
+        },
+      },
+    });
   });
 
   it('carries the comment through the Inbox preview route', () => {

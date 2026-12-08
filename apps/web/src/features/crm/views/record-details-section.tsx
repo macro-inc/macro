@@ -1,11 +1,19 @@
 import { t } from '@app/lib/i18n';
 import { SidePanel } from '@components/app/side-panel';
 import { Show } from 'solid-js';
+import { useCrmContext } from '../context/crm-context';
 import type { CrmCompany } from '../core/company';
 import type { CrmContact } from '../core/contact';
 import { RECORD_PANEL_ORDER } from '../core/record';
 import { CompanyDomainField } from './company-domain-field';
-import { ContactCompanyField, ContactEmailField } from './contact-properties';
+import { CompanyVisibilityButton } from './company-visibility-button';
+import {
+  ContactCompanyField,
+  ContactEmailField,
+  ContactLinkedinField,
+  ContactPhonesField,
+} from './contact-properties';
+import { ContactVisibilityButton } from './contact-visibility-button';
 
 /** Factual details, laid out like the Properties rows below them. */
 export function RecordDetailsSection(props: {
@@ -13,6 +21,7 @@ export function RecordDetailsSection(props: {
   contact?: CrmContact;
   onOpenCompany?: (id: string) => boolean;
 }) {
+  const phoneNumbers = useCrmContext().phoneNumbers;
   return (
     <SidePanel.Section
       id="crm-record-details"
@@ -63,10 +72,38 @@ export function RecordDetailsSection(props: {
                   onOpenCompany={props.onOpenCompany}
                 />
               </SidePanel.Row>
+              <Show
+                when={phoneNumbers().enabled && contact().phones !== undefined}
+              >
+                <SidePanel.Row label={t('crm.phone')}>
+                  <ContactPhonesField contact={contact()} surface="details" />
+                </SidePanel.Row>
+              </Show>
+              <Show when={contact().linkedinUrl !== undefined}>
+                <SidePanel.Row label={t('crm.linkedin')}>
+                  <ContactLinkedinField contact={contact()} surface="details" />
+                </SidePanel.Row>
+              </Show>
             </>
           )}
         </Show>
       </SidePanel.Grid>
+      {/* Archive and Restore sit with the record's facts, not in the top bar.
+          An archived record also offers Restore beside its name. */}
+      <div class="flex pt-2">
+        <Show when={props.company?.id} keyed>
+          {(id) => <CompanyVisibilityButton labelled companyId={id} />}
+        </Show>
+        <Show when={props.contact?.id} keyed>
+          {(id) => (
+            <ContactVisibilityButton
+              labelled
+              contactId={id}
+              onOpenCompany={props.onOpenCompany}
+            />
+          )}
+        </Show>
+      </div>
     </SidePanel.Section>
   );
 }

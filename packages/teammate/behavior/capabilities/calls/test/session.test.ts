@@ -1,5 +1,6 @@
 import { expect, test } from 'bun:test';
 import { FlushSentinel, initializeLogger, llm, voice } from '@livekit/agents';
+import { mention } from '../../later/task-text.ts';
 import { silent, type ToolStart } from '../brain.ts';
 import { BrainLlm, VoiceAgent } from '../context/voiceLive.ts';
 import { stubBrain } from '../replay.ts';
@@ -308,6 +309,35 @@ test('talking over the agent cancels the reply, nothing more is spoken, and the 
   expect(events).toContain('brain.text:{"turn":7,"text":"One."}');
 });
 
+test('a finished reply hands on its whole text before it has played; one cut off never does', async () => {
+  const finished: [string, boolean][] = [];
+  const chunks = await read(
+    replyStream({
+      replies: from('Checking.', { tool: 'Bash' }, ' Thursday works.'),
+      turn: 1,
+      brain: noBrain,
+      emit: () => undefined,
+      flush,
+      finished: (text, done) => finished.push([text, done]),
+    })
+  );
+  expect(chunks).toEqual(['Checking.', flush, '', ' Thursday works.']);
+  expect(finished).toEqual([['Checking. Thursday works.', false]]);
+
+  const cut: string[] = [];
+  const reader = replyStream({
+    replies: from('One. ', 'Two.'),
+    turn: 2,
+    brain: noBrain,
+    emit: () => undefined,
+    flush,
+    finished: (text) => cut.push(text),
+  }).getReader();
+  await reader.read();
+  await reader.cancel();
+  expect(cut).toEqual([]);
+});
+
 test('a tool flushes what it said and opens a segment for the working sound', async () => {
   const working: (number | null)[] = [];
   const chunks = await read(
@@ -345,6 +375,23 @@ test('hang_up flushes the goodbye and plays no working sound', async () => {
   );
   expect(chunks).toEqual(['Bye.', flush]);
   expect(working.every((since) => since === null)).toBe(true);
+});
+
+test('a goodbye before hang_up is finished as done, so the other agent leaves without answering it', async () => {
+  const finished: [string, boolean][] = [];
+  await read(
+    replyStream({
+      replies: from('Great, Thursday it is. Bye!', {
+        tool: 'mcp__call__hang_up',
+      }),
+      turn: 3,
+      brain: noBrain,
+      emit: () => undefined,
+      flush,
+      finished: (text, done) => finished.push([text, done]),
+    })
+  );
+  expect(finished).toEqual([['Great, Thursday it is. Bye!', true]]);
 });
 
 test('a brain that fails mid-reply ends the reply, and says so in the log', async () => {
@@ -422,8 +469,8 @@ test("the brain gets a speaker's card the first time they speak, and only then",
   await read(turns.reply(userSays('and again')));
   expect(asked).toEqual([['macro|a', true]]);
   expect(asks).toEqual([
-    'You like Ann.\n\nAnn [macro|a] says to you: hello',
-    'Ann [macro|a] says to you: and again',
+    `You like Ann.\n\nAnn (${mention('macro|a')}) says to you: hello`,
+    `Ann (${mention('macro|a')}) says to you: and again`,
   ]);
 });
 
@@ -443,8 +490,8 @@ test("a card that is slow doesn't hold its answer: it goes with their next line"
   await read(turns.reply(userSays('still there?')));
   expect(cardWaitMs).toBeLessThanOrEqual(500);
   expect(asks).toEqual([
-    'Ann [macro|a] says to you: hello',
-    'You like Ann.\n\nAnn [macro|a] says to you: still there?',
+    `Ann (${mention('macro|a')}) says to you: hello`,
+    `You like Ann.\n\nAnn (${mention('macro|a')}) says to you: still there?`,
   ]);
 });
 
@@ -457,7 +504,7 @@ test('a line not for the agent is logged and not answered; it reaches the brain 
   await read(turns.reply(userSays('Sam, are you there?')));
   expect(events.slice(0, 3)).toEqual(['turn.heard', 'turn.heard', 'turn.ask']);
   expect(asks).toEqual([
-    'Said on the call since you last spoke:\nAnn: so anyway, lunch?\n\nAnn [macro|a] says to you: Sam, are you there?',
+    `Said on the call since you last spoke:\nAnn: so anyway, lunch?\n\nAnn (${mention('macro|a')}) says to you: Sam, are you there?`,
   ]);
 });
 
@@ -484,7 +531,9 @@ test('a real session replies through the brain (it needs an llm object to reply 
     ),
   });
   const result = await session.run({ userInput: 'can you hear me' }).wait();
-  expect(asks).toEqual(['Ann [macro|a] says to you: can you hear me']);
+  expect(asks).toEqual([
+    `Ann (${mention('macro|a')}) says to you: can you hear me`,
+  ]);
   expect(
     result.events.some(
       (event) => event.type === 'message' && event.item.textContent === 'Okay.'

@@ -21,7 +21,7 @@ import {
   useHarnessesQuery,
 } from '@queries/harnesses/harnesses';
 import { ResultAsync } from 'neverthrow';
-import { createEffect, createSignal, Show } from 'solid-js';
+import { createEffect, createSignal, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import { agentScreenName } from './agent-name';
 import {
@@ -52,6 +52,9 @@ const PRODUCTION_CAPABILITIES: ScreenCapabilities = {
 function AgentScreenModelProvider(props: {
   harnessId: string;
   continueDriving: boolean;
+  /** Names the split after the agent; false where the screen is a part of another view. */
+  ownsSplit: boolean;
+  render: (model: AgentScreenModel) => JSX.Element;
 }) {
   const capabilities = useScreenCapabilities();
   const currentUserId = useUserId();
@@ -68,7 +71,7 @@ function AgentScreenModelProvider(props: {
 
   // Driving needs Manage. A computer belongs to its team, and the harness
   // list reports Manage as `owner` access for the team's owner and its admins
-  // alike (crates/harnesses `ensure_may_manage`).
+  // alike (crates/ai/cloud_agents/harnesses `ensure_may_manage`).
   const canDrive = () => harness()?.access === 'owner';
 
   // A list cached before this view opened may predate a new computer: one
@@ -93,7 +96,7 @@ function AgentScreenModelProvider(props: {
   const deleted = () => wasListed() && listing() === 'absent';
 
   const agentName = () => agentScreenName(harness());
-  useSplitDisplayName(agentName);
+  if (props.ownsSplit) useSplitDisplayName(agentName);
 
   const flow = useFlow();
   const guestClipboard = createGuestClipboard();
@@ -121,9 +124,6 @@ function AgentScreenModelProvider(props: {
   const input = createScreenInput({
     frame: () => session.store.frame,
     container: () => containerSize(),
-    // Rotation is wired through the geometry (all four quarter turns are
-    // tested) but no control sets it yet: a phone's landscape is the layout.
-    rotation: () => 0,
     sendsInput: session.drivingMe,
     send: (event) => session.sendInput(event),
     onHandBackHold: () => session.handBack(null),
@@ -191,13 +191,19 @@ function AgentScreenModelProvider(props: {
       }
       fireAndForget(viewAgain(), 'agent-screen.view-again');
     },
-    close: panel ? () => panel.handle.close() : undefined,
+    // Only the screen's own split closes; inside a teammate's sidebar the
+    // pane is the conversation.
+    close: props.ownsSplit && panel ? () => panel.handle.close() : undefined,
     turnOn: () =>
       canDrive() && computer()
         ? () => fireAndForget(turnOn(), 'agent-screen.turn-on')
         : undefined,
   };
 
+  return props.render(model);
+}
+
+function renderAgentScreen(model: AgentScreenModel) {
   return (
     <Show when={isTouchDevice()} fallback={<AgentScreen model={model} />}>
       <MobileAgentScreen model={model} />
@@ -222,6 +228,8 @@ export const AgentScreenView = withAuth(
             <AgentScreenModelProvider
               harnessId={harnessId}
               continueDriving={props.continueDriving ?? false}
+              ownsSplit
+              render={renderAgentScreen}
             />
           </TraceFlow>
         )}
@@ -229,6 +237,37 @@ export const AgentScreenView = withAuth(
     </ScreenCapabilitiesProvider>
   )
 );
+
+/**
+ * One agent computer's screen session, for a view that shows the screen as
+ * one of its parts (an agent teammate's sidebar): the same session, tickets
+ * and controls as the screen split, drawn by `children`.
+ */
+export function AgentScreenScope(props: {
+  harnessId: string;
+  traceName: string;
+  children: (model: AgentScreenModel) => JSX.Element;
+}) {
+  return (
+    <ScreenCapabilitiesProvider value={PRODUCTION_CAPABILITIES}>
+      <Show when={props.harnessId} keyed>
+        {(harnessId) => (
+          <TraceFlow
+            name={props.traceName}
+            attributes={{ 'harness.id': harnessId }}
+          >
+            <AgentScreenModelProvider
+              harnessId={harnessId}
+              continueDriving={false}
+              ownsSplit={false}
+              render={props.children}
+            />
+          </TraceFlow>
+        )}
+      </Show>
+    </ScreenCapabilitiesProvider>
+  );
+}
 
 export function AgentScreenRouteView() {
   const params = useRouteParams(agentScreenRoute);

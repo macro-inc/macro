@@ -1,0 +1,10 @@
+{
+  "mailAccounts": {
+    "document": "query MailAccounts {\n  user {\n    id\n    emailLinks {\n      ...MailAccountFields\n      syncStatus\n      sendAs {\n        emailAddress\n        displayName\n      }\n    }\n  }\n}\nfragment MailAccountFields on GraphqlEmailLink {\n  id\n  macroId\n  provider\n  emailAddress\n  photoUrl\n  isPrimary\n  needsReauth\n  draftIsSignal\n  senderName\n  settings {\n    signature\n    signatureOnRepliesForwards\n  }\n}",
+    "operationName": "MailAccounts"
+  },
+  "viewerInboxes": {
+    "document": "fragment QuickAccessViewerInboxesFields on GraphqlUser {\n  id\n  emailLinks {\n    id\n  }\n}",
+    "fragmentName": "QuickAccessViewerInboxesFields"
+  }
+}

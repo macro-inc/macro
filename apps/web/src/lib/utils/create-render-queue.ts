@@ -37,6 +37,10 @@ export function createRenderQueue() {
       jobs.set(key, { run, urgent });
       schedule();
     },
+    /** Drops a job that no longer applies, such as a card scrolled past. */
+    cancel(key: string) {
+      jobs.delete(key);
+    },
     /** Imperative status for deciding whether another interaction can use queued work. */
     hasPending: () => jobs.size > 0,
     clear,

@@ -1,0 +1,26 @@
+id: tsx-skeleton-shimmer
+snapshots:
+  "<div class=\"h-4 w-full rounded bg-skeleton\" />\n":
+    labels:
+    - source: h-4 w-full rounded bg-skeleton
+      style: primary
+      start: 12
+      end: 42
+  "<div class=\"motion-safe:animate-pulse rounded bg-hover\" />\n":
+    labels:
+    - source: motion-safe:animate-pulse rounded bg-hover
+      style: primary
+      start: 12
+      end: 54
+  "<div class=\"skeleton h-3 w-24 rounded-full\" />\n":
+    labels:
+    - source: skeleton h-3 w-24 rounded-full
+      style: primary
+      start: 12
+      end: 42
+  "<div class=\"skeleton-shimmer h-3 w-24 rounded-full bg-skeleton\" />\n":
+    labels:
+    - source: skeleton-shimmer h-3 w-24 rounded-full bg-skeleton
+      style: primary
+      start: 12
+      end: 62

@@ -3,9 +3,9 @@ import type { FileDownloadController } from '@core/util/createFileDownload';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ShareIcon from '@icon/share.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, ButtonGroup, Dropdown } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { useHoldParentHoverCardOpen } from './HoverCard';
@@ -44,7 +44,7 @@ export function FileDownloadButton(props: {
       when={props.download.busy()}
       fallback={<DownloadIcon class="size-4 shrink-0 touch:size-6" />}
     >
-      <SpinnerIcon class="size-4 shrink-0 animate-spin touch:size-6" />
+      <Spinner decorative class="size-4 shrink-0 touch:size-6" />
     </Show>
   );
 

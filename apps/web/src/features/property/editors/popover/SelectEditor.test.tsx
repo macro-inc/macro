@@ -97,7 +97,9 @@ function setup(value = property) {
     canEdit: () => true,
     editorOpen,
     openEditor: () => setEditorOpen(true),
+    editorSection: () => undefined,
     closeEditor: () => setEditorOpen(false),
+    restoreFocus: () => {},
     onSave,
   };
   render(() => (

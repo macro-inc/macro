@@ -1,4 +1,10 @@
-import { cleanup, fireEvent, render, screen } from '@solidjs/testing-library';
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  within,
+} from '@solidjs/testing-library';
 import {
   createEffect,
   createSignal,
@@ -8,8 +14,13 @@ import {
 } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import type {
+  MergeAnswer,
+  MergeBlock,
   MergeCandidate,
   MergeCommands,
+  MergeConflict,
+  MergeGroupedPerson,
+  MergePeopleGroup,
   MergeRecordType,
   MergeReview,
 } from '../core/merge';
@@ -53,6 +64,8 @@ const fixture = vi.hoisted(() => ({
   retry: vi.fn(async () => {}),
   teamFailed: false,
   teamRefetch: vi.fn(async () => {}),
+  /** Restoring an archived person; a test that restores answers it. */
+  restore: vi.fn(async (_input: { contactId: string; hidden: boolean }) => {}),
   /** Whether each close's focus went where the dialog put it. */
   closeFocusTaken: [] as boolean[],
 }));
@@ -86,6 +99,12 @@ vi.mock('../context/crm-context', () => ({
       fixture.commandsFor = recordType;
       return fixture.commands;
     },
+    hideContact: () => ({
+      isPending: false,
+      mutate: () => {},
+      mutateAsync: (input: { contactId: string; hidden: boolean }) =>
+        fixture.restore(input),
+    }),
     createPropertyValueLabel: () => (_property: string, value: unknown) =>
       (value as { value?: unknown } | null)?.value?.toString(),
     createCompanySuggestions: () => ({
@@ -210,6 +229,10 @@ vi.mock('@ui', async () => {
     Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
       <button type="button" {...props} />
     ),
+    Card: Object.assign(
+      (props: ParentProps) => <div data-card>{props.children}</div>,
+      { Body: (props: ParentProps) => <div>{props.children}</div> }
+    ),
     Checkbox,
     Dialog: (
       props: ParentProps<{
@@ -246,6 +269,11 @@ const KEPT = {
   identifiers: ['kept.example.com'],
 };
 const OLD = { id: 'old', name: 'Old Co', identifiers: ['old.example.com'] };
+/** What a finished merge announces: the records as its review named them. */
+const MERGED = {
+  survivor: { id: 'kept', name: 'Kept Co' },
+  merged: [{ id: 'old', name: 'Old Co' }],
+};
 
 function review(overrides: Partial<MergeReview> = {}): MergeReview {
   return {
@@ -307,6 +335,7 @@ beforeEach(() => {
   fixture.teamFailed = false;
   fixture.teamRefetch.mockClear();
   fixture.commandsFor = undefined;
+  fixture.restore = vi.fn(async () => {});
   fixture.closeFocusTaken = [];
 });
 afterEach(() => {
@@ -391,10 +420,7 @@ it('reviews the merge into the company kept and commits that review', async () =
     }),
     expect.any(Function)
   );
-  expect(onMerged).toHaveBeenCalledWith({
-    survivor: KEPT,
-    merged: [OLD],
-  });
+  expect(onMerged).toHaveBeenCalledWith(MERGED);
   expect(onOpenChange).toHaveBeenCalledWith(false);
 });
 
@@ -493,6 +519,349 @@ it('lists people sharing an address, archived ones too, and offers no merge', as
   expect(document.body.textContent).toContain('Archived');
   expect(screen.queryByRole('button', { name: /^Merge / })).toBeNull();
   expect(screen.getByRole('button', { name: 'Close' })).toBeTruthy();
+});
+
+const SAME_ADDRESS: MergeBlock = {
+  kind: 'same_address_people',
+  people: [
+    {
+      contactId: 'pat-kept',
+      name: 'Pat Kept',
+      address: 'pat@shared.example.com',
+      recordId: 'kept',
+      archived: false,
+    },
+    {
+      contactId: 'pat-old',
+      name: 'Pat Old',
+      address: 'pat@shared.example.com',
+      recordId: 'old',
+      archived: false,
+    },
+  ],
+};
+
+const PAT_PAIR: MergeGroupedPerson[] = [
+  {
+    contactId: 'pat-kept',
+    name: 'Pat Kept',
+    companyId: 'kept',
+    addresses: ['pat@shared.example.com'],
+    archived: false,
+  },
+  {
+    contactId: 'pat-old',
+    name: 'Pat Old',
+    companyId: 'old',
+    addresses: ['pat@shared.example.com', 'pat@home.example.com'],
+    archived: false,
+  },
+];
+
+/**
+ * A company review whose people share an address, keeping `keep`. The
+ * group's people merge keeps the group's `keep` and merges everyone else in
+ * the group into them.
+ */
+function sharedPeopleReview(
+  keep: 'pat-kept' | 'pat-old',
+  group: Partial<MergePeopleGroup> = {},
+  conflicts: MergeConflict[] = []
+): MergeReview {
+  const people = group.people ?? PAT_PAIR;
+  const kept = group.keep ?? keep;
+  const name = (id: string) =>
+    people.find((person) => person.contactId === id)?.name ?? id;
+  return review({
+    revision: `rev-${keep}`,
+    sharingRules: null,
+    blocked: SAME_ADDRESS,
+    peopleMerges: {
+      groups: [
+        {
+          addresses: ['pat@shared.example.com'],
+          people,
+          keep: kept,
+          review: {
+            survivor: { id: kept, name: name(kept) },
+            sources: people
+              .filter((person) => person.contactId !== kept)
+              .map((person) => ({
+                id: person.contactId,
+                name: name(person.contactId),
+              })),
+            identifiers: ['pat@shared.example.com', 'pat@home.example.com'],
+            moves: {
+              contacts: 0,
+              pipelineEntries: 1,
+              references: 0,
+              discussionMessages: 0,
+            },
+            sharedPipelines: [],
+            conflicts,
+            sharingRules: { teammates: 1, keepFits: true },
+          },
+          blocked: null,
+          ...group,
+        },
+      ],
+      maxGroups: 50,
+    },
+  });
+}
+
+it('merges the people the companies share an address with, keeping the one under the company kept', async () => {
+  const commit = vi.fn(async () => ({
+    ok: true as const,
+    value: { survivorId: 'kept', mergedIds: ['old'] },
+  }));
+  fixture.commands = {
+    review: vi.fn(async () => ({
+      ok: true as const,
+      value: sharedPeopleReview('pat-kept'),
+    })),
+    commit,
+  };
+  open();
+  await reviewKeeping('Kept Co');
+
+  expect(
+    screen.getByRole('heading', {
+      name: 'People in more than one of these companies',
+    })
+  ).toBeTruthy();
+  const keep = screen.getByRole('radiogroup', {
+    name: 'Person to keep for pat@shared.example.com',
+  });
+  expect(
+    within(keep).getByRole('radio', { name: /Pat Kept in Kept Co/ })
+  ).toHaveProperty('checked', true);
+  expect(
+    within(keep).getByRole('radio', { name: /Pat Old in Old Co/ })
+  ).toBeTruthy();
+  const text = document.body.textContent ?? '';
+  expect(text).toContain('Moves to Pat Kept');
+  expect(text).toContain('1 pipeline entry');
+  expect(text).toContain('pat@home.example.com');
+  expect(text).toContain('1 teammate shares mail from a person being merged.');
+  expect(text).not.toContain('Two people here have the same email address');
+
+  fireEvent.click(screen.getByRole('button', { name: 'Merge 2 companies' }));
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalled());
+  expect(commit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      revision: 'rev-pat-kept',
+      people: [
+        {
+          survivorId: 'pat-kept',
+          sourceIds: ['pat-old'],
+          sharingRules: 'keep',
+        },
+      ],
+    }),
+    expect.any(Function)
+  );
+});
+
+it('reviews again in place when someone else is kept, and merges that review', async () => {
+  let answer: (value: MergeAnswer<MergeReview>) => void = () => {};
+  const reviewMerge = vi
+    .fn<MergeCommands['review']>()
+    .mockResolvedValueOnce({ ok: true, value: sharedPeopleReview('pat-kept') })
+    .mockImplementationOnce(
+      () =>
+        new Promise((resolve) => {
+          answer = resolve;
+        })
+    );
+  const commit = vi.fn(async () => ({
+    ok: true as const,
+    value: { survivorId: 'kept', mergedIds: ['old'] },
+  }));
+  fixture.commands = { review: reviewMerge, commit };
+  open();
+  await reviewKeeping('Kept Co');
+
+  fireEvent.click(screen.getByRole('radio', { name: /Pat Old in Old Co/ }));
+  expect(reviewMerge).toHaveBeenLastCalledWith({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    keepPeople: ['pat-old'],
+  });
+  // The review stays on screen, the choice shows, and Merge waits for it.
+  expect(
+    screen.getByRole('radio', { name: /Pat Old in Old Co/ })
+  ).toHaveProperty('checked', true);
+  expect(
+    screen.getByRole('button', { name: 'Merge 2 companies' })
+  ).toHaveProperty('disabled', true);
+
+  answer({ ok: true, value: sharedPeopleReview('pat-old') });
+  await screen.findByText('Moves to Pat Old');
+  fireEvent.click(screen.getByRole('radio', { name: 'Stop sharing it' }));
+  const merge = screen.getByRole('button', { name: 'Merge 2 companies' });
+  expect(merge).toHaveProperty('disabled', false);
+  fireEvent.click(merge);
+  await vi.waitFor(() => expect(commit).toHaveBeenCalled());
+  expect(commit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      revision: 'rev-pat-old',
+      people: [
+        {
+          survivorId: 'pat-old',
+          sourceIds: ['pat-kept'],
+          sharingRules: 'stop',
+        },
+      ],
+    }),
+    expect.any(Function)
+  );
+});
+
+it('asks to keep one person per group when a group grows between reviews', async () => {
+  const pair = sharedPeopleReview('pat-kept').peopleMerges?.groups[0]?.people;
+  const people = [
+    ...(pair ?? []),
+    {
+      contactId: 'pat-new',
+      name: 'Pat New',
+      companyId: 'old',
+      addresses: ['pat@shared.example.com'],
+      archived: false,
+    },
+  ];
+  const reviewMerge = vi
+    .fn<MergeCommands['review']>()
+    .mockResolvedValueOnce({ ok: true, value: sharedPeopleReview('pat-kept') })
+    .mockResolvedValueOnce({
+      ok: true,
+      value: sharedPeopleReview('pat-old', { people }, [
+        {
+          propertyId: 'title',
+          propertyName: 'Title',
+          kept: 'Founder',
+          dropped: [{ recordId: 'pat-new', value: 'Buyer' }],
+        },
+      ]),
+    })
+    .mockResolvedValue({
+      ok: true,
+      value: sharedPeopleReview('pat-old', { people, keep: 'pat-new' }),
+    });
+  fixture.commands = { review: reviewMerge, commit: vi.fn() };
+  open();
+  await reviewKeeping('Kept Co');
+
+  fireEvent.click(screen.getByRole('radio', { name: /Pat Old in Old Co/ }));
+  // Someone else was filed with the address meanwhile: the group grows.
+  const grown = await screen.findByRole('radio', {
+    name: /Pat New in Old Co/,
+  });
+  // The review that came back merges Pat New into Pat Old too.
+  expect(screen.getByText('Title').parentElement?.textContent).toContain(
+    'Pat New'
+  );
+  fireEvent.click(grown);
+  expect(reviewMerge).toHaveBeenLastCalledWith({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    keepPeople: ['pat-new'],
+  });
+});
+
+it('keeps a group’s choice to stop sharing when the group grows between reviews', async () => {
+  const pair = sharedPeopleReview('pat-kept').peopleMerges?.groups[0]?.people;
+  const people = [
+    ...(pair ?? []),
+    {
+      contactId: 'pat-new',
+      name: 'Pat New',
+      companyId: 'old',
+      addresses: ['pat@shared.example.com'],
+      archived: false,
+    },
+  ];
+  const reviewMerge = vi
+    .fn<MergeCommands['review']>()
+    .mockResolvedValueOnce({ ok: true, value: sharedPeopleReview('pat-kept') })
+    .mockResolvedValue({
+      ok: true,
+      value: sharedPeopleReview('pat-old', { people }),
+    });
+  const commit = vi.fn(async () => ({
+    ok: true as const,
+    value: { survivorId: 'kept', mergedIds: ['old'] },
+  }));
+  fixture.commands = { review: reviewMerge, commit };
+  open();
+  await reviewKeeping('Kept Co');
+
+  fireEvent.click(screen.getByRole('radio', { name: 'Stop sharing it' }));
+  // Someone else was filed with the address meanwhile: the group grows.
+  fireEvent.click(screen.getByRole('radio', { name: /Pat Old in Old Co/ }));
+  await screen.findByRole('radio', { name: /Pat New in Old Co/ });
+  expect(screen.getByRole('radio', { name: 'Stop sharing it' })).toHaveProperty(
+    'checked',
+    true
+  );
+
+  const merge = screen.getByRole('button', { name: 'Merge 2 companies' });
+  await vi.waitFor(() => expect(merge).toHaveProperty('disabled', false));
+  fireEvent.click(merge);
+  await vi.waitFor(() => expect(commit).toHaveBeenCalled());
+  expect(commit).toHaveBeenCalledWith(
+    expect.objectContaining({
+      people: [
+        {
+          survivorId: 'pat-old',
+          sourceIds: ['pat-kept', 'pat-new'],
+          sharingRules: 'stop',
+        },
+      ],
+    }),
+    expect.any(Function)
+  );
+});
+
+it('keeps the block for people who can’t be merged yet, and says why', async () => {
+  fixture.commands = {
+    review: vi.fn(async () => ({
+      ok: true as const,
+      value: sharedPeopleReview('pat-kept', {
+        review: null,
+        blocked: { kind: 'archived_people', contactIds: ['pat-old'] },
+      }),
+    })),
+    commit: vi.fn(),
+  };
+  open();
+  fireEvent.click(screen.getByRole('radio', { name: /Kept Co/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+
+  await screen.findByText('Two people here have the same email address');
+  const text = document.body.textContent ?? '';
+  expect(text).toContain('Restore Pat Old to merge them with these companies.');
+  expect(text).not.toContain('Take one of them out of its company');
+  expect(screen.queryByRole('button', { name: /^Merge / })).toBeNull();
+});
+
+it('says when more people share addresses than one merge takes', async () => {
+  fixture.commands = {
+    review: vi.fn(async () => ({
+      ok: true as const,
+      value: review({
+        blocked: SAME_ADDRESS,
+        peopleMerges: { groups: [], tooManyGroups: 51, maxGroups: 50 },
+      }),
+    })),
+    commit: vi.fn(),
+  };
+  open();
+  fireEvent.click(screen.getByRole('radio', { name: /Kept Co/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+
+  await screen.findByText(/51 groups of people share addresses/);
+  expect(screen.queryByRole('button', { name: /^Merge / })).toBeNull();
 });
 
 it('reads a block this build doesn’t know as a generic refusal', async () => {
@@ -1321,9 +1690,7 @@ it('while a confirm waits for the connection, says so and closes; the merge stil
 
   setOnline(true);
   answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
-  await vi.waitFor(() =>
-    expect(onMerged).toHaveBeenCalledWith({ survivor: KEPT, merged: [OLD] })
-  );
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalledWith(MERGED));
   expect(commit).toHaveBeenCalledOnce();
   expect(onOpenChange).toHaveBeenCalledOnce();
   expect(onMerged).toHaveBeenCalledOnce();
@@ -1501,7 +1868,10 @@ it('returns focus to the search when Show more runs out of pages', async () => {
   expect(screen.queryByRole('button', { name: 'Show more' })).toBeNull();
 });
 
-/** The dialog as the app shows it: it goes away once the merge closes it. */
+/**
+ * The dialog as the app shows it: it goes away once the merge closes it.
+ * Returns what opens and closes it.
+ */
 function openClosable(
   records: MergeCandidate[],
   returnFocus: (keptId: string | undefined) => void
@@ -1522,6 +1892,7 @@ function openClosable(
       returnFocus={returnFocus}
     />
   ));
+  return setShown;
 }
 
 it('after a merge, hands focus to the opener with the company kept', async () => {
@@ -1600,9 +1971,7 @@ it('says so once a merge held online has waited a while, and closes; the merge s
   vi.useRealTimers();
 
   answer({ ok: true, value: { survivorId: 'kept', mergedIds: ['old'] } });
-  await vi.waitFor(() =>
-    expect(onMerged).toHaveBeenCalledWith({ survivor: KEPT, merged: [OLD] })
-  );
+  await vi.waitFor(() => expect(onMerged).toHaveBeenCalledWith(MERGED));
   expect(commit).toHaveBeenCalledOnce();
   expect(onOpenChange).toHaveBeenCalledOnce();
 });
@@ -1638,4 +2007,85 @@ it('says nothing about a merge held only for a moment', async () => {
 
   expect(screen.queryByText(/taking longer than usual/)).toBeNull();
   expect(onClosedWhileHeld).not.toHaveBeenCalled();
+});
+
+/** A company review blocked until the archived among `people` are restored. */
+const blockedOnArchived = (
+  people: MergeGroupedPerson[],
+  contactIds: string[]
+) => ({
+  ok: true as const,
+  value: sharedPeopleReview('pat-kept', {
+    people,
+    review: null,
+    blocked: { kind: 'archived_people', contactIds },
+  }),
+});
+
+it('after a restore refused for some people, focuses Restore for them in the review that follows', async () => {
+  const people: MergeGroupedPerson[] = [
+    PAT_PAIR[0]!,
+    { ...PAT_PAIR[1]!, archived: true },
+    {
+      contactId: 'pat-new',
+      name: 'Pat New',
+      companyId: 'old',
+      addresses: ['pat@shared.example.com'],
+      archived: true,
+    },
+  ];
+  const reviewMerge = vi
+    .fn()
+    .mockResolvedValueOnce(blockedOnArchived(people, ['pat-old', 'pat-new']))
+    .mockResolvedValueOnce(blockedOnArchived(people, ['pat-new']));
+  fixture.commands = { review: reviewMerge, commit: vi.fn() };
+  fixture.restore = vi.fn(async ({ contactId }) => {
+    if (contactId === 'pat-new') throw new Error('refused');
+  });
+  open();
+  fireEvent.click(screen.getByRole('radio', { name: /Kept Co/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Restore Pat Old and Pat New' })
+  );
+
+  await screen.findByText('Couldn’t restore Pat New. Try again.');
+  const restore = await screen.findByRole('button', {
+    name: 'Restore Pat New',
+  });
+  await vi.waitFor(() => expect(document.activeElement).toBe(restore));
+  expect(reviewMerge).toHaveBeenCalledTimes(2);
+});
+
+it('drops a restore that answers after the dialog closed and opened again', async () => {
+  const people: MergeGroupedPerson[] = [
+    PAT_PAIR[0]!,
+    { ...PAT_PAIR[1]!, archived: true },
+  ];
+  const reviewMerge = vi.fn(async () => blockedOnArchived(people, ['pat-old']));
+  fixture.commands = { review: reviewMerge, commit: vi.fn() };
+  let refuse!: () => void;
+  fixture.restore = vi.fn(
+    () =>
+      new Promise<void>((_, reject) => {
+        refuse = () => reject(new Error('refused'));
+      })
+  );
+  const setShown = openClosable([KEPT, OLD], vi.fn());
+  fireEvent.click(screen.getByRole('radio', { name: /Kept Co/ }));
+  fireEvent.click(screen.getByRole('button', { name: 'Review merge' }));
+  fireEvent.click(
+    await screen.findByRole('button', { name: 'Restore Pat Old' })
+  );
+  await vi.waitFor(() => expect(fixture.restore).toHaveBeenCalledOnce());
+  setShown(false);
+  setShown(true);
+  refuse();
+
+  const restore = await screen.findByRole('button', {
+    name: 'Restore Pat Old',
+  });
+  await vi.waitFor(() => expect(restore).toHaveProperty('disabled', false));
+  expect(screen.queryByText(/Couldn’t restore/)).toBeNull();
+  expect(reviewMerge).toHaveBeenCalledOnce();
 });

@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ta.user_id AS \"user_id!\", ta.team_id AS \"team_id!\"\n            FROM (\n                SELECT unnest($1::text[]) AS user_id\n                UNION\n                SELECT reference->>'entity_id'\n                FROM entity_properties ep\n                CROSS JOIN LATERAL jsonb_array_elements(ep.values->'value') reference\n                WHERE ep.entity_id = $2\n                  AND ep.entity_type = 'TASK'\n                  AND ep.property_definition_id = $3\n                  AND ep.values->>'type' = 'EntityReference'\n                  AND reference->>'entity_type' = 'USER'\n            ) assigned\n            JOIN team_agents ta ON ta.user_id = assigned.user_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id!",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "7f76dc7774fcecfaaa80c1947057360a3818ccc12eaee7f3e8ed48df6c08a051"
+}

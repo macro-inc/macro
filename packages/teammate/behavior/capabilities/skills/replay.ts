@@ -10,8 +10,11 @@ import type { Scope } from '../memory/config.ts';
 import type { Entry } from '../memory/entry.ts';
 import type { Line } from '../memory/index.ts';
 import type { SecretItem } from '../secrets/index.ts';
+import type { LayerChange } from '../self/gates.ts';
 import type {
+  Developed,
   Kit,
+  MailExpected,
   MailQuery,
   MemoryPolicy,
   Proof,
@@ -65,6 +68,7 @@ export type Recorded =
       readonly result: SecretItem;
     }
   | { readonly call: 'mailbox.address'; readonly result: string }
+  | { readonly call: 'mailbox.expect'; readonly expected: MailExpected }
   | {
       readonly call: 'mailbox.code';
       readonly query: MailQuery;
@@ -107,6 +111,11 @@ export type Recorded =
       readonly call: 'self.propose';
       readonly proposal: Proposal;
       readonly result: Applied;
+    }
+  | {
+      readonly call: 'self.develop';
+      readonly change: LayerChange;
+      readonly result: Developed;
     }
   | {
       readonly call: 'memory.policy';
@@ -263,6 +272,9 @@ export const replay = async (
     },
     mailbox: {
       address: async () => take({ call: 'mailbox.address', result: '' }).result,
+      expect: async (expected) => {
+        take({ call: 'mailbox.expect', expected });
+      },
       code: async (query) =>
         take({ call: 'mailbox.code', query, result: undefined }).result,
       link: async (query) =>
@@ -301,6 +313,12 @@ export const replay = async (
         take({
           call: 'self.propose',
           proposal,
+          result: { kind: 'refused', reason: '' },
+        }).result,
+      develop: async (change) =>
+        take({
+          call: 'self.develop',
+          change,
           result: { kind: 'refused', reason: '' },
         }).result,
       memory: {

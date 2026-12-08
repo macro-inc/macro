@@ -2,6 +2,8 @@ import type { createTaskWithProperties } from '@block-md/util/taskComposerProper
 import type { Property, PropertyApiValues } from '@property/types';
 import type { Accessor, JSX, ParentProps } from 'solid-js';
 import { createContext, useContext } from 'solid-js';
+import type { ProjectTemplates } from '../../project-templates/context/project-templates';
+import type { ProjectTemplateApplication } from '../../project-templates/core/template';
 import type { ProjectAssignmentResult } from '../core/assignment';
 import type {
   Project,
@@ -52,7 +54,11 @@ export type ProjectCreationInput = {
   /** Markdown that seeds the description surface. */
   description: string;
   shareWithTeam: boolean;
+  /** Optional Drive folder ID where the new project sits (null/undefined = Drive root). */
+  parentFolderId?: string | null;
   properties: readonly ProjectPropertyDraft[];
+  /** The selected template and durable creation identity; absent for ordinary creation. */
+  templateApplication?: ProjectTemplateApplication;
 };
 
 /** Capabilities supplied by the production entry point or by a test. */
@@ -75,12 +81,19 @@ export type ProjectReferencesSource = {
 };
 
 export type ProjectsContext = {
+  /** Optional template capabilities; feature rollout gates their entry points. */
+  templates?: ProjectTemplates;
   userId: Accessor<string | undefined>;
   /**
    * Whether a project's dates read as a range and edit their start too; see
    * `enable-task-start-date`. A host without it shows the due date alone.
    */
   startDatesEnabled?: Accessor<boolean>;
+  /**
+   * Whether project Drive folders, location controls, and Files tab are on;
+   * see `enable-project-folders`. A host without it omits them.
+   */
+  projectFoldersEnabled?: Accessor<boolean>;
   /**
    * Companies and Contacts in a project's Properties panel: empty rows for
    * people who can use CRM, and the definitions the panel leaves out, set or
@@ -115,11 +128,17 @@ export type ProjectsContext = {
     create(input: ProjectCreationInput): Promise<ProjectDetail>;
     rename(id: string, name: string): Promise<void>;
     setMembers(id: string, memberIds: string[]): Promise<void>;
+    /** Moves the project to another Drive folder (null = Drive root). */
+    moveToFolder?(id: string, parentFolderId: string | null): Promise<void>;
+    /** Ensures the project has a backing Drive folder and returns its folder ID. */
+    ensureFolder?(id: string): Promise<string>;
     /** Sets or, without a project, clears each task's Project property. */
     assignTasks(
       projectId: string | undefined,
       taskIds: readonly string[]
     ): Promise<ProjectAssignmentResult[]>;
+    /** Resolves once the server deletes the project and, for at most a
+     * second, the cache drops it; the refresh it starts runs on behind it. */
     delete(id: string): Promise<void>;
     /** Deletes each project and refreshes once; resolves with the ids that failed. */
     deleteMany(ids: readonly string[]): Promise<string[]>;

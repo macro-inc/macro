@@ -17,6 +17,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import { createCallback } from '@solid-primitives/rootless';
 import { cn } from '@ui';
 import { type Component, createSignal, Show } from 'solid-js';
+import { DraftReplyButton } from '../components/draft-reply-button';
 import type { EmailThreadListNavigation } from '../context/email-thread-context';
 import { useEmailThreadState } from '../context/email-thread-state-context';
 import { useEmailThreadViewContext } from '../context/email-thread-view-context';
@@ -105,6 +106,17 @@ export function BottomReplyButtons(props: {
 
   const showForward = () => ctx.permissions().isOwner;
 
+  // Draft reply answers the latest message until it has a reply draft. Touch
+  // shows it at the end of the last message instead (MessageContainer).
+  const draftReply = () => {
+    const capability = viewContext.draftReply;
+    const messageId = props.lastMessage.db_id;
+    if (!capability?.available() || !messageId) return;
+    if (!capability.writing() && ctx.drafts.getDraftForMessage(messageId))
+      return;
+    return capability;
+  };
+
   // A narrow phone row drops these labels one at a time, in this order.
   const [actionRow, setActionRow] = createSignal<HTMLElement>();
   const labelCollapsed = createLabelCollapse(actionRow, () => [
@@ -139,19 +151,30 @@ export function BottomReplyButtons(props: {
       when={viewContext.thread.isTouch()}
       fallback={
         <div class="flex w-full items-center pt-4">
-          <button
-            type="button"
-            class="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm text-ink-placeholder hover:text-ink-muted"
-            onClick={open('reply-all')}
+          <Show
+            when={
+              !draftReply() ||
+              (draftReply()?.state().phase === 'closed' &&
+                !draftReply()?.writing())
+            }
           >
-            <UserIcon
-              {...currentUserIconProps()}
-              size="md"
-              showTooltip={false}
-              suppressClick
-            />
-            <span class="truncate">{t('emailThread.replyPlaceholder')}</span>
-          </button>
+            <button
+              type="button"
+              class="flex min-w-0 flex-1 items-center gap-2 rounded-md text-left text-sm text-ink-placeholder hover:text-ink-muted"
+              onClick={open('reply-all')}
+            >
+              <UserIcon
+                {...currentUserIconProps()}
+                size="md"
+                showTooltip={false}
+                suppressClick
+              />
+              <span class="truncate">{t('emailThread.replyPlaceholder')}</span>
+            </button>
+          </Show>
+          <Show when={draftReply()}>
+            {(capability) => <DraftReplyButton draftReply={capability()} />}
+          </Show>
         </div>
       }
     >

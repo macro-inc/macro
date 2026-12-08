@@ -22,6 +22,7 @@ vi.mock('@macro-inc/observability', () => ({
 
 let drafts: typeof import('./local-drafts');
 let lifecycle: typeof import('./send-draft-lifecycle');
+const finishDiscard = async () => {};
 
 const args: GraphqlSaveEmailDraftArgs = {
   draftId: 'local-draft',
@@ -235,11 +236,8 @@ it('fences old save results, stale editor callbacks, and delayed retirement afte
     stale: false,
     hasNext: false,
   };
-  await drafts.localDraftQueueLifecycle(host).onMutationAttemptResult!(
-    claimed,
-    response,
-    false
-  );
+  await drafts.localDraftQueueLifecycle(host, finishDiscard)
+    .onMutationAttemptResult!(claimed, response, false);
   await lifecycle.retireSendWorkingCopy(captured);
   await expect(
     drafts.saveLocalDraft({

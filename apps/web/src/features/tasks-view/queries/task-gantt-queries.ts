@@ -6,7 +6,6 @@ import {
   soupPropertyToProperty,
 } from '@entity/extractors-property/property-helpers';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import { rescheduledStartDue } from '@property/utils/start-due';
 import { toPropertyDefinitionDomain } from '@property/utils/transforms';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
@@ -18,7 +17,7 @@ import {
   taskBoardPropertyId,
   toBoardTask,
 } from './task-board';
-import { taskGanttDates, taskGanttWholeDay } from './task-gantt';
+import { taskGanttDates, taskGanttRescheduledEnds } from './task-gantt';
 import type { TasksDataSourceItem } from './use-tasks-query';
 
 /** Leaves authorization to property saves, matching task-list editing. */
@@ -137,16 +136,9 @@ export function createTaskGanttQueries(options: {
       const start = end(SYSTEM_PROPERTY_IDS.START_DATE);
       const due = end(SYSTEM_PROPERTY_IDS.DUE_DATE);
       if (!due) throw new Error('Task has no due date to move');
-      const dates = taskGanttDates(task, true);
-      if (dates.start == null) throw new Error('Task has no start to move');
-      const ends = rescheduledStartDue(
-        {
-          start: new Date(dates.start),
-          due: dates.end ? new Date(dates.end) : null,
-          wholeDay: taskGanttWholeDay(task),
-        },
-        range
-      );
+      if (taskGanttDates(task, true).start == null)
+        throw new Error('Task has no start to move');
+      const ends = taskGanttRescheduledEnds(task, range);
       if (!ends.length) return;
       setSaving((ids) => [...ids, id]);
       try {

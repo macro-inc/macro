@@ -105,6 +105,9 @@ const postReads = new Set([
   'properties.getBulkEntityProperties',
   // Checks a routine as saving would, and saves nothing.
   'scheduled-action.checkScheduledAction',
+  // What a routine's runs, and the caller's routines, spent on AI.
+  'scheduled-action.getScheduledActionRunUsage',
+  'scheduled-action.listScheduledActionsUsage',
   'search.simpleUnifiedSearch',
   'search.unifiedSearch',
   'storage.getBatchCallRecordPreview',

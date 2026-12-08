@@ -1,4 +1,5 @@
 import { useViewControlHotkeys } from '@app/components/view-shell';
+import { useConnectCalendar } from '@app/features/calendar/hooks/use-connect-calendar';
 import { openChatWithInput } from '@app/features/chat/ChatWithAgentButton';
 import { createSearchParams, useBeforeLeave } from '@app/lib/split-router';
 import {
@@ -8,12 +9,12 @@ import {
 import { SplitPanel } from '@components/app/split-panel';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserContext } from '@core/context/user';
-import { useAddInboxFlow } from '@core/email-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { getDisplayName, macroIdToEmail, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
+import { Skeleton } from '@ui';
 import { type ParentProps, Suspense } from 'solid-js';
 import { copyBookingLink, schedulingLink } from './booking-link';
 import { bookingLinksSearch } from './booking-links-search';
@@ -36,7 +37,7 @@ export function SchedulingHost(props: ParentProps) {
   const settings = useSettingsState();
   const bookingAccounts = useBookingAccounts();
   const personal = usePersonalBookingProfile(() => user.userId() ?? '');
-  const startAddInbox = useAddInboxFlow();
+  const connectCalendar = useConnectCalendar();
   const currentTeam = () => (team.isSuccess ? team.data : undefined);
   const members = () => {
     const result = (currentTeam()?.members ?? []).map((member) => {
@@ -92,11 +93,7 @@ export function SchedulingHost(props: ParentProps) {
         members,
         bookingAccounts,
         canTakeBookings: personal.canTakeBookings,
-        connectCalendar: () =>
-          fireAndForget(
-            startAddInbox({ scopes: 'gmail_and_calendar' }),
-            'scheduling'
-          ),
+        connectCalendar: () => fireAndForget(connectCalendar(), 'scheduling'),
         userId: () => user.userId() ?? '',
         createBookingLinkWithAgent: async (scope) => {
           const seed = bookingLinkAgentSeed(scope);
@@ -107,8 +104,8 @@ export function SchedulingHost(props: ParentProps) {
         createSource: createSchedulingSource,
         link: schedulingLink,
         openTeamSettings: () => settings.openSettings('Team'),
-        copyLink: async (profile, slug) => {
-          if (!(await copyBookingLink(profile, slug)))
+        copyLink: async (profile, slug, options) => {
+          if (!(await copyBookingLink(profile, slug, options)))
             throw new Error('Could not copy booking link');
         },
       }}
@@ -140,11 +137,7 @@ export function BookingLinksWorkspace() {
   return (
     <SplitPanel.Root>
       <SplitPanel.Body>
-        <Suspense
-          fallback={
-            <p class="p-8 text-sm text-ink-muted">Loading booking links…</p>
-          }
-        >
+        <Suspense fallback={<Skeleton.Pane label="Loading booking links" />}>
           <SchedulingHost>
             <BookingWorkspaceView
               registerSearchFocus={(focus) => (focusSearch = focus)}

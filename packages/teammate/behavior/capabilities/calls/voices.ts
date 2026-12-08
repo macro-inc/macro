@@ -56,3 +56,9 @@ export const parseVoice = (text: string | undefined): Voice => {
   if (text === undefined) return named(defaultVoice);
   return named(VoiceFile.parse(JSON.parse(text)).model);
 };
+
+/** The model `parseVoice` reads, `aura-2-<voice>-<language>`: what `listVoices` and `setVoice` name. */
+export const voiceModel = (text: string | undefined): string => {
+  const { voice, language } = parseVoice(text);
+  return `aura-2-${voice}-${language}`;
+};

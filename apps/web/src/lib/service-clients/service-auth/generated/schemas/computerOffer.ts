@@ -4,10 +4,9 @@
  * authentication_service
  * OpenAPI spec version: 0.1.0
  */
-import type { Quote } from './quote';
 
 /**
- * The computer on sale: its resources, price and whether it can be bought now.
+ * The computer on sale: its resources and whether it can be bought now.
  */
 export interface ComputerOffer {
   /**
@@ -20,8 +19,6 @@ export interface ComputerOffer {
    * @minimum 0
    */
   memoryGb: number;
-  /** Price for one computer. */
-  quote: Quote;
   /** Whether no host can sell one now. */
   soldOut: boolean;
   /**

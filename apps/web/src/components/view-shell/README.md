@@ -93,11 +93,21 @@ and inert, so it keeps its scroll, and takes focus when Back returns to it.
 Collapse controls and `Cmd+.` are off there; wide layouts are unchanged.
 `aside.fillsShell()` is true while the list fills the shell, so a list that
 follows the keyboard into a preview can wait for Enter instead.
+A hosted top bar (`SplitHeaderScope.TopBar`) without a leading action keeps
+these automatic controls in a list-aside shell, so a preview shows Back when
+narrow and Show navigation when the list is hidden. While Main has the list's
+place it provides the return-to-list context, so a view nested in it (the
+Calendar a notification opens) shows Back in place of its own navigation.
+
 
 `ViewBreadcrumbs.Outlet` accepts `activeItem` to replace the current breadcrumb
 with a title control while retaining parent navigation. `EntityDetailTopBar`
 uses this slot for its title menu; appending the title as outlet children would
 render the same entity twice.
+Keep top-bar title groups and breadcrumb outlets shrinkable with `min-w-0`.
+`TopBarTitle` owns a real single-line wrapper even when desktop islands render
+as fragments. Put text in a `truncate` span beside non-shrinking icons so long
+titles ellipsize without pushing trailing actions out of the bar.
 Workspace layouts share a 720px container breakpoint. Desktop navigation docks
 above it and overlays below it, in every split: only that breakpoint hides it
 automatically. A split other than the first starts with navigation shown and
@@ -203,3 +213,20 @@ widths before saving so switching layouts or devices does not compound scaling.
 A docked touch sidebar is the view's list, as on a phone, so it has no title or
 collapse toggle: `ViewSidebar.Header` renders only the top safe area there.
 Sheets and overlays keep their header.
+
+## Returning to the list from the app rail
+
+Pressing the app rail button (or mobile dock button) of the view the active
+split shows asks the split to return to its list
+(`SplitManager.listReturns`, `useListReturn` in
+`split-layout/list-return.ts`). A view answers only while an open item hides
+its list, with the same action as the item's Back; the press otherwise changes
+nothing, including at wide widths where the list stays beside the item.
+`ViewShell.Root` answers for `asideList` while Main fills a narrow shell, and
+`CollectionPanes` for its detail while the list is hidden, with
+`returnToList` (default `onBack`). A view with its own list and item layout
+calls `useListReturn` itself, as Email's desktop panes and the Passwords item
+header do. The newest registration in the split that answers wins, so a nested
+shell or skeleton with nothing open defers to the view around it. Inline
+previews register nothing. A press that interrupts a pending navigation only
+cancels it.

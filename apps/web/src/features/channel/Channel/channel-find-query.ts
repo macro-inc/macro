@@ -4,8 +4,23 @@ import {
   personNamesOf,
   type SearchOperatorScope,
   searchQueryParts,
+  splitOperatorTerms,
+  withOrsBetween,
 } from '@app/features/next-soup/core/search-operators';
 import { startsWordsOf } from '@core/util/name-match-score';
+
+export async function loadNextChannelFindPage(query: {
+  readonly data: { pageCount: number } | undefined;
+  readonly hasNextPage: boolean;
+  fetchNextPage: (options: { cancelRefetch: false }) => Promise<unknown>;
+}) {
+  const pageCount = query.data?.pageCount ?? 0;
+  await query.fetchNextPage({ cancelRefetch: false });
+  // A background refresh can satisfy the first call without loading a page.
+  if (query.hasNextPage && (query.data?.pageCount ?? 0) === pageCount) {
+    await query.fetchNextPage({ cancelRefetch: false });
+  }
+}
 
 /**
  * Find in a channel searches its messages, and of the Search view's operators
@@ -142,7 +157,8 @@ export function readChannelFindQuery(
     senders = senders ? senders.filter((id) => named.includes(id)) : named;
     if (senders.length === 0) return NOTHING;
   }
-  const words = read.terms.join(' ');
+  // Two words or more are found as one phrase, `OR` and all (`more or less`).
+  const words = withOrsBetween(splitOperatorTerms(text), read.terms).join(' ');
   if (!words && !senders) return NOTHING;
   return { kind: 'search', words, senderIds: [...new Set(senders ?? [])] };
 }

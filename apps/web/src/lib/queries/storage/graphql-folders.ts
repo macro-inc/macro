@@ -1,3 +1,7 @@
+import {
+  type EntityAppearance,
+  readEntityAppearance,
+} from '@app/features/entity-appearance/core/appearance';
 import { createUrqlQuery, type UrqlQueryResult } from '@app/lib/urql-solid';
 import {
   firstRequestIn,
@@ -25,7 +29,10 @@ export type GraphqlDriveFolder = {
   name: string;
   parentId: string | null;
   userId: string;
+  initiativeId?: string | null;
+  appearance?: EntityAppearance | null;
   createdAt: string;
+  updatedAt: string;
 };
 
 type GraphqlFoldersQuery = UrqlQueryResult<
@@ -38,7 +45,7 @@ type FolderEffect = Extract<
   { __typename: 'GraphqlSoupProject' }
 >;
 type PublishedFolder = GraphqlDriveFolder & {
-  updatedAt: number;
+  updatedAtMs: number;
   revision: number;
 };
 const activeFolderQueries = new Set<GraphqlFoldersQuery>();
@@ -65,8 +72,8 @@ function acknowledgesFolder(
 ) {
   const time = Date.parse(server.updatedAt);
   return (
-    time > row.updatedAt ||
-    (time === row.updatedAt &&
+    time > row.updatedAtMs ||
+    (time === row.updatedAtMs &&
       (server.parentId ?? null) === row.parentId &&
       server.name === row.name)
   );
@@ -81,16 +88,19 @@ export function publishGraphqlFolderEffects(
   const folders = new Map(currentPublication()?.folders);
   const revision = nextDriveFoldersRevision();
   for (const folder of effects) {
-    const updatedAt = Date.parse(folder.updatedAt);
+    const updatedAtMs = Date.parse(folder.updatedAt);
     const previous = folders.get(folder.id);
-    if (previous && previous.updatedAt > updatedAt) continue;
+    if (previous && previous.updatedAtMs > updatedAtMs) continue;
     folders.set(folder.id, {
       id: folder.id,
       name: folder.projectName,
       parentId: folder.parentId ?? null,
       userId: folder.ownerId,
+      initiativeId: folder.initiativeId ?? null,
+      appearance: readEntityAppearance(folder.appearance),
       createdAt: folder.createdAt,
-      updatedAt,
+      updatedAt: folder.updatedAt,
+      updatedAtMs,
       revision,
     });
   }
@@ -110,7 +120,10 @@ function selectFolders(data: DriveFoldersQuery): GraphqlDriveFolder[] {
       name: folder.name,
       parentId: folder.parentId ?? null,
       userId: folder.ownerId,
+      initiativeId: folder.initiativeId ?? null,
+      appearance: readEntityAppearance(folder.appearance),
       createdAt: folder.createdAt,
+      updatedAt: folder.updatedAt,
     });
   }
   for (const [id, row] of pending) rows.set(id, row);

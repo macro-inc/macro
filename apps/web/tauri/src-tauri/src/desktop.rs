@@ -12,3 +12,4 @@ pub(crate) mod app_menu;
 pub(crate) mod macrod;
 pub(crate) mod main_window;
 pub(crate) mod pasteboard;
+pub(crate) mod upload_files;

@@ -13,6 +13,8 @@ import {
   AccessRequestState,
   type AgentEditableMetadata,
   agentBase,
+  type CredentialNeed,
+  CredentialRequestState,
   Disclosed,
   ErrorBody,
   type ErrorCode,
@@ -20,6 +22,7 @@ import {
   type ItemSecret,
   type ItemSecretPatch,
   type Permission,
+  type Purpose,
   purpose,
   SearchPage,
   type SecretSelector,
@@ -168,21 +171,23 @@ export const vault = (ports: VaultPorts) => {
       search.set('limit', String(limit));
       return read('GET', `${agentBase(teamId)}/items?${search}`, SearchPage);
     },
-    /** One field's value, for the clipboard: the only purpose v1 has. */
+    /** One field's value, for the clipboard, or (`why: request_header`) for a header the agent's process sends. */
     disclose: (
       teamId: string,
       itemId: string,
       {
         selector,
         expectedVersion,
+        why = purpose,
       }: {
         readonly selector: SecretSelector;
         readonly expectedVersion?: number;
+        readonly why?: Purpose;
       }
     ) =>
       read('POST', `${item(teamId, itemId)}/disclose`, Disclosed, {
         selector,
-        purpose,
+        purpose: why,
         ...(expectedVersion === undefined ? {} : { expectedVersion }),
       }),
     totpCode: (teamId: string, itemId: string) =>
@@ -220,6 +225,32 @@ export const vault = (ports: VaultPorts) => {
         `${item(teamId, itemId)}/access-requests`,
         AccessRequestState,
         { permission }
+      ),
+    /**
+     * Posts a request card in `channelId` asking people for a credential:
+     * its state, or the open one already asking for the same need and host
+     * there.
+     */
+    requestCredential: (
+      teamId: string,
+      body: {
+        readonly channelId: string;
+        readonly need: CredentialNeed;
+        readonly host: string | null;
+        readonly purpose: string;
+      }
+    ) =>
+      read(
+        'POST',
+        `${agentBase(teamId)}/credential-requests`,
+        CredentialRequestState,
+        body
+      ),
+    credentialRequest: (teamId: string, requestId: string) =>
+      read(
+        'GET',
+        `${agentBase(teamId)}/credential-requests/${encodeURIComponent(requestId)}`,
+        CredentialRequestState
       ),
     mine: (teamId: string, itemId: string) =>
       read(

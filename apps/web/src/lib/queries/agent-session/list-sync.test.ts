@@ -5,6 +5,8 @@ const mocks = vi.hoisted(() => ({
     (options?: {
       throwOnError?: boolean;
       where?: (body: unknown) => boolean;
+      unmaintainedOnly?: boolean;
+      trace?: unknown;
     }) => Promise<void>
   >(async () => {}),
   row: vi.fn<
@@ -51,6 +53,7 @@ vi.mock('@macro-inc/observability', () => {
     Telemetry: {
       span: (name: string, operation: (span: unknown) => Promise<unknown>) =>
         run(name, null, operation),
+      captureContext: () => 'create-context',
     },
   };
 });
@@ -74,7 +77,12 @@ vi.mock('@queries/client', async () => {
 });
 
 import { AgentSessionRowDocument } from '@service-storage/graphql/generated/graphql';
-import { CACHE_OPEN_WAIT_MS, refreshAgentSessionLists } from './list-sync';
+import {
+  CACHE_OPEN_WAIT_MS,
+  inputCanIncludeAgentSessions,
+  refreshAgentSessionLists,
+  refreshCreatedAgentSession,
+} from './list-sync';
 import { invalidateAgentSessionMetadata } from './session-metadata-sync';
 
 /** The sessions each pass refreshed, in order. */
@@ -137,6 +145,30 @@ it('refetches the GraphQL soup lists when the normalized cache is disabled', asy
   expect(mocks.graphql.mock.invocationCallOrder[0]).toBeLessThan(
     mocks.row.mock.invocationCallOrder[0]
   );
+});
+
+it('adds a created session to maintained lists by its row read, and reads only the others again, in the create trace', async () => {
+  await refreshCreatedAgentSession('created');
+  expect(mocks.graphql.mock.calls).toEqual([
+    [
+      {
+        unmaintainedOnly: true,
+        where: inputCanIncludeAgentSessions,
+        trace: 'create-context',
+      },
+    ],
+  ]);
+  expect(mocks.row.mock.calls.map(([, variables]) => variables)).toEqual([
+    { sessionId: 'created' },
+  ]);
+});
+
+it('refetches the session lists once for a created session without the cache', async () => {
+  mocks.host.mockReturnValue(undefined);
+  await refreshCreatedAgentSession('created');
+  expect(mocks.graphql.mock.calls).toEqual([
+    [{ throwOnError: true, where: inputCanIncludeAgentSessions }],
+  ]);
 });
 
 it('retries the batch when the GraphQL refetch fails without the cache', async () => {

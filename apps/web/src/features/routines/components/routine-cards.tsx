@@ -4,23 +4,18 @@ import LightningIcon from '@icon/system/regular/lightning.svg';
 import RepeatIcon from '@icon/system/regular/repeat.svg';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
-import { type Component, type JSX, Show } from 'solid-js';
+import { type Component, createUniqueId, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { RoutineRow } from '../core/types';
 import { RoutineCard } from './routine-card';
 import { RoutineRowMenu, type RoutineRowMenuActions } from './routine-row-menu';
 
-/**
- * A section of the Routines page: a 14px icon, its title and count, and an
- * optional link at the end of the line.
- */
-export function RoutineSectionHeader(props: {
+/** A trigger group's icon, title and count. */
+function RoutineSectionHeader(props: {
   id: string;
   icon: Component<{ class?: string }>;
   title: string;
-  count?: number;
-  /** At the end of the line, e.g. "12 more in Discover". */
-  end?: JSX.Element;
+  count: number;
 }) {
   return (
     <div class="flex min-w-0 items-center gap-2 px-1">
@@ -29,27 +24,20 @@ export function RoutineSectionHeader(props: {
         aria-hidden="true"
         class="size-3.5 shrink-0 text-ink-muted"
       />
-      <h2
+      <h3
         id={props.id}
-        class="min-w-0 truncate text-[13px] font-semibold leading-5 text-ink"
+        class="min-w-0 text-[13px] font-medium leading-5 text-ink-muted"
       >
         {props.title}
-      </h2>
-      <Show when={props.count !== undefined}>
-        <span class="text-[13px] leading-5 tabular-nums text-ink-placeholder">
-          {props.count}
-        </span>
-      </Show>
-      <span class="flex-1" />
-      {props.end}
+      </h3>
+      <span class="text-[13px] leading-5 tabular-nums text-ink-placeholder">
+        {props.count}
+      </span>
     </div>
   );
 }
 
-/**
- * The routines' card grid: cards of a fixed width, Discover's (25rem), as
- * many to a row as fit, so its columns line up with the suggestions above.
- */
+/** Keep the card columns aligned even when a trigger group has few routines. */
 export function RoutineCardGrid(
   props: JSX.HTMLAttributes<HTMLUListElement> & {
     ref?: (el: HTMLUListElement) => void;
@@ -58,7 +46,7 @@ export function RoutineCardGrid(
   return (
     <ul
       {...props}
-      class="grid min-w-0 list-none grid-cols-[repeat(auto-fill,minmax(0,25rem))] gap-3"
+      class="grid min-w-0 list-none grid-cols-[repeat(auto-fill,minmax(min(100%,19rem),1fr))] gap-3 touch:grid-cols-1"
     />
   );
 }
@@ -77,17 +65,17 @@ export function RoutineCardSections(props: {
   onToggle(row: RoutineRow): void;
   menu?: RoutineRowMenuActions;
 }) {
+  const headingId = createUniqueId();
+  // Keep open menus mounted when list updates create new row objects.
   return (
-    // Keyed by group and routine: each list update makes new row objects,
-    // and a card that remounted would close its open menu.
     <Key each={props.groups} by="key">
       {(group) => (
         <section
-          aria-labelledby={`routines-${group().key}`}
-          class="flex min-w-0 flex-col gap-3.5"
+          aria-labelledby={`${headingId}-${group().key}`}
+          class="flex min-w-0 flex-col gap-2"
         >
           <RoutineSectionHeader
-            id={`routines-${group().key}`}
+            id={`${headingId}-${group().key}`}
             icon={group().key === 'activity' ? LightningIcon : ClockIcon}
             title={group().title}
             count={group().rows.length}

@@ -211,7 +211,8 @@ trace covers an email event from its Kafka publish to the browser's read:
 | Span | What it measures |
 | --- | --- |
 | `kafka.process` | One `macro.email` event in the `email-focus` group, until its classification ends. |
-| `email_focus.queue` | The wait for the thread's turn: mail for a thread being classified runs after that call. `event_age_ms` is the time from publish to receipt, which includes any time the consumer stopped reading because every slot was busy. |
+| `email_focus.queue` | The wait for the thread's turn: mail for a thread being classified runs after that call. `event_age_ms` is the time from publish to receipt, which includes any time the consumer stopped reading because every slot was busy. A sent message queues a second one, with `link_id` instead of `thread_id`, for its recheck. |
+| `email_focus.owner_wrote` | The owner's send making due the checks of threads from the people written to (`recipients`, `rechecked`), after its own `email_focus.queue` under the same `kafka.process`. The next sweep that covers them reads them again. |
 | `email_focus.classify` | One classification: `classify_thread`, with its mail reads, `jev.evaluate`, and `save`. `outcome` is `classified`, `redecided`, `up_to_date`, `missing`, `not_signal`, `not_enabled`, `unavailable`, `rejected`, or `failed`. `event_age_ms` is the time from publish to the end. |
 | `email_focus.notify` | One push to an inbox's readers, under the newest classification it covers. `coalesced` counts the classifications it covers, and 0 marks the repeat for the replica. `delivered` counts the websockets that got it. |
 | `connection_gateway.websocket_send` | The frame leaving the gateway. |
@@ -219,9 +220,10 @@ trace covers an email event from its Kafka publish to the browser's read:
 
 Backfills have their own traces. Every minute `email_focus.enrollment_scan`
 reads each connected inbox's place in the rollout (`inboxes`, `enrolled`,
-`unknown`). An enrolled inbox the worker hasn't filled since it started gets
-`email_focus.backfill` (`link_id`, `candidates`, `classified`,
-`stopped_early`) twice: its last 3 days, then the window, with a
+`unknown`). An enrolled inbox not yet filled gets `email_focus.backfill`
+(`link_id`, `candidates`, `classified`, `stopped_early`) twice: its last 3
+days, then the window (only the window after a restart if the first pass was
+done; each finished pass is kept in `email_focus_inboxes`), with a
 `classify_thread` child per thread (its mail reads, `jev.evaluate` and `save`). The log line
 "focus backfill pass finished" carries `pass`, `waited_secs` (found to started),
 `took_secs` and `since_found_secs`, the time from being found to the pass's end.
@@ -611,6 +613,20 @@ Phases you will see:
   `search.names` / `search.rank` / `search.full-text`.
 - Canvas: `canvas.context`, `canvas.location`, `canvas.download` (legacy files
   only), `canvas.parse`, `canvas.sync`.
+- Presentations: `block.data` holds `pptx.load.metadata` and
+  `pptx.load.fetch` (`pptx.bytes`); then `pptx.collab` (shared session
+  loading), `pptx.open` (`pptx.engine.open` in the worker) and
+  `pptx.first_slide` (until the stage's first `pptx.render` lands). After the
+  load, `pptx.render` (`pptx.render.purpose` stage, thumbnail, show or export;
+  `pptx.render.cache` miss or stale where a cache was consulted),
+  `pptx.apply` (`pptx.apply.op_count`, `pptx.apply.op_kinds`,
+  `pptx.apply.grouped`), `pptx.undo`/`pptx.redo`, `pptx.collab.apply` and
+  `pptx.outline` are `perf` roots; `pptx.save` (with `pptx.engine.save` and
+  the upload) is unclassed. The engine worker exports no spans: each answer
+  carries its timing, recorded as a `pptx.worker` child and as
+  `pptx.worker.queue_ms` / `pptx.worker.execute_ms` on the request span, whose
+  own duration is the main thread's round trip
+  (`apps/web/src/lib/core/pptx-engine/telemetry.ts`).
 - CRM: `crm.company` / `crm.contact` keyed by record and section, with
   `crm.record` (metadata) and `crm.items` (enabled record lists), plus
   `crm.personal-views` / `crm.team-views`.
@@ -745,11 +761,6 @@ current native sample, so check `macro.memory.status` (`current`, `stale`,
 before comparing WebKit footprints with Chromium heap estimates. Native process
 memory is collected only for explicit macOS recordings.
 
-The backend-free `resources.html` page in
-`apps/web/src/lib/core/util/runtime-browser-test` runs the real provider,
-observer and sampler; its button blocks the main thread for 150 ms, so an
-exported sample can be checked against a known long task.
-
 ## Typing bursts
 
 `input.typing_burst` is one perf-class operation per field burst. It starts at
@@ -782,6 +793,5 @@ values, selectors, namespaces or labels are exported.
 
 For local comparisons, capture CDP traces at 4× throttle with about 200 edits
 per surface and check that the text reached the intended editor. Keep short
-Command-K queries below universal-compose promotion. For large documents use
-the collaborative editor fixture described in
-[documents](documents.md) and also type in a real app document.
+Command-K queries below universal-compose promotion. For large documents, type
+in a disposable Markdown document on the local stack.

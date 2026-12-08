@@ -6,16 +6,11 @@
  * cached per slide.
  */
 
+import type { RenderTrace } from '@core/pptx-engine/telemetry';
 import type { DeckOutline, TextLayoutInfo } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
-import {
-  createEffect,
-  createMemo,
-  createResource,
-  on,
-  onCleanup,
-  Show,
-} from 'solid-js';
+import { Telemetry } from '@macro-inc/observability';
+import { createEffect, createMemo, on, onCleanup, Show } from 'solid-js';
 import type { PresentationEngine } from '../context/pptx-editor-context';
 import {
   effectFrames,
@@ -31,6 +26,7 @@ import {
 } from '../core/animation-timeline';
 import type { Rect } from '../core/selection';
 import { transitionFrames } from '../core/transitions';
+import { createSettledResource } from '../primitives/create-settled-resource';
 import type { ShowScreen } from '../primitives/create-show';
 import {
   closeMorph,
@@ -44,6 +40,9 @@ import {
 type Prepared =
   | { kind: 'flat'; bitmap: ImageBitmap }
   | { kind: 'layered'; timeline: Timeline; bitmaps: ImageBitmap[] };
+
+/** Slide show renders run only when the prepared-slide cache misses. */
+const SHOW_RENDER: RenderTrace = { purpose: 'show', cache: 'miss' };
 
 /** A slide put on screen in one of the two slots. */
 interface Mounted {
@@ -145,7 +144,10 @@ export function ShowCanvas(props: {
         const slide = props.deck.slides[i];
         const renderSpan = props.engine.renderSpan;
         if (!layers || !renderSpan || !slide?.animations?.length)
-          return { kind: 'flat', bitmap: await props.engine.render(i, width) };
+          return {
+            kind: 'flat',
+            bitmap: await props.engine.render(i, width, SHOW_RENDER),
+          };
         const boxes = new Map<number, Rect[]>();
         const built = new Set(
           slide.animations
@@ -159,7 +161,7 @@ export function ShowCanvas(props: {
         const timeline = buildTimeline(slide, boxes);
         const bitmaps = await Promise.all(
           timeline.layers.map((l) =>
-            renderSpan(i, width, l.start, l.end, l.backdrop)
+            renderSpan(i, width, l.start, l.end, l.backdrop, SHOW_RENDER)
           )
         );
         return { kind: 'layered', timeline, bitmaps };
@@ -180,8 +182,16 @@ export function ShowCanvas(props: {
     let hit = morphs.get(key);
     if (hit) morphs.delete(key);
     else {
+      // A Morph that can't be drawn plays as a fade, but says why.
       hit = prepareMorph(props.engine, props.deck, from, to, width).catch(
-        () => null
+        (error: unknown) => {
+          Telemetry.error(error, {
+            surface: 'pptx-slideshow',
+            'pptx.morph.from': from,
+            'pptx.morph.to': to,
+          });
+          return null;
+        }
       );
       while (morphs.size >= 3) {
         const [oldest, scene] = morphs.entries().next().value!;
@@ -352,8 +362,10 @@ export function ShowCanvas(props: {
     return { index, prepared, pieces, step: 0, running: [], token: 0 };
   };
 
-  // A string key: steps must not re-render (and re-mount) the slide.
-  const [shown] = createResource(
+  // A string key: steps must not re-render (and re-mount) the slide. Read
+  // without suspending: a resize (entering full screen) or a slide change
+  // must never detach the show from the document.
+  const [settled] = createSettledResource(
     () => `${props.index}:${pixelWidth()}:${layered()}`,
     async (key) => {
       const [i, width, layers] = key
@@ -370,8 +382,11 @@ export function ShowCanvas(props: {
         morph,
       ]);
       return { i, prepared, morph: scene && { from, scene } };
-    }
+    },
+    'pptx-slideshow'
   );
+  // Only a new load draws; a reload in progress keeps the slide on screen.
+  const shown = createMemo(settled);
 
   // Drawing to canvases and starting animations syncs external systems.
   createEffect(

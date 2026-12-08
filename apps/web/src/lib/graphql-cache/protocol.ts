@@ -1,3 +1,4 @@
+import type { TaskDependencyRecipe } from './authority.generated';
 /** Explicit local entities resolved atomically from a committed mutation response. */
 export type IdentityBindingWire = {
   deleteRecord?: boolean;
@@ -875,6 +876,14 @@ export type InitialMutationClaim =
 export type EnqueueOptimisticMutationResult = OptimisticWriteResult & {
   upsertKind: MutationUpsertKind;
   initialClaim: InitialMutationClaim;
+  /** New hosts capture this before a newly inserted Trash installs its layer. */
+  emailTrashRestore?: EmailTrashRestoreSnapshot;
+};
+
+/** Complete, bounded email preimages captured under the enqueue owner lock. */
+export type EmailTrashRestoreSnapshot = {
+  generation: string;
+  records: SelectedRecordByKeyWire[];
 };
 
 /** Identifies the queue attempt allowed to settle a transaction. */
@@ -994,6 +1003,7 @@ export type CacheRequest = {
       operationName?: string;
       variables?: Record<string, unknown>;
       data: unknown;
+      taskDependencyRecipe?: TaskDependencyRecipe;
       linkPatches?: OptimisticLinkPatchWire[];
       revalidations?: QueryRevalidationWire[];
       clientMetadata?: Record<string, unknown>;

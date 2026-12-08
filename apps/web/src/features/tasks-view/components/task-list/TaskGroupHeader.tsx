@@ -1,5 +1,4 @@
 import type { SoupGroupHeaderRow } from '@app/features/soup';
-import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -10,6 +9,8 @@ import { useListLayout } from '@entity/composed/list-entity/shared';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
+import { EntityDisplayName } from '@property/component/EntityDisplayName';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
@@ -185,7 +186,7 @@ export function TaskGroupHeader(props: {
                       />
                     </Match>
                     <Match when={props.groupBy === 'assignee'}>
-                      <UserIcon
+                      <AssigneeAvatar
                         id={props.row.groupId}
                         size="sm"
                         suppressClick
@@ -197,7 +198,10 @@ export function TaskGroupHeader(props: {
                     </Match>
                   </Switch>
                 </span>
-                <span class="truncate">{label()}</span>
+                <EntityDisplayName
+                  name={label()}
+                  loading={!!unnamedProjectId() && project.isLoading()}
+                />
                 <Show when={props.row.count !== undefined}>
                   <span class="shrink-0 rounded-full bg-ink/10 px-1.5 py-px text-xs font-medium tabular-nums text-ink-extra-muted">
                     {props.row.count}

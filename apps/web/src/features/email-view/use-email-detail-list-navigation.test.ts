@@ -1,6 +1,14 @@
 import type { EmailEntity } from '@entity';
 import { createRoot, createSignal } from 'solid-js';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  onTestFinished,
+  vi,
+} from 'vitest';
 import { EmailReaderPaneContext } from './reader-pane';
 import { useEmailDetailListNavigation } from './use-email-detail-list-navigation';
 
@@ -13,6 +21,8 @@ const mocks = vi.hoisted(() => ({
   setAnchor: vi.fn(),
   readerScopeActive: vi.fn(),
   splitActive: vi.fn(),
+  focusList: vi.fn(),
+  touch: vi.fn(),
 }));
 vi.mock('./email-view-context', () => ({ useEmailView: mocks.view }));
 vi.mock('@components/app/split-layout/layoutUtils', async (importOriginal) => ({
@@ -24,6 +34,9 @@ vi.mock('@components/app/split-layout/layoutUtils', async (importOriginal) => ({
 vi.mock('@core/hotkey/utils', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/hotkey/utils')>()),
   isScopeInActiveBranch: mocks.readerScopeActive,
+}));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: mocks.touch,
 }));
 vi.mock('@core/component/Toast/Toast', () => ({
   toast: { failure: mocks.failure },
@@ -49,6 +62,7 @@ function setup(
   const [threadId, setThreadId] = createSignal(current);
   const [hasMore, setHasMore] = createSignal(false);
   const [cursor, setCursor] = createSignal<string>();
+  const [selected, setSelected] = createSignal<{ id: string }>();
   mocks.focus.mockImplementation((key: string) => setCursor(key));
   mocks.open.mockReturnValue(true);
   mocks.view.mockReturnValue({
@@ -68,6 +82,8 @@ function setup(
       error: () => undefined,
     },
     openThread: mocks.open,
+    focusList: mocks.focusList,
+    selectedThread: selected,
     threadShownElsewhere: () => true,
     list: {
       focus: { set: mocks.focus, key: cursor },
@@ -95,6 +111,7 @@ function setup(
     setHasMore,
     setThreadId,
     setCursor,
+    setSelected,
     disposeNavigation,
   };
 }
@@ -275,6 +292,109 @@ describe('Undo of a done from a thread that replaced the list', () => {
       { id: 'b', fallbackName: 'b' },
       { replace: false, takeKeyboard: false, keepActive: true }
     );
+  });
+});
+
+describe('Undo of a Trash that closed the thread', () => {
+  it('gives the list the keyboard at once and puts the cursor back on its row once listed', async () => {
+    const { navigation, setRows, disposeNavigation } = setup(['a', 'b', 'c']);
+    setRows(['a', 'c']);
+    disposeNavigation();
+    mocks.focus.mockClear();
+
+    navigation.returnToRow('b');
+
+    expect(mocks.focusList).toHaveBeenCalledOnce();
+    expect(mocks.open).not.toHaveBeenCalled();
+    setRows(['a', 'b', 'c']);
+    await vi.waitFor(() =>
+      expect(mocks.focus).toHaveBeenLastCalledWith('row:b', {
+        reason: 'programmatic',
+        force: true,
+      })
+    );
+    expect(mocks.setAnchor).toHaveBeenLastCalledWith('row:b');
+  });
+
+  it('leaves the keyboard in the split an Undo was made from', () => {
+    const { navigation } = setup(['a', 'b', 'c']);
+    mocks.splitActive.mockReturnValue(false);
+
+    navigation.returnToRow('b');
+
+    expect(mocks.focusList).not.toHaveBeenCalled();
+    expect(mocks.focus).toHaveBeenLastCalledWith('row:b', {
+      reason: 'programmatic',
+      force: true,
+    });
+  });
+
+  it('leaves a cursor moved before the restored thread is listed again', async () => {
+    const { navigation, setRows, setCursor } = setup(['a', 'b', 'c'], 'b', {
+      inPane: true,
+    });
+    setRows(['a', 'c']);
+    navigation.returnToRow('b');
+    setCursor('row:a');
+    mocks.focus.mockClear();
+    setRows(['a', 'b', 'c']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.focus).not.toHaveBeenCalled();
+  });
+
+  it('puts the cursor back when only the restore brings the row back, however long it takes', async () => {
+    vi.useFakeTimers();
+    onTestFinished(() => {
+      vi.useRealTimers();
+    });
+    const { navigation, setRows } = setup(['a', 'b', 'c']);
+    setRows(['a', 'c']);
+    let answer!: () => void;
+    const undone = new Promise<void>((resolve) => {
+      answer = resolve;
+    });
+
+    navigation.returnToRow('b', undone);
+    await vi.advanceTimersByTimeAsync(5_000);
+    answer();
+    setRows(['a', 'b', 'c']);
+    await vi.advanceTimersByTimeAsync(10);
+
+    expect(mocks.focus).toHaveBeenLastCalledWith('row:b', {
+      reason: 'programmatic',
+      force: true,
+    });
+  });
+
+  it('leaves the cursor and the keyboard to a thread opened since the Trash', () => {
+    const { navigation, setSelected } = setup(['a', 'b', 'c']);
+    setSelected({ id: 'a' });
+
+    navigation.returnToRow('b');
+
+    expect(mocks.focusList).not.toHaveBeenCalled();
+    expect(mocks.focus).not.toHaveBeenCalled();
+  });
+
+  it('leaves the cursor to a thread opened while the row was coming back', async () => {
+    const { navigation, setRows, setSelected } = setup(['a', 'b', 'c']);
+    setRows(['a', 'c']);
+    navigation.returnToRow('b');
+    setSelected({ id: 'x' });
+    mocks.focus.mockClear();
+    setRows(['a', 'b', 'c']);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(mocks.focus).not.toHaveBeenCalled();
+  });
+
+  it('changes nothing on a touch screen', () => {
+    const { navigation } = setup(['a', 'b', 'c']);
+    mocks.touch.mockReturnValue(true);
+
+    navigation.returnToRow('b');
+
+    expect(mocks.focusList).not.toHaveBeenCalled();
+    expect(mocks.focus).not.toHaveBeenCalled();
   });
 });
 

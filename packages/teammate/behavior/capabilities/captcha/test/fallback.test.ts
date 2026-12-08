@@ -5,6 +5,7 @@
  * tools. What the page shows after decides the outcome. Runs when
  * `chromium` is on PATH; no model is ever called.
  */
+import { fileTries } from '../tries.ts';
 import 'temporal-polyfill/global';
 import { afterAll, afterEach, beforeAll, expect, test } from 'bun:test';
 import { mkdtemp, rm } from 'node:fs/promises';
@@ -22,16 +23,17 @@ import {
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
 import { dailyRoom, fileLedger } from '../../../agent/budget.ts';
 import { roles } from '../../../agent/roles.ts';
-import type { Trace } from '../../../agent/trace.ts';
+import { passthrough, type Trace } from '../../../agent/trace.ts';
 import { emptyRuntime, piSessions } from '../../../context/pi.ts';
 import { sideRuns } from '../../../context/side.ts';
 import { fixedClock, memoryDisk } from '../../../context/test/fakes.ts';
+import { unmarked } from '../../browser/busy.ts';
 import { driverPorts } from '../../browser/driver.ts';
 import { claim, created } from '../../jobs/digest.ts';
 import { jobStore } from '../../jobs/store.ts';
 import type { Acted, Snapshot } from '../controls.ts';
 import type { Clicker } from '../fallback.ts';
-import { solveCaptcha } from '../index.ts';
+import { nextStep, solveCaptcha } from '../index.ts';
 import { targetIdOf, withCurrentPage, withTargetPage } from '../page.ts';
 import {
   plainThenFallbackRuns,
@@ -169,6 +171,11 @@ const solveWithFallback = async (
     runtime: async () => runtime,
     agentDirectory: join(directory, 'pi'),
     skills: [],
+    time: {
+      now: () => Temporal.Instant.from('2026-12-03T17:04:00Z'),
+      ownerZone: async () => undefined,
+      askOwner: false,
+    },
   });
   const spent: object[] = [];
   const run = sideRuns({
@@ -225,6 +232,7 @@ const solveWithFallback = async (
         config: {
           harnessIdFile: join(directory, 'harness-id'),
           deadlineMs: 300_000,
+          ownerPollMs: 50,
           fallback: {
             role: 'vision',
             timeoutMs: 60_000,
@@ -232,6 +240,7 @@ const solveWithFallback = async (
             maxOutputTokens: 1_024,
             inputCeilingTokens: 60_000,
           },
+          submitWatchMs: 1_000,
         },
         // The browser's newest tab is the agent's current one here.
         currentTab: () => withCurrentPage(endpoint, targetIdOf),
@@ -242,7 +251,26 @@ const solveWithFallback = async (
             owner.takenOver ? { kind: 'owner' } : driving.driver(),
         },
         fetch: (request) => fetch(request),
+        workLog: {
+          relay: () =>
+            Promise.resolve({ url: 'http://127.0.0.1:1', token: 't' }),
+          fetch: () => Promise.resolve(Response.json({ written: true })),
+          trace: passthrough,
+          timeoutMs: 1_000,
+          log: { event: async () => undefined },
+          wakeId: () => undefined,
+          id: () => crypto.randomUUID(),
+        },
         fallback: { run, ...(clicker === undefined ? {} : { clicker }) },
+        watchSubmit: () => undefined,
+        busy: unmarked,
+        exit: async () => 'residential',
+        askTakeOver: async () => undefined,
+        tries: fileTries({
+          disk: memoryDisk(),
+          file: 'run/captcha/tries.json',
+          clock: fixedClock('2026-01-05T10:00:00Z'),
+        }),
       },
       config: { me: 'agent-1@example.invalid' },
       relay: () =>
@@ -256,6 +284,7 @@ const solveWithFallback = async (
         posted.push(text);
         return { messageId: `m${posted.length}` };
       },
+      status: { signal: () => undefined },
     },
     { reason: 'signing up to the shop' }
   );
@@ -506,8 +535,17 @@ test.skipIf(!available)(
       provider: 'siteOwn',
       puzzle: 'imageTiles',
       why: 'imageChallenge',
-      next: "This kind of human check is one a person has to complete. Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they, or a team owner or admin if they can't, can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.",
+      next: nextStep({
+        outcome: 'unsupported',
+        provider: 'siteOwn',
+        puzzle: 'imageTiles',
+        why: 'imageChallenge',
+      }),
     });
+    // The hand-off says why: a puzzle the solver couldn't clear.
+    expect(answer.next).toStartWith(
+      "This check is a picture or slider puzzle the solver couldn't clear."
+    );
     expect(await pageUrl()).toBe('/image-tiles');
     expect(fixture.seen.slice(before).at(-1)?.body).toEqual({
       observed: { outcome: 'unsupported' },
@@ -633,8 +671,11 @@ test.skipIf(!available)(
     expect(answer).toEqual({
       outcome: 'budgetExceeded',
       limit: 'daily',
-      next: "Automatic solving is paused for now (the daily limit). Stop working on this page and don't call solveCaptcha again for it. Tell your owner the website wants a human check that a person has to complete in your browser: they, or a team owner or admin if they can't, can Take over your screen (send them the screen link if there is one), complete it, then Hand back. Carry on once they hand it back.",
+      next: nextStep({ outcome: 'budgetExceeded', limit: 'daily' }),
     });
+    expect(answer.next).toStartWith(
+      'Automatic solving is paused: it reached its daily limit.'
+    );
     expect(faux.state.callCount).toBe(0);
     expect(spent).toEqual([]);
     expect(fixture.seen.slice(before).at(-1)?.body).toEqual({

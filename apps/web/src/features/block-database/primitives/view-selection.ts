@@ -15,7 +15,7 @@ import {
 
 export function createDatabaseViewSelection(
   userId: Accessor<string | undefined>,
-  storage: ReturnType<typeof createUserScopedStorage>
+  storage: Pick<ReturnType<typeof createUserScopedStorage>, 'read' | 'write'>
 ) {
   const persisted = createMemo(() => {
     const id = userId();

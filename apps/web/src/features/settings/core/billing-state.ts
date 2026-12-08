@@ -20,7 +20,8 @@ export type BillingInput = {
   /** Undefined until the server confirms eligibility; never advertise a trial then. */
   trialEligible?: boolean;
   existingSubscription?: boolean;
-  /** The current paid license is still the Pro trial. Max does not inherit it. */
+  /** The subscription is still in its Pro trial; its first seat above Pro
+   * ends it. */
   trialing?: boolean;
   /** How the paid subscription bills, when known; plan changes keep it. */
   interval?: BillingInterval;
@@ -38,17 +39,21 @@ export function resolvePlanTier(
 export function getBillingState(input: BillingInput) {
   const tier = resolvePlanTier(input.summary?.tier, input.hasPaid);
   const billedThroughTeam = input.summary?.canManageBilling === false;
+  // Only the team owner buys, and what they buy is the team's: a member who
+  // isn't the owner never gets a checkout or a plan change, even when they
+  // still pay for a plan of their own. That member keeps Manage, to cancel it.
+  const buysForSelfOrTeam = !input.teamRole || input.teamRole === 'owner';
   const isOwnerOrSolo =
-    !input.teamRole ||
-    input.teamRole === 'owner' ||
-    input.summary?.canManageBilling === true;
+    buysForSelfOrTeam || input.summary?.canManageBilling === true;
   return {
     ...input,
     tier,
     billedThroughTeam,
     canManageBilling: input.canManageSubscription && isOwnerOrSolo,
     canChangePlan:
-      input.teamReady !== false && input.canManageSubscription && isOwnerOrSolo,
+      input.teamReady !== false &&
+      input.canManageSubscription &&
+      buysForSelfOrTeam,
   };
 }
 

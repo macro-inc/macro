@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    DELETE FROM imap_location_retirements\n                    WHERE link_id = $1 AND folder_id = $2 AND uid_validity = $3\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "f76cf7283057373ca22f55e966851fc0187f715dba1862cf900f4133066ab0c7"
+}

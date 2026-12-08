@@ -12,6 +12,7 @@ import type { Guard } from '../behavior/agent/guard.ts';
 import { guards as realGuards } from '../behavior/agent/guards/index.ts';
 import { profile } from '../behavior/agent/profile.ts';
 import type { Trace } from '../behavior/agent/trace.ts';
+import { aboutSection } from '../behavior/capabilities/about/prompt.ts';
 import { starterPrinciples } from '../behavior/capabilities/identity/principles.ts';
 import {
   givenName,
@@ -20,6 +21,7 @@ import {
 import tasksText from '../behavior/capabilities/later/handed.md' with {
   type: 'text',
 };
+import { defaultSettings } from '../behavior/capabilities/settings/registry.ts';
 import { noIdentity } from '../behavior/context/identity.ts';
 import { charter } from '../behavior/prompt/charter.ts';
 import { fill } from '../behavior/prompt/fill.ts';
@@ -199,6 +201,16 @@ const systemPromptOf = (
       charter({ principles, standing: fixture.standing ?? '' })
     ),
     unknown(givenName(evalAgent.name)),
+    aboutSection({
+      name: evalAgent.name,
+      owner: 'Olive',
+      team: 'Eval',
+      computer: true,
+      email: evalAgent.email,
+      voice: 'aura-2-thalia-en',
+      settings: defaultSettings,
+      spend: { todayUsd: 0, last30DaysUsd: undefined },
+    }),
     fill(tasksText, {
       tasks:
         fixture.seed.handed.length === 0
@@ -338,6 +350,7 @@ export const runOnce = async (
       meter,
       runDirectory,
       models: options.models,
+      ownerTimeZone: fixture.seed.ownerTimeZone,
     });
     const state = { code: built.code };
     const started = Date.now();

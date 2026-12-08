@@ -14,7 +14,7 @@ import { useNamedPeople } from '@queries/contacts/named-people';
 import { threadRepliesQueryOptions } from '@queries/messages/thread-replies';
 import { messageTimelineQueryOptions } from '@queries/messages/timeline';
 import { useSearchChannelQuery } from '@queries/soup/search';
-import { ChannelSortTimestamp } from '@service-search/generated/models';
+import { ChannelSortTimestamp } from '@service-search/generated/models/channelSortTimestamp';
 import {
   type Accessor,
   createEffect,
@@ -24,6 +24,7 @@ import {
 import type { SearchHighlightTermsLookup } from '../Message/context';
 import {
   channelFindPersonNames,
+  loadNextChannelFindPage,
   readChannelFindQuery,
 } from './channel-find-query';
 
@@ -41,6 +42,8 @@ type CreateChannelFindBarOptions = {
   goToMessage: (messageId: string, replyId?: string) => void;
   clearSelection: () => void;
   isMessageLoaded: (messageId: string) => boolean;
+  /** Takes focus when the bar closes with nowhere to give it back to. */
+  focusMessageList: () => void;
 };
 
 export type ChannelFindBar = FindBarController & {
@@ -222,6 +225,8 @@ export function createChannelFindBar(
         // otherwise wrapping would jump to a "last" result that isn't truly
         // the global oldest hit.
         wrapPrevious: () => !searchQuery.hasNextPage,
+        wrapNext: () => !searchQuery.hasNextPage,
+        loadNextPage: () => loadNextChannelFindPage(searchQuery),
         navigate: (result) => {
           if (result.threadId) {
             options.goToMessage(result.threadId, result.messageId);
@@ -229,6 +234,7 @@ export function createChannelFindBar(
             options.goToMessage(result.messageId);
           }
         },
+        key: (result) => result.messageId,
       };
     },
     {
@@ -236,6 +242,7 @@ export function createChannelFindBar(
         options.clearSelection();
         retryFailedNames();
       },
+      fallbackFocus: options.focusMessageList,
     }
   );
 

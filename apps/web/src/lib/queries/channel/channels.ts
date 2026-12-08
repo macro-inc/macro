@@ -166,13 +166,10 @@ export function usePatchChannelMutation(callbacks?: PatchChannelCallbacks) {
           if (typeof vars.auto_join_team === 'boolean') {
             await invalidateChannelParticipants(vars.channelId);
           }
-          toast.success(
-            vars.convert_to_team_channel === true
-              ? 'Channel converted to a team channel'
-              : vars.auto_join_team
-                ? 'Team auto-join enabled'
-                : 'Team auto-join disabled'
-          );
+          // The auto-join switch shows its own state.
+          if (vars.convert_to_team_channel === true) {
+            toast.success('Channel converted to a team channel');
+          }
         },
         onError: (error) => {
           console.error('failed to update channel settings', error);

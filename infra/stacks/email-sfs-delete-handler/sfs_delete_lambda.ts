@@ -5,7 +5,7 @@ import { CLOUD_TRAIL_SNS_TOPIC_ARN, stack } from '../../packages/shared';
 
 const EMAIL_LAMBDA_BASE_NAME = 'email_sfs_delete_handler';
 const REPO_ROOT = '../../..';
-const HANDLER_BASE = `${REPO_ROOT}/services/${EMAIL_LAMBDA_BASE_NAME}`;
+const HANDLER_BASE = `${REPO_ROOT}/services/email_sfs_delete_service`;
 const ZIP_LOCATION = `${REPO_ROOT}/target/lambda/${EMAIL_LAMBDA_BASE_NAME}/bootstrap.zip`;
 
 export type EnvVars = {

@@ -1,0 +1,34 @@
+[package]
+edition = "2024"
+name = "github_pull_requests_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["service", "github_pull_requests_core/default"]
+s3 = ["dep:aws-sdk-s3"]
+schema = ["git_patch/schema", "github_pull_requests_core/schema"]
+service = ["github_pull_requests_core/service"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+aws-sdk-s3 = { workspace = true, optional = true }
+chrono = { workspace = true }
+filter_ast = { workspace = true }
+git_patch = { workspace = true }
+github_pull_requests_core = { workspace = true, default-features = false  }
+item_filters = { workspace = true, default-features = true }
+macro_user_id = { workspace = true }
+pagination_types = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+foreign_entity_core = {workspace = true,  default-features = false}
+foreign_entity_outbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

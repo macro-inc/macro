@@ -1,12 +1,18 @@
 import { usePreference } from '@app/preferences/use-preference';
+import type { SplitHandle } from '@components/app/split-layout/layoutManager';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { useSettingsState } from '@core/constant/SettingsState';
-import { idToDisplayName } from '@core/user/util';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type EntityData, isCrmCompanyEntity } from '@entity';
-import { COMPANY_STAGE_OPTIONS } from '@entity/utils/task-properties';
-import { SYSTEM_PROPERTY_IDS } from '@property/constants';
-import { batch, createEffect, createRenderEffect, on, untrack } from 'solid-js';
+import type { EntityData } from '@entity';
+import {
+  type Accessor,
+  batch,
+  createEffect,
+  createRenderEffect,
+  on,
+  untrack,
+} from 'solid-js';
+import type { SoupRow, SoupState } from '../next-soup/create-soup-state';
 import type { Query } from '../next-soup/filters/filter-store';
 import type { SetPredicatesInput } from '../next-soup/filters/filter-store/predicates-store';
 import {
@@ -18,11 +24,8 @@ import { createSoupViewState } from '../next-soup/soup-view/soup-view-context';
 import { useSoupFilterPersistence } from '../next-soup/use-soup-filter-persistence';
 import { openEntityInSplitFromUnifiedList } from '../next-soup/utils';
 import type { CrmContext } from './context/crm-context';
-import type { DealStages } from './context/crm-sources';
 import type { CrmRoute, CrmWorkspace } from './context/workspace-context';
 import type { CrmViewConfig } from './core/saved-view';
-import { createCrmCollectionFilters } from './filter-adapter';
-import { COMPANY_GROUP_OPTIONS } from './group-options';
 import {
   createCompanySearch,
   legacySearchFilter,
@@ -34,57 +37,51 @@ import {
 } from './primitives/people-visibility';
 import { createSettingsPage } from './primitives/settings-page';
 
-// The filter context lands in cached soup query meta, so its stage resolvers
-// close over the deal stages only, never this workspace's scope (see "Query
-// callback lifetimes" in apps/web/AGENTS.md).
-function stageFilterResolvers(stages: DealStages) {
-  return {
-    resolveCompanyStage: (entity: EntityData) =>
-      isCrmCompanyEntity(entity) ? stages.resolveStage(entity) : undefined,
-    companyStageLabel: stages.stageLabel,
+export type CrmWorkspaceSoupContext = Pick<
+  CrmWorkspace,
+  | 'soup'
+  | 'source'
+  | 'queryFilters'
+  | 'searchText'
+  | 'setSearchText'
+  | 'activeTab'
+  | 'setActiveTab'
+> &
+  Pick<ReturnType<typeof createSoupViewState>['context'], 'initialize'>;
+
+type CrmWorkspaceDeps<TContext extends CrmWorkspaceSoupContext> = {
+  soup: SoupState;
+  panel: {
+    splitHotkeyScope: string;
+    isPanelActive: Accessor<boolean>;
+    panelRef: Accessor<HTMLElement | null>;
+    handle: Pick<
+      SplitHandle,
+      'currentEntryState' | 'setDisplayName' | 'captureEntryState'
+    >;
   };
-}
+  persistFilters: Accessor<boolean>;
+  createSoupView: (args: {
+    filterPersistence: Accessor<boolean>;
+    soup: SoupState;
+    extensions: {
+      filterContext: () => { crmRemovedPeopleTeamId: string | undefined };
+    };
+  }) => { context: TContext; rows: Accessor<SoupRow[]> };
+  sortPref: readonly [Accessor<string[]>, (ids: string[]) => void];
+  openTeamSettings: () => void;
+  openCompany: (entity: EntityData, newSplit: boolean) => void;
+};
 
-function resolveInitialGroupBy(
-  initialCrmView: CrmViewConfig | undefined,
-  persistedGroupBy: string | null | undefined,
-  fallbackPreset: ReturnType<typeof getViewPreset>
-) {
-  if (initialCrmView) return initialCrmView.groupBy ?? undefined;
-  if (persistedGroupBy != null) return persistedGroupBy;
-  return fallbackPreset?.groupBy;
-}
-
-function applySharedSubFilters(
-  initialCrmView: CrmViewConfig,
-  soupView: {
-    setStageFilter(stages: string[]): void;
-    setOwnerFilter(owners: string[]): void;
-  },
-  predicates: {
-    isActive(id: string): boolean;
-    toggle(input: { and: string[] }): void;
-  }
-) {
-  const stages = initialCrmView.stageFilter ?? [];
-  soupView.setStageFilter(stages);
-  if (stages.length > 0 !== predicates.isActive('company-stage')) {
-    predicates.toggle({ and: ['company-stage'] });
-  }
-  const owners = initialCrmView.ownerFilter ?? [];
-  soupView.setOwnerFilter(owners);
-  if (owners.length > 0 !== predicates.isActive('company-owner')) {
-    predicates.toggle({ and: ['company-owner'] });
-  }
-}
-
-export function createCrmWorkspace(
-  crm: CrmContext,
+export function createCrmWorkspaceWithDeps<
+  TContext extends CrmWorkspaceSoupContext,
+>(
+  crm: Pick<CrmContext, 'createTeamSource' | 'isTeamAdmin' | 'userId'>,
   route: CrmRoute,
-  sharedView?: CrmViewConfig
+  sharedView: CrmViewConfig | undefined,
+  deps: CrmWorkspaceDeps<TContext>
 ) {
-  const soup = useSoup();
-  const panel = useSplitPanelOrThrow();
+  const { soup, panel } = deps;
   const team = crm.createTeamSource();
   const isAdmin = crm.isTeamAdmin();
   const peopleVisibility = createPeopleVisibility({
@@ -96,44 +93,17 @@ export function createCrmWorkspace(
     isAdmin,
     activeTab: route.tab,
   });
-  const stages = crm.createDealStages();
-  const stageResolvers = stageFilterResolvers(stages);
-  const [persistFilters] = useSoupFilterPersistence();
-  const filters = createCrmCollectionFilters(crm, soup, persistFilters, stages);
-  const state = createSoupViewState({
-    filterPersistence: persistFilters,
+  const state = deps.createSoupView({
+    filterPersistence: deps.persistFilters,
     soup,
     extensions: {
-      propertyGrouping: {
-        value: (entity, id) =>
-          id === SYSTEM_PROPERTY_IDS.STAGE
-            ? (stageResolvers.resolveCompanyStage(entity) ?? '')
-            : undefined,
-        label: (value, id) =>
-          id === SYSTEM_PROPERTY_IDS.STAGE
-            ? stages.stageLabel(value)
-            : id === SYSTEM_PROPERTY_IDS.COMPANY_OWNER
-              ? idToDisplayName(value) || undefined
-              : undefined,
-        order: (id) =>
-          id === SYSTEM_PROPERTY_IDS.STAGE
-            ? stages.stages().map((stage) => stage.id)
-            : COMPANY_STAGE_OPTIONS.map((option) => String(option.value)),
-      },
       filterContext: () => ({
-        ...stageResolvers,
         crmRemovedPeopleTeamId: peopleVisibility.removedTeamId(),
-        owners: filters.state.ownerFilter(),
-        stages: filters.state.stageFilter(),
       }),
-      selectFilters: filters.facets,
-      groupOptions: {
-        visible: () => true,
-        options: COMPANY_GROUP_OPTIONS,
-      },
     },
   });
-  const soupView = { ...state.context, ...filters.state };
+  const soupView = state.context;
+  const setSoupActiveTab = soupView.setActiveTab;
   const companySearch = createCompanySearch({
     filters: soupView.queryFilters,
     searchService: soupView.setSearchText,
@@ -166,21 +136,9 @@ export function createCrmWorkspace(
 
   const persistedSearchText = entryState?.['search.text'] as string | undefined;
 
-  const persistedGroupBy = entryState?.['soup.groupBy'] as
-    | string
-    | null
-    | undefined;
-
   const persistedActiveTab = entryState?.['soup.tab'] as string | undefined;
 
-  const persistedCollapsedGroups = entryState?.['soup.collapsedGroups'] as
-    | string[]
-    | undefined;
-
-  const [sortPref, setSortPref] = usePreference<string[]>(
-    'macro:pref:soup:companies:sort',
-    { default: [] }
-  );
+  const [sortPref, setSortPref] = deps.sortPref;
   const initialCrmView = sharedView;
 
   // A default saved view only applies to a fresh Customers entry. Restored
@@ -199,11 +157,6 @@ export function createCrmWorkspace(
       initialUrlTab ??
       persistedActiveTab ??
       VIEW_TAB_PRESETS.companies.default);
-  const initialGroupBy = resolveInitialGroupBy(
-    initialCrmView,
-    persistedGroupBy,
-    fallbackPreset
-  );
 
   // Restore before child controls mount; shared links take precedence over storage.
   let init = false;
@@ -239,19 +192,13 @@ export function createCrmWorkspace(
       const sortIds = initialCrmView?.sort ?? sortPref();
       const initialSortIds = sortIds.length > 0 ? sortIds : ['updated_at'];
 
-      soup.grouping.setActiveGroupId(initialGroupBy);
-      soup.grouping.collapseAll(persistedCollapsedGroups ?? []);
       soup.sort.setAll(
         initialSortIds as Parameters<typeof soup.sort.setAll>[0]
       );
 
-      soupView.setActiveTab(initialActiveTab);
+      setSoupActiveTab(initialActiveTab);
       if (initialActiveTab !== untrack(route.tab)) {
         route.setTab(initialActiveTab, { replace: true });
-      }
-
-      if (initialCrmView) {
-        applySharedSubFilters(initialCrmView, soupView, soup.predicates);
       }
     });
   });
@@ -265,13 +212,12 @@ export function createCrmWorkspace(
           untrack(soupView.activeTab) ?? VIEW_TAB_PRESETS.companies.default;
         if (target === current) return;
         batch(() => {
-          soupView.setActiveTab(target);
+          setSoupActiveTab(target);
           if (target in VIEW_TAB_PRESETS.companies.tabs) {
             const tabPreset = getViewPreset('companies', target);
             if (tabPreset) {
               soupView.queryFilters.replace(tabPreset.filters);
               soup.predicates.set(tabPreset.clientFilters);
-              soup.grouping.setActiveGroupId(tabPreset.groupBy);
             }
           }
         });
@@ -308,7 +254,7 @@ export function createCrmWorkspace(
   ) => {
     const previous =
       untrack(soupView.activeTab) ?? VIEW_TAB_PRESETS.companies.default;
-    const resolved = soupView.setActiveTab(next);
+    const resolved = setSoupActiveTab(next);
     const target =
       (typeof next === 'function' ? resolved : next) ??
       VIEW_TAB_PRESETS.companies.default;
@@ -319,9 +265,16 @@ export function createCrmWorkspace(
   };
   // Setter<string | undefined> has a zero-argument overload a wrapper cannot match.
   const wrappedSetActiveTab = setActiveTab as CrmWorkspace['setActiveTab'];
-  state.context.setActiveTab = wrappedSetActiveTab;
+  // Keep SoupViewStateProvider's context separate from soupView so wrapping
+  // setActiveTab never overwrites the underlying setter it delegates to.
+  const providerState = {
+    ...state,
+    context: {
+      ...soupView,
+      setActiveTab: wrappedSetActiveTab,
+    },
+  };
 
-  const { openSettings } = useSettingsState();
   const settings = createSettingsPage(() =>
     [
       route.tab(),
@@ -338,21 +291,13 @@ export function createCrmWorkspace(
     setSearchText: companySearch.set,
     peopleVisibility,
     setActiveTab: wrappedSetActiveTab,
+    withReplaceHistory,
     host: {
       scopeId: panel.splitHotkeyScope,
       isActive: panel.isPanelActive,
       focus: () => panel.panelRef()?.focus(),
       captureEntryState: () => panel.handle.captureEntryState(),
-      openCompany: (entity, newSplit) => {
-        fireAndForget(
-          openEntityInSplitFromUnifiedList(entity, {
-            openInNewSplit: newSplit,
-            splitHandle: panel.handle,
-            referredFrom: 'companies',
-          }),
-          'open-entity-in-split'
-        );
-      },
+      openCompany: deps.openCompany,
       settings: {
         ...settings,
         open: () => {
@@ -361,9 +306,46 @@ export function createCrmWorkspace(
           settings.open();
         },
       },
-      openTeamSettings: () => openSettings('Team'),
+      openTeamSettings: deps.openTeamSettings,
       record: route,
     },
   };
-  return { state, context, applyDefaultCrmView, withReplaceHistory };
+  return {
+    state: providerState,
+    context,
+    applyDefaultCrmView,
+    withReplaceHistory,
+  };
+}
+
+export function createCrmWorkspace(
+  crm: CrmContext,
+  route: CrmRoute,
+  sharedView?: CrmViewConfig
+) {
+  const soup = useSoup();
+  const panel = useSplitPanelOrThrow();
+  const [persistFilters] = useSoupFilterPersistence();
+  const sortPref = usePreference<string[]>('macro:pref:soup:companies:sort', {
+    default: [],
+  });
+  const { openSettings } = useSettingsState();
+  return createCrmWorkspaceWithDeps(crm, route, sharedView, {
+    soup,
+    panel,
+    persistFilters,
+    createSoupView: createSoupViewState,
+    sortPref,
+    openTeamSettings: () => openSettings('Team'),
+    openCompany: (entity, newSplit) => {
+      fireAndForget(
+        openEntityInSplitFromUnifiedList(entity, {
+          openInNewSplit: newSplit,
+          splitHandle: panel.handle,
+          referredFrom: 'companies',
+        }),
+        'open-entity-in-split'
+      );
+    },
+  });
 }

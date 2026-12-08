@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { Button, cn } from '@ui';
 import type { ParentProps } from 'solid-js';
+import { calendarEventColorStyle } from '../../core/calendar-color';
 import type { CalendarEvent, CalendarTimeFormat } from '../../types';
 import { formatEventSchedule } from '../../utils/event-schedule';
 import {
@@ -45,7 +46,7 @@ export function AgendaEventRow(props: AgendaEventRowProps) {
         class="calendar-agenda-event min-w-0 flex-1 overflow-hidden"
         data-response-status={response()}
         data-selected={props.selected || undefined}
-        style={{ '--event-calendar-color': props.event.calendar.color }}
+        style={calendarEventColorStyle(props.event.calendar)}
       >
         <Button
           variant="ghost"

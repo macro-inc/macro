@@ -1,0 +1,26 @@
+[package]
+edition = "2024"
+name = "ai_usage_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+opentelemetry = { workspace = true, features = ["trace"] }
+tracing-opentelemetry = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+ai_usage_core = { workspace = true, default-features = false }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+macro_env_var = { workspace = true }
+macro_user_id = { workspace = true, features = ["schema"] }
+macro_uuid = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = { workspace = true }
+
+[dev-dependencies]
+macro_db_migrator = { workspace = true }

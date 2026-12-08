@@ -1,7 +1,7 @@
 import { t } from '@app/lib/i18n';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import type { ComputerOffer } from '@service-auth/computers';
 import { ActionDialogShell, Button, Input } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import {
   createSignal,
   createUniqueId,
@@ -10,7 +10,7 @@ import {
   Show,
   Switch,
 } from 'solid-js';
-import { formatQuote, type OfferFailure } from '../core/computer-display';
+import type { OfferFailure } from '../core/computer-display';
 import {
   ComputerOfferLine,
   ComputerOfferSkeleton,
@@ -26,9 +26,9 @@ function OfferFailureNotice(props: { failure: OfferFailure }) {
 }
 
 /**
- * Guided setup's first step: see the computer and its exact price, and name
- * it, before it is added to the subscription. Without `offer` it shows the
- * offer loading, or `failure` and its remedy.
+ * Guided setup's first step: see the computer and name it, then get it; it's
+ * included with the team's plan. Without `offer` it shows the offer loading,
+ * or `failure` and its remedy.
  */
 export function ComputerPurchaseStep(props: {
   /** Guided setup's step header, above the title. */
@@ -42,8 +42,6 @@ export function ComputerPurchaseStep(props: {
   defaultName: string;
   pending: boolean;
   error?: string;
-  /** The card was declined: Update card beside the notice, Try again on Buy. */
-  declined?: boolean;
   /** No host had room when Buy was pressed; it reads as sold out. */
   noRoom?: boolean;
   /** Under Buy: what happens after it. */
@@ -71,17 +69,8 @@ export function ComputerPurchaseStep(props: {
     const offer = shown();
     return offer && !offer.soldOut ? offer : undefined;
   };
-  // No host can run one: there is nothing to name, price or buy.
+  // No host can run one: there is nothing to name or get.
   const soldOut = () => props.offer?.soldOut === true;
-
-  const buyLabel = () => {
-    const chosen = onSale();
-    if (!chosen) return t('computers.buy');
-    if (chosen.quote.amount === 0) return t('settingsBilling.buyIncluded');
-    const price = formatQuote(chosen.quote);
-    if (props.declined) return t('computers.tryAgainPriced', { price });
-    return t('settingsBilling.buyPriced', { price });
-  };
 
   const confirm = () => {
     if (props.pending || !onSale()) return;
@@ -139,28 +128,11 @@ export function ComputerPurchaseStep(props: {
                   />
                 </div>
 
-                {/* The price is on the computer and on Buy; one line says how it bills. */}
                 <p class="text-xs text-ink-muted">
-                  {t('settingsBilling.proration')}
+                  {t('computers.includedWithPlan')}
                 </p>
 
                 <Switch>
-                  <Match when={props.declined}>
-                    <FailureNotice
-                      actions={
-                        <Button
-                          type="button"
-                          variant="secondary"
-                          size="sm"
-                          onClick={props.onBilling}
-                        >
-                          {t('computers.updateCard')}
-                        </Button>
-                      }
-                    >
-                      {t('computers.declined')}
-                    </FailureNotice>
-                  </Match>
                   <Match when={props.noRoom}>
                     <FailureNotice>{t('computers.noRoom')}</FailureNotice>
                   </Match>
@@ -195,8 +167,8 @@ export function ComputerPurchaseStep(props: {
               disabled={props.pending || !onSale()}
               onClick={confirm}
             >
-              <Show when={props.pending} fallback={buyLabel()}>
-                <SpinnerIcon class="size-4 animate-spin" />
+              <Show when={props.pending} fallback={t('computers.buy')}>
+                <Spinner size="sm" decorative />
                 {t('computers.gettingIt')}
               </Show>
             </Button>
@@ -231,9 +203,6 @@ export function ComputerPurchaseStep(props: {
               </Match>
               {/* The button says it is getting the computer. */}
               <Match when={props.pending}>{null}</Match>
-              <Match when={props.declined}>
-                {t('computers.declinedCaption')}
-              </Match>
             </Switch>
           </p>
         </Show>

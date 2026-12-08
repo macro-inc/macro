@@ -3,17 +3,22 @@ import type { Source } from '@macro-inc/muppet/core/event';
 import type { Fired } from '@macro-inc/muppet/utilities/schedules';
 import { instant } from '@macro-inc/muppet/utilities/time';
 import { z } from 'zod';
-import { budgetNotice, budgetRefused } from '../../agent/budget.ts';
 import { longestWakeMs } from '../../agent/profile.ts';
 import type { Wakes } from '../../agent/wakes.ts';
 import type { Chat } from '../../capabilities/chat/macro.ts';
 import { deliveryIn, type Receipts } from '../../capabilities/chat/receipts.ts';
 import { logs, type Paths } from '../../capabilities/heartbeat/config.ts';
-import { beatOf, type Needs } from '../../capabilities/heartbeat/live.ts';
+import { restartPass } from '../../capabilities/heartbeat/idle-restart.ts';
+import {
+  beatOf,
+  type Needs,
+  restartPassOf,
+} from '../../capabilities/heartbeat/live.ts';
 import { lateLine, lateRequest } from '../../capabilities/heartbeat/prompt.ts';
 import {
   Act,
   actionOf,
+  restartCheck,
   tick,
   watched,
 } from '../../capabilities/heartbeat/schedules.ts';
@@ -78,8 +83,13 @@ const armTry = async (
   after: Temporal.Duration
 ): Promise<void> => {
   const { traceparent, ...act } = Act.parse(fired.data);
+  // A try of the runtime's own wake (the introduction) stays its own.
+  const current = (await schedules.list()).find(
+    (each) => each.name === fired.name
+  );
   const set = await schedules.set(fired.name, {
     at: clock.now().add(after).toString(),
+    ...(current?.schedule.internal === true ? { internal: true } : {}),
     why:
       attempt > owed.tries
         ? 'every wake owed the owner a DM and sent none: send the fallback'
@@ -195,6 +205,13 @@ export const heartbeatHandlers = (
       (sources) => sources.schedules,
       async (fired, context) => {
         const { heartbeat, log, schedules, chat, config, disk } = context;
+        // Every minute: its decisions are in the heartbeat log, not a line per firing.
+        if (fired.name === restartCheck) {
+          const ports = restartPassOf(context);
+          if (ports !== undefined)
+            await restartPass(ports, heartbeat.restartSaid);
+          return;
+        }
         await log.event(logs.schedules, {
           name: fired.name,
           due: fired.due,
@@ -261,6 +278,22 @@ export const heartbeatHandlers = (
           return;
         }
         const owed = action.owesOwnerDm;
+        const delivered = async (dm: OwedDm): Promise<void> => {
+          if (dm.deliveredFile !== undefined)
+            await disk.write(
+              dm.deliveredFile,
+              `${context.clock.now().toString()}\n`
+            );
+        };
+        // The owner already has it (a stop between writing that and removing
+        // the schedule): never a second one.
+        if (
+          owed?.deliveredFile !== undefined &&
+          (await disk.exists(owed.deliveredFile))
+        ) {
+          await finish();
+          return;
+        }
         if (owed !== undefined && owed.attempt > owed.tries) {
           // Every try's wake ended without the DM: the fallback, with no
           // model. One that can't be sent fires again in a minute.
@@ -273,6 +306,7 @@ export const heartbeatHandlers = (
               await armTry(context, fired, owed, owed.attempt, retryAfter);
               throw error;
             }
+            await delivered(owed);
             await finish();
           });
           return;
@@ -314,6 +348,7 @@ export const heartbeatHandlers = (
                 }
                 span.set('agent.schedule.owner_dm', posted ? 'posted' : 'none');
                 if (posted) {
+                  await delivered(owed);
                   await finish();
                   return;
                 }
@@ -346,17 +381,5 @@ export const heartbeatHandlers = (
           },
           check.traceparent
         );
-      }
-    )
-    .on(
-      (sources) => sources.hooks.failed,
-      async (failure, context) => {
-        if (failure.kind !== 'wake') return;
-        // A wake the budget refused never ran: the owner is told the first
-        // time each day.
-        if (!budgetRefused(failure.error)) return;
-        const notice = budgetNotice(failure.error);
-        if (notice !== undefined)
-          await context.chat.dm(context.config.owner, notice);
       }
     );

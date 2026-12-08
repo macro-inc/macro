@@ -36,6 +36,7 @@ const mocks = vi.hoisted(() => ({
   dm: vi.fn(),
   group: vi.fn(),
   message: vi.fn(),
+  timeZone: 'UTC',
 }));
 vi.mock('@service-storage/websocket', () => ({
   storageWS: { reconnectIfDisconnected: vi.fn() },
@@ -52,7 +53,10 @@ vi.mock('@app/signal/splitLayout', () => ({
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({
-    openWithSplit: (content: unknown) => mocks.replace({ next: content }),
+    openWithSplit: (content: unknown) => {
+      mocks.replace({ next: content });
+      return { status: 'opened' };
+    },
   }),
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -270,6 +274,7 @@ async function withActions<T>(
         {
           navigate: (next) => mocks.replace({ next }),
           intent: () => snapshot.intent,
+          eventTimeZone: () => mocks.timeZone,
         }
       );
       return await run(actions);
@@ -293,6 +298,7 @@ beforeEach(() => {
   mocks.definitionsWait.mockResolvedValue(undefined);
   mocks.accountCurrent = true;
   mocks.referencesUnavailable = false;
+  mocks.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   mocks.session.mockReturnValue('session');
   mocks.saveEmail.mockResolvedValue({
     draftId: 'draft',
@@ -312,7 +318,11 @@ describe('destination adapters', () => {
         await createInputActions(
           () => input('email').fields,
           'macro|me@example.com',
-          { navigate: (next) => mocks.replace({ next }), intent: () => 'email' }
+          {
+            navigate: (next) => mocks.replace({ next }),
+            intent: () => 'email',
+            eventTimeZone: () => mocks.timeZone,
+          }
         ).connectGoogle();
         expect(mocks.connectGoogle).toHaveBeenCalledWith({
           scopes: 'gmail_and_calendar',
@@ -360,6 +370,7 @@ describe('destination adapters', () => {
       input('search', { query: 'quarterly budget' })
     );
     expect(mocks.replace).not.toHaveBeenCalled();
+    expect(result.takesKeyboard).toBe(true);
     result.open?.();
     expect(mocks.replace).toHaveBeenCalledWith({
       next: expect.objectContaining({
@@ -709,6 +720,7 @@ describe('destination adapters', () => {
           {
             navigate: (next) => mocks.replace({ next }),
             intent: () => submission.intent,
+            eventTimeZone: () => mocks.timeZone,
           }
         );
         expect(mocks.saveEmail).not.toHaveBeenCalled();
@@ -770,6 +782,7 @@ describe('destination adapters', () => {
           {
             navigate: (next) => mocks.replace({ next }),
             intent: () => submission.intent,
+            eventTimeZone: () => mocks.timeZone,
           }
         );
         actions.captureEmailEditor(editor);
@@ -803,6 +816,45 @@ describe('destination adapters', () => {
       })
     );
   });
+  it('creates a weekly event at its clock time in the account’s zone, not the device’s', async () => {
+    mocks.timeZone = 'America/New_York';
+    await execute(
+      input('calendar', {
+        start: '2026-12-07T10:00',
+        end: '2026-12-07T10:30',
+        recurrence: JSON.stringify({
+          frequency: 'WEEKLY',
+          interval: 1,
+          byDay: ['MO'],
+          ends: { kind: 'never' },
+        }),
+      })
+    );
+    expect(mocks.event).toHaveBeenCalledWith(
+      expect.objectContaining({
+        time: {
+          kind: 'timed',
+          startsAt: '2026-12-07T15:00:00.000Z',
+          endsAt: '2026-12-07T15:30:00.000Z',
+          timeZone: 'America/New_York',
+        },
+        recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=MO'],
+      })
+    );
+  });
+  it('asks for an event title, a start, and an end after the start before creating it', async () => {
+    const untitled = input('calendar', { title: ' ' });
+    const unscheduled = input('calendar', { start: '' });
+    const backwards = input('calendar', { end: '2026-10-10T14:00' });
+    const problems = await withActions(untitled, async (actions) =>
+      [untitled, unscheduled, backwards].map(actions.validate)
+    );
+    expect(problems).toEqual([
+      'Add a title',
+      'Enter a start date.',
+      'End time must be after the start time.',
+    ]);
+  });
   it('acknowledges an event whose committed identity is unavailable without an open action', async () => {
     mocks.event.mockResolvedValueOnce(undefined);
     const result = await execute(input('calendar'));
@@ -832,6 +884,7 @@ describe('destination adapters', () => {
           {
             navigate: (next) => mocks.replace({ next }),
             intent: () => snapshot.intent,
+            eventTimeZone: () => mocks.timeZone,
           }
         );
         actions.captureMessageMentions(() => [

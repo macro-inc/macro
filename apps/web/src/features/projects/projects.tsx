@@ -18,18 +18,23 @@ import {
 import {
   enableEntityAppearance,
   enableGantt,
+  enableProjectFolders,
   enableTaskStartDate,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { throwOnErr } from '@core/util/result';
 import { usePropertyUserDisplay } from '@property/hooks/usePropertyUserDisplay';
+import { useWholeDayDates, wholeDayZone } from '@property/utils/whole-day';
 import { queryClient } from '@queries/client';
 import {
   getGraphqlSoupCacheHost,
   getGraphqlSoupClient,
 } from '@service-storage/graphql-soup';
 import { initiativeClient } from '@service-storage/initiative';
+import { applyProjectTemplate } from '@service-storage/project-templates';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createEffect,
@@ -43,6 +48,8 @@ import {
   Suspense,
 } from 'solid-js';
 import { useChangeEntityIcon } from '../entity-appearance/entity-appearance';
+import { projectTemplateApplyInput } from '../project-templates/queries/application';
+import { useProjectTemplates } from '../project-templates/queries/templates';
 import { useProjectSavedViews } from './context/project-saved-views-context';
 import {
   type ProjectsContext,
@@ -58,6 +65,7 @@ import {
 import { createProjectCollectionPersistence } from './project-collection-persistence';
 import { projectCollectionSearch } from './project-collection-search';
 import { ProjectShareLauncher } from './project-share';
+import { createInitiativeInput } from './queries/create-project';
 import { createProjectReferencesQuery } from './queries/project-references';
 import { createProjectSources } from './queries/project-sources';
 import { ProjectAssignment } from './views/project-assignment';
@@ -68,14 +76,43 @@ import { ProjectsList } from './views/projects-list';
 export function createProjectsContext(): ProjectsContext {
   const userId = useUserId();
   const startDates = useFeatureFlag(enableTaskStartDate);
+  const projectFolders = useFeatureFlag(enableProjectFolders);
+  const wholeDays = useWholeDayDates();
+  const templates = useProjectTemplates();
   return {
     ...createProjectSources(
       initiativeClient,
-      { client: getGraphqlSoupClient, cacheHost: getGraphqlSoupCacheHost },
+      {
+        client: getGraphqlSoupClient,
+        cacheHost: getGraphqlSoupCacheHost,
+        wholeDayZone: () => wholeDayZone(wholeDays()),
+      },
       queryClient,
-      userId
+      userId,
+      undefined,
+      async (input) => {
+        if (!templates.enabled() && !input.templateApplication?.request)
+          return throwOnErr(() =>
+            initiativeClient.create(createInitiativeInput(input))
+          );
+        const request = projectTemplateApplyInput(
+          input,
+          Intl.DateTimeFormat().resolvedOptions().timeZone
+        );
+        if (input.templateApplication)
+          input.templateApplication.request ??= structuredClone(request);
+        const result = await throwOnErr(() => applyProjectTemplate(request));
+        if (result.state !== 'complete')
+          throw new Error(
+            `Created ${result.completedTasks} of ${result.totalTasks} starter tasks. Retry to finish this project; clear the draft to start a different project.`
+          );
+        return throwOnErr(() => initiativeClient.get(result.projectId));
+      }
     ),
     startDatesEnabled: () => startDates().enabled,
+    projectFoldersEnabled: () =>
+      !projectFolders().loading && projectFolders().enabled,
+    templates,
     createReferencesSource: (id) => {
       const query = createProjectReferencesQuery(getGraphqlSoupClient, id);
       return {
@@ -95,11 +132,16 @@ export function createProjectsContext(): ProjectsContext {
   };
 }
 
-export function Projects(props: ParentProps) {
-  return <ProjectsContent>{props.children}</ProjectsContent>;
+/** `fallback` is the host's own skeleton while project data first loads. */
+export function Projects(props: ParentProps<{ fallback?: JSX.Element }>) {
+  return (
+    <ProjectsContent fallback={props.fallback}>
+      {props.children}
+    </ProjectsContent>
+  );
 }
 
-function ProjectsContent(props: ParentProps) {
+function ProjectsContent(props: ParentProps<{ fallback?: JSX.Element }>) {
   const context = createProjectsContext();
   return (
     <ErrorBoundary
@@ -114,9 +156,7 @@ function ProjectsContent(props: ParentProps) {
     >
       <Suspense
         fallback={
-          <div role="status" class="p-4 text-ink-muted">
-            Loading projects…
-          </div>
+          props.fallback ?? <Skeleton.List label="Loading projects" count={3} />
         }
       >
         <ProjectsProvider context={context}>{props.children}</ProjectsProvider>

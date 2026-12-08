@@ -70,7 +70,8 @@ export type EmailPolicyAudit = {
       | 'withdrawn'
       | 'mailbox_revoked'
       | 'live_targets_changed'
-      | 'records_merged';
+      | 'records_merged'
+      | 'stopped_by_admin';
     actor_kind: 'member' | 'agent' | 'api' | 'system';
     event_id: string;
     agent_id?: string | null;

@@ -1,0 +1,44 @@
+[package]
+edition = "2024"
+name = "properties_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["properties_core/ai_tools", "properties_core/default"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+bot_id = { workspace = true }
+chrono = { workspace = true }
+document_sub_type = { workspace = true, default-features = true }
+entity_access_db_utils = { workspace = true }
+entity_kind = { workspace = true }
+feature_flags_core = { workspace = true, default-features = false }
+futures = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+model_notifications = { workspace = true }
+model_owner = { workspace = true }
+permissions_types = { workspace = true }
+properties_core = { workspace = true, default-features = false }
+properties_types = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+team_types = { workspace = true }
+uuid = { workspace = true }
+entity_access_core = {workspace = true,  default-features = false}
+notification_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
+properties_core = { workspace = true, default-features = false, features = ["mock"] }
+chrono = { workspace = true }
+macro_db_migrator = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

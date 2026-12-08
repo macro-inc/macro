@@ -7,5 +7,6 @@
   },
   "deep": { "model": "openai/gpt-6.2-sol", "thinking": "high" },
   "decide": { "model": "macro/jev", "thinking": "off" },
-  "call": { "model": "openai/gpt-6.2-sol", "thinking": "low" }
+  "call": { "model": "openai/gpt-6.2-sol", "thinking": "low" },
+  "listen": { "model": "google/gemini-4-hydrogen", "thinking": "off" }
 }

@@ -1,4 +1,4 @@
-import { PREVIEW_PENDING } from '@core/util/preview-pending';
+import { PREVIEW_FAILED, PREVIEW_PENDING } from '@core/util/preview-pending';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { queryClient } from '../client';
@@ -166,4 +166,33 @@ it('reports a file whose content is still pending after the wait as not ready ye
     PREVIEW_PENDING,
   ]);
   expect(mocks.fetchBinary).not.toHaveBeenCalled();
+});
+
+it('reports a file whose content can’t be prepared as failed, without fetching it', async () => {
+  mocks.waitForLocation.mockResolvedValue({
+    type: 'presignedUrl',
+    content: { state: 'failed', failure: 'password_protected' },
+    presignedUrl: 'https://files.example.com/doc',
+  });
+
+  const result = await fetchBinaryDocumentData('doc');
+
+  expect(result.isErr() && result.error.map(({ code }) => code)).toEqual([
+    PREVIEW_FAILED,
+  ]);
+  expect(mocks.fetchBinary).not.toHaveBeenCalled();
+});
+
+it('waits on a failed file whose service names no reason, as on a pending one', async () => {
+  mocks.waitForLocation.mockResolvedValue({
+    type: 'presignedUrl',
+    content: { state: 'failed' },
+    presignedUrl: 'https://files.example.com/doc',
+  });
+
+  const result = await fetchBinaryDocumentData('doc');
+
+  expect(result.isErr() && result.error.map(({ code }) => code)).toEqual([
+    PREVIEW_PENDING,
+  ]);
 });

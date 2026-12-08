@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO hosted_runtime_guest_command (id, computer_id, capability, deadline_ms, traceparent)\n            VALUES ($1, $2, $3, $4, $5)\n            ON CONFLICT (id) DO UPDATE SET\n                sent_at = now(),\n                deadline_ms = EXCLUDED.deadline_ms,\n                traceparent = EXCLUDED.traceparent\n            WHERE hosted_runtime_guest_command.outcome_at IS NULL\n                AND hosted_runtime_guest_command.computer_id = EXCLUDED.computer_id\n                AND hosted_runtime_guest_command.capability = EXCLUDED.capability\n            RETURNING id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "89fc433956e952e92cb5172db0546ed3f405f1ce3a03c4a37757093fa709c6ec"
+}

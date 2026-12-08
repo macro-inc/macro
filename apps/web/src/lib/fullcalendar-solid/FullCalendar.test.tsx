@@ -6,11 +6,20 @@ import {
   CalendarPageRenderer,
   type CalendarPageRenderHandle,
 } from '@app/features/calendar/components/CalendarPageRenderer';
-import { calendarPageDateInfo } from '@app/features/calendar/core/page-range';
+import {
+  calendarPageDateInfo,
+  phoneMonthRange,
+} from '@app/features/calendar/core/page-range';
+import {
+  agendaEventsByDay,
+  agendaWindow,
+} from '@app/features/calendar/primitives/agenda-window';
 import type {
   CalendarEvent,
   CalendarGridPeriodView,
 } from '@app/features/calendar/types';
+import { interfaceLanguage, setInterfaceLanguage } from '@app/lib/i18n';
+import { formatLocalDate } from '@core/util/local-date';
 import {
   Calendar,
   type DatesSetArg,
@@ -18,6 +27,8 @@ import {
 } from '@fullcalendar/core';
 import dayGridPlugin from '@fullcalendar/daygrid';
 import { render, screen, waitFor } from '@solidjs/testing-library';
+import { Calendar as MiniCalendar } from '@ui/components/Calendar';
+import { addDays } from 'date-fns';
 import {
   createContext,
   createSignal,
@@ -44,6 +55,8 @@ class HostResizeObserver implements ResizeObserver {
     this.targets.clear();
   }
 }
+const originalTimeZone = process.env.TZ;
+const originalLanguage = interfaceLanguage();
 beforeEach(() => {
   HostResizeObserver.instances = [];
   vi.stubGlobal('ResizeObserver', HostResizeObserver);
@@ -55,6 +68,9 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  setInterfaceLanguage(originalLanguage);
+  if (originalTimeZone === undefined) delete process.env.TZ;
+  else process.env.TZ = originalTimeZone;
   vi.useRealTimers();
   vi.restoreAllMocks();
   vi.unstubAllGlobals();
@@ -407,6 +423,193 @@ describe('FullCalendar Solid connector', () => {
     calendar: { id: 'calendar', name: 'Calendar', color: '#517be6' },
     visibleCalendars: [],
   };
+
+  it.each([
+    ['UTC', 0],
+    ['UTC', 1],
+    ['America/Los_Angeles', 0],
+    ['America/Los_Angeles', 1],
+    ['Asia/Tokyo', 0],
+    ['Asia/Tokyo', 1],
+  ] as const)(
+    'aligns headers, dates, and events in %s with week start %s',
+    (timeZone, weekStartsOn) => {
+      process.env.TZ = timeZone;
+      const [date, setDate] = createSignal(new Date(2026, 11, 3));
+      const [view, setView] =
+        createSignal<CalendarGridPeriodView>('dayGridMonth');
+      const events = (): CalendarEvent[] => [
+        {
+          ...cachedEvent,
+          start: formatLocalDate(date()),
+          end: formatLocalDate(addDays(date(), 1)),
+          allDay: true,
+        },
+        {
+          ...cachedEvent,
+          id: 'timed-event',
+          start: new Date(
+            date().getFullYear(),
+            date().getMonth(),
+            date().getDate(),
+            9
+          ).toISOString(),
+          end: new Date(
+            date().getFullYear(),
+            date().getMonth(),
+            date().getDate(),
+            10
+          ).toISOString(),
+        },
+      ];
+      let handle: CalendarPageRenderHandle | undefined;
+      const { container } = render(() => (
+        <>
+          <div data-testid="mini">
+            <MiniCalendar
+              value={date()}
+              month={date()}
+              startOfWeek={weekStartsOn}
+              fixedWeeks
+            />
+          </div>
+          <div data-testid="main">
+            <CalendarPageRenderer
+              date={date()}
+              interactive
+              dateInfo={calendarPageDateInfo(date(), view(), {
+                weekStartsOn,
+                showWeekends: true,
+                phone: false,
+              })}
+              events={events()}
+              eventsById={new Map(events().map((event) => [event.id, event]))}
+              settings={{
+                initialView: view(),
+                showWeekends: true,
+                weekStartsOn,
+                timeFormat: '24-hour',
+                useNarrowDayHeaders: false,
+                useNarrowEventContent: false,
+              }}
+              selection={{ color: 'blue' }}
+            >
+              {(grid) => {
+                handle = grid;
+                return null;
+              }}
+            </CalendarPageRenderer>
+          </div>
+        </>
+      ));
+      const mini = container.querySelector('[data-testid="mini"]')!;
+      const main = container.querySelector('[data-testid="main"]')!;
+      // December crosses a month boundary; March and November cross both DST changes.
+      for (const current of [
+        new Date(2026, 11, 3),
+        new Date(2026, 2, 8),
+        new Date(2026, 10, 1),
+      ]) {
+        setDate(current);
+        const key = formatLocalDate(current);
+        const weekday = current.toLocaleDateString('en-US', {
+          weekday: 'short',
+        });
+        const miniWeekdays = [...mini.querySelectorAll('th')].map((cell) =>
+          cell.getAttribute('abbr')?.slice(0, 3)
+        );
+        expect(miniWeekdays).toEqual(
+          weekStartsOn === 0
+            ? ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
+            : ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+        );
+        const miniDay = mini.querySelector(
+          '[aria-selected="true"]'
+        )?.parentElement;
+        const miniColumn = [
+          ...(miniDay?.parentElement?.children ?? []),
+        ].indexOf(miniDay!);
+        expect(miniWeekdays[miniColumn]).toBe(weekday);
+        const phoneRange = phoneMonthRange(current, weekStartsOn);
+        const phoneDays = agendaEventsByDay(
+          events(),
+          phoneRange.start,
+          phoneRange.dayCount
+        );
+        const phoneDay = phoneDays.findIndex(
+          (day) => formatLocalDate(day.date) === key
+        );
+        expect(phoneDay % 7).toBe(miniColumn);
+        expect(phoneDays[phoneDay].events).toHaveLength(2);
+        const agendaRange = agendaWindow(current, 0, weekStartsOn);
+        const agendaDays = agendaEventsByDay(events(), agendaRange.start);
+        expect(
+          agendaDays.find((day) => formatLocalDate(day.date) === key)?.events
+        ).toHaveLength(2);
+        for (const next of [
+          'dayGridMonth',
+          'timeGridWeek',
+          'timeGridDay',
+          'timeGridThreeDay',
+        ] as const) {
+          setView(next);
+          const headers = [...main.querySelectorAll('.fc-col-header-cell')];
+          const expectedWeekdays =
+            next === 'dayGridMonth' || next === 'timeGridWeek'
+              ? miniWeekdays
+              : Array.from(
+                  { length: next === 'timeGridDay' ? 1 : 3 },
+                  (_, index) =>
+                    addDays(current, index).toLocaleDateString('en-US', {
+                      weekday: 'short',
+                    })
+                );
+          expect(
+            headers.map((header) => header.textContent?.trim().split(' ')[0])
+          ).toEqual(expectedWeekdays);
+          const day = main.querySelector(`[data-date="${key}"].fc-daygrid-day`);
+          expect(day).not.toBeNull();
+          expect(day!.querySelector('.fc-event')).not.toBeNull();
+          const column = [
+            ...day!.parentElement!.querySelectorAll('.fc-daygrid-day'),
+          ].indexOf(day!);
+          const header = headers[column];
+          expect(header?.textContent?.trim()).toBe(
+            next === 'dayGridMonth'
+              ? weekday
+              : `${weekday} ${current.getDate()}`
+          );
+          const eventColumn =
+            next === 'dayGridMonth' ? '.fc-daygrid-day' : '.fc-timegrid-col';
+          expect(
+            main.querySelector(`[data-date="${key}"]${eventColumn} .fc-event`)
+          ).not.toBeNull();
+          expect(
+            handle
+              ?.api()
+              ?.getEvents()
+              .map((event) => event.start && formatLocalDate(event.start))
+          ).toEqual([key, key]);
+        }
+      }
+      setInterfaceLanguage('de');
+      setDate(new Date(2026, 11, 3));
+      setView('dayGridMonth');
+      expect(
+        [...main.querySelectorAll('.fc-col-header-cell')].map((cell) =>
+          cell.textContent?.trim()
+        )
+      ).toEqual(
+        weekStartsOn === 0
+          ? ['So', 'Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa']
+          : ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So']
+      );
+      setView('timeGridDay');
+      expect(
+        main.querySelector('.fc-col-header-cell')!.textContent!.trim()
+      ).toBe('Do 3');
+    }
+  );
 
   it('keeps one real grid while dates, event data, interaction, and view types change', () => {
     const mounted = vi.spyOn(Calendar.prototype, 'render');

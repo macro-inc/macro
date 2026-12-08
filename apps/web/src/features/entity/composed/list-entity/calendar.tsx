@@ -8,19 +8,38 @@ import type {
   CalendarEventEntityTime,
 } from '../../types/entity';
 
-const timeOnly = new Intl.DateTimeFormat(undefined, {
+const TIME_ONLY = new Intl.DateTimeFormat(undefined, {
   hour: 'numeric',
   minute: '2-digit',
+  timeZone: 'UTC',
 });
-const stampSameYear = new Intl.DateTimeFormat(undefined, {
+const STAMP_SAME_YEAR = new Intl.DateTimeFormat(undefined, {
   month: 'short',
   day: 'numeric',
+  timeZone: 'UTC',
 });
-const stampOtherYear = new Intl.DateTimeFormat(undefined, {
+const STAMP_OTHER_YEAR = new Intl.DateTimeFormat(undefined, {
   year: '2-digit',
   month: 'numeric',
   day: 'numeric',
+  timeZone: 'UTC',
 });
+
+/** Formats in the device's current zone, as the calendar grid does. A
+ * formatter keeps the zone it was made in, and the device's can change while
+ * the app runs, so the formatters above are fixed to UTC and given the local
+ * wall-clock time, which follows the device. */
+function formatInDeviceZone(date: Date, format: Intl.DateTimeFormat): string {
+  return format.format(
+    Date.UTC(
+      date.getFullYear(),
+      date.getMonth(),
+      date.getDate(),
+      date.getHours(),
+      date.getMinutes()
+    )
+  );
+}
 
 /** Parse an all-day `YYYY-MM-DD` key as a local date, no UTC shift. */
 function parseAllDay(value: string): Date | undefined {
@@ -51,8 +70,8 @@ export function formatStampDate(
   const date = occurrenceStart(time);
   if (!date) return '';
   return date.getFullYear() === new Date().getFullYear()
-    ? stampSameYear.format(date)
-    : stampOtherYear.format(date);
+    ? formatInDeviceZone(date, STAMP_SAME_YEAR)
+    : formatInDeviceZone(date, STAMP_OTHER_YEAR);
 }
 
 /** Time-of-day range for the left detail line; the date rides the stamp. */
@@ -63,9 +82,9 @@ function formatTimeOfDay(time: CalendarEventEntityTime | undefined): string {
   if (Number.isNaN(start.getTime())) return '';
   const end = new Date(time.endsAt);
   if (Number.isNaN(end.getTime()) || end.getTime() === start.getTime()) {
-    return timeOnly.format(start);
+    return formatInDeviceZone(start, TIME_ONLY);
   }
-  return `${timeOnly.format(start)}–${timeOnly.format(end)}`;
+  return `${formatInDeviceZone(start, TIME_ONLY)}–${formatInDeviceZone(end, TIME_ONLY)}`;
 }
 
 /** Plain-text preview of a description that may carry HTML from the source. */
@@ -185,7 +204,7 @@ export function CalendarEventWhen(props: { entity: CalendarEventEntity }) {
     const time = formatTimeOfDay(props.entity.time);
     return time === 'All day'
       ? `${formatStampDate(props.entity.time)} · All day`
-      : `${formatStampDate(props.entity.time)} · ${timeOnly.format(date)}`;
+      : `${formatStampDate(props.entity.time)} · ${formatInDeviceZone(date, TIME_ONLY)}`;
   };
   return (
     <span class="inline-flex min-w-0 items-center gap-1 whitespace-nowrap text-xs text-ink-extra-muted font-normal">

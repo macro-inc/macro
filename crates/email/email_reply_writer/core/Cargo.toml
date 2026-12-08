@@ -1,0 +1,25 @@
+[package]
+edition = "2024"
+name = "email_reply_writer_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+ai_billing_core = { workspace = true }
+ai_usage_core = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+genai_telemetry = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+strum = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

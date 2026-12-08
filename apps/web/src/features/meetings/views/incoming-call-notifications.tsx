@@ -142,6 +142,7 @@ export function IncomingCallNotifications() {
                       <IncomingChannelCallNotification
                         call={call()}
                         concealed={concealed()}
+                        onOpen={() => channelCalls.open(call())}
                         onJoin={() => channelCalls.join(call())}
                         onDecline={() => channelCalls.decline(call())}
                       />

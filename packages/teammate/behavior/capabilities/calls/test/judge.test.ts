@@ -28,6 +28,7 @@ import {
   parseVerdict,
   saysNothing,
   type Verdict,
+  verdictOutcome,
 } from '../judge.ts';
 import type { ActiveMeeting, ChannelMessage } from '../types.ts';
 
@@ -624,4 +625,16 @@ test('a decision reads as one log line', () => {
       createdBy: cy,
     })
   ).toBe('decided c1 stay out (model) Engineers - not its topic');
+});
+
+test("a verdict's span says join, stay out or unreadable, never its reason", () => {
+  expect(
+    verdictOutcome(parseVerdict('{"join": true, "reason": "Drive"}'))
+  ).toEqual({ label: 'join' });
+  expect(
+    verdictOutcome(parseVerdict('{"join": false, "reason": "x"}'))
+  ).toEqual({ label: 'stay_out' });
+  expect(verdictOutcome(parseVerdict('no json'))).toEqual({
+    label: 'unreadable',
+  });
 });
