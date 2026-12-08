@@ -286,6 +286,7 @@ it('marks an unread email with a draft reply in its owning inbox without waiting
     );
     expect(mocks.emailSeen).toHaveBeenCalledExactlyOnceWith({
       threadId: 'unread-thread',
+      unread: true,
     });
     expect(mocks.seen).not.toHaveBeenCalled();
   } finally {

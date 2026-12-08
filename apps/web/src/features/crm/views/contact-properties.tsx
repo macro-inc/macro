@@ -1,13 +1,21 @@
 import { t } from '@app/lib/i18n';
 import { thrownResultErrorHasCode } from '@core/util/result';
 import { useSplitNavigationHandler } from '@core/util/useSplitNavigationHandler';
-import { Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { ContactCompanyProperty } from '../components/contact-company-property';
 import {
   ContactEmailList,
   ContactEmailPill,
 } from '../components/contact-email-property';
+import {
+  ContactLinkedinChip,
+  ContactLinkedinList,
+} from '../components/contact-linkedin-property';
+import {
+  ContactPhoneChip,
+  ContactPhonesList,
+} from '../components/contact-phones-property';
 import { useCrmContext } from '../context/crm-context';
 import {
   type CrmContact,
@@ -72,6 +80,80 @@ export function ContactEmailField(props: {
             });
           }}
         />
+      )}
+    </Show>
+  );
+}
+
+/**
+ * The person's LinkedIn profile: a chip in the header when one is set, and
+ * the editable row in Record details. Servers that predate the field omit it
+ * (`undefined`), and the field then shows nowhere.
+ */
+export function ContactLinkedinField(props: {
+  contact: CrmContact;
+  surface: ContactPropertySurface;
+}) {
+  const mutation = useCrmContext().editContactLinkedin();
+  return (
+    <Show when={props.contact.id} keyed>
+      {(contactId) => (
+        <Show
+          when={props.surface === 'details'}
+          fallback={
+            <Show when={props.contact.linkedinUrl}>
+              {(url) => <ContactLinkedinChip url={url()} />}
+            </Show>
+          }
+        >
+          <ContactLinkedinList
+            url={props.contact.linkedinUrl ?? null}
+            errorMessage={(error) =>
+              thrownResultErrorHasCode(error, 'BAD_REQUEST')
+                ? t('crm.linkedinInvalid')
+                : editError(error)
+            }
+            save={async (url) => {
+              await mutation.mutateAsync({ contactId, url });
+            }}
+          />
+        </Show>
+      )}
+    </Show>
+  );
+}
+
+export function ContactPhonesField(props: {
+  contact: CrmContact;
+  surface: ContactPropertySurface;
+}) {
+  const mutation = useCrmContext().editContactPhones();
+  const enabled = useCrmContext().phoneNumbers;
+  return (
+    <Show when={props.contact.id} keyed>
+      {(contactId) => (
+        <Show when={enabled().enabled && props.contact.phones !== undefined}>
+          <Show
+            when={props.surface === 'details'}
+            fallback={
+              <For each={props.contact.phones}>
+                {(phone) => <ContactPhoneChip phone={phone} />}
+              </For>
+            }
+          >
+            <ContactPhonesList
+              phones={props.contact.phones ?? []}
+              errorMessage={(error) =>
+                thrownResultErrorHasCode(error, 'BAD_REQUEST')
+                  ? t('crm.phoneInvalid')
+                  : editError(error)
+              }
+              save={async (phones) => {
+                await mutation.mutateAsync({ contactId, phones });
+              }}
+            />
+          </Show>
+        </Show>
       )}
     </Show>
   );

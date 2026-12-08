@@ -83,11 +83,12 @@ export function createImageActions(input: ImageActionsInput) {
   const isCopying = () => activeAction() === 'copy';
   const isDownloading = () => activeAction() === 'download';
 
+  /** Resolves to whether the image reached the clipboard (checked in place). */
   const copyToClipboard = async () => {
-    if (isBusy()) return;
+    if (isBusy()) return false;
     setActiveAction('copy');
     try {
-      await copyImageToClipboard(fetchBlobCached, input.src() ?? '');
+      return await copyImageToClipboard(fetchBlobCached, input.src() ?? '');
     } finally {
       setActiveAction(undefined);
     }

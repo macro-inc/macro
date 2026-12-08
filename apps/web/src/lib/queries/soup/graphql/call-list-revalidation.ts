@@ -23,26 +23,50 @@ export function inputCanIncludeCalls(input: unknown): boolean {
   );
 }
 
-function updatesCall(patch: SoupPatch): boolean {
-  if (patch.__typename === 'GraphqlCacheDeletion') {
-    return patch.graphqlTypeName === 'GraphqlSoupCall';
-  }
+function deletesCall(patch: SoupPatch): boolean {
   return (
+    patch.__typename === 'GraphqlCacheDeletion' &&
+    patch.graphqlTypeName === 'GraphqlSoupCall'
+  );
+}
+
+/** The `soupItemKey` of each call a patch updates. */
+function updatedCallKeys(patches: readonly SoupPatch[]): string[] {
+  return patches.flatMap((patch) =>
     patch.__typename === 'SoupUpdated' &&
     patch.item.__typename === 'GraphqlSoupCall'
+      ? [`${patch.item.__typename}:${patch.item.id}`]
+      : []
   );
+}
+
+/** Whether a list's call filter reads call fields an update can change. */
+function filtersCalls(input: unknown): boolean {
+  return soupInputFilters(input)?.callFilter != null;
 }
 
 /**
  * Keep unmaintained call lists current with the server's viewer-scoped patch.
- * This also covers engines that predate the call partition.
+ * This also covers engines that predate the call partition. Once the cache
+ * took the patch, a list that already shows every updated call and does not
+ * filter calls shows the new fields from the cache, with its membership
+ * unchanged, so it reads nothing; a start it does not show yet, a removal,
+ * or a list filtering calls by their fields still reads again.
  */
 export async function revalidateCallListsForSoupUpdates(
-  patches: readonly SoupPatch[]
+  patches: readonly SoupPatch[],
+  cacheEffectsApplied = false
 ): Promise<void> {
-  if (!patches.some(updatesCall)) return;
+  const updated = updatedCallKeys(patches);
+  const deleted = patches.some(deletesCall);
+  if (!deleted && updated.length === 0) return;
   await refreshActiveGraphqlSoupQueries({
-    where: inputCanIncludeCalls,
+    where: (input, query) =>
+      inputCanIncludeCalls(input) &&
+      (deleted ||
+        !cacheEffectsApplied ||
+        filtersCalls(input) ||
+        !updated.every((key) => query.holds?.(key) === true)),
     unmaintainedOnly: true,
   });
 }

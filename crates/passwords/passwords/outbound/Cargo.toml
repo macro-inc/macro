@@ -1,0 +1,50 @@
+[package]
+name = "passwords_outbound"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+agent_credentials = { workspace = true }
+agent_wake = { workspace = true }
+async-trait = { workspace = true }
+aws-sdk-kms = { workspace = true }
+aws-types = { workspace = true }
+base64 = { workspace = true }
+chrono = { workspace = true, features = ["serde"] }
+lazy-regex = { workspace = true }
+lru = { workspace = true }
+macro_db_client = { workspace = true, default-features = true }
+macro_user_id = { workspace = true }
+openbao_client = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+password_import = { workspace = true }
+p256 = { workspace = true }
+passwords_core = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "time"] }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+uuid = { workspace = true, features = ["serde", "v7"] }
+feature_flags_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+jsonwebtoken = { workspace = true }
+macro_aws_config = { workspace = true }
+passwords_core = { workspace = true, default-features = false, features = ["test-utils"] }
+axum = { workspace = true }
+futures = { workspace = true }
+log = { workspace = true }
+macro_db_migrator = { workspace = true }
+opentelemetry-otlp = { workspace = true }
+opentelemetry_sdk = { workspace = true, features = ["trace"] }
+tokio = { workspace = true, features = ["test-util"] }
+tracing-subscriber = { workspace = true }
+url = { workspace = true }
+zeroize = { workspace = true, features = ["derive"] }

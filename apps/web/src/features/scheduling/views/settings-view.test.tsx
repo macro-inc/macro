@@ -827,6 +827,51 @@ it('points a person without a calendar at connecting one instead of a booking li
   expect(saves).not.toHaveBeenCalled();
 });
 
+it('points Availability and Booking page at connecting a calendar too', () => {
+  const { connectCalendar, setSearch, saves } = fixture(undefined, {
+    canTakeBookings: false,
+    saved: false,
+  });
+  setSearch({ tab: 'availability' });
+  expect(
+    screen.getByRole('heading', { name: 'Connect your calendar' })
+  ).toBeTruthy();
+  expect(screen.queryByText('Set your working hours')).toBeNull();
+  expect(
+    screen.queryByText('Create a schedule to start accepting bookings.')
+  ).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Connect calendar' }));
+  expect(connectCalendar).toHaveBeenCalledOnce();
+
+  setSearch({ tab: 'page' });
+  expect(
+    screen.getByRole('heading', { name: 'Connect your calendar' })
+  ).toBeTruthy();
+  expect(screen.queryByRole('textbox', { name: 'Display name' })).toBeNull();
+  expect(
+    screen.queryByRole('button', { name: 'Save booking page' })
+  ).toBeNull();
+  expect(screen.queryByRole('button', { name: 'Copy link' })).toBeNull();
+  expect(saves).not.toHaveBeenCalled();
+});
+
+it('keeps a saved booking page’s tabs after its calendars are gone', () => {
+  const { setSearch } = fixture(undefined, {
+    canTakeBookings: false,
+    saved: true,
+  });
+  setSearch({ tab: 'availability' });
+  expect(
+    screen.queryByRole('heading', { name: 'Connect your calendar' })
+  ).toBeNull();
+  expect(screen.getByRole('button', { name: 'Search schedules' })).toBeTruthy();
+  setSearch({ tab: 'page' });
+  expect(
+    screen.queryByRole('heading', { name: 'Connect your calendar' })
+  ).toBeNull();
+  expect(screen.getByRole('textbox', { name: 'Display name' })).toBeTruthy();
+});
+
 it('keeps a saved booking page’s links after its calendars are gone', () => {
   fixture(undefined, { canTakeBookings: false, saved: true });
   expect(

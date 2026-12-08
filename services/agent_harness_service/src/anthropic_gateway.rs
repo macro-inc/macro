@@ -1,22 +1,20 @@
 //! `/anthropic/v1/*`: the Anthropic Messages API for agent sessions on Macro credits.
 //!
-//! A runtime (Claude Code on a Macro computer) points `ANTHROPIC_BASE_URL` here
-//! and sends its session's egress token as `ANTHROPIC_AUTH_TOKEN`. The request
-//! is forwarded unchanged with Macro's key; the response streams back
-//! unchanged while its `usage` is read and recorded against the session owner.
-//! Only sessions whose bot runs on a Macro computer are served.
+//! A runtime points its Anthropic base URL here and sends its session's egress
+//! token: Claude Code on a Macro computer as `ANTHROPIC_AUTH_TOKEN` (a bearer),
+//! opencode in a managed sandbox as its API key (`x-api-key`). The request is
+//! forwarded unchanged with Macro's key; the response streams back unchanged
+//! while its `usage` is read and recorded against the session owner. Only
+//! sessions whose bot runs on a Macro computer, and the sandboxed coder's
+//! sessions, are served: an external runtime holding a session token runs on
+//! its own provider account.
 
 use std::future::Future;
 use std::pin::Pin;
 use std::sync::Arc;
 use std::time::Duration;
 
-use agent_egress::domain::model::SessionToken;
-use agent_session::domain::{
-    credentials::authenticate_session, model::AgentSession, ports::AgentSessionRepo,
-};
-use ai_billing::{AiAdmissionError, AiAdmissionService};
-use ai_usage::{AiFeature, UsageContext, UsageRecorder};
+use agent_egress_core::model::SessionToken;
 use axum::{
     Json, Router,
     body::{Body, to_bytes},
@@ -30,6 +28,13 @@ use bot_id::BotId;
 use computer_id::ComputerId;
 use futures::StreamExt;
 use tracing::{Instrument, Span, field::Empty};
+use {
+    agent_session_core::credentials::authenticate_session, agent_session_core::model::AgentSession,
+    agent_session_core::ports::AgentSessionRepo,
+};
+use {ai_billing_core::AiAdmissionError, ai_billing_core::AiAdmissionService};
+use {ai_usage_core::AiFeature, ai_usage_core::UsageContext, ai_usage_core::UsageRecorder};
+use {brain_gateway_core::rejection::REFUSAL_HEADER, brain_gateway_core::rejection::RefusalCode};
 
 use usage::{SseUsage, TokenUsage};
 
@@ -49,9 +54,13 @@ enum GatewayModel {
     Opus48,
     Sonnet46,
     Opus55,
+    Opus5,
     Sonnet55,
     Sonnet5,
     Haiku45,
+    /// Haiku 4.5 by its undated alias, as the managed sandbox's opencode
+    /// names it.
+    Haiku45Alias,
     Fable51,
 }
 
@@ -59,9 +68,11 @@ const ALLOWED_MODELS: &[GatewayModel] = &[
     GatewayModel::Opus48,
     GatewayModel::Sonnet46,
     GatewayModel::Opus55,
+    GatewayModel::Opus5,
     GatewayModel::Sonnet55,
     GatewayModel::Sonnet5,
     GatewayModel::Haiku45,
+    GatewayModel::Haiku45Alias,
     GatewayModel::Fable51,
 ];
 
@@ -79,16 +90,18 @@ impl GatewayModel {
             Self::Opus48 => "claude-opus-4-8",
             Self::Sonnet46 => "claude-sonnet-4-6",
             Self::Opus55 => "claude-opus-5-5",
+            Self::Opus5 => "claude-opus-5",
             Self::Sonnet55 => "claude-sonnet-5-5",
             Self::Sonnet5 => "claude-sonnet-5",
             Self::Haiku45 => "claude-haiku-4-5-20251001",
+            Self::Haiku45Alias => "claude-haiku-4-5",
             Self::Fable51 => "claude-fable-5-1",
         }
     }
 
     fn pricing_id(self) -> &'static str {
         match self {
-            Self::Haiku45 => "claude-haiku-4-5",
+            Self::Haiku45 | Self::Haiku45Alias => "claude-haiku-4-5",
             _ => self.request_id(),
         }
     }
@@ -127,7 +140,7 @@ pub(super) trait BotComputers: Send + Sync + 'static {
     ) -> impl Future<Output = sqlx::Result<Option<ComputerId>>> + Send;
 }
 
-impl BotComputers for harnesses::outbound::pg_harness_repo::PgHarnessRepo {
+impl BotComputers for harnesses_outbound::pg_harness_repo::PgHarnessRepo {
     async fn computer_for(&self, bot: BotId) -> sqlx::Result<Option<ComputerId>> {
         self.computer_for_bot(bot).await
     }
@@ -161,6 +174,9 @@ pub(super) struct AnthropicBrains {
     pub(super) wakes: Arc<dyn crate::teammates::WakeStamper>,
     /// Where the answer's end stamp runs; shutdown waits for it.
     pub(super) tasks: tokio_util::task::TaskTracker,
+    /// Where a brain message refused because the payer is out of AI credits
+    /// pauses its teammate.
+    pub(super) credit_pauses: Arc<dyn crate::teammates::CreditPauseRecorder>,
 }
 
 impl<Sessions, Computers> GatewayState<Sessions, Computers> {
@@ -320,6 +336,7 @@ async fn unsupported() -> Response {
         kind: "not_found_error",
         outcome: "unsupported_endpoint",
         retry_after_seconds: None,
+        refusal: None,
         message: "Macro's Anthropic gateway serves only /v1/messages and /v1/messages/count_tokens"
             .into(),
     }
@@ -382,13 +399,14 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
         brain_agent = Some(brain.user_id.clone());
         if let (Endpoint::Messages, Some(wake)) = (endpoint, wake) {
             span.record("agent.wake.id", tracing::field::display(wake));
-            wake_stamp = Some(teammate_billing::domain::models::WakeStamp {
+            wake_stamp = Some(teammate_billing_core::models::WakeStamp {
                 wake,
                 agent: brain.user_id.clone(),
                 team_id: brain.team_id,
             });
         }
-        (brain.user_id, None)
+        // An agent's model calls are its creator's AI usage, kept per agent.
+        (brain.payer, None)
     } else {
         let session = authenticate(state.sessions.as_ref(), &parts.headers).await?;
         span.record("agent.session.id", tracing::field::display(session.id));
@@ -398,17 +416,22 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
             .owner_user()
             .map_err(|_| Rejection::permission("this session's owner cannot spend Macro credits"))?
             .clone();
-        // The computer is the gate: the rollout limits selling computers, not
-        // using them, so a teammate outside it, or anyone once it is off, still
-        // runs Claude on a team computer.
-        let computer = state
-            .computers
-            .computer_for(session.bot_id)
-            .await
-            .inspect_err(|error| tracing::warn!(error = ?error, "session computer lookup failed"))
-            .map_err(|_| Rejection::NOT_ON_A_COMPUTER)?
-            .ok_or(Rejection::NOT_ON_A_COMPUTER)?;
-        span.record("agent.computer.id", tracing::field::display(computer));
+        // The sandboxed coder runs in a sandbox Macro provisions, on Macro
+        // credits. Otherwise the computer is the gate: the rollout limits
+        // selling computers, not using them, so a teammate outside it, or
+        // anyone once it is off, still runs Claude on a team computer.
+        if !in_a_macro_sandbox(&session) {
+            let computer = state
+                .computers
+                .computer_for(session.bot_id)
+                .await
+                .inspect_err(
+                    |error| tracing::warn!(error = ?error, "session computer lookup failed"),
+                )
+                .map_err(|_| Rejection::NOT_ON_A_COMPUTER)?
+                .ok_or(Rejection::NOT_ON_A_COMPUTER)?;
+            span.record("agent.computer.id", tracing::field::display(computer));
+        }
         (owner, Some(session.id.as_uuid()))
     };
 
@@ -423,14 +446,26 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
 
     let api_key = state.api_key.as_ref().ok_or(Rejection::NOT_CONFIGURED)?;
     if endpoint == Endpoint::Messages {
-        state
-            .admission
-            .admit(&owner, AiFeature::AgentSession)
-            .await
-            .map_err(|error| {
-                span.record("anthropic_gateway.admission", "denied");
-                Rejection::from_admission(error)
-            })?;
+        if let Err(error) = state.admission.admit(&owner, AiFeature::AgentSession).await {
+            span.record("anthropic_gateway.admission", "denied");
+            // A teammate refused for credits is paused, and told so by code.
+            return Err(match (&state.brains, &brain_agent) {
+                (Some(brains), Some(agent)) => {
+                    match crate::teammates::refused_for_credits(
+                        brains.credit_pauses.as_ref(),
+                        agent,
+                        &owner,
+                        error,
+                    )
+                    .await
+                    {
+                        Some(reason) => Rejection::out_of_credits(reason),
+                        None => Rejection::from_admission(error),
+                    }
+                }
+                _ => Rejection::from_admission(error),
+            });
+        }
         span.record("anthropic_gateway.admission", "accepted");
     }
     // The call's start; its answer's end is stamped when its meter drops.
@@ -506,7 +541,12 @@ async fn forward<Sessions: AgentSessionRepo, Computers: BotComputers>(
 
     let meter = (endpoint == Endpoint::Messages).then(|| UsageMeter {
         recorder: state.recorder.clone(),
-        context: UsageContext::new(AiFeature::AgentSession, owner).with_entity(entity),
+        context: match &brain_agent {
+            Some(agent) => UsageContext::new(AiFeature::AgentSession, owner)
+                .with_entity(entity)
+                .with_agent_user(agent.clone()),
+            None => UsageContext::new(AiFeature::AgentSession, owner).with_entity(entity),
+        },
         model: model.pricing_id(),
         usage: TokenUsage::default(),
         span: span.clone(),
@@ -589,7 +629,7 @@ pub(crate) type UpstreamChunks =
 /// Screen notices a request carried, settled once its answer finished.
 struct CarriedNotices {
     screens: Arc<crate::computers::screen::Screens>,
-    claims: Vec<computer_screen::domain::models::NoticeClaim>,
+    claims: Vec<computer_screen_core::models::NoticeClaim>,
 }
 
 /// Delete the notices when the model's answer `finished`, or give them to
@@ -724,16 +764,29 @@ fn observe(
     parser.stopped()
 }
 
+/// The session whose egress token the request carries: as a bearer, or as
+/// `x-api-key` (what an Anthropic SDK sends its API key as).
 async fn authenticate<Sessions: AgentSessionRepo>(
     sessions: &Sessions,
     headers: &HeaderMap,
 ) -> Result<AgentSession, Rejection> {
-    let bearer = headers
-        .typed_get::<Authorization<Bearer>>()
-        .ok_or(Rejection::UNAUTHENTICATED)?;
-    authenticate_session(sessions, &SessionToken::new(bearer.token()).hash())
+    let bearer = headers.typed_get::<Authorization<Bearer>>();
+    let token = match &bearer {
+        Some(bearer) => bearer.token(),
+        None => headers
+            .get("x-api-key")
+            .and_then(|key| key.to_str().ok())
+            .ok_or(Rejection::UNAUTHENTICATED)?,
+    };
+    authenticate_session(sessions, &SessionToken::new(token).hash())
         .await
         .map_err(|_| Rejection::UNAUTHENTICATED)
+}
+
+/// Whether the session runs in a sandbox this deployment provisions.
+fn in_a_macro_sandbox(session: &AgentSession) -> bool {
+    agent_harness_core::model::AgentKind::for_session(session.bot_id, &session.harness)
+        .is_ok_and(|kind| kind == agent_harness_core::model::AgentKind::SandboxedCoder)
 }
 
 fn upstream_headers(caller: &HeaderMap, api_key: &HeaderValue) -> HeaderMap {
@@ -792,7 +845,7 @@ struct UsageMeter {
 /// The stamp a brain message's wake gets when its answer ends.
 struct EndStamp {
     wakes: Arc<dyn crate::teammates::WakeStamper>,
-    stamp: teammate_billing::domain::models::WakeStamp,
+    stamp: teammate_billing_core::models::WakeStamp,
     tasks: tokio_util::task::TaskTracker,
 }
 
@@ -845,6 +898,8 @@ struct Rejection {
     message: std::borrow::Cow<'static, str>,
     /// Sent as `Retry-After`, so the client backs off and retries.
     retry_after_seconds: Option<u64>,
+    /// Sent as `x-macro-refusal`, for a refusal a runtime acts on.
+    refusal: Option<RefusalCode>,
 }
 
 impl Rejection {
@@ -853,6 +908,7 @@ impl Rejection {
         kind: "authentication_error",
         outcome: "unauthenticated",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed(
             "send the agent teammate's Macro API key as `Authorization: Bearer`",
         ),
@@ -863,6 +919,7 @@ impl Rejection {
         kind: "authentication_error",
         outcome: "unauthenticated",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed(
             "send the agent session's Macro token as `Authorization: Bearer`",
         ),
@@ -875,6 +932,7 @@ impl Rejection {
         kind: "permission_error",
         outcome: "agent_teammates_off",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed("agent teammates are not enabled for this agent"),
     };
 
@@ -885,6 +943,7 @@ impl Rejection {
         kind: "permission_error",
         outcome: "not_on_a_computer",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed(
             "Macro's Anthropic gateway serves only sessions on a Macro computer",
         ),
@@ -895,6 +954,7 @@ impl Rejection {
         kind: "api_error",
         outcome: "not_configured",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed("Macro's Anthropic gateway has no API key configured"),
     };
 
@@ -903,6 +963,7 @@ impl Rejection {
         kind: "api_error",
         outcome: "upstream_unreachable",
         retry_after_seconds: None,
+        refusal: None,
         message: std::borrow::Cow::Borrowed("Anthropic could not be reached"),
     };
 
@@ -916,6 +977,7 @@ impl Rejection {
                 "a person is driving this agent's computer; retry after they hand it back",
             ),
             retry_after_seconds: Some(retry_after.as_secs()),
+            refusal: None,
         }
     }
 
@@ -925,6 +987,7 @@ impl Rejection {
             kind: "invalid_request_error",
             outcome: "invalid_request",
             retry_after_seconds: None,
+            refusal: None,
             message: message.into(),
         }
     }
@@ -934,16 +997,36 @@ impl Rejection {
             .iter()
             .map(|model| model.request_id())
             .collect();
+        // A release Anthropic retired: name its channel's current release
+        // here, so the caller can switch instead of guessing.
+        if let Some(replacement) = agent_loop::provider_retired(model)
+            .and_then(|channel| agent_loop::latest_in_channel(channel, &allowed))
+        {
+            return Self::model_retired(model, replacement);
+        }
         Self {
             status: StatusCode::BAD_REQUEST,
             kind: "invalid_request_error",
             outcome: "model_not_allowed",
             retry_after_seconds: None,
+            refusal: None,
             message: format!(
                 "model `{model}` is not available on Macro credits; use one of: {}",
                 allowed.join(", ")
             )
             .into(),
+        }
+    }
+
+    /// A release Anthropic retired, with the allowed model that replaces it.
+    fn model_retired(model: &str, replacement: &str) -> Self {
+        Self {
+            status: StatusCode::BAD_REQUEST,
+            kind: "invalid_request_error",
+            outcome: "model_retired",
+            retry_after_seconds: None,
+            refusal: None,
+            message: format!("model `{model}` is retired; use `{replacement}`").into(),
         }
     }
 
@@ -953,7 +1036,22 @@ impl Rejection {
             kind: "permission_error",
             outcome: "forbidden",
             retry_after_seconds: None,
+            refusal: None,
             message: message.into(),
+        }
+    }
+
+    /// A teammate whose payer is out of AI credits: the code leads the
+    /// message, where Claude Code and Pi surface it, and names the
+    /// `x-macro-refusal` header.
+    fn out_of_credits(reason: ai_billing_core::DenyReason) -> Self {
+        Self {
+            status: StatusCode::FORBIDDEN,
+            kind: "permission_error",
+            outcome: RefusalCode::OutOfAiCredits.as_str(),
+            retry_after_seconds: None,
+            refusal: Some(RefusalCode::OutOfAiCredits),
+            message: brain::BrainRefusal::out_of_credits_message(reason).into(),
         }
     }
 
@@ -964,6 +1062,7 @@ impl Rejection {
                 kind: "permission_error",
                 outcome: "admission_denied",
                 retry_after_seconds: None,
+                refusal: None,
                 message: error.to_string().into(),
             },
             AiAdmissionError::Unavailable => Self {
@@ -971,6 +1070,7 @@ impl Rejection {
                 kind: "api_error",
                 outcome: "admission_unavailable",
                 retry_after_seconds: None,
+                refusal: None,
                 message: error.to_string().into(),
             },
         }
@@ -991,6 +1091,12 @@ impl IntoResponse for Rejection {
             response
                 .headers_mut()
                 .insert(header::RETRY_AFTER, HeaderValue::from(seconds));
+        }
+        if let Some(code) = self.refusal {
+            response.headers_mut().insert(
+                HeaderName::from_static(REFUSAL_HEADER),
+                HeaderValue::from_static(code.as_str()),
+            );
         }
         response
     }

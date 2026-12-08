@@ -1,13 +1,13 @@
 use crate::cognition::api::context::ApiContext;
-use agent::PredefinedModel;
-use bots::outbound::pg_bots_repo::PgBotsRepo;
-use chat::domain::models::PatchChatRepoArgs;
-use chat::domain::ports::ChatRepo;
-use chat::outbound::postgres::PgChatRepo;
-use entity_registry::OwnerGrantPolicy;
+use agent_loop::PredefinedModel;
+use ai_chat_core::models::PatchChatRepoArgs;
+use ai_chat_core::ports::ChatRepo;
+use ai_chat_outbound::postgres::PgChatRepo;
+use bots_outbound::pg_bots_repo::PgBotsRepo;
+use entity_kind::EntityType;
+use entity_registry_core::OwnerGrantPolicy;
 use entity_registry_db_utils::OwnedEntityRegistrar;
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::EntityType;
 use std::sync::Arc;
 
 const CHAT_RENAMED_MESSAGE_TYPE: &str = "chat_renamed";
@@ -60,7 +60,7 @@ async fn rename_initial_chat(
 ) -> anyhow::Result<()> {
     if let Err(error) = ctx
         .ai_admission
-        .admit(&user_id, ai_usage::AiFeature::ChatRename)
+        .admit(&user_id, ai_usage_core::AiFeature::ChatRename)
         .await
     {
         tracing::warn!(code = error.code(), "skipping automatic chat rename");
@@ -107,8 +107,7 @@ async fn rename_initial_chat(
             }),
             vec![EntityType::User.with_entity_str(&user_id_string)],
         )
-        .await
-        .map_err(|err| anyhow::anyhow!("{err}"))?;
+        .await?;
 
     Ok(())
 }
@@ -117,15 +116,15 @@ async fn generate_chat_name(
     initial_question: &str,
     user_id: MacroUserIdStr<'static>,
     chat_id: &str,
-    recorder: &dyn ai_usage::UsageRecorder,
+    recorder: &dyn ai_usage_core::UsageRecorder,
 ) -> anyhow::Result<String> {
     let rename_request = format!(
         "<chat_first_message>\n{}\n</chat_first_message>\n\nGenerate the chat title now.",
         initial_question.trim()
     );
-    let usage_ctx = ai_usage::UsageContext::new(ai_usage::AiFeature::ChatRename, user_id)
+    let usage_ctx = ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::ChatRename, user_id)
         .with_entity(macro_uuid::string_to_uuid(chat_id).ok());
-    let response = agent::complete(
+    let response = agent_loop::complete(
         PredefinedModel::Fast,
         CHAT_RENAME_SYSTEM_PROMPT,
         &rename_request,

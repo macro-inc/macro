@@ -33,21 +33,16 @@ const ALL_ITEM_TYPES: WorkFeedItemType[] = [
   'runtime',
 ];
 
-export type HomeWorkFeedCapabilities = {
-  foreignEntities: boolean;
-};
-
 const isHomeTypeFilter = (value: string): value is HomeTypeFilter =>
   value in ITEM_TYPES;
 
 /**
  * The work feed scope for desktop Home Signal: outstanding attention plus
- * recent own work, narrowed by the selected type filters and the kinds this
- * client can show. Returns `undefined` when nothing can match.
+ * recent own work, narrowed by the selected type filters.
+ * Returns `undefined` when nothing can match.
  */
 export function homeWorkFeedScope(
-  typeFilters: readonly string[] | undefined,
-  capabilities: HomeWorkFeedCapabilities
+  typeFilters: readonly string[] | undefined
 ): WorkFeedScope | undefined {
   const selected = (typeFilters ?? []).filter(isHomeTypeFilter);
   if ((typeFilters?.length ?? 0) > 0 && selected.length === 0) return undefined;
@@ -55,10 +50,7 @@ export function homeWorkFeedScope(
     selected.length === 0
       ? ALL_ITEM_TYPES
       : selected.flatMap((t) => ITEM_TYPES[t]);
-  const types = [...new Set(requested)].filter(
-    (type) => type !== 'pull_request' || capabilities.foreignEntities
-  );
-  if (types.length === 0) return undefined;
+  const types = [...new Set(requested)];
   return {
     mode: 'work',
     // Every kind is the server's default; send the narrowed list only.

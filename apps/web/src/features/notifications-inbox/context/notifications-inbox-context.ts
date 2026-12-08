@@ -1,3 +1,4 @@
+import type { SoupEntityActionItem } from '@app/features/soup/createSoupEntityActions';
 import type { EntityData } from '@entity';
 import type { UnifiedNotification } from '@notifications/types';
 import { type Accessor, createContext, useContext } from 'solid-js';
@@ -122,9 +123,39 @@ export type InboxRequests = {
   answerJoinRequest: (request: JoinRequest, accept: boolean) => Promise<void>;
 };
 
+/**
+ * What a row's menu needs from the app beyond the inbox's own actions, for
+ * the item the row is filed under.
+ */
+export type InboxRowMenu = {
+  /** Another desktop split fits beside the open ones. */
+  canAppendSplit: () => boolean;
+  /** A split already shows the item, so a new one would repeat it. */
+  isOpenInSplit: () => boolean;
+  /** Desktop tabs are on. */
+  canOpenInNewTab: () => boolean;
+  /** The notification points somewhere a link can reach. */
+  hasLink: (notification: UnifiedNotification) => boolean;
+  /** Copy a notification's link; resolves to whether it was copied. */
+  copyLink: (notification: UnifiedNotification) => Promise<boolean>;
+  /** Mark an email thread read, as Mail's Mark Read does. */
+  markEmailRead: (threadId: string) => Promise<void>;
+  /**
+   * The item's Mute and Notification settings, as its other menus offer
+   * them. A dialog one of them opens hands the keyboard to `restoreFocus`
+   * once it is dismissed.
+   */
+  notificationItems: (restoreFocus: () => void) => SoupEntityActionItem[];
+};
+
 export type NotificationsInboxContext = {
   /** Answer what a row asks for: approve access, answer a join request. */
   requests: InboxRequests;
+  /**
+   * Create what a row's open menu needs from the app, under that menu's
+   * owner, for `entity`, the item the row is filed under.
+   */
+  createRowMenu: (entity: Accessor<EntityData>) => InboxRowMenu;
   /** Create a feed for `scope` under the caller's owner. */
   createFeed: (scope: Accessor<InboxScope>) => InboxFeedSource;
   /**

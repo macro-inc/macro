@@ -6,9 +6,9 @@ note: |-
   Hexagonal architecture (cloud-storage-hexagonal-architecture skill): the
   domain layer must not know HTTP. Move IntoResponse impls and status-code
   mapping into the crate's inbound module (see chat's
-  inbound/error_response.rs). Tests in domain test.rs files are exempt.
+  crates/comms/ai_chat/inbound/src/error_response.rs). Tests in domain test.rs files are exempt.
 files:
-  - crates/**/src/domain/**
+  - crates/**/core/src/**
   - services/**/src/domain/**
 ignores:
   - '**/test.rs'
@@ -20,12 +20,14 @@ ignores:
   # vocabulary crate axum and reqwest both speak) is its domain language,
   # not transport leakage. What this rule exists to catch — IntoResponse
   # impls and status-code mapping — stays in that crate's inbound adapter.
-  - 'crates/agent_egress/src/domain/**'
+  - 'crates/ai/teammates/agent_egress/core/src/**'
+  # Trace propagation serializes the W3C traceparent without handling HTTP.
+  - 'crates/ai/routines/scheduled_action/core/src/trace_context.rs'
   # The connectors domain relays a sandbox's MCP request and a connected
   # app's REST call: the upstream headers and the app's status and headers
   # are the subject matter of its API port, so `http` is its domain language
   # here too.
-  - 'crates/connectors/src/domain/**'
+  - 'crates/integrations/connectors/core/src/**'
 rule:
   any:
     - kind: scoped_identifier

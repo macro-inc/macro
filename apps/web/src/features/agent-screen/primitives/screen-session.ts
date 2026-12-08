@@ -27,6 +27,7 @@ import {
   viewerCloseReason,
 } from '../transports/attempt-telemetry';
 import type {
+  ScreenActivity,
   ScreenError,
   ScreenErrorCode,
   ScreenFrameSize,
@@ -36,6 +37,7 @@ import type {
   ScreenState,
   ScreenTransportKind,
 } from '../transports/types';
+import { holdTabDrive, tabDrives } from './tab-drives';
 
 /** A connection that drops sooner than this after going live is flapping. */
 const FLAPPING_MS = 10_000;
@@ -763,11 +765,27 @@ export function createScreenSession(options: ScreenSessionOptions) {
   const leaseOnOtherSocket = () =>
     ownLease() && store.server?.drivingHere === false;
 
+  // Tell this tab's other views of the computer that the drive is here.
+  createEffect(() => {
+    const lease = drivingMe() ? store.server?.leaseId : undefined;
+    if (lease) onCleanup(holdTabDrive(lease));
+  });
+
+  /**
+   * We hold the lease from another view of this tab (the teammate panel's
+   * picture beside the screen's split): still this tab, never "another tab".
+   */
+  const drivingInThisTab = () => {
+    const lease = store.server?.leaseId;
+    return leaseOnOtherSocket() && !!lease && tabDrives(lease);
+  };
+
   /**
    * We hold the lease from another tab. Not while resuming: then the other
    * socket is this tab's own dropped one, and the lease is about to move here.
    */
-  const drivingElsewhere = () => leaseOnOtherSocket() && !resumingDrive();
+  const drivingElsewhere = () =>
+    leaseOnOtherSocket() && !resumingDrive() && !drivingInThisTab();
 
   /**
    * This tab was driving when its connection ended (a drop, a reload of the
@@ -869,6 +887,15 @@ export function createScreenSession(options: ScreenSessionOptions) {
   };
 
   /**
+   * The agent's status line, while the picture is live: a dropped connection's
+   * line may be old by the time it comes back.
+   */
+  const activity = (): ScreenActivity | undefined => {
+    if (store.status.kind !== 'live') return undefined;
+    return store.server?.activity ?? undefined;
+  };
+
+  /**
    * Nobody drives and this viewer may: a click or key on the picture offers
    * to take over (`createTakeOverPrompt`).
    */
@@ -882,8 +909,10 @@ export function createScreenSession(options: ScreenSessionOptions) {
 
   return {
     store,
+    activity,
     drivingMe,
     drivingElsewhere,
+    drivingInThisTab,
     offersTakeOver,
     controlLost,
     holdsKeyboard,

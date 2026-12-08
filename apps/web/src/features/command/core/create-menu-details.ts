@@ -118,6 +118,11 @@ const DETAILS: Record<string, CreateMenuDetails> = {
     'create.canvasExample2',
     'create.canvasExample3',
   ]),
+  Deck: details('design', 'create.slidesTagline', 'create.slidesDetails', [
+    'create.slidesExample1',
+    'create.slidesExample2',
+    'create.slidesExample3',
+  ]),
   Design: details('design', 'create.designTagline', 'create.designDetails', [
     'create.designExample1',
     'create.designExample2',
@@ -156,6 +161,16 @@ const DETAILS: Record<string, CreateMenuDetails> = {
       'create.photoshopExample1',
       'create.photoshopExample2',
       'create.photoshopExample3',
+    ]
+  ),
+  PowerPoint: details(
+    'docs',
+    'create.presentationTagline',
+    'create.presentationDetails',
+    [
+      'create.presentationExample1',
+      'create.presentationExample2',
+      'create.presentationExample3',
     ]
   ),
   'Illustrator file': details(
@@ -313,6 +328,7 @@ const SHORT_TAGLINES: Record<string, TranslationKey> = {
   Code: 'create.codeShortTagline',
   Folder: 'create.folderShortTagline',
   Canvas: 'create.canvasShortTagline',
+  Deck: 'create.slidesShortTagline',
   Design: 'create.designShortTagline',
   Spreadsheet: 'create.spreadsheetShortTagline',
   Database: 'create.databaseShortTagline',
@@ -329,6 +345,7 @@ const SHORT_TAGLINES: Record<string, TranslationKey> = {
   Form: 'create.formTagline',
   'Photoshop file': 'create.photoshopTagline',
   'Illustrator file': 'create.illustratorTagline',
+  PowerPoint: 'create.presentationTagline',
 };
 
 export function createMenuShortTagline(item: CreatableBlock): string {

@@ -32,6 +32,9 @@ beforeAll(async () => {
           return { accountId: OPENBAO_ACCOUNT };
         }
         if (args.token === 'aws:kms/getPublicKey:getPublicKey') {
+          expect(args.provider).toContain(
+            'pulumi:providers:aws::openbao-account-dev'
+          );
           return { publicKeyPem: `synthetic PEM for ${args.inputs.keyId}` };
         }
         if (args.token === 'aws:iam/getPolicyDocument:getPolicyDocument') {
@@ -174,5 +177,18 @@ describe('Passwords JWT signing key', () => {
     expect(
       resources.filter((resource) => resource.type.startsWith('aws:iam/'))
     ).toEqual([]);
+  });
+});
+
+describe('Passwords JWT signing key names', () => {
+  test('match what openbao-ci grants the DSS role of each environment', async () => {
+    const { documentStorageRoleArn, jwtSigningKeyAlias } = await import(
+      './jwt-signing-key'
+    );
+    expect(jwtSigningKeyAlias('prod')).toBe('alias/passwords-jwt-prod');
+    expect(documentStorageRoleArn('prod')).toBe(
+      'arn:aws:iam::569036502058:role/cloud-storage-service-role-prod'
+    );
+    expect(documentStorageRoleArn('dev')).toBe(DSS_ROLE);
   });
 });

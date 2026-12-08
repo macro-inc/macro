@@ -62,7 +62,7 @@ export default {
   },
   replyDrafted: 'A reply is drafted',
   draftedByMacro: 'Drafted by Macro',
-  draftedFromThread: 'from this thread',
+  openDraftSuggestion: 'Open in For you',
   rewriteDraft: 'Rewrite',
   rewriteDraftHint: 'Ask Macro to rewrite this draft',
   runFailed:

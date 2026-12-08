@@ -11,6 +11,7 @@ import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { chromium, type Running } from '@macro-inc/muppet/utilities/browser';
 import { passthrough } from '../../../agent/trace.ts';
+import { defaultSettings } from '../../settings/registry.ts';
 import { type Step, type Stepped, step } from '../browse.ts';
 import type { DecisionInput } from '../fast/decision.ts';
 import { type Answers, runSubgoal } from '../fast/loop.ts';
@@ -63,6 +64,8 @@ beforeAll(async () => {
     downloads: join(profile, 'downloads'),
     snapshots: join(profile, 'snapshots'),
     join,
+    captureScreen: () => Promise.reject(new Error('no screen in this test')),
+    keyDelayMs: () => Promise.resolve(defaultSettings.typingKeyDelayMs),
   });
 });
 

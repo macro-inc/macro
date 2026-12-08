@@ -1,6 +1,7 @@
 import { isMobile } from '@core/mobile/isMobile';
 import IconAsana from '@icon/import/asana.svg';
 import { ClickUpIcon } from '@icon/import/clickup-icon';
+import IconGoogleDrive from '@icon/import/google-drive.svg';
 import IconHubSpot from '@icon/import/hubspot.svg';
 import IconJira from '@icon/import/jira.svg';
 import IconNotion from '@icon/import/notion.svg';
@@ -12,6 +13,7 @@ import { ActionDialogShell } from '@ui/components/ActionDialogShell';
 import { Button } from '@ui/components/Button';
 import { Card } from '@ui/components/Card';
 import { Dialog } from '@ui/components/Dialog';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { match } from 'ts-pattern';
@@ -99,6 +101,9 @@ function PhaseStatus(props: {
   const outcome = () => {
     if (isCrmSource(props.source)) {
       return `Imported ${plural(imported(), 'object')}`;
+    }
+    if (props.source === 'google_drive') {
+      return `Imported ${plural(imported(), 'item')}`;
     }
     const confirmed = props.progress?.confirmed;
     const failures =
@@ -321,6 +326,8 @@ type ImportPlanCardProps = {
   progress: ImportProgress | undefined;
   nodes: ImportPlanNode[];
   hasPlan: boolean;
+  /** The plan's objects are still loading, so an empty plan isn't known yet. */
+  planLoading?: boolean;
   isCollapsed: (id: string) => boolean;
   isShowingRows: (id: string) => boolean;
   isExcluded: (id: string) => boolean;
@@ -417,6 +424,7 @@ function PlanContents(
             .with('hubspot', () => <IconHubSpot class="size-4" />)
             .with('attio', () => <IconAddressBook class="size-4" />)
             .with('clickup', () => <ClickUpIcon class="size-4" />)
+            .with('google_drive', () => <IconGoogleDrive class="size-4" />)
             .exhaustive()}
         </span>
         <Show
@@ -519,11 +527,33 @@ function PlanContents(
         when={props.hasPlan && !planFailed()}
         fallback={
           <Show when={!planning() && !planFailed()}>
-            <p class="text-xs text-ink-muted">
-              {props.alreadyInMacro.length > 0
-                ? 'Everything shared by this source is already in Macro.'
-                : 'The plan has no items to show.'}
-            </p>
+            <Show
+              when={!props.planLoading}
+              fallback={
+                <Skeleton.Root
+                  label="Loading the import plan"
+                  class="flex flex-col"
+                >
+                  <For each={[160, 120, 200, 140, 96]}>
+                    {(width, index) => (
+                      <span
+                        class="flex h-7 items-center gap-2"
+                        classList={{ 'pl-5': index() % 2 === 1 }}
+                      >
+                        <Skeleton.Box radius="sm" class="size-4" />
+                        <Skeleton.Line size="xs" width={width} />
+                      </span>
+                    )}
+                  </For>
+                </Skeleton.Root>
+              }
+            >
+              <p class="text-xs text-ink-muted">
+                {props.alreadyInMacro.length > 0
+                  ? 'Everything shared by this source is already in Macro.'
+                  : 'The plan has no items to show.'}
+              </p>
+            </Show>
           </Show>
         }
       >
@@ -591,10 +621,10 @@ function PlanContents(
       <Show when={!details() && failures().length > 0}>
         <section aria-label="Failures" class="flex flex-col gap-1">
           <h4 class="text-xs font-medium text-ink-muted">
-            {isCrmSource(props.source)
+            {isCrmSource(props.source) || props.source === 'google_drive'
               ? `${plural(
                   props.progress?.failureCount ?? failures().length,
-                  'object'
+                  isCrmSource(props.source) ? 'object' : 'item'
                 )} couldn't be imported`
               : failedItemSentence(
                   props.progress?.failureCount ?? failures().length

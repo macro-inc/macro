@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT slot.user_id AS \"user_id!\"\n            FROM agent_session_fanout_slot slot\n            JOIN agent_session session ON session.id = slot.session_id\n            WHERE slot.waiting_since IS NOT NULL\n            AND session.archived_by IS NULL\n            GROUP BY slot.user_id\n            ORDER BY MIN(slot.waiting_since)\n            LIMIT $1\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "25a583b2fb7f7bc54ed85bb61739f93a80da74979ba9a2d0436545c4f51c58db"
+}

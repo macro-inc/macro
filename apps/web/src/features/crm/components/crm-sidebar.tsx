@@ -12,9 +12,11 @@ import UsersIcon from '@icon/system/regular/users.svg';
 import { tourTarget } from '@ui/components/Tour';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { useCrmWorkspace } from '../context/workspace-context';
 import { CRM_ACTIVITY_TABS, CRM_RECORDS } from '../core/navigation';
 import { COMPANIES_TOUR } from '../tour';
 import { CrmCreateMenu } from './crm-create-menu';
+import { CrmListSkeleton } from './list-state';
 
 const RECORD_ICONS = {
   active: BuildingsIcon,
@@ -48,8 +50,15 @@ export function CrmSidebar(props: {
   onExport: () => void;
   onSettings: () => void;
 }) {
+  const { host } = useCrmWorkspace();
   const [recordsOpen, setRecordsOpen] = createSignal(true);
   const [listsOpen, setListsOpen] = createSignal(true);
+  // A view picked with the mouse gives Enter back to the list's highlighted
+  // row; one reached by keyboard keeps focus and Enter opens it again.
+  const openView = (id: string, event: MouseEvent) => {
+    props.onNavigate(id);
+    if (event.detail > 0) host.focus();
+  };
   return (
     <ViewSidebar.Root reorderId="crm" aria-label={t('crm.navigation')}>
       <header class="flex shrink-0 flex-col">
@@ -93,7 +102,7 @@ export function CrmSidebar(props: {
                   {(record) => (
                     <ViewSidebar.Item
                       active={props.active === record.id}
-                      onClick={() => props.onNavigate(record.id)}
+                      onClick={(event) => openView(record.id, event)}
                     >
                       <ViewSidebar.Icon>
                         <Dynamic
@@ -130,7 +139,7 @@ export function CrmSidebar(props: {
                     <ViewSidebar.Item
                       active={props.active === `list:${list.id}`}
                       title={list.name}
-                      onClick={() => props.onNavigate(`list:${list.id}`)}
+                      onClick={(event) => openView(`list:${list.id}`, event)}
                     >
                       <ViewSidebar.Icon>
                         <ListIcon class="size-4" />
@@ -142,13 +151,14 @@ export function CrmSidebar(props: {
                     </ViewSidebar.Item>
                   )}
                 </For>
-                <Show when={!props.lists.length}>
+                <Show when={!props.lists.length && props.listsLoading}>
+                  <CrmListSkeleton label="Loading lists" count={2} panel />
+                </Show>
+                <Show when={!props.lists.length && !props.listsLoading}>
                   <p class="px-3 pb-2 text-xs leading-5 text-ink-extra-muted">
-                    {props.listsLoading
-                      ? 'Loading lists…'
-                      : props.listsError
-                        ? 'Could not load lists.'
-                        : 'Your own collections of companies.'}
+                    {props.listsError
+                      ? 'Could not load lists.'
+                      : 'Your own collections of companies.'}
                   </p>
                 </Show>
                 <ViewSidebar.Item

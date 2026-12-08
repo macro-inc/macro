@@ -1,0 +1,28 @@
+[package]
+edition = "2024"
+name = "collab_surface_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+chrono = { workspace = true, features = ["serde"] }
+entity_access_core = {workspace = true, default-features = false}
+entity_kind = { workspace = true }
+macro_sync_service_jwt = { workspace = true }
+macro_user_id = { workspace = true }
+permissions_types = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+document_permission_types = { workspace = true, default-features = false }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tracing = {workspace = true}
+utoipa = {workspace = true}
+uuid = { workspace = true }
+
+[dev-dependencies]
+macro_uuid = { workspace = true }
+mockall = { workspace = true }
+serde_json = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

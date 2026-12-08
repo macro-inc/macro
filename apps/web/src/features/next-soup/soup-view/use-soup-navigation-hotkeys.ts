@@ -33,19 +33,40 @@ type UseSoupNavigationHotkeysOptions = {
     isLoading: (groupKey: string) => boolean;
     failed: (groupKey: string) => boolean;
   };
+  /** From `createKeyboardReturn`: a move brings focus back from a button
+   * beside the list. */
+  bringKeyboardIn: () => void;
+  /**
+   * In Search, H collapses what is open like ArrowLeft: a result's matches,
+   * and the other matching chats once listed under the best matches.
+   */
+  search?: {
+    active: Accessor<boolean>;
+    shownChatIds: Accessor<string[]>;
+    foldChats: () => void;
+  };
+};
+
+type MountedList = {
+  virtualizer?: Accessor<VirtualizerHandle | undefined>;
+  bringKeyboardIn?: () => void;
 };
 
 // These callbacks outlive SoupViewList. Keep their closure separate from the
-// mounted view, and release the only route back to its virtualizer on cleanup.
+// mounted view, and release the only routes back to it (its virtualizer and
+// its focus) on cleanup.
 function createPersistentNavigation(
-  options: Omit<UseSoupNavigationHotkeysOptions, 'virtualizerHandle'>,
-  viewport: { current?: Accessor<VirtualizerHandle | undefined> }
+  options: Omit<
+    UseSoupNavigationHotkeysOptions,
+    'virtualizerHandle' | 'bringKeyboardIn'
+  >,
+  mounted: MountedList
 ) {
   const { scopeId, soup, splitHandle } = options;
   const notificationSource = useGlobalNotificationSource();
 
   const scrollTo = (index: number) => {
-    const handle = viewport.current?.();
+    const handle = mounted.virtualizer?.();
 
     if (!handle) return;
 
@@ -125,6 +146,7 @@ function createPersistentNavigation(
   };
 
   const navigateDown = () => {
+    mounted.bringKeyboardIn?.();
     const groupKey = pendingGroupPage();
     if (groupKey !== undefined) {
       if (!options.groupPaging?.isLoading(groupKey))
@@ -151,6 +173,7 @@ function createPersistentNavigation(
   };
 
   const navigateUp = () => {
+    mounted.bringKeyboardIn?.();
     const next = navigateToOpenableEntity(-1);
 
     if (!next) return true;
@@ -207,11 +230,13 @@ export const useSoupNavigationHotkeys = (
   options: UseSoupNavigationHotkeysOptions
 ) => {
   const { scopeId, soup, splitHandle } = options;
-  const viewport: { current?: Accessor<VirtualizerHandle | undefined> } = {
-    current: options.virtualizerHandle,
+  const mounted: MountedList = {
+    virtualizer: options.virtualizerHandle,
+    bringKeyboardIn: options.bringKeyboardIn,
   };
   onCleanup(() => {
-    viewport.current = undefined;
+    mounted.virtualizer = undefined;
+    mounted.bringKeyboardIn = undefined;
   });
   const { scrollTo, navigateDown, navigateUp } = createPersistentNavigation(
     {
@@ -225,7 +250,7 @@ export const useSoupNavigationHotkeys = (
       error: options.error,
       groupPaging: options.groupPaging,
     },
-    viewport
+    mounted
   );
 
   const navigateAndSelectEntity = (offset: number) => {
@@ -240,6 +265,7 @@ export const useSoupNavigationHotkeys = (
   };
 
   const handleNavigationSelection = (offset: number) => {
+    options.bringKeyboardIn();
     const focusedEntity = soup.focus.item();
     const next = soup.navigate.peekOffset(offset, {
       skipGroupHeaders: true,
@@ -355,6 +381,29 @@ export const useSoupNavigationHotkeys = (
     return true;
   };
 
+  const expandedToggle = () => {
+    const toggle = getCollapsibleToggle();
+    return toggle?.dataset.collapsibleState === 'expanded' ? toggle : undefined;
+  };
+
+  // Folds the chats Search lists under its best matches, from one of them.
+  const shownChatsFold = () => {
+    const search = options.search;
+    const focusedId = soup.focus.id();
+    if (!search?.active() || !focusedId) return undefined;
+    return search.shownChatIds().includes(focusedId)
+      ? search.foldChats
+      : undefined;
+  };
+
+  // H stays Remind me on rows other than tasks, unless Search has something
+  // open there.
+  const hCollapses = (openInSearch: boolean) => {
+    const row = soup.focus.row();
+    if (row && isTaskEntity(row.original)) return true;
+    return openInSearch && !!options.search?.active();
+  };
+
   registerHotkey({
     hotkey: ['h'],
     scopeId,
@@ -374,17 +423,23 @@ export const useSoupNavigationHotkeys = (
     description: 'Collapse item',
     hotkeyToken: TOKENS.unifiedList.navigation.parent,
     keyDownHandler: (event) => {
+      const toggle = expandedToggle();
+      const foldChats = shownChatsFold();
       if (
         event?.key.toLowerCase() === 'h' &&
-        (!soup.focus.row() || !isTaskEntity(soup.focus.row()!.original))
+        !hCollapses(!!toggle || !!foldChats)
       )
         return false;
       const groupHandled = toggleFocusedGroupHeader(false);
       if (groupHandled !== undefined) return groupHandled;
 
-      const toggle = getCollapsibleToggle();
-      if (toggle?.dataset.collapsibleState === 'expanded') {
+      if (toggle) {
         toggle.click();
+        return true;
+      }
+
+      if (foldChats) {
+        foldChats();
         return true;
       }
 

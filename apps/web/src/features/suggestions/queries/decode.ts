@@ -56,7 +56,9 @@ function toKind(suggestion: WireSuggestion): SuggestionKind | undefined {
         (entity) => ({
           kind: 'entity',
           action: entity.action,
-          ...(entity.draft
+          // A draft the person deleted or sent stays linked, so no session
+          // writes another; its card offers none.
+          ...(entity.draft && entity.draft.unsent !== false
             ? {
                 draft: {
                   ...toTarget(entity.draft),

@@ -3,17 +3,25 @@ use axum::{
     body::{Body, to_bytes},
     http::Request,
 };
-use harnesses::domain::{
-    models::{Harness, HarnessOwner},
-    ports::MockHarnessRepo,
-};
-use macro_authorization::{
-    CredentialOrigin, HarnessAuthentication, HarnessAuthorizationOwner, HarnessAuthorizer,
-    InternalAuthConfig, MacroAuthorizationError, MacroAuthorizationServiceImpl,
-    MacroUserAuthentication, NoBotAuthorizer, NoUserApiKeyAuthorizer, NoopMacroAuthJwtValidator,
-};
 use macro_user_id::user_id::MacroUserIdStr;
 use tower::ServiceExt as _;
+use {
+    harnesses_core::models::Harness, harnesses_core::models::HarnessOwner,
+    harnesses_core::ports::MockHarnessRepo,
+};
+use {
+    macro_authorization_core::models::CredentialOrigin,
+    macro_authorization_core::models::HarnessAuthentication,
+    macro_authorization_core::models::HarnessAuthorizationOwner,
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::models::MacroAuthorizationError,
+    macro_authorization_core::models::MacroUserAuthentication,
+    macro_authorization_core::ports::HarnessAuthorizer,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_outbound::NoopMacroAuthJwtValidator,
+};
 
 const HOSTED: HarnessId = HarnessId::new_from_uuid(uuid::Uuid::from_u128(1));
 const REPO_FAILURE: HarnessId = HarnessId::new_from_uuid(uuid::Uuid::from_u128(4));
@@ -52,6 +60,7 @@ impl HarnessAuthorizer for FixtureAuthorizer {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 macro_user_id: MacroUserIdStr::try_from_email("fixture@example.com").unwrap(),
                 user_context: Default::default(),
             },
@@ -335,11 +344,14 @@ async fn signing_failures_log_only_the_error_class() {
 #[tokio::test]
 #[ignore = "local replay fixture with a generated key on stdin and a seeded PostgreSQL database"]
 async fn serve_local_replay_issuer() {
-    use harnesses::outbound::pg_harness_repo::PgHarnessRepo;
-    use macro_authorization::{PgHarnessAuthorizationRepo, PgHarnessAuthorizer};
+    use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
+    use {
+        macro_authorization_outbound::PgHarnessAuthorizationRepo,
+        macro_authorization_outbound::PgHarnessAuthorizer,
+    };
 
-    let database = database_env_vars::DatabaseUrl::new().unwrap().to_string();
-    let url = macro_service_urls::Url::parse(&database).unwrap();
+    let database = datastore_env_vars::DatabaseUrl::new().unwrap().to_string();
+    let url = service_urls::Url::parse(&database).unwrap();
     assert!(matches!(
         url.host_str(),
         Some("localhost" | "127.0.0.1" | "[::1]")

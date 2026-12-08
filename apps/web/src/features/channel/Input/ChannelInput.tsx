@@ -3,6 +3,10 @@ import { useMacroMentionLinkResolver } from '@components/app/split-layout/split-
 import { EntityIcon } from '@core/component/EntityIcon';
 import { ComposerEditor } from '@core/component/LexicalMarkdown/component/ComposerEditor';
 import { StaticMarkdown } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import {
+  type MentionPeople,
+  mentionPeopleMembers,
+} from '@core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention';
 import { DragInsertIndicator } from '@core/component/LexicalMarkdown/component/misc/DragInsertIndicator';
 import {
   createDragInsertStore,
@@ -170,7 +174,7 @@ export type ChannelInputProps = InputCallbacks & {
    * scope: channel participants, CRM teammates, or bounded personal suggestions
    * on documents, projects and calls. An explicit empty list never widens.
    */
-  participants?: Accessor<IUser[]>;
+  participants?: Accessor<MentionPeople>;
   /** Channel bots surfaced in the `@`-mention typeahead alongside users. */
   bots?: Accessor<IUser[]>;
   /** Handles a failed send while preserving the composer's draft. */
@@ -505,9 +509,10 @@ export function ChannelInput(props: ChannelInputProps) {
   // Whichever Macro the `@macro` typeahead offers: the classic chat reply or
   // the agent-session bot, depending on rollout.
   const macroUser = () =>
-    (transformUsers ? transformUsers([]) : (mentionUsers() ?? [])).find(
-      (user) => isMacroAgentId(user.id) || isMacroNewId(user.id)
-    );
+    (transformUsers
+      ? transformUsers([])
+      : mentionPeopleMembers(mentionUsers())
+    ).find((user) => isMacroAgentId(user.id) || isMacroNewId(user.id));
   const addMenuGroups = (): ComposerAddMenuGroup[] => {
     const create = (
       id: string,

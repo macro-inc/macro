@@ -19,6 +19,8 @@ const state = vi.hoisted(() => ({
     | undefined,
   retryAccess: vi.fn(async () => {}),
   customized: false,
+  stagesFailed: false,
+  retryStages: vi.fn(async () => {}),
   sourceMounted: vi.fn(),
   sourceDisposed: vi.fn(),
   privacyMounted: vi.fn(),
@@ -27,9 +29,16 @@ const state = vi.hoisted(() => ({
   replace: vi.fn(),
   reset: vi.fn(),
   updateConfig: vi.fn(),
-  setBlocked: vi.fn(),
-  blocked: [] as string[],
 }));
+
+const emptyQuery = () => ({
+  data: [],
+  isPending: false,
+  isSuccess: true,
+  isLoading: false,
+  isError: false,
+  refetch: vi.fn(),
+});
 
 vi.mock('./email-privacy', () => ({
   CrmEmailPrivacySettings: (props: {
@@ -49,6 +58,16 @@ vi.mock('../context/crm-context', () => ({
     retryAccess: state.retryAccess,
     feedback: { success: vi.fn() },
     MemberAccess: () => <p>Who can use CRM</p>,
+    isTeamAdmin: () => () => state.role !== 'member',
+    userId: () => 'me',
+    createMailboxRemoval: () => ({
+      createSharedMailboxes: () => emptyQuery(),
+      createTrash: () => emptyQuery(),
+      createTrashRemoval: () => emptyQuery(),
+      preview: vi.fn(),
+      remove: vi.fn(),
+      restore: vi.fn(),
+    }),
   }),
 }));
 vi.mock('./use-crm', () => {
@@ -86,26 +105,14 @@ vi.mock('./use-crm', () => {
         update: { mutate: state.updateConfig, isPending: false },
       };
     },
-    useBlockedDomains: () => {
-      trackSource('blocked domains');
-      return {
-        domains: () => state.blocked,
-        isPending: () => false,
-        isError: () => false,
-        setBlocked: { mutate: state.setBlocked, isPending: false },
-      };
-    },
-    useQuickAccessCrmCompaniesQuery: () => ({
-      companies: () => [],
-      query: { isLoading: false },
-    }),
-    useDealStages: () => {
+    useDefaultStages: () => {
       trackSource('stages');
       return {
         stages: () => DEFAULT_STAGES,
         isCustomized: () => state.customized,
         isLoading: () => false,
-        isError: () => false,
+        isError: () => state.stagesFailed,
+        retry: state.retryStages,
       };
     },
     useReplaceCrmStagesMutation: () => ({
@@ -127,6 +134,8 @@ beforeEach(() => {
   state.accessState = undefined;
   state.retryAccess.mockClear();
   state.customized = false;
+  state.stagesFailed = false;
+  state.retryStages.mockClear();
   state.sourceMounted.mockReset();
   state.sourceDisposed.mockReset();
   state.privacyMounted.mockReset();
@@ -135,8 +144,6 @@ beforeEach(() => {
   state.replace.mockReset();
   state.reset.mockReset();
   state.updateConfig.mockReset();
-  state.setBlocked.mockReset();
-  state.blocked = [];
 });
 
 afterEach(cleanup);
@@ -170,7 +177,7 @@ it.each(['pending', 'error'] as const)(
     render(() => <Crm />);
 
     expect(state.sourceMounted.mock.calls.map(([name]) => name)).toEqual(
-      expect.arrayContaining(['stages', 'team settings', 'blocked domains'])
+      expect.arrayContaining(['stages', 'team settings'])
     );
     expect(screen.getByText('Demo')).toBeTruthy();
   }
@@ -211,9 +218,7 @@ it('disposes protected settings sources on revocation and keeps contribution mou
   render(() => <Crm />);
   const contribution = screen.getByText('Email contribution settings');
   const mounted = state.sourceMounted.mock.calls.map(([name]) => name);
-  expect(mounted).toEqual(
-    expect.arrayContaining(['stages', 'team settings', 'blocked domains'])
-  );
+  expect(mounted).toEqual(expect.arrayContaining(['stages', 'team settings']));
   expect(state.sourceDisposed).not.toHaveBeenCalled();
 
   setAllowed(false);
@@ -258,6 +263,18 @@ it('shows members the stages without letting them change anything', () => {
   expect(screen.queryByText('Closed stages')).toBeNull();
 });
 
+it('offers a retry when the stages could not be loaded', () => {
+  state.stagesFailed = true;
+  render(() => <Crm />);
+
+  expect(screen.getByRole('alert').textContent).toBe(
+    'Stages could not be loaded.'
+  );
+  expect(screen.queryByRole('button', { name: 'Customize' })).toBeNull();
+  fireEvent.click(screen.getByRole('button', { name: 'Try again' }));
+  expect(state.retryStages).toHaveBeenCalledOnce();
+});
+
 it('copies the default stages when an admin customizes them', () => {
   render(() => <Crm />);
 
@@ -296,8 +313,7 @@ it('renames and deletes customized stages', async () => {
   );
 });
 
-it('lets an admin let personal emails in and block a domain', () => {
-  state.blocked = ['spam.com'];
+it('lets an admin let personal emails in', () => {
   render(() => <Crm />);
 
   fireEvent.click(
@@ -306,31 +322,15 @@ it('lets an admin let personal emails in and block a domain', () => {
   expect(state.updateConfig).toHaveBeenCalledWith({
     excludePersonalEmails: false,
   });
-
-  const input = screen.getByRole('textbox', { name: 'Domain to block' });
-  fireEvent.input(input, { target: { value: ' Acme.com ' } });
-  fireEvent.click(screen.getByRole('button', { name: 'Block' }));
-  expect(state.setBlocked).toHaveBeenCalledWith(
-    { domain: 'acme.com', blocked: true },
-    expect.anything()
-  );
-
-  fireEvent.click(screen.getByRole('button', { name: 'Unblock spam.com' }));
-  expect(state.setBlocked).toHaveBeenCalledWith(
-    { domain: 'spam.com', blocked: false },
-    expect.anything()
-  );
 });
 
 it('shows members the email sync settings without letting them change them', () => {
   state.role = 'member';
-  state.blocked = ['spam.com'];
   render(() => <Crm />);
 
   expect(
     screen.getByRole('switch', { name: 'Keep personal emails out' })
   ).toHaveProperty('disabled', true);
-  screen.getByText('spam.com');
   expect(screen.queryByRole('textbox', { name: 'Domain to block' })).toBeNull();
   expect(screen.queryByRole('button', { name: 'Unblock spam.com' })).toBeNull();
 });

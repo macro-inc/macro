@@ -1,0 +1,23 @@
+# subsequence_match
+
+Pure Unicode normalization and ordered-subsequence matching shared by server
+contact search (`contacts`) and the client cache (`cache-core`, native and
+wasm). Matching must stay identical across them. Authorization, pagination,
+database reads, per-surface weights and classifying a query belong to the
+caller.
+
+## Gotchas
+
+- Keep runtime code dependency-free and wasm-safe; never pull backend
+  infrastructure into matching.
+- Name-only tiers (`src/names.rs`) match the browser's
+  `rankNameMatchesFirst`; name suggestions never prove uniqueness.
+- Keep automated-mailbox prefix rules independent of the `reply` substring
+  fast rejection; preserve every marker and separator form.
+- Callers normalize inputs to `subsequence_score`. SQL wildcards are ordinary
+  characters here; SQL adapters escape their own patterns.
+
+## Checks
+
+- Cache ranking parity: `cargo test -p cache-core` (shared TSV fixtures check
+  Rust and browser parity).

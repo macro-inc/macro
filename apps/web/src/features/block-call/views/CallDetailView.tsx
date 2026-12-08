@@ -18,12 +18,10 @@ import {
 } from '@core/component/TopBar/ShareButton';
 import { useShareModal } from '@core/component/TopBar/shareModal';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { createFileDownload } from '@core/util/createFileDownload';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ShareIcon from '@icon/share.svg';
 import DownloadIcon from '@icon/system/regular/download-simple.svg';
 import PhoneCallIcon from '@icon/system/regular/phone-call.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { useCallRecordQuery } from '@queries/call/call';
 import { optimisticUpdateSoupItemViewedAt } from '@queries/soup/cache';
 import type { CallRecord } from '@service-storage/generated/schemas/callRecord';
@@ -42,11 +40,15 @@ import {
 } from 'solid-js';
 import { callDetailSearch } from '../call-route';
 import { CallRecordingBody } from '../component/CallRecording/CallRecordingBody';
-import { CallRecordingRoot } from '../component/CallRecording/CallRecordingRoot';
+import {
+  CallRecordingRoot,
+  useRecordingPartPosition,
+} from '../component/CallRecording/CallRecordingRoot';
+import { CallDetailSkeleton } from '../component/call-detail-skeleton';
 import { CallSidePanelSections } from '../component/sidepanel/CallSidePanelSections';
 import type { CallTranscriptTarget } from '../constants';
+import { createRecordingDownload } from '../primitives/recording-download';
 import { recordingName } from '../primitives/recording-identity';
-import { callRecordingDownloadSource } from '../queries/recording-download';
 
 import { CallDetailMobileHeader } from './CallDetailMobileHeader';
 
@@ -67,8 +69,11 @@ export function useCallDetail(callId: Accessor<string>) {
 }
 
 function CallDetailMoreMenu(props: { data: CallDetailData }) {
-  const download = createFileDownload(() =>
-    callRecordingDownloadSource(props.data.record, props.data.name)
+  const [partPosition] = useRecordingPartPosition();
+  const download = createRecordingDownload(
+    () => props.data.record,
+    () => props.data.name,
+    partPosition
   );
   const openShare = useShareModal(() => ({
     id: props.data.record.callId,
@@ -83,12 +88,12 @@ function CallDetailMoreMenu(props: { data: CallDetailData }) {
   const operations = (): ComponentProps<typeof SplitFileMenu>['ops'] => {
     const rename = { op: 'rename' as const };
     const remove = { op: 'delete' as const };
-    if (!props.data.record.recordingUrl) return [rename, remove];
+    if (!download.available()) return [rename, remove];
     return [
       rename,
       {
         group: 'file',
-        label: t('entityActions.download'),
+        label: download.label(),
         icon: DownloadIcon,
         action: () =>
           fireAndForget(download.start(), 'call-recording-download'),
@@ -241,13 +246,7 @@ export function CallDetailContent(props: {
         fallback={
           <Switch>
             <Match when={props.query.status === 'pending'}>
-              <div class="grid size-full place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-                <SpinnerIcon
-                  aria-hidden={false}
-                  aria-label={t('calls.detailLoadingRecording')}
-                  class="size-5 animate-spin"
-                />
-              </div>
+              <CallDetailSkeleton label={t('calls.detailLoadingRecording')} />
             </Match>
             <Match when={props.query.status === 'error'}>
               <div class="grid size-full place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
@@ -271,13 +270,7 @@ export function CallDetailContent(props: {
         {(data) => (
           <Suspense
             fallback={
-              <div class="grid size-full place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-                <SpinnerIcon
-                  aria-hidden={false}
-                  aria-label={t('calls.detailLoadingRecording')}
-                  class="size-5 animate-spin"
-                />
-              </div>
+              <CallDetailSkeleton label={t('calls.detailLoadingRecording')} />
             }
           >
             <LoadedCallContent

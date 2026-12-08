@@ -61,10 +61,6 @@ vi.mock('@solidjs/router', () => ({
   ],
 }));
 
-vi.mock('@core/component/LoadingBlock', () => ({
-  LoadingBlock: () => <div>Joining channel…</div>,
-}));
-
 import { ChannelInviteAcceptance } from './ChannelInviteAcceptance';
 
 let dispose: (() => void) | undefined;
@@ -152,7 +148,7 @@ describe('ChannelInviteAcceptance', () => {
 
     const container = renderAcceptance();
 
-    expect(container.textContent).toContain('Joining channel…');
+    expect(container.querySelector('[role="status"]')).not.toBeNull();
     expect(container.textContent).not.toContain(
       'Confirm that you want to join'
     );

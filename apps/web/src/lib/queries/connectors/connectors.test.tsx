@@ -197,3 +197,70 @@ describe('useConnectors', () => {
     expect(mocks.invalidateSoup).toHaveBeenCalledOnce();
   });
 });
+
+describe("a teammate's connectors", () => {
+  const AGENT = 'macro|ada@example.com';
+  const AGENT_LIST = [
+    connector({ type: 'app', slug: 'github' }, 'connected'),
+    connector({ type: 'server', url: 'https://x' }, 'connected'),
+  ];
+
+  function renderBoth() {
+    return renderHook(() => ({
+      own: useConnectors(),
+      agent: useConnectors({ account: () => AGENT }),
+      update: useUpdateConnectorMutation(),
+      remove: useRemoveConnectorMutation(),
+    }));
+  }
+
+  beforeEach(() => {
+    client.listConnectors.mockImplementation(async (args) =>
+      ok(args?.account === AGENT ? AGENT_LIST : LIST)
+    );
+  });
+
+  it("are read from the teammate's routes and kept apart from the viewer's", async () => {
+    const { own, agent } = renderBoth();
+    await loaded(own);
+    await loaded(agent);
+    expect(client.listConnectors).toHaveBeenCalledWith({ account: AGENT });
+    expect(own.list()).toEqual(LIST);
+    expect(agent.list()).toEqual(AGENT_LIST);
+  });
+
+  it("change only the teammate's list, and its GitHub is not the viewer's link", async () => {
+    const { own, agent, update, remove } = renderBoth();
+    await loaded(own);
+    await loaded(agent);
+    // Held unanswered, so the refetch after it can't race the check.
+    client.updateConnector.mockReturnValue(new Promise(() => {}));
+    client.removeConnector.mockResolvedValue(ok(undefined));
+
+    update.mutate({
+      account: AGENT,
+      key: 'server/aHR0cHM6Ly94',
+      enabled: false,
+    });
+    await vi.waitFor(() =>
+      expect(agent.find('server/aHR0cHM6Ly94')?.status).toBe('disabled')
+    );
+    expect(own.find('server/aHR0cHM6Ly94')?.status).toBe('connected');
+    expect(client.updateConnector).toHaveBeenCalledWith({
+      account: AGENT,
+      key: 'server/aHR0cHM6Ly94',
+      enabled: false,
+    });
+
+    remove.mutate({ account: AGENT, key: 'app/github' });
+    await vi.waitFor(() =>
+      expect(client.removeConnector).toHaveBeenCalledWith({
+        account: AGENT,
+        key: 'app/github',
+      })
+    );
+    await vi.waitFor(() => expect(remove.isSuccess).toBe(true));
+    expect(mocks.invalidateGithubLink).not.toHaveBeenCalled();
+    expect(mocks.invalidateSoup).not.toHaveBeenCalled();
+  });
+});

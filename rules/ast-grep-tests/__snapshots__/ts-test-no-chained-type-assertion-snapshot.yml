@@ -1,0 +1,23 @@
+id: ts-test-no-chained-type-assertion
+snapshots:
+  ? |
+    const client = {} as any as QueryClient;
+  : labels:
+    - source: '{} as any as QueryClient'
+      style: primary
+      start: 15
+      end: 39
+  ? |
+    const fake = { id: '1' } as unknown as EntityData;
+  : labels:
+    - source: '{ id: ''1'' } as unknown as EntityData'
+      style: primary
+      start: 13
+      end: 49
+  ? |
+    const wrapped = ({ id: '1' } as unknown) as EntityData;
+  : labels:
+    - source: '({ id: ''1'' } as unknown) as EntityData'
+      style: primary
+      start: 16
+      end: 54

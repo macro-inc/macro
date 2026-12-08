@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE \"User\" SET \"isAgent\" = TRUE WHERE id = 'macro|removed@agents.macro.invalid'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "04818b0c37e9976926d717135a04f128699c0ede8e7642be235ac0557ff48546"
+}

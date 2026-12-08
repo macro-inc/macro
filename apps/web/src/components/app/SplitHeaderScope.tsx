@@ -14,6 +14,7 @@ import {
   PriorityCollapseOverflowSensor,
 } from '../priority-collapse/PriorityCollapseOverflowSensor';
 import { useTouchTopBarsFloat } from '../view-shell/touch-top-bar';
+import { ListAsideNavigationControls } from '../view-shell/ViewNavigationControls';
 import { ViewShell } from '../view-shell/ViewShell';
 import {
   SplitPanelContext,
@@ -139,7 +140,7 @@ function TopBar(props: { leading?: JSX.Element; class?: string }) {
   return (
     <ViewShell.TopBar
       navigation={
-        <Show when={leading()}>
+        <Show when={leading()} fallback={<ListAsideNavigationControls />}>
           {(content) => (
             <ViewShell.TopBarTitle class="shrink-0">
               <div class="flex shrink-0 items-center">{content()}</div>

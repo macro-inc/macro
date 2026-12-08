@@ -75,6 +75,9 @@ export const traced = (kit: Kit, trace: Trace, counts: Tally): Kit => {
     },
     mailbox: {
       address: grant('mailbox.address', kit.mailbox.address),
+      expect: grant('mailbox.expect', kit.mailbox.expect, ({ fromDomain }) => ({
+        host: fromDomain,
+      })),
       code: grant('mailbox.code', kit.mailbox.code),
       link: grant('mailbox.link', kit.mailbox.link),
     },
@@ -86,6 +89,12 @@ export const traced = (kit: Kit, trace: Trace, counts: Tally): Kit => {
       schedules: grant('self.schedules', kit.self.schedules),
       propose: grant('self.propose', kit.self.propose, ({ name }) => ({
         item: name,
+      })),
+      develop: grant('self.develop', kit.self.develop, (change) => ({
+        item: [
+          ...(change.principles === undefined ? [] : ['PRINCIPLES.md']),
+          ...(change.persona === undefined ? [] : ['config/persona.json']),
+        ].join(','),
       })),
       memory: {
         policy: grant('memory.policy', kit.self.memory.policy),

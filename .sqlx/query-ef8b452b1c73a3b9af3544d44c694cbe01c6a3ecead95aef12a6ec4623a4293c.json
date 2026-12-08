@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO hosted_runtime_guest_connection (\n                computer_id, connection_id, credential_id, replica_id, lease_expires_at,\n                protocol, build_version, build_commit, capabilities, image, runtime_version,\n                home_status, connected_at\n            )\n            VALUES ($1, $2, $3, $4, now() + make_interval(secs => $5), $6, $7, $8, $9, $10, $11, $12, now())\n            ON CONFLICT (computer_id) DO UPDATE SET\n                connection_id = EXCLUDED.connection_id,\n                credential_id = EXCLUDED.credential_id,\n                replica_id = EXCLUDED.replica_id,\n                lease_expires_at = EXCLUDED.lease_expires_at,\n                protocol = EXCLUDED.protocol,\n                build_version = EXCLUDED.build_version,\n                build_commit = EXCLUDED.build_commit,\n                capabilities = EXCLUDED.capabilities,\n                image = EXCLUDED.image,\n                runtime_version = EXCLUDED.runtime_version,\n                home_status = EXCLUDED.home_status,\n                connected_at = EXCLUDED.connected_at\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Float8",
+        "Int4",
+        "Text",
+        "Text",
+        "TextArray",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ef8b452b1c73a3b9af3544d44c694cbe01c6a3ecead95aef12a6ec4623a4293c"
+}

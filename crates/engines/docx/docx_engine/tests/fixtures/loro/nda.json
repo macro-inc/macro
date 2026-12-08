@@ -1,0 +1,497 @@
+{
+ "parts": {
+  "/customXml/item1.xml": 262,
+  "/customXml/itemProps1.xml": 354,
+  "/docProps/app.xml": 1132,
+  "/docProps/core.xml": 721,
+  "/docProps/thumbnail.jpeg": 11104,
+  "/word/document.xml": 1566,
+  "/word/fontTable.xml": 2791,
+  "/word/numbering.xml": 5505,
+  "/word/settings.xml": 2535,
+  "/word/styles.xml": 349458,
+  "/word/stylesWithEffects.xml": 438131,
+  "/word/theme/theme1.xml": 10879,
+  "/word/webSettings.xml": 438
+ },
+ "types": {
+  "default|jpeg": "image/jpeg",
+  "default|rels": "application/vnd.openxmlformats-package.relationships+xml",
+  "default|xml": "application/xml",
+  "override|/customXml/itemProps1.xml": "application/vnd.openxmlformats-officedocument.customXmlProperties+xml",
+  "override|/docProps/app.xml": "application/vnd.openxmlformats-officedocument.extended-properties+xml",
+  "override|/docProps/core.xml": "application/vnd.openxmlformats-package.core-properties+xml",
+  "override|/word/document.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml",
+  "override|/word/fontTable.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml.fontTable+xml",
+  "override|/word/numbering.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml",
+  "override|/word/settings.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml.settings+xml",
+  "override|/word/styles.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml",
+  "override|/word/stylesWithEffects.xml": "application/vnd.ms-word.stylesWithEffects+xml",
+  "override|/word/theme/theme1.xml": "application/vnd.openxmlformats-officedocument.theme+xml",
+  "override|/word/webSettings.xml": "application/vnd.openxmlformats-officedocument.wordprocessingml.webSettings+xml"
+ },
+ "rels": {
+  "/_rels/.rels|rId1": "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>",
+  "/_rels/.rels|rId2": "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/thumbnail\" Target=\"docProps/thumbnail.jpeg\"/>",
+  "/_rels/.rels|rId3": "<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/package/2006/relationships/metadata/core-properties\" Target=\"docProps/core.xml\"/>",
+  "/_rels/.rels|rId4": "<Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/extended-properties\" Target=\"docProps/app.xml\"/>",
+  "/customXml/_rels/item1.xml.rels|rId1": "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXmlProps\" Target=\"itemProps1.xml\"/>",
+  "/word/_rels/document.xml.rels|rId1": "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/customXml\" Target=\"../customXml/item1.xml\"/>",
+  "/word/_rels/document.xml.rels|rId2": "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>",
+  "/word/_rels/document.xml.rels|rId3": "<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>",
+  "/word/_rels/document.xml.rels|rId4": "<Relationship Id=\"rId4\" Type=\"http://schemas.microsoft.com/office/2007/relationships/stylesWithEffects\" Target=\"stylesWithEffects.xml\"/>",
+  "/word/_rels/document.xml.rels|rId5": "<Relationship Id=\"rId5\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/settings\" Target=\"settings.xml\"/>",
+  "/word/_rels/document.xml.rels|rId6": "<Relationship Id=\"rId6\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/webSettings\" Target=\"webSettings.xml\"/>",
+  "/word/_rels/document.xml.rels|rId7": "<Relationship Id=\"rId7\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/fontTable\" Target=\"fontTable.xml\"/>",
+  "/word/_rels/document.xml.rels|rId8": "<Relationship Id=\"rId8\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>"
+ },
+ "blocks": [
+  {
+   "id": "1",
+   "k": "p",
+   "p": "",
+   "o": "3",
+   "a": "",
+   "x": "<w:pPr><w:pStyle w:val=\"Title\"/><w:jc w:val=\"center\"/></w:pPr>",
+   "t": [
+    {
+     "insert": "Edited in Macro: MUTUAL NON-DISCLOSURE AGREEMENT"
+    }
+   ]
+  },
+  {
+   "id": "10",
+   "k": "p",
+   "p": "",
+   "o": "s",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "This Agreement shall be governed by and construed in accordance with the laws of the State of New York, without regard to its conflict of laws principles."
+    }
+   ]
+  },
+  {
+   "id": "11",
+   "k": "p",
+   "p": "",
+   "o": "w",
+   "a": "",
+   "x": "",
+   "t": []
+  },
+  {
+   "id": "12",
+   "k": "p",
+   "p": "",
+   "o": "y",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "IN WITNESS WHEREOF, the parties have executed this Agreement as of the Effective Date."
+    }
+   ]
+  },
+  {
+   "id": "2",
+   "k": "p",
+   "p": "",
+   "o": "7",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "This Mutual Non-Disclosure Agreement (the \""
+    },
+    {
+     "insert": "Agreement",
+     "attributes": {
+      "r:w:b": "<w:b/>"
+     }
+    },
+    {
+     "insert": "\") is entered into as of October 1, 2026 (the \"Effective Date\") by and between Acme Corporation, a Delaware corporation (\"Acme\"), and Globex Industries LLC, a New York limited liability company (\"Globex\")."
+    }
+   ]
+  },
+  {
+   "id": "3",
+   "k": "p",
+   "p": "",
+   "o": "B",
+   "a": "",
+   "x": "<w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>",
+   "t": [
+    {
+     "insert": "1. Definitions"
+    }
+   ]
+  },
+  {
+   "id": "4",
+   "k": "p",
+   "p": "",
+   "o": "F",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "\"Confidential Information\" means any non-public information disclosed by either party to the other, whether orally, in writing, or by inspection of tangible objects, that is designated as confidential or that reasonably should be understood to be confidential given the nature of the information and the circumstances of disclosure."
+    }
+   ]
+  },
+  {
+   "id": "5",
+   "k": "p",
+   "p": "",
+   "o": "J",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "\"Representatives\" means a party's directors, officers, employees, agents, and professional advisors who have a need to know the Confidential Information."
+    }
+   ]
+  },
+  {
+   "id": "6",
+   "k": "p",
+   "p": "",
+   "o": "N",
+   "a": "",
+   "x": "<w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>",
+   "t": [
+    {
+     "insert": "2. Obligations"
+    }
+   ]
+  },
+  {
+   "id": "7",
+   "k": "p",
+   "p": "",
+   "o": "R",
+   "a": "",
+   "x": "<w:pPr><w:pStyle w:val=\"ListNumber\"/></w:pPr>",
+   "t": [
+    {
+     "insert": "Each party shall hold the other party's Confidential Information in strict confidence and shall not disclose it to any third party other than its Representatives."
+    }
+   ]
+  },
+  {
+   "id": "8",
+   "k": "p",
+   "p": "",
+   "o": "T",
+   "a": "",
+   "x": "<w:pPr><w:pStyle w:val=\"ListNumber\"/></w:pPr>",
+   "t": [
+    {
+     "insert": "Each party shall use the Confidential Information solely for the purpose of evaluating a potential business relationship between the parties."
+    }
+   ]
+  },
+  {
+   "id": "9",
+   "k": "p",
+   "p": "",
+   "o": "V",
+   "a": "",
+   "x": "<w:pPr><w:pStyle w:val=\"ListNumber\"/></w:pPr>",
+   "t": [
+    {
+     "insert": "Each party shall protect the Confidential Information using at least the same degree of care it uses to protect its own confidential information, but no less than reasonable care."
+    }
+   ]
+  },
+  {
+   "id": "a",
+   "k": "p",
+   "p": "",
+   "o": "Y",
+   "a": "",
+   "x": "<w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>",
+   "t": [
+    {
+     "insert": "3. Term"
+    }
+   ]
+  },
+  {
+   "id": "b",
+   "k": "p",
+   "p": "",
+   "o": "c",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "This Agreement shall remain in effect for a period of two (2) years from the Effective Date, unless terminated earlier by either party upon thirty (30) days' written notice."
+    }
+   ]
+  },
+  {
+   "id": "c",
+   "k": "p",
+   "p": "",
+   "o": "g",
+   "a": "",
+   "x": "<w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>",
+   "t": [
+    {
+     "insert": "4. Fees"
+    }
+   ]
+  },
+  {
+   "id": "d",
+   "k": "tbl",
+   "p": "",
+   "o": "k",
+   "a": "",
+   "x": "<w:tblPr><w:tblStyle w:val=\"TableGrid\"/><w:tblW w:type=\"auto\" w:w=\"0\"/><w:tblLook w:firstColumn=\"1\" w:firstRow=\"1\" w:lastColumn=\"0\" w:lastRow=\"0\" w:noHBand=\"0\" w:noVBand=\"1\" w:val=\"04A0\"/></w:tblPr><w:tblGrid><w:gridCol w:w=\"2880\"/><w:gridCol w:w=\"2880\"/><w:gridCol w:w=\"2880\"/></w:tblGrid>"
+  },
+  {
+   "id": "e",
+   "k": "tr",
+   "p": "d",
+   "o": "F",
+   "a": "",
+   "x": ""
+  },
+  {
+   "id": "f",
+   "k": "tc",
+   "p": "e",
+   "o": "F",
+   "a": "",
+   "x": "<w:tcPr><w:tcW w:type=\"dxa\" w:w=\"2880\"/></w:tcPr>"
+  },
+  {
+   "id": "fixture-added",
+   "k": "p",
+   "p": "",
+   "o": "3V",
+   "a": "",
+   "x": "<w:pPr><w:pStyle w:val=\"Title\"/><w:jc w:val=\"center\"/></w:pPr>",
+   "t": [
+    {
+     "insert": "A paragraph added in Macro."
+    }
+   ]
+  },
+  {
+   "id": "g",
+   "k": "p",
+   "p": "f",
+   "o": "V",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "Item"
+    }
+   ]
+  },
+  {
+   "id": "h",
+   "k": "tc",
+   "p": "e",
+   "o": "V",
+   "a": "",
+   "x": "<w:tcPr><w:tcW w:type=\"dxa\" w:w=\"2880\"/></w:tcPr>"
+  },
+  {
+   "id": "i",
+   "k": "p",
+   "p": "h",
+   "o": "V",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "Amount"
+    }
+   ]
+  },
+  {
+   "id": "j",
+   "k": "tc",
+   "p": "e",
+   "o": "k",
+   "a": "",
+   "x": "<w:tcPr><w:tcW w:type=\"dxa\" w:w=\"2880\"/></w:tcPr>"
+  },
+  {
+   "id": "k",
+   "k": "p",
+   "p": "j",
+   "o": "V",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "Due"
+    }
+   ]
+  },
+  {
+   "id": "l",
+   "k": "tr",
+   "p": "d",
+   "o": "V",
+   "a": "",
+   "x": ""
+  },
+  {
+   "id": "m",
+   "k": "tc",
+   "p": "l",
+   "o": "F",
+   "a": "",
+   "x": "<w:tcPr><w:tcW w:type=\"dxa\" w:w=\"2880\"/></w:tcPr>"
+  },
+  {
+   "id": "n",
+   "k": "p",
+   "p": "m",
+   "o": "V",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "Retainer"
+    }
+   ]
+  },
+  {
+   "id": "o",
+   "k": "tc",
+   "p": "l",
+   "o": "V",
+   "a": "",
+   "x": "<w:tcPr><w:tcW w:type=\"dxa\" w:w=\"2880\"/></w:tcPr>"
+  },
+  {
+   "id": "p",
+   "k": "p",
+   "p": "o",
+   "o": "V",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "$5,000"
+    }
+   ]
+  },
+  {
+   "id": "q",
+   "k": "tc",
+   "p": "l",
+   "o": "k",
+   "a": "",
+   "x": "<w:tcPr><w:tcW w:type=\"dxa\" w:w=\"2880\"/></w:tcPr>"
+  },
+  {
+   "id": "r",
+   "k": "p",
+   "p": "q",
+   "o": "V",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "On signing"
+    }
+   ]
+  },
+  {
+   "id": "s",
+   "k": "tr",
+   "p": "d",
+   "o": "k",
+   "a": "",
+   "x": ""
+  },
+  {
+   "id": "t",
+   "k": "tc",
+   "p": "s",
+   "o": "F",
+   "a": "",
+   "x": "<w:tcPr><w:tcW w:type=\"dxa\" w:w=\"2880\"/></w:tcPr>"
+  },
+  {
+   "id": "u",
+   "k": "p",
+   "p": "t",
+   "o": "V",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "Monthly review"
+    }
+   ]
+  },
+  {
+   "id": "v",
+   "k": "tc",
+   "p": "s",
+   "o": "V",
+   "a": "",
+   "x": "<w:tcPr><w:tcW w:type=\"dxa\" w:w=\"2880\"/></w:tcPr>"
+  },
+  {
+   "id": "w",
+   "k": "p",
+   "p": "v",
+   "o": "V",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "$1,200"
+    }
+   ]
+  },
+  {
+   "id": "x",
+   "k": "tc",
+   "p": "s",
+   "o": "k",
+   "a": "",
+   "x": "<w:tcPr><w:tcW w:type=\"dxa\" w:w=\"2880\"/></w:tcPr>"
+  },
+  {
+   "id": "y",
+   "k": "p",
+   "p": "x",
+   "o": "V",
+   "a": "",
+   "x": "",
+   "t": [
+    {
+     "insert": "Net 30"
+    }
+   ]
+  },
+  {
+   "id": "z",
+   "k": "p",
+   "p": "",
+   "o": "o",
+   "a": "",
+   "x": "<w:pPr><w:pStyle w:val=\"Heading1\"/></w:pPr>",
+   "t": [
+    {
+     "insert": "5. Governing Law"
+    }
+   ]
+  }
+ ]
+}

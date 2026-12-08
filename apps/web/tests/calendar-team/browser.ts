@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict';
 import { chromium, expect, type Request } from '@playwright/test';
+import { bootstrapResponses } from '../native/fixtures/bootstrap';
+import { USER_ID } from '../native/fixtures/mail';
 import {
   calendarOccurrencesAnswer,
   isCalendarOccurrencesRead,
-} from '../../src/features/calendar/browser-test/graphql-occurrences';
-import { bootstrapResponses } from '../native/fixtures/bootstrap';
-import { USER_ID } from '../native/fixtures/mail';
+} from './graphql-occurrences';
 
 // Full production components and routing, with API transport intercepted. Never uses real sessions.
 const origin = process.env.CALENDAR_TEAM_BROWSER_URL ?? 'http://127.0.0.1:3037';
@@ -255,11 +255,7 @@ async function expectRevealedCalendar() {
 async function watchLoadingText() {
   await page.evaluate(() => {
     const seen: string[] = [];
-    const placeholders = [
-      'Loading your team…',
-      'Loading calendars…',
-      'Loading team calendar settings…',
-    ];
+    const placeholders = ['Loading team sharing…', 'Loading calendars…'];
     const check = () => {
       const text = document.body.innerText;
       for (const placeholder of placeholders)
@@ -409,9 +405,12 @@ try {
   });
   await expect(sharingSelect).toContainText('Busy blocks', { timeout: 30000 });
   await expect(
-    page.getByText('Teammates see when you are busy, not what.', {
-      exact: true,
-    })
+    page.getByText(
+      "Teammates see when you're busy, and your time off without a title.",
+      {
+        exact: true,
+      }
+    )
   ).toBeVisible();
   await expect(
     page.getByRole('switch', { name: 'Show team calendars' })
@@ -447,7 +446,7 @@ try {
   await expect.poll(() => sharing).toBe('all');
   await expect(
     page.getByText(
-      'Teammates see your events. Private events stay busy blocks.',
+      'Teammates see your time off titles, and their agents can read your events, except private ones.',
       { exact: true }
     )
   ).toBeVisible();

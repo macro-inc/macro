@@ -1,13 +1,21 @@
 import { t } from '@app/lib/i18n';
 import { useIsAuthenticated } from '@core/auth';
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import { getWebOrigin } from '@core/util/webOrigin';
 import { useAgentSetupMutation } from '@queries/auth/agent-setup';
 import { useCompleteTutorialMutation } from '@queries/auth/tutorial';
 import { useUserInfoQuery } from '@queries/auth/user-info';
 import { useNavigate } from '@solidjs/router';
 import { Button } from '@ui';
-import { createEffect, For, Match, type ParentProps, Switch } from 'solid-js';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
+import {
+  createEffect,
+  For,
+  Match,
+  type ParentProps,
+  Show,
+  Switch,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import { agentSetupMarkdown, markdownParts } from './core/agent-setup-markdown';
 
@@ -20,7 +28,7 @@ function useSetupStatus() {
   const status = () => {
     if (isAuthenticated() === false) return 'signed-out';
     // A failed background refetch keeps its data: leaving the page then would
-    // mint a new token and revoke the one the agent already saw.
+    // hide a token the agent may not have saved yet.
     const settled = userInfoQuery.isSuccess || userInfoQuery.isRefetchError;
     if (!settled) return 'pending';
     const data = userInfoQuery.data;
@@ -77,18 +85,21 @@ function MarkdownSource(props: { markdown: string }) {
 /**
  * A new agent's first page: its SDK token and how to use it, as plain markdown
  * an agent driving a browser can read. The app sends the agent back here until
- * it follows the page's link to confirm it saved the token. Reloading replaces
- * the token, since a key can only be shown once.
+ * it follows the page's link to confirm it saved the token. A key is shown
+ * only once: later visits say it was issued and keep it working, and replace
+ * it only when asked.
  */
 export function AgentSetupPage() {
   const status = useSetupStatus();
   const setup = useAgentSetupMutation();
 
   createEffect(() => {
-    if (status() === 'needs-setup' && setup.isIdle) setup.mutate();
+    if (status() === 'needs-setup' && setup.isIdle) {
+      setup.mutate({ rotate: false });
+    }
   });
 
-  const markdown = (apiKey: string, teamJoinFailed: boolean) =>
+  const markdown = (apiKey: string | undefined, teamJoinFailed: boolean) =>
     agentSetupMarkdown({
       apiKey,
       teamJoinFailed,
@@ -98,6 +109,7 @@ export function AgentSetupPage() {
         intro: t('agentSetup.intro'),
         teamJoinFailed: t('agentSetup.teamJoinFailed'),
         tokenLabel: t('agentSetup.tokenLabel'),
+        tokenIssued: t('agentSetup.tokenIssued'),
         useToken: t('agentSetup.useToken'),
         docsHeading: t('agentSetup.docsHeading'),
         productDocs: t('agentSetup.productDocs'),
@@ -112,24 +124,39 @@ export function AgentSetupPage() {
 
   return (
     <PageFrame>
-      <Switch fallback={<LoadingSpinner class="m-auto size-10 p-2" />}>
+      <Switch fallback={<SetupSkeleton />}>
         <Match when={setup.isError}>
           <p class="text-ink-muted">{t('agentSetup.loadFailed')}</p>
           <Button
             class="self-start"
             variant="primary"
             size="sm"
-            onClick={() => setup.mutate()}
+            onClick={() => setup.mutate(setup.variables ?? { rotate: false })}
           >
             {t('agentSetup.tryAgain')}
           </Button>
         </Match>
         <Match when={setup.data}>
-          {(result) => (
-            <MarkdownSource
-              markdown={markdown(result().api_key, result().team_join_failed)}
-            />
-          )}
+          {(result) => {
+            const apiKey = () => result().api_key ?? undefined;
+            const page = () => markdown(apiKey(), result().team_join_failed);
+            return (
+              <>
+                <MarkdownSource markdown={page().token} />
+                <Show when={apiKey() === undefined}>
+                  <Button
+                    class="mb-4 self-start"
+                    variant="primary"
+                    size="sm"
+                    onClick={() => setup.mutate({ rotate: true })}
+                  >
+                    {t('agentSetup.getNewToken')}
+                  </Button>
+                </Show>
+                <MarkdownSource markdown={page().rest} />
+              </>
+            );
+          }}
         </Match>
       </Switch>
     </PageFrame>
@@ -147,7 +174,15 @@ export function AgentSetupDonePage() {
 
   return (
     <PageFrame>
-      <Switch fallback={<LoadingSpinner class="m-auto size-10 p-2" />}>
+      <Switch
+        fallback={
+          <Spinner
+            size="lg"
+            label={t('common.loading')}
+            class="m-auto text-ink-muted"
+          />
+        }
+      >
         <Match when={confirm.isError}>
           <p class="text-ink-muted">{t('agentSetup.confirmFailed')}</p>
           <Button
@@ -161,5 +196,17 @@ export function AgentSetupDonePage() {
         </Match>
       </Switch>
     </PageFrame>
+  );
+}
+
+/** The setup instructions' shape while the token is made. */
+function SetupSkeleton() {
+  return (
+    <Skeleton.Root label={t('common.loading')} class="flex flex-col gap-4">
+      <Skeleton.Line size="title" width="1/2" />
+      <Skeleton.Text lines={3} size="base" />
+      <Skeleton.Box radius="md" class="h-24 w-full" />
+      <Skeleton.Text lines={4} size="base" />
+    </Skeleton.Root>
   );
 }

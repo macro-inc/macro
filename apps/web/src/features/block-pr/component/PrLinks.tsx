@@ -1,6 +1,6 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { URL_PARAMS as CHANNEL_URL_PARAMS } from '@block-channel/constants';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import { PopupPreview } from '@core/component/DocumentPreview';
 import { HoverCard } from '@core/component/HoverCard';
 import { useChannelName } from '@core/context/channels';
@@ -21,6 +21,7 @@ import GithubIcon from '@phosphor/github-logo.svg';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PROPERTY_OPTION_IDS } from '@property/constants';
 import { cn, Surface, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { type Component, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
@@ -129,7 +130,19 @@ function LinkPill(props: {
   const first = () => props.items[0];
   const body = () => (
     <>
-      <props.icon class="size-3 shrink-0" />
+      <Show
+        when={first()?.content.type === 'company' && first()?.key}
+        fallback={<props.icon class="size-3 shrink-0" />}
+      >
+        {(id) => (
+          <CrmRecordIcon
+            targetType="crm_company"
+            recordId={id()}
+            size="fill"
+            class="size-3 shrink-0"
+          />
+        )}
+      </Show>
       <span data-pill-text class="min-w-0 truncate">
         {first()?.label()}
       </span>
@@ -200,7 +213,21 @@ function LinkPill(props: {
                           props.onOpen(entry.content, event.shiftKey)
                         }
                       >
-                        <props.icon class="size-3.5 shrink-0 text-ink-muted" />
+                        <Show
+                          when={entry.content.type === 'company' && entry.key}
+                          fallback={
+                            <props.icon class="size-3.5 shrink-0 text-ink-muted" />
+                          }
+                        >
+                          {(id) => (
+                            <CrmRecordIcon
+                              targetType="crm_company"
+                              recordId={id()}
+                              size="fill"
+                              class="size-3.5 shrink-0 text-ink-muted"
+                            />
+                          )}
+                        </Show>
                         <span class="min-w-0 truncate">{entry.label()}</span>
                       </button>
                     )}
@@ -464,8 +491,8 @@ export function PrOriginBadge(props: { origin: PrOrigin; onOpen: OpenPrLink }) {
 /** Space-holding placeholder while a row's links load, so pills don't shift. */
 export function PrLinksPending() {
   return (
-    <span aria-hidden="true" class="shrink-0">
-      <ListSkeleton.Bar class="h-6 w-12" />
-    </span>
+    <Skeleton.Root label="Loading links" class="shrink-0">
+      <Skeleton.Box radius="full" class="h-6 w-12" />
+    </Skeleton.Root>
   );
 }

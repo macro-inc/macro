@@ -1,15 +1,14 @@
+import { FREE_DEFAULT_MODEL } from '@core/component/AI/constant/model';
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { cache } from '@core/util/cache';
 import {
   type FetchWithTokenErrorCode,
   fetchWithToken,
 } from '@core/util/fetchWithToken';
-import { platformFetch } from '@core/util/platformFetch';
 import type { ObjectLike, ResultError } from '@core/util/result';
 import type { SafeFetchInit } from '@core/util/safeFetch';
 import type { DocumentTextPart } from '@service-cognition/generated/schemas/documentTextPart';
-import { err, ok, type Result } from 'neverthrow';
-import type OpenAI from 'openai';
+import type { Result } from 'neverthrow';
 import {
   type AI_USAGE_LIMIT_ERROR,
   aiUsageErrorResponseHandler,
@@ -53,6 +52,20 @@ function dcsFetch<T extends ObjectLike = never>(
 }
 
 type IdMappingResponse = { target_id: string | null };
+
+/**
+ * A connector route's base: the caller's own `/connectors`, or
+ * `/teammates/{account}/connectors` for an account the caller manages (an
+ * agent teammate they invited). The managed routes take the same bodies and
+ * answer the same shapes; the server answers 404 for anyone else's account.
+ */
+function connectorsPath(account?: string): string {
+  if (account === undefined) return '/connectors';
+  return `/teammates/${encodeURIComponent(account)}/connectors`;
+}
+
+/** A connector by key, held by the caller or an account they manage. */
+type ConnectorArgs = { key: string; account?: string };
 
 export const cognitionApiServiceClient = {
   /** Creates a mapping from source_id to target_id */
@@ -139,19 +152,22 @@ export const cognitionApiServiceClient = {
     ).map((result) => result);
   },
 
-  /** Every app and server the user holds, with where they stand. */
-  async listConnectors() {
-    return (await dcsFetch<Connector[]>(`/connectors`, { method: 'GET' })).map(
-      (result) => result
-    );
+  /** Every app and server the user, or an account they manage, holds. */
+  async listConnectors(args: { account?: string } = {}) {
+    return (
+      await dcsFetch<Connector[]>(connectorsPath(args.account), {
+        method: 'GET',
+      })
+    ).map((result) => result);
   },
 
   /** Add a server by URL; one at an app's address comes back as that app. */
-  async addConnectorServer(args: AddServerRequest) {
+  async addConnectorServer(args: AddServerRequest & { account?: string }) {
+    const { account, ...body } = args;
     return (
-      await dcsFetch<Connector>(`/connectors`, {
+      await dcsFetch<Connector>(connectorsPath(account), {
         method: 'POST',
-        body: JSON.stringify(args),
+        body: JSON.stringify(body),
       })
     ).map((result) => result);
   },
@@ -178,11 +194,12 @@ export const cognitionApiServiceClient = {
    * Begin connecting an app, or signing in to a server added by URL. `key`
    * is a connector key (`app/{slug}` or `server/{id}`), which is URL-safe.
    */
-  async startConnectorConnect(args: { key: string }) {
+  async startConnectorConnect(args: ConnectorArgs) {
     return (
-      await dcsFetch<ConnectStep>(`/connectors/${args.key}/connect`, {
-        method: 'POST',
-      })
+      await dcsFetch<ConnectStep>(
+        `${connectorsPath(args.account)}/${args.key}/connect`,
+        { method: 'POST' }
+      )
     ).map((result) => result);
   },
 
@@ -190,26 +207,32 @@ export const cognitionApiServiceClient = {
    * Record the connection the user just made. Fails with `NOT_FOUND` until
    * it exists, so callers poll it while the connect page is open.
    */
-  async completeConnectorConnect(args: { key: string }) {
+  async completeConnectorConnect(args: ConnectorArgs) {
     return (
-      await dcsFetch<Connector>(`/connectors/${args.key}/complete`, {
-        method: 'POST',
-      })
+      await dcsFetch<Connector>(
+        `${connectorsPath(args.account)}/${args.key}/complete`,
+        { method: 'POST' }
+      )
     ).map((result) => result);
   },
 
   /** Turn a connection on or off, or rename it. */
-  async updateConnector(args: { key: string } & UpdateConnectorRequest) {
-    const { key, ...body } = args;
-    return await dcsFetch(`/connectors/${key}`, {
+  async updateConnector(args: ConnectorArgs & UpdateConnectorRequest) {
+    const { key, account, ...body } = args;
+    return await dcsFetch(`${connectorsPath(account)}/${key}`, {
       method: 'PATCH',
       body: JSON.stringify(body),
     });
   },
 
-  /** Remove a connection; removing GitHub unlinks the account. */
-  async removeConnector(args: { key: string }) {
-    return await dcsFetch(`/connectors/${args.key}`, { method: 'DELETE' });
+  /**
+   * Remove a connection, revoking its grant; removing the user's own GitHub
+   * unlinks the account.
+   */
+  async removeConnector(args: ConnectorArgs) {
+    return await dcsFetch(`${connectorsPath(args.account)}/${args.key}`, {
+      method: 'DELETE',
+    });
   },
 
   async databaseQuery(args: DatabaseQueryRequest) {
@@ -237,57 +260,35 @@ export const cognitionApiServiceClient = {
   },
 };
 
+/** A title of at most four words for `text`, or none when the model gave none. */
 export async function generateTitle(text: string): Promise<string | undefined> {
-  const result = await dcsCompletion({
-    model: 'gpt-4o-mini',
-    messages: [
-      {
-        role: 'user',
-        content: `Generate a concise and informative title that describes the following text. A title should never be longer than 4 words. Respond with only the title, nothing else.\n\n${text}`,
+  const result = await cognitionApiServiceClient.structuredCompletion({
+    model: FREE_DEFAULT_MODEL,
+    prompt: text,
+    additional_instructions:
+      'Generate a concise and informative title that describes the text above. A title is never longer than 4 words.',
+    output_schema: {
+      name: 'title',
+      schema: {
+        type: 'object',
+        properties: { title: { type: 'string' } },
+        required: ['title'],
+        additionalProperties: false,
       },
-    ],
-    max_tokens: 100,
+    },
+    toolset: { type: 'none' },
+    thinking: 'low',
   });
-
   if (result.isErr()) {
     console.error('Error generating title');
     return undefined;
   }
-
-  return result.value.choices[0]?.message?.content?.trim() || undefined;
-}
-
-type DcsCompletionErrorCode = 'NETWORK_ERROR' | 'OPENAI_ERROR';
-
-export async function dcsCompletion(
-  body: Omit<OpenAI.ChatCompletionCreateParamsNonStreaming, 'stream'>
-): Promise<
-  Result<
-    OpenAI.ChatCompletion,
-    ResultError<FetchWithTokenErrorCode | DcsCompletionErrorCode>[]
-  >
-> {
-  let response: Response;
-  try {
-    response = await platformFetch(`${dcsHost}/chat/completions`, {
-      method: 'POST',
-      credentials: 'include',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ ...body, stream: false }),
-    });
-  } catch {
-    return err([
-      { code: 'NETWORK_ERROR', message: 'Failed to reach completions proxy' },
-    ]);
-  }
-
-  const data = await response.json();
-
-  if (!response.ok) {
-    const message =
-      data?.error?.message ??
-      `Completion failed with status ${response.status}`;
-    return err([{ code: 'OPENAI_ERROR', message: message }]);
-  }
-  return ok(data as OpenAI.ChatCompletion);
+  const { outcome } = result.value;
+  if (outcome.status !== 'completed') return undefined;
+  const { result: answer } = outcome;
+  const title =
+    typeof answer === 'object' && answer !== null && 'title' in answer
+      ? answer.title
+      : undefined;
+  return typeof title === 'string' ? title.trim() || undefined : undefined;
 }

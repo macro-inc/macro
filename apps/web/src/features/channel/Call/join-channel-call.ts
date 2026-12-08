@@ -1,6 +1,6 @@
-import { globalSplitManager } from '@app/signal/splitLayout';
 import { URL_PARAMS } from '@channel/Channel/link';
 import type { CallJoinIntent } from './call-lifecycle';
+import { focusChannelSplit } from './focus-channel-split';
 
 /**
  * Focus the channel and carry the selected session through navigation.
@@ -10,18 +10,8 @@ export async function joinChannelCall(
   channelId: string,
   intent: CallJoinIntent = { kind: 'join' }
 ): Promise<void> {
-  const manager = globalSplitManager();
-  if (!manager || !channelId) return;
-
-  const existing = manager.getSplitByContent('channel', channelId);
-  if (existing) {
-    existing.activate();
-  } else {
-    manager.openWithSplit(
-      { type: 'channel', id: channelId },
-      { activate: true, referredFrom: 'sidebar' }
-    );
-  }
+  const manager = focusChannelSplit(channelId, 'sidebar');
+  if (!manager) return;
 
   const orchestrator = manager.getOrchestrator();
   const handle = await orchestrator.getBlockHandle(channelId, 'channel');

@@ -156,12 +156,11 @@ export function createFileDownload(
           setPhase('ready');
           return;
         }
-        if (action === 'save' && (!isPlatform('ios') || nativeIos)) {
-          toast.success(
-            isPlatform('android') || nativeIos
-              ? 'File saved'
-              : 'Download started'
-          );
+        // A browser shows its own download; the apps show nothing else.
+        if (action === 'save' && (isPlatform('android') || nativeIos)) {
+          toast.success('File saved');
+        } else if (action === 'save' && isPlatform('desktop')) {
+          toast.success('Download started');
         }
         finishTrace('handed_off');
         cancel();

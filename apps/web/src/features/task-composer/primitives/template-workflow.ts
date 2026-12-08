@@ -1,7 +1,8 @@
 import {
-  captureTaskTemplate,
-  type TaskTemplateContents,
-} from '@app/features/task-templates/core/template';
+  captureTemplate,
+  type TemplateContents,
+} from '@app/features/templates/core/contents';
+import type { TemplateDateSnapshot } from '@app/features/templates/core/dates';
 import { t } from '@app/lib/i18n';
 import type { TaskComposerDraft } from '@block-md/util/taskComposerStorage';
 import { thrownResultErrorHasCode } from '@core/util/result';
@@ -29,14 +30,15 @@ type TemplateWorkflowOptions = {
   definitions(): readonly PropertyDefinitionDomain[];
   contextualPropertyIds: ReadonlySet<string>;
   definitionsReady(): boolean;
-  baseline: Accessor<TaskTemplateContents | undefined>;
-  setBaseline(contents: TaskTemplateContents): void;
+  baseline: Accessor<TemplateContents | undefined>;
+  setBaseline(contents: TemplateContents): void;
   selection: Accessor<TaskTemplateSelection>;
   setSelection(selection: TaskTemplateSelection): void;
   captureTask(): TaskDraft;
+  captureDateState(): TemplateDateSnapshot | undefined;
   restoreTask(draft: TaskDraft): void;
-  contents(): TaskTemplateContents;
-  replaceContents(contents: TaskTemplateContents): void;
+  contents(): TemplateContents;
+  replaceContents(contents: TemplateContents, appliedAt?: string): void;
   stripAttachments(): void;
   applyTemplate(template: SavedTaskTemplate, preserveTaskText?: boolean): void;
   persist(): boolean;
@@ -49,6 +51,7 @@ type TemplateWorkflowState = {
   taskDraft: TaskDraft | undefined;
   suspendedEditor: TaskTemplateEditorDraft | undefined;
   pending: boolean;
+  baseline: string | undefined;
 };
 /** A separate editing session with an immutable task snapshot beneath it. */
 export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
@@ -57,6 +60,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
     suspendedEditor:
       options.initialEditor && structuredClone(options.initialEditor),
     pending: false,
+    baseline: undefined,
   });
   // Root patches replace captured snapshots; raw reads keep them cloneable for persistence.
   const taskDraft = () => state.taskDraft && unwrap(state.taskDraft);
@@ -70,6 +74,20 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
   const setPending = (value: boolean) => setState('pending', value);
   let request: TaskTemplateEditorDraft['request'];
   let requestVersion = 0;
+  const editorBaseline = () => state.baseline;
+  const serializeEditor = () => {
+    const selection = options.selection();
+    if (selection.kind !== 'new' && selection.kind !== 'editing') return '';
+    return JSON.stringify({
+      name: selection.name,
+      teamId:
+        selection.kind === 'new' ? selection.teamId : selection.template.teamId,
+      contents: options.contents(),
+    });
+  };
+  const markPristine = () => setState('baseline', serializeEditor());
+  const hasUnsavedChanges = () =>
+    isTemplateMode() && serializeEditor() !== editorBaseline();
   let alive = true;
   onCleanup(() => {
     alive = false;
@@ -92,7 +110,9 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
     return {
       selection: structuredClone(selection),
       contents: options.contents(),
+      templateDateState: options.captureDateState(),
       request: request && structuredClone(request),
+      baseline: editorBaseline(),
     };
   };
   const snapshot = (): TaskDraft => {
@@ -101,7 +121,11 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       return { ...options.captureTask(), templateEditor: suspendedEditor() };
     return { ...structuredClone(underlying), templateEditor: editorDraft() };
   };
-  const open = (selection: EditorSelection, contents: TaskTemplateContents) => {
+  const open = (
+    selection: EditorSelection,
+    contents: TemplateContents,
+    appliedAt?: string
+  ) => {
     if (
       !options.enabled() ||
       !options.canChange() ||
@@ -113,10 +137,11 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       setTaskDraft(structuredClone(options.captureTask()));
       request = undefined;
       options.setSelection(structuredClone(selection));
-      options.replaceContents(structuredClone(contents));
+      options.replaceContents(structuredClone(contents), appliedAt);
       options.stripAttachments();
       options.setError('');
     });
+    markPristine();
   };
   const suspend = () => {
     // Invalidate saves before restoring the task when template access disappears.
@@ -138,11 +163,19 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       setSuspendedEditor(structuredClone(editor));
       return;
     }
-    open(editor.selection, editor.contents);
-    if (isTemplateMode()) {
-      request = editor.request && structuredClone(editor.request);
-      setSuspendedEditor(undefined);
-    }
+    batch(() => {
+      // Restore the anchor before the host captures its pristine editor baseline.
+      open(
+        editor.selection,
+        editor.contents,
+        editor.templateDateState?.appliedAt
+      );
+      if (isTemplateMode()) {
+        request = editor.request && structuredClone(editor.request);
+        setState('baseline', editor.baseline);
+        setSuspendedEditor(undefined);
+      }
+    });
   };
   const discardSuspendedEditor = () => {
     setSuspendedEditor(undefined);
@@ -154,6 +187,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       options.restoreTask(structuredClone(underlying));
       setTaskDraft(undefined);
       request = undefined;
+      setState('baseline', undefined);
       options.setError('');
     });
   };
@@ -177,7 +211,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
       return;
     const definitions = options.definitions();
     options.stripAttachments();
-    const contents = captureTaskTemplate(
+    const contents = captureTemplate(
       options.contents(),
       new Set(definitions.map((definition) => definition.id)),
       options.contextualPropertyIds
@@ -262,7 +296,7 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
     const current = options.contents();
     const baseline = options.baseline();
     const definitions = options.definitions();
-    const contents = captureTaskTemplate(
+    const contents = captureTemplate(
       {
         ...current,
         title: selection.template.contents.title,
@@ -323,6 +357,8 @@ export function createTemplateWorkflow(options: TemplateWorkflowOptions) {
     resume,
     suspend,
     hasSuspendedEditor: () => Boolean(suspendedEditor()),
+    hasUnsavedChanges,
+    markPristine,
     discardSuspendedEditor,
     cancelTemplateEdit,
     saveTemplate,

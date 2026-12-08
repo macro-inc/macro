@@ -8,6 +8,7 @@ import { t } from '@app/lib/i18n';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createAutomaticReloadHold } from '@core/util/reloadForNewerBuild';
 import CalendarIcon from '@icon/system/regular/calendar-blank.svg';
 import ChartIcon from '@icon/system/regular/chart-bar.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
@@ -140,9 +141,12 @@ export function BookingWorkspaceView(props: {
     (search.tab === 'links' ||
       search.tab === 'bookings' ||
       (search.tab === 'availability' && !editingSchedule()));
+  const promptReplacesList = () =>
+    !!owner()?.awaitingCalendar() &&
+    (search.tab === 'links' || search.tab === 'availability');
   let focusSearch: (() => void) | undefined;
   props.registerSearchFocus?.(() => {
-    if (!hasListHeader() || !focusSearch) return false;
+    if (!hasListHeader() || promptReplacesList() || !focusSearch) return false;
     focusSearch();
     return true;
   });
@@ -173,6 +177,7 @@ export function BookingWorkspaceView(props: {
     event.preventDefault();
     event.returnValue = '';
   };
+  createAutomaticReloadHold(hasPageChanges);
   createEffect(() => {
     if (!hasPageChanges()) return;
     window.addEventListener('beforeunload', beforeUnload);
@@ -483,24 +488,26 @@ export function BookingWorkspaceView(props: {
                     }
                   />
                 </Show>
-                <ListHeaderSearch
-                  label={
-                    search.tab === 'availability'
-                      ? 'Search schedules'
-                      : 'Search booking links'
-                  }
-                  value={
-                    search.tab === 'availability'
-                      ? availabilitySearch()
-                      : query()
-                  }
-                  onValueChange={(value) =>
-                    search.tab === 'availability'
-                      ? setAvailabilitySearch(value)
-                      : setQuery(value)
-                  }
-                  registerFocus={(focus) => (focusSearch = focus)}
-                />
+                <Show when={!promptReplacesList()}>
+                  <ListHeaderSearch
+                    label={
+                      search.tab === 'availability'
+                        ? 'Search schedules'
+                        : 'Search booking links'
+                    }
+                    value={
+                      search.tab === 'availability'
+                        ? availabilitySearch()
+                        : query()
+                    }
+                    onValueChange={(value) =>
+                      search.tab === 'availability'
+                        ? setAvailabilitySearch(value)
+                        : setQuery(value)
+                    }
+                    registerFocus={(focus) => (focusSearch = focus)}
+                  />
+                </Show>
               </>
             }
           >
@@ -558,6 +565,7 @@ export function BookingWorkspaceView(props: {
         <Show
           when={
             isTouchDevice() &&
+            !promptReplacesList() &&
             (search.tab === 'links' ||
               (search.tab === 'availability' && !editingSchedule()))
           }
@@ -694,7 +702,7 @@ export function BookingWorkspaceView(props: {
                   <OwnerSettingsSection
                     kind="links"
                     owner={current}
-                    search={query()}
+                    search={promptReplacesList() ? '' : query()}
                   />
                 </Show>
                 <Show when={search.tab === 'availability'}>

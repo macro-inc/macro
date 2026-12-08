@@ -13,6 +13,7 @@ export const importKeys = createQueryKeys('import', {
       | 'attio'
       | 'asana'
       | 'clickup'
+      | 'google_drive'
   ) => [source],
   /** The Notion workspace import report. */
   notion: null,

@@ -1,8 +1,13 @@
 import { markdownEntityFromMetadata } from '@app/features/entity-appearance/queries/document-appearance';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { useSplitRouter } from '@app/lib/split-router';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { SidePanel } from '@components/app/side-panel';
-import { useCanAutofocusSplitContent } from '@components/app/split-layout/layoutUtils';
+import {
+  returnSplitToRecentListView,
+  useCanAutofocusSplitContent,
+  useSplitPanelOrThrow,
+} from '@components/app/split-layout/layoutUtils';
 import { useNavigatedFromJK } from '@components/app/useNavigatedFromJK';
 import { useBlockAliasedName, useBlockId, useIsNestedBlock } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
@@ -24,11 +29,15 @@ import {
   useIsDocumentOwner,
 } from '@core/signal/permissions';
 import { useBlockDocumentName } from '@core/util/currentBlockDocumentName';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { DocumentEntity } from '@entity';
 import { DocumentNotificationReadMarker } from '@notifications';
+import { Property } from '@property';
+import { AssigneeEditorProvider } from '@property/agent-assignee/assignee-editor-context';
 import { Show, Suspense } from 'solid-js';
 import { createMarkdownDocumentState } from '../context/markdown-document-state';
 import type { MarkdownData } from '../definition';
+import { leaveDeletedMarkdownBlock } from '../leave-deleted-markdown-block';
 import { createMarkdownRouteNavigation } from '../primitives/create-markdown-route-navigation';
 import { loadMarkdownCachedSnapshot } from '../queries/markdown-document-operations';
 import type { MarkdownDocumentKind, MarkdownDocumentSource } from '../types';
@@ -36,6 +45,7 @@ import { MarkdownHeader } from '../views/markdown-header';
 import { MobileMarkdownHeader } from '../views/mobile/markdown-header';
 import { FindAndReplace } from './FindAndReplace';
 import { MarkdownDocument, MarkdownDocumentContent } from './MarkdownDocument';
+import { MarkdownSkeleton } from './MarkdownSkeleton';
 import { ModalsProvider } from './ModalsProvider';
 import { MarkdownSidePanelSections } from './sidepanel/MarkdownSidePanelSections';
 import { useTaskBranchNameHotkey } from './useTaskBranchNameHotkey';
@@ -51,6 +61,15 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
   useBlockEntityCommands();
 
   const documentId = useBlockId();
+  const router = useSplitRouter();
+  const split = useSplitPanelOrThrow();
+  const leaveDeleted = () =>
+    fireAndForget(
+      leaveDeletedMarkdownBlock(router, documentId, (options) =>
+        returnSplitToRecentListView(split.handle, options)
+      ),
+      'block-md'
+    );
   const canAutofocus = useCanAutofocusSplitContent();
   const { navigatedFromJK } = useNavigatedFromJK();
   const currentBlockName = useBlockAliasedName();
@@ -125,7 +144,7 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
     );
   };
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<MarkdownSkeleton />}>
       <MarkdownDocument
         documentId={documentId}
         kind={kind}
@@ -141,51 +160,61 @@ export default function MarkdownBlockAdapter(props: BlockMarkdownProps) {
         fallbackName={fallbackName()}
       >
         <ModalsProvider>
-          <SidePanel.Layout floating>
-            <Show when={ENABLE_MARKDOWN_SIDE_PANEL}>
-              <MarkdownSidePanelSections />
-            </Show>
-            <div class="flex flex-col size-full">
-              <div class="relative shrink-0">
-                <Suspense>
-                  <Show
-                    when={isTouchDevice()}
-                    fallback={
-                      <MarkdownHeader
+          {/* On touch devices the Assignees menu is a touch sheet. */}
+          <AssigneeEditorProvider
+            editor={isTouchDevice() ? Property.SheetEditor : undefined}
+          >
+            <SidePanel.Layout floating>
+              <Show when={ENABLE_MARKDOWN_SIDE_PANEL}>
+                <MarkdownSidePanelSections />
+              </Show>
+              <div class="flex flex-col size-full">
+                <div class="relative shrink-0">
+                  <Suspense fallback={null}>
+                    <Show
+                      when={isTouchDevice()}
+                      fallback={
+                        <MarkdownHeader
+                          collaborationStatus={collaborationStatus}
+                        />
+                      }
+                    >
+                      <MobileMarkdownHeader
                         collaborationStatus={collaborationStatus}
+                        permissions={permissions()}
+                        onDelete={
+                          kind === 'document' || kind === 'task'
+                            ? leaveDeleted
+                            : undefined
+                        }
                       />
-                    }
-                  >
-                    <MobileMarkdownHeader
-                      collaborationStatus={collaborationStatus}
-                      permissions={permissions()}
-                    />
-                  </Show>
-                </Suspense>
-                <Suspense>
-                  <div class="absolute right-4 top-1.5 z-action-menu flex justify-end">
-                    <FindAndReplace
-                      hotkeyScope={blockHotkeyScopeSignal.get()}
-                    />
-                  </div>
-                </Suspense>
+                    </Show>
+                  </Suspense>
+                  <Suspense fallback={null}>
+                    <div class="absolute right-4 top-1.5 z-action-menu flex justify-end">
+                      <FindAndReplace
+                        hotkeyScope={blockHotkeyScopeSignal.get()}
+                      />
+                    </div>
+                  </Suspense>
+                </div>
+                <DocumentNotificationReadMarker
+                  notificationSource={notificationSource}
+                  documentId={documentId}
+                />
+                <MarkdownDocumentContent
+                  hotkeyScope={blockHotkeyScopeSignal.get()}
+                  autoFocus={canAutofocus && !navigatedFromJK()}
+                  doInitialSync={data()?.doInitialSync}
+                  optimisticSnapshot={props.optimisticSnapshot}
+                  loadCachedSnapshot={() =>
+                    loadMarkdownCachedSnapshot(documentId)
+                  }
+                  onDataReady={() => setLoadError(null)}
+                />
               </div>
-              <DocumentNotificationReadMarker
-                notificationSource={notificationSource}
-                documentId={documentId}
-              />
-              <MarkdownDocumentContent
-                hotkeyScope={blockHotkeyScopeSignal.get()}
-                autoFocus={canAutofocus && !navigatedFromJK()}
-                doInitialSync={data()?.doInitialSync}
-                optimisticSnapshot={props.optimisticSnapshot}
-                loadCachedSnapshot={() =>
-                  loadMarkdownCachedSnapshot(documentId)
-                }
-                onDataReady={() => setLoadError(null)}
-              />
-            </div>
-          </SidePanel.Layout>
+            </SidePanel.Layout>
+          </AssigneeEditorProvider>
         </ModalsProvider>
       </MarkdownDocument>
     </DocumentBlockContainer>

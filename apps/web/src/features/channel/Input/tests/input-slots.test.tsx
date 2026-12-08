@@ -3,6 +3,10 @@
  */
 
 import type { MentionsOptions } from '@core/component/LexicalMarkdown/builder/types';
+import {
+  type MentionPeople,
+  mentionPeopleMembers,
+} from '@core/component/LexicalMarkdown/component/menu/MentionsMenu/hooks/useUsersMention';
 import { isMobile } from '@core/mobile/isMobile';
 import type { IUser } from '@core/user/types';
 import {
@@ -23,7 +27,7 @@ const editorMocks = vi.hoisted(() => ({
   focus: vi.fn(),
   blur: vi.fn(),
   mentionUsers: undefined as (() => IUser[]) | undefined,
-  mentionScope: vi.fn<() => IUser[] | undefined>(),
+  mentionScope: vi.fn<() => MentionPeople | undefined>(),
   emitChange: undefined as ((markdown: string) => void) | undefined,
   onEnter: undefined as (() => boolean) | undefined,
   inlineMenuOpen: false,
@@ -278,7 +282,11 @@ vi.mock(
           editorMocks.mentionScope.mockImplementation(() => options.users?.());
           editorMocks.mentionUsers = () => {
             // Stand in for one loaded window, not a whole directory.
-            const users = options.users?.() ?? [CONTACT];
+            const scope = options.users?.();
+            const users =
+              scope === undefined
+                ? [CONTACT]
+                : [...mentionPeopleMembers(scope)];
             return options.transformUsers?.(users) ?? users;
           };
           return builder;
@@ -900,9 +908,11 @@ describe('mention people', () => {
 
     expect(mentionIds()).toContain(CHANNEL_MEMBER.user_id);
     expect(mentionIds()).not.toContain(CONTACT.id);
-    expect(editorMocks.mentionScope()?.map((user) => user.id)).toContain(
+    const scope = editorMocks.mentionScope();
+    expect(mentionPeopleMembers(scope).map((user) => user.id)).toContain(
       CHANNEL_MEMBER.user_id
     );
+    expect(scope && 'kind' in scope && scope.kind).toBe('conversation');
   });
 
   it('keeps an explicitly supplied participants list', () => {

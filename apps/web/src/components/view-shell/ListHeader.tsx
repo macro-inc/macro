@@ -45,8 +45,8 @@ export function ListHeader(props: {
  *
  * The field hands the keyboard to the results instead of trapping it:
  * ArrowDown or Enter moves to the first result, and Escape leaves the field
- * with the query and its results intact. Escape pressed again, in the list,
- * clears the search.
+ * with the query and its results intact. Escape never clears a typed search;
+ * the field's clear button does.
  */
 export function ListHeaderSearch(props: {
   label: string;
@@ -65,7 +65,7 @@ export function ListHeaderSearch(props: {
   wide?: boolean;
   /**
    * Set by a view that keeps the field's open state, to close it itself. An
-   * open field is then a search, which Escape in the list closes.
+   * open field is then a search.
    */
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
@@ -105,7 +105,6 @@ export function ListHeaderSearch(props: {
   };
   const keys = useListSearchKeys({
     value: () => props.value,
-    open: () => props.open ?? false,
     clear,
     focusResults: () => props.focusResults,
     input: () => input,

@@ -48,8 +48,13 @@ if (hostKind === 'metal' && durableDisk.type !== 'hyperdisk-balanced') {
   );
 }
 const subnetCidr = config.require('subnetCidr');
+// A static internal address in `subnetCidr` for the NIC, so the host's NixOS
+// configuration can name its `listenAddress` before the instance exists.
+// Unset: GCP assigns one at creation.
+const internalAddressConfig = config.get('internalAddress');
 // The agent API (TCP `agentPort`) on the NIC, for a control plane without a
-// tunnel (dev only). Production hosts leave it empty and use the tunnel.
+// tunnel: the harness's NAT addresses (finding S-17, accepted for dev and
+// for production until the WireGuard gateway exists; mTLS pins both ends).
 const controlPlaneSources =
   config.getObject<string[]>('controlPlaneSources') ?? [];
 // Same default as the NixOS module's `macro.firecrackerHost.port`.
@@ -152,6 +157,17 @@ const address = new gcp.compute.Address(`${hostName}-address`, {
   networkTier: 'PREMIUM',
 });
 
+const reservedInternalAddress =
+  internalAddressConfig === undefined
+    ? undefined
+    : new gcp.compute.Address(`${hostName}-internal-address`, {
+        name: `${hostName}-internal-address`,
+        region,
+        subnetwork: subnet.id,
+        addressType: 'INTERNAL',
+        address: internalAddressConfig,
+      });
+
 // --- Durable disk -------------------------------------------------------------
 
 // Every computer's disks, goldens and hibernation files: never deleted with
@@ -202,11 +218,13 @@ const instance = new gcp.compute.Instance(
         type: hostKind === 'metal' ? 'hyperdisk-balanced' : 'pd-ssd',
       },
     },
-    // /dev/disk/by-id/google-durable on the host (its disko layout).
+    // /dev/disk/by-id/google-<host>-durable on a metal host (NVMe names it by
+    // the disk's name); the disko layout uses its nvme-eui link.
     attachedDisks: [{ source: disk.id, deviceName: 'durable' }],
     networkInterfaces: [
       {
         subnetwork: subnet.id,
+        networkIp: reservedInternalAddress?.address,
         // Metal shapes have only IDPF NICs; VM shapes use gVNIC.
         nicType: hostKind === 'metal' ? 'IDPF' : 'GVNIC',
         accessConfigs: [{ natIp: address.address, networkTier: 'PREMIUM' }],

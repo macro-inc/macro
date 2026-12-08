@@ -39,6 +39,8 @@ const relayed = async (file: string): Promise<Relay> => {
     apiKey,
     // Anthropic's models go through its own gateway, as a teammate's do.
     anthropic: anthropicUpstream(parsed.values),
+    // The eval's world has no connected apps, so nothing is gated.
+    gate: async () => undefined,
   });
 };
 

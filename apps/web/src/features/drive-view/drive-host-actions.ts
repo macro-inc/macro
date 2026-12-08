@@ -216,7 +216,7 @@ export function createDriveHostActions(options: {
     },
 
     uploadFiles: () =>
-      openFilePicker({ multiple: true }, async (files) => {
+      openFilePicker({ multiple: true, nativeUpload: true }, async (files) => {
         await upload(files, false);
       }),
 

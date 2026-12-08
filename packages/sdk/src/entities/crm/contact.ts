@@ -13,6 +13,7 @@ import {
 import {
   MessageThread,
   type TimelineOptions,
+  type TimelinePage,
   timeline,
 } from '../messages/thread';
 import { Company } from './company';
@@ -39,7 +40,9 @@ export class Contact extends PropertiedEntity<ContactDetail> {
    *
    * @readonly
    */
-  timelinePage(selection?: TimelineOptions<DiscussionComment>) {
+  timelinePage(
+    selection?: TimelineOptions<DiscussionComment>,
+  ): Promise<TimelinePage<DiscussionComment>> {
     return timeline(
       this.client,
       { type: 'crm_contact', entity: this },
@@ -58,8 +61,9 @@ export class Contact extends PropertiedEntity<ContactDetail> {
 
   /**
    * The properties service identifies CRM contacts as `CONTACT`. A contact
-   * takes the team's custom properties, such as a phone number or a LinkedIn
-   * link; Stage, Owner and Revenue are company-only.
+   * takes the team's custom properties; a deal's
+   * Stage, Owner and Revenue live on pipeline entries, and the LinkedIn profile
+   * and phone numbers are the contact's own fields ({@link linkedinUrl}, {@link phones}).
    */
   protected readonly propertyEntityType = 'CONTACT';
 
@@ -86,6 +90,18 @@ export class Contact extends PropertiedEntity<ContactDetail> {
 
   /** The contact's primary email address; absent for a contact added by name alone. */
   readonly email = this.field('email');
+
+  /**
+   * The contact's LinkedIn profile, as `https://www.linkedin.com/in/<slug>`;
+   * absent when nobody set one.
+   */
+  readonly linkedinUrl = this.mappedField(
+    'linkedinUrl',
+    (url) => url ?? undefined,
+  );
+
+  /** Normalized phone numbers and readable labels. */
+  readonly phones = this.mappedField('phones', (phones) => phones ?? []);
 
   /** Every address the contact is known by: the primary first, then the rest oldest first. */
   readonly emails = this.mappedField('emails', (emails) => emails ?? []);
@@ -170,6 +186,72 @@ export class Contact extends PropertiedEntity<ContactDetail> {
         body: { name },
       }),
     );
+  }
+
+  /**
+   * Set the contact's LinkedIn profile link; anything but a profile is refused.
+   *
+   * Accepts the link as pasted (`linkedin.com/in/name`, with or without
+   * `https://` or `www.`) and stores it as `https://www.linkedin.com/in/<slug>`.
+   * A company page, a search result or another site is refused with a 400.
+   *
+   * @write
+   * @idempotent
+   */
+  async setLinkedinUrl(url: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmContactLinkedin({
+        path: { contact_id: this.id },
+        body: { url },
+      }),
+    );
+  }
+
+  /**
+   * Remove the contact's LinkedIn link.
+   *
+   * @destructive
+   * @idempotent
+   */
+  async clearLinkedinUrl(): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.removeCrmContactLinkedin({
+        path: { contact_id: this.id },
+      }),
+    );
+  }
+
+  /** Read phone numbers.
+   * @readonly
+   */
+  async readPhones(): Promise<NonNullable<ContactDetail['phones']>> {
+    const contact = unwrap(
+      await this.client.storage.getCrmContactPhones({
+        path: { contact_id: this.id },
+      }),
+    );
+    return contact.phones ?? [];
+  }
+
+  /** Replace phone numbers; include country codes.
+   * @write
+   * @idempotent
+   */
+  async setPhones(phones: string[]): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmContactPhones({
+        path: { contact_id: this.id },
+        body: { phones },
+      }),
+    );
+  }
+
+  /** Clear phone numbers.
+   * @destructive
+   * @idempotent
+   */
+  async clearPhones(): Promise<void> {
+    await this.setPhones([]);
   }
 
   /**

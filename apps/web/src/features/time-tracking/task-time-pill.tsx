@@ -1,3 +1,4 @@
+import { useCalendarSessionsFlag } from '@app/features/calendar/hooks/use-calendar-ui-flag';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { type JSX, Show } from 'solid-js';
 import { ENTRY_PERSON } from './entry-person';
@@ -16,6 +17,7 @@ export function TaskTimePill(props: {
   minutes: number;
   canEdit: boolean;
 }): JSX.Element {
+  const planning = useCalendarSessionsFlag();
   const view: TaskTimeViewProps = {
     get taskId() {
       return props.taskId;
@@ -27,6 +29,9 @@ export function TaskTimePill(props: {
       return props.canEdit;
     },
     person: ENTRY_PERSON,
+    get planning() {
+      return planning();
+    },
   };
   return (
     <TimeTrackingProvider>

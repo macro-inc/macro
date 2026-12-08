@@ -45,7 +45,8 @@ const mocks = vi.hoisted(() => ({
   notificationSource: { id: 'notification-source' },
   focusEvent: (
     _eventId: string | undefined,
-    _landedOccurrenceKey?: string
+    _landedOccurrenceKey?: string,
+    _movedElsewhere?: true
   ) => {},
   isInlinePreview: false,
   contentParams: undefined as Record<string, unknown> | undefined,
@@ -60,7 +61,8 @@ vi.mock('@app/features/calendar/components/CalendarViewContext', () => ({
   CalendarViewContextProvider: (props: {
     onFocusedEventIdChange: (
       eventId: string | undefined,
-      landedOccurrenceKey?: string
+      landedOccurrenceKey?: string,
+      movedElsewhere?: true
     ) => void;
     children: JSX.Element;
   }) => {
@@ -419,9 +421,16 @@ describe('phone Month presentation', () => {
           },
         ]}
         timeFormat="24-hour"
+        tasks={{
+          isOverdue: () => false,
+          canComplete: () => false,
+          complete: () => {},
+          open: () => {},
+        }}
         onOpenChange={() => {}}
         onCreate={create}
         onSelect={select}
+        onOpenTask={() => {}}
         ref={() => {}}
       />
     ));
@@ -766,6 +775,45 @@ describe('the URL of details that followed a moved event', () => {
     mocks.focusEvent('event', '2026-11-29T16:00:00+00:00');
 
     expect(mocks.setSearch).not.toHaveBeenCalled();
+  });
+
+  it('leaves the event’s notifications alone when a move made elsewhere lands', () => {
+    mocks.searchEventId = 'event';
+    openCalendar();
+    mocks.focusEvent('event');
+    mocks.markRead.mockClear();
+
+    mocks.focusEvent('event', '2026-11-29T16:00:00+00:00', true);
+
+    expect(mocks.markRead).not.toHaveBeenCalled();
+  });
+
+  it('leaves the event’s notifications alone when a move made elsewhere lands before a link’s aim', () => {
+    mocks.searchEventId = 'event';
+    openCalendar();
+
+    mocks.focusEvent('event', '2026-11-29T16:00:00+00:00', true);
+    expect(mocks.markRead).not.toHaveBeenCalled();
+
+    mocks.focusEvent('event');
+    expect(mocks.markRead).toHaveBeenCalledExactlyOnceWith(
+      mocks.notificationSource,
+      { type: 'calendar_event', id: 'event' }
+    );
+  });
+
+  it('marks the event read when the person’s own move lands', () => {
+    mocks.searchEventId = 'event';
+    openCalendar();
+    mocks.focusEvent('event');
+    mocks.markRead.mockClear();
+
+    mocks.focusEvent('event', '2026-11-29T16:00:00+00:00');
+
+    expect(mocks.markRead).toHaveBeenCalledExactlyOnceWith(
+      mocks.notificationSource,
+      { type: 'calendar_event', id: 'event' }
+    );
   });
 
   it('keeps a link’s locator for the occurrence it still names', () => {

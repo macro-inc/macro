@@ -25,11 +25,8 @@ import type {
   CreateChatRequest,
   CreateConfirmedCalendarEvent200,
   CreateConfirmedCalendarEventBody,
-  CreateDatabaseSyncRequest,
   DatabaseQueryAnswer,
   DatabaseQueryRequest,
-  DatabaseSync,
-  DatabaseSyncSources,
   DecisionErrorBody,
   DecisionRequest,
   DecisionResponse,
@@ -53,7 +50,6 @@ import type {
   ImportNotionPageRequest,
   ImportNotionPageResponse,
   ImportSource,
-  ListDatabaseSyncsResponse,
   ListImportEntitiesParams,
   ListSkillsParams,
   MemoryErrorBody,
@@ -1364,6 +1360,11 @@ export type addConnectorServerResponse401 = {
   status: 401;
 };
 
+export type addConnectorServerResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type addConnectorServerResponse500 = {
   data: ErrorResponse;
   status: 500;
@@ -1376,6 +1377,7 @@ export type addConnectorServerResponseSuccess =
 export type addConnectorServerResponseError = (
   | addConnectorServerResponse400
   | addConnectorServerResponse401
+  | addConnectorServerResponse403
   | addConnectorServerResponse500
 ) & {
   headers: Headers;
@@ -1501,6 +1503,11 @@ export type removeConnectorResponse401 = {
   status: 401;
 };
 
+export type removeConnectorResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type removeConnectorResponse404 = {
   data: ErrorResponse;
   status: 404;
@@ -1517,6 +1524,7 @@ export type removeConnectorResponseSuccess = removeConnectorResponse204 & {
 export type removeConnectorResponseError = (
   | removeConnectorResponse400
   | removeConnectorResponse401
+  | removeConnectorResponse403
   | removeConnectorResponse404
   | removeConnectorResponse500
 ) & {
@@ -1569,6 +1577,11 @@ export type updateConnectorResponse401 = {
   status: 401;
 };
 
+export type updateConnectorResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type updateConnectorResponse404 = {
   data: ErrorResponse;
   status: 404;
@@ -1585,6 +1598,7 @@ export type updateConnectorResponseSuccess = updateConnectorResponse204 & {
 export type updateConnectorResponseError = (
   | updateConnectorResponse400
   | updateConnectorResponse401
+  | updateConnectorResponse403
   | updateConnectorResponse404
   | updateConnectorResponse500
 ) & {
@@ -1643,6 +1657,11 @@ export type completeConnectorConnectResponse401 = {
   status: 401;
 };
 
+export type completeConnectorConnectResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type completeConnectorConnectResponse404 = {
   data: ErrorResponse;
   status: 404;
@@ -1660,6 +1679,7 @@ export type completeConnectorConnectResponseSuccess =
 export type completeConnectorConnectResponseError = (
   | completeConnectorConnectResponse400
   | completeConnectorConnectResponse401
+  | completeConnectorConnectResponse403
   | completeConnectorConnectResponse404
   | completeConnectorConnectResponse500
 ) & {
@@ -1718,6 +1738,11 @@ export type startConnectorConnectResponse401 = {
   status: 401;
 };
 
+export type startConnectorConnectResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
 export type startConnectorConnectResponse404 = {
   data: ErrorResponse;
   status: 404;
@@ -1735,6 +1760,7 @@ export type startConnectorConnectResponseSuccess =
 export type startConnectorConnectResponseError = (
   | startConnectorConnectResponse400
   | startConnectorConnectResponse401
+  | startConnectorConnectResponse403
   | startConnectorConnectResponse404
   | startConnectorConnectResponse500
 ) & {
@@ -1853,365 +1879,6 @@ export const generateDatabaseQuery = async (
     status: res.status,
     headers: res.headers,
   } as generateDatabaseQueryResponse;
-};
-
-/**
- * @summary What the caller can sync a table from: whether Granola is connected,
-and the Notion data sources their connection can read.
- */
-export type listDatabaseSyncSourcesResponse200 = {
-  data: DatabaseSyncSources;
-  status: 200;
-};
-
-export type listDatabaseSyncSourcesResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type listDatabaseSyncSourcesResponse429 = {
-  data: ErrorResponse;
-  status: 429;
-};
-
-export type listDatabaseSyncSourcesResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type listDatabaseSyncSourcesResponse502 = {
-  data: ErrorResponse;
-  status: 502;
-};
-
-export type listDatabaseSyncSourcesResponseSuccess =
-  listDatabaseSyncSourcesResponse200 & {
-    headers: Headers;
-  };
-export type listDatabaseSyncSourcesResponseError = (
-  | listDatabaseSyncSourcesResponse401
-  | listDatabaseSyncSourcesResponse429
-  | listDatabaseSyncSourcesResponse500
-  | listDatabaseSyncSourcesResponse502
-) & {
-  headers: Headers;
-};
-
-export type listDatabaseSyncSourcesResponse =
-  | listDatabaseSyncSourcesResponseSuccess
-  | listDatabaseSyncSourcesResponseError;
-
-export const getListDatabaseSyncSourcesUrl = () => {
-  return `/databases/syncs/sources`;
-};
-
-export const listDatabaseSyncSources = async (
-  options?: RequestInit
-): Promise<listDatabaseSyncSourcesResponse> => {
-  const res = await fetch(getListDatabaseSyncSourcesUrl(), {
-    ...options,
-    method: 'GET',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listDatabaseSyncSourcesResponse['data'] = body
-    ? JSON.parse(body)
-    : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as listDatabaseSyncSourcesResponse;
-};
-
-/**
- * @summary The database's syncs.
- */
-export type listDatabaseSyncsResponse200 = {
-  data: ListDatabaseSyncsResponse;
-  status: 200;
-};
-
-export type listDatabaseSyncsResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type listDatabaseSyncsResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type listDatabaseSyncsResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type listDatabaseSyncsResponseSuccess = listDatabaseSyncsResponse200 & {
-  headers: Headers;
-};
-export type listDatabaseSyncsResponseError = (
-  | listDatabaseSyncsResponse401
-  | listDatabaseSyncsResponse403
-  | listDatabaseSyncsResponse500
-) & {
-  headers: Headers;
-};
-
-export type listDatabaseSyncsResponse =
-  | listDatabaseSyncsResponseSuccess
-  | listDatabaseSyncsResponseError;
-
-export const getListDatabaseSyncsUrl = (id: string) => {
-  return `/databases/${id}/syncs`;
-};
-
-export const listDatabaseSyncs = async (
-  id: string,
-  options?: RequestInit
-): Promise<listDatabaseSyncsResponse> => {
-  const res = await fetch(getListDatabaseSyncsUrl(id), {
-    ...options,
-    method: 'GET',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: listDatabaseSyncsResponse['data'] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as listDatabaseSyncsResponse;
-};
-
-/**
- * @summary Add a table synced with a source to the database. Its writes act with
-the caller's access. Retrying with the same `id` answers the first
-attempt's sync.
- */
-export type createDatabaseSyncResponse201 = {
-  data: DatabaseSync;
-  status: 201;
-};
-
-export type createDatabaseSyncResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type createDatabaseSyncResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type createDatabaseSyncResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type createDatabaseSyncResponse409 = {
-  data: ErrorResponse;
-  status: 409;
-};
-
-export type createDatabaseSyncResponse429 = {
-  data: ErrorResponse;
-  status: 429;
-};
-
-export type createDatabaseSyncResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type createDatabaseSyncResponse502 = {
-  data: ErrorResponse;
-  status: 502;
-};
-
-export type createDatabaseSyncResponseSuccess =
-  createDatabaseSyncResponse201 & {
-    headers: Headers;
-  };
-export type createDatabaseSyncResponseError = (
-  | createDatabaseSyncResponse401
-  | createDatabaseSyncResponse403
-  | createDatabaseSyncResponse404
-  | createDatabaseSyncResponse409
-  | createDatabaseSyncResponse429
-  | createDatabaseSyncResponse500
-  | createDatabaseSyncResponse502
-) & {
-  headers: Headers;
-};
-
-export type createDatabaseSyncResponse =
-  | createDatabaseSyncResponseSuccess
-  | createDatabaseSyncResponseError;
-
-export const getCreateDatabaseSyncUrl = (id: string) => {
-  return `/databases/${id}/syncs`;
-};
-
-export const createDatabaseSync = async (
-  id: string,
-  createDatabaseSyncRequest: CreateDatabaseSyncRequest,
-  options?: RequestInit
-): Promise<createDatabaseSyncResponse> => {
-  const res = await fetch(getCreateDatabaseSyncUrl(id), {
-    ...options,
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json', ...options?.headers },
-    body: JSON.stringify(createDatabaseSyncRequest),
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: createDatabaseSyncResponse['data'] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as createDatabaseSyncResponse;
-};
-
-/**
- * @summary Stop a sync. Its table and rows stay as they are.
- */
-export type deleteDatabaseSyncResponse204 = {
-  data: void;
-  status: 204;
-};
-
-export type deleteDatabaseSyncResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type deleteDatabaseSyncResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type deleteDatabaseSyncResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type deleteDatabaseSyncResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type deleteDatabaseSyncResponseSuccess =
-  deleteDatabaseSyncResponse204 & {
-    headers: Headers;
-  };
-export type deleteDatabaseSyncResponseError = (
-  | deleteDatabaseSyncResponse401
-  | deleteDatabaseSyncResponse403
-  | deleteDatabaseSyncResponse404
-  | deleteDatabaseSyncResponse500
-) & {
-  headers: Headers;
-};
-
-export type deleteDatabaseSyncResponse =
-  | deleteDatabaseSyncResponseSuccess
-  | deleteDatabaseSyncResponseError;
-
-export const getDeleteDatabaseSyncUrl = (id: string, syncId: string) => {
-  return `/databases/${id}/syncs/${syncId}`;
-};
-
-export const deleteDatabaseSync = async (
-  id: string,
-  syncId: string,
-  options?: RequestInit
-): Promise<deleteDatabaseSyncResponse> => {
-  const res = await fetch(getDeleteDatabaseSyncUrl(id, syncId), {
-    ...options,
-    method: 'DELETE',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: deleteDatabaseSyncResponse['data'] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as deleteDatabaseSyncResponse;
-};
-
-/**
- * @summary Run a sync as soon as a worker is free.
- */
-export type runDatabaseSyncResponse202 = {
-  data: void;
-  status: 202;
-};
-
-export type runDatabaseSyncResponse401 = {
-  data: ErrorResponse;
-  status: 401;
-};
-
-export type runDatabaseSyncResponse403 = {
-  data: ErrorResponse;
-  status: 403;
-};
-
-export type runDatabaseSyncResponse404 = {
-  data: ErrorResponse;
-  status: 404;
-};
-
-export type runDatabaseSyncResponse500 = {
-  data: ErrorResponse;
-  status: 500;
-};
-
-export type runDatabaseSyncResponseSuccess = runDatabaseSyncResponse202 & {
-  headers: Headers;
-};
-export type runDatabaseSyncResponseError = (
-  | runDatabaseSyncResponse401
-  | runDatabaseSyncResponse403
-  | runDatabaseSyncResponse404
-  | runDatabaseSyncResponse500
-) & {
-  headers: Headers;
-};
-
-export type runDatabaseSyncResponse =
-  | runDatabaseSyncResponseSuccess
-  | runDatabaseSyncResponseError;
-
-export const getRunDatabaseSyncUrl = (id: string, syncId: string) => {
-  return `/databases/${id}/syncs/${syncId}/run`;
-};
-
-export const runDatabaseSync = async (
-  id: string,
-  syncId: string,
-  options?: RequestInit
-): Promise<runDatabaseSyncResponse> => {
-  const res = await fetch(getRunDatabaseSyncUrl(id, syncId), {
-    ...options,
-    method: 'POST',
-  });
-
-  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
-
-  const data: runDatabaseSyncResponse['data'] = body ? JSON.parse(body) : {};
-  return {
-    data,
-    status: res.status,
-    headers: res.headers,
-  } as runDatabaseSyncResponse;
 };
 
 export type decisionsResponse200 = {
@@ -4126,6 +3793,493 @@ export const structuredCompletion = async (
     status: res.status,
     headers: res.headers,
   } as structuredCompletionResponse;
+};
+
+/**
+ * @summary Every app and server a managed account holds.
+ */
+export type listManagedConnectorsResponse200 = {
+  data: Connector[];
+  status: 200;
+};
+
+export type listManagedConnectorsResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type listManagedConnectorsResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type listManagedConnectorsResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type listManagedConnectorsResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type listManagedConnectorsResponseSuccess =
+  listManagedConnectorsResponse200 & {
+    headers: Headers;
+  };
+export type listManagedConnectorsResponseError = (
+  | listManagedConnectorsResponse401
+  | listManagedConnectorsResponse403
+  | listManagedConnectorsResponse404
+  | listManagedConnectorsResponse500
+) & {
+  headers: Headers;
+};
+
+export type listManagedConnectorsResponse =
+  | listManagedConnectorsResponseSuccess
+  | listManagedConnectorsResponseError;
+
+export const getListManagedConnectorsUrl = (account: string) => {
+  return `/teammates/${account}/connectors`;
+};
+
+export const listManagedConnectors = async (
+  account: string,
+  options?: RequestInit
+): Promise<listManagedConnectorsResponse> => {
+  const res = await fetch(getListManagedConnectorsUrl(account), {
+    ...options,
+    method: 'GET',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: listManagedConnectorsResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as listManagedConnectorsResponse;
+};
+
+/**
+ * @summary Add a server by URL to a managed account, enabled and not yet signed in
+to. Only an `https` URL: the teammate's calls carry its credentials.
+ */
+export type addManagedConnectorServerResponse201 = {
+  data: Connector;
+  status: 201;
+};
+
+export type addManagedConnectorServerResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type addManagedConnectorServerResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type addManagedConnectorServerResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type addManagedConnectorServerResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type addManagedConnectorServerResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type addManagedConnectorServerResponseSuccess =
+  addManagedConnectorServerResponse201 & {
+    headers: Headers;
+  };
+export type addManagedConnectorServerResponseError = (
+  | addManagedConnectorServerResponse400
+  | addManagedConnectorServerResponse401
+  | addManagedConnectorServerResponse403
+  | addManagedConnectorServerResponse404
+  | addManagedConnectorServerResponse500
+) & {
+  headers: Headers;
+};
+
+export type addManagedConnectorServerResponse =
+  | addManagedConnectorServerResponseSuccess
+  | addManagedConnectorServerResponseError;
+
+export const getAddManagedConnectorServerUrl = (account: string) => {
+  return `/teammates/${account}/connectors`;
+};
+
+export const addManagedConnectorServer = async (
+  account: string,
+  addServerRequest: AddServerRequest,
+  options?: RequestInit
+): Promise<addManagedConnectorServerResponse> => {
+  const res = await fetch(getAddManagedConnectorServerUrl(account), {
+    ...options,
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(addServerRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: addManagedConnectorServerResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as addManagedConnectorServerResponse;
+};
+
+/**
+ * @summary Remove a managed account's connection, revoking it where its provider can.
+ */
+export type removeManagedConnectorResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type removeManagedConnectorResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type removeManagedConnectorResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type removeManagedConnectorResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type removeManagedConnectorResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type removeManagedConnectorResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type removeManagedConnectorResponseSuccess =
+  removeManagedConnectorResponse204 & {
+    headers: Headers;
+  };
+export type removeManagedConnectorResponseError = (
+  | removeManagedConnectorResponse400
+  | removeManagedConnectorResponse401
+  | removeManagedConnectorResponse403
+  | removeManagedConnectorResponse404
+  | removeManagedConnectorResponse500
+) & {
+  headers: Headers;
+};
+
+export type removeManagedConnectorResponse =
+  | removeManagedConnectorResponseSuccess
+  | removeManagedConnectorResponseError;
+
+export const getRemoveManagedConnectorUrl = (
+  account: string,
+  kind: ConnectorKind,
+  id: string
+) => {
+  return `/teammates/${account}/connectors/${kind}/${id}`;
+};
+
+export const removeManagedConnector = async (
+  account: string,
+  kind: ConnectorKind,
+  id: string,
+  options?: RequestInit
+): Promise<removeManagedConnectorResponse> => {
+  const res = await fetch(getRemoveManagedConnectorUrl(account, kind, id), {
+    ...options,
+    method: 'DELETE',
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: removeManagedConnectorResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as removeManagedConnectorResponse;
+};
+
+/**
+ * @summary Turn a managed account's connection on or off, or rename it.
+ */
+export type updateManagedConnectorResponse204 = {
+  data: void;
+  status: 204;
+};
+
+export type updateManagedConnectorResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type updateManagedConnectorResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type updateManagedConnectorResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type updateManagedConnectorResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type updateManagedConnectorResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type updateManagedConnectorResponseSuccess =
+  updateManagedConnectorResponse204 & {
+    headers: Headers;
+  };
+export type updateManagedConnectorResponseError = (
+  | updateManagedConnectorResponse400
+  | updateManagedConnectorResponse401
+  | updateManagedConnectorResponse403
+  | updateManagedConnectorResponse404
+  | updateManagedConnectorResponse500
+) & {
+  headers: Headers;
+};
+
+export type updateManagedConnectorResponse =
+  | updateManagedConnectorResponseSuccess
+  | updateManagedConnectorResponseError;
+
+export const getUpdateManagedConnectorUrl = (
+  account: string,
+  kind: ConnectorKind,
+  id: string
+) => {
+  return `/teammates/${account}/connectors/${kind}/${id}`;
+};
+
+export const updateManagedConnector = async (
+  account: string,
+  kind: ConnectorKind,
+  id: string,
+  updateConnectorRequest: UpdateConnectorRequest,
+  options?: RequestInit
+): Promise<updateManagedConnectorResponse> => {
+  const res = await fetch(getUpdateManagedConnectorUrl(account, kind, id), {
+    ...options,
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json', ...options?.headers },
+    body: JSON.stringify(updateConnectorRequest),
+  });
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: updateManagedConnectorResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as updateManagedConnectorResponse;
+};
+
+/**
+ * @summary Record the connection just made for a managed account.
+ */
+export type completeManagedConnectorConnectResponse200 = {
+  data: Connector;
+  status: 200;
+};
+
+export type completeManagedConnectorConnectResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type completeManagedConnectorConnectResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type completeManagedConnectorConnectResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type completeManagedConnectorConnectResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type completeManagedConnectorConnectResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type completeManagedConnectorConnectResponseSuccess =
+  completeManagedConnectorConnectResponse200 & {
+    headers: Headers;
+  };
+export type completeManagedConnectorConnectResponseError = (
+  | completeManagedConnectorConnectResponse400
+  | completeManagedConnectorConnectResponse401
+  | completeManagedConnectorConnectResponse403
+  | completeManagedConnectorConnectResponse404
+  | completeManagedConnectorConnectResponse500
+) & {
+  headers: Headers;
+};
+
+export type completeManagedConnectorConnectResponse =
+  | completeManagedConnectorConnectResponseSuccess
+  | completeManagedConnectorConnectResponseError;
+
+export const getCompleteManagedConnectorConnectUrl = (
+  account: string,
+  kind: ConnectorKind,
+  id: string
+) => {
+  return `/teammates/${account}/connectors/${kind}/${id}/complete`;
+};
+
+export const completeManagedConnectorConnect = async (
+  account: string,
+  kind: ConnectorKind,
+  id: string,
+  options?: RequestInit
+): Promise<completeManagedConnectorConnectResponse> => {
+  const res = await fetch(
+    getCompleteManagedConnectorConnectUrl(account, kind, id),
+    {
+      ...options,
+      method: 'POST',
+    }
+  );
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: completeManagedConnectorConnectResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as completeManagedConnectorConnectResponse;
+};
+
+/**
+ * @summary Begin connecting an app, or signing in to a server, for a managed account.
+ */
+export type startManagedConnectorConnectResponse200 = {
+  data: ConnectStep;
+  status: 200;
+};
+
+export type startManagedConnectorConnectResponse400 = {
+  data: ErrorResponse;
+  status: 400;
+};
+
+export type startManagedConnectorConnectResponse401 = {
+  data: string;
+  status: 401;
+};
+
+export type startManagedConnectorConnectResponse403 = {
+  data: ErrorResponse;
+  status: 403;
+};
+
+export type startManagedConnectorConnectResponse404 = {
+  data: ErrorResponse;
+  status: 404;
+};
+
+export type startManagedConnectorConnectResponse500 = {
+  data: ErrorResponse;
+  status: 500;
+};
+
+export type startManagedConnectorConnectResponseSuccess =
+  startManagedConnectorConnectResponse200 & {
+    headers: Headers;
+  };
+export type startManagedConnectorConnectResponseError = (
+  | startManagedConnectorConnectResponse400
+  | startManagedConnectorConnectResponse401
+  | startManagedConnectorConnectResponse403
+  | startManagedConnectorConnectResponse404
+  | startManagedConnectorConnectResponse500
+) & {
+  headers: Headers;
+};
+
+export type startManagedConnectorConnectResponse =
+  | startManagedConnectorConnectResponseSuccess
+  | startManagedConnectorConnectResponseError;
+
+export const getStartManagedConnectorConnectUrl = (
+  account: string,
+  kind: ConnectorKind,
+  id: string
+) => {
+  return `/teammates/${account}/connectors/${kind}/${id}/connect`;
+};
+
+export const startManagedConnectorConnect = async (
+  account: string,
+  kind: ConnectorKind,
+  id: string,
+  options?: RequestInit
+): Promise<startManagedConnectorConnectResponse> => {
+  const res = await fetch(
+    getStartManagedConnectorConnectUrl(account, kind, id),
+    {
+      ...options,
+      method: 'POST',
+    }
+  );
+
+  const body = [204, 205, 304].includes(res.status) ? null : await res.text();
+
+  const data: startManagedConnectorConnectResponse['data'] = body
+    ? JSON.parse(body)
+    : {};
+  return {
+    data,
+    status: res.status,
+    headers: res.headers,
+  } as startManagedConnectorConnectResponse;
 };
 
 /**

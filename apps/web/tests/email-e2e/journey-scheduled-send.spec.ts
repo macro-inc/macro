@@ -101,10 +101,11 @@ for (const provider of PROVIDERS) {
       await page.mouse.move(0, 0);
       await page.getByRole('button', { name: 'Cancel scheduled send' }).click();
       did('AC-052');
+      // No notice: the draft unlocking under the user's own click says it.
       await expect(
-        notice(page, 'Schedule cancelled. This email is editable again.')
-      ).toBeVisible();
-      saw('STC-070');
+        page.getByRole('button', { name: /^Choose send time/ })
+      ).toBeEnabled();
+      saw('STC-065');
       await expect.poll(scheduled).toEqual([]);
       confirmed('F-144');
       await tabs.getByRole('button', { name: 'Scheduled' }).click();

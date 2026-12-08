@@ -491,7 +491,7 @@ services:
     ports:
       - "8787:8787"
     volumes:
-      - ./services/sync-service/src:/app/src
+      - ./services/sync_service/src:/app/src
       # Durable Objects, KV, R2 and D1 must survive container replacement.
       - sync_state:/app/.wrangler/state
     environment:

@@ -8,8 +8,11 @@ use document_storage_service_client::DocumentStorageServiceClient;
 use futures::StreamExt;
 use static_file_service_client::StaticFileServiceClient;
 use std::sync::Arc;
-use system_properties::{PgSystemPropertiesRepository, SystemPropertiesServiceImpl};
 use tokio_util::sync::CancellationToken;
+use {
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 /// Listener capabilities, assembled once from the existing worker inputs.
 #[derive(Clone)]
@@ -78,6 +81,8 @@ pub(crate) fn context(
     _notifications_enabled: bool,
 ) -> BackfillContext {
     use crate::outbound::backfill_jobs::worker::*;
+    let crm_population =
+        crate::outbound::crm_population::requests(redis_client.clone(), sqs_client.clone());
     let effects = BackfillWorkerEffects {
         invitation_extractor: crate::composition::workers::invitation_extractor(
             db.clone(),
@@ -96,12 +101,12 @@ pub(crate) fn context(
     };
     BackfillContext {
         sqs_worker: worker.clone(),
-        service: Arc::new(email::domain::backfill_jobs::worker::BackfillService {
+        service: Arc::new(email_core::backfill_jobs::worker::BackfillService {
             repository: PgBackfillWorker {
                 jobs: crate::outbound::backfill_jobs::PgBackfillJobs(db),
             },
             gmail: GmailBackfill(email_api),
-            queue: BackfillSqs(sqs_client),
+            queue: BackfillSqs(sqs_client, crm_population),
             effects,
             crm: BackfillWorkerCrm(crm_service),
             contacts_sync: cfg!(feature = "contacts_sync"),

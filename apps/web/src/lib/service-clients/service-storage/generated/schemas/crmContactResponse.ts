@@ -4,8 +4,11 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
+import type { ContactPhoneResponse } from './contactPhoneResponse';
 import type { CrmContactResponseCompanyId } from './crmContactResponseCompanyId';
 import type { CrmContactResponseEmail } from './crmContactResponseEmail';
+import type { CrmContactResponseLinkedinUrl } from './crmContactResponseLinkedinUrl';
 import type { CrmContactResponseName } from './crmContactResponseName';
 
 /**
@@ -41,12 +44,17 @@ hidden contacts so they can render the right toggle state. */
   id: string;
   /** Most recent known interaction with this contact. */
   lastInteraction: string;
+  /** The person's LinkedIn profile (`https://www.linkedin.com/in/<slug>`),
+null when unset. Older servers omit it; clients then can't set one. */
+  linkedinUrl?: CrmContactResponseLinkedinUrl;
   /** Display name observed for the contact, if any. */
   name?: CrmContactResponseName;
   /** Whether the primary address uses a known personal provider. Linking
 or switching the company needs this and `companyDomain = false`.
 Older servers omit this classification; clients must then keep it read-only. */
   personalEmail?: boolean;
+  /** Phone numbers; omitted by servers that predate phone editing. */
+  phones?: ContactPhoneResponse[];
   /** When the contact record was last updated. */
   updatedAt: string;
 }

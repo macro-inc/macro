@@ -90,11 +90,11 @@ index 6666666..0000000
 -pub fn unread(last_event_at: i64, last_read_at: i64) -> bool {
 -    last_event_at > last_read_at
 -}
-diff --git a/crates/macro_db_client/migrations/20260914042311_agent_session_archived_index.sql b/crates/macro_db_client/migrations/20260914042311_agent_session_archived_index.sql
+diff --git a/crates/macro_db/macro_db_client/migrations/20260914042311_agent_session_archived_index.sql b/crates/macro_db/macro_db_client/migrations/20260914042311_agent_session_archived_index.sql
 new file mode 100644
 index 0000000..7777777
 --- /dev/null
-+++ b/crates/macro_db_client/migrations/20260914042311_agent_session_archived_index.sql
++++ b/crates/macro_db/macro_db_client/migrations/20260914042311_agent_session_archived_index.sql
 @@ -0,0 +1,5 @@
 +-- Archived sessions drop out of the unread count. Without a partial index
 +-- the filter falls back to a sequential scan on long workspace histories.
@@ -138,7 +138,7 @@ export const SAMPLE_FILES: DiffFile[] = [
     patchOmitted: false,
   },
   {
-    path: 'crates/macro_db_client/migrations/20260914042311_agent_session_archived_index.sql',
+    path: 'crates/macro_db/macro_db_client/migrations/20260914042311_agent_session_archived_index.sql',
     kind: 'added',
     additions: 5,
     deletions: 0,

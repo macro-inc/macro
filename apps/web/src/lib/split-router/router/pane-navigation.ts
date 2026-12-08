@@ -331,24 +331,30 @@ export function createPaneNavigation(options: {
   }
 
   /** The nearest earlier entry matching `predicate` the pane may go back to. */
-  const backStep = (pane: PaneId, predicate: (entry: Entry) => boolean) => {
+  const backStep = (
+    pane: PaneId,
+    predicate: (entry: Entry) => boolean,
+    allowDuplicate?: boolean
+  ) => {
     const snapshot = panes.read(pane);
     if (!snapshot) return;
 
-    return findBack(snapshot, predicate, visitableIn(pane));
+    return findBack(snapshot, predicate, visitableIn(pane, allowDuplicate));
   };
 
   /** False when the jump is turned down. */
   const jumpBack = (
     pane: PaneId,
     from: Entry,
-    step: HistoryTarget<Entry>
+    step: HistoryTarget<Entry>,
+    allowDuplicate?: boolean
   ): MaybePromise<boolean> => {
     const target = { pane, from, to: step.entry };
     const result = visit({
       ...stepVisit(step.index, 'back'),
       target,
       cause: 'history',
+      allowDuplicate,
     });
 
     return mapMaybe(result, isCommitted);
@@ -382,6 +388,8 @@ export function createPaneNavigation(options: {
     pane: PaneId,
     predicate: (entry: Entry) => boolean
   ): MaybePromise<boolean> {
+    // Host entries can show it under ids no pane holds, whatever this pane holds.
+    url.passOverShowing(predicate);
     const snapshot = panes.read(pane);
     if (!snapshot) return false;
 
@@ -399,16 +407,28 @@ export function createPaneNavigation(options: {
     const target = { pane, from, to };
     const history = { reset: next.entries, index: next.index };
     const currentStays = to.id === from.id;
+    const kept = new Set(next.entries.map((entry) => entry.id));
+    const removedIds = snapshot.entries
+      .map((entry) => entry.id)
+      .filter((id) => !kept.has(id));
+
+    const forgetRemoved = (result: NavigationResult) => {
+      if (!isCommitted(result)) return false;
+
+      url.forget(removedIds, predicate);
+
+      return true;
+    };
 
     if (currentStays) {
       const navigation = visitNavigation({ history, target, cause: 'history' });
 
-      return isCommitted(runner.commitNow(navigation));
+      return forgetRemoved(runner.commitNow(navigation));
     }
 
     const result = visit({ ...REPLACE, history, target, cause: 'history' });
 
-    return mapMaybe(result, isCommitted);
+    return mapMaybe(result, forgetRemoved);
   }
 
   return {
@@ -443,13 +463,14 @@ export function createPaneNavigation(options: {
     /** Jump back to the nearest earlier entry matching `predicate`. False when none qualifies or the jump is turned down. */
     goBackTo(
       pane: PaneId,
-      predicate: (entry: Entry) => boolean
+      predicate: (entry: Entry) => boolean,
+      options?: Pick<SplitNavigateOptions, 'allowDuplicate'>
     ): MaybePromise<boolean> {
       return withCurrent(pane, false, (from) => {
-        const step = backStep(pane, predicate);
+        const step = backStep(pane, predicate, options?.allowDuplicate);
         if (!step) return false;
 
-        return jumpBack(pane, from, step);
+        return jumpBack(pane, from, step, options?.allowDuplicate);
       });
     },
 

@@ -1,5 +1,12 @@
 # AI Chat (Agents)
 
+## Delete an agent conversation
+
+Deleting a conversation from its title menu returns its split to the preceding
+page. With no preceding page, the split closes when another split is open; a
+lone split returns to Agents. The deleted conversation is removed from Back
+and Forward history. The same behavior applies to standalone phone sessions.
+
 ## Add existing items by dragging
 
 Drag an email thread, document, task, channel, Drive item, or project onto the
@@ -14,25 +21,22 @@ Release outside a target or cancel with Escape to add nothing. Pointer cancel
 and window blur also cancel; the preview and drop indication clear on every
 termination path.
 
-## Recently shared in an agent session
+## Agent Activity in an agent session
 
-With agent session activity enabled, the first side panel section lists items
-the agent changed in code mode, with a **Live** marker while it works. It
-appears only after the session has activity rows; older sessions without rows
-keep it hidden. Each row shows the item's icon, name, latest step (`Edited
-(xN)` for consecutive repeats) and time, with a dot until you have seen it.
-Clicking a row opens the item (Shift-click for a new split); hovering shows
-Copy link on desktop. Items with more than one step show a count and caret that
-open a chronological timeline on a rail under the icon.
+With agent session activity enabled, the first side panel section, **Agent
+Activity (N)**, lists items the agent changed in code mode. It appears only
+after the session has activity rows; older sessions without rows keep it
+hidden. Each row shows the item's icon, name, latest step (`Edited (xN)` for
+consecutive repeats) and time, with a dot until you have seen it. Clicking a
+row opens the item (Shift-click for a new split).
 
 The list has a fixed 300px height, scrolls inside the side panel, and fades
 its edges where it has more. Moved rows slide to their new place and an updated
 row flashes as it lands. While the pointer or keyboard focus is inside the
 list, or it is scrolled away from the top, incoming activity waits behind an
 **N new** pill; a tap's leftover focus on touch does not hold it. Press the
-pill to catch up, or leave the list at the top. An updated item opens its
-timeline when it arrives; a new item stays closed and closes the open one. An
-entity without a resolvable name shows its type and cannot be opened. There is
+pill to catch up, or leave the list at the top. An entity without a resolvable
+name shows its type and cannot be opened. There is
 no show-in-conversation action because activity correlation does not identify a
 transcript position.
 
@@ -110,7 +114,8 @@ authorization does not add apps outside that scope.
 
 ## Checking first-response latency
 
-From outside an editor, press `c`, then `a`, type a prompt, and press Enter.
+From outside an editor, press `c`, then `a` with search mode off (or choose Agent),
+type a prompt, and press Enter.
 Repeat with the default model and with an explicit model/effort selection.
 The first visible output and the first answer text should appear as they arrive;
 later chunks can arrive in batches. Reasoning or a tool row should not delay the
@@ -169,8 +174,7 @@ An empty worker startup error does not by itself establish that the tab is stale
 While a reply streams, the transcript follows its end. Pressing a disclosure in
 it (a tool group, a tool row, a thought) stops following, so what you open stays
 under the pointer while text keeps arriving below; scrolling back to the bottom
-or the jump-to-latest button follows again. The backend-free desktop/phone check
-is `bunx playwright test --config apps/web/src/features/block-agent/browser-test/playwright.config.ts transcript.browser.e2e.ts`.
+or the jump-to-latest button follows again.
 
 Repeat from Home, Agents, and the create menu with an already-ready session.
 The first prompt can be accepted before its destination mounts; navigating into
@@ -416,8 +420,9 @@ reserve space from the returned dimensions, including on image-load failure.
 Historical results without dimensions retain their previous rendering.
 To verify, delay the image download and compare row bounds before and after load
 at desktop and narrow widths; repeat after reopening the conversation.
-Earlier generations saved as DSS documents still render their original document
-card when viewing historical conversations.
+Earlier generations saved as DSS documents still render their document card
+when viewing historical conversations; its preview is a fixed 448×256 frame
+(narrower in a narrow pane) with the image fitted inside, never enlarged.
 Refused prompts, provider failures, and hosts without a Google Generative AI key
 display a failed tool call; the error tells the agent whether to rephrase, retry,
 or stop.
@@ -493,6 +498,33 @@ load. Fetching another page appends three placeholders while existing sessions
 remain usable. Wait for named conversation buttons before selecting a session;
 the placeholders are decorative and cannot be focused. Reduced motion disables
 the shimmer.
+
+- On desktop the Agents sidebar lists the team's agent teammates in an
+  **Agents** section above the conversation lists (behind
+  `enable-agent-teammates`): each row shows the teammate's face with a status
+  badge (working, waiting on you, online, setting up, setup failed, offline,
+  no computer), its name, and its live status line while working or else the
+  newest DM line. The most recently active teammates lead; five show before
+  **N more**, and the sidebar search filters them by name. For owners and
+  admins a row's ⋯ (on hover or focus; always shown on touch) holds **Remove
+  agent**, with the Members confirmation; the row goes and an open DM stays,
+  read only. A row opens the
+  teammate's DM in the Agents main pane at `/app/agents/dm/<channelId>`, with
+  the teammate's right sidebar; in a narrow pane that link opens the channel
+  itself. **Invite agent** (`+`, for admins and owners) opens the agent
+  creator there, as a DM under a temporary `agent-draft-` id, with a row at
+  the top of the section showing the agent's face and its name as it is typed
+  (**New agent** until named) and "Not added yet". Add replaces the creator
+  with the agent's DM in the same pane, and the row then opens that DM until
+  the teammate's own row has it. The draft is UI state only, never saved:
+  leaving the creator without Add ends it and its row, so does the row's X
+  (**Dismiss <name>**), and a reload shows the Agents view without it.
+  Opening the creator closes a teammate's screen split left open beside the
+  last DM. The section's count leaves out agents not added yet. On a
+  phone the section heads the Agents list and its rows and `+` open the DM,
+  or the creator, as a page; for a viewer who can invite, that `+` is the
+  list's one create control (no **New agent** bubble beside it). Teammates' DMs are listed here,
+  not in Chat.
 
 - If session creation fails, the session view shows **Unable to start this agent**
   with the service's reason. Repository access requires a GitHub connection to
@@ -617,6 +649,24 @@ the shimmer.
   **Clear filters**; runs of routines with it on are always listed. Every
   routine run keeps its clock icon in the desktop row. The list starts without
   hidden runs each time the Agents view opens.
+- Every agent composer (a session, its split block, Home and new
+  conversations, on desktop and phone) shows AI usage beside the model
+  control: a ring that fills with the month's usage (Settings → Usage's
+  **Monthly limit**), turning warning-colored when a fifth of the allowance
+  or less is left to use (the credit balance counts as left, and with
+  automatic reload on, below its monthly limit, usage never reads low) and
+  failure-colored when usage is out. Its tooltip gives the percentage and the
+  reset date; pressing it opens Settings → Usage. While usage is low or out,
+  a plain line above the composer (no pill or background, on the phone's
+  floating Agents composer too) says "You've used 85% of your monthly limit"
+  or "Out of AI credits", with **View usage**. It never wraps: where that
+  doesn't fit on one line it says **Low usage** or **Out of usage**, and drops
+  **View usage** only when even that doesn't fit beside it. Unlimited
+  plans show neither. Usage is live: the server pushes the signed-in user's
+  own summary whenever it changes (their own or a teammate's spending on a
+  shared team account, credits, billing settings, plan, the month's reset)
+  over the `aiUsageUpdates` subscription, and the app reads the summary
+  again after the realtime socket reconnects.
 - The agent composer's **+ (Add)** menu offers **Add photos**, **Add files**,
   **Add from library** (`@` references), and **Use a skill** (`/`; sessions show
   **Skills & commands**). Desktop uses a scrollable menu; phones use a bottom
@@ -683,7 +733,7 @@ the shimmer.
   resumed after the change) runs on its replacement: Haiku 4.5 on Haiku 5.5,
   GPT-6.1 Sol, GPT-5.6 and GPT-5.5 on GPT-6.2 Sol, the minis on GPT-6 Luna,
   and Gemini 3.8 Flash on Gemini 4 Hydrogen
-  (`chat::domain::models::RETIRED_MODELS`, mirrored by the web's
+  (`ai_chat_core::models::RETIRED_MODELS`, mirrored by the web's
   `RETIRED_MODELS`).
   Selecting a model here selects
   the default runtime and applies that model to the next send, hiding the repository controls while keeping the mode bar visible.
@@ -877,7 +927,7 @@ the shimmer.
   This works in herdr 0.9 and in the herdr app (herdr-core, which names its `hc` in each terminal's `HC_BIN`),
   where session tabs open in macrod's space. Under herdr-core, Codex reports no
   status, so its permission prompts must be answered in Herdr; see "Herdr
-  versions" in `crates/coding_agent_worker/README.md`.
+  versions" in `crates/ai/teammates/macrod/README.md`.
   Native Herdr sessions offer `/compact`, `/init`, and `/fast` in the slash menu;
   Codex also offers `/ultrafast`. Macro confirms delivery of speed commands;
   check their result and any confirmation in Herdr. For Claude, use `/fast on`
@@ -1792,6 +1842,37 @@ who has prompted or answered the session also receive an `agent_session_waiting_
 notification (inbox, browser, and iOS push) when the question is asked; it stays until
 marked done.
 
+## Notification settings for one agent session
+
+Behind `enable-agent-session-notification-settings` (on in local development;
+`VITE_ENABLE_AGENT_SESSION_NOTIFICATION_SETTINGS` overrides it), a session's
+entity menu (right-click its row in the Agents list or Home, or the open
+session's title menu caret) has **Notification settings**, in a group of its
+own between separators, with the current choice under its name. On a phone the
+row's long-press sheet and the session title menu drill into the same choices,
+with the current choice at the end of the row. It is one choice, for you alone:
+
+- **Everything** (the default): turn ends (`agent_session_settled`), questions
+  (`agent_session_waiting_for_input`, which includes tool calls held for your
+  approval) and pings that link to the session.
+- **Only when it needs me**: questions and pings, no turn ends.
+- **Custom settings…**: a dialog (on a phone, a page of toggling rows) with
+  **Finished a turn**, **Waiting for input** and **Pings**; the choice reads
+  Custom whenever the boxes match no preset.
+- **Nothing**: no notifications from the session, with no duration.
+
+Settings only narrow what notifies: a type off in Settings → Notifications
+stays off, and agent sessions have no Mute entry. Other sessions, and other
+people's notifications from this one, are unaffected. To verify, choose **Only
+when it needs me** on a session, prompt it and let the turn end: no `agent_session_settled` row reaches the inbox, while an
+`/ask` question in the same session still does. The choice is stored on the
+server (`GET /notification_settings/agent_sessions` lists them, `PUT
+/notification_settings/agent_sessions/{session_id}` sets one, for a session
+you can see; any other answers 404), so it shows the same after a reload or on
+another device. The entry stays disabled while the settings load or while a
+change from any menu is saving. Programs read and set it with
+`AgentSession.notificationSettings()` and `setNotificationSettings()`.
+
 ## Tool calls waiting for the session owner
 
 Account-using session tools require an explicit `acting_as` choice. The agent
@@ -1863,7 +1944,7 @@ composer clear its width, and the panel's open state is remembered. In narrower
 panes, clicking outside the panel closes it.
 
 An agent session is `/app/agent/<uuid>`. The composer placeholder is
-**`Message the agent, @mention anything`**. Creating one (`c` then `a`, or
+**`Message the agent, @mention anything`**. Creating one (`c` then `a` with search mode off, or
 `Create` → `Agent`) leaves that composer focused. Type `/` to
 open sections for **Skills**, **Connections**, **Pull requests**, and **Commands**.
 Skills are available even before the connected agent advertises commands.
@@ -1940,11 +2021,17 @@ When a Cursor run subscribes to something outside the conversation (a CI run,
 a pull request, a Slack thread, a Linear issue, a timer), Cursor feeds the
 event back as a prompt wrapped in `<system_notification …>`. The transcript
 renders that as a full-width event card, not a prompt bubble: a source header
-(e.g. **GitHub · CI checks**), a pass/fail pill when the event carries a
-`conclusion`, the summary line, and chips for the repository, branch, short
-commit and check count (repository and commit chips open GitHub). Attributes
-the card has no face for appear as `name: value` chips; the subscription id
-is hidden. The same tag renders as the same card anywhere internal markdown
+(e.g. **GitHub · CI checks**, or **GitHub · Pull request comment ·
+coderabbitai** naming the sender), a pass/fail pill when the event carries a
+`conclusion` (or a pull request `action` other than created), the body, and
+chips for the repository, branch, short commit, pull request (`#N`) and check
+count, plus **Open** for the event's or comment's link (repository, commit
+and pull request chips open GitHub). Cursor's escaped XML body is decoded; a
+GitHub body (a whole PR comment) renders as markdown, cleaned as the PR block
+cleans comments, and other sources' bodies stay plain text. A body more than
+60px past 240px starts collapsed to 240px behind **Show more**; opening a
+`<details>` inside it opens the card. Attributes the card has no face for appear as `name: value`
+chips; the subscription id is hidden. The same tag renders as the same card anywhere internal markdown
 is shown; a tag inside a code fence stays code. Text between notification
 blocks keeps the message in its author's prompt bubble. Card links accept
 only HTTP or HTTPS URLs; invalid repository links stay as plain chips and
@@ -1970,11 +2057,13 @@ rename dialog. Do not expect a tap on the name itself to start
 an inline edit.
 
 When the session has opened a pull request, a compact `#N` status chip
-appears in the header (top right) and in the side-panel Details. Click it
-to open the pull request on GitHub; once GitHub has synced it, the chip
-previews it on hover. The icon and status word follow open / merged /
-closed. Merging happens from the PR entity's top bar or from a channel
-Magic Chip's PR row, not from this header chip.
+appears in the header (top right) and in the side-panel Details. Until
+GitHub has synced the PR, clicking it opens the pull request on GitHub; once
+synced, the chip previews it on hover (with **Open on GitHub**) and a click
+opens the PR view in a new split beside the session (in place on a phone).
+The icon and status word follow open / merged / closed. Merging happens from
+the PR entity's top bar or from a channel Magic Chip's PR row, not from this
+header chip.
 
 Agent prose sets the documents, sessions, pull requests, and contacts it
 mentions in the accent color, as people mentions already are.
@@ -2155,7 +2244,9 @@ Sessions also support **Share** from entity list menus and the entity sharing
 shortcut; with several list rows selected, list **Share** opens the bulk dialog
 in [Entity action dialogs](navigation.md#entity-action-dialogs) instead.
 **People with access** lists the owner and shared conversations;
-the owner can change or remove a conversation's access. When that list holds
+the owner can change or remove a conversation's access. On desktop, hover or
+focus a group conversation's shortened name to see its participants in a compact,
+wrapping tooltip with commas between names. When that list holds
 nobody but the owner — what a participant who cannot read the other grants
 sees — the section is titled **Owner** instead. **Link sharing** offers
 None / Public / Team and an access level. **Team access** shares directly with
@@ -2475,10 +2566,9 @@ must stay hidden; subsequent live messages must still appear.
   becomes the next user message in the transcript.
 - Keyboard: Up at the very start of the composer input opens the bottom
   (next-to-send) queue row for editing; further Up presses walk toward newer entries,
-  Down walks back and past the bottom row returns to the input. The queued-message
-  fixture at `apps/web/src/features/block-agent/browser-test/queued.html` renders
-  these rows over the real composer, with `?count=N` entries. With an empty composer the
-  busy action is Stop, and a plain Enter steers the top (newest) row, once per press;
+  Down walks back and past the bottom row returns to the input. With an empty
+  composer the busy action is Stop, and a plain Enter steers the top (newest)
+  row, once per press;
   otherwise the queue drains in order, oldest first,
   as each turn ends. Steer on a queued row is the interrupt for that one message. Each
   Steer shows its message as a pending bubble at once and drops its row; consecutive
@@ -2499,7 +2589,7 @@ must stay hidden; subsequent live messages must still appear.
   shows the agent's rule text as its tooltip. `More options` holds any further
   remembered choices with their full rule text. Native Herdr sessions (Claude
   Code or Codex in herdr) offer `Always allow` for recognized approval
-  dialogs; see `crates/coding_agent_worker/README.md`. Channel Magic Chips expose the same
+  dialogs; see `crates/ai/teammates/macrod/README.md`. Channel Magic Chips expose the same
   approval card in place of their loading state, alongside existing questions.
   Only authenticated users with **Edit** or **Owner** session access may answer;
   bot, harness, and internal-service credentials cannot approve on their behalf.
@@ -2699,10 +2789,13 @@ SDK (`macro.channels.search`, a name search of `macro.search.page`,
 it can or else in its reply, when a name has no exact match or several; then
 `macro.routines.check` and `create` or `update`; then a one- or two-sentence
 reply with the routine's link. The routine is saved switched on. A code step
-takes each item from a knob holding its name, which it looks up when it runs,
-and never messages the routine's owner: an Ask AI step tells them, as in the
-routine drafter. Hosts without code get the skill in the form they can follow:
-each kind's lookup tool (`NameSearch`, `ListLabels`, `ListTeamMembers` and the
+takes each item from an entity knob holding the item, and never messages the
+routine's owner: an Ask AI step tells them, as in the routine drafter. The
+exception is a ping or reminder about an item ("ping me on the Q3 plan at 9am
+tomorrow"): a once routine whose code step calls `macro.notifications.send`
+with the item as its link, so the owner gets a notification on that item. A
+ping wanted now is sent at once, with no routine. Hosts without code get the
+skill in the form they can follow: each kind's lookup tool (`NameSearch`, `ListLabels`, `ListTeamMembers` and the
 like), then `CreateRoutine`, `ReadRoutine` and `UpdateRoutine`.
 GitHub triggers are set on the routine's page, not through these tools.
 **Compose with agent** (right of **Enabled** and **Owned by** under a routine's
@@ -2850,6 +2943,10 @@ Multiple drafts appear as a deck with subtle card edges behind the active compos
 The position button opens a searchable list of recipients/subjects or event
 titles/times. Only the active composer is mounted. A single email or event has no
 deck header, position counter, navigation, or batch action.
+Opening an email review imports its body locally without saving an edit.
+Verify this with both Markdown and saved HTML: wait beyond the edit debounce,
+then reload; neither open should write. Typing still saves, and sending an
+untouched Markdown draft must save its rendered HTML before submission.
 Navigation and batch submission save the visible editor first. In an import plan,
 untick every source, tick them back, then approve immediately: the imported set
 must match the restored selections. Repeat while the exclusion save is still in
@@ -2911,9 +3008,7 @@ navigation and page reload,
 that a single draft has no stack controls, that a batch's picker finds drafts,
 that chat remains usable, and that another account cannot submit. Sending an email or
 creating an event is a real action, including from a local app connected to dev.
-The backend-free browser regression for polling, announced revisions,
-presentation, and typing during a save is `bunx playwright test --config src/features/email-compose/browser-test/playwright.app.config.ts agent-review`
-(from `apps/web`).
+
 ## Agent reasoning effort
 
 Open the unified Agents card to change Thinking or Speed, or press its model

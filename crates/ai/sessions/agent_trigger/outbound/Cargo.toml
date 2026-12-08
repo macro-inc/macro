@@ -1,0 +1,48 @@
+[package]
+edition = "2024"
+name = "agent_trigger_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_loop = { workspace = true }
+agent_trigger_core = { workspace = true, default-features = false, features = ["admission"] }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+bot_id = { workspace = true }
+channel_sender = { workspace = true }
+chrono = { workspace = true }
+document_storage_service_client = { workspace = true }
+document_sub_type = { workspace = true, default-features = true }
+lexical_client = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+properties_types = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["rt", "time"] }
+tracing = { workspace = true }
+trigger_context = { workspace = true }
+ai_usage_core = {workspace = true, default-features = false}
+bots_core = {workspace = true,  default-features = false}
+call_core = {workspace = true,  default-features = false}
+channels_core = {workspace = true,  default-features = false}
+entity_access_core = {workspace = true,  default-features = false}
+jev_classifier_core = {workspace = true, default-features = false}
+messages_core = {workspace = true, features = ["broker"], default-features = false}
+project_core = {workspace = true,  default-features = false}
+properties_core = {workspace = true, default-features = false}
+static_file_core = {workspace = true, default-features = false}
+system_properties_core = {workspace = true, default-features = false}
+agent_session_core = {workspace = true, default-features = false}
+
+[dev-dependencies]
+messages_core = { workspace = true, features = ["test-utils"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
+mime = { workspace = true }
+mockall = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

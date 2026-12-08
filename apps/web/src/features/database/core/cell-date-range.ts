@@ -29,7 +29,7 @@ export type CellTimeRange = { allDay: boolean; start: Date; end: Date };
  * Whether a stored instant is a whole day: UTC midnight, the form date cells
  * store a calendar day in. A timed end at exactly UTC midnight reads as a day.
  */
-function isStoredDay(instant: string): boolean {
+export function isStoredDay(instant: string): boolean {
   return /T00:00(:00(\.0+)?)?(Z|\+00:00)$/.test(instant);
 }
 

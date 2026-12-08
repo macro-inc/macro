@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_session SET runtime_credential_stale = $2 WHERE id = $1 AND runtime_credential_stale <> $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "ab9cffabd0956a82a2bbc55d9a0ffbf98b7b7bc9cc99a03db4e3c690b653317d"
+}

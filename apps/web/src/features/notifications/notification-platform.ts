@@ -12,6 +12,7 @@ import {
   pingedBy,
   reactionText,
   shouldShowNotificationTarget,
+  withoutReplyQuotes,
 } from './notification-metadata';
 import { openNotification } from './notification-navigation';
 import {
@@ -60,7 +61,9 @@ const GRAPHEMES = new Intl.Segmenter(undefined, { granularity: 'grapheme' });
 
 /** The message cut to whole characters, so a flag or skin tone never splits. */
 function reactionExcerpt(messageContent: string) {
-  const text = markdownToPlainText(messageContent)
+  // The quotes a reply opens with become their text in plain text, which
+  // would crowd out the reply's own words.
+  const text = markdownToPlainText(withoutReplyQuotes(messageContent))
     .split(/\s+/)
     .filter(Boolean)
     .join(' ');

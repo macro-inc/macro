@@ -59,11 +59,17 @@ every document), and more than five distinct names across `from:`,
 quoted phrase (`-draft`, `-"team lunch"`) leaves out every
 item that word would match as a search term, in each kind the search
 reaches (mail holding it in any part); a minus inside a word
-(`e-mail`) or doubled (`--force`) is part of the word. With no word
-beside them, operators or minus words search email, and a `from:`
-also lists the sender's channel messages and the call segments they
-spoke, newest first; any other search with no word is refused with a
-400.
+(`e-mail`) or doubled (`--force`) is part of the word. A minus before
+`from:`, `author:` or `assignee:` (`-from:me`) leaves out what that
+operator would match in each kind it applies to: the people's channel
+messages, call segments (a call still matches by what others said),
+mail, documents and tasks they created, tasks assigned to them, and
+events they organized; repeated or joined by `OR`, each person is left
+out. A minus before any other operator leaves out a word. With no word
+beside them, operators or minus words search email, and a `from:`,
+with or without a minus, also lists the channel messages and call
+segments it keeps, newest first; any other search with no word is
+refused with a 400.
 When the search reaches email it also reads Gmail's operators:
 `subject:`, `from:`, `to:`, `cc:`, `bcc:`, `in:` a Mail view (`inbox`,
 `signal`, `noise`, `archived`, `sent`, `drafts`, `calendar`, `shared`,

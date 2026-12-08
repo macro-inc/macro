@@ -1,6 +1,15 @@
 # NixOS hosts. Host modules live under hosts/_nixos (the underscore keeps
 # import-tree from loading them as flake-parts modules).
-_: {
+{ inputs, self, ... }:
+{
+  flake.nixosConfigurations.firecracker-prod-1 = inputs.nixpkgs.lib.nixosSystem {
+    modules = [
+      inputs.disko.nixosModules.disko
+      ./hosts/_nixos/firecracker-prod-1.nix
+      { macro.firecrackerHost.package = self.packages.x86_64-linux.firecracker-host; }
+    ];
+  };
+
   perSystem =
     {
       pkgs,

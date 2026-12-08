@@ -1,13 +1,22 @@
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import {
+  type DraftLifecycleChange,
+  subscribeToDraftLifecycleChanges,
+} from './draft-lifecycle-events';
+import type { createEmailSendDispatcher } from './email-send-dispatcher';
 import { setEmailOutboxSession } from './outbox-session';
 import { useQueuedEmailSends } from './queued-sends';
+import type { EmailSendIntent } from './send-intent';
+
+type DispatcherOptions = Parameters<typeof createEmailSendDispatcher>[0];
 
 const mocks = vi.hoisted(() => {
   let release = () => {};
   return {
     read: vi.fn(),
-    dispatcher: vi.fn(() => ({ dispose() {} })),
+    replay: vi.fn(async () => {}),
+    dispatcher: vi.fn((_options: DispatcherOptions) => ({ dispose() {} })),
     reloadApp: vi.fn(),
     flush: vi.fn(
       () =>
@@ -45,6 +54,7 @@ vi.mock('./local-drafts', () => ({
   },
 }));
 vi.mock('./server-sends', () => ({ setServerSendSession: vi.fn() }));
+vi.mock('./undo-intents', () => ({ replayEmailUndos: mocks.replay }));
 vi.mock('./send-queue', () => ({
   readEmailSendIntents: mocks.read,
   watchEmailSends: () => () => {},
@@ -77,6 +87,12 @@ it('has the outbox ready for the first compose after sign-in', async () => {
   }
 });
 
+it('restores the threads of an Undo a closed tab left, for the account that signed in', async () => {
+  mocks.read.mockResolvedValue([]);
+  setEmailOutboxSession('owner');
+  await vi.waitFor(() => expect(mocks.replay).toHaveBeenCalledWith('owner'));
+});
+
 it('persists the signed-in identity before reloading a page whose draft session ended', async () => {
   mocks.read.mockResolvedValue([]);
   mocks.sessionEnded = true;
@@ -88,4 +104,53 @@ it('persists the signed-in identity before reloading a page whose draft session 
   await vi.waitFor(() =>
     expect(mocks.reloadApp).toHaveBeenCalledWith('logout')
   );
+});
+
+it('tells other surfaces the draft a delivered send went out as', async () => {
+  mocks.read.mockResolvedValue([]);
+  setEmailOutboxSession('owner');
+  await vi.waitFor(() => expect(mocks.dispatcher).toHaveBeenCalled());
+  const [options] = mocks.dispatcher.mock.calls[0];
+  const send: EmailSendIntent = {
+    uuid: 'attempt',
+    dispatchVersion: 2,
+    phase: 'committed',
+    locallyCancelled: false,
+    metadata: {
+      kind: 'email-send-v1',
+      payload: {
+        input: {
+          attempt: { attemptId: 'attempt', linkId: 'inbox' },
+          message: { draftId: 'draft-1', subject: 'Re: renewal' },
+          attachmentIds: [],
+          forwardedAttachmentIds: [],
+        },
+        draft: {
+          draftId: 'draft-1',
+          threadDbId: 'thread',
+          subject: 'Re: renewal',
+          senderEmail: 'owner@example.invalid',
+          senderLinkId: 'inbox',
+          optimisticBodyHtml: null,
+        },
+      },
+    },
+  };
+  const heard: DraftLifecycleChange[] = [];
+  const stop = subscribeToDraftLifecycleChanges((change) => heard.push(change));
+  try {
+    options.sent?.(send, {
+      attemptId: 'attempt',
+      status: 'SENT',
+      sendTime: '2026-10-20T20:00:00Z',
+      threadId: 'thread',
+      message: null,
+    });
+  } finally {
+    stop();
+  }
+
+  expect(heard).toMatchObject([
+    { draftId: 'draft-1', inboxId: 'inbox', sent: true },
+  ]);
 });

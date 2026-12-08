@@ -47,10 +47,18 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    it is one more question. The agent tunes this file itself after a miss; it is re-imported when
    it changes, so no restart is needed. If the screen fails, it is asked again with less history,
    and failing that, a reply in a thread the agent has posted in is for it, so nothing is lost.
-3. **Queue.** A message for the agent waits in `state/run/chat/queue`, so a restart doesn't lose
+3. **Pass on to a running task.** A reply in the thread a running task reports back in (the
+   task's `channelId` and `root`, from `steer/running.ts`; never a DM or a new root) gets no
+   reply run of its own: the task's run is left a note (`passedOnNote`, span `agent.note.add`)
+   and is shown it after its next tool call. The message also waits in the queue, so a restart
+   answers it. After `fallbackAfter` (60 s, a one-shot schedule, span `agent.note.fallback`): read by the task, it
+   leaves the queue; still unread (the task is inside one long step), a reply run answers too,
+   the message marked `passed_to`; the task ended without it, a reply run answers it. Anything
+   else about a running task reaches it through the reply run's `steerJob`.
+4. **Queue.** A message for the agent waits in `state/run/chat/queue`, so a restart doesn't lose
    it, and is batched with the rest of its channel. One conversation at a time per channel;
    channels don't wait on each other.
-4. **Reply.** The agent is woken with `replyPrompt` and the channel's recent history, while it
+5. **Reply.** The agent is woken with `replyPrompt` and the channel's recent history, while it
    shows as typing. The run only talks: the `reply-run` guard (`agent/guards/reply-run.ts`)
    refuses the browser, CAPTCHA and desktop tools, subagents and long shell commands in it, so
    the next message in the conversation never waits behind computer work. Anything longer it
@@ -61,7 +69,7 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    never counts as this turn's answer. A run that sent nothing, and either failed or had a DM or
    an @mention to answer, is pushed to `unanswered`, and the later area hands a run of its own
    the task of answering it.
-5. **Tasks** (`capabilities/later`, `capabilities/jobs`). A task is a job digest in the agent's
+6. **Tasks** (`capabilities/later`, `capabilities/jobs`). A task is a job digest in the agent's
    repository (`.jobs/<id>.md`, committed and pushed in batches by the heartbeat's
    committer, indexed by agent_git for the dashboard): what was asked, the acknowledgement, the
    run's state and its reports. One job runs at a time, oldest first; the runner starts the
@@ -91,8 +99,16 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
   cut at 60,000 characters; an email thread as its messages. Everything a person wrote (text,
   file names, subjects) is wrapped as untrusted, and a wrapper tag inside it is broken. Video,
   audio and archives come back as `not_viewable`, and so does HEIC or BMP, which the WebAssembly
-  sharp can't decode. No file is read past 20 MB. The `chat.attachment.view` span records the
-  kind, the outcome and whether the image was resized, never an id, a name or content.
+  sharp can't decode. No file is read past 20 MB. Every read has a deadline (a download 60 s,
+  the SDK's auth headers included; any other read 20 s), and each way tried is a
+  `chat.attachment.fetch` span (`chat.attachment.path`, `fetch_outcome`, `bytes`). When one
+  way fails another is tried: an image Macro's file store won't hand over has its record read
+  (no upload means no file) and is downloaded once more; a file whose extracted text can't be
+  read falls back to its stored file. When all fail, `not_viewable` carries why and `tried`,
+  each way and what came of it, and the reply prompt asks the agent to use what else it has
+  and say what it tried. The `chat.attachment.view` span records the kind, the outcome and
+  whether the image was resized, never an id, a name or content. An image fit that takes over
+  30 seconds returns `not_viewable` with a timeout reason and records a `timeout` outcome.
 - A message is never empty or a bare flag (`--help` is a mistyped command, not something to send).
 - The charter and reply prompt require plain descriptions of actions, never the agent's own
   tool, function, script or command names. Outgoing posts, replies and DMs (including calls

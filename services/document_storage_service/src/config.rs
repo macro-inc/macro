@@ -1,6 +1,6 @@
 use anyhow::Context;
-pub use dictation::outbound::OpenaiApiKey;
-use entity_registry::NonUserOwners;
+pub use dictation_outbound::OpenaiApiKey;
+use entity_registry_core::NonUserOwners;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::{env_vars, maybe_env_vars};
@@ -71,8 +71,9 @@ maybe_env_vars! {
     pub struct OpenbaoAddress;
     /// Issuer accepted by the namespace-scoped OpenBao JWT role.
     pub struct PasswordsJwtIssuer;
-    /// PEM RSA key minting short-lived team-bound OpenBao service JWTs.
-    pub struct PasswordsJwtSigningKey;
+    /// ARN of the asymmetric KMS key (ECC_NIST_P256) that signs the ES256
+    /// OpenBao service JWTs; local stacks may name it by alias. Not a secret.
+    pub struct PasswordsJwtKmsKeyId;
     /// Rollout gate for entities owned by bots or teams.
     pub struct EnableNonUserOwners;
     /// Optional name of the LiveKit agent to dispatch for call transcription.
@@ -104,29 +105,29 @@ maybe_env_vars! {
 pub struct Config {
     pub openbao_address: OpenbaoAddress,
     pub passwords_jwt_issuer: PasswordsJwtIssuer,
-    pub passwords_jwt_signing_key: PasswordsJwtSigningKey,
+    pub passwords_jwt_kms_key_id: PasswordsJwtKmsKeyId,
     /// Required PostHog project key for backend feature flags.
     pub posthog_api_key: PosthogApiKey,
     /// PostHog host (optional)
     pub posthog_host: PosthogHost,
     /// Default-off quota admission and prospective usage counting.
-    #[macro_config_default(ai_usage::AiUsageEnforcement::Disabled)]
-    pub enable_ai_usage_enforcement: ai_usage::AiUsageEnforcement,
+    #[macro_config_default(ai_usage_core::AiUsageEnforcement::Disabled)]
+    pub enable_ai_usage_enforcement: ai_usage_core::AiUsageEnforcement,
     /// The free plan's hard monthly AI cap, in cents at provider cost.
     /// Mandatory; set in Doppler.
-    pub ai_usage_free_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_free_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Premium seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Business seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_business_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_business_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// In-plan AI allowance per Max seat per period, in cents at provider
     /// cost. Mandatory; set in Doppler.
-    pub ai_usage_max_included_allowance_cents: ai_billing::IncludedAllowanceCents,
+    pub ai_usage_max_included_allowance_cents: ai_billing_core::IncludedAllowanceCents,
     /// Markup on paid AI usage past the allowance, as a whole percent of
     /// provider cost. Mandatory; set in Doppler.
-    pub ai_usage_overage_markup_percent: ai_billing::OverageMarkupPercent,
+    pub ai_usage_overage_markup_percent: ai_billing_core::OverageMarkupPercent,
     pub database_url: DatabaseUrl,
     pub database_url_readonly: DatabaseUrlReadonly,
     pub document_storage_bucket: DocumentStorageBucket,
@@ -187,11 +188,6 @@ pub struct Config {
     /// Enable read-only calendar projections shared with current teammates.
     #[macro_config_default(false)]
     pub calendar_team_sharing_enabled: bool,
-
-    /// Use the backfilled source_items projection for flat Soup listings.
-    /// Keep disabled until projection parity and replica catch-up are verified.
-    #[macro_config_default(false)]
-    pub soup_source_items_enabled: bool,
 
     /// Enable Slack import creation and uploads. Existing receipts remain
     /// readable, finalizable and cancellable when this switch is off.
@@ -258,9 +254,9 @@ pub struct Config {
 impl Config {
     /// The AI pricing every billing component is composed with. Every value
     /// is validated when the configuration loads.
-    pub fn ai_pricing(&self) -> ai_billing::AiPricing {
-        ai_billing::AiPricing::new(
-            ai_billing::PlanAllowances {
+    pub fn ai_pricing(&self) -> ai_billing_core::AiPricing {
+        ai_billing_core::AiPricing::new(
+            ai_billing_core::PlanAllowances {
                 free: self.ai_usage_free_included_allowance_cents,
                 premium: self.ai_usage_included_allowance_cents,
                 business: self.ai_usage_business_included_allowance_cents,
@@ -271,7 +267,7 @@ impl Config {
     }
 
     pub fn from_env() -> anyhow::Result<Self> {
-        let enforcement = ai_usage::config::load_ai_usage_enforcement()
+        let enforcement = ai_usage_outbound::config::load_ai_usage_enforcement()
             .map_err(|error| anyhow::anyhow!("{error}"))?;
         let mut config =
             macro_config::ConfigLoader::load::<Config>().context("failed to load config")?;

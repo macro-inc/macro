@@ -15,6 +15,8 @@ import GaugeIcon from '@icon/system/regular/gauge.svg';
 import HardDrivesIcon from '@icon/system/regular/hard-drives.svg';
 import KeyIcon from '@icon/system/regular/key.svg';
 import KeyboardIcon from '@icon/system/regular/keyboard.svg';
+import TasksIcon from '@icon/system/regular/list-checks.svg';
+import PhoneIcon from '@icon/system/regular/phone.svg';
 import PlugIcon from '@icon/system/regular/plug.svg';
 import BotIcon from '@icon/system/regular/robot.svg';
 import AgentIcon from '@icon/system/regular/sparkle.svg';
@@ -135,71 +137,13 @@ export const NATIVE_APP_TAB_ITEM: SettingsTabItem = {
  * and grouping. Consumed by the settings panel's side nav (and bottom tabs) and
  * the app sidebar's settings dropdown. Group ids retain desktop sidebar ordering
  * across translations and availability changes; `flatTabs` keeps the default order.
+ * Your own account comes first, then your team, then the per-block settings.
  *
  * Presentation-free and hook-free: gating lives in {@link useSettingsTabAvailable}.
  * Search keywords live on each item so the nav and the settings search share
  * one definition.
  */
 export const SETTINGS_TAB_GROUPS: SettingsTabGroup[] = [
-  {
-    id: 'team',
-    get label() {
-      return t('settingsNav.groupTeam');
-    },
-    items: [
-      tabItem('tabTeamGeneral', {
-        tab: 'Team',
-        icon: UsersThreeIcon,
-        keywords: ['team', 'workspace', 'organization', 'name', 'slug'],
-      }),
-      tabItem('tabTeamMembers', {
-        tab: 'Team Members',
-        icon: UsersIcon,
-        keywords: [
-          'team',
-          'invite',
-          'people',
-          'users',
-          'teammates',
-          'roles',
-          'seats',
-        ],
-      }),
-    ],
-  },
-  {
-    id: 'blocks',
-    get label() {
-      return t('settingsNav.groupBlocks');
-    },
-    items: [
-      tabItem('tabEmail', {
-        tab: 'Email',
-        icon: EmailIcon,
-        keywords: ['gmail', 'inbox', 'signature', 'sync'],
-      }),
-      tabItem('tabCalendar', {
-        tab: 'Calendar',
-        icon: CalendarIcon,
-        keywords: ['google', 'accounts', 'visibility', 'colors'],
-      }),
-      tabItem('tabAgents', {
-        tab: 'Agents',
-        icon: AgentIcon,
-        keywords: ['ai', 'assistant', 'bot'],
-      }),
-      tabItem('tabRoutines', {
-        tab: 'Routines',
-        icon: RoutineIcon,
-        keywords: ['automation', 'schedule', 'scheduled', 'recurring'],
-      }),
-      tabItem('tabCrm', {
-        tab: 'CRM',
-        icon: BuildingsIcon,
-        keywords: ['contacts', 'customers', 'deals'],
-      }),
-    ],
-  },
   {
     id: 'personal',
     get label() {
@@ -254,6 +198,75 @@ export const SETTINGS_TAB_GROUPS: SettingsTabGroup[] = [
         ],
       }),
       NATIVE_APP_TAB_ITEM,
+    ],
+  },
+  {
+    id: 'team',
+    get label() {
+      return t('settingsNav.groupTeam');
+    },
+    items: [
+      tabItem('tabTeamGeneral', {
+        tab: 'Team',
+        icon: UsersThreeIcon,
+        keywords: ['team', 'workspace', 'organization', 'name', 'slug'],
+      }),
+      tabItem('tabTeamMembers', {
+        tab: 'Team Members',
+        icon: UsersIcon,
+        keywords: [
+          'team',
+          'invite',
+          'people',
+          'users',
+          'teammates',
+          'roles',
+          'seats',
+        ],
+      }),
+    ],
+  },
+  {
+    id: 'blocks',
+    get label() {
+      return t('settingsNav.groupBlocks');
+    },
+    items: [
+      tabItem('tabEmail', {
+        tab: 'Email',
+        icon: EmailIcon,
+        keywords: ['gmail', 'inbox', 'signature', 'sync'],
+      }),
+      tabItem('tabCalendar', {
+        tab: 'Calendar',
+        icon: CalendarIcon,
+        keywords: ['google', 'accounts', 'visibility', 'colors'],
+      }),
+      tabItem('tabCalls', {
+        tab: 'Calls',
+        icon: PhoneIcon,
+        keywords: ['call', 'meeting', 'recording', 'record', 'transcript'],
+      }),
+      tabItem('tabTasks', {
+        tab: 'Tasks',
+        icon: TasksIcon,
+        keywords: ['task', 'status', 'completion', 'blocked', 'dependencies'],
+      }),
+      tabItem('tabAgents', {
+        tab: 'Agents',
+        icon: AgentIcon,
+        keywords: ['ai', 'assistant', 'bot'],
+      }),
+      tabItem('tabRoutines', {
+        tab: 'Routines',
+        icon: RoutineIcon,
+        keywords: ['automation', 'schedule', 'scheduled', 'recurring'],
+      }),
+      tabItem('tabCrm', {
+        tab: 'CRM',
+        icon: BuildingsIcon,
+        keywords: ['contacts', 'customers', 'deals'],
+      }),
     ],
   },
   {
@@ -364,6 +377,8 @@ const SETTINGS_TAB_SLUGS: Record<SettingsTab, string> = {
   Team: 'team',
   'Team Members': 'team-members',
   Calendar: 'calendar',
+  Calls: 'calls',
+  Tasks: 'tasks',
   Tags: 'tags',
   CRM: 'crm',
   Connected: 'connections',
@@ -426,6 +441,8 @@ export const useSettingsTabAvailable = () => {
       case 'Email':
         return ENABLE_EMAIL;
       case 'Calendar':
+      case 'Calls':
+      case 'Tasks':
         return true;
       // Issuing and copying a key is desk work, and the mobile sheet has no
       // good place for a one-time secret.

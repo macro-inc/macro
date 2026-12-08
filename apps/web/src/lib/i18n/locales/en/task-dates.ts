@@ -15,4 +15,10 @@ export default {
   removeTime: 'Remove time',
   clearDate: 'Clear date',
   noDatesMatch: 'No dates match "{{query}}"',
+  current: 'Current:',
+  customDate: 'Custom date...',
+  calendarHint: 'Pick from calendar',
+  enterDate: 'Enter a date or duration',
+  noValue: 'No {{name}}',
+  setDate: 'Set {{name}}...',
 };

@@ -1,9 +1,29 @@
 import { PhoneMenuChoice } from '@app/features/calendar/components/composer/phone-menu/PhoneMenuChoice';
 import { SheetGroup } from '@components/app/mobile/SheetGroup';
+import { sheetRowButtonClasses } from '@components/app/mobile/SheetRow';
+import { mobilePromptReach } from '@core/component/Toast/mobile-prompt-reach';
 import CaretIcon from '@icon/system/regular/caret-down.svg';
-import { Button, ToggleSwitch } from '@ui';
+import { Button, type ButtonProps, cn, ToggleSwitch } from '@ui';
 import type { JSX } from 'solid-js';
-import { createUniqueId, For, Show } from 'solid-js';
+import { createUniqueId, For, Show, splitProps } from 'solid-js';
+
+/**
+ * The phone settings pages' scroll area. Its end clears the dock, or a
+ * persistent prompt (Enable notifications) where one reaches higher, so the
+ * last rows can scroll out from under it.
+ */
+export function CalendarSettingsScroll(props: { children: JSX.Element }) {
+  return (
+    <div
+      class="min-h-0 flex-1 overflow-y-auto px-3 pt-[var(--mobile-content-inset-top,0px)]"
+      style={{
+        'padding-bottom': `calc(var(--mobile-content-inset-bottom, 0px) + max(2rem, ${mobilePromptReach() + 16}px))`,
+      }}
+    >
+      {props.children}
+    </div>
+  );
+}
 
 export function CalendarSettingsGroup(props: {
   title: string;
@@ -28,6 +48,29 @@ export function CalendarSettingsRow(props: {
       {props.label && <span class="min-w-0 text-base">{props.label}</span>}
       {props.children}
     </div>
+  );
+}
+
+/**
+ * A row that is one button. Its padding and the button's 1px border put its
+ * text on the other rows' `px-4` edge, and its end on theirs, at any root font
+ * size (iOS Dynamic Type sets it).
+ */
+export function CalendarSettingsButtonRow(props: ButtonProps) {
+  const [local, rest] = splitProps(props, ['class']);
+  return (
+    <Button
+      variant="row"
+      size="lg"
+      fullWidth
+      {...rest}
+      class={sheetRowButtonClasses(
+        cn(
+          'whitespace-normal px-[calc(--spacing(4)-1px)] text-left',
+          local.class
+        )
+      )}
+    />
   );
 }
 
@@ -74,11 +117,8 @@ export function CalendarSettingsSelect(props: {
         close();
       }}
     >
-      <Button
-        variant="row"
-        size="sheet-row"
-        fullWidth
-        class="grid grid-cols-[minmax(0,1fr)_auto_16px] gap-x-3 px-3 text-left font-normal"
+      <CalendarSettingsButtonRow
+        class="grid grid-cols-[minmax(0,1fr)_16px] gap-x-3"
         aria-label={props.label}
         aria-expanded={props.open && !props.disabled}
         aria-controls={id}
@@ -89,13 +129,18 @@ export function CalendarSettingsSelect(props: {
           props.onOpenChange(!props.open);
         }}
       >
-        <span class="min-w-0 truncate">{props.label}</span>
-        <span id={valueId} class="min-w-0 truncate text-ink-muted">
-          {props.options.find((option) => option.id === props.value)?.name ??
-            '…'}
+        <span class="flex min-w-0 flex-wrap items-baseline gap-x-3">
+          <span class="min-w-0 wrap-break-word">{props.label}</span>
+          <span
+            id={valueId}
+            class="ml-auto min-w-0 wrap-break-word text-ink-muted"
+          >
+            {props.options.find((option) => option.id === props.value)?.name ??
+              '…'}
+          </span>
         </span>
         <CaretIcon class="size-4 text-ink-subtle" />
-      </Button>
+      </CalendarSettingsButtonRow>
       <Show when={props.open && !props.disabled}>
         <div id={id} class="pb-2 pl-[42px] pr-3">
           <For each={props.options}>

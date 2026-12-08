@@ -13,6 +13,6 @@ export interface PurchaseBody {
   /** Display name. */
   name?: PurchaseBodyName;
   /** The client's key for this purchase: one per Buy dialog, sent again
-when the purchase is retried, so a retry never charges twice. */
+when the purchase is retried, so a retry never buys twice. */
   purchaseKey: string;
 }

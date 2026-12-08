@@ -1,6 +1,9 @@
 import { createTaskWithProperties } from '@block-md/util/taskComposerProperties';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
+import { withinBudget } from '@core/util/within-budget';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { Telemetry } from '@macro-inc/observability';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { useListPropertiesQuery } from '@queries/properties/definitions';
 import {
@@ -8,6 +11,7 @@ import {
   refetchGraphqlInitiativeProperties,
 } from '@queries/properties/graphql/entity';
 import { propertiesKeys } from '@queries/properties/keys';
+import { reportPropertySaveFailure } from '@queries/properties/save-refusal';
 import { removeSearchEntities } from '@queries/soup/cache';
 import { soupKeys } from '@queries/soup/keys';
 import type { initiativeClient } from '@service-storage/initiative';
@@ -36,10 +40,23 @@ const accessLost = (error: unknown) =>
         error.graphQLErrors.some((error) => error.extensions.code === code))
   );
 
+const CACHE_DROP_BUDGET_MS = 1000;
+
+type CacheDropOutcome = 'dropped' | 'failed' | 'late' | 'opening' | 'no_cache';
+
+async function dropOutcome(
+  dropping: Promise<unknown>
+): Promise<CacheDropOutcome> {
+  const [settled] = await Promise.allSettled([dropping]);
+  return settled.status === 'fulfilled' ? 'dropped' : 'failed';
+}
+
 /** GraphQL Soup lists projects. */
 export type ProjectSoupTransport = {
   client(): Client;
   cacheHost?(): CacheHost | undefined;
+  /** The zone lists compare whole days in; none while whole days are off. */
+  wholeDayZone?(): string | undefined;
 };
 
 /** Transport and cache mechanics stay outside the feature's reactive consumers. */
@@ -48,10 +65,12 @@ export function createProjectSources(
   soup: ProjectSoupTransport,
   cache: QueryClient,
   userId: Accessor<string | undefined>,
-  createReadGate: () => Accessor<boolean> = () => () => true
+  createReadGate: () => Accessor<boolean> = () => () => true,
+  createFromTemplate?: Parameters<typeof createProjectMutation>[4]
 ): ProjectsContext {
-  const refresh = () =>
+  const refresh = (projectIds: Iterable<string> | null) =>
     refreshProjectQueries(
+      projectIds,
       soup.client(),
       cache,
       soup.cacheHost ?? (() => undefined)
@@ -77,7 +96,8 @@ export function createProjectSources(
       return createProjectSoupSource(
         soup.client,
         filters,
-        () => Boolean(userId()) && readEnabled() && enabled()
+        () => Boolean(userId()) && readEnabled() && enabled(),
+        () => soup.wholeDayZone?.()
       );
     },
     createProjectSource(id) {
@@ -101,7 +121,7 @@ export function createProjectSources(
         error: () => (readEnabled() ? (query.error ?? undefined) : undefined),
         refresh: async () => {
           if (!readEnabled()) return;
-          await refresh();
+          await refresh([id()]);
         },
       };
     },
@@ -145,7 +165,8 @@ export function createProjectSources(
         client,
         cache,
         userId,
-        soup.cacheHost
+        soup.cacheHost,
+        createFromTemplate
       );
       const update = useMutation(
         () => ({
@@ -156,11 +177,23 @@ export function createProjectSources(
             id: string;
             name?: string;
             memberIds?: string[];
+            parentFolderId?: string | null;
           }) => throwOnErr(() => client.update(id, body)),
-          onSuccess: refresh,
+          onSuccess: (_result, { id }) => refresh([id]),
         }),
         () => cache
       );
+      const dropFromSearch = (deleted: Set<string>) =>
+        removeSearchEntities(deleted, (item) => item.type === 'project');
+      const settleDeletes = async (
+        ids: readonly string[],
+        deleted: Set<string>
+      ) => {
+        await refresh(ids);
+        // Search reads an index that catches up asynchronously, so its
+        // refetch can still return the deleted projects.
+        dropFromSearch(deleted);
+      };
       // Deletes resolve with their failures so a batch refreshes the list once.
       const remove = useMutation(
         () => ({
@@ -179,14 +212,58 @@ export function createProjectSources(
           },
           onSuccess: async (failures, ids) => {
             if (failures.length === ids.length) return;
-            await refresh();
-            // Search reads an index that catches up asynchronously, so its
-            // refetch can still return the deleted projects.
             const failed = new Set(failures.map(({ id }) => id));
-            removeSearchEntities(
-              new Set(ids.filter((id) => !failed.has(id))),
-              (item) => item.type === 'project'
+            await settleDeletes(
+              ids,
+              new Set(ids.filter((id) => !failed.has(id)))
             );
+          },
+        }),
+        () => cache
+      );
+      // An engine still opening holds the write until it opens, and a busy or
+      // stuck one has no deadline for it, so the delete waits for the drop
+      // only briefly and only on an open engine; the drop goes on behind it.
+      const dropFromCache = async (id: string): Promise<CacheDropOutcome> => {
+        const host = soup.cacheHost?.();
+        if (!host || host.disabled) return 'no_cache';
+        const opening = host.isReady?.() === false;
+        const dropping = host.deleteRecords([`GraphqlSoupInitiative:${id}`]);
+        fireAndForget(dropping, 'projects');
+        if (opening) return 'opening';
+        return (
+          (await withinBudget(dropOutcome(dropping), CACHE_DROP_BUDGET_MS)) ??
+          'late'
+        );
+      };
+      // A project's page answers its own delete when the server does, as a
+      // document's page does, so it toasts and leaves without waiting for the
+      // refresh, which can take seconds. Search and the cache drop the project
+      // at once too: the server's cache deletion reaches this tab after the
+      // page has left, and the Projects list it leaves to would show the
+      // project from its cached page until its own read lands.
+      const removeOne = useMutation(
+        () => ({
+          mutationFn: (id: string) =>
+            Telemetry.span('project.delete', async (span) => {
+              span.setAttr('project.id', id);
+              await throwOnErr(async () => {
+                const deleted = await client.delete(id);
+                if (deleted.isErr()) span.error('Project delete failed');
+                return deleted;
+              });
+              await span.run(() =>
+                Telemetry.span('project.delete.cache_drop', async (drop) => {
+                  const outcome = await dropFromCache(id);
+                  drop.setAttr('project.cache_drop.outcome', outcome);
+                  if (outcome === 'failed')
+                    drop.error('Project cache drop failed');
+                })
+              );
+            }),
+          onSuccess: (_result, id) => {
+            dropFromSearch(new Set([id]));
+            fireAndForget(settleDeletes([id], new Set([id])), 'projects');
           },
         }),
         () => cache
@@ -194,7 +271,7 @@ export function createProjectSources(
       const property = createGraphqlBulkSaveEntityPropertiesMutation({
         onSuccess: async (input) => {
           await Promise.all([
-            refresh(),
+            refresh(input.properties.map(({ entityId }) => entityId)),
             ...[
               ...new Set(input.properties.map(({ entityId }) => entityId)),
             ].map(refetchGraphqlInitiativeProperties),
@@ -236,9 +313,10 @@ export function createProjectSources(
               projectId,
               taskIds
             ),
-          onSettled: async (_results, _error, { taskIds }) => {
+          onSettled: async (_results, _error, { projectId, taskIds }) => {
             await Promise.all([
-              refresh(),
+              // Clearing tasks' project cannot name the projects they leave.
+              refresh(projectId ? [projectId] : null),
               cache.invalidateQueries({ queryKey: soupKeys._def }),
               ...taskIds.map((entityId) =>
                 cache.invalidateQueries({
@@ -272,6 +350,7 @@ export function createProjectSources(
           create.isPending ||
           update.isPending ||
           remove.isPending ||
+          removeOne.isPending ||
           property.isPending ||
           assign.isPending,
         create: (input) => create.mutateAsync(input),
@@ -281,14 +360,32 @@ export function createProjectSources(
         setMembers: async (id, memberIds) => {
           await update.mutateAsync({ id, memberIds });
         },
+        moveToFolder: async (id, parentFolderId) => {
+          await update.mutateAsync({ id, parentFolderId });
+        },
+        ensureFolder: async (id) => {
+          const folderId = await throwOnErr(() => client.ensureFolder(id));
+          await refresh([id]);
+          return folderId;
+        },
         delete: async (id) => {
-          const [failure] = await remove.mutateAsync([id]);
-          if (failure) throw failure.error;
+          await removeOne.mutateAsync(id);
         },
         deleteMany: async (ids) =>
           (await remove.mutateAsync(ids)).map(({ id }) => id),
-        saveProperty: (id, property, value) =>
-          saveProperties([{ id, property, value }]),
+        // One value set from a pill, the Properties panel or a list cell:
+        // a failure says why, in the server's words when it refused the
+        // write (a project can have one agent). Bulk menus word their own.
+        saveProperty: async (id, property, value) => {
+          try {
+            await saveProperties([{ id, property, value }]);
+          } catch (error) {
+            reportPropertySaveFailure(
+              error instanceof Error ? error : new Error(String(error))
+            );
+            throw error;
+          }
+        },
         saveProperties,
         assignTasks: (projectId, taskIds) =>
           assign.mutateAsync({ projectId, taskIds }),

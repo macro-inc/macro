@@ -37,7 +37,6 @@ vi.mock('@entity', async () => ({
   ...(await import('@entity/types/entity')),
   ...(await import('@entity/utils/notification')),
   ...(await import('@entity/utils/task-properties')),
-  ...(await import('@entity/utils/company-properties')),
 }));
 vi.mock('@notifications', async () => await import('@notifications/types'));
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -266,28 +265,6 @@ describe('Home unread presence', () => {
         inbox.transformEntities([...rows]).some(unreadFilterFn)
       );
     }
-  });
-
-  it('skips feature-hidden rows without reading their notifications', () => {
-    mocks.features = () => false;
-    const inbox = setup();
-    const read = vi.fn(() => [notification('hidden')]);
-    const hidden: EntityData[] = [
-      {
-        ...base,
-        type: 'foreign',
-        foreignSource: 'unknown',
-        rawForeignSource: 'test',
-        foreignId: 'test',
-        storedForId: 'team',
-        storedForAuthEntity: 'team',
-        metadata: {},
-      },
-    ];
-    expect(
-      inbox.hasUnreadEntity(hidden.map((row) => withNotifications(row, read)))
-    ).toBe(false);
-    expect(read).not.toHaveBeenCalled();
   });
 
   it.each(['array', 'accessor', 'global'] as const)(

@@ -17,6 +17,11 @@ function items(...names: string[]): UserItem[] {
   }));
 }
 
+function withMembers(item: EntityItem, participantIds: string[]): EntityItem {
+  if (item.data.type !== 'channel') return item;
+  return { ...item, data: { ...item.data, participantIds } };
+}
+
 describe('pending Quick Access matches', () => {
   it('keeps cache order and row identity even when the legacy ranker would reorder them', () => {
     const ranked = items(
@@ -90,5 +95,30 @@ describe('local Quick Access search', () => {
 
     expect(found('Blair, Avery')).toEqual(['group']);
     expect(found('chen blair')).toEqual(['group', 'dm']);
+  });
+
+  it("finds channels by another member's address, and never by the viewer's", () => {
+    const viewer = 'macro|viewer@example.com';
+    const members = (other: string) => [viewer, `macro|${other}`];
+    const launch = withMembers(
+      channel('launch', 'channel', 'Launch'),
+      members('ana@example.com')
+    );
+    const roadmap = withMembers(
+      channel('roadmap', 'channel', 'Roadmap'),
+      members('bo@example.org')
+    );
+    const items = [launch, roadmap];
+    const found = (query: string) =>
+      searchQuickAccessItems(items, query, viewer).map((item) => item.id);
+    const kept = (query: string) =>
+      filterQuickAccessItems(items, query, viewer).map((item) => item.id);
+
+    expect(found('ana@example.com')).toEqual(['launch']);
+    expect(found('ANA@')).toEqual(['launch']);
+    expect(found('@example.org')).toEqual(['roadmap']);
+    expect(found('viewer@')).toEqual([]);
+    expect(kept('na@exa')).toEqual(['launch']);
+    expect(kept('viewer@example.com')).toEqual([]);
   });
 });

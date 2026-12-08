@@ -1,3 +1,5 @@
+import { match } from 'ts-pattern';
+
 export type SchedulingMode = 'individual' | 'collective' | 'roundRobin';
 export type TimeWindow = { start: string; end: string };
 export type WeeklyDay = {
@@ -260,14 +262,33 @@ export function newDefaultBookingLink(
 }
 
 /** What guests see as the meeting place before a join link exists. */
-export function meetingPlaceLabel(event: {
+type MeetingPlaceSource = {
   macroCall?: boolean;
   googleMeet: boolean;
   location: string;
-}): string {
-  if (event.macroCall) return 'Macro call';
-  if (event.googleMeet) return 'Video meeting';
-  return event.location || 'Meeting';
+};
+
+/** Where a booked meeting happens: the host's own location text, or a kind. */
+export type MeetingPlace =
+  | { kind: 'macro-call' }
+  | { kind: 'video' }
+  | { kind: 'location'; location: string }
+  | { kind: 'unnamed' };
+
+export function meetingPlace(event: MeetingPlaceSource): MeetingPlace {
+  if (event.macroCall) return { kind: 'macro-call' };
+  if (event.googleMeet) return { kind: 'video' };
+  if (event.location) return { kind: 'location', location: event.location };
+  return { kind: 'unnamed' };
+}
+
+export function meetingPlaceLabel(event: MeetingPlaceSource): string {
+  return match(meetingPlace(event))
+    .with({ kind: 'macro-call' }, () => 'Macro call')
+    .with({ kind: 'video' }, () => 'Video meeting')
+    .with({ kind: 'location' }, (place) => place.location)
+    .with({ kind: 'unnamed' }, () => 'Meeting')
+    .exhaustive();
 }
 
 export function slugify(value: string): string {
@@ -351,10 +372,12 @@ export function eventHostIssues(event: EventType): EventValidationIssue[] {
     : [{ field: 'hosts', message: 'Choose at least one host.' }];
 }
 
+export const EVENT_DURATION_MINUTES = { min: 5, max: 480 } as const;
+
 export function eventDurationIssues(event: EventType): EventValidationIssue[] {
   return !Number.isInteger(event.durationMinutes) ||
-    event.durationMinutes < 5 ||
-    event.durationMinutes > 480
+    event.durationMinutes < EVENT_DURATION_MINUTES.min ||
+    event.durationMinutes > EVENT_DURATION_MINUTES.max
     ? [
         {
           field: 'durationMinutes',

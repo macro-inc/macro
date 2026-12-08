@@ -23,10 +23,54 @@ fn an_upstream_rate_limit_is_a_rate_limited_connected_app() {
     ));
 }
 
-use agent_egress::domain::model::McpServerListing;
-use agent_session::testing::{InMemoryAgentSessionRepo, test_agent_session};
-use bots::domain::models::{AgentMcpServer, AgentMcpServers};
-use connectors::fake::{FakeConnection, FakeConnectors};
+#[test]
+fn a_tool_call_result_decodes_its_error_flag_content_and_structured_output() {
+    let result = called_tool_result(json!({
+        "isError": true,
+        "content": [{"type": "text", "text": "no such charge"}],
+        "structuredContent": {"code": "not_found"},
+    }))
+    .unwrap();
+
+    assert!(result.is_error);
+    assert_eq!(
+        result.content,
+        vec![json!({"type": "text", "text": "no such charge"})]
+    );
+    assert_eq!(
+        result.structured_content,
+        Some(json!({"code": "not_found"}))
+    );
+}
+
+#[test]
+fn a_tool_call_result_without_is_error_is_a_success() {
+    let result = called_tool_result(json!({
+        "content": [{"type": "text", "text": "ok"}],
+    }))
+    .unwrap();
+
+    assert!(!result.is_error);
+}
+
+#[test]
+fn a_non_boolean_is_error_is_a_broken_exchange_not_a_success() {
+    let error = called_tool_result(json!({
+        "isError": "true",
+        "content": [{"type": "text", "text": "card declined"}],
+    }))
+    .unwrap_err();
+
+    assert!(matches!(error, CodeModeError::ConnectedAppUnreachable));
+}
+
+use agent_egress_core::model::McpServerListing;
+use {
+    agent_session_core::testing::InMemoryAgentSessionRepo,
+    agent_session_core::testing::test_agent_session,
+};
+use {bots_core::models::AgentMcpServer, bots_core::models::AgentMcpServers};
+use {connectors_outbound::fake::FakeConnection, connectors_outbound::fake::FakeConnectors};
 
 fn owner() -> MacroUserIdStr<'static> {
     // `test_agent_session`'s owner.
@@ -74,7 +118,11 @@ fn owner_connections() -> FakeConnectors {
 fn code_mode(
     servers: AgentMcpServers,
 ) -> (
-    SessionConnectedApps<Egress, connectors::Connectors, InMemoryAgentSessionRepo>,
+    SessionConnectedApps<
+        Egress,
+        connectors_outbound::composition::Connectors,
+        InMemoryAgentSessionRepo,
+    >,
     ConnectedAppUse,
 ) {
     let mut session = test_agent_session(AgentSessionId::new());
@@ -99,7 +147,7 @@ fn code_mode(
         agent: session.bot_id,
         repo: None,
         mcp_servers: listed,
-        selection: agent_egress::domain::model::agent_selection(&servers),
+        selection: agent_egress_core::model::agent_selection(&servers),
         prompter: None,
     };
     let apps = SessionConnectedApps {
@@ -109,8 +157,8 @@ fn code_mode(
             "https://egress.example",
         ),
         sessions,
-        gate: Arc::new(agent_inmem::domain::tool_gate::UngatedNativeTools),
-        connector_tools: ai_tools::ToolConnectorToolContext::unwired(),
+        gate: Arc::new(agent_inmem_core::tool_gate::UngatedNativeTools),
+        connector_tools: agent_tools::ToolConnectorToolContext::unwired(),
     };
     let usage = ConnectedAppUse {
         session: session.id,

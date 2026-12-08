@@ -5,6 +5,8 @@ import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
+  INTERNAL_RPC_STOP_TIMEOUT_SECONDS,
+  InternalRpcLoadBalancer,
   withTelemetry,
   serviceLoadBalancer,
   ServiceTargetGroup,
@@ -14,10 +16,12 @@ import {
   BASE_DOMAIN,
   CLOUD_TRAIL_SNS_TOPIC_ARN,
   CODEX_OAUTH_KMS_ALIAS,
+  config,
   DopplerEcsEnvironment,
   getGatewayAlb,
   GatewayService,
   getKafkaClusterPolicy,
+  grafanaTelemetryEnabled,
   stack,
 } from '../../packages/shared';
 
@@ -64,7 +68,8 @@ type Args = {
   microsoftTokenKmsDeletionWindowInDays: number;
   /** Deletion window for the Cursor API key CMK. */
   cursorApiKeyKmsDeletionWindowInDays: number;
-  /** Role ARNs allowed to decrypt Cursor API keys — the agent harness. */
+  /** The agent harness role ARNs: they decrypt Cursor API keys, and use the
+   * Codex OAuth and agent browser proxy keys. */
   cursorApiKeyReaderRoleArns: pulumi.Input<string>[];
 };
 
@@ -420,7 +425,10 @@ export class AuthenticationService extends pulumi.ComponentResource {
     );
     this.codexOauthKmsKeyArn = codexOauthKmsKey.arn;
 
-    this.createAgentBrowserProxyKmsKey(accountRootArn);
+    this.createAgentBrowserProxyKmsKey(
+      accountRootArn,
+      cursorApiKeyReaderRoleArns
+    );
 
     // ecr image
     const image = new EcrImage(
@@ -479,6 +487,42 @@ export class AuthenticationService extends pulumi.ComponentResource {
     this.lb = lb;
     this.listener = listener;
 
+    const rpcPort = 8445;
+    const rpc = new InternalRpcLoadBalancer(
+      `auth-rpc-${stack}`,
+      {
+        vpcId: vpc.vpcId,
+        subnetIds: vpc.privateSubnetIds,
+        dnsName:
+          stack === 'prod'
+            ? 'auth-rpc.internal.macro.com'
+            : 'auth-rpc.dev.internal.macro.com',
+        port: rpcPort,
+        targetSecurityGroupId: this.serviceSg.id,
+        callerSecurityGroups: Object.fromEntries(
+          [
+            'email-service',
+            'email-service-pubsub-workers',
+            'calendar-service',
+            'cloud-storage-service',
+            'agent-harness-service',
+          ].map((caller) => [
+            caller,
+            aws.ec2.getSecurityGroupOutput({
+              vpcId: vpc.vpcId,
+              name: `${caller}-sg-${stack}`,
+            }).id,
+          ])
+        ),
+        tags,
+      },
+      { parent: this }
+    );
+    // Register only once the deployed image opens the RPC port. ECS would
+    // otherwise roll back a healthy REST deployment on failed NLB checks.
+    const registerRpcTargets =
+      config.getBoolean('register_rpc_targets') ?? false;
+
     const dopplerEcsEnvironment = new DopplerEcsEnvironment(
       BASE_NAME,
       { tags: this.tags },
@@ -516,8 +560,21 @@ export class AuthenticationService extends pulumi.ComponentResource {
             containerName: 'service',
             containerPort: serviceContainerPort,
           },
+          ...(registerRpcTargets
+            ? [
+                {
+                  targetGroupArn: rpc.targetGroup.arn,
+                  containerName: 'service',
+                  containerPort: rpcPort,
+                },
+              ]
+            : []),
         ],
         taskDefinitionArgs: {
+          // The size Fargate picks from reservations, set here because the
+          // memory scaling target depends on it.
+          cpu: '512',
+          memory: grafanaTelemetryEnabled ? '2048' : '1024',
           taskRole: {
             roleArn: this.role.arn,
           },
@@ -528,7 +585,9 @@ export class AuthenticationService extends pulumi.ComponentResource {
             service: {
               name: BASE_NAME,
               image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
+              stopTimeout: registerRpcTargets
+                ? INTERNAL_RPC_STOP_TIMEOUT_SECONDS
+                : 10,
               cpu: 512,
               memory: 718, //1024 - (256 + 50)
               environment: [
@@ -570,6 +629,7 @@ export class AuthenticationService extends pulumi.ComponentResource {
                   containerPort: serviceContainerPort,
                   targetGroup,
                 },
+                { containerPort: rpcPort },
               ],
             },
           }),
@@ -589,7 +649,7 @@ export class AuthenticationService extends pulumi.ComponentResource {
         // ECS refuses a service whose target group is not yet associated with
         // a load balancer; it is the listener rule that creates that
         // association
-        dependsOn: [gatewayTargetGroup.listener_rule],
+        dependsOn: [gatewayTargetGroup.listener_rule, rpc.listener],
       }
     );
 
@@ -626,7 +686,12 @@ export class AuthenticationService extends pulumi.ComponentResource {
   // Encrypts the credentials of the residential proxies agent teammates'
   // browsers egress through. The service encrypts on import and decrypts per
   // request, only under the `agent-browser-proxy` encryption context.
-  private createAgentBrowserProxyKmsKey(accountRootArn: pulumi.Output<string>) {
+  // The agent harness runs the pool: it encrypts on import and decrypts per
+  // request, under the same encryption context.
+  private createAgentBrowserProxyKmsKey(
+    accountRootArn: pulumi.Output<string>,
+    agentHarnessRoleArns: pulumi.Input<string>[]
+  ) {
     const key = new aws.kms.Key(
       `${BASE_NAME}-agent-browser-proxy-key`,
       {
@@ -660,7 +725,12 @@ export class AuthenticationService extends pulumi.ComponentResource {
             {
               sid: 'AllowAgentBrowserProxyCredentialEncryption',
               effect: 'Allow',
-              principals: [{ type: 'AWS', identifiers: [this.role.arn] }],
+              principals: [
+                {
+                  type: 'AWS',
+                  identifiers: [this.role.arn, ...agentHarnessRoleArns],
+                },
+              ],
               actions: AGENT_BROWSER_PROXY_KMS_ACTIONS,
               resources: ['*'],
               conditions: [
@@ -888,7 +958,10 @@ export class AuthenticationService extends pulumi.ComponentResource {
         scalableDimension: serviceScalableTarget.scalableDimension,
         serviceNamespace: serviceScalableTarget.serviceNamespace,
         targetTrackingScalingPolicyConfiguration: {
-          targetValue: 70.0,
+          // A share of task memory: half of 70% in the 2 GB task keeps scaling
+          // out at the 717 MiB it did at 1 GB, before the service's 718 MiB
+          // limit.
+          targetValue: grafanaTelemetryEnabled ? 35.0 : 70.0,
           predefinedMetricSpecification: {
             predefinedMetricType: 'ECSServiceAverageMemoryUtilization',
           },

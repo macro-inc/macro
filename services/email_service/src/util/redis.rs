@@ -1,7 +1,9 @@
 pub mod access_token;
 pub mod backfill;
 pub mod backfill_write_slots;
+pub mod crm_population;
 pub mod health_probe;
+pub mod label_catalog;
 pub mod lock;
 pub mod outlook_health;
 pub mod rate_limit;

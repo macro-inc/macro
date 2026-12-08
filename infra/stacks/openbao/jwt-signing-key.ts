@@ -26,6 +26,20 @@ const KEY_ADMINISTRATION_ACTIONS = [
 ];
 
 /**
+ * The document storage task role of `stack`, in the main account: the only
+ * principal that may sign. `infra/stacks/openbao-ci` gives it the matching
+ * identity policy, scoped to `jwtSigningKeyAlias(stack)`.
+ */
+export function documentStorageRoleArn(stack: string): string {
+  return `arn:aws:iam::569036502058:role/cloud-storage-service-role-${stack}`;
+}
+
+/** What `openbao-ci`'s DSS policy names the key by (`kms:ResourceAliases`). */
+export function jwtSigningKeyAlias(stack: string): string {
+  return `alias/passwords-jwt-${stack}`;
+}
+
+/**
  * The asymmetric KMS key the document storage service signs its ES256 OpenBao
  * login JWTs with. It lives in the dedicated OpenBao AWS account (through
  * `openbaoAccount`); the document storage service stays in the main account
@@ -99,7 +113,7 @@ export function createJwtSigningKey(args: {
   );
   new aws.kms.Alias(
     `${name}-passwords-jwt-key-alias-${stack}`,
-    { name: `alias/passwords-jwt-${stack}`, targetKeyId: key.keyId },
+    { name: jwtSigningKeyAlias(stack), targetKeyId: key.keyId },
     { provider: openbaoAccount }
   );
 
