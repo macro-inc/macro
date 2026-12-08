@@ -1,0 +1,25 @@
+apps/web/src/features/agents-view/queries/conversation-defaults.ts
+  s_ec78ebbeaf507a::t_d5d5f8b0c685e3 69-70
+apps/web/src/features/agents-view/views/NewChatPage.tsx
+  s_ec78ebbeaf507a::t_05f8acac917044 630-646,872-885
+apps/web/src/features/universal-input/actions.test.ts
+  s_ec78ebbeaf507a::t_d0320826406267 32-33,102,108-109,319-320,381-394
+apps/web/src/features/universal-input/actions.ts
+  s_ec78ebbeaf507a::t_08f5d9b09488ed 310-320
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "04d855b1933cda1f75860744d378fdafae16ecab",
+  "prompts": {},
+  "sessions": {
+    "s_ec78ebbeaf507a": {
+      "agent_id": {
+        "tool": "claude",
+        "id": "58ef3185-f8df-419f-bfdf-d1df8ef992ac",
+        "model": "claude-opus-5-5"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
