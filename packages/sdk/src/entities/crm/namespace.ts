@@ -319,6 +319,8 @@ export class CrmNamespace {
   }
 
   /**
+   * Search companies by name/domain, ranked and paged; `maxItems` caps results.
+   *
    * Search CRM companies by name/domain, most relevant first, auto-paginated; `maxItems` caps the total.
    *
    * @readonly

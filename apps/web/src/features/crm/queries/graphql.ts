@@ -7,6 +7,7 @@ import {
 } from '@graphql-cache/index';
 import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import {
+  GraphqlCrmCompanyCachedIdentityFragmentDoc,
   GraphqlCrmCompanyQuickAccessFieldsFragmentDoc,
   type GraphqlCrmContactFieldsFragment,
   GraphqlCrmContactFieldsFragmentDoc,
@@ -31,12 +32,39 @@ export async function materializeCachedGraphqlCrmCompanies(
     )
     .map((document) => document.recordKey);
   if (keys.length === 0) return { items: [] };
-  const read = () =>
-    readRecordsByKeys(
+  const read = async () => {
+    const result = await readRecordsByKeys(
       cacheHost,
       selectRecords(GraphqlCrmCompanyQuickAccessFieldsFragmentDoc),
       keys
     );
+    const present = new Set(result.records.map(({ recordKey }) => recordKey));
+    const missing = [...new Set(keys.filter((key) => !present.has(key)))];
+    if (!missing.length || !crmAccessAllowed() || signal?.aborted) {
+      return { records: result.records, missing };
+    }
+    // Older persisted rows still supply names offline. Read their existing
+    // projection while the normal exact-ID hydration fills the new fields.
+    const identity = await readRecordsByKeys(
+      cacheHost,
+      selectRecords(GraphqlCrmCompanyCachedIdentityFragmentDoc),
+      missing
+    ).catch(() => ({ records: [] }));
+    return {
+      records: [
+        ...result.records,
+        ...identity.records.map(({ recordKey, record }) => ({
+          recordKey,
+          record: {
+            ...record,
+            iconUrl: undefined,
+            customLogoFileId: undefined,
+          },
+        })),
+      ],
+      missing,
+    };
+  };
   const result = await read();
   if (!crmAccessAllowed() || signal?.aborted) return { items: [] };
   const map = (records: typeof result.records): CrmCompanyEntity[] => {
@@ -53,6 +81,8 @@ export async function materializeCachedGraphqlCrmCompanies(
           name: record.name || record.domains[0] || 'Unknown Company',
           hidden: record.hidden,
           iconUrl: record.iconUrl,
+          customLogoFileId:
+            'customLogoFileId' in record ? record.customLogoFileId : undefined,
           createdAt: record.createdAt,
           updatedAt: record.updatedAt,
           viewedAt: record.viewedAt,
@@ -67,8 +97,7 @@ export async function materializeCachedGraphqlCrmCompanies(
     });
   };
   const items = map(result.records);
-  const present = new Set(result.records.map(({ recordKey }) => recordKey));
-  const missing = [...new Set(keys.filter((key) => !present.has(key)))];
+  const { missing } = result;
   if (!missing.length) return { items };
   const complete = async () => {
     // Keep cached rows available while serial exact-ID requests fill the

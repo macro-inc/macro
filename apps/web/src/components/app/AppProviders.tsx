@@ -31,6 +31,7 @@ import { TeamContextProvider } from '@core/context/team';
 import { useIsAuthenticated, useUserId, useUserInfo } from '@core/context/user';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { createBlockOrchestrator } from '@core/orchestrator';
+import { getShownEmailFor } from '@core/user/displayName';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   createNotificationSource,
@@ -87,7 +88,10 @@ function ConfiguredGlobalAppStateProvider(props: ParentProps) {
         notification,
         notifInterface,
         layoutManager,
-        { silent: notificationSoundFor(notification, userId()) !== null }
+        {
+          silent: notificationSoundFor(notification, userId()) !== null,
+          resolveMemberEmail: getShownEmailFor,
+        }
       );
     } catch (error) {
       console.error('Failed to deliver platform notification', error);

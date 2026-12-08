@@ -45,6 +45,9 @@ pub(crate) struct FakeRow {
     pub(crate) api: bool,
     /// The tools its MCP server lists.
     pub(crate) tools: Vec<String>,
+    /// The MCP servers it reaches when more than one (a connector provider
+    /// covering several products), each listing `tools`.
+    pub(crate) servers: Vec<String>,
     /// What every API call through it answers once `in_turn` is empty.
     pub(crate) response: (http::StatusCode, String),
     /// Answers given one per API call, in order, before `response`.
@@ -89,6 +92,7 @@ impl FakeRow {
             grant: GrantState::Working,
             api,
             tools: Vec::new(),
+            servers: Vec::new(),
             response: (http::StatusCode::OK, "{}".to_owned()),
             in_turn: Arc::default(),
             responder: None,
@@ -166,6 +170,7 @@ impl FakeSource {
             mcp: Some(Arc::new(FakeMcp {
                 name: row.name.clone(),
                 tools: row.tools.clone(),
+                servers: row.servers.clone(),
                 scope: match (&row.source, &row.key) {
                     (SourceKind::Pipedream, ConnectorKey::App(app)) => {
                         Some((row.user.clone(), app.clone()))
@@ -265,6 +270,7 @@ impl Source<McpServer> for FakeSource {
         let mcp = FakeMcp {
             name: app.to_string(),
             tools: Vec::new(),
+            servers: Vec::new(),
             scope: Some((user.clone(), app.clone())),
         };
 
@@ -403,6 +409,7 @@ impl ServerDirectory<McpServer> for FakeSource {
 struct FakeMcp {
     name: String,
     tools: Vec<String>,
+    servers: Vec<String>,
     /// For a Pipedream row, the user and app its upstream is scoped to,
     /// stamped as Pipedream's own scoping headers.
     scope: Option<(MacroUserIdStr<'static>, ConnectorId)>,
@@ -413,12 +420,11 @@ const PIPEDREAM_USER_HEADER: &str = "x-pd-external-user-id";
 /// Pipedream's header naming the app a call is to.
 const PIPEDREAM_APP_HEADER: &str = "x-pd-app-slug";
 
-#[async_trait::async_trait]
-impl McpConnection<McpServer> for FakeMcp {
-    async fn dial(&self) -> Result<McpServer, rootcause::Report> {
+impl FakeMcp {
+    async fn open(&self, name: String) -> Result<McpServer, rootcause::Report> {
         let (server_side, client_side) = tokio::io::duplex(SESSION_BUFFER);
         let server = FakeServer {
-            name: self.name.clone(),
+            name,
             tools: self.tools.clone(),
         };
         tokio::spawn(async move {
@@ -431,6 +437,25 @@ impl McpConnection<McpServer> for FakeMcp {
             .serve(client_side)
             .await
             .map_err(|error| rootcause::report!("fake MCP handshake failed: {error}"))
+    }
+}
+
+#[async_trait::async_trait]
+impl McpConnection<McpServer> for FakeMcp {
+    async fn dial(&self) -> Result<McpServer, rootcause::Report> {
+        self.open(self.name.clone()).await
+    }
+
+    async fn dial_servers(&self) -> Result<Vec<(Option<String>, McpServer)>, rootcause::Report> {
+        if self.servers.len() <= 1 {
+            return Ok(vec![(None, self.dial().await?)]);
+        }
+        let mut sessions = Vec::new();
+        for server in &self.servers {
+            let session = self.open(format!("{} {server}", self.name)).await?;
+            sessions.push((Some(server.clone()), session));
+        }
+        Ok(sessions)
     }
 
     async fn upstream(&self) -> Result<Upstream, rootcause::Report> {

@@ -20,13 +20,11 @@ entity_kind = { workspace = true }
 entity_registry_db_utils = { workspace = true }
 futures = { workspace = true }
 lexical_client = { workspace = true }
-macro_tower_layers = { workspace = true }
 macro_user_id = { workspace = true }
 macro_uuid = { workspace = true }
 mention_utils = { workspace = true }
 model_owner = { workspace = true }
 properties_types = { workspace = true }
-reqwest = { workspace = true }
 rootcause = { workspace = true }
 routine_program = { workspace = true, features = ["schema"] }
 scheduled_action_core = { workspace = true, default-features = false }
@@ -50,15 +48,14 @@ email_outbound = {workspace = true,  default-features = false}
 entity_access_core = {workspace = true,  default-features = false}
 entity_registry_core = {workspace = true,  default-features = false}
 github_core = {workspace = true, features = ["installation_claims"], default-features = false}
-macro_auth = { workspace = true }
 messages_core = {workspace = true, features = ["broker"], default-features = false}
 properties_core = {workspace = true, default-features = false}
 suggestions_core = {workspace = true, default-features = false}
 system_properties_core = {workspace = true, default-features = false}
-agent_session_core = {workspace = true, features = ["admission"], default-features = false}
 documents_core = {workspace = true,  default-features = false}
 
 [dev-dependencies]
+agent_session_core = { workspace = true, default-features = false }
 ai_usage_core = { workspace = true }
 scheduled_action_core = { workspace = true, default-features = false, features = ["test-utils"] }
 bot_id = { workspace = true, features = ["test-utils"] }
@@ -66,4 +63,3 @@ entity_access_outbound = { workspace = true, default-features = true }
 macro_db_migrator = { workspace = true }
 strum = { workspace = true }
 bots_core = {workspace = true,  default-features = true}
-agent_runtime_protocol_core = {workspace = true, default-features = false}

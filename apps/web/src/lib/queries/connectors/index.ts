@@ -5,8 +5,11 @@ export {
 } from './catalog';
 export {
   type ConnectOutcome,
+  type ConnectorRedirect,
   connectConnector,
+  finishConnectorCallback,
 } from './connect';
+export { useConnectV2Enabled } from './connect-v2';
 export {
   appConnectorKey,
   type CatalogApp,

@@ -46,6 +46,7 @@ fn test_team_receipt<T: RequiredPermission>(
 }
 
 use super::*;
+use crate::join_notification::TeamMemberJoinMethod;
 use crate::sdk_domain::{
     customer_repo::CustomerRepository,
     model::{
@@ -94,6 +95,10 @@ type TeamFixture<Service> = (
 
 #[derive(Clone)]
 struct MockTeamRepository {
+    join_notifications: CallLog<crate::join_notification::TeamJoinNotification>,
+    fail_join_notification_record: bool,
+    fail_join_notification_confirmation: bool,
+    lose_join_notification_confirmation_reply: bool,
     invites_to_return: Vec<TeamInvite<'static>>,
     team_name: String,
     mark_sent_calls: Arc<Mutex<Vec<Vec<uuid::Uuid>>>>,
@@ -192,6 +197,10 @@ impl MockTeamRepository {
         mark_sent_calls: Arc<Mutex<Vec<Vec<uuid::Uuid>>>>,
     ) -> Self {
         Self {
+            join_notifications: Arc::default(),
+            fail_join_notification_record: false,
+            fail_join_notification_confirmation: false,
+            lose_join_notification_confirmation_reply: false,
             invites_to_return: invites,
             team_name: team_name.to_string(),
             mark_sent_calls,
@@ -309,6 +318,58 @@ impl MockTeamRepository {
     }
 }
 
+impl crate::join_notification::TeamJoinOutbox for MockTeamRepository {
+    async fn claim(
+        &self,
+    ) -> Result<Vec<crate::join_notification::LeasedTeamJoinNotification>, TeamError> {
+        panic!("the test drives the delivery of a claimed notification directly");
+    }
+
+    async fn park_unconfirmed(
+        &self,
+        _: &crate::join_notification::LeasedTeamJoinNotification,
+    ) -> Result<(), TeamError> {
+        panic!("the test does not advance the recovery window");
+    }
+
+    async fn audience(
+        &self,
+        join: &crate::join_notification::TeamJoinNotification,
+    ) -> Result<Option<crate::join_notification::TeamJoinAudience>, TeamError> {
+        Ok(Some(crate::join_notification::TeamJoinAudience {
+            team_name: self.team_name.clone(),
+            recipient_ids: self
+                .team_members
+                .iter()
+                .filter(|member| {
+                    member.user_id != join.member_id
+                        && matches!(member.role, TeamRole::Owner | TeamRole::Admin)
+                })
+                .map(|member| member.user_id.clone())
+                .collect(),
+        }))
+    }
+
+    async fn can_dispatch(
+        &self,
+        claimed: &crate::join_notification::LeasedTeamJoinNotification,
+    ) -> Result<bool, TeamError> {
+        Ok(self
+            .join_notifications
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|row| row.id == claimed.join.id && row.confirmed))
+    }
+
+    async fn acknowledge(
+        &self,
+        claimed: &crate::join_notification::LeasedTeamJoinNotification,
+    ) -> Result<(), TeamError> {
+        self.abandon_member_join(claimed.join.id).await
+    }
+}
+
 impl TeamRepository<stripe_sdk_types::StripeSdk> for MockTeamRepository {
     async fn set_member_crm_access(
         &self,
@@ -323,6 +384,46 @@ impl TeamRepository<stripe_sdk_types::StripeSdk> for MockTeamRepository {
             target.to_string(),
             enabled,
         ));
+        Ok(())
+    }
+
+    async fn record_member_join(
+        &self,
+        join: &crate::join_notification::TeamJoinNotification,
+    ) -> Result<(), TeamError> {
+        if self.fail_join_notification_record {
+            return Err(TeamError::StorageLayerError(anyhow::anyhow!(
+                "outbox failed"
+            )));
+        }
+        self.join_notifications.lock().unwrap().push(join.clone());
+        Ok(())
+    }
+
+    async fn confirm_member_join(&self, id: uuid::Uuid) -> Result<(), TeamError> {
+        if self.fail_join_notification_confirmation {
+            return Err(TeamError::StorageLayerError(anyhow::anyhow!(
+                "confirmation failed"
+            )));
+        }
+        for join in self.join_notifications.lock().unwrap().iter_mut() {
+            if join.id == id {
+                join.confirmed = true;
+            }
+        }
+        if self.lose_join_notification_confirmation_reply {
+            return Err(TeamError::StorageLayerError(anyhow::anyhow!(
+                "confirmation reply lost"
+            )));
+        }
+        Ok(())
+    }
+
+    async fn abandon_member_join(&self, id: uuid::Uuid) -> Result<(), TeamError> {
+        self.join_notifications
+            .lock()
+            .unwrap()
+            .retain(|join| join.id != id);
         Ok(())
     }
 

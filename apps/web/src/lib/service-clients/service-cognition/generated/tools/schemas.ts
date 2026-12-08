@@ -1785,6 +1785,9 @@ export const SearchToolResponse = z.object({
                 nameHighlighted: z.union([z.string(), z.null()]).optional(),
                 description: z.union([z.string(), z.null()]).optional(),
                 iconUrl: z.union([z.string(), z.null()]).optional(),
+                customLogoFileId: z
+                  .union([z.string().uuid(), z.null()])
+                  .optional(),
                 hidden: z.boolean(),
                 createdAt: z.string().datetime({ offset: true }),
                 updatedAt: z.string().datetime({ offset: true }),
@@ -11300,6 +11303,8 @@ export const GetCompanyResponse = z.object({
   id: z.string().uuid(),
   name: z.union([z.string(), z.null()]).optional(),
   description: z.union([z.string(), z.null()]).optional(),
+  iconUrl: z.union([z.string(), z.null()]).optional(),
+  customLogoFileId: z.union([z.string().uuid(), z.null()]).optional(),
   domains: z.array(z.string()),
   hidden: z.boolean(),
   emailSync: z.boolean(),
@@ -22932,6 +22937,36 @@ export const UserToolResponseForSendEmailResponse = z
       });
     }
   });
+
+export const SetCompanyLogo = z.object({
+  companyId: z.string().uuid(),
+  logo: z.any().superRefine((x, ctx) => {
+    const schemas = [
+      z
+        .object({ fileId: z.string().uuid(), source: z.literal('file') })
+        .strict(),
+      z.object({ url: z.string(), source: z.literal('public_url') }).strict(),
+      z.object({ source: z.literal('automatic') }).strict(),
+    ];
+    const errors = schemas.reduce<z.ZodError[]>(
+      (errors, schema) =>
+        ((result) => (result.error ? [...errors, result.error] : errors))(
+          schema.safeParse(x)
+        ),
+      []
+    );
+    if (schemas.length - errors.length !== 1) {
+      ctx.addIssue({
+        path: ctx.path,
+        code: 'invalid_union',
+        unionErrors: errors,
+        message: 'Invalid input: Should pass single schema',
+      });
+    }
+  }),
+});
+
+export const SetCompanyLogoResponse = z.object({ companyId: z.string() });
 
 export const SetEntityProperty = z.object({
   entity_id: z.string(),

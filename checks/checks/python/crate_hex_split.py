@@ -199,6 +199,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/graphql/graphql_time_tracking": "not_hexagonal",
     "crates/graphql/graphql_work_feed": "not_hexagonal",
     "crates/graphql/soup_sync_stream": "not_hexagonal",
+    "crates/integrations/connector_client": "client",
     "crates/integrations/git_patch": "not_hexagonal",
     "crates/importers/import_asana": "client",
     "crates/importers/import_attio": "no_inbound",
