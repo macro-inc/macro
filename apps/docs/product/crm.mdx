@@ -20,7 +20,9 @@ Members who opt in feed the same Customers. Two people emailing someone at one c
 
 ## Companies and people
 
-Companies show their website logo when available, with a building icon when it is missing or cannot load.
+Companies show their website logo when available, with a building icon when it is missing or cannot load. To change it, open the company, press its logo, and choose **Upload logo** or **Replace logo**. Choose **Reset to automatic** to use its website logo again. Anyone who can edit the company can change its logo for the team.
+
+Through MCP, ask your agent to set the company's logo from a public image URL or reset it to automatic. Logos can be PNG, JPG, WebP, or GIF images up to 2 MiB; URL imports save a copy in Macro. With the SDK, call `company.setLogoFromUrl(url)` or `company.resetLogo()`. For a local image, upload it with `macro.images.upload(bytes, { fileName, contentType })`, then pass the returned image to `company.setLogo(image)`.
 
 **Companies** lists every visible company and its **Last Interaction**. A company's deals, each with its stage, owner, and revenue, are its entries in [pipelines](#pipelines). Earlier company deal values move into your team's **Company deals** pipeline. Until copied, the company shows them read-only under **Properties**. Archived companies keep those values private until you restore them.
 

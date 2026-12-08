@@ -1,0 +1,58 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH due AS (\n                SELECT id\n                FROM team_join_notification_outbox\n                WHERE available_at <= now()\n                ORDER BY available_at, id\n                LIMIT 16\n                FOR UPDATE SKIP LOCKED\n            )\n            UPDATE team_join_notification_outbox AS job\n            SET available_at = now() + interval '2 minutes', lease_id = $1\n            FROM due\n            WHERE job.id = due.id\n            RETURNING job.id, job.team_id, job.member_id, job.method, job.traceparent,\n                      job.confirmed, job.created_at\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "team_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "member_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "method",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "traceparent",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "confirmed",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false
+    ]
+  },
+  "hash": "38fb18f7d28b5a03c8bebd30add54db0ea67adbcf578e1f7f44a5ce5435abe3f"
+}

@@ -46,6 +46,12 @@ async fn add_team_agent_on_a_paying_team_grants_premium_roles_without_billing() 
     assert_eq!(member.team_id, team_id);
     assert_eq!(member.user_id.as_ref(), "macro|agent@example.com");
     assert_eq!(member.role, TeamRole::Member);
+    {
+        let notifications = team_repository.join_notifications.lock().unwrap();
+        assert_eq!(notifications.len(), 1);
+        assert_eq!(notifications[0].method, TeamMemberJoinMethod::TeamAgent);
+        assert!(notifications[0].confirmed);
+    }
     assert_eq!(
         *team_repository.added_seat_included.lock().unwrap(),
         vec![true]

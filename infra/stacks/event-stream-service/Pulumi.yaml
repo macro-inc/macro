@@ -1,0 +1,3 @@
+name: event-stream-service
+runtime: nodejs
+description: Macro public event stream service (live event streams and webhook ingestion)

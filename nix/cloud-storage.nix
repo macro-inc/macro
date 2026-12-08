@@ -594,6 +594,11 @@
           binaries = [ "email_focus_worker" ];
         }
         {
+          serviceName = "event-stream-service";
+          packageName = "event_stream_service";
+          binaries = [ "event_stream_service" ];
+        }
+        {
           serviceName = "image-proxy-service";
           packageName = "image_proxy_service";
           binaries = [ "image_proxy_service" ];
@@ -898,6 +903,7 @@
         "contacts-service"
         "document-storage-service"
         "email-service"
+        "event-stream-service"
         "image-proxy-service"
         "notification-service"
         "static-file-service"

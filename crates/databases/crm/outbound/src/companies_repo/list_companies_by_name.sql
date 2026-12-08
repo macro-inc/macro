@@ -26,7 +26,7 @@ WITH candidates AS (
         ) c
         WHERE cardinality($2::uuid[]) > 0
           AND c.team_id = $1
-          AND c.hidden = COALESCE($5::bool, FALSE)
+          AND ($5::bool IS NULL OR c.hidden = $5::bool)
           AND ($10::text IS NULL
                OR STRPOS(LOWER(c.custom_name), LOWER($10::text)) > 0
                OR EXISTS (
@@ -120,6 +120,7 @@ viewed AS MATERIALIZED (
 )
 SELECT
     c.id                 AS "company_id!",
+    c.custom_logo_file_id AS "custom_logo_file_id?",
     c.team_id            AS "company_team_id!",
     c.email_sync         AS "company_email_sync!",
     c.hidden             AS "company_hidden!",

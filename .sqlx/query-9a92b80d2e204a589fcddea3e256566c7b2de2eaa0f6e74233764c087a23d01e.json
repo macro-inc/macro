@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT team.name AS team_name, member.user_id\n            FROM team\n            JOIN team_user AS member ON member.team_id = team.id\n            WHERE team.id = $1 AND member.user_id != $2 AND member.team_role IN ('owner', 'admin')\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_name",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "9a92b80d2e204a589fcddea3e256566c7b2de2eaa0f6e74233764c087a23d01e"
+}

@@ -32,7 +32,13 @@ impl ReqwestForwarder {
     /// - no redirects. reqwest follows up to ten redirects by
     ///   default, which would replay a request - stamped credential and all -
     ///   at whatever host the response named. A redirect is the upstream's
-    ///   answer and belongs to the caller, who can decide about it.
+    ///   answer and belongs to the caller, who can decide about it. The
+    ///   connector service is no exception: the egress proxy only ever
+    ///   forwards its MCP paths (`/proxy/<provider>/mcp/<server>`), and a
+    ///   vendor's pre-signed download comes back inside a tool result
+    ///   (`download_url`) for the agent to GET itself, not as a 3xx. Only
+    ///   Macro's own API calls follow a vendor redirect, credentials
+    ///   stripped (`connectors_outbound`'s `connector::redirects`).
     /// - no timeout. `Client::timeout` bounds the *whole* request including the
     ///   response body, and both bodies here are long-lived by design: an MCP
     ///   event stream stays open for a tool call, a packfile takes as long as

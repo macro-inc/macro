@@ -615,6 +615,18 @@ pub async fn run() -> anyhow::Result<()> {
     )
     .map_err(|report| anyhow::anyhow!("failed to compose connectors: {report:?}"))?;
 
+    // One real signed login to the connector, so a key or JWKS mistake
+    // shows at deploy (an error naming the key), not on a user's first
+    // connect. Never fails startup and turns nothing on.
+    if let Some(check) = connectors.connector_login_check.clone() {
+        tokio::spawn(
+            async move {
+                check.run().await;
+            }
+            .in_current_span(),
+        );
+    }
+
     // The connection services every consumer below binds on.
     let connectors_service = Arc::new(connectors.connectors.clone());
 

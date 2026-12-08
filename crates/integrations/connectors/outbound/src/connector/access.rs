@@ -61,6 +61,8 @@ pub(crate) struct ConnectorAccess {
     grant_tokens: Mutex<HashMap<String, Held>>,
     catalog: tokio::sync::Mutex<Option<(Instant, Arc<Vec<Provider>>)>>,
     grants: GrantsRepo,
+    /// Follows vendors' redirects for Macro's own API calls.
+    redirects: Arc<super::VendorRedirects>,
 }
 
 fn client_error(error: ClientError) -> Report {
@@ -68,7 +70,13 @@ fn client_error(error: ClientError) -> Report {
 }
 
 impl ConnectorAccess {
-    pub(crate) fn new(config: ConnectorConfig, grants: GrantsRepo) -> Self {
+    /// Access over `config` and `grants`, following vendor redirects under
+    /// `redirects`.
+    pub(crate) fn new(
+        config: ConnectorConfig,
+        grants: GrantsRepo,
+        redirects: super::VendorRedirects,
+    ) -> Self {
         Self {
             config,
             client: tokio::sync::OnceCell::new(),
@@ -76,7 +84,12 @@ impl ConnectorAccess {
             grant_tokens: Mutex::new(HashMap::new()),
             catalog: tokio::sync::Mutex::new(None),
             grants,
+            redirects: Arc::new(redirects),
         }
+    }
+
+    pub(crate) fn redirects(&self) -> &super::VendorRedirects {
+        &self.redirects
     }
 
     pub(crate) fn config(&self) -> &ConnectorConfig {
@@ -130,6 +143,18 @@ impl ConnectorAccess {
             held.insert(scope, Held::from(&answer));
         }
         Ok(answer.access_token)
+    }
+
+    /// One real signed login: a client-credentials token for the catalog,
+    /// signed with Macro's client key (a fresh one each time, not the
+    /// cached token).
+    pub(crate) async fn check_login(&self) -> Result<(), Report> {
+        self.client()
+            .await?
+            .client_credentials(CATALOG_SCOPE)
+            .await
+            .map(|_| ())
+            .map_err(client_error)
     }
 
     /// Every provider the connector lists, read at most once per

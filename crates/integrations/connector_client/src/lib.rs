@@ -13,7 +13,7 @@
 //!   [`LocalSigner`] locally). A `use_dpop_nonce` answer is retried once
 //!   with the nonce it gave; the latest nonce per origin is kept.
 //! - [`set::SetVerifier`]: the connector's pushed SETs, checked against its
-//!   pinned JWKS.
+//!   JWKS, fetched from its `/jwks.json` by [`keys::ConnectorKeys`] (never pinned).
 //!
 //! # The proxy
 //!
@@ -28,7 +28,9 @@
 //! path and query. The answer comes back once
 //! its head is in; its body then streams, bounded only by
 //! [`ClientOptions::idle_timeout`] between reads. Redirects are never
-//! followed and bodies never decompressed: the provider's answer comes
+//! followed (a vendor's redirect the connector passes through comes back as
+//! the answer; `connectors_outbound` follows it, credentials dropped, for
+//! Macro's own calls) and bodies never decompressed: the provider's answer comes
 //! back as it sent it, minus hop-by-hop headers. A path the URL type would
 //! rewrite (dot segments, raw or percent-encoded, a backslash, characters
 //! it percent-encodes) is refused with `Invalid` and nothing is sent: sent
@@ -47,6 +49,7 @@
 use std::time::Duration;
 
 pub mod jose;
+pub mod keys;
 pub mod proofs;
 pub mod set;
 pub mod signer;

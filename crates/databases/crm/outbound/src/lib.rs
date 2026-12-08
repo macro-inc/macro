@@ -56,3 +56,7 @@ mod company_test_fixtures;
 
 #[cfg(test)]
 mod test_receipts;
+
+/// Static image storage and safe public-image imports for company logos.
+#[cfg(feature = "logo_images")]
+pub mod company_logo_images;

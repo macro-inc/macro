@@ -19,6 +19,7 @@ export const NOTIFICATION_LABEL_BY_TYPE: Record<NotificationType, string> = {
   new_email: 'EMAIL',
   external_chat_message: 'EXTERNAL',
   invite_to_team: 'INVITE',
+  team_member_joined: 'TEAM JOIN',
   task_assigned: 'ASSIGNED',
   ai_response: 'AI',
   github_pr_status_changed: 'GITHUB',

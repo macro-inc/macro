@@ -419,12 +419,6 @@ export default {
     guideProject: 'Kokoa liittyvät tehtävät yhteisen tavoitteen alle.',
     guideTag:
       'Merkitse työtä tunnisteilla, jotta voit järjestää ja suodattaa sitä projektien välillä.',
-    guideConversation: 'Aloita keskustelu olemassa olevan agentin kanssa.',
-    guideWorkAgent: 'Luo avustaja, jolla on ohjeet ja pääsy Macro-työtilaasi.',
-    guideCodingAgent:
-      'Luo agentti, joka toimii yhdistetyssä koodausympäristössä.',
-    guideRoutine:
-      'Määritä agentti suoritettavaksi toistuvan aikataulun mukaan.',
     guideCompany: 'Seuraa organisaatiota, sen ihmisiä ja suhdettasi siihen.',
     guideContact:
       'Pidä henkilön tiedot ja toiminta yhdistettynä hänen yritykseensä.',

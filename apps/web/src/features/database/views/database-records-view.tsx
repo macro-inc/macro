@@ -695,6 +695,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
                   value={rowValue(row(), column().id)}
                   rowCells={row().cells}
                   canEdit={props.canEdit}
+                  renderMentionValue={props.renderMentionValue}
                 />
               )}
               controlsRef={tableReady}

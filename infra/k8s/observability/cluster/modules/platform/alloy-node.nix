@@ -57,6 +57,19 @@ let
     (hostMount "proc" "/proc")
     (hostMount "sys" "/sys")
   ];
+  secretMounts = lib.mapAttrsToList (name: mountPath: {
+    volume = {
+      inherit name;
+      secret = {
+        secretName = name;
+        optional = true;
+      };
+    };
+    mount = {
+      inherit name mountPath;
+      readOnly = true;
+    };
+  }) cfg.secretMounts;
 in
 {
   options.macro.alloyNode = with lib; {
@@ -80,6 +93,16 @@ in
       default = [ ];
       description = "NetworkPolicy egress rules to the destinations.";
     };
+    secretMounts = mkOption {
+      type = types.attrsOf types.str;
+      default = { };
+      description = ''
+        Secrets in the `alloy` namespace (name -> mount path) that scrapes
+        read credentials from, such as a bearer token file. Optional: a
+        missing Secret leaves the directory empty and fails only the scrapes
+        that read it.
+      '';
+    };
   };
 
   config.applications.alloy-node = {
@@ -95,7 +118,7 @@ in
           type = "daemonset";
           # Every node, whatever its taints.
           tolerations = [ { operator = "Exists"; } ];
-          volumes.extra = map (m: m.volume) hostMounts ++ [
+          volumes.extra = map (m: m.volume) (hostMounts ++ secretMounts) ++ [
             # Log read positions and the remote-write WAL outlive the pod, so a
             # restart or rollout neither re-ships logs nor drops samples.
             {
@@ -113,7 +136,7 @@ in
           storagePath = "/var/lib/alloy";
           mounts = {
             varlog = true;
-            extra = map (m: m.mount) hostMounts ++ [
+            extra = map (m: m.mount) (hostMounts ++ secretMounts) ++ [
               {
                 name = "data";
                 mountPath = "/var/lib/alloy";

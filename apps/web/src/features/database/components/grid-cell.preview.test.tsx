@@ -8,12 +8,164 @@ import {
 } from '@solidjs/testing-library';
 import { createSignal, For, onCleanup } from 'solid-js';
 import { afterEach, expect, it, vi } from 'vitest';
-import type { DatabaseViewColumn } from '../core/database-view';
-import { type DatabaseMentionPickerProps, GridCell } from './grid-cell';
+import type {
+  DatabaseCellValue,
+  DatabaseViewColumn,
+} from '../core/database-view';
+import { DatabaseMentionLabel } from './database-mention-label';
+import {
+  type DatabaseMentionPickerProps,
+  GridCell,
+  GridCellPreview,
+} from './grid-cell';
 
 afterEach(() => {
   cleanup();
   vi.useRealTimers();
+});
+
+it.each(['live', 'deferred'])(
+  'resolves ordered multi-entity values and isolates invalid references in %s cells',
+  (surface) => {
+    const Cell = surface === 'live' ? GridCell : GridCellPreview;
+    const [value, setValue] = createSignal<DatabaseCellValue>(
+      '["contact-2",null,"contact-1",12,{}," ","missing"]'
+    );
+    const [type, setType] =
+      createSignal<DatabaseViewColumn['specificEntityType']>('CONTACT');
+    const [resolve, setResolve] = createSignal(true);
+    const names = new Map([
+      ['CONTACT:contact-2', 'Second contact'],
+      ['CONTACT:contact-1', 'First contact'],
+      ['COMPANY:company-1', 'First company'],
+      ['USER:company-1', 'First person'],
+    ]);
+    const write = vi.fn(async () => true);
+    const { container } = render(() => (
+      <Cell
+        column={{
+          id: 'references',
+          name: 'References',
+          dataType: 'ENTITY',
+          specificEntityType: type(),
+          options: [],
+          isMultiSelect: true,
+          writable: true,
+        }}
+        value={value()}
+        canEdit
+        onWrite={write}
+        onAddOption={write}
+        renderMentionValue={
+          resolve()
+            ? (id, entityType) => (
+                <DatabaseMentionLabel
+                  name={names.get(`${entityType}:${id}`) ?? ''}
+                  entityType={entityType}
+                  icon={null}
+                />
+              )
+            : undefined
+        }
+      />
+    ));
+    const displayedNames = () =>
+      Array.from(
+        container.querySelectorAll('[data-database-mention-label]'),
+        (label) => label.textContent
+      );
+
+    expect(displayedNames()).toEqual([
+      'Second contact',
+      'First contact',
+      'Contact',
+    ]);
+    setType('COMPANY');
+    setValue('["company-1"]');
+    expect(displayedNames()).toEqual(['First company']);
+    setType('USER');
+    expect(displayedNames()).toEqual(['First person']);
+    setValue('company-1');
+    expect(displayedNames()).toEqual(['First person']);
+    setValue('[]');
+    expect(displayedNames()).toEqual([]);
+    setValue('["company-1"');
+    expect(displayedNames()).toEqual([]);
+
+    setValue('["company-1","company-2"]');
+    setType(undefined);
+    expect(screen.queryByText('company-1, company-2')).not.toBeNull();
+    setType('COMPANY');
+    setResolve(false);
+    expect(screen.queryByText('company-1, company-2')).not.toBeNull();
+  }
+);
+
+it('keeps resolved multi-entity cells readable and out of the edit and clear paths', () => {
+  const write = vi.fn(async () => true);
+  const picker = vi.fn(() => null);
+  const [value, setValue] = createSignal('["initiative-1","initiative-2"]');
+  render(() => (
+    <GridCell
+      column={{
+        id: 'projects',
+        name: 'Projects',
+        dataType: 'ENTITY',
+        specificEntityType: 'INITIATIVE',
+        options: [],
+        isMultiSelect: true,
+        writable: true,
+      }}
+      value={value()}
+      canEdit
+      onWrite={write}
+      onAddOption={write}
+      onMention={write}
+      renderMentionPicker={picker}
+      renderMentionValue={(id) => (
+        <span>
+          {id === 'initiative-1' ? 'First project' : 'Second project'}
+        </span>
+      )}
+    />
+  ));
+  const cell = screen.getByRole('button', {
+    name: 'Projects: First project Second project',
+  });
+  expect(cell.getAttribute('title')).toBeNull();
+  expect(cell.getAttribute('aria-readonly')).toBe('true');
+  fireEvent.click(cell);
+  for (const key of ['Enter', 'F2', 'a', 'Backspace', 'Delete']) {
+    fireEvent.keyDown(cell, { key });
+  }
+  expect(screen.queryByRole('textbox')).toBeNull();
+  setValue('[]');
+  expect(screen.getByRole('button', { name: 'Projects: Empty' })).toBe(cell);
+  fireEvent.keyDown(cell, { key: 'Delete' });
+  expect(picker).not.toHaveBeenCalled();
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('leaves the scalar deferred preview lookup until the live cell mounts', () => {
+  const resolve = vi.fn(() => <span>First company</span>);
+  render(() => (
+    <GridCellPreview
+      column={{
+        id: 'company',
+        name: 'Company',
+        dataType: 'ENTITY',
+        specificEntityType: 'COMPANY',
+        options: [],
+        isMultiSelect: false,
+        writable: true,
+      }}
+      value="company-1"
+      canEdit
+      renderMentionValue={resolve}
+    />
+  ));
+  expect(resolve).not.toHaveBeenCalled();
+  expect(screen.queryByText('company-1')).toBeNull();
 });
 
 it('keeps the current company preview mounted while searching and cancelling its picker', async () => {

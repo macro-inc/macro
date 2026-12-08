@@ -253,12 +253,18 @@ fn visible_company_preview_batch_cost_stays_constant_as_cache_grows() {
                             (
                                 key(&format!("GraphqlSoupCrmCompany:{index}")),
                                 Record {
-                                    fields: [(
-                                        "iconUrl".into(),
-                                        cache_core::value::CacheValue::String(
-                                            "https://example.com/logo.png".into(),
+                                    fields: [
+                                        (
+                                            "iconUrl".into(),
+                                            cache_core::value::CacheValue::String(
+                                                "https://static.example/file/logo-1".into(),
+                                            ),
                                         ),
-                                    )]
+                                        (
+                                            "customLogoFileId".into(),
+                                            cache_core::value::CacheValue::String("logo-1".into()),
+                                        ),
+                                    ]
                                     .into(),
                                 },
                             )

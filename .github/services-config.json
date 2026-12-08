@@ -387,6 +387,15 @@
       "deploy_binaries": [
         "whatsapp_session_service"
       ]
+    },
+    "event-stream-service": {
+      "source_paths": [
+        "services/event_stream_service/**"
+      ],
+      "stack_path": "infra/stacks/event-stream-service/**",
+      "deploy_binaries": [
+        "event_stream_service"
+      ]
     }
   }
 }

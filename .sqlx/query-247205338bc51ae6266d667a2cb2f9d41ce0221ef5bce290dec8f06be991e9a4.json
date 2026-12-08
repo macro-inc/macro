@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE team_join_notification_outbox\n                SET available_at = 'infinity', lease_id = NULL\n                WHERE id = ANY($1) AND lease_id = $2\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "247205338bc51ae6266d667a2cb2f9d41ce0221ef5bce290dec8f06be991e9a4"
+}
