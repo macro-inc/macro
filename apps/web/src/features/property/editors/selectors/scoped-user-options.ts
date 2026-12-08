@@ -2,7 +2,8 @@ import { isBotPrincipalId } from '@core/constant/macroAgent';
 import type { IUser } from '@core/user';
 import { idToDisplayName, idToEmail } from '@core/user/util';
 
-function userFromId(id: string): IUser {
+/** A user known only by id, named from it. */
+export function userFromId(id: string): IUser {
   return {
     id,
     email: isBotPrincipalId(id) ? '' : idToEmail(id),

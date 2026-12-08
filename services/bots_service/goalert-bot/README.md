@@ -26,8 +26,10 @@ GoAlert webhook ──POST──> /goalert/{WEBHOOK_SECRET}
 | `AlertStatus` acknowledged | Thread reply `👀 Acknowledged by …`, 👀 reaction on the post. |
 | `AlertStatus` closed | Thread reply `✅ Closed by …`, ✅ reaction, and the post's headline is prefixed `✅ Resolved ·` (the `here` mention is dropped so the edit notifies nobody). |
 | `AlertStatus` other (escalated, …) | Thread reply with the log entry. |
-| `AlertStatus` for an alert never posted | One-line top-level post. |
-| `AlertBundle` / `AlertStatusBundle` | One top-level line with the count and a link. |
+| `AlertStatus` closed, for an alert never posted | Nothing (a recovery with no alert to attach to). |
+| `AlertStatus` other, for an alert never posted | One-line top-level post. |
+| `AlertBundle` on a paging service | Top-level `🚨 **PAGE** · N unacknowledged alerts on <service>` with `here` (only if GoAlert's bundles are on again; see below). |
+| `AlertBundle` on `Notify`, `AlertStatusBundle` | Nothing (`bundle_ignored`): a count of open alerts or of status changes. |
 | `ScheduleOnCallUsers`, `Test`, `Verification` | One top-level notice. |
 
 A new alert post:
@@ -51,6 +53,11 @@ Notes on the GoAlert side:
 - GoAlert **abandons a webhook after about three seconds** and does not retry.
   A request does one KV read, its channel calls in parallel, and at most one
   KV write. A failed channel call returns `502` so it shows in GoAlert's logs.
+- GoAlert's message **bundles** are off (`General.DisableMessageBundles` in
+  `infra/stacks/observability/nixos/goalert.nix`), so every alert arrives on its
+  own and its acknowledgement and close thread under it. A bundle only counts
+  the service's open alerts and names none of them; should GoAlert send one
+  anyway, a page bundle still pages and any other bundle is dropped.
 - Unrecognized payloads are acknowledged (`200 {ok, ignored: true}`).
 
 ## Auth

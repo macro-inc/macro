@@ -30,8 +30,7 @@ const GATING: &[&str] = &[
     "should_run",
     "i18n_changed",
     "database_grid_changed",
-    "calendar_details_changed",
-    "agent_screen_changed",
+    "pptx_changed",
 ];
 
 /// The push paths are a superset of both suites' path filters: a change one

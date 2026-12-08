@@ -206,11 +206,24 @@ describe('goalert-bot webhook', () => {
     ]);
   });
 
-  test('status change for an unknown alert is posted top-level', async () => {
+  test('close of an alert never posted is dropped', async () => {
     const channel = fakeChannel();
     const res = await postWebhook(
       makeApp(channel, createMemoryAlertStore()),
       statusFor(48, 'Closed by Datadog')
+    );
+    expect(await res.json()).toEqual({
+      ok: true,
+      outcome: 'unmatched_close_ignored',
+    });
+    expect(channel.calls).toEqual([]);
+  });
+
+  test('other status change for an unknown alert is posted top-level', async () => {
+    const channel = fakeChannel();
+    const res = await postWebhook(
+      makeApp(channel, createMemoryAlertStore()),
+      statusFor(48, 'Acknowledged by Sam')
     );
     expect(await res.json()).toEqual({ ok: true, outcome: 'status_posted' });
     expect(channel.calls).toEqual([
@@ -218,31 +231,72 @@ describe('goalert-bot webhook', () => {
         kind: 'post',
         body: {
           content:
-            'Closed by Datadog · macro-db-prod CPU high · [Open](https://oncall.macro-internal.com/alerts/48)',
+            'Acknowledged by Sam · macro-db-prod CPU high · [Open](https://oncall.macro-internal.com/alerts/48)',
           mentions: [],
         },
       },
     ]);
   });
 
-  test('bundle is one top-level line', async () => {
+  test('a Notify bundle posts nothing', async () => {
     const channel = fakeChannel();
-    const res = await postWebhook(makeApp(channel, createMemoryAlertStore()), {
+    const app = makeApp(channel, createMemoryAlertStore());
+
+    const res = await postWebhook(app, {
       AppName: 'GoAlert',
       Type: 'AlertBundle',
       ServiceID: 'b4b2c1a6-0000-4000-8000-000000000002',
       ServiceName: 'Notify',
-      Count: 5,
+      Count: 185,
       GoAlertURL: 'https://oncall.macro-internal.com/services/notify/alerts',
     });
-    expect(await res.json()).toEqual({ ok: true, outcome: 'bundle_posted' });
+
+    expect(await res.json()).toEqual({ ok: true, outcome: 'bundle_ignored' });
+    expect(channel.calls).toEqual([]);
+  });
+
+  test('a status bundle posts nothing', async () => {
+    const channel = fakeChannel();
+    const app = makeApp(channel, createMemoryAlertStore());
+
+    const res = await postWebhook(app, {
+      AppName: 'GoAlert',
+      Type: 'AlertStatusBundle',
+      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000002',
+      ServiceName: 'Notify',
+      LogEntry: 'Closed by Grafana',
+      Count: 4,
+      GoAlertURL: 'https://oncall.macro-internal.com/alerts/2210',
+    });
+
+    expect(await res.json()).toEqual({ ok: true, outcome: 'bundle_ignored' });
+    expect(channel.calls).toEqual([]);
+  });
+
+  test('a page bundle still pages with its count', async () => {
+    const channel = fakeChannel();
+    const app = makeApp(channel, createMemoryAlertStore());
+
+    const res = await postWebhook(app, {
+      AppName: 'GoAlert',
+      Type: 'AlertBundle',
+      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000001',
+      ServiceName: 'Grafana critical',
+      Count: 6,
+      GoAlertURL:
+        'https://oncall.macro-internal.com/services/grafana-critical/alerts',
+    });
+
+    expect(await res.json()).toEqual({
+      ok: true,
+      outcome: 'page_bundle_posted',
+    });
     expect(channel.calls).toEqual([
       {
         kind: 'post',
         body: {
-          content:
-            '🔔 · 5 alerts on Notify · [Acknowledge](https://oncall.macro-internal.com/services/notify/alerts)',
-          mentions: [],
+          content: `🚨 **PAGE** · **6 unacknowledged alerts on Grafana critical** · [Acknowledge](https://oncall.macro-internal.com/services/grafana-critical/alerts) ${HERE_TAG}`,
+          mentions: [{ entity_type: 'group', entity_id: 'here' }],
         },
       },
     ]);

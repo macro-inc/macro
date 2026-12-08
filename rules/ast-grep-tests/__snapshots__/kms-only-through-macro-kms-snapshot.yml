@@ -1,0 +1,30 @@
+id: kms-only-through-macro-kms
+snapshots:
+  ? |
+    fn cipher(key: &[u8]) { let _ = aes_gcm::Aes256Gcm::new_from_slice(key); }
+  : labels:
+    - source: aes_gcm::Aes256Gcm::new_from_slice
+      style: primary
+      start: 32
+      end: 66
+  ? |
+    fn client(config: &Config) -> aws_sdk_kms::Client { aws_sdk_kms::Client::new(config) }
+  : labels:
+    - source: aws_sdk_kms::Client
+      style: primary
+      start: 30
+      end: 49
+  ? |
+    use aes_gcm::{Aes256Gcm, KeyInit};
+  : labels:
+    - source: use aes_gcm::{Aes256Gcm, KeyInit};
+      style: primary
+      start: 0
+      end: 34
+  ? |
+    use aws_sdk_kms::primitives::Blob;
+  : labels:
+    - source: use aws_sdk_kms::primitives::Blob;
+      style: primary
+      start: 0
+      end: 34

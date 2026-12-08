@@ -1,33 +1,23 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { createDateBucketBoundariesSignal } from '@app/features/tasks-view/primitives/create-date-bucket-boundaries';
 import { formatLocale, t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Key } from '@solid-primitives/keyed';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
-import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
+import { createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js';
 import { taskDueLabel } from '../../core/calendar-task';
 import type { CalendarTaskActions } from '../../hooks/use-calendar-task-actions';
-import {
-  type CalendarTaskItem,
-  calendarTaskUrgency,
-} from '../../utils/calendar-task-entity';
+import { calendarTaskUrgency } from '../../utils/calendar-task-entity';
 import { TaskSidebarRow } from './TaskSidebarRow';
 
 const INLINE_LIMIT = 5;
 const ROW = '[data-calendar-task]';
 const CHECK = '[data-calendar-task-check]';
 
-/** The tasks the side panel lists, as the open-task query keeps them. */
-export interface TaskSidebarListSource {
-  tasks: () => readonly CalendarTaskItem[];
-  loading: () => boolean;
-  error: () => unknown;
-  hasMore: () => boolean;
-  loadingMore: () => boolean;
-  loadMore: () => Promise<unknown>;
-  refetch: () => Promise<unknown>;
-}
+export type { SidebarTaskSource as TaskSidebarListSource } from '../../primitives/create-sidebar-tasks';
+
+import type { SidebarTaskSource as TaskSidebarListSource } from '../../primitives/create-sidebar-tasks';
 
 /**
  * When the row that holds the keyboard leaves the list, the keyboard goes to
@@ -55,7 +45,7 @@ function keepKeyboardInList(
 }
 
 /**
- * My open tasks, soonest due first: the first five, and the rest on request.
+ * Calendar tasks in source order: the first five, and the rest on request.
  * A pressed checkbox reads done at once, and its row leaves when the list lets
  * the task go.
  */
@@ -66,6 +56,9 @@ export function TaskSidebarList(props: {
   heading: () => HTMLElement | undefined;
   /** Whether a task has time planned, for the row's mark. */
   planned?: (taskId: string) => boolean;
+  removable?: (taskId: string) => boolean;
+  onRemove?: (taskId: string) => void;
+  emptyLabel?: string;
   ref?: (element: HTMLDivElement) => void;
 }) {
   let list!: HTMLDivElement;
@@ -83,11 +76,13 @@ export function TaskSidebarList(props: {
     due ? taskDueLabel(due, today(), formatLocale()) : undefined;
   const toggleLabel = () => {
     if (expanded()) return t('common.showLess');
-    if (props.source.hasMore()) return t('calendar.moreTasks');
-    return t('calendar.moreEvents', { count: hiddenCount() });
+    return t('common.showMore');
   };
   const toggle = (button: HTMLElement) => {
-    setExpanded((value) => !value);
+    const opening = !expanded();
+    setExpanded(opening);
+    if (opening && props.source.hasMore())
+      fireAndForget(props.source.loadMore(), 'calendar.tasks');
     button.scrollIntoView({ block: 'nearest' });
   };
   const heading = () => props.heading();
@@ -102,14 +97,21 @@ export function TaskSidebarList(props: {
     >
       <Switch>
         <Match when={props.source.loading()}>
-          <ListSkeleton.Root label={t('calendar.loadingTasks')}>
-            <ListSkeleton.Row>
-              <ListSkeleton.Bar class="h-4 w-36" />
-            </ListSkeleton.Row>
-            <ListSkeleton.Row>
-              <ListSkeleton.Bar class="h-4 w-28" />
-            </ListSkeleton.Row>
-          </ListSkeleton.Root>
+          {/* The list shows up to INLINE_LIMIT tasks before "more". */}
+          <Skeleton.Root
+            label={t('calendar.loadingTasks')}
+            class="flex flex-col gap-(--sidebar-row-gap)"
+          >
+            <For each={[144, 112, 128, 96, 120]}>
+              {(width) => (
+                <div class="flex h-(--sidebar-row-height) min-w-0 items-center gap-(--sidebar-label-gap) px-(--sidebar-item-inset) touch:h-11">
+                  <Skeleton.Circle size={4} />
+                  <Skeleton.Line width={width} />
+                  <Skeleton.Line size="xs" width={32} class="ml-auto" />
+                </div>
+              )}
+            </For>
+          </Skeleton.Root>
         </Match>
         <Match when={props.source.error() && tasks().length === 0}>
           <Button
@@ -125,7 +127,7 @@ export function TaskSidebarList(props: {
         </Match>
         <Match when={tasks().length === 0}>
           <span class="px-(--sidebar-item-inset) py-1 text-xs text-ink-muted">
-            {t('calendar.taskListNoOpenTasks')}
+            {props.emptyLabel ?? t('calendar.taskListNoOpenTasks')}
           </span>
         </Match>
         <Match when={tasks().length > 0}>
@@ -166,6 +168,11 @@ export function TaskSidebarList(props: {
                       );
                     }}
                     onOpen={() => props.actions.open(task(), 'sidebar')}
+                    onRemove={
+                      props.removable?.(task().id)
+                        ? () => props.onRemove?.(task().id)
+                        : undefined
+                    }
                   />
                 );
               }}
@@ -205,6 +212,24 @@ export function TaskSidebarList(props: {
           </Show>
         </Match>
       </Switch>
+      <Show
+        when={
+          tasks().length === 0 &&
+          props.source.hasMore() &&
+          !props.source.loading()
+        }
+      >
+        <Button
+          variant="ghost"
+          size="xs"
+          disabled={props.source.loadingMore()}
+          onClick={() =>
+            fireAndForget(props.source.loadMore(), 'calendar.tasks')
+          }
+        >
+          {t('common.showMore')}
+        </Button>
+      </Show>
     </div>
   );
 }

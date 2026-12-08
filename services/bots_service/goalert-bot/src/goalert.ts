@@ -74,6 +74,7 @@ const goAlertPayloadSchema = z.discriminatedUnion('Type', [
 
 export type AlertPayload = z.infer<typeof alertSchema>;
 export type AlertStatusPayload = z.infer<typeof alertStatusSchema>;
+export type AlertBundlePayload = z.infer<typeof alertBundleSchema>;
 export type GoAlertPayload = z.infer<typeof goAlertPayloadSchema>;
 
 /** Parse a webhook body, or `undefined` for anything this bot does not know. */

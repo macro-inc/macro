@@ -84,6 +84,9 @@ As soon as an inbox is connected during onboarding, AI starts suggesting
 routines (`POST /scheduled-action/suggestions/generate?timezone=<zone>`,
 once per person; the same run writes the person's suggestions when `enable-suggestions`
 is on, and the step reads only the routine suggestions).
+For an IMAP inbox the suggestions read only its newest mail: month and Sent
+context are left out until IMAP folder and date-window reads land, and the
+harness records the partial context it got.
 
 - The server fills every area to three with Macro's templates (drafted
   routines, then catalog picks, then templates). While its status is
@@ -108,5 +111,5 @@ is on, and the step reads only the routine suggestions).
   AI's first suggestion, counts, fallback) and `onboarding_v4_routines` on
   leaving. The step's wait is traced as the `onboarding.routines` flow.
 - Backend-free check: `bunx playwright test --config
-  src/features/onboarding/browser-test/playwright.config.ts
+  tests/ui/onboarding/playwright.config.ts
   routines.browser.e2e.ts` (from `apps/web`).

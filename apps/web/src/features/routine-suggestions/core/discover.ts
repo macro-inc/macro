@@ -1,3 +1,4 @@
+import type { RoutineSuggestion } from '@service-scheduled-action/generated/schemas';
 import { z } from 'zod';
 
 /** How many seen picks are kept; more than any one generation offers. */
@@ -15,6 +16,15 @@ export function hasUnseenPicks(
 ): boolean {
   if (!seen) return false;
   return picks.some((id) => !seen.includes(id));
+}
+
+/** The AI picks among the suggestions, which Discover's dot is about. */
+export function forYouPicks(
+  suggestions: readonly Pick<RoutineSuggestion, 'id' | 'from'>[]
+): string[] {
+  return suggestions
+    .filter((suggestion) => suggestion.from === 'for_you')
+    .map((suggestion) => suggestion.id);
 }
 
 /** The seen picks to keep once Discover showed `picks`. */

@@ -3,13 +3,16 @@ use std::sync::{Arc, Mutex};
 use axum::body::{Body, to_bytes};
 use axum::http::{Request, StatusCode};
 use chrono::{DateTime, Utc};
-use hosted_runtimes::domain::service::ComputerError;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthorizationServiceImpl, MacroAuthorizationState, NoBotAuthorizer,
-    NoUserApiKeyAuthorizer,
-};
+use hosted_runtimes_core::service::ComputerError;
 use macro_user_id::user_id::MacroUserIdStr;
 use tower::ServiceExt as _;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+};
 
 use super::{NextWakes, router};
 
@@ -18,29 +21,30 @@ use super::{NextWakes, router};
 #[derive(Clone)]
 struct TestIdentity;
 
-impl macro_authorization::JwtValidator for TestIdentity {
+impl macro_authorization_core::ports::JwtValidator for TestIdentity {
     fn validate_credential(
         &self,
         jwt: &str,
     ) -> Result<
-        macro_authorization::ValidatedCredential,
-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+        macro_authorization_core::models::ValidatedCredential,
+        rootcause::Report<macro_authorization_core::models::MacroAuthorizationError>,
     > {
         let user_id = match jwt {
             "agent" => "macro|ada@example.com",
             "person" => "macro|person@example.com",
             _ => {
                 return Err(rootcause::Report::new(
-                    macro_authorization::MacroAuthorizationError::InvalidCredentials,
+                    macro_authorization_core::models::MacroAuthorizationError::InvalidCredentials,
                 ));
             }
         };
-        Ok(macro_authorization::ValidatedCredential {
-            origin: macro_authorization::CredentialOrigin::Session,
-            identity: macro_authorization::ValidatedIdentity {
+        Ok(macro_authorization_core::models::ValidatedCredential {
+            origin: macro_authorization_core::models::CredentialOrigin::Session,
+            identity: macro_authorization_core::models::ValidatedIdentity {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: user_id.to_owned(),
                 fusion_user_id: "test-user".to_owned(),
                 permissions: None,

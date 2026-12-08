@@ -91,7 +91,7 @@ export function createFigReview(options: {
     if (!info) return;
     const start = frame ?? presentStart(info, await selectedScreen());
     if (!start) {
-      context.notifyInfo('Add a frame to present');
+      context.notifyHint('Add a frame to present');
       return;
     }
     comments?.setActive(false);

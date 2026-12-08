@@ -7,7 +7,7 @@ crates:
   - "web"
 paths:
   - "apps/web/AGENTS.md"
-  - "apps/web/src/features/calendar-view/browser-test/header/sidebar-collapse.browser.e2e.ts"
+  - "apps/web/src/features/calendar-view/primitives/create-sidebar-section-open.test.ts"
   - "apps/web/src/features/calendar-view/components/CalendarSidebar.tsx"
   - "apps/web/src/features/calendar-view/primitives/create-sidebar-section-open.ts"
   - "apps/web/src/features/calendar-view/views/booking-links-section.tsx"
@@ -39,7 +39,7 @@ A user report.
 
 ## Prevention
 
-`sidebar-collapse.browser.e2e.ts` folds every desktop calendar sidebar section and an account group, reloads, and checks they stay folded, then reopens them and checks they stay open.
+`create-sidebar-section-open.test.ts` folds a section, remounts it as a reload does, and checks it stays folded, that other sections and another account start open, and that a reopened section stays open. Every desktop section and account group folds through that one primitive. The PR first added a browser suite check, which went when #14544 removed the stubbed calendar-view suites.
 
 ## Prior art
 

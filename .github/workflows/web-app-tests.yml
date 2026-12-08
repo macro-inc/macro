@@ -21,8 +21,7 @@ jobs:
       should_run: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.should_run == 'true') && 'true' || 'false' }}
       i18n_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.i18n_changed == 'true') && 'true' || 'false' }}
       database_grid_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.database_grid_changed == 'true') && 'true' || 'false' }}
-      calendar_details_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.calendar_details_changed == 'true') && 'true' || 'false' }}
-      agent_screen_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.agent_screen_changed == 'true') && 'true' || 'false' }}
+      pptx_changed: ${{ (inputs.base == '' || steps.filter.outputs.suite_changed == 'true' || steps.filter.outputs.pptx_changed == 'true') && 'true' || 'false' }}
     timeout-minutes: 10
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] path-check runs git over main's commits
@@ -46,21 +45,23 @@ jobs:
               - 'apps/web/**'
               - 'packages/**'
               - 'tooling/icons/**'
-              - 'crates/folds/agent_fold/**'
-              - 'crates/agent_runtime_protocol/**'
-              - 'crates/client/cache-core/**'
-              - 'crates/client/cache-schema/**'
-              - 'crates/client/cache-turso/**'
-              - 'crates/client/cache-wasm/**'
-              - 'crates/client/turso-opfs/**'
-              - 'crates/database_sql/**'
-              - 'crates/filter_ast/**'
-              - 'crates/item_filters/**'
-              - 'crates/natural_time/**'
-              - 'crates/password_import/**'
-              - 'crates/password_import_wasm/**'
+              - 'crates/ai/folds/agent_fold/**'
+              - 'crates/ai/folds/agent_fold_wasm/**'
+              - 'crates/ai/sessions/agent_runtime_protocol/**'
+              - 'crates/local_cache/cache_core/**'
+              - 'crates/local_cache/cache_schema/**'
+              - 'crates/local_cache/cache_turso/**'
+              - 'crates/local_cache/cache_wasm/**'
+              - 'crates/local_cache/turso_opfs/**'
+              - 'crates/databases/database_sql/database_sql_engine/**'
+              - 'crates/databases/database_sql/database_sql_wasm/**'
+              - 'crates/types/primitives/filter_ast/**'
+              - 'crates/search/item_filters/**'
+              - 'crates/types/primitives/natural_time/**'
+              - 'crates/passwords/import/password_import/**'
+              - 'crates/passwords/import/password_import_wasm/**'
               - 'static_assets/schema.graphql'
-              - 'crates/agent_harness/sandbox_sizes.json'
+              - 'crates/ai/sessions/agent_harness/core/sandbox_sizes.json'
               - 'Cargo.toml'
               - 'Cargo.lock'
               - 'rust-toolchain.toml'
@@ -74,7 +75,7 @@ jobs:
               - 'packages/teammate/**'
               - 'packages/starter-agent/**'
               - 'tooling/scripts/starter-agent-lock.sh'
-              - 'crates/agent_code_mode/SKILL.md'
+              - 'crates/ai/code_mode/agent_code_mode/SKILL.md'
               - '.github/actions/setup-reqs-web/**'
             static_should_run:
               - 'package.json'
@@ -82,21 +83,23 @@ jobs:
               - 'apps/web/**'
               - 'packages/**'
               - 'tooling/icons/**'
-              - 'crates/folds/agent_fold/**'
-              - 'crates/agent_runtime_protocol/**'
-              - 'crates/client/cache-core/**'
-              - 'crates/client/cache-schema/**'
-              - 'crates/client/cache-turso/**'
-              - 'crates/client/cache-wasm/**'
-              - 'crates/client/turso-opfs/**'
-              - 'crates/database_sql/**'
-              - 'crates/filter_ast/**'
-              - 'crates/item_filters/**'
-              - 'crates/natural_time/**'
-              - 'crates/password_import/**'
-              - 'crates/password_import_wasm/**'
+              - 'crates/ai/folds/agent_fold/**'
+              - 'crates/ai/folds/agent_fold_wasm/**'
+              - 'crates/ai/sessions/agent_runtime_protocol/**'
+              - 'crates/local_cache/cache_core/**'
+              - 'crates/local_cache/cache_schema/**'
+              - 'crates/local_cache/cache_turso/**'
+              - 'crates/local_cache/cache_wasm/**'
+              - 'crates/local_cache/turso_opfs/**'
+              - 'crates/databases/database_sql/database_sql_engine/**'
+              - 'crates/databases/database_sql/database_sql_wasm/**'
+              - 'crates/types/primitives/filter_ast/**'
+              - 'crates/search/item_filters/**'
+              - 'crates/types/primitives/natural_time/**'
+              - 'crates/passwords/import/password_import/**'
+              - 'crates/passwords/import/password_import_wasm/**'
               - 'static_assets/schema.graphql'
-              - 'crates/agent_harness/sandbox_sizes.json'
+              - 'crates/ai/sessions/agent_harness/core/sandbox_sizes.json'
               - 'services/lexical_service/**'
               - 'packages/sdk/**'
               - 'packages/sdk-docs/**'
@@ -107,7 +110,7 @@ jobs:
               - 'packages/teammate/**'
               - 'packages/starter-agent/**'
               - 'tooling/scripts/starter-agent-lock.sh'
-              - 'crates/agent_code_mode/SKILL.md'
+              - 'crates/ai/code_mode/agent_code_mode/SKILL.md'
               - '.github/actions/setup-reqs-web/**'
             codegen_inputs:
               - 'apps/web/scripts/generate-api-schema.ts'
@@ -116,38 +119,37 @@ jobs:
               - 'apps/docs/**'
               - '.github/actions/setup-reqs-web/**'
             i18n_changed:
+              - 'apps/web/tests/ui/i18n/**'
               - 'apps/web/src/lib/i18n/**'
               - 'apps/web/src/lib/core/component/ContextMenu.tsx'
               - 'apps/web/src/lib/core/constant/settingsTabsConfig.tsx'
               - 'apps/web/src/components/ui/components/Dropdown.tsx'
               - 'apps/web/src/features/settings/**'
             database_grid_changed:
+              - 'apps/web/tests/ui/database/**'
               - 'apps/web/src/features/database/**'
               - 'apps/web/src/components/gantt/**'
-            calendar_details_changed:
-              - 'apps/web/src/features/calendar-view/**'
-              - 'apps/web/src/features/calendar/**'
-              - 'apps/web/src/lib/queries/calendar/**'
-            agent_screen_changed:
-              - 'apps/web/src/features/agent-screen/**'
-              - 'apps/web/src/features/channel/Channel/ChannelDetail.tsx'
-              - 'apps/web/src/features/settings/views/team-agent-dm-status.tsx'
-              - 'apps/web/src/components/priority-collapse/**'
-              - 'apps/web/src/lib/core/context/channels.ts'
-              - 'apps/web/src/features/channel/use-channel-participants.ts'
-              - 'apps/web/src/features/settings/primitives/team-agent-status.ts'
-              - 'apps/web/src/features/channel/Call/use-call.ts'
-              - 'apps/web/src/components/app/GlobalAppState.tsx'
-              - 'apps/web/src/lib/core/context/user.ts'
-              - 'apps/web/src/lib/core/user/displayName.ts'
-              - 'apps/web/src/components/app/split-layout/**'
-              - 'apps/web/src/components/ui/components/Dialog.tsx'
-              - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/LinkWithPreview.tsx'
-              - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/app-link-opener.ts'
-              - 'apps/web/src/lib/core/signal/unfurl.ts'
-              - 'apps/web/src/lib/core/component/LexicalMarkdown/component/core/StaticMarkdown.tsx'
-              - 'apps/web/src/lib/core/component/LexicalMarkdown/component/decorator/DocumentMention.tsx'
-              - 'apps/web/src/lib/core/util/macroAppUrl.ts'
+            pptx_changed:
+              - 'apps/web/tests/engines/pptx/**'
+              - 'apps/web/scripts/sandboxed-frame-bundle.ts'
+              - 'apps/web/src/features/block-pptx/**'
+              - 'apps/web/src/lib/core/pptx-engine/**'
+              - 'apps/web/src/lib/service-clients/service-sync/**'
+              - 'crates/engines/pptx/pptx_engine/**'
+              - 'crates/engines/pptx/pptx_engine_wasm/**'
+              - 'crates/engines/font_db/**'
+              - 'services/sync_service/**'
+              - 'crates/types/models/macro_sync_service_jwt/**'
+              - 'crates/platform/telemetry/worker_rs_otel/**'
+              - 'packages/collaboration/**'
+              - 'apps/web/justfile'
+              - 'apps/web/scripts/cached-wasm-build.sh'
+              - 'apps/web/scripts/wasm-cache-key.ts'
+              - 'package.json'
+              - 'bun.lock'
+              - 'Cargo.toml'
+              - 'Cargo.lock'
+              - 'rust-toolchain.toml'
             suite_changed:
               - '.github/workflows/main_tests.yml'
               - '.github/workflows/web-app-tests.yml'
@@ -239,6 +241,13 @@ jobs:
           WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
         timeout-minutes: 15
         working-directory: apps/web
+      - name: Restore Vitest module cache
+        uses: actions/cache/restore@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: /home/runner/.cache/vitest-modules
+          key: vitest-modules-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+          restore-keys: vitest-modules-${{ matrix.shard }}-
+        continue-on-error: true
       - name: Test
         run: bun run test --shard="${SHARD}/${SHARDS}" --reporter=default --reporter=junit --outputFile.junit="$JUNIT"
         env:
@@ -247,6 +256,13 @@ jobs:
           JUNIT: /tmp/main-tests-reports/vitest.xml
           VITEST_MODULE_CACHE_DIR: /home/runner/.cache/vitest-modules
         working-directory: apps/web
+      - name: Save Vitest module cache
+        if: failure()
+        uses: actions/cache/save@27d5ce7f107fe9357f9df03efb73ab90386fccae
+        with:
+          path: /home/runner/.cache/vitest-modules
+          key: vitest-modules-${{ matrix.shard }}-${{ github.run_id }}-${{ github.run_attempt }}
+        continue-on-error: true
       - name: Upload main-tests-report-web-${{ matrix.shard }} artifact
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
@@ -415,7 +431,8 @@ jobs:
           fi
         env:
           NAMESPACE_SCCACHE_NAME: ${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
-      - name: Build agent-fold WASM for tests
+      - id: browser_setup
+        name: Build agent-fold WASM for tests
         run: just build-agent-fold-wasm
         env:
           WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
@@ -425,29 +442,112 @@ jobs:
         run: just test-signup-browser
         working-directory: apps/web
       - name: Interface Language Browser Tests
-        if: needs.path-check.outputs.i18n_changed == 'true'
+        if: '!cancelled() && steps.browser_setup.outcome == ''success'' && needs.path-check.outputs.i18n_changed == ''true'''
         run: |-
           bunx playwright install-deps chromium
           just test-i18n-browser
         working-directory: apps/web
       - name: Database Grid Browser Tests
-        if: needs.path-check.outputs.database_grid_changed == 'true'
+        if: '!cancelled() && steps.browser_setup.outcome == ''success'' && needs.path-check.outputs.database_grid_changed == ''true'''
         run: |-
           bunx playwright install-deps chromium
           just test-database-browser
         working-directory: apps/web
-      - name: Calendar Event Details Browser Tests
-        if: needs.path-check.outputs.calendar_details_changed == 'true'
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix
+  pptx-browser:
+    needs:
+      - path-check
+    if: needs.path-check.outputs.pptx_changed == 'true'
+    name: Presentation Browser Tests
+    runs-on: namespace-profile-linux-mid;overrides.cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repo # zizmor: ignore[artipacked] check and preview steps run git and scripts from the checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Mount Namespace cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+          path: |-
+            /home/runner/.bun/install/cache
+            ${{ github.workspace }}/node_modules
+            /home/runner/.cargo/registry
+            /home/runner/.cargo/git
+            /home/runner/.cache/.wasm-pack
+            /home/runner/.cache/wasm-pkgs
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Setup
+        uses: ./.github/actions/setup-reqs-web
+        with:
+          playwright: 'true'
+      - name: Configure Namespace remote sccache
+        if: (github.event_name != 'pull_request' && github.event_name != 'pull_request_target') || github.event.pull_request.head.repo.full_name == github.repository
+        run: |-
+          set -euo pipefail
+          env_file="$(mktemp "$RUNNER_TEMP/namespace-sccache.XXXXXX")"
+          trap 'rm -f "$env_file"' EXIT
+          if nsc cache sccache setup --cache_name "$NAMESPACE_SCCACHE_NAME" > "$env_file"; then
+            # Register credential values as masked BEFORE exporting: GitHub only
+            # masks `secrets.*`, so without this SCCACHE_WEBDAV_TOKEN — a broad,
+            # ~24h Namespace workspace token (registry + cache write) — printed
+            # verbatim in every subsequent step's env dump. Masking is selective by
+            # key name: masking non-secrets like the endpoint URL or key prefix
+            # would redact those strings everywhere in the logs.
+            while IFS= read -r line; do
+              k="${line%%=*}"
+              v="${line#*=}"
+              [ -n "$v" ] && [ "$k" != "$line" ] || continue
+              case "$k" in
+                *TOKEN*|*SECRET*|*PASSWORD*) echo "::add-mask::$v" ;;
+              esac
+            done < "$env_file"
+            cat "$env_file" >> "$GITHUB_ENV"
+            # The server checks the WebDAV backend before it reports ready, and the
+            # client's default 10s wait can run out. This limit has no env var.
+            sccache_conf="$RUNNER_TEMP/sccache.toml"
+            echo 'server_startup_timeout_ms = 60000' > "$sccache_conf"
+            echo "SCCACHE_CONF=$sccache_conf" >> "$GITHUB_ENV"
+            # Force the next compiler invocation to start a server with the new remote
+            # backend even if a setup hook happened to launch one already.
+            sccache --stop-server >/dev/null 2>&1 || true
+          else
+            echo "::warning::Namespace remote sccache setup failed; using local cache fallback"
+          fi
+        env:
+          NAMESPACE_SCCACHE_NAME: ${{ inputs.main_caches == 'true' && 'main-tests-web' || 'web-ci' }}
+      - name: Start sccache server
+        run: sccache --start-server
+      - name: Build pptx engine WASM and sync Worker
+        run: just build-pptx-engine-wasm build-sync-worker
+        env:
+          WASM_PKG_CACHE_DIR: /home/runner/.cache/wasm-pkgs
+        timeout-minutes: 20
+        working-directory: apps/web
+      - name: Fetch real-world pptx decks
+        run: git lfs pull --include 'crates/engines/pptx/pptx_engine/tests/corpus/wild/*'
+      - name: Presentation Browser Tests
         run: |-
           bunx playwright install-deps chromium
-          just test-calendar-details-browser
+          just test-pptx-browser
         working-directory: apps/web
-      - name: Agent Screen Browser Tests
-        if: needs.path-check.outputs.agent_screen_changed == 'true'
-        run: |-
-          bunx playwright install-deps chromium
-          just test-agent-screen-browser
-        working-directory: apps/web
+      - name: Upload pptx-browser-test-results artifact
+        if: failure()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: apps/web/tests/engines/pptx/test-results
+          name: pptx-browser-test-results
+          if-no-files-found: ignore
+          retention-days: '7'
+      - name: show sccache stats
+        if: always()
+        run: sccache --show-stats || true
       - name: Teardown Nix
         if: always()
         uses: ./.github/actions/teardown-nix

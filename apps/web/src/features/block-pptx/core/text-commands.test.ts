@@ -3,10 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { formatState, stepFontSize } from './formatting';
 import {
   advance,
+  changeCaseCommand,
   deleteCommand,
   formatRange,
   insertCommand,
+  nextCase,
   normalizeText,
+  recase,
 } from './text-commands';
 
 const target = { slide: 256, shape: 2 };
@@ -19,6 +22,8 @@ const run = (start: number, end: number, bold: boolean, size = 18) => ({
   strike: false,
   size,
   font: 'Calibri',
+  baseline: 0,
+  spacing: 0,
 });
 
 const layout: TextLayoutInfo = {
@@ -31,6 +36,8 @@ const layout: TextLayoutInfo = {
       top: 0,
       baseline: 10,
       bottom: 12,
+      textTop: 0,
+      textBottom: 12,
       stops: Array.from({ length: 12 }, (_, i) => ({ index: i, x: i * 5 })),
     },
     {
@@ -38,6 +45,8 @@ const layout: TextLayoutInfo = {
       top: 12,
       baseline: 22,
       bottom: 24,
+      textTop: 12,
+      textBottom: 24,
       stops: [
         { index: 0, x: 0 },
         { index: 1, x: 5 },
@@ -162,5 +171,50 @@ describe('formatting state', () => {
     expect(stepFontSize(18, -1)).toBe(16);
     expect(stepFontSize(19, -1)).toBe(18);
     expect(stepFontSize(96, 1)).toBe(106);
+  });
+});
+
+describe('change case', () => {
+  it('cycles lowercase, UPPERCASE, Sentence case', () => {
+    expect(nextCase('Hello World')).toBe('lower');
+    expect(nextCase('hello world')).toBe('upper');
+    expect(nextCase('HELLO WORLD')).toBe('sentence');
+    expect(nextCase('42 – 7')).toBeNull();
+    expect(recase([...'HELLO. AGAIN\nNEXT'], 'sentence').join('')).toBe(
+      'Hello. Again\nNext'
+    );
+  });
+  it('replaces only the characters that change, each after itself', () => {
+    const layout: TextLayoutInfo = {
+      transform: [1, 0, 0, 1, 0, 0],
+      size: [100, 20],
+      paragraphs: ['aB c'],
+      lines: [],
+      styles: [],
+    };
+    const target = { slide: 1, shape: 2 };
+    const command = changeCaseCommand(target, layout, [
+      { paragraph: 0, offset: 0 },
+      { paragraph: 0, offset: 4 },
+    ]);
+    // Mixed text goes to lowercase: only the B changes.
+    expect(command?.ops).toEqual([
+      {
+        op: 'insertText',
+        ...target,
+        at: { paragraph: 0, offset: 2 },
+        text: 'b',
+      },
+      {
+        op: 'deleteText',
+        ...target,
+        start: { paragraph: 0, offset: 1 },
+        end: { paragraph: 0, offset: 2 },
+      },
+    ]);
+    expect(command?.select).toEqual({
+      anchor: { paragraph: 0, offset: 0 },
+      focus: { paragraph: 0, offset: 4 },
+    });
   });
 });

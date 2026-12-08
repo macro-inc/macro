@@ -7,9 +7,20 @@ const mocks = vi.hoisted(() => ({
   openBulkEditModal: vi.fn(),
   splitManager: undefined as object | undefined,
   removeHistory: vi.fn(),
+  releaseHistory: vi.fn(),
   success: vi.fn(),
   restoreFocus: vi.fn(),
   trashEmails: vi.fn(),
+  undoTrashWithNotice: vi.fn(
+    async (
+      _handle: unknown,
+      notice: {
+        restored?: () => void;
+        failed?: () => void;
+        onQueuedRestore?: (settled: Promise<boolean>) => void;
+      }
+    ) => notice.restored?.()
+  ),
 }));
 
 // The action pulls in the bulk-edit modal, split manager and toast at module
@@ -33,7 +44,7 @@ vi.mock('@entity', () => ({
 vi.mock('../utils', () => ({
   restoreSoupFocus: mocks.restoreFocus,
   trashEmails: mocks.trashEmails,
-  undoTrashWithNotice: vi.fn(async () => {}),
+  undoTrashWithNotice: mocks.undoTrashWithNotice,
 }));
 
 vi.mock('@app/features/next-soup/filters/configs/', () => ({
@@ -49,7 +60,9 @@ vi.mock('./make-mark-done-action', () => ({
 }));
 
 import { createListController } from '@app/components/list/create-list-controller';
+import { createEmailOpenThread } from '../../email-view/primitives/create-email-open-thread';
 import { createSoupState, type SoupRow } from '../create-soup-state';
+import { removeTrashedEmailsFromHistory } from '../email-trash-history';
 import {
   type EntityActionListState,
   toEntityActionListState,
@@ -68,6 +81,8 @@ const { canExecute, execute } = makeDeleteAction({ userId: () => ME });
 
 beforeEach(() => {
   vi.clearAllMocks();
+  mocks.removeHistory.mockReset();
+  mocks.removeHistory.mockReturnValue(mocks.releaseHistory);
   mocks.splitManager = undefined;
 });
 
@@ -137,16 +152,227 @@ describe('makeDeleteAction.execute', () => {
       expect(onDeleted).toHaveBeenCalledWith([email]);
     });
 
-    it('drops trashed threads from split history', async () => {
-      mocks.splitManager = {};
+    it('lets Back reach the threads again once Undo restores them, not when it fails', async () => {
+      mocks.splitManager = {
+        settled: async () => {},
+        splits: () => [],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+      const releaseHistory = mocks.releaseHistory;
+      const pressUndo = async (outcome: 'restored' | 'failed') => {
+        mocks.undoTrashWithNotice.mockImplementationOnce(
+          async (_handle, notice) => notice[outcome]?.()
+        );
+        await execute([email]);
+        (
+          mocks.success.mock.calls.at(-1)![1] as {
+            actions: { onClick: () => void }[];
+          }
+        ).actions[0].onClick();
+        await Promise.resolve();
+      };
+
+      await pressUndo('failed');
+      expect(releaseHistory).not.toHaveBeenCalled();
+      await pressUndo('restored');
+      expect(releaseHistory).toHaveBeenCalledOnce();
+    });
+
+    it('lets Back reach the threads again when the Trash fails', async () => {
+      mocks.splitManager = {
+        settled: async () => {},
+        splits: () => [],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+      const releaseHistory = mocks.releaseHistory;
+      let refuse!: (error: Error) => void;
+      mocks.trashEmails.mockReturnValueOnce({
+        done: new Promise<void>((_, reject) => {
+          refuse = reject;
+        }),
+        undo: vi.fn(),
+      });
 
       await execute([email]);
+      expect(releaseHistory).not.toHaveBeenCalled();
+      refuse(new Error('refused'));
+      await vi.waitFor(() => expect(releaseHistory).toHaveBeenCalledOnce());
+    });
+
+    it('drops trashed threads from split history', async () => {
+      mocks.splitManager = {
+        settled: async () => {},
+        splits: () => [],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+
+      await execute([email]);
+      await Promise.resolve();
 
       const predicate = mocks.removeHistory.mock.calls[0][1] as (entry: {
         id: string;
       }) => boolean;
       expect(predicate({ id: email.id })).toBe(true);
       expect(predicate({ id: 'other' })).toBe(false);
+    });
+
+    it("drops a trashed thread open beside Mail's list from split history", async () => {
+      mocks.splitManager = {
+        settled: async () => {},
+        splits: () => [],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+
+      await execute([email]);
+      await Promise.resolve();
+
+      const predicate = mocks.removeHistory.mock.calls[0][1] as (entry: {
+        id: string;
+        entryMetadata?: unknown;
+      }) => boolean;
+      const mail = (threadId?: string) => ({
+        id: 'mail',
+        entryMetadata: {
+          route: {
+            matches: [
+              { id: 'view-mail', params: {} },
+              ...(threadId
+                ? [{ id: 'mail-thread', params: { threadId } }]
+                : []),
+            ],
+          },
+        },
+      });
+      expect(predicate(mail(email.id))).toBe(true);
+      expect(predicate(mail('other'))).toBe(false);
+      expect(predicate(mail())).toBe(false);
+    });
+
+    it('waits for navigation and row-follow, then removes older entries for the trashed thread', async () => {
+      let finishNavigation!: () => void;
+      const navigation = new Promise<void>((resolve) => {
+        finishNavigation = resolve;
+      });
+      const shown = {
+        type: 'component',
+        id: 'mail',
+        entryMetadata: {
+          route: {
+            matches: [{ id: 'mail-thread', params: { threadId: email.id } }],
+          },
+        },
+      };
+      const left = {
+        ...shown,
+        entryMetadata: {
+          route: {
+            matches: [
+              { id: 'mail-thread', params: { threadId: 'left-thread' } },
+            ],
+          },
+        },
+      };
+      const standalone = { type: 'email', id: email.id };
+      const [shownContent, setShownContent] = createSignal(shown);
+      let history = [shown, left, standalone];
+      let finishRemoval!: () => void;
+      const removed = new Promise<void>((resolve) => {
+        finishRemoval = resolve;
+      });
+      mocks.removeHistory.mockImplementationOnce((_manager, predicate) => {
+        history = history.filter((entry) => !predicate(entry));
+        finishRemoval();
+        return mocks.releaseHistory;
+      });
+      mocks.splitManager = {
+        settled: () => navigation,
+        splits: () => [{ content: shownContent() }],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+
+      removeTrashedEmailsFromHistory([email.id, 'left-thread']);
+      await Promise.resolve();
+      expect(history).toEqual([shown, left, standalone]);
+      finishNavigation();
+      await navigation;
+      expect(history).toEqual([shown, left, standalone]);
+      setShownContent({ ...shown, entryMetadata: { route: { matches: [] } } });
+      await removed;
+      expect(history).toEqual([]);
+    });
+
+    it('stops watching when the last row cannot move the reading pane', async () => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const [shownId, setShownId] = createSignal(email.id);
+      let reads = 0;
+      const splits = () => {
+        reads++;
+        return [
+          {
+            content: {
+              type: 'component',
+              id: 'mail',
+              entryMetadata: {
+                route: {
+                  matches: [
+                    { id: 'mail-thread', params: { threadId: shownId() } },
+                  ],
+                },
+              },
+            },
+          },
+        ];
+      };
+      const shown = splits()[0].content;
+      const other = { ...shown, id: 'other-trashed' };
+      let history = [shown, other];
+      mocks.removeHistory.mockImplementationOnce((_manager, predicate) => {
+        history = history.filter((entry) => !predicate(entry));
+        return mocks.releaseHistory;
+      });
+      mocks.splitManager = {
+        settled: async () => {},
+        splits,
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+
+      removeTrashedEmailsFromHistory([email.id, other.id]);
+      await Promise.resolve();
+      await Promise.resolve();
+      expect(history).toEqual([shown, other]);
+      await vi.runAllTimersAsync();
+      expect(history).toEqual([shown]);
+      const readsAfterTimeout = reads;
+      setShownId('another-thread');
+      expect(reads).toBe(readsAfterTimeout);
+      expect(vi.getTimerCount()).toBe(0);
+    });
+
+    it('keeps restored history when Undo wins the race with navigation', async () => {
+      let finishNavigation!: () => void;
+      const navigation = new Promise<void>((resolve) => {
+        finishNavigation = resolve;
+      });
+      let history = [{ type: 'email', id: email.id }];
+      mocks.removeHistory.mockImplementationOnce((_manager, predicate) => {
+        history = history.filter((entry) => !predicate(entry));
+        return mocks.releaseHistory;
+      });
+      mocks.splitManager = {
+        settled: () => navigation,
+        splits: () => [],
+        releaseHistoryRemoval: mocks.releaseHistory,
+      };
+
+      const release = removeTrashedEmailsFromHistory([email.id]);
+      await Promise.resolve();
+      release();
+      finishNavigation();
+      await navigation;
+      expect(history).toEqual([{ type: 'email', id: email.id }]);
     });
 
     it('still confirms the rest of a mixed selection', async () => {
@@ -223,13 +449,105 @@ function removedByCleanup(call: number, id: string) {
   return predicate({ id });
 }
 
+describe('deleted task history', () => {
+  const deleted = entity('document', { id: 'deleted-task' });
+  const taskEntry = (routeId: string, taskId: unknown) => ({
+    type: 'component',
+    id: 'tasks',
+    entryMetadata: {
+      route: { matches: [{ id: routeId, params: { taskId } }] },
+    },
+  });
+
+  it('removes all desktop task routes and standalone entries while preserving other history', async () => {
+    mocks.splitManager = { settled: async () => {} };
+    const kept = [
+      taskEntry('tasks-task', 'surviving-task'),
+      taskEntry('tasks-project-task', 'surviving-task'),
+      taskEntry('tasks-time-task', 'surviving-task'),
+      taskEntry('tasks-project', deleted.id),
+      taskEntry('tasks-task', 42),
+      { type: 'component', id: 'tasks' },
+      { type: 'document', id: 'surviving-document' },
+      {
+        type: 'component',
+        id: 'tasks',
+        entryMetadata: { route: { matches: null } },
+      },
+    ];
+    let history = [
+      ...kept,
+      taskEntry('tasks-task', deleted.id),
+      taskEntry('tasks-project-task', deleted.id),
+      taskEntry('tasks-time-task', deleted.id),
+      { type: 'document', id: deleted.id },
+    ];
+    const removed = Promise.withResolvers<void>();
+    mocks.removeHistory.mockImplementationOnce((_manager, predicate) => {
+      history = history.filter((entry) => !predicate(entry));
+      removed.resolve();
+    });
+    await execute([deleted]);
+    currentDeleteModal().onFinish();
+    await removed.promise;
+    expect(history).toEqual(kept);
+  });
+
+  it('lets the caller leave the task and waits for navigation before removing its history', async () => {
+    const navigation = Promise.withResolvers<void>();
+    let leaving = false;
+    let shown = deleted.id;
+    let history = [deleted.id, 'tasks'];
+    mocks.splitManager = {
+      settled: () => (leaving ? navigation.promise : Promise.resolve()),
+    };
+    const removed = Promise.withResolvers<void>();
+    mocks.removeHistory.mockImplementationOnce((_manager, predicate) => {
+      // Pruning aborts in-flight navigation; a premature prune keeps the deleted pane.
+      if (shown === 'tasks')
+        history = history.filter((id) => !predicate({ id }));
+      removed.resolve();
+    });
+    const action = makeDeleteAction({
+      userId: () => ME,
+      onDeleted: () => {
+        leaving = true;
+      },
+    });
+    await action.execute([deleted]);
+    currentDeleteModal().onFinish();
+    await Promise.resolve();
+    expect(history).toEqual([deleted.id, 'tasks']);
+    shown = 'tasks';
+    navigation.resolve();
+    await removed.promise;
+    expect(history).toEqual(['tasks']);
+  });
+
+  it('does not prune history after the split manager changes during navigation', async () => {
+    const navigation = Promise.withResolvers<void>();
+    mocks.splitManager = { settled: () => navigation.promise };
+    let history = [deleted.id];
+    mocks.removeHistory.mockImplementation((_manager, predicate) => {
+      history = history.filter((id) => !predicate({ id }));
+    });
+    await execute([deleted]);
+    currentDeleteModal().onFinish();
+    await Promise.resolve();
+    mocks.splitManager = { settled: async () => {} };
+    navigation.resolve();
+    await navigation.promise;
+    expect(history).toEqual([deleted.id]);
+  });
+});
+
 describe('confirmed partial deletion cleanup', () => {
   const deleted = entity('document', { id: 'deleted' });
   const failed = entity('document', { id: 'failed' });
   const survivor = entity('document', { id: 'survivor' });
 
   it('notifies direct callers immediately and does not report the same success again after retry', async () => {
-    mocks.splitManager = {};
+    mocks.splitManager = { settled: async () => {} };
     const onDeleted = vi.fn();
     const action = makeDeleteAction({ userId: () => ME, onDeleted });
     await action.execute([deleted, failed]);
@@ -237,23 +555,29 @@ describe('confirmed partial deletion cleanup', () => {
     modal.onPartialDelete([deleted], [failed]);
     expect(onDeleted).toHaveBeenCalledWith([deleted]);
     expect(mocks.success).not.toHaveBeenCalled();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(removedByCleanup(0, deleted.id)).toBe(true);
     expect(removedByCleanup(0, failed.id)).toBe(false);
     modal.onFinish();
     expect(onDeleted).toHaveBeenNthCalledWith(2, [failed]);
     expect(onDeleted).toHaveBeenCalledTimes(2);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(removedByCleanup(1, deleted.id)).toBe(false);
     expect(removedByCleanup(1, failed.id)).toBe(true);
   });
 
   it('cleans successful history/selection before Cancel and restores focus to a failed item', async () => {
-    mocks.splitManager = {};
+    mocks.splitManager = { settled: async () => {} };
     const { soup, selected, focusSet } = listState([deleted, failed, survivor]);
     const action = makeDeleteAction({ userId: () => ME });
     await action.executeWithSoup([deleted, failed], soup);
     const modal = currentDeleteModal();
     modal.onPartialDelete([deleted], [failed]);
     expect(selected.size).toBe(0);
+    await Promise.resolve();
+    await Promise.resolve();
     expect(removedByCleanup(0, deleted.id)).toBe(true);
     expect(removedByCleanup(0, failed.id)).toBe(false);
     expect(mocks.success).not.toHaveBeenCalled();
@@ -264,7 +588,7 @@ describe('confirmed partial deletion cleanup', () => {
   });
 
   it('avoids already deleted focus targets after multiple partial attempts and a final success', async () => {
-    mocks.splitManager = {};
+    mocks.splitManager = { settled: async () => {} };
     const second = entity('document', { id: 'second-deleted' });
     const { soup, focusSet } = listState([deleted, second, failed, survivor]);
     const action = makeDeleteAction({ userId: () => ME });
@@ -273,6 +597,8 @@ describe('confirmed partial deletion cleanup', () => {
     modal.onPartialDelete([deleted], [second, failed]);
     modal.onPartialDelete([second], [failed]);
     modal.onFinish();
+    await Promise.resolve();
+    await Promise.resolve();
     expect(mocks.removeHistory).toHaveBeenCalledTimes(3);
     expect(removedByCleanup(2, deleted.id)).toBe(false);
     expect(removedByCleanup(2, second.id)).toBe(false);
@@ -644,7 +970,7 @@ describe.each(['legacy', 'controller'] as const)(
 
     const listFocused = vi.fn();
 
-    async function trashed() {
+    async function trashed(focusScope?: () => string | undefined) {
       const live = liveListState(adapter, listed(...ids), 'trashed', (target) =>
         listFocused(target?.entity.id)
       );
@@ -654,15 +980,16 @@ describe.each(['legacy', 'controller'] as const)(
           ? undefined
           : live.soup.items.get(id)?.original.id;
       };
+      const soup = { ...live.soup, focusScope };
       await makeDeleteAction({ userId: () => ME }).executeWithSoup(
         listed('trashed'),
-        live.soup
+        soup
       );
       live.setItems(listed('top', 'next'));
       expect(focused()).toBe('next');
       mocks.restoreFocus.mockClear();
       listFocused.mockClear();
-      return { ...live, focused };
+      return { ...live, focused, soup };
     }
 
     beforeEach(() => {
@@ -686,6 +1013,70 @@ describe.each(['legacy', 'controller'] as const)(
       expect(mocks.restoreFocus).toHaveBeenLastCalledWith('trashed');
       expect(soup.focus.id()).toBeDefined();
     });
+
+    it.each(['direct', 'queued'] as const)(
+      'waits for a %s restore before targeting its optimistic row',
+      async (delivery) => {
+        const { setItems, focused } = await trashed();
+        vi.useFakeTimers();
+        onTestFinished(() => {
+          vi.useRealTimers();
+        });
+        const { promise, resolve } = Promise.withResolvers<boolean>();
+        mocks.undoTrashWithNotice.mockImplementationOnce(
+          async (_handle, notice) => {
+            if (delivery === 'queued') notice.onQueuedRestore?.(promise);
+            else await promise;
+            notice.restored?.();
+          }
+        );
+
+        clickUndo();
+        setItems(listed(...ids));
+        // The row can appear optimistically, even after queue admission.
+        await vi.advanceTimersByTimeAsync(0);
+        expect(focused()).toBe('next');
+
+        setItems(listed('top', 'next'));
+        // Time waiting for the write does not use up the list's row timeout.
+        await vi.advanceTimersByTimeAsync(6_000);
+        resolve(true);
+        setItems(listed(...ids));
+        await vi.advanceTimersByTimeAsync(0);
+        expect(focused()).toBe('trashed');
+      }
+    );
+
+    it.each([undefined, 'mail:search=agenda'] as const)(
+      'leaves focus alone when the list scope changes to %s during replay',
+      async (nextScope) => {
+        vi.useFakeTimers();
+        onTestFinished(() => {
+          vi.useRealTimers();
+        });
+        const [scope, setScope] = createSignal<string | undefined>('mail');
+        const { setItems, focused } = await trashed(scope);
+        const { promise, resolve } = Promise.withResolvers<boolean>();
+        mocks.undoTrashWithNotice.mockImplementationOnce(
+          async (_handle, notice) => {
+            notice.onQueuedRestore?.(promise);
+            notice.restored?.();
+          }
+        );
+
+        clickUndo();
+        await vi.advanceTimersByTimeAsync(0);
+        expect(mocks.restoreFocus).toHaveBeenCalledTimes(1);
+        setScope(nextScope);
+        await vi.advanceTimersByTimeAsync(0);
+        if (nextScope === undefined) setScope('mail');
+        setItems(listed(...ids));
+        resolve(true);
+        await vi.advanceTimersByTimeAsync(0);
+        expect(focused()).toBe('next');
+        expect(mocks.restoreFocus).toHaveBeenCalledTimes(1);
+      }
+    );
 
     it('moves the cursor past every trashed row, and back to its row on Undo', async () => {
       const block = ['top', 'trashed', 'second', 'next'];
@@ -806,3 +1197,67 @@ describe.each(['legacy', 'controller'] as const)(
     });
   }
 );
+
+describe('Mail reading pane after list Trash', () => {
+  const listed = (...ids: string[]) =>
+    ids.map((id) => entity('email', { id, linkId: 'link' }));
+  const clickUndo = () =>
+    (
+      mocks.success.mock.calls.at(-1)![1] as {
+        actions: { onClick: () => void }[];
+      }
+    ).actions[0].onClick();
+  it.each([true, false])(
+    'leaves a trashed reader and restores only row focus with successor=%s',
+    async (hasNext) => {
+      vi.useFakeTimers();
+      onTestFinished(() => {
+        vi.useRealTimers();
+      });
+      const { soup, shown, setItems, controller } = createRoot((dispose) => {
+        onTestFinished(dispose);
+        const initial = hasNext ? listed('trashed', 'next') : listed('trashed');
+        const [items, setItems] = createSignal(initial);
+        const [shown, setShown] = createSignal<string | undefined>('trashed');
+        const controller = createListController({
+          items,
+          getKey: (item) => `row:${item.id}`,
+        });
+        controller.focus.set('row:trashed');
+        const pane = createEmailOpenThread({
+          shownThreadId: shown,
+          rowIdOf: (id) =>
+            items().some((item) => item.id === id) ? `row:${id}` : undefined,
+          list: controller,
+          focusList: () => {},
+          openInPane: (item) => setShown(item.id),
+          closePane: () => setShown(undefined),
+        });
+        const soup = toEntityActionListState({
+          controller,
+          getEntity: (item) => item,
+          onFocus: (target) =>
+            pane.actionMovedCursor(target?.entity, undefined),
+          onEmailTrash: pane.trashed,
+          restoreRowFocus: pane.restoreRowFocus,
+        });
+        return { soup, shown, setItems, controller };
+      });
+      mocks.trashEmails.mockImplementationOnce(() => {
+        setItems(hasNext ? listed('next') : []);
+        return { done: new Promise(() => {}), undo: vi.fn() };
+      });
+      await makeDeleteAction({ userId: () => ME }).executeWithSoup(
+        listed('trashed'),
+        soup
+      );
+      await vi.advanceTimersByTimeAsync(60);
+      expect(shown()).toBe(hasNext ? 'next' : undefined);
+      clickUndo();
+      setItems(hasNext ? listed('trashed', 'next') : listed('trashed'));
+      await vi.advanceTimersByTimeAsync(0);
+      expect(controller.focus.key()).toBe('row:trashed');
+      expect(shown()).toBe(hasNext ? 'next' : undefined);
+    }
+  );
+});

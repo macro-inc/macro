@@ -750,7 +750,7 @@ function sendBeforeFirstServerSave() {
   const root = mountEmailComposer(context, host);
   const undo = () =>
     vi
-      .mocked(context.notices.feedback.success)
+      .mocked(context.notices.feedback.loading)
       .mock.calls.find(([text]) => text === 'Sending…')?.[1]
       ?.actions?.find(({ kind }) => kind === 'undo')
       ?.onClick();

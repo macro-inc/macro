@@ -153,7 +153,7 @@
           export XDG_CACHE_HOME="$TMPDIR/xdg-cache"
         '';
         buildPhaseCargoCommand = ''
-          wasm-pack build crates/client/cache-wasm \
+          wasm-pack build crates/local_cache/cache_wasm \
             --target web \
             --release \
             --mode no-install \
@@ -201,6 +201,7 @@
             buildPhaseCargoCommand = ''
               wasm-pack build ${crate} \
                 --target web \
+                --out-name ${name} \
                 ${if profile == null then "--release" else "--profile ${profile}"} \
                 --mode no-install \
                 --out-dir "$PWD/${outDir}" ${cargoArgs}
@@ -223,56 +224,56 @@
       coreWasmPackages = map mkCoreWasmPackage [
         {
           name = "agent_fold";
-          crate = "crates/folds/agent_fold";
+          crate = "crates/ai/folds/agent_fold_wasm";
           dir = "agent-fold";
           cargoArgs = "-- --no-default-features";
         }
         {
           name = "database_sql";
-          crate = "crates/database_sql";
+          crate = "crates/databases/database_sql/database_sql_wasm";
           dir = "database-sql";
         }
         {
           name = "natural_time";
-          crate = "crates/natural_time";
+          crate = "crates/types/primitives/natural_time";
           dir = "natural-time";
         }
         {
           name = "pptx_engine";
-          crate = "crates/pptx_engine";
+          crate = "crates/engines/pptx/pptx_engine_wasm";
           dir = "pptx-engine";
           simd = true;
         }
         {
           name = "docx_engine";
-          crate = "crates/docx_engine";
+          crate = "crates/engines/docx/docx_engine_wasm";
           dir = "docx-engine";
           simd = true;
         }
         {
           name = "fig_engine";
-          crate = "crates/fig_engine";
+          crate = "crates/engines/fig/fig_engine_wasm";
           dir = "fig-engine";
           simd = true;
           profile = "fig-engine-wasm";
         }
         {
           name = "psd_engine";
-          crate = "crates/psd_engine";
+          crate = "crates/engines/psd/psd_engine_wasm";
           dir = "psd-engine";
           simd = true;
           profile = "psd-engine-wasm";
         }
         {
           name = "ai_engine";
-          crate = "crates/ai_engine";
+          crate = "crates/engines/illustrator/ai_engine_wasm";
           dir = "ai-engine";
           simd = true;
           profile = "ai-engine-wasm";
         }
         {
           name = "password_import_wasm";
-          crate = "crates/password_import_wasm";
+          crate = "crates/passwords/import/password_import_wasm";
           dir = "password-import";
         }
       ];
@@ -343,12 +344,12 @@
       # build_agent_daemon_on_tag.yml.
       macrodBinary = workspaceBinary {
         pname = "macrod";
-        package = "coding_agent_worker";
+        package = "macrod";
       };
       # The sidecar of the Intel Mac app.
       macrodX86_64Darwin = workspaceBinary {
         pname = "macrod";
-        package = "coding_agent_worker";
+        package = "macrod";
         target = "x86_64-apple-darwin";
         crane = craneLibX86_64Darwin;
       };
@@ -513,9 +514,10 @@
         extraFileset = lib.fileset.unions [
           ../static_assets/schema.graphql
           # cache-turso embeds its SQL with `include_str!`.
-          (lib.fileset.fileFilter (file: file.hasExt "sql") ../crates/client/cache-turso/src)
+          (lib.fileset.fileFilter (file: file.hasExt "sql") ../crates/local_cache/cache_turso/src)
           # cache-core embeds its unrecorded-schema marker with `include_bytes!`.
-          ../crates/client/cache-core/src/schema_change/unrecorded.schema
+          ../crates/local_cache/cache_core/src/schema_change/unrecorded.schema
+          ../crates/local_cache/soup_filter_cache_adapter/src/mail/trash_restore.graphql
           ../apps/web/tauri/src-tauri/tauri.macos.conf.json
         ];
         inherit frontend;

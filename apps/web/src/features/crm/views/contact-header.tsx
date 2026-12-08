@@ -1,21 +1,28 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
+import { t } from '@app/lib/i18n';
+import { usePending } from '@app/observability/flow';
 import { InlineTitleEditor } from '@core/component/InlineTitleEditor';
+import { ShareStatusBadge } from '@core/component/TopBar/ShareStatusBadge';
 import { formatDateAndTime, formatRelativeTimestamp } from '@entity';
 import ContactIcon from '@icon/system/regular/address-book.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import { Avatar, Tooltip } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { AddToPipeline } from '../add-to-pipeline';
 import { useCrmContext } from '../context/crm-context';
-import type { CrmContact as CrmContactResponse } from '../core/contact';
+import {
+  type CrmContact as CrmContactResponse,
+  contactArchived,
+} from '../core/contact';
 import {
   ContactCompanyField,
   ContactEmailField,
   ContactLinkedinField,
+  ContactPhonesField,
 } from './contact-properties';
 import { ContactVisibilityButton } from './contact-visibility-button';
 import { ContactHeadingActions } from './record-actions';
-import { useSetContactNameMutation } from './use-crm';
+import { useCompanyQuery, useSetContactNameMutation } from './use-crm';
 
 // Renames overwrite `crm_contacts.name`, which is already team-scoped —
 // no global directory involved (unlike company renames).
@@ -57,6 +64,8 @@ export function ContactHeader(props: {
   onOpenCompany?: (companyId: string) => boolean;
 }) {
   const context = useCrmContext();
+  const parent = useCompanyQuery(() => props.contact?.companyId ?? '');
+  usePending('crm.contact.email_status', () => parent.query.isLoading);
   const getInitialsFromName = context.contactInitials;
   // Initials until a profile photo exists for this address.
   const initials = () => {
@@ -89,11 +98,25 @@ export function ContactHeader(props: {
         <h1 class="min-w-0 max-w-full mobile:flex-1 text-2xl font-semibold">
           <Show
             when={props.contact}
-            fallback={<ListSkeleton.Bar class="h-6 w-48" />}
+            fallback={
+              <Skeleton.Root label="Loading contact">
+                <Skeleton.Line size="title" width={192} />
+              </Skeleton.Root>
+            }
           >
             {(contact) => <TitleEditor contact={contact()} />}
           </Show>
         </h1>
+        <Show when={props.contact}>
+          <ShareStatusBadge
+            label={t('crmRecord.teamVisibility')}
+            tooltip={t(
+              props.contact && contactArchived(props.contact)
+                ? 'crmRecord.sharedWithAdmins'
+                : 'crmRecord.sharedWithTeam'
+            )}
+          />
+        </Show>
         <Show when={props.contact}>
           {(contact) => (
             <ContactVisibilityButton
@@ -104,7 +127,21 @@ export function ContactHeader(props: {
           )}
         </Show>
       </div>
-      <Show when={props.contact}>
+      <Show when={parent.company()?.emailSync === false}>
+        <span class="self-start text-xs text-ink-muted">
+          {t('crmRecord.emailBlocked')}
+        </span>
+      </Show>
+      <Show
+        when={props.contact}
+        fallback={
+          <Skeleton.Root label="Loading contact details" class="flex gap-2">
+            <Skeleton.Box radius="full" class="h-7 w-32" />
+            <Skeleton.Box radius="full" class="h-7 w-24" />
+            <Skeleton.Box radius="full" class="h-7 w-28" />
+          </Skeleton.Root>
+        }
+      >
         {(contact) => (
           <>
             <div
@@ -118,6 +155,7 @@ export function ContactHeader(props: {
                 onOpenCompany={props.onOpenCompany}
               />
               <ContactLinkedinField contact={contact()} surface="header" />
+              <ContactPhonesField contact={contact()} surface="header" />
               <ContactHeadingActions contact={contact()} />
               <AddToPipeline
                 record={{

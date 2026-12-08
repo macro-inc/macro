@@ -28,7 +28,6 @@ export function TurnOffCalendarDialog(props: {
   const say = (read: () => string) => inEnglishWhen(props.english, read);
   const disableCalendar = useDisableCalendarMutation({
     onSuccess: () => {
-      toast.success(say(() => t('calendar.turnOffDone')));
       props.onClose();
     },
     onError: () => toast.failure(say(() => t('calendar.turnOffFailed'))),
@@ -48,12 +47,36 @@ export function TurnOffCalendarDialog(props: {
     disableCalendar.mutate(target.linkId);
   };
 
+  // Callers open this from a signal, so Kobalte has no trigger to give the
+  // keyboard back to: return it to whatever held it when the dialog opened.
+  let opener: HTMLElement | undefined;
+  const rememberOpener = () => {
+    const active = document.activeElement;
+    opener =
+      active instanceof HTMLElement && active !== document.body
+        ? active
+        : undefined;
+  };
+  const returnToOpener = (event: Event) => {
+    const target = opener;
+    opener = undefined;
+    if (!target?.isConnected) return;
+    event.preventDefault();
+    queueMicrotask(() => {
+      if (target.isConnected && !target.matches(':disabled')) {
+        target.focus({ preventScroll: true });
+      }
+    });
+  };
+
   return (
     <Dialog
       open={props.target !== null}
       onOpenChange={(open) => {
         if (!open && !disableCalendar.isPending) props.onClose();
       }}
+      onOpenAutoFocus={rememberOpener}
+      onCloseAutoFocus={returnToOpener}
       position="center"
       class="w-120"
     >

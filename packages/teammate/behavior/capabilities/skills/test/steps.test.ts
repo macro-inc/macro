@@ -181,6 +181,7 @@ describe('the real kit', () => {
     send: async () => ({ status: 'sent', id: 'sent' }),
     reply: async () => ({ status: 'sent', id: 'sent' }),
     cancelQueued: async () => 'cancelled',
+    expect: async () => {},
   });
 
   const kit = (mailbox: Mailbox, slept: number[] = []) =>
@@ -389,6 +390,7 @@ describe('the fixes a review asked for', () => {
     send: async () => ({ status: 'sent', id: 's' }),
     reply: async () => ({ status: 'sent', id: 's' }),
     cancelQueued: async () => 'cancelled',
+    expect: async () => {},
   };
 
   test('never pastes into a ref once the page has moved', async () => {

@@ -23,7 +23,8 @@ pub const DOC_STORAGE_BUCKET: &str = "doc-storage";
 pub const EMAIL_ATTACHMENTS_BUCKET: &str = "macro-email-attachments";
 /// The bucket of teammate runtime releases the harness's rollout reads and
 /// presigns bundles from; its LocalStack origin is the stack's
-/// `TeammateRuntimeBucketUrl`.
+/// `TeammateRuntimeBucketUrl`. A `--computers docker` run publishes the
+/// worktree's runtime to it (`teammate_runtime.rs`).
 pub const TEAMMATE_RUNTIME_BUCKET: &str = "local-teammate-runtime";
 
 /// The queue doc-storage ObjectCreated events publish to — referenced by the
@@ -56,9 +57,17 @@ pub const MCP_OAUTH_KMS_ALIAS: &str = "alias/macro-local-mcp-oauth";
 /// credentials with, directly rather than through a data key.
 pub const AGENT_BROWSER_PROXY_KMS_ALIAS: &str = "alias/macro-local-agent-browser-proxy";
 
+/// Local key for link-bound IMAP/SMTP mailbox credentials.
+pub const IMAP_CREDENTIAL_KMS_ALIAS: &str = "alias/macro-local-imap-credentials";
+
 /// Key the authentication service encrypts Microsoft refresh tokens' data
 /// keys with.
 pub const MICROSOFT_TOKEN_KMS_ALIAS: &str = "alias/macro-local-microsoft-token";
+
+/// Asymmetric P-256 key DSS signs its ES256 OpenBao login JWTs with. Its
+/// public half is written to `passwords-jwt.public.pem` in the instance's
+/// generated directory for `infra/local/openbao/bootstrap.py`.
+pub const PASSWORDS_JWT_KMS_ALIAS: &str = "alias/macro-local-passwords-jwt";
 
 /// The WhatsApp session service's key for per-account data keys. The service
 /// computes this name from `ENVIRONMENT` (`SessionKmsKey` in its `config.rs`).

@@ -3,8 +3,8 @@ use axum::{
     http::{StatusCode, header::RETRY_AFTER},
     response::{IntoResponse, Response},
 };
-use email::domain::draft_attachments::AttachmentError;
-use model::response::ErrorResponse;
+use email_core::draft_attachments::AttachmentError;
+use shared_types::response::ErrorResponse;
 
 #[derive(Debug, thiserror::Error)]
 #[error(transparent)]
@@ -12,6 +12,10 @@ pub struct AttachmentApiError(#[from] pub AttachmentError);
 impl IntoResponse for AttachmentApiError {
     fn into_response(self) -> Response {
         let status = match &self.0 {
+            AttachmentError::ContentTooLarge => {
+                return crate::api::email::provider_error::ContentTooLargeResponse::default()
+                    .into_response();
+            }
             AttachmentError::NotFound => StatusCode::NOT_FOUND,
             AttachmentError::Forbidden => StatusCode::FORBIDDEN,
             AttachmentError::DeliveryConflict => StatusCode::CONFLICT,

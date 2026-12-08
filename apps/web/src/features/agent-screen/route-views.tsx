@@ -71,7 +71,7 @@ function AgentScreenModelProvider(props: {
 
   // Driving needs Manage. A computer belongs to its team, and the harness
   // list reports Manage as `owner` access for the team's owner and its admins
-  // alike (crates/harnesses `ensure_may_manage`).
+  // alike (crates/ai/cloud_agents/harnesses `ensure_may_manage`).
   const canDrive = () => harness()?.access === 'owner';
 
   // A list cached before this view opened may predate a new computer: one
@@ -124,9 +124,6 @@ function AgentScreenModelProvider(props: {
   const input = createScreenInput({
     frame: () => session.store.frame,
     container: () => containerSize(),
-    // Rotation is wired through the geometry (all four quarter turns are
-    // tested) but no control sets it yet: a phone's landscape is the layout.
-    rotation: () => 0,
     sendsInput: session.drivingMe,
     send: (event) => session.sendInput(event),
     onHandBackHold: () => session.handBack(null),

@@ -19,6 +19,7 @@ import type {
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { EntityAppearance } from '@service-storage/generated/schemas/entityAppearance';
 import type {
+  GraphqlDocumentQuickAccessPermissionFragment,
   GraphqlEmailFocusCategory,
   GraphqlEmailImportanceTrend,
 } from '@service-storage/graphql/generated/graphql';
@@ -286,6 +287,11 @@ export type BaseDocumentEntity = EntityBase & {
   projectId?: string;
   subType?: SubType;
   properties?: SoupProperty[];
+  /** Cached viewer access, absent on non-Soup history. */
+  viewerPermission?: GraphqlDocumentQuickAccessPermissionFragment['viewerPermission'];
+  /** Batched authoritative dependency facts from GraphQL. */
+  isBlocked?: boolean;
+  openBlockerIds?: readonly string[];
 };
 
 export type TaskEntity = EntityBase & {
@@ -293,6 +299,11 @@ export type TaskEntity = EntityBase & {
   fileType: 'md';
   subType: { type: 'task'; is_completed?: boolean };
   projectId?: string;
+  /** Cached viewer access, absent on non-Soup history. */
+  viewerPermission?: GraphqlDocumentQuickAccessPermissionFragment['viewerPermission'];
+  /** Batched authoritative dependency facts from GraphQL. */
+  isBlocked?: boolean;
+  openBlockerIds?: readonly string[];
 };
 
 export type SnippetEntity = EntityBase & {
@@ -376,6 +387,8 @@ export type EmailEntity = EntityBase & {
 export type ProjectEntity = EntityBase & {
   type: 'project';
   projectId?: string;
+  /** Present when this folder is the backing container of a native project (initiative). */
+  initiativeId?: string;
   properties?: SoupProperty[];
 };
 
@@ -450,11 +463,14 @@ export type CrmCompanyDomain = {
 export type CrmCompanyEntity = EntityBase & {
   type: 'crm_company';
   teamId: string;
+  iconUrl?: string | null;
   description?: string;
   /** Whether team-wide email visibility is enabled for this company.
    * `undefined` means not loaded — search results don't carry it; the
    * full value arrives with the soup row or the company detail query. */
   emailSync?: boolean;
+  /** Team domain exclusions, supplied by the company detail response. */
+  emailBlocked?: boolean;
   /** Whether the company has been hidden from the CRM listings. Only
    * admin/owner team members can see `hidden: true` rows from the soup
    * endpoint. */
@@ -554,6 +570,10 @@ export type CalendarEventEntity = EntityBase & {
 /** A native project, distinct from folder entities. */
 export type InitiativeEntity = EntityBase & {
   type: 'initiative';
+  /** Backing folder ID in Drive, if provisioned. */
+  folderId?: string;
+  /** Parent folder ID where this project sits in Drive (undefined at Drive root). */
+  parentFolderId?: string;
   properties?: SoupProperty[];
 };
 

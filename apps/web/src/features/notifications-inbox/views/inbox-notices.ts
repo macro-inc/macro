@@ -20,28 +20,27 @@ export const INBOX_ANNOUNCEMENTS = {
     undo: () => Promise<void>,
     complete = true
   ) => {
-    const id =
-      count === 0 && complete
-        ? toast.success(t('notificationsInbox.clearedNothing'))
-        : toast.success(
-            complete
-              ? t('notificationsInbox.cleared', { count })
-              : t('notificationsInbox.stillClearing', { count }),
-            {
-              dismissStyle: 'icon',
-              actionLayout: 'inline',
-              actions: [
-                {
-                  label: t('notificationsInbox.undo'),
-                  icon: ArrowCounterClockwise,
-                  onClick: () => fireAndForget(undo(), 'notifications-inbox'),
-                  keepFocus: true,
-                },
-              ],
-              duration: 8_000,
-              stack: true,
-            }
-          );
+    // A clear that found nothing leaves the list as it was: nothing to say.
+    if (count === 0 && complete) return () => {};
+    const id = toast.success(
+      complete
+        ? t('notificationsInbox.cleared', { count })
+        : t('notificationsInbox.stillClearing', { count }),
+      {
+        dismissStyle: 'icon',
+        actionLayout: 'inline',
+        actions: [
+          {
+            label: t('notificationsInbox.undo'),
+            icon: ArrowCounterClockwise,
+            onClick: () => fireAndForget(undo(), 'notifications-inbox'),
+            keepFocus: true,
+          },
+        ],
+        duration: 8_000,
+        stack: true,
+      }
+    );
     return () => {
       if (id !== undefined) toast.dismiss(id);
     };

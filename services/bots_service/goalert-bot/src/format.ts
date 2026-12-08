@@ -4,7 +4,11 @@ import {
   type RichMessage,
   toBody,
 } from '../../../../packages/sdk/src/mentions';
-import type { AlertPayload, AlertStatusPayload } from './goalert';
+import type {
+  AlertBundlePayload,
+  AlertPayload,
+  AlertStatusPayload,
+} from './goalert';
 
 const MAX_DESCRIPTION_CHARS = 300;
 
@@ -229,24 +233,15 @@ export function statusPost(payload: AlertStatusPayload): RichMessage {
   return toBody(`${parts.join(' · ')}`);
 }
 
-export function alertBundlePost(payload: {
-  ServiceName: string;
-  Count: number;
-  GoAlertURL: string;
-}): RichMessage {
-  const page = isPage(payload.ServiceName);
-  const line = `${page ? '🚨 **PAGE**' : '🔔'} · ${payload.Count} alerts on ${payload.ServiceName} · ${markdownLinks([['Acknowledge', payload.GoAlertURL]])}`;
-  return page ? msg`${line} ${here}` : toBody(`${line}`);
-}
-
-export function alertStatusBundlePost(payload: {
-  LogEntry: string;
-  Count: number;
-  GoAlertURL: string;
-}): RichMessage {
-  return toBody(
-    `${payload.LogEntry} (${payload.Count} alerts) · ${markdownLinks([['Open', payload.GoAlertURL]])}`
-  );
+/**
+ * A paging service's bundle: GoAlert's count of its unacknowledged alerts,
+ * with `here`. GoAlert names no member; the link opens the service's list.
+ */
+export function pageBundlePost(
+  payload: Pick<AlertBundlePayload, 'ServiceName' | 'Count' | 'GoAlertURL'>
+): RichMessage {
+  const line = `🚨 **PAGE** · **${payload.Count} unacknowledged alerts on ${payload.ServiceName}** · ${markdownLinks([['Acknowledge', payload.GoAlertURL]])}`;
+  return msg`${line} ${here}`;
 }
 
 export function onCallPost(payload: {

@@ -24,15 +24,26 @@ import { compareDateDesc } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { buildStartDateDefaultProperty } from '@entity/extractors-property/property-helpers';
 import CalendarIcon from '@icon/system/regular/calendar.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { projectAgentWriteAllowed } from '@property/agent-assignee/agent-assignee';
+import { confirmProjectAgent } from '@property/agent-assignee/confirm-project-agent';
+import { countLiveProjectTasks } from '@property/agent-assignee/project-live-task-count';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import {
   PROPERTY_OPTION_IDS,
   SYSTEM_PROPERTY_IDS,
 } from '@property/identifiers';
+import { getEntityValues } from '@property/utils';
+import { agentDisplayName } from '@queries/bots/profiles';
 import { Button, ButtonGroup, Dropdown, Input } from '@ui';
-import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
+import {
+  type Accessor,
+  createSignal,
+  getOwner,
+  type JSX,
+  Show,
+} from 'solid-js';
 import { ProjectCollectionControls } from '../components/project-collection-controls';
+import { ProjectRowsSkeleton } from '../components/project-skeletons';
 import { ProjectsEmptyState } from '../components/projects-empty-state';
 import { useProjectSavedViews } from '../context/project-saved-views-context';
 import {
@@ -295,10 +306,40 @@ export function ProjectsCollection(props: {
       }))
     );
   };
+  // A project dropped on an agent's group asks first when tasks are already
+  // in it, as its Assignees menu does; declining leaves it where it was.
+  const dialogOwner = getOwner();
   const moveProjectGroup = async (move: GanttGroupMove) => {
     const update = resolveGroupMove(move);
     if (!update)
       throw new Error('Project or destination is no longer editable');
+    const row = projectRow(move.id);
+    if (row && update.apiValues.valueType === 'ENTITY') {
+      const projectName = row.project.name;
+      const allowed = await projectAgentWriteAllowed(
+        {
+          before: row.properties.flatMap((property) =>
+            property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.ASSIGNEES
+              ? getEntityValues(property)
+              : []
+          ),
+          after: update.apiValues.refs ?? [],
+        },
+        {
+          liveTaskCount: () => countLiveProjectTasks(move.id),
+          confirm: async (agentId, taskCount) =>
+            confirmProjectAgent(
+              {
+                agentName: await agentDisplayName(agentId),
+                projectName,
+                taskCount,
+              },
+              dialogOwner
+            ),
+        }
+      );
+      if (!allowed) return;
+    }
     await commands.saveProperty(move.id, update.property, update.apiValues);
   };
   const createOnTimeline = (date: Date) => {
@@ -512,9 +553,7 @@ export function ProjectsCollection(props: {
           when={ready()}
           fallback={
             <Show when={savedViews?.draft.view().kind === 'loading'}>
-              <p role="status" class="p-4 text-ink-muted">
-                Loading view…
-              </p>
+              <ProjectRowsSkeleton label="Loading view" />
             </Show>
           }
         >
@@ -536,15 +575,7 @@ export function ProjectsCollection(props: {
                 ref={(element) => {
                   grid = element;
                 }}
-                loadingContent={
-                  <div class="grid flex-1 place-items-center text-ink-muted">
-                    <SpinnerIcon
-                      aria-hidden={false}
-                      class="size-5 animate-spin"
-                      aria-label="Loading projects"
-                    />
-                  </div>
-                }
+                loadingContent={<ProjectRowsSkeleton />}
                 errorContent={
                   <div
                     role="alert"

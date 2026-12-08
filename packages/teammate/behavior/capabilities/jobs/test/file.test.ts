@@ -7,6 +7,7 @@ import {
   created,
   Digest,
   paused,
+  resumed,
 } from '../digest.ts';
 import { escaped, fromFile, toFile, unescaped } from '../file.ts';
 
@@ -42,6 +43,21 @@ describe('a job as a file', () => {
     expect(fromFile(toFile(called), 'j4')).toEqual({
       kind: 'ok',
       digest: called,
+    });
+  });
+
+  test('keeps the blocker a resumed job was answered from', () => {
+    const now = Temporal.Instant.from('2026-12-01T10:00:00Z');
+    const blocked = {
+      ...claim(created({ id: 'j4', label: 'a', request: 'r', now }), 'b', now),
+      status: 'blocked' as const,
+      blocker: { text: 'Need a phone.', at: now.toString(), messageId: 'p2' },
+    };
+    const again = resumed(blocked, 'm9', now.add({ minutes: 1 }));
+    expect(again.answeredBlocker?.messageId).toBe('p2');
+    expect(fromFile(toFile(again), 'j4')).toEqual({
+      kind: 'ok',
+      digest: again,
     });
   });
 

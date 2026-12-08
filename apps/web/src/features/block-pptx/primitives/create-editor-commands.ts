@@ -8,11 +8,17 @@
 import type {
   AnimationClass,
   AnimationSpec,
+  BackgroundOutline,
   BorderEdges,
   BulletSpec,
   CellRef,
+  ChartCellEdit,
+  ChartDataRanges,
   ChartGrouping,
   ChartSeriesData,
+  ChartStyle,
+  ChartTypeKind,
+  CombinedChartKind,
   CropOutline,
   EditableChartKind,
   EditOp,
@@ -25,13 +31,16 @@ import type {
   ShapeOutline,
   SlideOutline,
   TextDirection,
+  TextDirectionName,
   TextPos,
   TransitionPatch,
 } from '@core/pptx-engine/types';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { createSignal } from 'solid-js';
 import type { PptxEditorContext } from '../context/pptx-editor-context';
 import { effectInfo, specOf } from '../core/animation-catalog';
 import { orderRange, textInRange } from '../core/caret';
+import { backgroundFill } from '../core/fill';
 import { formatState, stepFontSize } from '../core/formatting';
 import { linkSpan } from '../core/links';
 import { mediaBox, mediaType } from '../core/media';
@@ -40,7 +49,9 @@ import { aspectCrop, NO_CROP } from '../core/picture';
 import {
   type AlignMode,
   alignOps,
+  growOps,
   reorderOps,
+  rotateByOps,
   rotateOps,
   sizeOps,
 } from '../core/selection';
@@ -60,10 +71,16 @@ export interface EditorCommandsOptions {
   editor: SlideEditor;
   context: PptxEditorContext;
   slideSize: () => { w: number; h: number };
-  /** Returns keyboard focus to the text being edited, or the stage. */
-  refocus: () => void;
+  /**
+   * Marks the start of a command that gives keyboard focus back to the text
+   * being edited, or the stage, once it is done: the returned function does
+   * so, unless a menu opened in the meantime.
+   */
+  refocusLater: () => () => void;
   /** Starts typing into a shape (after inserting a text box). */
   startEditing: (shape: number) => void;
+  /** Keys typed until `start` begins editing go into that text, in order. */
+  expectText: (start: Promise<unknown>) => void;
   /** The table cells commands act on: the edited cell or a selected range. */
   tableTarget: () => TableTarget | undefined;
   /** Ids of the slides selected in the rail or sorter (slide commands act on all). */
@@ -136,6 +153,14 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const p = src.range?.[0].paragraph ?? 0;
     return src.layout?.styles[p];
   };
+  /** The first and last paragraph the edited text's caret or selection covers. */
+  const editedParagraphs = (): [number, number] | undefined => {
+    if (!editor.editing()) return undefined;
+    const range = editor.formatSource().range;
+    if (!range) return undefined;
+    const [a, b] = [range[0].paragraph, range[1].paragraph];
+    return [Math.min(a, b), Math.max(a, b)];
+  };
   /** Text formatting applies: text is edited, or text shapes or cells are selected. */
   const textActive = () =>
     !!editor.editing() ||
@@ -145,11 +170,14 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   /** The selected cell range, when formatting goes to cells. */
   const cellRange = () =>
     editor.editing() ? undefined : options.tableTarget();
-  const runs = (props: RunPatch) => {
+  /** `keepFocus` leaves the keyboard where it is (a ribbon field stepping). */
+  const runs = (props: RunPatch, keepFocus = false) => {
     if (cellRange()) return formatCells(props);
-    return editor
-      .formatWith((t, range) => formatCommand(t, range, props))
-      .then(options.refocus);
+    const refocus = options.refocusLater();
+    const applied = editor.formatWith((t, range) =>
+      formatCommand(t, range, props)
+    );
+    return keepFocus ? applied : applied.then(refocus);
   };
   const paragraphs = (props: ParaPatch) => {
     if (cellRange())
@@ -162,15 +190,16 @@ export function createEditorCommands(options: EditorCommandsOptions) {
           props,
         }))
       );
+    const refocus = options.refocusLater();
     return editor
       .formatWith((t, range) => paragraphCommand(t, range, props))
-      .then(options.refocus);
+      .then(refocus);
   };
 
   const toggle = (key: TextToggle) => runs({ [key]: !format()[key] });
   const setFont = (font: string) => runs({ font });
-  const setFontSize = (size: number) =>
-    runs({ size: Math.max(1, Math.min(4000, size)) });
+  const setFontSize = (size: number, keepFocus = false) =>
+    runs({ size: Math.max(1, Math.min(4000, size)) }, keepFocus);
   const stepSize = (direction: 1 | -1) =>
     setFontSize(stepFontSize(format().size ?? 18, direction));
   const setTextColor = (color: string) => runs({ color });
@@ -245,12 +274,13 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     tip?: string,
     text?: string
   ) => {
+    const refocus = options.refocusLater();
     const s = slide();
     if (!s) return;
     const linkTip = link ? (tip ?? '') : undefined;
     if (target.kind === 'text' && target.start && target.end) {
       await editor.linkText(target.start, target.end, link, tip, text);
-      options.refocus();
+      refocus();
     } else if (target.kind === 'cells') {
       await formatCells({ link, linkTip });
     } else if (target.kind === 'shapes' && target.shapes)
@@ -296,6 +326,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   const body = async (
     props: Extract<EditOp, { op: 'formatBody' }>['props']
   ) => {
+    const refocus = options.refocusLater();
     const s = slide();
     if (!s) return;
     if (cellRange()) {
@@ -322,7 +353,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         },
       ]);
       await editor.refreshEditing();
-      options.refocus();
+      refocus();
       return;
     }
     await apply(
@@ -337,9 +368,35 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         }))
     );
   };
+  /**
+   * Sets each selected text shape's own text box settings, as one edit: a
+   * margin change keeps each shape's other margins.
+   */
+  const bodyEach = (
+    build: (
+      shape: ShapeOutline
+    ) => Extract<EditOp, { op: 'formatBody' }>['props'] | undefined
+  ) => {
+    const s = slide();
+    if (!s || cellRange()) return Promise.resolve(null);
+    const edit = editor.editing();
+    if (edit) {
+      const shape = editor.findShape(edit.shape);
+      const props = shape && !edit.cell ? build(shape) : undefined;
+      return props ? body(props) : Promise.resolve(null);
+    }
+    return apply(
+      editor.selection().flatMap((x) => {
+        const props = x.textEditable ? build(x) : undefined;
+        return props
+          ? [{ op: 'formatBody' as const, slide: s.id, shape: x.id, props }]
+          : [];
+      })
+    );
+  };
 
   /** The text direction Text Direction shows: the edited or first target's. */
-  const textDirection = (): TextDirection => {
+  const textDirection = (): TextDirectionName => {
     const edit = editor.editing();
     const t = options.tableTarget();
     if (t && (!edit || edit.cell))
@@ -366,18 +423,50 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     }
     return editor.selection();
   };
-  const each = (build: (slide: number, shape: ShapeOutline) => EditOp) => {
+  const each = (
+    build: (slide: number, shape: ShapeOutline) => EditOp,
+    group?: string
+  ) => {
     const s = slide();
     if (!s) return Promise.resolve(null);
-    return apply(targets().map((shape) => build(s.id, shape)));
+    return apply(
+      targets().map((shape) => build(s.id, shape)),
+      group
+    );
   };
 
-  const setFill = (fill: FillSpec) =>
-    each((s, shape) => ({ op: 'setFill', slide: s, shape: shape.id, fill }));
+  /** Fills the selected shapes; edits sharing `group` are one undo step. */
+  const setFill = (fill: FillSpec, group?: string) =>
+    each(
+      (s, shape) => ({ op: 'setFill', slide: s, shape: shape.id, fill }),
+      group
+    );
+  /** Fills each selected shape with its own `build(shape)`, as one edit. */
+  const setFillEach = (
+    build: (shape: ShapeOutline) => FillSpec,
+    group?: string
+  ) =>
+    each(
+      (s, shape) => ({
+        op: 'setFill',
+        slide: s,
+        shape: shape.id,
+        fill: build(shape),
+      }),
+      group
+    );
   const fillColor = (color: string | null) =>
     setFill(color ? { kind: 'solid', color } : { kind: 'none' });
   const setLine = (line: LinePatch) =>
     each((s, shape) => ({ op: 'setLine', slide: s, shape: shape.id, line }));
+  /** Sets each selected shape's outline to its own `build(shape)`, as one edit. */
+  const setLineEach = (build: (shape: ShapeOutline) => LinePatch) =>
+    each((s, shape) => ({
+      op: 'setLine',
+      slide: s,
+      shape: shape.id,
+      line: build(shape),
+    }));
   const setGeometry = (preset: string) =>
     each((s, shape) => ({
       op: 'setGeometry',
@@ -436,6 +525,16 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const s = slide();
     if (!s) return;
     fireAndForget(apply(rotateOps(s.id, targets(), change)), 'pptx-editor');
+  };
+  /** Turns the selection by `degrees` clockwise (Alt+arrow keys). */
+  const rotateBy = async (degrees: number) => {
+    const s = slide();
+    if (s) await apply(rotateByOps(s.id, targets(), degrees));
+  };
+  /** Grows or shrinks the selection (Shift+arrow keys). */
+  const grow = async (delta: { w: number; h: number }) => {
+    const s = slide();
+    if (s) await apply(growOps(s.id, targets(), delta));
   };
   const resize = (size: { w?: number; h?: number }) => {
     const s = slide();
@@ -522,20 +621,41 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     const result = await apply([
       { op: 'addShape', slide: s.id, shape, ...box },
     ]);
-    return result?.created[0]?.shape;
+    return result?.created[0]?.shape ?? undefined;
   };
 
-  const insertTextBox = async (box = centered(300, 40)) => {
-    const id = await insert({ kind: 'textBox', text: '' }, box);
-    if (id !== undefined) options.startEditing(id);
+  const insertTextBox = (box = centered(300, 40)) => {
+    const inserted = (async () => {
+      const id = await insert({ kind: 'textBox', text: '' }, box);
+      if (id !== undefined) options.startEditing(id);
+    })();
+    // Keys typed while the box is added go into its text.
+    options.expectText(inserted);
+    return inserted;
+  };
+  /**
+   * Insert ▸ Text box arms this tool, as PowerPoint does: the next click or
+   * drag on the slide places the box (the view turns it into a box) and
+   * starts editing it; Escape or the button again disarms it.
+   */
+  const [textBoxArmed, setTextBoxArmed] = createSignal(false);
+  const textBoxTool = {
+    armed: textBoxArmed,
+    toggle: () => setTextBoxArmed((armed) => !armed),
+    cancel: () => setTextBoxArmed(false),
+    place: async (box: { x: number; y: number; w: number; h: number }) => {
+      setTextBoxArmed(false);
+      await insertTextBox(box);
+    },
   };
   const insertShape = async (preset: string, box = centered(200, 120)) => {
+    const refocus = options.refocusLater();
     const id =
       preset === 'line' || preset === 'arrow'
         ? await insert({ kind: 'line', arrow: preset === 'arrow' }, box)
         : await insert({ kind: 'shape', preset }, box);
     if (id !== undefined) editor.select(id);
-    options.refocus();
+    refocus();
     return id;
   };
   const insertImage = async (file: Blob, name = 'Picture') => {
@@ -561,6 +681,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
   };
   /** Insert ▸ Video or Audio: embeds the clip with a poster, centered. */
   const insertMedia = async (file: File, kind: 'video' | 'audio') => {
+    const refocus = options.refocusLater();
     const checked = mediaType(file, kind, options.collaborative?.() ?? false);
     if ('error' in checked) {
       context.notifyError(checked.error);
@@ -585,7 +706,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         box
       );
       if (id !== undefined) editor.select(id);
-      options.refocus();
+      refocus();
     } catch {
       context.notifyError(`That ${kind} could not be inserted.`);
     }
@@ -610,7 +731,11 @@ export function createEditorCommands(options: EditorCommandsOptions) {
       { op: 'formatChart', slide: s.id, shape: chart.id, ...change },
     ]);
   };
-  const setChartType = (kind: EditableChartKind, grouping?: ChartGrouping) => {
+  const setChartType = (
+    kind: ChartTypeKind,
+    grouping?: ChartGrouping,
+    style?: ChartStyle
+  ) => {
     const s = slide();
     const chart = chartShape();
     if (!s || !chart) return Promise.resolve(null);
@@ -621,6 +746,27 @@ export function createEditorCommands(options: EditorCommandsOptions) {
         shape: chart.id,
         kind,
         ...(grouping ? { grouping } : {}),
+        ...(style ? { style } : {}),
+      },
+    ]);
+  };
+  /** Changes one series' chart type and axis (PowerPoint's Combo chart). */
+  const setSeriesChartType = (
+    series: number,
+    kind: CombinedChartKind,
+    secondaryAxis: boolean
+  ) => {
+    const s = slide();
+    const chart = chartShape();
+    if (!s || !chart) return Promise.resolve(null);
+    return apply([
+      {
+        op: 'setSeriesChartType',
+        slide: s.id,
+        shape: chart.id,
+        series,
+        kind,
+        secondaryAxis,
       },
     ]);
   };
@@ -632,6 +778,25 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     if (!s) return Promise.resolve(null);
     return apply([{ op: 'setChartData', slide: s.id, shape, ...data }]);
   };
+  /** Writes cells of a chart's workbook (the Edit Data grid); one grid
+   * session is one undo step. */
+  const setChartCells = (
+    slideId: number,
+    shape: number,
+    edit: { cells: ChartCellEdit[]; ranges?: ChartDataRanges }
+  ) =>
+    apply(
+      [
+        {
+          op: 'setChartCells',
+          slide: slideId,
+          shape,
+          cells: edit.cells,
+          ...(edit.ranges ? { ranges: edit.ranges } : {}),
+        },
+      ],
+      `chart-data:${slideId}:${shape}`
+    );
   const insertChart = async (
     chartType: EditableChartKind,
     grouping: ChartGrouping | undefined,
@@ -738,38 +903,67 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     );
     if (current !== undefined) goToSlideId(current);
   };
-  let lastBackground: FillSpec | null = null;
+  /**
+   * The current slide's background as every slide can take it: `null` to
+   * follow the layout, `undefined` for a picture or pattern, which
+   * `setBackground` cannot express.
+   */
+  const currentBackground = () => {
+    const bg = slide()?.background;
+    return bg ? backgroundFill(bg) : undefined;
+  };
+  /** Gives every slide the background the current slide shows. */
   const applyBackgroundToAll = () => {
     const deck = session.outline();
-    if (!deck) return;
+    const fill = currentBackground();
+    if (!deck || fill === undefined) return;
     fireAndForget(
       apply(
         deck.slides.map((x) => ({
           op: 'setBackground' as const,
           slide: x.id,
-          fill: lastBackground ?? undefined,
+          fill: fill ?? undefined,
         }))
       ),
       'pptx-editor'
     );
   };
-  const setBackground = (fill: FillSpec | null, all = false) => {
+  /**
+   * Sets each selected slide's background to its own `build(background)`,
+   * as one edit (one undo step with others sharing `group`).
+   */
+  const setBackgroundEach = (
+    build: (background: BackgroundOutline | undefined) => FillSpec | null,
+    group?: string
+  ) => {
+    if (!session.outline() || !slide()) return Promise.resolve(null);
+    return apply(
+      selectedSlides().map((x) => ({
+        op: 'setBackground' as const,
+        slide: x.id,
+        fill: build(x.background) ?? undefined,
+      })),
+      group
+    );
+  };
+  const setBackground = (
+    fill: FillSpec | null,
+    all = false,
+    group?: string
+  ) => {
     const deck = session.outline();
     const s = slide();
-    lastBackground = fill;
-    if (!deck || !s) return;
+    if (!deck || !s) return Promise.resolve(null);
     const ids = all
       ? deck.slides.map((x) => x.id)
       : selectedSlides().map((x) => x.id);
-    fireAndForget(
-      apply(
-        ids.map((id) => ({
-          op: 'setBackground' as const,
-          slide: id,
-          fill: fill ?? undefined,
-        }))
-      ),
-      'pptx-editor'
+    return apply(
+      ids.map((id) => ({
+        op: 'setBackground' as const,
+        slide: id,
+        fill: fill ?? undefined,
+      })),
+      group
     );
   };
 
@@ -1455,6 +1649,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
 
   return {
     canEdit,
+    /** Edits still on their way to the engine; undo and redo wait for them. */
+    registerPending: session.registerPending,
     animate,
     updateAnimations,
     moveAnimation,
@@ -1511,16 +1707,22 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     lineSpacing,
     spacing,
     body,
+    bodyEach,
     textDirection,
     setTextDirection,
     targets,
     setFill,
+    setFillEach,
+    editedParagraphs,
     fillColor,
     setLine,
+    setLineEach,
     setGeometry,
     arrange,
     alignShapes,
     rotate,
+    rotateBy,
+    grow,
     resize,
     move,
     setRotation,
@@ -1535,6 +1737,7 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     setThemeColors,
     setThemeFonts,
     insertTextBox,
+    textBoxTool,
     insertShape,
     insertImage,
     insertMedia,
@@ -1542,7 +1745,9 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     replaceImage,
     formatChart,
     setChartType,
+    setSeriesChartType,
     setChartData,
+    setChartCells,
     insertChart,
     goToSlideId,
     addSlide,
@@ -1552,6 +1757,8 @@ export function createEditorCommands(options: EditorCommandsOptions) {
     moveSlide,
     moveSlides,
     setBackground,
+    setBackgroundEach,
+    canApplyBackgroundToAll: () => currentBackground() !== undefined,
     applyBackgroundToAll,
     paragraphs,
     apply,

@@ -1,4 +1,5 @@
 import accountManager from './en/account-manager';
+import agentAssignee from './en/agent-assignee';
 import agentAutoArchive from './en/agent-auto-archive';
 import agentCards from './en/agent-cards';
 import agentControls from './en/agent-controls';
@@ -9,6 +10,7 @@ import agentRequests from './en/agent-requests';
 import agentScreen from './en/agent-screen';
 import agentSetup from './en/agent-setup';
 import agentWork from './en/agent-work';
+import aiToolRows from './en/ai-tool-rows';
 import aiUsage from './en/ai-usage';
 import appearance from './en/appearance';
 import bookingPage from './en/booking-page';
@@ -28,12 +30,17 @@ import crm from './en/crm';
 import crmRecord from './en/crm-record';
 import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
+import documentLoading from './en/document-loading';
 import drive from './en/drive';
+import emailAccounts from './en/email-accounts';
+import emailConnect from './en/email-connect';
+import emailEmpty from './en/email-empty';
 import emailThread from './en/email-thread';
 import emailViews from './en/email-views';
 import entityActions from './en/entity-actions';
 import entityIcons from './en/entity-icons';
 import githubConnect from './en/github-connect';
+import imap from './en/imap';
 import importJobs from './en/import-jobs';
 import localRuntime from './en/local-runtime';
 import markdownEditor from './en/markdown-editor';
@@ -43,6 +50,7 @@ import nav from './en/nav';
 import notificationsInbox from './en/notifications-inbox';
 import passwords from './en/passwords';
 import planRaise from './en/plan-raise';
+import prPage from './en/pr-page';
 import promptBlock from './en/prompt-block';
 import routineDrafts from './en/routine-drafts';
 import routineFilters from './en/routine-filters';
@@ -53,12 +61,15 @@ import routinesList from './en/routines-list';
 import runtimeSharing from './en/runtime-sharing';
 import searchOperators from './en/search-operators';
 import searchResults from './en/search-results';
+import settingsAgents from './en/settings-agents';
 import settingsBilling from './en/settings-billing';
 import settingsDownloads from './en/settings-downloads';
 import settingsEmail from './en/settings-email';
+import settingsIntegrations from './en/settings-integrations';
 import settingsLanguage from './en/settings-language';
 import settingsNativeApp from './en/settings-native-app';
 import settingsNav from './en/settings-nav';
+import settingsTasks from './en/settings-tasks';
 import splitMenu from './en/split-menu';
 import subRoutines from './en/sub-routines';
 import suggestions from './en/suggestions';
@@ -67,6 +78,7 @@ import taskDates from './en/task-dates';
 import teamAgents from './en/team-agents';
 import teamJoin from './en/team-join';
 import teamMembers from './en/team-members';
+import teammatePeople from './en/teammate-people';
 import teammateSidebar from './en/teammate-sidebar';
 import timeTracking from './en/time-tracking';
 import tutorials from './en/tutorials';
@@ -79,12 +91,14 @@ import viewMenus from './en/view-menus';
  */
 export default {
   agentCreator,
+  agentAssignee,
   agentAutoArchive,
   agentNotificationSettings,
   agentCards,
   appearance,
   bookingPage,
   agentControls,
+  aiToolRows,
   aiUsage,
   agentNavigation,
   agentRequests,
@@ -109,12 +123,17 @@ export default {
   crm,
   databaseAnswers,
   dictation,
+  documentLoading,
   drive,
+  emailAccounts,
+  emailConnect,
+  emailEmpty,
   emailThread,
   emailViews,
   entityActions,
   entityIcons,
   importJobs,
+  imap,
   suggestions,
   localRuntime,
   markdownEditor,
@@ -123,6 +142,7 @@ export default {
   nav,
   notificationsInbox,
   passwords,
+  prPage,
   promptBlock,
   routineDrafts,
   routineFilters,
@@ -131,15 +151,18 @@ export default {
   routineSuggestions,
   planRaise,
   routinesList,
+  settingsAgents,
   settingsBilling,
   settingsEmail,
   runtimeSharing,
   searchOperators,
   searchResults,
+  settingsIntegrations,
   settingsLanguage,
   settingsNativeApp,
   settingsDownloads,
   settingsNav,
+  settingsTasks,
   splitMenu,
   subRoutines,
   tabs,
@@ -147,6 +170,7 @@ export default {
   teamAgents,
   teamJoin,
   teamMembers,
+  teammatePeople,
   teammateSidebar,
   timeTracking,
   tutorials,

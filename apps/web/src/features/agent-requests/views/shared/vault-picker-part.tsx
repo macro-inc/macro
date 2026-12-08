@@ -7,7 +7,7 @@ import {
   useAgentRequestsContext,
 } from '../../context/agent-requests-context';
 import {
-  type AgentRequestEvent,
+  type CredentialRequestEvent,
   canWidenToAllSites,
   normalizeHost,
   pickerItems,
@@ -22,7 +22,7 @@ import type { RequestCard } from '../../primitives/request-card';
  * sheet; a refused answer keeps it open beside the failure.
  */
 export function VaultPickerPart(props: {
-  request: AgentRequestEvent;
+  request: CredentialRequestEvent;
   card: RequestCard;
   onDone: () => void;
   onAddNew: () => void;

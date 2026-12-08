@@ -1,11 +1,17 @@
 import { ViewShell } from '@app/components/view-shell';
 import { useInlinePreviewLayout } from '@app/components/view-shell/use-inline-preview-layout';
 import { startPendingSession } from '@app/features/block-agent/context/pending-session';
+import { leaveDeletedAgentSession } from '@app/features/block-agent/leave-deleted-agent-session';
 import { AgentSettings } from '@app/features/settings/AgentSettings';
+import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { IntegrationsPage } from '@app/features/settings/IntegrationsPage';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { ViewTour } from '@app/features/tours/ViewTour';
 import { TutorialPill } from '@app/features/video-tutorials';
+import {
+  usePaneContext,
+  useSplitRouter,
+} from '@app/lib/split-router/solid/context';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import {
   useGlobalBlockOrchestrator,
@@ -23,7 +29,6 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { ListEntityMetadataQueryProvider } from '@entity';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
 import { useWarmAgentSessionQuery } from '@queries/agent-session/warm';
 import { useSoupItemsQuery } from '@queries/soup/items';
@@ -69,6 +74,7 @@ import { openTeamAgentDirectMessage } from '@core/util/open-team-agent-direct-me
 import { openExternalUrl } from '@core/util/url';
 import type { AgentSessionEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
+import { AgentsViewSkeleton } from '../agents-view-skeleton';
 import {
   AGENTS_ARCHIVE_VIEW_ID,
   agentsArchiveContent,
@@ -76,6 +82,7 @@ import {
 import { AgentSessionPane } from '../components/AgentSessionPane';
 import { AgentSessionSkeleton } from '../components/AgentSessionSkeleton';
 import { AgentsSidebar } from '../components/AgentsSidebar';
+import { AgentsPageSkeleton } from '../components/agents-page-skeleton';
 import { Topbar } from '../components/Topbar';
 import type { ConversationActions } from '../context/conversation-actions';
 import { DataModeProvider, dataModeFor } from '../context/data-mode';
@@ -97,6 +104,7 @@ import { createPersistedComposerDraft } from '../primitives/composer-draft';
 import { createConversationListView } from '../primitives/conversation-list-view';
 import { useWorkspaceDrawerEntry } from '../primitives/drawer-navigation';
 import { mobileAgentRequest } from '../primitives/mobile-agent-request';
+import { leaveAgentsPage } from '../primitives/open-page';
 import { createOpenTeammateDm } from '../primitives/open-teammate-dm';
 import { followRoutedConversation } from '../primitives/routed-conversation';
 import { createWorkspaceMode } from '../primitives/workspace-mode';
@@ -124,18 +132,6 @@ type SelectedConversation = {
 /** Entry-state slice holding the composer request whose draft was seeded. */
 const SEEDED_COMPOSER_REQUEST = 'agents.seededComposerRequest';
 
-function LoadingComposer() {
-  return (
-    <div class="grid size-full place-items-center text-ink-muted">
-      <SpinnerIcon
-        aria-hidden={false}
-        aria-label="Loading agent composer"
-        class="size-5 animate-spin"
-      />
-    </div>
-  );
-}
-
 function AgentsMobileList(props: { children: JSX.Element }) {
   return (
     <div
@@ -155,6 +151,8 @@ type AgentsViewProps = {
 
 function AgentsWorkspace(props: AgentsViewProps) {
   const panel = useSplitPanelOrThrow();
+  const router = useSplitRouter();
+  const { pane } = usePaneContext();
   const fromWorkspaceDrawer = useWorkspaceDrawerEntry();
   const inlinePreviewLayout = useInlinePreviewLayout();
   const mobileLayout = () => !inlinePreviewLayout();
@@ -507,14 +505,7 @@ function AgentsWorkspace(props: AgentsViewProps) {
       return { ...current, activeConversationId: sessionId };
     });
   };
-  const backToPreviousPage = () => {
-    if (panel.handle.canGoBack()) panel.handle.goBack();
-    else
-      panel.handle.replace({
-        next: { type: 'component', id: 'agents' },
-        mergeHistory: true,
-      });
-  };
+  const backToPreviousPage = () => leaveAgentsPage(panel.handle);
   const pageTitle = () => {
     if (page() === 'routines') return 'Routines';
     if (page() === 'agents') return 'Agents';
@@ -799,7 +790,24 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                 />
                               </Show>
                               <div class="body">
-                                <Suspense fallback={<LoadingComposer />}>
+                                {/* Integrations shows its own copy; the new
+                                    conversation page puts it above the
+                                    greeting, so it never moves the composer. */}
+                                <Show
+                                  when={
+                                    page() !== 'connections' && page() !== 'new'
+                                  }
+                                >
+                                  <ConnectorsOutageBanner
+                                    dismissible
+                                    class="mx-4 mt-3 shrink-0"
+                                  />
+                                </Show>
+                                <Suspense
+                                  fallback={
+                                    <AgentsPageSkeleton page={page()} />
+                                  }
+                                >
                                   <Switch>
                                     <Match when={page() === 'routines'}>
                                       <RoutinesPage />
@@ -853,6 +861,9 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                       availabilityLoading={rosterSource.availabilityLoading()}
                                       onStart={startConversation}
                                       onOpenRoster={openRoster}
+                                      notice={
+                                        <ConnectorsOutageBanner dismissible />
+                                      }
                                       belowComposer={
                                         <TutorialPill
                                           tutorial="agents"
@@ -887,7 +898,16 @@ function AgentsWorkspace(props: AgentsViewProps) {
                                 onSessionId={(sessionId) =>
                                   adoptSessionId(conversation.id, sessionId)
                                 }
-                                onDeleted={showComposer}
+                                onDeleted={(sessionId) =>
+                                  fireAndForget(
+                                    leaveDeletedAgentSession(
+                                      router,
+                                      sessionId,
+                                      pane()
+                                    ),
+                                    'agents-view'
+                                  )
+                                }
                               />
                             </Match>
                             <Match when={true}>
@@ -1054,7 +1074,7 @@ export function AgentsView(props: AgentsViewProps) {
   return (
     <ListEntityMetadataQueryProvider>
       <StaticMarkdownContext>
-        <Suspense fallback={<LoadingComposer />}>
+        <Suspense fallback={<AgentsViewSkeleton />}>
           <SplitPanel.Root>
             <SplitPanel.Body>
               <AgentsWorkspace

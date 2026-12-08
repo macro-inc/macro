@@ -28,7 +28,6 @@ import {
   KEY_TAB_COMMAND,
 } from 'lexical';
 import {
-  type Accessor,
   children,
   createResource,
   createSignal,
@@ -40,7 +39,6 @@ import {
 import { MessageOperationRecovery } from '../../email-message/views/message-operation-recovery';
 import { createAttachmentViewer } from '../components/attachment-viewer';
 import { CreateEventButton } from '../components/create-event-button';
-import { DraftBackMenu } from '../components/draft-back-menu';
 import {
   DraftLoadError,
   PendingReply,
@@ -64,10 +62,16 @@ import { plainTextToHtml } from '../core/plain-text-to-html';
 import { registerCcBccHotkeys } from '../primitives/cc-bcc-hotkeys';
 import { registerDraftActionHotkeys } from '../primitives/draft-action-hotkeys';
 import { createDraftLoadRetry } from '../primitives/draft-load-retry';
+import { serverDraftSeedId } from '../primitives/draft-session';
 import { createDraftSyncStatus } from '../primitives/draft-sync-status';
+import { getScheduleSelection } from '../primitives/email-send-schedule';
 import { EMAIL_FORMAT_SHORTCUTS } from '../primitives/format-shortcuts';
 import { registerToggleAppendedThread } from '../primitives/prepare-email-body';
-import { createWrittenText } from '../primitives/written-text';
+import {
+  $writtenText,
+  createWrittenText,
+  replaceWrittenText,
+} from '../primitives/written-text';
 import { ReplyEnvelope } from './reply-envelope';
 
 false && fileFolderDrop;
@@ -78,6 +82,13 @@ import {
   createReplyComposer,
   type ReplyComposerOptions,
 } from '../primitives/reply-composer';
+
+export type ReplyEditor = {
+  text: () => string;
+  replace: (text: string) => void;
+  focus: () => void;
+  disabled: () => boolean;
+};
 
 type ReplyInputViewProps = Omit<
   ReplyComposerOptions,
@@ -97,13 +108,16 @@ type ReplyInputViewProps = Omit<
   | 'retriedLoad'
 > & {
   context: EmailComposeContext;
+  onEditorReady?: (editor: ReplyEditor) => void;
   onReloadDraft?: () => void;
   markdownDomRef?: (ref: HTMLDivElement) => void | HTMLDivElement;
   unframed?: boolean;
-  /** The host's own footer for the desktop reply's card, under the composer. */
+  /**
+   * The host's own footer: on desktop the reply card's, under the composer;
+   * on phones under the draft's body.
+   */
   footer?: JSX.Element;
   mobileCompose?: {
-    portalMount: Accessor<HTMLDivElement | undefined>;
     onClose: () => void;
     registerClose: (handler: () => void) => void;
   };
@@ -116,12 +130,7 @@ export function ReplyInputView(props: ReplyInputViewProps) {
     async (id) => await read!(id)
   );
   const retry = createDraftLoadRetry(refetch);
-  const initialSavedDraftId = () => {
-    const initial = saved();
-    return initial?.persistence === 'committed'
-      ? initial.draft?.db_id
-      : undefined;
-  };
+  const initialSavedDraftId = () => serverDraftSeedId(initialId, saved());
   const restoredHtml = () => {
     const draft = saved()?.draft;
     if (!draft) return props.preloadedHtml;
@@ -191,6 +200,8 @@ function LoadedReplyInputView(
   const [editor, setEditor] = createSignal<LexicalEditor>();
   const state = createReplyComposer(
     {
+      generating: props.generating,
+      suppressAutofocus: props.suppressAutofocus,
       drafts: composeContext.drafts,
       operations: composeContext.operations,
       attachmentStorage: composeContext.attachmentStorage,
@@ -225,6 +236,17 @@ function LoadedReplyInputView(
     { container: () => composeContainerRef, footer: () => bottomBarRef },
     getOrInitEmailFormContext
   );
+  props.onEditorReady?.({
+    text: () => editor()?.getEditorState().read($writtenText) ?? '',
+    replace: (text) => {
+      const current = editor();
+      if (!current) return;
+      replaceWrittenText(current, text);
+      state.scheduleDraftSave();
+    },
+    focus: () => editor()?.focus(),
+    disabled: state.rewriteDisabled,
+  });
   const sync = createDraftSyncStatus({
     drafts: composeContext.drafts,
     connectivity: composeContext.connectivity,
@@ -289,24 +311,27 @@ function LoadedReplyInputView(
         .join('\n\n'),
     });
   };
-  const [draftBackMenuOpen, setDraftBackMenuOpen] = createSignal(false);
+  // Leaving the full-screen reply (Back, Escape, a swipe, navigating away)
+  // keeps what was written as its draft; deleting is the composer's trash or
+  // the draft's card in the thread. A reply with nothing written has nothing
+  // to keep, so it is discarded and leaves no empty card behind.
   const requestClose = () => {
-    // The full-screen dialog owns Escape; dismiss the nested draft choices first.
-    if (draftBackMenuOpen()) {
-      setDraftBackMenuOpen(false);
-      return;
-    }
-    if (collectDraft()) setDraftBackMenuOpen(true);
+    // Back is a composer action even before the user types. A newer draft
+    // snapshot must not replace the composer while its close flow is active.
+    props.onEngaged?.();
+    if (collectDraft()) fireAndForget(saveAndClose(), 'email-compose');
     else fireAndForget(deleteDraftAndReset(), 'email-compose');
   };
   const saveAndClose = async () => {
+    // Leaving can follow the last keystroke at once: send the edit the
+    // autosave still holds now, not on unmount.
+    state.flushPending();
     try {
       await state.flushLocal();
     } catch (error) {
       composeContext.notices.reportError(error);
       return;
     }
-    setDraftBackMenuOpen(false);
     props.mobileCompose?.onClose();
   };
   const reloadForRecovery = async () => {
@@ -770,8 +795,8 @@ function LoadedReplyInputView(
                 bottomBarRef?.scrollIntoView({ block: 'nearest' });
               });
             }}
-            onclick={() => {
-              editor()?.focus();
+            onclick={(event) => {
+              if (event.target === event.currentTarget) editor()?.focus();
             }}
             use:fileFolderDrop={{
               onDragStart: (valid) => setIsDragging(valid),
@@ -841,6 +866,17 @@ function LoadedReplyInputView(
             <Show when={isMobileCompose()}>
               <AttachmentsRow />
               <SignatureRow />
+              {/* A send time takes the footer, as on desktop. */}
+              <Show
+                when={
+                  footer() &&
+                  getScheduleSelection(scheduleState()) === undefined
+                }
+              >
+                <div class="-mx-4 mt-4 border-t border-edge-muted">
+                  {footer()}
+                </div>
+              </Show>
             </Show>
           </div>
           {/* Sending inserts the signature above the quoted thread, so the
@@ -960,21 +996,6 @@ function LoadedReplyInputView(
           </Show>
         </div>
       </Surface>
-      <Show when={isMobileCompose()}>
-        <DraftBackMenu
-          mount={props.mobileCompose?.portalMount()}
-          open={draftBackMenuOpen()}
-          onOpenChange={setDraftBackMenuOpen}
-          onSave={saveAndClose}
-          onDelete={async () => {
-            try {
-              await deleteDraftAndReset();
-            } catch {
-              setDraftBackMenuOpen(false);
-            }
-          }}
-        />
-      </Show>
       <Show when={!isMobileCompose()}>
         {/* The desktop reply sits in its message card; the bar spans the card's
           padding so it reads as the card's footer, like the standalone

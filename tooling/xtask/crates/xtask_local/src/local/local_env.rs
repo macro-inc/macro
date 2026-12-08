@@ -143,6 +143,11 @@ impl LocalEnv {
         env.insert("RUST_MIN_STACK".into(), "67108864".into());
         env.insert("OPENBAO_ADDRESS".into(), "http://openbao:8200".into());
         env.insert("PASSWORDS_JWT_ISSUER".into(), PASSWORDS_JWT_ISSUER.into());
+        // LocalStack's signing key, by alias: its key id changes every run.
+        env.insert(
+            "PASSWORDS_JWT_KMS_KEY_ID".into(),
+            resources::PASSWORDS_JWT_KMS_ALIAS.into(),
+        );
         env.insert("COMPOSE_PROJECT_NAME".into(), self.project_name.clone());
         env.insert("PORT".into(), "8080".into());
         env.insert("FRONTEND_PORT".into(), self.frontend_port.to_string());
@@ -324,7 +329,7 @@ impl InfraEnv {
         // the calling container. Callers like the authentication service's
         // signup hook (starter docs) then fail with a connection error.
         // `DOCUMENT_STORAGE_SERVICE_URL` (from Doppler) only covers the older
-        // call sites that read that var directly, not `macro_service_urls`.
+        // call sites that read that var directly, not `service_urls`.
         env.insert(
             "OVERRIDE_DOCUMENT_STORAGE_SERVICE_URL".into(),
             "http://document-storage-service:8080".into(),
@@ -378,7 +383,7 @@ impl InfraEnv {
         // first-inbox provisioning (auth-service → `/email/init`) and Gmail
         // token fetches (email-service → `/internal/google_access_token`)
         // fail with connection errors. (Plain `EMAIL_SERVICE_URL` in Doppler
-        // is ignored — macro_service_urls only honors the `OVERRIDE_` prefix.)
+        // is ignored — service_urls only honors the `OVERRIDE_` prefix.)
         env.insert(
             "OVERRIDE_EMAIL_SERVICE_URL".into(),
             "http://email-service:8080".into(),
@@ -449,6 +454,10 @@ impl InfraEnv {
             "MCP_OAUTH_KMS_KEY_ID".into(),
             resources::MCP_OAUTH_KMS_ALIAS.into(),
         );
+        env.insert(
+            "IMAP_CREDENTIAL_KMS_KEY_ID".into(),
+            resources::IMAP_CREDENTIAL_KMS_ALIAS.into(),
+        );
         // Dummy creds: the SDK talks to LocalStack, never real AWS.
         env.insert("AWS_ACCESS_KEY_ID".into(), "test".into());
         env.insert("AWS_SECRET_ACCESS_KEY".into(), "test".into());
@@ -500,7 +509,7 @@ impl QueueEnv {
                 env.insert(key.into(), form.value(queue.name));
             }
         }
-        // Without these the `ai_tools` SQS client is built with no queue name
+        // Without these the `agent_tools` SQS client is built with no queue name
         // and every enqueue fails, so an agent session can neither send email
         // nor sync thread labels. Deployed environments set them in Doppler.
         env.insert("ENABLE_EMAIL_SCHEDULED_QUEUE".into(), "true".into());
@@ -552,7 +561,7 @@ struct AgentHarnessEnv {
     bot_id: &'static str,
     snapshot: &'static str,
     /// Image the local provider runs. `run_local` / `stack up` `docker build`
-    /// `crates/agent_harness/container` to this tag (BuildKit cache is the
+    /// `crates/ai/sessions/agent_harness/container` to this tag (BuildKit cache is the
     /// freshness check).
     image: &'static str,
     /// Network sandboxes join, so this service can dial their sidecars and a
@@ -768,6 +777,12 @@ impl BootStubEnv {
         // The harness's agent repo limits; the deployed values live in Doppler.
         env.insert("MAX_REPO_SIZE_BYTES".into(), "524288000".into());
         env.insert("PUSHES_PER_MINUTE".into(), "30".into());
+        // The teammates control plane's operator key (`POST /internal/admin`);
+        // `teammates_admin` reads the same value from the local Doppler config.
+        env.insert(
+            "TEAMMATES_OPERATOR_KEY".into(),
+            "local-teammates-operator-key".into(),
+        );
         // email_service / connection_gateway open their own Postgres pool.
         env.insert(
             "MACRO_DB_URL".into(),
@@ -807,7 +822,7 @@ impl BootStubEnv {
             "DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY".into(),
             "local".into(),
         );
-        // The `ai_tools` tool-context env (document_storage_service builds one
+        // The `agent_tools` tool-context env (document_storage_service builds one
         // at boot) reads this as a separate secret-name var.
         env.insert(
             "DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY_SECRET_NAME".into(),
@@ -844,7 +859,7 @@ impl BootStubEnv {
             "STRIPE_WEBHOOK_SECRET_KEY".into(),
             "local-stripe-webhook-secret".into(),
         );
-        // ai_billing's mandatory pricing (crates/ai_billing/src/config.rs). Every
+        // ai_billing's mandatory pricing (crates/billing/ai_billing/outbound/src/config.rs). Every
         // host that composes billing refuses to boot without all five; these
         // mirror the published plan table ($5 free cap, $15 Pro, $45 Business,
         // $150 Max, list price + 25%). Doppler's shared_ai configs are authoritative.
@@ -993,6 +1008,16 @@ impl BootStubEnv {
         // the pixel is inert locally.
         env.insert("META_PIXEL_ID".into(), "local-meta-pixel".into());
         env.insert("META_ACCESS_TOKEN".into(), "local-meta-access-token".into());
+        // Internal-RPC credentials. The stack issues each service its own
+        // leaf at stack-up and sets it on that container (`internal_rpc`),
+        // which wins over these; they only satisfy the loaders' presence.
+        for var in [
+            super::internal_rpc::CERTIFICATE_VAR,
+            super::internal_rpc::PRIVATE_KEY_VAR,
+            super::internal_rpc::CA_BUNDLE_VAR,
+        ] {
+            env.insert(var.into(), "local-internal-rpc-issued-per-container".into());
+        }
     }
 }
 

@@ -1,10 +1,15 @@
+import {
+  formatClockRange,
+  formatClockTime,
+} from '@app/components/date-time-range/clock-format';
+import {
+  dayTimeOptions,
+  endTimeOptions,
+  type TimeOption,
+} from '@app/components/date-time-range/time-options';
 import type { GanttDate } from '@app/components/gantt/gantt-date';
 import { toGanttInstant } from '@app/components/gantt/gantt-time';
 import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
-import {
-  formatCompactCalendarTime,
-  formatCompactCalendarTimeRange,
-} from '@app/features/calendar/utils/time-format';
 import {
   addDays,
   addHours,
@@ -12,6 +17,7 @@ import {
   differenceInCalendarDays,
   differenceInMinutes,
   endOfDay,
+  format,
   isSameDay,
   startOfDay,
   startOfHour,
@@ -124,13 +130,13 @@ export function formatStartDueCompact(
   const at = (end: DateField, date: Date) =>
     wholeDay === end
       ? day(date)
-      : `${day(date)}, ${formatCompactCalendarTime(date, clock)}`;
+      : `${day(date)}, ${formatClockTime(date, clock, { compact: true })}`;
   if (!start) return due ? at('due', due) : undefined;
   if (!due) return `${at('start', start)} →`;
   if (wholeDay === 'start') return at('due', due);
   if (wholeDay === 'due') return `${at('start', start)} → ${day(due)}`;
   if (start.getTime() === due.getTime()) return at('due', due);
-  return `${day(start)}, ${formatCompactCalendarTimeRange(start, due, clock, '–')}`;
+  return `${day(start)}, ${formatClockRange(start, due, clock, { separator: '–' })}`;
 }
 
 /** `day` at the local clock time `minutes` past its midnight, whatever DST does that day. */
@@ -151,6 +157,29 @@ const LAST_CLOCK_MINUTES = 23 * 60 + 45;
 /** Whether `field` of `dates` holds a time of day. */
 export function hasTimeAt(dates: StartDue, field: DateField): boolean {
   return !!dates.timed && dates[field] != null && dates.wholeDay !== field;
+}
+
+/**
+ * The clock times `field`'s picker lists. Due times on a timed start's day
+ * count on from the start with the length each gives, as an event's end
+ * times do.
+ */
+export function pickerTimeOptions(
+  dates: StartDue,
+  field: DateField,
+  hour12: boolean
+): TimeOption[] {
+  const { start, due, wholeDay } = dates;
+  if (field === 'due' && start && (!due || isSameDay(start, due))) {
+    // The task date picker isn't translated yet, so its lengths stay English
+    // beside its English labels.
+    const ends = endTimeOptions(format(start, 'HH:mm'), hour12, true);
+    // Beside a date without a time there is no length to label times with.
+    return wholeDay
+      ? ends.map((option) => ({ ...option, detail: undefined }))
+      : ends;
+  }
+  return dayTimeOptions(hour12);
 }
 
 function timedEndsOf(dates: StartDue): DateField[] {

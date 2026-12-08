@@ -18,6 +18,7 @@ import {
 import {
   enableEntityAppearance,
   enableGantt,
+  enableProjectFolders,
   enableTaskStartDate,
 } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
@@ -33,6 +34,7 @@ import {
 import { initiativeClient } from '@service-storage/initiative';
 import { applyProjectTemplate } from '@service-storage/project-templates';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   type Accessor,
   createEffect,
@@ -74,6 +76,7 @@ import { ProjectsList } from './views/projects-list';
 export function createProjectsContext(): ProjectsContext {
   const userId = useUserId();
   const startDates = useFeatureFlag(enableTaskStartDate);
+  const projectFolders = useFeatureFlag(enableProjectFolders);
   const wholeDays = useWholeDayDates();
   const templates = useProjectTemplates();
   return {
@@ -107,6 +110,8 @@ export function createProjectsContext(): ProjectsContext {
       }
     ),
     startDatesEnabled: () => startDates().enabled,
+    projectFoldersEnabled: () =>
+      !projectFolders().loading && projectFolders().enabled,
     templates,
     createReferencesSource: (id) => {
       const query = createProjectReferencesQuery(getGraphqlSoupClient, id);
@@ -127,11 +132,16 @@ export function createProjectsContext(): ProjectsContext {
   };
 }
 
-export function Projects(props: ParentProps) {
-  return <ProjectsContent>{props.children}</ProjectsContent>;
+/** `fallback` is the host's own skeleton while project data first loads. */
+export function Projects(props: ParentProps<{ fallback?: JSX.Element }>) {
+  return (
+    <ProjectsContent fallback={props.fallback}>
+      {props.children}
+    </ProjectsContent>
+  );
 }
 
-function ProjectsContent(props: ParentProps) {
+function ProjectsContent(props: ParentProps<{ fallback?: JSX.Element }>) {
   const context = createProjectsContext();
   return (
     <ErrorBoundary
@@ -146,9 +156,7 @@ function ProjectsContent(props: ParentProps) {
     >
       <Suspense
         fallback={
-          <div role="status" class="p-4 text-ink-muted">
-            Loading projects…
-          </div>
+          props.fallback ?? <Skeleton.List label="Loading projects" count={3} />
         }
       >
         <ProjectsProvider context={context}>{props.children}</ProjectsProvider>

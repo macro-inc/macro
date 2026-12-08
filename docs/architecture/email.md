@@ -167,7 +167,7 @@ The compose controllers now assemble these smaller responsibilities:
 | Module | Responsibility and boundary |
 | --- | --- |
 | `attachment-persistence.ts` | Upload/remove operations and completion tracking. Receives attachment state and three transport capabilities. A saved attachment ID does not mean its content upload has finished; every save waits for outstanding uploads. |
-| `email-send-schedule.ts` | Confirmed send time, pending changes, unscheduling and archive feedback. Send Later and schedule updates save the draft first, then schedule it through the REST endpoint. Cancellation only unlocks editing after confirmation. |
+| `email-send-schedule.ts` | Confirmed send time, pending changes, unscheduling and archive feedback. An initial schedule waits for its draft save to commit while the queue can advance, then calls the REST endpoint. Schedule updates use the confirmed draft identity. Cancellation only unlocks editing after confirmation. |
 | `draft-session.ts` / `draft-persistence.ts` | Shared draft identity, queued-write status, rejection policy, and save/delete ordering. Server identity and a committed latest save are separate facts; uploads and updates to existing legacy schedules wait for a committed save. |
 | `send-readiness.ts` | Outbox admission allows offline delivery with complete attachment references and rejects unfinished uploads. A failed, unconfirmed or pending draft sync never blocks an outbox send: the send carries the saved local copy under the draft's handles and the server validates it. Only legacy REST delivery waits for a committed save. A reply with nothing written outside the quoted thread (no text or media in any block, no attachments, no typed subject, and for a forward no recipients) is refused before its pre-send save, even if an earlier save gave it draft ids; any send whose draft still has no ids after the save is refused too. Each refusal logs `email_send.refused` with its reason. |
 | `draft-autosave.ts` | One debounce and serialized write queue used by reply and standalone compose. Captures editor values before queueing, flushes pending edits when visibility changes and on disposal, retries a failed local write on visibility changes and disposal unless cancelled, and exposes cancellation and completion for send/discard. |
@@ -271,9 +271,7 @@ of suggestions. Closing, paging, sender changes and failed reads cannot erase th
 Scoped addresses and personal-directory users are deduplicated by canonical email
 after matching, preserving the selected representation when a custom address later
 matches a known user. Main new-email and reply/forward views forward the factory;
-AI inference's separate people pool is not reduced to a suggestion page. The real
-composer fixture covers late contacts and scoped/directory deduplication on desktop
-and phone via `recipient-directory.app.e2e.ts` in the app browser configuration.
+AI inference keeps its separate people pool.
 
 ## Async completion and naming
 
@@ -459,11 +457,13 @@ sanitization/color helpers delegate to the package through `@core/email`.
    the next target. Flushing an old editor must never retarget its body.
    A draft save pushes nothing to open threads, so a reply editor nobody has
    edited reads its thread again when the person comes back to it (tab shown
-   or split activated, at most once per return) and when an agent session
-   started from the draft's Rewrite finishes a turn
-   (`primitives/draft-refresh.ts`); a newer version remounts it. A working
+   or split activated, at most once per return; `primitives/draft-refresh.ts`);
+   a newer version remounts it. Inline Rewrite instead sends the mounted
+   editor's current words and instruction through Draft reply, locks edits and
+   delivery during generation, and replaces only its written text. The same
+   composer saves it, preserving draft identity, recipients, attachments, and
+   quoted history. A late response after disposal is ignored. A working
    copy with unsent edits stays the thread's draft through those reads.
-   `thread-draft-refresh.app.e2e.ts` checks both with the real editor.
 6. Undo recovery survives navigation but is keyed by draft and reply identity.
    One composer cannot overwrite another's snapshot or restoration callback, and
    an older owner's cleanup cannot unregister a newer owner. Recovery history is
@@ -588,7 +588,7 @@ with a higher independent sequence. RSVP carries the displayed responding addres
 the calendar domain verifies inbox ownership before passing only that address to
 Google. Optimistic responses and rollback ownership are scoped to that attendee.
 
-The parser compatibility corpus is in `crates/email/fixtures/calendar`. `ical` 0.11
+The parser compatibility corpus is in `crates/email/email/fixtures/calendar`. `ical` 0.11
 handles folded properties, parameters, and embedded VTIMEZONE syntax. `chrono-tz`
 resolves unambiguous IANA times, and the Windows zone IDs that Outlook writes map to
 IANA through the CLDR table in `calendar_invitation_parser/windows_zones.rs`. Custom
@@ -821,7 +821,7 @@ A program (`macro_authorization::is_program_run`) never reads one of Macro's
 own sign-in emails: a sign-in code or verification link would let it sign in
 as the user. Every email-service response, and the storage service's REST
 `/items` and `/search` responses, pass `rewrite_program_json` with
-`models_email::sign_in_email::hide_sign_in_emails`, which replaces the
+`email_types::sign_in_email::hide_sign_in_emails`, which replaces the
 subject, snippet, body, headers and search highlights of any message or
 thread from a sign-in sender. `GET /email/messages/{id}/eml` refuses such a
 message, and GraphQL refuses programs. A person reads the email whole.
@@ -848,3 +848,28 @@ document thread, on the user's quoted approval:
   (`PUT /email/drafts/scheduled/{id}`), which admits a program only with a
   non-blank `user_confirmation`. `send` schedules a few seconds ahead, so the
   scheduled sender delivers the saved draft within about a minute.
+  A draft written as Markdown (`createDraft({ bodyMarkdown })`, the routes'
+  `body_markdown`) is rendered when it is saved, through the same lexical
+  service call as `SendConfirmedEmail`, so it goes out as the confirmed send
+  of that Markdown would; `bodyText` is stored and sent verbatim.
+  `prepare_message` renders it before the HTML is sanitized, through the
+  `MarkdownBodyRenderer` port, which only `email_service` wires; other hosts
+  refuse a Markdown body. The adapter gives the request and response body a
+  shared 30-second deadline; a failed or timed-out render answers 502.
+
+### Checklist export
+
+The composer and lexical service apply `packages/lexical-core/email-checklists.ts`
+to email HTML after Lexical export. Each check item carries a visible ☑ or ☐
+inside a `span[data-email-checkbox]`; check lists suppress their ordinary bullets.
+The authored sanitizer preserves this marker and the lowercased checklist-type attribute, and `setEditorStateFromHtml`
+restores `aria-checked` from it and removes the span before node import.
+Editable quoted replies apply the same restoration before importing their body. This
+keeps draft reopen and review-card reload idempotent without changing clipboard
+or editor rendering.
+
+Both paths include the same glyphs in their plain-text output. The web composer
+includes every top-level body block: checklists after introductory or empty
+paragraphs, and paragraph runs after headings, are no longer omitted. The lexical
+service adds glyphs to its disposable editor only after HTML export, then reads
+its text content.

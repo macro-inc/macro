@@ -1,5 +1,24 @@
 import 'fake-indexeddb/auto';
 import {
+  createMemoryHistory,
+  createMemoryPaneStore,
+  createSplitRouter,
+  type Entry,
+} from '@app/lib/split-router';
+import {
+  SplitRouterProvider,
+  usePaneContext,
+} from '@app/lib/split-router/solid/context';
+import { PaneScope } from '@app/lib/split-router/solid/pane-scope';
+import { createTestPolicy } from '@app/lib/split-router/tests/fixtures';
+import { paneRoute } from '@app/routes/app-route';
+import {
+  agentsRoute,
+  agentsViewRoute,
+  appRoute,
+  homeSplitRoute,
+} from '@app/routes/routes';
+import {
   runSplitBack,
   useSplitBackInterceptor,
 } from '@components/app/split-layout/back-interceptor';
@@ -14,6 +33,7 @@ import {
   createRoot,
   createSignal,
   For,
+  onCleanup,
   onMount,
   type ParentProps,
   Suspense,
@@ -29,8 +49,33 @@ import { AgentsView as Workspace } from './AgentsView';
 import type { DesktopAgentsSidebarProps } from './agents-sidebar/agents-sidebar';
 
 function AgentsView(props: ComponentProps<typeof Workspace>) {
+  const router = createSplitRouter({
+    routes: {
+      definitions: [
+        {
+          ...appRoute,
+          children: [agentsRoute, agentsViewRoute, homeSplitRoute],
+        },
+      ],
+      defaultRoute: () => paneRoute({ id: 'view-agents', params: {} }),
+    },
+    history: createMemoryHistory('/home'),
+    paneStore: createMemoryPaneStore<Entry>(),
+    policy: createTestPolicy().policy,
+  });
+  onCleanup(router.dispose);
+  const pane = router.panes()[0]!;
+  const opened = router.navigatePane(pane, '/agents', {
+    replace: true,
+    meta: {
+      get referredFrom() {
+        return state.navigationSource.current();
+      },
+    },
+  });
+  expect(opened).toEqual({ status: 'committed', pane });
   const panel = {
-    handle: { id: 'split', isFirst: () => true },
+    handle: { id: pane.toString(), isFirst: () => true },
     isPanelActive: () => true,
     splitHotkeyScope: 'test-split',
     panelSize: {
@@ -40,9 +85,13 @@ function AgentsView(props: ComponentProps<typeof Workspace>) {
     },
   } as SplitPanelContextType;
   return (
-    <SplitPanelContext.Provider value={panel}>
-      <Workspace {...props} />
-    </SplitPanelContext.Provider>
+    <SplitRouterProvider router={router}>
+      <PaneScope pane={pane}>
+        <SplitPanelContext.Provider value={panel}>
+          <Workspace {...props} />
+        </SplitPanelContext.Provider>
+      </PaneScope>
+    </SplitRouterProvider>
   );
 }
 
@@ -93,12 +142,6 @@ const state = vi.hoisted(() => ({
   pass: (props: ParentProps) => props.children,
 }));
 
-vi.mock('@app/lib/split-router', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('@app/lib/split-router')>()),
-  useSplitRouter: () => ({
-    entry: () => ({ meta: { referredFrom: state.navigationSource.current() } }),
-  }),
-}));
 vi.mock('@app/components/view-shell', async (importOriginal) => {
   const actual =
     await importOriginal<typeof import('@app/components/view-shell')>();
@@ -162,9 +205,23 @@ vi.mock('@components/app/GlobalAppState', () => ({
   useGlobalBlockOrchestrator: () => ({}),
   useGlobalNotificationSource: () => ({}),
 }));
-vi.mock('@components/app/mobile/float-regions/float-region-state', () => ({
-  FloatRegions: { hostHeight: () => 0, registerScope: () => () => {} },
-}));
+vi.mock(
+  '@components/app/mobile/float-regions/float-region-state',
+  async (importOriginal) => {
+    const actual =
+      await importOriginal<
+        typeof import('@components/app/mobile/float-regions/float-region-state')
+      >();
+    return {
+      ...actual,
+      FloatRegions: {
+        ...actual.FloatRegions,
+        hostHeight: () => 0,
+        registerScope: () => () => {},
+      },
+    };
+  }
+);
 vi.mock('@components/app/PreviewPanel', () => ({ PreviewPanel: () => null }));
 vi.mock('@components/app/previewTarget', () => ({
   previewBlockTarget: () => ({}),
@@ -187,7 +244,7 @@ vi.mock('@components/app/split-layout/layoutUtils', async (importOriginal) => ({
   >()),
   useSplitPanelOrThrow: () => ({
     handle: {
-      id: 'split',
+      id: usePaneContext().pane(),
       content: () =>
         state.entry.current?.().content ?? {
           type: 'component',

@@ -334,7 +334,9 @@ step, Continue with Google creates the Macro account and links the primary
 inbox; Continue with Microsoft below it (behind the `enable-microsoft-signup`
 flag, on only in Vite development-mode builds) creates the account through the
 FusionAuth `microsoft` identity provider (work, school, and personal accounts;
-it accepts only an email whose domain Microsoft verified, the `xms_edov` claim),
+it requires an email in the verified ID token matching UserInfo when supplied. Work and
+school accounts need a positive `xms_edov` claim. A missing claim is accepted
+only for the exact consumer tenant and issuer; explicit negatives still fail),
 then the signed-in work step continues straight into Outlook consent (mail and
 calendar) when `enable-outlook` admits the user. Declining or a tenant that
 needs admin approval leaves the account on the work step, which offers Google,
@@ -351,7 +353,7 @@ cream background, black headings, muted warm text, and brighter ivory inputs and
 integration tiles. Dark mode retains its black palette. Verify both modes at
 desktop and mobile widths, including the below-fold security and pricing details.
 For a safe local walkthrough with simulated connections and billing, use the real
-view fixture documented in `apps/web/src/features/onboarding/browser-test/README.md`;
+view fixture documented in `apps/web/tests/ui/onboarding/README.md`;
 `/?view=flow&theme=cream` forces its cream preview without changing account settings.
 
 The steps are workspace color (titled **Welcome to &lt;team name&gt;** for someone
@@ -481,7 +483,7 @@ the monthly rate noted (Pro is monthly only), includes an `Active routines` row
 (`10` / `1,000` / `3,000` / `10,000`), and clicking `Continue with Business` or
 `Continue with Max` opens a compact billing-cycle dialog to choose Annual
 (default) or Monthly before Stripe Checkout.
-Both completion paths preserve an original `next` destination and otherwise land on Home (`/app/home`). Old saved email,
+Both completion paths preserve an original `next` destination and otherwise land on the default page, the sidebar's top app (Home, `/app/home`, unless the person moved another app above it). Old saved email,
 connector, building, and summary step names are migrated on resume. A lifecycle
 email can open a specific step with `/app/onboarding?step=<step>` (see
 [onboarding](onboarding.md#resume-link)). The step is kept in

@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE harness_pairing_requests\n            SET status = $4, harness_id = $2, approved_by = $3\n            WHERE code = $1 AND status = $5 AND expires_at > now()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c935d800a39ab16e15b86f264f0081fb8b4dac951577e2b446108be9a95a6cad"
+}

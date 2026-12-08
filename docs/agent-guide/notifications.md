@@ -2,36 +2,30 @@
 
 ## Notifications view — `/app/notifications`
 
-Behind `enable-unified-notifications`, the bell below Home
-on the outer rail (`g i`) opens one list of everything that needs you, newest
-first. The flag is on in dev and comes from PostHog elsewhere;
-`VITE_ENABLE_UNIFIED_NOTIFICATIONS` overrides it locally. GraphQL Soup has no
-dev default, so a local stack shows the view only with
-`VITE_ENABLE_GRAPHQL_SOUP=true` (or the flag from PostHog). With the flag off the
-route redirects to Home once flags load, and `g i` stays on Home; with it on,
-Home keeps `g h`. The retired New Home view's `/app/new-home` and its saved
-`new-home` splits open this view.
+The bell on the outer rail (`g i`), and the bell on the mobile
+dock, open one list of everything that needs you, newest first. An authenticated
+visit to the app root on a touch device opens here. Home keeps `g h`.
+The retired New Home view's `/app/new-home` and its saved `new-home` splits
+open this view.
 
-With unified notifications on, the outer rail and mobile dock show unread dots
-from the inbox's `notificationInboxUnreadUpdates` subscription. The updates
-follow reads, done, clears and new activity within about a second on each open
-tab. Home and the bell light for any unread row and Mail for unread mail rows, as
-Notifications lists them. Chat lights only for what its sidebar shows: a channel
-row with an unseen top-level message or a mention, thread mentions included. A
-thread reply, a reaction or a ping is unread in Notifications and on Home and the
-bell without lighting Chat; an invite is listed, and is never unread. Against a
+The outer rail and mobile dock show unread dots from the inbox's
+`notificationInboxUnreadUpdates` subscription. The updates follow reads, done,
+clears and new activity within about a second on each open tab. Home and the
+bell light for any unread row and Mail for unread mail rows, as Notifications
+lists them. Chat lights only for what its sidebar shows: a channel row with an
+unseen top-level message or a mention, thread mentions included. A thread
+reply, a reaction or a ping is unread in Notifications and on Home and the bell
+without lighting Chat; an invite is listed, and is never unread. Against a
 server from before `chatCount` the client drops that field and Chat lights for
-every unread channel row. With unified notifications off, the buttons use their
-earlier presence checks.
+every unread channel row.
 The notification service makes no row for activity it receives while a type
-is turned off in Settings → Notifications ("New email", say), whichever the
-flag. With unified notifications on, rows made before stay unread, and keep
-their button lit, until read or done; with it off, the Mail dot reads the
-setting and goes out at once.
+is turned off in Settings → Notifications ("New email", say). Rows made before
+stay unread, and keep their button lit, until read or done.
 
-Unread numbers are off by default in every environment while their accuracy is
-under investigation. Set `VITE_ENABLE_NAVIGATION_UNREAD_COUNTS=true` for a
-frontend build to show numbers alongside the unified inbox. The Notifications
+Unread numbers on the rail and mobile dock are off by default in every
+environment while their accuracy is under investigation; the macOS Dock badge
+always shows its number (`alwaysCount`). Set
+`VITE_ENABLE_NAVIGATION_UNREAD_COUNTS=true` for a frontend build to show numbers. The Notifications
 button counts all unread rows, Chat counts the channel rows that light it, and
 Mail counts mail rows. Counts above 99 show as `99+`. Home keeps a dot on the desktop rail.
 On the mobile dock the Home bell opens Notifications and carries the total.
@@ -43,7 +37,7 @@ once there is more than one thing), an entity's comments, a task assignment, a
 pull request, a calendar event, an access request or grant, or an agent session.
 A top-level message that mentions you has its own row, with its thread; an
 entity's comments stay on one row even when one mentions you. The server decides
-all of this (`crates/notification_inbox/src/domain/rows.rs`), so live updates and
+all of this (`crates/notifications/notification_inbox/core/src/rows.rs`), so live updates and
 reads stack the same way. A row shows who it is from (an avatar, an initial for a
 sender known only by name such as an email's, or the kind of notification for a
 reminder), with a badge on the avatar's corner saying what kind it is, in the theme's color for
@@ -82,8 +76,9 @@ skip them.
 Click a row or press Enter to preview it beside the list, opened at the
 notification's message, thread, or comment. Links and mentions in a row's
 text are part of the row: clicking or tapping one opens the row, never the
-link, and Tab skips them. A conversation's composer takes
-focus, and Esc returns to the row; see
+link, and Tab skips them. A click on a conversation leaves the keyboard on
+the row, so `e` marks it done; Enter gives its composer focus, and Esc
+returns to the row; see
 [composer focus and Esc](channels.md#composer-focus-and-esc). The shown row and stacked
 notification live in the URL (`sN.inbox.row`, `sN.inbox.item`), so each opened
 row is a history entry and browser or split back returns to the previous one;
@@ -125,6 +120,21 @@ that one and the arrows go on from it. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
 reads **You’re all caught up**; with nothing chosen the pane reads **No
 notification selected**.
+
+Right-click a row, a stack, an unfolded notification or a condensed row for
+Home's row choices, with the same labels, icons and shortcuts: **Mark Done**,
+**Mark Read** while the row is unread, **Open in new split** (Shift+Enter;
+left out when a split already shows the item, disabled with no room for
+another) and **Open in new tab** where the app has tabs, **Copy Link**, then
+**Mute** and **Notification settings** for the item where Home offers them.
+On an unfolded notification, Mark Done completes only that notification, as
+its own Mark done does. Copy Link copies the link Home's Copy Link gives the
+item (`/app/md/…`, `/app/task/…`, `/app/mail/…`). A channel notification's link
+opens at its message (an unfolded notification's own, a row's newest), a
+Customers discussion's at its message on the record, and an event's is the
+calendar's copy of the event. Mark Read clears the row's unread dot as opening it
+does, and on an email row also marks the mail read. Escape gives the list the
+keyboard back on that row, so `e` or the arrows go on from it.
 
 Rows carry the buttons the server lists for them under their text. An access request offers **Approve** (grants the level asked
 for) and **Deny**; a request to join an event you shared offers **Accept** and
@@ -209,7 +219,7 @@ out. A tablet keeps the desktop's sizes. Tapping a row or an unfolded notificati
 full-screen in place, at its comment or message as the desktop preview does (a
 task's Discussion sheet, a document's Discussion or anchored thread, a project's,
 company's or contact's Discussion), tapping a stack's caret unfolds it, a left swipe marks it
-done (with the same Undo), and pulling down refreshes. A done on touch (a swipe, or a
+done (with the same Undo), a long press opens the row's choices, in the action drawer on a phone, without the split and tab ones, and pulling down refreshes. A done on touch (a swipe, or a
 row button that completes the row) folds the row's height away before the row leaves,
 so the rows below slide up; with reduced motion it leaves at once. Hover controls and the preview pane are desktop-only. The
 dock keeps the bell active while the view shows.
@@ -227,6 +237,15 @@ with its caret and choose each notification: the preview moves to that message o
 comment, and stays there as new ones land. Marking one
 done leaves the others, Undo restores it in place, and a new notification in a done
 row brings it back with only what's new.
+
+Verify the row menu as one account with a stack and a single row: right-click
+each (and, unfolded, a stack's second notification) and press every choice.
+Copy Link from the second notification and paste it into the address bar: it
+opens the item, at that notification's message for a channel. Paste a document,
+task and email row's link too: each opens the item, never Home. With the item already open in
+another split, the menu leaves out Open in new split. Escape returns `e` to the
+row. At 390px with touch emulation, a long press opens the drawer and a tap
+still opens the row.
 
 ## Reading items
 
@@ -684,12 +703,7 @@ items still arrive. The schedule is saved on this device with the sound
 settings, so a phone and a computer can differ. A sound preview still plays.
 Mobile push sent while the app is not open is unchanged.
 
-The backend-free desktop/phone regression drives the real settings section,
-persistence, previews, and delivery through a stand-in notification feed:
-`bunx playwright test --config src/features/notification-sounds/browser-test/playwright.config.ts`
-(from `apps/web`). It also checks that taps start no `AudioContext` while
-sounds are off, that one runs once they are on, and that it suspends while
-the page is hidden and when a stand-in call ends. To check real delivery, turn sounds on, click anywhere in
+To check delivery, turn sounds on, click anywhere in
 Macro, and trigger a mention from another session; then turn Mentions off and
 check that the next mention is quiet.
 

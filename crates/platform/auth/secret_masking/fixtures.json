@@ -1,0 +1,1073 @@
+[
+  {
+    "name": "slack bot token",
+    "text": [
+      "bot token xox",
+      "b-1234567890-0987654321-AbCdEfGhIjKlMnOpQrStUv here"
+    ],
+    "expected": [
+      "bot token xoxb-…[redacted 44 chars] here"
+    ],
+    "count": 1
+  },
+  {
+    "name": "slack user token",
+    "text": [
+      "xox",
+      "p-1111111111-2222222222"
+    ],
+    "expected": [
+      "xoxp-…[redacted 21 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "slack app token xoxa",
+    "text": [
+      "xox",
+      "a-2-abcdefghij"
+    ],
+    "expected": [
+      "xoxa-…[redacted 12 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "slack refresh token",
+    "text": [
+      "xox",
+      "r-refresh-abcdefghij"
+    ],
+    "expected": [
+      "xoxr-…[redacted 18 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "slack config token",
+    "text": [
+      "xox",
+      "e-1-AbCdEfGhIjKlMn"
+    ],
+    "expected": [
+      "xoxe-…[redacted 16 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "slack client token",
+    "text": [
+      "xox",
+      "c-1234567890-abcdefghij"
+    ],
+    "expected": [
+      "xoxc-…[redacted 21 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "slack app-level token",
+    "text": [
+      "app: xap",
+      "p-1-A0123456789-0123456789012-abcdef"
+    ],
+    "expected": [
+      "app: xapp-…[redacted 34 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "anthropic key",
+    "text": [
+      "sk-",
+      "ant-api03-AbCdEfGhIjKlMnOpQrStUvWx-yz012345"
+    ],
+    "expected": [
+      "sk-ant-…[redacted 39 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "openai project key",
+    "text": [
+      "sk-",
+      "proj-AbCdEfGhIjKlMnOpQrStUv01"
+    ],
+    "expected": [
+      "sk-proj-…[redacted 24 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "openai key",
+    "text": [
+      "OPENAI=sk",
+      "-AbCdEfGhIjKlMnOpQrSt0123"
+    ],
+    "expected": [
+      "OPENAI=sk-…[redacted 24 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "stripe live key",
+    "text": [
+      "sk_",
+      "live_AbCdEfGhIjKlMnOp0123"
+    ],
+    "expected": [
+      "sk_live_…[redacted 20 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "stripe restricted key",
+    "text": [
+      "rk_",
+      "test_AbCdEfGhIjKlMnOp0123"
+    ],
+    "expected": [
+      "rk_test_…[redacted 20 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "stripe webhook secret",
+    "text": [
+      "whsec",
+      "_AbCdEfGhIjKlMnOpQrSt0123"
+    ],
+    "expected": [
+      "whsec_…[redacted 24 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "github ghp_ token",
+    "text": [
+      "ghp",
+      "_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+    ],
+    "expected": [
+      "ghp_…[redacted 36 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "github gho_ token",
+    "text": [
+      "gho",
+      "_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+    ],
+    "expected": [
+      "gho_…[redacted 36 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "github ghs_ token",
+    "text": [
+      "ghs",
+      "_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+    ],
+    "expected": [
+      "ghs_…[redacted 36 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "github ghu_ token",
+    "text": [
+      "ghu",
+      "_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+    ],
+    "expected": [
+      "ghu_…[redacted 36 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "github ghr_ token",
+    "text": [
+      "ghr",
+      "_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+    ],
+    "expected": [
+      "ghr_…[redacted 36 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "github classic token, 30 characters",
+    "text": [
+      "ghp",
+      "_AbCdEfGhIjKlMnOpQrStUvWxYz0123"
+    ],
+    "expected": [
+      "ghp_…[redacted 30 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "github fine-grained token",
+    "text": [
+      "github",
+      "_pat_11ABCDEFG0abcdefghij_KLMNOPQRSTUVWXYZ0123456789"
+    ],
+    "expected": [
+      "github_pat_…[redacted 47 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "github fine-grained token, 20 characters",
+    "text": [
+      "github",
+      "_pat_11ABCDEFG0abcdefghij"
+    ],
+    "expected": [
+      "github_pat_…[redacted 20 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "gitlab token",
+    "text": [
+      "glpat",
+      "-AbCdEfGhIjKlMnOpQrSt"
+    ],
+    "expected": [
+      "glpat-…[redacted 20 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "aws access key",
+    "text": [
+      "key AKI",
+      "AABCDEFGHIJ012345."
+    ],
+    "expected": [
+      "key AKIA…[redacted 16 chars]."
+    ],
+    "count": 1
+  },
+  {
+    "name": "aws session key",
+    "text": [
+      "ASI",
+      "AABCDEFGHIJ012345"
+    ],
+    "expected": [
+      "ASIA…[redacted 16 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "google api key",
+    "text": [
+      "AIza",
+      "SyAbCdEfGhIjKlMnOpQrStUvWxYz0123456"
+    ],
+    "expected": [
+      "AIza…[redacted 35 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "npm token",
+    "text": [
+      "npm",
+      "_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789"
+    ],
+    "expected": [
+      "npm_…[redacted 36 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "pypi token",
+    "text": [
+      "pypi",
+      "-AgEIcHlwaS5vcmcCJDAwMDAwMDAwLTAwMDAtMDAwMC0wMDAwLTAwMDAwMDAwMDAwMA"
+    ],
+    "expected": [
+      "pypi-…[redacted 66 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "hugging face token",
+    "text": [
+      "hf",
+      "_AbCdEfGhIjKlMnOpQrStUvWxYz0123"
+    ],
+    "expected": [
+      "hf_…[redacted 30 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "bearer header",
+    "text": [
+      "Authorization: Bearer abc.DEF-ghi_jkl~mno/pqr+stu="
+    ],
+    "expected": [
+      "Authorization: Bearer …[redacted 28 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "bearer alone",
+    "text": [
+      "Bearer abcdefghijklmnopqrstuv0"
+    ],
+    "expected": [
+      "Bearer …[redacted 23 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "basic header",
+    "text": [
+      "curl -H \"Authorization: Basic dXNlcjpwYXNz\""
+    ],
+    "expected": [
+      "curl -H \"Authorization: Basic …[redacted 12 chars]\""
+    ],
+    "count": 1
+  },
+  {
+    "name": "basic alone",
+    "text": [
+      "Basic dXNlcjpwYXNzd29yZA=="
+    ],
+    "expected": [
+      "Basic …[redacted 20 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "cookie header",
+    "text": [
+      "cookie: session=abc123def456; theme=dark"
+    ],
+    "expected": [
+      "cookie: …[redacted 32 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "api key header in JSON",
+    "text": [
+      "{\"x-api-key\":\"abc123def456ghi789\"}"
+    ],
+    "expected": [
+      "{\"x-api-key\":\"…[redacted 18 chars]\"}"
+    ],
+    "count": 1
+  },
+  {
+    "name": "slack webhook",
+    "text": [
+      "https://hooks.slack.com/",
+      "services/T0ABCDEFG/B0ABCDEFG/R7tKq2LmZ8vXw3NpBj6YcHs1"
+    ],
+    "expected": [
+      "https://hooks.slack.com/services/…[redacted 44 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "jwt",
+    "text": [
+      "token ey",
+      "JhbGciOiJIUzI1NiJ9.eyJzdWIiOiJhZ2VudCJ9.c2lnbmF0dXJlX2hlcmU"
+    ],
+    "expected": [
+      "token eyJ…[redacted 58 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "url password",
+    "text": [
+      "postgres://app:",
+      "hunter2hunter2",
+      "@db.internal:5432/macro"
+    ],
+    "expected": [
+      "postgres://…[redacted 18 chars]",
+      "@db.internal:5432/macro"
+    ],
+    "count": 1
+  },
+  {
+    "name": "token in a URL's userinfo",
+    "text": [
+      "https://gh",
+      "p_AbCdEfGhIjKlMnOpQrStUvWxYz0123456789:x-oauth-basic",
+      "@github.com/o/r.git"
+    ],
+    "expected": [
+      "https://…[redacted 54 chars]@github.com/o/r.git"
+    ],
+    "count": 1
+  },
+  {
+    "name": "password field",
+    "text": [
+      "DB_PASSWORD=",
+      "correct-Horse-9"
+    ],
+    "expected": [
+      "DB_PASSWORD=…[redacted 15 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a field's name never hides a secret",
+    "text": [
+      "sk-ant-xox",
+      "b-AKIApass",
+      "word=xox",
+      "b------BEGIN ",
+      "PRIVATE KEY-----"
+    ],
+    "expected": [
+      "sk-ant-xoxb-…[redacted 12 chars]=xoxb-…[redacted 10 chars] ",
+      "PRIVATE KEY-----"
+    ],
+    "count": 2
+  },
+  {
+    "name": "secret field in JSON",
+    "text": [
+      "{\"client_secret\": \"",
+      "Zq8vL2mN4pR6tX0y\"}"
+    ],
+    "expected": [
+      "{\"client_secret\": \"…[redacted 16 chars]\"}"
+    ],
+    "count": 1
+  },
+  {
+    "name": "private key block",
+    "text": [
+      "a\n-----BEGIN RSA ",
+      "PRIVATE KEY-----\nMIIEow\nIBAAK\n-----END RSA ",
+      "PRIVATE KEY-----\nb"
+    ],
+    "expected": [
+      "a\n-----BEGIN RSA ",
+      "PRIVATE KEY-----…[redacted 43 chars]\nb"
+    ],
+    "count": 1
+  },
+  {
+    "name": "cut private key block",
+    "text": [
+      "-----BEGIN RSA ",
+      "PRIVATE KEY-----\nMIIEow"
+    ],
+    "expected": [
+      "-----BEGIN RSA ",
+      "PRIVATE KEY-----…[redacted 7 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "openssh private key",
+    "text": [
+      "-----BEGIN OPENSSH ",
+      "PRIVATE KEY-----\nabc\n-----END OPENSSH ",
+      "PRIVATE KEY-----"
+    ],
+    "expected": [
+      "-----BEGIN OPENSSH ",
+      "PRIVATE KEY-----…[redacted 38 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a key right after another",
+    "text": [
+      "AIza",
+      "SyAbCdEfGhIjKlMnOpQrStUvWxYz0123456",
+      "sk-",
+      "ant-api03-AbCdEfGhIjKlMnOpQrStUvWx"
+    ],
+    "expected": [
+      "AIza…[redacted 35 chars]sk-ant-…[redacted 30 chars]"
+    ],
+    "count": 2
+  },
+  {
+    "name": "a cut block right before another",
+    "text": [
+      "-----BEGIN ",
+      "PRIVATE KEY-----ghp_",
+      "-----BEGIN ",
+      "PRIVATE KEY-----"
+    ],
+    "expected": [
+      "-----BEGIN ",
+      "PRIVATE KEY-----…[redacted 4 chars]-----BEGIN ",
+      "PRIVATE KEY-----"
+    ],
+    "count": 1
+  },
+  {
+    "name": "token in a URL's scheme",
+    "text": [
+      "db+xox",
+      "b-1234567890-abcdefghij://u:pw@host"
+    ],
+    "expected": [
+      "db+xoxb-…[redacted 21 chars]://…[redacted 4 chars]@host"
+    ],
+    "count": 2
+  },
+  {
+    "name": "token in a scheme that runs on from a mask's start",
+    "text": [
+      "…[redactedxox",
+      "b-xox",
+      "b-xox",
+      "b-postgres://u:xoxb-@"
+    ],
+    "expected": [
+      "…[redactedxoxb-xoxb-…[redacted 13 chars]://…[redacted 7 chars]@"
+    ],
+    "count": 2
+  },
+  {
+    "name": "path pieces before a random one that read as base64 together",
+    "text": [
+      "blob 9fQ+x2Lm7Wd/Zr8+Kw4Pq7Tn3Bv/Hb5cVy3Nd8Rf2Gk6Mp9Ws4Jt1Xe"
+    ],
+    "expected": [
+      "blob …[redacted 28 chars]…[redacted 27 chars]"
+    ],
+    "count": 2
+  },
+  {
+    "name": "access key in a private key's label",
+    "text": [
+      "-----BEGIN AKI",
+      "A1234567890ABCDEF ",
+      "PRIVATE KEY-----\nMIIEow\n-----END ",
+      "PRIVATE KEY-----"
+    ],
+    "expected": [
+      "-----BEGIN AKIA…[redacted 16 chars] ",
+      "PRIVATE KEY-----…[redacted 33 chars]"
+    ],
+    "count": 2
+  },
+  {
+    "name": "token after a JSON escape",
+    "text": [
+      "{\"title\":\"Tokens\\nxox",
+      "b-1234567890-abcdefghij\"}"
+    ],
+    "expected": [
+      "{\"title\":\"Tokens\\nxoxb-…[redacted 21 chars]\"}"
+    ],
+    "count": 1
+  },
+  {
+    "name": "emoji in a URL's userinfo",
+    "text": [
+      "https://😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀😀:Passw0rd1",
+      "@db"
+    ],
+    "expected": [
+      "https://…[redacted 90 chars]",
+      "@db"
+    ],
+    "count": 1
+  },
+  {
+    "name": "emoji make no password long",
+    "text": [
+      "pass",
+      "word=😀😀😀😀1"
+    ]
+  },
+  {
+    "name": "a kelvin sign folds to k",
+    "text": [
+      "api_Key=",
+      "Abcd1234efgh"
+    ],
+    "expected": [
+      "api_Key=…[redacted 12 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a byte order mark is no space",
+    "text": [
+      "Bearer﻿AbCd1234EfGh5678"
+    ]
+  },
+  {
+    "name": "a header longer than the window is masked whole",
+    "text": [
+      "Cookie: a=xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx; sid=0123456789abcdef0123456789abcdef"
+    ],
+    "expected": [
+      "Cookie: …[redacted 1140 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a long name before a password",
+    "text": [
+      "SOME_SERVICE_PRODUCTION_DATABASE_PASS",
+      "WORD=Hunter2isGood"
+    ],
+    "expected": [
+      "SOME_SERVICE_PRODUCTION_DATABASE_PASSWORD=…[redacted 13 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a re_ token is no public id",
+    "text": [
+      "re",
+      "_AbCdEfGh12345678IjKlMnOp"
+    ],
+    "expected": [
+      "…[redacted 27 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a public id's path keeps no secret",
+    "text": [
+      "acct_1234/R7tKq2LmZ8vXw3NpBj6YcHs1"
+    ],
+    "expected": [
+      "acct_1234/…[redacted 24 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a lower case cookie",
+    "text": [
+      "Cookie: sid=lowercaseonlysessionvalue"
+    ],
+    "expected": [
+      "Cookie: …[redacted 29 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "random token after a label",
+    "text": [
+      "Verification Token Q2xhdWRlUmVkYWN0aW9u7Tst"
+    ],
+    "expected": [
+      "Verification Token …[redacted 24 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "hex after a secret label",
+    "text": [
+      "Signing Secret 8f14e45fceea167a5a36dedd4bea2543"
+    ],
+    "expected": [
+      "Signing Secret …[redacted 32 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "token in a query",
+    "text": [
+      "https://api.example.com/oauth?client=a1&token=R7tKq2LmZ8vXw3NpBj6YcHs1"
+    ],
+    "expected": [
+      "https://api.example.com/oauth?client=a1&token=…[redacted 24 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "hex api key field",
+    "text": [
+      "api_key: 8f14e45fceea167a5a36dedd4bea2543"
+    ],
+    "expected": [
+      "api_key: …[redacted 32 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "base64 blob",
+    "text": [
+      "blob aB3dE9fG+1hIj/K2lMnO4pQrS5tUvW== end"
+    ],
+    "expected": [
+      "blob …[redacted 32 chars] end"
+    ],
+    "count": 1
+  },
+  {
+    "name": "slash-separated random pieces",
+    "text": [
+      "R7tKq2LmZ8vXw3NpBj6YcHs1/Q2xhdWRlUmVkYWN0aW9u7Tst"
+    ],
+    "expected": [
+      "…[redacted 24 chars]/…[redacted 24 chars]"
+    ],
+    "count": 2
+  },
+  {
+    "name": "hex under a secret's key",
+    "text": [
+      "8f14e45fceea167a5a36dedd4bea2543"
+    ],
+    "label": "api_key",
+    "expected": [
+      "…[redacted 32 chars]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "hex under another key",
+    "text": [
+      "8f14e45fceea167a5a36dedd4bea2543"
+    ],
+    "label": "commit"
+  },
+  {
+    "name": "snapshot",
+    "text": [
+      "- heading \"OAuth Tokens\" [level=2] [ref=e7]\n- textbox \"Bot User OAuth Token\" [ref=e12]: xox",
+      "b-1234567890-0987654321-AbCdEfGhIjKlMnOpQrStUv\n- button \"Copy\" [ref=e13]\n- textbox \"Signing Secret\" [ref=e15]: 8f14e45fceea167a5a36dedd4bea2543"
+    ],
+    "expected": [
+      "- heading \"OAuth Tokens\" [level=2] [ref=e7]\n- textbox \"Bot User OAuth Token\" [ref=e12]: xoxb-…[redacted 44 chars]\n- button \"Copy\" [ref=e13]\n- textbox \"Signing Secret\" [ref=e15]: …[redacted 32 chars]"
+    ],
+    "count": 2
+  },
+  {
+    "name": "known values by name",
+    "text": [
+      "{\"output\":\"key=macro-key-",
+      "0123456789abcdef and relay-capability-",
+      "token-xyz\"}"
+    ],
+    "known": [
+      {
+        "name": "MACRO_API_KEY",
+        "value": [
+          "macro-key-",
+          "0123456789abcdef"
+        ]
+      },
+      {
+        "name": "relay",
+        "value": [
+          "relay-capability-",
+          "token-xyz"
+        ]
+      },
+      {
+        "name": "PIN",
+        "value": [
+          "1234"
+        ]
+      }
+    ],
+    "expected": [
+      "{\"output\":\"key=…[redacted MACRO_API_KEY] and …[redacted relay]\"}"
+    ],
+    "count": 2
+  },
+  {
+    "name": "short known values stay",
+    "text": [
+      "pin 1234, ordinary words"
+    ],
+    "known": [
+      {
+        "name": "MACRO_API_KEY",
+        "value": [
+          "macro-key-",
+          "0123456789abcdef"
+        ]
+      },
+      {
+        "name": "relay",
+        "value": [
+          "relay-capability-",
+          "token-xyz"
+        ]
+      },
+      {
+        "name": "PIN",
+        "value": [
+          "1234"
+        ]
+      }
+    ]
+  },
+  {
+    "name": "a nameless known value",
+    "text": [
+      "echo s3cr3t-value-here"
+    ],
+    "known": [
+      {
+        "value": [
+          "s3cr3t-",
+          "value-here"
+        ]
+      }
+    ],
+    "expected": [
+      "echo …[redacted]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "a known value containing another",
+    "text": [
+      "AAAABBBBCCCCDDDD"
+    ],
+    "known": [
+      {
+        "name": "SHORT",
+        "value": [
+          "BBBBCCCC"
+        ]
+      },
+      {
+        "name": "LONG",
+        "value": [
+          "AAAABBBB",
+          "CCCCDDDD"
+        ]
+      }
+    ],
+    "expected": [
+      "…[redacted LONG]"
+    ],
+    "count": 1
+  },
+  {
+    "name": "kept: doc 550e8400-e29b-41d4-a716-446655440000",
+    "text": [
+      "doc 550e8400-e29b-41d4-a716-446655440000 opened"
+    ]
+  },
+  {
+    "name": "kept: bot|0192f0c4-7a1e-7c3b-9d2e-5f6a7b8c9d0e",
+    "text": [
+      "bot|0192f0c4-7a1e-7c3b-9d2e-5f6a7b8c9d0e"
+    ]
+  },
+  {
+    "name": "kept: commit 9fceb02d0ae598e95dc970b74767f1937",
+    "text": [
+      "commit 9fceb02d0ae598e95dc970b74767f19372d61af8"
+    ]
+  },
+  {
+    "name": "kept: sha256 e3b0c44298fc1c149afbf4c8996fb9242",
+    "text": [
+      "sha256 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    ]
+  },
+  {
+    "name": "kept: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "text": [
+      "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+    ]
+  },
+  {
+    "name": "kept: https://macro.com/app/md/550e8400-e29b-4",
+    "text": [
+      "https://macro.com/app/md/550e8400-e29b-41d4-a716-446655440000"
+    ]
+  },
+  {
+    "name": "kept: /home/agent/state/private/owner/screensh",
+    "text": [
+      "/home/agent/state/private/owner/screenshots/1764600000000.png"
+    ]
+  },
+  {
+    "name": "kept: agentSessionLogSubscription",
+    "text": [
+      "agentSessionLogSubscription"
+    ]
+  },
+  {
+    "name": "kept: MacroAgentSessionLogAppended",
+    "text": [
+      "MacroAgentSessionLogAppended"
+    ]
+  },
+  {
+    "name": "kept: useFeatureFlagEnabledForTeam2024.ts",
+    "text": [
+      "useFeatureFlagEnabledForTeam2024.ts"
+    ]
+  },
+  {
+    "name": "kept: iPhone15ProMaxUserAgentString",
+    "text": [
+      "iPhone15ProMaxUserAgentString"
+    ]
+  },
+  {
+    "name": "kept: handleOAuth2CallbackForGoogle",
+    "text": [
+      "handleOAuth2CallbackForGoogle"
+    ]
+  },
+  {
+    "name": "kept: FormSubmissionReceivedEventV2Handler",
+    "text": [
+      "FormSubmissionReceivedEventV2Handler"
+    ]
+  },
+  {
+    "name": "kept: internationalization_and_localization",
+    "text": [
+      "internationalization_and_localization"
+    ]
+  },
+  {
+    "name": "kept: sk-loading-spinner-2-wide-variant",
+    "text": [
+      "sk-loading-spinner-2-wide-variant"
+    ]
+  },
+  {
+    "name": "kept: xoxo-friends-of-the-fan-club",
+    "text": [
+      "xoxo-friends-of-the-fan-club"
+    ]
+  },
+  {
+    "name": "kept: see the bearer access_token_documentatio",
+    "text": [
+      "see the bearer access_token_documentation_page"
+    ]
+  },
+  {
+    "name": "kept: trace 4bf92f3577b34da6a3ce929d0e0e4736",
+    "text": [
+      "trace 4bf92f3577b34da6a3ce929d0e0e4736"
+    ]
+  },
+  {
+    "name": "kept: https://example.com/users/507f1f77bcf86c",
+    "text": [
+      "https://example.com/users/507f1f77bcf86cd799439011"
+    ]
+  },
+  {
+    "name": "kept: https://docs.example.com/document/d/1Bxi",
+    "text": [
+      "https://docs.example.com/document/d/1BxiMVs0XRA5nFMdKvBdBZjgmUUqptlbs74OgvE2upms/edit"
+    ]
+  },
+  {
+    "name": "kept: pi_3MtwBwLkdIwHu7ix28a3tqPa",
+    "text": [
+      "pi_3MtwBwLkdIwHu7ix28a3tqPa"
+    ]
+  },
+  {
+    "name": "kept: risk-assessment-2026-q3-report-final",
+    "text": [
+      "risk-assessment-2026-q3-report-final"
+    ]
+  },
+  {
+    "name": "kept: pk_live_AbCdEfGhIjKlMnOp0123",
+    "text": [
+      "pk_live_AbCdEfGhIjKlMnOp0123"
+    ]
+  },
+  {
+    "name": "kept: - textbox \"Bot User OAuth Token\" [ref=e1",
+    "text": [
+      "- textbox \"Bot User OAuth Token\" [ref=e12]"
+    ]
+  },
+  {
+    "name": "kept: <img src=\"data:image/png;base64,iVBORw0K",
+    "text": [
+      "<img src=\"data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==\">"
+    ]
+  },
+  {
+    "name": "kept: short Ab3dEf9h",
+    "text": [
+      "short Ab3dEf9h"
+    ]
+  },
+  {
+    "name": "kept: the Authorization header is how you sign",
+    "text": [
+      "the Authorization header is how you sign in"
+    ]
+  },
+  {
+    "name": "kept: password: required",
+    "text": [
+      "password: required"
+    ]
+  },
+  {
+    "name": "kept: Basic instructions for everyone",
+    "text": [
+      "Basic instructions for everyone"
+    ]
+  },
+  {
+    "name": "kept: https://host.example.com:8080/path",
+    "text": [
+      "https://host.example.com:8080/path"
+    ]
+  },
+  {
+    "name": "kept: sk-all-lower-case-words-here-and-more",
+    "text": [
+      "sk-all-lower-case-words-here-and-more"
+    ]
+  },
+  {
+    "name": "kept: xoxb-…[redacted 44 chars]",
+    "text": [
+      "xoxb-…[redacted 44 chars]"
+    ]
+  },
+  {
+    "name": "kept: -----BEGIN private key-----…[redacted 33",
+    "text": [
+      "-----BEGIN ",
+      "PRIVATE KEY-----…[redacted 33 chars]"
+    ]
+  },
+  {
+    "name": "kept: Authorization: Bearer …[redacted 28 char",
+    "text": [
+      "Authorization: Bearer …[redacted 28 chars]"
+    ]
+  },
+  {
+    "name": "kept: postgres://…[redacted 18 chars]@db",
+    "text": [
+      "postgres://…[redacted 18 chars]",
+      "@db"
+    ]
+  }
+]

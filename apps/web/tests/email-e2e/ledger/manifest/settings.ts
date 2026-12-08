@@ -486,7 +486,7 @@ export const settings = {
       trigger:
         'dialog "Connect email", button "Gmail" or "Outlook / Microsoft 365"',
       source: [
-        'src/features/inbox/AddInboxDialog.tsx',
+        'src/features/inbox/AddInboxFlow.tsx',
         'src/lib/core/email-link/ProviderDialog.tsx',
       ],
     },
@@ -496,7 +496,7 @@ export const settings = {
       fn: ['F-006'],
       action: 'Cancel the Add inbox dialog',
       trigger: 'button "Cancel" / dismiss',
-      source: ['src/features/inbox/AddInboxDialog.tsx'],
+      source: ['src/features/inbox/AddInboxFlow.tsx'],
     },
     {
       id: 'AX-031',
@@ -748,10 +748,10 @@ export const settings = {
       id: 'STX-001',
       surface: 'SX-01',
       fn: ['F-189'],
-      state: '"Loading accounts…"',
+      state: '"Loading accounts"',
       trigger: 'links query pending',
       source: ['src/features/settings/email-settings.tsx'],
-      note: 'tested: the "Loading accounts…" of Read receipts, which reads the same list; the Accounts section shows its own only when the list was never read',
+      note: 'tested: the "Loading accounts" of Read receipts, which reads the same list; the Accounts section shows its own only when the list was never read',
     },
     {
       id: 'STX-002',
@@ -765,7 +765,7 @@ export const settings = {
       id: 'STX-003',
       surface: 'SX-01',
       fn: ['F-148'],
-      state: '"Loading signatures…" / "Loading signature…"',
+      state: '"Loading signatures"',
       trigger: 'links query pending',
       source: ['src/features/settings/email-settings.tsx'],
     },
@@ -850,9 +850,17 @@ export const settings = {
       surface: 'SX-01',
       fn: ['F-009'],
       state:
-        'Toast "Inbox removed" / "Failed to remove inbox. Please try again."',
-      trigger: 'DELETE /email/links/{id} result',
-      source: ['src/features/settings/Email.tsx'],
+        'Toast "<address> removed" after owned inbox deletion / "Inbox removed" after shared access removal / "Failed to remove inbox. Please try again."',
+      trigger:
+        'Owned inbox disappears after this tab requested removal / DELETE /email/links/{id} result',
+      source: [
+        'src/features/settings/Email.tsx',
+        'src/lib/queries/email/link.ts',
+      ],
+      toasts: [
+        'src/lib/queries/email/link.ts#emailAccounts.removed',
+        'src/lib/queries/email/link.ts#Inbox removed',
+      ],
     },
     {
       id: 'STX-011',
@@ -926,7 +934,7 @@ export const settings = {
       surface: 'SX-03',
       fn: ['F-157'],
       state:
-        'Toast "Calendar turned off" / "Failed to turn off calendar. Please try again."',
+        'The dialog closes and the inbox offers "Enable calendar for <address>" in place of Turn off (no notice); toast "Failed to turn off calendar. Please try again." when the request fails',
       trigger: 'turn-off result',
       source: ['src/features/calendar/components/TurnOffCalendarDialog.tsx'],
     },
@@ -957,7 +965,7 @@ export const settings = {
       surface: 'SX-04',
       fn: ['F-151'],
       state:
-        'Toasts "Signature imported from Gmail", "No signature found in Gmail", "Failed to import signature. Please try again."; inline "Couldn\'t import images from your Gmail signature. …"; button "Importing…"',
+        'The imported signature shows in the editor (no notice); toasts "No signature found in Gmail", "Failed to import signature. Please try again."; inline "Couldn\'t import images from your Gmail signature. …"; button "Importing…"',
       trigger: 'import result',
       source: [
         'src/features/settings/SignatureSection.tsx',

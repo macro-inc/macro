@@ -298,6 +298,43 @@ describe('thread state with an injected source', () => {
       }
     }));
 
+  it('shows a draft Draft reply wrote after a discard, but never the discarded one', () =>
+    createRoot((dispose) => {
+      try {
+        const discarded = message('discarded', {
+          is_draft: true,
+          replying_to_id: 'parent',
+          updated_at: '2026-09-01T10:00:00Z',
+        });
+        const written = message('written', {
+          is_draft: true,
+          replying_to_id: 'parent',
+          updated_at: '2026-09-01T11:00:00Z',
+        });
+        const [snapshot, setSnapshot] = createSignal<EmailThread | undefined>(
+          thread([message('parent'), discarded])
+        );
+        const [kept, setKept] = createSignal<readonly string[]>(['discarded']);
+        const state = createEmailThreadState(
+          createThreadContext({ thread: snapshot }),
+          {},
+          kept
+        );
+        state.drafts.deleteDraftForMessage('parent');
+
+        setSnapshot(thread([message('parent'), written]));
+        expect(state.drafts.getDraftForMessage('parent')).toBeUndefined();
+        setKept(['discarded', 'written']);
+        expect(state.drafts.getDraftForMessage('parent')).toEqual(written);
+        setSnapshot(thread([message('parent'), discarded]));
+        expect(state.drafts.getDraftForMessage('parent')).toBeUndefined();
+        setSnapshot(thread([message('parent'), written]));
+        expect(state.drafts.getDraftForMessage('parent')).toEqual(written);
+      } finally {
+        dispose();
+      }
+    }));
+
   it('stops offering a reply draft once a snapshot shows it was sent', () =>
     createRoot((dispose) => {
       try {
@@ -390,6 +427,14 @@ function shownCards(state: EmailThreadState, showMiddle: boolean) {
 const READ = ['a', 'b', 'c', 'd', 'e', 'f'].map((id) => message(id));
 
 describe('what an open thread keeps as mail arrives', () => {
+  it('expands an older card whose optimistic read is rolled back after reopening', () => {
+    const open = openThread(thread([message('a'), message('b')]));
+    expect(open.cards()).toEqual(['a…', 'b']);
+
+    open.setSnapshot(thread([message('a', { is_read: false }), message('b')]));
+    expect(open.cards()).toEqual(['a', 'b']);
+  });
+
   it('keeps the cards the reader sees when new mail arrives', () => {
     const open = openThread(thread(READ));
     expect(open.cards()).toEqual(['a…', 'e…', 'f']);

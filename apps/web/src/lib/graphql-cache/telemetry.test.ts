@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 // Written by the engine's excerpt; `query_telemetry/test.rs` checks it.
-import engineExcerpt from '../../../../../crates/client/cache-turso/src/query_telemetry/excerpt.json';
+import engineExcerpt from '../../../../../crates/local_cache/cache_turso/src/query_telemetry/excerpt.json';
 import {
   browserCacheTelemetryContext,
   type CacheTelemetryEnvelope,
@@ -194,6 +194,11 @@ describe('cache telemetry privacy contract', () => {
       queueDepth: 2,
       proofMs: 4,
       proofFailed: true,
+      prepareMs: 30,
+      slices: 3,
+      longestSliceMs: 12,
+      writeCommitMs: 25,
+      readsBetweenMs: 900,
     } as const;
     expect(isCacheTelemetryObservation(slowRequest)).toBe(true);
     reporter.emit(slowRequest);

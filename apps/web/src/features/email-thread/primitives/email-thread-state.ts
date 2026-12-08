@@ -113,7 +113,8 @@ export type EmailThreadState = {
     open: Accessor<boolean>;
     messageId: Accessor<string | undefined>;
     setOpen: (open: boolean) => void;
-    openForMessage: (id: string) => void;
+    openForMessage: (id: string, rewrite?: boolean) => void;
+    rewrite: Accessor<boolean>;
     close: () => void;
   };
   replyRequest: {
@@ -178,7 +179,8 @@ export type EmailThreadState = {
 
 export function createEmailThreadState(
   threadContext: EmailThreadContext,
-  host: EmailThreadHost = {}
+  host: EmailThreadHost = {},
+  keptDrafts?: Accessor<readonly string[]>
 ): EmailThreadState {
   const threadSnapshot = createThreadSnapshot(threadContext.source);
   const selected = createMemo(() => {
@@ -384,6 +386,7 @@ export function createEmailThreadState(
     if (messageId) setBottomReplyOn(messageId, open);
     else if (!open) setBottomReplies(undefined);
   };
+  const [rewriteMobileDraft, setRewriteMobileDraft] = createSignal(false);
   const [mobileReplyComposerOpen, setMobileReplyComposerOpen] =
     createSignal(false);
   const [mobileReplyComposerMessageId, setMobileReplyComposerMessageId] =
@@ -419,7 +422,7 @@ export function createEmailThreadState(
       : navigationTarget().messageId;
   const hasHandledTarget = () => handledTarget() === navigationTarget();
 
-  const threadDrafts = createThreadDrafts(selected);
+  const threadDrafts = createThreadDrafts(selected, keptDrafts);
   // A reply to a sent message answers the server's id, even while the thread
   // still shows that message under the id it was sent under. It belongs to
   // the card that copy stands in for, as an open reply does.
@@ -597,9 +600,11 @@ export function createEmailThreadState(
     },
     mobileReplyComposer: {
       open: mobileReplyComposerOpen,
+      rewrite: rewriteMobileDraft,
       messageId: mobileReplyComposerMessageId,
       setOpen: setMobileReplyComposerOpen,
-      openForMessage: (id: string) => {
+      openForMessage: (id: string, rewrite = false) => {
+        setRewriteMobileDraft(rewrite);
         setMobileReplyComposerMessageId(id);
         setMobileReplyComposerOpen(true);
       },

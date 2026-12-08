@@ -2,8 +2,11 @@
 
 Runbook for the search indexer monitors in
 [`monitors/search-freshness.ts`](../../infra/stacks/monitoring/monitors/search-freshness.ts).
-They post to the Alerts channel and never page. The Search freshness dashboard
-graphs each one; its header lists the metrics they read.
+The definitions route notifications to the Alerts channel without paging.
+Check the [monitor migration mapping](../../infra/stacks/observability/nixos/grafana-provisioning/datadog/MAPPING.md)
+and the deployed alert rules before relying on those notifications; source
+definitions alone do not establish that a monitor fired. The Search freshness
+dashboard graphs each one; its header lists the metrics they read.
 
 The target: 99% of live changes searchable within 60 s per entity type, and
 99.9% within 5 minutes, over 7 days. A change that never reaches search counts
@@ -27,7 +30,19 @@ children, which carry `partition`, `offset`, `event_type`, `entity_id` and
 
 The oldest unindexed change of a non-email entity type has been older than
 60 s for five minutes (warning: 30 s). The age is measured from the event's
-Kafka timestamp, so it includes time the event waited behind others.
+Kafka timestamp once received, so it includes time the event waited behind
+others. Before receipt, the sampler estimates age from observed watermarks
+and fetch queues. An unset application position after reassignment is not
+evidence of pending work: fresh fetch statistics can confirm it is caught up.
+
+Use `search.backlog_sample` spans for elevated or unknown readings. They record
+`topic`, `partition`, `position`, `high_watermark`, `oldest_open_offset`,
+`observed_position`, `prefetched`, `statistics_age_ms`, `rebalance_count`,
+`age_ms` and `age_source` (`open_record`, `watermark`, `inherited`, `prefetched`,
+`caught_up`, `unknown`). Statistics arrive every 10 s and expire after 30 s;
+known unfinished work keeps aging when the poll loop stops delivering them.
+Compare the backlog with processed-event lag and throughput before concluding
+that a quiet partition's rising gauge means indexing stopped.
 
 - **Processing has stopped** (the outcome panel is flat for the live entity
   types, everything but email): the live lane's consumer is stalled.
@@ -245,7 +260,7 @@ gone by the time the alert arrives.
   cause is a prefix query that expands only the first few hundred words of a
   shard starting with the prefix, before permission filtering, as
   `match_phrase_prefix` with `max_expansions` 256 did; the probe's word sorts
-  after them. Check how `crates/opensearch_client/src/search/query.rs`
+  after them. Check how `crates/clients/vendors/opensearch_client/src/search/query.rs`
   (`child_content_query`) builds content prefixes, and what deployed last.
 - To reproduce, as any user: create a private document whose body is one word
   `conzz` plus random letters, wait until an exact search finds that word,

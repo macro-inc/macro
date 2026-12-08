@@ -38,6 +38,8 @@ import {
 } from './behavior/agent/budget.ts';
 import { processStops } from './behavior/agent/computer.ts';
 import { guards } from './behavior/agent/guards/index.ts';
+import { mailEvent } from './behavior/agent/guards/mail-wake.ts';
+import { homeSwitches } from './behavior/agent/home-switches.ts';
 import { agentPi, type SessionKind } from './behavior/agent/pi/index.ts';
 import { profile } from './behavior/agent/profile.ts';
 import { readRestored } from './behavior/agent/restored.ts';
@@ -53,8 +55,10 @@ import {
 } from './behavior/capabilities/chat/entry.ts';
 import { receipts } from './behavior/capabilities/chat/receipts.ts';
 import { restarter } from './behavior/capabilities/heartbeat/restart.ts';
+import { isHelloScript } from './behavior/capabilities/identity/prompt.ts';
 import { screenPorts } from './behavior/capabilities/screen/context.ts';
 import { wakeStatus } from './behavior/capabilities/status/context.ts';
+import { importedNames } from './behavior/capabilities/status/signals.ts';
 import { steerPorts } from './behavior/capabilities/steer/context.ts';
 import { diagnosisEvent } from './behavior/capabilities/telemetry/diagnosis.ts';
 import {
@@ -133,20 +137,14 @@ const started = await orExit(startup(process.env));
 export const mcpServers = started.mcpServers;
 /** The argv prefix every child process runs under on a computer. */
 export const childSandbox = started.sandbox;
-const built = await orExit(
-  makeBase(
-    started,
-    runsTheAgent
-      ? (keys) =>
-          console.warn(
-            JSON.stringify({ event: 'teammate.settings.legacy_keys', keys })
-          )
-      : undefined
-  )
-);
+const built = await orExit(makeBase(started));
 
 export const base = built.base;
 export const wiring = built.wiring;
+
+// The owner's day (`config.timeZone`) is Macro's answer as the agent starts;
+// scripts read the one the agent's process last learned.
+if (runsTheAgent) await wiring.ownerTimeZone.learn();
 
 // A key a newer template added, or a typo: ignored, and said once per start.
 if (runsTheAgent && base.config.unknownSettings.length > 0)
@@ -366,6 +364,9 @@ const precheck = async (
 // along). If this process can't check, the script's own process does. Each
 // script is written to the repository, so it can import its packages, under
 // a fresh name, and only for as long as it takes to import it.
+/** The span attribute naming the functions a script imports. */
+const scriptImportsAttribute = 'agent.script_imports';
+
 /** How a script's process ended, as its span says. */
 const outcomeOf = (code: number): 'timed_out' | 'exited' | 'failed' => {
   if (code === timedOut) return 'timed_out';
@@ -381,6 +382,13 @@ export const scripts: Scripts = {
     trace(scriptSpan, async (span) => {
       if (options.wakeId !== undefined)
         span.set(wakeIdAttribute, options.wakeId);
+      // The functions it imports, by name only: the script's own process takes
+      // its spans with it when its time limit kills it, so this span is all a
+      // hung script leaves to say what it was waiting on.
+      span.set(
+        scriptImportsAttribute,
+        importedNames(source).slice(0, 20).join(',')
+      );
       // Whether the script's process was stopped at its time limit.
       let stopped = false;
       const executed = await inSubprocess({
@@ -389,10 +397,19 @@ export const scripts: Scripts = {
           // One deadline for the check and the run: the run gets what the
           // check left.
           const startedAt = performance.now();
-          const checked = await precheck(
-            source,
-            Math.min(checkDeadlineMs, timeoutMs)
-          );
+          // A new agent's hello is checked already (`isHelloScript`): its
+          // first wake never waits on a cold checker.
+          const hello = isHelloScript(source);
+          if (hello) {
+            span.set('agent.script_check.prechecked', 'hello');
+            span.set(
+              'agent.intro.since_start_ms',
+              Math.round(process.uptime() * 1000)
+            );
+          }
+          const checked: Precheck = hello
+            ? { kind: 'checked', errors: undefined }
+            : await precheck(source, Math.min(checkDeadlineMs, timeoutMs));
           // Why this process didn't check it, so its own process checks it cold.
           if (checked.kind === 'unchecked')
             span.set('agent.script_check.skipped', checked.why);
@@ -488,13 +505,15 @@ const replyRuns = receipts({
 });
 
 // The tool host's commands and the desktop's MCP servers get the baseline, a
-// way back into this agent with no key, and its git identity: nothing else
-// of this process.
+// way back into this agent with no key, its git identity and where spans go:
+// nothing else of this process.
 const toolEnvironment = async () =>
   childEnvironment(process.env, {
     ...(await wiring.relayed()),
     ...launcher,
     ...(await base.environment()),
+    // Where spans go, so a `bin/agent` the shell runs exports its own.
+    ...telemetryEnvironment(process.env),
   });
 
 const sessionStore = sessionFiles({
@@ -553,11 +572,17 @@ const side = sideCalls({
 
 /** Pi's own directory, kept empty: wakes, calls and side runs open their sessions there. */
 const piDirectory = base.join(base.state.run(piOwner), piAgentDirectory);
+// Every session's `<current_time>`: the owner's zone as Macro answers it.
+const time = {
+  now: () => base.clock.now(),
+  ownerZone: wiring.ownerTimeZone.current,
+};
 // Wakes and calls get the packaged skills; side runs only their area's own tools.
 const openSession = piSessions({
   runtime: models,
   agentDirectory: piDirectory,
   skills: [packagedSkills],
+  time: { ...time, askOwner: true },
 });
 
 const toolHost = (environment: Readonly<Record<string, string>>) =>
@@ -570,6 +595,7 @@ const sideRun = sideRuns({
     runtime: models,
     agentDirectory: piDirectory,
     skills: [],
+    time: { ...time, askOwner: false },
   }),
   spend,
   room: dailyRoom({
@@ -598,12 +624,32 @@ const harness = {
 /** Notes for running wakes, and which wakes are running: the steer area's, on the same disk. */
 export const steer = steerPorts(base);
 
+/** The teammate's Home Manager switches since the last wake, as spans (`behavior/agent/home-switches.ts`). */
+const reportHomeSwitches = homeSwitches({
+  disk: base.disk,
+  trace,
+  log: base.join(
+    base.config.home,
+    '.local',
+    'state',
+    'macro-home',
+    'activations.jsonl'
+  ),
+});
+
 const piAgent = agentPi({
   roles: base.config.roles,
   openSession,
   sessions: sessionStore,
   effects: wiring.effects,
   ended: async (run) => {
+    // Inside the wake's span: a switch it ran is its child. Never fails the wake.
+    await reportHomeSwitches().catch((error: unknown) =>
+      base.log.event('home', {
+        reported: 'failed',
+        error: error instanceof Error ? error.name : 'unknown',
+      })
+    );
     const { kind, id } = run.session;
     await copyTranscript(kind, id);
     const committed = sessionCopies.committed(kind, id);
@@ -658,7 +704,8 @@ const piAgent = agentPi({
   },
   // A reply's request lists its conversation's messages already, and a
   // diagnosis's request names its failure's fields.
-  shownInRequest: [conversationsSource, diagnosisEvent],
+  // A mail wake's request shows its id and risk; its link keys are for the guard alone.
+  shownInRequest: [conversationsSource, diagnosisEvent, mailEvent],
   processStopped: stops.stopped,
   notes: async (wakeId) => (await steer.deliver(wakeId, 'hook'))?.text,
   // A job's wake can be called off (`cancelJob`): it registers its stop, then

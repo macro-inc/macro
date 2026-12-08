@@ -1,19 +1,23 @@
 use std::sync::Mutex;
 
-use ai_billing::DisabledAiAdmissionService;
-use ai_usage::financial::{FinalizeInvocation, WriteDisposition};
-use ai_usage::{
-    AiFeature, FinancialFuture, TrackedInvocation, UsageAmount, UsageEvent, UsageRecorder,
-    UsageTracking,
-};
+use ai_billing_core::DisabledAiAdmissionService;
 use axum::{body::Body, http::Request};
 use capsolver_emulator::{CapsolverEmulator, Outcome, RecognitionScript, RecognitionType};
-use feature_flags::{FlagSnapshot, FlagValue, outbound::fake::FakeFeatureFlags};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
 use serde_json::{Value, json};
 use sqlx::PgPool;
 use tower::ServiceExt;
+use {
+    ai_usage_core::AiFeature, ai_usage_core::FinancialFuture, ai_usage_core::TrackedInvocation,
+    ai_usage_core::UsageAmount, ai_usage_core::UsageEvent, ai_usage_core::UsageRecorder,
+    ai_usage_core::UsageTracking,
+};
+use {ai_usage_core::financial::FinalizeInvocation, ai_usage_core::financial::WriteDisposition};
+use {
+    feature_flags_core::FlagSnapshot, feature_flags_core::FlagValue,
+    feature_flags_core::fake::FakeFeatureFlags,
+};
 
 use super::recognitions::{ReadAnswer, RecognitionAnswer};
 use super::solves::{Created, Polled, SolverError, TaskId};
@@ -109,7 +113,11 @@ impl UsageTracking for Observations {
         Box::pin(async { Ok(WriteDisposition::Inserted) })
     }
 
-    fn finalize(&self, evidence: FinalizeInvocation) -> FinancialFuture<'_, WriteDisposition> {
+    fn finalize(
+        &self,
+        evidence: FinalizeInvocation,
+        _: ai_usage_core::CallDiagnostics,
+    ) -> FinancialFuture<'_, WriteDisposition> {
         self.finals.lock().unwrap().push(evidence);
         Box::pin(async { Ok(WriteDisposition::Inserted) })
     }
@@ -2036,7 +2044,7 @@ async fn telemetry_records_a_recognitions_kind_and_size_but_never_its_image_or_q
 async fn a_payer_out_of_credits_is_refused_with_the_code() {
     let response = brain_refused(
         &tracing::Span::none(),
-        BrainRefusal::OutOfAiCredits(ai_billing::DenyReason::AllowanceExhausted),
+        BrainRefusal::OutOfAiCredits(ai_billing_core::DenyReason::AllowanceExhausted),
     );
     assert_eq!(response.status(), StatusCode::FORBIDDEN);
     assert_eq!(response.headers()["x-macro-refusal"], "out_of_ai_credits");

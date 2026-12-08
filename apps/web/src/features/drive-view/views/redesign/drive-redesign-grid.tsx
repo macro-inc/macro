@@ -7,6 +7,7 @@ import {
 import { SoupEntityContextMenu } from '@app/features/soup';
 import { t } from '@app/lib/i18n';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import { MenuItem } from '@core/component/ContextMenu';
 import { toast } from '@core/component/Toast/Toast';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -22,18 +23,17 @@ import {
 } from '@entity';
 import ShareIcon from '@icon/share.svg';
 import StarFillIcon from '@icon/system/fill/star-fill.svg';
+import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import DotsIcon from '@icon/system/regular/dots-three.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderPlusIcon from '@icon/system/regular/folder-plus.svg';
 import PencilIcon from '@icon/system/regular/pencil-line.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import StarIcon from '@icon/system/regular/star.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
 import UserIcon from '@icon/system/regular/user.svg';
 import UsersThreeIcon from '@icon/system/regular/users-three.svg';
 import { Key } from '@solid-primitives/keyed';
-import { createElementSize } from '@solid-primitives/resize-observer';
-import { Button, ComposerSurface, cn, Dropdown, Tooltip } from '@ui';
+import { Button, ComposerSurface, cn, Dropdown, Skeleton, Tooltip } from '@ui';
 import {
   type Accessor,
   createMemo,
@@ -46,7 +46,7 @@ import {
   Switch,
 } from 'solid-js';
 import {
-  DriveContentSkeleton,
+  DriveLoadingMoreRows,
   DriveRedesignEmptyState,
 } from '../../components/redesign/drive-empty-state';
 import { DriveGroupHeader } from '../../components/redesign/drive-group-header';
@@ -69,7 +69,11 @@ import {
   partitionFoldersAndFiles,
 } from '../../core/drive-items';
 import { isOptimisticFolderId } from '../../core/drive-optimistic-folders';
-import { gridNextIndex } from '../../core/drive-view-mode';
+import {
+  type GridBand,
+  gridBandsNextIndex,
+  gridNextIndex,
+} from '../../core/drive-view-mode';
 import { folderAncestors } from '../../core/folder-tree';
 import { createDriveBrowseState } from '../../primitives/drive-browse-state';
 import {
@@ -84,6 +88,10 @@ function GridCardMenu(props: {
 }) {
   const { host } = useDriveRedesign();
   const canMutate = () => host.canMutateEntity(props.row.entity);
+  const initiativeId = () =>
+    props.row.entity.type === 'project'
+      ? (props.row.entity.initiativeId ?? undefined)
+      : undefined;
 
   return (
     <Dropdown placement="bottom-end">
@@ -104,6 +112,21 @@ function GridCardMenu(props: {
               : t('drive.openFullView')}
           </span>
         </Dropdown.Item>
+        <Show
+          when={
+            initiativeId() && host.openInProjects ? initiativeId() : undefined
+          }
+        >
+          {(initId) => (
+            <Dropdown.Item onSelect={() => host.openInProjects?.(initId())}>
+              <ArrowSquareOutIcon
+                class="size-3.5 shrink-0"
+                aria-hidden="true"
+              />
+              <span>{t('drive.openInProjects')}</span>
+            </Dropdown.Item>
+          )}
+        </Show>
         <Show when={canMutate()}>
           <Dropdown.Item onSelect={props.onStartRename}>
             <PencilIcon class="size-3.5 shrink-0" aria-hidden="true" />
@@ -120,29 +143,43 @@ function GridCardMenu(props: {
           <ShareIcon class="size-3.5 shrink-0" aria-hidden="true" />
           <span>{t('drive.share')}</span>
         </Dropdown.Item>
-        <Dropdown.Item
-          onSelect={() =>
-            fireAndForget(
-              host.duplicateEntities([props.row.entity]),
-              'drive-grid-dup'
-            )
-          }
-        >
-          <span>{t('drive.duplicate')}</span>
-        </Dropdown.Item>
+        <Show when={!initiativeId()}>
+          <Dropdown.Item
+            onSelect={() =>
+              fireAndForget(
+                host.duplicateEntities([props.row.entity]),
+                'drive-grid-dup'
+              )
+            }
+          >
+            <span>{t('drive.duplicate')}</span>
+          </Dropdown.Item>
+        </Show>
         <Show when={canMutate()}>
           <Dropdown.Separator />
           <Dropdown.Item
             class="text-failure-ink"
-            onSelect={() =>
+            onSelect={() => {
+              const initId = initiativeId();
+              if (initId && host.deleteProject) {
+                fireAndForget(
+                  host.deleteProject(initId, props.row.entity.name),
+                  'drive-grid-delete-project'
+                );
+                return;
+              }
               fireAndForget(
                 host.trashEntitiesWithUndo([props.row.entity]),
                 'drive-grid-trash'
-              )
-            }
+              );
+            }}
           >
             <TrashIcon class="size-3.5 shrink-0" aria-hidden="true" />
-            <span>{t('drive.moveToTrash')}</span>
+            <span>
+              {initiativeId()
+                ? t('drive.deleteProject')
+                : t('drive.moveToTrash')}
+            </span>
           </Dropdown.Item>
         </Show>
       </Dropdown.Content>
@@ -222,7 +259,7 @@ function FolderGridCard(props: {
       aria-busy={isPendingFolder() || undefined}
       data-drive-card-id={props.row.id}
       class={cn(
-        'group/card relative z-[1] flex h-16 min-w-0 items-center gap-3 rounded-xl px-3.5 transition-colors select-none',
+        'group/card relative z-[1] flex h-13 min-w-0 items-center gap-2.5 rounded-xl px-3 transition-colors select-none',
         isPendingFolder()
           ? 'opacity-60 cursor-default pointer-events-none'
           : 'not-touch:hover:bg-hover',
@@ -246,7 +283,7 @@ function FolderGridCard(props: {
       }}
     >
       <div
-        class="group/icon relative flex size-8 shrink-0 items-center justify-center rounded-lg bg-inset/70 text-ink"
+        class="group/icon relative flex size-7 shrink-0 items-center justify-center rounded-lg bg-inset/70 text-ink"
         onClick={(event) => {
           if (props.selected || props.hasAnySelection) event.stopPropagation();
         }}
@@ -259,7 +296,7 @@ function FolderGridCard(props: {
               : 'opacity-100 group-hover/icon:opacity-0 group-focus-within/icon:opacity-0'
           )}
         >
-          <EntityRowIcon entity={props.row.entity} class="size-4.5" />
+          <EntityRowIcon entity={props.row.entity} class="size-4" />
         </span>
         <div
           class={cn(
@@ -311,12 +348,16 @@ function FolderGridCard(props: {
             when={props.row.subfolderCount > 0}
             fallback={
               <span class="shrink-0 whitespace-nowrap">
-                {t('drive.kindFolder')}
+                {driveKindLabel(driveItemKind(props.row.entity))}
               </span>
             }
           >
             <span class="shrink-0 whitespace-nowrap">
-              {t('drive.subfolderCount', { count: props.row.subfolderCount })}
+              {driveItemKind(props.row.entity) === 'project'
+                ? `${t('drive.kindProject')} · ${t('drive.subfolderCount', { count: props.row.subfolderCount })}`
+                : t('drive.subfolderCount', {
+                    count: props.row.subfolderCount,
+                  })}
             </span>
           </Show>
           <Show when={isShared()}>
@@ -434,15 +475,15 @@ function FileGridCard(props: {
       }}
     >
       {/* Visual preview stage */}
-      <div class="relative flex h-28 w-full items-center justify-center border-b border-edge-muted/60 bg-ink/[0.03]">
+      <div class="relative flex h-22 w-full items-center justify-center border-b border-edge-muted/60 bg-ink/[0.03]">
         {/* Decorative miniature document sheet framing the entity icon */}
-        <div class="flex size-14 flex-col items-center justify-center rounded-xl border border-edge-muted/80 bg-surface/90 shadow-xs transition-transform duration-150 group-hover/card:scale-105">
-          <span class="size-7">
+        <div class="flex size-11 flex-col items-center justify-center rounded-lg border border-edge-muted/80 bg-surface/90 shadow-xs transition-transform duration-150 group-hover/card:scale-105">
+          <span class="size-5.5">
             <EntityRowIcon entity={props.row.entity} />
           </span>
         </div>
 
-        <span class="absolute right-2.5 bottom-2 rounded-md border border-edge-muted/80 bg-surface/85 px-1.5 py-0.5 text-[10px] font-semibold tracking-wide text-ink-muted">
+        <span class="absolute right-2.5 bottom-2 rounded-md border border-edge-muted/80 bg-surface/85 px-1.5 py-0.5 text-[10px] font-medium tracking-wide text-ink-muted">
           {driveKindExtensionBadge(kind(), fileType())}
         </span>
 
@@ -498,34 +539,38 @@ function FileGridCard(props: {
       </div>
 
       {/* Card footer metadata */}
-      <div class="flex min-w-0 flex-col gap-1.5 p-3">
-        <Show
-          when={isRenamingHere()}
-          fallback={
-            <Tooltip label={props.row.entity.name} class="min-w-0 max-w-full">
-              <div class="line-clamp-2 min-h-[2.25rem] text-sm leading-snug font-medium text-ink">
-                {props.row.entity.name}
-              </div>
-            </Tooltip>
-          }
-        >
-          <InlineNameInput
-            initialValue={props.row.entity.name}
-            isFolder={false}
-            ariaLabel={t('drive.renameInputLabel', {
-              name: props.row.entity.name,
-            })}
-            disabled={inlineEdit.isPending()}
-            onCommit={(nextName) =>
-              inlineEdit.runCommit(async () => {
-                return host.renameEntityInline(props.row.entity, nextName);
-              })
+      <div class="flex min-w-0 flex-col gap-1 px-3 py-2.5">
+        {/* Two title lines tall for the name or the rename field, so every
+            card's metadata row sits at the same height */}
+        <div class="flex min-h-9 min-w-0 items-start">
+          <Show
+            when={isRenamingHere()}
+            fallback={
+              <Tooltip label={props.row.entity.name} class="min-w-0 max-w-full">
+                <div class="line-clamp-2 text-sm leading-4.5 font-medium text-ink">
+                  {props.row.entity.name}
+                </div>
+              </Tooltip>
             }
-            onCancel={inlineEdit.cancelRename}
-          />
-        </Show>
+          >
+            <InlineNameInput
+              initialValue={props.row.entity.name}
+              isFolder={false}
+              ariaLabel={t('drive.renameInputLabel', {
+                name: props.row.entity.name,
+              })}
+              disabled={inlineEdit.isPending()}
+              onCommit={(nextName) =>
+                inlineEdit.runCommit(async () => {
+                  return host.renameEntityInline(props.row.entity, nextName);
+                })
+              }
+              onCancel={inlineEdit.cancelRename}
+            />
+          </Show>
+        </div>
 
-        <div class="flex items-center justify-between gap-2 text-[11px] text-ink-muted">
+        <div class="flex h-4.5 items-center justify-between gap-2 text-[11px] text-ink-muted">
           <div class="flex min-w-0 items-center gap-1.5">
             <OwnerLabel
               ownerId={ownerId()}
@@ -535,10 +580,13 @@ function FileGridCard(props: {
             />
             <span class="truncate">{driveKindLabel(kind())}</span>
             <Show when={isShared()}>
+              {/* Tight leading keeps the "Shared" fallback pill inside the
+                  18px row, so every card matches the loading placeholder. */}
               <ShareProvenanceBadge
                 provenance={provenance()}
                 compact
                 fallbackShared
+                class="leading-tight"
               />
             </Show>
           </div>
@@ -555,10 +603,40 @@ function FileGridCard(props: {
   );
 }
 
+/** Loading placeholders at the file cards' size, in the Files band's columns. */
+function FileCardsSkeleton() {
+  return (
+    <Skeleton.Root
+      label={t('drive.loadingFiles')}
+      class="flex size-full min-h-0 flex-col p-4"
+    >
+      <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5">
+        <For each={[1, 2, 3, 4, 5, 6, 7, 8]}>
+          {() => (
+            <ComposerSurface
+              as="div"
+              class="flex flex-col overflow-hidden rounded-xl"
+            >
+              <Skeleton.Box radius="sm" class="h-22 w-full rounded-none" />
+              <div class="flex flex-col gap-1 px-3 py-2.5">
+                <div class="h-9">
+                  <Skeleton.Line width="3/4" class="leading-4.5" />
+                </div>
+                <div class="flex h-4.5 items-center">
+                  <Skeleton.Line size="xs" width="1/2" />
+                </div>
+              </div>
+            </ComposerSurface>
+          )}
+        </For>
+      </div>
+    </Skeleton.Root>
+  );
+}
+
 export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
   const { state, source, sidebar, actions } = useDriveView();
-  const { inlineEdit, host, shareProvenance, registerSelection } =
-    useDriveRedesign();
+  const { inlineEdit, host, registerSelection } = useDriveRedesign();
   const display = useDriveDisplayItems();
   const panel = useSplitPanelOrThrow();
   const createDropTarget = createFolderDropTargets({
@@ -568,7 +646,6 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
   const [containerRef, setContainerRef] = createSignal<HTMLDivElement>();
   const [viewportRef, setViewportRef] = createSignal<HTMLDivElement>();
   createScrollTopFade(viewportRef);
-  const containerSize = createElementSize(containerRef);
 
   // Selection and collapsed groups start over with every change of Drive
   // state (navigation, search, filters, sort): state.value() builds a new
@@ -626,10 +703,16 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     return [...splitBands().folders, ...splitBands().files];
   });
 
-  const estimatedColumns = () => {
-    const width = containerSize.width ?? 800;
-    return Math.max(1, Math.floor((width - 32) / 224));
-  };
+  // Each card grid as laid out, in the order `visualRows` follows, so Up and
+  // Down land on the card directly above or below at every width.
+  const layoutBands = (): GridBand[] =>
+    Array.from(
+      containerRef()?.querySelectorAll('[data-drive-card-grid]') ?? [],
+      (grid) => ({
+        count: grid.querySelectorAll('[data-drive-card-id]').length,
+        columns: getComputedStyle(grid).gridTemplateColumns.split(' ').length,
+      })
+    );
 
   onCleanup(
     registerSelection({
@@ -676,6 +759,36 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
         }
         viewContext={actionContext()}
         viewedProjectId={state.projectId()}
+        extraItems={(() => {
+          const entity = row().entity;
+          if (entity.type !== 'project' || !entity.initiativeId)
+            return undefined;
+          const initId = entity.initiativeId;
+          return (
+            <>
+              <Show when={host.openInProjects}>
+                <MenuItem
+                  text={t('drive.openInProjects')}
+                  icon={ArrowSquareOutIcon}
+                  onClick={() => host.openInProjects?.(initId)}
+                />
+              </Show>
+              <Show when={host.canMutateEntity(entity) && host.deleteProject}>
+                <MenuItem
+                  text={t('drive.deleteProject')}
+                  icon={TrashIcon}
+                  class="text-failure-ink"
+                  onClick={() =>
+                    fireAndForget(
+                      host.deleteProject!(initId, entity.name),
+                      'drive-grid-context-delete-project'
+                    )
+                  }
+                />
+              </Show>
+            </>
+          );
+        })()}
         onOpenChange={(open) => {
           if (open) browse.focus(row().id);
         }}
@@ -832,12 +945,11 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
     if (moveDir) {
       event.preventDefault();
       browse.setKeyboardNav(true);
-      const nextIndex = gridNextIndex(
-        idx,
-        list.length,
-        estimatedColumns(),
-        moveDir
-      );
+      // Only Up and Down need the layout; the rest step the flat order.
+      const nextIndex =
+        moveDir === 'up' || moveDir === 'down'
+          ? gridBandsNextIndex(idx, layoutBands(), moveDir)
+          : gridNextIndex(idx, list.length, 1, moveDir);
       const target = list[nextIndex];
       if (target) {
         browse.focus(target.id);
@@ -896,7 +1008,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
               visualRows().length === 0
             }
           >
-            <DriveContentSkeleton mode="grid" />
+            <FileCardsSkeleton />
           </Match>
           <Match when={visualRows().length === 0 && !isCreatingInlineHere()}>
             <div class="flex min-h-0 flex-1 flex-col items-center justify-center gap-3">
@@ -957,8 +1069,8 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                         isCreatingInlineHere()
                       }
                     >
-                      <section class="mb-6">
-                        <div class="mb-2.5 flex items-center justify-between">
+                      <section class="mb-5">
+                        <div class="mb-2 flex items-center justify-between">
                           <h2 class="text-xs font-semibold tracking-wide text-ink-muted uppercase">
                             {t('drive.folders')}
                           </h2>
@@ -966,11 +1078,14 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                             {splitBands().folders.length}
                           </span>
                         </div>
-                        <div class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2.5">
+                        <div
+                          data-drive-card-grid
+                          class="grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2"
+                        >
                           <Show when={isCreatingInlineHere()}>
                             <ComposerSurface
                               as="div"
-                              class="flex h-16 items-center gap-2.5 rounded-xl px-3.5 ring-2 ring-accent"
+                              class="flex h-13 items-center gap-2.5 rounded-xl px-3 ring-2 ring-accent"
                             >
                               <FolderPlusIcon
                                 class="size-5 shrink-0 text-accent"
@@ -1008,7 +1123,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                     <Show when={splitBands().files.length > 0}>
                       <section>
                         <Show when={splitBands().folders.length > 0}>
-                          <div class="mb-2.5 flex items-center justify-between">
+                          <div class="mb-2 flex items-center justify-between">
                             <h2 class="text-xs font-semibold tracking-wide text-ink-muted uppercase">
                               {t('drive.filesSection')}
                             </h2>
@@ -1017,7 +1132,10 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                             </span>
                           </div>
                         </Show>
-                        <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-3">
+                        <div
+                          data-drive-card-grid
+                          class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5"
+                        >
                           <Key each={splitBands().files} by="id">
                             {(row) => (
                               <Show
@@ -1053,24 +1171,15 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                         : bucket === 'team_or_channel'
                           ? t('drive.sharedSectionTeamOrChannelTitle')
                           : t('drive.sharedSectionPendingTitle');
-                    const hint = () =>
-                      bucket === 'direct'
-                        ? t('drive.sharedSectionDirectHint')
-                        : bucket === 'team_or_channel'
-                          ? t('drive.sharedSectionTeamOrChannelHint')
-                          : shareProvenance?.isLoading()
-                            ? t('drive.sharedSectionPendingHint')
-                            : t('drive.sharedSectionOtherHint');
                     return (
                       <section
-                        class="mb-6"
+                        class="mb-5"
                         aria-label={title()}
                         data-drive-shared-grid-section={bucket}
                       >
                         <DriveGroupHeader
                           title={title()}
                           count={group().items.length}
-                          hint={hint()}
                           icon={
                             bucket === 'direct' ? (
                               <UserIcon class="size-3.5" aria-hidden="true" />
@@ -1084,18 +1193,24 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
                           expanded={isGroupExpanded(groupKey)}
                           onToggle={() => browse.toggleGroup(groupKey)}
                           flush
-                          class="mb-3"
+                          class="mb-2.5"
                         />
                         <Show when={isGroupExpanded(groupKey)}>
                           <Show when={group().folders.length > 0}>
-                            <div class="mb-3 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2.5">
+                            <div
+                              data-drive-card-grid
+                              class="mb-2.5 grid grid-cols-[repeat(auto-fill,minmax(240px,1fr))] gap-2"
+                            >
                               <Key each={group().folders} by="id">
                                 {(row) => renderFolderCard(row)}
                               </Key>
                             </div>
                           </Show>
                           <Show when={group().files.length > 0}>
-                            <div class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-3">
+                            <div
+                              data-drive-card-grid
+                              class="grid grid-cols-[repeat(auto-fill,minmax(216px,1fr))] gap-2.5"
+                            >
                               <Key each={group().files} by="id">
                                 {(row) => renderFileCard(row)}
                               </Key>
@@ -1129,16 +1244,7 @@ export function DriveRedesignGrid(props: { onStartInlineFolder: () => void }) {
               </Show>
 
               <Show when={!display.pagesBySection() && source.isLoadingMore()}>
-                <div
-                  role="status"
-                  class="flex items-center justify-center gap-2 py-5 text-xs text-ink-muted"
-                >
-                  <SpinnerIcon
-                    class="size-3.5 animate-spin"
-                    aria-hidden="true"
-                  />
-                  <span>{t('drive.loadingMore')}</span>
-                </div>
+                <DriveLoadingMoreRows />
               </Show>
               <Show
                 when={

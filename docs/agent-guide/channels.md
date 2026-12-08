@@ -53,13 +53,21 @@ calls keep their Join and Decline actions.
 
 Every way of opening a conversation follows one rule
 (`arrivalFocusesComposer` in `features/channel/composer-arrival-focus.ts`):
-a click, Enter or Cmd+K focuses its composer, whether it opens from the Chat
-sidebar, Home, the Notifications list, search, a link or mention, a
-notification, or in a new split. Arrow keys and `j` / `k` preview conversations
-and keep focus in the list. Back/Forward, switching to a view that restores its
-last conversation (the sidebar or a `g` shortcut), and taps leave focus where
-it is, so the on-screen keyboard stays down. A click or Enter on the
-conversation already open focuses its composer again.
+Enter or Cmd+K focuses its composer, whether it opens from the Chat sidebar,
+Home, the Notifications list, search, or in a new split. A click (a row, a link
+or mention, a search result) only shows the conversation and leaves the
+keyboard where it was, so the list's keys keep working: in Notifications `e`
+marks the row done, and Enter on the row then focuses the composer. An Enter
+counts only while the keyboard is the last input, so a click after an earlier
+Enter doesn't focus. Arrow keys and `j` / `k` preview conversations and keep
+focus in the list. Back/Forward, switching to a view that restores its last
+conversation (the sidebar or a `g` shortcut), and taps leave focus where it
+is, so the on-screen keyboard stays down. Enter on the conversation already
+open focuses its composer again. Each list asks for focus from its activation
+`reason` (`'keyboard'`, not `'pointer'`). Sending from New message or a new
+DM's first message opens the conversation as a creation (`referredFrom:
+'launcher'`), so its composer keeps the keyboard. The Agents view's teammate
+DMs are separate: opening one focuses its composer.
 
 Esc steps back out. In the composer, the first Esc moves focus to the message
 list; anything in the composer that answers Esc first still does (mention and
@@ -82,8 +90,9 @@ drafts behave the same way.
 
 To check this, arrow through several conversations (focus stays in the list),
 press Enter (the composer takes focus), press Esc twice (back on the same row),
-then click another conversation and type. Repeat from Home and from the
-Notifications list.
+then click another conversation (focus stays on its row) and press Enter (the
+composer takes focus). Repeat from Home and from the Notifications list, where
+`e` after a click marks the row done.
 
 ## Message links
 
@@ -113,9 +122,7 @@ including underscores and other Markdown punctuation in it.
 Verify a bare App Store URL on desktop and mobile, a percent-encoded URL, a URL
 containing Markdown punctuation, a URL with `_` sent right after pasting it,
 and Remove link → send → reopen. Channel and
-Home previews remain display-only as described above. The backend-free browser
-check is in
-`apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/README.md`.
+Home previews remain display-only as described above.
 
 ## Block formatting
 
@@ -131,17 +138,12 @@ within a quote, then type after the paste and save the message; every pasted
 paragraph must still have the quote styling.
 Selections across adjacent quoted paragraphs preserve quoting too. A selection
 that includes unquoted paragraphs keeps the normal paste behavior.
-The backend-free quote check is documented in the Markdown browser-test README
-linked above.
 
 ## Query document ownership
 
 Switch between Home and Channels repeatedly, including after backgrounding the
 native app. Conversation queries must remain reusable: their operation names and
-serialized GraphQL documents must stay consistent. The backend-free desktop and
-iPhone WebKit regression is
-`bunx playwright test --config src/lib/urql-solid/browser-test/playwright.config.ts`
-from `apps/web`.
+serialized GraphQL documents must stay consistent.
 
 Data and loading state publish together, so automatic pagination observes the
 new page cursor before deciding whether to request another page.
@@ -175,7 +177,8 @@ to the right of Call (an island on touch). While the agent runs, its status
 line follows the Messages / Attachments / Calls tabs on desktop, giving up
 width with an ellipsis as the header narrows (its full text as the tooltip).
 The sidebar shows its face, role and status, then one pane at a time picked from
-**Tasks**, **Computer**, **Mail**, **Access** and **Costs**. For the team's
+**Tasks**, **Computer**, **Costs**, **Mail**, **People** (behind
+`enable-teammate-people`) and **Access**. For the team's
 owners and admins the head edits in place: the face (and the DM header's
 avatar) opens the creator's portrait editor, whose Save stores it as the
 teammate's picture; the name renames it (Enter or leaving the field saves,
@@ -205,7 +208,22 @@ text; Access lists the passwords it holds or asks for,
 with Approve, Deny and Revoke, its account manager row (see Account manager
 requests), and the channels it is in; Costs shows this
 month's actual model usage at API prices, per day, with the part counted
-against the AI allowance on a line under the total.
+against the AI allowance on a line under the total; People, shown only to
+the teammate's owner (its creator while they are on the team, else the team's
+owner; anyone else reads "Only <name>'s owner sees who it knows") and read
+only, lists who the teammate knows with a status (Close … On thin ice),
+sortable by closeness or recency, and a person opens on two tabs:
+**Opinion** (the teammate's own words and its like, trust and respect over 90
+days) and **Interactions** (the notable things the person did, newest first,
+each with what it moved; everyday messages aren't kept, and a private one
+shows its date and kind but not what was said). It reads the records on the
+teammate's computer through agent_harness_service
+(`GET /teammates/{agent}/people`); a sleeping computer is not woken and the
+pane says "<name>'s computer is asleep", an old computer says "<name> needs an
+update to show this", a teammate with no running computer (or a harness that
+doesn't serve the read yet) says who it knows "isn't available yet", and one
+that can't be reached (or a failed read) offers Try again. Its footer reads
+"Only you, as <name>'s owner, see this pane."
 
 A person's first top-level message in a new DM, group chat or named channel
 notifies its registered members as every later message does (an unread dot on
@@ -538,9 +556,6 @@ document card. Posting an email card never shares the thread with the channel,
 and links in messages still unfurl only on hover. On a phone the cards are
 full width with one main action and a `More actions` sheet for the rest.
 
-To exercise them without a backend: `bunx playwright test --config
-src/features/agent-cards/browser-test/playwright.config.ts` from `apps/web`.
-
 ## Inline image actions
 
 An image attached to a channel message renders inline. So does a document
@@ -650,6 +665,16 @@ live state comes from `GET /passwords/teams/{team}/credential-requests/{request}
 - Outcomes: "Shared `<item>` · by `<who>` · `<when>`", "Declined by `<who>`",
   and after the expiry (24 hours) "Expired · ask again". No value ever appears
   on the card, and card fields have no copy control.
+
+An agent about to do something risky asks for approval the same way
+(`kind: approval`): the card reads "Asks for your approval", with a red chip
+for the risk (Payment, Sends money, Deletes data, Can’t be undone, Shares a
+secret, Posts publicly, Accepts terms, Writes to someone outside the team), the question as a quote, and the
+agent's screenshot (`[data-approval-screenshot]`, a fixed-height frame) when
+it sent one. The people the agent asked see **Approve** and **Decline** (on
+touch, side by side); everyone else sees "Waiting for `<who>`". Outcomes:
+"Approved by `<who>` · `<when>`", "Declined by `<who>`", and after the expiry
+(1 hour) "Expired · ask again".
 
 ## Message composer
 
@@ -1149,7 +1174,17 @@ on `SearchbarInput`, `channelMembersTyped`: a word of each name, or the
 address, starting with what is typed, at most eight), and `From <member>` for
 a word of three letters or more that starts a member's name. Enter on an active row writes it; otherwise Enter submits, then steps to
 the next match (Shift+Enter the previous one), the arrows step when no row is
-shown, and Escape hides the rows first and then closes the bar. Closing it
+shown, and Escape hides the rows first and then closes the bar. Only a new
+search's first results and those steps move the list to a match and flash it:
+results that change under the same search (another page, a refetch, the same
+matches derived again when a live update changes the channel directory, or no
+results for a moment) keep the current match, found again by message id (or
+the one now at its place once it leaves the list), without scrolling
+(`createFindBarController`). At the last loaded match, Enter waits for the
+next page and advances once; repeated Enter presses while it loads do not
+skip matches. Both directions wrap only once all pages are loaded. Changing
+the search, stepping backward, or closing the bar cancels a waiting advance.
+Closing it
 (Escape, its close button, `Cmd+F` again) gives the focus back to what had it
 when the bar opened, or to where the person was when they last went back into
 the field (`Cmd+F`, a click or a tap). An editor takes it back through its
@@ -1261,9 +1296,6 @@ Visibility is conservative: moving a partly off-window pane without crossing
 either observer's visibility threshold can leave a now-visible reply unread
 until the next intersection update or an explicit mark-read action.
 
-The backend-free regression uses the real message read marker and channel
-virtualizer on desktop, phone, and tablet:
-`bunx playwright test --config src/features/notifications/browser-test/playwright.config.ts`.
 Check the last channel message with a long collapsed unread thread: at the bottom,
 the inline dot and accent border should be visible without a downward chip. With
 another unread thread above, an upward chip should remain and count only that offscreen thread.
@@ -1992,7 +2024,7 @@ and full notification edge load before the split opens with the same top-level
 read policy. Selecting another channel while that request is pending must cancel
 the pending open; failed lookups must not open a split or mark anything seen.
 
-With unified notifications on, the app-shell Chat badge lights for an unseen
+The app-shell Chat badge lights for an unseen
 top-level message or a mention, thread mentions included: what can make a channel
 unread in the sidebar or show a mention count on its row. A thread reply, a
 reaction, a ping or an invite leaves it dark (see
@@ -2001,12 +2033,7 @@ thread you are part of: the badge stays dark and Notifications lists the reply a
 unread. Then have them mention you in that thread: the badge lights and the
 channel's row shows **1**, under **Unread only** too.
 
-With unified notifications off, the badge uses `ChannelUnreadPresence`: only
-channel IDs and at most one unread top-level message/mention ID/state per channel, with a
-500-channel candidate bound and no history, message previews, or metadata. It
-excludes replies, thread mentions, and reactions, matching the channel-row badges.
-It shares the channel lists' refreshes after notification patches, mark-read, and
-reconnect. Merely rendering that badge, subscribing to realtime notifications,
+Merely rendering that badge, subscribing to realtime notifications,
 or applying local read/done overrides must not start the full `SoupNotifications`
 feed. Check this with document-mention notifications disabled too (the production
 default): mention cleanup must wait until a real data/status reader activates the
@@ -2043,10 +2070,7 @@ channel you are not viewing: the row shows **1** without a reload, and opening t
 channel clears it. Then mention yourself in a thread reply, open the channel
 without the thread, and the count should stay.
 
-A backend-free cache regression runs on desktop and phone viewports:
-`bunx playwright test --config src/lib/queries/channel/browser-test/playwright.config.ts`.
-It uses the production normalized exchange, query adapter, and detail state with a
-controlled transport. Confirm a channel, type a draft, then fail a refresh with an
+Confirm a channel, type a draft, then fail a refresh with an
 uncoded GraphQL error: the draft stays, and the background retry recovers without
 a manual refresh. Deliver repeated empty
 cache projections: the composer must remain mounted. A fresh server absence must

@@ -5,6 +5,7 @@ import { createStore, reconcile } from 'solid-js/store';
 import { afterEach, expect, it, vi } from 'vitest';
 import { InlineNumberEditor } from '../editors/inline/InlineNumberEditor';
 import { InlineTextEditor } from '../editors/inline/InlineTextEditor';
+import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import type {
   DateApiValue,
   DateProperty,
@@ -510,6 +511,67 @@ it('drops a saved pick once a store source changes in place', async () => {
   );
 
   expect(screen.getByRole('button').textContent).toBe('task,doc');
+});
+
+it('rolls back a failed multi-task dependency pick and forgets its picked names', async () => {
+  const dependency: EntityProperty = {
+    ...priority,
+    propertyDefinitionId: SYSTEM_PROPERTY_IDS.BLOCKING,
+    displayName: 'Blocking',
+    valueType: 'ENTITY',
+    isMultiSelect: true,
+    specificEntityType: 'TASK',
+    value: [{ entity_id: 'original', entity_type: 'TASK' }],
+  };
+  const rejected = Promise.withResolvers<void>();
+  function PickDependencies() {
+    const ctx = useProperty();
+    const ids = () => {
+      const current = ctx.property();
+      return current.valueType === 'ENTITY'
+        ? current.value?.map((ref) => ref.entity_id).join(',')
+        : '';
+    };
+    const pick = async () => {
+      try {
+        await ctx.onSave?.(
+          ctx.property(),
+          {
+            valueType: 'ENTITY',
+            refs: [
+              { entity_id: 'editable', entity_type: 'TASK' },
+              { entity_id: 'view-only', entity_type: 'TASK' },
+            ],
+          },
+          new Map([['view-only', 'Read-only task']])
+        );
+      } catch {
+        // The mutation owns the failure message.
+      }
+    };
+    return (
+      <>
+        <output>{ids()}</output>
+        <span>{ctx.pickedEntityName('view-only')}</span>
+        <button onClick={() => fireAndForget(pick(), 'property-test')}>
+          Pick dependencies
+        </button>
+      </>
+    );
+  }
+  render(() => (
+    <Root property={dependency} canEdit onSave={() => rejected.promise}>
+      <PickDependencies />
+    </Root>
+  ));
+  fireEvent.click(screen.getByText('Pick dependencies'));
+  expect(screen.getByRole('status').textContent).toBe('editable,view-only');
+  expect(screen.getByText('Read-only task')).toBeTruthy();
+  rejected.reject(new Error('Access denied'));
+  await expect(rejected.promise).rejects.toThrow('Access denied');
+  await Promise.resolve();
+  expect(screen.getByRole('status').textContent).toBe('original');
+  expect(screen.queryByText('Read-only task')).toBeNull();
 });
 
 const due: DateProperty = {

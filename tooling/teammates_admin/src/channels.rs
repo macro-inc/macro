@@ -10,8 +10,8 @@
 
 use std::time::Duration;
 
-use hosted_runtimes::domain::ids::ComputerId;
-use hosted_runtimes::inbound::operator_router::{
+use hosted_runtimes_core::ids::ComputerId;
+use hosted_runtimes_inbound::operator_router::{
     ChangedView, ChannelView, CreateRequest, EditRequest, PauseRequest, PinRequest, PinView,
     SettingsView, VersionRequest,
 };
@@ -47,6 +47,9 @@ pub enum ChannelCommand {
         /// Make it the channel of computers pinned to none.
         #[arg(long)]
         default: bool,
+        /// Roll each newer release of the channel's major as it is released.
+        #[arg(long)]
+        follow_newest: bool,
     },
     /// Change a channel's settings; what is not given stays. Refused when
     /// someone changed them since this command read them.
@@ -60,6 +63,9 @@ pub enum ChannelCommand {
         /// Whether it is the channel of computers pinned to none.
         #[arg(long)]
         default: Option<bool>,
+        /// Whether it rolls each newer release of its major as it is released.
+        #[arg(long)]
+        follow_newest: Option<bool>,
     },
     /// Roll a released version of the channel's major in batches; it
     /// becomes the target once every computer runs it.
@@ -90,8 +96,11 @@ pub enum ChannelCommand {
 }
 
 /// Run one `channels` subcommand.
-pub async fn run(command: ChannelCommand) -> Result<(), rootcause::Report> {
-    let harness = Harness::new(REQUEST_TIMEOUT)?;
+pub async fn run(
+    command: ChannelCommand,
+    env: service_urls::macro_env::Environment,
+) -> Result<(), rootcause::Report> {
+    let harness = Harness::new(REQUEST_TIMEOUT, env)?;
     match command {
         ChannelCommand::List => {
             let channels: Vec<ChannelView> = harness.get(ROUTES).await?;
@@ -111,6 +120,7 @@ pub async fn run(command: ChannelCommand) -> Result<(), rootcause::Report> {
             batches,
             keep_rolling_on_rollback,
             default,
+            follow_newest,
         } => {
             let created: ChannelView = harness
                 .post(
@@ -122,6 +132,7 @@ pub async fn run(command: ChannelCommand) -> Result<(), rootcause::Report> {
                             batches,
                             pause_on_rollback: !keep_rolling_on_rollback,
                             is_default: default,
+                            follow_newest,
                         },
                     }),
                 )
@@ -133,6 +144,7 @@ pub async fn run(command: ChannelCommand) -> Result<(), rootcause::Report> {
             batches,
             pause_on_rollback,
             default,
+            follow_newest,
         } => {
             let shown: ChannelView = harness.get(&format!("{ROUTES}/{channel}")).await?;
             let read = shown.settings;
@@ -140,6 +152,7 @@ pub async fn run(command: ChannelCommand) -> Result<(), rootcause::Report> {
                 batches: batches.unwrap_or_else(|| read.batches.clone()),
                 pause_on_rollback: pause_on_rollback.unwrap_or(read.pause_on_rollback),
                 is_default: default.unwrap_or(read.is_default),
+                follow_newest: follow_newest.unwrap_or(read.follow_newest),
             };
             confirm::typed(
                 &format!(
@@ -255,13 +268,18 @@ fn describe(settings: &SettingsView) -> String {
         .collect::<Vec<_>>()
         .join(",");
     format!(
-        "batches {batches}, {}{}",
+        "batches {batches}, {}{}{}",
         if settings.pause_on_rollback {
             "pause on rollback"
         } else {
             "keep rolling on rollback"
         },
-        if settings.is_default { ", default" } else { "" }
+        if settings.is_default { ", default" } else { "" },
+        if settings.follow_newest {
+            ", follows the newest release"
+        } else {
+            ""
+        }
     )
 }
 

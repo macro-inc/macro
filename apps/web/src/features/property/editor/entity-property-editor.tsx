@@ -1,10 +1,11 @@
 import { t } from '@app/lib/i18n';
 import { useUserId } from '@core/context/user';
-import { peopleBeforeAgents } from '@core/user/people-before-agents';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { ListNavActions } from '@core/util/useListKeyBindings';
 import CircleDashedEmpty from '@icon/system/regular/circle-dashed.svg';
 import { copyEntityReferences } from '@property/utils/copy-entity-references';
 import { usePinnedContactUsers } from '@queries/contacts/use-directory';
+import type { OutsideTeamEntity } from '@queries/share/outside-team-people';
 import { useTeamMembers } from '@queries/team/members';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import {
@@ -18,23 +19,34 @@ import {
   createMemo,
   createSignal,
   createUniqueId,
+  getOwner,
   Match,
   type Setter,
   Show,
   Switch,
+  untrack,
 } from 'solid-js';
 import { match } from 'ts-pattern';
+import { isAgentAssigneeId } from '../agent-assignee/agent-assignee';
+import { useProjectAgentGuard } from '../agent-assignee/project-agent-guard';
 import { SYSTEM_PROPERTY_IDS } from '../constants';
 import { useMaybePropertiesContext } from '../context/PropertiesContext';
+import { PickerRowsSkeleton } from '../editors/picker-skeleton';
+import {
+  assigneeOptions,
+  assigneeSections,
+  pickedOutsiders,
+  sameOptions,
+} from '../editors/selectors/assignee-options';
 import {
   type CombinedEntity,
   getEntityName,
   getEntityType,
 } from '../editors/selectors/entityUtils';
 import { OptionCheckBox } from '../editors/selectors/OptionCheckBox';
-import { scopedUserOptions } from '../editors/selectors/scoped-user-options';
+import { useOutsideAssignees } from '../editors/selectors/outside-assignees';
 import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
-import { useAgentAssignees } from '../queries/agent-assignees';
+import { useAssignableAgents } from '../queries/agent-assignees';
 import type {
   Property,
   PropertyApiValues,
@@ -50,7 +62,14 @@ type EntityPropertyRow =
       type: 'entity';
       entity: CombinedEntity;
       separatorBefore: boolean;
+      /** A section's heading above the row. */
+      heading?: string;
     };
+
+/** Saves once the person confirms; a declined pick saves nothing. */
+async function saveOnceConfirmed(answer: Promise<boolean>, save: () => void) {
+  if (await answer) save();
+}
 
 function selectedEntityRefs(
   property: Property | PropertyDefinitionDomain
@@ -61,6 +80,8 @@ function selectedEntityRefs(
 
 export function EntityPropertyEditor(props: {
   property?: Property | PropertyDefinitionDomain;
+  /** The one task or project being edited, whose outside people are offered. */
+  outsideTeamEntity?: OutsideTeamEntity;
   searchValue: Accessor<string>;
   selectedIndex: Accessor<number>;
   setSelectedIndex: Setter<number>;
@@ -85,7 +106,7 @@ export function EntityPropertyEditor(props: {
     return property.id;
   };
   const isAssignees = () => definitionId() === SYSTEM_PROPERTY_IDS.ASSIGNEES;
-  const agents = useAgentAssignees(isAssignees);
+  const agents = useAssignableAgents(isAssignees).agents;
   const team = useTeamMembers(isAssignees);
   const [localSelectedRefs, setLocalSelectedRefs] = createSignal(
     props.property ? selectedEntityRefs(props.property) : []
@@ -140,11 +161,23 @@ export function EntityPropertyEditor(props: {
   const selectEntity = (entity: CombinedEntity) => {
     const entityType = getEntityType(entity);
     if (!entityType) return;
+    if (isAssignees()) outside.remember([entity.id]);
     const entityRef: EntityReference = {
       entity_id: entity.id,
       entity_type: entityType,
     };
-    props.onSubmit(entityRef);
+    const ask = projectAgentGuard();
+    if (!ask) {
+      props.onSubmit(entityRef);
+      return;
+    }
+    const before = localSelectedRefs();
+    fireAndForget(
+      saveOnceConfirmed(ask(before, [...before, entityRef]), () =>
+        props.onSubmit(entityRef)
+      ),
+      'property-editor'
+    );
   };
 
   const canGroupMultiValues = () => {
@@ -170,26 +203,42 @@ export function EntityPropertyEditor(props: {
     propertiesContext?.retainedAssigneeIds ?? (() => []),
     isAssignees
   );
-  const viewerId = useUserId();
-  const users = createMemo(() => {
-    if (!isAssignees()) return undefined;
-    const pool = [...team.users(), ...agents()];
-    return peopleBeforeAgents(
-      scopedUserOptions(
-        pool,
-        people(),
-        propertiesContext?.retainedAssigneeIds() ?? [],
-        viewerId()
-      ),
-      (user) => user.id
-    );
+  const outside = useOutsideAssignees({
+    enabled: isAssignees,
+    entity: () => props.outsideTeamEntity,
+    team,
   });
+  const viewerId = useUserId();
+  const [pickedPeople, setPickedPeople] = createSignal<
+    readonly { id: string; name: string }[]
+  >([]);
+  const users = createMemo(
+    () => {
+      if (!isAssignees()) return undefined;
+      const picked = pickedOutsiders(pickedPeople(), {
+        team: team.users(),
+        viewerId: viewerId(),
+      });
+      return assigneeOptions({
+        team: team.users(),
+        agents: agents(),
+        outsideIds: [...outside.ids(), ...picked.map((user) => user.id)],
+        named: [...people(), ...outside.named(), ...picked],
+        retainedIds: propertiesContext?.retainedAssigneeIds() ?? [],
+        viewerId: viewerId(),
+      });
+    },
+    undefined,
+    // A pick that lists nobody new keeps the rows in place.
+    { equals: sameOptions }
+  );
   const { entities, typedAddress } = useEntitiesForProperty(
     () => props.property,
     props.searchValue,
     {
       users,
       addressLookup: isAssignees,
+      outsideTeam: () => (isAssignees() ? outside.isOutside : undefined),
       selectedUserIds: localSelectedIds,
       selectedIds: () => {
         if (!isAssignees()) return undefined;
@@ -243,17 +292,36 @@ export function EntityPropertyEditor(props: {
       nextRows.push({ type: 'clear', separatorBefore: false });
     }
 
+    const selectedAtOpen = canGroupMultiValues() ? orderedSelectedIds() : [];
+    const pinned = orderedEntities().findIndex(
+      (entity) => !selectedAtOpen.includes(entity.id)
+    );
+    const sections =
+      isAssignees() && !searchQuery()
+        ? assigneeSections(
+            orderedEntities().map((entity) => entity.id),
+            pinned === -1 ? orderedEntities().length : pinned,
+            outside.isOutside
+          )
+        : { outside: -1, agents: -1 };
     for (const [index, entity] of orderedEntities().entries()) {
-      let separatorBefore = false;
+      let separatorBefore = sections.agents === index;
       if (canGroupMultiValues() && index > 0) {
         const previous = orderedEntities()[index - 1];
-        const selectedAtOpen = orderedSelectedIds();
-        separatorBefore =
+        separatorBefore ||=
           selectedAtOpen.includes(previous.id) &&
           !selectedAtOpen.includes(entity.id);
       }
 
-      nextRows.push({ type: 'entity', entity, separatorBefore });
+      nextRows.push({
+        type: 'entity',
+        entity,
+        separatorBefore,
+        heading:
+          sections.outside === index
+            ? t('viewMenus.outsideYourTeam')
+            : undefined,
+      });
     }
 
     if (showClearAllAtBottom()) {
@@ -279,22 +347,69 @@ export function EntityPropertyEditor(props: {
     if (!entityType) return;
     const selectedIds = localSelectedIds();
     setOpenOrderFrozen(true);
-    const nextRefs = localSelectedRefs().filter(
-      (ref) => ref.entity_id !== entity.id
+    // Picking an agent for Assignees replaces the agent there.
+    const replacesAgent = isAssignees() && isAgentAssigneeId(entity.id);
+    const savedRefs = localSelectedRefs();
+    const nextRefs = savedRefs.filter(
+      (ref) =>
+        ref.entity_id !== entity.id &&
+        !(replacesAgent && isAgentAssigneeId(ref.entity_id))
     );
     if (!selectedIds.includes(entity.id)) {
       nextRefs.push({ entity_id: entity.id, entity_type: entityType });
+      if (isAssignees()) {
+        outside.remember([entity.id]);
+        if (entity.kind === 'user') {
+          setPickedPeople((previous) => [
+            ...previous.filter(({ id }) => id !== entity.id),
+            { id: entity.id, name: entity.data.name },
+          ]);
+        }
+      }
     }
 
-    setLocalSelectedRefs(nextRefs);
-    props.onSave(
-      {
-        valueType: 'ENTITY',
-        refs: nextRefs.length > 0 ? nextRefs : null,
-      },
-      event
+    const save = () => {
+      setLocalSelectedRefs(nextRefs);
+      props.onSave(
+        {
+          valueType: 'ENTITY',
+          refs: nextRefs.length > 0 ? nextRefs : null,
+        },
+        event
+      );
+    };
+    const ask = projectAgentGuard();
+    if (!ask) {
+      save();
+      return;
+    }
+    fireAndForget(
+      saveOnceConfirmed(ask(savedRefs, nextRefs), save),
+      'property-editor'
     );
   };
+
+  // A project asks before a new agent joins it while tasks are already in
+  // it, as its Assignees menu does.
+  const editorOwner = getOwner();
+  const guardedProjectId = createMemo(() => {
+    const entity = props.outsideTeamEntity;
+    return isAssignees() && entity?.entityType === 'initiative'
+      ? entity.id
+      : undefined;
+  });
+  const projectAgentGuard = createMemo(() => {
+    const projectId = guardedProjectId();
+    if (!projectId) return undefined;
+    return untrack(() =>
+      useProjectAgentGuard({
+        projectId,
+        agentName: (id) =>
+          users()?.find((user) => user.id === id)?.name || 'Agent',
+        owner: editorOwner,
+      })
+    );
+  });
 
   const clearAllEntities = (event?: KeyboardEvent | MouseEvent) => {
     if (!showClearAllRow()) return;
@@ -347,23 +462,30 @@ export function EntityPropertyEditor(props: {
           <Show
             when={waitsForSavedValue()}
             fallback={
-              <CommandMenuEmptyState>
-                <Switch
-                  fallback={
-                    props.searchValue().trim()
-                      ? 'No matching entities found'
-                      : 'No entities available'
-                  }
-                >
-                  <Match when={isAssignees() && team.isLoading()}>
-                    {t('viewMenus.loadingTeamMembers')}
-                  </Match>
-                  <Match when={isAssignees() && team.isError()}>
-                    {t('viewMenus.teamMembersUnavailable')}
-                  </Match>
-                  <Match when={addressStatus()}>{addressStatus()}</Match>
-                </Switch>
-              </CommandMenuEmptyState>
+              <Show
+                when={!(isAssignees() && team.isLoading())}
+                fallback={
+                  <PickerRowsSkeleton
+                    label={t('viewMenus.loadingTeamMembers')}
+                    leading="avatar"
+                  />
+                }
+              >
+                <CommandMenuEmptyState>
+                  <Switch
+                    fallback={
+                      props.searchValue().trim()
+                        ? 'No matching entities found'
+                        : 'No entities available'
+                    }
+                  >
+                    <Match when={isAssignees() && team.isError()}>
+                      {t('viewMenus.teamMembersUnavailable')}
+                    </Match>
+                    <Match when={addressStatus()}>{addressStatus()}</Match>
+                  </Switch>
+                </CommandMenuEmptyState>
+              </Show>
             }
           >
             <SavedValueStatus
@@ -375,11 +497,16 @@ export function EntityPropertyEditor(props: {
           </Show>
         }
       >
-        <Show when={isAssignees() && (team.isLoading() || team.isError())}>
+        <Show when={isAssignees() && team.isLoading()}>
+          <PickerRowsSkeleton
+            label={t('viewMenus.loadingTeamMembers')}
+            leading="avatar"
+            count={2}
+          />
+        </Show>
+        <Show when={isAssignees() && team.isError()}>
           <div role="status" class="px-3 py-2 text-sm text-ink-muted">
-            {team.isLoading()
-              ? t('viewMenus.loadingTeamMembers')
-              : t('viewMenus.teamMembersUnavailable')}
+            {t('viewMenus.teamMembersUnavailable')}
           </div>
         </Show>
         {/* Only Clear all is left, so the typed address needs its answer. */}
@@ -395,11 +522,20 @@ export function EntityPropertyEditor(props: {
           selectedIndex={highlight.highlightedIndex()}
           scrollSelectedIntoView={listController.shouldScrollSelectedIntoView()}
           itemId={(_, index) => `${listId}-entity-option-${index}`}
-          beforeItem={(row) =>
-            row.separatorBefore ? (
-              <div class="mx-2 my-1 h-px bg-edge-muted/50" />
-            ) : null
-          }
+          beforeItem={(row) => (
+            <>
+              <Show when={row.separatorBefore}>
+                <div class="mx-2 my-1 h-px bg-edge-muted/50" />
+              </Show>
+              <Show when={row.type === 'entity' && row.heading}>
+                {(heading) => (
+                  <div class="px-2 pt-2 pb-1 text-xs font-medium text-ink-muted">
+                    {heading()}
+                  </div>
+                )}
+              </Show>
+            </>
+          )}
           onSelect={(row, _, event) => selectRow(row, event)}
           onItemMouseMove={highlight.selectFromPointer}
         >

@@ -4,10 +4,10 @@ import { Hono } from 'hono';
 import { toBody } from '../../../../packages/sdk/src/mentions';
 import type { AlertChannel } from './channel';
 import {
-  alertBundlePost,
-  alertStatusBundlePost,
   compactAlert,
+  isPage,
   onCallPost,
+  pageBundlePost,
   renderPost,
   statusChange,
   statusPost,
@@ -15,6 +15,7 @@ import {
   stillOpenReply,
 } from './format';
 import {
+  type AlertBundlePayload,
   type AlertPayload,
   type AlertStatusPayload,
   type GoAlertPayload,
@@ -38,7 +39,9 @@ type Outcome =
   | 'still_open_replied'
   | 'status_replied'
   | 'status_posted'
-  | 'bundle_posted'
+  | 'unmatched_close_ignored'
+  | 'page_bundle_posted'
+  | 'bundle_ignored'
   | 'notice_posted';
 
 function sameSecret(given: string, expected: string): boolean {
@@ -72,12 +75,15 @@ async function handleAlertStatus(
   payload: AlertStatusPayload
 ): Promise<Outcome> {
   const posted = await config.store.get(payload.AlertID);
+  const change = statusChange(payload.LogEntry);
   if (!posted) {
+    // A close of an alert the channel never showed (bundled, or older than
+    // the store) would be a root that says only that something recovered.
+    if (change === 'closed') return 'unmatched_close_ignored';
     await config.channel.post(statusPost(payload));
     return 'status_posted';
   }
   const { channel } = config;
-  const change = statusChange(payload.LogEntry);
   const updates = [
     channel.reply(posted.messageId, statusReply(payload.LogEntry)),
   ];
@@ -93,6 +99,22 @@ async function handleAlertStatus(
   return 'status_replied';
 }
 
+/**
+ * GoAlert's message bundles are off (`General.DisableMessageBundles` in
+ * infra/stacks/observability/nixos/goalert.nix), so each alert arrives on its
+ * own. Should one still come, say GoAlert restarted with an older config, a
+ * page bundle still pages with its count: dropping it could miss a page. A
+ * Notify bundle is only a count of open alerts, so it posts nothing.
+ */
+async function handleAlertBundle(
+  config: AppConfig,
+  payload: AlertBundlePayload
+): Promise<Outcome> {
+  if (!isPage(payload.ServiceName)) return 'bundle_ignored';
+  await config.channel.post(pageBundlePost(payload));
+  return 'page_bundle_posted';
+}
+
 async function handle(
   config: AppConfig,
   payload: GoAlertPayload
@@ -100,14 +122,9 @@ async function handle(
   const { channel } = config;
   if (payload.Type === 'Alert') return handleAlert(config, payload);
   if (payload.Type === 'AlertStatus') return handleAlertStatus(config, payload);
-  if (payload.Type === 'AlertBundle') {
-    await channel.post(alertBundlePost(payload));
-    return 'bundle_posted';
-  }
-  if (payload.Type === 'AlertStatusBundle') {
-    await channel.post(alertStatusBundlePost(payload));
-    return 'bundle_posted';
-  }
+  if (payload.Type === 'AlertBundle') return handleAlertBundle(config, payload);
+  // A count of status changes; each alert's own thread already shows them.
+  if (payload.Type === 'AlertStatusBundle') return 'bundle_ignored';
   if (payload.Type === 'ScheduleOnCallUsers') {
     await channel.post(onCallPost(payload));
     return 'notice_posted';
@@ -175,6 +192,7 @@ export function createApp(config: AppConfig) {
         payload.Type === 'AlertStatusBundle'
       ) {
         span.setAttr('goalert.service_name', payload.ServiceName);
+        span.setAttr('goalert.service_id', payload.ServiceID);
       }
       try {
         const outcome = await handle(tracedConfig, payload);

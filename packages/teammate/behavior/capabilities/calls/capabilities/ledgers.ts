@@ -2,7 +2,7 @@
  * Placing calls, being asked onto one, leaving one, and reading one back.
  */
 import type { Base } from '../../../context/index.ts';
-import { callsPaths, placePrefix } from '../config.ts';
+import { callsPaths, placedLedgerId } from '../config.ts';
 import type { LedgerPorts } from '../context/ledgers.ts';
 import { formatReport, readEvents, resolveCall } from '../report.ts';
 import { filled } from './filled.ts';
@@ -19,8 +19,10 @@ type MessageRef = { readonly channelId: string; readonly id: string };
  * time. Code decides whether it may be placed, and every call and refusal is
  * recorded with who asked and why.
  *
- * - `who` (not empty): a Macro id (`macro|name@example.com`), an email, or a
- *   channel id (a DM channel means the person in it).
+ * - `who` (not empty): whom to ring. A Macro id (`macro|name@example.com`),
+ *   an email, or a channel id (a DM channel means the person in it). Asked
+ *   to call someone else, it is that person, never the conversation you were
+ *   asked in.
  * - `why`: one spoken sentence, under 200 characters. It is your first words
  *   when they answer, and the DM they get if they don't.
  * - `message`: `{ channelId, id }`, the message that asked for the call: its
@@ -148,7 +150,7 @@ const latestCall = async (
   paths: ReturnType<typeof callsPaths>
 ) => {
   const ids = (await disk.list(paths.calls)).filter(
-    (id) => !id.startsWith(placePrefix)
+    (id) => placedLedgerId(id) === null
   );
   const logged = await Promise.all(
     ids.map(async (id) => ({

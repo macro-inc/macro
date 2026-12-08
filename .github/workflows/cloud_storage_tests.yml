@@ -27,6 +27,7 @@ jobs:
     outputs:
       should_run: ${{ (inputs.base == '' || steps.filter.outputs.should_run == 'true' || steps.filter.outputs.suite_changed == 'true') && 'true' || 'false' }}
       doppler_candidates: ${{ steps.filter.outputs.doppler_candidates }}
+      rpc_kms_interop: ${{ steps.filter.outputs.rpc_kms_interop }}
       query_data: ${{ steps.filter.outputs.query_data }}
       graphql_schema: ${{ steps.filter.outputs.graphql_schema }}
       rust_packages: ${{ steps.nextest-filter.outputs.rust_packages }}
@@ -79,15 +80,23 @@ jobs:
               - '.github/actions/setup-nix-dev-shell/**'
               - '.github/actions/teardown-nix/**'
               - '.github/actions/setup-sccache/**'
+              - 'infra/stacks/internal-pki/**'
               - '.github/services-config.json'
               - .github/workflows/code_check_cloud_storage.yml
             doppler_candidates:
+              - 'infra/stacks/internal-pki/**'
               - '.github/services-config.json'
+              - '**/src/**/config.rs'
+              - 'Cargo.lock'
               - '**/src/config.rs'
               - '**/src/doppler_config.rs'
               - '**/Cargo.toml'
               - 'tooling/xtask/crates/xtask_doppler_bins/**'
               - .github/workflows/code_check_cloud_storage.yml
+            rpc_kms_interop:
+              - 'crates/platform/http/macro_rpc/**'
+              - 'infra/stacks/internal-pki/**'
+              - 'tooling/xtask/crates/xtask_workflows/src/workflows/scripts/check_rpc_kms_interop.sh'
             graphql_schema:
               - 'static_assets/schema.graphql'
               - 'tooling/xtask/crates/xtask_graphql_schema_compat/**'
@@ -878,7 +887,7 @@ jobs:
           if [ "${NEXTEST_RUN_DENO_TESTS:-}" = "true" ]; then
             common+=(
               --run-ignored only --test-threads 2
-              -E 'package(code_execution) or (package(agent_code_mode) and test(every_documented_example_type_checks)) or (package(agent_harness_service) and (test(authenticated_mcp_runs_javascript_and_persists_source_and_result) or test(routine_code::) or test(suggestions_brief_programs_type_check)))'
+              -E 'package(code_execution_core) or package(code_execution_outbound) or (package(backend_integration_tests) and test(every_documented_example_type_checks)) or (package(agent_harness_service) and (test(authenticated_mcp_runs_javascript_and_persists_source_and_result) or test(routine_code::) or test(suggestions_brief_programs_type_check)))'
             )
           # The content search tests need an OpenSearch with the search indices, which the
           # job starts only when their package is selected, so their target is left out of
@@ -928,14 +937,15 @@ jobs:
           NEXTEST_JUNIT: target/nextest/ci/junit.xml
           NEXTEST_REPORTS: /tmp/main-tests-reports/nextest
           REPORT: nextest
-      - name: Set up code execution runtime
-        if: env.RUST_PACKAGES == 'all' || contains(env.RUST_PACKAGES, 'code_execution') || contains(env.RUST_PACKAGES, 'agent_code_mode') || contains(env.RUST_PACKAGES, 'agent_harness_service')
+      - id: deno_setup
+        name: Set up code execution runtime
+        if: '!cancelled() && steps.nextest.outcome != ''skipped'' && (env.RUST_PACKAGES == ''all'' || contains(env.RUST_PACKAGES, ''code_execution'') || contains(env.RUST_PACKAGES, ''agent_code_mode'') || contains(env.RUST_PACKAGES, ''agent_harness_service'') || contains(env.RUST_PACKAGES, ''backend_integration_tests''))'
         uses: denoland/setup-deno@22d081ff2d3a40755e97629de92e3bcbfa7cf2ed
         with:
           deno-version: '2.9.6'
       - id: deno
         name: Test Deno sandbox and authenticated SDK execution
-        if: env.RUST_PACKAGES == 'all' || contains(env.RUST_PACKAGES, 'code_execution') || contains(env.RUST_PACKAGES, 'agent_code_mode') || contains(env.RUST_PACKAGES, 'agent_harness_service')
+        if: '!cancelled() && steps.deno_setup.outcome == ''success'''
         run: |
           set -euo pipefail
 
@@ -970,7 +980,7 @@ jobs:
           if [ "${NEXTEST_RUN_DENO_TESTS:-}" = "true" ]; then
             common+=(
               --run-ignored only --test-threads 2
-              -E 'package(code_execution) or (package(agent_code_mode) and test(every_documented_example_type_checks)) or (package(agent_harness_service) and (test(authenticated_mcp_runs_javascript_and_persists_source_and_result) or test(routine_code::) or test(suggestions_brief_programs_type_check)))'
+              -E 'package(code_execution_core) or package(code_execution_outbound) or (package(backend_integration_tests) and test(every_documented_example_type_checks)) or (package(agent_harness_service) and (test(authenticated_mcp_runs_javascript_and_persists_source_and_result) or test(routine_code::) or test(suggestions_brief_programs_type_check)))'
             )
           # The content search tests need an OpenSearch with the search indices, which the
           # job starts only when their package is selected, so their target is left out of
@@ -1022,8 +1032,9 @@ jobs:
           NEXTEST_JUNIT: target/nextest/ci/junit.xml
           NEXTEST_REPORTS: /tmp/main-tests-reports/nextest
           REPORT: deno
-      - name: create the search indices
-        if: env.RUST_PACKAGES == 'all' || contains(env.RUST_PACKAGES, 'opensearch_client')
+      - id: opensearch_setup
+        name: create the search indices
+        if: '!cancelled() && steps.nextest.outcome != ''skipped'' && (env.RUST_PACKAGES == ''all'' || contains(env.RUST_PACKAGES, ''opensearch_client''))'
         run: |
           set -euo pipefail
 
@@ -1049,7 +1060,7 @@ jobs:
           SEARCH_OPENSEARCH_URL: http://127.0.0.1:9200
       - id: opensearch
         name: Test content search against OpenSearch
-        if: env.RUST_PACKAGES == 'all' || contains(env.RUST_PACKAGES, 'opensearch_client')
+        if: '!cancelled() && steps.opensearch_setup.outcome == ''success'''
         run: |
           set -euo pipefail
 
@@ -1084,7 +1095,7 @@ jobs:
           if [ "${NEXTEST_RUN_DENO_TESTS:-}" = "true" ]; then
             common+=(
               --run-ignored only --test-threads 2
-              -E 'package(code_execution) or (package(agent_code_mode) and test(every_documented_example_type_checks)) or (package(agent_harness_service) and (test(authenticated_mcp_runs_javascript_and_persists_source_and_result) or test(routine_code::) or test(suggestions_brief_programs_type_check)))'
+              -E 'package(code_execution_core) or package(code_execution_outbound) or (package(backend_integration_tests) and test(every_documented_example_type_checks)) or (package(agent_harness_service) and (test(authenticated_mcp_runs_javascript_and_persists_source_and_result) or test(routine_code::) or test(suggestions_brief_programs_type_check)))'
             )
           # The content search tests need an OpenSearch with the search indices, which the
           # job starts only when their package is selected, so their target is left out of
