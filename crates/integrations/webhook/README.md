@@ -2,8 +2,8 @@
 
 This crate provides webhook management, Kafka event ingestion, workspace and
 filter matching, FIFO SQS fan-out, tracked HTTP delivery, and retry handling.
-`document_storage_service` composes the production adapters and runs both the
-Kafka consumer and the queue worker.
+`event_stream_service` runs the Kafka ingestion consumer, and
+`document_storage_service` the management API and the queue worker.
 
 ## Management and validation
 
