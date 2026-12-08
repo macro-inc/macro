@@ -15,7 +15,7 @@ instead of Macro's allowance (crate doc in `src/lib.rs`). Layers: [`core`](core/
 - `authentication_service` saves and encrypts; `agent_harness_service` only decrypts, and
   composes one `SessionFunding` for `agent_harness` and `agent_inmem`.
 - Keys are sealed with `macro_kms` (`DirectCipher`, purpose `agent-api-key`, the Cursor
-  key's CMK). `src/outbound/kms.rs` and `src/outbound/pg.rs` are the model for CS-72: keep
+  key's CMK). `outbound/src/kms.rs` and `outbound/src/pg.rs` are the model for CS-72: keep
   them exemplary, and change CS-72 when you change their shape.
 
 ## Checks

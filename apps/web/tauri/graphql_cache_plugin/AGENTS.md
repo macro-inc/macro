@@ -18,6 +18,8 @@ side is `src/lib/graphql-cache/host/tauri-host.ts`.
 
 ## Gotchas
 
+- Apply denial through the shared durable clear with queued commands retained; keep the existing transition IPC shape for older bundles.
+
 - OTA bundles can't add native commands. Register each new command in
   `../src-tauri/src/lib.rs` and `apps/web/native-commands.json`, or make
   callers handle `Command … not found`.

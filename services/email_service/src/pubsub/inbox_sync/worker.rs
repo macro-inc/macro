@@ -109,13 +109,16 @@ pub(crate) fn context(
         dss_client,
         system_properties_service,
         macro_event_broker,
-        redis: redis_client,
+        redis: redis_client.clone(),
     };
     let service = Arc::new(InboxSyncService {
         links: PgGmailOps(db.clone()),
         repository: PgInboxSync(db),
         gmail: GmailInboxSync(email_api),
-        queue: InboxSyncSqs(sqs_client),
+        queue: InboxSyncSqs(
+            sqs_client.clone(),
+            crate::outbound::crm_population::requests(redis_client, sqs_client),
+        ),
         effects,
         retry_worker,
         features: email_core::mailbox::inbox_sync::InboxSyncFeatures {

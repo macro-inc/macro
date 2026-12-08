@@ -10260,7 +10260,7 @@
           },
           {
             "type": "object",
-            "description": "The task joined a project, and inherited the project's agents.",
+            "description": "The task joined a project without an agent of its own, and inherited\nthe project's agent.",
             "required": ["by", "task", "project", "origin"],
             "properties": {
               "by": {

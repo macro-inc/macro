@@ -30,7 +30,7 @@
               ]
             },
             "ready": {
-              "description": "False until all protected snapshots have been retired durably.",
+              "description": "False until the first proof for this account. Earlier builds also\nwrote it false, with the new policy, while a cleanup ran.",
               "type": "boolean"
             }
           },
@@ -104,7 +104,7 @@
           ]
         },
         "ready": {
-          "description": "False until all protected snapshots have been retired durably.",
+          "description": "False until the first proof for this account. Earlier builds also\nwrote it false, with the new policy, while a cleanup ran.",
           "type": "boolean"
         }
       },

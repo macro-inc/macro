@@ -48,7 +48,6 @@ const freshEmail = {
 
 const capabilities = {
   calendar: false,
-  foreignEntities: false,
   notifiedSort: true,
   reminders: false,
   snippets: false,

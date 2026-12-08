@@ -1,10 +1,8 @@
 import { describe, expect, test } from 'bun:test';
 import type { RichMessage } from '../../../../packages/sdk/src/mentions';
 import type { AlertChannel } from '../src/channel';
-import type { GoAlertApi } from '../src/goalert-api';
 import { createApp } from '../src/index';
 import { type AlertStore, createMemoryAlertStore } from '../src/store';
-import { createMemorySummaries } from '../src/summary';
 
 type ChannelCall =
   | { kind: 'post'; body: RichMessage }
@@ -33,55 +31,20 @@ function fakeChannel(): AlertChannel & { calls: ChannelCall[] } {
   };
 }
 
-const NOW = new Date('2026-12-04T11:42:00Z');
-
-/** GoAlert lookups a test does not expect; a call fails the test. */
-const NO_GOALERT: GoAlertApi = {
-  unacknowledgedAlerts: async () => {
-    throw new Error('unexpected GoAlert lookup');
-  },
-};
-
-function makeApp(
-  channel: AlertChannel,
-  store: AlertStore,
-  goalert: GoAlertApi = NO_GOALERT,
-  clock: () => Date = () => NOW
-) {
-  return createApp({
-    webhookSecret: 'test-secret',
-    channel,
-    store,
-    summaries: createMemorySummaries(channel, clock),
-    goalert,
-    clock,
-  });
+function makeApp(channel: AlertChannel, store: AlertStore) {
+  return createApp({ webhookSecret: 'test-secret', channel, store });
 }
-
-/** Work each request deferred past its response (`waitUntil`). */
-const deferred: Promise<unknown>[] = [];
 
 function postWebhook(
   app: ReturnType<typeof makeApp>,
   body: unknown,
   secret = 'test-secret'
 ) {
-  return app.request(
-    `/goalert/${secret}`,
-    {
-      method: 'POST',
-      headers: { 'content-type': 'application/json' },
-      body: typeof body === 'string' ? body : JSON.stringify(body),
-    },
-    {},
-    {
-      waitUntil: (task: Promise<unknown>) => {
-        deferred.push(task);
-      },
-      passThroughOnException: () => {},
-      props: {},
-    }
-  );
+  return app.request(`/goalert/${secret}`, {
+    method: 'POST',
+    headers: { 'content-type': 'application/json' },
+    body: typeof body === 'string' ? body : JSON.stringify(body),
+  });
 }
 
 const HERE_TAG = '<m-group-mention>{"groupAlias":"here"}</m-group-mention>';
@@ -275,190 +238,44 @@ describe('goalert-bot webhook', () => {
     ]);
   });
 
-  test('a Notify bundle posts the service summary, and later bundles edit it', async () => {
-    const channel = fakeChannel();
-    let now = new Date('2026-12-04T05:25:00Z');
-    const app = makeApp(
-      channel,
-      createMemoryAlertStore(),
-      NO_GOALERT,
-      () => now
-    );
-
-    const first = await postWebhook(app, {
-      AppName: 'GoAlert',
-      Type: 'AlertBundle',
-      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000002',
-      ServiceName: 'Notify',
-      Count: 46,
-      GoAlertURL: 'https://oncall.macro-internal.com/services/notify/alerts',
-    });
-    now = new Date('2026-12-04T07:45:00Z');
-    const second = await postWebhook(app, {
-      AppName: 'GoAlert',
-      Type: 'AlertBundle',
-      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000002',
-      ServiceName: 'Notify',
-      Count: 75,
-      GoAlertURL: 'https://oncall.macro-internal.com/services/notify/alerts',
-    });
-
-    expect(await first.json()).toEqual({ ok: true, outcome: 'summary_posted' });
-    expect(await second.json()).toEqual({
-      ok: true,
-      outcome: 'summary_edited',
-    });
-    expect(channel.calls).toEqual([
-      {
-        kind: 'post',
-        body: {
-          content:
-            '🔔 · **46 unacknowledged alerts on Notify** · as of 05:25 UTC · [Open](https://oncall.macro-internal.com/services/notify/alerts)',
-          mentions: [],
-        },
-      },
-      {
-        kind: 'edit',
-        messageId: 'message-1',
-        body: {
-          content:
-            '🔔 · **75 unacknowledged alerts on Notify** · as of 07:45 UTC · [Open](https://oncall.macro-internal.com/services/notify/alerts)',
-          mentions: [],
-        },
-      },
-    ]);
-  });
-
-  test('Notify bundles arriving together post one summary', async () => {
-    const channel = fakeChannel();
-    const app = makeApp(channel, createMemoryAlertStore());
-    const bundle = (Count: number) => ({
-      AppName: 'GoAlert',
-      Type: 'AlertBundle',
-      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000002',
-      ServiceName: 'Notify',
-      Count,
-      GoAlertURL: 'https://oncall.macro-internal.com/services/notify/alerts',
-    });
-
-    const responses = await Promise.all([
-      postWebhook(app, bundle(93)),
-      postWebhook(app, bundle(108)),
-    ]);
-
-    expect(await Promise.all(responses.map((res) => res.json()))).toEqual([
-      { ok: true, outcome: 'summary_posted' },
-      { ok: true, outcome: 'summary_edited' },
-    ]);
-    expect(channel.calls.map((call) => call.kind)).toEqual(['post', 'edit']);
-  });
-
-  test('a Notify summary that can no longer be edited is posted anew', async () => {
-    const channel = fakeChannel();
-    const app = makeApp(channel, createMemoryAlertStore());
-    const bundle = {
-      AppName: 'GoAlert',
-      Type: 'AlertBundle',
-      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000002',
-      ServiceName: 'Notify',
-      Count: 28,
-      GoAlertURL: 'https://oncall.macro-internal.com/services/notify/alerts',
-    };
-
-    await postWebhook(app, bundle);
-    channel.edit = async () => {
-      throw new Error('message deleted');
-    };
-    const res = await postWebhook(app, bundle);
-    const third = await postWebhook(app, bundle);
-
-    expect(await res.json()).toEqual({ ok: true, outcome: 'summary_posted' });
-    expect(await third.json()).toEqual({ ok: true, outcome: 'summary_posted' });
-    expect(channel.calls.map((call) => call.kind)).toEqual([
-      'post',
-      'post',
-      'post',
-    ]);
-  });
-
-  test('Notify bundles without a ServiceID keep their services apart', async () => {
+  test('a Notify bundle posts nothing', async () => {
     const channel = fakeChannel();
     const app = makeApp(channel, createMemoryAlertStore());
 
-    const first = await postWebhook(app, {
+    const res = await postWebhook(app, {
       AppName: 'GoAlert',
       Type: 'AlertBundle',
+      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000002',
       ServiceName: 'Notify',
-      Count: 3,
+      Count: 185,
       GoAlertURL: 'https://oncall.macro-internal.com/services/notify/alerts',
     });
-    const second = await postWebhook(app, {
+
+    expect(await res.json()).toEqual({ ok: true, outcome: 'bundle_ignored' });
+    expect(channel.calls).toEqual([]);
+  });
+
+  test('a status bundle posts nothing', async () => {
+    const channel = fakeChannel();
+    const app = makeApp(channel, createMemoryAlertStore());
+
+    const res = await postWebhook(app, {
       AppName: 'GoAlert',
-      Type: 'AlertBundle',
-      ServiceName: 'Shadow Notify',
+      Type: 'AlertStatusBundle',
+      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000002',
+      ServiceName: 'Notify',
+      LogEntry: 'Closed by Grafana',
       Count: 4,
-      GoAlertURL: 'https://oncall.macro-internal.com/services/shadow/alerts',
+      GoAlertURL: 'https://oncall.macro-internal.com/alerts/2210',
     });
 
-    expect(await first.json()).toEqual({ ok: true, outcome: 'summary_posted' });
-    expect(await second.json()).toEqual({
-      ok: true,
-      outcome: 'summary_posted',
-    });
-    expect(channel.calls.map((call) => call.kind)).toEqual(['post', 'post']);
+    expect(await res.json()).toEqual({ ok: true, outcome: 'bundle_ignored' });
+    expect(channel.calls).toEqual([]);
   });
 
-  test('a Notify summary older than a day is posted anew', async () => {
+  test('a page bundle still pages with its count', async () => {
     const channel = fakeChannel();
-    let now = new Date('2026-12-03T11:00:00Z');
-    const app = makeApp(
-      channel,
-      createMemoryAlertStore(),
-      NO_GOALERT,
-      () => now
-    );
-    const bundle = {
-      AppName: 'GoAlert',
-      Type: 'AlertBundle',
-      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000002',
-      ServiceName: 'Notify',
-      Count: 28,
-      GoAlertURL: 'https://oncall.macro-internal.com/services/notify/alerts',
-    };
-
-    await postWebhook(app, bundle);
-    now = new Date('2026-12-04T11:00:00Z');
-    const res = await postWebhook(app, bundle);
-
-    expect(await res.json()).toEqual({ ok: true, outcome: 'summary_posted' });
-    expect(channel.calls.map((call) => call.kind)).toEqual(['post', 'post']);
-  });
-
-  test('a page bundle pages, then lists its alerts in the thread', async () => {
-    const channel = fakeChannel();
-    const lookedUp: string[] = [];
-    const goalert: GoAlertApi = {
-      unacknowledgedAlerts: async (serviceId) => {
-        lookedUp.push(serviceId);
-        return {
-          alerts: [
-            {
-              alertId: 2210,
-              summary: 'Replica lag high',
-              url: 'https://oncall.macro-internal.com/alerts/2210',
-            },
-            {
-              alertId: 2207,
-              summary:
-                '[P1] [Triggered on {host:macro-db-prod.abc.us-east-1.rds.amazonaws.com}] [PROD] CPU high',
-              url: 'https://oncall.macro-internal.com/alerts/2207',
-            },
-          ],
-          more: true,
-        };
-      },
-    };
-    const app = makeApp(channel, createMemoryAlertStore(), goalert);
+    const app = makeApp(channel, createMemoryAlertStore());
 
     const res = await postWebhook(app, {
       AppName: 'GoAlert',
@@ -469,13 +286,11 @@ describe('goalert-bot webhook', () => {
       GoAlertURL:
         'https://oncall.macro-internal.com/services/grafana-critical/alerts',
     });
-    await Promise.all(deferred.splice(0));
 
     expect(await res.json()).toEqual({
       ok: true,
       outcome: 'page_bundle_posted',
     });
-    expect(lookedUp).toEqual(['b4b2c1a6-0000-4000-8000-000000000001']);
     expect(channel.calls).toEqual([
       {
         kind: 'post',
@@ -484,43 +299,7 @@ describe('goalert-bot webhook', () => {
           mentions: [{ entity_type: 'group', entity_id: 'here' }],
         },
       },
-      {
-        kind: 'reply',
-        messageId: 'message-1',
-        body: {
-          content: [
-            'Unacknowledged as of 11:42 UTC:',
-            '- Replica lag high · [#2210](https://oncall.macro-internal.com/alerts/2210)',
-            '- CPU high — macro-db-prod · [#2207](https://oncall.macro-internal.com/alerts/2207)',
-            'More on [the service](https://oncall.macro-internal.com/services/grafana-critical/alerts)',
-          ].join('\n'),
-          mentions: [],
-        },
-      },
     ]);
-  });
-
-  test('a page bundle still pages when its alerts cannot be listed', async () => {
-    const channel = fakeChannel();
-    const app = makeApp(channel, createMemoryAlertStore(), {
-      unacknowledgedAlerts: async () => {
-        throw new Error('GoAlert GraphQL answered HTTP 502');
-      },
-    });
-
-    const res = await postWebhook(app, {
-      AppName: 'GoAlert',
-      Type: 'AlertBundle',
-      ServiceID: 'b4b2c1a6-0000-4000-8000-000000000001',
-      ServiceName: 'Grafana critical',
-      Count: 6,
-      GoAlertURL:
-        'https://oncall.macro-internal.com/services/grafana-critical/alerts',
-    });
-    await Promise.all(deferred.splice(0));
-
-    expect(res.status).toBe(200);
-    expect(channel.calls.map((call) => call.kind)).toEqual(['post']);
   });
 
   test('a failed channel call returns 502', async () => {

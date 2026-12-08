@@ -35,9 +35,7 @@ that element is gone, the viewer takes it. This is the channel find
 bar's rule (`createFindBarFocus`). On a phone the bar sits as the channel's
 does: below the floating top bar (`--mobile-content-inset-top`) and no wider
 than the pane, so its close button takes a tap wherever the PDF opened
-(Drive, Home, Search). Both are checked by
-`bunx playwright test --config src/features/block-pdf/browser-test/playwright.config.ts`
-(its `phone` project runs on an iPhone viewport, which finds with `Cmd+F`).
+(Drive, Home, Search).
 
 Supported file/folder/chat moves, trash,
 restore, permanent deletion, duplication, and share-policy changes use GraphQL
@@ -315,8 +313,7 @@ drawer, with Me and persisted selections resolved independently of that window.
 Further pages load as the list scrolls; selected and unavailable IDs remain selected,
 and Only clears off-page selections in this group without changing other facets.
 Partial/offline cache data is labeled rather than treated as an empty directory.
-The source stays idle until the creator submenu/drawer section opens. Regression:
-`src/lib/core/internal/browser-test/list-filters.browser.e2e.ts` (stand-in data).
+The source stays idle until the creator submenu or drawer section opens.
 The desktop Filter trigger shows the number of active filters, matching the
 mobile drawer; clearing all filters removes the badge. Use the left checkboxes
 (or Space) to combine Type options without closing. Row activation adds and
@@ -377,6 +374,15 @@ Back and Forward restore the exact path saved with each entry, and renamed files
 update in mounted ancestor breadcrumbs without rewriting history. Cmd/Ctrl-clicking a
 row toggles selection; Shift-clicking a checkbox selects a range, and Shift+Enter
 opens the focused row in a new split.
+Deleting a file from its own page leaves it the way Back does, to what its
+split showed before it: the list it was opened from, the file before it, or
+another page such as Home. When nothing came before it, its split closes if
+others are open, so a file Shift-clicked beside My Files leaves one My Files
+list, and a lone split shows the list it was opened in. Neither the app's nor
+the browser's Back and Forward reopen it in any split (`leaveDeletedEntry`).
+Standalone markdown pages on phones keep their existing return destination: the
+most recent list, or Home when none precedes the document. Their deletion also
+removes the document's route aliases from app and browser history.
 Enter and Shift+Enter open the focused row unless a button or link outside the
 file rows has focus (the list controller's `element` option): Enter on a tab, a folder, **Filter**,
 **Sort**, **New**, **Search Drive**, a tutorial (the row above the files
@@ -399,9 +405,7 @@ the image or beside it: the image grows until it fills the pane, then crops and
 pans with one finger, with a glide on release. A zoomed SVG stays sharp, because
 the image is laid out at its zoomed size rather than scaled up. One finger on an
 unzoomed image does nothing, so taps and the left-edge swipe back still work.
-Desktop keeps the plain image. The backend-free phone and tablet regression is
-`bunx playwright test --config src/features/block-image/browser-test/playwright.config.ts`
-from `apps/web`.
+Desktop keeps the plain image.
 
 ## Reading unrecognized files
 
@@ -616,19 +620,32 @@ existing workspace intact when the flag is off.
   chips. Right-clicking a List row or a Grid card opens the item's actions
   menu (the same Soup entity menu in both layouts); right-clicking the empty
   space around them, outside Trash and Starred, opens the **New** menu's
-  choices, creating in the open folder. A desktop pane too narrow for the
-  header's actions hides **List**, **Grid** and **Sort**, then the **Browse** /
-  **All files** tabs, before **New** or **Search Drive** would leave the pane;
-  each comes back once there is room. The sidebar's **My folders** search icon
-  is **Search folders**: it filters the folder tree, while **Search Drive** is
-  the header's.
+  choices, creating in the open folder. Inside a folder the header leads with
+  a **Back** control (the pane's Back button, named **Up to <parent>**) that
+  opens the parent folder, or My Drive from a top-level folder, and ends with
+  **Share** and **Copy Share Link** for the open folder; **Share** opens the
+  same dialog as its "…" menu, which also has **Copy Link**. A desktop pane
+  too narrow for the header's actions drops Share's label, then hides
+  **List**, **Grid** and **Sort**, then the **Browse** / **All files** tabs,
+  then **Copy Share Link**, then the middle breadcrumbs (leaving My Drive, the
+  **Show parent folders** menu and the open folder), before **New**, **Search
+  Drive** or **Share** would leave the pane; each comes back once there is
+  room. **Search folders** sits in the sidebar header, where Chat's search
+  sits: it swaps the sidebar for one flat, ranked list of every folder you own
+  or that is shared with you, and Esc or the button brings the sidebar back. A
+  folder that shares its name with another shows its parent path, or its
+  owner (**My folders** for yours) when it is top-level. Hovering or focusing
+  a nested folder shows its full path when the row doesn't show all of it.
+  **Search Drive** is the header's.
 - **Filter & Ask AI row**: a second row under the header holds **Ask AI**
   (opens an agent chat about the open folder, the Drive tab, or the selected
-  items), then **Filter files** (the app's shared filter menu, with **Tags**
-  when tags exist, **Type**, **People**, **Modified** and **Source**
-  submenus) and a chip per active filter, whose value reopens its options and
-  whose × removes it. On **Shared with me** it adds an **All** /
-  **Shared directly** / **Team & Channels** switcher. Soup filters the listed
+  items), then a button per filter: **Type**, **People**, **Modified**,
+  **Source** and, when tags exist, **Tags** (Recent shows only **Source**).
+  Each opens the menu the app's shared filter menu shows for that filter
+  (searchable pickers for **People** and **Tags**), turns into a pill naming
+  its value with a × once set, and **Clear all** follows the buttons; `f`
+  opens the first one. On **Shared with me** the row adds an **All** /
+  **Shared directly** / **Team & Channels** switcher before the buttons. Soup filters the listed
   documents, databases and forms on the server; folders and text-search
   results are sorted into a source once their provenance arrives. **All**
   lists **Shared directly** and **Team & Channels** as two sections, each
@@ -649,15 +666,39 @@ existing workspace intact when the flag is off.
   move's **Undo** for now.
 - **Touch / mobile**: Phone and tablet devices get a dedicated floating header
   with location title, expandable folder-scoped search, List/Grid toggle,
-  universal Sort & Filter drawer (available inside folders), scrollable touch
+  universal Sort & Filter drawer (available inside folders), a **Back**
+  control and an icon-only **Share** inside a folder, scrollable touch
   breadcrumbs, 44px+ rows/cards, and bottom item action sheets with inline
   rename. While a rename saves, its Cancel and Save are disabled; a save that
   fails returns to the form with the typed name, and dismissing the sheet drops
   the rename, so it opens on its actions next time.
 
-Verification: run the backend-free Playwright regression suite with
-`bunx playwright test --config src/features/drive-view/browser-test/playwright.config.ts`
-from `apps/web` (its `phone-webkit` project, which scrolls every touch view at
-390x844 in WebKit, needs `bunx playwright install webkit`; `--project chromium`
-skips it), and verify live persistence on a seeded local stack with
-`enable-drive-redesign` on and off.
+Verify persistence on a seeded local stack with `enable-drive-redesign` on and off.
+
+## Project folders (`enable-project-folders`)
+
+When `enable-project-folders` (`VITE_ENABLE_PROJECT_FOLDERS`) is enabled, every
+native Project (`initiative`) owns a 1:1 backing Drive folder (`"Project".initiative_id`):
+
+- **Projects in Drive**: Projects appear in Drive's sidebar, List, Grid, Type
+  filter (`Project`), and Move-to picker with their linked project icon and
+  custom appearance, and can nest inside Drive folders (or other projects).
+  Opening a project in Drive keeps Drive's sidebar and breadcrumbs intact and
+  exposes an inline **Files | Tasks | Overview** switcher plus **Open in
+  Projects**. **New → Project** opens the project composer pre-placed in the
+  current folder.
+- **Canonical sharing & deletion**: Sharing a project-backed folder opens the
+  project's canonical Share modal (collaborators, team share, channels, and
+  inheritance). Backing folders cannot be duplicated or dragged to Trash;
+  deleting a project explicitly moves direct files and subfolders up to the
+  project's parent folder and preserves its tasks.
+- **Per-item inheritance restriction**: Any item filed inside a folder or
+  project shows a **Parent access** card in the Share modal: **Inheriting
+  access from [parent]** or **Custom access**. The item's owner can click
+  **Stop inheriting** (`setEntityAccessInheritance`) to exclude a document or
+  subfolder from inheriting parent grants (removing inherited grants while
+  preserving direct shares) or **Restore inheritance** later; others see that
+  only the owner can change it.
+- **Flag-off isolation**: With `enable-project-folders` off, backing folders
+  are filtered out of Drive's sidebar, folder listings, and Move-to picker so
+  legacy behavior is unchanged.

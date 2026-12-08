@@ -98,22 +98,13 @@ impl<S: Storage> Engine<S> {
         {
             Some(normalized) => {
                 let mut result = normalized.result;
-                Self::complete_network_records(
-                    &self.schema,
-                    self.response_records,
-                    op,
-                    (write.variables, write.data),
-                    &mut result.updates,
-                    false,
-                    fence.is_some(),
-                )?;
+                Self::complete_network_records(&mut result.updates, false, fence.is_some())?;
                 result
             }
             None => {
                 let entity_resolvers = EntityResolverLookup::compile(&self.schema, &[])?;
                 Self::network_records(
                     &self.schema,
-                    self.response_records,
                     op,
                     NetworkData {
                         variables: write.variables,

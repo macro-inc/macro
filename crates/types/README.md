@@ -72,6 +72,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`primitives/natural_time`](primitives/natural_time/AGENTS.md) | Reads English date and time phrases ("next friday at 3", "end of month", "nov 5-7", "in 2 hours") into calendar dates for task due dates, reminders and calendar events … |
 | [`primitives/non_empty`](primitives/non_empty/AGENTS.md) |  |
 | [`primitives/pagination_types`](primitives/pagination_types/) | Shared infrastructure. |
+| [`primitives/phone_number`](primitives/phone_number/AGENTS.md) | International phone normalization and readable formatting; no country guessing or extensions. |
 | [`primitives/s3_key`](primitives/s3_key/AGENTS.md) | Part of shared infrastructure (cloud storage). |
 | [`primitives/search_cursor_types`](primitives/search_cursor_types/AGENTS.md) |  |
 | [`primitives/subsequence_match`](primitives/subsequence_match/AGENTS.md) | Pure Unicode normalization and ordered-subsequence matching shared by server contact search and the client cache. |

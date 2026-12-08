@@ -756,7 +756,8 @@ pub async fn build(
         databases_tool_context.service.clone(),
     );
 
-    let crm_tool_context = agent_tools::build_crm_tool_context(db.clone());
+    let crm_tool_context =
+        agent_tools::build_crm_tool_context(db.clone(), side_effect_clients.feature_flags.clone());
     let pipeline_tool_context = agent_tools::build_pipeline_tool_context(
         db.clone(),
         &databases_tool_context,

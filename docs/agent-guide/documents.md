@@ -328,9 +328,7 @@ the image goes under the item above and the caret stays on the empty item;
 pressing Enter again leaves the list, and an image inserted then sits below it.
 Enter at the end of an item's text starts the next item below its images.
 Dropped files target the item under the pointer's lower half, or the item
-above. Markdown saves the image as an indented line under its item. Verify
-with `list-images.browser.e2e.ts` in
-`apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test`.
+above. Markdown saves the image as an indented line under its item.
 
 ## Markdown outline
 
@@ -366,9 +364,7 @@ comments stay in their own column beside the text. The Discussion under the
 document keeps the standard column, centered under the text, so it looks the
 same with wide mode on or off. Toggling keeps the reader's place in the
 document. Version history keeps the standard column. The menu item then reads
-**Turn off wide mode**. The backend-free desktop/phone regression mounts the
-real document view, including a signed-in Discussion with a thread:
-`bunx playwright test --config src/features/block-md/browser-test/playwright.config.ts`.
+**Turn off wide mode**.
 
 On a local HTTPS stack, document and image downloads use `/local-storage/`
 on the app's HTTPS origin. A request to HTTP localhost indicates a stale
@@ -1773,6 +1769,9 @@ stay.
 | Start or end of the text (while typing) | Ctrl+Home, Ctrl+End | Cmd+Up, Cmd+Down |
 | Show tabs only | Ctrl+F1 | Ctrl+F1 |
 
+When a caret shortcut is waiting for typed text to lay out, a later click or
+drag takes precedence.
+
 **KeyTips** (Windows and Linux; PowerPoint for Mac has none, and Option is a
 typing key there). Tap Alt or press F10, and each ribbon tab
 shows its letter (`pptx-keytips`, badges `[data-keytip]`): H Home, N Insert,
@@ -1850,7 +1849,7 @@ To exercise the editor without a backend, run the browser fixture from
 `apps/web`:
 
 ```sh
-bunx vite --config src/features/block-pptx/browser-test/vite.config.ts
+bunx vite --config tests/engines/pptx/vite.config.ts
 # http://127.0.0.1:3018/?deck=generated/kitchen-sink-financial.pptx
 ```
 
@@ -1864,7 +1863,7 @@ fixture is one collaborator on the real sync service
 build it once with `\cd services/sync_service && just worker-build`), and
 `window.pptxFixture.collab` exposes the connection status, peers, and shared
 entries. Its Playwright suites run with
-`bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts`
+`bunx playwright test --config tests/engines/pptx/playwright.config.ts`
 (set `PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` when the bundled browser is not
 installed); `collaboration.browser.e2e.ts` opens several people on one deck. The editor sections above were verified on this fixture; the
 `/app/pptx` route itself needs a backend with an uploaded deck.
@@ -2475,17 +2474,6 @@ saved by reloading: a comment at a moment has its mark back on the timeline,
 and a comment on the whole video is back in the panel under **Whole video**
 (it has no mark).
 
-To verify the player without a backend, use the browser fixture (the real
-player over a bundled clip, with comments kept in memory):
-
-```sh
-cd apps/web
-bunx playwright test --config src/features/block-video/browser-test/playwright.config.ts
-```
-
-See `apps/web/src/features/block-video/browser-test/README.md` for its query
-parameters and `window.videoFixture`.
-
 ## Photoshop editor
 
 Uploaded `.psd` and `.psb` files open in the `psd` block
@@ -2609,26 +2597,6 @@ empty is removed. Other shortcuts: ⌘Z / ⇧⌘Z (Ctrl+Y), ⌘A, ⌘D, ⇧⌘I,
 foreground and background, ⌫ clears the selection or deletes the layer,
 and ⌘/ (or the keyboard button) lists them all (`psd-shortcuts`).
 
-To exercise the editor without a backend, run the browser fixture from
-`apps/web` (build the engine first with `just ensure-psd-engine-wasm`):
-
-```sh
-bunx vite --config src/features/block-psd/browser-test/vite.config.ts
-# http://127.0.0.1:3020/?new
-```
-
-`?new` opens a new document (`&size=800x600` for another size), `?file=`
-a file from the directory `PSD_CORPUS_DIR` names, `?readonly` a viewer,
-and `?reload` reopens each save to check it round-trips. `?collab`
-(`&people=alice,bob`) puts several people side by side on one document
-through an in-page sync server; `window.psdFixture` exposes `engine()`,
-`saves()`, `downloads()`, `errors()`, `notices()`, and `collab`. Its
-Playwright suites run with
-`bunx playwright test --config src/features/block-psd/browser-test/playwright.config.ts`
-(`PSD_BROWSER_PORT` picks another port than 3020; set
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` when the bundled browser is not
-installed).
-
 ## Illustrator editor
 
 Uploaded `.ai` files open in the `ai` block (`/app/ai/<documentId>`), and
@@ -2740,35 +2708,6 @@ Layout and test hooks (root `ai-editor`, canvas `ai-canvas`):
   come before the app's; keys it does not use, and Escape with nothing to
   deselect, stay the app's.
 
-The editor has a browser fixture that needs no backend. From `apps/web`
-(build the engine first with `just ensure-ai-engine-wasm`):
-
-```sh
-bunx vite --config src/features/block-ai/browser-test/vite.config.ts
-# http://127.0.0.1:3021/?sample
-```
-
-`?new` opens a blank document as the create menu makes it, `?sample` a
-sample built with the engine (an 800 × 600 artboard with a red rectangle,
-a blue circle, and the text "Hello" on "Layer 1", and an empty layer
-"Notes"), and `?file=<name>` a file from the directory named by
-`AI_CORPUS_DIR` (with a trailing slash); the header also opens a local
-`.ai`. Saves stay in memory (`?reload` reopens each one); `?readonly`
-opens it as a viewer would. `window.aiFixture` exposes `engine()`,
-`saves()`, `errors()`, `notices()`, `downloads()`, `fontRequests()`, and
-`rowsOf(bytes)`. `?collab` (with `&people=alice,bob`, the default, and
-`&sample` or `&file=`) shows several people side by side
-(`ai-person-<Name>` holds each editor), each with the real shared-document
-session over an in-page sync server; `window.aiFixture.collab` has
-`people()` (each `engine()`, `session()`, `saves()`, `status()`,
-`peers()`), `storeOutside()`, `reopen(name)`, `setReachable(bool)`, and
-`stored()`. The Playwright suite runs with
-`bunx playwright test --config src/features/block-ai/browser-test/playwright.config.ts`
-(`AI_BROWSER_PORT` picks another port than 3021; set
-`PLAYWRIGHT_CHROMIUM_EXECUTABLE_PATH` when the bundled browser is not
-installed). The sections above were verified on this fixture; the
-`/app/ai` route itself needs a backend with an uploaded `.ai`.
-
 ## Photoshop and Illustrator documents
 
 Uploaded `.psd` and `.psb` files are Photoshop documents (file types `psd`
@@ -2822,8 +2761,9 @@ and agent chat links also convert to their respective entity mentions.
 Pasting a bare GitHub pull request URL (`github.com/<owner>/<repo>/pull/<n>`,
 including subpages such as `/files`) inserts a link that becomes a PR mention
 once Macro finds the synced PR, usually within a moment. Hovering the mention
-shows its status, diff size, comments, and checks; clicking opens the PR on
-GitHub (a new tab, or the system browser in the desktop app). A PR mention
+shows its status, diff size, comments, and checks, with Copy GitHub link and
+Open on GitHub; clicking opens the PR in Macro (a new split on desktop, the
+PR page in place on a phone). A PR mention
 always stays on one line: a long title truncates with an
 ellipsis before the `#N`, so read the full title from the hover card. In a sent
 message, a mention an agent wrote by URL alone shows `owner/repo#N` until its
@@ -3664,14 +3604,17 @@ In a disposable Markdown document, change several paragraphs in one edit, then
 undo and redo. Verify the text, paragraph count, and a second peer agree after
 each operation; wait for saving to finish and reload to check persistence.
 
-Undo timing has a backend-free browser regression over a 4,000-paragraph
-document (about the length of Moby-Dick): undoing typing and undoing the
-deletion of a thousand paragraphs each stay within a time budget.
-`bunx playwright test --config src/lib/core/component/LexicalMarkdown/collaboration/browser-test/playwright.config.ts`
-from `apps/web`. In traces, `editor.undo` / `editor.redo` carry
+In traces, `editor.undo` and `editor.redo` carry
 `document.id` and `editor.node_count`; the `editor.history.loro` child covers
 Loro's undo and the mirror read, and `editor.history.apply` lasts until the
 reconciled editor update commits.
+
+The same suite checks that focusing a collaborative editor with
+`CAN_UNDO_COMMAND`/`CAN_REDO_COMMAND` listeners registered commits once: one
+focus callback, at most two awareness updates and no `Maximum call stack`
+error. Code that runs inside an update listener reads
+`editor.getEditorState().read(fn, { editor })`, never `editor.read()`, which
+commits any pending update and runs every update listener again.
 
 For in-place collaborative edits, open a disposable Markdown document in two
 editors. Change an existing equation in one, then type alongside it in the

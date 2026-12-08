@@ -1,10 +1,19 @@
+import { createLiveQuery } from '@graphql-cache/solid/create-live-query';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
-import { createTaskDependencyQuery } from '@property/queries/task-dependencies';
+import {
+  createAnsweredReferences,
+  createRelatedTaskStates,
+  createTaskDependencyModel,
+  createTaskDependencyQuery,
+  TaskDependencyQueryContext,
+} from '@property/queries/task-dependencies';
 import type { EntityProperty } from '@property/types';
 import { currentQueryAccount } from '@queries/auth/account-scope';
 import { authKeys } from '@queries/auth/keys';
 import { queryClient } from '@queries/client';
 import { publishTaskPolicyChange } from '@queries/properties/task-policy-changes';
+import { EntityPropertiesDocument } from '@service-storage/graphql/generated/graphql';
+import { getGraphqlSoupClient } from '@service-storage/graphql-soup';
 import {
   CombinedError,
   createClient,
@@ -22,7 +31,9 @@ import { taskDependencyDelta } from './task-dependencies';
 const fixture = vi.hoisted(() => ({
   client: undefined as ReturnType<typeof createClient> | undefined,
 }));
-vi.mock('@service-storage/graphql-soup', () => ({
+vi.mock('@service-storage/graphql-soup', async () => ({
+  mapGraphqlProperties: (await import('@queries/soup/graphql/record-fields'))
+    .mapGraphqlProperties,
   getGraphqlSoupClient: () => {
     if (!fixture.client) throw new Error('missing test client');
     return fixture.client;
@@ -367,7 +378,7 @@ it.each([
         mergeMap((operation) => {
           const name = getOperationName(operation.query);
           let kind: 'primary' | 'batch' | 'unrelated' = 'unrelated';
-          if (name === 'TaskDependencies') kind = 'primary';
+          if (name === 'EntityProperties') kind = 'primary';
           else if (name === 'TaskDependencyStates') kind = 'batch';
           const variables = operation.variables?.taskIds;
           const requestedIds = Array.isArray(variables)
@@ -415,7 +426,9 @@ it.each([
                     soupEntity: {
                       __typename: 'GraphqlSoupDocument',
                       id: ids[0],
-                      displayName: 'task',
+                      properties: [],
+                      blockerTasks: [],
+                      dependentTasks: [],
                       taskDependencies: {
                         __typename: 'GraphqlTaskDependencyState',
                         id: ids[0],
@@ -558,7 +571,9 @@ it('rereads a pending shared primary policy through the network fallback', async
               soupEntity: {
                 __typename: 'GraphqlSoupDocument',
                 id,
-                displayName: 'task',
+                properties: [],
+                blockerTasks: [],
+                dependentTasks: [],
                 taskDependencies: {
                   __typename: 'GraphqlTaskDependencyState',
                   id,
@@ -611,7 +626,9 @@ it('rereads a pending shared primary policy through the network fallback', async
             soupEntity: {
               __typename: 'GraphqlSoupDocument',
               id,
-              displayName: 'task',
+              properties: [],
+              blockerTasks: [],
+              dependentTasks: [],
               taskDependencies: {
                 __typename: 'GraphqlTaskDependencyState',
                 id,
@@ -628,4 +645,335 @@ it('rereads a pending shared primary policy through the network fallback', async
       { headers: { 'content-type': 'application/json' } }
     )
   );
+});
+
+const taskUuid = (n: number) =>
+  `00000000-0000-4000-8000-${n.toString(16).padStart(12, '0')}`;
+
+const referenceProperty = (definitionId: string, ids: string[]) => ({
+  __typename: 'GraphqlProperty' as const,
+  id: `${definitionId}-assignment`,
+  propertyDefinitionId: definitionId,
+  displayName: 'Relationship',
+  dataType: 'ENTITY',
+  isMultiSelect: true,
+  specificEntityType: 'TASK',
+  isSystem: true,
+  isMetadata: false,
+  value: {
+    __typename: 'GraphqlEntityReferencePropertyValue' as const,
+    references: ids.map((entityId) => ({
+      entityId,
+      entityType: 'DOCUMENT',
+      specificMessageId: null,
+    })),
+  },
+});
+
+const dependencyState = (
+  id: string,
+  extra: Partial<{
+    visibleBlockerIds: string[];
+    properties: ReturnType<typeof referenceProperty>[];
+    completionPolicyEnabled: boolean;
+  }> = {}
+) => ({
+  __typename: 'GraphqlTaskDependencyState',
+  id,
+  isBlocked: false,
+  openBlockerIds: [],
+  visibleBlockerIds: [],
+  properties: [],
+  ...extra,
+});
+
+/** Answers every query from `answer` and records each operation it sends. */
+function recordingClient(answer: (name: string, ids: string[]) => unknown) {
+  const sent: { name: string; ids: string[] }[] = [];
+  const exchange: Exchange = () => (operations) =>
+    pipe(
+      operations,
+      filter((operation) => operation.kind === 'query'),
+      mergeMap((operation) => {
+        const name = getOperationName(operation.query) ?? '';
+        const taskIds = operation.variables?.taskIds;
+        const ids = Array.isArray(taskIds) ? taskIds.map(String) : [];
+        sent.push({ name, ids });
+        return fromPromise(
+          Promise.resolve({
+            operation,
+            stale: false,
+            hasNext: false,
+            data: answer(name, ids),
+          } as OperationResult)
+        );
+      })
+    );
+  fixture.client = createClient({
+    url: 'https://example.test/graphql',
+    exchanges: [exchange],
+  });
+  return sent;
+}
+
+it('dependency readers share the task properties read and its related states', async () => {
+  const task = taskUuid(1);
+  const blocker = taskUuid(2);
+  const hidden = taskUuid(3);
+  const dependent = taskUuid(4);
+  const unreadable = taskUuid(5);
+  const sent = recordingClient(() => ({
+    user: {
+      id: 'viewer',
+      soupEntity: {
+        __typename: 'GraphqlSoupDocument',
+        id: task,
+        properties: [],
+        taskDependencies: dependencyState(task, {
+          completionPolicyEnabled: true,
+          visibleBlockerIds: [blocker],
+          properties: [
+            referenceProperty(SYSTEM_PROPERTY_IDS.DEPENDS_ON, [
+              blocker,
+              hidden,
+            ]),
+            referenceProperty(SYSTEM_PROPERTY_IDS.BLOCKING, [
+              dependent,
+              unreadable,
+            ]),
+          ],
+        }),
+        blockerTasks: [dependencyState(blocker)],
+        dependentTasks: [dependencyState(dependent)],
+      },
+    },
+  }));
+  const ready = Promise.withResolvers<void>();
+  let model: ReturnType<typeof createTaskDependencyModel> | undefined;
+  const dispose = createRoot((dispose) => {
+    // The open task's own properties read, as useEntityProperties makes it.
+    const properties = createLiveQuery(
+      EntityPropertiesDocument,
+      () => ({ input: { entityType: 'DOCUMENT' as const, entityId: task } }),
+      () => ({
+        client: getGraphqlSoupClient(),
+        requestPolicy: 'cache-and-network',
+      })
+    );
+    const status = createTaskDependencyQuery(() => task);
+    model = createTaskDependencyModel(() => task);
+    const hover = createTaskDependencyModel(() => task, 'blockers');
+    createEffect(() => {
+      if (
+        properties.data &&
+        status.data &&
+        hover
+          .blockers()
+          .every((member) => !member.visible || member.factsKnown) &&
+        model?.blockers().some((member) => member.factsKnown) &&
+        model?.blocking().length
+      )
+        ready.resolve();
+    });
+    return dispose;
+  });
+  onTestFinished(dispose);
+  await ready.promise;
+  expect(sent.map((operation) => operation.name)).toEqual(['EntityProperties']);
+  expect(model?.blockers()).toEqual([
+    {
+      id: blocker,
+      visible: true,
+      factsKnown: true,
+      statusId: undefined,
+      blocked: false,
+    },
+    {
+      id: hidden,
+      visible: false,
+      factsKnown: false,
+      statusId: undefined,
+      blocked: undefined,
+    },
+  ]);
+  expect(model?.blocking().map((member) => member.id)).toEqual([dependent]);
+  expect(model?.pending()).toBe(false);
+});
+
+it('every reader reads a related task a write added after the task read, however late it mounts', async () => {
+  const task = taskUuid(1);
+  const blocker = taskUuid(2);
+  const unreadable = taskUuid(3);
+  const added = taskUuid(4);
+  const sent = recordingClient((_name, ids) => ({
+    user: {
+      id: 'viewer',
+      taskDependencyStates: ids.map((id) => dependencyState(id)),
+    },
+  }));
+  // The task read lists only the blocker it can read; its record also
+  // references a task the viewer cannot read.
+  const read = (references: string[]) => ({
+    __typename: 'GraphqlSoupDocument' as const,
+    id: task,
+    taskDependencies: dependencyState(task, {
+      properties: [
+        referenceProperty(SYSTEM_PROPERTY_IDS.DEPENDS_ON, references),
+      ],
+    }),
+    blockerTasks: [dependencyState(blocker)],
+    dependentTasks: [],
+  });
+  const [entity, setEntity] = createSignal(read([blocker, unreadable]));
+  const [lateMounted, setLateMounted] = createSignal(false);
+  const referenced = () =>
+    entity().taskDependencies.properties.flatMap((property) =>
+      property.value.references.map((reference) => reference.entityId)
+    );
+  const [readers, setReaders] = createSignal<
+    ReturnType<typeof createRelatedTaskStates>[]
+  >([]);
+  const loaded = Promise.withResolvers<void>();
+  const dispose = createRoot((dispose) => {
+    const query = {
+      get data() {
+        return entity();
+      },
+      error: undefined,
+      isLoading: false,
+      refetch: () => undefined,
+      answered: createAnsweredReferences(entity as never),
+    } as unknown as Parameters<typeof createRelatedTaskStates>[0];
+    setReaders([createRelatedTaskStates(query, referenced)]);
+    createEffect(() => {
+      if (lateMounted())
+        setReaders((current) => [
+          ...current,
+          createRelatedTaskStates(query, referenced),
+        ]);
+    });
+    createEffect(() => {
+      if (
+        readers().length === 2 &&
+        readers().every((reader) => reader.states().has(added))
+      )
+        loaded.resolve();
+    });
+    return dispose;
+  });
+  onTestFinished(dispose);
+  await Promise.resolve();
+  // The unreadable reference was answered by the task read: no request.
+  expect(sent).toEqual([]);
+  expect([...readers()[0].states().keys()]).toEqual([blocker]);
+  // A write adds a blocker to the task's record, not to the read's lists.
+  setEntity(read([blocker, unreadable, added]));
+  // A reader mounting after the write still reads the added task.
+  setLateMounted(true);
+  await loaded.promise;
+  // Both readers share one read of the added task.
+  expect(sent).toEqual([{ name: 'TaskDependencyStates', ids: [added] }]);
+});
+
+it.each([{ degree: 50 }, { degree: 100 }])(
+  'opening a task with $degree blockers and dependents sends one read',
+  async ({ degree }) => {
+    const task = taskUuid(1);
+    const blockers = Array.from({ length: degree }, (_, i) => taskUuid(10 + i));
+    const dependents = Array.from({ length: degree }, (_, i) =>
+      taskUuid(10_000 + i)
+    );
+    let records = 0;
+    const sent = recordingClient(() => {
+      records = 1 + blockers.length + dependents.length;
+      return {
+        user: {
+          id: 'viewer',
+          soupEntity: {
+            __typename: 'GraphqlSoupDocument',
+            id: task,
+            properties: [],
+            taskDependencies: dependencyState(task, {
+              completionPolicyEnabled: false,
+              visibleBlockerIds: blockers,
+              properties: [
+                referenceProperty(SYSTEM_PROPERTY_IDS.DEPENDS_ON, blockers),
+                referenceProperty(SYSTEM_PROPERTY_IDS.BLOCKING, dependents),
+              ],
+            }),
+            blockerTasks: blockers.map((id) => dependencyState(id)),
+            dependentTasks: dependents.map((id) => dependencyState(id)),
+          },
+        },
+      };
+    });
+    const ready = Promise.withResolvers<void>();
+    let model: ReturnType<typeof createTaskDependencyModel> | undefined;
+    const dispose = createRoot((dispose) => {
+      model = createTaskDependencyModel(() => task);
+      const status = createTaskDependencyQuery(() => task);
+      createEffect(() => {
+        if (
+          status.data &&
+          model?.blockers().filter((member) => member.factsKnown).length ===
+            degree &&
+          model.blocking().length === degree
+        )
+          ready.resolve();
+      });
+      return dispose;
+    });
+    onTestFinished(dispose);
+    await ready.promise;
+    // One read at either size: no related-state batches, whatever the degree.
+    expect(sent.map((operation) => operation.name)).toEqual([
+      'EntityProperties',
+    ]);
+    expect(records).toBe(1 + 2 * degree);
+    expect(model?.blockers()).toHaveLength(degree);
+  }
+);
+
+it('a reader mounting under the task host after its read uses the host query', async () => {
+  const task = taskUuid(1);
+  const sent = recordingClient(() => ({
+    user: {
+      id: 'viewer',
+      soupEntity: {
+        __typename: 'GraphqlSoupDocument',
+        id: task,
+        properties: [],
+        taskDependencies: dependencyState(task, {
+          completionPolicyEnabled: true,
+        }),
+        blockerTasks: [],
+        dependentTasks: [],
+      },
+    },
+  }));
+  const hostLoaded = Promise.withResolvers<void>();
+  const [mounted, setMounted] = createSignal(false);
+  let late: ReturnType<typeof createTaskDependencyQuery> | undefined;
+  const dispose = createRoot((dispose) => {
+    const host = createTaskDependencyQuery(() => task);
+    createEffect(() => {
+      if (host.data) hostLoaded.resolve();
+    });
+    TaskDependencyQueryContext.Provider({
+      value: { taskId: task, query: host },
+      get children() {
+        createEffect(() => {
+          if (mounted()) late = createTaskDependencyQuery(() => task);
+        });
+        return null;
+      },
+    });
+    return dispose;
+  });
+  onTestFinished(dispose);
+  await hostLoaded.promise;
+  setMounted(true);
+  await Promise.resolve();
+  expect(late?.data?.taskDependencies?.completionPolicyEnabled).toBe(true);
+  expect(sent.map((operation) => operation.name)).toEqual(['EntityProperties']);
 });
