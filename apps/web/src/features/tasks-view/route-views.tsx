@@ -38,7 +38,7 @@ import { projectDetailSearch } from './project-detail-search';
 import { projectDiscussionOpener } from './project-discussion-opener';
 import { TasksView } from './tasks-view';
 import { TasksViewSkeleton } from './tasks-view-skeleton';
-import { returnToTime, type TasksTimeView } from './time-view';
+import type { TasksTimeView } from './time-view';
 
 function TasksLegacyRouteView() {
   const params = useParams<{ taskId?: string; projectId?: string }>();
@@ -108,13 +108,8 @@ export function ProjectTaskRouteView() {
 /** A task opened from My week or Team; closing it returns to that week. */
 export function TasksTimeTaskRouteView() {
   const params = useParams<{ timeView: TasksTimeView; taskId: string }>();
-  const navigate = useNavigate();
   return (
-    <TasksDetailView
-      task={{ id: params.taskId }}
-      listNavigation={false}
-      onClose={() => returnToTime(navigate, params.timeView)}
-    />
+    <TasksDetailView task={{ id: params.taskId }} listNavigation={false} />
   );
 }
 

@@ -15,6 +15,7 @@ import { toast } from '@core/component/Toast/Toast';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Show } from 'solid-js';
+import { leaveDeletedTasks } from '../leave-deleted-tasks';
 import { useTasksView } from '../tasks-view-context';
 import type { TaskDetailTarget } from '../types';
 import { MobileTaskDetailPane } from '../views/mobile/task-detail-pane';
@@ -28,16 +29,21 @@ export function TasksDetailView(props: {
   /** False where no task list sits beside the task, so j/k step nothing. */
   listNavigation?: boolean;
 }) {
-  const { source, openTask, taskShownElsewhere, closeTask, selectedTask } =
-    useTasksView();
+  const { source, openTask, taskShownElsewhere, selectedTask } = useTasksView();
   const panel = useSplitPanelOrThrow();
   const router = useSplitRouter();
   const leaveDeleted = () =>
     fireAndForget(
-      leaveDeletedEntry(router, showsDocument(router.routes, props.task.id), {
-        pane: paneOf(panel.handle.id),
-        openList: props.onClose ?? (() => closeTask()),
-      }),
+      props.onClose
+        ? leaveDeletedEntry(
+            router,
+            showsDocument(router.routes, props.task.id),
+            {
+              pane: paneOf(panel.handle.id),
+              openList: props.onClose,
+            }
+          )
+        : leaveDeletedTasks(router, [props.task.id]),
       'tasks-view'
     );
   const listNavigation = useListDetailNavigation({
