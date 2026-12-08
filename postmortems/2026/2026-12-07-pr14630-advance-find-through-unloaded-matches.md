@@ -6,9 +6,11 @@ area: "channels"
 crates:
   - "apps/web"
 paths:
+  - "apps/web/src/features/channel/Channel/channel-find-query.ts"
   - "apps/web/src/features/channel/Channel/create-channel-find-bar.ts"
   - "apps/web/src/lib/core/component/createFindBarController.ts"
   - "apps/web/src/lib/core/component/createFindBarController.test.ts"
+  - "apps/web/src/lib/queries/soup/search.ts"
   - "docs/agent-guide/channels.md"
 severity: user-facing
 source: written
