@@ -317,10 +317,19 @@ and the fake vendor registers its own webhook to the stack.
 Registering is done once per environment, since only the answer that creates
 a webhook shows its signing secret:
 
-1. `tooling/scripts/register-deadsimple-webhook.sh <dev|prod>` creates the
-   webhook, delivering, and prints the secret once (run again, it reports the
-   webhook and turns it back on if it was off).
-2. Put the secret in Doppler `email-service` (`dev` or `prd`) as
+1. Run `tooling/scripts/register-deadsimple-webhook.sh <dev|prod> [--yes] [--json]`
+   with an authenticated Doppler CLI. The command loads the provider key from
+   `email-service` in the selected config (`dev` or `prd`) and uses that
+   deployment's email service URL. It requires the canonical Doppler API
+   with TLS verification and checks the project and config reported in the
+   credential response. Production requires terminal confirmation or
+   explicit `--yes`. Refusal exits with status 3.
+2. Read the webhook result on stdout. A newly created webhook includes its
+   one-time signing secret. A rerun reports the existing webhook and
+   reactivates deliveries if they were off. `--json` emits one object with
+   `webhook_id`, `url`, and `status` (`created`, `delivering`, or
+   `turned_back_on`). It includes `signing_secret` only on creation.
+3. Put the secret in Doppler `email-service` (`dev` or `prd`) as
    `DEADSIMPLE_WEBHOOK_SECRET`, never anywhere else. email_service fails to
    start without it.
 
