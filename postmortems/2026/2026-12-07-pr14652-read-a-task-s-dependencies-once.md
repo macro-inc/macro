@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14652
 title: "fix(tasks): read a task's dependencies once and batch them per sync page"
 date: 2026-12-07
 area: "tasks"
@@ -32,7 +32,7 @@ source: written
 
 # fix(tasks): read a task's dependencies once and batch them per sync page
 
-[#0](https://github.com/macro-inc/macro/pull/0), merged YYYY-MM-DD.
+[#14652](https://github.com/macro-inc/macro/pull/14652), merged YYYY-MM-DD.
 
 ## Symptom
 
