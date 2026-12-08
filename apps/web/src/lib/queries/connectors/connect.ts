@@ -310,3 +310,30 @@ async function confirmConnection(
   }
   return undefined;
 }
+
+/** What the connector's redirect carried, as the callback page took it. */
+export type ConnectorRedirect = {
+  state: string;
+  code?: string;
+  iss?: string;
+  error?: string;
+};
+
+/**
+ * Finish a connect with the redirect the connector service sent the browser
+ * back with, and record the connection it made. Answers whether it is
+ * usable; the app's tab that started the connect sees it on its next poll.
+ */
+export async function finishConnectorCallback(
+  redirect: ConnectorRedirect
+): Promise<{ connected: boolean; key?: string }> {
+  const result =
+    await cognitionApiServiceClient.finishConnectorCallback(redirect);
+  if (result.isErr()) return { connected: false };
+  upsertConnector(result.value, undefined);
+  await invalidateConnectors(undefined);
+  return {
+    connected: result.value.status === 'connected',
+    key: result.value.key,
+  };
+}

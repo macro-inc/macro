@@ -158,3 +158,14 @@ snapshots:
       style: secondary
       start: 9
       end: 27
+  ? |
+    import { connectV2 } from '@core/constant/featureFlags';
+  : labels:
+    - source: connectV2
+      style: primary
+      start: 9
+      end: 18
+    - source: connectV2
+      style: secondary
+      start: 9
+      end: 18
