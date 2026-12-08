@@ -17,7 +17,6 @@ use axum::{
     http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use computer_wake_client::WakeCause;
 use macro_user_id::user_id::MacroUserIdStr;
 use tracing::{Instrument, field::Empty};
 use uuid::Uuid;
@@ -36,7 +35,7 @@ use {
 };
 
 use super::{TeammateRoutes, caller, refusal};
-use crate::computers::agent_wake::CoalescedWaker;
+use crate::computers::agent_wake::{CoalescedWaker, WakeCause};
 
 /// Credit pauses as the harness runs them.
 pub(crate) type Pauses = CreditPauses<PgCreditPauses, SeatPayers, AiStandings, SystemClock>;
