@@ -848,28 +848,23 @@ function FrozenCompanyDealRow(props: {
         {props.property.displayName}
       </span>
       <div class="flex min-w-0 max-w-full items-center self-center overflow-hidden">
-        <PropertyNS.Tooltip
-          property={props.property}
-          triggerClass="inline-flex"
-        >
-          <span class="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 px-2 text-xs text-ink-muted touch:h-9">
-            <Show
-              when={!empty()}
-              fallback={
-                <EmptyPropertyValue
-                  property={props.property}
-                  getEmptyLabel={props.getEmptyLabel}
-                />
-              }
-            >
-              <PropertyNS.Icon
+        <span class="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 px-2 text-xs text-ink-muted touch:h-9">
+          <Show
+            when={!empty()}
+            fallback={
+              <EmptyPropertyValue
                 property={props.property}
-                class="size-3 shrink-0"
+                getEmptyLabel={props.getEmptyLabel}
               />
-              <PropertyNS.Text property={props.property} class="min-w-0" />
-            </Show>
-          </span>
-        </PropertyNS.Tooltip>
+            }
+          >
+            <PropertyNS.Icon
+              property={props.property}
+              class="size-3 shrink-0"
+            />
+            <PropertyNS.Text property={props.property} class="min-w-0" />
+          </Show>
+        </span>
       </div>
     </div>
   );

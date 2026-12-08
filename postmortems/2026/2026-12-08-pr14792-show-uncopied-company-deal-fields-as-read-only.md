@@ -6,6 +6,7 @@ area: "crm"
 crates:
   - "web"
 paths:
+  - "apps/docs/product/crm.mdx"
   - "apps/web/src/features/crm/README.md"
   - "apps/web/src/features/property/README.md"
   - "apps/web/src/features/property/editor/PropertyEditorModal.tsx"
