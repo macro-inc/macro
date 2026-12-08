@@ -85,6 +85,25 @@ async fn agents_name_the_records_of_a_pipeline_shared_with_a_member_without_crm_
     assert_eq!(by_record.len(), 1);
     assert_eq!(by_record[0].entries.len(), 1);
     assert_eq!(by_record[0].entries[0].record.as_ref(), Some(&acme_record));
+
+    let denied = workflows
+        .edit(
+            &member,
+            id,
+            PipelineEdit {
+                view_sort: Some(PipelineViewSort {
+                    view_id: Some(Uuid::now_v7()),
+                    sort: Vec::new(),
+                }),
+                ..Default::default()
+            },
+        )
+        .await;
+    // A viewer is refused at the access boundary before resolving the target view.
+    assert!(
+        matches!(denied, Err(WorkflowError::Access(_))),
+        "{denied:?}"
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]

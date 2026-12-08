@@ -8,6 +8,8 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::pipeline_workflows::models::PipelineViewSortRequest;
+
 use super::{PipelineToolContext, ToolNewField, ToolPipeline, workflow_error};
 use crm_core::{
     pipeline_workflows::{PipelineEdit, PipelineWorkflowService},
@@ -70,7 +72,7 @@ pub struct ToolRemoveOption {
 #[serde(rename_all = "camelCase")]
 #[schemars(
     title = "EditPipeline",
-    description = "Change a CRM pipeline itself: rename it, share it with the team or make it private (owner only), add, rename or remove fields, and add, rename or remove stages and other select options. Stages are the options of the Stage field: to add a stage use addOptions on \"Stage\"; to rename one use renameOptions. Removing a field deletes its values from every entry, and removing a stage or option empties it on the entries holding it, so do that only when the user asked. New options go after the existing ones. Field changes apply together, all or nothing. Returns the pipeline with its fields as they are now."
+    description = "Change a CRM pipeline itself, including the sort of a saved view: rename it, share it with the team or make it private (owner only), add, rename or remove fields, and add, rename or remove stages and other select options. Stages are the options of the Stage field: to add a stage use addOptions on \"Stage\"; to rename one use renameOptions. Removing a field deletes its values from every entry, and removing a stage or option empties it on the entries holding it, so do that only when the user asked. New options go after the existing ones. Field changes apply together, all or nothing. Use viewSort with a saved view id from ListPipelines and existing field names to replace its sort, first key first; an empty sort clears it. Filters and layout stay unchanged. This changes the named view for everyone using it. All records is personal to the browser and cannot be sorted by this tool: say so plainly, and ask the user to choose or create a named view in the app. Do not claim All records changed. Returns the pipeline with its fields and saved views as they are now; check the returned sort before saying it saved."
 )]
 pub struct EditPipeline {
     /// The pipeline.
@@ -112,6 +114,12 @@ pub struct EditPipeline {
     #[schemars(description = "Stages or other select options to delete.")]
     #[serde(default)]
     pub remove_options: Vec<ToolRemoveOption>,
+    /// A saved view's sort to replace.
+    #[schemars(
+        description = "Replace the complete sort of one saved view, for everyone using it. Get its viewId and existing field names from ListPipelines. Empty sort clears it. All records (null viewId) cannot be changed here."
+    )]
+    #[serde(default)]
+    pub view_sort: Option<PipelineViewSortRequest>,
 }
 
 /// The pipeline after the change.
@@ -147,6 +155,7 @@ impl<Workflows: PipelineWorkflowService> AsyncTool<PipelineToolContext<Workflows
                 &viewer,
                 self.pipeline_id,
                 PipelineEdit {
+                    view_sort: self.view_sort.as_ref().map(Into::into),
                     name: self.name.clone(),
                     sharing: self.shared_with_team.map(|shared| {
                         if shared {

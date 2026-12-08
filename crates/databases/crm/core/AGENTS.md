@@ -31,3 +31,5 @@ The domain: models, ports and services. No I/O. Family guide: [`crm`](../AGENTS.
   derive team facts from the checked port.
 - Storage repeats pure email-rule reference validation under its locks.
 - Domain service tests use a local no-op metadata fake.
+
+- Pipeline workflow sort edits target saved views and carry the read table version; All records remains a browser-local preference.

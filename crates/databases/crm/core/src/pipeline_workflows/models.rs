@@ -3,6 +3,7 @@
 use std::collections::BTreeMap;
 
 use databases_core::models::{RowId, TableDetail, TableVersion};
+use databases_types::views::{DatabaseView, SortDirection};
 use entity_access_core::models::AccessError;
 use uuid::Uuid;
 
@@ -25,6 +26,8 @@ pub struct PipelineOverview {
     pub pipeline: AccessiblePipeline,
     /// Its fields; a tracked pipeline's record field comes first.
     pub fields: Vec<PipelineField>,
+    /// Saved views, shared by everyone who can open this pipeline.
+    pub views: Vec<DatabaseView>,
     /// Its table's version when it was read.
     pub version: TableVersion,
 }
@@ -37,6 +40,7 @@ impl PipelineOverview {
                 .iter()
                 .map(|column| PipelineField::new(column, &pipeline.pipeline))
                 .collect(),
+            views: table.views,
             version: table.table.version,
             pipeline,
         }
@@ -313,7 +317,16 @@ pub enum ImportedEntry {
     Unavailable,
 }
 
-/// Changes to a pipeline's name, sharing and fields.
+/// Replace one saved view's sort, keeping its other settings.
+#[derive(Debug, Clone)]
+pub struct PipelineViewSort {
+    /// The saved view; absent means the browser-local All records view.
+    pub view_id: Option<Uuid>,
+    /// Field names and directions, first key first; empty clears the sort.
+    pub sort: Vec<(String, SortDirection)>,
+}
+
+/// Changes to a pipeline's name, sharing, fields and saved-view sort.
 #[derive(Debug, Clone, Default)]
 pub struct PipelineEdit {
     /// A new name.
@@ -332,6 +345,8 @@ pub struct PipelineEdit {
     pub rename_options: Vec<(String, String, String)>,
     /// Options to delete, emptying the entries holding them: field, label.
     pub remove_options: Vec<(String, String)>,
+    /// A saved view whose sort should change.
+    pub view_sort: Option<PipelineViewSort>,
 }
 
 /// Why a workflow did not run.

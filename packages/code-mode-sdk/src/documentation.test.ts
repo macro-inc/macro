@@ -278,6 +278,11 @@ describe('TypeDoc documentation packaging', () => {
     expect(docs.symbols.Macro).toContain('`workspace`');
     expect(docs.symbols.Macro).toContain('`chats`');
     expect(entity('routines')).toContain('`RoutineOptions`');
+    expect(entity('crm')).toContain('`CrmPipeline.setViewSort`');
+    expect(docs.symbols['CrmPipeline.setViewSort']).toContain(
+      'PipelineSortField'
+    );
+    expect(docs.symbols.PipelineSortField).toContain('direction');
     expect(entity('harnesses')).toContain('### HarnessNamespace');
     expect(entity('agents')).not.toContain('HarnessNamespace');
     expect(entity('apiKeys')).toContain('### UserApiKey');

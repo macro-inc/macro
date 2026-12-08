@@ -5,10 +5,13 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { PipelineFieldSummary } from './pipelineFieldSummary';
+import type { PipelineSavedView } from './pipelineSavedView';
 
 export type PipelineFieldsAllOf = {
   /** Its fields in column order; a tracked pipeline's first names its record. */
   fields: PipelineFieldSummary[];
   /** Its table's version when read. */
   version: number;
+  /** Named views and their current sort; All records is browser-local. */
+  views: PipelineSavedView[];
 };

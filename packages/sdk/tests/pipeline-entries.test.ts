@@ -263,3 +263,86 @@ test('a write reads the pipeline first, so a failed read writes nothing', async 
   ).rejects.toThrow();
   expect(requests).toEqual(['GET /crm/pipelines/sales']);
 });
+
+test('saved view sort updates invalidate its cached detail and reject another pipeline', async () => {
+  const requests: { path: string; body: unknown }[] = [];
+  let sort: { column: string; direction: 'ascending' | 'descending' }[] = [];
+  globalThis.fetch = Object.assign(
+    async (input: RequestInfo | URL) => {
+      const request = input instanceof Request ? input : new Request(input);
+      const path = new URL(request.url).pathname;
+      if (path === '/crm/pipelines/sales') return Response.json(pipelineRecord);
+      if (path === '/crm/pipelines/sales/table')
+        return Response.json({
+          table: {
+            id: 'table',
+            database_id: 'database',
+            name: 'Sales',
+            position: 'a',
+            version: 2,
+          },
+          columns: [],
+          sql_name: 'sales',
+          views: [
+            {
+              id: 'priority-view',
+              databaseId: 'database',
+              tableId: 'table',
+              name: 'Priorities',
+              position: 'a',
+              query: { filter: null, sort },
+              layout: { kind: 'table', columns: [] },
+              createdAt: '2026-10-01T00:00:00Z',
+              updatedAt: '2026-10-01T00:00:00Z',
+            },
+          ],
+        });
+      if (path === '/crm/pipelines/sales/edit') {
+        const body = await request.json();
+        requests.push({ path, body });
+        sort = body.viewSort.sort.map(
+          (key: { direction: 'ascending' | 'descending' }) => ({
+            column: 'stage',
+            direction: key.direction,
+          }),
+        );
+        return Response.json({
+          ...pipelineRecord,
+          fields: [],
+          views: [],
+          version: 3,
+        });
+      }
+      throw new Error(`unexpected ${request.method} ${path}`);
+    },
+    { preconnect: originalFetch.preconnect },
+  );
+  const macro = new Macro({
+    token: 'token',
+    hosts: { storage: 'https://storage.test' },
+  });
+  const pipeline = macro.crm.pipelines.byId('sales');
+  const [view] = await (await pipeline.table()).views();
+  expect((await view.detail()).query.sort).toEqual([]);
+  await expect(
+    macro.crm.pipelines.byId('other').setViewSort(view, []),
+  ).rejects.toThrow('another pipeline');
+  expect(requests).toEqual([]);
+  await macro.crm.pipelines
+    .byId('sales')
+    .setViewSort(view, [{ field: 'Stage', direction: 'descending' }]);
+  expect((await view.detail()).query.sort).toEqual([
+    { column: 'stage', direction: 'descending' },
+  ]);
+  await pipeline.setViewSort(view, []);
+  expect((await view.detail()).query.sort).toEqual([]);
+  expect(requests.map(({ body }) => body)).toEqual([
+    {
+      viewSort: {
+        viewId: 'priority-view',
+        sort: [{ field: 'Stage', direction: 'descending' }],
+      },
+    },
+    { viewSort: { viewId: 'priority-view', sort: [] } },
+  ]);
+});
