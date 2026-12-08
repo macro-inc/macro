@@ -43,6 +43,7 @@ import {
 } from 'solid-js';
 import type { DateBucketBoundaries } from '../../core/task-due-date';
 import { TaskGridLayout } from './TaskGridLayout';
+import { createTaskParentDropTarget } from './task-parent-drop';
 
 type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   entity: TaskEntityWithProperties;
@@ -151,6 +152,9 @@ export function TaskListEntity(props: TaskListEntityProps) {
     entity: props.entity,
     splitId: useSplitPanel()?.handle?.id,
   });
+  // Only the tree layout provides this: a task dropped on the row becomes
+  // its subtask.
+  const parentDrop = createTaskParentDropTarget(() => props.entity.id);
 
   return (
     <Entity.Root
@@ -171,7 +175,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
         }
         props.onClick?.(e);
       }}
-      ref={mergeRefs(props.ref, draggable)}
+      ref={mergeRefs(props.ref, draggable, parentDrop?.ref)}
       data-press-surface
       class={cn(
         'soup-list-entity @container/entity w-[calc(100%-0.5rem)] mr-1 relative group/narrow flex flex-col py-0.5 mobile:py-0 rounded-xl',
@@ -184,6 +188,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
             props.highlighted && !props.checked && !isTouchDevice(),
           'hover:bg-list-hover':
             !props.highlighted && !props.checked && !isTouchDevice(),
+          'outline-2 -outline-offset-2 outline-accent': parentDrop?.isOver(),
         }
       )}
       onMouseMove={props.onMouseMove}
