@@ -5,6 +5,7 @@ import type {
   UsageLedgerEntry as WireUsageLedgerEntry,
 } from '../../../generated/cognition/types.gen';
 import type { IterationOptions } from '../../utils';
+import { MacroError } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { AgentSession } from '../agent-sessions/agent-session';
 import { Chat } from '../chats/chat';
@@ -14,13 +15,20 @@ import type { EntityReference } from '../reference';
 import { Routine, RoutineRun } from '../routines/routine';
 import { User } from '../users/user';
 
+/** Maximum page size accepted by `GET /ai-usage/ledger`. */
+export const MAX_AI_USAGE_LEDGER_PAGE_SIZE = 500;
+
 /** Options for streaming the authenticated user's AI usage ledger. */
 export interface AiUsageLedgerOptions extends IterationOptions {
-  /** Inclusive lower bound on `created_at` (Date or RFC 3339 timestamp). */
+  /** Inclusive lower bound on `created_at` (Date or microsecond-aligned RFC 3339 timestamp). */
   from?: Date | string;
-  /** Exclusive upper bound on `created_at` (Date or RFC 3339 timestamp). */
+  /** Exclusive upper bound on `created_at` (Date or microsecond-aligned RFC 3339 timestamp). */
   until?: Date | string;
-  /** Restrict results to one agent session owned by the caller. */
+  /**
+   * Restrict results to the caller's usage rows attributed to this agent
+   * session (may include sessions run by a routine or teammate billed to the
+   * caller).
+   */
   agentSession?: AgentSession;
   /** When true, return only invocations counted toward quota. */
   countedOnly?: boolean;
@@ -28,7 +36,11 @@ export interface AiUsageLedgerOptions extends IterationOptions {
   pageSize?: number;
 }
 
-/** Applied model pricing rates and resolved total cost (USD) for one invocation. */
+/**
+ * Current metered analytics pricing rates and resolved total cost (USD) for
+ * one invocation from `ai_usage`. Rates can change if a model is repriced and
+ * are distinct from settled billing charges.
+ */
 export interface AiUsagePrice {
   /** Price per million input tokens (USD); zero for audio and credit billing. */
   pricePerMillionIn: number;
@@ -42,7 +54,7 @@ export interface AiUsagePrice {
   pricePerAudioMinute?: number;
   /** Price per vendor credit (USD), for credit billing. */
   pricePerProviderCredit?: number;
-  /** Total cost (USD). */
+  /** Current metered analytics cost (USD), subject to model repricing. */
   total: number;
 }
 
@@ -68,13 +80,24 @@ export interface AiUsageLedgerEntry {
   audioSeconds?: number;
   /** Vendor credits consumed, for credit billing. */
   providerCredits?: number;
-  /** Resolved total cost in USD, or undefined when unpriced. */
+  /**
+   * Current metered analytics cost in USD from `ai_usage` (subject to model
+   * repricing and distinct from settled billing charges), or undefined when
+   * unpriced. Check `counted` to distinguish quota-counted calls.
+   */
   costUsd?: number;
-  /** Applied pricing rates and total cost, or undefined when unpriced. */
+  /**
+   * Current metered analytics pricing rates and total cost (subject to model
+   * repricing and distinct from settled billing charges), or undefined when
+   * unpriced.
+   */
   price?: AiUsagePrice;
   /** Whether this invocation counted toward quota. */
   counted: boolean;
-  /** Whether an agent's own API key paid for this invocation. */
+  /**
+   * Whether this row currently references an agent's own API key (cleared if
+   * the key is later deleted).
+   */
   paidByAgentApiKey: boolean;
   /** Typed handle to the related entity when unambiguously known. */
   entity?: EntityReference;
@@ -92,11 +115,73 @@ export interface AiUsageLedgerEntry {
   routineStep?: number;
 }
 
+/** Validated, normalized query fields for `ai.ledger`. */
+export interface NormalizedLedgerQuery {
+  from?: string;
+  until?: string;
+  agentSessionId?: string;
+  countedOnly?: boolean;
+  limit?: number;
+}
+
 /** Convert a Date or RFC 3339 string option into a query timestamp string. */
 export function toIsoTimestamp(
   value: Date | string | undefined,
+  field: 'from' | 'until' = 'from',
 ): string | undefined {
-  return value instanceof Date ? value.toISOString() : value;
+  if (value === undefined) return undefined;
+  if (value instanceof Date) {
+    if (Number.isNaN(value.getTime())) {
+      throw new MacroError(`ai.ledger: \`${field}\` must be a valid Date.`);
+    }
+    return value.toISOString();
+  }
+  if (typeof value !== 'string') {
+    throw new MacroError(
+      `ai.ledger: \`${field}\` must be a Date or RFC 3339 string.`,
+    );
+  }
+  return value;
+}
+
+/**
+ * Validate `ai.ledger` options synchronously before making any HTTP request.
+ */
+export function validateLedgerOptions(
+  options: AiUsageLedgerOptions | undefined,
+): NormalizedLedgerQuery {
+  if (!options) return {};
+
+  const from = toIsoTimestamp(options.from, 'from');
+  const until = toIsoTimestamp(options.until, 'until');
+
+  if (
+    options.pageSize !== undefined &&
+    (!Number.isInteger(options.pageSize) ||
+      options.pageSize < 1 ||
+      options.pageSize > MAX_AI_USAGE_LEDGER_PAGE_SIZE)
+  ) {
+    throw new MacroError(
+      `ai.ledger: \`pageSize\` must be a whole number between 1 and ${MAX_AI_USAGE_LEDGER_PAGE_SIZE}, not ${options.pageSize}.`,
+    );
+  }
+
+  if (
+    options.agentSession !== undefined &&
+    !(options.agentSession instanceof AgentSession)
+  ) {
+    throw new MacroError(
+      'ai.ledger: `agentSession` must be an AgentSession handle (for example `macro.agentSessions.byId(id)`).',
+    );
+  }
+
+  return {
+    from,
+    until,
+    agentSessionId: options.agentSession?.id,
+    countedOnly: options.countedOnly,
+    limit: options.pageSize,
+  };
 }
 
 function hydrateLedgerEntity(

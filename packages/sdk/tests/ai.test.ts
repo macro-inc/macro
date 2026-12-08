@@ -6,7 +6,7 @@ import { EmailThread } from '../src/entities/email/thread';
 import { Routine, RoutineRun } from '../src/entities/routines/routine';
 import { User } from '../src/entities/users/user';
 import { Macro, type StructuredCompletionResponse } from '../src/macro';
-import { MacroApiError } from '../src/utils';
+import { MacroApiError, MacroError } from '../src/utils';
 
 const originalFetch = globalThis.fetch;
 afterEach(() => {
@@ -486,4 +486,44 @@ test('ai.ledger propagates API errors', async () => {
   );
   expect(error).toBeInstanceOf(MacroApiError);
   expect((error as MacroApiError).status).toBe(400);
+});
+
+test('ai.ledger validates invalid Date, pageSize, and agentSession before fetching', () => {
+  let called = false;
+  globalThis.fetch = (async (_input) => {
+    called = true;
+    return Response.json({ entries: [], next_cursor: null });
+  }) as typeof fetch;
+
+  const client = macro();
+
+  expect(() => client.ai.ledger({ from: new Date('not-a-date') })).toThrow(
+    MacroError,
+  );
+  expect(() => client.ai.ledger({ until: new Date(Number.NaN) })).toThrow(
+    MacroError,
+  );
+
+  for (const pageSize of [0, -5, 1.5, 501, Number.NaN]) {
+    expect(() => client.ai.ledger({ pageSize })).toThrow(MacroError);
+  }
+
+  const untypedLedger = client.ai.ledger.bind(client.ai) as (
+    options?: Record<string, unknown>,
+  ) => unknown;
+
+  expect(() =>
+    untypedLedger({
+      // Untyped caller passing a raw string instead of an AgentSession handle.
+      agentSession: 'session-123',
+    }),
+  ).toThrow(MacroError);
+
+  expect(() =>
+    untypedLedger({
+      agentSession: { id: 'session-123' },
+    }),
+  ).toThrow(MacroError);
+
+  expect(called).toBe(false);
 });

@@ -2935,7 +2935,8 @@ export type UsageLedgerEntry = {
      */
     output_tokens: number;
     /**
-     * Whether an agent's own API key paid for this invocation.
+     * Whether this row currently references an agent's own API key (cleared if
+     * the key is later deleted).
      */
     paid_by_agent_api_key: boolean;
     price?: null | Price;
@@ -3291,15 +3292,15 @@ export type ListAiUsageLedgerData = {
     path?: never;
     query?: {
         /**
-         * Inclusive lower bound on `created_at` (RFC 3339).
+         * Inclusive lower bound on `created_at` (microsecond-aligned RFC 3339 UTC, `1970-01-01T00:00:00Z..=9999-12-31T23:59:59.999999Z`).
          */
         from?: string;
         /**
-         * Exclusive upper bound on `created_at` (RFC 3339).
+         * Exclusive upper bound on `created_at` (microsecond-aligned RFC 3339 UTC, `1970-01-01T00:00:00Z..=9999-12-31T23:59:59.999999Z`).
          */
         until?: string;
         /**
-         * Optional filter to one agent session (still strictly scoped to the caller).
+         * Optional filter to caller's usage rows attributed to one agent session.
          */
         agent_session_id?: string;
         /**
@@ -3326,7 +3327,11 @@ export type ListAiUsageLedgerErrors = {
     /**
      * Unauthorized
      */
-    401: unknown;
+    401: ErrorResponse;
+    /**
+     * Forbidden (delegated bot or harness credentials are not permitted)
+     */
+    403: ErrorResponse;
     /**
      * Internal server error
      */

@@ -16,7 +16,7 @@ import {
   type AiUsageLedgerOptions,
   type AiUsagePrice,
   mapLedgerEntry,
-  toIsoTimestamp,
+  validateLedgerOptions,
 } from './ledger';
 
 export type {
@@ -33,22 +33,26 @@ export type {
 };
 
 /**
- * Shared cognition endpoints and AI usage inspection, scoped to the authenticated acting user.
+ * Shared cognition endpoints and AI usage inspection, scoped to the authenticated user.
  *
  * @routing Use when running structured generation, yes/no classification, or reading AI usage; not generating images (`macro.images`) or answering yourself.
  *
- * @agent Use `macro.ai.ledger()` to investigate where the user's AI usage or
- * spend is going. It streams the caller's own invocations newest first,
- * auto-paginating with typed handles to sessions, routines, documents, chats,
- * email threads, and agent teammates. `macro.ai.usage()` is admin-only
- * (`@macro.com`).
+ * @agent Use `macro.ai.ledger()` to inspect the caller's own AI usage rows and
+ * current metered analytics cost (`costUsd` / `price`, subject to model
+ * repricing and distinct from settled billing charges; check `counted` for
+ * quota-counted calls). It streams invocations newest first, auto-paginating
+ * with typed handles to sessions, routines, documents, chats, email threads,
+ * and agent teammates. `macro.ai.usage()` is admin-only (`@macro.com`).
  */
 export class AiNamespace {
   constructor(private readonly client: MacroClient) {}
 
   /**
    * Stream the authenticated user's own AI usage ledger newest first,
-   * auto-paginating with typed entity and attribution handles.
+   * auto-paginating with typed entity and attribution handles. `costUsd` and
+   * `price` report current metered analytics cost from `ai_usage` (subject to
+   * model repricing and distinct from settled billing charges); check `counted`
+   * to distinguish quota-counted calls.
    *
    * @readonly
    */
@@ -63,16 +67,17 @@ export class AiNamespace {
         countedOnly: true,
         pageSize: true,
       },
-      () =>
-        paginate(async (cursor) => {
+      () => {
+        const query = validateLedgerOptions(options);
+        return paginate(async (cursor) => {
           const response = unwrap(
             await this.client.cognition.listAiUsageLedger({
               query: {
-                from: toIsoTimestamp(options?.from),
-                until: toIsoTimestamp(options?.until),
-                agent_session_id: options?.agentSession?.id,
-                counted_only: options?.countedOnly,
-                limit: options?.pageSize,
+                from: query.from,
+                until: query.until,
+                agent_session_id: query.agentSessionId,
+                counted_only: query.countedOnly,
+                limit: query.limit,
                 cursor,
               },
             }),
@@ -83,7 +88,8 @@ export class AiNamespace {
             ),
             nextCursor: response.next_cursor ?? undefined,
           };
-        }),
+        });
+      },
     );
   }
 

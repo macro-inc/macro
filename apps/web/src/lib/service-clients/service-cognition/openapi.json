@@ -188,12 +188,13 @@
       "get": {
         "tags": ["ai_usage"],
         "summary": "List one page of the authenticated caller's own AI usage ledger.",
+        "description": "Authorized via `UserOrInternal`: permits direct user sessions, user API\nkeys, code-mode `ScopedMacroApiJwt`, agent teammates using their own user\nAPI key, explicit account-manager grants (matching `/ai-billing/summary`),\nand internal services acting for a verified user. Rejects bot and harness\ncredentials with `403 Forbidden`, and unauthenticated or identityless\ninternal callers with `401 Unauthorized`.",
         "operationId": "list_ai_usage_ledger",
         "parameters": [
           {
             "name": "from",
             "in": "query",
-            "description": "Inclusive lower bound on `created_at` (RFC 3339).",
+            "description": "Inclusive lower bound on `created_at` (microsecond-aligned RFC 3339 UTC, `1970-01-01T00:00:00Z..=9999-12-31T23:59:59.999999Z`).",
             "required": false,
             "schema": {
               "type": "string",
@@ -203,7 +204,7 @@
           {
             "name": "until",
             "in": "query",
-            "description": "Exclusive upper bound on `created_at` (RFC 3339).",
+            "description": "Exclusive upper bound on `created_at` (microsecond-aligned RFC 3339 UTC, `1970-01-01T00:00:00Z..=9999-12-31T23:59:59.999999Z`).",
             "required": false,
             "schema": {
               "type": "string",
@@ -213,7 +214,7 @@
           {
             "name": "agent_session_id",
             "in": "query",
-            "description": "Optional filter to one agent session (still strictly scoped to the caller).",
+            "description": "Optional filter to caller's usage rows attributed to one agent session.",
             "required": false,
             "schema": {
               "type": "string",
@@ -246,7 +247,9 @@
             "schema": {
               "type": "integer",
               "format": "int32",
-              "minimum": 0
+              "default": 100,
+              "maximum": 500,
+              "minimum": 1
             }
           }
         ],
@@ -272,7 +275,24 @@
             }
           },
           "401": {
-            "description": "Unauthorized"
+            "description": "Unauthorized",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Forbidden (delegated bot or harness credentials are not permitted)",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           },
           "500": {
             "description": "Internal server error",
@@ -9136,7 +9156,7 @@
           },
           "paid_by_agent_api_key": {
             "type": "boolean",
-            "description": "Whether an agent's own API key paid for this invocation."
+            "description": "Whether this row currently references an agent's own API key (cleared if\nthe key is later deleted)."
           },
           "price": {
             "oneOf": [
@@ -9145,7 +9165,7 @@
               },
               {
                 "$ref": "#/components/schemas/Price",
-                "description": "Applied pricing, if known."
+                "description": "Applied current metered analytics pricing, if known (subject to model\nrepricing; distinct from settled billing charges)."
               }
             ]
           },

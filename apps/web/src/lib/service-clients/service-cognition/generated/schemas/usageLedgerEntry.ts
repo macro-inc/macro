@@ -60,7 +60,8 @@ export interface UsageLedgerEntry {
    * @minimum 0
    */
   output_tokens: number;
-  /** Whether an agent's own API key paid for this invocation. */
+  /** Whether this row currently references an agent's own API key (cleared if
+the key is later deleted). */
   paid_by_agent_api_key: boolean;
   price?: UsageLedgerEntryPrice;
   /**

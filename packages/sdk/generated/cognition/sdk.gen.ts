@@ -97,6 +97,13 @@ export class Sdk extends HeyApiClient {
 
     /**
      * List one page of the authenticated caller's own AI usage ledger.
+     *
+     * Authorized via `UserOrInternal`: permits direct user sessions, user API
+     * keys, code-mode `ScopedMacroApiJwt`, agent teammates using their own user
+     * API key, explicit account-manager grants (matching `/ai-billing/summary`),
+     * and internal services acting for a verified user. Rejects bot and harness
+     * credentials with `403 Forbidden`, and unauthenticated or identityless
+     * internal callers with `401 Unauthorized`.
      */
     public listAiUsageLedger<ThrowOnError extends boolean = false>(options?: Options<ListAiUsageLedgerData, ThrowOnError>): RequestResult<ListAiUsageLedgerResponses, ListAiUsageLedgerErrors, ThrowOnError> {
         return (options?.client ?? this.client).get<ListAiUsageLedgerResponses, ListAiUsageLedgerErrors, ThrowOnError>({ url: '/ai-usage/ledger', ...options });

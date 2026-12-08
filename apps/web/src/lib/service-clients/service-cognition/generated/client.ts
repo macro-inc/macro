@@ -290,6 +290,12 @@ export const getUsageHandler = async (
 };
 
 /**
+ * Authorized via `UserOrInternal`: permits direct user sessions, user API
+keys, code-mode `ScopedMacroApiJwt`, agent teammates using their own user
+API key, explicit account-manager grants (matching `/ai-billing/summary`),
+and internal services acting for a verified user. Rejects bot and harness
+credentials with `403 Forbidden`, and unauthenticated or identityless
+internal callers with `401 Unauthorized`.
  * @summary List one page of the authenticated caller's own AI usage ledger.
  */
 export type listAiUsageLedgerResponse200 = {
@@ -303,8 +309,13 @@ export type listAiUsageLedgerResponse400 = {
 };
 
 export type listAiUsageLedgerResponse401 = {
-  data: void;
+  data: ErrorResponse;
   status: 401;
+};
+
+export type listAiUsageLedgerResponse403 = {
+  data: ErrorResponse;
+  status: 403;
 };
 
 export type listAiUsageLedgerResponse500 = {
@@ -318,6 +329,7 @@ export type listAiUsageLedgerResponseSuccess = listAiUsageLedgerResponse200 & {
 export type listAiUsageLedgerResponseError = (
   | listAiUsageLedgerResponse400
   | listAiUsageLedgerResponse401
+  | listAiUsageLedgerResponse403
   | listAiUsageLedgerResponse500
 ) & {
   headers: Headers;
