@@ -489,11 +489,12 @@ async fn a_failed_mcp_request_checks_the_grant(pool: PgPool) {
     assert_eq!(linear_grant_state(&source).await, GrantState::Dead);
 }
 
-/// A user holding a grant for the app (needing reauthorization) connects it
-/// again: start the flow and answer what the PAR asked for.
-async fn reconnect_par(
+/// A user holding a grant for Notion (in `status`) connects Notion again:
+/// start the flow and answer its state.
+async fn connect_again(
     pool: &PgPool,
     server: &MockServer,
+    status: super::super::grants::GrantStatus,
 ) -> (ConnectorSource, Arc<MemoryFlows>, String) {
     sqlx::query!(
         "INSERT INTO pipedream_mcp_connections (user_id, app_slug, server_name, account_id, provider) VALUES ($1, 'notion', 'Notion', 'g-old', 'connect')",
@@ -513,7 +514,7 @@ async fn reconnect_par(
     source
         .access
         .grants()
-        .set_status(&old, super::super::grants::GrantStatus::NeedsReauth, None)
+        .set_status(&old, status, None)
         .await
         .unwrap();
     let state = start(&source, &flows, server).await;
@@ -528,15 +529,34 @@ fn pars(requests: &[wiremock::Request]) -> Vec<String> {
         .collect()
 }
 
-/// Reconnecting replaces the grant the user holds: the PAR names it with
-/// `replace`, and the grant keeps its id.
+async fn deleted_any(server: &MockServer) -> bool {
+    server
+        .received_requests()
+        .await
+        .unwrap()
+        .iter()
+        .any(|request| request.method == wiremock::http::Method::DELETE)
+}
+
+async fn status_of(pool: &PgPool, grant: &str) -> Option<String> {
+    sqlx::query_scalar!(
+        "SELECT status FROM connector_grants WHERE grant_id = $1",
+        grant
+    )
+    .fetch_optional(pool)
+    .await
+    .unwrap()
+}
+
+/// Reconnecting a connection that needs reauthorizing replaces its grant:
+/// the PAR names it with `replace`, and the grant keeps its id.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
 )]
-async fn a_reconnect_replaces_the_held_grant(pool: PgPool) {
+async fn a_reconnect_keeps_the_grant_id(pool: PgPool) {
+    use super::super::grants::GrantStatus;
     let server = MockServer::start().await;
-    // The replaced grant comes back under its id.
     Mock::given(method("POST"))
         .and(path("/token"))
         .and(body_string_contains("grant_type=authorization_code"))
@@ -547,7 +567,7 @@ async fn a_reconnect_replaces_the_held_grant(pool: PgPool) {
         .mount(&server)
         .await;
     mount_connector(&server).await;
-    let (source, _, state) = reconnect_par(&pool, &server).await;
+    let (source, _, state) = connect_again(&pool, &server, GrantStatus::NeedsReauth).await;
     let sent = pars(&server.received_requests().await.unwrap());
     assert_eq!(sent.len(), 1);
     assert!(sent[0].contains("grant_id=g-old"), "{}", sent[0]);
@@ -562,67 +582,35 @@ async fn a_reconnect_replaces_the_held_grant(pool: PgPool) {
         .await
         .unwrap();
     assert_eq!(connection.grant, GrantState::Working);
-    let deleted = server
-        .received_requests()
-        .await
-        .unwrap()
-        .into_iter()
-        .any(|request| request.method == wiremock::http::Method::DELETE);
-    assert!(!deleted, "the replaced grant is the one kept");
+    assert_eq!(status_of(&pool, "g-old").await.as_deref(), Some("active"));
+    assert!(!deleted_any(&server).await);
 }
 
-/// A grant the connector no longer takes at PAR is abandoned: deleted, and
-/// a fresh grant asked for.
+/// Connecting again while the grant works (a second account, say) asks for
+/// a fresh grant and leaves the first one alone.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
 )]
-async fn a_grant_the_connector_no_longer_takes_is_deleted_and_a_fresh_one_asked_for(pool: PgPool) {
-    let server = MockServer::start().await;
-    Mock::given(method("POST"))
-        .and(path("/par"))
-        .and(body_string_contains("grant_management_action=replace"))
-        .respond_with(
-            ResponseTemplate::new(400).set_body_json(json!({"error": "invalid_grant_id"})),
-        )
-        .mount(&server)
-        .await;
-    Mock::given(method("DELETE"))
-        .and(path("/grants/g-old"))
-        .respond_with(ResponseTemplate::new(204))
-        .mount(&server)
-        .await;
-    mount_connector(&server).await;
-    let (source, flows, state) = reconnect_par(&pool, &server).await;
-    let requests = server.received_requests().await.unwrap();
-    let sent = pars(&requests);
-    assert_eq!(sent.len(), 2);
-    assert!(!sent[1].contains("grant_id="));
-    assert!(
-        requests
-            .iter()
-            .any(|request| request.method == wiremock::http::Method::DELETE
-                && request.url.path() == "/grants/g-old")
-    );
-    assert!(
-        flows
-            .peek(&state)
-            .await
-            .unwrap()
-            .unwrap()
-            .replacing
-            .is_none()
-    );
-    let _ = source;
+async fn a_second_account_keeps_the_first(pool: PgPool) {
+    use super::super::grants::GrantStatus;
+    let server = connector().await;
+    let _ = connect_again(&pool, &server, GrantStatus::Active).await;
+    let sent = pars(&server.received_requests().await.unwrap());
+    assert_eq!(sent.len(), 1);
+    assert!(!sent[0].contains("grant_id="), "{}", sent[0]);
+    assert!(!deleted_any(&server).await);
+    assert_eq!(status_of(&pool, "g-old").await.as_deref(), Some("active"));
 }
 
-/// Consenting as another vendor account than the replaced grant's: the
-/// abandoned grant is deleted and the user is asked to connect again.
+/// Reconnecting as another vendor account than the grant's: refused, and
+/// nothing is deleted; the old grant still needs reauthorizing.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
 )]
-async fn consenting_as_another_account_abandons_the_replaced_grant(pool: PgPool) {
+async fn reconnecting_as_another_account_deletes_nothing(pool: PgPool) {
+    use super::super::grants::GrantStatus;
     let server = MockServer::start().await;
     Mock::given(method("POST"))
         .and(path("/token"))
@@ -632,13 +620,8 @@ async fn consenting_as_another_account_abandons_the_replaced_grant(pool: PgPool)
         )
         .mount(&server)
         .await;
-    Mock::given(method("DELETE"))
-        .and(path("/grants/g-old"))
-        .respond_with(ResponseTemplate::new(204))
-        .mount(&server)
-        .await;
     mount_connector(&server).await;
-    let (source, _, state) = reconnect_par(&pool, &server).await;
+    let (source, _, state) = connect_again(&pool, &server, GrantStatus::NeedsReauth).await;
     let refused = source
         .finish_redirect(&user(USER), &redirect(&state, &server.uri()))
         .await
@@ -647,21 +630,43 @@ async fn consenting_as_another_account_abandons_the_replaced_grant(pool: PgPool)
         refused.downcast_current_context::<SourceRefusal>(),
         Some(SourceRefusal::RefusedConnect(_))
     ));
-    assert!(
-        server
-            .received_requests()
-            .await
-            .unwrap()
-            .iter()
-            .any(|request| request.method == wiremock::http::Method::DELETE
-                && request.url.path() == "/grants/g-old")
+    assert!(!deleted_any(&server).await);
+    assert_eq!(
+        status_of(&pool, "g-old").await.as_deref(),
+        Some("needs_reauth")
     );
-    // The next connect asks for a fresh grant.
+}
+
+/// A grant the connector no longer takes at PAR: a fresh grant is asked
+/// for, and nothing is deleted.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn a_grant_the_connector_no_longer_takes_gets_a_fresh_one(pool: PgPool) {
+    use super::super::grants::GrantStatus;
+    let server = MockServer::start().await;
+    Mock::given(method("POST"))
+        .and(path("/par"))
+        .and(body_string_contains("grant_management_action=replace"))
+        .respond_with(
+            ResponseTemplate::new(400).set_body_json(json!({"error": "invalid_grant_id"})),
+        )
+        .mount(&server)
+        .await;
+    mount_connector(&server).await;
+    let (_, flows, state) = connect_again(&pool, &server, GrantStatus::NeedsReauth).await;
+    let sent = pars(&server.received_requests().await.unwrap());
+    assert_eq!(sent.len(), 2);
+    assert!(!sent[1].contains("grant_id="));
+    assert!(!deleted_any(&server).await);
     assert!(
-        source
-            .held_grant(&user(USER), &notion(), "notion-mcp")
+        flows
+            .peek(&state)
             .await
             .unwrap()
+            .unwrap()
+            .replacing
             .is_none()
     );
 }

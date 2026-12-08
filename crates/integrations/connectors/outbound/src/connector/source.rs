@@ -122,8 +122,9 @@ impl ConnectorSource {
         })
     }
 
-    /// The grant the user holds for `app` through `provider`, if any.
-    async fn held_grant(
+    /// The grant a connect to `app` through `provider` reconnects: the
+    /// user's grant for it that needs reauthorizing, if any.
+    async fn grant_to_reconnect(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
@@ -147,20 +148,8 @@ impl ConnectorSource {
             .of_user(user, &ids)
             .await?
             .into_iter()
-            .find(|grant| grant.provider_id == provider)
+            .find(|grant| grant.provider_id == provider && grant.status == GrantStatus::NeedsReauth)
             .map(|grant| grant.grant_id))
-    }
-
-    /// Delete a grant a reconnect gave up on, best effort: an abandoned
-    /// grant left behind only costs the connector a row.
-    async fn abandon(&self, grant_id: &GrantId) {
-        let _ = self
-            .access
-            .delete_grant(grant_id.as_str())
-            .await
-            .inspect_err(
-                |error| tracing::warn!(error = ?error, "could not delete an abandoned grant"),
-            );
     }
 
     async fn remove_revoking(
@@ -261,9 +250,10 @@ impl Source<McpServer> for ConnectorSource {
         let client = self.access.client().await?;
         let state = random_state();
         let pkce = Pkce::generate();
-        // A reconnect replaces the grant the user already holds for the app
-        // through this provider, so the connector keeps its id.
-        let held = self.held_grant(user, app, &provider.id).await?;
+        // Reconnecting a connection whose grant needs reauthorizing replaces
+        // that grant, so the connector keeps its id. Any other connect asks
+        // for a fresh grant.
+        let held = self.grant_to_reconnect(user, app, &provider.id).await?;
         let details = [ConnectionDetail::provider(provider.id.clone())];
         fn request<'a>(
             redirect_uri: &'a url::Url,
@@ -298,13 +288,12 @@ impl Source<McpServer> for ConnectorSource {
                     pushed = Some(answer);
                     replacing = Some(grant_id.clone());
                 }
-                // The connector no longer takes the grant: a fresh one, and
-                // the abandoned one goes.
+                // The connector no longer takes the grant: ask for a fresh one,
+                // leaving the old grant as it is.
                 Err(ClientError::OAuth(OAuthErrorCode::InvalidGrantId)) => {
                     tracing::info!(
-                        "the connector no longer takes the held grant; asking for a new one"
+                        "the connector no longer takes the grant to reconnect; asking for a new one"
                     );
-                    self.abandon(grant_id).await;
                 }
                 Err(error) => return Err(Report::new(error).into_dynamic()),
             }
@@ -396,18 +385,11 @@ impl Source<McpServer> for ConnectorSource {
         let answer = match answer {
             Ok(answer) => answer,
             // The user consented as another vendor account than the grant a
-            // reconnect replaces: that grant is abandoned, and connecting
-            // again asks for a fresh one.
+            // reconnect replaces. That grant is left untouched: it is still
+            // theirs, and still needs reauthorizing.
             Err(ClientError::OAuth(OAuthErrorCode::InvalidGrantId)) => {
-                if let Some(abandoned) = flow
-                    .replacing
-                    .as_deref()
-                    .and_then(|id| GrantId::parse(id.to_owned()).ok())
-                {
-                    self.abandon(&abandoned).await;
-                }
                 return Err(refusal(SourceRefusal::RefusedConnect(
-                    "that is a different account than the one connected before; connect again to use it"
+                    "you signed in as a different account than the one this connection was made with; reconnect with that account, or disconnect it first to use another"
                         .into(),
                 )));
             }
