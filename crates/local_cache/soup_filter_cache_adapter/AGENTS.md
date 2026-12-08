@@ -13,6 +13,10 @@ See [client crates](../../clients/AGENTS.md).
 
 ## Gotchas
 
+- Clear on proven denial or loss/change of team scope; keep first non-denied proofs and same-team regrants, and preserve authored queue recovery metadata without per-type retirement lists.
+
+- `src/task_dependency.rs` registers task-specific replay in both hosts; apply authored deltas to the preceding effective graph, preserve teammate links and hidden-prerequisite conservatism, and keep legacy full-set decoding.
+
 - Stay wasm-compatible: no `sqlx` or native-only crates in default features;
   native-only test fixtures go under the non-wasm `dev-dependencies` target.
 - Native apps run this crate from their binary while the web bundle updates
@@ -31,7 +35,7 @@ See [client crates](../../clients/AGENTS.md).
 - Mail reconciliation never infers thread deletion or new membership from
   incomplete facts, and answers a query awaiting a storage backfill as
   unsupported. Keep attachment kinds in step with
-  `crates/client/cache-turso/src/storage/mail_attachments.rs`.
+  `crates/local_cache/cache_turso/src/storage/mail_attachments.rs`.
 - Shared fixtures pin Rust to the web: `src/channel_list_row.rs` must match
   `apps/web/src/lib/queries/soup/graphql/channel-list-row.ts` (corpus
   `src/channel_list_row/corpus.json`, `UPDATE_CHANNEL_LIST_ROW_CORPUS=1` on its

@@ -1,0 +1,15 @@
+# Matches the web EmailTrashRestoreFields fragment. Missing selected fields
+# omit the record rather than guessing its pre-Trash membership.
+fragment EmailTrashRestoreFields on GraphqlSoupEmailThread {
+  __typename
+  id
+  cacheProjection
+  inboxVisible
+  isSignal
+  latestInboundMessageTs
+  latestNonSpamMessageTs
+  latestOutboundMessageTs
+  mailAllPreview { __typename id }
+  mailDraftPreview { __typename id }
+  mailSentPreview { __typename id }
+}

@@ -686,7 +686,10 @@ pub async fn build_tool_service_context_from_env(
         pool.clone(),
         side_effect_clients.feature_flags.clone(),
     );
-    let crm_tool_context = crate::tool_context::build_crm_tool_context(pool.clone());
+    let crm_tool_context = crate::tool_context::build_crm_tool_context(
+        pool.clone(),
+        side_effect_clients.feature_flags.clone(),
+    );
     let pipeline_tool_context = crate::tool_context::build_pipeline_tool_context(
         pool.clone(),
         &databases_tool_context,

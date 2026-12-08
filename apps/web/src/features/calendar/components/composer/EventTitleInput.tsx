@@ -24,12 +24,8 @@ export function EventTitleInput(props: {
         submitOnEnter
         enterkeyhint={isTouchDevice() ? 'done' : undefined}
         aria-multiline="false"
-        onBeforeInput={(event) => {
-          // A title is one line: on touch, Return puts the keyboard away.
-          if (keepTitleOnOneLine(event) && isTouchDevice())
-            event.currentTarget.blur();
-        }}
-        placeholder={t('calendar.newEvent')}
+        onBeforeInput={keepTitleOnOneLine}
+        placeholder={t('calendar.addTitle')}
         aria-label={t('calendar.composerTitle')}
         autofocus={props.autofocus}
       />

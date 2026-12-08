@@ -45,42 +45,38 @@ impl JwtValidator for MacroAuthJwtValidator {
 }
 
 fn identity_from_token(token: JwtToken) -> ValidatedCredential {
-    let origin = match &token {
-        JwtToken::MacroAccessToken(_) => CredentialOrigin::Session,
-        JwtToken::MacroApiToken(token) if token.agent_scope.is_some() => {
-            CredentialOrigin::ScopedMacroApiJwt
-        }
-        JwtToken::MacroApiToken(_) => CredentialOrigin::MacroApiJwt,
-    };
-    let (user_id, fusion_user_id, organization_id, agent_id, agent_via, routine_id) = match token {
-        JwtToken::MacroAccessToken(token) => (
-            token.macro_user_id,
-            token.root_macro_id.unwrap_or(token.fusion_user_id),
-            token.macro_organization_id,
-            None,
-            None,
-            None,
-        ),
-        JwtToken::MacroApiToken(token) => (
-            token.macro_user_id,
-            token.fusion_user_id,
-            token.macro_organization_id,
-            token.agent_id.map(bot_id::BotId::new_from_uuid),
-            token.agent_id.and(token.agent_via),
-            token.routine_id,
-        ),
-    };
-
-    ValidatedCredential {
-        origin,
-        identity: ValidatedIdentity {
-            agent_id,
-            agent_via,
-            routine_id,
-            user_id,
-            fusion_user_id,
-            organization_id,
-            permissions: None,
+    match token {
+        JwtToken::MacroAccessToken(token) => ValidatedCredential {
+            origin: CredentialOrigin::Session,
+            identity: ValidatedIdentity {
+                agent_id: None,
+                agent_via: None,
+                routine_id: None,
+                artifact_id: None,
+                user_id: token.macro_user_id,
+                fusion_user_id: token.root_macro_id.unwrap_or(token.fusion_user_id),
+                organization_id: token.macro_organization_id,
+                permissions: None,
+            },
+        },
+        JwtToken::MacroApiToken(token) => ValidatedCredential {
+            // An artifact's credential is scoped even if it signed no scope,
+            // so it can never issue a credential.
+            origin: if token.agent_scope.is_some() || token.artifact_id.is_some() {
+                CredentialOrigin::ScopedMacroApiJwt
+            } else {
+                CredentialOrigin::MacroApiJwt
+            },
+            identity: ValidatedIdentity {
+                agent_id: token.agent_id.map(bot_id::BotId::new_from_uuid),
+                agent_via: token.agent_id.and(token.agent_via),
+                routine_id: token.routine_id,
+                artifact_id: token.artifact_id,
+                user_id: token.macro_user_id,
+                fusion_user_id: token.fusion_user_id,
+                organization_id: token.macro_organization_id,
+                permissions: None,
+            },
         },
     }
 }

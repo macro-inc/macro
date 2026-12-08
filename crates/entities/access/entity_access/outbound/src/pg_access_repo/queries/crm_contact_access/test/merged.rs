@@ -117,3 +117,72 @@ async fn access_is_never_granted_through_an_old_id(pool: PgPool) -> anyhow::Resu
     );
     Ok(())
 }
+
+/// The `role` member of `team_id` in the fixture.
+async fn team_user(pool: &PgPool, team_id: Uuid, role: &str) -> anyhow::Result<String> {
+    Ok(sqlx::query_scalar!(
+        "SELECT user_id FROM team_user WHERE team_id = $1 AND team_role::text = $2",
+        team_id,
+        role,
+    )
+    .fetch_one(pool)
+    .await?)
+}
+
+/// The CRM keys among `keys` whose activity `user` can see now.
+async fn history(
+    pool: &PgPool,
+    user: &str,
+    keys: &[(EntityType, String)],
+) -> anyhow::Result<std::collections::HashSet<(EntityType, String)>> {
+    let service = EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone()));
+    let user = MacroUserId::parse_from_str(user)?.lowercase();
+    Ok(service.visible_crm_history(&user, keys).await?)
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../../fixtures", scripts("user_team"))
+)]
+async fn a_merged_contacts_activity_shows_to_whoever_can_see_the_contact_it_became(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let company = Uuid::now_v7();
+    let (survivor, retired) = (Uuid::now_v7(), Uuid::now_v7());
+    let (archived, archived_retired) = (Uuid::now_v7(), Uuid::now_v7());
+    insert_company(&pool, company, TEAM_ALPHA, false).await?;
+    insert_contact(&pool, survivor, company, false).await?;
+    insert_alias(&pool, retired, survivor).await?;
+    insert_contact(&pool, archived, company, true).await?;
+    insert_alias(&pool, archived_retired, archived).await?;
+    let key = |id: Uuid| (EntityType::CrmContact, id.to_string());
+    let keys = [key(retired), key(archived_retired), key(survivor)];
+    let member = team_user(&pool, TEAM_ALPHA, "member").await?;
+    let admin = team_user(&pool, TEAM_ALPHA, "admin").await?;
+    let outsider = team_user(&pool, TEAM_BETA, "owner").await?;
+
+    assert_eq!(
+        history(&pool, &member, &keys).await?,
+        [key(retired), key(survivor)].into()
+    );
+    assert_eq!(history(&pool, &admin, &keys).await?, keys.clone().into());
+    assert!(history(&pool, &outsider, &keys).await?.is_empty());
+    sqlx::query!(
+        "UPDATE team_user SET crm_access = false WHERE user_id = $1",
+        member
+    )
+    .execute(&pool)
+    .await?;
+    assert!(history(&pool, &member, &keys).await?.is_empty());
+
+    let service = EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone()));
+    let admin = MacroUserId::parse_from_str(&admin)?.lowercase();
+    assert!(
+        service
+            .visible_crm_entities(&admin, &[key(retired)])
+            .await?
+            .is_empty(),
+        "an old id still opens nothing by itself"
+    );
+    Ok(())
+}

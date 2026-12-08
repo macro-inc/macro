@@ -17,6 +17,7 @@ import { mailCacheProfile } from '@service-storage/mail-cache-profile';
 import { type InfiniteData, useMutation } from '@tanstack/solid-query';
 import { err, ok } from 'neverthrow';
 import type { Accessor } from 'solid-js';
+import { queryAccountSession } from '../auth/account-scope';
 import { queryClient } from '../client';
 import { revalidateMailImportanceLists } from '../soup/graphql/mail-list-revalidation';
 import { invalidateAllSoup } from '../soup/normalized-cache';
@@ -286,14 +287,17 @@ export async function trackExternalThreadArchive(
  * `useUndoableArchiveThreadMutation` does through its mutation callbacks.
  */
 async function replayThreadArchive(params: ArchiveThreadParams) {
+  const session = queryAccountSession();
   let disposition: EmailArchiveDisposition | undefined;
   try {
     disposition = await archiveEmailThread({
       id: params.threadId,
       value: params.archive,
+      awaitQueuedSettlement: true,
     });
   } finally {
-    if (disposition !== 'queued') invalidateEmailPreviews();
+    if (queryAccountSession() === session && disposition !== 'queued')
+      invalidateEmailPreviews();
   }
 }
 

@@ -1,5 +1,6 @@
 //! Video and audio on slides: what a media shape plays, and its bytes.
 
+use super::MediaKind;
 use crate::error::{Error, Result};
 use crate::model::presentation::{PartRef, Presentation};
 use crate::opc::TargetMode;
@@ -8,10 +9,11 @@ use serde::Serialize;
 
 /// The clip a video or audio shape plays.
 #[derive(Clone, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct MediaOutline {
     /// `video` or `audio`.
-    pub kind: &'static str,
+    pub kind: MediaKind,
     /// The embedded media part (read with `Presentation::media_bytes`).
     #[serde(skip_serializing_if = "Option::is_none")]
     pub part: Option<String>,
@@ -47,7 +49,7 @@ pub(super) fn media_outline(doc: &XmlDoc, part: &PartRef, node: NodeId) -> Optio
         None => (None, None),
     };
     Some(MediaOutline {
-        kind,
+        kind: MediaKind::from_name(kind),
         part: embedded.or(linked_part),
         url,
     })

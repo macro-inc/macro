@@ -1053,6 +1053,15 @@ impl AccessRepository for PgAccessRepository {
             .map_err(access_error)
     }
 
+    async fn get_merged_crm_history_ids(
+        &self,
+        entities: &[(EntityType, String)],
+    ) -> Result<entity_access_core::models::MergedCrmIds, AccessError> {
+        queries::crm_history::merged_history_ids(&self.pool, entities)
+            .await
+            .map_err(access_error)
+    }
+
     #[tracing::instrument(err, skip_all)]
     async fn get_merged_crm_contact_ids(
         &self,

@@ -49,7 +49,7 @@ const PUBLIC: &str = include_str!(
     "../../../../../tooling/xtask/crates/xtask_local/src/local/identity/macro-api-token.local.public.pem"
 );
 
-fn agent_token(scope: Option<&str>) -> String {
+fn agent_token(scope: Option<&str>, artifact_id: Option<uuid::Uuid>) -> String {
     macro_auth::macro_api_token::encode_macro_api_token(
         macro_auth::macro_api_token::EncodeMacroApiTokenArgs {
             fusionauth_id: "fixture".into(),
@@ -65,13 +65,15 @@ fn agent_token(scope: Option<&str>) -> String {
             routine_id: None,
             routine_run: None,
             agent_scope: scope.map(str::to_owned),
+            artifact_id,
         },
     )
     .unwrap()
 }
 
-/// MCP accepts no credential signed with a session's scope: its tools run at
-/// one path and their own credentials would carry no scope.
+/// MCP accepts no credential signed with a session's scope, nor an artifact
+/// page's even if it signs none: its tools run at one path and their own
+/// credentials would carry no scope.
 #[tokio::test]
 async fn a_scoped_code_mode_credential_is_refused() {
     use crate::{
@@ -102,11 +104,14 @@ async fn a_scoped_code_mode_credential_is_refused() {
             auth,
             super::validate_bearer,
         ));
-    for (scope, expected) in [
-        (Some("generation"), StatusCode::FORBIDDEN),
-        (Some("no_send"), StatusCode::FORBIDDEN),
-        (Some("newer"), StatusCode::FORBIDDEN),
-        (None, StatusCode::OK),
+    let artifact = Some(uuid::Uuid::from_u128(0xa271));
+    for (scope, artifact_id, expected) in [
+        (Some("generation"), None, StatusCode::FORBIDDEN),
+        (Some("no_send"), None, StatusCode::FORBIDDEN),
+        (Some("newer"), None, StatusCode::FORBIDDEN),
+        (Some("artifact_use"), artifact, StatusCode::FORBIDDEN),
+        (None, artifact, StatusCode::FORBIDDEN),
+        (None, None, StatusCode::OK),
     ] {
         let response = app
             .clone()
@@ -116,14 +121,14 @@ async fn a_scoped_code_mode_credential_is_refused() {
                     .uri("/mcp")
                     .header(
                         axum::http::header::AUTHORIZATION,
-                        format!("Bearer {}", agent_token(scope)),
+                        format!("Bearer {}", agent_token(scope, artifact_id)),
                     )
                     .body(Body::empty())
                     .unwrap(),
             )
             .await
             .unwrap();
-        assert_eq!(response.status(), expected, "{scope:?}");
+        assert_eq!(response.status(), expected, "{scope:?} {artifact_id:?}");
     }
 }
 
@@ -174,7 +179,7 @@ async fn an_api_token_carries_the_callers_opaque_ids() {
                 .uri("/mcp")
                 .header(
                     axum::http::header::AUTHORIZATION,
-                    format!("Bearer {}", agent_token(None)),
+                    format!("Bearer {}", agent_token(None, None)),
                 )
                 .body(Body::empty())
                 .unwrap(),

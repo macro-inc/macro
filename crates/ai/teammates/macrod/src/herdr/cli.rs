@@ -123,11 +123,33 @@ pub(crate) struct Window {
     pub pane_id: String,
 }
 
+/// What herdr reports an agent doing.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, serde::Deserialize, strum::IntoStaticStr)]
+#[serde(rename_all = "lowercase")]
+#[strum(serialize_all = "lowercase")]
+pub(crate) enum AgentStatus {
+    Idle,
+    Working,
+    /// Waiting on a dialog, such as a permission prompt.
+    Blocked,
+    Done,
+    /// No status reported, or one this macrod does not know.
+    #[default]
+    #[serde(other)]
+    Unknown,
+}
+
+impl AgentStatus {
+    /// Whether the agent is at its prompt, ready for input.
+    pub(crate) fn is_idle(self) -> bool {
+        matches!(self, Self::Idle | Self::Done)
+    }
+}
+
 /// What herdr knows about a running agent.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct AgentInfo {
-    /// `idle`, `working`, `blocked`, `done`, or `unknown`.
-    pub status: String,
+    pub status: AgentStatus,
     /// The agent's own session id, when its integration reports one.
     pub session_id: Option<String>,
     /// Native pane working directory, for reconnect validation.

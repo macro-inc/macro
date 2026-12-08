@@ -127,6 +127,33 @@ pub fn channel_mention(
     ))
 }
 
+/// Email thread navigation parameters use snake_case inside camelCase mention JSON.
+#[derive(Debug, Clone, Copy, Default, Serialize)]
+pub struct EmailMentionParams<'a> {
+    /// The message within the thread that the chip opens at.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub email_message_id: Option<&'a str>,
+}
+
+/// Serialize an email thread, or a message within it. `thread_id` is always the
+/// thread, including when the message parameter is present.
+pub fn email_mention(
+    thread_id: &str,
+    document_name: &str,
+    params: EmailMentionParams<'_>,
+) -> Result<String, serde_json::Error> {
+    let payload = tag_json(&DocumentMention {
+        document_id: thread_id,
+        block_name: "email",
+        document_name,
+        block_params: params,
+        collapsed: false,
+    })?;
+    Ok(format!(
+        "<m-document-mention>{payload}</m-document-mention>"
+    ))
+}
+
 #[derive(Serialize)]
 #[serde(rename_all = "camelCase")]
 struct DocumentMention<'a, P> {
@@ -143,6 +170,26 @@ pub fn task_mention(task_id: &str, title: &str) -> Result<String, serde_json::Er
         document_id: task_id,
         block_name: "task",
         document_name: title,
+        block_params: serde_json::Map::new(),
+        collapsed: false,
+    })?;
+    Ok(format!(
+        "<m-document-mention>{payload}</m-document-mention>"
+    ))
+}
+
+/// Serialize any item the app shows as a document mention chip: `block_name`
+/// is the app's block for its kind (`email`, `calendar`, `initiative`, ...),
+/// and an empty `document_name` lets the app show the item's live name.
+pub fn item_mention(
+    document_id: &str,
+    document_name: &str,
+    block_name: &str,
+) -> Result<String, serde_json::Error> {
+    let payload = tag_json(&DocumentMention {
+        document_id,
+        block_name,
+        document_name,
         block_params: serde_json::Map::new(),
         collapsed: false,
     })?;

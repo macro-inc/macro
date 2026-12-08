@@ -58,3 +58,31 @@ fn a_busy_inbox_answers_conflict_on_draft_send_and_thread_routes() {
         assert_eq!(response.status(), StatusCode::CONFLICT);
     }
 }
+
+#[test]
+fn a_failed_markdown_render_answers_bad_gateway_on_draft_and_send_routes() {
+    use crate::axum::draft_router::CreateDraftError;
+    let failed = || EmailErr::BodyRenderFailed(anyhow::anyhow!("lexical answered 500"));
+    for response in [
+        CreateDraftError::from(failed()).into_response(),
+        SendMessageError::from(failed()).into_response(),
+    ] {
+        assert_eq!(response.status(), StatusCode::BAD_GATEWAY);
+    }
+}
+
+#[test]
+fn draft_and_send_requests_carry_a_markdown_body_to_the_domain() {
+    use crate::axum::api_types::{CreateDraftRequest, SendMessageRequest};
+    let content = serde_json::json!({ "subject": "Steps", "body_markdown": "1. **First**" });
+
+    let draft: CreateDraftRequest =
+        serde_json::from_value(serde_json::json!({ "draft": content })).unwrap();
+    let send: SendMessageRequest =
+        serde_json::from_value(serde_json::json!({ "message": content })).unwrap();
+
+    for input in [draft.into_domain().unwrap(), send.into_domain().unwrap()] {
+        assert_eq!(input.body_markdown.as_deref(), Some("1. **First**"));
+        assert_eq!(input.body_text, None);
+    }
+}

@@ -21,8 +21,20 @@ pub const MAX_HOST: usize = 253;
 pub const MAX_ADDRESSED: usize = 20;
 
 /// What kind of credential an agent asks for.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    strum::EnumString,
+    strum::IntoStaticStr,
+)]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 #[schema(as = PasswordCredentialNeed)]
 pub enum CredentialNeed {
     /// A sign-in: username and password.
@@ -37,28 +49,25 @@ pub enum CredentialNeed {
 impl CredentialNeed {
     /// Stored and wire text.
     pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Login => "login",
-            Self::Card => "card",
-            Self::Code => "code",
-            Self::ApiKey => "api_key",
-        }
-    }
-    /// Parse stored text.
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "login" => Some(Self::Login),
-            "card" => Some(Self::Card),
-            "code" => Some(Self::Code),
-            "api_key" => Some(Self::ApiKey),
-            _ => None,
-        }
+        self.into()
     }
 }
 
 /// Lifecycle of a credential request.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, Deserialize, utoipa::ToSchema)]
+#[derive(
+    Clone,
+    Copy,
+    Debug,
+    PartialEq,
+    Eq,
+    Serialize,
+    Deserialize,
+    utoipa::ToSchema,
+    strum::EnumString,
+    strum::IntoStaticStr,
+)]
 #[serde(rename_all = "snake_case")]
+#[strum(serialize_all = "snake_case")]
 #[schema(as = PasswordCredentialRequestStatus)]
 pub enum CredentialRequestStatus {
     /// Waiting for an answer.
@@ -75,24 +84,7 @@ pub enum CredentialRequestStatus {
 impl CredentialRequestStatus {
     /// Stored text.
     pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Open => "open",
-            Self::Answered => "answered",
-            Self::PendingReview => "pending_review",
-            Self::Declined => "declined",
-            Self::Expired => "expired",
-        }
-    }
-    /// Parse stored text.
-    pub fn parse(text: &str) -> Option<Self> {
-        match text {
-            "open" => Some(Self::Open),
-            "answered" => Some(Self::Answered),
-            "pending_review" => Some(Self::PendingReview),
-            "declined" => Some(Self::Declined),
-            "expired" => Some(Self::Expired),
-            _ => None,
-        }
+        self.into()
     }
 }
 

@@ -169,10 +169,10 @@ where
         command: PrepareRoutineSession,
     ) -> Result<PreparedRoutineSession, RoutineSessionError> {
         validate_session_id(command.session_id)?;
-        // A routine's run is prepared inside the scheduler's request, which
-        // its route cuts off at 30 s. Until an external runtime has answered,
-        // everything comes out of one budget taken now: a slow lookup shortens
-        // the wait instead of pushing it past the route.
+        // A routine's run is prepared under the scheduler's 30 s bound. Until
+        // an external runtime has answered, everything comes out of one budget
+        // taken now: a slow lookup shortens the wait instead of pushing it past
+        // that bound.
         let deadline = (command.source == SessionSource::Routine)
             .then(|| Instant::now() + super::ROUTINE_PREPARE_BUDGET);
         let persona = within(deadline, self.select(&command.selection)).await?;
@@ -183,7 +183,7 @@ where
                 if let Some(managed) = &mut profile.profile {
                     add_routine_apps(&mut managed.mcp_servers, &selection.mcp_servers);
                 }
-                // A managed sandbox keeps the route's own limit: one can take
+                // A managed sandbox keeps the scheduler's own bound: one can take
                 // longer than the budget to start and still answer in time.
                 self.opener
                     .open_managed_session(OpenManagedSession {

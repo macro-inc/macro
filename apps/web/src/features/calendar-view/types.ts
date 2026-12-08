@@ -1,4 +1,5 @@
 import type { CalendarOccurrenceQueryRange } from '@queries/calendar/occurrences';
+import type { ComposerRecovery } from '../calendar/core/composer-session';
 
 /** Stable identity used by the Calendar application view. */
 export const CALENDAR_VIEW_ID = 'calendar';
@@ -13,6 +14,7 @@ export interface CalendarViewTarget {
   occurrenceKey?: string;
   /** Monotonic token that makes repeated navigation to one event observable. */
   focusRequestId?: number;
+  recovery?: ComposerRecovery;
 }
 
 /** A validated request to locate and focus one event occurrence. */

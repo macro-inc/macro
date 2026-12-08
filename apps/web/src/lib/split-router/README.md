@@ -64,16 +64,37 @@ Back does. Every removal, also one that finds nothing in a pane, gives the
 adapter a rule for the rest of the session (`skip`): pass over entries that
 show what it matched under an id no pane holds, such as ones the router's own
 Back rewrote away from, ones from before a reload, or ones of a closed pane.
+The adapters also record the browser locations the tab has shown (`shown`, the
+newest 100 browser entries), and a removal forgets the ids among them that no pane holds and
+that show what it matched, so those stay passed over after later reloads too.
 Back always takes another step, so it can leave the app; when the browser
 doesn't move (nothing comes before a tab's first entry), that entry shows where
 Back started from instead. Forward returns where it started when no entry is
-known beyond. The adapters keep the ids in the tab's `sessionStorage`, so a
-reload still passes over them; the rules last until a reload. The Solid Router
-adapter passes over only in path mode: under `HashRouter` (the desktop and
-mobile apps) it keeps Back and Forward as they were, since those apps' Back and
-Forward controls go through the panes' own histories. A webview's own Back
-there, such as a mouse back button the webview handles, still reaches removed
-entries.
+known beyond. The adapters keep the ids and the shown locations in the tab's
+`sessionStorage`, so a reload still passes over them; the rules last until a
+reload.
+
+What a removal hid can come back, such as a trashed email thread on Undo or
+when the Trash fails. Then the removal is released (`releaseRemoval` with its
+predicate; the split layout's `globalRemoveFromSplitHistory` returns the call):
+its rule ends and it releases its hold on each forgotten id, including those
+from the shown locations. An id becomes reachable when no removal holds it;
+ids forgotten before the current document stay forgotten. The panes' histories
+stay without those entries. A released predicate stays released,
+also for a removal that runs or commits after the release.
+
+The Solid Router adapter passes over only in path mode: under `HashRouter`
+(the desktop and mobile apps) it keeps Back and Forward as they were, since
+those apps' Back and Forward controls go through the panes' own histories. A
+webview's own Back there, such as a mouse back button the webview handles,
+still reaches removed entries.
+
+A pane whose entries are all gone can't drop them, since a pane keeps at least
+one: close it with `close(pane, { replace: true, forget })`. `replace`
+replaces the browser entry that showed the pane instead of adding one, and
+`forget` drops the closed pane's entries it matches the way `removeEntries`
+does, so Back and Forward pass over earlier browser entries that show them,
+after a reload too. A deleted project's split closes this way.
 
 ## Outlets
 

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                        UPDATE team t SET prevent_completing_blocked_tasks = $3\n                        WHERE t.id = $2\n                          AND t.id = (SELECT tu.team_id FROM team_user tu\n                                      WHERE tu.user_id = $1)\n                          AND (t.owner_id = $1 OR EXISTS (\n                              SELECT 1 FROM team_user tu WHERE tu.user_id = $1 AND tu.team_id = t.id\n                              AND tu.team_role IN ('owner', 'admin')))\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Bool"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2287f1d419f12425dd2dbf060105298918286d35905c12410a384b44b901be0c"
+}

@@ -22,6 +22,7 @@ pub struct TextPath {
 
 /// Where an equation was laid out (layout coordinates).
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[serde(rename_all = "camelCase")]
 pub struct EquationBox {
     /// Paragraph index.

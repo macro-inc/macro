@@ -15,7 +15,7 @@ reopen must match, apart from what a mode masks. Each script's header and
 - Pick the mode for the change (`FUZZ_ARGS`, or `FUZZ_ARGS_A` / `_B` for one
   side): record or fact encoding (`--decoded-*`, `--ignore-*`), upgrades
   (`UPGRADE=1`, `CHAIN_A` / `CHAIN_B`, `MIGRATION_HOOKS=1`), idle checkpoints,
-  staged hydrates, concurrency (put the side without abandons as SIDE_A) and
+  staged hydrates and query writes (`--stage-hydrates`, `--stage-writes`), concurrency (put the side without abandons as SIDE_A) and
   storage faults (`STORAGE_FAULTS=1`).
 
 ## Checks

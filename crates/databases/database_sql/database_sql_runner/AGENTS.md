@@ -9,7 +9,7 @@ Runs the `database_sql` engine over live Macro databases for agents
 
 ## Checks
 
-- `cargo test -p database_sql_runner_core -p database_sql_runner_inbound --features ai_tools,inbound`.
+- `cargo test -p database_sql_runner_core -p database_sql_runner_inbound --all-features`.
 
 ## Gotchas
 

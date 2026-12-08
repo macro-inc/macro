@@ -213,15 +213,20 @@ export function useRemoteCursors(
       warn("couldn't get remote cursor state");
       return;
     }
-    let cursors: RemoteCursorWithStyle[] = [];
-    props.editor.read(() => {
-      cursors = $processRemoteCursorUpdates(
-        props.editor,
-        props.loroManager,
-        props.mapping,
-        remoteCursorState
+    // Not `editor.read()`: this can run inside update listeners, where `read()`
+    // would commit a pending update and run every update listener again.
+    const cursors = props.editor
+      .getEditorState()
+      .read(
+        () =>
+          $processRemoteCursorUpdates(
+            props.editor,
+            props.loroManager,
+            props.mapping,
+            remoteCursorState
+          ),
+        { editor: props.editor }
       );
-    });
     setRemoteCursors(cursors);
   };
 

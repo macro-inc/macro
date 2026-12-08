@@ -1,0 +1,11 @@
+/* The composer glides to its new anchor when its preview moves. Kobalte owns
+   the positioner element, so the surface marks it and this styles it. */
+[data-calendar-composer-positioner][data-composer-motion='true'] {
+  transition: transform 160ms ease-out, top 160ms ease-out, left 160ms ease-out;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  [data-calendar-composer-positioner][data-composer-motion='true'] {
+    transition: none;
+  }
+}

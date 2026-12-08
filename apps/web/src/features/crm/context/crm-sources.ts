@@ -96,13 +96,6 @@ export type TeamConfigSource = {
   isError: Accessor<boolean>;
   update: CrmMutation<TeamCrmConfigPatch>;
 };
-/** The domains a team keeps out of email sync. */
-export type BlockedDomainsSource = {
-  domains: Accessor<string[]>;
-  isPending: Accessor<boolean>;
-  isError: Accessor<boolean>;
-  setBlocked: CrmMutation<{ domain: string; blocked: boolean }>;
-};
 /**
  * Removing what only one mailbox added, and the Trash it goes to. Each
  * `create*` read runs only while its `enabled` is true.
@@ -223,4 +216,9 @@ export type ExportDefinitionsSource = {
   readonly isSuccess: boolean;
   readonly isError: boolean;
   readonly data: ExportDefinition[];
+};
+
+/** Refreshes canonical company projections without exposing the transport. */
+export type CompanyProjectionHydration = {
+  hydrateCompanies(ids: readonly string[], signal?: AbortSignal): Promise<void>;
 };

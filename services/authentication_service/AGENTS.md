@@ -15,9 +15,9 @@ FusionAuth `user.create` webhook, not the precheck routes. Docs:
 ## Gotchas
 
 - Email sign-in, `/user/agent_setup`, `/link/gmail`, `/link/github` and
-  `/jwt/macro_api_token` refuse an agent's program (403). Keep new credential
-  routes behind the same refusals; minting, linking, merge and delete use
-  `AccountHolderOrInternal`. Otherwise never gate on `isAgent`.
+  `/jwt/macro_api_token` refuse programs (403), as new credential routes must;
+  minting, linking, merge, delete use `AccountHolderOrInternal`. Never gate on
+  `isAgent`; `/internal/artifact_credential` signs only artifact scopes.
 - `POST /login/passwordless` creates the account before any code is used: grant
   nothing (domain team, referral) until the first redeem
   (`src/service/user/email_code_signup.rs`).

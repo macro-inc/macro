@@ -246,37 +246,25 @@ test-watch:
 # The Linux dev shell points LD_LIBRARY_PATH at Nix libraries, which Playwright's
 # system-glibc Chromium can't load; Nix binaries find theirs through RPATH.
 test-signup-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/onboarding/browser-test/playwright.config.ts {{ARGS}}
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/auth/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/onboarding/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/auth/playwright.config.ts {{ARGS}}
 
 # Menus in every interface language, failing on clipped labels. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
 test-i18n-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/lib/i18n/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/i18n/playwright.config.ts {{ARGS}}
 
 # Database grid layout under remote presence, in Chromium. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
 test-database-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/database/browser-test/playwright.config.ts {{ARGS}}
-
-# Event details placement and guest editors on desktop and phone, and the
-# phone hour gutter at the current time, in Chromium over preview adapters.
-# Same LD_LIBRARY_PATH caveat as the sign-up browser tests above.
-test-calendar-details-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/calendar-view/browser-test/playwright.config.ts {{ARGS}}
-
-# The agent screen viewer's layouts and the agent DM's top bar, in Chromium
-# over a stand-in transport and stubbed queries. Same LD_LIBRARY_PATH caveat as
-# the sign-up browser tests above.
-test-agent-screen-browser *ARGS:
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/agent-screen/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/ui/database/playwright.config.ts {{ARGS}}
 
 # The presentation editor over the real pptx engine wasm and corpus decks, and
 # its collaboration over the sync Worker in Miniflare, in Chromium. Builds the
 # engine and the Worker first when their sources changed. Same LD_LIBRARY_PATH
 # caveat as the sign-up browser tests above.
 test-pptx-browser *ARGS: ensure-pptx-engine-wasm ensure-sync-worker
-    env -u LD_LIBRARY_PATH bunx playwright test --config src/features/block-pptx/browser-test/playwright.config.ts {{ARGS}}
+    env -u LD_LIBRARY_PATH bunx playwright test --config tests/engines/pptx/playwright.config.ts {{ARGS}}
 
 # Optimistic mutations through the real worker/WASM cache in Chromium. Same
 # LD_LIBRARY_PATH caveat as the sign-up browser tests above.
@@ -301,7 +289,7 @@ test-channels-e2e instance *ARGS:
 # Suggestions are off: they are on in a development build only, and replace
 # the suggested actions of Home that the suite covers.
 build-email-e2e: build-wasm
-    MODE=development NODE_ENV=production VITE_LOCAL_SERVERS=ALL VITE_LOCAL_BACKEND_ORIGIN=same-origin VITE_LOCAL_ONLY=true VITE_ENABLE_GRAPHQL_SOUP=true VITE_ENABLE_INBOX_RESYNC=true VITE_ENABLE_SUGGESTIONS=false VITE_ENABLE_BROWSER_OTEL=false NODE_OPTIONS="{{node_heap}}" bun run --bun build
+    MODE=development NODE_ENV=production VITE_LOCAL_SERVERS=ALL VITE_LOCAL_BACKEND_ORIGIN=same-origin VITE_LOCAL_ONLY=true VITE_ENABLE_GRAPHQL_SOUP=true VITE_ENABLE_INBOX_RESYNC=true VITE_ENABLE_CRM_PHONE_NUMBERS=true VITE_ENABLE_SUGGESTIONS=false VITE_ENABLE_BROWSER_OTEL=false NODE_OPTIONS="{{node_heap}}" bun run --bun build
 
 # The built app in Chromium against the email stack; the root
 # `just email-e2e-browser` builds what this needs. Same LD_LIBRARY_PATH caveat
@@ -370,38 +358,9 @@ test-email-e2e-full-stack instance *ARGS:
 email-e2e-ledger *ARGS:
     bun tests/email-e2e/ledger/report.ts {{ARGS}}
 
-# The fixture tests that cover a class of email or calendar bug (real
-# components over scripted data, no backend). Each line is a Playwright
-# config and, where the suite holds more than those tests, the files or the
-# titles (`-g`, a dot for each space) to run:
-# the rest of such a suite is not run in CI. A dev server's first page load
-# can outlast a test's first wait, hence the retries. Tests tagged
-# `@known-bug` assert behaviour that is not fixed yet and stay out. A shard
-# (`--shard 2/3`) that gets no tests passes, so a sharded run first checks
-# that each line still names tests.
-test-email-fixtures-browser *ARGS:
-    #!/usr/bin/env bash
-    set -euo pipefail
-    sharded=false
-    case " {{ARGS}} " in *" --shard"*) sharded=true ;; esac
-    while read -r config files; do
-        if $sharded && ! env -u LD_LIBRARY_PATH bunx playwright test --config "$config" $files --grep-invert @known-bug --list > /dev/null < /dev/null; then
-            echo "no test matches: $config $files" >&2
-            exit 1
-        fi
-        env -u LD_LIBRARY_PATH bunx playwright test --config "$config" $files --grep-invert @known-bug --retries 2 {{ARGS}} < /dev/null
-    done <<'SUITES'
-    src/features/email-compose/browser-test/playwright.config.ts -g alias.does.not.make|already-sent.background.save|sends.its.newest.text.once|sends.the.newest.text.once
-    src/features/email-compose/browser-test/playwright.app.config.ts recipient-commit.app
-    src/features/email-view/browser-test/playwright.config.ts chip-field.browser -g refreshing.a.selected.person
-    src/features/block-email/browser-test/playwright.config.ts
-    src/features/calendar/browser-test/playwright.config.ts
-    src/features/calendar-view/browser-test/playwright.config.ts
-    src/features/settings/browser-test/signatures/playwright.config.ts
-    src/features/property/tags/browser-test/playwright.config.ts submenu.browser
-    src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/playwright.config.ts unavailable-mention.browser -g tapping.the.deleted.event.chip
-    ../../packages/email-renderer/playwright.config.ts rendering.pw
-    SUITES
+# The email CI job shards these browser fixtures alongside the full app.
+test-email-renderer-browser *ARGS:
+    env -u LD_LIBRARY_PATH bunx playwright test --config ../../packages/email-renderer/playwright.config.ts rendering.pw --grep-invert @known-bug --retries 2 {{ARGS}}
 
 test-email-rendering:
     bun run --cwd ../../packages/email-renderer test
@@ -736,6 +695,14 @@ gen-dynamic-ui-types:
 gen-database-sql-types:
     cargo run -p database_sql_engine --features cli --bin database_sql_types
     bunx biome format --write {{justfile_directory()}}/src/lib/core/database-sql/generated/types.ts
+
+# Regenerate src/lib/core/pptx-engine/generated/types.ts from pptx_engine's
+# wire types with specta. Run after changing any type the presentation
+# worker reads or sends (see crates/engines/pptx/pptx_engine/src/wasm.rs).
+# Biome reformats specta's output as in gen-agent-fold-types.
+gen-pptx-engine-types:
+    cargo run -p pptx_native_engine --features typescript --bin pptx_engine_types
+    bunx biome format --write {{justfile_directory()}}/src/lib/core/pptx-engine/generated/types.ts
 
 # Dev fast path: build the wasm pkg only when missing, when its version drifts
 # from crates/local_cache/cache_wasm/Cargo.toml (bump that version to push a rebuild to

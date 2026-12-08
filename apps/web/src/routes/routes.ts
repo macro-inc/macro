@@ -55,6 +55,7 @@ import {
   ROUTINE_CREATE_ROUTE_ID,
   ROUTINE_DETAIL_ROUTE_ID,
   ROUTINES_ROUTE_ID,
+  routineListSearch,
 } from '@app/features/routines/routine-navigation';
 import { bookingLinksSearch } from '@app/features/scheduling/booking-links-search';
 import { forYouSearch } from '@app/features/suggestions/for-you-search';
@@ -188,6 +189,17 @@ export const loginPopupSuccessRoute = defineRoute({
 export const githubConnectRoute = defineRoute({
   id: 'github-connect',
   path: 'connect/github',
+  externalSearch: '*',
+});
+
+/**
+ * Where the connector service sends the browser back after consent: the one
+ * redirect URI registered for Macro's client. Its query is the OAuth
+ * response, taken out of the address bar at startup.
+ */
+export const connectorCallbackRoute = defineRoute({
+  id: 'connector-callback',
+  path: 'connectors/callback',
   externalSearch: '*',
 });
 
@@ -662,6 +674,7 @@ export const routinesRoute = defineRoute({
   id: ROUTINES_ROUTE_ID,
   path: 'routines',
   mountKey: AGENTS_WORKSPACE_MOUNT,
+  search: [routineListSearch.namespace],
   claim: () => ({ namespace: 'component', id: 'routines' }),
 });
 
@@ -764,7 +777,7 @@ export const projectDetailRoute = defineRoute({
   path: 'projects/:projectId/:section',
   params: z.object({
     projectId: z.string().uuid(),
-    section: z.enum(['overview', 'tasks', 'time']),
+    section: z.enum(['overview', 'tasks', 'files', 'time']),
   }),
   remountKey: ({ projectId }) => projectId,
   claim: ({ projectId }) => ({
@@ -1098,6 +1111,7 @@ const debugComponentIds = [
         'user-icon',
         'dynamic-ui',
         'agent-ui',
+        'calendar-composer-debug',
         'agent-progress',
         'agent-changes-ui',
         'diff-view-ui',

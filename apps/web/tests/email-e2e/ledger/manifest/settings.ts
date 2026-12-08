@@ -850,9 +850,17 @@ export const settings = {
       surface: 'SX-01',
       fn: ['F-009'],
       state:
-        'Toast "Inbox removed" / "Failed to remove inbox. Please try again."',
-      trigger: 'DELETE /email/links/{id} result',
-      source: ['src/features/settings/Email.tsx'],
+        'Toast "<address> removed" after owned inbox deletion / "Inbox removed" after shared access removal / "Failed to remove inbox. Please try again."',
+      trigger:
+        'Owned inbox disappears after this tab requested removal / DELETE /email/links/{id} result',
+      source: [
+        'src/features/settings/Email.tsx',
+        'src/lib/queries/email/link.ts',
+      ],
+      toasts: [
+        'src/lib/queries/email/link.ts#emailAccounts.removed',
+        'src/lib/queries/email/link.ts#Inbox removed',
+      ],
     },
     {
       id: 'STX-011',

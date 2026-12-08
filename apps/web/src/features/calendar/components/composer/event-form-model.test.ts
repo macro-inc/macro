@@ -1,7 +1,11 @@
-import { describe, expect, it } from 'vitest';
+import { createRoot } from 'solid-js';
+import { describe, expect, it, onTestFinished } from 'vitest';
+import { createComposerWhen } from '../../primitives/create-composer-when';
+import { createCalendarEventFormController } from './create-calendar-event-form-controller';
 import {
   buildEventTime,
   calendarSelectionToEditorInitialValues,
+  convertTimesForAllDay,
   defaultEditorInitialValues,
   type EventEditorInitialValues,
   eventDateValidationError,
@@ -47,8 +51,8 @@ describe('eventDateValidationError', () => {
 });
 
 describe('new event conferencing', () => {
-  it('defaults new events and calendar selections to Macro call', () => {
-    expect(defaultEditorInitialValues(NOW, true).conference).toBe('macro');
+  it('starts new events without selecting a call even when Macro calls are available', () => {
+    expect(defaultEditorInitialValues(NOW, true).conference).toBe('none');
     expect(
       calendarSelectionToEditorInitialValues(
         {
@@ -58,16 +62,144 @@ describe('new event conferencing', () => {
         },
         true
       ).conference
-    ).toBe('macro');
+    ).toBe('none');
   });
 
   it('defaults to no link when calls are unavailable', () => {
     expect(defaultEditorInitialValues(NOW).conference).toBe('none');
   });
+});
 
-  it('uses the host capability when enabling Macro calls', () => {
-    expect(defaultEditorInitialValues(NOW).conference).toBe('none');
-    expect(defaultEditorInitialValues(NOW, true).conference).toBe('macro');
+describe('all-day clock restoration', () => {
+  it('restores saved clocks on the selected dates and preserves invalid ranges', () => {
+    const timed = values({
+      start: '2026-08-25T12:45',
+      end: '2026-08-25T14:15',
+    });
+    const allDay = {
+      ...convertTimesForAllDay(timed, true),
+      start: '2026-08-27',
+      end: '2026-08-29',
+    };
+    expect(convertTimesForAllDay(allDay, false, timed)).toMatchObject({
+      start: '2026-08-27T12:45',
+      end: '2026-08-29T14:15',
+      allDay: false,
+    });
+    expect(
+      convertTimesForAllDay(
+        values({ allDay: true, start: '2026-08-25', end: '2026-08-25' }),
+        false,
+        { start: '2026-08-25T15:00', end: '2026-08-25T14:00' }
+      )
+    ).toMatchObject({ start: '2026-08-25T15:00', end: '2026-08-25T14:00' });
+  });
+  it('uses a one-hour slot at the next half hour when no prior clocks exist', () => {
+    expect(
+      convertTimesForAllDay(
+        values({ allDay: true, start: '2026-08-25', end: '2026-08-25' }),
+        false,
+        undefined,
+        new Date('2026-08-25T10:40:00')
+      )
+    ).toMatchObject({ start: '2026-08-25T11:00', end: '2026-08-25T12:00' });
+  });
+});
+
+describe('calendar reminder defaults', () => {
+  it('follows the chosen calendar until the reminders are customized', () => {
+    const controller = createRoot((dispose) => {
+      onTestFinished(dispose);
+      return createCalendarEventFormController({
+        initialValue: values({ calendarId: 'first' }),
+        calendarOptions: () => [
+          {
+            id: 'first',
+            label: 'First',
+            color: '#000000',
+            defaultReminders: [{ method: 'popup', minutes: 10 }],
+          },
+          {
+            id: 'second',
+            label: 'Second',
+            color: '#000000',
+            defaultReminders: [{ method: 'popup', minutes: 30 }],
+          },
+        ],
+        guestOptions: () => [],
+      });
+    });
+    expect(controller.reminderMinutes()).toEqual([10]);
+    controller.setField('calendarId', 'second');
+    expect(controller.reminderMinutes()).toEqual([30]);
+    controller.setReminderMinutes([120]);
+    controller.setField('calendarId', 'first');
+    expect(controller.reminderMinutes()).toEqual([120]);
+    expect(controller.submitValues()?.reminders).toEqual({
+      useDefault: false,
+      overrides: [{ method: 'popup', minutes: 120 }],
+    });
+  });
+});
+describe('composer end selection', () => {
+  it('preserves invalid end values until the user corrects the range', () => {
+    const { controller, when } = createRoot((dispose) => {
+      onTestFinished(dispose);
+      const controller = createCalendarEventFormController({
+        initialValue: {
+          ...defaultEditorInitialValues(NOW),
+          title: 'Timed event',
+          calendarId: 'calendar-1',
+          start: '2026-08-25T09:00',
+          end: '2026-08-25T10:00',
+        },
+        calendarOptions: () => [
+          { id: 'calendar-1', label: 'Calendar', color: '#000000' },
+        ],
+        guestOptions: () => [],
+      });
+      const when = createComposerWhen({
+        range: {
+          subject: 'event',
+          get start() {
+            return controller.state().start;
+          },
+          get end() {
+            return controller.state().end;
+          },
+          get allDay() {
+            return controller.state().allDay;
+          },
+          onStartChange: controller.setStart,
+          onEndChange: controller.setEnd,
+        },
+        setRange: controller.setRange,
+        setAllDay: controller.setAllDay,
+      });
+      return { controller, when };
+    });
+
+    when.end('2026-08-25T08:00');
+    expect(controller.state().end).toBe('2026-08-25T08:00');
+    expect(controller.dateRangeError()).toBeDefined();
+    expect(controller.canSave()).toBe(false);
+
+    when.end('2026-08-25T09:00');
+    expect(controller.state().end).toBe('2026-08-25T09:00');
+    expect(controller.dateRangeError()).toBeDefined();
+    expect(controller.canSave()).toBe(false);
+
+    when.chooseDate('end', new Date(2026, 7, 26));
+    expect(controller.state().end).toBe('2026-08-26T09:00');
+    expect(controller.dateRangeError()).toBeUndefined();
+    expect(controller.canSave()).toBe(true);
+
+    when.range('2026-08-25T09:00', '2026-08-25T10:30');
+    when.start('2026-08-25T10:00');
+    expect(controller.state()).toMatchObject({
+      start: '2026-08-25T10:00',
+      end: '2026-08-25T11:30',
+    });
   });
 });
 

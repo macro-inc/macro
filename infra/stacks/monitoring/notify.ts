@@ -60,6 +60,7 @@ export function alertMessage({
   runbook,
   dashboard,
   pages,
+  environment = 'prod',
   alertDetail = '{{value}} (threshold {{threshold}})',
   warningDetail = '{{value}} (warning threshold {{warn_threshold}})',
   recoveryDetail = '{{value}}',
@@ -69,6 +70,8 @@ export function alertMessage({
   /** A dashboard's `url`, a path such as `/dashboard/abc-def-ghi/title`. */
   dashboard?: pulumi.Input<string>;
   pages: boolean;
+  /** As in `notify`: a dev or staging message notifies no one. */
+  environment?: 'prod' | 'dev' | 'staging';
   /** Text after `CRITICAL:` in the state line. */
   alertDetail?: string;
   /** Text after `WARNING:` in the state line. */
@@ -87,6 +90,6 @@ ${description}
 
 ${links.join('\n')}
 
-${notify({ pages })}`;
+${notify({ pages, environment })}`;
   });
 }

@@ -103,6 +103,46 @@ pub(super) async fn insert_hosted_pairing(
     Ok(())
 }
 
+/// Take the computer's enrollment lock, then its live harness's row lock,
+/// and return that harness. Serializes retries for one computer, including
+/// the first insert, which has no row to lock yet.
+async fn lock_computer_harness(
+    tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+    computer_id: ComputerId,
+) -> Result<Option<Uuid>, HarnessPersistenceError> {
+    sqlx::query!(
+        "SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0))",
+        computer_id.as_uuid(),
+    )
+    .execute(&mut **tx)
+    .await
+    .map_err(|error| {
+        HarnessPersistenceError::Internal(
+            rootcause::Report::new(error)
+                .context("failed to lock the computer's pairing")
+                .into_dynamic(),
+        )
+    })?;
+
+    sqlx::query_scalar!(
+        r#"
+        SELECT id FROM harnesses
+        WHERE computer_id = $1 AND deleted_at IS NULL
+        FOR UPDATE
+        "#,
+        computer_id.as_uuid(),
+    )
+    .fetch_optional(&mut **tx)
+    .await
+    .map_err(|error| {
+        HarnessPersistenceError::Internal(
+            rootcause::Report::new(error)
+                .context("failed to lock the computer's harness")
+                .into_dynamic(),
+        )
+    })
+}
+
 impl PgHarnessRepo {
     pub(super) async fn upsert_hosted_pairing_inner(
         &self,
@@ -119,39 +159,7 @@ impl PgHarnessRepo {
                     .into_dynamic(),
             )
         })?;
-        // Serializes retries for one computer, including the first insert,
-        // which has no row to lock yet.
-        sqlx::query!(
-            "SELECT pg_advisory_xact_lock(hashtextextended($1::uuid::text, 0))",
-            computer_id.as_uuid(),
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(|error| {
-            HarnessPersistenceError::Internal(
-                rootcause::Report::new(error)
-                    .context("failed to lock the computer's pairing")
-                    .into_dynamic(),
-            )
-        })?;
-
-        let existing = sqlx::query_scalar!(
-            r#"
-            SELECT id FROM harnesses
-            WHERE computer_id = $1 AND deleted_at IS NULL
-            FOR UPDATE
-            "#,
-            computer_id.as_uuid(),
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|error| {
-            HarnessPersistenceError::Internal(
-                rootcause::Report::new(error)
-                    .context("failed to lock the computer's harness")
-                    .into_dynamic(),
-            )
-        })?;
+        let existing = lock_computer_harness(&mut tx, computer_id).await?;
 
         let outcome = match existing {
             None => {
@@ -258,6 +266,37 @@ impl PgHarnessRepo {
             )
         })?;
         Ok(outcome)
+    }
+
+    pub(super) async fn upsert_hosted_harness_inner(
+        &self,
+        harness: NewHarness,
+    ) -> Result<HarnessId, HarnessPersistenceError> {
+        let computer_id = harness
+            .computer_id
+            .ok_or(HarnessPersistenceError::MissingComputer)?;
+        let mut tx = self.pool.begin().await.map_err(|error| {
+            HarnessPersistenceError::Internal(
+                rootcause::Report::new(error)
+                    .context("failed to begin tx")
+                    .into_dynamic(),
+            )
+        })?;
+        let harness_id = match lock_computer_harness(&mut tx, computer_id).await? {
+            Some(existing) => HarnessId::new_from_uuid(existing),
+            None => {
+                insert_harness(&mut tx, &harness).await?;
+                harness.id
+            }
+        };
+        tx.commit().await.map_err(|error| {
+            HarnessPersistenceError::Internal(
+                rootcause::Report::new(error)
+                    .context("failed to commit")
+                    .into_dynamic(),
+            )
+        })?;
+        Ok(harness_id)
     }
 
     pub(super) async fn computer_harness_inner(

@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT requested.task_id AS \"task_id!\",\n                ARRAY(SELECT blocker_task_id FROM task_dependency_edges\n                    WHERE dependent_task_id = requested.task_id ORDER BY blocker_task_id) AS \"blocker_ids!\",\n                ARRAY(SELECT dependent_task_id FROM task_dependency_edges\n                    WHERE blocker_task_id = requested.task_id ORDER BY dependent_task_id) AS \"dependent_ids!\",\n                ARRAY(SELECT blocker_id FROM task_open_blockers(ARRAY[requested.task_id])\n                    ORDER BY blocker_id) AS \"open_blocker_ids!\",\n                policy.enabled AS \"completion_policy_enabled!\"\n               FROM unnest($1::uuid[]) requested(task_id)\n               CROSS JOIN LATERAL resolve_task_completion_policy(requested.task_id) policy",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "task_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "blocker_ids!",
+        "type_info": "UuidArray"
+      },
+      {
+        "ordinal": 2,
+        "name": "dependent_ids!",
+        "type_info": "UuidArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "open_blocker_ids!",
+        "type_info": "UuidArray"
+      },
+      {
+        "ordinal": 4,
+        "name": "completion_policy_enabled!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "bb92ee6096814e0d3b3657b37e90957402d1a1b20f99e6856a0397729152dfd8"
+}

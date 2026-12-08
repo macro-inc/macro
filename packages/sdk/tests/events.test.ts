@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, setSystemTime, test } from 'bun:test';
+import { createSseClient } from '../generated/storage/core/serverSentEvents.gen';
 import { EventStreamRevokedError, Macro } from '../src/macro';
 import { MacroError } from '../src/utils';
 
@@ -234,6 +235,8 @@ describe('MacroEvents', () => {
     const requests: Request[] = [];
     globalThis.fetch = (async (input) => {
       const request = input instanceof Request ? input : new Request(input);
+      if (new URL(request.url).pathname !== '/events/stream')
+        return new Response(null, { status: 404 });
       requests.push(request);
       return responses.shift() ?? eventStream('', false);
     }) as typeof fetch;
@@ -348,6 +351,29 @@ describe('MacroEvents', () => {
     // Each id is reported once its event was handled; the heartbeat is
     // never dispatched or reported.
     expect(handled).toEqual(['handler d1', 'id e1', 'handler d2', 'id e2']);
+  });
+
+  test('empty streams back off progressively without receiving an event', async () => {
+    const controller = new AbortController();
+    const delays: number[] = [];
+    const values: unknown[] = [];
+    respondInOrder([
+      eventStream('', true),
+      eventStream('', true),
+      eventStream('', true),
+    ]);
+    const { stream } = createSseClient({
+      url: 'https://storage.example.test/events/stream',
+      signal: controller.signal,
+      sseDefaultRetryDelay: 1,
+      sseSleepFn: async (delay) => {
+        delays.push(delay);
+        if (delays.length === 3) controller.abort();
+      },
+    });
+    for await (const value of stream) values.push(value);
+    expect(values).toEqual([]);
+    expect(delays).toEqual([1, 2, 4]);
   });
 
   test('a handler that throws is reported, its id still counts, and the stream goes on', async () => {

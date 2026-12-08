@@ -149,7 +149,6 @@ members = [
   "crates/ai/teammates/agent_egress/core",
   "crates/ai/teammates/agent_egress/inbound",
   "crates/ai/teammates/agent_egress/outbound",
-  "crates/ai/teammates/agent_git/cli",
   "crates/ai/teammates/agent_git/core",
   "crates/ai/teammates/agent_git/inbound",
   "crates/ai/teammates/agent_git/outbound",
@@ -184,6 +183,7 @@ members = [
   "crates/ai/teammates/teammates_control/inbound",
   "crates/ai/teammates/teammates_control/outbound",
   "crates/billing/ai_admission",
+  "crates/billing/ai_billing/cli",
   "crates/billing/ai_billing/core",
   "crates/billing/ai_billing/inbound",
   "crates/billing/ai_billing/outbound",
@@ -209,7 +209,6 @@ members = [
   "crates/calendar/calendar_scheduling/inbound",
   "crates/calendar/calendar_scheduling/outbound",
   "crates/clients/services/computer_wake_client",
-  "crates/clients/services/connect_client",
   "crates/clients/services/firecracker_host_api",
   "crates/clients/vendors/gmail_client",
   "crates/clients/vendors/loops_client",
@@ -386,6 +385,7 @@ members = [
   "crates/importers/import_notion/outbound",
   "crates/importers/import_tracker/core",
   "crates/importers/import_tracker/outbound",
+  "crates/integrations/connector_client",
   "crates/integrations/connectors/core",
   "crates/integrations/connectors/inbound",
   "crates/integrations/connectors/outbound",
@@ -455,6 +455,8 @@ members = [
   "crates/platform/events/stream/outbound",
   "crates/platform/events/user_events",
   "crates/platform/http/egress_guard",
+  "crates/platform/http/macro_rpc",
+  "crates/platform/http/macro_rpc_build",
   "crates/platform/http/pinned_tls",
   "crates/platform/http/rate_limit/core",
   "crates/platform/http/rate_limit/inbound",
@@ -504,6 +506,7 @@ members = [
   "crates/search/soup/soup_realtime/inbound",
   "crates/search/soup/soup_realtime/outbound",
   "crates/search/source_items",
+  "crates/testing/agent_git_integration_tests",
   "crates/testing/agent_mailbox_fake_vendor",
   "crates/testing/backend_integration_tests",
   "crates/testing/capsolver_emulator",
@@ -552,6 +555,7 @@ members = [
   "crates/types/primitives/cowlike",
   "crates/types/primitives/maybe_send",
   "crates/types/primitives/natural_time",
+  "crates/types/primitives/phone_number",
   "crates/types/primitives/subsequence_match",
   "crates/workspace_hack",
   "services/agent_harness_service",
@@ -599,7 +603,6 @@ members = [
   "services/user_link_cleanup_service",
   "services/whatsapp_session_service",
   "services/worker_trigger_service",
-  "tooling/ai_billing_cli",
   "tooling/native_app_server",
   "tooling/notification_sandbox",
   "tooling/seed_cli",
@@ -737,6 +740,7 @@ insta = { version = "1.48.0", features = ["json"] }
 isocountry = "0.3.2"
 itertools = "0.14"
 jsonschema = { version = "0.58.6", default-features = false }
+oauth2 = { version = "5.0", default-features = false }
 jsonwebtoken = { git = "https://github.com/whutchinson98/jsonwebtoken", features = [
   "rust_crypto",
 ] }
@@ -771,7 +775,6 @@ zlib-rs = { version = "0.6.3", default-features = false, features = ["rust-alloc
 mockall = "0.13"
 nutype = { version = "0.8.0", features = ["serde", "derive_unchecked"] }
 nom = "8"
-openssl-sys = "0.9"
 opus-pure = "0.2.1"
 opentelemetry = { version = "0.31.0", default-features = false }
 opentelemetry-appender-tracing = { version = "0.31.1", default-features = false }
@@ -785,6 +788,7 @@ opentelemetry-otlp = { version = "0.31.0", default-features = false, features = 
 ] }
 opentelemetry_sdk = { version = "0.31.0", default-features = false }
 ordered-float = "5"
+p256 = { version = "0.13.2", default-features = false, features = ["ecdsa", "pem", "pkcs8", "std"] }
 paste = "1"
 pdfium-render = { version = "0.8.37", default-features = false, features = [
   "pdfium_7543",
@@ -800,6 +804,8 @@ proptest = { version = "1.11", default-features = false, features = ["std"] }
 proc-macro2 = "1"
 prost = "0.14"
 prost-build = "0.14"
+prost-types = "0.14"
+rcgen = { version = "0.14.10", default-features = false }
 psl = "2.1"
 protox = "0.10"
 quote = "1"
@@ -871,6 +877,7 @@ sqlx = { version = "0.8.6", features = [
 sqlx-core = { version = "0.8.6" }
 sse-core = { version = "0.2.3", default-features = false, features = ["std"] }
 strsim = "0.11"
+sync_wrapper = "1.0.2"
 strum = { version = "0.27.1", features = ["derive"] }
 syn = { version = "2", features = ["full"] }
 symphonia = { version = "0.6.1", default-features = false, features = [
@@ -898,6 +905,11 @@ tokio-tungstenite-signal = { package = "tokio-tungstenite", version = "0.27", de
 tungstenite-signal = { package = "tungstenite", version = "0.27", default-features = false, features = ["handshake", "deflate"] }
 tokio-util = "0.7.13"
 tokio-vsock = "0.7.2"
+tonic = { version = "0.14.6", default-features = false }
+tonic-health = { version = "0.14.6", default-features = false }
+tonic-prost-build = { version = "0.14.6", default-features = false }
+tonic-reflection = { version = "0.14.6", default-features = false }
+tonic-types = "0.14.6"
 tower = { version = "0.5.1", features = ["util"] }
 tower-service = "0.3"
 tower-http = { version = "0.6.1", features = [
@@ -934,6 +946,7 @@ uuid = { version = "1.15.1", features = ["fast-rng", "serde", "v4", "v5", "v7"] 
 vt100 = "0.15.2"
 webpki-roots = "1.0.10"
 wiremock = "0.6.5"
+x509-parser = "0.18.1"
 zeroize = "1.8.2"
 zune-core = "0.5"
 zune-jpeg = { version = "0.5", default-features = false, features = ["std"] }
@@ -1135,12 +1148,12 @@ computer_screen_core = { path = "crates/ai/teammates/computer_screen/core", defa
 computer_screen_outbound = { path = "crates/ai/teammates/computer_screen/outbound", default-features = false }
 computer_types = { path = "crates/types/models/computer_types" }
 computer_wake_client = { path = "crates/clients/services/computer_wake_client" }
-connect_client = { path = "crates/clients/services/connect_client" }
 connection_core = { path = "crates/comms/connection/core", default-features = false }
 connection_gateway = { path = "services/connection_gateway_service" }
 connection_gateway_client = { path = "crates/clients/services/connection_gateway_client" }
 connection_gateway_models = { path = "crates/types/models/connection_gateway_models" }
 connection_outbound = { path = "crates/comms/connection/outbound", default-features = false }
+connector_client = { path = "crates/integrations/connector_client" }
 connectors_core = { path = "crates/integrations/connectors/core", default-features = false }
 connectors_inbound = { path = "crates/integrations/connectors/inbound", default-features = false }
 connectors_outbound = { path = "crates/integrations/connectors/outbound", default-features = false }
@@ -1422,6 +1435,7 @@ passwords_inbound = { path = "crates/passwords/passwords/inbound", default-featu
 passwords_outbound = { path = "crates/passwords/passwords/outbound", default-features = false }
 permissions_types = { path = "crates/types/models/permissions_types" }
 pg_conflict_retry = { path = "crates/platform/db/pg_conflict_retry" }
+phone_number = { path = "crates/types/primitives/phone_number" }
 pinned_tls = { path = "crates/platform/http/pinned_tls" }
 pptx_engine = { package = "pptx_native_engine", path = "crates/engines/pptx/pptx_engine", default-features = false }
 predicate-index = { path = "crates/local_cache/predicate_index" }

@@ -30,3 +30,4 @@ bot_id = { workspace = true }
 chrono-tz = { workspace = true }
 macro_db_migrator = { workspace = true }
 agent_attribution = {workspace = true}
+tokio = { workspace = true, features = ["macros", "rt"] }

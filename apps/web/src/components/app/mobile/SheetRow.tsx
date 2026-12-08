@@ -6,6 +6,14 @@ export type SheetRowProps = ParentProps & {
   class?: string;
 };
 
+/** Sizing for interactive sheet rows, applied over Button's generic lg size. */
+export function sheetRowButtonClasses(className?: string) {
+  return cn(
+    'min-h-11 touch:min-h-11 px-0 py-2 text-base font-normal',
+    className
+  );
+}
+
 /** A sheet row with a stable icon gutter and a freely composed value column. */
 export function SheetRow(props: SheetRowProps) {
   return (

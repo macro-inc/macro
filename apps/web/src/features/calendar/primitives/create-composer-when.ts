@@ -3,23 +3,14 @@ import {
   dayTimeOptions,
   endTimeOptions,
   formatDuration,
-  parseTimeValue,
   splitLocalDateTime,
   type TimeOption,
   withinEndTimeWindow,
   withLocalTime,
 } from '@app/components/date-time-range/time-options';
-import { moveTimedRange } from '@app/components/date-time-range/time-range';
-import { TIME_WHEEL_MINUTE_STEP } from '@app/components/date-time-range/time-wheel';
 import { beginInteraction } from '@app/observability/flow';
 import { formatLocalDate, parseLocalDate } from '@core/util/local-date';
-import {
-  addMinutes,
-  differenceInCalendarDays,
-  format,
-  isValid,
-  parseISO,
-} from 'date-fns';
+import { differenceInCalendarDays } from 'date-fns';
 import { createStore } from 'solid-js/store';
 import type { PhoneMenuId } from './phone-menu-pattern';
 
@@ -40,10 +31,8 @@ export function createComposerWhen(options: {
 }) {
   const [state, setState] = createStore<{
     active?: WhenPicker;
-    endChosen: boolean;
-    chosenRevision?: number;
     timedClock?: { start: string; end: string; revision?: number };
-  }>({ endChosen: false });
+  }>({});
   let cleanup: (() => void) | undefined;
   const close = (picker?: WhenPicker) => {
     if (picker && picker !== state.active) return;
@@ -69,29 +58,21 @@ export function createComposerWhen(options: {
   const start = (value: string) => {
     if (options.range.startDisabled) return;
     const range = options.range;
-    // Preserve an explicitly chosen end until the new start would invalidate it.
     const invalid = range.allDay ? value > range.end : value >= range.end;
-    if (range.endDisabled && invalid) return;
-    const endChosen =
-      state.endChosen && state.chosenRevision === options.detailsRevision?.();
-    if (range.endDisabled || (endChosen && !invalid))
-      options.setRange(value, range.end);
-    else range.onStartChange(value);
+    if (range.endDisabled) {
+      if (!invalid) options.setRange(value, range.end);
+      return;
+    }
+    range.onStartChange(value);
   };
   const end = (value: string) => {
     const range = options.range;
-    if (
-      range.endDisabled ||
-      (range.allDay ? value < range.start : value <= range.start)
-    )
-      return;
-    setState({ endChosen: true, chosenRevision: options.detailsRevision?.() });
+    if (range.endDisabled) return;
     range.onEndChange(value);
   };
   const range = (start: string, end: string) => {
     if (options.range.startDisabled || options.range.endDisabled || end < start)
       return;
-    setState({ endChosen: true, chosenRevision: options.detailsRevision?.() });
     options.setRange(start, end);
   };
   const chooseDate = (endpoint: 'start' | 'end', date: Date) => {
@@ -136,45 +117,16 @@ export function createComposerWhen(options: {
     });
   };
   const chooseTime = (endpoint: 'start' | 'end', option: TimeOption) => {
-    const range = options.range;
-    if (endpoint === 'start') start(withLocalTime(range.start, option.value));
-    else {
-      const date = parseLocalDate(range.start.slice(0, 10));
-      if (!date) return;
-      date.setDate(date.getDate() + option.dayOffset);
-      end(withLocalTime(formatLocalDate(date), option.value));
-    }
-  };
-  const chooseWheelTime = (endpoint: 'start' | 'end', time: string) => {
-    const range = options.range;
-    const disabled =
-      endpoint === 'start' ? range.startDisabled : range.endDisabled;
-    if (range.allDay || disabled || parseTimeValue(time) === undefined) return;
-    const currentStart = parseISO(range.start);
-    if (!isValid(currentStart)) return;
     const interaction = beginInteraction('calendar.composer.time.select');
     try {
-      if (endpoint === 'start') {
-        const value = withLocalTime(range.start, time);
-        if (range.endDisabled) {
-          start(value);
-          return;
-        }
-        // Wheels always move the range, including after an explicit end edit.
-        // The shared range arithmetic carries the end date across midnight.
-        const next = moveTimedRange(
-          { start: range.start, end: range.end },
-          value
-        );
-        options.setRange(next.start, next.end);
-        return;
+      const range = options.range;
+      if (endpoint === 'start') start(withLocalTime(range.start, option.value));
+      else {
+        const date = parseLocalDate(range.start.slice(0, 10));
+        if (!date) return;
+        date.setDate(date.getDate() + option.dayOffset);
+        end(withLocalTime(formatLocalDate(date), option.value));
       }
-      const value = withLocalTime(range.end, time);
-      const minimum = format(
-        addMinutes(currentStart, TIME_WHEEL_MINUTE_STEP),
-        "yyyy-MM-dd'T'HH:mm"
-      );
-      end(value < minimum ? minimum : value);
     } finally {
       interaction.end();
     }
@@ -188,7 +140,6 @@ export function createComposerWhen(options: {
         end: splitLocalDateTime(options.range.end).time,
         revision: options.detailsRevision?.(),
       });
-    setState('endChosen', false);
     options.setAllDay(value);
     const clock = state.timedClock;
     if (value || !clock || clock.revision !== options.detailsRevision?.())
@@ -209,7 +160,6 @@ export function createComposerWhen(options: {
     chooseDate,
     timeOptions,
     chooseTime,
-    chooseWheelTime,
     allDay,
   };
 }

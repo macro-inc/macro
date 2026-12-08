@@ -31,7 +31,7 @@ source: written
 
 # fix(tags): load the tag picker inside its submenu
 
-[#14271](https://github.com/macro-inc/macro/pull/14271), merged YYYY-MM-DD.
+[#14271](https://github.com/macro-inc/macro/pull/14271), merged 2026-12-06.
 
 ## Symptom
 

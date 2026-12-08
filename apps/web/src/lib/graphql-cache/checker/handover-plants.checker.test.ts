@@ -287,6 +287,33 @@ describe('handover checker, on broken code', { timeout: 120_000 }, () => {
     );
   });
 
+  it('catches a draft that waits for the handshake without end', async () => {
+    // Imported here, as `CoordinatorGenerations` is above.
+    const { CacheReadAvailability } = await import('../host/read-availability');
+    const waitUntilReady = CacheReadAvailability.prototype.waitUntilReady;
+    usePlant(() => {
+      vi.spyOn(
+        CacheReadAvailability.prototype,
+        'waitUntilReady'
+      ).mockImplementation(function (
+        this: InstanceType<typeof CacheReadAvailability>,
+        initialize,
+        admission,
+        expiresAfter
+      ) {
+        return waitUntilReady.call(
+          this,
+          initialize,
+          admission,
+          admission === 'read' ? expiresAfter : undefined
+        );
+      });
+    });
+    expect(
+      await newViolations(['stall-assets'], { pages: [1] })
+    ).toContainEqual(expect.stringMatching(/^L4:draft waited too long/));
+  });
+
   it('catches an engine whose answers are dropped', async () => {
     usePlant(() => {
       vi.spyOn(CoordinatorCore.prototype, 'engineResponse').mockReturnValue([]);

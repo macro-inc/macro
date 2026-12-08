@@ -1,14 +1,15 @@
 //! The scoped OpenBao provisioner, run inside DSS: the Rust port of
 //! `provision_team(..., overwrite=False)` in `infra/openbao/openbao_provisioning.py`.
 //!
-//! It logs in at the root `macro-provisioner` JWT mount with a JWT signed by the
-//! Passwords key, creates whatever of the team's vault is missing and verifies
-//! the rest. A piece that differs is `Incompatible` and nothing is written over
-//! it. The provisioner's root policy (`render_provisioner_policy`) pins every
-//! parameter sent here, so numbers and durations go as strings.
+//! It logs in at the root `macro-provisioner` JWT mount with a JWT from the
+//! provider's `LoginSigner` (one ES256 key and issuer), creates whatever of the
+//! team's vault is missing and verifies the rest. A piece that differs is
+//! `Incompatible` and nothing is written over it. The provisioner's root policy
+//! (`render_provisioner_policy`) pins every parameter sent here, so numbers and
+//! durations go as strings.
 use crate::openbao::{
     audit_id,
-    jwt::{JwtSigner, public_key_pem},
+    signer::{ALGORITHM, LoginSigner},
 };
 use async_trait::async_trait;
 use openbao_client::{
@@ -18,7 +19,7 @@ use passwords_core::{
     models::{Error, TeamId},
     ports::{Provisioned, SetupError, VaultSetup},
 };
-use std::{collections::BTreeMap, future::Future, time::Duration};
+use std::{collections::BTreeMap, future::Future, sync::Arc, time::Duration};
 use tokio::time::Instant;
 
 const PROVISIONER_MOUNT_ROLE: &str = "provisioner";
@@ -93,6 +94,7 @@ pub(crate) enum Failure {
     /// A typed provider failure; a rejected login means the provisioner mount
     /// is not bootstrapped (or trusts another key).
     Provider(ProviderError),
+    /// The signer could not sign or give its public key.
     Signing,
 }
 
@@ -146,18 +148,16 @@ enum NamespaceState {
 /// Creates a team's missing vault with the provisioner's scoped identity.
 pub struct OpenBaoVaultSetup {
     api: OpenBaoClient,
-    signer: JwtSigner,
-    public_key: String,
+    signer: Arc<LoginSigner>,
 }
 
 impl OpenBaoVaultSetup {
-    /// The same origin, issuer and RSA key as `OpenBaoProvider`: the provisioner
+    /// The same origin and signer as `OpenBaoProvider`: the provisioner mount
     /// trusts the Passwords key, and each team's JWT config pins its public half.
-    pub fn new(address: String, issuer: String, signing_key: &str) -> Result<Self, Error> {
+    pub fn new(address: String, signer: Arc<LoginSigner>) -> Result<Self, Error> {
         Ok(Self {
             api: OpenBaoClient::new(&address).map_err(|_| Error::Invalid)?,
-            public_key: public_key_pem(signing_key)?,
-            signer: JwtSigner::new(issuer, signing_key)?,
+            signer,
         })
     }
 
@@ -165,6 +165,7 @@ impl OpenBaoVaultSetup {
         let jwt = self
             .signer
             .sign(PROVISIONER_SUBJECT, PROVISIONER_SUBJECT, None, audit)
+            .await
             .map_err(|_| Failure::Signing)?;
         Ok(self
             .api
@@ -179,6 +180,12 @@ impl OpenBaoVaultSetup {
         let audit = audit.as_str();
         let session = self.login(audit).await?;
         let session = &session;
+        // Read before any write, so a signer failure leaves nothing half made.
+        let public_key = self
+            .signer
+            .public_key_pem()
+            .await
+            .map_err(|_| Failure::Signing)?;
         let namespace = format!("team-{}", team.0);
         let namespace = namespace.as_str();
         let mut created = Vec::new();
@@ -276,9 +283,9 @@ impl OpenBaoVaultSetup {
         }
 
         let config = JwtConfig {
-            validation_keys: vec![self.public_key.clone()],
+            validation_keys: vec![public_key.to_owned()],
             issuer: self.signer.issuer().to_owned(),
-            algorithms: vec!["RS256".to_owned()],
+            algorithms: vec![ALGORITHM.to_owned()],
         };
         let step = self
             .ensure(

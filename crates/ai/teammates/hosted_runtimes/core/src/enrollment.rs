@@ -2,28 +2,30 @@
 //!
 //! The control plane hands one [`Enrollment`] as JSON to the Firecracker host,
 //! which serves it to the guest through MMDS, or writes it into a file for
-//! Docker computers, and deletes it once macrod connects.
+//! Docker computers, and deletes it once the computer connects.
 //! These types are the contract between the control plane and
-//! `macrod enroll`; macrod depends on this crate with default features off.
+//! `macrod enroll` on a person's computer (macrod depends on this crate with
+//! default features off) and the teammate guest daemon on an agent's, which
+//! reads the fields it uses (`tooling/teammates_admin/src/guest/enrollment.rs`).
 
 use crate::ids::{ComputerId, PairingId};
 
 use crate::models::ComputerName;
 use serde::{Deserialize, Serialize};
 
-/// One-time join material. The device secret claims a pre-approved harness
-/// pairing exactly once; a copy read after that claim is useless.
+/// One-time join material: the computer, its deployment and what its daemon
+/// claims a credential with ([`EnrollmentClaim`]). A copy read after that
+/// claim is useless.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Enrollment {
     /// Computer this operation addresses.
     pub computer_id: ComputerId,
     /// Guest creation this one-time enrollment belongs to.
     pub generation: EnrollmentGeneration,
-    /// One-time enrollment pairing.
-    pub pairing_id: PairingId,
-    /// Secret used to claim the pairing.
-    #[serde(serialize_with = "serialize_device_secret")]
-    pub device_secret: DeviceSecret,
+    /// Whom the computer is for (`role`), and what its daemon claims with.
+    /// Never changes for a computer.
+    #[serde(flatten)]
+    pub claim: EnrollmentClaim,
     /// Display name the harness shows in Settings → Runtimes.
     pub name: ComputerName,
     /// The Macro deployment macrod joins, resolved when this enrollment was
@@ -33,19 +35,52 @@ pub struct Enrollment {
     /// reports join it. Opaque ids only.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub traceparent: Option<String>,
+}
+
+impl Enrollment {
     /// Whom the computer is for. Decides the guest image and what the guest
-    /// grants its user; never changes for a computer. Carries no credential:
-    /// an agent's environment arrives later over macrod's socket.
-    pub role: ComputerRole,
-    /// The one-time secret the teammate guest daemon claims its computer
-    /// credential with (`POST /computers/{id}/guest/claim`). Agent computers
-    /// only; the harness keeps only its hash, per generation.
-    #[serde(
-        default,
-        skip_serializing_if = "Option::is_none",
-        serialize_with = "serialize_guest_secret"
-    )]
-    pub guest_secret: Option<GuestSecret>,
+    /// grants its user.
+    pub fn role(&self) -> ComputerRole {
+        match self.claim {
+            EnrollmentClaim::Person { .. } => ComputerRole::Person,
+            EnrollmentClaim::Agent { .. } => ComputerRole::Agent,
+        }
+    }
+
+    /// The harness pairing a person's macrod claims; an agent's computer has
+    /// none.
+    pub fn pairing_id(&self) -> Option<PairingId> {
+        match &self.claim {
+            EnrollmentClaim::Person { pairing_id, .. } => Some(*pairing_id),
+            EnrollmentClaim::Agent { .. } => None,
+        }
+    }
+}
+
+/// What a computer's daemon claims its credential with, by the computer's
+/// role (`"role": "person"` or `"agent"` beside the enrollment's other
+/// fields). Neither carries an agent's credentials: those arrive later in
+/// the guest daemon's `agent.deliver`.
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(tag = "role", rename_all = "snake_case")]
+pub enum EnrollmentClaim {
+    /// A person's computer: macrod claims a pre-approved harness pairing
+    /// exactly once, for its harness credential.
+    Person {
+        /// One-time enrollment pairing.
+        pairing_id: PairingId,
+        /// Secret used to claim the pairing.
+        #[serde(serialize_with = "serialize_device_secret")]
+        device_secret: DeviceSecret,
+    },
+    /// An agent teammate's computer: the teammate guest daemon claims its
+    /// computer credential (`POST /computers/{id}/guest/claim`). The harness
+    /// keeps only the secret's hash, per generation.
+    Agent {
+        /// The one-time claim secret.
+        #[serde(serialize_with = "serialize_guest_secret")]
+        guest_secret: GuestSecret,
+    },
 }
 
 /// The service addresses of the deployment a computer joins, as the guest
@@ -194,11 +229,8 @@ impl std::fmt::Debug for GuestSecret {
 }
 
 fn serialize_guest_secret<S: serde::Serializer>(
-    secret: &Option<GuestSecret>,
+    secret: &GuestSecret,
     serializer: S,
 ) -> Result<S::Ok, S::Error> {
-    match secret {
-        Some(secret) => serializer.serialize_some(secret.expose()),
-        None => serializer.serialize_none(),
-    }
+    serializer.serialize_str(secret.expose())
 }

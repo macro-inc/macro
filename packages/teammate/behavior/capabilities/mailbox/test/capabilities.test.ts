@@ -96,6 +96,7 @@ const rig = ({
     team: async () => ({
       ids: new Set(['macro|owner@example.com', 'macro|ada@example.com']),
     }),
+    mine: async () => new Set<string>(),
     mailedMe: async () => new Set(['person@example.org']),
     others: async () => [],
     posted: async () => new Set(),

@@ -48,6 +48,7 @@ use github_outbound::connection_gateway_realtime::ConnectionGatewayGithubRealtim
 use github_outbound::github_sync_client::GithubSyncClientImpl;
 use github_outbound::pg_github_sync_repo::PgGithubSyncRepo;
 use github_outbound::pull_request_diff::GithubPullRequestDiffClient;
+use github_outbound::pull_request_images::GithubPullRequestImageClient;
 use graphql_scheduled_action::ScheduledActionGraphqlContext;
 use harnesses_outbound::pg_harness_repo::PgHarnessRepo;
 use lexical_client::LexicalClient;
@@ -156,9 +157,11 @@ use {
 use {
     github_pull_requests_core::service::GithubPullRequestChangesServiceImpl,
     github_pull_requests_core::service::GithubPullRequestChangesetStore,
+    github_pull_requests_core::service::GithubPullRequestImagesServiceImpl,
     github_pull_requests_core::service::GithubPullRequestServiceImpl,
     github_pull_requests_inbound::axum_router::GithubPullRequestRouterState,
     github_pull_requests_inbound::changes_router::GithubPullRequestChangesRouterState,
+    github_pull_requests_inbound::images_router::GithubPullRequestImagesRouterState,
     github_pull_requests_outbound::pg_github_pull_request_repo::PgGithubPullRequestRepo,
     github_pull_requests_outbound::s3_patch_store::S3GithubPullRequestPatchStore,
 };
@@ -496,6 +499,9 @@ async fn run_server() -> anyhow::Result<()> {
         config.environment,
     )
     .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error}"))?;
+    // Read once here and fixed for this task's lifetime; a flip reaches the
+    // listings at the next start.
+    let soup_source_items_enabled = crate::soup_source_items::read_at_startup(&flags).await;
     let sync_stream_switch = Arc::new(
         crate::api::graphql_soup::stream::switch::SyncStreamSwitch::new(
             config.environment,
@@ -525,6 +531,9 @@ async fn run_server() -> anyhow::Result<()> {
         crm_outbound::companies_repo::CompaniesRepositoryImpl::new(db.clone()),
         crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
     )
+    .with_phone_rollout(Arc::new(crm_outbound::phone_rollout::FlaggedContactPhones(
+        flags.clone(),
+    )))
     .with_thread_exclusion_gate(Arc::new(
         crm_outbound::thread_exclusions::FlaggedThreadExclusions(flags.clone()),
     ))
@@ -651,10 +660,17 @@ async fn run_server() -> anyhow::Result<()> {
             Some(notification_service),
         )
         .with_event_broker(macro_event_broker.clone())
+        .with_agent_assignees(Arc::new(
+            bots_core::assignee_agents::BotRepoAgentAssignees::new(PgBotsRepo::new(db.clone())),
+        ))
         .with_initiative_assignees(Arc::new(
             project_outbound::InitiativeAssigneeAdapter::new(PgInitiativeRepo::new(db.clone())),
         )),
     );
+    let task_dependency_repository =
+        properties_outbound::task_dependency_state::PgTaskDependencyStateRepository::new(
+            db.clone(),
+        );
 
     // Create the channel list service used by soup.
     // Create the legacy channel list router state for routes mounted under /comms.
@@ -886,6 +902,25 @@ async fn run_server() -> anyhow::Result<()> {
         authorization_state.clone(),
     );
 
+    let github_pull_request_images_state = GithubPullRequestImagesRouterState::new(
+        Arc::new(GithubPullRequestImagesServiceImpl::new(
+            GithubPullRequestServiceImpl::new(
+                ForeignEntityServiceImpl::new(PgForeignEntityRepo::new(db.clone())),
+                PgGithubPullRequestRepo::new(db.clone()),
+            ),
+            GithubPullRequestImageClient::new(InstallationTokenService::new(
+                InstallationTokenConfig {
+                    client_id: config.github_sync_app_client_id.to_string(),
+                    private_key_pem: config.github_sync_app_pem_secret_key.as_ref().to_string(),
+                },
+                PgGithubSyncRepo::new(db.clone()),
+                GithubSyncClientImpl::default(),
+            )),
+        )),
+        entity_access_service.clone(),
+        authorization_state.clone(),
+    );
+
     let foreign_entity_state = ForeignEntityRouterState::new(
         foreign_entity_service.clone(),
         entity_access_service.clone(),
@@ -1062,42 +1097,50 @@ async fn run_server() -> anyhow::Result<()> {
         .with_voice_repo(PgVoiceRepo::new(db.clone()))
         .with_event_broker(macro_event_broker.clone());
 
-    // The provisioner signs with the Passwords key and issuer too. Until a
-    // vault's `macro-provisioner` mount is bootstrapped, its logins are denied
-    // and setups stay `setting_up` for the resume worker to retry.
+    // The provider and the provisioner share one signer: one KMS key and issuer
+    // for every OpenBao login. Until a vault's `macro-provisioner` mount is
+    // bootstrapped with that key, provisioner logins are denied and setups stay
+    // `setting_up` for the resume worker to retry.
     let (passwords_provider, passwords_setup): (
         Arc<dyn passwords_core::ports::SecretProvider>,
         Arc<dyn passwords_core::ports::VaultSetup>,
-    ) = match (
+    ) = match passwords_outbound::openbao::settings::openbao_settings(
         config.openbao_address.value(),
         config.passwords_jwt_issuer.value(),
-        config.passwords_jwt_signing_key.value(),
-    ) {
-        (None, None, None) => (
+        config.passwords_jwt_kms_key_id.value(),
+        matches!(config.environment, Environment::Local),
+    )? {
+        None => (
             Arc::new(passwords_outbound::openbao::UnavailableProvider),
             Arc::new(passwords_outbound::vault_setup::NoVaultSetup),
         ),
-        (Some(address), Some(issuer), Some(signing_key)) => (
-            Arc::new(
-                passwords_outbound::openbao::OpenBaoProvider::new(
-                    address.to_owned(),
-                    issuer.to_owned(),
-                    signing_key,
-                )
-                .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
-            ),
-            Arc::new(
-                passwords_outbound::vault_setup::OpenBaoVaultSetup::new(
-                    address.to_owned(),
-                    issuer.to_owned(),
-                    signing_key,
-                )
-                .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
-            ),
-        ),
-        _ => anyhow::bail!(
-            "Passwords requires OPENBAO_ADDRESS, PASSWORDS_JWT_ISSUER and PASSWORDS_JWT_SIGNING_KEY together"
-        ),
+        Some(settings) => {
+            let signer = Arc::new(passwords_outbound::openbao::signer::LoginSigner::new(
+                settings.issuer.to_owned(),
+                Arc::new(
+                    passwords_outbound::openbao::signer::KmsJwtSigner::from_aws_config(
+                        &aws_config,
+                        settings.key,
+                    )?,
+                ),
+            ));
+            (
+                Arc::new(
+                    passwords_outbound::openbao::OpenBaoProvider::new(
+                        settings.address.to_owned(),
+                        signer.clone(),
+                    )
+                    .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
+                ),
+                Arc::new(
+                    passwords_outbound::vault_setup::OpenBaoVaultSetup::new(
+                        settings.address.to_owned(),
+                        signer,
+                    )
+                    .map_err(|_| anyhow::anyhow!("invalid Passwords OpenBao configuration"))?,
+                ),
+            )
+        }
     };
     let (passwords_availability, passwords_agent_availability): (
         Arc<dyn passwords_core::ports::Availability>,
@@ -1545,6 +1588,7 @@ async fn run_server() -> anyhow::Result<()> {
         messages_outbound::entity_access_audience::EntityAccessMessageAudience(
             (*entity_access_service).clone(),
         ),
+        crate::service::activity::ChannelParticipants(PgChannelsRepo::new(db.clone())),
     );
     consumer_tracker.spawn({
         let cancellation_token = consumer_cancellation_token.clone();
@@ -2384,7 +2428,7 @@ async fn run_server() -> anyhow::Result<()> {
     let primary_entity_soup = Arc::new(
         SoupImpl::new(
             PgSoupRepo::new(readonly_pool::ReadOnlyPool(db.clone()))
-                .with_source_items_enabled(config.soup_source_items_enabled),
+                .with_source_items_enabled(soup_source_items_enabled),
             frecency_service.clone(),
             service::email_previews::ConsistentEmailPreviewReader::new(
                 ReadonlyEmailPreviewAdapter(email_service.clone()),
@@ -2469,7 +2513,7 @@ async fn run_server() -> anyhow::Result<()> {
         Arc::new(
             SoupImpl::new(
                 PgSoupRepo::new(readonly_pool::ReadOnlyPool(replica.clone()))
-                    .with_source_items_enabled(config.soup_source_items_enabled),
+                    .with_source_items_enabled(soup_source_items_enabled),
                 frecency_service.clone(),
                 service::email_previews::ConsistentEmailPreviewReader::new(
                     ReadonlyEmailPreviewAdapter(email_service.clone()),
@@ -2833,6 +2877,10 @@ async fn run_server() -> anyhow::Result<()> {
             db.clone(),
             owned_entity_registrar.clone(),
         );
+        let dependency_neighbors =
+            soup_realtime_outbound::task_dependency_neighbors::PropertiesTaskDependencyNeighbors(
+                task_dependency_repository.clone(),
+            );
         let brokers = config.kafka_brokers.as_ref().to_string();
         let entity_access_service = entity_access_service.as_ref().clone();
         let macro_event_broker = macro_event_broker.clone();
@@ -2855,6 +2903,7 @@ async fn run_server() -> anyhow::Result<()> {
                     &soup_realtime_outbound::agent_sessions::AgentSessionPullRequestLookup(
                         session_repo.clone(),
                     ),
+                    &dependency_neighbors,
                     cancellation_token.cancelled(),
                 )
                 .await;
@@ -3445,6 +3494,7 @@ async fn run_server() -> anyhow::Result<()> {
         github_pull_request_index_state,
         github_pull_request_state,
         github_pull_request_changes_state,
+        github_pull_request_images_state,
         foreign_entity_state,
         db: db.clone(),
         readonly_db: readonly_pool::ReadOnlyPool(readonly_db.clone()),
@@ -3460,6 +3510,13 @@ async fn run_server() -> anyhow::Result<()> {
         sync_service_client: sync_service_client.clone(),
         system_properties_service: system_properties_service.clone(),
         properties_service: properties_service.clone(),
+        task_settings_state: properties_inbound::task_settings::TaskSettingsRouterState {
+            service: Arc::new(properties_core::task_settings::TaskSettingsService::new(
+                properties_outbound::task_settings::PgTaskSettingsRepository::new(db.clone()),
+            )),
+            authorization: authorization_state.clone(),
+        },
+        task_dependency_repository,
         opensearch_client: Arc::new(opensearch_client),
         passwords_state,
         passwords_agent_state,

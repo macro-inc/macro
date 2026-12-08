@@ -257,6 +257,32 @@ impl EventRunRepository for PgEventRunRepo {
         }
     }
 
+    async fn recent_admissions(
+        &self,
+        action_id: Uuid,
+        since: DateTime<Utc>,
+        limit: u16,
+    ) -> Result<u16, Report> {
+        // Event ids are UUIDv7, so "published since" is a range of the
+        // primary key (action_id, event_id); finished runs stay as tombstones
+        // for the routine's life, and the range keeps the read bounded.
+        let count = sqlx::query_scalar!(
+            r#"
+            SELECT count(*) AS "count!" FROM (
+                SELECT 1 FROM scheduled_action_event_run
+                WHERE action_id = $1 AND event_id >= $2
+                LIMIT $3
+            ) recent
+            "#,
+            action_id,
+            first_uuid_v7_at(since),
+            i64::from(limit),
+        )
+        .fetch_one(&self.pool)
+        .await?;
+        Ok(u16::try_from(count).unwrap_or(limit))
+    }
+
     async fn pending_runs(&self, limit: PageSize) -> Result<Vec<PendingEventRun>, Report> {
         // Expired manual claims may be replaced, but an event claim must first
         // be reconciled to interrupted, even after its action claim expires.
@@ -701,4 +727,11 @@ async fn release_claim(
     .execute(&mut **tx)
     .await?;
     Ok(())
+}
+
+/// The smallest UUIDv7 stamped at or after `at`: its millisecond timestamp,
+/// the version and variant bits, and nothing else.
+fn first_uuid_v7_at(at: DateTime<Utc>) -> Uuid {
+    let millis = u128::try_from(at.timestamp_millis()).unwrap_or(0) & ((1 << 48) - 1);
+    Uuid::from_u128((millis << 80) | (0x7 << 76) | (0b10 << 62))
 }

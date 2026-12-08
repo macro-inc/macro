@@ -4,11 +4,12 @@ import {
 } from '@entity/utils/timestamp';
 import type { PropertyDefinitionDomain } from '@property/types';
 import { cn } from '@ui';
-import { type JSX, Show } from 'solid-js';
+import { createSignal, type JSX, Show } from 'solid-js';
 import type { EntityDisplay } from '../context/activity-context';
 import { entryHead, entrySize, type FeedEntry } from '../core/collapse-runs';
 import { describeActionForEntity, describeRun } from '../core/describe-action';
 import type { RailEnds } from '../core/feed-rows';
+import { createRecordFit } from '../primitives/record-fit';
 import { ActionGlyph } from './action-glyph';
 import { ActionPhrase } from './action-phrase';
 import { ActorName } from './actor-name';
@@ -23,7 +24,8 @@ function capitalize(value: string): string {
 
 // The record keeps its icon and a value's floor of letters (6ch). A name of
 // up to 8 letters is about that wide, so it never truncates instead: a floor
-// wider than the name would leave a gap after it.
+// wider than the name would leave a gap after it. Either gives way when the
+// line can't hold it (`createRecordFit`).
 const RECORD_FLOOR_LETTERS = 8;
 
 function recordFloor(name: string | undefined) {
@@ -34,7 +36,7 @@ function recordFloor(name: string | undefined) {
 
 function Separator() {
   return (
-    <span aria-hidden class="shrink-0 text-ink-extra-muted">
+    <span aria-hidden="true" class="shrink-0 text-ink-extra-muted">
       ·
     </span>
   );
@@ -78,11 +80,19 @@ export function ActivityTimelineRow(props: {
   // Rows with a named entity, and property runs anywhere, take the count as
   // a suffix ("… 5 times", "… 3 changes"); a plain phrase without an entity
   // folds it in instead ("made 5 edits").
-  const countSuffix = () =>
-    props.display || propertyChange() ? described().countLabel : undefined;
+  const countSuffix = () => {
+    const { countLabel, countShort } = described();
+    return (props.display || propertyChange()) && countLabel && countShort
+      ? { label: countLabel, short: countShort }
+      : undefined;
+  };
   // A merge's line names what tells namesakes apart (an address, a domain),
   // so it wraps instead of cutting that off.
   const wraps = () => action().kind === 'record-merged';
+  const [line, setLine] = createSignal<HTMLElement>();
+  const [record, setRecord] = createSignal<HTMLElement>();
+  const [count, setCount] = createSignal<HTMLElement>();
+  createRecordFit(line, record, count);
 
   return (
     <div
@@ -144,9 +154,12 @@ export function ActivityTimelineRow(props: {
         {/* The sentence gives way in order: a property change's name
             truncates to its first letters, then its values and the entity
             name share what is left down to their first letters (the entity
-            keeping its icon), then the sentence clips at its right edge. The
+            keeping its icon), then the entity name alone, down to its icon
+            and an ellipsis, then the property's first letters or "a
+            property", then the sentence clips at its right edge. The
             actor, the count and the time outside this box always stay. */}
         <span
+          ref={setLine}
           class={cn(
             'flex min-w-0 max-w-max flex-1 items-center overflow-hidden',
             props.compact ? 'gap-1' : 'gap-1.5'
@@ -203,7 +216,10 @@ export function ActivityTimelineRow(props: {
                     <span class="shrink-0 text-ink-muted">{connector()}</span>
                   )}
                 </Show>
-                <span class={cn('truncate', recordFloor(display().name()))}>
+                <span
+                  ref={setRecord}
+                  class={cn('truncate', recordFloor(display().name()))}
+                >
                   <EntityMention
                     entityId={head().entityId}
                     display={display()}
@@ -214,12 +230,22 @@ export function ActivityTimelineRow(props: {
           </Show>
         </span>
         <Show when={countSuffix()}>
-          {(label) => (
+          {(suffix) => (
             <>
               <Show when={propertyChange()}>
                 <Separator />
               </Show>
-              <span class="shrink-0 text-ink-muted">{label()}</span>
+              <span ref={setCount} class="group/count shrink-0 text-ink-muted">
+                <span class="group-data-[short]/count:sr-only">
+                  {suffix().label}
+                </span>
+                <span
+                  aria-hidden="true"
+                  class="hidden group-data-[short]/count:inline"
+                >
+                  {suffix().short}
+                </span>
+              </span>
             </>
           )}
         </Show>

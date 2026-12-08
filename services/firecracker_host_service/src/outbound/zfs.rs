@@ -404,6 +404,47 @@ impl Datasets {
             .map(drop)
     }
 
+    /// Every dataset cloned from a snapshot of `relative`, by full name;
+    /// none when it does not exist.
+    #[tracing::instrument(name = "firecracker_host.zfs_snapshot_clones", skip(self), fields(count = tracing::field::Empty), err)]
+    pub async fn snapshot_clones(&self, relative: &str) -> Result<Vec<String>, ZfsError> {
+        let name = self.name(relative);
+        let listing = match zfs_output(
+            "zfs",
+            &[
+                "list", "-H", "-t", "snapshot", "-d", "1", "-o", "clones", &name,
+            ],
+        )
+        .await
+        {
+            Ok(listing) => listing,
+            Err(ZfsError::Command { message, .. }) if message.contains("does not exist") => {
+                return Ok(Vec::new());
+            }
+            Err(error) => return Err(error),
+        };
+        let clones = clone_names(&listing);
+        tracing::Span::current().record("count", clones.len());
+        Ok(clones)
+    }
+
+    /// Destroy `relative` and its snapshots, unless a dataset is cloned
+    /// from one: then `false`, and `zfs destroy` (never `-R`) destroys
+    /// nothing. Absent is fine. A busy dataset fails; nothing is deferred.
+    #[tracing::instrument(name = "firecracker_host.zfs_destroy_unless_cloned", skip(self), err)]
+    pub async fn destroy_unless_cloned(&self, relative: &str) -> Result<bool, ZfsError> {
+        if !self.exists(relative).await? {
+            return Ok(true);
+        }
+        match zfs_output("zfs", &["destroy", "-r", &self.name(relative)]).await {
+            Ok(_) => Ok(true),
+            Err(ZfsError::Command { message, .. }) if message.contains("dependent clones") => {
+                Ok(false)
+            }
+            Err(error) => Err(error),
+        }
+    }
+
     /// Destroy every dataset whose destroy was deferred, if no longer busy.
     #[tracing::instrument(name = "firecracker_host.zfs_collect_garbage", skip(self), err)]
     pub async fn collect_garbage(&self) -> Result<(), ZfsError> {
@@ -445,6 +486,18 @@ impl Datasets {
         }
         Ok(())
     }
+}
+
+/// The dataset names in a `zfs list -o clones` listing: one line per
+/// snapshot, its clones comma-separated, `-` or empty for none.
+fn clone_names(listing: &str) -> Vec<String> {
+    listing
+        .lines()
+        .flat_map(|line| line.split(','))
+        .map(str::trim)
+        .filter(|name| !name.is_empty() && *name != "-")
+        .map(str::to_owned)
+        .collect()
 }
 
 /// `zfs create` of `name` with its parents and the given properties.

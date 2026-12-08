@@ -433,7 +433,11 @@ pub(crate) async fn track(
     let id: InvocationId = invocation.invocation_id;
     for _ in 0..3 {
         let delivered = match tracking.begin(invocation.clone()).await {
-            Ok(_) => tracking.finalize(evidence.clone()).await,
+            Ok(_) => {
+                tracking
+                    .finalize(evidence.clone(), ai_usage_core::CallDiagnostics::default())
+                    .await
+            }
             Err(error) => Err(error),
         };
         match delivered {

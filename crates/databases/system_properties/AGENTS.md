@@ -11,6 +11,10 @@ initiatives and other entity crates. User-defined properties are
 
 ## Gotchas
 
+- `src/domain/model/constants/system_property_key.rs` owns the task-only Blocked by (stable DependsOn key) and Blocking inverse catalog.
+- Propagate completion-policy rejection as `SystemPropertyError::TaskCompletionBlocked`; leave unrelated SQL failures as database reports.
+- Keep catalog UUIDs unique: Start Date `0x15`, Time logged `0x16`, Blocking `0x17`; mirror the migration and client constants.
+
 - A new system property is a line in `define_system_properties!`
   (`core/src/model/constants/system_property_key.rs`, with its test counts)
   plus a migration seeding its `property_definitions` row at the same UUID.

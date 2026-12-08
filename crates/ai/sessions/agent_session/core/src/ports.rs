@@ -1,5 +1,6 @@
 use std::pin::Pin;
 
+use super::agent_defaults::AgentDefaults;
 use super::coding_preferences::CodingPreferences;
 use super::error::{AgentSessionError, Result};
 use super::model::*;
@@ -738,6 +739,21 @@ pub trait AgentSessionRepo: Send + Sync + 'static {
         &self,
         user_id: &MacroUserIdStr<'static>,
         preferences: CodingPreferences,
+    ) -> impl Future<Output = Result<()>> + Send;
+
+    /// The user's defaults for new conversations.
+    ///
+    /// A missing row is no default for either mode, not an error.
+    fn user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+    ) -> impl Future<Output = Result<AgentDefaults>> + Send;
+
+    /// Upsert the user's defaults for new conversations, replacing both modes.
+    fn set_user_agent_defaults(
+        &self,
+        user_id: &MacroUserIdStr<'static>,
+        defaults: AgentDefaults,
     ) -> impl Future<Output = Result<()>> + Send;
 
     /// Delete an agent session by id.

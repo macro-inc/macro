@@ -1,7 +1,7 @@
 # teammates_admin: the operator guide
 
-`teammates_admin` is the one operator CLI for agent teammates. Every area but
-`channels` sends one typed command to the harness's control plane
+`teammates_admin` is the one operator CLI for agent teammates. Most areas
+send one typed command to the harness's control plane
 (`POST /internal/admin`), which records it in an append-only audit log before
 it runs ([design](../design/teammates-control-plane.md)). This guide shows each
 area with one real example, taken read-only or as a dry run on dev on
@@ -16,10 +16,11 @@ environment you name. The config holds `TEAMMATES_OPERATOR_KEY`. Never print it.
 
 ```sh
 cargo build -p teammates_admin
-alias teammates_admin="doppler run --project agent-harness-service --config dev -- \
-  $PWD/target/debug/teammates_admin"
-teammates_admin --env dev status
+export PATH="$PWD/target/debug:$PATH"
+doppler run --project agent-harness-service --config dev -- teammates_admin --env dev status
 ```
+
+Use the same Doppler prefix for the control-plane examples below.
 
 - `--env local|dev|prod` is required: nothing defaults to an environment. Use
   the matching config (`dev` or `prd`).
@@ -44,6 +45,19 @@ teammates_admin --env dev status
   | 9 | area not built yet |
   | 10 | not confirmed |
   | 11 | something holds it for now (a runtime update holds the computer): retry shortly |
+
+## Brain migrations
+
+These commands read the agent git index. Use a file holding the internal API
+key for the selected environment.
+
+```sh
+teammates_admin --env dev brain-migrations status 'macro|agent@example.com' --internal-api-key-file /path/to/key
+teammates_admin --env dev brain-migrations unanswered 12 --internal-api-key-file /path/to/key
+```
+
+`status` prints the migration number, decision, time, decision maker and reason. `unanswered`
+prints one ID per line. Add `--json` for an array of results.
 
 ## Areas
 

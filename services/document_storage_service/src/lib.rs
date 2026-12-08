@@ -14,6 +14,7 @@ mod passwords_cleanup;
 mod released_attachments;
 mod server;
 mod service;
+mod soup_source_items;
 
 /// The service's OpenAPI document, rendered by the `*_openapi` binary.
 pub use api::swagger::ApiDoc;

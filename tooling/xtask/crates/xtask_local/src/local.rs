@@ -22,6 +22,7 @@ pub mod capsolver_emulator;
 pub mod cf_tunnel;
 pub mod cli;
 pub mod computers;
+pub mod connector;
 pub mod content_key;
 pub mod db;
 pub mod docker;
@@ -35,6 +36,7 @@ pub mod google_emulator;
 mod grafana_forwarder;
 pub mod identity;
 pub mod instance;
+pub mod internal_rpc;
 pub mod inventory;
 pub mod kafka;
 pub mod kickstart;
@@ -1937,8 +1939,15 @@ pub fn gen_compose_only(args: &cli::ComposeArgs) -> Result<()> {
     let binaries = build::BinariesDir::TargetDir(workspace_root().join(target.debug_dir()));
     // No env is resolved here, so the sidecars are those of a stack without
     // integration secrets: the Gmail and Outlook emulators, and no Gmail
-    // forwarder.
-    let sidecars = gen_compose::Sidecars::from_env(Mode::Local, &std::collections::BTreeMap::new());
+    // forwarder; and the connector when the instance's last env ran it.
+    let mut env = std::collections::BTreeMap::new();
+    if let Ok(last) = dotenvy::from_path_iter(instance.artifact_dir().join("local.generated.env")) {
+        env.extend(
+            last.filter_map(Result::ok)
+                .filter(|(key, _)| key == connector::CHECKOUT_VAR),
+        );
+    }
+    let sidecars = gen_compose::Sidecars::from_env(Mode::Local, &env);
     let path = gen_compose::generate(
         Mode::Local,
         &instance,

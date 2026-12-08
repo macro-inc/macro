@@ -14,12 +14,19 @@ with their tests in `tests/`, all run by `run.py`. How to add one:
 
 - Standard library only, Python 3.11 or newer: CI runs `python3` on a bare
   runner, with no Nix shell or packages.
-- CI calls the Conventions workflow only when the paths in
-  `tooling/xtask/crates/xtask_workflows/src/workflows/code_check_conventions.rs`
-  (`PATHS`) change. A rule that reads files outside them adds those paths there,
-  then runs `cargo x workflows`.
+- Every `PR CI` run calls `run.py`, with no path filter, in the
+  `repository checks` workflow (`code_check_repository.rs`), which `CI gate`
+  waits for. Keep it fast: it is on every PR's critical path.
 - Checks run from the repository root; use relative paths. Tests change into a
   temporary tree instead of reading the real one.
 - `postmortem_for_fix.py` checks the pull request, not the tree: it reads
-  `PR_TITLE`, `PR_NUMBER` and `PR_FILES`, which only the PR Postmortem Check
-  workflow sets (`pr_postmortem_check.rs`), and passes without them.
+  `PR_TITLE`, `PR_NUMBER` and `PR_BASE`, which the repository checks workflow
+  sets, and passes without `PR_TITLE`. Its docstring shows how to run it on a
+  branch by hand.
+- `postmortem_files.py` validates every file under `postmortems/` with its own
+  strict parser for the template's frontmatter subset; a new frontmatter key
+  goes in its `REQUIRED` or `OPTIONAL` list.
+
+## Related
+
+- Rules: `.agents/rules/checks.md` · Code rules: `rules/ast-grep/`

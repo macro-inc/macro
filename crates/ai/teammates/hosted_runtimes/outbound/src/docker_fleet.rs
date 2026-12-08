@@ -267,16 +267,16 @@ impl Fleet for DockerFleet {
             } else if state == ContainerState::Exited || state == ContainerState::Created {
                 self.start(computer.id).await?;
             } else {
+                let restart = [container_name(computer.id)].into_iter().chain(
+                    crate::enrollment_restart(enrollment.role())
+                        .iter()
+                        .map(|&argument| argument.to_owned()),
+                );
                 self.docker(
                     "exec",
-                    &[
-                        "exec".to_owned(),
-                        container_name(computer.id),
-                        "systemctl".to_owned(),
-                        "restart".to_owned(),
-                        "macrod-enroll.service".to_owned(),
-                        "macrod.service".to_owned(),
-                    ],
+                    &std::iter::once("exec".to_owned())
+                        .chain(restart)
+                        .collect::<Vec<_>>(),
                 )
                 .await?;
             }
@@ -299,7 +299,7 @@ impl Fleet for DockerFleet {
                 control_plane_id: self.config.control_plane_id.clone(),
                 created_at: Utc::now(),
                 generation,
-                pairing_id: enrollment.pairing_id,
+                pairing_id: enrollment.pairing_id(),
                 memory_gb: computer.resources.memory_gib.get(),
                 vcpus: computer.resources.vcpus.get(),
                 enrollment_dir: dir,
@@ -585,7 +585,8 @@ impl ContainerState {
 struct ContainerLabels {
     control_plane_id: ControlPlaneId,
     generation: EnrollmentGeneration,
-    pairing_id: PairingId,
+    /// A person's computer's pairing; an agent's has none.
+    pairing_id: Option<PairingId>,
     created_at: DateTime<Utc>,
     image: GuestImage,
 }
@@ -602,7 +603,11 @@ impl ContainerLabels {
         Ok(Self {
             control_plane_id: ControlPlaneId::try_new(owner).map_err(|_| malformed())?,
             generation: EnrollmentGeneration::new(generation.parse().map_err(|_| malformed())?),
-            pairing_id: pairing.parse().map_err(|_| malformed())?,
+            // `index` prints an absent label as nothing.
+            pairing_id: match pairing {
+                "" => None,
+                pairing => Some(pairing.parse().map_err(|_| malformed())?),
+            },
             created_at: DateTime::parse_from_rfc3339(created_at)
                 .map_err(|_| malformed())?
                 .with_timezone(&Utc),
@@ -615,7 +620,7 @@ impl ContainerLabels {
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct CreateSpec {
     generation: EnrollmentGeneration,
-    pairing_id: PairingId,
+    pairing_id: Option<PairingId>,
     control_plane_id: ControlPlaneId,
     created_at: DateTime<Utc>,
     image: GuestImage,
@@ -643,7 +648,10 @@ fn volumes(computer_id: ComputerId) -> [(String, &'static str); 2] {
 /// needs `--privileged` (it also runs Docker inside), a private cgroup
 /// namespace, and its own `/run` tmpfs, under which the enrollment mount sits.
 fn create_args(spec: &CreateSpec) -> Vec<String> {
-    vec![
+    let pairing = spec
+        .pairing_id
+        .map(|pairing| ["--label".to_owned(), format!("{PAIRING_LABEL}={pairing}")]);
+    [
         "create".to_owned(),
         "--name".to_owned(),
         container_name(spec.computer_id),
@@ -657,8 +665,11 @@ fn create_args(spec: &CreateSpec) -> Vec<String> {
         format!("{CREATED_AT_LABEL}={}", spec.created_at.to_rfc3339()),
         "--label".to_owned(),
         format!("{GENERATION_LABEL}={}", spec.generation.get()),
-        "--label".to_owned(),
-        format!("{PAIRING_LABEL}={}", spec.pairing_id),
+    ]
+    .into_iter()
+    // An agent's computer has no pairing.
+    .chain(pairing.into_iter().flatten())
+    .chain([
         "--label".to_owned(),
         format!("{IMAGE_LABEL}={}", spec.image),
         "--network".to_owned(),
@@ -677,8 +688,7 @@ fn create_args(spec: &CreateSpec) -> Vec<String> {
             "type=bind,source={},target={ENROLLMENT_MOUNT},readonly",
             spec.enrollment_dir.display()
         ),
-    ]
-    .into_iter()
+    ])
     .chain(volumes(spec.computer_id).into_iter().flat_map(|(volume, target)| {
         [
             "--mount".to_owned(),

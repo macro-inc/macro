@@ -1,7 +1,6 @@
 import type { ListView } from '@app/constants/list-views';
 import { CALENDAR_VIEW_ID } from '@app/features/calendar-view/types';
 import type { MobileSearchRouteState } from '@app/features/command/mobile/mobile-search-route-state';
-import { useUnifiedNotificationsFlag } from '@app/features/notifications-inbox/use-unified-notifications-flag';
 import {
   reviewsTabSearch,
   reviewsTabSearchCodec,
@@ -31,6 +30,8 @@ export type MobileDockNavId =
   | 'settings';
 
 function mobileNavContent(id: Exclude<MobileDockNavId, 'settings'>) {
+  // The bell labelled Notifications opens the Notifications view.
+  if (id === 'home') return { type: 'component' as const, id: 'notifications' };
   if (id === 'projects') {
     return {
       type: 'component' as const,
@@ -102,7 +103,7 @@ export function useForegroundMobileView(): Accessor<
       if (projectRoute) return 'projects';
     }
     if (content.id === 'tasks-projects') return 'projects';
-    // The unified Notifications view is the dock's bell.
+    // The Notifications view is the dock's bell.
     if (content.id === 'notifications') return 'home';
     return isMobileNavViewId(content.id) ? content.id : undefined;
   });
@@ -118,7 +119,6 @@ export function useForegroundMobileView(): Accessor<
 export function useMobileNavNavigate(): (id: MobileDockNavId) => void {
   const { openWithSplit, replaceAllSplits } = useSplitLayout();
   const { toggleSettings } = useSettingsState();
-  const unifiedNotifications = useUnifiedNotificationsFlag();
   const foreground = useForegroundMobileView();
 
   return (id) => {
@@ -139,11 +139,7 @@ export function useMobileNavNavigate(): (id: MobileDockNavId) => void {
     ) {
       return;
     }
-    // The bell labelled Notifications opens the unified view when it's on.
-    const content =
-      id === 'home' && unifiedNotifications()
-        ? { type: 'component' as const, id: 'notifications' }
-        : mobileNavContent(id);
+    const content = mobileNavContent(id);
     if (isNativeMobilePlatform()) {
       const routeState: MobileSearchRouteState | undefined =
         id === 'search' ? { sessionId: crypto.randomUUID() } : undefined;

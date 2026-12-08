@@ -295,7 +295,10 @@ fn api_router(state: ApiContext) -> Router {
         .nest(
             "/properties",
             properties_inbound::axum_router::router()
-                .with_state(PropertiesHandlerState::from_ref(&state)),
+                .with_state(PropertiesHandlerState::from_ref(&state))
+                .merge(properties_inbound::task_settings::router(
+                    state.task_settings_state.clone(),
+                )),
         )
         .nest(
             "/search",
@@ -472,6 +475,11 @@ fn api_router(state: ApiContext) -> Router {
             .merge(
                 github_pull_requests_inbound::changes_router::github_pull_request_changes_router(
                     state.github_pull_request_changes_state.clone(),
+                ),
+            )
+            .merge(
+                github_pull_requests_inbound::images_router::github_pull_request_images_router(
+                    state.github_pull_request_images_state.clone(),
                 ),
             ),
         )

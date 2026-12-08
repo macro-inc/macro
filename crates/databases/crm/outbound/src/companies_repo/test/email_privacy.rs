@@ -723,18 +723,8 @@ async fn company_less_capture_rechecks_consent_and_eligible_message_direction(
     let address = address.as_str();
     let received = Utc::now();
     insert_interaction(&pool, link, address, received, false).await?;
-    let deliver = || {
-        repo.populate_unfiled_contact(
-            &team,
-            &link,
-            "gmail.com",
-            address,
-            Some("Person"),
-            received,
-            received,
-            true,
-        )
-    };
+    let deliver =
+        || repo.populate_unfiled_contact(&team, &link, "gmail.com", address, Some("Person"));
     deliver().await?;
     assert!(
         repo.get_contact_by_email_for_team(&team, address, false)
@@ -742,7 +732,7 @@ async fn company_less_capture_rechecks_consent_and_eligible_message_direction(
             .is_none()
     );
     consent_to_mailbox(&pool, team, link).await?;
-    // A stale sent=true job cannot promote a received-only interaction.
+    // A population cannot promote a received-only interaction.
     deliver().await?;
     assert!(
         repo.get_contact_by_email_for_team(&team, address, false)

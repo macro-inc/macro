@@ -30,6 +30,8 @@ impl CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
 
+        Self::set_default_statement_timeout(&mut tx).await?;
+
         // A company's domains decide whose mail is its own and, while its sync
         // is off, which mail stays out of the CRM. Serialize with privacy
         // changes and population before any domain or row lock. Sync and
@@ -112,6 +114,14 @@ impl CompaniesRepositoryImpl {
         match edit {
             CompanyDomainEdit::Unchanged => {}
             CompanyDomainEdit::Insert => {
+                if !company.email_sync && !company.hidden {
+                    // Active legacy exclusions now belong to the shared list.
+                    // Archived exclusions remain derived until restore.
+                    sqlx::query!("INSERT INTO crm_blocked_domains (team_id, domain) VALUES ($1, $2) ON CONFLICT (team_id, domain) DO UPDATE SET archive_company_id = NULL", team_id, domain)
+                        .execute(&mut *tx)
+                        .await
+                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                }
                 // The primary domain is the oldest, so a new domain is dated
                 // after every domain the company holds, even one written by a
                 // transaction that started later than this one.

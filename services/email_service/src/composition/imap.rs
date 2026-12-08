@@ -70,9 +70,9 @@ async fn build(
             VerificationScopeKey::derive(config.internal_api_key.as_ref())?,
             repository.clone(),
             Arc::new(KmsCipher::new(
-                aws_sdk_kms::Client::new(&aws),
-                config.imap_credential_kms_key_id.to_string(),
-            )),
+                macro_kms::AwsKms::new(&aws),
+                config.imap_credential_kms_key_id.to_string().parse()?,
+            )?),
             Arc::new(ProtocolTransport::new(connector).with_settings(repository.clone())),
             tasks,
             shutdown,

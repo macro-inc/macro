@@ -9,6 +9,7 @@ use std::fmt;
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 
+use crate::browser::{BrowserCommand, BrowserOutcome};
 use crate::runtime::{GuestRuntimeOutcome, RuntimeBundle};
 
 /// One command for the guest daemon.
@@ -31,6 +32,8 @@ pub enum GuestCommand {
     Screen(ScreenCommand),
     /// The agent's clipboard.
     Clipboard(ClipboardCommand),
+    /// The agent's browser network.
+    Browser(BrowserCommand),
 }
 
 /// A command as the hello lists the ones a guest serves. A name this build
@@ -72,6 +75,10 @@ pub enum Capability {
     ScreenIdentify,
     /// [`ClipboardCommand::Check`].
     ClipboardCheck,
+    /// [`BrowserCommand::Lease`].
+    BrowserLease,
+    /// [`BrowserCommand::None`].
+    BrowserNone,
 }
 
 /// The capabilities a hello lists. Adding one never changes the protocol's
@@ -143,6 +150,8 @@ impl GuestCommand {
             Self::Screen(ScreenCommand::Release { .. }) => Capability::ScreenRelease,
             Self::Screen(ScreenCommand::Identify { .. }) => Capability::ScreenIdentify,
             Self::Clipboard(ClipboardCommand::Check {}) => Capability::ClipboardCheck,
+            Self::Browser(BrowserCommand::Lease { .. }) => Capability::BrowserLease,
+            Self::Browser(BrowserCommand::None {}) => Capability::BrowserNone,
         }
     }
 
@@ -162,10 +171,6 @@ impl GuestCommand {
 #[derive(Clone, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(transparent)]
 pub struct Environment(pub BTreeMap<String, String>);
-
-/// The variable the computer's browser network key is in: only ever in
-/// [`AgentCommand::Deliver`]'s `browser_network`, never the agent's own.
-pub const BROWSER_NETWORK_KEY: &str = "MACRO_BROWSER_NETWORK_KEY";
 
 impl Environment {
     /// Whether `name` is a variable an environment may set: upper-case ASCII
@@ -211,8 +216,6 @@ pub enum AgentCommand {
     Deliver {
         /// What the agent's unit loads as `agent.env`.
         environment: Environment,
-        /// What the browser network loads, apart from the agent's.
-        browser_network: Environment,
     },
     /// Stop the agent and remove its environment.
     Remove {},
@@ -370,6 +373,8 @@ pub enum GuestOutcome {
     Screen(ScreenOutcome),
     /// A clipboard command's outcome.
     Clipboard(ClipboardOutcome),
+    /// A browser command's outcome.
+    Browser(BrowserOutcome),
 }
 
 /// How an agent command ended: what was done, never what was installed.
@@ -402,12 +407,6 @@ pub enum AgentRefusal {
     /// A name is not [`Environment::valid_name`], a value spans lines, or
     /// the agent's environment is empty.
     Malformed,
-    /// The agent's environment holds [`BROWSER_NETWORK_KEY`], which the
-    /// agent must never read.
-    BrowserNetworkKeyInEnvironment,
-    /// The browser network's environment is not empty but lacks
-    /// [`BROWSER_NETWORK_KEY`].
-    BrowserNetworkWithoutKey,
     /// A file would be larger than a computer installs.
     TooLarge,
 }

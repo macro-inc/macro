@@ -10,10 +10,9 @@ pub use service::RoutineSessionsService;
 /// How long preparing a routine's run whose agent runs on its owner's own
 /// runtime may take, counted from the moment preparing starts: the persona
 /// lookup, the presence check, the publish and the wait for the runtime all
-/// come out of it. The routine route gives up at 30 s, and the scheduler's
-/// client with it; refusing first says the runtime did not answer, where a
-/// cut-off request says nothing. Runtimes that did answer a routine took
-/// under 23 s.
+/// come out of it. The scheduler cuts preparing off at 30 s; refusing first
+/// says the runtime did not answer, where a cut-off call says nothing.
+/// Runtimes that did answer a routine took under 23 s.
 pub const ROUTINE_PREPARE_BUDGET: std::time::Duration = std::time::Duration::from_secs(25);
 
 /// The only session operations available to routine execution.
@@ -71,6 +70,57 @@ pub trait RoutineSessions: Send + Sync + 'static {
     ) -> impl Future<Output = Result<(), RoutineSessionError>> + Send {
         let _ = command;
         async { Err(RoutineSessionError::OperationFailed) }
+    }
+}
+
+impl<T: RoutineSessions> RoutineSessions for std::sync::Arc<T> {
+    fn validate(
+        &self,
+        command: ValidateRoutineSession,
+    ) -> impl Future<Output = Result<ValidatedRoutineSession, RoutineSessionError>> + Send {
+        (**self).validate(command)
+    }
+
+    fn prepare(
+        &self,
+        command: PrepareRoutineSession,
+    ) -> impl Future<Output = Result<PreparedRoutineSession, RoutineSessionError>> + Send {
+        (**self).prepare(command)
+    }
+
+    fn prompt(
+        &self,
+        command: PromptRoutineSession,
+    ) -> impl Future<Output = Result<RoutinePromptAccepted, RoutineSessionError>> + Send {
+        (**self).prompt(command)
+    }
+
+    fn status(
+        &self,
+        command: RoutineSessionAction,
+    ) -> impl Future<Output = Result<RoutineActionStatus, RoutineSessionError>> + Send {
+        (**self).status(command)
+    }
+
+    fn cancel(
+        &self,
+        command: RoutineSessionAction,
+    ) -> impl Future<Output = Result<(), RoutineSessionError>> + Send {
+        (**self).cancel(command)
+    }
+
+    fn activity(
+        &self,
+        command: RoutineSessionAction,
+    ) -> impl Future<Output = Result<RoutineActivity, RoutineSessionError>> + Send {
+        (**self).activity(command)
+    }
+
+    fn delete(
+        &self,
+        command: RoutineSessionAction,
+    ) -> impl Future<Output = Result<(), RoutineSessionError>> + Send {
+        (**self).delete(command)
     }
 }
 

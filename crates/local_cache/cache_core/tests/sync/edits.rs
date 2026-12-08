@@ -73,6 +73,7 @@ async fn mark_done(engine: &mut Engine<InMemoryStorage>, n: u128, uuid: &str) ->
                 variables: &archive_variables(n),
                 data: &archived(n),
                 link_patches: &[],
+                task_dependency_recipe: None,
                 revalidations: &[],
                 created_at_ms: 0,
             },
@@ -203,6 +204,69 @@ fn an_edit_between_two_runs_is_held_by_the_next_and_written_after_it_completes()
         // the server read: the thread came back (new mail, or another device).
         let mut run = start(&mut engine, &mail_plan()).await;
         run_stream(&mut engine, &mut run, &ndjson(&[mail_page(0, &[1])]))
+            .await
+            .unwrap();
+        assert_eq!(in_inbox(&engine, 1).await, Some(true));
+    });
+}
+
+#[test]
+fn a_post_denial_run_cannot_undo_a_confirmed_edit_refetched_after_the_clear() {
+    block_on(async {
+        let mut engine = seeded().await;
+        let mut old_run = start(&mut engine, &mail_plan()).await;
+        let done = mark_done(&mut engine, 1, "11111111-1111-4111-8111-111111111111").await;
+        confirm(&mut engine, done, 1).await;
+        assert_eq!(in_inbox(&engine, 1).await, Some(false));
+        let authority = engine.current_authority("profile").await.unwrap();
+        engine
+            .transition_authority(
+                "profile",
+                authority.generation,
+                "team:denied".into(),
+                true,
+                |_, _| {},
+            )
+            .await
+            .unwrap();
+        assert_eq!(in_inbox(&engine, 1).await, None);
+        assert!(matches!(
+            run_stream(&mut engine, &mut old_run, &ndjson(&[mail_page(0, &[1])])).await,
+            Err(SyncWriteError::Stream(SyncStreamError::Superseded))
+        ));
+
+        // A fresh, authorized screen read restores the confirmed edit. Query
+        // responses add no edit fence of their own, unlike mutation responses.
+        let mut fresh = mail_page(0, &[1]);
+        fresh["response"]["data"]["user"]["soup"]["items"][0]["inboxVisible"] = json!(false);
+        engine
+            .write_query(
+                None,
+                MAIL,
+                Some("SoupMailBackfill"),
+                fresh["variables"].as_object().unwrap(),
+                &fresh["response"]["data"],
+                None,
+            )
+            .await
+            .unwrap();
+        assert_eq!(in_inbox(&engine, 1).await, Some(false));
+
+        // This run starts under the new authority, so the generation check
+        // admits it, but its replica can still lag the edit made before denial.
+        let mut run = start(&mut engine, &mail_plan()).await;
+        let stale = ndjson(&[
+            mail_page(0, &[1]),
+            lane_done("email-older", 1, 1),
+            end("complete"),
+        ]);
+        run_stream(&mut engine, &mut run, &stale).await.unwrap();
+        assert_eq!(in_inbox(&engine, 1).await, Some(false));
+
+        // The carried fence still releases at the normal boundary. A later
+        // run can publish a subsequent server change, such as new mail.
+        let mut next = start(&mut engine, &mail_plan()).await;
+        run_stream(&mut engine, &mut next, &ndjson(&[mail_page(0, &[1])]))
             .await
             .unwrap();
         assert_eq!(in_inbox(&engine, 1).await, Some(true));

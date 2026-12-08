@@ -44,6 +44,12 @@ type MobileSettingsSheetProps = {
   agentNotifications?: boolean;
   /** Whether search lists linked WhatsApp settings; see `searchSettings`. */
   whatsappLinked?: boolean;
+  /** Whether search lists the calendar time zone; see `searchSettings`. */
+  calendarTimeZone?: boolean;
+  /** Whether search lists calendar team sharing; see `searchSettings`. */
+  calendarTeamSharing?: boolean;
+  /** Whether search lists Agents › Defaults; see `searchSettings`. */
+  conversationDefaults?: boolean;
   name: string;
   email: string;
   avatar: JSX.Element;
@@ -64,6 +70,9 @@ export function MobileSettingsSheet(props: MobileSettingsSheetProps) {
       macroComputers: props.macroComputers,
       agentNotifications: props.agentNotifications,
       whatsappLinked: props.whatsappLinked,
+      calendarTimeZone: props.calendarTimeZone,
+      calendarTeamSharing: props.calendarTeamSharing,
+      conversationDefaults: props.conversationDefaults,
     })
   );
   let mainScrollTop = 0;

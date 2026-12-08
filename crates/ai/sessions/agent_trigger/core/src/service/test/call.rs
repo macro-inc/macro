@@ -3,6 +3,7 @@ use super::*;
 fn call_message(first: bool) -> MessagePostedMetadata {
     let call_id = Uuid::from_u128(901);
     MessagePostedMetadata {
+        silent: false,
         parent: MessageParent::Call(call_id),
         message_id: if first { call_id } else { Uuid::from_u128(902) },
         thread_id: (!first).then_some(call_id),

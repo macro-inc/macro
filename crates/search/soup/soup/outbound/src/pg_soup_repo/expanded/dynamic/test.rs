@@ -833,30 +833,33 @@ fn notification_conjunction_folds_to_the_side_that_implies_the_other() {
 
 #[test]
 fn scan_bound_limits_source_scans_only() {
+    use ItemTablesReason::{NotExact, NotUtc, Rows, Sources};
     let bound = |sources, utc| ScanBound {
         sources,
         utc,
         exact: true,
     };
-    let sources = FeedReads {
-        ordered: Some(OrderedScans::Sources),
-    };
-    let owner = FeedReads {
-        ordered: Some(OrderedScans::Owner),
-    };
-    let lookups = FeedReads { ordered: None };
-    assert!(bound(SOURCE_SCAN_SOURCES, true).allows(sources, 12));
-    assert!(!bound(SOURCE_SCAN_SOURCES + 1, true).allows(sources, 1));
-    assert!(bound(50, true).allows(sources, 100));
-    assert!(!bound(51, true).allows(sources, 100));
-    assert!(
-        bound(SOURCE_SCAN_SOURCES + 1, true).allows(owner, 500),
+    let reads = |ordered| FeedReads { ordered, arms: 1 };
+    let sources = reads(Some(OrderedScans::Sources));
+    let owner = reads(Some(OrderedScans::Owner));
+    let lookups = reads(None);
+    assert_eq!(bound(SOURCE_SCAN_SOURCES, true).fallback(sources, 12), None);
+    assert_eq!(
+        bound(SOURCE_SCAN_SOURCES + 1, true).fallback(sources, 1),
+        Some(Sources)
+    );
+    assert_eq!(bound(50, true).fallback(sources, 100), None);
+    assert_eq!(bound(51, true).fallback(sources, 100), Some(Rows));
+    assert_eq!(
+        bound(SOURCE_SCAN_SOURCES + 1, true).fallback(owner, 500),
+        None,
         "owner scans do not read sources"
     );
-    assert!(!bound(1, false).allows(owner, 1));
-    assert!(!bound(1, false).allows(sources, 1));
-    assert!(
-        bound(1, false).allows(lookups, 1),
+    assert_eq!(bound(1, false).fallback(owner, 1), Some(NotUtc));
+    assert_eq!(bound(1, false).fallback(sources, 1), Some(NotUtc));
+    assert_eq!(
+        bound(1, false).fallback(lookups, 1),
+        None,
         "lookups sort whole and need no UTC"
     );
     let stale = |reads| {
@@ -865,10 +868,11 @@ fn scan_bound_limits_source_scans_only() {
             utc: true,
             exact: false,
         }
-        .allows(reads, 1)
+        .fallback(reads, 1)
     };
-    assert!(
-        !stale(sources) && !stale(owner) && !stale(lookups),
+    assert_eq!(
+        [stale(sources), stale(owner), stale(lookups)],
+        [Some(NotExact); 3],
         "an unmaintained or unbackfilled table is never read"
     );
 }

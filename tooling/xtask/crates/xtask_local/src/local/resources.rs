@@ -64,6 +64,18 @@ pub const IMAP_CREDENTIAL_KMS_ALIAS: &str = "alias/macro-local-imap-credentials"
 /// keys with.
 pub const MICROSOFT_TOKEN_KMS_ALIAS: &str = "alias/macro-local-microsoft-token";
 
+/// The key the services seal connector grants' refresh tokens with
+/// (`CONNECTOR_GRANT_KMS_KEY_ID`).
+pub const CONNECTOR_GRANT_KMS_ALIAS: &str = "alias/macro-local-connector-grants";
+
+/// The local connector service's vault key (`CONNECTOR_KMS_KEY_ID`).
+pub const CONNECTOR_KMS_ALIAS: &str = "alias/macro-local-connector-vault";
+
+/// Asymmetric P-256 key DSS signs its ES256 OpenBao login JWTs with. Its
+/// public half is written to `passwords-jwt.public.pem` in the instance's
+/// generated directory for `infra/local/openbao/bootstrap.py`.
+pub const PASSWORDS_JWT_KMS_ALIAS: &str = "alias/macro-local-passwords-jwt";
+
 /// The WhatsApp session service's key for per-account data keys. The service
 /// computes this name from `ENVIRONMENT` (`SessionKmsKey` in its `config.rs`).
 pub const WHATSAPP_SESSION_KMS_ALIAS: &str = "alias/whatsapp-session-service-local";
@@ -357,10 +369,6 @@ pub const BUCKETS: &[Bucket] = &[
         // The patch behind each agent session's Changes pane.
         name: "agent-session-changes",
         env_key: "AGENT_SESSION_CHANGES_BUCKET",
-    },
-    Bucket {
-        name: TEAMMATE_RUNTIME_BUCKET,
-        env_key: "TEAMMATE_RUNTIME_BUCKET",
     },
     Bucket {
         // The patch behind each pull request's Changes pane, shared with the

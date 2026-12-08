@@ -313,9 +313,11 @@ impl GithubTokens for SpyGithubTokens {
     }
 }
 
-/// Records the request it was handed, and answers with a fixed response.
+/// Records the request it was handed and its body, and answers with a fixed
+/// response.
 struct SpyForwarder {
     seen: Mutex<Option<http::request::Parts>>,
+    body: Mutex<Option<bytes::Bytes>>,
     response_headers: HeaderMap,
 }
 
@@ -323,8 +325,14 @@ impl SpyForwarder {
     fn answering(response_headers: &[(&str, &str)]) -> Self {
         Self {
             seen: Mutex::default(),
+            body: Mutex::default(),
             response_headers: header_map(response_headers),
         }
+    }
+
+    fn forwarded_json(&self) -> serde_json::Value {
+        let body = self.body.lock().expect("lock");
+        serde_json::from_slice(body.as_ref().expect("forwarder was called")).expect("json body")
     }
 
     fn was_called(&self) -> bool {
@@ -344,8 +352,10 @@ impl SpyForwarder {
 
 impl Forwarder for SpyForwarder {
     async fn forward(&self, request: ProxyRequest) -> Result<ProxyResponse, EgressError> {
-        let (parts, _body) = request.into_parts();
+        let (parts, body) = request.into_parts();
         *self.seen.lock().expect("lock") = Some(parts);
+        let body = body.collect().await.expect("body").to_bytes();
+        *self.body.lock().expect("lock") = Some(body);
 
         let mut response = http::Response::new(empty_body());
         *response.status_mut() = StatusCode::ACCEPTED;
@@ -1918,4 +1928,5 @@ async fn a_public_web_search_in_a_gated_turn_goes_straight_through() {
 
 mod account;
 mod actor;
+mod connector;
 mod telemetry;

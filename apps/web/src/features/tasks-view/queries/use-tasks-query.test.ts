@@ -2,9 +2,14 @@ import type {
   EntityData,
   TaskEntityWithProperties,
 } from '@entity/types/entity';
+import { SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { PROPERTY_OPTION_IDS } from '@property/identifiers';
+import type { createTaskDependencyStatesSource } from '@property/queries/task-dependencies';
 import type { GroupedSoupPaging } from '@queries/soup/graphql/create-grouped-soup-live-query';
 import type { CreateGroupedSoupQueriesArgs } from '@queries/soup/grouped/create-grouped-soup-queries';
 import type { SoupItemsInput } from '@queries/soup/items';
+import { mapGraphqlProperties } from '@service-storage/graphql-soup';
+import { CombinedError } from '@urql/core';
 import { createRoot, createSignal } from 'solid-js';
 import { expect, it, vi } from 'vitest';
 
@@ -14,6 +19,20 @@ const fixture = vi.hoisted(() => ({
   groupArgs: undefined as CreateGroupedSoupQueriesArgs | undefined,
   calls: [] as { args: () => unknown; options?: () => unknown }[],
   searchState: vi.fn(),
+  mapItem: vi.fn(),
+  search: undefined as Record<string, unknown> | undefined,
+  dependencies: undefined as
+    | ReturnType<typeof createTaskDependencyStatesSource>
+    | undefined,
+}));
+vi.mock('@property/queries/task-dependencies', () => ({
+  createTaskDependencyStatesSource: () =>
+    fixture.dependencies ?? {
+      states: () => new Map(),
+      pending: () => false,
+      error: () => undefined,
+      refresh: async () => {},
+    },
 }));
 vi.mock('@queries/properties/definitions', () => ({
   useListPropertiesQuery: () => ({ isSuccess: false, data: [] }),
@@ -29,6 +48,7 @@ vi.mock('@app/features/soup', async () => ({
   }),
   createSearchState: () => {
     fixture.searchState();
+    if (fixture.search) return fixture.search;
     return {
       isSearching: () => false,
       usesServiceSearch: () => false,
@@ -56,8 +76,13 @@ vi.mock('@queries/soup/grouped/create-grouped-soup-queries', () => ({
   },
 }));
 
+import { boardEntity, boardProperty } from '../tests/task-board-fixture';
 import type { TasksTab } from '../types';
-import { useTasksDataSource } from './use-tasks-query';
+import {
+  type TasksDataSource,
+  type UseTasksDataSourceOptions,
+  useTasksDataSource,
+} from './use-tasks-query';
 
 it('delegates grouped task pagination to the current Soup query owner', async () => {
   const [paging, setPaging] = createSignal<GroupedSoupPaging>();
@@ -689,6 +714,285 @@ it('pauses task reads across project views and resumes when returning to tasks',
   });
 });
 
+it.each([
+  'merge',
+  'missing',
+  'failure',
+  'recovery',
+  'primary failure',
+  'cleared',
+  'removed',
+])(
+  'keeps search rows and canonical assignments correct during %s',
+  (scenario) => {
+    type DependencySource = ReturnType<typeof createTaskDependencyStatesSource>;
+    type Facts = ReturnType<DependencySource['states']>;
+    const canonical: Facts extends Map<string, infer State> ? State : never = {
+      __typename: 'GraphqlTaskDependencyState',
+      id: 'search-first',
+      isBlocked: true,
+      openBlockerIds: ['blocker'],
+      visibleBlockerIds: ['blocker'],
+      properties: [
+        {
+          id: 'canonical-status',
+          propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+          displayName: 'Status',
+          dataType: 'SELECT_STRING',
+          isMultiSelect: false,
+          specificEntityType: null,
+          isSystem: true,
+          isMetadata: false,
+          value: {
+            __typename: 'GraphqlSelectOptionPropertyValue',
+            optionIds: [PROPERTY_OPTION_IDS.STATUS.COMPLETED],
+          },
+        },
+      ],
+    };
+    const stale = mapGraphqlProperties([
+      { ...canonical.properties[0], id: 'stale-status' },
+      {
+        ...canonical.properties[0],
+        id: 'stale-depends',
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.DEPENDS_ON,
+      },
+      {
+        ...canonical.properties[0],
+        id: 'stale-blocking',
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.BLOCKING,
+      },
+      {
+        ...canonical.properties[0],
+        id: 'priority',
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.PRIORITY,
+      },
+      {
+        ...canonical.properties[0],
+        id: 'custom',
+        propertyDefinitionId: 'custom-definition',
+      },
+    ]);
+    const first: TaskEntityWithProperties = {
+      type: 'document',
+      fileType: 'md',
+      id: 'search-first',
+      name: 'Zebra',
+      ownerId: 'viewer',
+      subType: {
+        type: 'task',
+        is_completed: scenario === 'cleared' || scenario === 'removed',
+      },
+      properties: stale,
+    };
+    const second: TaskEntityWithProperties = {
+      ...first,
+      id: 'search-second',
+      name: 'Alpha',
+      properties: [],
+    };
+    const [facts, setFacts] = createSignal<Facts>(new Map());
+    const [failed, setFailed] = createSignal(false);
+    const primaryError = new Error('primary search failed');
+    fixture.dependencies = {
+      states: facts,
+      pending: () => false,
+      error: () => {
+        if (failed())
+          return new CombinedError({
+            networkError: new Error('enrichment failed'),
+          });
+        return undefined;
+      },
+      refresh: async () => {},
+    };
+    fixture.search = {
+      isSearching: () => true,
+      usesServiceSearch: () => true,
+      isSettling: () => false,
+      isLocalSearchSettling: () => false,
+      data: () => [first, second],
+      error: () => (scenario === 'primary failure' ? primaryError : undefined),
+      isLoading: () => false,
+      isFetching: () => false,
+      hasNextPage: () => false,
+    };
+    fixture.query = { isLoading: false, data: { entities: [] } };
+    createRoot((dispose) => {
+      try {
+        const source = useTasksDataSource(
+          {
+            tab: 'team-tasks',
+            search: 'task',
+            facets: {},
+            groupBy: 'none',
+            sort: [{ id: 'title' }],
+          },
+          {
+            userId: () => 'viewer',
+            tagSets: () => [],
+            tagSetsReady: () => true,
+            isGroupExpanded: () => true,
+          }
+        );
+        const rows = () =>
+          source
+            .items()
+            .flatMap((row) => (row.kind === 'entity' ? [row.entity] : []));
+        expect(rows().map((task) => task.id)).toEqual([
+          'search-first',
+          'search-second',
+        ]);
+        expect(rows()[0].isBlocked).toBeUndefined();
+        if (scenario !== 'missing') {
+          setFacts(
+            new Map([
+              [
+                first.id,
+                scenario === 'cleared'
+                  ? {
+                      ...canonical,
+                      properties: [{ ...canonical.properties[0], value: null }],
+                    }
+                  : scenario === 'removed'
+                    ? { ...canonical, properties: [] }
+                    : canonical,
+              ],
+            ])
+          );
+        }
+        if (
+          scenario === 'failure' ||
+          scenario === 'recovery' ||
+          scenario === 'primary failure'
+        ) {
+          setFailed(true);
+          expect(source.error()).toBe(
+            scenario === 'primary failure' ? primaryError : undefined
+          );
+          expect(rows()[0].isBlocked).toBeUndefined();
+          expect(rows()[0].properties).toEqual(stale);
+        }
+        if (scenario === 'recovery') setFailed(false);
+        expect(rows().map((task) => task.id)).toEqual([
+          'search-first',
+          'search-second',
+        ]);
+        if (
+          scenario === 'merge' ||
+          scenario === 'recovery' ||
+          scenario === 'cleared' ||
+          scenario === 'removed'
+        ) {
+          expect(rows()[0].isBlocked).toBe(true);
+          expect(rows()[0].openBlockerIds).toEqual(['blocker']);
+          expect(rows()[0].subType?.is_completed).toBe(
+            scenario !== 'cleared' && scenario !== 'removed'
+          );
+          expect(rows()[0].properties?.map((property) => property.id)).toEqual(
+            scenario === 'removed'
+              ? ['priority', 'custom']
+              : ['priority', 'custom', 'canonical-status']
+          );
+          expect(rows()[0].properties?.slice(0, 2)).toEqual(stale.slice(3));
+          expect(rows()[1].properties).toEqual([]);
+        } else {
+          expect(rows()[0].properties).toEqual(stale);
+          expect(rows()[0].isBlocked).toBeUndefined();
+          expect(rows()[0].subType?.is_completed).toBe(false);
+        }
+        expect(source.error()).toBe(
+          scenario === 'primary failure' ? primaryError : undefined
+        );
+      } finally {
+        dispose();
+        fixture.search = undefined;
+        fixture.dependencies = undefined;
+      }
+    });
+  }
+);
+
+it('keeps the dependency failure visible during a retry without refreshing the list', async () => {
+  const id = '00000000-0000-4000-8000-000000000001';
+  const task: TaskEntityWithProperties = {
+    type: 'document',
+    fileType: 'md',
+    id,
+    name: 'Task',
+    ownerId: 'viewer',
+    subType: { type: 'task', is_completed: false },
+    properties: [],
+  };
+  const [failed, setFailed] = createSignal(true);
+  const retrySent = Promise.withResolvers<void>();
+  const retryResponse = Promise.withResolvers<void>();
+  let dependencyReads = 0;
+  fixture.dependencies = {
+    states: () => new Map(),
+    pending: () => false,
+    error: () =>
+      failed()
+        ? new CombinedError({ networkError: new Error('offline') })
+        : undefined,
+    refresh: async () => {
+      dependencyReads++;
+      setFailed(false);
+      retrySent.resolve();
+      await retryResponse.promise;
+    },
+  };
+  fixture.search = {
+    isSearching: () => true,
+    usesServiceSearch: () => true,
+    isSettling: () => false,
+    isLocalSearchSettling: () => false,
+    data: () => [task, { ...task, id: 'local-task' }],
+    error: () => undefined,
+    isLoading: () => false,
+    isFetching: () => false,
+    hasNextPage: () => false,
+  };
+  fixture.query = { isLoading: false, data: { entities: [] } };
+  const dispose = createRoot((dispose) => {
+    const source = useTasksDataSource(
+      {
+        tab: 'team-tasks',
+        search: 'task',
+        facets: {},
+        groupBy: 'none',
+        sort: [],
+      },
+      {
+        userId: () => 'viewer',
+        tagSets: () => [],
+        tagSetsReady: () => true,
+        isGroupExpanded: () => true,
+      }
+    );
+    const load = source.dependencyLoad;
+    if (!load) throw new Error('missing dependency load');
+    expect(load.error()).toBe(true);
+    expect(load.appliesTo(id)).toBe(true);
+    expect(load.appliesTo('local-task')).toBe(false);
+    const retry = load.refresh();
+    return { dispose, load, retry };
+  });
+  try {
+    await retrySent.promise;
+    expect(dispose.load.error()).toBe(true);
+    expect(dispose.load.retrying?.()).toBe(true);
+    retryResponse.resolve();
+    await dispose.retry;
+    expect(dispose.load.error()).toBe(false);
+    expect(dispose.load.retrying?.()).toBe(false);
+    expect(dependencyReads).toBe(1);
+  } finally {
+    dispose.dispose();
+    fixture.search = undefined;
+    fixture.dependencies = undefined;
+  }
+});
 it('sends the whole-day zone the host gives with the list input, and none without one', () => {
   fixture.calls = [];
   fixture.query = {
@@ -726,5 +1030,410 @@ it('sends the whole-day zone the host gives with the list input, and none withou
     } finally {
       dispose();
     }
+  });
+});
+
+it('applies view facets to canonical search properties without reordering survivors', () => {
+  type DependencySource = ReturnType<typeof createTaskDependencyStatesSource>;
+  type Facts = ReturnType<DependencySource['states']>;
+  const status = (id: string, optionIds: string[]) => ({
+    __typename: 'GraphqlTaskDependencyState' as const,
+    id,
+    isBlocked: false,
+    completionPolicyEnabled: false,
+    openBlockerIds: [],
+    visibleBlockerIds: [],
+    properties: [
+      {
+        id: `status-${id}`,
+        propertyDefinitionId: SYSTEM_PROPERTY_IDS.STATUS,
+        displayName: 'Status',
+        dataType: 'SELECT_STRING' as const,
+        isMultiSelect: false,
+        specificEntityType: null,
+        isSystem: true,
+        isMetadata: false,
+        value: {
+          __typename: 'GraphqlSelectOptionPropertyValue' as const,
+          optionIds,
+        },
+      },
+    ],
+  });
+  const staleStatus = mapGraphqlProperties(
+    status('first', [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]).properties
+  );
+  const first: TaskEntityWithProperties = {
+    type: 'document',
+    fileType: 'md',
+    id: 'first',
+    name: 'Zebra',
+    ownerId: 'viewer',
+    subType: { type: 'task', is_completed: false },
+    properties: staleStatus,
+  };
+  const second: TaskEntityWithProperties = {
+    ...first,
+    id: 'second',
+    name: 'Alpha',
+    properties: [],
+  };
+  const [facts, setFacts] = createSignal<Facts>(new Map());
+  fixture.dependencies = {
+    states: facts,
+    pending: () => false,
+    error: () => undefined,
+    refresh: async () => {},
+  };
+  fixture.search = {
+    isSearching: () => true,
+    usesServiceSearch: () => true,
+    isSettling: () => false,
+    isLocalSearchSettling: () => false,
+    data: () => [first, second],
+    error: () => undefined,
+    isLoading: () => false,
+    isFetching: () => false,
+    hasNextPage: () => false,
+  };
+  fixture.query = { isLoading: false, data: { entities: [] } };
+  createRoot((dispose) => {
+    try {
+      const source = useTasksDataSource(
+        {
+          tab: 'team-tasks',
+          search: 'task',
+          facets: { status: ['in-progress'] },
+          groupBy: 'none',
+          sort: [{ id: 'title' }],
+        },
+        {
+          userId: () => 'viewer',
+          tagSets: () => [],
+          tagSetsReady: () => true,
+          isGroupExpanded: () => true,
+        }
+      );
+      const ids = () =>
+        source
+          .items()
+          .flatMap((row) => (row.kind === 'entity' ? [row.entity.id] : []));
+      expect(ids()).toEqual(['first']);
+      setFacts(
+        new Map([
+          ['first', status('first', [PROPERTY_OPTION_IDS.STATUS.COMPLETED])],
+          [
+            'second',
+            status('second', [PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS]),
+          ],
+        ])
+      );
+      expect(ids()).toEqual(['second']);
+    } finally {
+      dispose();
+      fixture.search = undefined;
+      fixture.dependencies = undefined;
+    }
+  });
+});
+
+function treeTask(id: string, parentId?: string): TaskEntityWithProperties {
+  if (!parentId) return boardEntity(id);
+  return boardEntity(id, [
+    boardProperty(SYSTEM_PROPERTY_IDS.PARENT_TASK, {
+      type: 'EntityReference',
+      value: [{ entity_id: parentId, entity_type: 'TASK' }],
+    }),
+  ]);
+}
+
+/** Serves `tasks` as the loaded page; `groups` maps each group to its task IDs. */
+function serveTasks(
+  tasks: TaskEntityWithProperties[],
+  groups?: Record<string, string[]>
+) {
+  fixture.query = {
+    isLoading: false,
+    isPending: false,
+    isPlaceholderData: false,
+    data: {
+      entities: tasks,
+      entitiesById: {},
+      groups:
+        groups &&
+        Object.entries(groups).map(([key, itemIds]) => ({
+          key,
+          label: key,
+          totalCount: itemIds.length,
+          itemIds,
+        })),
+    },
+  };
+}
+
+function treeSource(
+  groupBy: 'none' | 'status',
+  options: Pick<UseTasksDataSourceOptions, 'tree' | 'isTaskCollapsed'> = {
+    tree: () => true,
+  }
+) {
+  return useTasksDataSource(
+    { tab: 'team-tasks', search: '', facets: {}, groupBy, sort: [] },
+    {
+      userId: () => 'viewer',
+      tagSets: () => [],
+      tagSetsReady: () => true,
+      isGroupExpanded: () => true,
+      ...options,
+    }
+  );
+}
+
+/** Runs `run` in a reactive root, then drops the root and the fixtures it set. */
+function inRoot(run: () => void) {
+  createRoot((dispose) => {
+    try {
+      run();
+    } finally {
+      dispose();
+      fixture.groupQueries = new Map();
+      fixture.search = undefined;
+    }
+  });
+}
+
+/**
+ * The list as text: `# group (count)` for a header, a task ID indented two
+ * spaces per tree level, and `+ load-more`.
+ */
+function outline(source: TasksDataSource): string[] {
+  return source.items().map((row) => {
+    if (row.kind === 'group-header') return `# ${row.groupId} (${row.count})`;
+    if (row.kind !== 'entity') return `+ ${row.kind}`;
+    const depth = source.treeMeta?.(row.id)?.depth ?? 0;
+    return `${'  '.repeat(depth)}${row.entity.id}`;
+  });
+}
+
+function treeMetaOf(source: TasksDataSource, taskId: string, groupId?: string) {
+  const row = source
+    .items()
+    .find(
+      (candidate) =>
+        candidate.kind === 'entity' &&
+        candidate.entity.id === taskId &&
+        candidate.groupId === groupId
+    );
+  if (!row) throw new Error(`No row for task ${taskId}`);
+  return source.treeMeta?.(row.id);
+}
+
+it('puts a child row right after its parent in the tree layout, one level deeper', () => {
+  serveTasks([
+    treeTask('child', 'parent'),
+    treeTask('other'),
+    treeTask('parent'),
+  ]);
+  inRoot(() => {
+    const source = treeSource('none');
+    expect(outline(source)).toEqual(['other', 'parent', '  child']);
+    expect(treeMetaOf(source, 'parent')).toMatchObject({
+      depth: 0,
+      childCount: 1,
+    });
+    expect(treeMetaOf(source, 'child')).toMatchObject({
+      depth: 1,
+      childCount: 0,
+    });
+  });
+});
+
+it('nests a child only under a parent in its own group', () => {
+  serveTasks(
+    [
+      treeTask('near', 'parent'),
+      treeTask('far', 'parent'),
+      treeTask('both', 'parent'),
+      treeTask('parent'),
+    ],
+    { todo: ['near', 'parent', 'both'], done: ['far', 'both'] }
+  );
+  inRoot(() => {
+    const source = treeSource('status');
+    expect(outline(source)).toEqual([
+      '# todo (3)',
+      'parent',
+      '  near',
+      '  both',
+      '# done (2)',
+      'far',
+      'both',
+    ]);
+    const near = treeMetaOf(source, 'near', 'todo');
+    expect(near).toMatchObject({ depth: 1, childCount: 0 });
+    expect(near?.detachedParentId).toBeUndefined();
+    expect(treeMetaOf(source, 'far', 'done')).toMatchObject({
+      depth: 0,
+      childCount: 0,
+      detachedParentId: 'parent',
+    });
+    // A task in two groups has one tree position per group.
+    expect(treeMetaOf(source, 'both', 'todo')).toMatchObject({ depth: 1 });
+    expect(treeMetaOf(source, 'both', 'done')).toMatchObject({
+      depth: 0,
+      detachedParentId: 'parent',
+    });
+  });
+});
+
+it('hides the rows under a collapsed parent and keeps the parent row', () => {
+  serveTasks([
+    treeTask('parent'),
+    treeTask('child', 'parent'),
+    treeTask('grandchild', 'child'),
+    treeTask('other'),
+  ]);
+  const [collapsed, setCollapsed] = createSignal(['parent']);
+  inRoot(() => {
+    const source = treeSource('none', {
+      tree: () => true,
+      isTaskCollapsed: (taskId) => collapsed().includes(taskId),
+    });
+    expect(outline(source)).toEqual(['parent', 'other']);
+    expect(treeMetaOf(source, 'parent')).toMatchObject({ childCount: 1 });
+    expect(source.boardRows?.()).toHaveLength(4);
+
+    setCollapsed(['child']);
+    expect(outline(source)).toEqual(['parent', '  child', 'other']);
+
+    setCollapsed([]);
+    expect(outline(source)).toEqual([
+      'parent',
+      '  child',
+      '    grandchild',
+      'other',
+    ]);
+  });
+});
+
+it("keeps a group's count and its load-more row last in the tree layout", () => {
+  serveTasks(
+    [treeTask('child', 'parent'), treeTask('parent'), treeTask('late')],
+    {
+      todo: ['child', 'parent'],
+      done: ['late'],
+    }
+  );
+  fixture.groupQueries = new Map([
+    [
+      'todo',
+      {
+        data: () => ({ entities: [treeTask('loaded-child', 'parent')] }),
+        hasNextPage: () => true,
+        isFetchingNextPage: () => false,
+        fetchNextPage: async () => {},
+        error: () => null,
+      },
+    ],
+  ]);
+  const [collapsed, setCollapsed] = createSignal<string[]>([]);
+  inRoot(() => {
+    const source = treeSource('status', {
+      tree: () => true,
+      isTaskCollapsed: (taskId) => collapsed().includes(taskId),
+    });
+    expect(outline(source)).toEqual([
+      '# todo (2)',
+      'parent',
+      '  child',
+      '  loaded-child',
+      '+ load-more',
+      '# done (1)',
+      'late',
+    ]);
+
+    setCollapsed(['parent']);
+    expect(outline(source)).toEqual([
+      '# todo (2)',
+      'parent',
+      '+ load-more',
+      '# done (1)',
+      'late',
+    ]);
+  });
+});
+
+it('orders a text search as one tree, without groups', () => {
+  fixture.search = {
+    isSearching: () => true,
+    usesServiceSearch: () => true,
+    isSettling: () => false,
+    isLocalSearchSettling: () => false,
+    data: () => [treeTask('child', 'parent'), treeTask('parent')],
+    error: () => undefined,
+    isLoading: () => false,
+    isFetching: () => false,
+    hasNextPage: () => false,
+  };
+  serveTasks([], { todo: [] });
+  inRoot(() => {
+    const source = useTasksDataSource(
+      {
+        tab: 'team-tasks',
+        search: 'task',
+        facets: {},
+        groupBy: 'status',
+        sort: [],
+      },
+      {
+        userId: () => 'viewer',
+        tagSets: () => [],
+        tagSetsReady: () => true,
+        isGroupExpanded: () => true,
+        tree: () => true,
+      }
+    );
+    expect(outline(source)).toEqual(['parent', '  child']);
+  });
+});
+
+it('builds the same rows as before when the tree layout is off', () => {
+  serveTasks(
+    [treeTask('child', 'parent'), treeTask('other'), treeTask('parent')],
+    { todo: ['child', 'other', 'parent'] }
+  );
+  const [tree, setTree] = createSignal(false);
+  const [collapsed, setCollapsed] = createSignal(true);
+  inRoot(() => {
+    const today = treeSource('status', {});
+    const source = treeSource('status', { tree, isTaskCollapsed: collapsed });
+    // Each source attaches its own notification reader to a task, so compare
+    // every row field with the task as its ID.
+    const rows = (from: TasksDataSource) =>
+      from
+        .items()
+        .map((row) =>
+          row.kind === 'entity' ? { ...row, entity: row.entity.id } : { ...row }
+        );
+    const rowIds = (from: TasksDataSource) => from.items().map((row) => row.id);
+
+    expect(rows(source)).toEqual(rows(today));
+    expect(outline(source)).toEqual(['# todo (3)', 'child', 'other', 'parent']);
+    expect(treeMetaOf(source, 'child', 'todo')).toBeUndefined();
+
+    // The tree layout reorders the same rows, so focus and selection survive.
+    setCollapsed(false);
+    setTree(true);
+    expect(outline(source)).toEqual([
+      '# todo (3)',
+      'other',
+      'parent',
+      '  child',
+    ]);
+    expect(rowIds(source).toSorted()).toEqual(rowIds(today).toSorted());
+
+    setCollapsed(true);
+    setTree(false);
+    expect(rows(source)).toEqual(rows(today));
   });
 });

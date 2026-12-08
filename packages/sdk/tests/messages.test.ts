@@ -413,6 +413,48 @@ describe('shared message API contracts', () => {
     });
   });
 
+  test('silent task and CRM comments and replies post with the silent policy', async () => {
+    const taskParent = { type: 'document', id: documentId } as const;
+    const companyParent = { type: 'crm_company', id: companyId } as const;
+    const requests = serve(async (request) => {
+      const parts = new URL(request.url).pathname.split('/');
+      const parent = parts[2] === 'document' ? taskParent : companyParent;
+      const body = await request.json();
+      return Response.json(
+        message({
+          parent,
+          id: body.thread_id ? replyId : rootId,
+          thread_id: body.thread_id,
+        }),
+      );
+    });
+    const client = macro();
+
+    const task = client.tasks.byId(documentId);
+    const silent = await task.comment('Worker session started', {
+      silent: true,
+    });
+    await silent.reply('Worker session restarted', { silent: true });
+    await task.comment('Ready for review');
+    const company = client.crm.companyById(companyId);
+    const note = await company.comment('Synced', { silent: true });
+    await note.reply('Synced again', { silent: true });
+
+    const policies = await Promise.all(
+      requests.map(async (request) => [
+        new URL(request.url).pathname,
+        (await request.json()).notification_policy,
+      ]),
+    );
+    expect(policies).toEqual([
+      [`/messages/document/${documentId}`, 'Silent'],
+      [`/messages/document/${documentId}`, 'Silent'],
+      [`/messages/document/${documentId}`, 'Default'],
+      [`/messages/crm_company/${companyId}`, 'Silent'],
+      [`/messages/crm_company/${companyId}`, 'Silent'],
+    ]);
+  });
+
   test('document comments include every root page and replies beyond the preview', async () => {
     const parent = { type: 'document', id: documentId } as const;
     const root = message({ parent });

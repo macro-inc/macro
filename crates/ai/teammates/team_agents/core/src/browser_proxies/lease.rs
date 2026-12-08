@@ -10,7 +10,7 @@ use uuid::Uuid;
 
 use super::models::{BrowserNetworkEventKind, BrowserNetworkEventReason, ProxyStatus};
 use super::{BAD_AFTER_FAILURES, LEASE_STALE_AFTER, PAUSED_GRACE};
-use crate::browser_network::{FallbackReason, LeaseRenewal, ProxyCountry, RenewLease};
+use crate::browser_network::{FallbackReason, ProxyCountry};
 
 #[cfg(test)]
 mod test;
@@ -353,20 +353,6 @@ pub fn settle(
     match choose_free(free, preferred, None, Fallback::SameCountryOnly) {
         Some(proxy) => LeaseDecision::Move(proxy),
         None => LeaseDecision::Keep,
-    }
-}
-
-/// What a computer's renewal tells it: kept only when it names the lease it
-/// holds now, proxy and generation.
-pub fn renewal(asked: &RenewLease, lease: Option<(Uuid, i64)>) -> LeaseRenewal {
-    match lease {
-        Some((proxy_id, generation))
-            if asked.proxy_id == Some(proxy_id) && asked.generation == Some(generation) =>
-        {
-            LeaseRenewal::Kept
-        }
-        Some(_) => LeaseRenewal::Changed,
-        None => LeaseRenewal::None,
     }
 }
 

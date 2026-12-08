@@ -11,7 +11,7 @@ import type { Danger } from '../browser/danger.ts';
 import { readPicture } from '../chat/context.ts';
 import { ensureInternal } from '../heartbeat/schedules.ts';
 import { pollEvery, pollSchedule } from './config.ts';
-import { bareAddress, type ContactPorts } from './contact.ts';
+import { addressOf, bareAddress, type ContactPorts } from './contact.ts';
 import type { ApprovalsPorts } from './ports.ts';
 import { type ApprovalView, ApprovalViewSchema } from './wire.ts';
 
@@ -109,7 +109,9 @@ export const approvalsContext = (
     },
   };
   // Every chat post checks the team: read once a few minutes, not per post.
-  let team: { readonly read: number; readonly ids: Promise<ReadonlySet<string>> } | undefined;
+  let team:
+    | { readonly read: number; readonly ids: Promise<ReadonlySet<string>> }
+    | undefined;
   const teamIds = (): Promise<ReadonlySet<string>> => {
     const now = Date.now();
     if (team === undefined || now - team.read > teamFreshMs) {
@@ -133,6 +135,18 @@ export const approvalsContext = (
   };
   const contact: ContactPorts = {
     team: async () => ({ ids: await teamIds() }),
+    mine: async () => {
+      const client = await macro();
+      const [mailbox, me] = await Promise.all([
+        client.agentMailbox.get(),
+        client.users.me(),
+      ]);
+      const account = addressOf(me.id);
+      return new Set([
+        bareAddress(mailbox.address),
+        ...(account === undefined ? [] : [account]),
+      ]);
+    },
     mailedMe: async () => {
       const mailbox = (await macro()).agentMailbox;
       const from = new Set<string>();

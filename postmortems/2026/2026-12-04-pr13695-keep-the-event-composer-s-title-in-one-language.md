@@ -20,7 +20,7 @@ source: written
 
 # fix(calendar): keep the event composer's title in one language
 
-[#13695](https://github.com/macro-inc/macro/pull/13695), merged YYYY-MM-DD.
+[#13695](https://github.com/macro-inc/macro/pull/13695), merged 2026-12-04.
 
 ## Symptom
 

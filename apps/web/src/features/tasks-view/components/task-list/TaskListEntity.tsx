@@ -23,6 +23,7 @@ import {
 } from '@entity/composed/list-entity/shared';
 import type { EntityRowConfig } from '@entity/extractors-notification';
 import { EntityReferenceProperties } from '@entity/extractors-property/entity-reference-properties';
+import type { TaskDependencyLoad } from '@property/context/task-dependency-load';
 import { enqueueDocumentWakeup, isWakeableDocument } from '@queries/preview';
 import {
   getStreamState,
@@ -53,10 +54,17 @@ type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   /** Show the Assignees column; on unless the host says every task has its assignee. */
   showAssignees?: boolean;
   referencePropertyIds?: readonly string[];
+  dependencyLoad?: TaskDependencyLoad;
+  /** The row's depth in the tree layout, 0 at the top; none in other layouts. */
+  treeDepth?: number;
+  /** Whether the row's subtasks show; none for a row without subtasks. */
+  treeExpanded?: boolean;
+  onTreeToggle?: () => void;
   /** Called when "filter by tag" is clicked on an entity row tag. */
   onFilterByTag?: (optionId: string) => void;
   /** Called when "Filter by" is clicked in an assignee's hover card. */
   onFilterByAssignee?: (userId: string) => void;
+  onFilterByProject?: (projectId: string) => void;
 };
 
 function MaybeEntityRow(props: {
@@ -133,8 +141,10 @@ export function TaskListEntity(props: TaskListEntityProps) {
     showProject: props.showProject,
     showAssignees: props.showAssignees,
     referencePropertyIds: props.referencePropertyIds,
+    dependencyLoad: props.dependencyLoad,
     onFilterByTag: props.onFilterByTag,
     onFilterByAssignee: props.onFilterByAssignee,
+    onFilterByProject: props.onFilterByProject,
   });
 
   const draggable = createEntityDraggable({
@@ -147,6 +157,11 @@ export function TaskListEntity(props: TaskListEntityProps) {
       id={props.rowId}
       role={props.rowId ? 'row' : undefined}
       aria-selected={props.rowId ? props.checked : undefined}
+      aria-level={
+        props.rowId && props.treeDepth !== undefined
+          ? props.treeDepth + 1
+          : undefined
+      }
       tabIndex={props.rowId ? -1 : undefined}
       entity={props.entity}
       onClick={(e) => {
@@ -179,7 +194,14 @@ export function TaskListEntity(props: TaskListEntityProps) {
             entityId={props.entity.id}
             config={props.entityRowConfig}
           >
-            <TaskGridLayout {...layoutProps()} />
+            {/* The tree props are attributes, not part of the spread, so
+                each stays a getter and updates on its own. */}
+            <TaskGridLayout
+              {...layoutProps()}
+              treeDepth={props.treeDepth}
+              treeExpanded={props.treeExpanded}
+              onTreeToggle={props.onTreeToggle}
+            />
           </MaybeEntityRow>
         </Match>
         <Match when={true}>
@@ -194,6 +216,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
                   <EntityReferenceProperties
                     entity={props.entity}
                     propertyIds={ids()}
+                    dependencyLoad={props.dependencyLoad}
                     compact
                   />
                 </div>

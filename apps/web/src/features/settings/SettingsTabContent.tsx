@@ -23,6 +23,7 @@ import { NativeApp } from './NativeApp';
 import { Notifications } from './Notifications';
 import { Shortcuts } from './Shortcuts';
 import { Tags } from './Tags';
+import { TasksSettings } from './TasksSettings';
 import { TeamPage } from './Team';
 import { TeamGeneral } from './TeamGeneral';
 import { TeamMembers } from './TeamMembers';
@@ -56,6 +57,9 @@ export function SettingsTabContent(props: {
       </Show>
       <Show when={isCurrentTab('Calls')}>
         <CallSettings />
+      </Show>
+      <Show when={isCurrentTab('Tasks')}>
+        <TasksSettings />
       </Show>
       <Show when={isCurrentTab('API Keys')}>
         <ApiKeys />

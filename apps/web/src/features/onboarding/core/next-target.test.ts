@@ -56,6 +56,9 @@ describe('onboarding entry links', () => {
       '/onboarding?step=work'
     );
     expect(onboardingRedirectPath('/home')).toBe('/onboarding');
+    expect(onboardingRedirectPath('/notifications?step=work')).toBe(
+      '/onboarding?step=work'
+    );
     expect(onboardingRedirectPath('/channel/abc')).toBe(
       '/onboarding?next=%2Fchannel%2Fabc'
     );

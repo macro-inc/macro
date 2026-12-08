@@ -41,9 +41,19 @@ The app uses cookie-based authentication (`credentials: 'include'`) since `ENABL
 
 **Note:** WebSocket connections (for real-time features) won't be authenticated with this approach since Playwright's route interception only works for HTTP/HTTPS. This is fine for most UI testing scenarios.
 
-## Running backend-free feature fixtures
+## Choosing a browser suite
 
-Feature Playwright fixtures live at `src/features/<name>/browser-test/playwright.config.ts` (and `src/components/**/browser-test/`).
+Use an existing CI-wired suite under `apps/web/tests/`, such as
+`email-e2e/`, `channels-e2e/`, or `functional/`. Verify other UI changes in
+the running app with `just run_local` or the `local-preview` skill.
+Keep fake HTML roots and E2E specs out of `apps/web/src/`. Test Vite configs
+use the shared app setup and explicit dependencies. Avoid `resolve.alias` and
+`resolveId` module substitutions.
+
+The presentation engine suite lives in `tests/engines/pptx/`. The onboarding,
+auth, database, and i18n suites live in `tests/ui/`. From `apps/web`, run the
+corresponding `just test-*-browser` recipe or pass the suite's
+`playwright.config.ts` to `bunx playwright test --config`.
 
 - `just test-functional` builds a production-like bundle of its fixtures and runs Playwright against it, not a dev server (fixtures that depend on dev-only behavior fail there). CI sets `FUNCTIONAL_TEST_WORKERS` and retries once; local runs default to one worker and no retries.
 - On Linux hosts whose network interfaces flap (`net::ERR_NETWORK_CHANGED`), run Vite + Playwright through `tests/view-parity/isolated-network.sh ""` (pass `""` for fixture-only suites or explicit ports for stack suites), or `bwrap --dev-bind / / --unshare-net`.
@@ -55,7 +65,6 @@ Feature Playwright fixtures live at `src/features/<name>/browser-test/playwright
 - Set `data-touch-device` on the root and call `applyTheme` (setting `data-theme-light` alone does not apply theme tokens).
 - Include the app's viewport `<meta>` tag and assert CSS viewport width when verifying phone layouts (emulation can otherwise keep a desktop layout viewport).
 - Keep fixture Vite caches separate from the native preview when running servers simultaneously.
-- Anchor Vite `resolve.alias` entries for stubs with regexes (`^name$`) rather than bare strings (which also match subpaths and fail with `Not a directory`), and stub `@service-storage` clients by name so `./graphql-soup` imports do not pull every block into the fixture bundle.
 - Cache fixtures must mount `useSyncLoginCookie`, serve fresh identity and CRM access-proof responses, preserve the source generation on direct cache writes, and include `cacheSessionExchange` in controlled urql clients.
 
 ## Instrumenting a flash, blank, or remount

@@ -112,7 +112,7 @@ macro_aws_config = { workspace = true, features = ["s3", "sqs"] }
 aws-sdk-s3 = { workspace = true }
 aws-sdk-secretsmanager = { workspace = true }
 aws-sdk-sqs = { workspace = true }
-aws-sdk-kms = { workspace = true }
+macro_kms = { workspace = true }
 axum = { workspace = true }
 axum-extra = { workspace = true }
 base64 = { workspace = true }
@@ -135,6 +135,7 @@ google_token = { workspace = true }
 html-escape = { workspace = true }
 http-body-util = { workspace = true }
 infer = { workspace = true }
+lexical_client = { workspace = true }
 lol_html = { workspace = true }
 macro_auth = { workspace = true }
 macro_cors = { workspace = true }
@@ -242,6 +243,7 @@ agent_mailbox_outbound = {workspace = true, default-features = false}
 
 [dev-dependencies]
 feature_flags_core = { workspace = true, features = ["test-utils"] }
+macro_kms = { workspace = true, features = ["fake"] }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
 tracing-opentelemetry = { workspace = true }

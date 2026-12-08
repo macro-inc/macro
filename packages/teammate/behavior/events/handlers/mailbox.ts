@@ -47,9 +47,9 @@ export type Mailing = {
 };
 
 /**
- * Whether the wake that ran for `arrival` sent an email or posted in the
- * owner's DM, by its own receipts. A wake that never started answered
- * nobody.
+ * Whether the wake that ran for `arrival` sent an email or said something
+ * in the owner's DM (a post, or an approval card), by its own receipts. A
+ * wake that never started answered nobody.
  */
 const answered = async (
   arrival: Arrival,
@@ -84,10 +84,7 @@ export const mailTurn = (arrival: Arrival, context: Mailing): Promise<void> => {
   const started = clock.now();
   let handled = true;
   /** Tells the owner, recording on the span whether it was said. */
-  const told = async (
-    span: TraceSpan,
-    notice: string
-  ): Promise<boolean> => {
+  const told = async (span: TraceSpan, notice: string): Promise<boolean> => {
     const said = await context.tellOwner(notice).then(
       () => true,
       async (error: unknown) => {
@@ -111,7 +108,7 @@ export const mailTurn = (arrival: Arrival, context: Mailing): Promise<void> => {
       const queued = millisecondsSince(arrival.receivedAt, started);
       if (queued !== undefined) span.set('mailbox.turn.queued_ms', queued);
       if (injectionRisk === 'high') {
-        handled = await told(span, screenedNotice(arrival));
+        handled = await told(span, screenedNotice());
         const result = handled ? 'told_owner' : 'notice_failed';
         span.set('mailbox.turn.result', result);
         await log.event(mailboxLog, {
@@ -129,7 +126,7 @@ export const mailTurn = (arrival: Arrival, context: Mailing): Promise<void> => {
       recordOutcome(span, turnSpan, woke);
       span.set('mailbox.turn.result', woke.kind);
       if (woke.kind === 'failed') {
-        handled = await told(span, failedNotice(arrival));
+        handled = await told(span, failedNotice());
         span.set('mailbox.turn.told_owner', handled);
         await log.event(mailboxLog, {
           message_id: messageId,

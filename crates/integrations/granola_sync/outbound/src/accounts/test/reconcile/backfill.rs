@@ -160,15 +160,14 @@ async fn backfill_and_webhook_import_a_note_as_the_same_call() {
 /// Without API access to Granola, backfill calls nothing and imports nothing.
 #[tokio::test(start_paused = true)]
 async fn backfill_without_api_access_imports_nothing() {
-    let flagged = user("a");
+    let tools_only = user("a");
     let fake = FakeConnectors::new()
-        .with_connect_app("granola", false)
-        .with_macro_connect_enabled(&flagged)
-        .with_connection(&flagged, FakeConnection::app("granola"));
+        .with_overlay("granola", "https://mcp.granola.ai/mcp")
+        .with_connection(&tools_only, FakeConnection::app("granola"));
     let connectors = Arc::new(fake.build());
     let calls = Arc::new(RecordedCalls::default());
     let service = Service {
-        repo: FakeRepo::syncing(flagged),
+        repo: FakeRepo::syncing(tools_only),
         granola: GranolaApi(connectors.clone()),
         accounts: ConnectedAccounts(connectors),
         verifier: AcceptAll,

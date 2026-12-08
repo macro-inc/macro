@@ -347,7 +347,8 @@ export function NotificationRow(props: NotificationRowProps) {
     await markAsRead();
   };
 
-  const handleCopyLink = () => copyNotificationLink(props.notification);
+  const handleCopyLink = () =>
+    copyNotificationLink(props.notification, props.entity);
 
   const bodyProps = (): BodyProps => ({
     notification: props.notification,

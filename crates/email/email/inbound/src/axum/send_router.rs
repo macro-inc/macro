@@ -74,6 +74,9 @@ pub enum SendMessageError {
     /// The inbox is busy; the same request succeeds once it settles.
     #[error("{0}")]
     Conflict(String),
+    /// The lexical service could not render the Markdown body.
+    #[error("Failed to render the email body")]
+    BodyRender(EmailErr),
     /// Internal error.
     #[error("Internal error")]
     Internal(EmailErr),
@@ -81,7 +84,10 @@ pub enum SendMessageError {
 
 impl IntoResponse for SendMessageError {
     fn into_response(self) -> axum::response::Response {
-        if matches!(self, SendMessageError::Internal(_)) {
+        if matches!(
+            self,
+            SendMessageError::Internal(_) | SendMessageError::BodyRender(_)
+        ) {
             tracing::error!(error=?self, "send message error");
         }
 
@@ -90,6 +96,7 @@ impl IntoResponse for SendMessageError {
             SendMessageError::NotFound(_) => StatusCode::NOT_FOUND,
             SendMessageError::ConfirmationRequired => StatusCode::FORBIDDEN,
             SendMessageError::Conflict(_) => StatusCode::CONFLICT,
+            SendMessageError::BodyRender(_) => StatusCode::BAD_GATEWAY,
             SendMessageError::Internal(_) => StatusCode::INTERNAL_SERVER_ERROR,
         };
 
@@ -119,6 +126,7 @@ impl From<EmailErr> for SendMessageError {
             | EmailErr::UnverifiedSendingAlias { .. }
             | EmailErr::SendAsPermissionRequired => SendMessageError::Validation(err.to_string()),
             EmailErr::Contended => SendMessageError::Conflict(err.to_string()),
+            EmailErr::BodyRenderFailed(_) => SendMessageError::BodyRender(err),
             _ => SendMessageError::Internal(err),
         }
     }
@@ -137,6 +145,7 @@ impl From<EmailErr> for SendMessageError {
         (status = 403, body = ErrorResponse, description = "An agent's program asked to send; it must go through a review or a confirmed send"),
         (status = 404, body = ErrorResponse),
         (status = 500, body = ErrorResponse),
+        (status = 502, body = ErrorResponse, description = "The Markdown body could not be rendered"),
     )
 )]
 #[tracing::instrument(

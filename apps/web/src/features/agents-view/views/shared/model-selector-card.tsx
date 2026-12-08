@@ -6,6 +6,7 @@ import { useUnifiedModelSelector } from '../../components/unified-model-selector
 import { ThinkingSlider } from '../../components/unified-model-selector/thinking-slider';
 import { speedChoices } from '../../core/model-selection';
 import { MACRO_PERSONA_ID } from '../../core/roster';
+import { ModelSelectorDefaultFooter } from './model-selector-default-footer';
 import { ModelSelectorIdentity } from './model-selector-identity';
 import { ModelSelectorModelRow } from './model-selector-model-row';
 import { SpeedButton } from './speed-button';
@@ -72,6 +73,14 @@ export function ModelSelectorCard(props: {
             />
           </Show>
         </div>
+      </Show>
+      <Show when={state.defaults}>
+        {(defaults) => (
+          <ModelSelectorDefaultFooter
+            defaults={defaults()}
+            mobile={props.mobile}
+          />
+        )}
       </Show>
     </div>
   );

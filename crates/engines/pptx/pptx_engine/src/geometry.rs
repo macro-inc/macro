@@ -74,6 +74,11 @@ pub fn preset(name: &str, w: f64, h: f64, adjust: &[Adjust]) -> Option<ShapeGeom
 
 /// One sub-path of a preset outline as SVG path data, for previews.
 #[derive(Clone, Debug, PartialEq, serde::Serialize)]
+#[cfg_attr(
+    feature = "typescript",
+    derive(specta::Type),
+    serde(rename = "PresetPath")
+)]
 pub struct SvgPath {
     /// SVG path data in points.
     pub d: String,

@@ -51,17 +51,26 @@ impl<S: Storage> Engine<S> {
         scope: &HydrationScope,
         projections: Vec<ProjectionMutation>,
     ) -> Result<HydrationWriteResult, EngineError<S::Error>> {
-        if scope.identity.is_empty()
-            || write.identity != Some(scope.identity.as_str())
-            || self.stored_storage_generation().await? != Some(scope.storage_generation)
-            || self
-                .current_identity()
-                .await?
-                .is_some_and(|identity| identity != scope.identity)
-        {
+        if !self.admits_hydration_scope(write.identity, scope).await? {
             return Err(EngineError::StaleHydrationScope);
         }
         self.hydrate_query_fenced(write, normalization, projections, scope.contact_fence)
             .await
+    }
+
+    /// Whether a hydrate in `scope` answered for `identity` would be written
+    /// now, rather than rejected as stale. It writes nothing.
+    pub async fn admits_hydration_scope(
+        &mut self,
+        identity: Option<&str>,
+        scope: &HydrationScope,
+    ) -> Result<bool, EngineError<S::Error>> {
+        Ok(!scope.identity.is_empty()
+            && identity == Some(scope.identity.as_str())
+            && self.stored_storage_generation().await? == Some(scope.storage_generation)
+            && self
+                .current_identity()
+                .await?
+                .is_none_or(|identity| identity == scope.identity))
     }
 }

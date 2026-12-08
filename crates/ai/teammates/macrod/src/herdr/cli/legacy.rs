@@ -7,7 +7,7 @@ use std::time::Duration;
 use serde::Deserialize;
 use serde_json::Value;
 
-use super::{AgentInfo, AgentLaunch, HerdrError, Window, run};
+use super::{AgentInfo, AgentLaunch, AgentStatus, HerdrError, Window, run};
 use crate::herdr::wire::AgentState;
 
 /// The agent source macrod reports under. herdr scopes reported state per
@@ -140,9 +140,8 @@ impl Legacy {
                 .unwrap_or_default(),
             status: answer
                 .pointer("/result/agent/agent_status")
-                .and_then(Value::as_str)
-                .unwrap_or("unknown")
-                .to_owned(),
+                .and_then(|status| AgentStatus::deserialize(status).ok())
+                .unwrap_or_default(),
             session_id: answer
                 .pointer("/result/agent/agent_session/value")
                 .and_then(Value::as_str)

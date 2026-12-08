@@ -12,6 +12,7 @@ export default {
   viewDiscussion: 'View discussion',
   startDiscussion: 'Start a discussion',
   addToDiscussion: 'Add to the discussion…',
+  discussionViewOnly: 'You have view-only access.',
   discussionUnavailable: 'Discussion is unavailable for this item.',
   discussionLoadError: 'Could not load discussion.',
   loadEarlierMessages: 'Load earlier messages',
@@ -89,4 +90,8 @@ export default {
   previewOriginalUnavailable:
     'The original file is no longer available. Upload it again.',
   tryAgain: 'Try again',
+  bot: 'Bot',
+  team: 'Team',
+  guest: 'Guest',
+  guestAuthor: '{{name}} (Guest)',
 };

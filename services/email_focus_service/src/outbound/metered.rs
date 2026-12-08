@@ -20,11 +20,12 @@ use {
     ai_usage_outbound::PgUsageRepo,
 };
 use {
-    email_core::focus::ClassifierLane, email_core::focus::FocusClassifier,
-    email_core::focus::FocusClassifierError, email_core::focus::FocusInbox,
-    email_core::focus::FocusInboxOwner, email_core::focus::FocusMail,
-    email_core::focus::FocusRecord, email_core::focus::FocusStore, email_core::focus::StaleThread,
-    email_core::focus::ThreadFocus,
+    email_core::focus::ClassifierLane, email_core::focus::FocusCheck,
+    email_core::focus::FocusClassifier, email_core::focus::FocusClassifierError,
+    email_core::focus::FocusInbox, email_core::focus::FocusInboxOwner,
+    email_core::focus::FocusInboxProgress, email_core::focus::FocusMail,
+    email_core::focus::FocusRecord, email_core::focus::FocusStore, email_core::focus::StalePage,
+    email_core::focus::StaleQuery, email_core::focus::StaleThread, email_core::focus::ThreadFocus,
 };
 
 use crate::metrics::{FocusMetrics, Metric};
@@ -269,28 +270,57 @@ impl<S: FocusStore> FocusStore for TimedStore<S> {
         self.inner.save(record).await
     }
 
-    async fn stale_threads(
-        &self,
-        link_id: Uuid,
-        since: DateTime<Utc>,
-        mail_since: Option<DateTime<Utc>>,
-        after: Option<StaleThread>,
-        limit: i64,
-    ) -> Result<Vec<StaleThread>, Report> {
+    async fn stale_threads(&self, query: &StaleQuery) -> Result<StalePage, Report> {
         let started = Instant::now();
-        let threads = self
-            .inner
-            .stale_threads(link_id, since, mail_since, after, limit)
-            .await;
-        if threads.is_ok() {
+        let page = self.inner.stale_threads(query).await;
+        if page.is_ok() {
             self.metrics
                 .observe(Metric::StaleThreadsSeconds, started.elapsed().as_secs_f64());
         }
-        threads
+        page
     }
 
-    async fn inboxes_with_focus(&self) -> Result<Vec<FocusInboxOwner>, Report> {
-        self.inner.inboxes_with_focus().await
+    async fn record_check(&self, check: &FocusCheck) -> Result<(), Report> {
+        self.inner.record_check(check).await
+    }
+
+    async fn recheck_senders(
+        &self,
+        link_id: Uuid,
+        senders: &[String],
+        since: DateTime<Utc>,
+    ) -> Result<Vec<StaleThread>, Report> {
+        self.inner.recheck_senders(link_id, senders, since).await
+    }
+
+    async fn inbox_progress(&self) -> Result<Vec<FocusInboxProgress>, Report> {
+        self.inner.inbox_progress().await
+    }
+
+    async fn inbox_top_filled(&self, link_id: Uuid, at: DateTime<Utc>) -> Result<(), Report> {
+        self.inner.inbox_top_filled(link_id, at).await
+    }
+
+    async fn inbox_filled(
+        &self,
+        link_id: Uuid,
+        at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> Result<(), Report> {
+        self.inner.inbox_filled(link_id, at, full_read_at).await
+    }
+
+    async fn inbox_read(
+        &self,
+        link_id: Uuid,
+        read_at: DateTime<Utc>,
+        full_read_at: Option<DateTime<Utc>>,
+    ) -> Result<(), Report> {
+        self.inner.inbox_read(link_id, read_at, full_read_at).await
+    }
+
+    async fn forget_inboxes(&self, link_ids: &[Uuid]) -> Result<(), Report> {
+        self.inner.forget_inboxes(link_ids).await
     }
 
     async fn syncing_inboxes(&self) -> Result<Vec<FocusInboxOwner>, Report> {

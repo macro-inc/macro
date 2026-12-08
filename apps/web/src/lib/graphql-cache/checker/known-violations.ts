@@ -16,6 +16,16 @@ export type KnownViolation = ViolationKey & {
 
 export const KNOWN_VIOLATIONS: KnownViolation[] = [
   {
+    symptom: 'L4:draft waited too long',
+    faults: ['hang-coordinator'],
+    reordered: false,
+    cause:
+      'A draft its page already sent waits for a coordinator that runs no ' +
+      'code until it runs again: the page asks whether the coordinator is ' +
+      'still there only when a read times out, and connecting again would ' +
+      'end the draft as uncertain and cut off settlements it holds.',
+  },
+  {
     symptom: 'S8:answered head still queued (unsettled)',
     faults: ['freeze', 'hide', 'open-newer', 'thaw'],
     reordered: false,

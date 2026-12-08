@@ -1,4 +1,3 @@
-import { UserIcon } from '@core/component/UserIcon';
 import { useUnfurl } from '@core/signal/unfurl';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
@@ -31,12 +30,19 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { AssigneeAvatar } from '../../agent-assignee/AgentPortrait';
+import type { DependencyMember } from '../../core/task-dependencies';
 import { EntityDisplayName } from '../EntityDisplayName';
+import { TaskReference } from '../TaskReference';
 import { PropertyValueIcon } from './PropertyValueIcon';
 
 type PropertyTooltipProps = ParentProps<{
   property: Property;
   trailingAction?: JSX.Element;
+  /** The text the pill shows in place of the value, such as a date range. */
+  valueText?: string;
+  icon?: JSX.Element;
+  taskMembers?: readonly DependencyMember[];
 }>;
 
 /**
@@ -48,6 +54,8 @@ export const PropertyTooltip = (props: PropertyTooltipProps): JSX.Element => {
     <TooltipWrapper
       property={props.property}
       trailingAction={props.trailingAction}
+      valueText={props.valueText}
+      icon={props.icon}
     >
       <Switch>
         <Match when={isStringProperty(props.property) && props.property}>
@@ -69,7 +77,12 @@ export const PropertyTooltip = (props: PropertyTooltipProps): JSX.Element => {
           {(property) => <SelectTooltipContent property={property()} />}
         </Match>
         <Match when={isEntityProperty(props.property) && props.property}>
-          {(property) => <EntityTooltipContent property={property()} />}
+          {(property) => (
+            <EntityTooltipContent
+              property={property()}
+              taskMembers={props.taskMembers}
+            />
+          )}
         </Match>
         <Match when={isLinkProperty(props.property) && props.property}>
           {(property) => <LinkTooltipContent property={property()} />}
@@ -114,15 +127,22 @@ const TooltipWrapper = (props: PropertyTooltipProps) => {
         >
           <div class="flex min-w-0 items-center gap-2 text-ink-muted">
             <Show
-              when={isProject()}
+              when={props.icon}
               fallback={
-                <PropertyDataTypeIcon
-                  property={props.property}
-                  class="size-3.5 shrink-0 text-ink-muted"
-                />
+                <Show
+                  when={isProject()}
+                  fallback={
+                    <PropertyDataTypeIcon
+                      property={props.property}
+                      class="size-3.5 shrink-0 text-ink-muted"
+                    />
+                  }
+                >
+                  <ProjectIcon class="size-3.5 shrink-0" />
+                </Show>
               }
             >
-              <ProjectIcon class="size-3.5 shrink-0" />
+              {props.icon}
             </Show>
             <span class="min-w-0 text-xs">{props.property.displayName}</span>
           </div>
@@ -248,6 +268,7 @@ const SelectValueIcon = (props: {
 
 const EntityTooltipContent = (props: {
   property: Property & { valueType: 'ENTITY' };
+  taskMembers?: readonly DependencyMember[];
 }) => {
   const entities = () => props.property.value ?? [];
   const isUserType = () => props.property.specificEntityType === 'USER';
@@ -259,6 +280,21 @@ const EntityTooltipContent = (props: {
           <div class="flex flex-col gap-1.5">
             <For each={entities()}>
               {(entity) => <UserEntityItem entity={entity} />}
+            </For>
+          </div>
+        </Match>
+        <Match when={props.property.specificEntityType === 'TASK'}>
+          <div class="flex w-full flex-col gap-1.5">
+            <For
+              each={
+                props.taskMembers ??
+                entities().map((entity) => ({
+                  id: entity.entity_id,
+                  visible: true,
+                }))
+              }
+            >
+              {(member) => <TaskReference {...member} size={16} link />}
             </For>
           </div>
         </Match>
@@ -301,7 +337,11 @@ const UserEntityItem = (props: { entity: EntityReference }) => {
   return (
     <ValueContainer>
       <div class="size-4 rounded-full overflow-hidden shrink-0">
-        <UserIcon id={props.entity.entity_id} isDeleted={false} size="fill" />
+        <AssigneeAvatar
+          id={props.entity.entity_id}
+          isDeleted={false}
+          size="fill"
+        />
       </div>
       <span class="min-w-0 truncate max-w-37.5">{name()}</span>
     </ValueContainer>

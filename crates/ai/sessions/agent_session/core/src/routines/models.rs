@@ -39,28 +39,25 @@ pub struct PrepareRoutineSession {
     /// Caller-generated UUIDv7, allocated before awaiting preparation.
     pub session_id: AgentSessionId,
     /// Who is starting the session: a routine for the scheduler, the user
-    /// for a coding agent dispatched on their behalf. Older schedulers omit it.
+    /// for a coding agent dispatched on their behalf.
     #[serde(default)]
     pub source: SessionSource,
-    /// Whether a routine's run is listed, from the routine's setting. Older
-    /// schedulers omit it along with `source`.
+    /// Whether a routine's run is listed, from the routine's setting.
     #[serde(default)]
     pub visibility: SessionVisibility,
-    /// What opened the session. Older schedulers omit it.
+    /// What opened the session.
     #[serde(
         default,
         skip_serializing_if = "trigger_context::TriggerOrigin::is_unknown"
     )]
     pub origin: trigger_context::TriggerOrigin,
-    /// Whether the session's in-process turns are billed to its owner. Older
-    /// schedulers omit it and get `Billable`, as every session was.
+    /// Whether the session's in-process turns are billed to its owner.
     #[serde(default, skip_serializing_if = "SessionBilling::is_billable")]
     pub billing: SessionBilling,
     /// Instructions the session keeps for every turn, snapshotted when it
     /// opens. A background session puts them in its cached prompt prefix
     /// (see `agent_inmem`), so text every opener of its kind sends belongs
-    /// here and what is particular to one request in the prompt. Older
-    /// schedulers omit it.
+    /// here and what is particular to one request in the prompt.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub instructions: Option<String>,
 }

@@ -22,9 +22,9 @@ const REQUEST_TIMEOUT: Duration = Duration::from_secs(60);
 /// Which of the two test accounts.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccountKind {
-    /// The `@macro.com` account, on the Connect rollout.
+    /// The `@macro.com` account.
     Flagged,
-    /// The account off the rollout.
+    /// The other test account.
     Unflagged,
 }
 

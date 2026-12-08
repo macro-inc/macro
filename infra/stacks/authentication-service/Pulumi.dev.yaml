@@ -1,4 +1,6 @@
 config:
+  # Enable after this environment runs the authentication image with RPC on 8445.
+  authentication-service:register_rpc_targets: false
   aws-native:region: us-east-1
   aws:region: us-east-1
   authentication-service:macro_db_secret_key: macro-db-dev

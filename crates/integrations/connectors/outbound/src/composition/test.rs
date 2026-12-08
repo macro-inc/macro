@@ -1,8 +1,8 @@
 //! The composed services over the real native store and overlay table, with
-//! Pipedream and Connect unconfigured and the account link unreachable.
+//! Pipedream unconfigured and the account link unreachable.
 
 use super::*;
-use connectors_core::models::{AddedBy, ConnectorKey, ServerUrl, Status};
+use connectors_core::models::{AddedBy, ConnectorId, ConnectorKey, ServerUrl, Status};
 use connectors_core::service::{ConnectionManagementService, McpConnectionsService};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -29,8 +29,9 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
         #[cfg(feature = "providers")]
         mcp_pre_registered: PreRegisteredProviders::empty(),
         pipedream: None,
-        connect: None,
+        connector: None,
         feature_flags: None,
+        connect_v2_local_rollout: false,
     };
     let redis = Arc::new(redis::Client::open("redis://127.0.0.1:9").unwrap());
     let auth_service = AuthServiceClient::new("internal-key".to_owned(), NOWHERE.to_owned());
@@ -78,13 +79,46 @@ async fn the_routes_get_a_catalog_and_sign_ins_over_the_same_services(pool: PgPo
     let composed = compose(config, pool, redis, auth_service).unwrap();
     let owner = MacroUserIdStr::parse_from_str(OWNER).unwrap();
 
-    // Without Pipedream the catalog is empty, not an error.
+    // Without Pipedream the catalog is every app a native source connects,
+    // with its shipped name, description, icon and categories.
     let page = composed
         .catalog
-        .search(&owner, Some("linear"), None, None)
+        .search(&owner, Some("airtable"), None, None)
         .await
         .unwrap();
-    assert!(page.apps.is_empty());
+    let airtable = page
+        .apps
+        .iter()
+        .find(|app| app.id.as_str() == "airtable_oauth")
+        .unwrap();
+    assert_eq!(airtable.name, "Airtable");
+    assert!(airtable.description.is_some());
+    assert!(airtable.icon_url.is_some());
+    assert!(!airtable.categories.is_empty());
+    let browsed = composed
+        .catalog
+        .search(&owner, None, None, Some(50))
+        .await
+        .unwrap();
+    assert_eq!(browsed.apps.len(), 50);
+    assert!(browsed.next_cursor.is_some());
+    // The account link's GitHub is in it; an app only Pipedream serves is
+    // not, since nothing could connect it.
+    let github = composed
+        .catalog
+        .inspect(&owner, &ConnectorId::github())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(github.app.name, "GitHub");
+    assert!(
+        composed
+            .catalog
+            .inspect(&owner, &ConnectorId::parse("gmail").unwrap())
+            .await
+            .unwrap()
+            .is_none()
+    );
 
     assert_eq!(
         composed.sign_ins.client_metadata()["client_id"],

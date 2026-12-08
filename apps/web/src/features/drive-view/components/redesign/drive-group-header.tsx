@@ -5,12 +5,11 @@ import { type JSX, Show } from 'solid-js';
 /**
  * Canonical Macro group header modeled on Tasks' `TaskGroupHeader` /
  * `SoupSectionHeader`: raised `<Layer depth={2}>` surface pill with a
- * collapsible disclosure chevron, optional icon, label, count badge, and hint.
+ * collapsible disclosure chevron, optional icon, label, and count badge.
  */
 export function DriveGroupHeader(props: {
   title: string;
   count: number;
-  hint?: string;
   icon?: JSX.Element;
   expanded: boolean;
   onToggle: () => void;
@@ -60,13 +59,6 @@ export function DriveGroupHeader(props: {
               <span class="shrink-0 rounded-full bg-ink/10 px-1.5 py-px text-xs font-medium tabular-nums text-ink-extra-muted">
                 {props.count}
               </span>
-              <Show when={props.hint}>
-                {(hint) => (
-                  <span class="hidden truncate font-normal text-ink-subtle sm:inline">
-                    · {hint()}
-                  </span>
-                )}
-              </Show>
             </div>
           </div>
         </button>

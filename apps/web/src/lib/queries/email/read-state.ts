@@ -1,4 +1,3 @@
-import type { CacheHost } from '@graphql-cache/host/types';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import {
   markGraphqlEmailThreadSeen,
@@ -11,6 +10,7 @@ import {
 } from '@service-storage/graphql-soup';
 import { queryAccountSession } from '../auth/account-scope';
 import { getEmailListRevalidations } from './list-revalidations';
+import { observeEmailMutationSettlement } from './observe-mutation-settlement';
 
 export type MarkThreadAsSeenParams = {
   threadId: string;
@@ -54,26 +54,6 @@ export async function markEmailThreadSeen(
   );
 }
 
-function observeUnreadSettlement(host: CacheHost, uuid: string) {
-  const session = queryAccountSession();
-  let finish!: (result: UnreadSettlement) => void;
-  const settlement = new Promise<UnreadSettlement>((resolve) => {
-    finish = (result) => {
-      unsubscribe();
-      unsubscribeGeneration();
-      resolve(queryAccountSession() === session ? result : undefined);
-    };
-  });
-  const unsubscribe = host.onMutationSettled((result) => {
-    if (result.mutationUuid !== uuid) return;
-    finish(result.status === 'superseded' ? undefined : result.status);
-  });
-  const unsubscribeGeneration = host.onCacheGenerationChanged((change) => {
-    if (change.queue === 'reset') finish(undefined);
-  });
-  return { settlement, stop: () => finish(undefined) };
-}
-
 export async function markEmailThreadUnread(
   { threadId }: MarkThreadAsUnreadParams,
   observeQueuedSettlement: boolean
@@ -84,7 +64,7 @@ export async function markEmailThreadUnread(
   const host = observeQueuedSettlement ? getGraphqlCacheHost() : undefined;
   const uuid = host && crypto.randomUUID();
   const tracked =
-    host && uuid ? observeUnreadSettlement(host, uuid) : undefined;
+    host && uuid ? observeEmailMutationSettlement(host, uuid) : undefined;
   let queued = false;
   try {
     const disposition = await markGraphqlEmailThreadUnread(
@@ -94,7 +74,13 @@ export async function markEmailThreadUnread(
       uuid
     );
     queued = disposition === 'queued';
-    if (queued) return { kind: 'queued', settlement: tracked?.settlement };
+    if (queued)
+      return {
+        kind: 'queued',
+        settlement: tracked?.settlement.then((result) =>
+          result?.status === 'superseded' ? undefined : result?.status
+        ),
+      };
     return { kind: 'committed' };
   } finally {
     if (!queued) tracked?.stop();

@@ -12,7 +12,7 @@
 //! - [`DataKeyWrapper`] and [`DataKey`]: one long-lived data key per owner,
 //!   unwrapped once, sealing many small values (the WhatsApp device store).
 //!
-//! Every feature uses one layout, built by [`EncryptionContext::new`]. Three
+//! Every feature uses one layout, built by [`EncryptionContext::new`]. Four
 //! features wrote rows before it existed and spell theirs with
 //! [`EncryptionContext::unmigrated`] until a migration re-encrypts them.
 

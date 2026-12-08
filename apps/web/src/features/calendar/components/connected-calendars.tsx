@@ -56,6 +56,7 @@ export function ConnectedCalendars(props: {
       <SettingsCard>
         <SettingsRow
           label={t('calendar.calendarAccounts')}
+          target="Calendar accounts"
           description={
             <Show
               when={accountNeedingPermission()}

@@ -42,6 +42,7 @@ pub use smartart::{SmartArtEdit, SmartArtItem, SmartArtPosition, SmartArtTarget}
 
 /// One edit operation.
 #[derive(Clone, Debug, PartialEq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 // utoipa ignores `rename_all_fields`, so each struct variant repeats it.
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
@@ -478,6 +479,7 @@ pub enum EditOp {
         /// Slide id.
         slide: u32,
         /// The fill (`None` removes the override, inheriting the layout background).
+        #[serde(default)]
         fill: Option<FillSpec>,
     },
     // ---- charts ----
@@ -1365,6 +1367,7 @@ pub enum EditOp {
 
 /// Something an edit created.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]
@@ -1380,6 +1383,7 @@ pub struct Created {
 
 /// The outcome of applying a batch of operations.
 #[derive(Clone, Debug, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[cfg_attr(feature = "typescript", derive(specta::Type))]
 #[cfg_attr(feature = "schema", derive(schemars::JsonSchema))]
 #[cfg_attr(feature = "openapi", derive(utoipa::ToSchema))]
 #[serde(rename_all = "camelCase")]

@@ -43,9 +43,7 @@ async function fillLabCredentials(
   }
   // Connecting with the servers named confirms them.
   await expect(
-    dialog.getByText('Macro will sign in to maillab.example.net', {
-      exact: false,
-    })
+    dialog.getByText('maillab.example.net', { exact: true })
   ).toBeVisible();
   await dialog.getByLabel('Password or app password').fill('pass');
 }
@@ -139,7 +137,7 @@ for (const mobile of [false, true]) {
           // Exercise the ordinary manual path instead of changing product DNS policy.
           await page
             .getByRole('dialog')
-            .getByRole('button', { name: /^Other email \(IMAP \/ SMTP\)/ })
+            .getByRole('button', { name: /^Other/ })
             .click();
           const dialog = page.getByRole('dialog');
           await fillLabCredentials(dialog, email, true);

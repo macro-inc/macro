@@ -38,8 +38,8 @@ struct TestEnrollment {
 }
 
 impl FleetEnrollment for TestEnrollment {
-    async fn claimed(&self, pairing: PairingId) -> Result<bool, EnrollmentIssueError> {
-        assert_eq!(pairing, PairingId::new_from_uuid(Uuid::from_u128(1)));
+    async fn claimed(&self, pairing: Option<PairingId>) -> Result<bool, EnrollmentIssueError> {
+        assert_eq!(pairing, Some(PairingId::new_from_uuid(Uuid::from_u128(1))));
         Ok(self.claimed)
     }
 
@@ -48,13 +48,13 @@ impl FleetEnrollment for TestEnrollment {
         Ok(Enrollment {
             computer_id: COMPUTER_ID,
             generation: EnrollmentGeneration::new(1),
-            pairing_id: PairingId::new_from_uuid(Uuid::from_u128(1)),
-            device_secret: DeviceSecret::new("fixture-pairing-value".to_owned()),
+            claim: hosted_runtimes_core::enrollment::EnrollmentClaim::Person {
+                pairing_id: PairingId::new_from_uuid(Uuid::from_u128(1)),
+                device_secret: DeviceSecret::new("fixture-pairing-value".to_owned()),
+            },
             name: ComputerName::try_new("Fixture computer").unwrap(),
             deployment: hosted_runtimes_core::fakes::deployment(),
             traceparent: None,
-            role: hosted_runtimes_core::enrollment::ComputerRole::Person,
-            guest_secret: None,
         })
     }
 }
@@ -215,7 +215,7 @@ struct AgentEnrollment {
 }
 
 impl FleetEnrollment for AgentEnrollment {
-    async fn claimed(&self, _: PairingId) -> Result<bool, EnrollmentIssueError> {
+    async fn claimed(&self, _: Option<PairingId>) -> Result<bool, EnrollmentIssueError> {
         Ok(false)
     }
 
@@ -299,5 +299,12 @@ async fn a_computer_is_created_and_recreated_from_the_image_it_is_given() {
         let created = runner.created.lock().unwrap();
         assert_eq!(created.last().map(String::as_str), Some(expected));
         assert!(created.contains(&format!("{IMAGE_LABEL}={expected}")));
+        // Only a person's computer has a harness pairing.
+        assert_eq!(
+            created
+                .iter()
+                .any(|arg| arg.starts_with(&format!("{PAIRING_LABEL}="))),
+            !agent
+        );
     }
 }

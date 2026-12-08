@@ -4261,6 +4261,33 @@ impl From<CallCodeCheckConventions> for CallJob {
     }
 }
 
+/// Calls `./.github/workflows/code_check_repository.yml` (repository checks), defined in `workflows/code_check_repository.rs`.
+#[must_use]
+pub struct CallCodeCheckRepository(CallJob);
+
+impl CallCodeCheckRepository {
+    /// A job calling the workflow, with its required inputs set.
+    pub fn new() -> Self {
+        Self(CallJob::new("./.github/workflows/code_check_repository.yml"))
+    }
+
+    /// Passes every secret the caller can read (`secrets: inherit`).
+    pub fn inherit_secrets(self) -> Self {
+        Self(self.0.inherit_secrets())
+    }
+
+    /// The job, to set its name, `needs`, condition or permissions.
+    pub fn job(self) -> CallJob {
+        self.0
+    }
+}
+
+impl From<CallCodeCheckRepository> for CallJob {
+    fn from(call: CallCodeCheckRepository) -> Self {
+        call.0
+    }
+}
+
 /// Calls `./.github/workflows/deploy_ai_editing_worker.yml` (Deploy AI Editing Worker), defined in `workflows/deploy_ai_editing_worker.rs`.
 #[must_use]
 pub struct CallDeployAiEditingWorker(CallJob);

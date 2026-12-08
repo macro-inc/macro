@@ -15,7 +15,7 @@ use std::{collections::HashMap, future::Future};
 use uuid::Uuid;
 
 /// Bot repository.
-#[cfg_attr(feature = "test-utils", mockall::automock(type Err = anyhow::Error;))]
+#[cfg_attr(any(test, feature = "test-utils"), mockall::automock(type Err = anyhow::Error;))]
 pub trait BotRepo: Send + Sync + 'static {
     /// Repository error.
     type Err: Into<anyhow::Error> + Send;

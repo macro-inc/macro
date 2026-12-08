@@ -7,6 +7,7 @@ import {
   useCalendarGuestInvitesFlag,
   useCalendarInvitationForwardFlag,
 } from '@app/features/calendar/hooks/use-calendar-ui-flag';
+import { CALENDAR_COMPOSER_DOCK_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
 import { createCalendarPanelPlacement } from '@app/features/calendar/primitives/create-calendar-panel-placement';
 import {
   type CalendarEvent,
@@ -16,6 +17,7 @@ import {
 import {
   canDeleteCalendarEvent,
   canEditCalendarEvent,
+  canRsvpToCalendarEvent,
 } from '@app/features/calendar/utils/event-interaction';
 import { eventEmailRecipients } from '@app/features/calendar/utils/guest-emails';
 import { handleOpenEventOutsidePress } from '@app/features/calendar/utils/open-event-outside-press';
@@ -31,6 +33,7 @@ import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import { toast } from '@core/component/Toast/Toast';
 import { isMobile } from '@core/mobile/isMobile';
+import { virtualKeyboardVisible } from '@core/mobile/virtualKeyboard';
 import { openExternalUrl } from '@core/util/url';
 import ArrowBendUpRightIcon from '@icon/system/regular/arrow-bend-up-right.svg';
 import DownloadSimpleIcon from '@icon/system/regular/download-simple.svg';
@@ -48,6 +51,7 @@ import type { EventReminderOverride } from '@service-storage/generated/schemas/e
 import {
   Button,
   CopyButton,
+  cn,
   DeleteDialog,
   Layer,
   type ManagedDialogProps,
@@ -194,6 +198,7 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
   );
   const canEdit = () => canEditCalendarEvent(props.event);
   const canDelete = () => canDeleteCalendarEvent(props.event);
+  const canRsvp = () => canRsvpToCalendarEvent(props.event);
   const openEditor = () => {
     openEventComposer({ event: props.event });
     props.onOpenChange(false);
@@ -297,7 +302,9 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
               </Show>
             </div>
           </div>
-          <MobileDrawer.ScrollBody>
+          <MobileDrawer.ScrollBody
+            class={canRsvp() ? 'rounded-b-none pb-0' : undefined}
+          >
             <EveryoneElseDeclinedNotice
               event={props.event}
               canEdit={canEdit()}
@@ -333,10 +340,19 @@ function EventDetailsDrawer(props: EventDetailsOverlayProps) {
                 closeDetails={() => props.onOpenChange(false)}
               />
             </Show>
-            <Show when={!props.event.teamProjection}>
-              <EventRsvpSection event={props.event} buttonSize="md" />
-            </Show>
           </MobileDrawer.ScrollBody>
+          <Show when={canRsvp()}>
+            <footer
+              class={cn(
+                'shrink-0',
+                virtualKeyboardVisible()
+                  ? 'pb-4'
+                  : 'pb-[max(16px,var(--mobile-sheet-safe-padding))]'
+              )}
+            >
+              <EventRsvpSection event={props.event} buttonSize="md" />
+            </footer>
+          </Show>
         </MobileDrawer.Content>
       </MobileDrawer.Portal>
     </MobileDrawer>
@@ -572,7 +588,18 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
         </Show>
         <Layer depth={3}>
           <Popover.Content
-            class="portal-scope z-modal max-w-[var(--kb-popper-content-available-width)] outline-none"
+            ref={content}
+            class="portal-scope menu-surface z-modal flex w-96 max-w-[var(--kb-popper-content-available-width)] flex-col outline-none"
+            classList={{
+              'rounded-none border-r border-edge shadow-none': docked(),
+            }}
+            style={{
+              height: docked() ? `${dockRect()?.height ?? 0}px` : undefined,
+              width: docked()
+                ? `${dockRect()?.width ?? CALENDAR_COMPOSER_DOCK_WIDTH}px`
+                : undefined,
+              'max-height': `${maxHeight()}px`,
+            }}
             onInteractOutside={(event) => {
               if (pinned()) event.preventDefault();
               else handleOpenEventOutsidePress(event);
@@ -604,21 +631,12 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
             <Show when={!docked()}>
               <Popover.Arrow class="fill-surface" />
             </Show>
-            <div
-              ref={content}
-              class="flex w-96 max-w-[calc(100vw-32px)] flex-col overflow-hidden menu-surface"
-              style={{
-                height: docked() ? `${dockRect()?.height ?? 0}px` : undefined,
-                width: docked() ? `${dockRect()?.width ?? 384}px` : undefined,
-                'max-height': `${maxHeight()}px`,
-              }}
-            >
+            <div class="flex min-h-0 flex-1 flex-col overflow-hidden rounded-[inherit]">
               <Popover.Title class="sr-only">{props.event.title}</Popover.Title>
               <div
                 class="flex shrink-0 cursor-grab touch-none select-none items-center justify-end gap-1 px-2 pt-2"
                 onPointerDown={drag.start}
               >
-                <div class="min-h-7 flex-1" />
                 <Show when={host}>
                   <Button
                     variant="ghost"
@@ -642,6 +660,7 @@ function EventDetailsPopover(props: EventDetailsPopoverProps) {
                     <SidePanelIcon class="size-4" />
                   </Button>
                 </Show>
+                <div class="min-h-7 flex-1" />
                 <Show when={!props.event.teamProjection}>
                   <CopyButton
                     aria-label={t('calendar.copyEvent')}

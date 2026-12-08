@@ -24,9 +24,9 @@ CACHE_BENCH_DATA=<data> CACHE_BENCH_REUSE=1 CACHE_BENCH_RUNS=5 \
 - Channels (`chat` tier) and contention: the same test with `--exact`
   `engine::test::channels::native_channel_batches_bench` or
   `engine::test::contention::native_contention_bench`.
-- Browser: `just build-cache-wasm`, build with
-  `browser-test/bench.vite.config.ts`, package with
-  `apps/web/scripts/cache-wasm/cli.ts package-dist`, run `bench-runner.ts`.
+- Browser: `just build-cache-wasm`, build with `browser-test/bench.vite.config.ts`,
+  package with `apps/web/scripts/cache-wasm/cli.ts package-dist`, run
+  `bench-runner.ts` (`--burst N`: reads while N network writes are queued).
 - Parity: run `native_cache_parity_dump` (`CACHE_BENCH_DUMP=<file>`) on old and
   new code over one seeded database and `cmp` the dumps.
 - A/B: alternate builds over one seeded database, two rounds each; compare

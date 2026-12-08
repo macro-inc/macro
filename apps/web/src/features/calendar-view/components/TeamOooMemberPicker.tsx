@@ -1,6 +1,7 @@
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import { t } from '@app/lib/i18n';
 import { PickerSheet } from '@components/app/mobile/PickerSheet';
+import { sheetActionClasses } from '@components/app/mobile/SheetFooter';
 import { idToDisplayName, idToEmail } from '@core/user';
 import { Popover } from '@kobalte/core/popover';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
@@ -58,7 +59,7 @@ export function TeamOooMemberPicker(props: {
   // Pressing an action keeps focus in the search, as picking a row does, so
   // the phone keyboard stays up.
   const keepSearchFocus = (event: Event) => event.preventDefault();
-  const size = () => (props.sheet ? 'sheet' : 'xs');
+  const size = () => (props.sheet ? 'lg' : 'xs');
 
   return (
     <div class={cn(props.sheet && 'flex min-h-0 flex-1 flex-col')}>
@@ -73,6 +74,7 @@ export function TeamOooMemberPicker(props: {
         <Button
           variant="ghost"
           size={size()}
+          class={props.sheet ? sheetActionClasses() : undefined}
           onClick={() =>
             props.choice.setMembers(
               props.choice.members().map((member) => member.user_id)
@@ -84,6 +86,7 @@ export function TeamOooMemberPicker(props: {
         <Button
           variant="ghost"
           size={size()}
+          class={props.sheet ? sheetActionClasses() : undefined}
           onClick={() => props.choice.resetMembers()}
         >
           {t('calendar.reset')}

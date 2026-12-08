@@ -5,7 +5,7 @@
 #
 # Reads macrod.toml from the repository root (not ~/.macrod/macrod.toml).
 
-ROOT := justfile_directory() + "/../.."
+ROOT := justfile_directory() + "/../../../.."
 SCRIPTS := ROOT + "/tooling/xtask/crates/xtask_workflows/src/workflows/scripts"
 
 # Serve this harness's agent sessions inside the control panel: registration,
@@ -23,7 +23,7 @@ run:
 # Needs the dev shell: cargo-zigbuild, zig, and cmake all come from it.
 build-static TARGET=(arch() + "-unknown-linux-musl"):
     cd {{ ROOT }} && TARGET={{ TARGET }} bash {{ SCRIPTS }}/build_agent_daemon_linux.sh
-    cd {{ ROOT }} && TARGET={{ TARGET }} SLUG=local SAFE_TAG=dev \
+    cd {{ ROOT }} && TARGET={{ TARGET }} SLUG=local SAFE_TAG=dev RELEASE_TAG=dev \
         SMOKE_RUN={{ if TARGET == arch() + "-unknown-linux-musl" { "1" } else { "0" } }} \
         bash {{ SCRIPTS }}/package_agent_daemon.sh
     @# Both land at the workspace root, which is not where you ran this from.
