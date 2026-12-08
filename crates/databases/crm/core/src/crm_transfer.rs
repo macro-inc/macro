@@ -468,6 +468,14 @@ where
 
         let (ids, created_records, unresolved) =
             self.resolve(viewer, record_type, rows, domains).await?;
+        let phones: Vec<_> = rows
+            .iter()
+            .filter_map(|row| ids.get(&row.key).map(|id| (id, &row.phones)))
+            .flat_map(|(id, phones)| phones.iter().cloned().map(|phone| (*id, phone)))
+            .collect();
+        for batch in phones.chunks(BATCH) {
+            self.records.add_contact_phones(viewer, batch).await?;
+        }
         let record_ids: Vec<Uuid> = ids
             .values()
             .copied()
@@ -574,6 +582,7 @@ where
             unresolved,
             invalid,
             skipped_rows,
+            invalid_cells: 0,
             filled_fields: fields.iter().map(|(_, field)| field.name.clone()).collect(),
             ignored_columns,
             added_options,
@@ -636,7 +645,7 @@ where
         destination: Option<PipelineDestination>,
     ) -> Result<CompanyImportOutcome, TransferError> {
         let (table, file_name) = self.read(viewer, csv).await?;
-        let parsed = record_rows(&table, PipelineRecordType::Company)?;
+        let parsed = record_rows(&table, PipelineRecordType::Company, false)?;
         if parsed.rows.is_empty() {
             return Err(TransferError::Invalid(
                 "No rows have a domain like acme.com.".into(),
@@ -729,7 +738,9 @@ where
         let overview = self.pipeline(viewer, pipeline).await?;
         let record_type = tracked_record_type(&overview)?;
         let (table, _) = self.read(viewer, csv).await?;
-        let parsed = record_rows(&table, record_type)?;
+        let phone_numbers_enabled = record_type == PipelineRecordType::Contact
+            && self.records.phone_numbers_enabled().await;
+        let parsed = record_rows(&table, record_type, phone_numbers_enabled)?;
         if parsed.rows.is_empty() {
             return Err(TransferError::Invalid(
                 "No rows name a company by domain or a contact by email.".into(),
@@ -737,15 +748,18 @@ where
         }
         tracing::info!(rows = parsed.rows.len(), "importing pipeline entries");
         let domains = SharedDomains::new(self.records.company_domains(viewer).await?);
-        self.fill(
-            viewer,
-            &overview,
-            &parsed.rows,
-            &parsed.other_headers,
-            parsed.skipped,
-            &domains,
-        )
-        .await
+        let mut outcome = self
+            .fill(
+                viewer,
+                &overview,
+                &parsed.rows,
+                &parsed.other_headers,
+                parsed.skipped,
+                &domains,
+            )
+            .await?;
+        outcome.invalid_cells = parsed.invalid_cells;
+        Ok(outcome)
     }
 
     #[tracing::instrument(skip_all, fields(pipeline = %pipeline), err)]

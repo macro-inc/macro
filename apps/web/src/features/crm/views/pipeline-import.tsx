@@ -2,6 +2,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, Dialog, Panel } from '@ui';
 import { Show } from 'solid-js';
 import { PipelineImportFailures } from '../components/pipeline-import-failures';
+import { useCrmContext } from '../context/crm-context';
 import type { PipelineTransfer } from '../context/pipelines';
 import type { TrackedPipeline } from '../core/pipeline';
 import { pipelineRecordHeaders } from '../core/pipeline-csv';
@@ -16,7 +17,11 @@ export function PipelineImport(props: {
   onClose: () => void;
 }) {
   const { plan, error, reading, pending, resolved, result, read, run } =
-    createPipelineImport(props.pipeline, props.transfer);
+    createPipelineImport(
+      props.pipeline,
+      props.transfer,
+      useCrmContext().phoneNumbers
+    );
   const [name, key] = pipelineRecordHeaders(props.pipeline.recordType);
   const records = () =>
     props.pipeline.recordType === 'company' ? 'companies' : 'contacts';

@@ -11,6 +11,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `lookup`: Postgres implementation of the message store's CRM parent reader
 - `no_op_resolver`: Resolver stub for binaries that don't populate the CRM
 - `search_repo`: Postgres implementation of the CRM search repository
+- `phone_rollout`: Default-off global gate shared by manual and CSV phone writes.
 - `thread_exclusions`: Remote rollout gate for owner-managed thread-exclusion writes.
 - `record_visibility`: Primary-backed owner/provenance facts and private-record rollout gate.
 - `unfurl_resolver`: Unfurl-backed implementation of the company metadata resolver
@@ -36,3 +37,11 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   insert/update, including merge reassignment. Contacts do not move between
   teams; extend alias maintenance before introducing a contact-team writer.
   Readers may switch to the scoped index only after the alias backfill deploys.
+
+- Active legacy sync-off writes also persist their domains in `crm_blocked_domains`;
+  unmarked archives still disable mail until activation in a later release.
+  Marked archive retries preserve their bit. Explicit writers clear
+  `archive_company_id`; restore removes only sourced rows. Populate archive provenance only after compatible
+  services deploy. Keep sync bits/union readers for contact-address vetoes.
+  Mailbox cleanup retains archives regardless of their sync bit; only an
+  admin-authorized removal may take archived records.

@@ -324,6 +324,7 @@ EXCLUSIONS: dict[str, str | tuple[str, ...]] = {
     "crates/types/models/model_user": "types",
     "crates/types/primitives/natural_time": "types",
     "crates/types/primitives/non_empty": "types",
+    "crates/types/primitives/phone_number": "types",
     "crates/types/models/notification_state": "types",
     "crates/types/models/opensearch_types": "types",
     "crates/types/primitives/pagination_types": "types",
