@@ -7,9 +7,7 @@ public Slack channels through a connected app with import support. Messages,
 files, ongoing sync, private channels, DMs, and the ZIP-archive importer are out
 of scope. The adapter reads the connection's remote MCP tools.
 
-With `macro-connect` on, the catalog includes the connector service's apps and
-native integrations; with it off, only native integrations are available.
-If no available Slack connection supports import, use the separate archive
+Slack connects through the connector service. If no available Slack connection supports import, use the separate archive
 import flow. There is no fallback hosted provider.
 
 The fixtures below are **synthetic, not recordings**. They let adapter tests

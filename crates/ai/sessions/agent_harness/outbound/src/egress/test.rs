@@ -166,21 +166,19 @@ async fn a_selected_list_carries_none_of_the_owners_custom_servers() {
     assert!(custom.is_empty());
 }
 
-/// An overlaid app is one app whichever server holds it: connected through
-/// the vendor's own server, it is advertised under its app slug, as every
-/// app is, and the proxy reaches the vendor's server for it.
+/// An old native row at an overlaid app's server is neither the app nor a
+/// custom server: nothing native serves the app, so an agent given
+/// everything is offered neither.
 #[tokio::test]
-async fn an_overlaid_app_is_advertised_as_the_app() {
+async fn an_old_overlay_row_is_not_advertised() {
     let fake = FakeConnectors::new()
         .with_overlay("sentry", "https://mcp.sentry.dev/mcp")
         .with_connection(&owner(), FakeConnection::app("sentry").named("Sentry"));
 
-    for selection in [AgentMcpServers::OwnerConnections, selected(&["sentry"])] {
-        let (slugs, custom) = advertised(&fake, &selection).await;
+    let (slugs, custom) = advertised(&fake, &AgentMcpServers::OwnerConnections).await;
 
-        assert_eq!(slugs, ["sentry"]);
-        assert!(custom.is_empty());
-    }
+    assert!(slugs.is_empty());
+    assert!(custom.is_empty());
 }
 
 /// `slack` and `slack_v2` are one app, advertised once.

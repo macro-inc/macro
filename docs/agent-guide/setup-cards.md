@@ -15,10 +15,8 @@ Drive, Dropbox, OneDrive, Box, Confluence; Tasks: Linear, Jira, Asana, ClickUp,
 GitHub, Trello, monday.com; Customers: HubSpot, Attio, Salesforce, Close,
 Airtable). A disconnected row offers **Connect** (`Connect <App>`). Connecting follows the
 server's consent URL in a browser tab, or the system browser in native apps.
-The row flips to connected when the app regains focus. With `macro-connect` on,
-the catalog includes the connector service's apps and native integrations; with
-it off, only native integrations are available. Apps absent from the catalog
-are unavailable.
+The row flips to connected when the app regains focus. The catalog is the
+connector service's apps plus GitHub; apps absent from it are unavailable.
 GitHub links the Macro GitHub account. A connected row shows a check and, when
 the server says its connection can be imported from (`importAvailable`),
 **Import** (`Import from <App>`). The ClickUp row shows only while the

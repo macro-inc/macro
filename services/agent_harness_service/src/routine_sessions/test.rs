@@ -33,7 +33,7 @@ async fn sorted_slugs(
 
 /// What routines count as connected is what chat counts: usable app
 /// connections from any source, never a disabled one, a grant needing
-/// reauthorization, or a server added by URL.
+/// reauthorization, an old native overlay row, or a server added by URL.
 #[tokio::test]
 async fn usable_app_connections_are_connected() {
     let fake = FakeConnectors::new()
@@ -49,10 +49,10 @@ async fn usable_app_connections_are_connected() {
         );
     let apps = apps(&fake);
 
-    assert_eq!(sorted_slugs(&apps).await, ["figma", "github", "linear"]);
+    assert_eq!(sorted_slugs(&apps).await, ["github", "linear"]);
     let mut connected = apps.connected(&owner()).await.unwrap();
     connected.sort_by(|a, b| a.app_slug.cmp(&b.app_slug));
-    assert_eq!(connected, [app("figma"), app("github"), app("linear")]);
+    assert_eq!(connected, [app("github"), app("linear")]);
 }
 
 /// The aliases of one app count as that app.
@@ -63,9 +63,9 @@ async fn an_aliased_app_is_connected_under_its_canonical_slug() {
     assert_eq!(sorted_slugs(&apps(&fake)).await, ["slack"]);
 }
 
-/// A routine may require any catalog app, overlaid ones included: once
-/// connected, through whichever source counts, it is connected for the
-/// routine as it is for chat. An app the catalog doesn't have is dropped.
+/// A routine may require any catalog app: once connected, it is connected
+/// for the routine as it is for chat. An app the catalog doesn't have,
+/// including an overlaid one the connector does not serve, is dropped.
 #[tokio::test]
 async fn a_missing_app_is_requirable_when_it_is_in_the_catalog() {
     let fake = FakeConnectors::new()
@@ -85,7 +85,7 @@ async fn a_missing_app_is_requirable_when_it_is_in_the_catalog() {
             )
             .await
             .unwrap(),
-        [app("sentry"), app("asana")]
+        [app("asana")]
     );
 }
 

@@ -84,9 +84,8 @@ load, and a turn stopped before the agent said anything show no time.
 When existing tools cannot handle a request, agent sessions can use
 `DiscoverConnectors` to search the available catalog by app name and inspect
 an app's actual tool list. Expand the discovery row to see the results. An app name alone does
-not establish that the requested action is supported. With `macro-connect` on,
-the catalog includes the connector service's apps and native integrations; with
-it off, only native integrations are available.
+not establish that the requested action is supported. The catalog is the
+connector service's apps plus GitHub (Macro's own account link).
 
 For a suitable unconnected app, the assistant offers **Connect <app>**. Clicking
 it asks the server how to connect (`POST /connectors/app/{slug}/connect`) and

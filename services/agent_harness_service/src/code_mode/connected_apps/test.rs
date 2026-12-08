@@ -175,8 +175,8 @@ fn keys(apps: &[ConnectedApp]) -> Vec<(ConnectedAppKind, String)> {
 }
 
 /// A program whose agent was given everything lists every usable
-/// connection: apps, overlaid ones included, by slug, and the server added
-/// by URL by its key; never the disabled app.
+/// connection: apps by slug and the server added by URL by its key; never
+/// the disabled app, nor an old native row at an overlaid app's server.
 #[tokio::test]
 async fn a_program_given_everything_lists_every_usable_connection() {
     let (code_mode, usage) = code_mode(AgentMcpServers::OwnerConnections);
@@ -185,7 +185,6 @@ async fn a_program_given_everything_lists_every_usable_connection() {
 
     let custom = CustomMcpServerKey::for_url("https://mcp.example.com/mcp");
     let mut expected = vec![
-        (ConnectedAppKind::App, "figma".to_owned()),
         (ConnectedAppKind::App, "linear".to_owned()),
         (ConnectedAppKind::Custom, custom.as_str().to_owned()),
     ];

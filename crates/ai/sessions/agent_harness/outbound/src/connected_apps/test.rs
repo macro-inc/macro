@@ -13,8 +13,8 @@ async fn name(fake: &FakeConnectors, app_slug: &str) -> Option<String> {
 }
 
 /// A usable connection answers with its display name, through whichever
-/// source counts for the app: the hosted catalog, the vendor's own server
-/// for an overlaid app, or the account link for GitHub.
+/// source counts for the app: the connector, or the account link for
+/// GitHub. An old native row at an overlaid app's server counts for nothing.
 #[tokio::test]
 async fn a_usable_connection_answers_with_its_name() {
     let fake = FakeConnectors::new()
@@ -24,7 +24,7 @@ async fn a_usable_connection_answers_with_its_name() {
         .with_connection(&user(), FakeConnection::app("asana").named("Asana"));
 
     assert_eq!(name(&fake, "stripe").await.as_deref(), Some("Stripe"));
-    assert_eq!(name(&fake, "sentry").await.as_deref(), Some("Sentry"));
+    assert_eq!(name(&fake, "sentry").await, None);
     assert_eq!(name(&fake, "asana").await.as_deref(), Some("Asana"));
 }
 
