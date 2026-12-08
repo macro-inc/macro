@@ -3,8 +3,8 @@
 ## What it is
 
 Outbound HTTP and SDK clients, in two subgroups: `services/` holds clients for
-Macro's own services (`*_service_client`, the Firecracker host API, the wake,
-connect, gateway, lexical, cache and SHA-count clients); `vendors/` holds vendor
+Macro's own services (`*_service_client`, the Firecracker host API, and
+the connect, gateway, lexical, cache and SHA-count clients); `vendors/` holds vendor
 SDK clients (Anthropic, FusionAuth, Gmail, Loops, OpenBao, OpenSearch, Stripe,
 analytics) and the Redis wrapper. A client crate holds no domain logic; domain
 crates implement their ports over it. Layer: `clients`. The on-device GraphQL
@@ -18,7 +18,6 @@ lists what it may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`services/authentication_service_client`](services/authentication_service_client/) | Part of shared infrastructure: the typed Rust client other services use to call `authentication_service`'s internal API (users, Google access tokens, AI billing hooks … |
-| [`services/computer_wake_client`](services/computer_wake_client/AGENTS.md) | Part of agent teammates: the client a service uses to wake the Macro computer that runs an agent teammate, and the wake route's wire types. |
 | [`services/connect_client`](services/connect_client/AGENTS.md) | A pinned copy of Macro Connect's public Rust client, [upstream source](https://github.com/macro-inc/macro-connect/tree/0814a613fe2d62c2aea6ce34863f7d14830c12df/crates/connect_client) in the private repo macro-inc/macro-connect, at commit `0814a61`. |
 | [`services/connection_gateway_client`](services/connection_gateway_client/) | Part of shared infrastructure: the HTTP client for `services/connection_gateway_service`, pushing best-effort realtime messages (invalidation events, channel messages … |
 | [`services/document_storage_service_client`](services/document_storage_service_client/AGENTS.md) | Shared infrastructure for the Documents feature (and the other entities DSS hosts): a Rust HTTP client for `document_storage_service` (DSS) covering documents, projects … |

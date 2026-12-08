@@ -82,7 +82,6 @@ gmail_client = { workspace = true }
 harness_id = { workspace = true }
 harnessd_protocol = { workspace = true }
 agent_credentials = { workspace = true, features = ["postgres"] }
-computer_wake_client = { workspace = true }
 teammate_events_core = { workspace = true }
 teammate_events_outbound = { workspace = true }
 http = { workspace = true }

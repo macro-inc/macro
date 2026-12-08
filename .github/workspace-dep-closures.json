@@ -2334,7 +2334,6 @@
       "crates/calendar/calendar_scheduling/inbound",
       "crates/calendar/calendar_scheduling/outbound",
       "crates/clients/services/authentication_service_client",
-      "crates/clients/services/computer_wake_client",
       "crates/clients/services/connect_client",
       "crates/clients/services/connection_gateway_client",
       "crates/clients/services/document_storage_service_client",
@@ -9327,19 +9326,6 @@
     ],
     "computer_types": [
       "crates/types/models/computer_types"
-    ],
-    "computer_wake_client": [
-      "crates/clients/services/computer_wake_client",
-      "crates/platform/auth/macro_auth",
-      "crates/platform/config/macro_env",
-      "crates/platform/config/macro_env_var",
-      "crates/platform/config/remote_env_var",
-      "crates/platform/config/service_urls",
-      "crates/platform/http/macro_tower_layers",
-      "crates/types/ids/macro_user_id",
-      "crates/types/primitives/cowlike",
-      "crates/types/primitives/model_error_response",
-      "crates/workspace_hack"
     ],
     "connect_client": [
       "crates/clients/services/connect_client",
