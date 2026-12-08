@@ -1,0 +1,19 @@
+crates/integrations/connectors/outbound/src/app_directory/native/test.rs
+  s_b929662a22e8e6::t_d3ddf132962872 5
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "0b8bd72fb826281945e83e1079cd6c334079b52b",
+  "prompts": {},
+  "sessions": {
+    "s_b929662a22e8e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2563f-0056-7733-8fad-efdb7c1ba5cf",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
