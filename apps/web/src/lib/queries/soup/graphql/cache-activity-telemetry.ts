@@ -1,4 +1,4 @@
-import { Telemetry } from '@macro-inc/observability';
+import { type Span, Telemetry } from '@macro-inc/observability';
 
 type Activity =
   | 'predicate'
@@ -8,7 +8,8 @@ type Activity =
   | 'authority-local'
   | 'authority-stale-fallback'
   | 'stale-fallback'
-  | 'generation';
+  | 'generation'
+  | 'sort-plan';
 
 type Sample = {
   durationMs?: number;
@@ -20,6 +21,8 @@ type Sample = {
   error?: boolean;
   incomplete?: boolean;
   discarded?: boolean;
+  /** A property sort's plan (`window`, `fallback:margin`, ...), counted per plan. */
+  plan?: string;
 };
 
 const SUMMARY_INTERVAL_MS = 5 * 60_000;
@@ -52,6 +55,10 @@ export function createSoupCacheTelemetry({
       counts.errors = (counts.errors ?? 0) + Number(sample.error ?? false);
       counts.discarded =
         (counts.discarded ?? 0) + Number(sample.discarded ?? false);
+      if (sample.plan !== undefined) {
+        const plan = `plan_${sample.plan.replace(/[^a-z]/g, '_')}`;
+        counts[plan] = (counts[plan] ?? 0) + 1;
+      }
       if (sample.durationMs !== undefined) {
         counts.duration_total_ms =
           (counts.duration_total_ms ?? 0) + sample.durationMs;
@@ -87,3 +94,10 @@ export function createSoupCacheTelemetry({
 }
 
 export const soupCacheTelemetry = createSoupCacheTelemetry();
+
+/** Counts how the cache answered a property sort, and marks the enclosing
+ * flow (a `tasks.sort` interaction's view) with it as `soup.cache.sort_plan`. */
+export function recordSortPlan(span: Span | undefined, plan: string): void {
+  soupCacheTelemetry.record('sort-plan', { plan });
+  span?.setAttr('soup.cache.sort_plan', plan);
+}

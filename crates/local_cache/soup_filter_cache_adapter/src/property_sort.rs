@@ -57,6 +57,21 @@ pub struct OptionRank {
 }
 
 impl PropertySort {
+    /// The date definition of a sort that reads the sort index
+    /// (`facts::INDEXED_DATE_DEFINITIONS`). A host skips the per-request
+    /// date fence for it while storage reports every task's index facts
+    /// current, and runs the fence otherwise, as for any date sort.
+    pub fn indexed_date_definition(&self) -> Option<Uuid> {
+        match self {
+            Self::Date { definition_id, .. }
+                if facts::INDEXED_DATE_DEFINITIONS.contains(definition_id) =>
+            {
+                Some(*definition_id)
+            }
+            _ => None,
+        }
+    }
+
     fn sort_key(&self, direction: SortDirection) -> Result<SortKey, SoupFilterCacheAdapterError> {
         let primary = match self {
             Self::Date {
@@ -85,11 +100,21 @@ impl PropertySort {
                     .collect::<Result<_, SoupFilterCacheAdapterError>>()?,
             },
         };
+        let index = match self {
+            Self::Date { definition_id, .. } => facts::date_sort_index(*definition_id, direction),
+            Self::Option {
+                definition_id,
+                ranks,
+            } => facts::option_sort_index(
+                *definition_id,
+                &ranks.iter().map(|rank| rank.option_id).collect::<Vec<_>>(),
+            ),
+        };
         Ok(SortKey {
             primary,
             direction,
             secondary: vocabulary::updated_at(),
-            index: None,
+            index,
         })
     }
 }

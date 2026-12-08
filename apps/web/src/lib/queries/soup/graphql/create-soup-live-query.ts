@@ -1,5 +1,5 @@
 import { usePendingEntityAppearance } from '@app/features/entity-appearance/queries/pending-appearance';
-import { usePending } from '@app/observability/flow';
+import { useFlow, usePending } from '@app/observability/flow';
 import {
   enableLocalPropertySort,
   isFeatureEnabled,
@@ -80,7 +80,7 @@ import {
   inputForCursor,
   requestPolicyFor,
 } from './by-id-read';
-import { soupCacheTelemetry } from './cache-activity-telemetry';
+import { recordSortPlan, soupCacheTelemetry } from './cache-activity-telemetry';
 import { CHANNEL_LIST_LIVE_ROW, type ChannelListRow } from './channel-list-row';
 import { createByIdRead } from './create-by-id-read';
 import { createPredicateQuery } from './create-predicate-query';
@@ -498,6 +498,7 @@ export function createSoupLiveQuery(
   const [initialLocalEvaluation, setInitialLocalEvaluation] =
     createSignal(false);
   usePending('soup.local', initialLocalEvaluation);
+  const flow = useFlow();
   let initialLocalInput: GraphqlSoupInput | undefined;
   let initialLocalGeneration: number | undefined;
   let localEvaluationPending = false;
@@ -1279,6 +1280,11 @@ export function createSoupLiveQuery(
                     }
                   : { limit, mail: { view: mailView } }),
             });
+            if (
+              (result.kind === 'reconciled' || result.kind === 'complete') &&
+              result.sortPlan
+            )
+              recordSortPlan(flow.span, result.sortPlan);
             // A position from a replaced engine: read from the top instead.
             if (result.kind === 'stale-cursor' && through) {
               through = null;

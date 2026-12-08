@@ -1,4 +1,4 @@
-import { usePending } from '@app/observability/flow';
+import { useFlow, usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type Accessor,
@@ -18,7 +18,7 @@ import {
   parseCacheRevision,
 } from '../../../graphql-cache/protocol';
 import { createHiddenDeferral } from '../../visible-refresh';
-import { soupCacheTelemetry } from './cache-activity-telemetry';
+import { recordSortPlan, soupCacheTelemetry } from './cache-activity-telemetry';
 import { ImmutableLiveRows } from './immutable-live-rows';
 
 /** A declared source and generated fragment; no mutation-specific query updates. */
@@ -99,6 +99,7 @@ export function createPredicateQuery<T extends object>(options: {
    * holds no `soup.cache` phase of the flow. */
   pendingPhase?: false;
 }) {
+  const flow = useFlow();
   const [data, setData] = createSignal<LiveQuerySnapshot<T>>();
   const [status, setStatus] = createSignal<PredicateQueryStatus>('idle');
   const [error, setError] = createSignal<unknown>();
@@ -192,6 +193,7 @@ export function createPredicateQuery<T extends object>(options: {
                 setStatus('unsupported');
                 continue;
               }
+              if (result.sortPlan) recordSortPlan(flow.span, result.sortPlan);
               upserts = result.upserts.length;
               patches = result.patches.length;
               removed = result.removed.length;

@@ -95,6 +95,10 @@ pub enum LiveQueryResult {
         /// Core-maintained view delta.
         #[serde(flatten)]
         update: cache_core::engine::live_query::LiveQueryUpdate,
+        /// How a property-sorted query was answered
+        /// (`TursoStorage::take_sort_plan`).
+        #[serde(rename = "sortPlan", skip_serializing_if = "Option::is_none")]
+        sort_plan: Option<&'static str>,
     },
 }
 
@@ -116,6 +120,9 @@ pub enum PredicateFilterResult {
         retained_keys: Vec<String>,
         /// Whether queued optimistic work contributed to the result.
         optimistic: bool,
+        /// How a property-sorted query was answered.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sort_plan: Option<&'static str>,
     },
     /// Exact local evaluation over the supported profile.
     Complete {
@@ -125,6 +132,9 @@ pub enum PredicateFilterResult {
         keys: Vec<String>,
         /// Whether queued optimistic work contributed to the result.
         optimistic: bool,
+        /// How a property-sorted query was answered.
+        #[serde(skip_serializing_if = "Option::is_none")]
+        sort_plan: Option<&'static str>,
     },
     /// The requested predicate is outside the local support profile.
     Unsupported,
@@ -206,8 +216,23 @@ pub(super) async fn filter(
     }
     .map_err(|error| error.to_string())?;
     // A date sort is ordered here only once every matching document has
-    // current date facts; otherwise the server orders it.
+    // current date facts; otherwise the server orders it. One that reads the
+    // sort index checks that in one probe while every task's facts are
+    // current.
+    let index_ready =
+        match request.property_sort.as_ref().and_then(
+            soup_filter_cache_adapter::property_sort::PropertySort::indexed_date_definition,
+        ) {
+            Some(definition) => engine
+                .storage()
+                .sort_index_ready(definition)
+                .map_err(|error| error.to_string())?,
+            None => false,
+        };
     let outcome = match (&request.property_sort, outcome) {
+        (Some(_), SoupFilterCompileOutcome::Supported(query)) if index_ready => {
+            SoupFilterCompileOutcome::Supported(query)
+        }
         (Some(sort), SoupFilterCompileOutcome::Supported(query)) => {
             match soup_filter_cache_adapter::property_sort::property_sort_fence_query(&query, sort)
                 .map_err(|error| error.to_string())?
@@ -265,15 +290,19 @@ pub(super) async fn filter(
                     )
                     .await
                     .map_err(|error| error.to_string())?;
+                let sort_plan = engine.storage().take_sort_plan().filter(|_| property_sort);
                 return Ok(EntityFilterResult::Live(LiveQueryResult::LiveQuery {
                     update,
+                    sort_plan,
                 }));
             }
             let result = engine
                 .reconcile_predicate_index(&query, &baseline)
                 .await
                 .map_err(|error| error.to_string())?;
+            let sort_plan = engine.storage().take_sort_plan().filter(|_| property_sort);
             PredicateFilterResult::Reconciled {
+                sort_plan,
                 revision: result.revision.to_string(),
                 keys: result
                     .value
@@ -295,6 +324,7 @@ pub(super) async fn filter(
                 .query_predicate_index(&query)
                 .await
                 .map_err(|error| error.to_string())?;
+            let sort_plan = engine.storage().take_sort_plan().filter(|_| property_sort);
             let revision = result.revision.to_string();
             match result.value {
                 PredicateQueryResult::Complete(keys) => PredicateFilterResult::Complete {
@@ -304,6 +334,7 @@ pub(super) async fn filter(
                         .map(|key| key.as_str().to_owned())
                         .collect(),
                     optimistic: false,
+                    sort_plan,
                 },
                 PredicateQueryResult::Optimistic(keys) => PredicateFilterResult::Complete {
                     revision,
@@ -312,6 +343,7 @@ pub(super) async fn filter(
                         .map(|key| key.as_str().to_owned())
                         .collect(),
                     optimistic: true,
+                    sort_plan,
                 },
                 PredicateQueryResult::Incomplete => PredicateFilterResult::Incomplete { revision },
             }

@@ -796,7 +796,12 @@ impl EngineHandle {
             .engine
             .resume_live_query(&id, registration_id, since)
             .await
-            .map(|update| update.map(|update| soup::LiveQueryResult::LiveQuery { update }))
+            .map(|update| {
+                update.map(|update| soup::LiveQueryResult::LiveQuery {
+                    update,
+                    sort_plan: None,
+                })
+            })
             .map_err(|error| error.to_string())
     }
 

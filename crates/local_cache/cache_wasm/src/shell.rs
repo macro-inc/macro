@@ -519,6 +519,9 @@ enum JsEntityFilterResult {
     LiveQuery {
         #[serde(flatten)]
         update: cache_core::engine::live_query::LiveQueryUpdate,
+        /// How a property-sorted query was answered (`TursoStorage::take_sort_plan`).
+        #[serde(rename = "sortPlan", skip_serializing_if = "Option::is_none")]
+        sort_plan: Option<&'static str>,
     },
     Reconciled {
         revision: String,
@@ -526,11 +529,15 @@ enum JsEntityFilterResult {
         #[serde(rename = "retainedKeys")]
         retained_keys: Vec<String>,
         optimistic: bool,
+        #[serde(rename = "sortPlan", skip_serializing_if = "Option::is_none")]
+        sort_plan: Option<&'static str>,
     },
     Complete {
         revision: String,
         keys: Vec<String>,
         optimistic: bool,
+        #[serde(rename = "sortPlan", skip_serializing_if = "Option::is_none")]
+        sort_plan: Option<&'static str>,
     },
     Unsupported,
     Incomplete {
@@ -673,6 +680,13 @@ impl CacheState {
         } else {
             Ok(())
         }
+    }
+
+    /// How the property-sorted query just answered was read, taken so it
+    /// cannot outlive its request; `None` for any other query.
+    fn sort_plan(&mut self, property_sort: bool) -> Result<Option<&'static str>, JsValue> {
+        let plan = turso_storage(self.engine_mut()?.storage()).take_sort_plan();
+        Ok(plan.filter(|_| property_sort))
     }
 
     fn engine_mut(&mut self) -> Result<&mut BrowserEngine, JsValue> {
@@ -2631,8 +2645,23 @@ impl CacheEngine {
             }
             .map_err(err_js)?;
             // A date sort is ordered here only once every matching document
-            // has current date facts; otherwise the server orders it.
+            // has current date facts; otherwise the server orders it. One
+            // that reads the sort index checks that in one probe while every
+            // task's facts are current.
+            let index_ready = match request.property_sort.as_ref().and_then(
+                soup_filter_cache_adapter::property_sort::PropertySort::indexed_date_definition,
+            ) {
+                Some(definition) => {
+                    let ready =
+                        turso_storage(state.engine_mut()?.storage()).sort_index_ready(definition);
+                    state.engine_result(ready.map_err(EngineError::Storage))?
+                }
+                None => false,
+            };
             let outcome = match (&request.property_sort, outcome) {
+                (Some(_), SoupFilterCompileOutcome::Supported(query)) if index_ready => {
+                    SoupFilterCompileOutcome::Supported(query)
+                }
                 (Some(sort), SoupFilterCompileOutcome::Supported(query)) => {
                     match soup_filter_cache_adapter::property_sort::property_sort_fence_query(
                         &query, sort,
@@ -2700,14 +2729,17 @@ impl CacheEngine {
                             )
                             .await;
                         let update = state.engine_result(result)?;
-                        return to_js(&JsEntityFilterResult::LiveQuery { update });
+                        let sort_plan = state.sort_plan(property_sort)?;
+                        return to_js(&JsEntityFilterResult::LiveQuery { update, sort_plan });
                     }
                     let result = state
                         .engine_mut()?
                         .reconcile_predicate_index(&query, &baseline)
                         .await;
                     let result = state.engine_result(result)?;
+                    let sort_plan = state.sort_plan(property_sort)?;
                     JsEntityFilterResult::Reconciled {
+                        sort_plan,
                         revision: result.revision.to_string(),
                         keys: result
                             .value
@@ -2727,6 +2759,7 @@ impl CacheEngine {
                 SoupFilterCompileOutcome::Supported(query) => {
                     let result = state.engine_mut()?.query_predicate_index(&query).await;
                     let result = state.engine_result(result)?;
+                    let sort_plan = state.sort_plan(property_sort)?;
                     let revision = result.revision.to_string();
                     match result.value {
                         PredicateQueryResult::Complete(keys) => JsEntityFilterResult::Complete {
@@ -2736,6 +2769,7 @@ impl CacheEngine {
                                 .map(|key| key.as_str().to_owned())
                                 .collect(),
                             optimistic: false,
+                            sort_plan,
                         },
                         PredicateQueryResult::Optimistic(keys) => JsEntityFilterResult::Complete {
                             revision,
@@ -2744,6 +2778,7 @@ impl CacheEngine {
                                 .map(|key| key.as_str().to_owned())
                                 .collect(),
                             optimistic: true,
+                            sort_plan,
                         },
                         PredicateQueryResult::Incomplete => {
                             JsEntityFilterResult::Incomplete { revision }
