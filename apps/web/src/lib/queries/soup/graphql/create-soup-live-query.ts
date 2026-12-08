@@ -1171,6 +1171,8 @@ export function createSoupLiveQuery(
       )
     );
   };
+  const rawFetchedRecords = () =>
+    replacedDirectPages() ? undefined : fetchedRows().fetched;
   const fetchedRecords = () =>
     replacedDirectPages() ? undefined : fetchedRows().records;
   const liveRecords = createMemo(
@@ -1611,7 +1613,7 @@ export function createSoupLiveQuery(
   const networkDropsRestoredRows = (): boolean => {
     const restored = restoredEmailKeys();
     const local = displayLocalProjection();
-    const fetched = fetchedRecords();
+    const fetched = rawFetchedRecords();
     if (!local?.mail || !fetched) return false;
     const fetchedKeys = new Set(fetched.map(soupItemKey));
     for (const key of new Set([
@@ -1622,10 +1624,9 @@ export function createSoupLiveQuery(
     }
     return false;
   };
-  const networkIsAuthoritative = (): boolean => {
+  const serverWouldBeAuthoritative = (): boolean => {
     const local = displayLocalProjection();
     if (local?.mail?.optimistic) return false;
-    if (networkDropsRestoredRows()) return false;
     return (
       hasUnpersistedPages(firstPageInput()) ||
       // Once the maintained view has caught up, keep its rows visible: switching
@@ -1640,19 +1641,26 @@ export function createSoupLiveQuery(
         networkAuthorityRevision() === currentCacheRevision())
     );
   };
+  const networkIsAuthoritative = (): boolean =>
+    !networkDropsRestoredRows() && serverWouldBeAuthoritative();
 
   // Server rows as immutable values, each keeping its object while unchanged.
+  // `fetched` preserves the unaugmented pages for coverage (`oldestFetchedTimestamp`),
+  // while `records` carries held restores only for display.
   const fetchedRows = createMemo<{
     input: FirstPageInput | undefined;
     generation: number;
+    fetched: GraphqlSoupItem[] | undefined;
     records: GraphqlSoupItem[] | undefined;
   }>((previous) => {
     const input = firstPageInput();
     const records = query.data?.records();
+    const fetched = records && shareServerRows(records, previous?.records);
     const current = {
       input,
       generation: cacheGeneration,
-      records: records && shareServerRows(records, previous?.records),
+      fetched,
+      records: fetched,
     };
     if (
       !current.records ||
@@ -1808,10 +1816,12 @@ export function createSoupLiveQuery(
   const localMailPagination = () =>
     Boolean(displayLocalProjection()?.mail) &&
     (Boolean(mailWithServerRestores()) || !networkIsAuthoritative());
-  // An overlay keeps display authority even after its local cursor ends.
-  // The existing server continuation remains reachable in that state.
+  // Local display authority can outlive the local cursor (via a mixed restore
+  // overlay or a confirmed restored row omitted by a server refresh); keep the
+  // server continuation reachable without surrendering local display authority.
   const serverMailContinuation = () =>
-    Boolean(mailWithServerRestores()) &&
+    (Boolean(mailWithServerRestores()) ||
+      (networkDropsRestoredRows() && serverWouldBeAuthoritative())) &&
     displayLocalProjection()?.mail?.nextCursor == null;
   const hasRetainedRestoreRows = () => {
     const local = displayLocalProjection();
@@ -1923,7 +1933,7 @@ export function createSoupLiveQuery(
         )
       );
     }),
-    fetchedRecords: () => fetchedRows().records ?? [],
+    fetchedRecords: () => fetchedRows().fetched ?? [],
     fetchedStamps: (): ReadonlyMap<string, SoupItemStampFieldsFragment> =>
       query.data?.stamps() ?? NO_STAMPS,
     cachedMail,

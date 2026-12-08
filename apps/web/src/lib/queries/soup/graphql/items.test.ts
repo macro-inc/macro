@@ -9003,6 +9003,145 @@ describe('email restore holds', () => {
     }
   });
 
+  it('keeps server Load More available when a confirmed local restore holds the display after its hold expires', async () => {
+    const waiting = deferred<FakeExecution>();
+    const f = fixture((execution) => {
+      if ('continuation' in (execution.variables.input as object)) {
+        waiting.resolve(execution);
+      }
+    });
+    const restore = hold('restored thread');
+    const firstWrite = deferred<string | undefined>();
+    const nextWrite = deferred<string | undefined>();
+    try {
+      // Cache confirms 'one' in Inbox with an exhausted local cursor.
+      f.serve(['excluded', 'two'], undefined, 'server-next');
+      await f.cache('2', 'one', 'two');
+      restore.release();
+
+      // A server refresh omits 'one' but still has a server continuation cursor.
+      f.read();
+      f.serve(['excluded', 'two'], firstWrite.promise, 'server-next');
+
+      // Confirmed local restore keeps local display authority (excluding 'excluded')
+      // while keeping server Load More reachable.
+      expect(f.ids()).toEqual(['one', 'two']);
+      expect(f.source.hasNextPage()).toBe(true);
+
+      const loadMore = f.source.fetchNextPage();
+      const continuation = await waiting.promise;
+      expect(f.source.isFetchingNextPage()).toBe(true);
+      continuation.next(
+        graphqlSoupPage({
+          items: ['four', 'excluded'].map((id) => ({
+            __typename: 'GraphqlSoupEmailThread',
+            id,
+            inboxVisible: true,
+          })),
+          next_cursor: null,
+        }),
+        { source: 'live-network', persistence: nextWrite.promise }
+      );
+      await loadMore;
+
+      expect(f.source.isFetchingNextPage()).toBe(false);
+      expect(f.source.hasNextPage()).toBe(false);
+      // Display stays locally authoritative until persistence settles.
+      expect(f.ids()).toEqual(['one', 'two']);
+    } finally {
+      restore.release();
+      f.dispose();
+      firstWrite.resolve('3');
+      nextWrite.resolve('3');
+    }
+  });
+
+  it('keeps carried restore rows out of oldestFetchedTimestamp coverage', () => {
+    queryClient.clear();
+    vi.clearAllMocks();
+    queryClient.setQueryData(authKeys.userInfo.queryKey, {
+      userId: 'viewer',
+      authenticated: true,
+    });
+    graphqlSoupEntityMock.mockImplementation((record) => ({
+      ...record,
+      type: 'email',
+    }));
+    graphqlSoupRecordListedMock.mockReturnValue(true);
+    const fake = makeFakeClient();
+    getGraphqlSoupClientMock.mockReturnValue(fake.client);
+    getGraphqlSoupCacheHostMock.mockReturnValue(undefined);
+    const restore = hold('restored thread');
+    let dispose!: () => void;
+    let query!: ReturnType<typeof createGraphqlSoupItemsQuery>;
+    try {
+      createRoot((d) => {
+        dispose = d;
+        query = createGraphqlSoupItemsQuery(
+          () => ({
+            emailView: 'INBOX',
+            sortMethod: 'UPDATED_AT',
+            limit: 20,
+          }),
+          () => ({ enabled: true })
+        );
+      });
+      const older = '2026-09-01T00:00:10.000Z';
+      const newer = '2026-09-01T00:00:20.000Z';
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [
+            {
+              __typename: 'GraphqlSoupEmailThread',
+              id: 'two',
+              updatedAt: newer,
+              inboxVisible: true,
+            },
+            {
+              __typename: 'GraphqlSoupEmailThread',
+              id: 'one',
+              updatedAt: older,
+              inboxVisible: true,
+            },
+          ],
+          next_cursor: 'server-next',
+        }),
+        { source: 'normalized-cache-hit', revision: REVISION_0 }
+      );
+      expect(query.data()?.entities.map((entity) => entity.id)).toEqual([
+        'two',
+        'one',
+      ]);
+      expect(query.data()?.oldestFetchedTimestamp).toBe(Date.parse(older));
+
+      // Replacement page omits the held restore 'one' and reaches only through `newer`.
+      fake.executions[0].next(
+        graphqlSoupPage({
+          items: [
+            {
+              __typename: 'GraphqlSoupEmailThread',
+              id: 'two',
+              updatedAt: newer,
+              inboxVisible: true,
+            },
+          ],
+          next_cursor: 'server-next',
+        }),
+        { source: 'live-network', revision: REVISION_1 }
+      );
+
+      // Carried restore 'one' stays displayed, but fetched coverage reflects only 'two'.
+      expect(query.data()?.entities.map((entity) => entity.id)).toEqual([
+        'two',
+        'one',
+      ]);
+      expect(query.data()?.oldestFetchedTimestamp).toBe(Date.parse(newer));
+    } finally {
+      restore.release();
+      dispose();
+    }
+  });
+
   it('keeps a positively decided restore after its hold ends during a pending evaluation', async () => {
     const f = fixture();
     const restore = hold('restored thread');
