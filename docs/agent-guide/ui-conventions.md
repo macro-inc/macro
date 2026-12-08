@@ -335,9 +335,10 @@ single-select rows keep their rounded shape.
 ## Dialog actions
 
 Cancel uses a ghost button. Use primary for the main confirm, save, or create
-action; it uses the theme accent. Use neutral for solid monochrome emphasis and
-secondary for softer neutral actions. Loading actions use `loading`. Mobile
-confirmation drawers use the same action hierarchy.
+action; it is solid neutral (black in light themes, white in dark themes). Use
+accent only when the design explicitly asks for it, and secondary for softer
+neutral actions. Loading actions use `loading`. Mobile confirmation drawers use
+the same action hierarchy.
 
 ## Property collections
 

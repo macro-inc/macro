@@ -33,7 +33,7 @@ Read when adding a dialog, a confirmation, or a dialog opened from a menu, comma
 
 ## Actions
 
-- **DO** make Cancel `variant="ghost"` and the main confirm, save, or create action `primary` (the default).
+- **DO** make Cancel `variant="ghost"` and the main confirm, save, or create action `primary` (the default), which is solid neutral; use `accent` only when the design asks for it.
 - **DO** show a pending action with Button's `loading`, not a separate spinner.
 - **DO** use the same action order in mobile confirmation drawers.
 
