@@ -73,6 +73,13 @@ import { ProjectAssignmentDialog } from '@app/features/projects/projects';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { TaskRowsSkeleton } from '../../tasks-skeleton';
 
+/** Marks a disclosure key as a task's subtasks; any other key is a group. */
+const TASK_DISCLOSURE_PREFIX = 'task:';
+const disclosedTaskId = (key: string) =>
+  key.startsWith(TASK_DISCLOSURE_PREFIX)
+    ? key.slice(TASK_DISCLOSURE_PREFIX.length)
+    : undefined;
+
 const getStatusProperty = (task: TaskEntityWithProperties) => {
   const status = task.properties?.find(
     (property) => property.definition.id === SYSTEM_PROPERTY_IDS.STATUS
@@ -131,6 +138,22 @@ export function TaskList(props: TaskListProps) {
     );
   const toggleGroup = (groupId: string) =>
     setState('collapsedGroupIds', toggleValue(groupId));
+  const isTaskExpanded = (taskId: string) =>
+    !state.collapsedTaskIds.includes(taskId);
+  const setTaskExpanded = (taskId: string, expanded: boolean) =>
+    setState(
+      'collapsedTaskIds',
+      expanded ? removeValue(taskId) : addUnique(taskId)
+    );
+  /** A task row's place in the tree layout; none in the other layouts. */
+  const treeMeta = (rowId: string) => source.treeMeta?.(rowId);
+  // A subtask whose parent is not a row of its group names the parent instead.
+  const detachedParentReferenceIds = createMemo(() => {
+    const ids = props.referencePropertyIds ?? [];
+    return ids.includes(SYSTEM_PROPERTY_IDS.PARENT_TASK)
+      ? ids
+      : [...ids, SYSTEM_PROPERTY_IDS.PARENT_TASK];
+  });
 
   function openEntity(
     entity: EntityData,
@@ -337,14 +360,38 @@ export function TaskList(props: TaskListProps) {
     },
     disclosure: {
       isHeader: (row) => row.kind === 'group-header',
-      getKey: (row) =>
-        row.kind === 'section-header' ? undefined : row.groupId,
-      isExpanded: isGroupExpanded,
-      setExpanded: setGroupExpanded,
-      getFocusKey: (groupId) =>
-        visibleRows().find(
-          (row) => row.kind === 'group-header' && row.groupId === groupId
-        )?.id,
+      // In the tree layout a key that can change a task's subtasks does that;
+      // every other key goes to the row's group, as in the other layouts.
+      getKey: (row, expanding) => {
+        if (row.kind === 'section-header') return undefined;
+        if (
+          row.kind === 'entity' &&
+          treeMeta(row.id)?.childCount &&
+          isTaskExpanded(row.entity.id) !== expanding
+        ) {
+          return `${TASK_DISCLOSURE_PREFIX}${row.entity.id}`;
+        }
+        return row.groupId;
+      },
+      isExpanded: (key) => {
+        const taskId = disclosedTaskId(key);
+        return taskId === undefined
+          ? isGroupExpanded(key)
+          : isTaskExpanded(taskId);
+      },
+      setExpanded: (key, expanded) => {
+        const taskId = disclosedTaskId(key);
+        if (taskId === undefined) setGroupExpanded(key, expanded);
+        else setTaskExpanded(taskId, expanded);
+      },
+      // A collapsed group hands focus to its header; a task keeps it.
+      getFocusKey: (key, row) =>
+        disclosedTaskId(key) === undefined
+          ? visibleRows().find(
+              (header) =>
+                header.kind === 'group-header' && header.groupId === key
+            )?.id
+          : row.id,
     },
   });
 
@@ -666,8 +713,28 @@ export function TaskList(props: TaskListProps) {
                               <TaskListEntity
                                 dependencyLoad={source.dependencyLoad}
                                 referencePropertyIds={
-                                  props.referencePropertyIds
+                                  treeMeta(entityRow().id)?.detachedParentId ===
+                                  undefined
+                                    ? props.referencePropertyIds
+                                    : detachedParentReferenceIds()
                                 }
+                                treeDepth={treeMeta(entityRow().id)?.depth}
+                                treeExpanded={
+                                  treeMeta(entityRow().id)?.childCount
+                                    ? isTaskExpanded(entityRow().entity.id)
+                                    : undefined
+                                }
+                                onTreeToggle={() => {
+                                  // The rows under a collapsed task leave
+                                  // the list, so focus moves to the task.
+                                  list.focus.set(entityRow().id, {
+                                    reason: 'pointer',
+                                  });
+                                  setTaskExpanded(
+                                    entityRow().entity.id,
+                                    !isTaskExpanded(entityRow().entity.id)
+                                  );
+                                }}
                                 showProject={showTaskProject()}
                                 showAssignees={showTaskAssignees()}
                                 calendar={calendar}

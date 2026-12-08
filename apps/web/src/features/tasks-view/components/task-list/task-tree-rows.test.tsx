@@ -1,0 +1,423 @@
+import 'fake-indexeddb/auto';
+import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
+import { PosthogProvider } from '@app/lib/analytics/posthog';
+import {
+  createMemoryHistory,
+  createMemoryPaneStore,
+  createSplitRouter,
+} from '@app/lib/split-router';
+import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
+import { PaneScope } from '@app/lib/split-router/solid/pane-scope';
+import { taskDetailRoute, tasksSplitRoute } from '@app/routes/routes';
+import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
+import {
+  SplitLayoutContext,
+  SplitPanelContext,
+  type SplitPanelContextType,
+} from '@components/app/split-layout/context';
+import type {
+  SplitHandle,
+  SplitManager,
+} from '@components/app/split-layout/layoutManager';
+import { UserContextProvider } from '@core/context/user';
+import {
+  attachGlobalDOMScope,
+  useHotKeyRoot,
+  useHotkeyDOMScope,
+} from '@core/hotkey/hotkeys';
+import { setActiveScope } from '@core/hotkey/state';
+import type { BlockOrchestrator } from '@core/orchestrator';
+import type { TaskEntityWithProperties } from '@entity/types/entity';
+import type { NotificationSource } from '@notifications';
+import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { TagSetsProvider } from '@property/tags/tag-sets-context';
+import { queryClient } from '@queries/client';
+import { MutationUndoProvider } from '@queries/undo';
+import type { ItemPreviewsQuery } from '@service-storage/graphql/generated/graphql';
+import { fireEvent, render } from '@solidjs/testing-library';
+import { QueryClientProvider } from '@tanstack/solid-query';
+import { createMemo, createRoot } from 'solid-js';
+import { afterEach, expect, it, vi } from 'vitest';
+import { buildTaskTree, visibleTaskTree } from '../../core/task-tree';
+import type {
+  TasksDataSource,
+  TasksDataSourceItem,
+  UseTasksDataSourceOptions,
+} from '../../queries/use-tasks-query';
+import {
+  type TasksViewContext,
+  TasksViewProvider,
+  useTasksView,
+} from '../../tasks-view-context';
+import { boardEntity, boardProperty } from '../../tests/task-board-fixture';
+import type { TasksViewState } from '../../types';
+import { TaskList } from './TaskList';
+
+// The flag reads its override when its module loads.
+vi.hoisted(() => vi.stubEnv('VITE_ENABLE_TASK_TREE', 'true'));
+
+// jsdom lays nothing out, so the virtual list would draw one row. Report a
+// row's height for each element it measures and give elements a layout
+// parent; it then draws the rows that fit about 280px.
+vi.stubGlobal(
+  'ResizeObserver',
+  class {
+    constructor(private readonly report: ResizeObserverCallback) {}
+    observe(target: Element) {
+      queueMicrotask(() =>
+        this.report(
+          [
+            { target, contentRect: new DOMRect(0, 0, 1000, 44) },
+          ] as ResizeObserverEntry[],
+          this
+        )
+      );
+    }
+    unobserve() {}
+    disconnect() {}
+  }
+);
+Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+  get(this: HTMLElement) {
+    return this.parentElement;
+  },
+});
+
+const GROUP = PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
+const GROUP_ROW = `group:${GROUP}`;
+const OUTSIDE_PARENT = '01a0cf92-3101-7e21-9a20-6e21058d20e0';
+
+/** The service's answer to a name lookup: each task named after its ID. */
+function previewsOf(ids: string[]): ItemPreviewsQuery {
+  return {
+    user: {
+      id: 'viewer',
+      soup: {
+        items: ids.map((id) => ({
+          __typename: 'GraphqlSoupDocument',
+          appearance: null,
+          id,
+          displayName: `Name of ${id}`,
+          documentName: `Name of ${id}`,
+          fileType: 'md',
+          subType: { __typename: 'GraphqlTaskSubType', isCompleted: false },
+          properties: [],
+          taskDependencies: null,
+          viewerPermission: {
+            __typename: 'GraphqlAccessLevelPermission',
+            accessLevel: 'EDIT',
+          },
+        })),
+      },
+    },
+  };
+}
+
+// Only the network is replaced. A name lookup gets the names of both parents
+// a test can ask for; every other request gets an empty answer.
+vi.stubGlobal(
+  'fetch',
+  async (_input: RequestInfo | URL, init?: RequestInit) => {
+    const body = JSON.parse(String(init?.body ?? '{}'));
+    return Response.json(
+      body.operationName === 'ItemPreviews'
+        ? { data: previewsOf(['parent', OUTSIDE_PARENT]) }
+        : {}
+    );
+  }
+);
+
+function task(id: string, parentId?: string): TaskEntityWithProperties {
+  if (!parentId) return boardEntity(id);
+  return boardEntity(id, [
+    boardProperty(SYSTEM_PROPERTY_IDS.PARENT_TASK, {
+      type: 'EntityReference',
+      value: [{ entity_id: parentId, entity_type: 'TASK' }],
+    }),
+  ]);
+}
+
+/**
+ * The rows the tasks data source gives the list for one group of `tasks`:
+ * tree order, tree positions and collapsed rows hidden in the tree layout,
+ * input order in the others. Only loading from the service is left out.
+ */
+function groupSource(
+  tasks: TaskEntityWithProperties[],
+  options: UseTasksDataSourceOptions
+): TasksDataSource {
+  const entries = createMemo(() =>
+    options.tree?.() ? buildTaskTree(tasks) : undefined
+  );
+  const header: TasksDataSourceItem = {
+    kind: 'group-header',
+    id: GROUP_ROW,
+    groupId: GROUP,
+    label: 'Not started',
+    count: tasks.length,
+  };
+  const row = (entity: TaskEntityWithProperties): TasksDataSourceItem => ({
+    kind: 'entity',
+    id: entity.id,
+    entity,
+    groupId: GROUP,
+  });
+  return {
+    items: () => {
+      if (!options.isGroupExpanded(GROUP)) return [header];
+      const tree = entries();
+      const shown = tree
+        ? visibleTaskTree(tree, options.isTaskCollapsed ?? (() => false)).map(
+            (entry) => entry.task
+          )
+        : tasks;
+      return [header, ...shown.map(row)];
+    },
+    treeMeta: (rowId) => entries()?.find((entry) => entry.task.id === rowId),
+    isLoading: () => false,
+    isFetching: () => false,
+    isLoadingMore: () => false,
+    error: () => undefined,
+    refresh: async () => {},
+    hasMore: () => false,
+    loadMore: async () => {},
+    loadMoreGroup: async () => {},
+    sortsSearchResults: false,
+  };
+}
+
+let unmount = () => {};
+afterEach(() => {
+  unmount();
+  unmount = () => {};
+  setActiveScope('global');
+});
+
+/** The real task list over `tasks`, in a pane that owns the keyboard. */
+async function mountTaskList(
+  tasks: TaskEntityWithProperties[],
+  layout: TasksViewState['layout']
+) {
+  const { router, dispose } = createRoot((dispose) => ({
+    router: createSplitRouter({
+      routes: {
+        definitions: [{ ...tasksSplitRoute, children: [taskDetailRoute] }],
+        defaultRoute: () => ({
+          matches: [{ id: tasksSplitRoute.id, params: {} }],
+        }),
+      },
+      history: createMemoryHistory('/tasks'),
+      paneStore: createMemoryPaneStore(),
+      policy: {
+        placeNewPane: () => ({ insertAt: 0 }),
+        closeAction: () => ({ type: 'keep' }),
+        activate: () => {},
+      },
+    }),
+    dispose,
+  }));
+  await router.ready;
+  const pane = router.panes()[0]!;
+  let grid!: HTMLDivElement;
+  let tasksView!: TasksViewContext;
+
+  function Capture() {
+    tasksView = useTasksView();
+    return null;
+  }
+  function Harness() {
+    useHotKeyRoot();
+    const [attachSplit, scopeId] = useHotkeyDOMScope('tasks-split');
+    // The list and its view read only these parts of their split.
+    const handle: Partial<SplitHandle> = {
+      content: () => ({ type: 'component', id: 'tasks' }),
+      currentEntryState: () => undefined,
+      registerEntryStateCaptor: () => () => {},
+    };
+    const panel: Partial<SplitPanelContextType> = {
+      handle: handle as SplitHandle,
+      splitHotkeyScope: scopeId,
+      isPanelActive: () => true,
+      replaceOwnedSlot: (_name, factory) => factory(),
+    };
+    // The notification feed has not started, so a row has nothing unread.
+    const notifications: Partial<NotificationSource> = {
+      _notificationsQuery: {
+        isStarted: false,
+      } as NotificationSource['_notificationsQuery'],
+    };
+    const manager: Partial<SplitManager> = {
+      registerOpenViews: () => () => {},
+      findOpenView: () => undefined,
+      returnFocus: () => {},
+      splits: () => [],
+    };
+    return (
+      <div ref={(element) => attachGlobalDOMScope(element)}>
+        <div ref={attachSplit} tabIndex={-1}>
+          <QueryClientProvider client={queryClient}>
+            <AnalyticsContextProvider>
+              <PosthogProvider>
+                <UserContextProvider>
+                  <GlobalAppStateProvider
+                    notificationSource={notifications as NotificationSource}
+                    blockOrchestrator={{} as BlockOrchestrator}
+                  >
+                    <SplitRouterProvider router={router}>
+                      <PaneScope pane={pane}>
+                        <SplitLayoutContext.Provider
+                          value={{ manager: manager as SplitManager }}
+                        >
+                          <SplitPanelContext.Provider
+                            value={panel as SplitPanelContextType}
+                          >
+                            <MutationUndoProvider>
+                              <TagSetsProvider tagSets={() => []}>
+                                <TasksViewProvider
+                                  initialState={{ layout, groupBy: 'status' }}
+                                  sourceFactory={(_state, options) =>
+                                    groupSource(tasks, options)
+                                  }
+                                >
+                                  <Capture />
+                                  <TaskList
+                                    ref={(element) => {
+                                      grid = element;
+                                    }}
+                                  />
+                                </TasksViewProvider>
+                              </TagSetsProvider>
+                            </MutationUndoProvider>
+                          </SplitPanelContext.Provider>
+                        </SplitLayoutContext.Provider>
+                      </PaneScope>
+                    </SplitRouterProvider>
+                  </GlobalAppStateProvider>
+                </UserContextProvider>
+              </PosthogProvider>
+            </AnalyticsContextProvider>
+          </QueryClientProvider>
+        </div>
+      </div>
+    );
+  }
+  const view = render(() => <Harness />);
+  unmount = () => {
+    view.unmount();
+    router.dispose();
+    dispose();
+  };
+  await router.settled();
+  grid.focus();
+  // The virtual list draws the rest of the rows once it has their sizes.
+  await Promise.resolve();
+
+  const rows = () => view.getAllByRole('row').filter((row) => row.id);
+  return {
+    view,
+    rowIds: () => rows().map((row) => row.id),
+    levels: () => rows().map((row) => row.getAttribute('aria-level')),
+    caret: (taskId: string) =>
+      view.queryByRole('button', { name: `Subtasks of ${taskId}` }),
+    focusedRow: () => grid.getAttribute('aria-activedescendant'),
+    openTask: () => tasksView.selectedTask()?.id,
+    // Each waits for the route and for the virtual list to draw new rows.
+    click: async (element: HTMLElement) => {
+      fireEvent.click(element);
+      await router.settled();
+    },
+    press: async (key: string) => {
+      fireEvent.keyDown(grid, { key });
+      fireEvent.keyUp(grid, { key });
+      await router.settled();
+    },
+  };
+}
+
+const FAMILY = [
+  task('parent'),
+  task('child', 'parent'),
+  task('grandchild', 'child'),
+  task('other'),
+];
+const FAMILY_ROWS = [GROUP_ROW, 'parent', 'child', 'grandchild', 'other'];
+
+it('nests subtasks one level deeper, with a caret only on a task that has subtasks', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+
+  expect(list.rowIds()).toEqual(FAMILY_ROWS);
+  expect(list.levels()).toEqual([null, '1', '2', '3', '1']);
+  expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('true');
+  expect(list.caret('child')).not.toBeNull();
+  expect(list.caret('grandchild')).toBeNull();
+  expect(list.caret('other')).toBeNull();
+});
+
+it('hides and shows the subtasks on a caret click, without opening the task', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+
+  await list.click(list.caret('parent')!);
+  expect(list.rowIds()).toEqual([GROUP_ROW, 'parent', 'other']);
+  expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('false');
+  expect(list.focusedRow()).toBe('parent');
+  expect(list.openTask()).toBeUndefined();
+
+  await list.click(list.caret('parent')!);
+  expect(list.rowIds()).toEqual(FAMILY_ROWS);
+  expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('true');
+  expect(list.openTask()).toBeUndefined();
+
+  // The same click beside the caret opens the task.
+  await list.click(list.view.getByText('parent'));
+  expect(list.openTask()).toBe('parent');
+});
+
+it('expands the focused parent on Right and L, and collapses it on Left with focus kept', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+  expect(list.focusedRow()).toBe('parent');
+
+  await list.press('ArrowLeft');
+  expect(list.rowIds()).toEqual([GROUP_ROW, 'parent', 'other']);
+  expect(list.focusedRow()).toBe('parent');
+
+  await list.press('ArrowRight');
+  expect(list.rowIds()).toEqual(FAMILY_ROWS);
+  expect(list.focusedRow()).toBe('parent');
+
+  await list.press('ArrowLeft');
+  await list.press('l');
+  expect(list.rowIds()).toEqual(FAMILY_ROWS);
+});
+
+it('collapses the group on Left from a row that is not an expanded parent', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+
+  await list.press('ArrowLeft');
+  expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('false');
+  // The parent is collapsed now, so the next Left goes to its group.
+  await list.press('ArrowLeft');
+  expect(list.rowIds()).toEqual([GROUP_ROW]);
+  expect(list.focusedRow()).toBe(GROUP_ROW);
+});
+
+it('names the parent only on a subtask whose parent is not a row of the list', async () => {
+  const list = await mountTaskList(
+    [task('parent'), task('child', 'parent'), task('orphan', OUTSIDE_PARENT)],
+    'tree'
+  );
+
+  expect(await list.view.findByText(`Name of ${OUTSIDE_PARENT}`)).toBeDefined();
+  expect(list.view.queryByText('Name of parent')).toBeNull();
+});
+
+it('draws the rows as before in the list layout: no caret and no level', async () => {
+  const list = await mountTaskList(FAMILY, 'list');
+
+  expect(list.rowIds()).toEqual(FAMILY_ROWS);
+  expect(list.levels()).toEqual([null, null, null, null, null]);
+  expect(list.caret('parent')).toBeNull();
+
+  // Left keeps collapsing the group.
+  await list.press('ArrowLeft');
+  expect(list.rowIds()).toEqual([GROUP_ROW]);
+});
