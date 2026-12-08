@@ -155,6 +155,7 @@ async fn one_read_per_record_type_answers_every_record_without_its_own_column() 
         name: "Deals".into(),
         user_id: "macro|owner@macro.com".into(),
         record_type: Some(PipelineRecordType::Company),
+        last_activity_column_id: None,
         database_id: DatabaseId::generate(),
         table_id: table,
         primary_column_id: primary.column.id,

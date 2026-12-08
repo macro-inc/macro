@@ -8,7 +8,7 @@ components unrouted and agent-session Changes behavior independent.
 - `pr-page.tsx`: production adapter/host composition and desktop/mobile switch.
 - `queries/pr-page-source.ts`, `data/pr-detail.ts`: normalized Soup detail and live reads.
 - `context/`: typed page read/actions contracts; `primitives/`: reactive behavior.
-- `views/shared/pr-timeline.tsx`: discussion and fully expanded review threads.
+- `views/shared/pr-timeline.tsx`: discussion and fully expanded review threads, virtualized with virtua against the page scroller.
 - `views/shared/pr-page.docs.tsx`: isolated gallery fixtures.
 
 ## Invariants
@@ -21,6 +21,7 @@ components unrouted and agent-session Changes behavior independent.
 - Reuse ScrollArea Root/Viewport/Scrollbar: native refs, events and sticky children belong to Viewport; keep MobileDrawer.ScrollBody as its phone `as` part.
 - Pass sticky layout owners through refs; never discover them through feature DOM selectors or infer sticking from a strip threshold.
 - Always render review threads fully expanded, including outdated comments; keep passive one-line metadata and file anchors above content.
+- Timeline entries mount only near the viewport; an entry the person pressed or focused stays mounted. Keep entry state that must outlive that in the page model.
 - Prefer current then original comment anchors, respect known diff sides and reject ambiguous hunks; reuse shared captured excerpts and DiffExcerpt instead of fetching another patch.
 - Render GitHub bodies through normalizeGithubMarkdown and StaticMarkdown inside `PrMarkdownContext`, which loads GitHub attachments through the PR image route in the browser and through the image proxy in native apps (`queries/pr-image-source.ts`; shared image utilities stay unaware of it); validate saved destinations with getAllowedHttpUrl.
 
@@ -29,7 +30,8 @@ components unrouted and agent-session Changes behavior independent.
 From `apps/web`, run `bun run test src/features/block-pr src/features/changes`
 and `bun run check`; from root, run `just check` and `just check full`.
 Extend existing tests only. Retained browser fixtures cover legacy Markdown and
-sliding Changes, not the redesigned tabbed page. If browser checks are delegated,
+sliding Changes; `tests/functional/pr-page-large.spec.ts` covers the tabbed page's
+virtualization on a large pull request (`just test-functional`). If browser checks are delegated,
 keep the preview running and report browser/touch and connected traces skipped.
 
 ## Guides

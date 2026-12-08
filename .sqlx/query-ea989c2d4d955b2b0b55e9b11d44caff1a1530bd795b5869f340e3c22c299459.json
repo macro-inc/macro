@@ -1,0 +1,60 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH parent_links AS MATERIALIZED (\n    SELECT DISTINCT source.link_id\n    FROM (\n        SELECT id FROM crm_contacts WHERE company_id = $1 ORDER BY id OFFSET 0\n    ) ct\n    CROSS JOIN LATERAL (\n        SELECT link_id FROM crm_contact_sources WHERE contact_id = ct.id OFFSET 0\n    ) source\n)\nSELECT\n    (c.visibility = 'private') AS \"private!\",\n    COALESCE(c.user_id = $2, false) AS \"is_owner!\",\n    COALESCE(c.created_by = $2, false) AS \"is_creator!\",\n    EXISTS (\n        SELECT 1 FROM parent_links p JOIN email_links link ON link.id = p.link_id\n        WHERE link.macro_id = $2\n    ) AS \"own_mail!\",\n    EXISTS (\n        SELECT 1 FROM parent_links p JOIN email_links link ON link.id = p.link_id\n        WHERE link.macro_id <> $2\n    ) AS \"other_mail!\",\n    false AS \"inherited_private!\",\n    EXISTS (\n        SELECT 1 FROM crm_contacts ct WHERE ct.company_id = c.id\n            AND ct.visibility = 'private' AND ct.user_id <> $2\n    ) AS \"other_private_child!\"\nFROM (\n    SELECT id, team_id, visibility, user_id, created_by, hidden\n    FROM crm_companies WHERE id = $1 OFFSET 0\n) c\nJOIN team_user viewer ON viewer.team_id = c.team_id AND viewer.user_id = $2\nWHERE c.team_id = $3\n    AND (viewer.crm_access OR viewer.team_role <> 'member')\n    AND (NOT c.hidden OR viewer.team_role <> 'member')\n    AND (c.visibility = 'team' OR c.user_id = $2)\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "private!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "is_owner!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 2,
+        "name": "is_creator!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 3,
+        "name": "own_mail!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "other_mail!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "inherited_private!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 6,
+        "name": "other_private_child!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ea989c2d4d955b2b0b55e9b11d44caff1a1530bd795b5869f340e3c22c299459"
+}

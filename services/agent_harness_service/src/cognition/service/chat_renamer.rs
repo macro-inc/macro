@@ -107,8 +107,7 @@ async fn rename_initial_chat(
             }),
             vec![EntityType::User.with_entity_str(&user_id_string)],
         )
-        .await
-        .map_err(|err| anyhow::anyhow!("{err}"))?;
+        .await?;
 
     Ok(())
 }

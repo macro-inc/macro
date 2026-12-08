@@ -13,6 +13,7 @@ mod label_readers;
 mod labels;
 mod link;
 mod mail_tab_projection;
+mod markdown_body;
 mod message;
 mod owned_address_read;
 mod preview;

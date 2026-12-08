@@ -1,4 +1,5 @@
 import accountManager from './en/account-manager';
+import agentAssignee from './en/agent-assignee';
 import agentAutoArchive from './en/agent-auto-archive';
 import agentCards from './en/agent-cards';
 import agentControls from './en/agent-controls';
@@ -31,6 +32,7 @@ import databaseAnswers from './en/database-answers';
 import dictation from './en/dictation';
 import documentLoading from './en/document-loading';
 import drive from './en/drive';
+import emailAccounts from './en/email-accounts';
 import emailConnect from './en/email-connect';
 import emailEmpty from './en/email-empty';
 import emailThread from './en/email-thread';
@@ -89,6 +91,7 @@ import viewMenus from './en/view-menus';
  */
 export default {
   agentCreator,
+  agentAssignee,
   agentAutoArchive,
   agentNotificationSettings,
   agentCards,
@@ -122,6 +125,7 @@ export default {
   dictation,
   documentLoading,
   drive,
+  emailAccounts,
   emailConnect,
   emailEmpty,
   emailThread,

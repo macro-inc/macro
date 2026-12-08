@@ -5,10 +5,9 @@
 
 1. focuses Chromium's address bar with Ctrl+L, types the page's URL and
    presses Enter: the browser's own chrome, which no page script reaches;
-2. clicks the page's file input through its AT-SPI tree, which opens the
-   system's file picker (Chromium's GTK dialog), finds that dialog among the
-   windows, and picks the file by keys (the dialog has no accessibility
-   tree): Ctrl+L, the file's path, Alt+O.
+2. tabs to the page's file input and opens the system's file picker
+   (Chromium's GTK dialog), finds the dialog among the windows, and picks
+   the file by keys: Ctrl+L, the file's path, Alt+O.
 
 Each result is checked through Chromium's DevTools (the page's URL, then
 the title the page sets from the file it got), not through the tool that
@@ -105,18 +104,18 @@ clicked = text(tool("click", {"x": 960, "y": 700}))
 assert "xdotool" in clicked, clicked[:2000]
 print("pointer: a click at a point went through xdotool")
 
-# 2. The system file picker, opened from the page's file input.
-until(
-    "the file input in Chromium's tree",
-    lambda: (lambda found: found if "proof file" in found.lower() else None)(
-        text(tool("get_app_state", {"app_name_or_bundle_identifier": "Chromium", "interactive_only": True, "include_screenshot": False}))
-    ),
-)
-tool("click", {"name": "Proof file", "window_title": "Chromium"})
 def titles():
     listed = json.loads(windows())
     return [window.get("title") or "" for window in listed.get("windows", [])]
 
+
+# 2. The system file picker. The input is the fixture's only tab stop.
+# Chromium's desktop accessibility tree can hit its read deadline before
+# reaching the page on a loaded runner. The native-app test covers AT-SPI.
+upload_window = "Desktop upload proof"
+until("the upload window", lambda: any(upload_window in title for title in titles()))
+tool("press_key", {"key": "Tab", "title": upload_window})
+tool("press_key", {"key": "Space", "title": upload_window})
 
 picker = until("the file picker's window", lambda: next(
     (title for title in titles() if "open file" in title.lower()), None))

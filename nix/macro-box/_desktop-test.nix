@@ -20,7 +20,7 @@ let
     mkdir -p $out
     cat > $out/upload.html <<'HTML'
     <!doctype html>
-    <title>waiting</title>
+    <title>Desktop upload proof</title>
     <input id="file" type="file" aria-label="Proof file"
       onchange="document.title = 'picked ' + this.files[0].name + ' ' + this.files[0].size">
     HTML
@@ -80,9 +80,7 @@ pkgs.testers.runNixOSTest {
       agent.wait_until_succeeds(f"{as_agent} ${pkgs.systemd}/bin/busctl --user get-property org.a11y.Bus /org/a11y/bus org.a11y.Status IsEnabled | grep -Fx 'b true'")
 
       with subtest("the desktop server's doctor finds the agent's desktop ready"):
-          # As the server runs: its configured command and environment. The
-          # desktop units only start in order, so Openbox may not manage
-          # windows yet on the first ask.
+          # Use the configured command and environment from the agent sandbox.
           import time
           for attempt in range(30):
               report = json.loads(agent.succeed(f"{as_agent} env ${serverEnv} ${server.command} doctor"))

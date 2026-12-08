@@ -111,6 +111,19 @@ async fn entries_list_referencing_rows_from_visible_live_pipelines(pool: PgPool)
     pipelines.dedup();
     assert_eq!(pipelines.len(), 2);
     assert!(pipelines.contains(&private.id) && pipelines.contains(&shared.id));
+    let activity = owner[0].pipeline.pipeline.last_activity_column_id.unwrap();
+    let expected_activity = owner[0].cells[&activity].clone();
+    assert!(matches!(expected_activity, PropertyValue::Date(_)));
+    for entry in &owner {
+        let column = entry.pipeline.pipeline.last_activity_column_id.unwrap();
+        assert_eq!(entry.cells.get(&column), Some(&expected_activity));
+        assert!(
+            entry
+                .columns
+                .iter()
+                .any(|field| field.column.id == column && !field.writable)
+        );
+    }
     let private_entries = owner
         .iter()
         .filter(|e| e.pipeline.pipeline.id == private.id)
@@ -125,7 +138,7 @@ async fn entries_list_referencing_rows_from_visible_live_pipelines(pool: PgPool)
     );
     assert!(private_entries.iter().all(|e| e.record_id == company
         && e.pipeline.grant == AccessLevel::Owner
-        && e.columns.len() == 6
+        && e.columns.len() == 7
         && e.cells.contains_key(&private.primary_column_id)));
     match &private_rows[0] {
         OpResult::Rows {
@@ -248,9 +261,9 @@ async fn entries_come_only_from_primary_references_of_tracked_pipelines(pool: Pg
             (second.id, second_row, company)
         ]
     );
-    assert_eq!(entries[0].columns.len(), 7);
+    assert_eq!(entries[0].columns.len(), 8);
     assert!(entries[0].cells.contains_key(&partner));
-    assert_eq!(entries[1].columns.len(), 6);
+    assert_eq!(entries[1].columns.len(), 7);
 
     // One pipeline's rows, for each record its primary column names.
     let view = access(&a, tracked.id, EntityType::CrmPipeline, OWNER).await;

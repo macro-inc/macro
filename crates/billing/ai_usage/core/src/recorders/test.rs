@@ -19,7 +19,11 @@ impl UsageTracking for Observations {
         Box::pin(async { Ok(WriteDisposition::Inserted) })
     }
 
-    fn finalize(&self, _: FinalizeInvocation) -> FinancialFuture<'_, WriteDisposition> {
+    fn finalize(
+        &self,
+        _: FinalizeInvocation,
+        _: crate::CallDiagnostics,
+    ) -> FinancialFuture<'_, WriteDisposition> {
         Box::pin(async { Ok(WriteDisposition::Inserted) })
     }
 }

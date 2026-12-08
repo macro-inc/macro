@@ -45,6 +45,7 @@ workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 calendar_events_core = {workspace = true, features = ["outlook"], default-features = false, optional = true}
 calendar_events_outbound = {workspace = true, default-features = false, features = ["outlook"], optional = true}
 [dev-dependencies]
+calendar_events_outbound = { workspace = true, features = ["outlook", "postgres"] }
 macro_db_migrator = { workspace = true }
 sqlx = { workspace = true }
 tokio = { workspace = true }

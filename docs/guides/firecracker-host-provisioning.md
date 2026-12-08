@@ -56,7 +56,7 @@ a complete one without a tunnel; with one, it looks like this:
   imports = [ ./gcp.nix ./firecracker-host.nix ];      # gcp.nix on GCP only
   networking.hostName = "firecracker-dev-1";            # = the fleet's host name
   networking.hostId = "<8 hex digits>";                  # ZFS
-  disko.devices = { /* boot disk; zpool tank on /dev/disk/by-id/google-durable */ };
+  disko.devices = { /* boot disk; zpool tank on the durable disk, by its /dev/disk/by-id/nvme-eui.* link on metal */ };
   macro.firecrackerHost = {
     package = <flake>.packages.x86_64-linux.firecracker-host;
     listenAddress = "10.99.0.3";

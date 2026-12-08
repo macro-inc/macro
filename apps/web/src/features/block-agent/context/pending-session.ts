@@ -31,6 +31,7 @@ import {
 } from '@core/agent-session/prompt-telemetry';
 import { markSessionCreated } from '@core/agent-session/recently-created';
 import { typedInClientId } from '@core/agent-session/ui-client';
+import { assertConcreteModel } from '@core/component/AI/constant/model-channels';
 import {
   enableFirstPromptOnCreate,
   isFeatureEnabled,
@@ -103,8 +104,13 @@ export type StartPendingSessionOptions = {
   userId?: string;
   /** The submitting composer, independent of its position in a split layout. */
   submitSurface?: PromptSubmitSurface;
-  /** Model to run on instead of the persona's, set as the session is created. */
+  /**
+   * Model to run on instead of the persona's, set as the session is created.
+   * Always a concrete id: a release channel is resolved before it gets here.
+   */
   modelOverride?: string;
+  /** The release channel the model was picked through, for the trace. */
+  modelChannel?: string;
   /** The composer's model catalog was still loading, so the persona default runs. */
   modelFallback?: boolean;
   /**
@@ -138,6 +144,8 @@ export type StartPendingSessionOptions = {
 export function startPendingSession(
   options: StartPendingSessionOptions = {}
 ): string {
+  // The backend knows only concrete model ids; a channel must be resolved first.
+  assertConcreteModel(options.modelOverride);
   const { id: warmId, claim: warmClaim } = takeWarmAgentSession(options);
   const id = warmId ?? uuidv7();
   const prompt = options.prompt?.trim() ?? '';
@@ -153,6 +161,7 @@ export function startPendingSession(
           create: {
             warmClaim,
             modelOverride: options.modelOverride !== undefined,
+            modelChannel: options.modelChannel,
             modelFallback: options.modelFallback ?? false,
             effort: options.effortOverride?.value,
           },

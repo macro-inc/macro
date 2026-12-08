@@ -3,6 +3,7 @@
 use agent_harness_core::mode_choice::AgentMode;
 use agent_harness_inbound::capability_discovery;
 use agent_session_core::coding_agents::CodingAgent;
+use agent_session_inbound::axum_router::agent_defaults::{AgentDefaultBody, AgentDefaultsBody};
 use utoipa::{
     Modify, OpenApi,
     openapi::security::{Http, HttpAuthScheme, SecurityScheme},
@@ -227,6 +228,8 @@ impl Modify for StableTags {
         axum_router::put_agent_sandbox_size_handler,
         axum_router::get_agent_coding_preferences_handler,
         axum_router::put_agent_coding_preferences_handler,
+        axum_router::agent_defaults::get_agent_defaults,
+        axum_router::agent_defaults::put_agent_defaults,
         axum_router::auto_archive::get_auto_archive_preferences,
         axum_router::auto_archive::put_auto_archive_preferences,
         axum_router::auto_archive::get_session_auto_archive,
@@ -324,6 +327,8 @@ impl Modify for StableTags {
         SandboxSize,
         SandboxSizeBody,
         CodingPreferencesBody,
+        AgentDefaultsBody,
+        AgentDefaultBody,
         AutoArchivePreferencesBody,
         AutoArchiveOverridesBody,
         ArchiveCause,

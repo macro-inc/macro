@@ -10,8 +10,7 @@ explicit unlinks and canvas text.
 - In `apps/web`: `bun run test --project lexical-core`.
 - Here: `bunx @biomejs/biome ci <changed-files>` (include untracked files).
 - Link changes: also `bun run test --project core linksPlugin.test.ts
-  StaticMarkdown.test.tsx` in `apps/web`, plus the browser check in
-  `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/`.
+  StaticMarkdown.test.tsx` in `apps/web`.
 
 ## Gotchas
 
