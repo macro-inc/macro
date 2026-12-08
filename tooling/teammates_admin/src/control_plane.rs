@@ -46,10 +46,13 @@ impl ControlPlane {
             headers.insert(GITHUB_RUN_HEADER, run);
         }
         Ok(Self {
-            client: reqwest::Client::builder().timeout(timeout).build()?,
+            client: reqwest::Client::builder()
+                .timeout(timeout)
+                .redirect(reqwest::redirect::Policy::none())
+                .build()?,
             url: format!(
                 "{}/internal/admin",
-                AgentHarnessServiceUrl::new_for_environment(env)?
+                AgentHarnessServiceUrl::default_for_environment(env)
                     .to_string()
                     .trim_end_matches('/')
             ),
