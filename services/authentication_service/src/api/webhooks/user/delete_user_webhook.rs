@@ -68,18 +68,18 @@ pub async fn handler(
         (StatusCode::BAD_REQUEST, e.to_string()).into_response()
     })?;
 
-    // Share the per-account exclusion guard with orphan signup recovery before
-    // reading profile IDs so an in-flight deletion and a replacement signup
-    // cannot race on shared `macro|<email>` profile IDs.
-    let deletion_guard = AccountDeletionGuard::try_acquire(&ctx.db, fusionauth_user_uuid)
+    // Share the per-account exclusion guard with signup recovery before reading
+    // profile IDs so an in-flight deletion and a replacement signup cannot race
+    // on shared `macro|<email>` profile IDs. Awaits a replica concurrency permit
+    // (holding no DB connection while queued) so overflow deletions are queued
+    // rather than discarded with 503, since FusionAuth does not redeliver.
+    let deletion_guard = AccountDeletionGuard::acquire(&ctx.db, fusionauth_user_uuid)
         .await
         .map_err(|e| {
             let status = match &e {
                 AccountDeletionLockError::AlreadyInProgress => StatusCode::CONFLICT,
-                AccountDeletionLockError::ConcurrencyLimitReached => {
-                    StatusCode::SERVICE_UNAVAILABLE
-                }
-                AccountDeletionLockError::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
+                AccountDeletionLockError::SemaphoreClosed
+                | AccountDeletionLockError::Database(_) => StatusCode::INTERNAL_SERVER_ERROR,
             };
             tracing::warn!(error=?e, "unable to acquire account deletion guard");
             (status, e.to_string()).into_response()

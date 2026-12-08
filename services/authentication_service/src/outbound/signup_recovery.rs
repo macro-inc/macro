@@ -51,40 +51,43 @@ static ACCOUNT_DELETION_LOCK_PERMITS: Semaphore =
 /// Why acquiring the per-account deletion guard did not proceed.
 #[derive(Debug, thiserror::Error)]
 pub(crate) enum AccountDeletionLockError {
-    /// Another `user.delete.complete` webhook or orphan signup cleanup already
-    /// holds the advisory lock for this account.
+    /// Another `user.delete.complete` webhook or signup recovery already holds
+    /// the advisory lock for this account.
     #[error("account deletion already in progress")]
     AlreadyInProgress,
-    /// This replica already holds the maximum number of concurrent lock
-    /// sessions allowed against the shared pool.
-    #[error("too many concurrent account cleanups in progress")]
-    ConcurrencyLimitReached,
+    /// The static replica semaphore was unexpectedly closed.
+    #[error("account deletion concurrency semaphore closed")]
+    SemaphoreClosed,
     /// Database error while acquiring the advisory lock.
     #[error(transparent)]
     Database(#[from] sqlx::Error),
 }
 
-/// Shared exclusion guard acquired by both `user.delete.complete` and orphan
-/// signup recovery before reading profile IDs or running `delete_user_data`.
+/// Shared exclusion guard acquired by `user.delete.complete`, orphan cleanup,
+/// and unconfirmed-signup re-keying before mutating or reading profile IDs for
+/// an account.
 ///
-/// Holds a bounded concurrency permit alongside the Postgres session advisory
-/// lock so concurrent deletions cannot race on shared `macro|<email>` profile
-/// IDs and retained lock sessions cannot starve the shared `PgPool`.
+/// Awaits a bounded replica concurrency permit (holding no DB connection while
+/// queued, so non-retried `user.delete.complete` webhooks wait for a slot
+/// instead of being discarded with 503) before taking the non-blocking Postgres
+/// session advisory lock.
 pub(crate) struct AccountDeletionGuard {
     lock: OrphanCleanupLock,
     _permit: SemaphorePermit<'static>,
 }
 
 impl AccountDeletionGuard {
-    /// Tries to acquire both a replica concurrency permit and the Postgres
-    /// advisory lock for `account_id` without blocking.
-    pub(crate) async fn try_acquire(
+    /// Waits for a replica concurrency permit (holding no DB connection while
+    /// waiting), then tries to acquire the Postgres advisory lock for
+    /// `account_id` without blocking.
+    pub(crate) async fn acquire(
         db: &PgPool,
         account_id: Uuid,
     ) -> Result<Self, AccountDeletionLockError> {
         let permit = ACCOUNT_DELETION_LOCK_PERMITS
-            .try_acquire()
-            .map_err(|_| AccountDeletionLockError::ConcurrencyLimitReached)?;
+            .acquire()
+            .await
+            .map_err(|_| AccountDeletionLockError::SemaphoreClosed)?;
 
         let Some(lock) = OrphanCleanupLock::try_acquire(db, account_id).await? else {
             return Err(AccountDeletionLockError::AlreadyInProgress);
@@ -168,11 +171,25 @@ where
         &self,
         email: &str,
     ) -> anyhow::Result<Option<ExistingSignupAccount>> {
-        Ok(find_existing_signup_account(self.db, email).await?)
+        let Some(budget) = self.remaining_budget() else {
+            anyhow::bail!("signup recovery deadline exceeded before account lookup");
+        };
+        tokio::time::timeout(budget, find_existing_signup_account(self.db, email))
+            .await
+            .map_err(|_| anyhow::anyhow!("timed out looking up existing signup account"))?
+            .map_err(Into::into)
     }
 
     async fn resolve_is_agent(&self, email: &str, requested_agent: bool) -> anyhow::Result<bool> {
-        Ok(requested_agent || self.agent_invites.has_pending_agent_invite(email).await?)
+        if requested_agent {
+            return Ok(true);
+        }
+        let Some(budget) = self.remaining_budget() else {
+            anyhow::bail!("signup recovery deadline exceeded before agent invite lookup");
+        };
+        tokio::time::timeout(budget, self.agent_invites.has_pending_agent_invite(email))
+            .await
+            .map_err(|_| anyhow::anyhow!("timed out checking pending agent invites"))?
     }
 
     #[tracing::instrument(
@@ -235,17 +252,48 @@ where
         existing_user_id: &str,
         is_agent: bool,
     ) -> anyhow::Result<bool> {
-        Ok(rekey_unconfirmed_signup(
-            self.db,
-            old_id,
-            incoming.fusionauth_user_id,
-            incoming.username,
-            incoming.email,
-            existing_user_id,
-            incoming.is_verified,
-            is_agent,
-        )
-        .await?)
+        let Some(lock_budget) = self.remaining_budget() else {
+            anyhow::bail!("signup recovery deadline exceeded before re-keying");
+        };
+
+        // Serialize with `user.delete.complete` on the same account id so a
+        // deletion in flight cannot run `leave_teams` against an adopted profile.
+        let guard =
+            tokio::time::timeout(lock_budget, AccountDeletionGuard::acquire(self.db, *old_id))
+                .await
+                .map_err(|_| anyhow::anyhow!("timed out acquiring account guard for re-key"))??;
+
+        let rekey_result: anyhow::Result<bool> = match self.remaining_budget() {
+            Some(rekey_budget) => {
+                match tokio::time::timeout(
+                    rekey_budget,
+                    rekey_unconfirmed_signup(
+                        self.db,
+                        old_id,
+                        incoming.fusionauth_user_id,
+                        incoming.username,
+                        incoming.email,
+                        existing_user_id,
+                        incoming.is_verified,
+                        is_agent,
+                    ),
+                )
+                .await
+                {
+                    Ok(inner) => inner.map_err(Into::into),
+                    Err(_) => Err(anyhow::anyhow!("timed out re-keying unconfirmed signup")),
+                }
+            }
+            None => Err(anyhow::anyhow!("timed out re-keying unconfirmed signup")),
+        };
+
+        if let Some(release_budget) = self.remaining_budget() {
+            let _ = tokio::time::timeout(release_budget, guard.release()).await;
+        } else {
+            drop(guard);
+        }
+
+        rekey_result
     }
 
     #[tracing::instrument(
@@ -261,7 +309,7 @@ where
 
         let guard = tokio::time::timeout(
             lock_budget,
-            AccountDeletionGuard::try_acquire(self.db, *account_id),
+            AccountDeletionGuard::acquire(self.db, *account_id),
         )
         .await
         .map_err(|_| anyhow::anyhow!("timed out acquiring orphan cleanup lock"))??;

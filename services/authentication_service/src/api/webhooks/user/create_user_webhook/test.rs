@@ -740,7 +740,7 @@ mod recovery_integration {
             .unwrap();
 
         let held_lock =
-            crate::outbound::signup_recovery::AccountDeletionGuard::try_acquire(&pool, old_id)
+            crate::outbound::signup_recovery::AccountDeletionGuard::acquire(&pool, old_id)
                 .await
                 .expect("test acquires shared account deletion guard first");
 
@@ -771,6 +771,73 @@ mod recovery_integration {
         assert!(
             deletion.deleted_accounts.lock().unwrap().is_empty(),
             "duplicate delete_user_data must not run while another cleanup holds the lock"
+        );
+
+        held_lock.release().await;
+    }
+
+    #[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+    async fn rekey_fails_fast_while_account_deletion_guard_is_held(pool: PgPool) {
+        let old_id = Uuid::now_v7();
+        let new_id = Uuid::now_v7();
+        let email = "rekey-vs-delete@example.com";
+
+        macro_db_client::user::create_user::create_user(
+            &pool,
+            &old_id.to_string(),
+            email,
+            email,
+            true,
+            "cus_rekey_del",
+            Some("cus_rekey_del"),
+            None,
+            HashSet::new(),
+            false,
+        )
+        .await
+        .unwrap();
+
+        let held_lock =
+            crate::outbound::signup_recovery::AccountDeletionGuard::acquire(&pool, old_id)
+                .await
+                .expect("test simulates in-flight delete_user_webhook");
+
+        let server = MockServer::start().await;
+        Mock::given(method("GET"))
+            .and(path(format!("/api/user/{old_id}")))
+            .respond_with(ResponseTemplate::new(404))
+            .expect(1)
+            .mount(&server)
+            .await;
+
+        let auth_client = fusionauth_client(server.uri());
+        let deletion = DbOnlyDeletionGateway::new(pool.clone());
+        let adapter =
+            SignupRecoveryAdapter::new(&pool, &auth_client, &NoAgentInvites, &deletion, None);
+        let incoming = IncomingSignup {
+            fusionauth_user_id: &new_id,
+            email,
+            username: email,
+            is_verified: true,
+            requested_agent: false,
+        };
+
+        let err = resolve_existing_signup_account(&adapter, &incoming)
+            .await
+            .expect_err("rekey must fail fast while delete_user_webhook holds account guard");
+        assert!(matches!(err, SignupRecoveryError::Infrastructure(_)));
+
+        let still_old =
+            macro_db_client::user::get::get_user_profile_by_fusionauth_user_id_and_email(
+                &pool,
+                &old_id.to_string(),
+                email,
+            )
+            .await
+            .unwrap();
+        assert!(
+            still_old.is_some(),
+            "old account must remain untouched while deletion guard is held"
         );
 
         held_lock.release().await;
