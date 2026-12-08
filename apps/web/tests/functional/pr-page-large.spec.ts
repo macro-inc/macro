@@ -8,14 +8,62 @@ const HUGE_PATH = 'src/generated/huge_table.ts';
 
 const scroller = (page: Page) => page.locator('.pr-status-tint');
 
-/** Counts the diff highlighting workers (Pierre's worker bundle) the page starts. */
-function countDiffWorkers(page: Page) {
-  const count = { workers: 0 };
-  page.on('worker', (worker) => {
-    if (/\/worker-[\w-]+\.js$/.test(new URL(worker.url()).pathname))
-      count.workers += 1;
-  });
-  return count;
+type HighlightWatch = {
+  sawPlain: boolean;
+  highlighted: boolean;
+  longestFrame: number;
+};
+
+/**
+ * Watches one diff every frame from now until its tokens appear. A worker
+ * paints the rows as plain text first; the main thread paints them highlighted
+ * in one go, in a frame that lasts as long as the highlight.
+ */
+async function watchHighlight(
+  page: Page,
+  target: { path: string } | { excerpt: string }
+) {
+  await page.evaluate((target) => {
+    const state = { sawPlain: false, highlighted: false, longestFrame: 0 };
+    Object.assign(window, { highlightWatch: state });
+    const host = () =>
+      'path' in target
+        ? document.querySelector(`[data-path="${target.path}"] diffs-container`)
+        : [...document.querySelectorAll('[data-pager-swipe-ignore]')]
+            .find((node) => node.textContent?.includes(target.excerpt))
+            ?.querySelector('diffs-container');
+    let last = performance.now();
+    const tick = (now: number) => {
+      state.longestFrame = Math.max(state.longestFrame, now - last);
+      last = now;
+      const root = host()?.shadowRoot;
+      if (root?.querySelector('[data-line]')) {
+        if (root.querySelector('[data-line] span[style*="--diffs"]'))
+          state.highlighted = true;
+        else state.sawPlain = true;
+      }
+      if (!state.highlighted) requestAnimationFrame(tick);
+    };
+    requestAnimationFrame(tick);
+  }, target);
+}
+
+async function highlightWatched(page: Page) {
+  await expect
+    .poll(
+      () =>
+        page.evaluate(
+          () =>
+            (window as unknown as { highlightWatch: HighlightWatch })
+              .highlightWatch.highlighted
+        ),
+      { timeout: 30_000 }
+    )
+    .toBe(true);
+  return page.evaluate(
+    () =>
+      (window as unknown as { highlightWatch: HighlightWatch }).highlightWatch
+  );
 }
 
 /** Scrolls the page scroller to its end a step per frame, as a person would. */
@@ -206,24 +254,14 @@ test.describe('large pull request', () => {
   test('highlights a long excerpt in a worker without blocking the page', async ({
     page,
   }) => {
-    const pool = countDiffWorkers(page);
-    await page.addInitScript(() => {
-      const tasks: number[] = [];
-      Object.assign(window, { longTasks: tasks });
-      new PerformanceObserver((list) => {
-        for (const entry of list.getEntries()) tasks.push(entry.duration);
-      }).observe({ type: 'longtask', buffered: true });
-    });
     await openFixture(page);
     // Opening Changes loads the diffs the discussion's excerpts crop.
     await openChanges(page);
     await pick(page, 'Changes', 'Overview');
-    const since = await page.evaluate(
-      () => (window as unknown as { longTasks: number[] }).longTasks.length
-    );
-    const excerpt = page
-      .locator('[data-pager-swipe-ignore]')
-      .filter({ hasText: `${HUGE_PATH}:3000` });
+    // The first thread on the long hunk: the others share its crop, so they
+    // may paint from the pool's cache.
+    const label = `${HUGE_PATH}:1200`;
+    await watchHighlight(page, { excerpt: label });
     await scroller(page).evaluate(
       (element, label) =>
         new Promise<void>((resolve) => {
@@ -241,88 +279,30 @@ test.describe('large pull request', () => {
           };
           requestAnimationFrame(tick);
         }),
-      `${HUGE_PATH}:3000`
+      label
     );
-    // Its rows show at once; the tokens follow from the worker.
-    await expect
-      .poll(
-        () =>
-          excerpt
-            .locator('diffs-container')
-            .first()
-            .evaluate(
-              (host) =>
-                host.shadowRoot?.querySelector(
-                  '[data-line] span[style*="--diffs"]'
-                ) != null
-            ),
-        { timeout: 30_000 }
-      )
-      .toBe(true);
-    expect(pool.workers).toBeGreaterThan(0);
-    // Plain rows carry no token colours, so the poll above saw the worker's.
-    // On the main thread one such excerpt was a multi-second task.
-    const longest = await page.evaluate(
-      (from) =>
-        Math.max(
-          0,
-          ...(window as unknown as { longTasks: number[] }).longTasks.slice(
-            from
-          )
-        ),
-      since
-    );
-    expect(longest).toBeLessThan(1_500);
+    const watch = await highlightWatched(page);
+    expect(watch.sawPlain).toBe(true);
+    // On the main thread one such excerpt was a multi-second frame.
+    expect(watch.longestFrame).toBeLessThan(1_500);
   });
 
   test('highlights a long file in Changes in a worker without freezing', async ({
     page,
   }) => {
-    const pool = countDiffWorkers(page);
     // Wide enough for the file tree to sit beside the stack.
     await page.setViewportSize({ width: 1440, height: 900 });
     await openFixture(page);
     await openChanges(page);
-    const card = page.locator(`[data-path="${HUGE_PATH}"]`);
-    // Frames keep coming while the file opens: on the main thread its first
-    // highlight was one frame of seconds.
-    await page.evaluate(() => {
-      const gaps = { longest: 0 };
-      Object.assign(window, { frameGaps: gaps });
-      let last = performance.now();
-      const tick = (now: number) => {
-        gaps.longest = Math.max(gaps.longest, now - last);
-        last = now;
-        requestAnimationFrame(tick);
-      };
-      requestAnimationFrame(tick);
-    });
+    await watchHighlight(page, { path: HUGE_PATH });
     await page
       .getByRole('group', { name: 'Files' })
       .getByRole('button', { name: /^huge_table\.ts/ })
       .click();
-    await expect
-      .poll(
-        () =>
-          card
-            .locator('diffs-container')
-            .evaluate(
-              (host) =>
-                host.shadowRoot?.querySelector(
-                  '[data-line] span[style*="--diffs"]'
-                ) != null
-            )
-            .catch(() => false),
-        { timeout: 30_000 }
-      )
-      .toBe(true);
-    await expect(card).toBeInViewport();
-    expect(pool.workers).toBeGreaterThan(0);
-    const longest = await page.evaluate(
-      () =>
-        (window as unknown as { frameGaps: { longest: number } }).frameGaps
-          .longest
-    );
-    expect(longest).toBeLessThan(1_500);
+    const watch = await highlightWatched(page);
+    expect(watch.sawPlain).toBe(true);
+    // On the main thread the file's first highlight was a frame of seconds.
+    expect(watch.longestFrame).toBeLessThan(1_500);
+    await expect(page.locator(`[data-path="${HUGE_PATH}"]`)).toBeInViewport();
   });
 });
