@@ -21,7 +21,7 @@ Models, ports and services; no I/O. Family guide: [`crm`](../AGENTS.md).
   while personal contacts retain their exclusion-first admission.
 - `stages`: The team's default stages for new pipelines, behind `edit_stages_role` for writes.
 - `contact_filing`: Operator-run filing of manual contacts by email domain
-- also: `auth`, `call_links`, `search_repo`, `search_service`, `association`, `contact_listing`, `crm_csv`, `crm_transfer`, `import_requests`, `mailbox_removal`, `pipeline_workflows`, `pipelines`, `previews`, `record_import`, `record_merge`, `pipeline_commercial`, `contact_update`, `company_domains`, `company_search`, `contact_linkedin`
+- also: `auth`, `call_links`, `search_repo`, `search_service`, `association`, `contact_listing`, `crm_csv`, `crm_transfer`, `import_requests`, `mailbox_removal`, `pipeline_workflows`, `pipelines`, `previews`, `record_import`, `record_merge`, `pipeline_commercial`, `contact_update`, `company_domains`, `company_search`, `contact_linkedin`, `contact_phones`
 
 ## Boundaries
 

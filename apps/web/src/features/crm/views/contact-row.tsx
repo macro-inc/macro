@@ -1,3 +1,4 @@
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import {
   Entity,
   isCrmContactEntity,
@@ -8,7 +9,6 @@ import type {
   BaseListEntityProps,
   LayoutProps,
 } from '@entity/composed/list-entity/shared';
-import BuildingsIcon from '@icon/system/regular/buildings.svg';
 import { cn } from '@ui/utils/classname';
 import { Show } from 'solid-js';
 import { contactGridTemplate } from '../components/contact-grid-template';
@@ -72,7 +72,12 @@ function ContactGridLayout(props: LayoutProps) {
         <Show when={contact()?.companyName}>
           {(companyName) => (
             <>
-              <BuildingsIcon class="size-3.5 shrink-0 text-ink-extra-muted" />
+              <CrmRecordIcon
+                targetType="crm_company"
+                recordId={contact()?.companyId}
+                size="fill"
+                class="size-3.5 shrink-0 text-ink-extra-muted"
+              />
               <span class="truncate">{companyName()}</span>
             </>
           )}

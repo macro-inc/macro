@@ -7,6 +7,7 @@
            WHERE ce.contact_id = candidates.id
            ORDER BY ce.email <> LOWER(BTRIM(candidates.email)), ce.created_at, ce.email
        ) AS emails,
+       ARRAY(SELECT p.phone FROM crm_contact_phones p WHERE p.contact_id = candidates.id ORDER BY p.created_at, p.phone) AS phones,
        ARRAY(
            SELECT ce.email FROM crm_contact_emails ce
            WHERE ce.contact_id = candidates.id

@@ -67,6 +67,7 @@ fn company(id: u128, name: &str, domain: &str) -> crm_core::model::CrmCompanyFor
         },
         name: Some(name.to_owned()),
         description: None,
+        icon_url: None,
         viewed_at: None,
     }
 }

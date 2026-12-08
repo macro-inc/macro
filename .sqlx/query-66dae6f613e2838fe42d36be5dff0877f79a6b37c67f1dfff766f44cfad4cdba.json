@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT archive_preserves_email FROM (\n                    SELECT team_id, archive_preserves_email FROM crm_companies\n                    WHERE id = $1 OFFSET 0\n                ) c WHERE team_id = $2",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "archive_preserves_email",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "66dae6f613e2838fe42d36be5dff0877f79a6b37c67f1dfff766f44cfad4cdba"
+}
