@@ -333,15 +333,22 @@ pub enum RollbackOptimisticWriteResultWire {
     },
 }
 
-impl TryFrom<ClaimedMutation> for ClaimedMutationWire {
-    type Error = String;
+/// Stride separating wire claim lease generations across native physical
+/// resets so a claim issued before a reset can never match a reused queue row
+/// ID and lease generation on the replacement database.
+const CLAIM_GENERATION_EPOCH_STRIDE: u64 = 1 << 32;
 
-    fn try_from(claimed: ClaimedMutation) -> Result<Self, Self::Error> {
+impl ClaimedMutationWire {
+    fn from_claimed(claimed: ClaimedMutation, claim_generation_base: u64) -> Result<Self, String> {
         let requires_confirmation = claimed.queued.requires_confirmation();
         let client_metadata = cache_core::queue::decode_optimistic_source(
             &claimed.queued.optimistic.optimistic_data_json,
         )?
         .client_metadata;
+        let lease_generation = claimed
+            .lease_generation
+            .checked_add(claim_generation_base)
+            .ok_or_else(|| "optimistic mutation lease generation overflow".to_string())?;
         let request = claimed.queued.mutation.request;
         Ok(Self {
             client_metadata,
@@ -349,7 +356,7 @@ impl TryFrom<ClaimedMutation> for ClaimedMutationWire {
             uuid: claimed.queued.uuid.to_string(),
             superseded: claimed.queued.superseded,
             requires_confirmation,
-            lease_generation: claimed.lease_generation.to_string(),
+            lease_generation: lease_generation.to_string(),
             query: request.query,
             operation_name: request.operation_name,
             variables: serde_json::from_str(&request.variables_json).map_err(|e| e.to_string())?,
@@ -456,6 +463,23 @@ impl EngineState {
         self.failed_reset_error.clone().unwrap_or_else(|| {
             "graphql cache storage unavailable after physical reset failure".to_string()
         })
+    }
+
+    fn claim_generation_base(&self) -> u64 {
+        self.epoch
+            .saturating_sub(1)
+            .saturating_mul(CLAIM_GENERATION_EPOCH_STRIDE)
+    }
+
+    fn decode_claim_generation(
+        &self,
+        transaction: u64,
+        wire_generation: u64,
+    ) -> Result<u64, String> {
+        wire_generation
+            .checked_sub(self.claim_generation_base())
+            .filter(|&generation| generation > 0 && generation < CLAIM_GENERATION_EPOCH_STRIDE)
+            .ok_or_else(|| format!("stale claim for optimistic transaction {transaction}"))
     }
 
     fn engine(&self) -> Result<&Engine<TursoStorage>, String> {
@@ -1497,6 +1521,7 @@ impl EngineHandle {
     ) -> Result<EnqueueOptimisticMutationResultWire, String> {
         let mut state = self.inner.write().await;
         self.resume_retirement(&mut state).await?;
+        let claim_generation_base = state.claim_generation_base();
         let EngineParts {
             engine,
             ops,
@@ -1585,7 +1610,7 @@ impl EngineHandle {
             .map_err(|error| error.to_string())?;
         let initial_claim = match result.initial_claim {
             InitialClaimOutcome::Claimed(claimed) => InitialMutationClaimWire::Claimed {
-                mutation: ClaimedMutationWire::try_from(*claimed)?,
+                mutation: ClaimedMutationWire::from_claimed(*claimed, claim_generation_base)?,
             },
             InitialClaimOutcome::NotRunnable => InitialMutationClaimWire::NotRunnable,
             InitialClaimOutcome::Failed(error) => InitialMutationClaimWire::Failed {
@@ -1615,9 +1640,24 @@ impl EngineHandle {
         &self,
     ) -> Result<Vec<cache_core::queue::MutationInspection>, String> {
         let state = self.inner.lock().await;
-        soup_filter_cache_adapter::permissions::inspect_authored_mutations(state.engine()?)
-            .await
-            .map_err(|error| error.to_string())
+        let claim_generation_base = state.claim_generation_base();
+        let mut mutations =
+            soup_filter_cache_adapter::permissions::inspect_authored_mutations(state.engine()?)
+                .await
+                .map_err(|error| error.to_string())?;
+        if claim_generation_base > 0 {
+            for mutation in &mut mutations {
+                if let Some(lease) = &mut mutation.lease
+                    && let Ok(generation) = lease.generation.parse::<u64>()
+                {
+                    lease.generation = generation
+                        .checked_add(claim_generation_base)
+                        .ok_or_else(|| "optimistic mutation lease generation overflow".to_string())?
+                        .to_string();
+                }
+            }
+        }
+        Ok(mutations)
     }
 
     /// Claims the strict mutation queue head when it is runnable.
@@ -1628,6 +1668,7 @@ impl EngineHandle {
         lease_expires_at_ms: i64,
     ) -> Result<Option<ClaimedMutationWire>, String> {
         let mut state = self.inner.lock().await;
+        let claim_generation_base = state.claim_generation_base();
         state
             .engine_mut()?
             .claim_next_mutation(MutationClaimRequest {
@@ -1637,7 +1678,7 @@ impl EngineHandle {
             })
             .await
             .map_err(|e| e.to_string())?
-            .map(ClaimedMutationWire::try_from)
+            .map(|claimed| ClaimedMutationWire::from_claimed(claimed, claim_generation_base))
             .transpose()
     }
 
@@ -1652,11 +1693,12 @@ impl EngineHandle {
         server_failure: bool,
     ) -> Result<DeferOptimisticWriteResultWire, String> {
         let transaction = parse_transaction_id(&transaction_id)?;
+        let wire_generation = parse_u64(&lease_generation, "lease generation")?;
+        let mut state = self.inner.lock().await;
         let claim = MutationClaimToken {
             owner: lease_owner,
-            generation: parse_u64(&lease_generation, "lease generation")?,
+            generation: state.decode_claim_generation(transaction, wire_generation)?,
         };
-        let mut state = self.inner.lock().await;
         let EngineParts { engine, ops, .. } = state.parts_mut()?;
         match engine
             .defer_optimistic_write(
@@ -1691,12 +1733,13 @@ impl EngineHandle {
         data: serde_json::Value,
     ) -> Result<CommitOptimisticWriteResultWire, String> {
         let transaction = parse_transaction_id(&transaction_id)?;
-        let claim = MutationClaimToken {
-            owner: lease_owner,
-            generation: parse_u64(&lease_generation, "lease generation")?,
-        };
+        let wire_generation = parse_u64(&lease_generation, "lease generation")?;
         let mut state = self.inner.write().await;
         self.resume_retirement(&mut state).await?;
+        let claim = MutationClaimToken {
+            owner: lease_owner,
+            generation: state.decode_claim_generation(transaction, wire_generation)?,
+        };
         let EngineParts {
             engine,
             ops,
@@ -1828,11 +1871,12 @@ impl EngineHandle {
         lease_generation: String,
     ) -> Result<RollbackOptimisticWriteResultWire, String> {
         let transaction = parse_transaction_id(&transaction_id)?;
+        let wire_generation = parse_u64(&lease_generation, "lease generation")?;
+        let mut state = self.inner.write().await;
         let claim = MutationClaimToken {
             owner: lease_owner,
-            generation: parse_u64(&lease_generation, "lease generation")?,
+            generation: state.decode_claim_generation(transaction, wire_generation)?,
         };
-        let mut state = self.inner.write().await;
         let EngineParts { engine, ops, .. } = state.parts_mut()?;
         match engine
             .rollback_optimistic_write_with_outcome(transaction, claim)

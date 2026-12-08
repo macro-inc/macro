@@ -297,6 +297,28 @@ describe('createTauriCacheHost', () => {
     host.dispose();
   });
 
+  it('delivers same-epoch cache-changed below a later hydration revision, but drops pre-reset revisions', async () => {
+    const host = createTauriCacheHost({ scope: 'scope-1' });
+    const changes: string[] = [];
+    host.onCacheChanged((revision) => changes.push(revision));
+    await host.readQuery({ query: '{ x }' });
+    const notifyChanged = eventCallbacks.get('graphql-cache://cache-changed')!;
+    const notifyHydrated = eventCallbacks.get(
+      'graphql-cache://cache-hydrated'
+    )!;
+
+    // A same-epoch hydration at 12 must not suppress an out-of-order write change at 11.
+    notifyHydrated({ payload: { revision: '12' } });
+    notifyChanged({ payload: { revision: '11' } });
+    expect(changes).toEqual(['11']);
+
+    // A reset at revision 51 fences strictly older pre-reset revisions like 50.
+    notifyChanged({ payload: { revision: '51', reset: true } });
+    notifyChanged({ payload: { revision: '50' } });
+    expect(changes).toEqual(['11', '51']);
+    host.dispose();
+  });
+
   it('starts a record deletion in the context it was called in', async () => {
     const host = createTauriCacheHost({ scope: 'scope-1' });
     await host.readQuery({ query: '{ x }' });

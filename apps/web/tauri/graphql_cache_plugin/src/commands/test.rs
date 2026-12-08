@@ -964,6 +964,149 @@ fn uncertain_commit_triggers_one_physical_reset_and_resumes_calendar_sync() {
 }
 
 #[test]
+fn stale_pre_reset_rollback_cannot_discard_new_mutation_with_reused_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let schema = labelled("String");
+    let (storage, adoption, _) = super::open_cache(dir.path(), "profile", &schema).unwrap();
+
+    let app = tauri::test::mock_builder()
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let sync = crate::sync::SyncRuns::default();
+    let recovery = super::build_physical_reset_recovery(
+        app.handle().clone(),
+        dir.path().to_path_buf(),
+        "profile".into(),
+        &sync,
+    );
+    let handle = crate::engine::EngineHandle::with_schema_and_recovery(
+        storage,
+        None,
+        adoption.schema,
+        Some(recovery),
+    );
+
+    pollster::block_on(async {
+        let mutation = "mutation Set($input: SetEntityPropertyInput!) { setEntityProperty(input: $input) { __typename id propertyDefinitionId } }";
+        let variables =
+            serde_json::json!({"input": {"entityId": "owner", "entityType": "DOCUMENT"}})
+                .as_object()
+                .unwrap()
+                .clone();
+        let pre_reset = handle
+            .enqueue_optimistic_mutation(
+                None,
+                "00000000-0000-4000-8000-000000000001".into(),
+                mutation.into(),
+                Some("Set".into()),
+                variables.clone(),
+                serde_json::json!({"setEntityProperty": {"__typename": "GraphqlProperty", "id": "p-1", "propertyDefinitionId": "def-old"}}),
+                vec![],
+                vec![],
+                vec![],
+                1_000,
+                "owner-1".into(),
+                1_000,
+                60_000,
+                None,
+                vec![],
+                None,
+            )
+            .await
+            .unwrap();
+        let crate::engine::InitialMutationClaimWire::Claimed {
+            mutation: old_claim,
+        } = pre_reset.initial_claim
+        else {
+            panic!("expected pre-reset mutation to be claimed");
+        };
+
+        // Trigger physical reset on an uncertain commit.
+        cache_turso::migration_test_hooks::fail_next_commit();
+        assert!(
+            handle
+                .write(crate::engine::WriteRequest {
+                    origin_op_id: None,
+                    registration: None,
+                    query: LABEL_QUERY.into(),
+                    operation_name: None,
+                    variables: serde_json::Map::new(),
+                    data: serde_json::json!({"user": {"id": "viewer-1", "runtimeLabel": "boom"}}),
+                    identity: Some("viewer-1".into()),
+                })
+                .await
+                .is_err()
+        );
+
+        // Replacement DB reuses row ID 1 with the same owner.
+        let post_reset = handle
+            .enqueue_optimistic_mutation(
+                None,
+                "00000000-0000-4000-8000-000000000002".into(),
+                mutation.into(),
+                Some("Set".into()),
+                variables,
+                serde_json::json!({"setEntityProperty": {"__typename": "GraphqlProperty", "id": "p-2", "propertyDefinitionId": "def-new"}}),
+                vec![],
+                vec![],
+                vec![],
+                2_000,
+                "owner-1".into(),
+                2_000,
+                60_000,
+                None,
+                vec![],
+                None,
+            )
+            .await
+            .unwrap();
+        let crate::engine::InitialMutationClaimWire::Claimed {
+            mutation: new_claim,
+        } = post_reset.initial_claim
+        else {
+            panic!("expected post-reset mutation to be claimed");
+        };
+        assert_eq!(new_claim.transaction_id, old_claim.transaction_id);
+        assert_ne!(new_claim.lease_generation, old_claim.lease_generation);
+
+        // A stale rollback from before the reset must be rejected without touching the new row.
+        let err = handle
+            .rollback_optimistic_write(
+                old_claim.transaction_id,
+                "owner-1".into(),
+                old_claim.lease_generation,
+            )
+            .await
+            .expect_err("pre-reset rollback must not match post-reset claim");
+        assert!(err.contains("stale claim"), "unexpected error: {err}");
+
+        let queued = handle.inspect_mutations().await.unwrap();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].uuid, "00000000-0000-4000-8000-000000000002");
+        assert_eq!(
+            queued[0]
+                .lease
+                .as_ref()
+                .map(|lease| lease.generation.as_str()),
+            Some(new_claim.lease_generation.as_str())
+        );
+
+        // Settling with the post-reset lease generation succeeds.
+        handle
+            .rollback_optimistic_write(
+                new_claim.transaction_id,
+                "owner-1".into(),
+                new_claim.lease_generation,
+            )
+            .await
+            .unwrap();
+        assert!(handle.inspect_mutations().await.unwrap().is_empty());
+    });
+
+    handle.shutdown().unwrap();
+}
+
+#[test]
 fn failed_physical_reset_attempts_once_per_epoch_without_looping() {
     use std::sync::{
         Arc, Mutex,

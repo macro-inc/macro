@@ -344,10 +344,13 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
     return withLiveRowShape(result, live?.row);
   };
 
-  // Revisions are monotonic within a native engine epoch, and restart from 0
-  // when a physical reset replaces storage. This also gates repeated no-op
+  // Revisions are monotonic within a native engine epoch, and continue past the
+  // retired engine's revision on physical reset. This also gates repeated no-op
   // hydrations on older binaries without revisionAdvanced.
   let latestObservedRevision = 0n;
+  // Revision installed by the most recent `cache-changed` reset; non-reset
+  // events strictly below this boundary came from a retired pre-reset epoch.
+  let resetBoundaryRevision: bigint | undefined;
   // Incremented on every `cache-changed` reset so in-flight hydration replies
   // from before a reset cannot move `latestObservedRevision` afterward.
   let resetEpoch = 0;
@@ -593,7 +596,11 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
   const unlistenCacheChanges: Promise<UnlistenFn | undefined> =
     listen<CacheChangedPayload>(CACHE_CHANGED_EVENT, (event) => {
       const revision = parseCacheRevision(event.payload.revision);
-      if (!event.payload.reset && BigInt(revision) < latestObservedRevision) {
+      if (
+        !event.payload.reset &&
+        resetBoundaryRevision !== undefined &&
+        BigInt(revision) < resetBoundaryRevision
+      ) {
         return;
       }
       pendingReads.clear();
@@ -601,6 +608,7 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
       observeRevision(revision, event.payload.reset === true);
       if (event.payload.reset) {
         resetEpoch += 1;
+        resetBoundaryRevision = BigInt(revision);
         authorityObserver.reset();
         liveQueries.clear();
         for (const cb of generationChangeSubscribers)
@@ -632,7 +640,12 @@ export function createTauriCacheHost(options: TauriHostOptions): CacheHost {
         CACHE_HYDRATED_EVENT,
         (event) => {
           const revision = parseCacheRevision(event.payload.revision);
-          if (BigInt(revision) < latestObservedRevision) return;
+          if (
+            resetBoundaryRevision !== undefined &&
+            BigInt(revision) < resetBoundaryRevision
+          ) {
+            return;
+          }
           const currentAuthority =
             event.payload.authorityGeneration !== undefined &&
             event.payload.authorityGeneration ===
