@@ -18,24 +18,51 @@ use opentelemetry_sdk::{propagation::TraceContextPropagator, trace::SdkTracerPro
 use serde_json::json;
 use tracing::{Instrument as _, instrument::WithSubscriber as _};
 use tracing_subscriber::layer::SubscriberExt as _;
-use wiremock::{Mock, MockServer, ResponseTemplate, matchers::method};
+use wiremock::{
+    Mock, MockServer, ResponseTemplate,
+    matchers::{method, path},
+};
 
 use super::ConnectionGatewayClient;
 
 const USER: &str = "macro|a/b#c?d%e@example.com";
 const ENCODED_USER: &str = "macro%7Ca%2Fb%23c%3Fd%25e%40example.com";
 
+#[test]
+fn rejects_invalid_http_base_urls_at_construction() {
+    for url in [
+        "not-a-url",
+        "ftp://example.test/gateway",
+        "https://example.test/gateway?query=value",
+        "https://example.test/gateway#fragment",
+    ] {
+        let error =
+            ConnectionGatewayClient::try_new("test-key".to_owned(), url.to_owned()).unwrap_err();
+        assert!(!format!("{error:?}").contains(url));
+    }
+}
+
 #[tokio::test]
 async fn sends_encoded_paths_and_propagates_trace_context_on_all_routes() {
     let server = MockServer::start().await;
-    let client = ConnectionGatewayClient::new("test-key".to_owned(), server.uri());
+    let client = ConnectionGatewayClient::new(
+        "test-key".to_owned(),
+        format!("{}/connection-gateway/", server.uri()),
+    );
     let receipts = json!({
         "receipts": [{"user_id": USER, "delivery_count": 1, "active": true}],
     });
 
     Mock::given(method("POST"))
+        .and(path("/connection-gateway/message/broadcast"))
+        .respond_with(ResponseTemplate::new(202))
+        .with_priority(1)
+        .expect(1)
+        .mount(&server)
+        .await;
+    Mock::given(method("POST"))
         .respond_with(ResponseTemplate::new(200).set_body_json(receipts))
-        .expect(4)
+        .expect(3)
         .mount(&server)
         .await;
     Mock::given(method("GET"))
@@ -106,11 +133,11 @@ async fn sends_encoded_paths_and_propagates_trace_context_on_all_routes() {
     assert_eq!(
         paths,
         [
-            &format!("/message/send/user/{ENCODED_USER}"),
-            "/message/batch_send",
-            "/message/batch_send_unique",
-            "/message/broadcast",
-            &format!("/track/user/{ENCODED_USER}"),
+            &format!("/connection-gateway/message/send/user/{ENCODED_USER}"),
+            "/connection-gateway/message/batch_send",
+            "/connection-gateway/message/batch_send_unique",
+            "/connection-gateway/message/broadcast",
+            &format!("/connection-gateway/track/user/{ENCODED_USER}"),
         ]
     );
     for request in requests {
@@ -178,6 +205,30 @@ async fn all_routes_report_http_status_even_when_the_error_body_has_the_success_
         assert!(error.url().is_none());
         assert!(!format!("{error:?}").contains("example.com"));
     }
+}
+
+#[tokio::test]
+async fn rejects_a_final_redirect_response_without_exposing_the_url() {
+    let server = MockServer::start().await;
+    let client = ConnectionGatewayClient::new("test-key".to_owned(), server.uri());
+    Mock::given(method("POST"))
+        .respond_with(ResponseTemplate::new(300).set_body_json(json!({"receipts": []})))
+        .expect(1)
+        .mount(&server)
+        .await;
+
+    let error = client
+        .send_message(
+            EntityType::User.with_entity_str(USER),
+            "test".to_owned(),
+            json!(null),
+        )
+        .await
+        .unwrap_err();
+    let error = format!("{error:?}");
+    assert!(error.contains("300 Multiple Choices"));
+    assert!(!error.contains("example.com"));
+    assert!(!error.contains(&server.uri()));
 }
 
 #[tokio::test]

@@ -1,10 +1,11 @@
 use super::ConnectionGatewayTransport;
+use anyhow::{Context as _, anyhow, ensure};
 use connection_gateway_models::{
     BatchSendMessageBody, BatchSendUniqueMessagesBody, MessageReceipt, SendMessageBody,
     SendMessageResponse, UniqueMessage,
 };
 use entity_kind::Entity;
-use reqwest::{Client, Error, RequestBuilder, Response};
+use reqwest::{Client, Error, RequestBuilder, Response, Url};
 
 /// How long any one call to the connection gateway may take.
 ///
@@ -26,6 +27,16 @@ pub(super) struct HttpConnectionGatewayTransport {
 
 impl HttpConnectionGatewayTransport {
     pub(super) fn new(internal_auth_key: String, url: String) -> anyhow::Result<Self> {
+        let url = Url::parse(&url).context("invalid connection gateway URL")?;
+        ensure!(
+            matches!(url.scheme(), "http" | "https")
+                && url.host().is_some()
+                && url.query().is_none()
+                && url.fragment().is_none(),
+            "connection gateway URL must be an HTTP(S) base without a query or fragment"
+        );
+        let url = url.as_str().trim_end_matches('/').to_owned();
+
         let mut auth_key: reqwest::header::HeaderValue = internal_auth_key.parse()?;
         auth_key.set_sensitive(true);
         let mut headers = reqwest::header::HeaderMap::new();
@@ -39,7 +50,7 @@ impl HttpConnectionGatewayTransport {
         Ok(Self { url, client })
     }
 
-    async fn send(request: RequestBuilder) -> reqwest::Result<Response> {
+    async fn send(request: RequestBuilder) -> anyhow::Result<Response> {
         let mut headers = reqwest::header::HeaderMap::new();
         macro_tower_layers::inject_trace_headers(&mut headers);
         let response = request
@@ -48,10 +59,15 @@ impl HttpConnectionGatewayTransport {
             .await
             .map_err(Error::without_url)?;
 
-        if let Err(error) = response.error_for_status_ref() {
+        let status = response.status();
+        if !status.is_success() {
+            let error = response.error_for_status_ref().err();
             // h2 only refunds the small DATA frame budget for frames the client reads.
             let _ = response.bytes().await;
-            return Err(error.without_url());
+            return Err(error.map_or_else(
+                || anyhow!("unexpected connection gateway HTTP status {status}"),
+                |error| error.without_url().into(),
+            ));
         }
 
         Ok(response)
