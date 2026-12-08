@@ -19,6 +19,11 @@ type EditorPopoverProps = {
   /** A portaled child surface that also belongs to this editor. */
   additionalContentRef?: () => HTMLElement | undefined;
   /**
+   * Called before closing on Escape. Return `true` when a nested popup handled
+   * Escape so this popover stays open.
+   */
+  onEscape?: () => boolean;
+  /**
    * Called on ESC or outside-interaction. Default: <Property.Root>'s closeEditor.
    * Override to save-on-close, or to host the popover outside a Property.Root.
    */
@@ -51,6 +56,7 @@ export function EditorPopover(props: EditorPopoverProps) {
   const handleEscapeKeyDown = (event: KeyboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
+    if (props.onEscape?.()) return;
     close();
   };
 
@@ -65,6 +71,7 @@ export function EditorPopover(props: EditorPopoverProps) {
     event.preventDefault();
     event.stopPropagation();
     event.stopImmediatePropagation();
+    if (props.onEscape?.()) return;
     close();
   };
 
