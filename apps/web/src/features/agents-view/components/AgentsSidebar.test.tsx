@@ -286,10 +286,20 @@ describe('mixed Agents sidebar', () => {
       screen.getByRole('button', { name: 'New conversation or agent' }),
       { key: 'ArrowDown' }
     );
-    fireEvent.keyDown(
-      await screen.findByRole('menuitem', { name: 'Conversation' }),
-      { key: 'Enter' }
-    );
+    const conversationItem = await screen.findByRole('menuitem', {
+      name: 'Conversation',
+    });
+    const menuItems = screen.getAllByRole('menuitem');
+    expect(menuItems.map((item) => item.textContent?.trim())).toEqual([
+      'Conversation',
+      'Work agent',
+      'Coding agent',
+      'Routine',
+    ]);
+    expect(
+      menuItems.map((item) => item.getAttribute('aria-describedby'))
+    ).toEqual([null, null, null, null]);
+    fireEvent.keyDown(conversationItem, { key: 'Enter' });
     await Promise.resolve();
     await waitFor(() => expect(openPage).toHaveBeenCalledWith('new'));
   });
