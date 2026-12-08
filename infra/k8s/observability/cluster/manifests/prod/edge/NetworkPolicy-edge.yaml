@@ -46,6 +46,10 @@ spec:
             cidr: 10.88.0.0/24
         - ipBlock:
             cidr: 10.88.1.0/24
+        - ipBlock:
+            cidr: 10.88.48.0/27
+        - ipBlock:
+            cidr: 10.88.48.32/27
       ports:
         - port: 8080
           protocol: TCP

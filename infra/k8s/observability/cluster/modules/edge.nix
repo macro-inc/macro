@@ -1,7 +1,8 @@
 # The two nginx front doors, ported from the full host's nginx
 # (infra/stacks/observability/nixos/proxy.nix before it served only GoAlert):
 #
-# - `edge`: the only target of the existing ALB (TargetGroupBinding, IP
+# - `edge`: the only target of the existing ALB and of the private ingest NLB
+#   other AWS accounts reach through PrivateLink (TargetGroupBinding, IP
 #   targets). Grafana and Argo CD by hostname, POST-only OTLP and Amazon Data
 #   Firehose to Alloy ingest, and basic-auth Prometheus remote write and Loki
 #   push, rate limited. The
@@ -233,6 +234,11 @@ in
       type = types.listOf types.str;
       description = "Where ALB traffic and health checks come from (`../aws/` output `alb_source_cidrs`).";
     };
+    privateIngestSourceCidrs = mkOption {
+      type = types.listOf types.str;
+      default = [ ];
+      description = "Where the private ingest NLB's traffic and health checks come from (`../aws/` output `private_ingest_source_cidrs`): its own subnets, which hold nothing else.";
+    };
     albReadinessGate = mkOption {
       type = types.bool;
       default = true;
@@ -327,7 +333,7 @@ in
             ];
             ingress = [
               {
-                from = workload.cidrs cfg.albSourceCidrs;
+                from = workload.cidrs (cfg.albSourceCidrs ++ cfg.privateIngestSourceCidrs);
                 ports = workload.tcpPorts [ cfg.port ];
               }
             ];
