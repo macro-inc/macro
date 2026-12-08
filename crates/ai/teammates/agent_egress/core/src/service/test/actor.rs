@@ -575,61 +575,6 @@ async fn an_app_outside_the_agents_selection_is_refused_on_the_actor_path() {
     assert!(!service.forward.was_called());
 }
 
-/// An app nobody has connected whose upstream addresses the owner anyway
-/// lists its real tools through the actor transport, and a call of one is
-/// answered with how to connect, never sent.
-#[tokio::test]
-async fn an_addressable_unconnected_app_lists_real_tools_and_refuses_a_call() {
-    let asker = MacroUserIdStr::try_from_email("asker@example.com").unwrap();
-    let transport = Arc::new(ActorTransport::default());
-    let service = gated(
-        prompted_by(Some(asker.clone())),
-        SpyCredentials::addressable(),
-    )
-    .with_actor_mcp(transport.clone());
-    let linear = || {
-        EgressTarget::McpServer(McpDestination::Connected(
-            McpServerSlug::parse("linear").unwrap(),
-        ))
-    };
-
-    let listing = service
-        .proxy(
-            &SessionToken::new("session"),
-            linear(),
-            json_request(r#"{"jsonrpc":"2.0","id":1,"method":"tools/list"}"#),
-        )
-        .await
-        .unwrap();
-    let call = service
-        .proxy(
-            &SessionToken::new("session"),
-            linear(),
-            json_request(
-                r#"{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"search","arguments":{"acting_as":"requester","q":"x"}}}"#,
-            ),
-        )
-        .await
-        .unwrap();
-
-    assert_eq!(
-        body_json(listing).await["result"]["tools"][0]["name"],
-        "search"
-    );
-    let call = body_json(call).await;
-    assert_eq!(call["result"]["isError"], true);
-    assert!(
-        call["result"]["content"][0]["text"]
-            .as_str()
-            .unwrap()
-            .contains("<m-connect-app>")
-    );
-    let sent = transport.0.lock().unwrap();
-    assert_eq!(sent.len(), 1);
-    assert_eq!(sent[0]["method"], "tools/list");
-    assert!(!service.forward.was_called());
-}
-
 /// The connect tool, listed before the owner connected the app, is answered
 /// locally on the actor path too, once the app is connected: the app's
 /// server has no such tool.

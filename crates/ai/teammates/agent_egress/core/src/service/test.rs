@@ -104,8 +104,6 @@ enum Knowledge {
     Connected,
     /// The agent may reach it, but the owner cannot use it yet.
     Unconnected,
-    /// The owner cannot use it yet, but its upstream addresses them anyway.
-    Addressable,
     /// Connected once; the grant has since died, with the owner's name for
     /// the server, the way the connectors adapter reports one.
     Disconnected,
@@ -126,7 +124,6 @@ struct SpyCredentials {
     agents: Mutex<Vec<BotId>>,
     known: Knowledge,
     url: String,
-    scope: HeaderMap,
 }
 
 impl SpyCredentials {
@@ -142,7 +139,6 @@ impl SpyCredentials {
             agents: Mutex::default(),
             known: Knowledge::Connected,
             url: url.to_owned(),
-            scope: HeaderMap::new(),
         }
     }
 
@@ -154,35 +150,10 @@ impl SpyCredentials {
         }
     }
 
-    /// An app the owner has not connected whose upstream still addresses
-    /// them, as Pipedream does.
-    fn addressable() -> Self {
-        Self {
-            known: Knowledge::Addressable,
-            ..Self::knowing()
-        }
-    }
-
     /// A destination outside what the session's agent was given.
     fn out_of_scope() -> Self {
         Self {
             known: Knowledge::OutOfScope,
-            ..Self::knowing()
-        }
-    }
-
-    /// A resolution that scopes its credential with extra headers, the way
-    /// the Pipedream adapter does.
-    fn scoped(scope: &[(&str, &str)]) -> Self {
-        let mut headers = HeaderMap::new();
-        for (name, value) in scope {
-            headers.insert(
-                HeaderName::from_bytes(name.as_bytes()).expect("a header name"),
-                HeaderValue::from_str(value).expect("a header value"),
-            );
-        }
-        Self {
-            scope: headers,
             ..Self::knowing()
         }
     }
@@ -210,7 +181,6 @@ impl SpyCredentials {
             agents: Mutex::default(),
             known: Knowledge::Unknown,
             url: String::new(),
-            scope: HeaderMap::new(),
         }
     }
 }
@@ -255,18 +225,14 @@ impl McpCredentials for SpyCredentials {
                     name: "Team wiki".to_owned(),
                 });
             }
-            Knowledge::Connected | Knowledge::Anonymous | Knowledge::Addressable => {}
+            Knowledge::Connected | Knowledge::Anonymous => {}
         }
 
         let url = Url::parse(&self.url).expect("url");
         if self.known == Knowledge::Anonymous {
             return Ok(McpResolution::Connected(UpstreamCall::anonymous(url)?));
         }
-        let call = UpstreamCall::bearer(url, BearerToken::new("upstream-token"))?
-            .scoped_by(self.scope.clone());
-        if self.known == Knowledge::Addressable {
-            return Ok(McpResolution::Unconnected(call));
-        }
+        let call = UpstreamCall::bearer(url, BearerToken::new("upstream-token"))?;
         Ok(McpResolution::Connected(call))
     }
 }
@@ -630,83 +596,6 @@ async fn the_handshake_and_listing_of_an_unconnected_app_are_answered_locally() 
     }
 }
 
-/// An app the owner has not connected whose upstream addresses them anyway
-/// (Pipedream) behaves as on a connected one until a tool runs: the
-/// handshake, the listing, notifications, the event stream and teardown are
-/// forwarded with the owner's credential, so the session sees the app's
-/// real tools. Only a `tools/call` is answered here, with how to connect.
-#[tokio::test]
-async fn an_addressable_unconnected_app_forwards_everything_but_a_tool_call() {
-    for (method, body) in [
-        (
-            Method::POST,
-            Some(r#"{"jsonrpc":"2.0","id":1,"method":"initialize","params":{}}"#),
-        ),
-        (
-            Method::POST,
-            Some(r#"{"jsonrpc":"2.0","id":2,"method":"tools/list"}"#),
-        ),
-        (
-            Method::POST,
-            Some(r#"{"jsonrpc":"2.0","method":"notifications/initialized"}"#),
-        ),
-        (Method::GET, None),
-        (Method::DELETE, None),
-    ] {
-        let service = EgressServiceImpl::new(
-            StubSessions::granting_with(selected(&[("datadog", "Datadog")])),
-            SpyCredentials::addressable(),
-            SpyGithubTokens::default(),
-            SpyForwarder::answering(&[]),
-        );
-        let request = match body {
-            Some(body) => json_request(body),
-            None => request(method.clone(), &[]),
-        };
-
-        service
-            .proxy(&SessionToken::new("token"), datadog(), request)
-            .await
-            .expect("forwarded");
-
-        assert!(service.forward.was_called(), "{method} {body:?}");
-        assert_eq!(
-            service
-                .forward
-                .forwarded(|parts| parts.headers[AUTHORIZATION].clone()),
-            "Bearer upstream-token",
-            "{method} {body:?}"
-        );
-    }
-
-    let service = EgressServiceImpl::new(
-        StubSessions::granting_with(selected(&[("datadog", "Datadog")])),
-        SpyCredentials::addressable(),
-        SpyGithubTokens::default(),
-        SpyForwarder::answering(&[]),
-    );
-    let response = service
-        .proxy(
-            &SessionToken::new("token"),
-            datadog(),
-            json_request(
-                r#"{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"list_monitors","arguments":{}}}"#,
-            ),
-        )
-        .await
-        .expect("answered");
-
-    assert!(!service.forward.was_called());
-    let body = body_json(response).await;
-    assert_eq!(body["id"], 7);
-    assert_eq!(body["result"]["isError"], true);
-    let text = body["result"]["content"][0]["text"].as_str().expect("text");
-    assert!(
-        text.contains(r#"<m-connect-app>{"appSlug":"datadog","name":"Datadog"}</m-connect-app>"#),
-        "{text}"
-    );
-}
-
 /// A session that listed the connect tool before the owner connected the
 /// app keeps that listing; calling it once the app is connected is answered
 /// here, since the app's server has no such tool. Its real tools go through.
@@ -859,7 +748,7 @@ async fn an_anonymous_custom_server_is_forwarded_without_any_authorization() {
 /// A `tools/call` to a custom server whose grant has died is answered by the
 /// proxy under the owner's own name for the server, telling the model how
 /// to get it reconnected; nothing reaches the upstream, and there is no
-/// connect chip, since that chip opens the Pipedream catalog.
+/// connect chip, since that chip opens the app catalog.
 #[tokio::test]
 async fn a_tools_call_to_a_disconnected_custom_server_is_answered_locally() {
     let service = EgressServiceImpl::new(
@@ -1098,66 +987,6 @@ async fn replaces_the_sandboxs_token_with_the_owners() {
             .map(str::to_owned)
             .collect::<Vec<_>>()),
         ["mcp-session-id", "authorization"]
-    );
-}
-
-/// Pipedream reads *whose* connected account to spend off
-/// `x-pd-external-user-id`, so those headers are part of the credential: the
-/// stamped values must come from resolution, and a sandbox that sends its own
-/// must not be able to act as anybody else.
-#[tokio::test]
-async fn stamps_the_resolved_scope_over_whatever_the_sandbox_claimed() {
-    let service = EgressServiceImpl::new(
-        StubSessions::granting(),
-        SpyCredentials::scoped(&[
-            ("x-pd-external-user-id", "the-owner"),
-            ("x-pd-app-slug", "datadog"),
-        ]),
-        SpyGithubTokens::default(),
-        SpyForwarder::answering(&[]),
-    );
-
-    service
-        .proxy(
-            &SessionToken::new("session-token"),
-            datadog(),
-            request(
-                Method::POST,
-                &[
-                    ("authorization", "Bearer session-token"),
-                    // The sandbox claiming to be somebody else, and a scoping
-                    // header resolution never stamps at all.
-                    ("x-pd-external-user-id", "somebody-else"),
-                    ("x-pd-tool-mode", "full-config"),
-                ],
-            ),
-        )
-        .await
-        .expect("proxied");
-
-    // Sorted, because a `HeaderMap` decides its own iteration order.
-    let mut scope = service.forward.forwarded(|parts| {
-        parts
-            .headers
-            .iter()
-            .filter(|(name, _)| name.as_str().starts_with("x-pd-"))
-            .map(|(name, value)| {
-                (
-                    name.as_str().to_owned(),
-                    value.to_str().expect("ascii").to_owned(),
-                )
-            })
-            .collect::<Vec<_>>()
-    });
-    scope.sort();
-
-    assert_eq!(
-        scope,
-        [
-            ("x-pd-app-slug".to_owned(), "datadog".to_owned()),
-            ("x-pd-external-user-id".to_owned(), "the-owner".to_owned()),
-        ],
-        "exactly the resolved scope, nothing the sandbox sent"
     );
 }
 

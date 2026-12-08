@@ -307,29 +307,6 @@ where
                             }
                         }
                     }
-                    // The owner cannot use this app yet, but its upstream
-                    // addresses them anyway: the handshake and listing go
-                    // through, so the session sees the app's real tools, and
-                    // a tool call is answered here with how to connect it.
-                    // Once the owner does, the same advertised app resolves
-                    // as connected and calls flow through.
-                    McpResolution::Unconnected(call) => {
-                        let (name, text) = match destination {
-                            McpDestination::Connected(slug) => {
-                                let name = grant.display_name(slug);
-                                let text = not_connected_text(slug, &name);
-                                (name, text)
-                            }
-                            _ => ("MCP server".to_owned(), NO_CONNECTION.to_owned()),
-                        };
-                        match Self::answer_unconnected_call(&name, text, request).await? {
-                            Inspected::Answered(response) => return Ok(response),
-                            Inspected::Forward(forwarded) => {
-                                request = forwarded;
-                                call
-                            }
-                        }
-                    }
                     // The agent may reach this app, but the owner cannot use
                     // it yet, so there is no upstream to forward to. The
                     // proxy answers the client itself: its handshake works,
@@ -410,10 +387,8 @@ where
         if let Some(authorization) = call.authorization().header_value()? {
             request.headers_mut().insert(AUTHORIZATION, authorization);
         }
-        // Scoping headers are half of the credential - for Pipedream they are
-        // what says whose account the bearer spends - so they get the same
-        // treatment: stamped from the resolved call after the strip, never
-        // taken from the request.
+        // Stamp routing headers from the resolved call after sanitizing the
+        // request, so the sandbox cannot override the connector destination.
         for (name, value) in call.scope_headers() {
             request.headers_mut().insert(name.clone(), value.clone());
         }
@@ -651,35 +626,6 @@ enum Inspected {
 impl<Sessions, Credentials, Tokens, Forward, Approvals>
     EgressServiceImpl<Sessions, Credentials, Tokens, Forward, Approvals>
 {
-    /// An app the owner cannot use yet whose upstream addresses them
-    /// anyway: forward everything but a `tools/call`, which is answered
-    /// with `text`, naming the app and how to connect it.
-    async fn answer_unconnected_call(
-        name: &str,
-        text: String,
-        request: ProxyRequest,
-    ) -> Result<Inspected, EgressError> {
-        if *request.method() != Method::POST {
-            return Ok(Inspected::Forward(request));
-        }
-        let (parts, bytes) = read_mcp_body(request).await?;
-        let Some(call) = peek_json_rpc(&bytes) else {
-            return Ok(Inspected::Forward(ProxyRequest::from_parts(
-                parts,
-                full_body(bytes),
-            )));
-        };
-        if call.method == TOOLS_CALL_METHOD {
-            tracing::info!(app = %name, "answering tools/call for an app the owner has not connected");
-            return Ok(Inspected::Answered(tool_result_response(call.id, text)));
-        }
-
-        Ok(Inspected::Forward(ProxyRequest::from_parts(
-            parts,
-            full_body(bytes),
-        )))
-    }
-
     /// A connected app or server: a call of the connect tool the proxy
     /// listed before the owner connected it is answered here, since the
     /// upstream has no such tool. Everything else is forwarded.
