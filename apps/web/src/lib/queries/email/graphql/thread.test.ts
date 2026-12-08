@@ -1,3 +1,7 @@
+import {
+  type NormalizedCacheResultMetadata,
+  withResultMetadata,
+} from '@graphql-cache/exchange/cache-result-metadata';
 import type {
   EmailThreadPageQuery,
   EmailThreadPageQueryVariables,
@@ -1155,15 +1159,25 @@ it.each(['initial', 'continuation'] as const)(
     executeQueryMock.mockReset();
     cacheEnabledMock.mockReturnValue(true);
     let answer = (_result: unknown) => {};
+    let changed = () => {};
     hostMock.mockReturnValue({
       readRecordsByKeys: () =>
         new Promise((resolve) => {
           answer = resolve;
         }),
-      onCacheChanged: () => () => {},
+      onCacheChanged: (listener: () => void) => {
+        changed = listener;
+        return () => {};
+      },
     });
     const executions: Array<{
-      emit(data?: EmailThreadPageQuery, error?: CombinedError): void;
+      offset: number;
+      emit(
+        data?: EmailThreadPageQuery,
+        error?: CombinedError,
+        stale?: boolean,
+        metadata?: NormalizedCacheResultMetadata
+      ): void;
     }> = [];
     executeQueryMock.mockImplementation(
       (
@@ -1180,14 +1194,17 @@ it.each(['initial', 'continuation'] as const)(
           ...context,
         });
         executions.push({
-          emit: (data, error) =>
-            stream.next({
+          offset: request.variables.offset,
+          emit: (data, error, stale = false, metadata) => {
+            const base: OperationResult<EmailThreadPageQuery> = {
               operation,
-              stale: false,
+              stale,
               hasNext: false,
               data,
               error,
-            }),
+            };
+            stream.next(metadata ? withResultMetadata(base, metadata) : base);
+          },
         });
         return stream.source;
       }
@@ -1249,15 +1266,119 @@ it.each(['initial', 'continuation'] as const)(
       answer({ revision: '1', records: [] });
       await vi.advanceTimersByTimeAsync(0);
       await pendingRefresh;
-      expect(executions).toHaveLength(pageKind === 'initial' ? 2 : 5);
+      const replacementIndex = pageKind === 'initial' ? 1 : 4;
+      expect(executions).toHaveLength(replacementIndex + 1);
+      const replacement = executions[replacementIndex];
+      expect(replacement.offset).toBe(0);
+      // While the same-ID replacement read is pending, keep the structural
+      // access error authoritative so the revoked thread never reappears.
       expect(root.query.data).toBeUndefined();
-      executions
-        .at(-1)!
-        .emit(
-          undefined,
-          new CombinedError({ networkError: new TypeError('Failed to fetch') })
-        );
+      expect(root.query.isError).toBe(true);
+      expect(root.query.isPending).toBe(false);
+      expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
+        'FORBIDDEN'
+      );
+
+      // Neither a stale cache hit, an offline revalidation failure, a non-stale
+      // affected cache reread, nor another same-ID policy change may clear the
+      // access error or expose revoked content.
+      replacement.emit(
+        {
+          user: {
+            ...cachedPage.user,
+            emailThread: {
+              ...cachedPage.user.emailThread!,
+              messages: threadMessages(0, 5),
+            },
+          },
+        },
+        undefined,
+        true,
+        { source: 'normalized-cache-hit' }
+      );
       expect(root.query.data).toBeUndefined();
+      expect(root.query.isError).toBe(true);
+      expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
+        'FORBIDDEN'
+      );
+
+      replacement.emit(
+        undefined,
+        new CombinedError({ networkError: new TypeError('Failed to fetch') })
+      );
+      expect(root.query.data).toBeUndefined();
+      expect(root.query.isError).toBe(true);
+      expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
+        'FORBIDDEN'
+      );
+
+      replacement.emit(
+        {
+          user: {
+            ...cachedPage.user,
+            emailThread: {
+              ...cachedPage.user.emailThread!,
+              messages: threadMessages(0, 5),
+            },
+          },
+        },
+        undefined,
+        false,
+        { source: 'affected-cache-reread' }
+      );
+      expect(root.query.data).toBeUndefined();
+      expect(root.query.isError).toBe(true);
+      expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
+        'FORBIDDEN'
+      );
+
+      // A later same-ID policy switch after a stale/cache hit must still keep
+      // previousData disabled and keep FORBIDDEN authoritative on a cache miss.
+      changed();
+      answer({
+        revision: '2',
+        records: [
+          {
+            recordKey: 'GraphqlSoupEmailThread:thread-1',
+            record: { id: 'thread-1', cacheProjection: null },
+            identity: { pending: true, mutationUuid: 'draft' },
+          },
+        ],
+      });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(executions).toHaveLength(replacementIndex + 2);
+      executions[replacementIndex + 1].emit(undefined, undefined, false, {
+        source: 'normalized-cache-hit',
+      });
+      expect(root.query.data).toBeUndefined();
+      expect(root.query.isError).toBe(true);
+      expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
+        'FORBIDDEN'
+      );
+
+      // A fresh non-stale live-network server answer restores access.
+      changed();
+      answer({ revision: '3', records: [] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(executions).toHaveLength(replacementIndex + 3);
+      executions[replacementIndex + 2].emit(
+        {
+          user: {
+            ...cachedPage.user,
+            emailThread: {
+              ...cachedPage.user.emailThread!,
+              messages: threadMessages(0, 5),
+            },
+          },
+        },
+        undefined,
+        false,
+        { source: 'live-network' }
+      );
+      expect(root.query.isError).toBe(false);
+      expect(root.query.isSuccess).toBe(true);
+      expect(root.query.error).toBeNull();
+      expect(root.query.data?.pages[0].messages).toHaveLength(5);
     } finally {
       root.dispose();
       vi.useRealTimers();
@@ -1265,7 +1386,112 @@ it.each(['initial', 'continuation'] as const)(
   }
 );
 
-it.each(['recovered', 'dropped'] as const)(
+it('clears a server NOT_FOUND once a slow-identity unsynced local draft loads from cache-only', async () => {
+  vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
+  initializeClientMock.mockReset();
+  executeQueryMock.mockReset();
+  cacheEnabledMock.mockReturnValue(true);
+  let answer = (_result: unknown) => {};
+  hostMock.mockReturnValue({
+    readRecordsByKeys: () =>
+      new Promise((resolve) => {
+        answer = resolve;
+      }),
+    onCacheChanged: () => () => {},
+  });
+  const executions: Array<{
+    policy: OperationContext['requestPolicy'];
+    emit(
+      data?: EmailThreadPageQuery,
+      error?: CombinedError,
+      metadata?: NormalizedCacheResultMetadata
+    ): void;
+  }> = [];
+  executeQueryMock.mockImplementation(
+    (
+      request: GraphQLRequest<
+        EmailThreadPageQuery,
+        EmailThreadPageQueryVariables
+      >,
+      context: Partial<OperationContext>
+    ) => {
+      const stream = makeSubject<OperationResult<EmailThreadPageQuery>>();
+      const operation = makeOperation('query', request, {
+        url: '/graphql',
+        requestPolicy: 'cache-first',
+        ...context,
+      });
+      executions.push({
+        policy: operation.context.requestPolicy,
+        emit: (data, error, metadata) => {
+          const base: OperationResult<EmailThreadPageQuery> = {
+            operation,
+            stale: false,
+            hasNext: false,
+            data,
+            error,
+          };
+          stream.next(metadata ? withResultMetadata(base, metadata) : base);
+        },
+      });
+      return stream.source;
+    }
+  );
+  const root = createRoot((dispose) => ({
+    dispose,
+    ...createGraphqlEmailThreadQuery(
+      () => 'local-thread',
+      () => ({ enabled: true })
+    ),
+  }));
+  try {
+    await vi.advanceTimersByTimeAsync(1000);
+    expect(executions).toHaveLength(1);
+    expect(executions[0].policy).toBe('network-only');
+    executions[0].emit({ user: { ...cachedPage.user, emailThread: null } });
+    expect(root.query.isError).toBe(true);
+    expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
+      'NOT_FOUND'
+    );
+
+    answer({
+      revision: '1',
+      records: [
+        {
+          recordKey: 'GraphqlSoupEmailThread:local-thread',
+          record: { id: 'local-thread', cacheProjection: null },
+          identity: { pending: true, mutationUuid: 'draft' },
+        },
+      ],
+    });
+    await vi.advanceTimersByTimeAsync(0);
+    expect(executions).toHaveLength(2);
+    expect(executions[1].policy).toBe('cache-only');
+    executions[1].emit(
+      {
+        user: {
+          ...cachedPage.user,
+          emailThread: {
+            ...cachedPage.user.emailThread!,
+            id: 'local-thread',
+            messages: threadMessages(0, 1),
+          },
+        },
+      },
+      undefined,
+      { source: 'normalized-cache-hit' }
+    );
+    expect(root.query.isError).toBe(false);
+    expect(root.query.isSuccess).toBe(true);
+    expect(root.query.error).toBeNull();
+    expect(root.query.data?.pages[0].db_id).toBe('local-thread');
+  } finally {
+    root.dispose();
+    vi.useRealTimers();
+  }
+});
+
+it.each(['recovered', 'dropped', 'dropped-then-offline'] as const)(
   'restores retention once a failed continuation page is %s',
   async (resolution) => {
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] });
@@ -1281,6 +1507,7 @@ it.each(['recovered', 'dropped'] as const)(
       onCacheChanged: () => () => {},
     });
     const executions: Array<{
+      offset: number;
       emit(data?: EmailThreadPageQuery, error?: CombinedError): void;
     }> = [];
     executeQueryMock.mockImplementation(
@@ -1298,6 +1525,7 @@ it.each(['recovered', 'dropped'] as const)(
           ...context,
         });
         executions.push({
+          offset: request.variables.offset,
           emit: (data, error) =>
             stream.next({
               operation,
@@ -1368,16 +1596,39 @@ it.each(['recovered', 'dropped'] as const)(
       expect(root.query.isError).toBe(false);
       const loaded = root.query.data;
 
-      answer({ revision: '1', records: [] });
-      await vi.advanceTimersByTimeAsync(0);
-      expect(root.query.data).toBe(loaded);
-      executions
-        .at(-1)!
-        .emit(
+      if (resolution === 'dropped-then-offline') {
+        const offlineRefresh = root.query.refetch();
+        executions[3].emit(
           undefined,
           new CombinedError({ networkError: new TypeError('Failed to fetch') })
         );
+        await offlineRefresh;
+      }
+      const expectedOffsetsBeforeIdentity =
+        resolution === 'recovered'
+          ? [0, 20, 20]
+          : resolution === 'dropped'
+            ? [0, 20, 0]
+            : [0, 20, 0, 0];
+      expect(executions.map((entry) => entry.offset)).toEqual(
+        expectedOffsetsBeforeIdentity
+      );
+
+      answer({ revision: '1', records: [] });
+      await vi.advanceTimersByTimeAsync(0);
+      expect(executions).toHaveLength(expectedOffsetsBeforeIdentity.length + 1);
+      const replacement = executions[expectedOffsetsBeforeIdentity.length];
+      expect(replacement.offset).toBe(0);
       expect(root.query.data).toBe(loaded);
+      replacement.emit(
+        undefined,
+        new CombinedError({ networkError: new TypeError('Failed to fetch') })
+      );
+      expect(root.query.data).toBe(loaded);
+      expect(root.query.isError).toBe(true);
+      expect(mapGraphqlThreadError(root.query.error!).errors[0].code).toBe(
+        'UNKNOWN'
+      );
     } finally {
       root.dispose();
       vi.useRealTimers();

@@ -6,6 +6,7 @@ import { useFlowTrace } from '@app/observability/flow';
 import { DEFAULT_THREAD_MESSAGES_LIMIT } from '@core/constant/pagination';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { ThrownResultError } from '@core/util/result';
+import { normalizedCacheResultMetadata } from '@graphql-cache/exchange/cache-result-metadata';
 import {
   readRecordsByKeys,
   selectRecords,
@@ -23,9 +24,10 @@ import {
   getGraphqlSoupClient,
   graphqlCacheEnabled,
 } from '@service-storage/graphql-soup';
-import type { CombinedError } from '@urql/core';
+import { CombinedError, type OperationResult } from '@urql/core';
 import {
   type Accessor,
+  createComputed,
   createEffect,
   createMemo,
   createSignal,
@@ -115,6 +117,28 @@ const STRUCTURAL_THREAD_ERROR_CODES: ReadonlySet<string> = new Set([
   'NOT_FOUND',
   'GONE',
 ]);
+
+/** Whether a mapped thread error revokes access or reports a missing thread. */
+export function isStructuralThreadError(error: unknown): boolean {
+  return (
+    error instanceof ThrownResultError &&
+    error.errors.some((entry) => STRUCTURAL_THREAD_ERROR_CODES.has(entry.code))
+  );
+}
+
+function isCacheSourcedResult(
+  result: Pick<OperationResult, 'extensions'>
+): boolean {
+  const source = normalizedCacheResultMetadata(result)?.source;
+  return source !== undefined && source !== 'live-network';
+}
+
+function isNotFoundOnlyError(error: CombinedError): boolean {
+  const { errors } = mapGraphqlThreadError(error);
+  return (
+    errors.length > 0 && errors.every((entry) => entry.code === 'NOT_FOUND')
+  );
+}
 
 /**
  * How long an open thread waits for the cache to tell a local draft from a
@@ -265,6 +289,10 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
     generation: number;
     canonical: string;
   }>();
+  const [revokedError, setRevokedError] = createSignal<{
+    generation: number;
+    error: CombinedError;
+  }>();
   let request = 0;
   let applied = 0;
   let disposed = false;
@@ -374,28 +402,46 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       : target.queried;
   };
   let revokedGeneration = 0;
+  let livePageCount = 0;
   const revokedPages = new Set<number>();
+  const authoritativePages = new Set<number>();
   const syncRevokedGeneration = (generation: number) => {
     if (revokedGeneration === generation) return;
     revokedPages.clear();
+    authoritativePages.clear();
+    livePageCount = 0;
     revokedGeneration = generation;
   };
   let activeQuery: GraphqlEmailThreadQuery<TData> | undefined;
+  const retireRevocationIfAuthoritative = (
+    isSuccess: boolean,
+    stale: boolean
+  ) => {
+    if (!isSuccess || stale || livePageCount === 0) return;
+    for (const index of revokedPages) {
+      if (index >= livePageCount) revokedPages.delete(index);
+    }
+    if (revokedPages.size > 0) return;
+    for (let index = 0; index < livePageCount; index += 1) {
+      if (!authoritativePages.has(index)) return;
+    }
+    setRevokedError(undefined);
+  };
   const shouldKeepPreviousData = () => {
     const target = queryTarget();
     syncRevokedGeneration(target.generation);
     if (untrack(returnedIdentity)?.generation !== target.generation) {
       return false;
     }
-    if (revokedPages.size === 0) return true;
-    // InfiniteQueryObserver surfaces an error while any live page still has
-    // one; a null query error proves failed continuations either recovered or
-    // left the page chain.
-    if (untrack(() => activeQuery?.error) === null) {
-      revokedPages.clear();
-      return true;
+    if (
+      revokedPages.size > 0 ||
+      untrack(revokedError)?.generation === target.generation
+    ) {
+      authoritativePages.clear();
+      livePageCount = 0;
+      return false;
     }
-    return false;
+    return true;
   };
   const query = createUrqlInfiniteQuery<
     EmailThreadPageQuery,
@@ -431,10 +477,9 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
     // loaded thread. Keep its pages through that read, including offline
     // failures, but never carry them across a route or canonical-ID change or
     // while any page holds an unresolved structural access error.
-    // `returnedIdentity` and `activeQuery.error` are read untracked so page
-    // results do not re-run the options memo and re-select loaded pages; any
-    // query change already re-runs options through `queryTarget()` and
-    // `identity()`.
+    // `returnedIdentity` and `revokedError` are read untracked so page results
+    // do not re-run the options memo and re-select loaded pages; any query
+    // change already re-runs options through `queryTarget()` and `identity()`.
     keepPreviousData: shouldKeepPreviousData(),
     onResult: (result, { pageIndex }) => {
       const canonical = result.data?.user.emailThread?.id;
@@ -442,18 +487,55 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       const target = untrack(queryTarget);
       if (queried !== target.queried) return;
       syncRevokedGeneration(target.generation);
-      const revoked = result.error
-        ? mapGraphqlThreadError(result.error).errors.some((entry) =>
-            STRUCTURAL_THREAD_ERROR_CODES.has(entry.code)
-          )
-        : result.data?.user.emailThread === null;
-      if (revoked) {
+      const structuralError =
+        result.error &&
+        isStructuralThreadError(mapGraphqlThreadError(result.error))
+          ? result.error
+          : result.data?.user.emailThread === null
+            ? new CombinedError({
+                networkError: new ThrownResultError([
+                  { code: 'NOT_FOUND', message: 'Email thread not found' },
+                ]),
+              })
+            : undefined;
+      if (structuralError) {
+        authoritativePages.delete(pageIndex);
         revokedPages.add(pageIndex);
+        setRevokedError({
+          generation: target.generation,
+          error: structuralError,
+        });
         return;
       }
       if (result.error || !canonical) return;
-      revokedPages.delete(pageIndex);
+      const activeRevoked = untrack(revokedError);
+      const localDraftHit =
+        !result.stale &&
+        result.operation.context.requestPolicy === 'cache-only' &&
+        untrack(identity)?.kind === 'local' &&
+        (!activeRevoked ||
+          activeRevoked.generation !== target.generation ||
+          isNotFoundOnlyError(activeRevoked.error));
+      // Stale or cache-sourced hits cannot prove restored server access or
+      // establish retention while a structural revocation is active, except
+      // when a slow-identity unsynced local draft resolves to `cache-only`
+      // after a server NOT_FOUND.
+      const authoritative =
+        localDraftHit || (!result.stale && !isCacheSourcedResult(result));
+      if (authoritative) {
+        authoritativePages.add(pageIndex);
+        revokedPages.delete(pageIndex);
+        retireRevocationIfAuthoritative(
+          untrack(() => activeQuery?.isSuccess ?? false),
+          untrack(() => activeQuery?.stale ?? true)
+        );
+      } else {
+        authoritativePages.delete(pageIndex);
+      }
       if (pageIndex !== 0) return;
+      if (!authoritative && activeRevoked?.generation === target.generation) {
+        return;
+      }
       setReturnedIdentity((previous) =>
         previous?.generation === target.generation &&
         previous.canonical === canonical
@@ -462,6 +544,7 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
       );
     },
     select: ({ pages, pageParams }) => {
+      livePageCount = pages.length;
       const mapped = {
         pages: pages.map((page) =>
           mapGraphqlEmailThreadPage(threadFromPage(page))
@@ -472,11 +555,65 @@ export function createGraphqlEmailThreadQuery<TData = GraphqlEmailThreadPages>(
     },
   }));
   activeQuery = query;
+  // Retire per-page revocations and carried access errors once the observer's
+  // live chain settles cleanly with authoritative pages (for example, after a
+  // shorter refetch drops the failed continuation), so a later offline error
+  // on page 0 cannot inherit the removed page's revocation.
+  createComputed(() => {
+    retireRevocationIfAuthoritative(query.isSuccess, query.stale);
+  });
+  // Keep a structural access/missing error authoritative across a same-ID
+  // policy reset (pending replacement, stale or cache-sourced hits, or offline
+  // failure) until authoritative server pages settle or the target changes.
+  const carriedStructuralError = (): CombinedError | null => {
+    const revoked = revokedError();
+    if (!revoked || revoked.generation !== queryTarget().generation) {
+      return null;
+    }
+    if (
+      query.isError &&
+      query.error &&
+      isStructuralThreadError(mapGraphqlThreadError(query.error))
+    ) {
+      return null;
+    }
+    return revoked.error;
+  };
+  const exposedQuery = new Proxy(query, {
+    get(target, property) {
+      switch (property) {
+        case 'data':
+          return carriedStructuralError()
+            ? undefined
+            : Reflect.get(target, property);
+        case 'error':
+          return carriedStructuralError() ?? Reflect.get(target, property);
+        case 'status':
+          return carriedStructuralError()
+            ? 'error'
+            : Reflect.get(target, property);
+        case 'isError':
+          return carriedStructuralError()
+            ? true
+            : Reflect.get(target, property);
+        case 'isSuccess':
+        case 'isPending':
+        case 'isLoading':
+        case 'isInitialLoading':
+        case 'hasNextPage':
+          return carriedStructuralError()
+            ? false
+            : Reflect.get(target, property);
+        default:
+          return Reflect.get(target, property);
+      }
+    },
+  });
   // Cached threads observe the shared email record. Without the cache, the
   // client's revalidation exchange reads this mounted query again after each
   // committed mutation; generic Soup list refreshes never reach it.
   return {
-    query,
+    query: exposedQuery,
     resolvedThreadId,
     identityPending: () => identity()?.requested !== threadId(),
   };

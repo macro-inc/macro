@@ -6,6 +6,8 @@ area: "email"
 crates:
   - "web"
 paths:
+  - "apps/web/src/features/email-thread/queries/thread-source.ts"
+  - "apps/web/src/features/email-thread/queries/thread-source.test.ts"
   - "apps/web/src/lib/queries/email/graphql/thread.ts"
   - "apps/web/src/lib/queries/email/graphql/thread.test.ts"
   - "docs/agent-guide/email.md"

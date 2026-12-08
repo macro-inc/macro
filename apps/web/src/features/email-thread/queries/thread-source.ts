@@ -1,5 +1,6 @@
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { invalidateInvitationScheduling } from '@queries/calendar/invitations';
+import { isStructuralThreadError } from '@queries/email/graphql/thread';
 import { isListedLocalDraft } from '@queries/email/local-draft-entities';
 import { createLocalDraftSource } from '@queries/email/local-draft-source';
 import { localDraftMessage } from '@queries/email/local-drafts';
@@ -123,6 +124,11 @@ export function createEmailThreadSource(
     const requested = threadId();
     const { epoch: generation, paused } = cacheSessionGeneration.state();
     if (paused) return { requested, generation };
+    // Structural access/missing errors retire any retained server snapshot so
+    // a subsequent same-route pending read never flashes the revoked thread.
+    if (query.isError && isStructuralThreadError(query.error)) {
+      return { requested, generation };
+    }
     if (!query.isSuccess && !query.isError) {
       // Resolving a local handle changes the query key, but must not unmount
       // an open composer while the same thread's canonical page loads.
