@@ -1,28 +1,61 @@
 //! Owner observation and first-write initialization. No inspection writes.
 use super::*;
-use crm_core::{email_policy_api::*, email_rules::*};
+use crm_core::{email_policy_api::*, email_privacy::EmailConsentOwnerKind, email_rules::*};
 use sha2::{Digest, Sha256};
 use sqlx::PgConnection;
 
 pub(super) async fn observe(
     conn: &mut PgConnection,
     team: Uuid,
+    scope: &EmailMailboxScope,
+) -> Result<EmailPolicyObservation, CrmError> {
+    match scope.owner_kind {
+        EmailConsentOwnerKind::Member => observe_member(conn, team, &scope.owner_id, scope.link_id).await,
+        EmailConsentOwnerKind::Shared => {
+            let link_id = scope.link_id.ok_or(CrmError::AccessDenied)?;
+            observe_shared(conn, team, &scope.owner_id, link_id).await
+        }
+    }
+}
+
+async fn observe_member(
+    conn: &mut PgConnection,
+    team: Uuid,
     user: &str,
+    target_link: Option<Uuid>,
 ) -> Result<EmailPolicyObservation, CrmError> {
     let row = sqlx::query!(
         r#"WITH member AS MATERIALIZED (
                SELECT team_role::text AS role,crm_access FROM team_user WHERE team_id=$1 AND user_id=$2
+           ), default_link AS MATERIALIZED (
+               SELECT id FROM (
+                   SELECT id, 0 AS prio, now() AS ts FROM email_links
+                   WHERE $3::uuid IS NULL AND macro_id=$2 AND is_primary
+                     AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth
+                   UNION ALL
+                   SELECT c.link_id AS id,
+                          CASE WHEN COALESCE(l.is_primary, FALSE) THEN 1 ELSE 2 END AS prio,
+                          c.updated_at AS ts
+                   FROM crm_email_consent c
+                   LEFT JOIN email_links l ON l.id = c.link_id
+                   WHERE $3::uuid IS NULL AND c.team_id=$1
+                     AND c.member_user_id=$2 AND c.user_id=$2
+               ) cand
+               ORDER BY prio ASC, ts DESC, id DESC
+               LIMIT 1
+           ), resolved_link AS MATERIALIZED (
+               SELECT COALESCE($3::uuid, (SELECT id FROM default_link)) AS id
            ), consent AS MATERIALIZED (
                SELECT link_id,enabled,selected_enabled,mode,active_rule_revision,policy_version,
                       consent_incarnation,xmin::text AS identity
-               FROM crm_email_consent WHERE team_id=$1 AND user_id=$2
+               FROM crm_email_consent
+               WHERE team_id=$1 AND link_id=(SELECT id FROM resolved_link)
+                 AND user_id=$2 AND owner_kind='member'
            ), mailbox AS MATERIALIZED (
-               SELECT id,email_address,macro_id,is_primary,deleting_at,disconnect_requested_at,needs_reauth,grant_id,grant_generation,fusionauth_user_id,provider::text AS provider FROM email_links
-               WHERE id=(SELECT link_id FROM consent) AND macro_id=$2
-               UNION ALL
-               SELECT id,email_address,macro_id,is_primary,deleting_at,disconnect_requested_at,needs_reauth,grant_id,grant_generation,fusionauth_user_id,provider::text AS provider FROM email_links
-               WHERE NOT EXISTS(SELECT 1 FROM consent) AND macro_id=$2 AND is_primary
-                   AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth
+               SELECT id,email_address,macro_id,is_primary,deleting_at,disconnect_requested_at,
+                      needs_reauth,grant_id,grant_generation,fusionauth_user_id,provider::text AS provider
+               FROM email_links
+               WHERE id=(SELECT id FROM resolved_link) AND macro_id=$2
            )
            SELECT member.role,member.crm_access,consent.identity AS consent_identity,
                   consent.consent_incarnation,consent.policy_version,
@@ -40,9 +73,14 @@ pub(super) async fn observe(
                        AND ($1,$2,consent.active_rule_revision)
                ORDER BY team_id,user_id,revision LIMIT 1 OFFSET 0
            ) revision ON revision.link_id=mailbox.id"#,
-        team,user
-    ).fetch_optional(conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?
-        .ok_or(CrmError::AccessDenied)?;
+        team,
+        user,
+        target_link
+    )
+    .fetch_optional(conn)
+    .await
+    .map_err(|e| CrmError::StorageLayerError(e.into()))?
+    .ok_or(CrmError::AccessDenied)?;
     let mode: EmailContributionMode = serde_json::from_value(serde_json::Value::String(
         row.mode.clone().unwrap_or_else(|| "all".into()),
     ))
@@ -87,6 +125,116 @@ pub(super) async fn observe(
     });
     Ok(EmailPolicyObservation {
         link_id: row.link_id,
+        owner_kind: EmailConsentOwnerKind::Member,
+        mailbox_email: row.email_address,
+        mode,
+        enabled,
+        token,
+        revision: row.active_rule_revision,
+        policy_version: row.policy_version.unwrap_or(0),
+        fingerprint,
+        authority_fingerprint,
+        rules: row
+            .definition
+            .map(serde_json::from_value)
+            .transpose()
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?,
+    })
+}
+
+async fn observe_shared(
+    conn: &mut PgConnection,
+    team: Uuid,
+    shared_macro_id: &str,
+    link_id: Uuid,
+) -> Result<EmailPolicyObservation, CrmError> {
+    let row = sqlx::query!(
+        r#"WITH shared AS MATERIALIZED (
+               SELECT macro_id FROM promoted_shared_mailboxes WHERE macro_id = $2
+           ), consent AS MATERIALIZED (
+               SELECT link_id,enabled,selected_enabled,mode,active_rule_revision,policy_version,
+                      consent_incarnation,xmin::text AS identity
+               FROM crm_email_consent
+               WHERE team_id=$1 AND link_id=$3 AND user_id=$2 AND owner_kind='shared'
+           ), mailbox AS MATERIALIZED (
+               SELECT id,email_address,macro_id,is_primary,deleting_at,disconnect_requested_at,
+                      needs_reauth,grant_id,grant_generation,fusionauth_user_id,provider::text AS provider
+               FROM email_links
+               WHERE id=$3 AND macro_id=$2
+           )
+           SELECT consent.identity AS consent_identity,
+                  consent.consent_incarnation,consent.policy_version,
+                  consent.enabled,consent.selected_enabled,consent.mode,consent.active_rule_revision,
+                  mailbox.id AS link_id,mailbox.email_address,mailbox.macro_id,mailbox.is_primary,
+                  mailbox.deleting_at,mailbox.disconnect_requested_at,mailbox.needs_reauth,
+                  mailbox.grant_id,mailbox.grant_generation,mailbox.fusionauth_user_id,mailbox.provider,
+                  EXISTS (
+                      SELECT 1 FROM macro_user_links mul
+                      JOIN team_user tu ON tu.team_id=$1 AND tu.user_id=mul.primary_macro_id
+                      WHERE mul.link_id=$3 AND mul.child_macro_id=$2
+                  ) AS "has_team_delegate!",
+                  revision.definition
+           FROM shared
+           LEFT JOIN consent ON TRUE
+           LEFT JOIN mailbox ON TRUE
+           LEFT JOIN LATERAL (
+               SELECT definition,link_id FROM crm_email_rule_revisions
+               WHERE consent.active_rule_revision IS NOT NULL
+                   AND (team_id,user_id,revision) BETWEEN
+                       ($1,$2,consent.active_rule_revision)
+                       AND ($1,$2,consent.active_rule_revision)
+               ORDER BY team_id,user_id,revision LIMIT 1 OFFSET 0
+           ) revision ON revision.link_id=mailbox.id"#,
+        team,
+        shared_macro_id,
+        link_id
+    )
+    .fetch_optional(conn)
+    .await
+    .map_err(|e| CrmError::StorageLayerError(e.into()))?
+    .ok_or(CrmError::AccessDenied)?;
+    let mode: EmailContributionMode = serde_json::from_value(serde_json::Value::String(
+        row.mode.clone().unwrap_or_else(|| "all".into()),
+    ))
+    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+    let enabled = row.enabled.unwrap_or(false) || row.selected_enabled.unwrap_or(false);
+    let authority = serde_json::json!({
+        "team":team,"user":shared_macro_id,"owner_kind":"shared","role":"admin",
+        "has_team_delegate":row.has_team_delegate,
+        "link":row.link_id,"owner":row.macro_id,"email":row.email_address,
+        "primary":row.is_primary,"deleting":row.deleting_at,
+        "disconnect":row.disconnect_requested_at,"needs_reauth":row.needs_reauth,
+        "grant":row.grant_id,"grant_generation":row.grant_generation,
+        "credential_owner":row.fusionauth_user_id,"provider":row.provider,
+    });
+    let authority_fingerprint = format!("{:x}", Sha256::digest(authority.to_string().as_bytes()));
+    let legacy_identity = row
+        .consent_incarnation
+        .is_none()
+        .then_some(row.consent_identity);
+    let observed = serde_json::json!({
+        "authority":authority_fingerprint,"legacy_consent":legacy_identity,
+        "version":row.policy_version,"incarnation":row.consent_incarnation,
+        "mode":row.mode,"revision":row.active_rule_revision,
+        "enabled":row.enabled,"selected_enabled":row.selected_enabled,
+    });
+    let fingerprint = format!("{:x}", Sha256::digest(observed.to_string().as_bytes()));
+    let token = row.link_id.map(|_| {
+        if let Some(consent_incarnation) = row.consent_incarnation {
+            EmailPolicyToken::Policy {
+                consent_incarnation,
+                policy_version: row.policy_version.unwrap_or(0),
+                authority_fingerprint: authority_fingerprint.clone(),
+            }
+        } else {
+            EmailPolicyToken::Legacy {
+                fingerprint: fingerprint.clone(),
+            }
+        }
+    });
+    Ok(EmailPolicyObservation {
+        link_id: row.link_id,
+        owner_kind: EmailConsentOwnerKind::Shared,
         mailbox_email: row.email_address,
         mode,
         enabled,
@@ -104,17 +252,62 @@ pub(super) async fn observe(
 }
 
 impl CompaniesRepositoryImpl {
-    pub(super) async fn initialize_policy_identity(
+    /// Remove stale disabled pre-promotion `'member'` slot rows on `(team, link_id)`
+    /// before enrolling that promoted link under `owner_kind = 'shared'`.
+    pub(in crate::companies_repo) async fn clear_stale_member_slot_before_shared_enrollment(
         conn: &mut PgConnection,
         team: Uuid,
-        user: &str,
         link: Uuid,
     ) -> Result<(), CrmError> {
         sqlx::query!(
-            r#"INSERT INTO crm_email_consent(team_id,user_id,link_id,consent_incarnation)
-               VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING"#,
+            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND owner_kind = 'member'",
+            team,
+            link
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2 AND owner_kind = 'member'",
+            team,
+            link
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2 AND owner_kind = 'member'",
+            team,
+            link
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            "DELETE FROM crm_email_consent WHERE team_id = $1 AND link_id = $2 AND owner_kind = 'member' AND NOT enabled AND NOT selected_enabled",
+            team,
+            link
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(())
+    }
+
+    pub(in crate::companies_repo) async fn initialize_policy_identity(
+        conn: &mut PgConnection,
+        team: Uuid,
+        user: &str,
+        owner_kind: EmailConsentOwnerKind,
+        link: Uuid,
+    ) -> Result<(), CrmError> {
+        let kind = owner_kind.as_db_str();
+        sqlx::query!(
+            r#"INSERT INTO crm_email_consent(team_id,user_id,owner_kind,link_id,consent_incarnation)
+               VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING"#,
             team,
             user,
+            kind,
             link,
             Uuid::now_v7()
         )
@@ -122,9 +315,16 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
-            "UPDATE crm_email_consent SET consent_incarnation=$4 WHERE team_id=$1 AND link_id=$3 AND user_id=$2 AND consent_incarnation IS NULL",
-            team,user,link,Uuid::now_v7()
-        ).execute(conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            "UPDATE crm_email_consent SET consent_incarnation=$5 WHERE team_id=$1 AND link_id=$4 AND user_id=$2 AND owner_kind=$3 AND consent_incarnation IS NULL",
+            team,
+            user,
+            kind,
+            link,
+            Uuid::now_v7()
+        )
+        .execute(conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
 }
@@ -133,10 +333,10 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
     type Authoring = PgEmailPolicyTransaction;
 
     #[tracing::instrument(skip_all, fields(team_id = %team), err)]
-    async fn inspect_email_policy(
+    async fn inspect_email_policy_scoped(
         &self,
         team: Uuid,
-        user: &str,
+        scope: &EmailMailboxScope,
     ) -> Result<EmailPolicyObservation, CrmError> {
         let mut tx = self
             .pool
@@ -151,7 +351,7 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let observed = observe(&mut tx, team, user).await?;
+        let observed = observe(&mut tx, team, scope).await?;
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -159,10 +359,10 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team), err)]
-    async fn open_email_policy_authoring(
+    async fn open_email_policy_authoring_scoped(
         &self,
         team: Uuid,
-        user: &str,
+        scope: &EmailMailboxScope,
         token: &EmailPolicyToken,
         initialize_legacy: bool,
     ) -> Result<Option<Self::Authoring>, CrmError> {
@@ -180,27 +380,44 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Self::lock_email_privacy(&mut tx, team, true).await?;
-        let observed = observe(&mut tx, team, user).await?;
+        let observed = observe(&mut tx, team, scope).await?;
         let Some(link) = observed.link_id else {
             return Ok(None);
         };
-        // Keep the lifecycle order: mailbox and member before consent. SHARE
+        // Keep the lifecycle order: mailbox and owner/actor before consent. SHARE
         // also stabilizes the role used when authorizing live CRM references.
-        let locked = sqlx::query_scalar!(
-            r#"SELECT l.id FROM email_links l JOIN team_user member
-                   ON member.user_id=l.macro_id AND member.team_id=$1
-               WHERE l.id=$3 AND l.macro_id=$2 FOR SHARE OF l,member"#,
-            team,
-            user,
-            link
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let locked = match scope.owner_kind {
+            EmailConsentOwnerKind::Member => sqlx::query_scalar!(
+                r#"SELECT l.id FROM email_links l JOIN team_user member
+                       ON member.user_id=l.macro_id AND member.team_id=$1
+                   WHERE l.id=$3 AND l.macro_id=$2 FOR SHARE OF l,member"#,
+                team,
+                scope.owner_id,
+                link
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?,
+            EmailConsentOwnerKind::Shared => sqlx::query_scalar!(
+                r#"SELECT l.id FROM email_links l
+                   JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
+                   JOIN team_user actor ON actor.team_id = $1 AND actor.user_id = $4
+                   WHERE l.id = $3 AND l.macro_id = $2
+                     AND actor.team_role IN ('admin', 'owner')
+                   FOR SHARE OF l, p, actor"#,
+                team,
+                scope.owner_id,
+                link,
+                scope.actor_user_id
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?,
+        };
         if locked.is_none() {
             return Ok(None);
         }
-        let current = observe(&mut tx, team, user).await?;
+        let current = observe(&mut tx, team, scope).await?;
         if current.link_id != Some(link) {
             return Ok(None);
         }
@@ -226,25 +443,39 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
             _ => return Ok(None),
         };
         if initialized_legacy {
-            Self::initialize_policy_identity(&mut tx, team, user, link).await?;
+            if scope.owner_kind == EmailConsentOwnerKind::Shared {
+                Self::clear_stale_member_slot_before_shared_enrollment(&mut tx, team, link).await?;
+            }
+            Self::initialize_policy_identity(&mut tx, team, &scope.owner_id, scope.owner_kind, link)
+                .await?;
         }
         let row = sqlx::query!(
-            r#"SELECT link_id,consent_incarnation,policy_version,mode,enabled,selected_enabled,active_rule_revision
-               FROM crm_email_consent WHERE team_id=$1 AND link_id=$3 AND user_id=$2 FOR UPDATE"#,
-            team,user,link
-        ).fetch_one(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            r#"SELECT link_id,owner_kind,consent_incarnation,policy_version,mode,enabled,selected_enabled,active_rule_revision
+               FROM crm_email_consent WHERE team_id=$1 AND link_id=$3 AND user_id=$2 AND owner_kind=$4 FOR UPDATE"#,
+            team,
+            scope.owner_id,
+            link,
+            scope.owner_kind.as_db_str()
+        )
+        .fetch_one(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let Some(consent_incarnation) = row.consent_incarnation else {
             return Ok(None);
         };
+        let owner_kind = EmailConsentOwnerKind::from_db_str(&row.owner_kind)?;
         Ok(Some(PgEmailPolicyTransaction {
             tx,
             team,
-            user: user.into(),
+            user: scope.owner_id.clone(),
+            owner_kind,
+            actor_user_id: Some(scope.actor_user_id.clone()),
             initialized_legacy,
             original_policy_version: row.policy_version,
             authority_fingerprint: Some(current.authority_fingerprint),
             state: EmailPolicyState {
                 link_id: row.link_id,
+                owner_kind,
                 generation: EmailPolicyGeneration {
                     consent_incarnation,
                     policy_version: row.policy_version,
@@ -259,10 +490,10 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team), err)]
-    async fn email_rule_targets(
+    async fn email_rule_targets_scoped(
         &self,
         team: Uuid,
-        user: &str,
+        scope: &EmailMailboxScope,
         link: Uuid,
         rules: &[EmailInclusionRule],
     ) -> Result<EmailRuleTargetFacts, CrmError> {
@@ -279,7 +510,17 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let facts = super::targets::read_targets(&mut tx, team, user, link, rules, false).await?;
+        let facts = super::targets::read_targets(
+            &mut tx,
+            team,
+            &scope.owner_id,
+            scope.owner_kind,
+            &scope.actor_user_id,
+            link,
+            rules,
+            false,
+        )
+        .await?;
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
@@ -311,19 +552,28 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all,fields(team_id=%team,revision),err)]
-    async fn email_rule_revision(
+    async fn email_rule_revision_scoped(
         &self,
         team: Uuid,
-        user: &str,
+        scope: &EmailMailboxScope,
         revision: i64,
     ) -> Result<Option<EmailPolicyRevision>, CrmError> {
         let row = sqlx::query!(
             r#"SELECT revision,link_id,definition,created_at FROM crm_email_rule_revisions
-               WHERE team_id=$1 AND user_id=$2 AND revision=$3
-                 AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2)"#,
+               WHERE team_id=$1 AND user_id=$2 AND owner_kind=$5 AND revision=$3
+                 AND ($4::uuid IS NULL OR link_id=$4)
+                 AND (
+                     ($5 = 'member' AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2))
+                     OR ($5 = 'shared' AND EXISTS(
+                         SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$6 AND team_role IN ('admin','owner')
+                     ))
+                 )"#,
             team,
-            user,
-            revision
+            scope.owner_id,
+            revision,
+            scope.link_id,
+            scope.owner_kind.as_db_str(),
+            scope.actor_user_id
         )
         .fetch_optional(&self.pool)
         .await
@@ -341,10 +591,10 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team), err)]
-    async fn email_policy_audit(
+    async fn email_policy_audit_scoped(
         &self,
         team: Uuid,
-        user: &str,
+        scope: &EmailMailboxScope,
         before: Option<Uuid>,
     ) -> Result<Vec<EmailPolicyAudit>, CrmError> {
         let mut tx = self
@@ -360,16 +610,31 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let rows = sqlx::query!(
-            r#"SELECT event_id,link_id,consent_incarnation,policy_version,action,actor_kind,agent_id,agent_session_id,
-                      previous_revision,next_revision,details,created_at
-               FROM crm_email_policy_audit WHERE team_id=$1 AND user_id=$2
-                 AND event_id < COALESCE($3,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
-                 AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2)
-               ORDER BY event_id DESC LIMIT 50"#,
-            team,user,before
-        ).fetch_all(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let events = rows
+        let rows = if let Some(link_id) = scope.link_id {
+            sqlx::query!(
+                r#"SELECT event_id,link_id,consent_incarnation,policy_version,action,actor_kind,
+                          actor_user_id,agent_id,agent_session_id,
+                          previous_revision,next_revision,details,created_at
+                   FROM crm_email_policy_audit
+                   WHERE team_id=$1 AND link_id=$4 AND user_id=$2 AND owner_kind=$5
+                     AND event_id < COALESCE($3,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+                     AND (
+                         ($5 = 'member' AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2))
+                         OR ($5 = 'shared' AND EXISTS(
+                             SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$6 AND team_role IN ('admin','owner')
+                         ))
+                     )
+                   ORDER BY event_id DESC LIMIT 50"#,
+                team,
+                scope.owner_id,
+                before,
+                link_id,
+                scope.owner_kind.as_db_str(),
+                scope.actor_user_id
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
             .into_iter()
             .map(|row| {
                 Ok(EmailPolicyAudit {
@@ -390,14 +655,58 @@ impl EmailPolicyAuthoringRepository for CompaniesRepositoryImpl {
                     link_id: row.link_id,
                     consent_incarnation: row.consent_incarnation,
                     policy_version: row.policy_version,
+                    actor_user_id: row.actor_user_id,
                     created_at: row.created_at,
                 })
             })
-            .collect::<Result<Vec<_>, CrmError>>()?;
+            .collect::<Result<Vec<_>, CrmError>>()?
+        } else {
+            sqlx::query!(
+                r#"SELECT event_id,link_id,consent_incarnation,policy_version,action,actor_kind,
+                          actor_user_id,agent_id,agent_session_id,
+                          previous_revision,next_revision,details,created_at
+                   FROM crm_email_policy_audit
+                   WHERE team_id=$1 AND user_id=$2 AND owner_kind='member'
+                     AND event_id < COALESCE($3,'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
+                     AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2)
+                   ORDER BY event_id DESC LIMIT 50"#,
+                team,
+                scope.owner_id,
+                before
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .into_iter()
+            .map(|row| {
+                Ok(EmailPolicyAudit {
+                    entry: NewEmailPolicyAudit {
+                        event_id: row.event_id,
+                        action: serde_json::from_value(serde_json::Value::String(row.action))
+                            .map_err(|e| CrmError::StorageLayerError(e.into()))?,
+                        actor_kind: serde_json::from_value(serde_json::Value::String(
+                            row.actor_kind,
+                        ))
+                        .map_err(|e| CrmError::StorageLayerError(e.into()))?,
+                        agent_id: row.agent_id,
+                        agent_session_id: row.agent_session_id,
+                        previous_revision: row.previous_revision,
+                        next_revision: row.next_revision,
+                        details: row.details,
+                    },
+                    link_id: row.link_id,
+                    consent_incarnation: row.consent_incarnation,
+                    policy_version: row.policy_version,
+                    actor_user_id: row.actor_user_id,
+                    created_at: row.created_at,
+                })
+            })
+            .collect::<Result<Vec<_>, CrmError>>()?
+        };
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        Ok(events)
+        Ok(rows)
     }
 }
 

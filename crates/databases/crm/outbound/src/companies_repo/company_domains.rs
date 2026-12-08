@@ -188,7 +188,7 @@ impl CompaniesRepositoryImpl {
                 lifts_exclusion: true,
             })
         {
-            Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
+            Self::schedule_contribution_history(&mut tx, *team_id, None, None).await?;
         }
 
         tx.commit()

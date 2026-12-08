@@ -911,7 +911,7 @@ impl CompaniesRepositoryImpl {
         }
 
         if !blocked {
-            Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
+            Self::schedule_contribution_history(&mut tx, *team_id, None, None).await?;
         }
 
         Self::invalidate_email_previews(&mut tx, *team_id).await?;
@@ -2368,7 +2368,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                    AND EXISTS (SELECT 1 FROM crm_domains d WHERE d.company_id = $2 AND lower(d.domain) = b.domain)"#,
                 team_id, company_id
             ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
+            Self::schedule_contribution_history(&mut tx, *team_id, None, None).await?;
         }
 
         Self::invalidate_email_previews(&mut tx, *team_id).await?;
@@ -2554,7 +2554,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
             let changed = updated.matching_changed;
             if updated.email_sync && updated.restore_history {
-                Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
+                Self::schedule_contribution_history(&mut tx, *team_id, None, None).await?;
             }
             if changed {
                 Self::record_company_matching_change(&mut tx, *team_id, *company_id).await?;
@@ -2786,6 +2786,131 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         .fetch_optional(&self.pool)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))
+    }
+
+    #[tracing::instrument(skip_all, fields(link_id = %link_id, active_only), err)]
+    async fn get_team_ids_for_link(
+        &self,
+        link_id: &uuid::Uuid,
+        owner_macro_id: &str,
+        active_only: bool,
+    ) -> Result<Vec<uuid::Uuid>, CrmError> {
+        sqlx::query_scalar!(
+            r#"
+            SELECT team_id AS "team_id!" FROM (
+                SELECT team_id FROM team_user WHERE user_id = $2
+                UNION
+                SELECT c.team_id
+                FROM crm_email_consent c
+                WHERE c.link_id = $1 AND c.user_id = $2 AND c.owner_kind = 'shared'
+                  AND (NOT $3::boolean OR c.enabled OR c.selected_enabled)
+                UNION
+                SELECT ct.team_id
+                FROM crm_contact_sources s
+                JOIN crm_contacts ct ON ct.id = s.contact_id
+                WHERE NOT $3::boolean AND s.link_id = $1
+            ) teams
+            ORDER BY team_id
+            "#,
+            link_id,
+            owner_macro_id,
+            active_only,
+        )
+        .fetch_all(&self.pool)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = %team_id), err)]
+    async fn revoke_orphaned_shared_inboxes_in_team(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> Result<Vec<uuid::Uuid>, CrmError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::lock_email_privacy(&mut tx, *team_id, true).await?;
+        let revoked = sqlx::query!(
+            r#"UPDATE crm_email_consent c
+               SET enabled = FALSE, selected_enabled = FALSE, updated_at = now()
+               WHERE c.team_id = $1
+                 AND c.owner_kind = 'shared'
+                 AND (c.enabled OR c.selected_enabled)
+                 AND NOT EXISTS (
+                     SELECT 1
+                     FROM macro_user_links mul
+                     JOIN team_user tu
+                       ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
+                     WHERE mul.link_id = c.link_id AND mul.child_macro_id = c.user_id
+                 )
+               RETURNING c.user_id, c.link_id, c.consent_incarnation, c.policy_version,
+                         c.mode, c.active_rule_revision"#,
+            team_id,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if !revoked.is_empty() {
+            let link_ids: Vec<Uuid> = revoked.iter().map(|r| r.link_id).collect();
+            sqlx::query!(
+                "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = ANY($2)",
+                team_id,
+                &link_ids,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            sqlx::query!(
+                "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = ANY($2)",
+                team_id,
+                &link_ids,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            let action =
+                serde_json::to_value(crm_core::email_rules::EmailPolicyAuditAction::Withdrawn)
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            let actor_kind =
+                serde_json::to_value(crm_core::email_rules::EmailPolicyActorKind::System)
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            for row in &revoked {
+                sqlx::query!(
+                    r#"INSERT INTO crm_email_policy_audit
+                       (team_id, user_id, owner_kind, event_id, link_id, consent_incarnation,
+                        policy_version, action, actor_kind, previous_revision, next_revision, details)
+                       VALUES ($1, $2, 'shared', $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $9, $10)"#,
+                    team_id,
+                    row.user_id,
+                    Uuid::now_v7(),
+                    row.link_id,
+                    row.consent_incarnation,
+                    row.policy_version,
+                    action,
+                    actor_kind,
+                    row.active_rule_revision,
+                    serde_json::json!({ "mode": row.mode, "enabled": false, "reason": "no_team_delegates" }),
+                )
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            }
+            Self::invalidate_email_previews(&mut tx, *team_id).await?;
+        }
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(revoked.into_iter().map(|r| r.link_id).collect())
     }
 
     #[tracing::instrument(skip(self), err)]

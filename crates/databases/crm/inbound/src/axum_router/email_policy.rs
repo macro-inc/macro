@@ -104,15 +104,36 @@ pub(super) fn principal_actor(authorization: &MacroAuthorization) -> EmailPolicy
     }
 }
 
+/// Optional mailbox selector for policy inspection, validation, revisions and previews.
+#[derive(serde::Deserialize, utoipa::IntoParams)]
+pub struct EmailPolicyMailboxQuery {
+    /// Target mailbox (`email_links.id`); omit for the caller's primary mailbox.
+    pub link_id: Option<Uuid>,
+}
+
 /// Owner-only history cursor.
 #[derive(serde::Deserialize, utoipa::IntoParams)]
 pub struct EmailPolicyHistoryQuery {
     /// Exclusive audit event cursor; pages contain at most fifty events.
     pub before: Option<Uuid>,
+    /// Target mailbox (`email_links.id`); omit for the acting member's own history.
+    pub link_id: Option<Uuid>,
+}
+
+fn merge_query_link_id(
+    query_link_id: Option<Uuid>,
+    body_link_id: Option<Uuid>,
+) -> Result<Option<Uuid>, CrmHttpError> {
+    match (query_link_id, body_link_id) {
+        (Some(q), Some(b)) if q != b => Err(CrmHttpError::from(CrmError::InvalidRequest(
+            "query link_id does not match request body link_id".into(),
+        ))),
+        (q, b) => Ok(b.or(q)),
+    }
 }
 
 /// Read sharing state without initializing consent or scheduling work.
-#[utoipa::path(get,path="/crm/email-privacy/policy",operation_id="get_crm_email_policy",responses((status=200,body=EmailPolicyView)))]
+#[utoipa::path(get,path="/crm/email-privacy/policy",operation_id="get_crm_email_policy",params(EmailPolicyMailboxQuery),responses((status=200,body=EmailPolicyView)))]
 pub async fn get_handler<
     C: CrmService + EmailPolicyService,
     St,
@@ -121,12 +142,18 @@ pub async fn get_handler<
 >(
     access: OwnEmailPolicyAccess<Eas, Auth>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+    Query(query): Query<EmailPolicyMailboxQuery>,
 ) -> Result<Json<EmailPolicyView>, CrmHttpError> {
-    Ok(Json(state.service.email_policy(&access.access).await?))
+    Ok(Json(
+        state
+            .service
+            .email_policy(&access.access, query.link_id)
+            .await?,
+    ))
 }
 
 /// Direct member/agent activation with CAS, idempotency and verified audit.
-#[utoipa::path(put,path="/crm/email-privacy/policy",operation_id="update_crm_email_policy",request_body=EmailPolicyCommand,responses((status=200,body=EmailPolicyOutcome),(status=409,description="Consent changed; inspect before deciding again")))]
+#[utoipa::path(put,path="/crm/email-privacy/policy",operation_id="update_crm_email_policy",params(EmailPolicyMailboxQuery),request_body=EmailPolicyCommand,responses((status=200,body=EmailPolicyOutcome),(status=409,description="Consent changed; inspect before deciding again")))]
 pub async fn update_handler<
     C: CrmService + EmailPolicyService,
     St,
@@ -135,8 +162,10 @@ pub async fn update_handler<
 >(
     access: OwnEmailPolicyAccess<Eas, Auth>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
-    Json(command): Json<EmailPolicyCommand>,
+    Query(query): Query<EmailPolicyMailboxQuery>,
+    Json(mut command): Json<EmailPolicyCommand>,
 ) -> Result<Json<EmailPolicyOutcome>, CrmHttpError> {
+    command.link_id = merge_query_link_id(query.link_id, command.link_id)?;
     let result = state
         .service
         .change_email_policy(&access.access, access.actor, command)
@@ -148,7 +177,7 @@ pub async fn update_handler<
 }
 
 /// Canonicalize and authorize a definition without sharing mail.
-#[utoipa::path(post,path="/crm/email-privacy/policy/validate",operation_id="validate_crm_email_rules",request_body=EmailRuleSet,responses((status=200,body=EmailRuleValidation)))]
+#[utoipa::path(post,path="/crm/email-privacy/policy/validate",operation_id="validate_crm_email_rules",params(EmailPolicyMailboxQuery),request_body=EmailRuleSet,responses((status=200,body=EmailRuleValidation)))]
 pub async fn validate_handler<
     C: CrmService + EmailPolicyService,
     St,
@@ -157,17 +186,18 @@ pub async fn validate_handler<
 >(
     access: OwnEmailPolicyAccess<Eas, Auth>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+    Query(query): Query<EmailPolicyMailboxQuery>,
     Json(rules): Json<EmailRuleSet>,
 ) -> Result<Json<EmailRuleValidation>, CrmHttpError> {
     Ok(Json(
         state
             .service
-            .validate_email_rules(&access.access, rules)
+            .validate_email_rules(&access.access, query.link_id, rules)
             .await?,
     ))
 }
 
-/// Read only the acting member's audit history.
+/// Read only the acting member's (or targeted shared inbox's) audit history.
 #[utoipa::path(get,path="/crm/email-privacy/policy/history",operation_id="list_crm_email_policy_history",params(EmailPolicyHistoryQuery),responses((status=200,body=EmailPolicyHistory)))]
 pub async fn history_handler<
     C: CrmService + EmailPolicyService,
@@ -182,7 +212,7 @@ pub async fn history_handler<
     Ok(Json(
         state
             .service
-            .email_policy_history(&access.access, query.before)
+            .email_policy_history(&access.access, query.link_id, query.before)
             .await?,
     ))
 }
@@ -226,7 +256,7 @@ where
 }
 
 /// Start optional count-only work; this never initializes or activates consent.
-#[utoipa::path(post,path="/crm/email-privacy/policy/preview",operation_id="preview_crm_email_rules",request_body=EmailPreviewRequest,responses((status=200,body=EmailPreviewView)))]
+#[utoipa::path(post,path="/crm/email-privacy/policy/preview",operation_id="preview_crm_email_rules",params(EmailPolicyMailboxQuery),request_body=EmailPreviewRequest,responses((status=200,body=EmailPreviewView)))]
 pub async fn start_preview_handler<
     C: CrmService + EmailPreviewService,
     St,
@@ -235,8 +265,10 @@ pub async fn start_preview_handler<
 >(
     access: OwnEmailPolicyAccess<Eas, Auth>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
-    Json(input): Json<EmailPreviewRequest>,
+    Query(query): Query<EmailPolicyMailboxQuery>,
+    Json(mut input): Json<EmailPreviewRequest>,
 ) -> Result<Json<EmailPreviewView>, CrmHttpError> {
+    input.link_id = merge_query_link_id(query.link_id, input.link_id)?;
     Ok(Json(
         state
             .service
@@ -244,8 +276,8 @@ pub async fn start_preview_handler<
             .await?,
     ))
 }
-/// Inspect the owner's current count preview; no email content is returned.
-#[utoipa::path(get,path="/crm/email-privacy/policy/preview",operation_id="get_crm_email_rule_preview",responses((status=200,body=Option<EmailPreviewView>)))]
+/// Inspect the current count preview; no email content is returned.
+#[utoipa::path(get,path="/crm/email-privacy/policy/preview",operation_id="get_crm_email_rule_preview",params(EmailPolicyMailboxQuery),responses((status=200,body=Option<EmailPreviewView>)))]
 pub async fn preview_handler<
     C: CrmService + EmailPreviewService,
     St,
@@ -254,13 +286,17 @@ pub async fn preview_handler<
 >(
     access: OwnEmailPolicyAccess<Eas, Auth>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
+    Query(query): Query<EmailPolicyMailboxQuery>,
 ) -> Result<Json<Option<EmailPreviewView>>, CrmHttpError> {
     Ok(Json(
-        state.service.email_rule_preview(&access.access).await?,
+        state
+            .service
+            .email_rule_preview(&access.access, query.link_id)
+            .await?,
     ))
 }
-/// Cancel the owner's current named preview, including while rollout is off.
-#[utoipa::path(delete,path="/crm/email-privacy/policy/preview/{preview_id}",operation_id="cancel_crm_email_rule_preview",params(("preview_id"=Uuid,Path)),responses((status=204)))]
+/// Cancel the current named preview, including while rollout is off.
+#[utoipa::path(delete,path="/crm/email-privacy/policy/preview/{preview_id}",operation_id="cancel_crm_email_rule_preview",params(("preview_id"=Uuid,Path), EmailPolicyMailboxQuery),responses((status=204)))]
 pub async fn cancel_preview_handler<
     C: CrmService + EmailPreviewService,
     St,
@@ -270,16 +306,17 @@ pub async fn cancel_preview_handler<
     access: OwnEmailPolicyAccess<Eas, Auth>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
     Path(preview_id): Path<Uuid>,
+    Query(query): Query<EmailPolicyMailboxQuery>,
 ) -> Result<StatusCode, CrmHttpError> {
     state
         .service
-        .cancel_email_rule_preview(&access.access, preview_id)
+        .cancel_email_rule_preview(&access.access, query.link_id, preview_id)
         .await?;
     Ok(StatusCode::NO_CONTENT)
 }
 
 /// Fetch one saved definition, independently of live CRM viewing permission.
-#[utoipa::path(get,path="/crm/email-privacy/policy/revisions/{revision}",operation_id="get_crm_email_rule_revision",params(("revision"=i64,Path)),responses((status=200,body=Option<EmailPolicyRevision>)))]
+#[utoipa::path(get,path="/crm/email-privacy/policy/revisions/{revision}",operation_id="get_crm_email_rule_revision",params(("revision"=i64,Path), EmailPolicyMailboxQuery),responses((status=200,body=Option<EmailPolicyRevision>)))]
 pub async fn revision_handler<
     C: CrmService + EmailPolicyService,
     St,
@@ -289,11 +326,12 @@ pub async fn revision_handler<
     access: OwnEmailPolicyAccess<Eas, Auth>,
     State(state): State<CrmRouterState<C, St, Eas, Auth>>,
     Path(revision): Path<i64>,
+    Query(query): Query<EmailPolicyMailboxQuery>,
 ) -> Result<Json<Option<EmailPolicyRevision>>, CrmHttpError> {
     Ok(Json(
         state
             .service
-            .email_policy_revision(&access.access, revision)
+            .email_policy_revision(&access.access, query.link_id, revision)
             .await?,
     ))
 }

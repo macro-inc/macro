@@ -2,7 +2,8 @@
 use super::{
     auth::CrmTeamReceipt,
     email_policy::{EmailPolicyPreviewCounts, EmailPolicyPreviewStatus},
-    email_policy_api::EmailPolicyToken,
+    email_policy_api::{EmailMailboxScope, EmailPolicyToken},
+    email_privacy::EmailConsentOwnerKind,
     email_rules::EmailRuleSet,
     model::CrmError,
 };
@@ -20,6 +21,9 @@ pub struct EmailPreviewRequest {
     pub if_policy: EmailPolicyToken,
     /// Current preview ID from inspection, or null before the first preview.
     pub if_preview_id: Option<Uuid>,
+    /// Optional mailbox target; omit to preview the caller's primary mailbox.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_id: Option<Uuid>,
     /// Hypothetical selected contribution; validation never activates it.
     pub rules: EmailRuleSet,
 }
@@ -55,6 +59,8 @@ pub struct EmailPreviewJob {
     pub team_id: Uuid,
     /// Contributor, not a teammate whose mail might overlap.
     pub user_id: String,
+    /// Member mailbox vs promoted shared inbox.
+    pub owner_kind: EmailConsentOwnerKind,
     /// Exact mailbox to scan.
     pub link_id: Uuid,
     /// Consent observation captured at enqueue, including an uninitialized state.
@@ -93,25 +99,57 @@ pub trait EmailPreviewRepository: Clone + Send + Sync + 'static {
     /// No sharing row is changed by this read transaction.
     type Snapshot: EmailPreviewSnapshot;
     /// Atomically compare observed policy/slot, reuse exact retries, and enqueue.
+    fn start_email_preview_scoped(
+        &self,
+        team: Uuid,
+        scope: &EmailMailboxScope,
+        input: &EmailPreviewRequest,
+    ) -> impl Future<Output = Result<EmailPreviewView, CrmError>> + Send;
+    /// Convenience wrapper for the member's default primary mailbox.
     fn start_email_preview(
         &self,
         team: Uuid,
         user: &str,
         input: &EmailPreviewRequest,
-    ) -> impl Future<Output = Result<EmailPreviewView, CrmError>> + Send;
+    ) -> impl Future<Output = Result<EmailPreviewView, CrmError>> + Send {
+        let scope = EmailMailboxScope::member_primary(user);
+        async move { self.start_email_preview_scoped(team, &scope, input).await }
+    }
     /// Read the current slot; contextual staleness is projected without writes.
+    fn email_preview_scoped(
+        &self,
+        team: Uuid,
+        scope: &EmailMailboxScope,
+    ) -> impl Future<Output = Result<Option<EmailPreviewView>, CrmError>> + Send;
+    /// Convenience wrapper for the member's default primary mailbox.
     fn email_preview(
         &self,
         team: Uuid,
         user: &str,
-    ) -> impl Future<Output = Result<Option<EmailPreviewView>, CrmError>> + Send;
+    ) -> impl Future<Output = Result<Option<EmailPreviewView>, CrmError>> + Send {
+        let scope = EmailMailboxScope::member_primary(user);
+        async move { self.email_preview_scoped(team, &scope).await }
+    }
     /// Stop only the named current slot. Cancellation never grants contribution.
+    fn cancel_email_preview_scoped(
+        &self,
+        team: Uuid,
+        scope: &EmailMailboxScope,
+        preview_id: Uuid,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+    /// Convenience wrapper for the member's default primary mailbox.
     fn cancel_email_preview(
         &self,
         team: Uuid,
         user: &str,
         preview_id: Uuid,
-    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+    ) -> impl Future<Output = Result<(), CrmError>> + Send {
+        let scope = EmailMailboxScope::member_primary(user);
+        async move {
+            self.cancel_email_preview_scoped(team, &scope, preview_id)
+                .await
+        }
+    }
     /// Claim one due slot. No row lock survives into the snapshot traversal.
     fn claim_email_preview(
         &self,
@@ -143,11 +181,13 @@ pub trait EmailPreviewService: Clone + Send + Sync + 'static {
     fn email_rule_preview(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
+        link_id: Option<Uuid>,
     ) -> impl Future<Output = Result<Option<EmailPreviewView>, CrmError>> + Send;
-    /// Cancel only the member's current named job, including with rollout off.
+    /// Cancel only the named job for this mailbox, including with rollout off.
     fn cancel_email_rule_preview(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
+        link_id: Option<Uuid>,
         preview_id: Uuid,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 }

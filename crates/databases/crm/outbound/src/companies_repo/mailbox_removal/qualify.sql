@@ -52,8 +52,11 @@ people AS MATERIALIZED (
       AND NOT EXISTS (SELECT 1 FROM reminder r
                       WHERE r.entity_type = 'crm_contact' AND r.entity_id = p.id)
       AND NOT EXISTS (SELECT 1 FROM crm_email_rule_contacts rc
-                      JOIN crm_email_consent ec ON ec.team_id = rc.team_id
-                       AND ec.user_id = rc.user_id AND ec.active_rule_revision = rc.revision
+                      JOIN crm_email_rule_revisions rr ON rr.team_id = rc.team_id
+                       AND rr.user_id = rc.user_id AND rr.revision = rc.revision
+                      JOIN crm_email_consent ec ON ec.team_id = rr.team_id
+                       AND ec.link_id = rr.link_id AND ec.user_id = rr.user_id
+                       AND ec.active_rule_revision = rr.revision
                       WHERE rc.contact_id = p.id AND rc.team_id = $1)
       -- Items whose Contacts property names the person.
       AND NOT EXISTS (SELECT 1 FROM entity_properties ep
@@ -110,8 +113,11 @@ untouched AS MATERIALIZED (
       AND NOT EXISTS (SELECT 1 FROM reminder r
                       WHERE r.entity_type = 'crm_company' AND r.entity_id = c.id)
       AND NOT EXISTS (SELECT 1 FROM crm_email_rule_companies rc
-                      JOIN crm_email_consent ec ON ec.team_id = rc.team_id
-                       AND ec.user_id = rc.user_id AND ec.active_rule_revision = rc.revision
+                      JOIN crm_email_rule_revisions rr ON rr.team_id = rc.team_id
+                       AND rr.user_id = rc.user_id AND rr.revision = rc.revision
+                      JOIN crm_email_consent ec ON ec.team_id = rr.team_id
+                       AND ec.link_id = rr.link_id AND ec.user_id = rr.user_id
+                       AND ec.active_rule_revision = rr.revision
                       WHERE rc.company_id = c.id AND rc.team_id = $1)
       AND NOT EXISTS (SELECT 1 FROM entity_properties ep
                       WHERE ep.property_definition_id = '00000001-0000-0000-0000-00000000000c'

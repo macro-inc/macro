@@ -563,6 +563,12 @@ pub enum CrmError {
     /// New policy authoring is disabled or the flag failed to load.
     #[error("selective email contribution is not available")]
     SelectiveEmailUnavailable,
+    /// Secondary and shared-inbox opt-in is disabled or the flag failed to load.
+    #[error("multi-inbox email contribution is not available")]
+    MultiInboxUnavailable,
+    /// Managing a promoted shared inbox requires a team admin/owner who is connected to it.
+    #[error("managing a shared inbox requires being a team admin or owner connected to that inbox")]
+    SharedInboxAccessRequired,
     /// The observed consent lifetime/version or retry command no longer matches.
     #[error("email contribution changed; inspect the current policy before retrying")]
     EmailPolicyConflict,
@@ -627,7 +633,10 @@ impl CrmError {
             CrmError::ImportRequestAlreadyMade => "already_made",
             CrmError::StorageLayerError(_) => "storage",
             CrmError::InvalidRequest(_) => "invalid",
-            CrmError::AccessDenied | CrmError::AdminRoleRequired | CrmError::CompanyHidden => {
+            CrmError::AccessDenied
+            | CrmError::AdminRoleRequired
+            | CrmError::SharedInboxAccessRequired
+            | CrmError::CompanyHidden => {
                 "forbidden"
             }
             CrmError::CrmDisabledForTeam => "crm_disabled",

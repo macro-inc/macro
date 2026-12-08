@@ -30,14 +30,36 @@ WITH matching_messages AS MATERIALIZED (
 ), contributing_mailboxes AS MATERIALIZED (
     -- The mailbox conditions depend only on the thread's link.
     SELECT consent.team_id, l.id AS link_id, l.macro_id AS owner,
-           consent.mode, consent.active_rule_revision, member.team_role
+           consent.mode, consent.active_rule_revision,
+           CASE
+               WHEN consent.owner_kind = 'shared' THEN 'admin'::team_role
+               ELSE member.team_role
+           END AS team_role
     FROM crm_email_consent consent
     JOIN email_links l
       ON l.id = consent.link_id AND l.macro_id = consent.user_id
-     AND l.is_primary AND l.deleting_at IS NULL
-    JOIN team_user member ON member.team_id = $1 AND member.user_id = l.macro_id
+     AND l.deleting_at IS NULL
+    LEFT JOIN team_user member
+      ON consent.owner_kind = 'member'
+     AND member.team_id = $1 AND member.user_id = l.macro_id
     WHERE consent.team_id = $1 AND consent.link_id = $2
       AND (consent.enabled OR consent.selected_enabled)
+      AND (
+          (consent.owner_kind = 'member' AND member.user_id IS NOT NULL)
+          OR (
+              consent.owner_kind = 'shared'
+              AND EXISTS (
+                  SELECT 1 FROM promoted_shared_mailboxes p
+                  WHERE p.macro_id = l.macro_id
+              )
+              AND EXISTS (
+                  SELECT 1 FROM macro_user_links mul
+                  JOIN team_user tu
+                    ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
+                  WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
+              )
+          )
+      )
 ), thread_links AS MATERIALIZED (
     SELECT ti.*, t.link_id
     FROM thread_interactions ti
