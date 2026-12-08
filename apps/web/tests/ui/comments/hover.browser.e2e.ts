@@ -181,4 +181,17 @@ test('the more actions menu holds the rest and keeps the toolbar open', async ({
   await expect(
     toolbar.getByRole('button', { name: 'More actions' })
   ).toBeFocused();
+
+  // A copy closes the menu like the app's other copy items and hands focus
+  // back, since it opens nothing to move focus into.
+  await page.keyboard.press('Enter');
+  await menu.getByRole('menuitem', { name: 'Copy Text' }).press('Enter');
+  await expect(menu).toBeHidden();
+  expect(await page.evaluate(() => (window as any).ranMessageActions)).toEqual([
+    'edit:typical-name',
+    'copy-text:typical-name',
+  ]);
+  await expect(
+    toolbar.getByRole('button', { name: 'More actions' })
+  ).toBeFocused();
 });
