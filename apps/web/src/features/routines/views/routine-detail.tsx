@@ -168,6 +168,9 @@ export function RoutineDetailView(props: {
     onRename: (name) => props.onRename(name),
   });
   const [tab, setTab] = createSignal(props.initialTab ?? 'settings');
+  /** A person's name for their user id, "you" for the viewer. */
+  const person = (id: string) =>
+    id === props.userId() ? 'you' : getDisplayName(tryMacroId(id)) || 'someone';
   const back = () => props.onBack();
   const prompt = () => {
     const draft = state();
@@ -507,15 +510,17 @@ export function RoutineDetailView(props: {
               </Show>
               <RoutineHistory
                 records={props.source.history()}
+                routineId={routine().id}
+                routineName={props.source.routineName}
+                person={person}
+                createRunChain={props.source.createRunChain}
+                onOpenSettings={() => setTab('settings')}
                 describeStart={(record) =>
                   record.run &&
                   runStartLine(
                     record.run,
                     record.startedAt,
-                    (id) =>
-                      id === props.userId()
-                        ? 'you'
-                        : getDisplayName(tryMacroId(id)) || 'someone',
+                    person,
                     formatDateAndTime
                   )
                 }

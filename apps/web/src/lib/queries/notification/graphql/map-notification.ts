@@ -477,6 +477,25 @@ function mapGraphqlNotificationMetadata(
         }) satisfies NotifEventMember<'routine_run_finished'>
     )
     .with(
+      { __typename: 'GraphqlRoutineRunsNotStartedMetadata' },
+      (metadata) =>
+        ({
+          tag: 'routine_runs_not_started',
+          content: {
+            routineId: metadata.routineRunsNotStartedRoutineId,
+            routineName: metadata.routineRunsNotStartedRoutineName,
+            reason: match(metadata.routineRunsNotStartedReason)
+              .with('cycle', () => 'cycle' as const)
+              .with('depth', () => 'depth' as const)
+              .with('fan_out', () => 'fan_out' as const)
+              .with('cascade_size', () => 'cascade_size' as const)
+              .with('automated_budget', () => 'automated_budget' as const)
+              .otherwise(() => 'automated_budget' as const),
+            runId: metadata.routineRunsNotStartedRunId,
+          },
+        }) satisfies NotifEventMember<'routine_runs_not_started'>
+    )
+    .with(
       { __typename: 'GraphqlAgentSignInExpiryMetadata' },
       (metadata) =>
         ({

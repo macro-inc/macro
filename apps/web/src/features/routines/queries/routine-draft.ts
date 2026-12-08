@@ -114,10 +114,26 @@ function programDraft(
     description: schedule.description ?? '',
     apps: programApps(schedule.task),
     dangerouslyOperateAsUser: programOperatesAsUser(schedule.task),
+    ...automatedRunsOf(schedule),
     triggers,
     steps,
     subRoutines: programSubRoutines(schedule.task),
   };
+}
+
+/** The routine's stored limit for agents' and routines' runs, when it has one. */
+function automatedRunsOf(schedule: ScheduledAction): Partial<ScheduleDraft> {
+  return schedule.automated_runs
+    ? { automatedRuns: schedule.automated_runs }
+    : {};
+}
+
+/** An edited limit for agents' and routines' runs; otherwise the stored one stays. */
+function automatedRunsField(draft: ScheduleDraft, previous: ScheduledAction) {
+  return draft.automatedRuns &&
+    !deepEqual(draft.automatedRuns, previous.automated_runs ?? null)
+    ? { automated_runs: draft.automatedRuns }
+    : {};
 }
 
 export function draftFromSchedule(
@@ -152,6 +168,7 @@ export function draftFromSchedule(
     runVisibility: schedule.run_visibility,
     description: schedule.description ?? '',
     apps: task.mcp_servers ?? [],
+    ...automatedRunsOf(schedule),
     timezone: trigger?.timezone,
     triggers,
     ...(trigger ? onceFromCron(trigger.schedule, trigger.timezone) : {}),
@@ -298,6 +315,7 @@ export function draftToCreateBody(draft: ScheduleDraft): ActionConfiguration {
       ? { description: draft.description.trim() }
       : {}),
     ...(draft.appearance ? { appearance: draft.appearance } : {}),
+    ...(draft.automatedRuns ? { automated_runs: draft.automatedRuns } : {}),
   };
 }
 
@@ -374,6 +392,7 @@ function programUpdateBody(
     task: programTask(draft, previous),
     run_visibility: draft.runVisibility ?? previous.run_visibility,
     ...descriptionField(draft, previous),
+    ...automatedRunsField(draft, previous),
   };
 }
 
@@ -394,6 +413,10 @@ export function isUnchangedUpdate(
     (body.run_visibility ?? stored.run_visibility) === stored.run_visibility &&
     (body.description ?? stored.description ?? '') ===
       (stored.description ?? '') &&
+    deepEqual(
+      body.automated_runs ?? stored.automated_runs ?? null,
+      stored.automated_runs ?? null
+    ) &&
     deepEqual(body.trigger, stored.trigger) &&
     deepEqual(body.task, stored.task)
   );
@@ -446,6 +469,7 @@ export function draftToUpdateBody(
       task,
       run_visibility: runVisibility,
       ...descriptionField(draft, previous),
+      ...automatedRunsField(draft, previous),
     };
   if (!trigger) return;
   const parsed = parseCron(trigger.schedule);
@@ -470,6 +494,7 @@ export function draftToUpdateBody(
     task,
     run_visibility: runVisibility,
     ...descriptionField(draft, previous),
+    ...automatedRunsField(draft, previous),
   };
 }
 
@@ -486,6 +511,9 @@ export function scheduleToDuplicateBody(
     task: schedule.task,
     run_visibility: schedule.run_visibility,
     ...(schedule.description ? { description: schedule.description } : {}),
+    ...(schedule.automated_runs
+      ? { automated_runs: schedule.automated_runs }
+      : {}),
   };
 }
 

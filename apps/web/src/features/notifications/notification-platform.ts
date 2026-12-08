@@ -89,7 +89,10 @@ async function resolveActorName(
   ) {
     return meta.content.botName;
   }
-  if (meta.tag === 'routine_run_finished') {
+  if (
+    meta.tag === 'routine_run_finished' ||
+    meta.tag === 'routine_runs_not_started'
+  ) {
     return meta.content.routineName;
   }
   if (meta.tag === 'computer_setup') {
@@ -237,6 +240,7 @@ export async function maybeHandlePlatformNotification(
   if (
     notification.notification_metadata.tag === 'document_mention' ||
     notification.notification_metadata.tag === 'routine_run_finished' ||
+    notification.notification_metadata.tag === 'routine_runs_not_started' ||
     (GITHUB_EVENT_TYPES as readonly string[]).includes(
       notification.notification_metadata.tag
     )

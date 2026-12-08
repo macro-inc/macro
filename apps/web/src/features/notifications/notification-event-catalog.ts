@@ -225,6 +225,12 @@ export const NOTIFICATION_EVENT_GROUPS: readonly NotificationEventGroup[] = [
         description: 'When one of your routines finishes or fails a run',
       },
       {
+        type: 'routine_runs_not_started',
+        label: 'Routine runs not started',
+        description:
+          'When a loop or a limit on chains of routines keeps one of your routines from starting, at most once a day',
+      },
+      {
         type: 'agent_sign_in_expiry',
         label: 'Computer agent sign-ins',
         description:

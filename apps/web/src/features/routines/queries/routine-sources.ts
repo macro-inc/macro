@@ -40,6 +40,7 @@ import {
   useCodeUpgradesQuery,
   useCreateScheduleMutation,
   useDetachScheduleMutation,
+  useRunCascadeQuery,
   useRunScheduleNowMutation,
   useScheduleHistoryQuery,
   useSchedulesQuery,
@@ -227,6 +228,21 @@ export function createRoutineDetailSource(
     historyLoading: () => history.isPending,
     historyError: () => history.isError,
     refreshHistory: () => history.refetch(),
+    routineName: (routineId) => {
+      if (routineId === id()) return raw()?.name;
+      // Read only settled queries: a pending one suspends the page.
+      const known = [
+        ...((list.isSuccess || list.isError ? list.data : undefined) ?? []),
+        ...((created.isSuccess ? created.data : undefined) ?? []),
+      ].find((item) => item.id === routineId);
+      return known?.name;
+    },
+    createRunChain: (runId) => {
+      const chain = useRunCascadeQuery(id, runId);
+      // Kept on screen through a refetch's error; a chain that can't be
+      // read hides its sections.
+      return () => (chain.isPending ? undefined : chain.data);
+    },
     subRoutines: children,
     parent,
     keepAsOwn: () => {

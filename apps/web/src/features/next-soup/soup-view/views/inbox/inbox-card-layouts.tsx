@@ -42,6 +42,7 @@ import HardDrivesIcon from '@icon/system/regular/hard-drives.svg?component-solid
 import KeyIcon from '@icon/system/regular/key.svg?component-solid';
 import PaperclipIcon from '@icon/system/regular/paperclip.svg?component-solid';
 import PhoneIcon from '@icon/system/regular/phone.svg?component-solid';
+import ProhibitIcon from '@icon/system/regular/prohibit.svg?component-solid';
 import QuestionIcon from '@icon/system/regular/question.svg?component-solid';
 import SmileyIcon from '@icon/system/regular/smiley.svg?component-solid';
 import AgentIcon from '@icon/system/regular/sparkle.svg?component-solid';
@@ -297,6 +298,9 @@ const tagBubbleIcon = (tag: NotificationTag) =>
     ))
     .with('routine_run_finished', () => () => (
       <ClockIcon class={AVATAR_GLYPH_CLASS} />
+    ))
+    .with('routine_runs_not_started', () => () => (
+      <ProhibitIcon class={AVATAR_GLYPH_CLASS} />
     ))
     .with('agent_sign_in_expiry', 'computer_setup', () => () => (
       <HardDrivesIcon class={AVATAR_GLYPH_CLASS} />

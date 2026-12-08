@@ -139,6 +139,7 @@ export function getActionVerb(type: NotificationType): string {
       .with('agent_session_waiting_for_input', () => 'needs your answer')
       .with('agent_session_mentioned', () => 'mentioned you')
       .with('routine_run_finished', () => 'ran')
+      .with('routine_runs_not_started', () => "didn't start")
       .with('agent_sign_in_expiry', () => 'needs a new sign-in')
       .with('computer_setup', () => 'finished setup')
       .with('ping', () => 'pinged you')
@@ -224,6 +225,9 @@ export function getTypeNoun(type: NotificationType, count: number): string {
     )
     .with('routine_run_finished', () =>
       count === 1 ? 'routine run' : 'routine runs'
+    )
+    .with('routine_runs_not_started', () =>
+      count === 1 ? 'routine not started' : 'routines not started'
     )
     .with('agent_sign_in_expiry', () =>
       count === 1 ? 'agent sign-in' : 'agent sign-ins'

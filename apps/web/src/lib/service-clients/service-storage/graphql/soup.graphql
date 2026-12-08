@@ -778,6 +778,12 @@ fragment SoupNotificationNavigationMetadataFields on GraphqlNotifEvent {
 		routineRunFinishedRoutineName: routineName
 		routineRunFinishedSucceeded: succeeded
 	}
+	... on GraphqlRoutineRunsNotStartedMetadata {
+		routineRunsNotStartedRoutineId: routineId
+		routineRunsNotStartedRoutineName: routineName
+		routineRunsNotStartedReason: reason
+		routineRunsNotStartedRunId: runId
+	}
 	... on GraphqlAgentSignInExpiryMetadata {
 		agentSignInExpiryAgent: agent
 		agentSignInExpiryHarnessId: harnessId

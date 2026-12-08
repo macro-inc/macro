@@ -82,3 +82,24 @@ test('other refusals keep their own messages', async () => {
     },
   ]);
 });
+
+test('a run refused because it would loop or pass a chain limit says why, not a generic failure', async () => {
+  const chain = (code: string, reason: string) =>
+    Response.json(
+      { code, reason, path: ['routine-a'], error: 'Server explanation' },
+      { status: 409 }
+    );
+  expect(await toastText(chain('cascade_cycle', 'cycle'))).toBe(
+    'Not started: this routine is already part of the chain of routines that started this run.'
+  );
+  expect(await toastText(chain('cascade_limit', 'fan_out'))).toBe(
+    'Not started: this run has already started as many runs as one run can.'
+  );
+  expect(await toastText(chain('cascade_limit', 'newer_limit'))).toBe(
+    'Server explanation'
+  );
+  // A plain-text 409 (already running) is not a chain refusal.
+  expect(
+    await toastText(new Response('already running', { status: 409 }))
+  ).toBe('Resource conflict');
+});

@@ -29,6 +29,7 @@ function lastRunText(run: NonNullable<RoutineRow['lastRun']>): string {
   return match(run.outcome)
     .with('stopped', () => t('routinesList.stoppedAt', { at: run.at }))
     .with('skipped', () => t('routinesList.skippedAt', { at: run.at }))
+    .with('blocked', () => t('routinesList.notStartedAt', { at: run.at }))
     .with('succeeded', 'nothing', 'running', 'failed', () =>
       t('routinesList.ran', { at: run.at })
     )

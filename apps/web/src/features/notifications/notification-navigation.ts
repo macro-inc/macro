@@ -904,7 +904,7 @@ function getSupportedHandler(
             });
         };
       })
-      .with('routine_run_finished', () => {
+      .with('routine_run_finished', 'routine_runs_not_started', () => {
         return async (lm: SplitManager, newSplit: boolean = false) =>
           openContent(lm, routineContent(notification.entity_id), {
             newSplit,

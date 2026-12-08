@@ -11,6 +11,14 @@ export default {
     other:
       "This routine needs {{apps}} connected. Under Connections on the routine's page, connect any that aren't, then run it again.",
   },
+  cascadeCycle:
+    'Not started: this routine is already part of the chain of routines that started this run.',
+  cascadeDepth:
+    'Not started: the chain of routines that started this run is as long as a chain can be.',
+  cascadeFanOut:
+    'Not started: this run has already started as many runs as one run can.',
+  cascadeSize:
+    'Not started: this chain of routines has already run as many times as one chain can.',
   appsUnsupported: {
     one: "The agent this routine runs on can't use apps. Remove {{apps}} from the routine or pick another agent, then run it again.",
     other:

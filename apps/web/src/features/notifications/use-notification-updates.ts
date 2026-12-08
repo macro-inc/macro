@@ -150,6 +150,14 @@ export function handleNotificationUpdate(notification: UnifiedNotification) {
         queryKey: scheduledActionKeys.list.queryKey,
       });
     })
+    // Its history has the new "Not started" entry.
+    .with({ tag: 'routine_runs_not_started' }, (metadata) => {
+      queryClient.invalidateQueries({
+        queryKey: scheduledActionKeys.history({
+          scheduleId: metadata.content.routineId,
+        }).queryKey,
+      });
+    })
     // The computer's row in Runtimes shows its Claude account.
     .with({ tag: 'agent_sign_in_expiry' }, () => {
       queryClient.invalidateQueries({ queryKey: harnessKeys.list.queryKey });

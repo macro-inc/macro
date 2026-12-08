@@ -1,9 +1,14 @@
 import type {
+  CascadeRunRoutine,
   ExecutionResource,
   ExecutionResult,
+  RunCascadeResponse,
 } from '@service-scheduled-action/generated/schemas';
 import { z } from 'zod';
+import type { ChainRoutine, RunChain } from '../core/cascade';
 import type {
+  CausedBy,
+  HistoryBlock,
   HistoryRecord,
   HistoryRun,
   HistorySkip,
@@ -73,6 +78,48 @@ const stepSchema = z.discriminatedUnion('kind', [
       error: step.error,
     })),
 ]);
+// An unreadable cause hides the "started by" line rather than the run.
+const causedBySchema = z
+  .object({ routine_id: z.string(), run_id: z.string() })
+  .transform(
+    (cause): CausedBy => ({
+      routineId: cause.routine_id,
+      runId: cause.run_id,
+    })
+  )
+  .optional()
+  .catch(undefined);
+const blockedSchema = z.object({
+  blocked: z
+    .object({
+      reason: z.enum([
+        'cycle',
+        'depth',
+        'fan_out',
+        'cascade_size',
+        'automated_budget',
+      ]),
+      caused_by: causedBySchema,
+      path: z.array(z.string()).optional(),
+      via: z.enum(['event', 'run_now', 'once']).optional().catch(undefined),
+      event: z.string().nullish(),
+      entity_id: z.string().nullish(),
+      limit: z.number().int().nullish(),
+      count: z.number().int().optional(),
+    })
+    .transform(
+      (blocked): HistoryBlock => ({
+        reason: blocked.reason,
+        ...(blocked.caused_by ? { causedBy: blocked.caused_by } : {}),
+        path: blocked.path ?? [],
+        ...(blocked.via ? { via: blocked.via } : {}),
+        ...(blocked.event ? { event: blocked.event } : {}),
+        ...(blocked.entity_id ? { entityId: blocked.entity_id } : {}),
+        ...(typeof blocked.limit === 'number' ? { limit: blocked.limit } : {}),
+        count: Math.max(1, blocked.count ?? 1),
+      })
+    ),
+});
 const runSchema = z
   .object({
     run: z.object({
@@ -86,32 +133,47 @@ const runSchema = z
           kind: z.literal('schedule'),
           schedule: z.string(),
           timezone: z.string(),
+          caused_by: causedBySchema,
         }),
         z.object({
           kind: z.literal('event'),
           event: z.string(),
           entity_id: z.string().nullish(),
+          caused_by: causedBySchema,
         }),
-        z.object({ kind: z.literal('manual'), by: z.string() }),
+        z.object({
+          kind: z.literal('manual'),
+          by: z.string(),
+          caused_by: causedBySchema,
+        }),
       ]),
+      // A malformed chain hides the chain, not the run.
+      cascade: z
+        .object({ id: z.string(), depth: z.number().int() })
+        .optional()
+        .catch(undefined),
     }),
   })
-  .transform(
-    ({ run }): HistoryRun => ({
+  .transform(({ run }): HistoryRun => {
+    const { caused_by, ...start } = run.started_by;
+    const causedBy = caused_by ? { causedBy: caused_by } : {};
+    return {
       at: run.at,
       timezone: run.timezone,
       previousAt: run.previous_at,
       ...(run.code_acts_as ? { codeActsAs: run.code_acts_as } : {}),
+      ...(run.cascade ? { cascade: run.cascade } : {}),
       start:
-        run.started_by.kind === 'event'
+        start.kind === 'event'
           ? {
               kind: 'event',
-              event: run.started_by.event,
-              entityId: run.started_by.entity_id ?? undefined,
+              event: start.event,
+              entityId: start.entity_id ?? undefined,
+              ...causedBy,
             }
-          : run.started_by,
-    })
-  );
+          : { ...start, ...causedBy },
+    };
+  });
 const stepsSchema = z.object({ steps: z.array(stepSchema) });
 const errorSchema = z.object({ error: z.string() });
 const stoppedSchema = z.object({ stopped: z.literal(true) });
@@ -184,6 +246,15 @@ export function resourcesMatch(
   return left?.type === right.type && left.id === right.id;
 }
 
+/**
+ * A trigger a cycle or limit kept from starting. A reason this client doesn't
+ * know leaves the record a plain failure, whose error still says why.
+ */
+function blockedField(result: unknown): { blocked?: HistoryBlock } {
+  const parsed = blockedSchema.safeParse(result);
+  return parsed.success ? { blocked: parsed.data.blocked } : {};
+}
+
 export function toHistoryRecord(record: {
   id?: string | null;
   result: unknown;
@@ -200,6 +271,7 @@ export function toHistoryRecord(record: {
     endedAt: record.end_time,
     success: record.is_success,
     skipped: getHistorySkip(record),
+    ...blockedField(record.result),
     steps: getHistorySteps(record),
     run: runSchema.safeParse(record.result).data,
     revision: revisionSchema.safeParse(record.result).data
@@ -209,5 +281,34 @@ export function toHistoryRecord(record: {
       ? { stopped: true }
       : {}),
     ...(record.created?.length ? { created: record.created } : {}),
+  };
+}
+
+function toChainRoutine(routine: CascadeRunRoutine): ChainRoutine {
+  return {
+    routineId: routine.routine_id,
+    ...(routine.routine_name ? { name: routine.routine_name } : {}),
+    ...(routine.owner ? { owner: routine.owner } : {}),
+    ...(routine.deleted ? { deleted: true } : {}),
+    ...(routine.run_id ? { runId: routine.run_id } : {}),
+  };
+}
+
+/** A run's chain of routines, as the run page reads it. */
+export function toRunChain(response: RunCascadeResponse): RunChain {
+  return {
+    cascadeId: response.cascade_id,
+    root: toChainRoutine(response.root),
+    runs: response.runs.map((run) => ({
+      ...toChainRoutine(run),
+      id: run.id,
+      parentRunId: run.parent_run_id,
+      parentRoutineId: run.parent_routine_id,
+      depth: run.depth,
+      via: run.via,
+      outcome: run.outcome,
+      blockedCount: run.blocked_count,
+      createdAt: run.created_at,
+    })),
   };
 }

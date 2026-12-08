@@ -1532,6 +1532,12 @@ drawer under the routine's name, without the split and tab entries, in Agents
 and in **Settings → Routines** alike. Renaming and changing the icon stay on the
 routine's page.
 
+A routine with an activity trigger has **Runs started by agents and other
+routines** in its settings: **20 an hour** (the default), **Custom** (a number,
+1 to 120 an hour) or **Never** (only people's changes start it). **Run now**
+refused because it would loop or pass a chain limit shows the reason in its
+error toast.
+
 Open the routine and use its **Runs** tab to see past runs. **Show runs in
 Home and Agents** (a switch under **Runs & notifications** on the routine's
 page; **Runs hidden** / **Runs shown** chip in New routine) decides where its
@@ -1753,11 +1759,22 @@ for a run that changed nothing), a title (the first thing the run did), the time
 and a line with the rest, failures in red. Runs a trigger's condition skipped
 read **Condition not met · 12% likely yes** or **Condition couldn’t be
 checked**; consecutive skips collapse into one **N skipped by the condition**
-row with **Show**. The newest run with steps is open on the right: its title,
+row with **Show**. A run another routine's run started adds **started by
+<routine>** to its line. Triggers a loop or a chain limit kept from running
+show a prohibit icon and **Not started: loop** (or **chain too long**, **too
+many started by one run**, **chain too large**, **hourly limit for agents and
+routines**) with the reason in full; consecutive ones collapse into **N not
+started**, and one opens its reason, **Started by**, and its chain on the
+right. The newest run with steps is open on the right: its title,
 time, outcome, how long it took and, for runs with code steps, **Code acted as
 you** or **Code acted as the agent**, then a timeline with each AI decision and
 its probability bar, each action with a check or a cross and its reason, and
-**Open conversation** when the run had an agent session. Below 720px the list
+**Open conversation** when the run had an agent session. A run in a chain
+of routines adds **Started by <routine> ↗ · step N of a chain** under its
+header (the link opens that routine when it is yours), a **Started** list of
+the runs it started or was kept from starting, and **View chain**, a tree from
+the chain's first run with **← this run** marked (another person's routine
+reads **a routine of <name>**, a deleted one **a deleted routine**). Below 720px the list
 shows alone and a run opens full width with a **Runs** back button. A run that
 only ran its agent opens its session when clicked or on Enter; Shift opens it
 in another split. **Back to routines** returns to the list in the same pane.

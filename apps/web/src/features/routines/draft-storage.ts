@@ -110,6 +110,15 @@ const draftFields = {
     })
     .optional(),
   dangerouslyOperateAsUser: z.boolean().optional(),
+  automatedRuns: z
+    .discriminatedUnion('kind', [
+      z.strictObject({
+        kind: z.literal('per_hour'),
+        runs: z.number().int().min(1).max(120),
+      }),
+      z.strictObject({ kind: z.literal('never') }),
+    ])
+    .optional(),
   // What AI created while drafting; drafts from before have none.
   created: z
     .array(

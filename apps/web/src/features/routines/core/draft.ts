@@ -3,6 +3,7 @@ import type {
   StepProblem,
 } from '@service-scheduled-action/generated/schemas';
 import type { EntityAppearance } from '../../entity-appearance/core/appearance';
+import type { AutomatedRuns } from './cascade';
 import type { StepDraft } from './routine-steps';
 import type { RoutineTarget } from './routine-target';
 import type { RoutineTriggerDraft } from './routine-triggers';
@@ -91,6 +92,11 @@ export type ScheduleDraft = {
    * the agent. Ask AI steps stay the agent's. Absent means off.
    */
   dangerouslyOperateAsUser?: boolean;
+  /**
+   * How many runs agents and other routines may start of it. Absent means the
+   * stored value, or the default for a new routine.
+   */
+  automatedRuns?: AutomatedRuns;
   /**
    * The routine's program. Absent for a single agent routine, which keeps its
    * instructions in `prompt` and its model or agent in `target`.

@@ -2,10 +2,11 @@ import { t } from '@app/lib/i18n';
 import { formatDateAndTime } from '@entity';
 import ArrowUpRightIcon from '@icon/system/regular/arrow-up-right.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
+import ProhibitIcon from '@icon/system/regular/prohibit.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, cn } from '@ui';
-import { createSignal, For, Match, Show, Switch } from 'solid-js';
+import { createSignal, For, type JSX, Match, Show, Switch } from 'solid-js';
 import { match } from 'ts-pattern';
 import type {
   CallStatus,
@@ -27,6 +28,7 @@ const OUTCOME_LABEL: Record<RunOutcome, string> = {
   failed: 'Failed',
   stopped: 'Stopped',
   skipped: 'Skipped',
+  blocked: 'Not started',
   nothing: 'Changed nothing',
 };
 
@@ -196,6 +198,10 @@ export function RunDetail(props: {
   describe: (step: HistoryStep) => string;
   /** What started the run, when, and since when; absent for older runs. */
   startLine?: string;
+  /** The other routine whose run started this one, when one did. */
+  startedBy?: JSX.Element;
+  /** What the run started, and its chain of routines. */
+  children?: JSX.Element;
   /** Opens the item the run's event was about, when the app can. */
   onOpenItem?: () => void;
   /** Opens the run's agent session, when it has one. */
@@ -241,6 +247,7 @@ export function RunDetail(props: {
               </span>
             )}
           </Show>
+          {props.startedBy}
         </div>
         <Show
           when={
@@ -297,6 +304,7 @@ export function RunDetail(props: {
           </section>
         )}
       </Show>
+      {props.children}
       <Show when={unexplained()}>
         {(message) => (
           <p
@@ -308,6 +316,59 @@ export function RunDetail(props: {
           </p>
         )}
       </Show>
+    </section>
+  );
+}
+
+/**
+ * A trigger a cycle or a limit kept from starting a run: why, the loop or
+ * limit in full, and the chain it would have joined.
+ */
+export function BlockedRunDetail(props: {
+  record: HistoryRecord;
+  title: string;
+  /** Why, in full: the loop or the limit, and how many more were dropped. */
+  message: string;
+  /** The routine whose run triggered it, when one did. */
+  startedBy?: JSX.Element;
+  /** Opens the routine's settings, for its hourly limit. */
+  onOpenSettings?: () => void;
+  /** Its chain of routines. */
+  children?: JSX.Element;
+}) {
+  return (
+    <section
+      aria-label="Run details"
+      class="flex min-w-0 flex-col gap-5 px-7 py-5 touch:px-4"
+    >
+      <header class="grid min-w-0 gap-1">
+        <h2 class="text-lg font-semibold leading-6 text-ink">{props.title}</h2>
+        <span class="text-xs text-ink-muted">
+          {props.record.startedAt
+            ? `${formatDateAndTime(props.record.startedAt)} · `
+            : ''}
+          {outcomeLabel('blocked')}
+        </span>
+        {props.startedBy}
+      </header>
+      <p class="flex select-text gap-2.5 rounded-[10px] border border-edge-muted px-3 py-2.5 text-sm text-ink">
+        <ProhibitIcon class="mt-0.5 size-3.5 shrink-0 text-ink-muted" />
+        <span class="grid min-w-0 gap-1.5">
+          {props.message}
+          <Show when={props.onOpenSettings}>
+            {(open) => (
+              <button
+                type="button"
+                class="w-fit text-xs text-accent-ink underline-offset-2 not-touch:hover:underline"
+                onClick={() => open()()}
+              >
+                Change the limit in settings
+              </button>
+            )}
+          </Show>
+        </span>
+      </p>
+      {props.children}
     </section>
   );
 }

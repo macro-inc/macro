@@ -167,6 +167,80 @@ describe('skipped runs', () => {
   });
 });
 
+describe('runs in a chain of routines', () => {
+  it('reads which routine’s run started a run, and its place in the chain', () => {
+    const record = toHistoryRecord({
+      id: 'run',
+      result: {
+        version: 1,
+        run: {
+          at: '2026-12-07T10:02:00Z',
+          started_by: {
+            kind: 'event',
+            event: 'channel.message_posted',
+            entity_id: 'channel-1',
+            caused_by: { routine_id: 'triage', run_id: 'run-1' },
+          },
+          cascade: { id: 'run-1', depth: 1 },
+        },
+      },
+    });
+    expect(record.run).toMatchObject({
+      start: {
+        kind: 'event',
+        entityId: 'channel-1',
+        causedBy: { routineId: 'triage', runId: 'run-1' },
+      },
+      cascade: { id: 'run-1', depth: 1 },
+    });
+  });
+
+  it('keeps a run whose cause it can’t read, without the cause', () => {
+    const record = toHistoryRecord({
+      id: 'run',
+      result: {
+        version: 1,
+        run: {
+          at: '2026-12-07T10:02:00Z',
+          started_by: { kind: 'manual', by: 'me', caused_by: { nope: 1 } },
+        },
+      },
+    });
+    expect(record.run?.start).toEqual({ kind: 'manual', by: 'me' });
+  });
+
+  it('reads a "Not started" record, and leaves an unknown reason a failure', () => {
+    const blocked = (reason: string) =>
+      toHistoryRecord({
+        id: 'refused',
+        is_success: false,
+        result: {
+          version: 1,
+          error: 'Not started.',
+          blocked: {
+            reason,
+            caused_by: { routine_id: 'notify', run_id: 'run-2' },
+            path: ['triage', 'notify'],
+            via: 'event',
+            limit: 25,
+            count: 3,
+          },
+        },
+      });
+    expect(blocked('fan_out').blocked).toEqual({
+      reason: 'fan_out',
+      causedBy: { routineId: 'notify', runId: 'run-2' },
+      path: ['triage', 'notify'],
+      via: 'event',
+      limit: 25,
+      count: 3,
+    });
+    const unknown = blocked('newer_limit');
+    expect(unknown.blocked).toBeUndefined();
+    expect(unknown.error).toBe('Not started.');
+  });
+});
+
 describe('code steps in run history', () => {
   it('decodes each SDK call a code step made', () => {
     const record = toHistoryRecord({

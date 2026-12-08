@@ -3,7 +3,10 @@ import { providerIdentity } from '@app/features/external-chat/providers/identity
 import { t } from '@app/lib/i18n';
 import { isNamedForPeople } from '@channel/group-chat-name';
 import { stripLeadingReplyTargetMarkdown } from '@macro-inc/lexical-core';
-import type { AgentProvider } from '@service-notification/generated/schemas';
+import type {
+  AgentProvider,
+  RoutineRunsNotStartedMetadata,
+} from '@service-notification/generated/schemas';
 import { format } from 'date-fns';
 import { match, P } from 'ts-pattern';
 import { isEntityDiscussionEvent } from './entity-discussion';
@@ -84,6 +87,40 @@ export function routineRunText(content: {
   const rest = apps.slice(0, -1);
   const names = rest.length ? `${rest.join(', ')} and ${last}` : last;
   return `It needs ${names} connected to run. Reconnect ${rest.length ? 'them' : 'it'}.`;
+}
+
+/**
+ * Why a routine's trigger started nothing: a loop of routines or a limit on
+ * chains of them. Its history has a "Not started" entry for each.
+ */
+export function routineNotStartedText(
+  reason: RoutineRunsNotStartedMetadata['reason']
+): string {
+  const why = match(reason)
+    .with(
+      'cycle',
+      () => 'It was already part of the chain of routines that triggered it.'
+    )
+    .with(
+      'depth',
+      () => 'The chain of routines that triggered it was too long.'
+    )
+    .with(
+      'fan_out',
+      () => 'The run that triggered it had already started too many runs.'
+    )
+    .with(
+      'cascade_size',
+      () =>
+        'The chain of routines that triggered it had already run too many times.'
+    )
+    .with(
+      'automated_budget',
+      () =>
+        'Agents and other routines had already started it as often as it allows this hour.'
+    )
+    .exhaustive(() => 'A limit on chains of routines kept it from starting.');
+  return `${why} Its run history lists each one.`;
 }
 
 export function getNotificationAction(n: UnifiedNotification): string {
@@ -178,6 +215,8 @@ export function getNotificationAction(n: UnifiedNotification): string {
       .with('routine_run_finished', () =>
         routineRunFailed(n) ? 'failed' : 'finished'
       )
+      // "<routine> didn't start".
+      .with('routine_runs_not_started', () => "didn't start")
       // The computer is the actor: "<computer> Claude sign-in expired".
       .with('agent_sign_in_expiry', () => {
         const meta = n.notification_metadata;
@@ -266,6 +305,7 @@ export function getNotificationTargetName(
       .with({ tag: 'inbox_reauth_required' }, () => undefined)
       .with({ tag: 'crm_email_sharing_changed' }, () => undefined)
       .with({ tag: 'routine_run_finished' }, () => undefined)
+      .with({ tag: 'routine_runs_not_started' }, () => undefined)
       .with({ tag: 'agent_sign_in_expiry' }, () => undefined)
       .with({ tag: 'computer_setup' }, () => undefined)
       .with({ tag: 'ping' }, () => undefined)
@@ -423,6 +463,9 @@ export function getNotificationContent(
       )
       .with({ tag: 'agent_session_mentioned' }, () => undefined)
       .with({ tag: 'routine_run_finished' }, (m) => routineRunText(m.content))
+      .with({ tag: 'routine_runs_not_started' }, (m) =>
+        routineNotStartedText(m.content.reason)
+      )
       .with({ tag: 'agent_sign_in_expiry' }, (m) => {
         const agent = agentDisplayName(m.content.agent);
         const when = match(m.content.stage)
@@ -532,6 +575,7 @@ export function shouldShowNotificationTarget(n: UnifiedNotification): boolean {
       .with({ tag: 'inbox_reauth_required' }, () => false)
       .with({ tag: 'crm_email_sharing_changed' }, () => false)
       .with({ tag: 'routine_run_finished' }, () => false)
+      .with({ tag: 'routine_runs_not_started' }, () => false)
       .with({ tag: 'agent_sign_in_expiry' }, () => false)
       .with({ tag: 'computer_setup' }, () => false)
       .with({ tag: 'ping' }, () => false)

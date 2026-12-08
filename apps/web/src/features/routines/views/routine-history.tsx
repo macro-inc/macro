@@ -3,6 +3,7 @@ import CheckIcon from '@icon/system/regular/check.svg';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
 import ClockIcon from '@icon/system/regular/clock.svg';
 import MinusIcon from '@icon/system/regular/minus.svg';
+import ProhibitIcon from '@icon/system/regular/prohibit.svg';
 import StopIcon from '@icon/system/regular/stop.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Button, cn } from '@ui';
@@ -17,8 +18,24 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
-import { outcomeLabel, RunDetail } from '../components/routine-run-detail';
+import {
+  RunChainView,
+  RunStartedBy,
+  RunStartedList,
+} from '../components/routine-run-chain';
+import {
+  BlockedRunDetail,
+  outcomeLabel,
+  RunDetail,
+} from '../components/routine-run-detail';
+import {
+  blockTitle,
+  describeBlock,
+  type RunChain,
+  startedByLine,
+} from '../core/cascade';
 import type {
+  HistoryBlock,
   HistoryRecord,
   HistoryResource,
   HistorySkip,
@@ -27,9 +44,12 @@ import type {
 import {
   describeSkip,
   failedStep,
+  foldKind,
   type RunOutcome,
   runDays,
   runOutcome,
+  type SkipRun,
+  skipRuns,
 } from '../core/step-history';
 
 export type { HistoryRecord } from '../core/history';
@@ -54,7 +74,27 @@ type RoutineHistoryProps = {
   onOpenRoutine?: (id: string) => void;
   /** Opens the item an event run was about. */
   onOpenItem?: (item: RunItem, newSplit: boolean) => void;
+  /** This routine's id, which closes a loop's path. */
+  routineId?: string;
+  /**
+   * A routine's name by id when the reader has it, for "Started by" and
+   * loops; undefined for one they can't see or that is gone.
+   */
+  routineName?: (id: string) => string | undefined;
+  /** A person's name for their user id. */
+  person?: (id: string) => string;
+  /** The chain of routines of a run or "Not started" record, by its id. */
+  createRunChain?: (
+    runId: Accessor<string | undefined>
+  ) => Accessor<RunChain | undefined>;
+  /** Opens the routine's settings, where its hourly limit is. */
+  onOpenSettings?: () => void;
 };
+
+/** A routine's name, or how to refer to one the reader can't see. */
+function nameOf(history: RoutineHistoryProps, id: string): string {
+  return history.routineName?.(id) ?? 'another routine';
+}
 
 function OutcomeIcon(props: { outcome: RunOutcome }) {
   return (
@@ -68,6 +108,9 @@ function OutcomeIcon(props: { outcome: RunOutcome }) {
         </Match>
         <Match when={props.outcome === 'skipped'}>
           <CircleDashedIcon class="size-3.5 text-ink-muted" />
+        </Match>
+        <Match when={props.outcome === 'blocked'}>
+          <ProhibitIcon class="size-3.5 text-ink-muted" />
         </Match>
         <Match when={props.outcome === 'nothing'}>
           <MinusIcon class="size-3.5 text-ink-muted" />
@@ -219,6 +262,8 @@ function hasStepDetail(record: HistoryRecord): boolean {
   return Boolean(
     record.id &&
       !record.skipped &&
+      // A "Not started" record opens only when chosen, never by default.
+      !record.blocked &&
       (record.steps?.some((step) => step.kind !== 'agent' || step.error) ||
         // A run that failed before any step or session opens its reason.
         (failedRun(record) && record.error && !record.resource))
@@ -306,7 +351,19 @@ function RunEntry(props: {
 }) {
   const describe = (step: HistoryStep) =>
     props.history.describeStep?.(step, props.record) ?? step.kind;
-  const lines = () => stepLines(props.record, describe);
+  const lines = () => {
+    const lines = stepLines(props.record, describe);
+    const cause = props.record.run?.start.causedBy;
+    if (!cause || lines.failure) return lines;
+    // "Message sent · started by Triage inbox": what started it after what it did.
+    const name = nameOf(props.history, cause.routineId);
+    return {
+      ...lines,
+      summary: lines.summary
+        ? `${lines.summary} · started by ${name}`
+        : startedByLine(cause, () => name),
+    };
+  };
   return (
     <Show
       when={!hasStepDetail(props.record) && props.record.resource}
@@ -363,31 +420,42 @@ function RunEntry(props: {
   );
 }
 
-/** Where a skipped record sits in its run of consecutive skips. */
-type SkipRun = { first: HistoryRecord; length: number };
-
-function skipRuns(records: readonly HistoryRecord[]) {
-  const runs = new Map<HistoryRecord, SkipRun>();
-  let run: SkipRun | undefined;
-  for (const record of records) {
-    if (!record.skipped) {
-      run = undefined;
-      continue;
-    }
-    if (!run) run = { first: record, length: 0 };
-    run.length += 1;
-    runs.set(record, run);
-  }
-  return runs;
+/**
+ * A trigger a cycle or a limit kept from starting: why, in a line, and how
+ * many triggers it stands for. It opens the loop or limit in full beside the
+ * list.
+ */
+function BlockedRow(props: {
+  record: HistoryRecord;
+  block: HistoryBlock;
+  history: RoutineHistoryProps;
+  selected: boolean;
+  onSelect: () => void;
+}) {
+  return (
+    <RunRow
+      record={props.record}
+      title={blockTitle(props.block.reason)}
+      quiet
+      summary={describeBlock(props.block, props.history.routineId ?? '', (id) =>
+        nameOf(props.history, id)
+      )}
+      selected={props.selected}
+      onActivate={props.record.id ? () => props.onSelect() : undefined}
+    />
+  );
 }
 
-/** A skipped run, or the row its run of consecutive skips collapses into. */
+/**
+ * A skipped run, or the row its run of consecutive skips collapses into;
+ * likewise for "Not started" records.
+ */
 function SkippedEntry(props: {
   record: HistoryRecord;
-  skip: HistorySkip;
   run: SkipRun | undefined;
   open: boolean;
   onToggle: () => void;
+  children: JSX.Element;
 }) {
   const grouped = () => (props.run?.length ?? 1) > 1;
   return (
@@ -395,7 +463,11 @@ function SkippedEntry(props: {
       <Show when={grouped() && props.run?.first === props.record}>
         <RunRow
           record={props.record}
-          title={`${props.run?.length ?? 0} skipped by the condition`}
+          title={
+            props.record.blocked
+              ? `${props.run?.length ?? 0} not started`
+              : `${props.run?.length ?? 0} skipped by the condition`
+          }
           quiet
           expanded={props.open}
           trailing={
@@ -406,9 +478,7 @@ function SkippedEntry(props: {
           onActivate={() => props.onToggle()}
         />
       </Show>
-      <Show when={!grouped() || props.open}>
-        <SkippedRow record={props.record} skip={props.skip} />
-      </Show>
+      <Show when={!grouped() || props.open}>{props.children}</Show>
     </>
   );
 }
@@ -427,7 +497,10 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
   const [chosenId, setChosenId] = createSignal<string>();
   const chosen = () =>
     props.records.find(
-      (record) => record.id && record.id === chosenId() && hasStepDetail(record)
+      (record) =>
+        record.id &&
+        record.id === chosenId() &&
+        (hasStepDetail(record) || record.blocked)
     );
   const selected = () => chosen() ?? visibleRecords().find(hasStepDetail);
   const days = createMemo(() => runDays(visibleRecords()));
@@ -501,7 +574,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                     <For each={day()?.records ?? []}>
                       {(record) => (
                         <Show
-                          when={record.skipped}
+                          when={foldKind(record)}
                           fallback={
                             <RunEntry
                               record={record}
@@ -517,15 +590,36 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                             />
                           }
                         >
-                          {(skip) => (
-                            <SkippedEntry
-                              record={record}
-                              skip={skip()}
-                              run={runs().get(record)}
-                              open={isOpen(runs().get(record))}
-                              onToggle={() => toggle(runs().get(record)?.first)}
-                            />
-                          )}
+                          <SkippedEntry
+                            record={record}
+                            run={runs().get(record)}
+                            open={isOpen(runs().get(record))}
+                            onToggle={() => toggle(runs().get(record)?.first)}
+                          >
+                            <Switch>
+                              <Match when={record.blocked}>
+                                {(block) => (
+                                  <BlockedRow
+                                    record={record}
+                                    block={block()}
+                                    history={props}
+                                    selected={
+                                      Boolean(record.id) &&
+                                      chosen()?.id === record.id
+                                    }
+                                    onSelect={() =>
+                                      setChosenId(record.id ?? undefined)
+                                    }
+                                  />
+                                )}
+                              </Match>
+                              <Match when={record.skipped}>
+                                {(skip) => (
+                                  <SkippedRow record={record} skip={skip()} />
+                                )}
+                              </Match>
+                            </Switch>
+                          </SkippedEntry>
                         </Show>
                       )}
                     </For>
@@ -551,6 +645,53 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
           const describe = (step: HistoryStep) =>
             props.describeStep?.(step, record()) ?? step.kind;
           const resource = () => record().resource;
+          // The chain, read for runs that have one: runs recorded before
+          // chains, and agent-only runs, have none.
+          const chainId = () => {
+            const current = record();
+            return current.id && (current.run?.cascade || current.blocked)
+              ? current.id
+              : undefined;
+          };
+          const chain = props.createRunChain?.(chainId);
+          const cause = () =>
+            record().run?.start.causedBy ?? record().blocked?.causedBy;
+          const startedBy = () => {
+            const current = cause();
+            if (!current) return undefined;
+            const name = props.routineName?.(current.routineId);
+            const open = props.onOpenRoutine;
+            return (
+              <RunStartedBy
+                name={name ?? nameOf(props, current.routineId)}
+                depth={record().run?.cascade?.depth}
+                onOpen={
+                  name && open ? () => open(current.routineId) : undefined
+                }
+              />
+            );
+          };
+          const chainSections = (open: boolean) => (
+            <Show when={chain?.()}>
+              {(loaded) => (
+                <>
+                  <RunStartedList
+                    chain={loaded()}
+                    recordId={record().id ?? ''}
+                    person={props.person ?? (() => 'someone')}
+                    onOpenRoutine={props.onOpenRoutine}
+                  />
+                  <RunChainView
+                    chain={loaded()}
+                    recordId={record().id ?? ''}
+                    person={props.person ?? (() => 'someone')}
+                    onOpenRoutine={props.onOpenRoutine}
+                    open={open}
+                  />
+                </>
+              )}
+            </Show>
+          );
           const openItem = () => {
             const run = record().run;
             const item = run && runItem(run.start);
@@ -573,22 +714,50 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
                 <CaretLeftIcon class="size-4" />
                 Runs
               </Button>
-              <RunDetail
-                record={record()}
-                title={stepLines(record(), describe).title}
-                describe={describe}
-                startLine={props.describeStart?.(record())}
-                onOpenItem={openItem()}
-                onOpenRoutine={props.onOpenRoutine}
-                onOpenConversation={
-                  resource()
-                    ? () => {
-                        const target = resource();
-                        if (target) props.onOpen(target, false);
-                      }
-                    : undefined
+              <Show
+                when={record().blocked}
+                fallback={
+                  <RunDetail
+                    record={record()}
+                    title={stepLines(record(), describe).title}
+                    describe={describe}
+                    startLine={props.describeStart?.(record())}
+                    startedBy={startedBy()}
+                    onOpenItem={openItem()}
+                    onOpenRoutine={props.onOpenRoutine}
+                    onOpenConversation={
+                      resource()
+                        ? () => {
+                            const target = resource();
+                            if (target) props.onOpen(target, false);
+                          }
+                        : undefined
+                    }
+                  >
+                    {chainSections(false)}
+                  </RunDetail>
                 }
-              />
+              >
+                {(block) => (
+                  <BlockedRunDetail
+                    record={record()}
+                    title={blockTitle(block().reason)}
+                    message={describeBlock(
+                      block(),
+                      props.routineId ?? '',
+                      (id) => nameOf(props, id)
+                    )}
+                    startedBy={startedBy()}
+                    onOpenSettings={
+                      block().reason === 'automated_budget'
+                        ? props.onOpenSettings
+                        : undefined
+                    }
+                  >
+                    {chainSections(true)}
+                  </BlockedRunDetail>
+                )}
+              </Show>
             </div>
           );
         }}
