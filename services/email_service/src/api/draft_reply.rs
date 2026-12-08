@@ -3,7 +3,8 @@
 use super::context::{ApiContext, AuthorizationService};
 use axum::{
     Json,
-    extract::{Path, State},
+    body::{Body, Bytes},
+    extract::{FromRequest, Path, Request, State},
     http::StatusCode,
     response::{IntoResponse, Response},
 };
@@ -15,6 +16,30 @@ use email_core::draft_reply::{
 use macro_authorization_inbound::{InternalOnly, MacroAuthorizationExtractor, UserOrInternal};
 use utoipa::ToSchema;
 use uuid::Uuid;
+
+#[cfg(test)]
+mod test;
+
+/// Older clients send a JSON content type even when the request has no body.
+pub(crate) struct DraftReplyBody(DraftReplyInput);
+
+impl<S: Send + Sync> FromRequest<S> for DraftReplyBody {
+    type Rejection = Response;
+
+    async fn from_request(request: Request, state: &S) -> Result<Self, Self::Rejection> {
+        let (parts, body) = request.into_parts();
+        let body = Bytes::from_request(Request::from_parts(parts.clone(), body), state)
+            .await
+            .map_err(IntoResponse::into_response)?;
+        if body.is_empty() {
+            return Ok(Self(DraftReplyInput::default()));
+        }
+        Json::<DraftReplyInput>::from_request(Request::from_parts(parts, Body::from(body)), state)
+            .await
+            .map(|Json(input)| Self(input))
+            .map_err(IntoResponse::into_response)
+    }
+}
 
 /// What a draft request did.
 #[derive(Debug, serde::Serialize, ToSchema)]
@@ -164,18 +189,12 @@ pub(crate) async fn draft(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
     Path(thread_id): Path<Uuid>,
-    input: Option<Json<DraftReplyInput>>,
+    DraftReplyBody(input): DraftReplyBody,
 ) -> Result<Json<DraftReplyResponse>, DraftReplyApiError> {
     let user = authorization.authorization.user.macro_user_id.clone();
     let outcome = ctx
         .draft_replies
-        .draft(
-            user,
-            thread_id,
-            DraftReplyTrigger::Click,
-            Utc::now(),
-            input.map(|Json(input)| input).unwrap_or_default(),
-        )
+        .draft(user, thread_id, DraftReplyTrigger::Click, Utc::now(), input)
         .await
         .map_err(DraftReplyApiError)?;
     Ok(Json(outcome.into()))
