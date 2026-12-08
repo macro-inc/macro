@@ -247,7 +247,10 @@ export function RoutineDetailView(props: {
           showHistory={isOwned()}
           onTab={setTab}
           onBack={back}
-          runCount={props.source.history().length}
+          // "Not started" records are triggers, not runs.
+          runCount={
+            props.source.history().filter((record) => !record.blocked).length
+          }
           headerActions={
             isOwned() && (
               <>

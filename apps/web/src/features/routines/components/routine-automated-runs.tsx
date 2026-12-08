@@ -41,7 +41,7 @@ export function AutomatedRunsControl(props: {
   return (
     <div class="flex flex-col items-start gap-2">
       <Tabs
-        aria-label="Runs started by agents and other routines"
+        aria-label="Hourly limit for agents and other routines"
         size="sm"
         touch="grouped"
         options={CHOICES}

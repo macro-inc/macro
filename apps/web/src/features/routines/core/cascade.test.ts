@@ -156,7 +156,7 @@ describe('why a trigger started nothing', () => {
         name
       )
     ).toBe(
-      '20 runs in the last hour were started by agents or other routines. 13 more triggers were dropped. People’s changes still start it.'
+      'This routine already ran 20 times in the last hour, the most that agents, bots and other routines can start it. 13 more triggers were dropped. People’s changes still start it.'
     );
   });
 });

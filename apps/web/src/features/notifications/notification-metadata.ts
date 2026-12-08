@@ -117,7 +117,7 @@ export function routineNotStartedText(
     .with(
       'automated_budget',
       () =>
-        'Agents and other routines had already started it as often as it allows this hour.'
+        'It had already run as many times in the past hour as agents, bots and other routines can start it.'
     )
     .exhaustive(() => 'A limit on chains of routines kept it from starting.');
   return `${why} Its run history lists each one.`;

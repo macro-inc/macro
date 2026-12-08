@@ -663,6 +663,7 @@ export function RoutineHistory(props: RoutineHistoryProps): JSX.Element {
             const open = props.onOpenRoutine;
             return (
               <RunStartedBy
+                label={record().blocked ? 'Triggered by' : 'Started by'}
                 name={name ?? nameOf(props, current.routineId)}
                 depth={record().run?.cascade?.depth}
                 onOpen={

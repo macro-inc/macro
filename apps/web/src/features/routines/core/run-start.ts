@@ -64,7 +64,7 @@ export function runStartLine(
         : `due ${formatTime(run.at)}`
     );
   parts.push(
-    run.previousAt ? `since ${formatTime(run.previousAt)}` : 'first run'
+    run.previousAt ? `since ${formatTime(run.previousAt)}` : 'first ever run'
   );
   return parts.join(' · ');
 }

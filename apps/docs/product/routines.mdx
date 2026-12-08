@@ -84,7 +84,7 @@ To watch only some inboxes, click **+ Filter** under the trigger, choose **Inbox
 - **Call started** — a call you start begins. The routine gets the call and who has joined.
 - **Call ended** — a call you joined ends. The routine gets the participants and the transcript.
 
-Message, mention, deletion, and task triggers can be limited to specific channels, documents, or tasks, or left open to everything you can access. For triggers, that means channels you are in and items you own or that are shared with you, your team, a project, or a channel you are in. A link that lets anyone open an item, or a public channel you haven't joined, doesn't count. Changes made by agents, bots and other routines fire triggers too, except a change made by an agent working for you, which never starts your own routines, and a routine's own changes, which never start that routine again. An agent's reply in a channel counts as a new message once it is finished. How often they can start a routine is limited; see [Chains of routines](#chains-of-routines). A due or start date set by an agent or another routine still runs **Task is due** and **Task starts** when it arrives.
+Message, mention, deletion, and task triggers can be limited to specific channels, documents, or tasks, or left open to everything you can access. For triggers, that means channels you are in and items you own or that are shared with you, your team, a project, or a channel you are in. A link that lets anyone open an item, or a public channel you haven't joined, doesn't count. Changes made by agents, bots and other routines fire triggers too, including a change an agent makes for you, except a routine's own changes, which never start that routine again. Each of these counts against the routine's hourly limit, and when the change comes from a routine's run, the loop rule below applies. An agent's reply in a channel counts as a new message once it is finished. How often they can start a routine is limited; see [Chains of routines](#chains-of-routines). A due or start date set by an agent or another routine still runs **Task is due** and **Task starts** when it arrives.
 
 ### Scheduled
 
@@ -104,9 +104,9 @@ Macro keeps a chain from running away:
 - **Length.** A chain runs through at most 6 routines, one after another.
 - **Runs one run starts.** One run starts at most 25 others.
 - **Size.** A chain runs at most 100 times in all, its first run included.
-- **Hourly limit.** Agents, bots and other routines start any one routine at most 20 times an hour. Changes people make always start it.
+- **Hourly limit.** Once a routine has run 20 times in the past hour, changes by agents, bots and other routines stop starting it until the hour passes. People's changes always start it.
 
-To change a routine's hourly limit, open **Overview** and set **Runs started by agents and other routines** to **20 an hour**, **Custom** (1 to 120 an hour), or **Never**, which lets only people's changes start it. The setting appears on routines with an activity trigger.
+To change a routine's hourly limit, open **Overview** and set **Hourly limit for agents and other routines** to **20 an hour**, **Custom** (1 to 120 an hour), or **Never**, which lets only people's changes start it. Every run in the past hour counts toward the limit, whatever started it. The setting appears on routines with an activity trigger and applies to those triggers.
 
 When a loop or a limit keeps a run from starting, the routine's run history shows a **Not started** entry that says why, and Home shows a notification, at most once a day for each routine.
 

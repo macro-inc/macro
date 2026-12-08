@@ -129,7 +129,9 @@ function ChainBranch(props: ChainProps & { node: ChainNode; depth: number }) {
         />
         <Show
           when={props.node.run}
-          fallback={<span class="text-xs text-ink-muted">first run</span>}
+          fallback={
+            <span class="text-xs text-ink-muted">started the chain</span>
+          }
         >
           {(run) => (
             <>
@@ -194,6 +196,8 @@ export function RunChainView(props: ChainProps & { open?: boolean }) {
  * with where the run sits in its chain.
  */
 export function RunStartedBy(props: {
+  /** "Started by", or "Triggered by" for a trigger that started nothing. */
+  label: string;
   name: string;
   /** Hops from the chain's first run. */
   depth?: number;
@@ -201,7 +205,7 @@ export function RunStartedBy(props: {
 }): JSX.Element {
   return (
     <span class="flex min-w-0 flex-wrap items-center gap-x-1 text-xs text-ink-muted">
-      Started by
+      {props.label}
       <Show when={props.onOpen} fallback={<span>{props.name}</span>}>
         {(open) => (
           <button

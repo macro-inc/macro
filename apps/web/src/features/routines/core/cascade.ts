@@ -193,8 +193,8 @@ export function describeBlock(
     ])
     .with('automated_budget', () => [
       limit === undefined
-        ? 'Agents and other routines had already started it as often as it allows this hour.'
-        : `${limit} ${limit === 1 ? 'run' : 'runs'} in the last hour were started by agents or other routines.`,
+        ? 'This routine already ran as many times in the last hour as agents, bots and other routines can start it.'
+        : `This routine already ran ${limit} ${limit === 1 ? 'time' : 'times'} in the last hour, the most that agents, bots and other routines can start it.`,
     ])
     .exhaustive();
   const more = block.count - 1;
