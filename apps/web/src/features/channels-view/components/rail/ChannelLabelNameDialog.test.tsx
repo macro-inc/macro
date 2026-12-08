@@ -84,6 +84,33 @@ function DialogHost() {
 beforeEach(() => {
   device.touch = false;
   vi.stubGlobal('scrollTo', vi.fn());
+  // jsdom lays nothing out, so the picker's windowed list would draw nothing.
+  // Report a row's height for each element it measures and give elements a
+  // layout parent; it then draws the rows that fit.
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(private readonly report: ResizeObserverCallback) {}
+      observe(target: Element) {
+        queueMicrotask(() =>
+          this.report(
+            [
+              { target, contentRect: new DOMRect(0, 0, 320, 36) },
+            ] as ResizeObserverEntry[],
+            this
+          )
+        );
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+  Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.parentElement;
+    },
+  });
 });
 afterEach(() => {
   cleanup();
@@ -342,7 +369,7 @@ describe('section channel selection', () => {
       },
       onConfirm,
     });
-    expect(screen.getAllByRole('checkbox')).toHaveLength(2);
+    expect(await screen.findAllByRole('checkbox')).toHaveLength(2);
     fireEvent.click(screen.getByRole('checkbox', { name: 'First' }));
     fireEvent.click(screen.getByRole('checkbox', { name: 'Second' }));
     fireEvent.click(screen.getByRole('button', { name: 'Add 2 channels' }));

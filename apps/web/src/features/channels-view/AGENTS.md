@@ -35,6 +35,8 @@ projections, and routed conversation detail.
   `channel.teamId`; rail and title menus keep `CHANNEL_ACTION_VIEW_CONTEXT`.
 - Open Live rows via `openChannelCallTab` with the call ID for pre-join (omit
   it only when already joined).
+- Window whole-directory lists (the section channel picker) with `virtua`:
+  accounts join tens of thousands of channels (`section-channels-picker.spec.ts`).
 - Give `rail/next/` section rows a scroll root only once `section-rows-scroll.ts`
   reads their start (the virtualizer holds their height): a guessed start mounts rows it drops.
 
