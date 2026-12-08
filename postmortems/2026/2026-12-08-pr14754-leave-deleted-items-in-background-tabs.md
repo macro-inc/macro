@@ -16,6 +16,7 @@ paths:
   - "apps/web/src/features/tasks-view/leave-deleted-tasks.ts"
   - "apps/web/src/lib/split-router/router/pane-navigation.ts"
   - "docs/agent-guide/navigation.md"
+  - "postmortems/2026/2026-12-08-pr14754-leave-deleted-items-in-background-tabs.md"
 severity: user-facing
 source: written
 ---
