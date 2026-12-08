@@ -770,6 +770,8 @@ it('restores the name list order and scroll after opening promotes a result by r
   const restoredList = screen.getByRole('region', { name: 'Search results' });
   await waitFor(() => expect(restoredList.scrollTop).toBe(800));
   fireEvent.scroll(restoredList);
+  // The restored order outlasts the pause the name search waits for.
+  vi.advanceTimersByTime(NAME_SEARCH_DEBOUNCE_MS);
   expect(screen.getByRole('button', { name: 'Project 2' })).toBeTruthy();
   expect(mocks.entryState?.['mobileSearch.nameOrder']).toMatchObject({
     ids: originalItems.map((item) => item.id),
@@ -1204,14 +1206,25 @@ it('searches names once typing pauses, not on each keystroke', () => {
   fireEvent.input(input, { target: { value: 'teo' } });
   fireEvent.input(input, { target: { value: 'teo u' } });
   expect(SearchState.query()).toBe('teo u');
-  expect(mocks.entitySearch.slice(searched).map((s) => s.query)).not.toContain(
-    'teo'
-  );
+  expect(mocks.entitySearch.slice(searched)).toEqual([]);
   vi.advanceTimersByTime(NAME_SEARCH_DEBOUNCE_MS);
-  expect(mocks.entitySearch.at(-1)?.query).toBe('teo u');
-  expect(mocks.entitySearch.slice(searched).map((s) => s.query)).not.toContain(
-    'teo'
-  );
+  expect(mocks.entitySearch.slice(searched)).toEqual([
+    { query: 'teo u', category: 'all' },
+  ]);
+});
+
+it('searches names at once when they take over from full text, and not again', () => {
+  render(() => <MobileSearchResults />);
+  searchFor('assignee:me teo');
+  const searched = mocks.entitySearch.length;
+  SearchState.setQuery('teo');
+  expect(mocks.entitySearch.slice(searched)).toEqual([
+    { query: 'teo', category: 'all' },
+  ]);
+  vi.advanceTimersByTime(NAME_SEARCH_DEBOUNCE_MS);
+  expect(mocks.entitySearch.slice(searched)).toEqual([
+    { query: 'teo', category: 'all' },
+  ]);
 });
 
 it('picks a category with its pills and searches the words as typed without typed search', () => {
@@ -1535,7 +1548,7 @@ it('resumes viewport paging when editing a restored search in the dock', async (
   render(() => <MobileSearchResults />);
   await Promise.resolve();
   expect(mocks.loadMore).not.toHaveBeenCalled();
-  SearchState.setQuery('Next');
+  searchFor('Next');
   await waitFor(() => expect(mocks.loadMore).toHaveBeenCalledOnce());
 });
 
