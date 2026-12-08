@@ -10,3 +10,8 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 - `mailbox_pg`: Postgres implementation of durable mailbox stream and reconciliation leases.
 - `label_state_pg`: PostgreSQL statement adapters for label-state rules.
 - `scheduled_delivery_pg`: Statement adapters for durable delivery and retained deletion.
+
+- Recovery scans at most 1,000 disconnected links per page and queues at most
+  100 deletes under the sweep advisory lock, respecting IMAP and unknown effects.
+  Commit the page before advancing its cursor. Purge deletes the link before its
+  queued delete effects so a concurrent sweep cannot leave recovery work behind.

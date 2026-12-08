@@ -23,7 +23,7 @@ import { sessionActionGroups } from '../../../core/session-action-groups';
 export function MobileAgentSessionHeader(props: {
   session: AgentSessionResponse | undefined;
   header: AgentSessionHeaderState;
-  onDelete?: () => void;
+  onDelete?: (id: string) => void;
 }) {
   const { sessionId, metadata } = useAgentSession();
   const layout = useSplitLayout();

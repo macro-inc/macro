@@ -29,7 +29,7 @@ import {
 } from '../../core/calendar-call';
 import { conferenceJoinUrl } from '../../utils/conference-link';
 import { composerSelectTriggerClasses } from '../composer/parts/ComposerFieldRow';
-import { ComposerRowIconSlot } from '../composer/rows/ComposerRow';
+import { useComposerRowTwoLines } from '../composer/rows/ComposerRow';
 
 /**
  * The one call an empty row adds directly, when the event's calendar offers
@@ -200,8 +200,6 @@ export function CalendarCallSummary(props: {
   /** The calls an editable row offers, listed while it has none. */
   available?: readonly CalendarCallKind[];
   editable?: boolean;
-  /** Off where the surrounding layout draws the mark in its own column. */
-  showMark?: boolean;
   /**
    * Starts the text at the row's own edge, as beside another list's icon
    * column: the hover reaches a little before the text, never over the icon.
@@ -239,9 +237,10 @@ export function CalendarCallSummary(props: {
     props.editable
       ? `${t('calendar.conferencing')}: ${title()}`
       : t('calendar.joinMeeting');
+  // The row's mark stays in its layout's icon column, beside the button. Its
+  // first line sits over its detail line.
+  useComposerRowTwoLines(() => true);
   // The row's actions lie over its end, so the text stops short of them.
-  // The mark sits inside the row's button, on its first line, so the
-  // button's hover and hit area span it.
   const content = () => (
     <span
       class="flex w-full min-w-0 items-start gap-2"
@@ -250,15 +249,6 @@ export function CalendarCallSummary(props: {
         'pr-24': !!actualCall() && !props.editable,
       }}
     >
-      <Show when={props.showMark !== false}>
-        <ComposerRowIconSlot
-          icon={
-            <CallMark
-              kind={props.choice === 'none' ? undefined : props.choice}
-            />
-          }
-        />
-      </Show>
       <span class="block min-w-0 flex-1">
         <CallChoiceLines
           choice={props.choice}
@@ -282,8 +272,6 @@ export function CalendarCallSummary(props: {
               class={composerSelectTriggerClasses(
                 cn(
                   'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none',
-                  props.showMark !== false &&
-                    '-ml-3 w-[calc(100%+--spacing(3))]',
                   props.flush && '-ml-2.25 w-[calc(100%+--spacing(2.25))] pl-2'
                 )
               )}

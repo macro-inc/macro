@@ -28,9 +28,39 @@ use rustls::{
     CertificateError, ClientConfig, DigitallySignedStruct, RootCertStore, ServerConfig,
     SignatureScheme,
 };
+use zeroize::Zeroizing;
 
 #[cfg(test)]
 mod test;
+
+/// A service's CA-signed identity and trust bundle for internal RPC.
+#[derive(Clone, macro_config::MacroConfig)]
+pub struct InternalRpcCredentials {
+    /// The service's PEM certificate chain, with its leaf first.
+    #[serde(rename = "INTERNAL_RPC_CERTIFICATE")]
+    pub certificate_pem: String,
+    /// The private key corresponding to the leaf, in PEM.
+    #[serde(rename = "INTERNAL_RPC_PRIVATE_KEY")]
+    pub private_key_pem: Zeroizing<String>,
+    /// The trusted CA certificates, in PEM.
+    #[serde(rename = "INTERNAL_RPC_CA_BUNDLE")]
+    pub ca_bundle_pem: String,
+}
+
+impl InternalRpcCredentials {
+    /// Load credentials from service configuration at startup.
+    pub fn load() -> macro_config::MacroConfigResult<Self> {
+        macro_config::ConfigLoader::load()
+    }
+}
+
+impl std::fmt::Debug for InternalRpcCredentials {
+    fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        formatter
+            .debug_struct("InternalRpcCredentials")
+            .finish_non_exhaustive()
+    }
+}
 
 /// Why CA-signed credentials cannot make a TLS configuration.
 #[derive(Debug, thiserror::Error)]

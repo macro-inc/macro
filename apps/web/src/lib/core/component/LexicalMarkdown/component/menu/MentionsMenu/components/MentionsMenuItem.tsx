@@ -1,9 +1,11 @@
 import { supportsEntityAppearance } from '@app/features/entity-appearance/core/appearance';
+import { DEFAULT_LANGUAGE } from '@app/lib/i18n';
 import { AgentOfflineBadge } from '@core/component/AgentOfflineBadge';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { TaskStatusIcon } from '@core/component/TaskStatusIcon';
 import { UserIcon } from '@core/component/UserIcon';
 import { getShownEmailFor } from '@core/user';
+import { formatDuration } from '@core/util/duration';
 import { type ChannelEntity, isTaskEntity } from '@entity/types/entity';
 import { getTaskStatusOptionId } from '@entity/utils/task-properties';
 import CalendarBlankIcon from '@icon/system/regular/calendar-blank.svg';
@@ -62,7 +64,7 @@ export function MentionsMenuItem(props: {
       }))
       .with({ kind: 'bookingLink' }, ({ data }) => ({
         name: data.title,
-        detail: `${data.durationMinutes} min · ${data.owner}`,
+        detail: `${formatDuration(data.durationMinutes, DEFAULT_LANGUAGE)} · ${data.owner}`,
       }))
       .with({ kind: 'calendarEvent' }, ({ data }) => ({
         name: data.title,

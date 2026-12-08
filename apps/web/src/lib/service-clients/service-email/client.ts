@@ -42,6 +42,7 @@ import type {
   CreateDraftRequest,
   CreateDraftResponse,
   Discovery,
+  DraftReplyInput,
   DraftReplyOrigins,
   DraftReplyResponse,
   DraftReplySettings,
@@ -756,7 +757,11 @@ export const emailClient = {
   },
 
   /** Write a reply draft to the thread's latest message, unless it has one. */
-  async draftReply(threadId: string, parentSpan?: Span) {
+  async draftReply(
+    threadId: string,
+    input: DraftReplyInput = {},
+    parentSpan?: Span
+  ) {
     return fetchWithToken<
       DraftReplyResponse,
       typeof AI_USAGE_LIMIT_ERROR | DraftReplyErrorCode
@@ -764,6 +769,8 @@ export const emailClient = {
       `${emailHost}/email/threads/${encodeURIComponent(threadId)}/draft-reply`,
       {
         method: 'POST',
+        body: JSON.stringify(input),
+        headers: { 'Content-Type': 'application/json' },
         trace: { parentSpan },
         errorResponseHandler: draftReplyErrorResponseHandler,
       }

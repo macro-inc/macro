@@ -28,9 +28,8 @@ delivery adapters. Most modules are feature-gated (`ai_tools`, `annotations`,
 - `triggered_via` is a display label only; over HTTP it comes only from the
   signed `agent_via` claim, never the body. `attribution` stays server-set.
 - `notification_policy` only narrows who is notified; `Silent` notifies no one
-  but delivery, search, mention events and agent triggers still run.
-  Non-channel parents accept only `Default` over HTTP, since their delivery
-  grants access.
+  but delivery, search, mention events, agent triggers and a document
+  mention's access grant still run.
 - A finalized bot reply carries `completed_reply` so agent triggers treat it as
   a new post; streaming updates and ordinary edits never do.
 - Every composition that posts or edits calls `with_media_sizes`, so

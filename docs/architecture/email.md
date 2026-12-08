@@ -457,9 +457,12 @@ sanitization/color helpers delegate to the package through `@core/email`.
    the next target. Flushing an old editor must never retarget its body.
    A draft save pushes nothing to open threads, so a reply editor nobody has
    edited reads its thread again when the person comes back to it (tab shown
-   or split activated, at most once per return) and when an agent session
-   started from the draft's Rewrite finishes a turn
-   (`primitives/draft-refresh.ts`); a newer version remounts it. A working
+   or split activated, at most once per return; `primitives/draft-refresh.ts`);
+   a newer version remounts it. Inline Rewrite instead sends the mounted
+   editor's current words and instruction through Draft reply, locks edits and
+   delivery during generation, and replaces only its written text. The same
+   composer saves it, preserving draft identity, recipients, attachments, and
+   quoted history. A late response after disposal is ignored. A working
    copy with unsent edits stays the thread's draft through those reads.
 6. Undo recovery survives navigation but is keyed by draft and reply identity.
    One composer cannot overwrite another's snapshot or restoration callback, and

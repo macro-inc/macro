@@ -7368,6 +7368,10 @@ export type CrmCompanyResponse = {
      */
     domains: Array<CrmDomainResponse>;
     /**
+     * Whether a team domain exclusion or legacy company veto blocks its mail.
+     */
+    emailBlocked?: boolean;
+    /**
      * Whether email sync is enabled for this company.
      */
     emailSync: boolean;
@@ -21098,7 +21102,8 @@ export type PostMessage = {
     /**
      * Who hears about this post. `Silent` still delivers and shows the
      * message, but sends no notification of any kind, mentions included.
-     * Channel messages only; other parents accept only `Default`.
+     * A mention in a silent comment on a link-shared document still grants
+     * the mentioned person that link access, as any comment's mention does.
      */
     notification_policy?: PostMessageNotificationPolicy;
     /**
@@ -21109,7 +21114,7 @@ export type PostMessage = {
 
 /**
  * Who hears about a posted message. A caller may choose it for its own
- * channel message, since every choice only narrows who is notified.
+ * message or comment, since every choice only narrows who is notified.
  */
 export type PostMessageNotificationPolicy = 'Default' | 'MentionsOnly' | 'Silent';
 
@@ -40912,6 +40917,41 @@ export type GetGithubPullRequestChangesPatchResponses = {
 };
 
 export type GetGithubPullRequestChangesPatchResponse = GetGithubPullRequestChangesPatchResponses[keyof GetGithubPullRequestChangesPatchResponses];
+
+export type GetGithubPullRequestImageData = {
+    body?: never;
+    path: {
+        /**
+         * The caller's foreign entity record for the pull request
+         */
+        id: string;
+    };
+    query: {
+        /**
+         * The attachment URL as the pull request's Markdown writes it
+         */
+        url: string;
+    };
+    url: '/github_pull_requests/{id}/image';
+};
+
+export type GetGithubPullRequestImageErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    415: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type GetGithubPullRequestImageError = GetGithubPullRequestImageErrors[keyof GetGithubPullRequestImageErrors];
+
+export type GetGithubPullRequestImageResponses = {
+    /**
+     * The image
+     */
+    200: unknown;
+};
 
 export type CreateHarnessPairingData = {
     body: CreatePairingRequest;

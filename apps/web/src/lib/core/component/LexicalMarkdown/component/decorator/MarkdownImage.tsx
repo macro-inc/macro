@@ -48,6 +48,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  type JSX,
   on,
   onCleanup,
   onMount,
@@ -59,6 +60,7 @@ import {
   isWrapperWithIds,
   LexicalWrapperContext,
 } from '../../context/LexicalWrapperContext';
+import type { MarkdownImageSource } from '../../context/MarkdownImageSourceContext';
 import { DRAG_DATA_FORMAT } from '../../plugins/draggable-block/draggableBlockPlugin';
 import {
   $upgradeDSSMediaUrl,
@@ -95,7 +97,25 @@ const ImageErrors = {
 } as const;
 type ImageError = keyof typeof ImageErrors;
 
-export function MarkdownImage(props: ImageDecoratorProps) {
+export function MarkdownImage(
+  props: ImageDecoratorProps & {
+    /** Where to load a `url` image from instead of {@link displayImageUrl}. */
+    source?: MarkdownImageSource;
+    /** Builds what is shown in place of the image when it fails to load. */
+    errorFallback?: () => JSX.Element;
+    /**
+     * Sits among text, in a link or in a table cell: shown in the line at its
+     * own width, capped to the line's, instead of as a centered block.
+     */
+    inline?: boolean;
+    /** Inside a link: a click follows the link, so the image adds no actions. */
+    linked?: boolean;
+    /** A click opens the viewer, for read-only surfaces. */
+    openOnClick?: boolean;
+    /** The widest an inline image is shown, in pixels, such as a table cell's. */
+    maxWidth?: number;
+  }
+) {
   let imageRef!: HTMLImageElement;
   let containerRef!: HTMLDivElement;
   let clipRef!: HTMLDivElement;
@@ -129,6 +149,18 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const shownUrl = createNativeImageSrc(imageUrl, {
     onError: () => setState('error'),
   });
+
+  // A surface's source that authenticates by session cookie, as shown: a
+  // native blob URL needs no credentials.
+  const sourceCredentialed = () =>
+    props.source?.credentials === true && shownUrl() === props.source.src;
+  const crossOrigin = () =>
+    isImageProxyUrl(shownUrl()) || sourceCredentialed()
+      ? 'use-credentials'
+      : 'anonymous';
+  // The viewer's copy and download fetch such a source with its cookie too.
+  const fetchSourceBlob = async () =>
+    (await platformFetch(shownUrl(), { credentials: 'include' })).blob();
 
   const [scale, setScale] = createSignal(props.scale);
   const [anchor, setAnchor] = createSignal<HTMLDivElement>();
@@ -189,7 +221,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     if (props.srcType === 'url') {
       // Public CORS-enabled media loads directly; other external hosts use
       // the proxy after GitHub blob links are rewritten to the raw file host.
-      setImageUrl(displayImageUrl(props.url));
+      setImageUrl(props.source?.src ?? displayImageUrl(props.url));
       return;
     }
     fireAndForget(
@@ -320,7 +352,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   // Without edit rights the image takes focus itself: Tab moves into its
   // toolbar (Comment, React, View larger) and Enter or Space opens it larger.
   const onFrameKeyDown = (e: KeyboardEvent) => {
-    if (canEdit() || e.target !== clipRef) return;
+    if (canEdit() || props.linked || e.target !== clipRef) return;
     if (e.key === 'Tab' && !e.shiftKey) {
       if (focusToolbar()) e.preventDefault();
     } else if (e.key === 'Enter' || e.key === ' ') {
@@ -343,7 +375,8 @@ export function MarkdownImage(props: ImageDecoratorProps) {
 
   const getBlob = async () => {
     const response = await platformFetch(shownUrl(), {
-      credentials: isImageProxyUrl(shownUrl()) ? 'include' : 'same-origin',
+      credentials:
+        crossOrigin() === 'use-credentials' ? 'include' : 'same-origin',
     });
     return response.blob();
   };
@@ -441,6 +474,8 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   };
 
   const showToolbar = () => {
+    // Inside a link a click follows the link, so the image adds no actions.
+    if (props.linked) return false;
     if (state() === 'loading' || resizing()) return false;
     if (cropDraft()) return true;
     // A click elsewhere closes the toolbar and any menu or field it opened.
@@ -644,7 +679,27 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     else hideHover();
   };
 
-  return (
+  // A block fills the width up to its own; an inline image takes its own
+  // width, which a table sized to its content needs, and the line caps it.
+  const boxSize = () => {
+    if (props.inline) {
+      const shown = visibleWidth() * scale();
+      return {
+        width: visibleWidth()
+          ? `${props.maxWidth ? Math.min(shown, props.maxWidth) : shown}px`
+          : undefined,
+        'max-width': '100%',
+      };
+    }
+    return {
+      width: visibleWidth() ? '100%' : undefined,
+      'max-width': `${maxWidth()}px`,
+    };
+  };
+  // Without edit rights the image takes focus itself, unless a link holds it.
+  const framesFocus = () => !canEdit() && !props.linked && state() === 'ok';
+
+  const image = () => (
     <Dialog open={viewerOpen()} onOpenChange={onViewerOpenChange}>
       <DialogClosesOnNavigation />
       <div
@@ -652,21 +707,23 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         // Editor shells that swallow clicks let this one through.
         data-lexical-interactive
         class={cn(
-          'relative max-w-full my-4 in-[li]:mt-2 in-[li]:mb-1',
-          // Room for the toolbar above the picture, so it doesn't cover the
-          // text before it. A list item keeps its image close to its text,
-          // and a table cell keeps its row height.
-          inDocumentEditor() && 'mt-12 in-[td]:mt-4 in-[th]:mt-4',
-          match(placement())
-            .with('left', () => 'mr-auto')
-            .with('center', () => 'mx-auto')
-            .with('right', () => 'ml-auto')
-            .exhaustive()
+          'relative max-w-full',
+          props.inline
+            ? 'inline-grid align-middle'
+            : [
+                'my-4 in-[li]:mt-2 in-[li]:mb-1',
+                // Room for the toolbar above the picture, so it doesn't cover
+                // the text before it. A list item keeps its image close to its
+                // text, and a table cell keeps its row height.
+                inDocumentEditor() && 'mt-12 in-[td]:mt-4 in-[th]:mt-4',
+                match(placement())
+                  .with('left', () => 'mr-auto')
+                  .with('center', () => 'mx-auto')
+                  .with('right', () => 'ml-auto')
+                  .exhaustive(),
+              ]
         )}
-        style={{
-          width: visibleWidth() ? '100%' : undefined,
-          'max-width': `${maxWidth()}px`,
-        }}
+        style={boxSize()}
         onMouseEnter={() => setHover(true)}
         onMouseLeave={() => setHover(false)}
       >
@@ -678,10 +735,10 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         <div
           ref={clipRef}
           data-image-frame
-          tabindex={!canEdit() && state() === 'ok' ? 0 : undefined}
-          role={!canEdit() && state() === 'ok' ? 'group' : undefined}
+          tabindex={framesFocus() ? 0 : undefined}
+          role={framesFocus() ? 'group' : undefined}
           aria-label={
-            !canEdit() && state() === 'ok'
+            framesFocus()
               ? props.alt || t('markdownImage.toolbarLabel')
               : undefined
           }
@@ -692,6 +749,10 @@ export function MarkdownImage(props: ImageDecoratorProps) {
             'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-accent',
             isSelectedAsNode() &&
               'outline-2 outline-offset-2 outline-accent hover:outline-2 hover:outline-accent',
+            props.openOnClick &&
+              !props.linked &&
+              state() === 'ok' &&
+              'cursor-zoom-in',
             state() === 'error' && 'pattern-edge-muted pattern-diagonal-8',
             state() === 'error' && !effectiveDims()[0] && 'min-h-44'
           )}
@@ -702,20 +763,25 @@ export function MarkdownImage(props: ImageDecoratorProps) {
                 : 'auto',
           }}
           onClick={(e: MouseEvent) => {
+            // The enclosing link handles the click.
+            if (props.linked) return;
             e.preventDefault();
             if (cropDraft()) return;
+            if (props.openOnClick) {
+              viewFull();
+              return;
+            }
             clickImageHandler();
           }}
           onDblClick={(e: MouseEvent) => {
+            if (props.linked) return;
             e.preventDefault();
             if (cropDraft()) return;
             viewFull();
           }}
         >
           <img
-            crossorigin={
-              isImageProxyUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
-            }
+            crossorigin={crossOrigin()}
             alt={props.alt}
             class={cn(
               'h-full object-contain',
@@ -846,13 +912,21 @@ export function MarkdownImage(props: ImageDecoratorProps) {
         <Dialog.Overlay class="fixed inset-0 z-modal scrim-glass" />
         <Lightbox
           src={shownUrl}
-          crossOrigin={
-            isImageProxyUrl(shownUrl()) ? 'use-credentials' : 'anonymous'
-          }
+          crossOrigin={crossOrigin()}
+          getBlob={sourceCredentialed() ? fetchSourceBlob : undefined}
           imageId={() => props.id}
           navigationHidden
         />
       </Dialog.Portal>
     </Dialog>
+  );
+
+  return (
+    <Show
+      when={!(props.errorFallback && state() === 'error')}
+      fallback={props.errorFallback?.()}
+    >
+      {image()}
+    </Show>
   );
 }

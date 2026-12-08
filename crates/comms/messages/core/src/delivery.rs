@@ -220,14 +220,12 @@ impl<
         if matches!(event.parent, MessageParent::Call(_)) {
             return realtime;
         }
-        let notification = match &event.change {
+        let posted = match &event.change {
             MessageChange::Posted {
                 message,
                 mentions,
                 notification_policy,
-            } if *notification_policy != PostMessageNotificationPolicy::Silent => {
-                Some((message, mentions, *notification_policy))
-            }
+            } => Some((message, mentions, *notification_policy)),
             MessageChange::Edited {
                 message,
                 mentions,
@@ -236,83 +234,95 @@ impl<
             } => Some((message, mentions, PostMessageNotificationPolicy::Default)),
             _ => None,
         };
-        if let Some((message, mentions, policy)) = notification {
-            let mut context = self
-                .context
-                .context(&event.parent, message.root_id())
-                .await?;
-            context.sender_profile_picture = self
-                .context
-                .sender_profile_picture(&event.actor)
+        let Some((message, mentions, policy)) = posted else {
+            return realtime;
+        };
+        let mentioned: Vec<String> = mentions
+            .iter()
+            .filter(|m| m.entity_type == "user")
+            .map(|m| m.entity_id.clone())
+            .collect();
+        // A silent post only has to grant a mention's link access, which only
+        // a document confers.
+        let silent = policy == PostMessageNotificationPolicy::Silent;
+        let may_grant_access =
+            matches!(event.parent, MessageParent::Document(_)) && !mentioned.is_empty();
+        if silent && !may_grant_access {
+            return realtime;
+        }
+        let mut context = self
+            .context
+            .context(&event.parent, message.root_id())
+            .await?;
+        // Only document link sharing confers explicit visibility on mention.
+        // A silent post still confers it: the policy narrows who hears about
+        // a message, never who can open what it mentions them in.
+        if may_grant_access && let Some(level) = context.link_share_access {
+            match uuid::Uuid::parse_str(&event.parent.entity_id()) {
+                Ok(document) => {
+                    self.sharing
+                        .grant(document, mentioned.clone(), level)
+                        .await?;
+                }
+                Err(_) => tracing::warn!(
+                    document = %event.parent.entity_id(),
+                    "mention access is not granted on a legacy document id"
+                ),
+            }
+        }
+        if silent {
+            return realtime;
+        }
+        context.sender_profile_picture = self
+            .context
+            .sender_profile_picture(&event.actor)
+            .await
+            .unwrap_or(None);
+        let mut audience = CommentAudience {
+            mentioned,
+            participants: context.participants.clone(),
+            assignees: context.assignees.clone(),
+            owners: context.owners.clone(),
+            ..Default::default()
+        };
+        if policy == PostMessageNotificationPolicy::MentionsOnly {
+            audience.participants.clear();
+            audience.assignees.clear();
+            audience.owners.clear();
+        }
+        let candidates = audience
+            .mentioned
+            .iter()
+            .chain(&audience.participants)
+            .chain(&audience.assignees)
+            .chain(&audience.owners)
+            .cloned()
+            .collect();
+        audience.authorized = self.access.viewers(&event.parent, candidates).await?;
+        let recipients = comment_recipients(
+            &event.parent,
+            &event.actor,
+            message.thread_id.is_some(),
+            &audience,
+        );
+        let mut delivery_error = None;
+        for (recipient, reason) in recipients {
+            if let Err(error) = self
+                .notifications
+                .send(DiscussionNotification {
+                    event: &event,
+                    message,
+                    context: &context,
+                    recipient,
+                    reason,
+                })
                 .await
-                .unwrap_or(None);
-            let mut audience = CommentAudience {
-                mentioned: mentions
-                    .iter()
-                    .filter(|m| m.entity_type == "user")
-                    .map(|m| m.entity_id.clone())
-                    .collect(),
-                participants: context.participants.clone(),
-                assignees: context.assignees.clone(),
-                owners: context.owners.clone(),
-                ..Default::default()
-            };
-            // Only document link sharing confers explicit visibility on mention.
-            if let MessageParent::Document(_) = &event.parent
-                && let Some(level) = context.link_share_access
-                && !audience.mentioned.is_empty()
             {
-                match uuid::Uuid::parse_str(&event.parent.entity_id()) {
-                    Ok(document) => {
-                        self.sharing
-                            .grant(document, audience.mentioned.clone(), level)
-                            .await?;
-                    }
-                    Err(_) => tracing::warn!(
-                        document = %event.parent.entity_id(),
-                        "mention access is not granted on a legacy document id"
-                    ),
-                }
+                delivery_error = Some(error);
             }
-            if policy == PostMessageNotificationPolicy::MentionsOnly {
-                audience.participants.clear();
-                audience.assignees.clear();
-                audience.owners.clear();
-            }
-            let candidates = audience
-                .mentioned
-                .iter()
-                .chain(&audience.participants)
-                .chain(&audience.assignees)
-                .chain(&audience.owners)
-                .cloned()
-                .collect();
-            audience.authorized = self.access.viewers(&event.parent, candidates).await?;
-            let recipients = comment_recipients(
-                &event.parent,
-                &event.actor,
-                message.thread_id.is_some(),
-                &audience,
-            );
-            let mut delivery_error = None;
-            for (recipient, reason) in recipients {
-                if let Err(error) = self
-                    .notifications
-                    .send(DiscussionNotification {
-                        event: &event,
-                        message,
-                        context: &context,
-                        recipient,
-                        reason,
-                    })
-                    .await
-                {
-                    delivery_error = Some(error);
-                }
-            }
-            if let Some(error) = delivery_error {
-                return Err(error);
-            }
+        }
+        if let Some(error) = delivery_error {
+            return Err(error);
         }
         realtime
     }

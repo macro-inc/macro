@@ -35,6 +35,7 @@ pub mod google_emulator;
 mod grafana_forwarder;
 pub mod identity;
 pub mod instance;
+pub mod internal_rpc;
 pub mod inventory;
 pub mod kafka;
 pub mod kickstart;

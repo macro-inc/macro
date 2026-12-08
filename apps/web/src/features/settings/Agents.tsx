@@ -96,6 +96,7 @@ import { CursorConnectPage } from './CursorConnectPage';
 import { AgentSetupStrips } from './components/agent-setup-strips';
 import { AutoArchiveSetting } from './components/auto-archive-setting';
 import { CodingPreferencesSetting } from './components/coding-preferences-setting';
+import { ConversationDefaultsSetting } from './components/conversation-defaults-setting';
 import { AgentInstructionsEditor } from './components/instructions-editor';
 import { SettingsSelect } from './components/settings-select';
 import {
@@ -434,6 +435,14 @@ export function Agents(props: {
           title={t('settingsAgents.title')}
           description={t('settingsAgents.description')}
         >
+          <ConversationDefaultsSetting
+            onConnect={(agent) =>
+              agent.harness === 'cursor'
+                ? props.onCursor()
+                : props.onManageRuntimes()
+            }
+            onCreate={() => setCreating(true)}
+          />
           <AgentSetupStrips
             onCursor={props.onCursor}
             onSetUpRuntime={props.onSetUpRuntime}
