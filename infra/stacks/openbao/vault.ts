@@ -59,6 +59,8 @@ const BREAK_GLASS_ROLE_PATTERN = `arn:aws:iam::${OPENBAO_ACCOUNT_ID}:role/aws-re
  * theirs until rolled one at a time (README "Rolling the nodes").
  */
 const AMI_ID = 'ami-02771ddfb8e749b97';
+/** How long a new PrivateLink endpoint provisions before it can be accepted. */
+const ENDPOINT_PROVISIONING_WAIT_MS = 120_000;
 /** One node's Raft data. gp3 gives 3000 IOPS at any size. */
 const DATA_VOLUME_GIB = 20;
 const ROOT_VOLUME_GIB = 16;
@@ -507,11 +509,24 @@ function buildAccountVault(parent: pulumi.Resource, args: AccountVaultArgs) {
     },
     inMain
   );
+  // A new endpoint reads `pendingAcceptance` while AWS still provisions it, and
+  // an accept sent then comes back as an "unsuccessful" item that the accepter
+  // ignores before waiting forever for `available`. So a new endpoint gets
+  // `ENDPOINT_PROVISIONING_WAIT_MS` before the accept; an accepted one, none.
+  const acceptableEndpointId = consumerEndpoint.id.apply(async (id) => {
+    const endpoint = await aws.ec2.getVpcEndpoint({ id }, { parent });
+    if (endpoint.state === 'pendingAcceptance') {
+      await new Promise((resolve) =>
+        setTimeout(resolve, ENDPOINT_PROVISIONING_WAIT_MS)
+      );
+    }
+    return id;
+  });
   new aws.ec2.VpcEndpointConnectionAccepter(
     `${name}-consumer`,
     {
       vpcEndpointServiceId: endpointService.id,
-      vpcEndpointId: consumerEndpoint.id,
+      vpcEndpointId: acceptableEndpointId,
     },
     inAccount
   );
