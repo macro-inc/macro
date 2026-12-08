@@ -85,6 +85,8 @@ Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
 
 const GROUP = PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
 const GROUP_ROW = `group:${GROUP}`;
+/** A row's ID is not its task's ID, as in the real data source. */
+const rowOf = (taskId: string) => `row:${taskId}`;
 const OUTSIDE_PARENT = '01a0cf92-3101-7e21-9a20-6e21058d20e0';
 
 /** The service's answer to a name lookup: each task named after its ID. */
@@ -115,15 +117,16 @@ function previewsOf(ids: string[]): ItemPreviewsQuery {
 
 // Only the network is replaced. A name lookup gets the names of both parents
 // a test can ask for; every other request gets an empty answer.
+let nameLookups: string[] = [];
 vi.stubGlobal(
   'fetch',
   async (_input: RequestInfo | URL, init?: RequestInit) => {
-    const body = JSON.parse(String(init?.body ?? '{}'));
-    return Response.json(
-      body.operationName === 'ItemPreviews'
-        ? { data: previewsOf(['parent', OUTSIDE_PARENT]) }
-        : {}
-    );
+    const request = String(init?.body ?? '{}');
+    if (JSON.parse(request).operationName !== 'ItemPreviews') {
+      return Response.json({});
+    }
+    nameLookups.push(request);
+    return Response.json({ data: previewsOf(['parent', OUTSIDE_PARENT]) });
   }
 );
 
@@ -158,7 +161,7 @@ function groupSource(
   };
   const row = (entity: TaskEntityWithProperties): TasksDataSourceItem => ({
     kind: 'entity',
-    id: entity.id,
+    id: rowOf(entity.id),
     entity,
     groupId: GROUP,
   });
@@ -173,7 +176,8 @@ function groupSource(
         : tasks;
       return [header, ...shown.map(row)];
     },
-    treeMeta: (rowId) => entries()?.find((entry) => entry.task.id === rowId),
+    treeMeta: (rowId) =>
+      entries()?.find((entry) => rowOf(entry.task.id) === rowId),
     isLoading: () => false,
     isFetching: () => false,
     isLoadingMore: () => false,
@@ -195,6 +199,7 @@ let unmount = () => {};
 afterEach(() => {
   unmount();
   unmount = () => {};
+  nameLookups = [];
   setActiveScope('global');
 });
 
@@ -326,6 +331,9 @@ async function mountTaskList(
       view.queryByRole('button', { name: `Subtasks of ${taskId}` }),
     focusedRow: () => grid.getAttribute('aria-activedescendant'),
     openTask: () => tasksView.selectedTask()?.id,
+    /** Moves the pointer over a task's row, which gives it the list focus. */
+    hover: (taskId: string) =>
+      fireEvent.mouseMove(view.getByText(taskId, { selector: 'span' })),
     // Each waits for the route and for the virtual list to draw new rows.
     click: async (element: HTMLElement) => {
       fireEvent.click(element);
@@ -345,7 +353,11 @@ const FAMILY = [
   task('grandchild', 'child'),
   task('other'),
 ];
-const FAMILY_ROWS = [GROUP_ROW, 'parent', 'child', 'grandchild', 'other'];
+const FAMILY_ROWS = [
+  GROUP_ROW,
+  ...['parent', 'child', 'grandchild', 'other'].map(rowOf),
+];
+const PARENT_COLLAPSED_ROWS = [GROUP_ROW, rowOf('parent'), rowOf('other')];
 
 it('nests subtasks one level deeper, with a caret only on a task that has subtasks', async () => {
   const list = await mountTaskList(FAMILY, 'tree');
@@ -362,15 +374,21 @@ it('hides and shows the subtasks on a caret click, without opening the task', as
   const list = await mountTaskList(FAMILY, 'tree');
 
   await list.click(list.caret('parent')!);
-  expect(list.rowIds()).toEqual([GROUP_ROW, 'parent', 'other']);
+  expect(list.rowIds()).toEqual(PARENT_COLLAPSED_ROWS);
   expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('false');
-  expect(list.focusedRow()).toBe('parent');
+  expect(list.focusedRow()).toBe(rowOf('parent'));
   expect(list.openTask()).toBeUndefined();
 
   await list.click(list.caret('parent')!);
   expect(list.rowIds()).toEqual(FAMILY_ROWS);
   expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('true');
   expect(list.openTask()).toBeUndefined();
+
+  // Focus on a row that the collapse hides moves to the collapsed task.
+  list.hover('grandchild');
+  expect(list.focusedRow()).toBe(rowOf('grandchild'));
+  await list.click(list.caret('child')!);
+  expect(list.focusedRow()).toBe(rowOf('child'));
 
   // The same click beside the caret opens the task.
   await list.click(list.view.getByText('parent'));
@@ -379,27 +397,36 @@ it('hides and shows the subtasks on a caret click, without opening the task', as
 
 it('expands the focused parent on Right and L, and collapses it on Left with focus kept', async () => {
   const list = await mountTaskList(FAMILY, 'tree');
-  expect(list.focusedRow()).toBe('parent');
+  expect(list.focusedRow()).toBe(rowOf('parent'));
 
   await list.press('ArrowLeft');
-  expect(list.rowIds()).toEqual([GROUP_ROW, 'parent', 'other']);
-  expect(list.focusedRow()).toBe('parent');
+  expect(list.rowIds()).toEqual(PARENT_COLLAPSED_ROWS);
+  expect(list.focusedRow()).toBe(rowOf('parent'));
 
   await list.press('ArrowRight');
   expect(list.rowIds()).toEqual(FAMILY_ROWS);
-  expect(list.focusedRow()).toBe('parent');
+  expect(list.focusedRow()).toBe(rowOf('parent'));
 
   await list.press('ArrowLeft');
   await list.press('l');
   expect(list.rowIds()).toEqual(FAMILY_ROWS);
 });
 
-it('collapses the group on Left from a row that is not an expanded parent', async () => {
+it('collapses the group on Left from a task without subtasks', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+  list.hover('other');
+  expect(list.focusedRow()).toBe(rowOf('other'));
+
+  await list.press('ArrowLeft');
+  expect(list.rowIds()).toEqual([GROUP_ROW]);
+  expect(list.focusedRow()).toBe(GROUP_ROW);
+});
+
+it('collapses the group on Left from a parent that is already collapsed', async () => {
   const list = await mountTaskList(FAMILY, 'tree');
 
   await list.press('ArrowLeft');
   expect(list.caret('parent')?.getAttribute('aria-expanded')).toBe('false');
-  // The parent is collapsed now, so the next Left goes to its group.
   await list.press('ArrowLeft');
   expect(list.rowIds()).toEqual([GROUP_ROW]);
   expect(list.focusedRow()).toBe(GROUP_ROW);
@@ -413,6 +440,9 @@ it('names the parent only on a subtask whose parent is not a row of the list', a
 
   expect(await list.view.findByText(`Name of ${OUTSIDE_PARENT}`)).toBeDefined();
   expect(list.view.queryByText('Name of parent')).toBeNull();
+  // The subtask under its parent never asked for the parent's name.
+  expect(nameLookups.join()).toContain(OUTSIDE_PARENT);
+  expect(nameLookups.join()).not.toContain('"parent"');
 });
 
 it('draws the rows as before in the list layout: no caret and no level', async () => {

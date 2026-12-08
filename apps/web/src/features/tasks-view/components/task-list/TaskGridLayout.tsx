@@ -128,7 +128,9 @@ function TaskTreeLead(props: {
           type="button"
           tabIndex={-1}
           aria-expanded={props.expanded}
-          aria-label={t('viewMenus.subtasksOf', { name: props.taskName })}
+          aria-label={t('viewMenus.subtasksOf', {
+            name: props.taskName || t('entityActions.taskUntitled'),
+          })}
           class="relative flex size-4 items-center justify-center rounded-xs text-ink-muted after:absolute after:-inset-1 hover:bg-ink/5 hover:text-ink"
           onMouseDown={(event) => event.stopPropagation()}
           onClick={(event) => {
