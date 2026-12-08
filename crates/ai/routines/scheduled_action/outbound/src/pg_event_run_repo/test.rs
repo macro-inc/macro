@@ -1512,6 +1512,52 @@ mod cascades {
         );
     }
 
+    /// A redelivered event already admitted stays admitted at the limit, and
+    /// one refused before (an hour's budget) and admitted on redelivery gets
+    /// its lineage, so its run continues the chain.
+    #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+    async fn redelivery_at_the_limit_and_after_a_refusal_keeps_the_chain(pool: PgPool) {
+        let (repo, b, event) = setup(&pool).await;
+        let from_a = parent(&pool).await;
+        let one = CascadeLimits {
+            max_fan_out: 1,
+            ..CascadeLimits::DEFAULT
+        };
+        for _ in 0..2 {
+            assert_ne!(
+                repo.admit(b, ConfigurationRevision::INITIAL, &event, counted(&from_a, one))
+                    .await
+                    .unwrap(),
+                AdmissionResult::Blocked(BlockReason::FanOut)
+            );
+        }
+
+        let c = action(&pool, json!([{"events": ["document.updated"]}])).await;
+        let later = new_event(generate_uuid_v7());
+        repo.record_blocked(blocked(c, Some(&from_a), BlockReason::AutomatedBudget, &later))
+            .await
+            .unwrap();
+        assert_eq!(
+            repo.admit(
+                c,
+                ConfigurationRevision::INITIAL,
+                &later,
+                counted(&from_a, CascadeLimits::DEFAULT)
+            )
+            .await
+            .unwrap(),
+            AdmissionResult::Admitted
+        );
+        let admitted = sqlx::query_scalar!(
+            r#"SELECT count(*) AS "count!" FROM scheduled_action_cascade_run WHERE action_id = $1 AND outcome = 'admitted'"#,
+            c
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(admitted, 1);
+    }
+
     fn blocked(
         action_id: Uuid,
         parent: Option<&Cascade>,
