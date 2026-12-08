@@ -681,7 +681,7 @@ function stripSameOriginPreconnect(): Plugin {
 }
 
 export const createAppViteConfig = (): UserConfigFn => {
-  return ({ command, mode }) => {
+  return ({ command, mode, isPreview }) => {
     const ENV_MODE = process.env.MODE ?? mode;
     const NO_MINIFY = process.env.NO_MINIFY === 'true';
     const sameOriginLocalBundle =
@@ -693,7 +693,12 @@ export const createAppViteConfig = (): UserConfigFn => {
     // chunks instead of one request per module. Off by default;
     // MACRO_DEV_BUNDLED=true opts in.
     const bundledDev =
-      command === 'serve' && process.env.MACRO_DEV_BUNDLED === 'true';
+      command === 'serve' &&
+      !isPreview &&
+      process.env.MACRO_DEV_BUNDLED === 'true';
+    // The production chunk plan; bundled dev keeps Rolldown's own, since the
+    // plan's checks run only in builds.
+    const codeSplitting = bundledDev ? undefined : startupChunks(HTML_ENTRIES);
 
     return {
       base: command === 'serve' ? '/' : '/app',
@@ -781,14 +786,14 @@ export const createAppViteConfig = (): UserConfigFn => {
                 entryFileNames: `assets/[name].js`,
                 chunkFileNames: `assets/[name].js`,
                 assetFileNames: assetFileNames('[name].[ext]'),
-                codeSplitting: startupChunks(HTML_ENTRIES),
+                codeSplitting,
               }
             : {
                 format: 'es',
                 chunkFileNames: '[name]-[hash].js',
                 entryFileNames: '[name]-[hash].js',
                 assetFileNames: assetFileNames('[name]-[hash][extname]'),
-                codeSplitting: startupChunks(HTML_ENTRIES),
+                codeSplitting,
               },
         },
         assetsInlineLimit: (filePath) => {

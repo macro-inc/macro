@@ -110,9 +110,9 @@ so multi-megabyte generated modules and dependency maps remain safe to serve.
 
 `MACRO_DEV_BUNDLED=true bun run dev` tries Vite's experimental bundled dev
 server: Rolldown bundles the whole app before the first page, then serves about
-50 files instead of about 5,000 modules. Reloads take under 2 s instead of about
-4 s, but every server start bundles from scratch, so the first page takes about
-twice as long as the default server. Edits that no module accepts reload the
+500 files instead of about 5,000 modules. Reloads take about 2 s instead of
+about 4 s, but every server start bundles from scratch, so the first page takes
+about twice as long as the default server. Edits that no module accepts reload the
 page instead of updating through a parent module. Dynamic imports are bundled
 up front because its lazy compilation fails on this app.
 
