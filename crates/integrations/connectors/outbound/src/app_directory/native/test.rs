@@ -245,3 +245,41 @@ async fn an_app_no_native_source_serves_is_not_found_and_advertises_nothing() {
     assert_eq!(missing, None);
     assert!(tools.is_empty());
 }
+
+/// Connect lists Sentry with no icon or description.
+struct BareConnect;
+
+#[async_trait::async_trait]
+impl ConnectCatalog for BareConnect {
+    async fn apps(&self) -> Result<Vec<ConnectCatalogApp>, Report> {
+        Ok(vec![ConnectCatalogApp {
+            ids: vec![app("sentry")],
+            name: "Sentry (Connect)".to_owned(),
+            description: None,
+            icon_url: None,
+        }])
+    }
+}
+
+#[tokio::test]
+async fn a_connect_entry_without_an_icon_keeps_the_shipped_icon_and_description() {
+    let directory = NativeAppDirectory::new(
+        overlays(&["sentry"]),
+        flags(),
+        Some(Arc::new(BareConnect) as Arc<dyn ConnectCatalog>),
+        shipped(),
+    );
+
+    let sentry = directory
+        .retrieve(&user(ON), &app("sentry"))
+        .await
+        .unwrap()
+        .unwrap();
+
+    assert_eq!(sentry.name, "Sentry (Connect)");
+    assert_eq!(
+        sentry.icon_url.as_deref(),
+        Some("https://sentry.example/icon.png")
+    );
+    assert_eq!(sentry.description.as_deref(), Some("Error monitoring."));
+}

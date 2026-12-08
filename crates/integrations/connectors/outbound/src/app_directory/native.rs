@@ -183,21 +183,29 @@ where
 
         for connect_app in self.connect_apps(user).await {
             for id in &connect_app.ids {
-                // Connect's own name, description and icon win; it lists no
-                // categories, so the shipped ones stay.
-                let categories = self
-                    .shipped
-                    .get(id)
+                // Connect's own name, description and icon win where it
+                // lists them; otherwise the shipped ones stay (it lists no
+                // categories at all).
+                let shipped = self.shipped.get(id);
+                let categories = shipped
                     .map(|shipped| shipped.categories.clone())
                     .unwrap_or_default();
+                let description = connect_app
+                    .description
+                    .clone()
+                    .or_else(|| shipped.and_then(|shipped| shipped.description.clone()));
+                let icon_url = connect_app
+                    .icon_url
+                    .clone()
+                    .or_else(|| shipped.and_then(|shipped| shipped.icon_url.clone()));
                 apps.insert(
                     id.clone(),
                     NativeApp {
                         app: CatalogApp {
                             id: id.clone(),
                             name: connect_app.name.clone(),
-                            description: connect_app.description.clone(),
-                            icon_url: connect_app.icon_url.clone(),
+                            description,
+                            icon_url,
                             categories,
                         },
                     },
