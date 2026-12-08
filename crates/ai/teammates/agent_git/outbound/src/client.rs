@@ -50,7 +50,8 @@ pub struct AgentGitClient {
 }
 
 impl AgentGitClient {
-    /// `base_url` is `AgentGitServiceUrl` (no trailing slash).
+    /// `base_url` is `AgentGitServiceUrl` (no trailing slash). Requests stay
+    /// at that endpoint so redirects cannot forward the internal credential.
     pub fn new(base_url: String, internal_api_key: String) -> Result<Self, AgentGitClientError> {
         if internal_api_key.is_empty() {
             return Err(AgentGitClientError::InvalidInternalCredential);
@@ -60,6 +61,7 @@ impl AgentGitClient {
         internal_api_key.set_sensitive(true);
         let http = reqwest::Client::builder()
             .timeout(REQUEST_TIMEOUT)
+            .redirect(reqwest::redirect::Policy::none())
             .build()?;
 
         Ok(Self {
