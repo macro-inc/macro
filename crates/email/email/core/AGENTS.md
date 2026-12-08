@@ -21,7 +21,7 @@ The domain: models, ports and services. No I/O. Family guide: [`email`](../AGENT
 - `invitation_resolution`: Derive calendar identities from an authorized thread's saved snapshots.
 - `invitations`: Saved calendar invitation use cases with their dependencies composed once.
 - `mailbox`: Durable mailbox enumeration independent from provider-specific notifications.
-- `message_labels`: Optimistic message-label batches and provider-write compensation.
+- `message_labels`: Optimistic message-label batches, provider-write compensation and read/starred flags (label rules: [`email_labels`](../../email_labels/AGENTS.md)).
 - `message_reads`: Synced message and thread reads with their legacy access and pagination policies.
 - also: `markdown_body`, `models`, `read_receipts`, `recent_inbox`, `senders`, `shared_thread_replies`, `assembler`, `ports`, `scheduled`, `scheduled_delivery`, `send_attempt`, `service`, `draft_attachments`, `attachment_cleanup`, `attachment_access`, `message_source`, `inbox_entitlement`, `draft_transfer`, `signature_settings`, `backfill_jobs`, `crm_cleanup`, `telemetry_capture`, `soup`, `trace_context`
 

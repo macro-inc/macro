@@ -318,8 +318,10 @@ service's `backfill_outbox` facade retaining polling and cancellation.
 ## Persistent state
 
 Pending-label folding, fallback restoration, batch validation and catalog policy
-live in `domain/message_labels/state.rs`. `PgLabelState` and `PgLabelCatalog`
-adapt the caller's transaction or pool to the existing database statements.
+live in [`email_labels_core`](../../crates/email/email_labels/AGENTS.md)
+(`state.rs`). `email_labels_outbound`'s `PgLabelState` and `PgLabelCatalog`
+run its statements on the caller's transaction or pool. Read and starred flag
+rules stay in `email_core::message_labels::flags`.
 
 Incremental mailbox purge policy lives in `core/src/mailbox/link_manager/purge.rs`.
 `outbound/src/mailbox_pg/purge.rs` supplies transaction operations; the statement text
