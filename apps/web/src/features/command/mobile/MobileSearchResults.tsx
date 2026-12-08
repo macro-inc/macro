@@ -729,7 +729,7 @@ export function MobileSearchResults() {
                       );
                       // The search follows typed words once typing pauses;
                       // a change that keeps the words (a category pill, a
-                      // finished `type:`) applies at once.
+                      // finished `type:`) or clears them applies at once.
                       const settledQuery = debouncedDependent(
                         () => current().query,
                         NAME_SEARCH_DEBOUNCE_MS
@@ -737,7 +737,10 @@ export function MobileSearchResults() {
                       const searched = createMemo(
                         (last: NameSearch) => {
                           const now = current();
-                          return now.query === settledQuery() ? now : last;
+                          return now.query === settledQuery() ||
+                            !now.query.trim()
+                            ? now
+                            : last;
                         },
                         untrack(current),
                         { equals: deepEqual }

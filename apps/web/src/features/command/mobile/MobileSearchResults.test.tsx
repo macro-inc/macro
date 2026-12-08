@@ -1211,6 +1211,9 @@ it('searches names once typing pauses, not on each keystroke', () => {
   expect(mocks.entitySearch.slice(searched)).toEqual([
     { query: 'teo u', category: 'all' },
   ]);
+  // Clearing the field lists recents without waiting.
+  fireEvent.input(input, { target: { value: '' } });
+  expect(mocks.entitySearch.at(-1)).toEqual({ query: '', category: 'all' });
 });
 
 it('searches names at once when they take over from full text, and not again', () => {
