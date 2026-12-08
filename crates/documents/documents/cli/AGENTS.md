@@ -27,6 +27,15 @@ summary and cursor. Stderr carries progress and the prompt.
 Exit statuses are 0 on success or help, 1 on operational failure, 2 for invalid
 arguments and 3 for a refused target or confirmation.
 
+## Orphaned email attachment scan
+
+Run `enqueue_orphaned_email_attachments --env <dev|prod> --state-file <path>`.
+Use a separate checkpoint per deployment and mode. The default preview uses
+a read-only database connection. To queue attachments, pass `--apply` and
+confirm the resolved target or pass `--yes` for automation. See the
+[operator runbook](../../../../docs/runbooks/orphaned-email-attachment-scan.md)
+for launch prerequisites, resume behavior, and JSON output.
+
 ## Boundaries
 
 Keep domain behavior in the core crate and I/O in the adapter crates.
