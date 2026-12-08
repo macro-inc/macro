@@ -1167,8 +1167,8 @@ async fn run_server() -> anyhow::Result<()> {
     let internal_rpc_server = if let Some(credentials) = internal_rpc_credentials {
         let port = AuthServiceRpcUrl::new_for_environment(config.environment)?
             .parse_url()?
-            .port()
-            .context("AuthServiceRpcUrl must specify a port")?;
+            .port_or_known_default()
+            .context("AuthServiceRpcUrl must resolve to a port")?;
         let rpc = Arc::new(crate::rpc::AuthRpc {
             auth_client: api_context.auth_client.clone(),
             microsoft_auth: api_context.microsoft_auth.clone(),
@@ -1199,69 +1199,70 @@ async fn run_server() -> anyhow::Result<()> {
     };
     let http_server =
         api::setup_and_serve(api_context, config.port, shutdown.clone().cancelled_owned());
-    let (server_result, ()) = tokio::join!(
-        async {
-            // Also stop RPC if the HTTP listener fails to start.
-            let mut http_server = std::pin::pin!(http_server);
-            tokio::select! {
-                result = &mut http_server => {
-                    shutdown.cancel();
-                    result
+    let listener_drain = async {
+        let (server_result, ()) = tokio::join!(
+            async {
+                // Also stop RPC and background workers if HTTP fails to start.
+                let mut http_server = std::pin::pin!(http_server);
+                tokio::select! {
+                    result = &mut http_server => {
+                        shutdown.cancel();
+                        result
+                    }
+                    () = shutdown.cancelled() => {
+                        tokio::time::timeout(AUTH_LISTENER_DRAIN_TIMEOUT, http_server)
+                            .await
+                            .context("timed out waiting for the auth HTTP listener to finish")?
+                    }
                 }
-                () = shutdown.cancelled() => {
-                    tokio::time::timeout(AUTH_LISTENER_DRAIN_TIMEOUT, http_server)
-                        .await
-                        .context("timed out waiting for the auth HTTP listener to finish")?
-                }
-            }
-        },
-        rpc_drain,
-    );
+            },
+            rpc_drain,
+        );
+
+        if tokio::time::timeout(
+            INBOX_GRANT_RELOCATION_DRAIN_TIMEOUT,
+            inbox_grant_relocations.finish(),
+        )
+        .await
+        .is_err()
+        {
+            tracing::warn!("timed out waiting for inbox grant relocations to finish");
+        }
+        server_result
+    };
+
+    let background_drain = async {
+        shutdown.cancelled().await;
+        stripe_inbox_stop.cancel();
+        computer_workers_stop.cancel();
+        invite_reminders_stop.cancel();
+        grant_cleanup.abort();
+        identity_link_release.abort();
+        // Settlement steps commit independently and the next sweep resumes.
+        if let Some(sweep) = settlement_sweep {
+            sweep.abort();
+        }
+        tokio::join!(
+            drain_auth_tasks(
+                "stripe inbox",
+                &stripe_inbox_tasks,
+                AUTH_WORKER_DRAIN_TIMEOUT
+            ),
+            drain_auth_tasks(
+                "computer workers",
+                &computer_workers,
+                AUTH_WORKER_DRAIN_TIMEOUT
+            ),
+            drain_auth_tasks(
+                "invite reminders",
+                &invite_reminders,
+                INVITE_REMINDER_DRAIN_TIMEOUT
+            ),
+        );
+    };
+
+    let (server_result, ()) = tokio::join!(listener_drain, background_drain);
     signal_task.abort();
-    let _ = signal_task.await;
-
-    grant_cleanup.abort();
-    let _ = grant_cleanup.await;
-    identity_link_release.abort();
-    let _ = identity_link_release.await;
-    // A sweep interrupted here leaves nothing half done: each settlement
-    // step commits on its own and the next sweep, on any replica, resumes.
-    if let Some(sweep) = settlement_sweep {
-        sweep.abort();
-    }
-
-    // Independent background workers can finish in the same stop window.
-    stripe_inbox_stop.cancel();
-    computer_workers_stop.cancel();
-    invite_reminders_stop.cancel();
-    tokio::join!(
-        async {
-            if tokio::time::timeout(
-                INBOX_GRANT_RELOCATION_DRAIN_TIMEOUT,
-                inbox_grant_relocations.finish(),
-            )
-            .await
-            .is_err()
-            {
-                tracing::warn!("timed out waiting for inbox grant relocations to finish");
-            }
-        },
-        drain_auth_tasks(
-            "stripe inbox",
-            &stripe_inbox_tasks,
-            STRIPE_INBOX_DRAIN_TIMEOUT
-        ),
-        drain_auth_tasks(
-            "computer workers",
-            &computer_workers,
-            COMPUTER_WORKERS_DRAIN_TIMEOUT
-        ),
-        drain_auth_tasks(
-            "invite reminders",
-            &invite_reminders,
-            INVITE_REMINDER_DRAIN_TIMEOUT
-        ),
-    );
 
     tracing::info!("waiting for event broker publishes to drain");
     event_broker_tracker.close();
@@ -1289,13 +1290,19 @@ async fn drain_auth_tasks(name: &'static str, tasks: &TaskTracker, timeout: Dura
     }
 }
 
-/// How long HTTP and RPC calls in flight may run on at shutdown.
-const AUTH_LISTENER_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
+// Listeners and background workers drain in parallel. Relocations get an
+// extra window after both listeners stop admitting requests, and the broker
+// drains last. The total budget is 35s against the registered task's 40s.
+const AUTH_LISTENER_DRAIN_TIMEOUT: Duration = Duration::from_secs(20);
 const INBOX_GRANT_RELOCATION_DRAIN_TIMEOUT: Duration = Duration::from_secs(5);
-const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+const AUTH_WORKER_DRAIN_TIMEOUT: Duration =
+    AUTH_LISTENER_DRAIN_TIMEOUT.saturating_add(INBOX_GRANT_RELOCATION_DRAIN_TIMEOUT);
 const INVITE_REMINDER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
-const COMPUTER_WORKERS_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
-const STRIPE_INBOX_DRAIN_TIMEOUT: Duration = Duration::from_secs(30);
+const EVENT_BROKER_DRAIN_TIMEOUT: Duration = Duration::from_secs(10);
+const _: () = assert!(
+    AUTH_WORKER_DRAIN_TIMEOUT.as_secs() >= INVITE_REMINDER_DRAIN_TIMEOUT.as_secs()
+        && AUTH_WORKER_DRAIN_TIMEOUT.as_secs() + EVENT_BROKER_DRAIN_TIMEOUT.as_secs() <= 35
+);
 /// Stripe reads per replica for the inbox: its 20 req/s share of the live
 /// limit, over up to ten replicas.
 const STRIPE_INBOX_READS_PER_SECOND: u32 = 2;

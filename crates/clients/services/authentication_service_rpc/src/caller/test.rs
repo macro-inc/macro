@@ -5,22 +5,33 @@ use super::{CallerService, Rpc, UnknownCaller};
 
 #[test]
 fn a_caller_is_read_from_its_certificate_identity() {
-    assert_eq!(
-        CallerService::from_identity("spiffe://macro.com/prod/email-service").unwrap(),
-        CallerService::EmailService
-    );
-    assert_eq!(
-        CallerService::from_identity("spiffe://macro.com/dev/agent-harness-service").unwrap(),
-        CallerService::AgentHarnessService
-    );
+    for (identity, caller) in [
+        (
+            "spiffe://macro.com/local/email-service",
+            CallerService::EmailService,
+        ),
+        (
+            "spiffe://macro.com/dev/agent-harness-service",
+            CallerService::AgentHarnessService,
+        ),
+        (
+            "spiffe://macro.com/prd/calendar-service",
+            CallerService::CalendarService,
+        ),
+    ] {
+        assert_eq!(CallerService::from_identity(identity).unwrap(), caller);
+    }
 }
 
 #[test]
 fn an_identity_outside_the_trust_domain_or_naming_no_caller_is_refused() {
     for identity in [
-        "spiffe://example.com/prod/email-service",
+        "spiffe://example.com/prd/email-service",
         "spiffe://macro.com/email-service",
-        "spiffe://macro.com/prod/search-service",
+        "spiffe://macro.com/prd/search-service",
+        "spiffe://macro.com/prod/email-service",
+        "spiffe://macro.com/staging/email-service",
+        "spiffe://macro.com/development/email-service",
         "email-service",
     ] {
         assert_eq!(

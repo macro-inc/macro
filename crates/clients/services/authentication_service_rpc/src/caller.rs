@@ -25,17 +25,18 @@ const IDENTITY_PREFIX: &str = "spiffe://macro.com/";
 pub struct UnknownCaller(pub String);
 
 impl CallerService {
-    /// The service a certificate's identity names, in any environment:
-    /// each environment has its own CA, so the CA already keeps them apart.
+    /// The service named by a certificate in the local, dev or prd environment.
+    /// Each environment uses its own CA.
     pub fn from_identity(identity: &str) -> Result<Self, UnknownCaller> {
         use nom::Parser;
-        use nom::bytes::complete::{tag, take_till1};
+        use nom::branch::alt;
+        use nom::bytes::complete::tag;
         use nom::combinator::{all_consuming, rest};
         use nom::sequence::preceded;
 
-        let path_segment = || take_till1(|character| character == '/');
+        let environment = alt((tag("local"), tag("dev"), tag("prd")));
         let mut parser = all_consuming(preceded(
-            (tag(IDENTITY_PREFIX), path_segment(), tag("/")),
+            (tag(IDENTITY_PREFIX), environment, tag("/")),
             rest,
         ));
         let parsed: nom::IResult<&str, &str> = parser.parse(identity);

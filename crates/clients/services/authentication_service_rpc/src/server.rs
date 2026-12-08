@@ -78,6 +78,7 @@ fn status(error: ErrorResponse) -> Status {
 /// that may make `rpc`.
 fn authorize<Message>(request: &Request<Message>, rpc: Rpc) -> Result<(), Status> {
     let Some(peer) = PeerIdentity::of(request) else {
+        tracing::warn!(rpc = <&str>::from(rpc), "rpc connection names no caller");
         return Err(refused(rpc, "the connection names no caller"));
     };
     let caller = CallerService::from_identity(peer.as_str()).map_err(|unknown| {

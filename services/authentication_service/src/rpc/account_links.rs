@@ -35,7 +35,10 @@ pub(crate) enum RelocateInboxGrantError {
     /// The owner holds no grant for the mailbox.
     #[error("owner holds no grant for mailbox")]
     NoOwnerGrant,
-    /// A FusionAuth step failed; the message names it.
+    /// Shutdown or lock contention prevented the move from starting.
+    #[error("{0}")]
+    Unavailable(&'static str),
+    /// A relocation step failed; the message names it.
     #[error("{0}")]
     Failed(&'static str),
 }
@@ -44,6 +47,7 @@ impl From<RelocateInboxGrantError> for ErrorResponse {
     fn from(error: RelocateInboxGrantError) -> Self {
         let code = match &error {
             RelocateInboxGrantError::NoOwnerGrant => ErrorCode::NotFound,
+            RelocateInboxGrantError::Unavailable(_) => ErrorCode::Unavailable,
             RelocateInboxGrantError::Failed(_) => ErrorCode::Internal,
         };
         ErrorResponse::new(code, error.to_string())
@@ -320,7 +324,7 @@ impl InboxGrantRelocations {
                 .lock()
                 .unwrap_or_else(PoisonError::into_inner);
             if self.tasks.is_closed() {
-                return Err(RelocateInboxGrantError::Failed("auth is draining"));
+                return Err(RelocateInboxGrantError::Unavailable("auth is draining"));
             }
             self.tasks.spawn(
                 async move {
@@ -397,8 +401,16 @@ async fn relocate_with_lock(
         acquire.instrument(tracing::info_span!("auth.inbox_grant_relocation.lock")),
     )
     .await
-    .map_err(|_| RelocateInboxGrantError::Failed("timed out waiting to lock mailbox"))?
+    .map_err(|_| RelocateInboxGrantError::Unavailable("timed out waiting to lock mailbox"))?
     .map_err(|error| {
+        // PostgreSQL can time out the advisory lock before the Rust deadline.
+        let code = error
+            .downcast_ref::<sqlx::Error>()
+            .and_then(sqlx::Error::as_database_error)
+            .and_then(|error| error.code());
+        if matches!(code.as_deref(), Some("57014" | "55P03")) {
+            return RelocateInboxGrantError::Unavailable("timed out waiting to lock mailbox");
+        }
         tracing::error!(%error, "relocate_inbox_grant: unable to lock mailbox");
         RelocateInboxGrantError::Failed("unable to lock mailbox")
     })?;

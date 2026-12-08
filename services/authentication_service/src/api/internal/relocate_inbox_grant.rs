@@ -55,6 +55,7 @@ pub async fn handler(
         .map_err(|error| {
             let status = match &error {
                 RelocateInboxGrantError::NoOwnerGrant => StatusCode::NOT_FOUND,
+                RelocateInboxGrantError::Unavailable(_) => StatusCode::SERVICE_UNAVAILABLE,
                 RelocateInboxGrantError::Failed(_) => StatusCode::INTERNAL_SERVER_ERROR,
             };
             (

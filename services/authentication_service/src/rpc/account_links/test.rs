@@ -617,3 +617,14 @@ async fn a_retry_during_a_relocation_waits_for_it() {
     assert_eq!(first.await.unwrap().unwrap().as_str(), "shared");
     assert_eq!(*grant.holder.lock().unwrap(), Some("shared".to_owned()));
 }
+
+#[tokio::test]
+async fn relocating_after_drain_starts_returns_unavailable() {
+    let (rpc, _) = fakes::rpc(fakes::unreachable_fusionauth(), true);
+    rpc.relocations.finish().await;
+
+    assert_eq!(
+        code(rpc.relocate_inbox_grant(team_relocation()).await),
+        ErrorCode::Unavailable
+    );
+}
