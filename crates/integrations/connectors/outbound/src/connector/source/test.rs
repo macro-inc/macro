@@ -95,6 +95,7 @@ async fn connector() -> MockServer {
         .respond_with(ResponseTemplate::new(200).set_body_json(json!([
             {"id": "notion-mcp", "name": "Notion", "kind": "mcp"},
             {"id": "linear", "name": "Linear", "kind": "api", "mcp_url": "https://mcp.linear.app/mcp"},
+            {"id": "slack", "name": "Slack", "kind": "api", "mcp_url": "https://slack.connector.invalid/mcp"},
         ])))
         .mount(&server)
         .await;
@@ -307,30 +308,29 @@ fn cipher() -> macro_kms::DirectCipher<std::sync::Arc<dyn macro_kms::Kms>> {
     )
 }
 
-/// A Linear grant is a REST provider's, whose token also serves Linear's MCP
-/// server: the connection gives MCP too, reached through the proxy at the
-/// server's path with `Base-Url-Override` naming its origin.
-#[sqlx::test(
-    migrator = "MACRO_DB_MIGRATIONS",
-    fixtures(path = "../../../fixtures", scripts("users"))
-)]
-async fn a_linear_grant_serves_linears_mcp_server_through_the_proxy(pool: PgPool) {
+/// The upstream a REST `provider`'s grant `grant` gives for MCP.
+async fn rest_grant_upstream(
+    pool: &PgPool,
+    app: &str,
+    provider: &str,
+) -> (MockServer, connectors_core::models::Upstream) {
     sqlx::query!(
-        "INSERT INTO pipedream_mcp_connections (user_id, app_slug, server_name, account_id, provider) VALUES ($1, 'linear', 'Linear', 'g-linear', 'connect')",
+        "INSERT INTO pipedream_mcp_connections (user_id, app_slug, server_name, account_id, provider) VALUES ($1, $2, $2, 'g-rest', 'connect')",
         USER,
+        app,
     )
-    .execute(&pool)
+    .execute(pool)
     .await
     .unwrap();
     let server = connector().await;
-    let (source, _) = source(&pool, &server);
+    let (source, _) = source(pool, &server);
     source
         .access
         .grants()
         .put(
             &user(USER),
-            &GrantId::parse("g-linear").unwrap(),
-            "linear",
+            &GrantId::parse("g-rest").unwrap(),
+            provider,
             &Secret::new("rt"),
         )
         .await
@@ -343,11 +343,27 @@ async fn a_linear_grant_serves_linears_mcp_server_through_the_proxy(pool: PgPool
         })))
         .mount(&server)
         .await;
-
     let connections = source.connections(&user(USER)).await.unwrap();
-    let linear = &connections[0];
-    assert!(linear.api.is_some());
-    let upstream = linear.mcp.as_ref().unwrap().upstream().await.unwrap();
+    assert!(connections[0].api.is_some());
+    let upstream = connections[0]
+        .mcp
+        .as_ref()
+        .unwrap()
+        .upstream()
+        .await
+        .unwrap();
+    (server, upstream)
+}
+
+/// A Linear grant is a REST provider's, whose token also serves Linear's MCP
+/// server: the connection gives MCP too, reached through the proxy at the
+/// server's path with `Base-Url-Override` naming its origin.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn a_linear_grant_serves_linears_mcp_server_through_the_proxy(pool: PgPool) {
+    let (server, upstream) = rest_grant_upstream(&pool, "linear", "linear").await;
     assert_eq!(
         upstream.url().as_str(),
         format!("{}/proxy/mcp", server.uri())
@@ -357,4 +373,23 @@ async fn a_linear_grant_serves_linears_mcp_server_through_the_proxy(pool: PgPool
         "https://mcp.linear.app"
     );
     assert!(upstream.signer().is_some());
+}
+
+/// Slack's MCP tools are served by the connector itself under a `.invalid`
+/// host: Macro only names it in `Base-Url-Override` and sends the request to
+/// the connector, never resolving it.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn slacks_connector_served_mcp_is_addressed_through_the_proxy(pool: PgPool) {
+    let (server, upstream) = rest_grant_upstream(&pool, "slack", "slack").await;
+    assert_eq!(
+        upstream.url().as_str(),
+        format!("{}/proxy/mcp", server.uri())
+    );
+    assert_eq!(
+        upstream.headers()["base-url-override"],
+        "https://slack.connector.invalid"
+    );
 }
