@@ -25,7 +25,7 @@ pub async fn delete_document_by_id(
 /// Deletes the chunks of `document_id` other than the ones keyed by
 /// `node_ids`, the chunks a reindex just wrote; the parent stays.
 #[tracing::instrument(skip_all, fields(
-    document_id, kept = node_ids.len(), routing = "document_id", refresh = false,
+    document_id = %document_id, kept = node_ids.len(), routing = "document_id", refresh = false,
     elapsed_ms = tracing::field::Empty, status = tracing::field::Empty,
     outcome = tracing::field::Empty, took = tracing::field::Empty,
     total = tracing::field::Empty, deleted = tracing::field::Empty,

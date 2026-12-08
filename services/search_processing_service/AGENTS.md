@@ -1,9 +1,7 @@
 # search_processing_service (sps)
 
-The search-event pipeline that indexes calls, agent sessions, documents,
-emails, channels and more into OpenSearch, plus backfill routes. The
-[README](README.md) is the authoritative guide (Kafka delivery contract, email
-indexing fence, rollout, backfills): read it before changing this.
+Indexes search events into OpenSearch and serves backfills. Read the
+[README](README.md) for delivery, email fencing, rollout and backfills.
 
 ## Checks
 
@@ -32,9 +30,8 @@ indexing fence, rollout, backfills): read it before changing this.
   `docx-live-export`) is indexed from its paragraphs, `node_id`
   `block:<id>` (`DocxNodeId`); without one, from its converted PDF by page.
   The web reads both through `decodeDocxSearchNode`; change them together.
-- Document reindexes await routed stale-chunk cleanup without forcing a
-  refresh. Search visibility follows the index refresh interval; chunks added
-  and removed within that interval can survive until a later reindex.
+- Document cleanup routes by ID without forced refresh; unrefreshed chunks
+  can survive until a later reindex (opensearch_client README).
 - Index channel messages and agent prompts through
   `with_pastes_as_content`, or `<m-paste>` text is lost.
 - Every `emails` write goes through `EmailIndexService` with an `external_gte`

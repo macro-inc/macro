@@ -50,7 +50,7 @@ impl OpensearchClient {
 
     /// Deletes the chunks of a document a reindex did not write: every chunk
     /// but the ones keyed by `node_ids`. The parent stays.
-    #[tracing::instrument(skip_all, fields(document_id), err)]
+    #[tracing::instrument(skip_all, fields(document_id = %document_id), err)]
     pub async fn delete_stale_document_chunks(
         &self,
         document_id: &str,

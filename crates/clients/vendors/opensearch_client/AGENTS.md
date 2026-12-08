@@ -1,7 +1,6 @@
 # opensearch_client
 
-The typed client for Macro's OpenSearch indices: each entity's document
-shape, upserts, deletes and the unified search. What to index and when belongs
+Typed OpenSearch shapes, writes, deletes and search. Indexing policy belongs
 to `crates/search/search_service` and `services/search_processing_service`.
 
 ## Gotchas
@@ -16,9 +15,8 @@ to `crates/search/search_service` and `services/search_processing_service`.
   `_delete_by_query` them, nor force a refresh per event. Agent-session writes
   carry `external_gte` too, never wait for a refresh, and name the children
   they change as pending before trusting `indexed_messages`.
-- Stale document-chunk cleanup routes by document ID and uses scheduled
-  refreshes; full-document and owner deletes still force a refresh. A chunk
-  added and removed before a refresh can survive until the next reindex.
+- Route stale-chunk cleanup by document ID without forced refresh (full/owner
+  deletes keep it). Unrefreshed chunks can survive until a later reindex.
 - Reach chat messages and call segments through `parent_id` or `has_parent`,
   never a term on the parent's `entity_id`.
 - Name hits only through `entity_name_clause`: named clauses rerun in the

@@ -688,6 +688,14 @@ async fn stale_cleanup_trace_has_correlated_bounded_response_counters() {
                 .find(|a| a.key.as_str() == key)
                 .map(|a| a.value.to_string())
         };
+        assert_eq!(attr("document_id").as_deref(), Some("document-1"));
+        assert!(
+            public
+                .attributes
+                .iter()
+                .any(|attribute| attribute.key.as_str() == "document_id"
+                    && attribute.value.to_string() == "document-1")
+        );
         assert_eq!(attr("status").as_deref(), Some("200"));
         assert_eq!(attr("outcome").as_deref(), Some("success"));
         assert_eq!(attr("routing").as_deref(), Some("document_id"));
