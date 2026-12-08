@@ -22,7 +22,6 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Boundaries
 
-  same-name mirror with exhaustive conversion to the canonical domain type.
 - SQL file paths are relative to this package; preserve SQL and fixture bytes.
 - `test_receipts` is test-only: it binds existing typed internal capabilities
   through checked core factories using a fake entity-access port.
@@ -33,8 +32,7 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Storage invariants
 
-- Pipeline writes return typed contention on lock timeout; keep their 5 s wait and lifecycle lock strength.
-
+- Pipeline writes return typed contention on lock timeout; keep 5 s wait and lifecycle lock.
 - `crm_contact_emails.team_id` is derived from its contact on every alias
   insert/update, including merge reassignment. Contacts do not move between
   teams; extend alias maintenance before introducing a contact-team writer.
