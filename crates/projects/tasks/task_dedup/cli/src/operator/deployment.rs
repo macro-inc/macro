@@ -5,6 +5,7 @@
 mod test;
 
 use std::ffi::OsString;
+use std::fmt;
 
 use anyhow::{Context as _, Result, bail, ensure};
 use macro_env::Environment;
@@ -28,6 +29,16 @@ const SECRET_ARN_PREFIX: &str = "arn:aws:secretsmanager:us-east-1:569036502058:s
 const RDS_CA: &[u8] = include_bytes!("rds-us-east-1-bundle.pem");
 
 env_var! { struct InternalApiSecretKey; }
+
+/// The command could not verify that the resolved target matches the deployment.
+#[derive(Debug)]
+pub(crate) struct RejectedTarget;
+
+impl fmt::Display for RejectedTarget {
+    fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("selected deployment could not be verified")
+    }
+}
 
 /// Reject ambient configuration that can redirect connections or expose content.
 pub(crate) fn check_process_overrides(
@@ -84,10 +95,10 @@ impl Target {
             Environment::Local => None,
             Environment::Develop | Environment::Production => {
                 let aws = macro_aws_config::get_macro_aws_config().await;
-                ensure!(
-                    aws.endpoint_url().is_none(),
-                    "AWS endpoint overrides are unsupported"
-                );
+                if aws.endpoint_url().is_some() {
+                    return Err(anyhow::anyhow!("AWS endpoint overrides are unsupported")
+                        .context(RejectedTarget));
+                }
 
                 // Retain the operator credential chain without inheriting a
                 // service endpoint or configuration profile from the SDK.
@@ -188,13 +199,15 @@ async fn read_secret(client: &aws_sdk_secretsmanager::Client, name: &str) -> Res
         .send()
         .await
         .map_err(|_| anyhow::anyhow!("could not read {name} from Secrets Manager"))?;
-    ensure!(
-        response.name() == Some(name)
-            && response
-                .arn()
-                .is_some_and(|arn| matches_secret_arn(arn, name)),
-        "unexpected Secrets Manager secret for {name}",
-    );
+    if response.name() != Some(name)
+        || !response
+            .arn()
+            .is_some_and(|arn| matches_secret_arn(arn, name))
+    {
+        return Err(
+            anyhow::anyhow!("unexpected Secrets Manager secret for {name}").context(RejectedTarget),
+        );
+    }
 
     response
         .secret_string()
@@ -204,6 +217,10 @@ async fn read_secret(client: &aws_sdk_secretsmanager::Client, name: &str) -> Res
 }
 
 fn remote_database_options(value: &str, name: &str) -> Result<PgConnectOptions> {
+    parse_remote_database_options(value, name).context(RejectedTarget)
+}
+
+fn parse_remote_database_options(value: &str, name: &str) -> Result<PgConnectOptions> {
     let url = Url::parse(value)
         .map_err(|_| anyhow::anyhow!("invalid PostgreSQL URL in database secret"))?;
     let host = url

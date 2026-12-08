@@ -18,7 +18,15 @@ pub(super) trait ListTasks {
 }
 
 pub(super) trait WriteEmbeddings {
-    async fn embed_and_store(&self, document_id: &str) -> Result<()>;
+    async fn embed_and_store(&self, document_id: &str) -> Result<(), EmbeddingFailure>;
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum EmbeddingFailure {
+    LoadTitle,
+    LoadBody,
+    Generate,
+    Store,
 }
 
 pub(super) trait ClearVectors {
@@ -44,7 +52,7 @@ pub(super) async fn backfill(
     destination: Option<&impl WriteEmbeddings>,
     selection: Selection,
     concurrency: NonZeroUsize,
-    mut progress: impl FnMut(usize, usize, bool),
+    mut progress: impl FnMut(usize, usize, Result<(), EmbeddingFailure>),
 ) -> Result<Report> {
     let tasks = source.list_tasks(selection).await?;
     let selected = tasks.len();
@@ -64,7 +72,7 @@ pub(super) async fn backfill(
         } else {
             failed += 1;
         }
-        progress(succeeded + failed, selected, result.is_ok());
+        progress(succeeded + failed, selected, result);
     }
 
     Ok(Report::Execute {

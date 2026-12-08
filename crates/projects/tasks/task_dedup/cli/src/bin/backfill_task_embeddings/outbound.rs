@@ -10,7 +10,7 @@ use macro_env_var::env_var;
 use sqlx::PgPool;
 use task_dedup_outbound::postgres::PgTaskVectorDb;
 
-use crate::core::{ClearVectors, ListTasks, Selection, WriteEmbeddings};
+use crate::core::{ClearVectors, EmbeddingFailure, ListTasks, Selection, WriteEmbeddings};
 use crate::deployment::Target;
 
 env_var! { struct OpenaiApiKey; }
@@ -67,24 +67,33 @@ pub(super) struct Embedder {
 }
 
 impl WriteEmbeddings for Embedder {
-    async fn embed_and_store(&self, document_id: &str) -> Result<()> {
+    async fn embed_and_store(&self, document_id: &str) -> Result<(), EmbeddingFailure> {
         let title =
             sqlx::query_scalar!(r#"SELECT name FROM "Document" WHERE id = $1"#, document_id)
                 .fetch_one(&self.pg)
                 .await
-                .map_err(anyhow::Error::from)?;
+                .map_err(|_| EmbeddingFailure::LoadTitle)?;
 
-        let body = self.lexical.get_embedding_markdown(document_id).await?;
+        let body = self
+            .lexical
+            .get_embedding_markdown(document_id)
+            .await
+            .map_err(|_| EmbeddingFailure::LoadBody)?;
         let task = Task {
             title: Cow::Owned(title),
             body: Cow::Owned(body.into_string()),
         };
 
-        let embeddings = self.embedder.embed(&task).await?;
+        let embeddings = self
+            .embedder
+            .embed(&task)
+            .await
+            .map_err(|_| EmbeddingFailure::Generate)?;
         if !embeddings.is_empty() {
             self.vector_db
                 .upsert_embeddings(document_id.to_owned(), embeddings)
-                .await?;
+                .await
+                .map_err(|_| EmbeddingFailure::Store)?;
         }
         Ok(())
     }

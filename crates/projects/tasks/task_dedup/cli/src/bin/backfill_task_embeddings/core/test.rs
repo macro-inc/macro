@@ -19,8 +19,10 @@ impl ListTasks for Fake {
 }
 
 impl WriteEmbeddings for Fake {
-    async fn embed_and_store(&self, document_id: &str) -> Result<()> {
-        anyhow::ensure!(document_id != "fails", "fake failure");
+    async fn embed_and_store(&self, document_id: &str) -> Result<(), EmbeddingFailure> {
+        if document_id == "fails" {
+            return Err(EmbeddingFailure::Store);
+        }
         self.written.borrow_mut().push(document_id.into());
         Ok(())
     }
@@ -67,7 +69,7 @@ async fn execute_keeps_processing_after_an_embedding_failure() {
             limit: None,
         },
         NonZeroUsize::MIN,
-        |done, total, success| progress.push((done, total, success)),
+        |done, total, result| progress.push((done, total, result)),
     )
     .await
     .expect("execute");
@@ -81,7 +83,14 @@ async fn execute_keeps_processing_after_an_embedding_failure() {
         }
     );
     assert_eq!(*fake.written.borrow(), ["first", "last"]);
-    assert_eq!(progress, [(1, 3, true), (2, 3, false), (3, 3, true)]);
+    assert_eq!(
+        progress,
+        [
+            (1, 3, Ok(())),
+            (2, 3, Err(EmbeddingFailure::Store)),
+            (3, 3, Ok(()))
+        ]
+    );
     assert_eq!(fake.clears.get(), 0);
 }
 

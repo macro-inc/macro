@@ -125,7 +125,8 @@ fn deployment_selects_its_own_arn_and_requires_verified_primary_tls() {
             "invalid connection with p%40ss".into(),
         ] {
             let error = remote_database_options(&bad, name).expect_err("invalid database target");
-            assert!(!error.to_string().contains("p%40ss"));
+            assert!(error.is::<RejectedTarget>());
+            assert!(!format!("{error:#}").contains("p%40ss"));
         }
     }
 }

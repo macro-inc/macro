@@ -20,7 +20,7 @@ use task_dedup_outbound::postgres::PgTaskVectorDb;
 use tracing_subscriber::util::SubscriberInitExt as _;
 
 use crate::core::{Report, backfill, clear};
-use crate::deployment::Target;
+use crate::deployment::{RejectedTarget, Target};
 use crate::inbound::{Cli, Mode, can_confirm, confirm, write_report};
 use crate::operator_inbound::Outcome;
 use crate::outbound::{Embedder, embedding_key};
@@ -41,6 +41,10 @@ async fn main() -> ExitCode {
 
     match run(cli).await {
         Ok(outcome) => outcome.into(),
+        Err(error) if error.is::<RejectedTarget>() => {
+            eprintln!("Backfill refused: {error:#}");
+            Outcome::Refused.into()
+        }
         Err(error) => {
             eprintln!("Backfill failed: {error}");
             Outcome::Failed.into()
@@ -111,11 +115,10 @@ async fn run(cli: Cli) -> anyhow::Result<Outcome> {
                 embedder.as_ref(),
                 cli.selection(),
                 cli.concurrency,
-                |done, selected, success| {
-                    if success {
-                        tracing::debug!(done, selected, "processed task embedding");
-                    } else {
-                        tracing::warn!(done, selected, "could not process task embedding");
+                |done, selected, result| match result {
+                    Ok(()) => tracing::debug!(done, selected, "processed task embedding"),
+                    Err(stage) => {
+                        tracing::warn!(done, selected, ?stage, "could not process task embedding");
                     }
                 },
             )

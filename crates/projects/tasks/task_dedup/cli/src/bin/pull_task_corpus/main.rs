@@ -17,7 +17,7 @@ use macro_env::Environment;
 use tracing_subscriber::util::SubscriberInitExt as _;
 
 use crate::core::{pull_explicit, pull_screened};
-use crate::deployment::Target;
+use crate::deployment::{RejectedTarget, Target};
 use crate::inbound::{Cli, CorpusFile, Report, Selection, write_report};
 use crate::operator_inbound::Outcome;
 use crate::outbound::{HaikuScreen, fetch_by_ids, fetch_candidates, write_corpus};
@@ -38,6 +38,10 @@ async fn main() -> ExitCode {
 
     match run(cli).await {
         Ok(outcome) => outcome.into(),
+        Err(error) if error.is::<RejectedTarget>() => {
+            eprintln!("Corpus pull refused: {error:#}");
+            Outcome::Refused.into()
+        }
         Err(error) => {
             eprintln!("Corpus pull failed: {error}");
             Outcome::Failed.into()
