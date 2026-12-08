@@ -293,6 +293,8 @@ export class Mirror<S extends SchemaType> {
     }
 
     this.syncing = true;
+    // This read covers anything held back before it.
+    this.staleRoots = undefined;
     try {
       // Get the current state of the doc
       const currentDocState = readDocument(this.doc, this.schema);
