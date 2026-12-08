@@ -116,10 +116,7 @@ Type an unsaved Rich text draft and clear it, both with and without an existing
 saved signature. Reopen settings and confirm the editor stays empty and the
 composer no longer includes a signature. A delayed clear must preserve a newer
 draft, even if its text matches the old draft. HTML with `!important` styles must
-still ask before conversion to Rich text. The backend-free browser suite uses
-the real form, Quill, settings mutations, account-list remounts, query cache,
-and composer preview with fixture services:
-`bunx playwright test --config src/features/settings/browser-test/signatures/playwright.config.ts`.
+still ask before conversion to Rich text.
 Trace signature actions under `email.signature.save`, `email.signature.clear`,
 or `email.signature.import`; the REST write and `email.settings.refresh` run
 under that action, including the account catalog's durable refresh.
@@ -143,9 +140,7 @@ Below the tabs, an inert sample of two made-up rows (one unread, one read)
 shows the chosen style, drawn by the real Mail row; screen readers get a short
 description instead. The choice saves immediately and applies to every open
 Mail list. Phones always show Minimalist rows, so the section and its search
-entry are absent there. The backend-free desktop, tablet and phone
-regression, which also covers the sample (`?view=settings` in the fixture), is
-`bunx playwright test --config src/features/email-view/browser-test/playwright.config.ts row-styles.browser.e2e.ts`.
+entry are absent there.
 
 ### Mark email as read when opened
 

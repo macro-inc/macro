@@ -130,6 +130,32 @@ describe('folderPicker', () => {
     expect(state('home')).toBe('available');
   });
 
+  it('hides folders that back a project, still marking what is under a moved one', () => {
+    const folders = [
+      folder('work', 'Work'),
+      {
+        ...folder('launch', 'Launch', { parentId: 'work' }),
+        initiativeId: 'p1',
+      },
+      folder('assets', 'Assets', { parentId: 'launch' }),
+    ];
+    const moving = [folderRow('work')];
+    const hidden = folderPicker({
+      folders,
+      userId: 'macro|me',
+      entities: moving,
+      rootName: 'My Drive',
+      sharedName: 'Shared folders',
+      hideProjectFolders: true,
+    });
+
+    expect(hidden.byKey.has('launch')).toBe(false);
+    expect(hidden.byKey.get('assets')?.state).toBe('inside-moving');
+    expect(picker(folders, moving).byKey.get('launch')?.initiativeId).toBe(
+      'p1'
+    );
+  });
+
   it('marks My Drive current when nothing is in a folder', () => {
     expect(picker(TREE, [doc('loose')]).root.state).toBe('current');
   });

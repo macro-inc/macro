@@ -1,5 +1,9 @@
-import { buildFolderTree } from '@app/features/drive-view/core/folder-tree';
+import {
+  buildFolderTree,
+  filterBackingFolders,
+} from '@app/features/drive-view/core/folder-tree';
 import type { DriveFolderNode } from '@app/features/drive-view/core/types';
+import type { EntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import { createFreshSearch, NAME_MATCH_RANKING } from '@core/util/freshSort';
 import type { FolderRow } from '@queries/storage/folder-list';
 import { match } from 'ts-pattern';
@@ -42,6 +46,9 @@ export type PickerFolder = {
   path: readonly string[];
   parentKey: string | undefined;
   children: readonly PickerFolder[];
+  /** Set when the folder backs a native project, shown with its icon. */
+  initiativeId?: string | null;
+  appearance?: EntityAppearance | null;
 };
 
 export type FolderPicker = {
@@ -132,7 +139,7 @@ function destinationState(
 /**
  * The picker's folder tree, shaped like Drive's sidebar: My Drive with the
  * folders the user owns, then the folders shared with them. A folder whose
- * parent is out of reach, or in the other section, is a top-level row.
+ * parent is out of reach, hidden, or in the other section, is a top-level row.
  */
 export function folderPicker(options: {
   folders: readonly FolderRow[];
@@ -140,9 +147,19 @@ export function folderPicker(options: {
   entities: readonly EntityData[];
   rootName: string;
   sharedName: string;
+  /**
+   * Leaves out folders that back a project, as Drive does without
+   * `enable-project-folders`. They still count as parents, so a folder under
+   * a moved one stays marked.
+   */
+  hideProjectFolders?: boolean;
 }): FolderPicker {
-  const { folders, userId, entities } = options;
-  const index = indexFolders(folders);
+  const { userId, entities } = options;
+  const index = indexFolders(options.folders);
+  const folders = filterBackingFolders(
+    options.folders,
+    !options.hideProjectFolders
+  );
   const moved = new Set(
     entities.flatMap((entity) => (entity.type === 'project' ? [entity.id] : []))
   );
@@ -164,6 +181,8 @@ export function folderPicker(options: {
       path: parent ? [...parent.path, parent.name] : sectionPath,
       parentKey: parent?.key,
       children,
+      ...(node.initiativeId ? { initiativeId: node.initiativeId } : {}),
+      ...(node.appearance !== undefined ? { appearance: node.appearance } : {}),
     };
     byKey.set(folder.key, folder);
     for (const child of node.children)

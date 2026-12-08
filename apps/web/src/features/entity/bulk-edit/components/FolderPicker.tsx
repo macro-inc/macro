@@ -1,6 +1,7 @@
 import { ViewSidebar } from '@app/components/view-shell';
 import { InlineNameInput } from '@app/features/drive-view/components/redesign/inline-name-input';
 import { t } from '@app/lib/i18n';
+import { EntityIcon } from '@core/component/EntityIcon';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import FolderIcon from '@icon/system/regular/folder.svg';
 import FolderOpenIcon from '@icon/system/regular/folder-open.svg';
@@ -166,6 +167,14 @@ function FolderGlyph(props: {
       <Switch fallback={<FolderIcon />}>
         <Match when={props.folder.key === ROOT_KEY}>
           <HardDrivesIcon />
+        </Match>
+        {/* A folder that backs a project shows the project's icon. */}
+        <Match when={props.folder.initiativeId}>
+          <EntityIcon
+            targetType="initiative"
+            appearance={props.folder.appearance}
+            size="sm"
+          />
         </Match>
         <Match when={props.folder.section === 'shared'}>
           <FolderSimpleUserIcon />

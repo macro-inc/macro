@@ -1,7 +1,9 @@
+import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { t } from '@app/lib/i18n';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { openFolderIds } from '@components/app/split-layout/open-folders';
 import { toast } from '@core/component/Toast/Toast';
+import { enableProjectFolders } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -116,6 +118,9 @@ export const BulkMoveToProjectView = (props: {
 }) => {
   const id = createUniqueId();
   const userId = useUserId();
+  const projectFoldersFlag = useFeatureFlag(enableProjectFolders);
+  const projectFoldersEnabled = () =>
+    !projectFoldersFlag().loading && projectFoldersFlag().enabled;
   const folderList = createFolderList();
   const moveEntities = createMoveEntitiesToFolder('bulk_move');
   const [attachHotkeys] = useHotkeyDOMScope('bulk-move-to-project', true);
@@ -163,6 +168,7 @@ export const BulkMoveToProjectView = (props: {
       entities: props.entities,
       rootName: t('drive.myDrive'),
       sharedName: t('drive.sharedFolders'),
+      hideProjectFolders: !projectFoldersEnabled(),
     })
   );
   const view = createMemo(() => {
