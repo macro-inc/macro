@@ -256,5 +256,8 @@ async fn an_agent_dm_is_listed_under_its_persona(pool: Pool<Postgres>) {
         })
         .expect("listed");
     // A deleted persona keeps its name, as its profile does.
-    assert_eq!(agent_dm.channel.channel.name.as_deref(), Some("Retired Robin"));
+    assert_eq!(
+        agent_dm.channel.channel.name.as_deref(),
+        Some("Retired Robin")
+    );
 }
