@@ -4,7 +4,7 @@ use axum::{
     Router,
     body::Body,
     http::{Request, StatusCode},
-    routing::get,
+    routing::{get, put},
 };
 use crm_core::{
     association::CrmAssociation,
@@ -44,6 +44,27 @@ use {
     macro_authorization_core::service::MacroAuthorizationServiceImpl,
     macro_authorization_inbound::MacroAuthorizationState,
 };
+
+#[derive(Debug)]
+struct LogoImages;
+#[async_trait::async_trait]
+impl crm_core::company_logo::CompanyLogoImages for LogoImages {
+    async fn file(
+        &self,
+        _: Uuid,
+    ) -> Result<Option<crm_core::company_logo::CompanyLogoFile>, CrmError> {
+        Ok(Some(crm_core::company_logo::CompanyLogoFile {
+            owner_id: MEMBER.into(),
+            content_type: "image/png".into(),
+        }))
+    }
+    async fn copy_uploaded_image(&self, _: &str, id: Uuid, _: &str) -> Result<Uuid, CrmError> {
+        Ok(id)
+    }
+    async fn copy_public_image(&self, _: &str, _: &str) -> Result<Uuid, CrmError> {
+        Ok(Uuid::from_u128(77))
+    }
+}
 
 const OWNER: &str = "macro|owner@example.com";
 const MEMBER: &str = "macro|member@example.com";
@@ -116,6 +137,14 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
     sqlx::query!(
         "INSERT INTO crm_domain_directory (domain, icon_url) VALUES ('company.example.com', 'https://example.com/logo.png')"
     ).execute(&pool).await?;
+    let custom_logo = Uuid::from_u128(77);
+    sqlx::query!(
+        "UPDATE crm_companies SET custom_logo_file_id = $2 WHERE id = $1",
+        company,
+        custom_logo
+    )
+    .execute(&pool)
+    .await?;
     let contact = Uuid::now_v7();
     sqlx::query!("INSERT INTO crm_contacts (id, company_id, email, first_interaction, last_interaction) VALUES ($1, $2, 'contact@company.example.com', now(), now())", contact, company).execute(&pool).await?;
     let phone_rollout = crm_core::contact_phones::ContactPhonesRollout::default();
@@ -125,7 +154,8 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
             CompaniesRepositoryImpl::new(pool.clone()),
             NoOpCompanyMetadataResolver,
         )
-        .with_phone_rollout(std::sync::Arc::new(phone_rollout)),
+        .with_phone_rollout(std::sync::Arc::new(phone_rollout))
+        .with_company_logo_images(Arc::new(LogoImages)),
     );
     let access = Arc::new(EntityAccessServiceImpl::new(PgAccessRepository::new(
         pool.clone(),
@@ -159,6 +189,10 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
         )),
     };
     let app = Router::new()
+        .route(
+            "/crm/companies/{company_id}/logo",
+            put(axum_router::set_company_logo::handler::<_, (), _, _>),
+        )
         .route(
             "/crm/member-access",
             get(axum_router::member_access::handler::<_, (), _, _>),
@@ -272,6 +306,31 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
                 "owner {path}"
             );
         }
+        // This is also the SDK detail response: denied callers receive no logo metadata.
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .uri(format!("/crm/companies/{company}"))
+                    .header("authorization", "Bearer member")
+                    .body(Body::empty())?,
+            )
+            .await?;
+        let body: serde_json::Value =
+            serde_json::from_slice(&axum::body::to_bytes(response.into_body(), 65536).await?)?;
+        if enabled {
+            assert_eq!(body["customLogoFileId"], custom_logo.to_string());
+            assert!(
+                body["iconUrl"]
+                    .as_str()
+                    .unwrap()
+                    .ends_with(&format!("/file/{custom_logo}"))
+            );
+        } else {
+            assert!(body.get("customLogoFileId").is_none());
+            assert!(body.get("iconUrl").is_none());
+            assert!(!body.to_string().contains(&custom_logo.to_string()));
+        }
         assert_eq!(
             status(&app, "member", "/crm/email-privacy").await,
             StatusCode::OK
@@ -299,9 +358,13 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
         for records in [enriched, listed] {
             assert_eq!(records.is_empty(), !enabled);
             if enabled {
-                assert_eq!(
-                    records[0].icon_url.as_deref(),
-                    Some("https://example.com/logo.png")
+                assert_eq!(records[0].custom_logo_file_id, Some(custom_logo));
+                assert!(
+                    records[0]
+                        .icon_url
+                        .as_ref()
+                        .unwrap()
+                        .ends_with(&format!("/file/{custom_logo}"))
                 );
             }
         }
@@ -348,12 +411,72 @@ async fn member_access_revocation_reaches_http_search_and_soup(pool: PgPool) -> 
         )
         .await;
         assert_eq!(created.is_ok(), enabled);
+        let reset = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/crm/companies/{company}/logo"))
+                    .header("authorization", "Bearer member")
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"source":"automatic"}"#))?,
+            )
+            .await?;
+        assert_eq!(reset.status().is_success(), enabled);
+        let stored = sqlx::query_scalar!(
+            "SELECT custom_logo_file_id FROM crm_companies WHERE id = $1",
+            company
+        )
+        .fetch_one(&pool)
+        .await?;
+        assert_eq!(stored, if enabled { None } else { Some(custom_logo) });
+        let set_logo = crm_inbound::toolset::SetCompanyLogo {
+            company_id: company,
+            logo: crm_inbound::company_logo::SetCompanyLogoRequest::File {
+                file_id: custom_logo,
+            },
+        }
+        .call(
+            ai_toolset::ServiceContext(tools.clone()),
+            ai_toolset::RequestContext::new(viewer.clone().into_owned()),
+        )
+        .await;
+        assert_eq!(set_logo.is_ok(), enabled);
+        assert_eq!(
+            sqlx::query_scalar!(
+                "SELECT custom_logo_file_id FROM crm_companies WHERE id = $1",
+                company
+            )
+            .fetch_one(&pool)
+            .await?,
+            Some(custom_logo)
+        );
         if !enabled {
             assert!(matches!(
                 service.create_company(&receipt, "Denied", None).await,
                 Err(CrmError::AccessDenied)
             ));
         }
+    }
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = true WHERE id = $1",
+        company
+    )
+    .execute(&pool)
+    .await?;
+    for (actor, allowed) in [("member", false), ("owner", true)] {
+        let response = app
+            .clone()
+            .oneshot(
+                Request::builder()
+                    .method("PUT")
+                    .uri(format!("/crm/companies/{company}/logo"))
+                    .header("authorization", format!("Bearer {actor}"))
+                    .header("content-type", "application/json")
+                    .body(Body::from(r#"{"source":"automatic"}"#))?,
+            )
+            .await?;
+        assert_eq!(response.status().is_success(), allowed);
     }
     Ok(())
 }
@@ -611,4 +734,86 @@ impl properties_core::NotificationService for NoNotifications {
     ) -> Result<(), Self::Err> {
         unreachable!("creation does not assign tasks")
     }
+}
+
+#[derive(Debug)]
+struct DemotingLogoImages(PgPool);
+#[async_trait::async_trait]
+impl crm_core::company_logo::CompanyLogoImages for DemotingLogoImages {
+    async fn file(
+        &self,
+        _: Uuid,
+    ) -> Result<Option<crm_core::company_logo::CompanyLogoFile>, CrmError> {
+        unreachable!("this test imports a public image")
+    }
+    async fn copy_uploaded_image(&self, _: &str, _: Uuid, _: &str) -> Result<Uuid, CrmError> {
+        unreachable!("this test imports a public image")
+    }
+    async fn copy_public_image(&self, owner: &str, _: &str) -> Result<Uuid, CrmError> {
+        sqlx::query!(
+            "UPDATE team_user SET team_role = 'member', crm_access = true WHERE user_id = $1",
+            owner
+        )
+        .execute(&self.0)
+        .await
+        .map_err(|error| CrmError::StorageLayerError(error.into()))?;
+        Ok(Uuid::from_u128(77))
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_logo_import_refuses_hidden_write_after_admin_demotion(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::auth::CrmCompanyReceipt;
+    use entity_access_core::models::ViewAccessLevel;
+    let team = Uuid::now_v7();
+    seed_team(&pool, team, MEMBER).await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'admin')",
+        team,
+        MEMBER
+    )
+    .execute(&pool)
+    .await?;
+    let company = insert_company(&pool, team, false, &[]).await?;
+    sqlx::query!(
+        "UPDATE crm_companies SET hidden = true WHERE id = $1",
+        company
+    )
+    .execute(&pool)
+    .await?;
+    let access = EntityAccessServiceImpl::new(PgAccessRepository::new(pool.clone()));
+    let receipt = CrmCompanyReceipt::<ViewAccessLevel>::for_user(
+        &access,
+        MacroUserIdStr::parse_from_str(MEMBER)?.into_owned(),
+        company.to_string(),
+    )
+    .await?;
+    let service = CrmServiceImpl::new(
+        CompaniesRepositoryImpl::new(pool.clone()),
+        NoOpCompanyMetadataResolver,
+    )
+    .with_company_logo_images(Arc::new(DemotingLogoImages(pool.clone())));
+    assert!(matches!(
+        service
+            .set_company_logo(
+                &receipt,
+                crm_core::company_logo::CompanyLogoUpdate::PublicUrl(
+                    "https://example.com/logo.png".into()
+                )
+            )
+            .await,
+        Err(CrmError::CompanyNotFoundForTeam)
+    ));
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT custom_logo_file_id FROM crm_companies WHERE id = $1",
+            company
+        )
+        .fetch_one(&pool)
+        .await?,
+        None
+    );
+    Ok(())
 }

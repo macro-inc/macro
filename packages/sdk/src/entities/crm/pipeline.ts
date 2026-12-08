@@ -441,6 +441,8 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
+   * Delete entries by entry, company or contact.
+   *
    * Delete entries: each entry given, and every entry of each company or
    * contact given. The companies and contacts stay in the CRM. Returns the
    * deleted entries as they were.

@@ -129,7 +129,11 @@ fields must be absent from the teammate's property lists, including their names,
 values, and edit controls. Verify denied mutations at the service boundary as well.
 
 Companies lists every visible company, ungrouped, with a Last Interaction
-column. Company icons use the logo resolved for the primary (earliest-created) domain across lists, record headers, mentions and pickers, on desktop and phone. The shared icon reserves its existing size and shows the building while loading, when no logo exists or when loading fails. Images use the same unfurl proxy as link favicons. Only authorized company projections carry the logo URL; upload is not supported. Deals are pipeline entries. Legacy Stage, Owner and Revenue disappear
+column.
+
+Company icons use the logo resolved for the primary (earliest-created) domain across lists, record headers, mentions and pickers, on desktop and phone. The shared icon reserves its existing size and shows the building while loading, when no logo exists or when loading fails. Automatic images use the same unfurl proxy as link favicons. Press the header logo to upload or replace a PNG, JPEG, WebP or GIF (up to 2 MiB), or reset to automatic. The custom image overrides the primary domain logo for the team. Like rename, anyone who can edit the company can change it. `PUT /crm/companies/{id}/logo` accepts `source: "file"` with `fileId`, `source: "public_url"` with `url`, or `source: "automatic"`. `SetCompanyLogo` and SDK `company.setLogo(image)`, `setLogoFromUrl(url)` and `resetLogo()` use the same domain service. Both uploaded files and public URL imports validate decoded raster bytes up to 2 MiB and copy the verified bytes into a new caller-owned static file; public URL imports pass through the unfurl service's safe fetcher. File IDs and effective URLs travel only in authorized company projections, including search and the normal GraphQL cache; shared-pipeline previews for denied CRM viewers carry neither. Bytes use the unguessable static-image URL model of channel/profile pictures. Merges retain the surviving company's logo override (including an absent override), following the existing company-name rule.
+
+Deals are pipeline entries. Legacy Stage, Owner and Revenue disappear
 from a company's Properties only after their copy is recorded. Uncopied values
 remain readable and frozen. An archived company's values stay on that company,
 under its existing archive access rules, until restore copies them into the

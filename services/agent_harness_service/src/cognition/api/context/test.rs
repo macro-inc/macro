@@ -519,7 +519,20 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         pool.clone(),
         None,
     );
-    let crm_tool_context = agent_tools::build_crm_tool_context(pool.clone(), None);
+    let crm_tool_context = agent_tools::build_crm_tool_context(
+        pool.clone(),
+        None,
+        Arc::new(
+            crm_outbound::company_logo_images::StaticCompanyLogoImages::new(
+                static_file_service_client::StaticFileServiceClient::new(
+                    "test-internal-api-key".into(),
+                    "http://localhost:0".into(),
+                ),
+                "http://localhost:0",
+            )
+            .unwrap(),
+        ),
+    );
     let pipeline_tool_context = agent_tools::build_pipeline_tool_context(
         pool.clone(),
         &databases_tool_context,

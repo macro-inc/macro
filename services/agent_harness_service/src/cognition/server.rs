@@ -750,8 +750,16 @@ pub async fn build(
         databases_tool_context.service.clone(),
     );
 
-    let crm_tool_context =
-        agent_tools::build_crm_tool_context(db.clone(), side_effect_clients.feature_flags.clone());
+    let crm_tool_context = agent_tools::build_crm_tool_context(
+        db.clone(),
+        side_effect_clients.feature_flags.clone(),
+        Arc::new(
+            crm_outbound::company_logo_images::StaticCompanyLogoImages::new(
+                side_effect_clients.static_files.clone(),
+                service_urls::UnfurlServiceUrl::new()?.as_ref(),
+            )?,
+        ),
+    );
     let pipeline_tool_context = agent_tools::build_pipeline_tool_context(
         db.clone(),
         &databases_tool_context,

@@ -37,6 +37,7 @@ import {
   graphqlRecordToPreview,
   isGraphqlPreviewItem,
   readCachedGraphqlItemPreviewFromHost,
+  readCachedGraphqlPreviewsFromHost,
   setGraphqlPreviewFileType,
   setGraphqlPreviewName,
   setGraphqlPreviewOnCreate,
@@ -91,9 +92,16 @@ function cacheHost(
 }
 
 describe('GraphQL item previews', () => {
-  it.each(['https://example.com/logo.png', null])(
-    'preserves the resolved company logo in minimal previews: %s',
-    (iconUrl) => {
+  it.each([
+    { iconUrl: 'https://example.com/logo.png', customLogoFileId: null },
+    {
+      iconUrl: 'https://static.example/file/logo-1',
+      customLogoFileId: 'logo-1',
+    },
+    { iconUrl: null, customLogoFileId: null },
+  ])(
+    'preserves the effective company logo in minimal previews: $iconUrl',
+    ({ iconUrl, customLogoFileId }) => {
       const record = {
         __typename: 'GraphqlSoupCrmCompany',
         id: 'company-1',
@@ -101,11 +109,13 @@ describe('GraphQL item previews', () => {
         companyName: 'Example company',
         domains: ['example.com'],
         iconUrl,
+        customLogoFileId,
       } satisfies ItemPreviewFieldsFragment;
       expect(graphqlRecordToPreview(record)).toMatchObject({
         type: 'crm_company',
         access: 'access',
         iconUrl,
+        customLogoFileId,
       });
     }
   );
@@ -451,6 +461,72 @@ describe('GraphQL item previews', () => {
       'properties'
     );
   });
+
+  it.each([1_000, 2_000])(
+    'keeps offline company titles from a pre-logo cache bounded at %i records',
+    async (population) => {
+      const records = new Map(
+        Array.from({ length: population }, (_, index) => [
+          `GraphqlSoupCrmCompany:company-${index}`,
+          {
+            __typename: 'GraphqlSoupCrmCompany' as const,
+            id: `company-${index}`,
+            displayName: `Company ${index}`,
+            companyName: `Company ${index}`,
+            domains: ['example.com'],
+          },
+        ])
+      );
+      const complete = {
+        __typename: 'GraphqlSoupCrmCompany' as const,
+        id: 'current',
+        displayName: 'Current',
+        companyName: 'Current',
+        domains: ['example.com'],
+        iconUrl: 'https://example.com/logo.png',
+        customLogoFileId: null,
+      };
+      const reads: ReadRecordsByKeysArgs[] = [];
+      const host = cacheHost(async (args) => {
+        reads.push(args);
+        return args.keys.flatMap((recordKey) => {
+          if (recordKey === 'GraphqlSoupCrmCompany:current') {
+            return [{ recordKey, record: complete }];
+          }
+          // The real cache omits a row missing any selected scalar.
+          const record = records.get(recordKey);
+          return record && !args.document.includes('customLogoFileId')
+            ? [{ recordKey, record }]
+            : [];
+        });
+      });
+      const items: ItemEntity[] = Array.from({ length: 50 }, (_, index) => ({
+        id: `company-${index}`,
+        type: 'crm_company',
+      }));
+      items.push(
+        { id: 'current', type: 'crm_company' },
+        { id: 'denied', type: 'crm_company' }
+      );
+      const previews = await readCachedGraphqlPreviewsFromHost(host, items);
+      expect(previews.size).toBe(51);
+      expect(previews.get('GraphqlSoupCrmCompany:company-0')).toMatchObject({
+        name: 'Company 0',
+        loading: false,
+        iconUrl: undefined,
+        customLogoFileId: undefined,
+      });
+      expect(previews.get('GraphqlSoupCrmCompany:current')).toMatchObject({
+        iconUrl: complete.iconUrl,
+      });
+      expect(previews.has('GraphqlSoupCrmCompany:denied')).toBe(false);
+      expect(reads.map((read) => read.keys.length)).toEqual([52, 51]);
+      expect(reads[1].keys).not.toContain('GraphqlSoupCrmCompany:current');
+      await expect(
+        readCachedGraphqlItemPreviewFromHost(host, items[0])
+      ).resolves.toMatchObject({ name: 'Company 0', loading: false });
+    }
+  );
 
   it('only rejoins a batch when entity identity changes', async () => {
     const options = trackPreviewBatches();

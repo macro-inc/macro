@@ -182,11 +182,42 @@ async function mount(page: Page, mode: CacheMode, initial?: string[]) {
         tagSets: catalogTagSets,
         pendingEmailSends: { attempts: [], nextCursor: null },
         soup: ({ input }: { input: SoupInput }) => ({
-          items: items.filter(
-            ({ id }) =>
-              !input.initial?.filters?.documentFilter?.literal?.id ||
-              input.initial.filters.documentFilter.literal.id === id
-          ),
+          items:
+            request.operationName === 'ItemPreview'
+              ? [
+                  {
+                    __typename: 'GraphqlSoupCrmCompany',
+                    id: '00000000-0000-4000-8000-000000000071',
+                    displayName: 'Logo company',
+                    name: 'Logo company',
+                    domains: ['logo.example'],
+                    iconUrl: 'https://example.com/logo.png',
+                    customLogoFileId: null,
+                  },
+                  {
+                    __typename: 'GraphqlSoupCrmCompany',
+                    id: '00000000-0000-4000-8000-000000000072',
+                    displayName: 'Outline company',
+                    name: 'Outline company',
+                    domains: [],
+                    iconUrl: null,
+                    customLogoFileId: null,
+                  },
+                  {
+                    __typename: 'GraphqlSoupCrmCompany',
+                    id: '00000000-0000-4000-8000-000000000073',
+                    displayName: 'Failed company',
+                    name: 'Failed company',
+                    domains: ['failed.example'],
+                    iconUrl: 'https://example.com/failed.png',
+                    customLogoFileId: null,
+                  },
+                ]
+              : items.filter(
+                  ({ id }) =>
+                    !input.initial?.filters?.documentFilter?.literal?.id ||
+                    input.initial.filters.documentFilter.literal.id === id
+                ),
           nextCursor: null,
           stamps: [],
         }),
@@ -630,5 +661,50 @@ for (const mode of ['cached', 'disabled'] as const) {
     await expectTags(page, ['docs']);
     await expectNoDisappearance(page, 'docs');
     expect(server.unexpected).toEqual([]);
+  });
+}
+
+for (const width of [1440, 390]) {
+  test(`company picker uses resolved logos with stable fallbacks at ${width}px`, async ({
+    page,
+  }) => {
+    await page.setViewportSize({ width, height: 900 });
+    await mount(page, 'cached');
+    const image = deferred<void>();
+    await page.route('**/proxy?**', async (route) => {
+      if (route.request().url().includes('failed.png')) return route.abort();
+      await image.promise;
+      await route.fulfill({
+        contentType: 'image/png',
+        headers: { 'access-control-allow-origin': '*' },
+        body: Buffer.from(
+          'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+jh9sAAAAASUVORK5CYII=',
+          'base64'
+        ),
+      });
+    });
+    await page.evaluate(() => window.optimisticMutations.showLogoPicker());
+    await page.getByRole('combobox').fill('company');
+    const logo = page.getByRole('option', { name: /Logo company/ });
+    await expect(logo).toBeVisible();
+    const before = await logo.boundingBox();
+    await expect(logo.locator('svg')).toHaveCount(1);
+    image.resolve();
+    await expect(logo.locator('img')).toBeVisible();
+    await expect
+      .poll(() =>
+        logo
+          .locator('img')
+          .evaluate(
+            (img: HTMLImageElement) => img.complete && img.naturalWidth > 0
+          )
+      )
+      .toBe(true);
+    expect((await logo.boundingBox())?.height).toBe(before?.height);
+    for (const name of [/Outline company/, /Failed company/]) {
+      const row = page.getByRole('option', { name });
+      await expect(row.locator('svg')).toHaveCount(1);
+      await expect(row.locator('img')).toHaveCount(0);
+    }
   });
 }
