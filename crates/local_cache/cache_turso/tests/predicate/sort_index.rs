@@ -566,3 +566,55 @@ fn a_task_without_an_update_time_keeps_option_sorts_set_based() {
         }
     });
 }
+
+/// Other partitions a query searches hold no index facts: their rows read
+/// the key per match and merge with the walked tasks.
+#[test]
+fn other_partitions_merge_with_the_walked_tasks() {
+    pollster::block_on(async {
+        let mut storage = TursoStorage::open_in_memory("sort-index-partitions").unwrap();
+        let facts = |due: Option<i64>, updated| Facts {
+            task: true,
+            owner: true,
+            due_instant: due,
+            due_day: None,
+            start_day: None,
+            updated: Some(updated),
+            statuses: vec![1],
+            priority: None,
+        };
+        let mut documents = (0..300)
+            .map(|index| document(index, &facts(Some(i64::try_from(index).unwrap() * HOUR), 5)))
+            .collect::<Vec<_>>();
+        // A project with a due date before every task's, and one without.
+        for (index, due) in [(300, Some(-DAY)), (301, None)] {
+            let mut project = document(index, &facts(due, 9));
+            project.partition = vocabulary::project_partition();
+            project.record_key = RecordKey::new(format!("GraphqlSoupProject:{index:04}")).unwrap();
+            documents.push(project);
+        }
+        store(&mut storage, &documents).await;
+        for sort_key in sort_keys() {
+            for limit in [1, 50, 500] {
+                let mut query = query(sort_key.clone(), true, true, limit)
+                    .as_query()
+                    .clone();
+                query.partitions.push(PartitionPredicate {
+                    partition: vocabulary::project_partition(),
+                    predicate: PredicateExpr::Exact {
+                        attribute: vocabulary::owner(),
+                        value: ExactValue::utf8("owner-1").unwrap(),
+                    },
+                });
+                let query = ValidatedIndexQuery::new(query).unwrap();
+                assert_eq!(
+                    storage.query_predicate_index(&query).await.unwrap(),
+                    PredicateQueryResult::Complete(expected(&query, &documents)),
+                    "{:?} {limit}",
+                    query.as_query().sort_key
+                );
+                assert_eq!(storage.take_sort_plan(), Some("window"));
+            }
+        }
+    });
+}

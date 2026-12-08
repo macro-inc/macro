@@ -19,8 +19,8 @@
 
 use super::*;
 use predicate_index::{
-    ExactValue, IndexQuery, ReferenceHit, SORT_KEY_SECONDARY_BITS, SortKey, SortKeyIndex,
-    SortKeyPrimary, SortKeyWalk, pack_sort_key,
+    ExactValue, IndexQuery, PartitionPredicate, ReferenceHit, SORT_KEY_SECONDARY_BITS, SortKey,
+    SortKeyIndex, SortKeyPrimary, SortKeyWalk, pack_sort_key,
 };
 
 /// How a property-sorted query was answered.
@@ -490,22 +490,40 @@ fn requires(expr: &PredicateExpr, attribute: &Token, value: &ExactValue) -> bool
     }
 }
 
-/// Every partition the query searches is the index's, and requires its fact.
-fn in_scope(query: &IndexQuery, index: &SortKeyIndex) -> bool {
-    let mut searched = query
+/// The query split at the index's scope: its own partition alone, which must
+/// be searched and require the index's fact, and the other partitions it
+/// searches, if any, which hold no index facts. `None` when the scope
+/// partition is not searched or may match documents without the facts.
+fn split_scope(
+    query: &IndexQuery,
+    index: &SortKeyIndex,
+) -> Option<(IndexQuery, Option<IndexQuery>)> {
+    let searched =
+        |partition: &PartitionPredicate| !matches!(partition.predicate, PredicateExpr::None);
+    let scope = query
         .partitions
         .iter()
-        .filter(|partition| !matches!(partition.predicate, PredicateExpr::None))
-        .peekable();
-    searched.peek().is_some()
-        && searched.all(|partition| {
-            partition.partition == index.scope.partition
-                && requires(
-                    &partition.predicate,
-                    &index.scope.required.0,
-                    &index.scope.required.1,
-                )
-        })
+        .find(|partition| partition.partition == index.scope.partition && searched(partition))?;
+    if !requires(
+        &scope.predicate,
+        &index.scope.required.0,
+        &index.scope.required.1,
+    ) {
+        return None;
+    }
+    let only = |keep: &dyn Fn(&PartitionPredicate) -> bool| {
+        let mut part = query.clone();
+        for partition in &mut part.partitions {
+            if !keep(partition) {
+                partition.predicate = PredicateExpr::None;
+            }
+        }
+        part
+    };
+    let scoped = only(&|partition| partition.partition == index.scope.partition);
+    let others = only(&|partition| partition.partition != index.scope.partition);
+    let others = others.partitions.iter().any(searched).then_some(others);
+    Some((scoped, others))
 }
 
 /// Whether any document, authority or shadow, holds the index's unproven
@@ -529,28 +547,68 @@ pub(super) fn holds_unproven(
 }
 
 /// A page of a query whose sort key has a sort index, or why the set-based
-/// plan must answer it.
+/// plan must answer it. The index's partition is walked; any other partition
+/// the query searches (in Soup, the other entity kinds, which a task list
+/// confines to no rows) holds no index facts, so its page reads the key per
+/// match, and the two pages merge.
 pub(super) fn try_select(
     connection: &Db,
     query: &ValidatedIndexQuery,
     excluded_optimistic: &[i64],
 ) -> Result<Result<Vec<ReferenceHit>, SortFallback>, TursoStorageError> {
-    let query = query.as_query();
+    let full = query.as_query();
+    let Some(SortKey {
+        index: Some(index), ..
+    }) = &full.sort_key
+    else {
+        return Err(invariant());
+    };
+    let Some((scoped, others)) = split_scope(full, index) else {
+        return Ok(Err(SortFallback::Scope));
+    };
+    if holds_unproven(connection, (&index.unproven.0, &index.unproven.1))? {
+        return Ok(Err(SortFallback::Unproven));
+    }
+    let mut hits = match walk(connection, &scoped, index, excluded_optimistic)? {
+        Ok(hits) => hits,
+        Err(reason) => return Ok(Err(reason)),
+    };
+    let Some(others) = others else {
+        return Ok(Ok(hits));
+    };
+    let others = ValidatedIndexQuery::new(others).map_err(|_| invariant())?;
+    let (sql, parameters) = compile_predicate_selection(&others, excluded_optimistic, true);
+    for row in driver::query(connection, &sql, parameters)? {
+        if row.len() != 2 {
+            return Err(invariant());
+        }
+        hits.push(ReferenceHit {
+            record_key: PredicateRecordKey::new(required_text(&row, 0)?)
+                .map_err(|_| invariant())?,
+            sort_value: required_i64(&row, 1)?,
+        });
+    }
+    order(full, &mut hits);
+    hits.truncate(usize::from(full.limit));
+    Ok(Ok(hits))
+}
+
+/// [`try_select`]'s walk of the index's own partition.
+fn walk(
+    connection: &Db,
+    query: &IndexQuery,
+    index: &SortKeyIndex,
+    excluded_optimistic: &[i64],
+) -> Result<Result<Vec<ReferenceHit>, SortFallback>, TursoStorageError> {
     let Some(SortKey {
         primary,
         direction,
         secondary,
-        index: Some(index),
+        ..
     }) = &query.sort_key
     else {
         return Err(invariant());
     };
-    if !in_scope(query, index) {
-        return Ok(Err(SortFallback::Scope));
-    }
-    if holds_unproven(connection, (&index.unproven.0, &index.unproven.1))? {
-        return Ok(Err(SortFallback::Unproven));
-    }
     let limit = usize::from(query.limit);
     let pending = bounded_selection::has_optimistic_documents(connection)?;
     match (primary, &index.walk) {

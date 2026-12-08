@@ -219,6 +219,8 @@ pub(super) async fn filter(
     // current date facts; otherwise the server orders it. One that reads the
     // sort index checks that in one probe while every task's facts are
     // current.
+    // A plan a request that read nothing left behind is not this one's.
+    engine.storage().take_sort_plan();
     let index_ready =
         match request.property_sort.as_ref().and_then(
             soup_filter_cache_adapter::property_sort::PropertySort::indexed_date_definition,
