@@ -427,6 +427,8 @@ company instead of a company of their own; the company keeps its name and
 primary domain, and contacts already filed elsewhere stay where they are.
 Personal email providers are refused, and so is a domain another company of the
 team has: the message names that company, or says an archived company has it.
+The staged private-record checks instead report that a teammate keeps the domain
+private, without the company's name or ID, even to admins and team owners.
 Each domain row has **Remove** (on hover or focus on desktop, always on touch).
 Removing deletes no contact or mail; new mail
 from the domain is then filed as before it was added. The domain the company is
