@@ -134,7 +134,7 @@ Start and due stay adjacent on one row without duplicates and show only their va
 
 The project title menu's **Save project as template** captures its fields and
 current open tasks, converting dates to offsets. A loading toast appears at once
-and clears when the editor opens. More than 100 open tasks fails
+and shows until the capture finishes. More than 100 open tasks fails
 without truncation. A partial creation reopens the failed draft with progress and
 read-only fields; **Retry creation** finishes the same project without duplicate
 starters, including after its template is deleted. **Clear Draft** explicitly
