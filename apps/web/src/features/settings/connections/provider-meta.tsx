@@ -15,12 +15,8 @@ export const OWN_ROW_APPS: ReadonlySet<string> = new Set([GRANOLA_APP_SLUG]);
 
 /** Catalog apps the Integrations page never lists among apps to connect. */
 export const CATALOG_HIDDEN_SLUGS: ReadonlySet<string> = new Set([
-  // Featured providers have their own rows.
+  // Native GitHub always has its own row.
   'github',
-  'linear',
-  'notion',
-  'slack',
-  GRANOLA_APP_SLUG,
   'cursor',
   // Macro syncs email and calendars natively (Settings → Integrations → Email).
   'gmail',

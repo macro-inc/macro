@@ -1303,7 +1303,7 @@
 		margin-right: 4px;
 	}
 
-	/* connector picker (settings/PipedreamAppPicker) */
+	/* connector picker (settings/CatalogRows) */
 	:where(.agents-scope) .picker {
 		display: flex;
 		flex-direction: column;

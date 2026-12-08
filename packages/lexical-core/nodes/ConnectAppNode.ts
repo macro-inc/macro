@@ -25,8 +25,8 @@ const VERSION = 2;
 export const CONNECT_APP_TAG = 'm-connect-app';
 
 /**
- * Where the chip sends the reader to connect. Absent in older payloads, which
- * were all Pipedream apps, so `connections` is the default.
+ * Where the chip sends the reader to connect. Omitted targets default to
+ * integration settings.
  */
 export const CONNECT_APP_TARGETS = ['connections', 'harness'] as const;
 
@@ -35,7 +35,7 @@ export type ConnectAppTarget = (typeof CONNECT_APP_TARGETS)[number];
 export const DEFAULT_CONNECT_APP_TARGET: ConnectAppTarget = 'connections';
 
 export type ConnectAppInfo = {
-  /** Pipedream app slug (`linear`) or a harness slug (`cursor`). */
+  /** Catalog app slug (`linear`) or a harness slug (`cursor`). */
   appSlug: string;
   /** Display name, e.g. `Linear`. */
   name: string;
@@ -64,7 +64,7 @@ export function isConnectAppTarget(value: unknown): value is ConnectAppTarget {
 
 /**
  * An inline chip offering to connect one integration. Rendered from a reply
- * the agent wrote after the egress proxy told it a Pipedream app was not
+ * the agent wrote after the egress proxy told it a catalog app was not
  * connected for the session owner, or from the reply the Cursor bot posts
  * when its mentioner has no Cursor key; clicking it takes the reader to the
  * settings surface named by `target` with that integration ready to connect.

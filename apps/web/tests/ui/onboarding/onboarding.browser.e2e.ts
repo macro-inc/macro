@@ -643,6 +643,16 @@ test('system theme changes keep the current onboarding step and selected accent'
 test('tools keep Drive and Sheets, hide excluded Google apps and preserve native connections', async ({
   page,
 }, testInfo) => {
+  const catalogIconUrl =
+    'https://connector-assets.example.com/logos/notion.svg';
+  await page.route(catalogIconUrl, (route) =>
+    route.fulfill({
+      contentType: 'image/svg+xml',
+      headers: { 'Cross-Origin-Resource-Policy': 'cross-origin' },
+      path: new URL('./public/connector-icons/notion.svg', import.meta.url)
+        .pathname,
+    })
+  );
   await openFixture(page, '/?view=flow&theme=cream', {
     catalog: [
       ['gmail', 'Gmail'],
@@ -673,7 +683,7 @@ test('tools keep Drive and Sheets, hide excluded Google apps and preserve native
     ].map(([slug, name]) => ({
       slug,
       name,
-      iconUrl: fixtureConnectorIcon(slug),
+      iconUrl: slug === 'notion' ? catalogIconUrl : fixtureConnectorIcon(slug),
     })),
     connectors: [{ slug: 'linear', status: 'connected' }],
   });
@@ -735,6 +745,15 @@ test('tools keep Drive and Sheets, hide excluded Google apps and preserve native
       .getByRole('button', { name: 'Connect Notion', exact: true })
       .locator('img')
   ).toHaveCSS('filter', /invert\(0\)/);
+  const catalogIcon = page
+    .getByRole('button', { name: 'Connect Notion', exact: true })
+    .locator('img');
+  await expect(catalogIcon).toHaveAttribute('src', catalogIconUrl);
+  await expect
+    .poll(() =>
+      catalogIcon.evaluate((image: HTMLImageElement) => image.naturalWidth)
+    )
+    .toBeGreaterThan(0);
   const stripeIcon = page
     .getByRole('button', { name: 'Connect Stripe', exact: true })
     .locator('img');

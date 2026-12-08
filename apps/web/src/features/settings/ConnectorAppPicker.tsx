@@ -38,8 +38,6 @@ export function ConnectorAppPicker(props: {
   connectedSlugs: Accessor<ReadonlySet<string>>;
   /** False while the viewer's connections are still loading. */
   connectionsReady: Accessor<boolean>;
-  /** Where an embedded connect dialog mounts; the enclosing dialog's content. */
-  connectContainer: Accessor<HTMLElement | undefined>;
 }) {
   const selectedSlugs = createMemo<ReadonlySet<string>>(
     () => new Set(props.selected.map((server) => server.app_slug))
@@ -146,7 +144,6 @@ export function ConnectorAppPicker(props: {
                 server={server}
                 connectedSlugs={props.connectedSlugs}
                 connectionsReady={props.connectionsReady}
-                connectContainer={props.connectContainer}
                 onRemove={() =>
                   props.onChange(
                     removeMcpServer(props.selected, server.app_slug)
@@ -201,7 +198,6 @@ function SelectedAppRow(props: {
   server: AgentMcpServer;
   connectedSlugs: Accessor<ReadonlySet<string>>;
   connectionsReady: Accessor<boolean>;
-  connectContainer: Accessor<HTMLElement | undefined>;
   onRemove: () => void;
 }) {
   const state = () =>
@@ -209,7 +205,6 @@ function SelectedAppRow(props: {
   const { connect, busy } = createConnectAction({
     key: () => appConnectorKey(props.server.app_slug),
     name: () => props.server.server_name,
-    container: props.connectContainer,
   });
 
   return (

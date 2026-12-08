@@ -15,14 +15,8 @@ type ConnectionsSource = {
 export type ConnectorImportContext = {
   /** Called inside an open dialog so its queries live only that long. */
   createConnections(): ConnectionsSource;
-  /**
-   * Connect the app however the server says; `container` keeps an embedded
-   * connect dialog usable in a modal.
-   */
-  connect(
-    app: { appSlug: string; name: string },
-    container?: HTMLElement
-  ): Promise<ConnectOutcome>;
+  /** Open the app's consent page and wait for its connection. */
+  connect(app: { appSlug: string; name: string }): Promise<ConnectOutcome>;
   /** Hand the import to an agent chat in a split beside the current view. */
   startAgentImport(handoff: AgentImportHandoff): Promise<void>;
 };
