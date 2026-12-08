@@ -12,17 +12,23 @@ import {
 } from '@lexical/markdown';
 import { $isHeadingNode, HeadingNode } from '@lexical/rich-text';
 import {
+  $createCalloutNode,
   $createCommentNode,
   $createDatabaseQueryNode,
+  $createDetailsNode,
+  $createDetailsSummaryNode,
   $createDocumentMentionNode,
   $createImageNode,
   $getId,
   $isDatabaseQueryNode,
   $isImageNode,
   $setId,
+  CalloutNode,
   CommentNode,
   clearDecorators,
   DatabaseQueryNode,
+  DetailsNode,
+  DetailsSummaryNode,
   DocumentMentionNode,
   ImageNode,
   nodeIdPlugin,
@@ -419,6 +425,82 @@ describe('block menu edits', () => {
       const ids = [image, imageCopy, paragraph, paragraphCopy].map($getId);
       expect(ids.every(Boolean)).toBe(true);
       expect(new Set(ids).size).toBe(ids.length);
+    });
+    unregisterIds();
+    clearDecorators();
+  });
+
+  it('duplicates a callout and a toggle with their settings and fresh nested blocks', () => {
+    const editor = createEditor({
+      nodes: [CalloutNode, DetailsNode, DetailsSummaryNode, ImageNode],
+    });
+    setDecorator(ImageNode, (props: { key: string }) => props.key);
+    const unregisterIds = nodeIdPlugin({
+      nodes: [CalloutNode, DetailsNode, ImageNode, ParagraphNode],
+      mappings: { idToNodeKeyMap: new Map(), nodeKeyToIdMap: new Map() },
+    })(editor);
+    editor.update(
+      () => {
+        $getRoot().append(
+          $createCalloutNode('warning').append(
+            $createParagraphNode().append($createTextNode('Heads up')),
+            $createImageNode({
+              srcType: 'url',
+              url: 'https://example.com/photo.png',
+              alt: 'Photo',
+            })
+          ),
+          $createDetailsNode(true).append(
+            $createDetailsSummaryNode().append($createTextNode('Summary')),
+            $createParagraphNode().append($createTextNode('Body'))
+          )
+        );
+      },
+      { discrete: true }
+    );
+    const render = (node: LexicalNode) => {
+      if (!(node instanceof DecoratorNode))
+        throw new Error('Expected a decorator');
+      return node.decorate(editor, editor._config)();
+    };
+    // Block ids are per node; everything else must match the original.
+    const $tree = (node: LexicalNode): unknown => {
+      const { $: _ids, ...json } = node.exportJSON();
+      return $isElementNode(node)
+        ? { ...json, children: node.getChildren().map($tree) }
+        : json;
+    };
+    const $ids = (node: LexicalNode): (string | null | undefined)[] => [
+      $getId(node),
+      ...($isElementNode(node) ? node.getChildren().flatMap($ids) : []),
+    ];
+    editor.read(() => {
+      const callout = $getRoot().getFirstChildOrThrow();
+      if (!$isElementNode(callout)) throw new Error('Expected a callout');
+      render(callout.getLastChildOrThrow());
+    });
+
+    editor.update(
+      () => {
+        $duplicateMenuBlocks($getRoot().getChildren());
+      },
+      { discrete: true }
+    );
+
+    editor.read(() => {
+      const [callout, calloutCopy, toggle, toggleCopy] =
+        $getRoot().getChildren();
+      expect($tree(calloutCopy)).toEqual($tree(callout));
+      expect($tree(toggleCopy)).toEqual($tree(toggle));
+      expect(calloutCopy.exportJSON()).toMatchObject({ tone: 'warning' });
+      expect(toggleCopy.exportJSON()).toMatchObject({ open: true });
+      if (!$isElementNode(calloutCopy)) throw new Error('Expected a callout');
+      const imageCopy = calloutCopy.getLastChildOrThrow();
+      expect(render(imageCopy)).toBe(imageCopy.getKey());
+      const ids = [callout, calloutCopy, toggle, toggleCopy].flatMap($ids);
+      const assigned = ids.filter(Boolean);
+      expect(assigned.length).toBeGreaterThanOrEqual(6);
+      expect(new Set(assigned).size).toBe(assigned.length);
     });
     unregisterIds();
     clearDecorators();
