@@ -47,4 +47,4 @@ policy → `crates/local_cache/soup_filter_cache_adapter`.
   `extraFileset` in `nix/tauri-desktop.nix` and `assetFilter` in `nix/cloud-storage.nix`,
   or the release build fails.
 
-Plan: [normalized cache](../../../apps/web/docs/graphql-normalized-cache-plan.md). Channel timeline (`seq` admission, `PROPTEST_CASES`): [doc](../../../docs/architecture/channel-timeline-cache.md).
+Plan: [normalized cache](../../../apps/web/docs/graphql-normalized-cache-plan.md).
