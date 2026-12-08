@@ -1,0 +1,118 @@
+crates/integrations/connectors/outbound/src/app_directory/native.rs
+  s_b929662a22e8e6::t_33aa32c1444a69 1,5,8,27,37-38,43,47-48,55,59-63,66,68-70,74-77,80-85,91,93,125,155,178
+  s_b929662a22e8e6::t_d7baa728da21d2 64-65,67,181
+crates/integrations/connectors/core/src/resolve/test.rs
+  s_b929662a22e8e6::t_8b0965d0a0a7b9 246
+  s_b929662a22e8e6::t_836e1d70cc799d 244
+  s_b929662a22e8e6::t_20e4c1e0cd088c 5,116,152,156,161,166,264,267-272,275-292,296,312,418,427-431
+  s_b929662a22e8e6::t_dcd26a895db8f8 273-274,435,446,452,465,469,475
+crates/integrations/connectors/outbound/src/native/source.rs
+  s_b929662a22e8e6::t_33aa32c1444a69 4,208
+crates/integrations/connectors/core/src/ports.rs
+  s_b929662a22e8e6::t_1f29b4e2061072 42
+  s_b929662a22e8e6::t_1cce2b3b9ca17e 1
+crates/ai/teammates/agent_egress/AGENTS.md
+  s_b929662a22e8e6::t_db002623bd9676 17-18
+crates/integrations/connectors/outbound/src/fake.rs
+  s_b929662a22e8e6::t_33aa32c1444a69 67-68,268,348-355
+  s_b929662a22e8e6::t_ad5445e28f7764 17
+crates/ai/sessions/agent_harness/outbound/src/connected_apps/test.rs
+  s_b929662a22e8e6::t_db002623bd9676 16
+  s_b929662a22e8e6::t_20e4c1e0cd088c 20
+crates/ai/sessions/agent_harness/outbound/src/egress/test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 173
+  s_b929662a22e8e6::t_15ec91a1142b8d 169,171
+crates/integrations/connectors/AGENTS.md
+  s_b929662a22e8e6::t_db002623bd9676 21-22,30,43-44
+crates/integrations/connectors/core/src/resolve/test/properties.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 104,106-109,182-183,207,222,231,253,260,274,294,317,325,329-330,346,373
+crates/integrations/connectors/inbound/src/callbacks/test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 6,34,76,94-96
+crates/integrations/connectors/outbound/src/composition/test.rs
+  s_b929662a22e8e6::t_db002623bd9676 82,88,94-95
+  s_b929662a22e8e6::t_b46824cb209797 1
+crates/integrations/connectors/core/src/models.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 642,645
+crates/integrations/connectors/outbound/src/app_directory/native/test.rs
+  s_b929662a22e8e6::t_95d17e1cc382be 2,5,22-24,26-34,38,40-46,48,58-61,63-68,73-94,98-99,101,109-115,119-122,127-129,132,134,137-139,143,147-153
+  s_b929662a22e8e6::t_f868abe8d34a1a 25,47
+crates/importers/import_tracker/outbound/src/connection/test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 129
+  s_b929662a22e8e6::t_322a5e63404903 125
+crates/integrations/connectors/inbound/src/axum_router/test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 129
+  s_b929662a22e8e6::t_7a290196842c79 169
+crates/integrations/connectors/outbound/src/connector/apps/test.rs
+  s_b929662a22e8e6::t_507baa591b0c95 143-146
+  s_b929662a22e8e6::t_f2cdea32bdf780 110-142,147-161
+crates/integrations/connectors/outbound/src/fake/sign_in_test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 39,59,66
+crates/integrations/connectors/outbound/src/composition.rs
+  s_b929662a22e8e6::t_1f29b4e2061072 2,6-7,9,27,133,210,221
+crates/integrations/connectors/core/src/resolve.rs
+  s_b929662a22e8e6::t_1f29b4e2061072 12,16,164,167-168
+  s_b929662a22e8e6::t_33aa32c1444a69 6,154-157
+  s_b929662a22e8e6::t_507baa591b0c95 71-74,76-80,82-87
+  s_b929662a22e8e6::t_eba15fc15853a2 170
+services/agent_harness_service/src/routine_sessions/test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 40,78,85
+crates/integrations/connectors/outbound/src/fake/source.rs
+  s_b929662a22e8e6::t_33aa32c1444a69 241
+apps/web/src/features/settings/connections/model.test.ts
+  s_b929662a22e8e6::t_db002623bd9676 106
+crates/ai/teammates/agent_egress/outbound/src/mcp_credentials/test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 135
+  s_b929662a22e8e6::t_db002623bd9676 130
+crates/importers/import_clickup/src/client/test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 608
+  s_b929662a22e8e6::t_2f392b2e78461e 606-607,611
+crates/ai/primitives/agent_tools/src/mcp_app_catalog/test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 20
+  s_b929662a22e8e6::t_3ab38261b666a4 19,23
+crates/integrations/connectors/outbound/src/fake/service_test.rs
+  s_b929662a22e8e6::t_8b0965d0a0a7b9 518,520
+  s_b929662a22e8e6::t_20e4c1e0cd088c 13,45,455,457,463,465-466,468-469,736-738,755-758,760,764,804,817-819,828
+  s_b929662a22e8e6::t_836e1d70cc799d 521-524,951,953
+  s_b929662a22e8e6::t_8724d4d88fb779 692,697,700-705,759
+crates/integrations/connectors/outbound/AGENTS.md
+  s_b929662a22e8e6::t_db002623bd9676 7
+crates/integrations/connectors/core/src/sign_in.rs
+  s_b929662a22e8e6::t_1f29b4e2061072 20,57,64-66,74
+crates/integrations/connectors/core/src/service.rs
+  s_b929662a22e8e6::t_1f29b4e2061072 3,6,14-15,216,339,357,367,435,457,463,475,480,486,492,496
+  s_b929662a22e8e6::t_33aa32c1444a69 437-438,469
+  s_b929662a22e8e6::t_20e4c1e0cd088c 874,878
+  s_b929662a22e8e6::t_e64cc90859085e 800-803
+crates/importers/import_asana/src/client/test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 492
+  s_b929662a22e8e6::t_1bd5cc7d174eff 476,490,495,500
+services/agent_harness_service/src/code_mode/connected_apps/test.rs
+  s_b929662a22e8e6::t_20e4c1e0cd088c 106
+  s_b929662a22e8e6::t_2bae988273b806 102-103,178
+crates/integrations/connectors/core/AGENTS.md
+  s_b929662a22e8e6::t_db002623bd9676 7,10
+crates/integrations/connectors/core/src/catalog.rs
+  s_b929662a22e8e6::t_1f29b4e2061072 1,3-4
+crates/importers/import_asana/AGENTS.md
+  s_b929662a22e8e6::t_e816f2cec264d8 38-39
+crates/integrations/connectors/outbound/src/native/source/test.rs
+  s_b929662a22e8e6::t_573cb53bf53769 414
+docs/agent-guide/settings.md
+  s_b929662a22e8e6::t_810698a1c70ac0 967-971
+---
+{
+  "schema_version": "authorship/3.0.0",
+  "git_ai_version": "1.7.7",
+  "base_commit_sha": "ff8b526baf3b6e4d76b6448601a265669a490030",
+  "prompts": {},
+  "sessions": {
+    "s_b929662a22e8e6": {
+      "agent_id": {
+        "tool": "codex",
+        "id": "01a2563f-0056-7733-8fad-efdb7c1ba5cf",
+        "model": "gpt-6-astra"
+      },
+      "human_author": "Eric Hayes <56524199+ehayes2000@users.noreply.github.com>"
+    }
+  }
+}
