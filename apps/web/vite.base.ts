@@ -689,6 +689,11 @@ export const createAppViteConfig = (): UserConfigFn => {
       process.env.VITE_LOCAL_SERVERS === 'ALL' &&
       process.env.VITE_LOCAL_BACKEND_ORIGIN === 'same-origin' &&
       process.env.VITE_LOCAL_ONLY === 'true';
+    // Vite's experimental full-bundle dev server: Rolldown serves bundled
+    // chunks instead of one request per module. Off by default;
+    // MACRO_DEV_BUNDLED=true opts in.
+    const bundledDev =
+      command === 'serve' && process.env.MACRO_DEV_BUNDLED === 'true';
 
     return {
       base: command === 'serve' ? '/' : '/app',
@@ -726,6 +731,7 @@ export const createAppViteConfig = (): UserConfigFn => {
       ],
       define: defineEnv(ENV_MODE, command),
       clearScreen: false,
+      experimental: { bundledDev },
       worker: {
         format: 'es',
         plugins: () => [
@@ -757,6 +763,13 @@ export const createAppViteConfig = (): UserConfigFn => {
         reportCompressedSize: false,
         rolldownOptions: {
           input: HTML_ENTRIES,
+          // Bundled dev bundles the whole app up front. Its lazy compilation
+          // of dynamic imports replaces a module that is also imported
+          // statically (lib/analytics, the access-request queries) with a
+          // proxy that lacks its exports, and the build fails.
+          ...(bundledDev && {
+            experimental: { devMode: { lazy: false } },
+          }),
           // KaTeX and PDF.js are now reachable through lazy boundaries. Let
           // Rolldown place them naturally; forcing lazy code into named chunks
           // hoists shared CommonJS helpers into those chunks and makes the

@@ -108,6 +108,14 @@ certificate warning: Chrome caches nothing from a site with a certificate error.
 Vite's defaults. Source-map extraction inspects only the final map trailer,
 so multi-megabyte generated modules and dependency maps remain safe to serve.
 
+`MACRO_DEV_BUNDLED=true bun run dev` tries Vite's experimental bundled dev
+server: Rolldown bundles the whole app before the first page, then serves about
+50 files instead of about 5,000 modules. Reloads take under 2 s instead of about
+4 s, but every server start bundles from scratch, so the first page takes about
+twice as long as the default server. Edits that no module accepts reload the
+page instead of updating through a parent module. Dynamic imports are bundled
+up front because its lazy compilation fails on this app.
+
 ## Run the local stack
 
 The local stack runs without Doppler. It runs Postgres, Redis, LocalStack, OpenSearch, Kafka, and FusionAuth in Docker, with dummy AWS credentials and fixed test secrets.
