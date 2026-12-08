@@ -23,6 +23,19 @@ async fn client(
     server: &MockServer,
     permissions: serde_json::Value,
 ) -> GithubPullRequestImageClient<MockGithubSyncRepo, GithubSyncClientImpl> {
+    let minted = ResponseTemplate::new(201).set_body_json(serde_json::json!({
+        "token": "repository-read-token",
+        "expires_at": "2030-01-01T00:00:00Z"
+    }));
+    client_minting(server, permissions, minted).await
+}
+
+/// [`client`] whose token mint GitHub answers with `minted`.
+async fn client_minting(
+    server: &MockServer,
+    permissions: serde_json::Value,
+    minted: ResponseTemplate,
+) -> GithubPullRequestImageClient<MockGithubSyncRepo, GithubSyncClientImpl> {
     let mut installations = MockGithubSyncRepo::new();
     installations
         .expect_get_installation_sources()
@@ -45,10 +58,7 @@ async fn client(
             "repositories": ["repo"],
             "permissions": permissions
         })))
-        .respond_with(ResponseTemplate::new(201).set_body_json(serde_json::json!({
-            "token": "repository-read-token",
-            "expires_at": "2030-01-01T00:00:00Z"
-        })))
+        .respond_with(minted)
         .expect(1)
         .mount(server)
         .await;
@@ -291,4 +301,62 @@ fn refusals_and_outages_map_to_their_own_errors() {
             ..
         })
     ));
+}
+
+#[tokio::test]
+async fn github_throttling_or_failing_a_token_mint_is_upstream() {
+    for (status, throttled) in [(429, true), (503, false)] {
+        let server = MockServer::start().await;
+        let reader = client_minting(
+            &server,
+            serde_json::json!({ "pull_requests": "read" }),
+            ResponseTemplate::new(status).set_body_string("{}"),
+        )
+        .await;
+
+        let error = reader
+            .read(
+                &user(),
+                &pull_request(),
+                PullRequestBody::Description,
+                attachment(),
+            )
+            .await
+            .unwrap_err();
+
+        match error {
+            GithubPullRequestImageError::Upstream(UpstreamError { failure, .. }) => assert_eq!(
+                matches!(failure, UpstreamFailure::RateLimited { .. }),
+                throttled,
+                "status {status}"
+            ),
+            other => panic!("status {status} gave {other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn a_refused_token_mint_is_not_upstream() {
+    let server = MockServer::start().await;
+    let reader = client_minting(
+        &server,
+        serde_json::json!({ "pull_requests": "read" }),
+        ResponseTemplate::new(422).set_body_string("{}"),
+    )
+    .await;
+
+    let error = reader
+        .read(
+            &user(),
+            &pull_request(),
+            PullRequestBody::Description,
+            attachment(),
+        )
+        .await
+        .unwrap_err();
+
+    assert!(
+        matches!(error, GithubPullRequestImageError::Other(_)),
+        "{error:?}"
+    );
 }

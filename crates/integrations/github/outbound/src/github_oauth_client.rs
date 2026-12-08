@@ -46,7 +46,7 @@ fn transport_error(error: reqwest::Error) -> GithubError {
 
 /// A response the call did not expect: GitHub throttling or failing is
 /// upstream; anything else is ours to look into.
-async fn unexpected_response(response: reqwest::Response, context: &str) -> GithubError {
+pub(crate) async fn unexpected_response(response: reqwest::Response, context: &str) -> GithubError {
     let status = response.status();
     let headers = response.headers().clone();
     let body = response_text(response).await;

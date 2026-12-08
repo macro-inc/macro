@@ -123,15 +123,13 @@ impl GithubSyncClientImpl {
             .await
             .map_err(|e| GithubError::Internal(e.into()))?;
 
-        let status = response.status();
-        if !status.is_success() {
-            let error_body = response
-                .text()
-                .await
-                .unwrap_or_else(|_| "unknown error".to_string());
-            return Err(GithubError::Internal(anyhow::anyhow!(
-                "failed to create a scoped installation access token (status {status}): {error_body}"
-            )));
+        // GitHub throttling or failing is upstream, so callers can tell it from our own errors.
+        if !response.status().is_success() {
+            return Err(crate::github_oauth_client::unexpected_response(
+                response,
+                "failed to create a scoped installation access token",
+            )
+            .await);
         }
 
         response
