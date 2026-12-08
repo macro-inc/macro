@@ -457,6 +457,7 @@ version = "0.1.0"
 dependencies = [
  "lazy-regex",
  "serde",
+ "serde_json",
  "strum 0.27.2",
  "thiserror 2.0.18",
  "tokio",
@@ -4063,15 +4064,19 @@ dependencies = [
 name = "authentication_service_client"
 version = "0.1.0"
 dependencies = [
+ "agent_attribution",
  "anyhow",
  "chrono",
+ "macro_tower_layers",
  "model_error_response",
  "reqwest 0.13.4",
  "serde",
  "shared_types",
  "thiserror 2.0.18",
+ "tokio",
  "tracing",
  "uuid",
+ "wiremock",
  "workspace-hack",
 ]
 
@@ -17920,6 +17925,7 @@ dependencies = [
  "http-body-util",
  "macro_auth",
  "macro_authorization_core",
+ "macro_authorization_outbound",
  "macro_env_var",
  "macro_user_id",
  "model_error_response",
@@ -25438,6 +25444,7 @@ dependencies = [
 name = "shared_types"
 version = "0.1.0"
 dependencies = [
+ "agent_attribution",
  "anyhow",
  "axum",
  "bulk_upload_types",

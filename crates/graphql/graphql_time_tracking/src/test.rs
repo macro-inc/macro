@@ -436,6 +436,10 @@ impl SoupEntityEdges for TestEdges {
         Ok(Vec::new())
     }
 
+    async fn resolve_blocker_tasks(_: &Context<'_>, _: Uuid) -> async_graphql::Result<Vec<String>> {
+        Ok(Vec::new())
+    }
+
     fn from_entity(_: entity_kind::Entity<'static>) -> Self {
         Self { available: true }
     }

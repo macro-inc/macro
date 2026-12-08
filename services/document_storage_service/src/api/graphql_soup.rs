@@ -259,14 +259,13 @@ fn insert_graphql_context_data(
         state.properties_service.clone(),
         read_access.clone(),
     );
-    data.insert(complete_graph::task_dependency_loader(
+    let dependencies = complete_graph::task_dependency_loader(
         macro_user_id.clone(),
         complete_graph::PropertiesTaskDependencyReader::new(
             state.task_dependency_repository.clone(),
-            state.properties_service.clone(),
             state.entity_access_service.clone(),
         ),
-    ));
+    );
     let property_writer = complete_graph::PropertiesEntityPropertyWriter::new(
         state.properties_service.clone(),
         state.entity_access_service.clone(),
@@ -370,6 +369,9 @@ fn insert_graphql_context_data(
     ));
     let properties =
         complete_graph::entity_properties_loader(macro_user_id.clone(), property_reader);
+    // Dependency states read their properties through the same loader as the
+    // entity's `properties` edge, so one read serves both.
+    data.insert(complete_graph::task_state_property_loader(&properties));
     data.insert(complete_graph::email_content_loader(
         macro_user_id.clone(),
         email_content_reader.clone(),
@@ -401,8 +403,10 @@ fn insert_graphql_context_data(
         projections.enable_all_cache(true);
         permissions.enable_all_cache(true);
         properties.enable_all_cache(true);
+        dependencies.enable_all_cache(true);
         data.insert(graphql_soup::SoupPagePrefetch);
     }
+    data.insert(dependencies);
     data.insert(metadata);
     data.insert(projections);
     data.insert(permissions);
