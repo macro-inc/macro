@@ -117,32 +117,6 @@ pub async fn handler(
         }
     }
 
-    // NOTE: Disabled until we fix FE auth setup.
-    // // Decode the JWT (allowing expired) to get the user ID for the advisory lock
-    // let user_id = decode_macro_access_token_allow_expired(&token_context.access_token, &jwt)
-    //     .map_err(|e| {
-    //         // Keeping this log in here to see why we couldn't decode the jwt
-    //         tracing::error!(error=?e, "unable to decode jwt for user id");
-    //         RefreshError::Unauthorized
-    //     })?;
-    //
-    // // Acquire advisory lock to prevent concurrent refresh requests for the same user
-    // let mut txn = db.begin().await.map_err(|e| {
-    //     tracing::error!(error=?e, "unable to start transaction");
-    //     RefreshError::InternalServerError
-    // })?;
-    //
-    // let lock_acquired = try_acquire_user_refresh_xact_lock(&mut txn, &user_id)
-    //     .await
-    //     .map_err(|e| {
-    //         tracing::error!(error=?e, "unable to acquire advisory lock");
-    //         RefreshError::InternalServerError
-    //     })?;
-    //
-    // if !lock_acquired {
-    //     return Err(RefreshError::RefreshInProgress);
-    // }
-
     let start_time = std::time::Instant::now();
     let (access_token, refresh_token) = auth_client
         .refresh_token(&token_context.access_token, &token_context.refresh_token)

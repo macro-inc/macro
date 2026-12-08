@@ -18054,7 +18054,6 @@ dependencies = [
  "messages_outbound",
  "model_owner",
  "non_empty",
- "opensearch_types",
  "permissions_types",
  "pg_conflict_retry",
  "rand 0.9.4",
@@ -18952,18 +18951,6 @@ name = "micromap"
 version = "0.3.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c2a86d3146ed3995b5913c414f6664344b9617457320782e64f0bb44afd49d74"
-
-[[package]]
-name = "microsoft_oauth_grant_db_utils"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "macro_db_migrator",
- "sqlx",
- "tokio",
- "workspace-hack",
-]
 
 [[package]]
 name = "miette"

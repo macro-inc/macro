@@ -25,7 +25,6 @@ members = [
   "crates/accounts/last_online_tracker/core",
   "crates/accounts/last_online_tracker/inbound",
   "crates/accounts/last_online_tracker/outbound",
-  "crates/accounts/microsoft_oauth_grant_db_utils",
   "crates/accounts/native_app_service/core",
   "crates/accounts/native_app_service/inbound",
   "crates/accounts/native_app_service/outbound",

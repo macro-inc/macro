@@ -1509,7 +1509,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -1524,7 +1523,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack"
     ],
     "agent_fold": [
@@ -6588,7 +6586,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -6606,7 +6603,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/types/primitives/subsequence_match",
       "crates/workspace_hack",
       "services/authentication_service"
@@ -9013,7 +9009,6 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -9024,7 +9019,6 @@
       "crates/types/primitives/model_error_response",
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack"
     ],
     "comms_db_client": [
@@ -9671,7 +9665,6 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -9681,7 +9674,6 @@
       "crates/types/primitives/model_error_response",
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
-      "crates/types/primitives/search_cursor_types",
       "crates/types/primitives/subsequence_match",
       "crates/workspace_hack"
     ],
@@ -9755,7 +9747,6 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -9766,7 +9757,6 @@
       "crates/types/primitives/model_error_response",
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
-      "crates/types/primitives/search_cursor_types",
       "crates/types/primitives/subsequence_match",
       "crates/workspace_hack",
       "services/contacts_service"
@@ -9821,7 +9811,6 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -9833,7 +9822,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack",
       "services/convert_service"
     ],
@@ -11396,7 +11384,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -11411,7 +11398,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack",
       "services/deleted_item_poller_service"
     ],
@@ -12277,7 +12263,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -12293,7 +12278,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack",
       "services/document_upload_finalizer_service"
     ],
@@ -12413,7 +12397,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -12428,7 +12411,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack"
     ],
     "documents_core": [
@@ -12757,7 +12739,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -12772,7 +12753,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack"
     ],
     "docx_engine": [
@@ -12915,7 +12895,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -12931,7 +12910,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack",
       "services/docx_unzip_service"
     ],
@@ -14166,7 +14144,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -14183,7 +14160,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/types/primitives/subsequence_match",
       "crates/workspace_hack",
       "services/email_service"
@@ -14365,7 +14341,6 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -14375,7 +14350,6 @@
       "crates/types/primitives/model_error_response",
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack",
       "services/email_suppression_service"
     ],
@@ -19151,7 +19125,6 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -19162,7 +19135,6 @@
       "crates/types/primitives/model_error_response",
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack",
       "services/image_proxy_service"
     ],
@@ -19990,7 +19962,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -20006,7 +19977,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack"
     ],
     "import_tracker_core": [
@@ -20406,7 +20376,6 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -20416,7 +20385,6 @@
       "crates/types/primitives/model_error_response",
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack"
     ],
     "macro_db_migrator": [
@@ -20518,7 +20486,6 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -20528,7 +20495,6 @@
       "crates/types/primitives/model_error_response",
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack"
     ],
     "macro_queues": [
@@ -21065,10 +21031,6 @@
       "crates/types/ids/macro_uuid",
       "crates/types/primitives/cowlike",
       "crates/types/primitives/non_empty",
-      "crates/workspace_hack"
-    ],
-    "microsoft_oauth_grant_db_utils": [
-      "crates/accounts/microsoft_oauth_grant_db_utils",
       "crates/workspace_hack"
     ],
     "mobile_welcome_email_db_client": [
@@ -21692,7 +21654,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -21709,7 +21670,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/types/primitives/subsequence_match",
       "crates/workspace_hack",
       "services/notification_service"
@@ -21984,7 +21944,6 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -21994,7 +21953,6 @@
       "crates/types/primitives/model_error_response",
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack"
     ],
     "permissions_types": [
@@ -24677,7 +24635,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -24693,7 +24650,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack",
       "tooling/seed_cli"
     ],
@@ -25318,7 +25274,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -25334,7 +25289,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/types/primitives/subsequence_match",
       "crates/workspace_hack",
       "services/slack_import_service"
@@ -25551,7 +25505,6 @@
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
       "crates/types/models/notification_state",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/sfs_types",
@@ -25567,7 +25520,6 @@
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
       "crates/types/primitives/s3_key",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack"
     ],
     "sns_client": [
@@ -29090,7 +29042,6 @@
       "crates/types/models/model_file_type",
       "crates/types/models/model_owner",
       "crates/types/models/model_user",
-      "crates/types/models/opensearch_types",
       "crates/types/models/permissions_types",
       "crates/types/models/properties_types",
       "crates/types/models/shared_types",
@@ -29100,7 +29051,6 @@
       "crates/types/primitives/model_error_response",
       "crates/types/primitives/non_empty",
       "crates/types/primitives/pagination_types",
-      "crates/types/primitives/search_cursor_types",
       "crates/workspace_hack",
       "services/user_link_cleanup_service"
     ],
