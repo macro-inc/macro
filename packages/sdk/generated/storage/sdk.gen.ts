@@ -1568,7 +1568,8 @@ export class Sdk extends HeyApiClient {
      * `GET /crm/companies/{company_id}` reads it, without its contacts. Returns
      * a null `company` when the team tracks no company at the domain. A team
      * member with CRM access gets a visible company; admins and owners also get
-     * a hidden one.
+     * a hidden one. Private companies are visible only to their owner; a private
+     * company owned by another member returns null for every team role.
      */
     public getCompanyByDomain<ThrowOnError extends boolean = false>(options: Options<GetCompanyByDomainData, ThrowOnError>): RequestResult<GetCompanyByDomainResponses, GetCompanyByDomainErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetCompanyByDomainResponses, GetCompanyByDomainErrors, ThrowOnError>({ url: '/crm/companies/by-domain', ...options });
@@ -1751,7 +1752,8 @@ export class Sdk extends HeyApiClient {
      * CRM access may create one. A contact filed under a company is refused when
      * that company, or a contact without a company, already has the email as its
      * primary address, and one left without a company when another such contact
-     * has it (409). The team's CRM killswitch must be on (403).
+     * has it (409). Another member's private company domain returns a 409 without
+     * the company's identity. The team's CRM killswitch must be on (403).
      */
     public createCrmTeamContact<ThrowOnError extends boolean = false>(options: Options<CreateCrmTeamContactData, ThrowOnError>): RequestResult<CreateCrmTeamContactResponses, CreateCrmTeamContactErrors, ThrowOnError> {
         return (options.client ?? this.client).post<CreateCrmTeamContactResponses, CreateCrmTeamContactErrors, ThrowOnError>({
@@ -1769,7 +1771,9 @@ export class Sdk extends HeyApiClient {
      * `contact` when no visible contact exists. Any team member may resolve a
      * visible contact; admin/owner callers may also resolve hidden contacts and
      * contacts under hidden companies. Returns 400 when several visible contacts
-     * match; callers must choose an explicit contact ID instead.
+     * match; callers must choose an explicit contact ID instead. Private contacts
+     * and contacts under private companies are visible only to their owner,
+     * regardless of the caller's team role.
      */
     public getContactByEmail<ThrowOnError extends boolean = false>(options: Options<GetContactByEmailData, ThrowOnError>): RequestResult<GetContactByEmailResponses, GetContactByEmailErrors, ThrowOnError> {
         return (options.client ?? this.client).get<GetContactByEmailResponses, GetContactByEmailErrors, ThrowOnError>({ url: '/crm/contacts/by-email', ...options });

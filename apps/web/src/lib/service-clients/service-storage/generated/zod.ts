@@ -8358,7 +8358,8 @@ export const createCrmCompanyResponse = zod
 `GET /crm/companies/{company_id}` reads it, without its contacts. Returns
 a null `company` when the team tracks no company at the domain. A team
 member with CRM access gets a visible company; admins and owners also get
-a hidden one.
+a hidden one. Private companies are visible only to their owner; a private
+company owned by another member returns null for every team role.
  */
 export const getCompanyByDomainQueryParams = zod.object({
   domain: zod
@@ -9773,7 +9774,8 @@ hidden company leaves the contact without a company. Any team member with
 CRM access may create one. A contact filed under a company is refused when
 that company, or a contact without a company, already has the email as its
 primary address, and one left without a company when another such contact
-has it (409). The team's CRM killswitch must be on (403).
+has it (409). Another member's private company domain returns a 409 without
+the company's identity. The team's CRM killswitch must be on (403).
  */
 export const createCrmTeamContactBody = zod
   .object({
@@ -9781,7 +9783,7 @@ export const createCrmTeamContactBody = zod
       .string()
       .nullish()
       .describe(
-        "The contact's email address, of any domain. A company-domain address\nalso links the contact to that domain's company, unless the team\nblocks the domain or the company is hidden. Optional: omit it to add\nthe contact by name only."
+        "The contact's email address, of any domain. A company-domain address\nalso links the contact to that domain's company, unless the team\nblocks the domain or the company is hidden. Optional: omit it to add\nthe contact by name only. Another member's private company reserves its\ndomain: creation is refused even when that domain's mail is blocked."
       ),
     name: zod.string().describe('Display name for the contact.'),
   })
@@ -9876,7 +9878,9 @@ export const createCrmTeamContactResponse = zod
 `contact` when no visible contact exists. Any team member may resolve a
 visible contact; admin/owner callers may also resolve hidden contacts and
 contacts under hidden companies. Returns 400 when several visible contacts
-match; callers must choose an explicit contact ID instead.
+match; callers must choose an explicit contact ID instead. Private contacts
+and contacts under private companies are visible only to their owner,
+regardless of the caller's team role.
  */
 export const getContactByEmailQueryParams = zod.object({
   email: zod

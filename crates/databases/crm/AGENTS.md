@@ -22,9 +22,8 @@ CRM: companies, contacts, pipelines, email population and HTTP/AI/GraphQL surfac
   removal deletes worked-on records; it also needs a move in `move_owned_rows`.
 - Merged records answer to old ids via `crm_company_aliases` and
   `crm_contact_aliases`: act on the receipt's id, not the requested one.
-- `POST /crm/previews` must refuse exactly what GET record reads refuse
-  (`backend_integration_tests/tests/crm/http/previews.rs`). Pipeline names keep
-  the Team-record CRM-access exception, never bypassing private ownership.
+- `POST /crm/previews` follows GET visibility. Pipeline names keep the
+  Team-record CRM-access exception; private records require ownership.
 - A new address, domain or visibility writer adds the transactional hook from
   `companies_repo/email_policy/source_changes.rs`.
 - Contribution and privacy controls stay available to members denied CRM

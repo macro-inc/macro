@@ -7,6 +7,7 @@
 
 /**
  * The company that tracks the domain. Absent when the caller cannot see
-it: an archived company, for a team member.
+it: an archived company for a team member, or another member's private
+company regardless of team role.
  */
 export type CompanyDomainTakenResponseCompanyId = string | null;

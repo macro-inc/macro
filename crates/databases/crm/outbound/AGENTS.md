@@ -1,6 +1,6 @@
 # crm_outbound
 
-The outbound adapters behind the core's ports: storage, queues and external clients. Family guide: [`crm`](../AGENTS.md).
+Outbound storage, queue and client adapters. Family guide: [`crm`](../AGENTS.md).
 
 ## Map
 
@@ -33,6 +33,9 @@ The outbound adapters behind the core's ports: storage, queues and external clie
 
 ## Storage invariants
 
+- Gate private-mail checks with the snapshot's ordered presence probe; keep
+  population's privacy lock through commit and pure-read helpers parallel-safe.
+  Scoped alias probes need runtime addresses, equal bounds and ordering for stale plans.
 - `crm_contact_emails.team_id` is derived from its contact on every alias
   insert/update, including merge reassignment. Contacts do not move between
   teams; extend alias maintenance before introducing a contact-team writer.
