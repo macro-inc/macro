@@ -1,6 +1,6 @@
 import type { Entry } from '@app/lib/split-router';
 import type { SplitRouter } from '@app/lib/split-router/router/create-router';
-import { homeSplitRoute } from '@app/routes/routes';
+import { paneRoute } from '@app/routes/app-route';
 import {
   leaveDeletedEntry,
   showsDocument,
@@ -33,7 +33,7 @@ export async function leaveDeletedTasks(
         if (legacyTask) {
           return router.navigatePane(
             pane,
-            { route: homeSplitRoute, params: {} },
+            { location: { route: paneRoute({ id: 'view-home', params: {} }) } },
             { replace: true }
           );
         }
