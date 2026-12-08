@@ -98,9 +98,15 @@ fn changed_workspace_packages<'a>(
 /// from `.github/services-config.json`'s `internal_rpc` declarations.
 ///
 /// Inactive services (`bootstrap_pending.is_some()` or `deploy_enabled == Some(false)`)
-/// are skipped. When `check_all` is false, an owner is selected only when at
-/// least one changed path touches a package defining one of its binaries or a
-/// crate in that package's transitive normal workspace dependency closure.
+/// are skipped, as are pre-declared owners whose binaries do not yet depend
+/// transitively on any internal `*_rpc` crate or reference
+/// `InternalRpcCredentials` in non-test code (so adding an identity to
+/// `internal-pki` and `.github/services-config.json` before `pulumi up` does
+/// not deadlock CI).
+///
+/// When `check_all` is false, an active RPC-using owner is selected only when
+/// at least one changed path touches a package defining one of its binaries or
+/// a crate in that package's transitive normal workspace dependency closure.
 pub(super) fn rpc_services(
     graph: &PackageGraph,
     changed: &BTreeSet<PathBuf>,
@@ -120,11 +126,6 @@ pub(super) fn rpc_services(
             continue;
         }
         for owner in &config.internal_rpc {
-            if check_all {
-                result.insert(owner.identity.clone(), owner.doppler_project.clone());
-                continue;
-            }
-
             let owner_package_ids: Vec<&PackageId> = owner
                 .binaries
                 .iter()
@@ -137,13 +138,48 @@ pub(super) fn rpc_services(
             }
 
             let closure = graph
-                .query_forward(owner_package_ids)
+                .query_forward(owner_package_ids.iter().copied())
                 .context("querying workspace dependency closure for internal_rpc binaries")?
                 .resolve_with_fn(|_, link| link.normal().is_present() && link.to().in_workspace());
 
-            if closure
+            let uses_rpc_crate = closure
                 .packages(DependencyDirection::Forward)
-                .any(|package| changed_packages.contains(package.id()))
+                .any(|package| {
+                    !owner_package_ids.contains(&package.id())
+                        && is_internal_rpc_service_crate(package.name())
+                });
+
+            let loads_credentials = if uses_rpc_crate {
+                false
+            } else {
+                let mut found = false;
+                for binary in &owner.binaries {
+                    let Some(package_ids) = binary_packages.get(binary.as_str()) else {
+                        continue;
+                    };
+                    for package_id in package_ids {
+                        if !find_internal_rpc_credentials_hits(graph, package_id, binary)?
+                            .is_empty()
+                        {
+                            found = true;
+                            break;
+                        }
+                    }
+                    if found {
+                        break;
+                    }
+                }
+                found
+            };
+
+            if !uses_rpc_crate && !loads_credentials {
+                continue;
+            }
+
+            if check_all
+                || closure
+                    .packages(DependencyDirection::Forward)
+                    .any(|package| changed_packages.contains(package.id()))
             {
                 result.insert(owner.identity.clone(), owner.doppler_project.clone());
             }
@@ -337,14 +373,50 @@ pub(super) fn validate_certificate(
     Ok(())
 }
 
-#[cfg(test)]
-pub(super) const INTERNAL_RPC_CREDENTIALS_IDENT: &str = "InternalRpcCredentials";
+const INTERNAL_RPC_CREDENTIALS_IDENT: &str = "InternalRpcCredentials";
 
 /// Workspace crates whose name ends in `_rpc` but that are transport or
 /// non-Doppler-provisioned host crates rather than internal CA-mTLS services.
-#[cfg(test)]
 fn is_internal_rpc_service_crate(name: &str) -> bool {
     name.ends_with("_rpc") && !matches!(name, "macro_rpc" | "firecracker_host_rpc")
+}
+
+/// Find non-test `.rs` files in `package_id` (including `binary`'s build target
+/// source if it sits outside `src/`) that reference `InternalRpcCredentials`.
+fn find_internal_rpc_credentials_hits(
+    graph: &PackageGraph,
+    package_id: &PackageId,
+    binary: &str,
+) -> Result<Vec<PathBuf>> {
+    let package = graph
+        .metadata(package_id)
+        .context("resolving workspace package metadata")?;
+    let Some(pkg_dir) = package.manifest_path().parent() else {
+        return Ok(Vec::new());
+    };
+    let src_dir = pkg_dir.join("src").into_std_path_buf();
+    let mut hit_files = Vec::new();
+    if src_dir.is_dir() {
+        collect_non_test_ident_hits(&src_dir, INTERNAL_RPC_CREDENTIALS_IDENT, &mut hit_files)?;
+    }
+
+    for target in package.build_targets() {
+        if matches!(target.id(), BuildTargetId::Binary(name) if name == binary) {
+            let target_path = target.path().as_std_path();
+            if !target_path.starts_with(&src_dir)
+                && target_path.is_file()
+                && !is_test_file_name(target_path)
+            {
+                let source = std::fs::read_to_string(target_path)
+                    .with_context(|| format!("reading {}", target_path.display()))?;
+                if non_test_source_references_ident(&source, INTERNAL_RPC_CREDENTIALS_IDENT) {
+                    hit_files.push(target_path.to_path_buf());
+                }
+            }
+        }
+    }
+
+    Ok(hit_files)
 }
 
 /// Assert that every active deployed binary/lambda whose non-test source tree
@@ -376,41 +448,7 @@ pub(super) fn validate_internal_rpc_credentials_usage(
                 continue;
             };
             for package_id in package_ids {
-                let package = graph
-                    .metadata(package_id)
-                    .context("resolving workspace package metadata")?;
-                let Some(pkg_dir) = package.manifest_path().parent() else {
-                    continue;
-                };
-                let src_dir = pkg_dir.join("src").into_std_path_buf();
-                let mut hit_files = Vec::new();
-                if src_dir.is_dir() {
-                    collect_non_test_ident_hits(
-                        &src_dir,
-                        INTERNAL_RPC_CREDENTIALS_IDENT,
-                        &mut hit_files,
-                    )?;
-                }
-
-                for target in package.build_targets() {
-                    if matches!(target.id(), BuildTargetId::Binary(name) if name == binary) {
-                        let target_path = target.path().as_std_path();
-                        if !target_path.starts_with(&src_dir)
-                            && target_path.is_file()
-                            && !is_test_file_name(target_path)
-                        {
-                            let source = std::fs::read_to_string(target_path)
-                                .with_context(|| format!("reading {}", target_path.display()))?;
-                            if non_test_source_references_ident(
-                                &source,
-                                INTERNAL_RPC_CREDENTIALS_IDENT,
-                            ) {
-                                hit_files.push(target_path.to_path_buf());
-                            }
-                        }
-                    }
-                }
-
+                let hit_files = find_internal_rpc_credentials_hits(graph, package_id, binary)?;
                 if !hit_files.is_empty() {
                     let files = hit_files
                         .iter()
@@ -494,7 +532,6 @@ pub(super) fn validate_transitive_rpc_crate_callers(
     Ok(())
 }
 
-#[cfg(test)]
 fn is_test_file_name(path: &Path) -> bool {
     matches!(
         path.file_name().and_then(|name| name.to_str()),
@@ -502,7 +539,6 @@ fn is_test_file_name(path: &Path) -> bool {
     )
 }
 
-#[cfg(test)]
 fn collect_non_test_ident_hits(dir: &Path, ident: &str, hits: &mut Vec<PathBuf>) -> Result<()> {
     let mut entries: Vec<PathBuf> = std::fs::read_dir(dir)
         .with_context(|| format!("reading directory {}", dir.display()))?
@@ -535,8 +571,7 @@ fn collect_non_test_ident_hits(dir: &Path, ident: &str, hits: &mut Vec<PathBuf>)
 
 /// Scan Rust source for whole-word references to `target_ident`, skipping
 /// comments, string/char literals, and items annotated with `#[cfg(test)]`.
-#[cfg(test)]
-pub(super) fn non_test_source_references_ident(source: &str, target_ident: &str) -> bool {
+fn non_test_source_references_ident(source: &str, target_ident: &str) -> bool {
     let bytes = source.as_bytes();
     let mut index = 0;
 
@@ -574,7 +609,6 @@ pub(super) fn non_test_source_references_ident(source: &str, target_ident: &str)
     false
 }
 
-#[cfg(test)]
 fn skip_trivia_or_literal(bytes: &[u8], index: usize) -> Option<usize> {
     let byte = bytes[index];
 
@@ -653,7 +687,6 @@ fn skip_trivia_or_literal(bytes: &[u8], index: usize) -> Option<usize> {
     None
 }
 
-#[cfg(test)]
 fn try_skip_raw_string(bytes: &[u8], index: usize) -> Option<usize> {
     let prefix_end = if bytes[index] == b'r' {
         index + 1
@@ -687,7 +720,6 @@ fn try_skip_raw_string(bytes: &[u8], index: usize) -> Option<usize> {
     Some(bytes.len())
 }
 
-#[cfg(test)]
 fn skip_quoted(bytes: &[u8], mut cursor: usize, quote: u8) -> usize {
     while cursor < bytes.len() {
         if bytes[cursor] == b'\\' {
@@ -702,7 +734,6 @@ fn skip_quoted(bytes: &[u8], mut cursor: usize, quote: u8) -> usize {
     bytes.len()
 }
 
-#[cfg(test)]
 fn read_balanced_brackets(bytes: &[u8], open_index: usize) -> Option<(&str, usize)> {
     if bytes.get(open_index) != Some(&b'[') {
         return None;
@@ -728,7 +759,6 @@ fn read_balanced_brackets(bytes: &[u8], open_index: usize) -> Option<(&str, usiz
     Some((body, cursor))
 }
 
-#[cfg(test)]
 fn is_cfg_test_attribute(attr_body: &str) -> bool {
     let compact: String = attr_body
         .chars()
@@ -761,7 +791,6 @@ fn is_cfg_test_attribute(attr_body: &str) -> bool {
     &inner[start..] == "test"
 }
 
-#[cfg(test)]
 fn skip_cfg_test_item(bytes: &[u8], mut cursor: usize) -> usize {
     // Skip any whitespace, comments, or stacked outer attributes before the item.
     while cursor < bytes.len() {
@@ -814,7 +843,6 @@ fn skip_cfg_test_item(bytes: &[u8], mut cursor: usize) -> usize {
     bytes.len()
 }
 
-#[cfg(test)]
 fn read_identifier(bytes: &[u8], index: usize) -> Option<(&str, usize)> {
     let start = if bytes[index] == b'r'
         && bytes.get(index + 1) == Some(&b'#')

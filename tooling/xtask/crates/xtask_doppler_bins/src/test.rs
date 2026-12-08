@@ -374,9 +374,15 @@ fn declared_internal_rpc_binaries_exist_in_inventory() {
     let services = read_services(&graph).unwrap();
     rpc::validate_inventory_declarations(&graph, &services).unwrap();
 
-    let active_owners = rpc::rpc_services(&graph, &BTreeSet::new(), &services, true).unwrap();
+    let active_declarations: BTreeMap<String, String> = services
+        .services
+        .values()
+        .filter(|service| service.is_active())
+        .flat_map(|service| service.internal_rpc.iter())
+        .map(|owner| (owner.identity.clone(), owner.doppler_project.clone()))
+        .collect();
     assert_eq!(
-        active_owners,
+        active_declarations,
         BTreeMap::from([
             (
                 "agent-harness-service".to_owned(),
@@ -644,6 +650,16 @@ fn undeclared_internal_rpc_credentials_load_fails_and_ignores_tests() {
 fn rpc_services_scopes_incrementally_across_binaries_and_transitive_deps() {
     let dir = TempWorkspaceDir::new("incremental_scope");
     let graph = synthetic_graph(&dir.path);
+
+    // `safe_service` has no `*_rpc` dependency (only `macro_rpc` + `firecracker_host_rpc`),
+    // but loads `InternalRpcCredentials` directly in non-test code.
+    dir.write(
+        "services/safe_service/src/main.rs",
+        "fn main() { let _ = macro_rpc::tls::InternalRpcCredentials::load(); }\n",
+    );
+    // `unrelated_service` is pre-declared before it loads credentials or depends on `*_rpc`.
+    dir.write("services/unrelated_service/src/main.rs", "fn main() {}\n");
+
     let services: ServicesConfig = serde_json::from_value(serde_json::json!({
         "services": {
             "app-service": {
@@ -652,6 +668,22 @@ fn rpc_services_scopes_incrementally_across_binaries_and_transitive_deps() {
                     "identity": "app-service",
                     "doppler_project": "app-doppler",
                     "binaries": ["app_service"]
+                }]
+            },
+            "creds-only-service": {
+                "deploy_binaries": ["safe_service"],
+                "internal_rpc": [{
+                    "identity": "creds-only-service",
+                    "doppler_project": "creds-only-doppler",
+                    "binaries": ["safe_service"]
+                }]
+            },
+            "predeclared-service": {
+                "deploy_binaries": ["unrelated_service"],
+                "internal_rpc": [{
+                    "identity": "predeclared-service",
+                    "doppler_project": "predeclared-doppler",
+                    "binaries": ["unrelated_service"]
                 }]
             },
             "disabled-service": {
@@ -676,48 +708,61 @@ fn rpc_services_scopes_incrementally_across_binaries_and_transitive_deps() {
     }))
     .unwrap();
 
-    // `check_all = true` includes active owners and skips disabled/pending services.
+    // `check_all = true` validates active RPC-using owners (transitive `*_rpc` OR
+    // `InternalRpcCredentials` usage) and skips pre-declared, disabled, and pending services.
     assert_eq!(
         rpc::rpc_services(&graph, &BTreeSet::new(), &services, true).unwrap(),
-        BTreeMap::from([("app-service".to_owned(), "app-doppler".to_owned())])
+        BTreeMap::from([
+            ("app-service".to_owned(), "app-doppler".to_owned()),
+            (
+                "creds-only-service".to_owned(),
+                "creds-only-doppler".to_owned(),
+            ),
+        ])
     );
 
-    // Changing a transitive workspace dependency (`billing_rpc`, two hops away) selects `app-service`.
+    // Changing a transitive workspace dependency (`billing_rpc`, two hops away) selects only `app-service`.
     let transitive_change = BTreeSet::from([dir.path.join("crates/billing_rpc/src/lib.rs")]);
     assert_eq!(
         rpc::rpc_services(&graph, &transitive_change, &services, false).unwrap(),
         BTreeMap::from([("app-service".to_owned(), "app-doppler".to_owned())])
     );
 
+    // Changing the credentials-only service's source selects only `creds-only-service`.
+    let creds_only_change = BTreeSet::from([dir.path.join("services/safe_service/src/main.rs")]);
+    assert_eq!(
+        rpc::rpc_services(&graph, &creds_only_change, &services, false).unwrap(),
+        BTreeMap::from([(
+            "creds-only-service".to_owned(),
+            "creds-only-doppler".to_owned(),
+        )])
+    );
+
     // Changing an unrelated package selects nothing.
-    let unrelated_change =
-        BTreeSet::from([dir.path.join("services/unrelated_service/src/main.rs")]);
+    let unrelated_change = BTreeSet::from([dir.path.join("services/dev_only_service/src/main.rs")]);
     assert!(
         rpc::rpc_services(&graph, &unrelated_change, &services, false)
             .unwrap()
             .is_empty()
     );
 
-    // Real workspace check: multi-binary `email-service` owner triggers when `email_focus_worker`
-    // changes, while undeclared sibling `slack_import_worker` does not trigger DSS.
-    let real_graph = build_graph(true).unwrap();
-    let real_root = real_graph.workspace().root();
-    let real_services = read_services(&real_graph).unwrap();
-
-    let focus_change = BTreeSet::from([real_root
-        .join("services/email_focus_service/src/main.rs")
-        .into_std_path_buf()]);
+    // Multi-binary owner: changing any sibling binary under the same owner triggers validation.
+    let multi_binary: ServicesConfig = serde_json::from_value(serde_json::json!({
+        "services": {
+            "multi-service": {
+                "deploy_binaries": ["app_service", "unrelated_service"],
+                "internal_rpc": [{
+                    "identity": "multi-service",
+                    "doppler_project": "multi-doppler",
+                    "binaries": ["app_service", "unrelated_service"]
+                }]
+            }
+        }
+    }))
+    .unwrap();
+    let sibling_change = BTreeSet::from([dir.path.join("services/unrelated_service/src/main.rs")]);
     assert_eq!(
-        rpc::rpc_services(&real_graph, &focus_change, &real_services, false).unwrap(),
-        BTreeMap::from([("email-service".to_owned(), "email-service".to_owned())])
-    );
-
-    let slack_worker_change = BTreeSet::from([real_root
-        .join("services/slack_import_service/src/main.rs")
-        .into_std_path_buf()]);
-    assert!(
-        rpc::rpc_services(&real_graph, &slack_worker_change, &real_services, false)
-            .unwrap()
-            .is_empty()
+        rpc::rpc_services(&graph, &sibling_change, &multi_binary, false).unwrap(),
+        BTreeMap::from([("multi-service".to_owned(), "multi-doppler".to_owned())])
     );
 }

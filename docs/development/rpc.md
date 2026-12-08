@@ -66,15 +66,20 @@ root under `services/**` and injects credentials or clients into library crates
 under `crates/**` (enforced by ast-grep).
 
 The Doppler CI job validates every active `internal_rpc` owner in
-`.github/services-config.json` in both `dev` and `prd`, re-checking an owner
-whenever a change touches one of its binaries or any crate in its transitive
-normal workspace dependency closure. Offline tests in `xtask_doppler_bins`
-verify that every active binary referencing `InternalRpcCredentials` or
-transitively depending on an internal `*_rpc` crate is declared under
-`internal_rpc`, and `infra/stacks/internal-pki/certificates.test.ts` enforces
-parity between `doppler-projects.ts` and `.github/services-config.json`. For
-multi-service tests, enable `macro_rpc`'s `test-support` feature and issue each
-service a leaf from one `InternalRpcAuthority` per scenario.
+`.github/services-config.json` whose declared binaries transitively depend on
+an internal `*_rpc` crate or reference `InternalRpcCredentials` in non-test
+code, checking both `dev` and `prd` whenever `check_all` triggers or a change
+touches one of those binaries or its transitive normal workspace dependency
+closure. Pre-declared identities whose binaries do not yet use internal RPC are
+skipped until their first `*_rpc` dependency or credential load lands, so
+`internal-pki` entries can merge before `pulumi up`. Offline tests in
+`xtask_doppler_bins` verify that every active binary referencing
+`InternalRpcCredentials` or transitively depending on an internal `*_rpc` crate
+is declared under `internal_rpc`, and
+`infra/stacks/internal-pki/certificates.test.ts` enforces parity between
+`doppler-projects.ts` and `.github/services-config.json`. For multi-service
+tests, enable `macro_rpc`'s `test-support` feature and issue each service a
+leaf from one `InternalRpcAuthority` per scenario.
 
 Serve through `InternalRpcLoadBalancer` on a dedicated port and allow ingress
 from the caller task security groups. Deploy the listener and register it as a
