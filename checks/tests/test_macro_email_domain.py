@@ -38,6 +38,9 @@ class MacroEmailDomain(unittest.TestCase):
     def test_clean_tree_ignores_untracked_files_and_prose(self) -> None:
         self.write_tracked("src/lib.rs", 'const DOMAIN: &str = "@example.com";\n')
         self.write_tracked("docs/guide.md", "Historical domain: @macro.com\n")
+        self.write_tracked("apps/docs/teams.mdx", "Historical domain: @macro.com\n")
+        self.write_tracked("postmortems/incident.md", "Historical domain: @macro.com\n")
+        self.write_tracked("src/README.md", "Historical domain: @macro.com\n")
         (self.root / "untracked.py").write_text('DOMAIN = "@macro.com"\n', encoding="utf-8")
         self.assertEqual(self.run_check({}), (0, ""))
 
@@ -49,7 +52,15 @@ class MacroEmailDomain(unittest.TestCase):
         self.write_tracked("infra/settings.json", '{\n  "domain": "@MACRO.COM"\n}\n')
         code, output = self.run_check({})
         self.assertEqual(code, 1)
-        self.assertIn("infra/settings.json:2: @macro.com count is 1", output)
+        self.assertIn("infra/settings.json: @macro.com count is 1 (+1 vs baseline of 0)", output)
+        self.assertIn("use real feature flags to do this", output)
+
+    def test_runtime_markdown_is_rejected(self) -> None:
+        path = "crates/ai/routines/routine_program/src/code_steps.md"
+        self.write_tracked(path, "Use @macro.com to select accounts.\n")
+        code, output = self.run_check({})
+        self.assertEqual(code, 1)
+        self.assertIn(f"{path}: @macro.com count is 1 (+1 vs baseline of 0)", output)
         self.assertIn("use real feature flags to do this", output)
 
     def test_only_historical_patches_are_excluded(self) -> None:
@@ -57,7 +68,7 @@ class MacroEmailDomain(unittest.TestCase):
         self.write_tracked("nix/active.patch", "+@macro.com\n")
         code, output = self.run_check({})
         self.assertEqual(code, 1)
-        self.assertIn("nix/active.patch:1:", output)
+        self.assertIn("nix/active.patch: @macro.com count is 1", output)
         self.assertNotIn("history.patch", output)
 
     def test_repeated_occurrences_in_unstaged_edit_exceed_budget(self) -> None:
@@ -68,8 +79,8 @@ class MacroEmailDomain(unittest.TestCase):
         )
         code, output = self.run_check({path: 1})
         self.assertEqual(code, 1)
-        self.assertIn(f"{path}:1: @macro.com count is 2", output)
-        self.assertIn("(1 grandfathered); use real feature flags to do this", output)
+        self.assertIn(f"{path}: @macro.com count is 2 (+1 vs baseline of 1)", output)
+        self.assertIn("use real feature flags to do this", output)
 
     def test_lowering_the_count_requires_tightening_the_baseline(self) -> None:
         self.write_tracked("src/legacy.py", 'DOMAIN = "@macro.com"\n')

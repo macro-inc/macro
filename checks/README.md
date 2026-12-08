@@ -33,6 +33,8 @@ directory names without scanning build output or untracked fixtures.
 ## Email domain literals
 
 The [email domain check](checks/python/macro_email_domain.py) rejects new
-`@macro.com` literals in tracked source and configuration, ignoring case.
-Use feature flags for account-specific behavior. When removing existing literals,
-lower the file's baseline count in the check or delete its entry if none remain.
+`@macro.com` literals in tracked source and configuration, including runtime
+Markdown. It ignores case and reports each file's count and how far it exceeds
+its baseline. Use feature flags for account-specific behavior. When removing
+existing literals, lower the file's baseline count in the check or delete its
+entry if none remain.

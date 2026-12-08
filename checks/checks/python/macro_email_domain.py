@@ -8,13 +8,22 @@ import os
 import re
 import subprocess
 import sys
-from collections import defaultdict
+from collections import Counter
 
-# Skip prose, archived patches, snapshots, dependency lockfiles, and the rule's
-# own literals. Everything else is scanned if Git considers it text.
+# Skip documentation Markdown, archived patches, snapshots, dependency
+# lockfiles, and the rule's own literals. Runtime Markdown is scanned.
 EXCLUDED = (
-    "**/*.md",
-    "**/*.mdx",
+    "docs/**/*.md",
+    "docs/**/*.mdx",
+    "apps/docs/**/*.md",
+    "apps/docs/**/*.mdx",
+    "postmortems/**/*.md",
+    "postmortems/**/*.mdx",
+    "**/README.md",
+    "**/AGENTS.md",
+    "**/CLAUDE.md",
+    "CODING.md",
+    "CONTRIBUTING.md",
     "tooling/scripts/crate_moves/hex_splits/*.patch",
     "**/*.snap",
     "**/*.lock",
@@ -498,15 +507,15 @@ BASELINE: dict[str, int] = {
     "tooling/xtask/crates/xtask_local/src/local/kickstart.rs": 1,
 }
 
-# With --null and --line-number Git emits path, NUL, line number, NUL,
-# and one match per line. A tracked path may itself contain a newline.
-MATCH_RECORD = re.compile(rb"([^\0]+)\0([0-9]+)\0[^\n]+\n")
+# Git emits a NUL after the path and a newline after each match.
+MATCH_PATH = re.compile(rb"([^\0]+)\0[^\n]+\n")
 
 
-def match_lines() -> dict[str, list[int]]:
+def match_counts() -> Counter[str]:
     result = subprocess.run(
         [
-            "git", "grep", "--threads=8", "--no-color", "--null", "--line-number",
+            "git", "grep", "--threads=8", "--no-color", "--no-line-number",
+            "--null", "-H",
             "--only-matching", "--fixed-strings", "--ignore-case", "-I",
             "-e", "@macro.com", "--",
             *(f":(exclude,glob){pattern}" for pattern in EXCLUDED),
@@ -516,23 +525,19 @@ def match_lines() -> dict[str, list[int]]:
     if result.returncode not in (0, 1):
         result.check_returncode()
 
-    lines = defaultdict(list)
-    for path, number in MATCH_RECORD.findall(result.stdout):
-        lines[os.fsdecode(path)].append(int(number))
-    return lines
+    return Counter(map(os.fsdecode, MATCH_PATH.findall(result.stdout)))
 
 
 def main() -> int:
-    lines = match_lines()
+    counts = match_counts()
     failed = False
-    for path in sorted(lines.keys() | BASELINE.keys()):
-        matches = lines.get(path, [])
-        count = len(matches)
+    for path in sorted(counts.keys() | BASELINE.keys()):
+        count = counts[path]
         allowed = BASELINE.get(path, 0)
         if count > allowed:
             print(
-                f"{path}:{matches[allowed]}: @macro.com count is {count} "
-                f"({allowed} grandfathered); use real feature flags to do this"
+                f"{path}: @macro.com count is {count} "
+                f"({count - allowed:+d} vs baseline of {allowed}); use real feature flags to do this"
             )
             failed = True
         elif count < allowed:
