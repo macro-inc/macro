@@ -40,6 +40,12 @@ export function ValueEditor(props: {
   title: string;
   /** The desktop popover's width, when its content needs a fixed one. */
   popoverClass?: string;
+  /** A portaled child surface (e.g. a nested picker) that belongs to this editor. */
+  additionalContentRef?: () => HTMLElement | undefined;
+  /** Return `true` when a nested popup handled Escape and the editor should stay open. */
+  onEscape?: () => boolean;
+  /** Optional `tabIndex` override for the desktop menu wrapper element. */
+  contentTabIndex?: number;
   anchor(): DOMRect | undefined;
   trigger: JSX.Element;
   children: JSX.Element;
@@ -59,6 +65,9 @@ export function ValueEditor(props: {
           <Show when={props.open}>
             <EditorPopover
               class={props.popoverClass}
+              additionalContentRef={props.additionalContentRef}
+              onEscape={props.onEscape}
+              contentTabIndex={props.contentTabIndex}
               onClose={() => props.onOpenChange(false)}
             >
               {props.children}
@@ -72,9 +81,10 @@ export function ValueEditor(props: {
         <Dialog
           open
           onOpenChange={props.onOpenChange}
+          additionalContentRef={props.additionalContentRef}
           onEscapeKeyDown={(event) => {
             event.preventDefault();
-            props.onOpenChange(false);
+            if (!props.onEscape?.()) props.onOpenChange(false);
           }}
         >
           <Dialog.Title class="px-3 pt-3 text-base font-semibold">
