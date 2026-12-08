@@ -10,7 +10,7 @@
  * `createLiveQuery` is a document-first wrapper over `createUrqlQuery`. Both
  * are live through the normalized-cache exchange, so existing `createUrqlQuery`
  * callers keep working without migration. See "8. Live query API" in
- * apps/web/docs/graphql-normalized-cache-plan.md.
+ * docs/design/graphql-normalized-cache-plan.md.
  */
 
 import type { AnyVariables, DocumentInput } from '@urql/core';

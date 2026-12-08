@@ -23,7 +23,7 @@ import type { SyncStartArgs } from './sync-protocol';
 
 /**
  * Wire protocol between page contexts and the cache worker (the `CacheHost`
- * RPC from the design doc, apps/web/docs/graphql-normalized-cache-plan.md §4).
+ * RPC from the design doc, docs/design/graphql-normalized-cache-plan.md §4).
  *
  * The browser topology routes page ports through a SharedWorker coordinator
  * to one elected DedicatedWorker engine. Platforms missing the required

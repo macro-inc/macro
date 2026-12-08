@@ -1,7 +1,7 @@
 # graphql-cache
 
 Normalized GraphQL cache with disk-backed persistence for urql. Design doc:
-[`apps/web/docs/graphql-normalized-cache-plan.md`](../../apps/web/docs/graphql-normalized-cache-plan.md).
+[`docs/design/graphql-normalized-cache-plan.md`](../design/graphql-normalized-cache-plan.md).
 
 ## Crates
 
@@ -371,7 +371,7 @@ a subscriber with an unavailable cursor receives a full replacement.
 Web code has one default reactive read per data shape: `createSoupLiveQuery` for
 Soup lists, which feature code reaches through `useSoupItemsQuery`, and
 `createLiveQuery` for other GraphQL documents. See
-[choosing a reactive read](../../apps/web/docs/graphql-normalized-cache-plan.md#choosing-a-reactive-read).
+[choosing a reactive read](../design/graphql-normalized-cache-plan.md#choosing-a-reactive-read).
 
 For Soup, `createSoupLiveQuery` owns network fetching, server pagination, cache
 baselines, and local fallback selection. Its non-suspending `data()` accessor
@@ -436,7 +436,7 @@ tombstones, type changes) and journal barriers re-read the query, rebuild its
 bindings and diff the result against the retained response; only a new root or a
 replacement of most of the response resends it. Teardown, account resets and
 bounded retention discard obsolete bindings and responses. See
-[the live query API guide](../../apps/web/docs/graphql-normalized-cache-plan.md#8-live-query-api)
+[the live query API guide](../design/graphql-normalized-cache-plan.md#8-live-query-api)
 for mutation examples and the distinction between reactive cached fields and
 domain-specific collection membership.
 

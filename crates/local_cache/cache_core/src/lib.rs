@@ -1,6 +1,6 @@
 //! Normalized GraphQL cache engine (Phase 1: pure, native-tested core).
 //!
-//! Design doc: `apps/web/docs/graphql-normalized-cache-plan.md`.
+//! Design doc: `docs/design/graphql-normalized-cache-plan.md`.
 
 pub mod calendar;
 pub mod codec;

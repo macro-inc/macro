@@ -547,7 +547,7 @@ has never loaded the viewer's inboxes shows no cached thread until they load.
 Use full-text search
 for uncached older mail. No new backfill or server name-search fallback is added.
 Email name results come from the normalized GraphQL cache; see the
-[cache guide](../../apps/web/docs/graphql-normalized-cache-plan.md#cached-email-quick-access).
+[cache guide](../design/graphql-normalized-cache-plan.md#cached-email-quick-access).
 
 Category changes and **Search full text for** keep the same input mounted and
 focused. The keyboard's key reads Search (`enterkeyhint="search"`): Return runs

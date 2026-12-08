@@ -13,7 +13,7 @@ new entity kind, see [add-entity.md](add-entity.md).
 Read first: [`crates/graphql/complete_graph/AGENTS.md`](../../crates/graphql/complete_graph/AGENTS.md)
 (the `id` convention, the viewer pattern, the Soup entity interface), the owning
 `crates/graphql/graphql_<domain>/AGENTS.md`, and section 8 of
-[the normalized cache plan](../../apps/web/docs/graphql-normalized-cache-plan.md).
+[the normalized cache plan](../design/graphql-normalized-cache-plan.md).
 
 ## Pick a model to copy
 

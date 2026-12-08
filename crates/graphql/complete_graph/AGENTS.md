@@ -47,4 +47,4 @@ the conventions below are what schema review must check. Walkthrough:
 - Password vault fields are metadata only: `src/sdl_test/passwords.rs` pins
   allowlists and rejects secret-like names on `Password*` types.
 
-`apps/web/docs/graphql-normalized-cache-plan.md`, `crates/client/cache-core/AGENTS.md`
+`docs/design/graphql-normalized-cache-plan.md`, `crates/client/cache-core/AGENTS.md`

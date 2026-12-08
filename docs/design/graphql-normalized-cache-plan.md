@@ -5,7 +5,7 @@ Status: **draft / pre-implementation**
 Implementation note: document-based live projections are implemented on the
 local-resolvers branch; see [Live query API](#8-live-query-api). Earlier sections
 describe the original cache design.
-See [Testing optimistic live queries](graphql-cache-testing.md) for generated
+See [Testing optimistic live queries](../../apps/web/.agents/testing.md#graphql-cache) for generated
 state-machine coverage, replay commands, and remaining confidence boundaries.
 
 ## 1. Problem
@@ -1492,7 +1492,7 @@ Queue inspection on this native build omits copied optimistic data for legacy
 queued drafts, so an older OTA bundle cannot recover that data during rollback;
 authored variables and current-bundle draft recovery metadata remain intact.
 
-[Mutation coverage](../src/lib/queries/mutation-coverage.test.ts) enumerates all
+[Mutation coverage](../../apps/web/src/lib/queries/mutation-coverage.test.ts) enumerates all
 64 mutation documents and fails when a document has no declared strategy.
 Because predictions are keyed by mutation field, it also checks that local
 resolver documents select only resolved fields, and that any other document
@@ -2276,7 +2276,7 @@ then no queued write explains the omission. A queued mark read cannot keep a
 thread trashed through REST listed, while an archive whose Undo is still queued
 keeps the restored row. The existing authoritative-write telemetry covers
 this preparation/write path; no new worker command or database migration is needed.
-See [cached Mail verification](../../../docs/agent-guide/email.md#cached-mail-filtering).
+See [cached Mail verification](../agent-guide/email.md#cached-mail-filtering).
 
 ## Bounded Quick Access search
 
@@ -2290,7 +2290,7 @@ place through the registered 11 to 12 storage step, keeping queued mutations;
 browsers open a fresh `s4.v4.t12` file and do not replay older files' queues.
 Existing cleanup safeguards for those older files remain. That streaming-search
 cutover did not change the record format or schema epoch. See
-[streaming text search](../../../docs/architecture/graphql-cache.md#streaming-text-search)
+[streaming text search](../architecture/graphql-cache.md#streaming-text-search)
 for the memory boundary and native/OPFS verification.
 
 ## Contact cache foundation
@@ -2350,7 +2350,7 @@ clicked rows or accumulate prior pages. Only replaces the whole current group,
 including selected IDs outside the page. Tasks' AI-filter catalog and CRM company
 owner/team semantics have not been changed.
 Remaining ranking end-to-end validation and whole-app acceptance are tracked in
-[the contacts checklist](../../../docs/design/disk-backed-contacts.md).
+[the contacts checklist](./disk-backed-contacts.md).
 
 ### Deterministic person-policy foundation
 
