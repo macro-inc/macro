@@ -179,6 +179,7 @@ test('the more actions menu holds the rest and keeps the toolbar open', async ({
 
   await message.hover();
   await toolbar.getByRole('button', { name: 'More actions' }).click();
+  await page.mouse.move(1, 1);
   await page.keyboard.press('Escape');
   await expect(menu).toBeHidden();
   await expect(

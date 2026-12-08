@@ -320,13 +320,23 @@ function ActionMenuContent(props: ActionMenuProps) {
     (action) => action.id !== 'reply'
   );
 
-  // An action that moves focus (Edit opens its editor) keeps it; only a menu
-  // dismissed without a choice hands focus back to its trigger.
+  // An action that moves focus (Edit opens its editor) keeps it; otherwise
+  // the closing menu hands focus back to its trigger.
   let choseFromMoreMenu = false;
   const handleMoreMenuOpenChange = (isOpen: boolean) => {
-    if (isOpen) choseFromMoreMenu = false;
     setMoreMenuOpen(isOpen);
-    actionMenuVisibility.setPersistent(isOpen || emojiMenuOpen());
+    if (!isOpen) return; // released in handleMoreMenuCloseAutoFocus
+    choseFromMoreMenu = false;
+    actionMenuVisibility.setPersistent(true);
+  };
+  // Keep the toolbar until the menu has handed focus back: with the pointer
+  // gone it would unmount the trigger first and drop focus to the page. The
+  // refocused trigger then holds the toolbar open by focus.
+  const handleMoreMenuCloseAutoFocus = (event: Event) => {
+    if (choseFromMoreMenu) event.preventDefault();
+    queueMicrotask(() =>
+      actionMenuVisibility.setPersistent(moreMenuOpen() || emojiMenuOpen())
+    );
   };
 
   const inlineButtons = () => (
@@ -350,9 +360,7 @@ function ActionMenuContent(props: ActionMenuProps) {
           </Dropdown.Trigger>
           <Dropdown.Content
             class="min-w-40"
-            onCloseAutoFocus={(event: Event) => {
-              if (choseFromMoreMenu) event.preventDefault();
-            }}
+            onCloseAutoFocus={handleMoreMenuCloseAutoFocus}
           >
             <Dropdown.Group>
               <For each={overflowActions}>
