@@ -39,6 +39,9 @@ pub enum AgentSessionError {
     /// Invalid link or channel sharing input.
     #[error("{0}")]
     InvalidSharing(&'static str),
+    /// A default agent or model id that is empty or too long.
+    #[error("{0}")]
+    InvalidAgentDefaults(&'static str),
     /// Explicit owner-team sharing was rejected by the shared policy.
     #[error(transparent)]
     TeamSharing(permissions_types::share_permission::team_share::TeamSharePolicyError),

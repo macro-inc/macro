@@ -1,4 +1,5 @@
 import { SearchBar } from '@app/components/view-shell';
+import { DEFAULT_LANGUAGE } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import {
   ContextMenuContent,
@@ -8,6 +9,7 @@ import {
 } from '@core/component/ContextMenu';
 import { touchHandler } from '@core/directive/touchHandler';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { formatDuration } from '@core/util/duration';
 import External from '@icon/system/regular/arrow-square-out.svg';
 import ArrowsClockwise from '@icon/system/regular/arrows-clockwise.svg';
 import Copy from '@icon/system/regular/copy.svg';
@@ -204,7 +206,7 @@ export function EventTypesPanel(props: {
                 <Link class="size-7 text-ink-muted" />
                 <h2 class="font-semibold">
                   {search()
-                    ? 'No matching event types'
+                    ? 'No matching booking links'
                     : 'Create your first booking link'}
                 </h2>
                 <p class="max-w-sm text-sm text-ink-muted">
@@ -361,7 +363,10 @@ export function EventTypesPanel(props: {
                         })}
                       >
                         <Timer aria-hidden="true" class="size-3" />
-                        {event.durationMinutes}m
+                        {formatDuration(
+                          event.durationMinutes,
+                          DEFAULT_LANGUAGE
+                        )}
                       </Badge>
                       <Badge
                         variant="outline"
@@ -428,7 +433,7 @@ export function EventTypesPanel(props: {
                   <Show when={props.canEdit && removing() === event.id}>
                     <div class="mt-4 flex flex-wrap items-center gap-3 border-t border-edge-muted pt-4">
                       <p class="flex-1 text-sm">
-                        Delete this event type? Existing bookings are kept.
+                        Delete this booking link? Existing bookings are kept.
                       </p>
                       <Button
                         variant="ghost"
@@ -441,7 +446,7 @@ export function EventTypesPanel(props: {
                         disabled={props.saving}
                         onClick={() => props.onDelete(event)}
                       >
-                        Delete event type
+                        Delete booking link
                       </Button>
                     </div>
                   </Show>

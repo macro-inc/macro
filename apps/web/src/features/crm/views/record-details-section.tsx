@@ -75,9 +75,14 @@ export function RecordDetailsSection(props: {
               <Show
                 when={phoneNumbers().enabled && contact().phones !== undefined}
               >
-                <SidePanel.Row label={t('crm.phone')}>
+                {/* Several numbers run over several lines, so the label sits
+                    on the first, as on the Email row. */}
+                <span class="self-start truncate pt-1.5 text-ink-muted touch:pt-3">
+                  {t('crm.phone')}
+                </span>
+                <div class="min-w-0 self-start py-0.5">
                   <ContactPhonesField contact={contact()} surface="details" />
-                </SidePanel.Row>
+                </div>
               </Show>
               <Show when={contact().linkedinUrl !== undefined}>
                 <SidePanel.Row label={t('crm.linkedin')}>

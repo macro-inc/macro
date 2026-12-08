@@ -1224,6 +1224,21 @@ export type DraftReplyErrorBody = {
 };
 
 /**
+ * Optional guidance supplied by the person in the inline composer.
+ */
+export type DraftReplyInput = {
+    /**
+     * The current composer text to rewrite, including unsaved edits. When
+     * present, generation returns text for the composer without saving a draft.
+     */
+    current_draft?: string | null;
+    /**
+     * What the reply should say; empty lets the model decide.
+     */
+    instruction?: string | null;
+};
+
+/**
  * A reply draft Macro wrote, as the thread shows it.
  */
 export type DraftReplyOrigin = {
@@ -1261,12 +1276,16 @@ export type DraftReplyResponse = {
      * Why nothing was written ahead of time.
      */
     reason?: string | null;
+    /**
+     * Replacement body for an inline rewrite; absent for older servers.
+     */
+    text?: string | null;
 };
 
 /**
  * What a draft request did.
  */
-export type DraftReplyResult = 'created' | 'existing' | 'skipped';
+export type DraftReplyResult = 'created' | 'rewritten' | 'existing' | 'skipped';
 
 /**
  * A person's Draft reply settings. An absent model means the free model,
@@ -1916,7 +1935,16 @@ export type Link = {
      */
     photo_url?: string | null;
     provider: UserProvider;
+    /**
+     * Whether the inbox was disconnected and its data is still being deleted
+     * in the background. It leaves the list once that finishes.
+     */
+    removing: boolean;
     settings: Settings;
+    /**
+     * Reports `INACTIVE` while the inbox is being removed: clients released
+     * before `removing` existed only know these values.
+     */
     sync_status: SyncStatus;
     /**
      * Messages whose headers could not be read; full scans retry them.
@@ -4963,7 +4991,7 @@ export type GetThreadCalendarInvitationsResponses = {
 export type GetThreadCalendarInvitationsResponse = GetThreadCalendarInvitationsResponses[keyof GetThreadCalendarInvitationsResponses];
 
 export type DraftReplyData = {
-    body?: never;
+    body?: null | DraftReplyInput;
     path: {
         /**
          * A thread in one of the caller's own inboxes

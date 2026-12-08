@@ -271,6 +271,12 @@ macro_event_broker_core::declare_topics!(DeclaredMacroEvent: AgentSessionMacroEv
 type HarnessKafkaAdapter = KafkaConsumerAdapter<AgentHarnessConsumerGroup, DeclaredMacroEvent>;
 type HarnessConsumer = MacroEventConsumerService<DeclaredMacroEvent, HarnessKafkaAdapter>;
 
+/// The model a stored chat choice runs on: itself while the chat catalog
+/// offers it, else its release channel's current release there.
+fn current_chat_model(model: &str) -> &str {
+    agent_loop::current_model(model, ai_chat_core::models::CHAT_MODELS)
+}
+
 fn commit_message(consumer: &HarnessConsumer, message: &BorrowedMessage<'_>) -> anyhow::Result<()> {
     consumer
         .inner()
@@ -479,7 +485,7 @@ pub async fn run() -> anyhow::Result<()> {
         email_reply_writer_core::ModelCatalog {
             free: ai_chat_core::models::FREE_MODEL,
             offered: ai_chat_core::models::model_access::CHAT_MODELS,
-            current: ai_chat_core::models::model_access::current_model,
+            current: current_chat_model,
         },
         Arc::new(scheduling::EntitlementPlans(
             ai_billing_outbound::composition::pg_entitlement_source(

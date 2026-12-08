@@ -4,6 +4,8 @@ use email_core::mailbox::{gmail_history::*, lifecycle::InboxLifecycleEffect};
 #[cfg(test)]
 mod test;
 
+const MAX_INSERT_ROWS_PER_STATEMENT: usize = 500;
+
 impl GmailHistoryRepository for PgMailboxSync {
     async fn commit_history(
         &self,
@@ -24,15 +26,28 @@ impl GmailHistoryRepository for PgMailboxSync {
         if current.history_id != expected {
             return Err(MailboxError::Stale);
         }
-        for item in work {
-            let payload =
-                serde_json::to_value(InboxLifecycleEffect::GmailHistory { work: item.clone() })
-                    .map_err(|_| MailboxError::Persistence)?;
+        let batch_count = work.len().div_ceil(GMAIL_HISTORY_BATCH_SIZE);
+        let mut ids = Vec::with_capacity(batch_count);
+        let mut payloads = Vec::with_capacity(batch_count);
+        for chunk in work.chunks(GMAIL_HISTORY_BATCH_SIZE) {
+            ids.push(macro_uuid::generate_uuid_v7());
+            payloads.push(
+                serde_json::to_value(InboxLifecycleEffect::GmailHistoryBatch {
+                    work: chunk.to_vec(),
+                })
+                .map_err(|_| MailboxError::Persistence)?,
+            );
+        }
+        for (id_chunk, payload_chunk) in ids
+            .chunks(MAX_INSERT_ROWS_PER_STATEMENT)
+            .zip(payloads.chunks(MAX_INSERT_ROWS_PER_STATEMENT))
+        {
             sqlx::query!(
-                "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload) VALUES($1,$2,$3)",
-                macro_uuid::generate_uuid_v7(),
+                "INSERT INTO email_mailbox_lifecycle_outbox(id,link_id,payload) \
+                 SELECT id,$1,payload FROM UNNEST($2::uuid[],$3::jsonb[]) AS batch(id,payload)",
                 link,
-                payload
+                id_chunk,
+                payload_chunk,
             )
             .execute(&mut *tx)
             .await

@@ -128,6 +128,9 @@ pub async fn run_health<R: MailboxProgressRepository>(
     }
 }
 
+/// How often a lifecycle publisher looks for inbox removals that stalled.
+const STALLED_REMOVAL_SWEEP: Duration = Duration::from_secs(10 * 60);
+
 pub async fn run_lifecycle<R, E>(
     service: email_core::mailbox::lifecycle::InboxLifecycleService<R, E>,
     cancellation: CancellationToken,
@@ -136,14 +139,28 @@ pub async fn run_lifecycle<R, E>(
     E: email_core::mailbox::lifecycle::InboxLifecycleEffects,
 {
     use futures::{StreamExt, stream};
+    let mut next_sweep = tokio::time::Instant::now();
+    // A restart safely revisits the first page; queued deletes prevent duplicates.
+    let mut removal_cursor = None;
     loop {
+        if tokio::time::Instant::now() >= next_sweep {
+            next_sweep = tokio::time::Instant::now() + STALLED_REMOVAL_SWEEP;
+            let result = tokio::select! {
+                biased;
+                _ = cancellation.cancelled() => return,
+                result = service.resume_stalled_removals(removal_cursor) => result,
+            };
+            if let Ok(sweep) = result {
+                removal_cursor = sweep.next;
+            }
+        }
         let cycle = async {
             let mut claims = stream::iter(0..4)
                 .map(|_| service.publish_once())
                 .buffer_unordered(4);
             let mut worked = false;
             while let Some(result) = claims.next().await {
-                worked |= record(result);
+                worked |= reported(result);
             }
             worked
         };

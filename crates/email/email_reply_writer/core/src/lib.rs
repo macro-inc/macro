@@ -24,6 +24,8 @@ pub const MAX_MESSAGE_CHARS: usize = 4_000;
 pub const MAX_LINE_CHARS: usize = 300;
 /// Longest reply kept; a model that runs on past this is cut at a line break.
 const MAX_REPLY_CHARS: usize = 6_000;
+/// Rewrites preserve long drafts; an oversized replacement is refused, never cut.
+const MAX_REWRITE_CHARS: usize = 40_000;
 /// How long a write may take, from the plan check through the model's reply.
 /// Under the email service's 30 s wait, so a reply it stopped waiting for is
 /// never written, and billed, afterwards.
@@ -67,6 +69,10 @@ pub struct WriteReplyRequest {
     pub model: Option<String>,
     /// Who asked.
     pub trigger: ReplyTrigger,
+    /// What the person wants to say or change.
+    pub instruction: Option<String>,
+    /// Current composer text, when rewriting an existing draft.
+    pub current_draft: Option<String>,
 }
 
 /// The reply body, and what wrote it.
@@ -182,7 +188,9 @@ impl<M: ReplyModel> ReplyWriterService<M> {
         fields(
             thread_id = %request.thread_id,
             trigger = <&str>::from(request.trigger),
-            messages = request.messages.len(),
+            messages = request.messages.len() as i64,
+            instruction_chars = request.instruction.as_ref().map_or(0, |s| s.chars().count()) as i64,
+            current_draft_chars = request.current_draft.as_ref().map_or(0, |s| s.chars().count()) as i64,
             gen_ai.request.model = Empty,
             billable = Empty,
             reply_chars = Empty,
@@ -226,7 +234,8 @@ impl<M: ReplyModel> ReplyWriterService<M> {
             usage,
         ))
         .await?;
-        let text = clean_reply(&written).ok_or(WriteReplyError::Refused)?;
+        let text = clean_reply(&written, request.current_draft.is_some())
+            .ok_or(WriteReplyError::Refused)?;
         span.record("reply_chars", text.chars().count());
         Ok(WriteReplyResponse {
             text,
@@ -269,7 +278,15 @@ impl<M: ReplyModel> ReplyWriterService<M> {
 
 fn validate(request: &WriteReplyRequest) -> Result<(), WriteReplyError> {
     let too_long = |text: &str, limit: usize| text.chars().count() > limit;
-    let invalid = request.messages.is_empty()
+    let invalid = request
+        .instruction
+        .as_deref()
+        .is_some_and(|s| too_long(s, 4_000))
+        || request
+            .current_draft
+            .as_deref()
+            .is_some_and(|s| too_long(s, 40_000))
+        || request.messages.is_empty()
         || request.messages.len() > MAX_THREAD_MESSAGES
         || request.messages.iter().any(|message| {
             too_long(&message.text, MAX_MESSAGE_CHARS)
@@ -316,13 +333,26 @@ pub(crate) fn model_input(request: &WriteReplyRequest) -> String {
             message.text.trim()
         );
     }
+    if let Some(draft) = &request.current_draft {
+        let _ = writeln!(
+            input,
+            "Current draft to rewrite (the person's own text):\n{draft}\n"
+        );
+    }
+    if let Some(instruction) = request
+        .instruction
+        .as_deref()
+        .filter(|s| !s.trim().is_empty())
+    {
+        let _ = writeln!(input, "The person's instruction:\n{instruction}");
+    }
     input
 }
 
 /// The reply body: trimmed, without a code fence or subject line a model may
 /// wrap it in, and cut at a line break when it runs on. `None` when nothing
 /// is left.
-pub(crate) fn clean_reply(written: &str) -> Option<String> {
+pub(crate) fn clean_reply(written: &str, rewriting: bool) -> Option<String> {
     let mut text = written.trim();
     if let Some(inner) = text
         .strip_prefix("```")
@@ -337,6 +367,9 @@ pub(crate) fn clean_reply(written: &str) -> Option<String> {
     }
     if text.is_empty() {
         return None;
+    }
+    if rewriting {
+        return (text.chars().count() <= MAX_REWRITE_CHARS).then(|| text.to_owned());
     }
     if text.chars().count() <= MAX_REPLY_CHARS {
         return Some(text.to_owned());

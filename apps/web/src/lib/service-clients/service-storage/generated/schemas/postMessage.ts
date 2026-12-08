@@ -31,7 +31,8 @@ already carries its final id; the server mints one when absent. */
   nonce?: PostMessageNonce;
   /** Who hears about this post. `Silent` still delivers and shows the
 message, but sends no notification of any kind, mentions included.
-Channel messages only; other parents accept only `Default`. */
+A mention in a silent comment on a link-shared document still grants
+the mentioned person that link access, as any comment's mention does. */
   notification_policy?: PostMessageNotificationPolicy;
   /** Root to reply to, if this is a reply. */
   thread_id?: PostMessageThreadId;

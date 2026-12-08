@@ -54,6 +54,10 @@ export interface InputDisplay {
   connectingGoogle(): boolean;
   roster(): RosterAgent[];
   rosterLoading(): boolean;
+  /** The AI draft's agent: the one picked, else the saved chat default, else Macro. */
+  aiAgent(): RosterAgent | undefined;
+  /** The AI draft's model when one is picked or saved with the default. */
+  aiModel(): string | undefined;
   connectAgent(agent: RosterAgent): void;
   createAgent(): void;
   attachmentCount(): number;
