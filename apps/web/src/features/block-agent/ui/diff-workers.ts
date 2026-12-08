@@ -7,5 +7,7 @@ import { createDiffWorkers } from '@app/components/diff-view/pierre/diff-workers
 export const useDiffWorkers = createDiffWorkers(
   'agent-diff-workers',
   { lineDiffType: 'none' },
-  20
+  // No start timeout: without a fallback, a slow start renders late rather
+  // than not at all.
+  { cacheSize: 20 }
 );

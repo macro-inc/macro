@@ -27,7 +27,11 @@ vi.mock('@pierre/diffs/worker/worker.js?worker', () => ({
 
 describe('diff workers', () => {
   it('starts lazily, shares the pool, and terminates after the last body unmounts', async () => {
-    const useDiffWorkers = createDiffWorkers('test-workers', {}, 4);
+    const useDiffWorkers = createDiffWorkers(
+      'test-workers',
+      {},
+      { cacheSize: 4 }
+    );
     expect(mocks.construct).not.toHaveBeenCalled();
     let resolve!: () => void;
     mocks.initialize.mockReturnValue(
@@ -56,7 +60,11 @@ describe('diff workers', () => {
   });
 
   it('reports initialization failure without exposing a pool that falls back to the main thread', async () => {
-    const useDiffWorkers = createDiffWorkers('test-workers', {}, 4);
+    const useDiffWorkers = createDiffWorkers(
+      'test-workers',
+      {},
+      { cacheSize: 4 }
+    );
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.initialize.mockRejectedValue(new Error('worker unavailable'));
     const root = createRoot((dispose) => ({
@@ -75,7 +83,7 @@ describe('diff workers', () => {
     const useAgentWorkers = createDiffWorkers(
       'test-agent-workers',
       { lineDiffType: 'none' },
-      4
+      { cacheSize: 4 }
     );
     const view = createRoot((dispose) => ({
       dispose,
@@ -112,7 +120,11 @@ describe('diff workers', () => {
           listeners.push(listener),
       };
     });
-    const useWorkers = createDiffWorkers('test-load-error', {}, 4);
+    const useWorkers = createDiffWorkers(
+      'test-load-error',
+      {},
+      { cacheSize: 4 }
+    );
     const root = createRoot((dispose) => ({ dispose, state: useWorkers() }));
     const options = mocks.construct.mock.calls[0]?.[0] as {
       workerFactory: () => unknown;
@@ -126,17 +138,28 @@ describe('diff workers', () => {
     error.mockRestore();
   });
 
-  it('fails the pool when it does not start in time', async () => {
+  it('fails a pool with a start timeout once it passes, and waits without one', async () => {
     vi.useFakeTimers();
     const error = vi.spyOn(console, 'error').mockImplementation(() => {});
     mocks.initialize.mockReturnValue(new Promise<void>(() => {}));
-    const useWorkers = createDiffWorkers('test-timeout', {}, 4);
-    const root = createRoot((dispose) => ({ dispose, state: useWorkers() }));
+    const useTimed = createDiffWorkers(
+      'test-timeout',
+      {},
+      { cacheSize: 4, startTimeoutMs: 10_000 }
+    );
+    const useWaiting = createDiffWorkers('test-wait', {}, { cacheSize: 4 });
+    const root = createRoot((dispose) => ({ dispose, state: useTimed() }));
+    const waiting = createRoot((dispose) => ({
+      dispose,
+      state: useWaiting(),
+    }));
     await vi.advanceTimersByTimeAsync(9_000);
     expect(root.state().kind).toBe('loading');
-    await vi.advanceTimersByTimeAsync(2_000);
+    await vi.advanceTimersByTimeAsync(60_000);
     expect(root.state().kind).toBe('failed');
+    expect(waiting.state().kind).toBe('loading');
     root.dispose();
+    waiting.dispose();
     error.mockRestore();
     vi.useRealTimers();
   });
