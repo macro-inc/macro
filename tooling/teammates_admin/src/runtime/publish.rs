@@ -119,9 +119,7 @@ impl ReleaseTarget {
             || cache.password().is_some()
             || cache.port().is_some()
             || cache.fragment().is_some()
-            || !regions
-                .next()
-                .is_some_and(|(_, value)| value == self.region)
+            || regions.next().is_none_or(|(_, value)| value != self.region)
             || regions.next().is_some()
         {
             return Err(refused());
