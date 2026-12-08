@@ -64,6 +64,33 @@ const SAMPLE_PATCH = SAMPLE_PATHS.map(
 ).join('\n');
 
 /** Gallery/test fixture only. It does not call a query or send a mutation. */
+/** The changed files, patch and pushes of a scenario; most share one small set. */
+function sampleContent(scenario: PrSampleScenario) {
+  if (scenario === 'large') {
+    const large = largeSampleChanges();
+    return { ...large, extraComments: large.comments };
+  }
+  return {
+    files: SAMPLE_PATHS.map((path) => ({
+      path,
+      kind: 'modified' as const,
+      additions: 1,
+      deletions: 1,
+      binary: false,
+      patchOmitted: false,
+    })),
+    patch: SAMPLE_PATCH,
+    extraComments: [],
+    pushes: [
+      {
+        id: 'example-push',
+        createdAt: '2026-01-02T00:30:00Z',
+        label: 'Updated example branch',
+      },
+    ],
+  };
+}
+
 export function samplePrPage(
   scenario: PrSampleScenario = 'open'
 ): PrPageReadModel {
@@ -156,19 +183,8 @@ export function samplePrPage(
     });
     comments[0] = { ...comments[0], pullRequestReviewId: 10 };
   }
-  const large = scenario === 'large' ? largeSampleChanges() : undefined;
-  if (large) comments.push(...large.comments);
-  const files =
-    large?.files ??
-    SAMPLE_PATHS.map((path) => ({
-      path,
-      kind: 'modified' as const,
-      additions: 1,
-      deletions: 1,
-      binary: false,
-      patchOmitted: false,
-    }));
-  const patch = large?.patch ?? SAMPLE_PATCH;
+  const { files, patch, extraComments, pushes } = sampleContent(scenario);
+  comments.push(...extraComments);
   const prRef = { owner: 'example', repo: 'example-repo', number: 2 };
   const changes: ChangesSource = {
     summary: () =>
@@ -302,13 +318,7 @@ export function samplePrPage(
     viewerGithubUserId: viewerIsAuthor ? '100' : '101',
     viewerIsReviewer: scenario.startsWith('reviewer-') ? true : undefined,
     mergeWhenReady: false,
-    pushes: large?.pushes ?? [
-      {
-        id: 'example-push',
-        createdAt: '2026-01-02T00:30:00Z',
-        label: 'Updated example branch',
-      },
-    ],
+    pushes,
     commitStatuses: [],
     requiredChecks: checks.map((check) => check.name),
     pendingComments:
