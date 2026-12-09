@@ -2,7 +2,10 @@ import { TimerCount } from '@app/features/time-tracking/components/timer-count';
 import { t } from '@app/lib/i18n';
 import { Button } from '@ui';
 import { Show } from 'solid-js';
-import type { CalendarSessionBlock } from '../../core/calendar-session';
+import {
+  type CalendarSessionBlock,
+  sessionStatusTone,
+} from '../../core/calendar-session';
 import type { CalendarTimeFormat } from '../../types';
 import {
   formatCompactCalendarTime,
@@ -38,8 +41,9 @@ export function AgendaSessionRow(props: {
         {formatCompactCalendarTime(props.block.start, props.timeFormat)}
       </time>
       <div
-        class="calendar-agenda-session flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md border px-2"
+        class="calendar-agenda-session flex min-w-0 flex-1 items-center gap-2 overflow-hidden rounded-md px-2"
         data-session-kind={props.block.kind}
+        data-status-tone={sessionStatusTone(props.block.task)}
         data-completed={props.block.task?.completed || undefined}
         data-timing={props.timerSeconds !== undefined || undefined}
       >
@@ -63,7 +67,9 @@ export function AgendaSessionRow(props: {
           onClick={(event) => props.onSelect(event.currentTarget)}
         >
           <span class="flex min-w-0 flex-1 flex-col items-start py-1 text-left">
-            <span class="w-full truncate text-sm font-semibold">{title()}</span>
+            <span class="calendar-event-title w-full truncate text-sm font-semibold">
+              {title()}
+            </span>
             <span class="text-xs font-normal opacity-85 tabular-nums">
               {formatCompactCalendarTimeRange(
                 props.block.start,

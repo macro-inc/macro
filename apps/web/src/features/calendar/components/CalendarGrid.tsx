@@ -47,8 +47,8 @@ import {
 } from '../core/calendar-session';
 import {
   type CalendarTask,
-  taskDueDay,
   taskDueFlagId,
+  taskDueGridSpan,
   taskIdOfDueFlag,
 } from '../core/calendar-task';
 import { CALENDAR_SLOT_MINUTES } from '../core/composer-timing';
@@ -102,6 +102,7 @@ import {
   TaskDueChip,
   TaskDueFlag,
   TaskDuePreviewChip,
+  TaskDueTimedMarker,
 } from './tasks/TaskDueChip';
 import '../calendar.css';
 
@@ -200,12 +201,42 @@ function CalendarChipContent(props: CalendarChipContentProps) {
       <Match when={taskId() !== undefined}>
         <Show when={taskDue()}>
           {(due) => (
-            <TaskDueChip
-              task={due().task}
-              overdue={due().dues.isOverdue(due().id)}
-              canComplete={due().dues.canComplete(due().id)}
-              onComplete={() => due().dues.complete(due().id)}
-            />
+            <Show
+              when={
+                !props.renderProps.event.allDay &&
+                props.renderProps.view.type !== 'dayGridMonth' &&
+                due().task.due
+              }
+              fallback={
+                <TaskDueChip
+                  task={due().task}
+                  overdue={due().dues.isOverdue(due().id)}
+                  canComplete={due().dues.canComplete(due().id)}
+                  onComplete={() => due().dues.complete(due().id)}
+                  timeText={
+                    due().task.timed && due().task.due
+                      ? formatCompactCalendarTime(
+                          due().task.due!,
+                          props.timeFormat
+                        )
+                      : undefined
+                  }
+                />
+              }
+            >
+              {(dueAt) => (
+                <TaskDueTimedMarker
+                  task={due().task}
+                  timeText={formatCompactCalendarTime(
+                    dueAt(),
+                    props.timeFormat
+                  )}
+                  overdue={due().dues.isOverdue(due().id)}
+                  canComplete={due().dues.canComplete(due().id)}
+                  onComplete={() => due().dues.complete(due().id)}
+                />
+              )}
+            </Show>
           )}
         </Show>
       </Match>
@@ -213,6 +244,12 @@ function CalendarChipContent(props: CalendarChipContentProps) {
         {(session) => (
           <SessionBlockContent
             block={session().block}
+            renderProps={props.renderProps}
+            isSelected={
+              session().sessions.selectedBlockId === session().block.blockId
+            }
+            timeFormat={props.timeFormat}
+            isNarrow={props.isNarrow}
             canComplete={session().sessions.canComplete(
               session().block.blockId
             )}
@@ -240,7 +277,11 @@ function CalendarChipContent(props: CalendarChipContentProps) {
           draggedTaskOf(props.renderProps.event.extendedProps) !== undefined
         }
       >
-        <SessionDragPreview title={props.renderProps.event.title} />
+        <SessionDragPreview
+          title={props.renderProps.event.title}
+          renderProps={props.renderProps}
+          timeFormat={props.timeFormat}
+        />
       </Match>
       <Match when={props.renderProps.event.id === DAY_DRAFT_ID}>
         <DayDraftContent renderProps={props.renderProps} />
@@ -325,6 +366,8 @@ export interface CalendarGridSessionChange {
 /** A task's planned, missed and logged time on the grid, and what it does. */
 export interface CalendarGridTaskSessions {
   blocks: readonly CalendarSessionBlock[];
+  /** Currently selected block id, for highlight and visible resize handles. */
+  selectedBlockId?: string;
   /** Whether a task dropped from the Tasks list can be planned here. */
   canPlan: boolean;
   canComplete: (blockId: string) => boolean;
@@ -542,8 +585,8 @@ export function CalendarGrid(props: CalendarGridProps) {
   const tasksById = createMemo(
     () => new Map((props.taskDues?.tasks ?? []).map((task) => [task.id, task]))
   );
-  // A due flag sits in the all-day row of its day, whether or not the due
-  // date has a time; nothing drags or resizes it.
+  // Whole-day due flags sit in the all-day lane; timed due tasks pin to their
+  // hour on the time grid. Neither drags or resizes.
   const replacedDue = createMemo(() => {
     const pending = props.taskDrops?.pending;
     return pending?.choice === 'due' ? pending.taskId : undefined;
@@ -552,21 +595,25 @@ export function CalendarGrid(props: CalendarGridProps) {
     const tasks = props.taskDues?.tasks ?? [];
     const replaced = replacedDue();
     return tasks.flatMap((task, index) => {
-      const day = taskDueDay(task);
-      if (!day) return [];
+      const span = taskDueGridSpan(task);
+      if (!span) return [];
+      const classNames = [
+        'calendar-task-due',
+        ...(!span.allDay ? ['calendar-task-due-timed'] : []),
+        ...(task.id === replaced ? ['calendar-task-due-replaced'] : []),
+      ];
       return [
         {
           id: taskDueFlagId(task.id),
           title: task.title,
-          start: day,
-          allDay: true,
+          start: span.start,
+          ...(span.end ? { end: span.end } : {}),
+          allDay: span.allDay,
+          interactive: true,
           editable: false,
           startEditable: false,
           durationEditable: false,
-          classNames:
-            task.id === replaced
-              ? ['calendar-task-due', 'calendar-task-due-replaced']
-              : ['calendar-task-due'],
+          classNames,
           extendedProps: { [TASK_DUE_RANK]: tasks.length - index },
         },
       ];
@@ -590,6 +637,7 @@ export function CalendarGrid(props: CalendarGridProps) {
       start: block.start,
       end: block.end,
       allDay: false,
+      interactive: true,
       startEditable: block.movable,
       durationEditable: block.movable,
       classNames: sessionClassNames(block.kind),

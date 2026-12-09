@@ -1,4 +1,7 @@
-import { handleOpenEventOutsidePress } from '@app/features/calendar/utils/open-event-outside-press';
+import {
+  closeMenuWithoutCreatingEvent,
+  handleOpenEventOutsidePress,
+} from '@app/features/calendar/utils/open-event-outside-press';
 import { Popover } from '@kobalte/core/popover';
 import { Layer } from '@ui';
 import type { JSX } from 'solid-js';
@@ -10,9 +13,17 @@ import type { JSX } from 'solid-js';
 export function SessionDetailsPopover(props: {
   anchor: () => HTMLElement | undefined;
   title: string;
+  /**
+   * `'event'` keeps the popover open on `.fc-event` presses so clicking another
+   * block switches selection cleanly; `'menu'` (used from the sidebar) closes
+   * immediately on grid clicks so two popovers never stay open at once.
+   */
+  outsidePress?: 'event' | 'menu';
   onClose: () => void;
   children: JSX.Element;
 }) {
+  let content: HTMLElement | undefined;
+
   return (
     <Popover
       open
@@ -33,11 +44,17 @@ export function SessionDetailsPopover(props: {
       <Popover.Portal>
         <Layer depth={3}>
           <Popover.Content
-            class="menu-surface portal-scope z-modal w-80 max-w-[calc(100vw-32px)] p-3 outline-none"
-            onInteractOutside={handleOpenEventOutsidePress}
+            ref={content}
+            tabIndex={-1}
+            class="menu-surface portal-scope z-modal min-w-80 w-max max-w-[min(26rem,calc(100vw-32px))] p-3.5 outline-none"
             onOpenAutoFocus={(event) => {
-              // As event details: keep the keyboard on the calendar's keys.
               event.preventDefault();
+              content?.focus({ preventScroll: true });
+            }}
+            onInteractOutside={(event) => {
+              if (props.outsidePress === 'menu')
+                closeMenuWithoutCreatingEvent(event);
+              else handleOpenEventOutsidePress(event);
             }}
             onCloseAutoFocus={(event) => {
               const shouldRestoreFocus = !event.defaultPrevented;

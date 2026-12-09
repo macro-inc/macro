@@ -8,7 +8,7 @@ import type {
   SoupPropertyFieldsFragment,
   UpdatePlannedSessionMutation,
 } from '@service-storage/graphql/generated/graphql';
-import { createClient, type Operation } from '@urql/core';
+import { CombinedError, createClient, type Operation } from '@urql/core';
 import { describe, expect, it } from 'vitest';
 import { map, pipe } from 'wonka';
 import { loggedTimeInput, windowOfDay } from '../core/session-windows';
@@ -348,6 +348,34 @@ describe('movePlannedSession', () => {
         change: `remove GraphqlPlannedSession:${SESSION}`,
       },
     ]);
+  });
+  it('returns an error when moving a planned session fails so the caller reports rollback', async () => {
+    const client = createClient({
+      url: 'http://example.test/graphql',
+      exchanges: [
+        () => (source) =>
+          pipe(
+            source,
+            map((operation) => ({
+              operation,
+              stale: false,
+              hasNext: false,
+              error: new CombinedError({
+                networkError: new Error('Offline refusal'),
+              }),
+            }))
+          ),
+      ],
+    });
+    const result = await movePlannedSession(
+      {
+        session: session(at(12, 8, 12), at(12, 8, 13)),
+        startsAt: at(12, 8, 14),
+        endsAt: at(12, 8, 15),
+      },
+      { client, host: host(true), now: () => NOW }
+    );
+    expect(result.isErr()).toBe(true);
   });
 });
 

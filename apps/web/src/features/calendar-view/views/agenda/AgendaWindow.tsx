@@ -259,6 +259,7 @@ function AgendaItemRow(props: {
         {(due) => (
           <AgendaTaskRow
             task={due().task}
+            timeFormat={view.displaySettings.timeFormat}
             overdue={props.tasks.isOverdue(due().task)}
             canComplete={props.tasks.canComplete(due().task)}
             onComplete={() => props.tasks.complete(due().task)}

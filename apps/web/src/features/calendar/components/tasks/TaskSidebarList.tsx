@@ -6,9 +6,14 @@ import { Button } from '@ui';
 import { Skeleton } from '@ui/components/Skeleton';
 import { cn } from '@ui/utils/classname';
 import { createSignal, For, Match, onCleanup, Show, Switch } from 'solid-js';
-import { taskDueLabel } from '../../core/calendar-task';
+import { taskSidebarDueLabel } from '../../core/calendar-task';
 import type { CalendarTaskActions } from '../../hooks/use-calendar-task-actions';
-import { calendarTaskUrgency } from '../../utils/calendar-task-entity';
+import type { CalendarTimeFormat } from '../../types';
+import {
+  type CalendarTaskItem,
+  calendarTaskUrgency,
+} from '../../utils/calendar-task-entity';
+import { formatCompactCalendarTime } from '../../utils/time-format';
 import { TaskSidebarRow } from './TaskSidebarRow';
 
 const INLINE_LIMIT = 5;
@@ -54,8 +59,13 @@ export function TaskSidebarList(props: {
   actions: CalendarTaskActions;
   /** Where the keyboard goes when the last row leaves. */
   heading: () => HTMLElement | undefined;
+  timeFormat?: CalendarTimeFormat;
   /** Whether a task has time planned, for the row's mark. */
   planned?: (taskId: string) => boolean;
+  /** Compact planned-time label for the row's separate planned mark. */
+  plannedLabel?: (taskId: string, now: Date) => string | undefined;
+  /** Opens the inline planned-time editor anchored to the row's mark. */
+  onEditPlanned?: (task: CalendarTaskItem, anchor: HTMLElement) => void;
   removable?: (taskId: string) => boolean;
   onRemove?: (taskId: string) => void;
   emptyLabel?: string;
@@ -72,8 +82,10 @@ export function TaskSidebarList(props: {
     calendar();
     return new Date();
   };
-  const dueLabel = (due: Date | undefined) =>
-    due ? taskDueLabel(due, today(), formatLocale()) : undefined;
+  const dueLabel = (task: CalendarTaskItem) =>
+    taskSidebarDueLabel(task, today(), formatLocale(), (date) =>
+      formatCompactCalendarTime(date, props.timeFormat ?? '12-hour')
+    );
   const toggleLabel = () => {
     if (expanded()) return t('common.showLess');
     return t('common.showMore');
@@ -152,13 +164,14 @@ export function TaskSidebarList(props: {
                       row = element;
                     }}
                     task={task()}
-                    dueLabel={dueLabel(task().due)}
+                    dueLabel={dueLabel(task())}
                     urgency={calendarTaskUrgency(
                       task(),
                       calendar(),
                       Date.now()
                     )}
                     planned={props.planned?.(task().id) ?? false}
+                    plannedLabel={props.plannedLabel?.(task().id, today())}
                     canComplete={props.actions.canComplete(task())}
                     completing={completing()}
                     onComplete={() => {
@@ -168,6 +181,11 @@ export function TaskSidebarList(props: {
                       );
                     }}
                     onOpen={() => props.actions.open(task(), 'sidebar')}
+                    onEditPlanned={
+                      props.onEditPlanned
+                        ? (anchor) => props.onEditPlanned?.(task(), anchor)
+                        : undefined
+                    }
                     onRemove={
                       props.removable?.(task().id)
                         ? () => props.onRemove?.(task().id)
