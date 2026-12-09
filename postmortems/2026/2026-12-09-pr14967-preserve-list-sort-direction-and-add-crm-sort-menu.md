@@ -38,7 +38,7 @@ source: written
 
 ## Symptom
 
-Sorting the Companies list Z to A reverted to A to Z after reloading the page or after saving and reapplying a view (MACRO-8780). Separately, narrowing a desktop Companies or People pane hid the column headers while no header Sort menu rendered, leaving no desktop way to change the sort (MACRO-8781).
+Sorting the Companies list Z to A reverted to A to Z after reloading the page or after saving and reapplying a view. Separately, narrowing a desktop Companies or People pane hid the column headers while no header Sort menu rendered, leaving no desktop way to change the sort.
 
 ## Root cause
 
@@ -50,7 +50,7 @@ Extended `createSortState` with `SavedSortEntry<TId>` (`TId | { id: TId; reverse
 
 ## How it was found
 
-Reproduced while investigating list sorting reports on dev (MACRO-8780, MACRO-8781).
+Reproduced while investigating list sorting reports on dev.
 
 ## Prevention
 
