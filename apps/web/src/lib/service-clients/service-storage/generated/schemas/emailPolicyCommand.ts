@@ -5,7 +5,6 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { EmailPolicyChange } from './emailPolicyChange';
-import type { EmailPolicyCommandLinkId } from './emailPolicyCommandLinkId';
 import type { EmailPolicyToken } from './emailPolicyToken';
 
 /**
@@ -16,8 +15,6 @@ export interface EmailPolicyCommand {
   change: EmailPolicyChange;
   /** State returned by inspection; stale tokens produce a conflict. */
   if_policy: EmailPolicyToken;
-  /** Optional mailbox target; omit to target the caller's primary mailbox. */
-  link_id?: EmailPolicyCommandLinkId;
   /** One UUID per intended operation, reused only for its retries. */
   request_id: string;
 }

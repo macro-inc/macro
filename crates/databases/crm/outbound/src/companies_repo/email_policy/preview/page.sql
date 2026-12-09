@@ -7,13 +7,7 @@ WITH threads AS MATERIALIZED (
           < (COALESCE($4::timestamptz,'infinity'),COALESCE($5::uuid,'ffffffff-ffff-ffff-ffff-ffffffffffff'))
     ORDER BY COALESCE(latest_non_spam_message_ts,updated_at) DESC,id DESC LIMIT 100
 ), actor AS MATERIALIZED (
-    SELECT CASE
-        WHEN $7::text = 'shared' THEN TRUE
-        ELSE COALESCE(
-            (SELECT team_role <> 'member' FROM team_user WHERE team_id = $1 AND user_id = $2),
-            FALSE
-        )
-    END AS admin
+    SELECT team_role<>'member' AS admin FROM team_user WHERE team_id=$1 AND user_id=$2
 ), policies AS MATERIALIZED (
     SELECT FALSE AS proposed,c.enabled OR c.selected_enabled AS enabled,c.mode,
            COALESCE(r.definition,'{"schema_version":1,"include":[]}'::jsonb) AS definition

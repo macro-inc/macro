@@ -6,7 +6,6 @@
  */
 import type { EmailPolicyToken } from './emailPolicyToken';
 import type { EmailPreviewRequestIfPreviewId } from './emailPreviewRequestIfPreviewId';
-import type { EmailPreviewRequestLinkId } from './emailPreviewRequestLinkId';
 import type { EmailRuleSet } from './emailRuleSet';
 
 /**
@@ -17,8 +16,6 @@ export interface EmailPreviewRequest {
   if_policy: EmailPolicyToken;
   /** Current preview ID from inspection, or null before the first preview. */
   if_preview_id?: EmailPreviewRequestIfPreviewId;
-  /** Optional mailbox target; omit to preview the caller's primary mailbox. */
-  link_id?: EmailPreviewRequestLinkId;
   /** Hypothetical selected contribution; validation never activates it. */
   rules: EmailRuleSet;
 }

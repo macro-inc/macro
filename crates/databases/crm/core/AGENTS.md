@@ -7,12 +7,12 @@ Models, ports and services; no I/O. Family guide: [`crm`](../AGENTS.md).
 - `model`: CRM domain models
 - `record_visibility`: Owner-only policy/eligibility; authoring stays closed until
   all readers, mail rules and lifecycle writers are deployed.
-- `email_privacy`: Per-mailbox & shared-inbox consent and domain exclusions.
+- `email_privacy`: Mailbox consent and domain exclusions for CRM contributions.
 - `email_rules`: Bounded rules and audit vocabulary for selected contribution.
 - `email_rule_discovery`: Bounded live-rule discovery for authoring and email reads.
 - `email_policy`: Consent-generation storage for policy APIs and background work.
-- `email_policy_api`: Per-mailbox & shared-inbox rule authoring, consent CAS and provenance.
-- `email_policy_preview`: Bounded async mailbox count previews.
+- `email_policy_api`: Own-member rule authoring, consent CAS and provenance.
+- `email_policy_preview`: Bounded async own-mailbox count previews.
 - `email_policy_work`: Generation-bound history and live-source reconciliation.
 - `generic_email_domains`: Generic/personal domains excluded from CRM.
 - `companies_repo`: CRM companies persistence port.

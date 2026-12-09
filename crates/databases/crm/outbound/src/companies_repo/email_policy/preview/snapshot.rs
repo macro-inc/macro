@@ -6,7 +6,6 @@ pub struct PgEmailPreviewSnapshot {
     tx: Transaction<'static, Postgres>,
     team: Uuid,
     user: String,
-    owner_kind: crm_core::email_privacy::EmailConsentOwnerKind,
     link: Uuid,
     definition: serde_json::Value,
     as_of: DateTime<Utc>,
@@ -29,19 +28,12 @@ impl PgEmailPreviewSnapshot {
             .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let scope = EmailMailboxScope {
-            owner_id: job.user_id.clone(),
-            owner_kind: job.owner_kind,
-            link_id: Some(job.link_id),
-            actor_user_id: job.user_id.clone(),
-            actor_is_admin: job.owner_kind
-                == crm_core::email_privacy::EmailConsentOwnerKind::Shared,
-        };
-        let observed = match super::super::authoring::observe(&mut tx, job.team_id, &scope).await {
-            Ok(observed) => observed,
-            Err(CrmError::AccessDenied) => return Ok(None),
-            Err(error) => return Err(error),
-        };
+        let observed =
+            match super::super::authoring::observe(&mut tx, job.team_id, &job.user_id).await {
+                Ok(observed) => observed,
+                Err(CrmError::AccessDenied) => return Ok(None),
+                Err(error) => return Err(error),
+            };
         if observed.fingerprint != job.observed_fingerprint || observed.link_id != Some(job.link_id)
         {
             return Ok(None);
@@ -54,7 +46,6 @@ impl PgEmailPreviewSnapshot {
             tx,
             team: job.team_id,
             user: job.user_id.clone(),
-            owner_kind: job.owner_kind,
             link: job.link_id,
             as_of,
             after: None,
@@ -81,8 +72,7 @@ impl EmailPreviewSnapshot for PgEmailPreviewSnapshot {
             self.link,
             self.after.map(|c| c.0),
             self.after.map(|c| c.1),
-            self.definition,
-            self.owner_kind.as_db_str()
+            self.definition
         )
         .fetch_all(&mut *self.tx)
         .await

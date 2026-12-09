@@ -25,22 +25,21 @@ async fn selected_and_all_mail_contributors_keep_the_same_pages(
     pool: Pool<Postgres>,
 ) -> anyhow::Result<()> {
     let team = Uuid::parse_str(TEAM_GAMMA_ID)?;
-    // u0..u2 consent on primary links and u5 consents on its opted-in secondary link (link 7).
     sqlx::query!(
         r#"INSERT INTO crm_email_rule_revisions (team_id, user_id, revision, link_id, schema_version, definition)
            SELECT team_id, user_id, 1, link_id, 1, '{"schema_version":1,"include":[]}'::jsonb
            FROM crm_email_consent WHERE team_id = $1 AND user_id = ANY($2)"#,
         team,
-        &[user(0), user(1), user(2), user(5)],
+        &[user(0), user(1), user(2)],
     ).execute(&pool).await?;
     sqlx::query!(
         "UPDATE crm_email_consent SET enabled = FALSE WHERE team_id = $1 AND user_id = ANY($2)",
         team,
-        &[user(1), user(2), user(5)]
+        &[user(1), user(2)]
     )
     .execute(&pool)
     .await?;
-    sqlx::query!("UPDATE crm_email_consent SET mode = 'selected', selected_enabled = TRUE, active_rule_revision = 1 WHERE team_id = $1 AND user_id = ANY($2)", team, &[user(1), user(2), user(5)]).execute(&pool).await?;
+    sqlx::query!("UPDATE crm_email_consent SET mode = 'selected', selected_enabled = TRUE, active_rule_revision = 1 WHERE team_id = $1 AND user_id = ANY($2)", team, &[user(1), user(2)]).execute(&pool).await?;
     // One selected contributor is empty; another contributes some overlapping
     // conversations. The all-mail contributor must still win eligible copies.
     sqlx::query!("INSERT INTO crm_email_rule_addresses (team_id, user_id, revision, address) VALUES ($1, $2, 1, 'p1@dense.test')", team, user(2)).execute(&pool).await?;

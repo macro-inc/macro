@@ -109,16 +109,6 @@ impl InboxLifecycleRepository for PgMailboxSync {
         let link = current.link_id;
         sqlx::query!("DELETE FROM macro_user_links WHERE link_id = $1 AND primary_macro_id = $2 AND child_macro_id = $3",link,actor.macro_id.as_ref(),current.owner)
             .execute(&mut *tx).await.map_err(failed)?;
-        // If detaching this delegate left any team with zero live delegates on
-        // an enrolled promoted shared inbox, delegate atomic consent withdrawal
-        // + audit recording to the CRM crate inside this transaction.
-        crm_outbound::companies_repo::CompaniesRepositoryImpl::revoke_orphaned_shared_consent_for_detached_link(
-            &mut tx,
-            link,
-            actor.macro_id.as_ref(),
-        )
-        .await
-        .map_err(failed)?;
         // Emit the leaving viewer's refresh outside the link-scoped projection
         // queue, which deliberately stops processing after mailbox removal.
         enqueue(

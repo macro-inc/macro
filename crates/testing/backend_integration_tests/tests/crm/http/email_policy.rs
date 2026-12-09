@@ -349,7 +349,7 @@ async fn direct_agent_activation_validation_flag_refusal_and_private_withdrawal(
     assert_eq!(replayed["replayed"], true);
     assert!(!repo.inspect_email_policy(team, OWNER).await?.enabled);
     assert_eq!(
-        repo.email_consent(team, OWNER, None).await?.mailbox_link_id,
+        repo.email_consent(team, OWNER).await?.mailbox_link_id,
         Some(link)
     );
     Ok(())

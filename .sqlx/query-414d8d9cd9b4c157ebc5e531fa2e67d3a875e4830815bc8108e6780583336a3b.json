@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT team_id\n                FROM team_user\n                WHERE user_id = $1\n                ORDER BY team_id\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "team_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "414d8d9cd9b4c157ebc5e531fa2e67d3a875e4830815bc8108e6780583336a3b"
+}

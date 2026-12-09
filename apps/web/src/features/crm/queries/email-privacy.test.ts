@@ -6,7 +6,6 @@ import { authKeys } from '@queries/auth/keys';
 import { registerActiveGraphqlSoupQuery } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
 import type {
-  CrmEmailConsentResponse,
   CrmEmailPrivacyResponse,
   crmEmailPrivacyClient,
 } from '@service-storage/crm-email-privacy';
@@ -34,9 +33,6 @@ vi.mock('@queries/client', () => ({
 const settings: CrmEmailPrivacyResponse = {
   enabled: true,
   mailbox_email: 'person@example.com',
-  mailboxes: [],
-  multi_inbox_available: false,
-  shared_inboxes: [],
   team_domains: [],
   personal_domains: [],
   team_domain_warnings: {},
@@ -44,14 +40,6 @@ const settings: CrmEmailPrivacyResponse = {
   archived_team_domains: {},
   can_remove_team_domains: false,
 };
-const consentFrom = (
-  src: CrmEmailPrivacyResponse
-): CrmEmailConsentResponse => ({
-  enabled: src.enabled,
-  mailbox_email: src.mailbox_email,
-  mailbox_link_id: src.mailbox_link_id,
-  shared_link_ids: [],
-});
 const cleanups: (() => void)[] = [];
 
 afterEach(() => {
@@ -85,7 +73,7 @@ function mount(initial: Partial<CrmEmailPrivacyResponse> = {}) {
         .mockResolvedValue(ok({ ...settings, ...initial })),
       getConsent: vi
         .fn<PrivacyClient['getConsent']>()
-        .mockResolvedValue(ok(consentFrom({ ...settings, ...initial }))),
+        .mockResolvedValue(ok({ ...settings, ...initial })),
       update: vi.fn<PrivacyClient['update']>().mockResolvedValue(ok(settings)),
     };
     const feedback = { success: vi.fn(), failure: vi.fn() };
@@ -383,7 +371,7 @@ it('reads narrow consent and shares privacy updates without replacing full setti
   const withdrawn = { ...settings, enabled: false };
   h.privacy.update.mockResolvedValue(ok(withdrawn));
   h.privacy.get.mockResolvedValue(ok(withdrawn));
-  h.privacy.getConsent.mockResolvedValue(ok(consentFrom(withdrawn)));
+  h.privacy.getConsent.mockResolvedValue(ok(withdrawn));
   await h.source.update.mutateAsync({ action: 'set_consent', enabled: false });
   await waitFor(() => expect(consent.data?.enabled).toBe(false));
   const consentKey = crmKeys.emailConsent(
@@ -415,7 +403,7 @@ it('prevents an older consent read from replacing a confirmed privacy write', as
     excluded: false,
   });
   expect(signal?.aborted).toBe(true);
-  held.resolve(ok(consentFrom(settings)));
+  held.resolve(ok(settings));
   await waitFor(() => expect(consent.data?.enabled).toBe(false));
   expect(h.privacy.getConsent).toHaveBeenCalledOnce();
 });
@@ -439,7 +427,7 @@ it('cancels the narrow consent read when the signed-in session changes', async (
   const signal = h.privacy.getConsent.mock.calls[0][0];
   await resetQueryAccountSession();
   await waitFor(() => expect(signal?.aborted).toBe(true));
-  held.resolve(ok(consentFrom(settings)));
+  held.resolve(ok(settings));
   expect(h.client.getQueryData(key)).toBeUndefined();
 });
 

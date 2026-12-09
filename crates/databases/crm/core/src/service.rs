@@ -220,9 +220,9 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         macro_id: &str,
     ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send;
 
-    /// Returns every team id associated with `link_id` (member team, enrolled
-    /// shared-inbox teams, and when `active_only` is false also teams holding
-    /// `crm_contact_sources` from this link).
+    /// Returns every team ID associated with `link_id` (active-only for live
+    /// population, or including historical consent/source teams when
+    /// `active_only` is `false` for cleanup and mailbox deletion).
     fn get_team_ids_for_link(
         &self,
         _link_id: &uuid::Uuid,
@@ -236,15 +236,6 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
                 .into_iter()
                 .collect())
         }
-    }
-
-    /// Revokes any enrolled promoted shared inbox in `team_id` left without a
-    /// live team delegate, returning the revoked link IDs for CRM teardown.
-    fn revoke_orphaned_shared_inboxes_in_team(
-        &self,
-        _team_id: &uuid::Uuid,
-    ) -> impl Future<Output = Result<Vec<uuid::Uuid>, CrmError>> + Send {
-        async { Ok(Vec::new()) }
     }
 
     /// Manually creates a company by name with an optional domain. Any team
@@ -902,8 +893,6 @@ where
         Option<std::sync::Arc<dyn crate::company_logo::CompanyLogoImages>>,
     /// Absent means thread-exclusion writes are unavailable.
     thread_exclusion_gate: Option<std::sync::Arc<dyn super::email_privacy::ThreadExclusionGate>>,
-    /// Absent or failed evaluation refuses secondary and shared-inbox opt-in.
-    multi_inbox_email_gate: Option<std::sync::Arc<dyn super::email_privacy::MultiInboxEmailGate>>,
     /// Absent or failed evaluation refuses new policy grants.
     selective_email_gate: Option<std::sync::Arc<dyn super::email_policy_api::SelectiveEmailGate>>,
     phone_rollout: Option<std::sync::Arc<dyn super::contact_phones::ContactPhonesGate>>,
@@ -920,7 +909,6 @@ where
             metadata_resolver: self.metadata_resolver.clone(),
             company_logo_images: self.company_logo_images.clone(),
             thread_exclusion_gate: self.thread_exclusion_gate.clone(),
-            multi_inbox_email_gate: self.multi_inbox_email_gate.clone(),
             selective_email_gate: self.selective_email_gate.clone(),
             phone_rollout: self.phone_rollout.clone(),
         }
@@ -973,25 +961,24 @@ where
             )));
         }
 
-        // Skip the mailbox's own address (even on a personal provider) and
-        // colleagues on the mailbox's own company domain. Multi-mailbox
-        // own-address and own-domain exclusion across the owner's other live
-        // or actively-sharing links is enforced atomically inside
-        // `may_contribute_contact` and the write-time authority recheck.
-        if email.eq_ignore_ascii_case(user_email.trim())
-            || (!is_personal_email_domain(domain)
-                && user_email.trim().split_once('@').is_some_and(
-                    |(user_local_part, user_domain)| {
-                        !user_local_part.is_empty()
-                            && !user_domain.is_empty()
-                            && !user_domain.contains('@')
-                            && user_domain.eq_ignore_ascii_case(domain)
-                    },
-                ))
+        // Skip when the contact lives on the user's own domain —
+        // colleagues at the user's company shouldn't show up in their
+        // team's CRM. Malformed user emails fall through to the regular
+        // populate path; the link's email is treated as the source of
+        // truth elsewhere, so we don't want a bad value here to error
+        // out an otherwise valid contact populate.
+        // A personal provider shared with the user is not their company,
+        // so it never marks a contact as a colleague.
+        if !is_personal_email_domain(domain)
+            && let Some((user_local_part, user_domain)) = user_email.trim().split_once('@')
+            && !user_local_part.is_empty()
+            && !user_domain.is_empty()
+            && !user_domain.contains('@')
+            && user_domain.eq_ignore_ascii_case(domain)
         {
             tracing::debug!(
                 domain,
-                "Skipping CRM populate for contact on the user's own address or domain"
+                "Skipping CRM populate for contact on the user's own domain"
             );
             return Ok(());
         }
@@ -1077,7 +1064,6 @@ where
             metadata_resolver,
             company_logo_images: None,
             thread_exclusion_gate: None,
-            multi_inbox_email_gate: None,
             selective_email_gate: None,
             phone_rollout: Default::default(),
         }
@@ -1117,26 +1103,6 @@ where
     ) -> Self {
         self.thread_exclusion_gate = Some(gate);
         self
-    }
-
-    /// Supply the rollout gate for secondary and shared-inbox opt-in; otherwise they stay off.
-    pub fn with_multi_inbox_email_gate(
-        mut self,
-        gate: std::sync::Arc<dyn super::email_privacy::MultiInboxEmailGate>,
-    ) -> Self {
-        self.multi_inbox_email_gate = Some(gate);
-        self
-    }
-
-    /// Whether the caller may opt in secondary or promoted shared inboxes.
-    pub(super) async fn multi_inbox_email_available(
-        &self,
-        caller: macro_user_id::user_id::MacroUserIdStr<'_>,
-    ) -> bool {
-        match &self.multi_inbox_email_gate {
-            Some(gate) => gate.enabled_for(caller).await,
-            None => false,
-        }
     }
 
     /// Resolves one batch of pending `crm_domain_directory` entries
@@ -1329,6 +1295,7 @@ where
             .await
     }
 
+    #[tracing::instrument(skip_all, fields(link_id = %link_id, active_only), err)]
     async fn get_team_ids_for_link(
         &self,
         link_id: &uuid::Uuid,
@@ -1337,15 +1304,6 @@ where
     ) -> Result<Vec<uuid::Uuid>, CrmError> {
         self.companies_repository
             .get_team_ids_for_link(link_id, owner_macro_id, active_only)
-            .await
-    }
-
-    async fn revoke_orphaned_shared_inboxes_in_team(
-        &self,
-        team_id: &uuid::Uuid,
-    ) -> Result<Vec<uuid::Uuid>, CrmError> {
-        self.companies_repository
-            .revoke_orphaned_shared_inboxes_in_team(team_id)
             .await
     }
 

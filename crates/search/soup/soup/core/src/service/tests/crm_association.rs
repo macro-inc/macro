@@ -67,7 +67,6 @@ impl EmailPrivacyService for FakeCrm {
     async fn email_consent(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Option<Uuid>,
     ) -> Result<EmailContributionConsent, CrmError> {
         panic!("unexpected email_consent call")
     }

@@ -4,7 +4,6 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
-import type { EmailPolicyAuditActorUserId } from './emailPolicyAuditActorUserId';
 import type { EmailPolicyAuditConsentIncarnation } from './emailPolicyAuditConsentIncarnation';
 import type { NewEmailPolicyAudit } from './newEmailPolicyAudit';
 
@@ -12,8 +11,6 @@ import type { NewEmailPolicyAudit } from './newEmailPolicyAudit';
  * An audit record may predate incarnation-aware writers.
  */
 export interface EmailPolicyAudit {
-  /** Authenticated team member who performed the action, when distinct or tracked. */
-  actor_user_id?: EmailPolicyAuditActorUserId;
   /** Absent only for a legacy audit row. */
   consent_incarnation?: EmailPolicyAuditConsentIncarnation;
   /** Database commit transaction's creation time. */

@@ -5,16 +5,10 @@ use crm_core::{
 };
 use sqlx::PgConnection;
 
-#[expect(
-    clippy::too_many_arguments,
-    reason = "internal helper taking unpacked mailbox scope, rules, and lock flag"
-)]
 pub(super) async fn read_targets(
     conn: &mut PgConnection,
     team: Uuid,
     user: &str,
-    owner_kind: crm_core::email_privacy::EmailConsentOwnerKind,
-    actor_user_id: &str,
     link: Uuid,
     rules: &[EmailInclusionRule],
     lock: bool,
@@ -35,43 +29,18 @@ pub(super) async fn read_targets(
             _ => {}
         }
     }
-    let include_hidden = match owner_kind {
-        crm_core::email_privacy::EmailConsentOwnerKind::Member => sqlx::query_scalar!(
-            r#"SELECT member.team_role IN ('admin','owner') AS "admin!" FROM team_user member
-               WHERE member.team_id=$1 AND member.user_id=$2
-                 AND EXISTS(SELECT 1 FROM email_links WHERE id=$3 AND macro_id=$2)"#,
-            team,
-            user,
-            link
-        )
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?
-        .ok_or(CrmError::AccessDenied)?,
-        crm_core::email_privacy::EmailConsentOwnerKind::Shared => sqlx::query_scalar!(
-            r#"SELECT actor.team_role IN ('admin','owner') AS "admin!"
-               FROM team_user actor
-               WHERE actor.team_id=$1 AND actor.user_id=$4
-                 AND actor.team_role IN ('admin','owner')
-                 AND EXISTS(
-                     SELECT 1 FROM email_links l
-                     JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-                     WHERE l.id=$3 AND l.macro_id=$2
-                 )
-                 AND EXISTS(
-                     SELECT 1 FROM macro_user_links mul
-                     WHERE mul.link_id=$3 AND mul.child_macro_id=$2 AND mul.primary_macro_id=$4
-                 )"#,
-            team,
-            user,
-            link,
-            actor_user_id
-        )
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?
-        .ok_or(CrmError::AccessDenied)?,
-    };
+    let include_hidden = sqlx::query_scalar!(
+        r#"SELECT member.team_role IN ('admin','owner') AS "admin!" FROM team_user member
+           WHERE member.team_id=$1 AND member.user_id=$2
+             AND EXISTS(SELECT 1 FROM email_links WHERE id=$3 AND macro_id=$2)"#,
+        team,
+        user,
+        link
+    )
+    .fetch_optional(&mut *conn)
+    .await
+    .map_err(|e| CrmError::StorageLayerError(e.into()))?
+    .ok_or(CrmError::AccessDenied)?;
     if lock {
         // Normal target writers use the team privacy lock; bulk teardown does
         // not. Lock parents before contacts, then read all authorization facts

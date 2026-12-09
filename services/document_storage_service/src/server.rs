@@ -557,9 +557,6 @@ async fn run_server() -> anyhow::Result<()> {
     .with_thread_exclusion_gate(Arc::new(
         crm_outbound::thread_exclusions::FlaggedThreadExclusions(flags.clone()),
     ))
-    .with_multi_inbox_email_gate(Arc::new(crm_outbound::multi_inbox::FlaggedMultiInboxEmail(
-        flags.clone(),
-    )))
     .with_selective_email_gate(Arc::new(crm_outbound::email_policy::FlaggedSelectiveEmail(
         flags.clone(),
     )));

@@ -667,23 +667,3 @@ async fn committed_metadata_does_not_retry_a_failed_broker_publication() {
         ]
     );
 }
-
-#[tokio::test]
-async fn depopulation_tears_down_all_owned_links_and_orphaned_shared_inboxes() {
-    let (svc, f) = setup();
-    let secondary = Uuid::from_u128(11);
-    let shared = Uuid::from_u128(12);
-    {
-        let mut s = f.0.lock().unwrap();
-        s.owner_links = Some(vec![LINK, secondary]);
-        s.orphaned_shared_links = vec![shared];
-    }
-    assert!(matches!(
-        svc.process(&depopulation()).await,
-        BackfillDisposition::DoneDelete
-    ));
-    assert_eq!(
-        f.0.lock().unwrap().depopulated_links,
-        vec![LINK, secondary, shared]
-    );
-}

@@ -17,8 +17,8 @@ Soup: `crates/graphql/graphql_soup`. Content: `crates/documents/collab_surface`,
   populate a stack during a read.
 - PostHog fails closed: `enable-time-tracking`, `enable-passwords-v1`,
   `enable-programmatic-calls`, `enable-crm-thread-exclusions`,
-  `enable-crm-multi-inbox`, `enable-crm-phone-numbers` writes. Local stacks
-  enable time tracking and Passwords; `disable-soup-sync-stream` fails open.
+  `enable-crm-phone-numbers` writes. Local stacks enable time tracking and
+  Passwords; `disable-soup-sync-stream` fails open.
   Read `enable-soup-source-items` only at startup.
 - Passwords: `OPENBAO_ADDRESS`, `PASSWORDS_JWT_ISSUER` and
   `PASSWORDS_JWT_KMS_KEY_ID` go together (partial config fails startup).

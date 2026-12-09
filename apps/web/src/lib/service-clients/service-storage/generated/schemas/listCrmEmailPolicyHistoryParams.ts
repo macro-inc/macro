@@ -10,8 +10,4 @@ export type ListCrmEmailPolicyHistoryParams = {
    * Exclusive audit event cursor; pages contain at most fifty events.
    */
   before?: string | null;
-  /**
-   * Target mailbox (`email_links.id`); omit for the acting member's own history.
-   */
-  link_id?: string | null;
 };

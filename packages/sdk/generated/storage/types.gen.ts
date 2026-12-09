@@ -10681,11 +10681,6 @@ export type EmailAttachmentsReleasedMetadata = {
 export type EmailBlockScope = 'team' | 'personal';
 
 /**
- * Whether a CRM email consent row belongs to a team member's mailbox or a promoted shared inbox.
- */
-export type EmailConsentOwnerKind = 'member' | 'shared';
-
-/**
  * Current mailbox consent without loading domain exclusion lists.
  */
 export type EmailContributionConsent = {
@@ -10694,17 +10689,13 @@ export type EmailContributionConsent = {
      */
     enabled: boolean;
     /**
-     * The primary (or requested) mailbox that would contribute, if connected.
+     * The primary mailbox that would contribute, if connected.
      */
     mailbox_email?: string | null;
     /**
-     * Exact current primary (or requested) mailbox connection.
+     * Exact current primary mailbox connection.
      */
     mailbox_link_id?: string | null;
-    /**
-     * Every mailbox accessible to the caller (own or connected shared inbox) currently sharing with the team's CRM.
-     */
-    shared_link_ids: Array<string>;
 };
 
 /**
@@ -11206,10 +11197,6 @@ export type EmailPolicyActorKind = 'member' | 'agent' | 'api' | 'system';
  */
 export type EmailPolicyAudit = {
     /**
-     * Authenticated team member who performed the action, when distinct or tracked.
-     */
-    actor_user_id?: string | null;
-    /**
      * Absent only for a legacy audit row.
      */
     consent_incarnation?: string | null;
@@ -11263,10 +11250,6 @@ export type EmailPolicyCommand = {
      * State returned by inspection; stale tokens produce a conflict.
      */
     if_policy: EmailPolicyToken;
-    /**
-     * Optional mailbox target; omit to target the caller's primary mailbox.
-     */
-    link_id?: string | null;
     /**
      * One UUID per intended operation, reused only for its retries.
      */
@@ -11425,17 +11408,13 @@ export type EmailPolicyView = {
      */
     link_id?: string | null;
     /**
-     * The mailbox address.
+     * The caller's mailbox address.
      */
     mailbox_email?: string | null;
     /**
      * Current scope of contribution.
      */
     mode: EmailContributionMode;
-    /**
-     * Member mailbox vs promoted shared inbox.
-     */
-    owner_kind: EmailConsentOwnerKind;
     /**
      * Active immutable definition revision.
      */
@@ -11456,10 +11435,6 @@ export type EmailPreviewRequest = {
      * Current preview ID from inspection, or null before the first preview.
      */
     if_preview_id?: string | null;
-    /**
-     * Optional mailbox target; omit to preview the caller's primary mailbox.
-     */
-    link_id?: string | null;
     /**
      * Hypothetical selected contribution; validation never activates it.
      */
@@ -11551,36 +11526,6 @@ export type EmailPrivacyChange = {
 };
 
 /**
- * One connected mailbox owned by the caller, with its CRM sharing state.
- */
-export type EmailPrivacyMailbox = {
-    /**
-     * Whether the caller may enable sharing for this mailbox right now.
-     */
-    can_enable: boolean;
-    /**
-     * Mailbox address.
-     */
-    email_address: string;
-    /**
-     * Whether this mailbox currently shares with the team's CRM.
-     */
-    enabled: boolean;
-    /**
-     * True when this is the member's primary sign-in mailbox.
-     */
-    is_primary: boolean;
-    /**
-     * Exact connection identifier (`email_links.id`).
-     */
-    link_id: string;
-    /**
-     * Current contribution scope (`all` or `selected`).
-     */
-    mode: EmailContributionMode;
-};
-
-/**
  * Full settings by default, or mailbox consent when explicitly requested.
  */
 export type EmailPrivacyResponse = EmailPrivacySettings | EmailContributionConsent;
@@ -11614,14 +11559,6 @@ export type EmailPrivacySettings = {
      */
     mailbox_link_id?: string | null;
     /**
-     * All of the caller's connected mailboxes with their individual CRM sharing state.
-     */
-    mailboxes: Array<EmailPrivacyMailbox>;
-    /**
-     * Whether opting in secondary and promoted shared inboxes is enabled for the caller.
-     */
-    multi_inbox_available: boolean;
-    /**
      * Existing personal exclusions that cover the caller's whole mailbox.
      */
     personal_domain_warnings: {
@@ -11631,10 +11568,6 @@ export type EmailPrivacySettings = {
      * Domains excluded only for the caller's contributions.
      */
     personal_domains: Array<string>;
-    /**
-     * Promoted shared inboxes enrolled for the team or enrollable by the caller.
-     */
-    shared_inboxes: Array<SharedInboxPrivacy>;
     /**
      * Existing team exclusions that cover a connected member's whole mailbox.
      */
@@ -24268,51 +24201,13 @@ export type SharedExternalChatReference = {
 };
 
 /**
- * One promoted shared inbox visible in the team's CRM settings.
- */
-export type SharedInboxPrivacy = {
-    /**
-     * Whether the caller may enroll this shared inbox or edit its rules.
-     */
-    can_manage: boolean;
-    /**
-     * Whether the caller may stop this shared inbox from sharing.
-     */
-    can_stop: boolean;
-    /**
-     * Shared mailbox address.
-     */
-    email_address: string;
-    /**
-     * Whether this shared inbox currently shares with the team's CRM.
-     */
-    enabled: boolean;
-    /**
-     * Whether the caller holds a live `macro_user_links` delegate edge to this inbox.
-     */
-    is_connected: boolean;
-    /**
-     * Exact connection identifier (`email_links.id`).
-     */
-    link_id: string;
-    /**
-     * Current contribution scope (`all` or `selected`).
-     */
-    mode: EmailContributionMode;
-};
-
-/**
- * A mailbox that shares, or has shared, email with the team's CRM.
+ * A mailbox that shares, or has shared, a member's email with the team's CRM.
  */
 export type SharedMailbox = {
     /**
      * Its address.
      */
     email: string;
-    /**
-     * True when this row represents a promoted shared inbox rather than a member's mailbox.
-     */
-    isSharedInbox?: boolean;
     /**
      * The mailbox (`email_links.id`).
      */
@@ -24322,7 +24217,7 @@ export type SharedMailbox = {
      */
     sharing: boolean;
     /**
-     * The member it belongs to, or the promoted shared inbox owner id.
+     * The member it belongs to.
      */
     userId: string;
 };
@@ -35509,10 +35404,6 @@ export type GetCrmEmailPrivacyData = {
          * Return only consent and mailbox fields, without querying domain lists.
          */
         consent_only?: boolean;
-        /**
-         * Optional mailbox identifier to inspect when `consent_only=true`.
-         */
-        link_id?: string | null;
     };
     url: '/crm/email-privacy';
 };
@@ -35539,12 +35430,7 @@ export type UpdateCrmEmailPrivacyResponse = UpdateCrmEmailPrivacyResponses[keyof
 export type GetCrmEmailPolicyData = {
     body?: never;
     path?: never;
-    query?: {
-        /**
-         * Target mailbox (`email_links.id`); omit for the caller's primary mailbox.
-         */
-        link_id?: string | null;
-    };
+    query?: never;
     url: '/crm/email-privacy/policy';
 };
 
@@ -35557,12 +35443,7 @@ export type GetCrmEmailPolicyResponse = GetCrmEmailPolicyResponses[keyof GetCrmE
 export type UpdateCrmEmailPolicyData = {
     body: EmailPolicyCommand;
     path?: never;
-    query?: {
-        /**
-         * Target mailbox (`email_links.id`); omit for the caller's primary mailbox.
-         */
-        link_id?: string | null;
-    };
+    query?: never;
     url: '/crm/email-privacy/policy';
 };
 
@@ -35587,10 +35468,6 @@ export type ListCrmEmailPolicyHistoryData = {
          * Exclusive audit event cursor; pages contain at most fifty events.
          */
         before?: string | null;
-        /**
-         * Target mailbox (`email_links.id`); omit for the acting member's own history.
-         */
-        link_id?: string | null;
     };
     url: '/crm/email-privacy/policy/history';
 };
@@ -35604,12 +35481,7 @@ export type ListCrmEmailPolicyHistoryResponse = ListCrmEmailPolicyHistoryRespons
 export type GetCrmEmailRulePreviewData = {
     body?: never;
     path?: never;
-    query?: {
-        /**
-         * Target mailbox (`email_links.id`); omit for the caller's primary mailbox.
-         */
-        link_id?: string | null;
-    };
+    query?: never;
     url: '/crm/email-privacy/policy/preview';
 };
 
@@ -35622,12 +35494,7 @@ export type GetCrmEmailRulePreviewResponse = GetCrmEmailRulePreviewResponses[key
 export type PreviewCrmEmailRulesData = {
     body: EmailPreviewRequest;
     path?: never;
-    query?: {
-        /**
-         * Target mailbox (`email_links.id`); omit for the caller's primary mailbox.
-         */
-        link_id?: string | null;
-    };
+    query?: never;
     url: '/crm/email-privacy/policy/preview';
 };
 
@@ -35642,12 +35509,7 @@ export type CancelCrmEmailRulePreviewData = {
     path: {
         preview_id: string;
     };
-    query?: {
-        /**
-         * Target mailbox (`email_links.id`); omit for the caller's primary mailbox.
-         */
-        link_id?: string | null;
-    };
+    query?: never;
     url: '/crm/email-privacy/policy/preview/{preview_id}';
 };
 
@@ -35662,12 +35524,7 @@ export type GetCrmEmailRuleRevisionData = {
     path: {
         revision: number;
     };
-    query?: {
-        /**
-         * Target mailbox (`email_links.id`); omit for the caller's primary mailbox.
-         */
-        link_id?: string | null;
-    };
+    query?: never;
     url: '/crm/email-privacy/policy/revisions/{revision}';
 };
 
@@ -35680,12 +35537,7 @@ export type GetCrmEmailRuleRevisionResponse = GetCrmEmailRuleRevisionResponses[k
 export type ValidateCrmEmailRulesData = {
     body: EmailRuleSet;
     path?: never;
-    query?: {
-        /**
-         * Target mailbox (`email_links.id`); omit for the caller's primary mailbox.
-         */
-        link_id?: string | null;
-    };
+    query?: never;
     url: '/crm/email-privacy/policy/validate';
 };
 

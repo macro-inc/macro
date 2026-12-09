@@ -346,14 +346,14 @@ async fn populate_merges_into_manual_contact(pool: PgPool) -> anyhow::Result<()>
     seed_team(&pool, team_id, owner).await?;
     enable_crm_for_team(&pool, team_id).await?;
     let link_id = insert_email_link(&pool, owner, "owner@example.com").await?;
-    let company_id = insert_company(&pool, team_id, true, &["acme.example.com"]).await?;
+    let company_id = insert_company(&pool, team_id, true, &["example.com"]).await?;
 
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let contact = repo
         .create_contact_for_company(
             &team_id,
             &company_id,
-            Some("jane@acme.example.com"),
+            Some("jane@example.com"),
             "Jane",
             Utc::now(),
             false,
@@ -364,12 +364,12 @@ async fn populate_merges_into_manual_contact(pool: PgPool) -> anyhow::Result<()>
     // manual name wins (first non-NULL), no second contact appears.
     let now = Utc::now();
     consent_to_mailbox(&pool, team_id, link_id).await?;
-    insert_interaction(&pool, link_id, "jane@acme.example.com", Utc::now(), true).await?;
+    insert_interaction(&pool, link_id, "jane@example.com", Utc::now(), true).await?;
     repo.populate_contact(
         &team_id,
         &link_id,
-        "acme.example.com",
-        "jane@acme.example.com",
+        "example.com",
+        "jane@example.com",
         Some("Jane Doe (observed)"),
         now,
         now,
@@ -388,12 +388,7 @@ async fn populate_merges_into_manual_contact(pool: PgPool) -> anyhow::Result<()>
     // must keep the manual contact (manually_created shields it from
     // the no-sources orphan cleanup).
     let outcome = repo
-        .depopulate_contact(
-            &team_id,
-            &link_id,
-            "acme.example.com",
-            "jane@acme.example.com",
-        )
+        .depopulate_contact(&team_id, &link_id, "example.com", "jane@example.com")
         .await?;
     // Only the source row goes; the manual contact and its company stay.
     assert!(outcome.source_deleted);

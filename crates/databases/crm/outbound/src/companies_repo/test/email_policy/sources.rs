@@ -51,7 +51,6 @@ async fn source_pages_include_inactive_history_and_deleted_targets_without_skipp
             // the same transaction's next page.
             tx.advance(Some(&EmailPolicySourceReference {
                 user_id: OWNER.into(),
-                link_id: None,
                 revision: 1,
             }))
             .await?;
@@ -166,85 +165,5 @@ async fn coarse_team_event_pages_raw_legacy_owners_before_active_policy_filters(
     assert!(tx.references().await?.is_empty());
     tx.advance(None).await?;
     tx.commit().await?;
-    Ok(())
-}
-
-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn team_source_event_visits_second_mailbox_and_promoted_shared_inbox(
-    pool: PgPool,
-) -> anyhow::Result<()> {
-    let (team, primary_link, repo) = setup(&pool).await?;
-    let secondary_link = insert_email_link(&pool, OWNER, "side@example.org").await?;
-    let shared_macro = "macro|sales@example.net";
-    let shared_uid = Uuid::now_v7();
-    sqlx::query!(
-        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
-        shared_uid,
-        shared_macro
-    )
-    .execute(&pool)
-    .await?;
-    sqlx::query!(
-        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
-        shared_macro,
-        shared_uid
-    )
-    .execute(&pool)
-    .await?;
-    sqlx::query!(
-        "INSERT INTO promoted_shared_mailboxes (macro_id) VALUES ($1)",
-        shared_macro
-    )
-    .execute(&pool)
-    .await?;
-    let shared_link = insert_email_link(&pool, shared_macro, "sales@example.net").await?;
-
-    sqlx::query!(
-        r#"INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled)
-           VALUES ($1, $2, 'member', $3, TRUE),
-                  ($1, $2, 'member', $4, TRUE),
-                  ($1, $5, 'shared', $6, TRUE)"#,
-        team,
-        OWNER,
-        primary_link,
-        secondary_link,
-        shared_macro,
-        shared_link
-    )
-    .execute(&pool)
-    .await?;
-
-    let event = EmailPolicySourceEvent {
-        event_id: Uuid::now_v7(),
-        team_id: team,
-        source_kind: EmailPolicySourceKind::Team,
-        source_id: team,
-        after: None,
-        traceparent: None,
-    };
-    let mut write = pool.begin().await?;
-    CompaniesRepositoryImpl::record_email_policy_source_event(&mut write, &event).await?;
-    write.commit().await?;
-
-    let mut tx = repo
-        .next_email_policy_source_event()
-        .await?
-        .expect("pending team event");
-    let refs = tx.references().await?;
-    let mut seen_links: Vec<Uuid> = refs.iter().filter_map(|r| r.link_id).collect();
-    seen_links.sort();
-    let mut expected = vec![primary_link, secondary_link, shared_link];
-    expected.sort();
-    assert_eq!(seen_links, expected);
-    tx.advance(refs.last()).await?;
-    tx.commit().await?;
-
-    let mut done = repo
-        .next_email_policy_source_event()
-        .await?
-        .expect("exhausted page");
-    assert!(done.references().await?.is_empty());
-    done.advance(None).await?;
-    done.commit().await?;
     Ok(())
 }

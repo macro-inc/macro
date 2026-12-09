@@ -16,40 +16,15 @@ impl EmailPolicyAuthoringTransaction for PgEmailPolicyTransaction {
     }
 
     async fn authoring_mailbox(&mut self) -> Result<Option<String>, CrmError> {
-        match self.owner_kind {
-            crm_core::email_privacy::EmailConsentOwnerKind::Member => sqlx::query_scalar!(
-                r#"SELECT email_address FROM email_links WHERE id=$1 AND macro_id=$2
-                   AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth"#,
-                self.state.link_id,
-                self.user
-            )
-            .fetch_optional(&mut *self.tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into())),
-            crm_core::email_privacy::EmailConsentOwnerKind::Shared => {
-                let Some(actor) = self.actor_user_id.as_deref() else {
-                    return Ok(None);
-                };
-                sqlx::query_scalar!(
-                    r#"SELECT l.email_address
-                       FROM email_links l
-                       JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-                       WHERE l.id = $1 AND l.macro_id = $2
-                         AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
-                         AND EXISTS (
-                             SELECT 1 FROM macro_user_links mul
-                             WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
-                               AND mul.primary_macro_id = $3
-                         )"#,
-                    self.state.link_id,
-                    self.user,
-                    actor
-                )
-                .fetch_optional(&mut *self.tx)
-                .await
-                .map_err(|e| CrmError::StorageLayerError(e.into()))
-            }
-        }
+        sqlx::query_scalar!(
+            r#"SELECT email_address FROM email_links WHERE id=$1 AND macro_id=$2 AND is_primary
+               AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth"#,
+            self.state.link_id,
+            self.user
+        )
+        .fetch_optional(&mut *self.tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %self.team), err)]
@@ -57,13 +32,10 @@ impl EmailPolicyAuthoringTransaction for PgEmailPolicyTransaction {
         &mut self,
         rules: &[EmailInclusionRule],
     ) -> Result<EmailRuleTargetFacts, CrmError> {
-        let actor = self.actor_user_id.as_deref().unwrap_or(&self.user);
         super::targets::read_targets(
             &mut self.tx,
             self.team,
             &self.user,
-            self.owner_kind,
-            actor,
             self.state.link_id,
             rules,
             true,
@@ -95,7 +67,6 @@ impl EmailPolicyAuthoringTransaction for PgEmailPolicyTransaction {
             &mut self.tx,
             self.team,
             &self.user,
-            self.owner_kind,
             self.state.link_id,
             rules,
         )
@@ -118,13 +89,13 @@ impl EmailPolicyAuthoringTransaction for PgEmailPolicyTransaction {
                     self.team,self.user,self.state.link_id
                 ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                 sqlx::query!(
-                    "UPDATE crm_email_consent SET mode='selected',selected_enabled=TRUE,active_rule_revision=$3,orphan_teardown_pending=FALSE WHERE team_id=$1 AND link_id=$4 AND user_id=$2",
+                    "UPDATE crm_email_consent SET mode='selected',selected_enabled=TRUE,active_rule_revision=$3 WHERE team_id=$1 AND link_id=$4 AND user_id=$2",
                     self.team,self.user,revision,self.state.link_id
                 ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
             }
             EmailPolicyChange::EnableAll {} => {
                 sqlx::query!(
-                    "UPDATE crm_email_consent SET mode='all',enabled=TRUE,selected_enabled=FALSE,active_rule_revision=NULL,orphan_teardown_pending=FALSE WHERE team_id=$1 AND link_id=$3 AND user_id=$2",
+                    "UPDATE crm_email_consent SET mode='all',enabled=TRUE,selected_enabled=FALSE,active_rule_revision=NULL WHERE team_id=$1 AND link_id=$3 AND user_id=$2",
                     self.team,self.user,self.state.link_id
                 ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
             }
@@ -173,13 +144,12 @@ impl EmailPolicyAuthoringTransaction for PgEmailPolicyTransaction {
 }
 
 impl CompaniesRepositoryImpl {
-    /// Store a rule set as the owner's next revision, with its target rows.
+    /// Store a rule set as the member's next revision, with its target rows.
     /// The caller activates it.
     pub(in crate::companies_repo) async fn insert_rule_revision(
         conn: &mut sqlx::PgConnection,
         team: Uuid,
         user: &str,
-        owner_kind: crm_core::email_privacy::EmailConsentOwnerKind,
         link_id: Uuid,
         rules: &EmailRuleSet,
     ) -> Result<i64, CrmError> {
@@ -194,14 +164,8 @@ impl CompaniesRepositoryImpl {
         let definition =
             serde_json::to_value(rules).map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
-            "INSERT INTO crm_email_rule_revisions(team_id,user_id,owner_kind,revision,link_id,schema_version,definition) VALUES($1,$2,$3,$4,$5,$6,$7)",
-            team,
-            user,
-            owner_kind.as_db_str(),
-            revision,
-            link_id,
-            i16::try_from(rules.schema_version).map_err(|_|CrmError::InvalidRequest("unsupported schema version".into()))?,
-            definition
+            "INSERT INTO crm_email_rule_revisions(team_id,user_id,revision,link_id,schema_version,definition) VALUES($1,$2,$3,$4,$5,$6)",
+            team,user,revision,link_id,i16::try_from(rules.schema_version).map_err(|_|CrmError::InvalidRequest("unsupported schema version".into()))?,definition
         ).execute(&mut *conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let mut threads = Vec::new();
         let mut addresses = Vec::new();

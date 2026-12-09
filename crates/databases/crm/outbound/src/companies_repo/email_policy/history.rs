@@ -14,7 +14,6 @@ impl EmailPolicyWorkRepository for CompaniesRepositoryImpl {
             request.team_id,
             &request.user_id,
             OpenEmailPolicy::Existing {
-                link_id: request.link_id,
                 consent_incarnation: request.generation.consent_incarnation,
             },
         )
@@ -29,7 +28,6 @@ impl EmailPolicyWorkRepository for CompaniesRepositoryImpl {
             team,
             &candidate.reference.user_id,
             OpenEmailPolicy::Existing {
-                link_id: candidate.link_id,
                 consent_incarnation: candidate.generation.consent_incarnation,
             },
         )
@@ -46,15 +44,52 @@ impl CompaniesRepositoryImpl {
         conn: &mut sqlx::PgConnection,
         team: Uuid,
         user: Option<&str>,
-        link: Option<Uuid>,
     ) -> Result<(), CrmError> {
+        // Rolling-deploy bridge while (team_id, user_id) PKs still exist on
+        // work/outbox: remove superseded different-link slot rows in separate
+        // statements so the deletes are visible before schedule.sql upserts.
+        sqlx::query!(
+            r#"WITH c AS MATERIALIZED (
+                   SELECT team_id, member_user_id, user_id, link_id
+                   FROM crm_email_consent
+                   WHERE team_id = $1 AND member_user_id IS NOT NULL
+                     AND ($2::text IS NULL OR member_user_id = $2)
+                     AND (enabled OR selected_enabled) AND consent_incarnation IS NOT NULL
+               )
+               DELETE FROM crm_email_policy_work w
+               USING c
+               WHERE w.team_id = c.team_id AND w.member_user_id = c.member_user_id
+                 AND w.user_id = c.user_id AND w.link_id <> c.link_id"#,
+            team,
+            user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            r#"WITH c AS MATERIALIZED (
+                   SELECT team_id, member_user_id, user_id, link_id
+                   FROM crm_email_consent
+                   WHERE team_id = $1 AND member_user_id IS NOT NULL
+                     AND ($2::text IS NULL OR member_user_id = $2)
+                     AND (enabled OR selected_enabled)
+               )
+               DELETE FROM crm_email_backfill_outbox o
+               USING c
+               WHERE o.team_id = c.team_id AND o.member_user_id = c.member_user_id
+                 AND o.user_id = c.user_id AND o.mailbox_link_id <> c.link_id"#,
+            team,
+            user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query_file!(
             "src/companies_repo/email_policy/schedule.sql",
             team,
             user,
             Self::current_traceparent(),
-            Uuid::now_v7(),
-            link
+            Uuid::now_v7()
         )
         .execute(conn)
         .await
@@ -69,21 +104,25 @@ impl PgEmailPolicyTransaction {
         work_id: Uuid,
         traceparent: Option<&str>,
     ) -> Result<(), CrmError> {
+        // Rolling-deploy bridge while crm_email_backfill_outbox_pkey (team_id, user_id) still exists.
+        sqlx::query!(
+            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND mailbox_link_id <> $3",
+            self.team,
+            self.user,
+            self.state.link_id
+        )
+        .execute(&mut *self.tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
             r#"INSERT INTO crm_email_backfill_outbox
-               (team_id, user_id, owner_kind, mailbox_link_id, link_id, consent_incarnation, policy_version, work_id, traceparent)
-               VALUES ($1, $2, $3, $4, $4, $5, $6, $7, $8)
+               (team_id, user_id, mailbox_link_id, link_id, consent_incarnation, policy_version, work_id, traceparent)
+               VALUES ($1, $2, $3, $3, $4, $5, $6, $7)
                ON CONFLICT (team_id, mailbox_link_id) DO UPDATE SET link_id = EXCLUDED.link_id,
                    consent_incarnation = EXCLUDED.consent_incarnation, policy_version = EXCLUDED.policy_version,
                    work_id = EXCLUDED.work_id, traceparent = EXCLUDED.traceparent, requested_at = now()"#,
-            self.team,
-            self.user,
-            self.owner_kind.as_db_str(),
-            self.state.link_id,
-            self.state.generation.consent_incarnation,
-            self.state.generation.policy_version,
-            work_id,
-            traceparent
+            self.team, self.user, self.state.link_id, self.state.generation.consent_incarnation,
+            self.state.generation.policy_version, work_id, traceparent
         ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
@@ -91,48 +130,17 @@ impl PgEmailPolicyTransaction {
 
 impl EmailPolicyHistoryTransaction for PgEmailPolicyTransaction {
     async fn history_mailbox(&mut self) -> Result<Option<EmailContributionMailbox>, CrmError> {
-        match self.owner_kind {
-            crm_core::email_privacy::EmailConsentOwnerKind::Member => sqlx::query_as!(
-                EmailContributionMailbox,
-                r#"SELECT id AS link_id, email_address FROM email_links
-                   WHERE id = $1 AND macro_id = $2 AND deleting_at IS NULL
-                     AND disconnect_requested_at IS NULL AND NOT needs_reauth"#,
-                self.state.link_id,
-                self.user
-            )
-            .fetch_optional(&mut *self.tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into())),
-            crm_core::email_privacy::EmailConsentOwnerKind::Shared => sqlx::query_as!(
-                EmailContributionMailbox,
-                r#"SELECT l.id AS link_id, l.email_address
-                   FROM email_links l
-                   JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-                   WHERE l.id = $1 AND l.macro_id = $2 AND l.deleting_at IS NULL
-                     AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
-                     AND EXISTS (
-                         SELECT 1
-                         FROM (
-                             SELECT primary_macro_id
-                             FROM macro_user_links
-                             WHERE link_id = l.id AND child_macro_id = l.macro_id
-                             OFFSET 0
-                         ) mul
-                         JOIN LATERAL (
-                             SELECT 1
-                             FROM team_user tu
-                             WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $3
-                             OFFSET 0
-                         ) tu ON TRUE
-                     )"#,
-                self.state.link_id,
-                self.user,
-                self.team
-            )
-            .fetch_optional(&mut *self.tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into())),
-        }
+        sqlx::query_as!(
+            EmailContributionMailbox,
+            r#"SELECT id AS link_id, email_address FROM email_links
+               WHERE id = $1 AND macro_id = $2 AND is_primary AND deleting_at IS NULL
+                 AND disconnect_requested_at IS NULL AND NOT needs_reauth"#,
+            self.state.link_id,
+            self.user
+        )
+        .fetch_optional(&mut *self.tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))
     }
 
     async fn history_work(&mut self) -> Result<Option<EmailPolicyHistoryWork>, CrmError> {
@@ -285,41 +293,24 @@ impl EmailPolicySourceWorkerTransaction for PgEmailPolicySourceTransaction {
         }
         let users: Vec<_> = references.iter().map(|r| r.user_id.clone()).collect();
         let revisions: Vec<_> = references.iter().map(|r| r.revision).collect();
-        let links: Vec<_> = references.iter().map(|r| r.link_id).collect();
         let rows = sqlx::query!(
-            r#"SELECT r.user_id AS "user_id!", r.revision AS "revision!",
-                      c.link_id AS "link_id!", c.consent_incarnation AS "consent_incarnation!",
-                      c.policy_version
-               FROM unnest($2::text[], $3::bigint[], $4::uuid[]) r(user_id, revision, link_id)
-               LEFT JOIN LATERAL (
-                   SELECT link_id FROM crm_email_rule_revisions
-                   WHERE r.link_id IS NULL AND team_id = $1 AND user_id = r.user_id AND revision = r.revision
-                   OFFSET 0
-               ) rev ON TRUE
+            r#"SELECT r.user_id AS "user_id!", r.revision AS "revision!", c.consent_incarnation AS "consent_incarnation!", c.policy_version
+               FROM unnest($2::text[], $3::bigint[]) r(user_id, revision)
                CROSS JOIN LATERAL (
-                   SELECT link_id, consent_incarnation, policy_version FROM crm_email_consent
-                   WHERE team_id = $1 AND link_id = COALESCE(r.link_id, rev.link_id)
-                     AND user_id = r.user_id AND active_rule_revision = r.revision
+                   SELECT consent_incarnation, policy_version FROM crm_email_consent
+                   WHERE team_id = $1 AND user_id = r.user_id AND active_rule_revision = r.revision
                      AND mode = 'selected' AND selected_enabled AND consent_incarnation IS NOT NULL
                    OFFSET 0
                ) c"#,
-            self.event.team_id,
-            &users,
-            &revisions,
-            &links as &[Option<Uuid>]
-        )
-        .fetch_all(&mut *self.tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            self.event.team_id, &users, &revisions
+        ).fetch_all(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(rows
             .into_iter()
             .map(|r| EmailPolicySourceCandidate {
                 reference: EmailPolicySourceReference {
                     user_id: r.user_id,
                     revision: r.revision,
-                    link_id: Some(r.link_id),
                 },
-                link_id: r.link_id,
                 generation: EmailPolicyGeneration {
                     consent_incarnation: r.consent_incarnation,
                     policy_version: r.policy_version,

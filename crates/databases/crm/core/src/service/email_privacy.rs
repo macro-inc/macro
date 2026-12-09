@@ -5,9 +5,8 @@ use crate::{
     company_metadata_resolver::CompanyMetadataResolver,
     email_policy_api::EmailPolicyActor,
     email_privacy::{
-        EmailBlockScope, EmailConsentOwnerKind, EmailContributionConsent, EmailContributionMailbox,
-        EmailPrivacyChange, EmailPrivacyService, EmailPrivacySettings, EmailPrivacyWriteOptions,
-        ExcludedEmailThreads,
+        EmailBlockScope, EmailContributionConsent, EmailContributionMailbox, EmailPrivacyChange,
+        EmailPrivacyService, EmailPrivacySettings, ExcludedEmailThreads,
     },
     model::CrmError,
 };
@@ -16,22 +15,16 @@ use entity_access_core::models::MemberTeamRole;
 impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
     for CrmServiceImpl<CR, R>
 {
-    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), link_id = ?link_id), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn email_consent(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        link_id: Option<uuid::Uuid>,
     ) -> Result<EmailContributionConsent, CrmError> {
         let user = access.receipt().get_authenticated_user().map_err(|_| {
             CrmError::InvalidRequest("email consent requires an authenticated user".into())
         })?;
         self.companies_repository
-            .email_consent_for_caller(
-                access.team_id(),
-                user.as_ref(),
-                link_id,
-                access.has_admin_role(),
-            )
+            .email_consent(access.team_id(), user.as_ref())
             .await
     }
 
@@ -74,26 +67,16 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
         let user = access.receipt().get_authenticated_user().map_err(|_| {
             CrmError::InvalidRequest("email consent requires an authenticated user".into())
         })?;
-        let multi_inbox_available = self.multi_inbox_email_available(user.clone()).await;
         let mut settings = self
             .companies_repository
             .email_privacy(access.team_id(), user.as_ref())
             .await?;
         let admin = access.has_admin_role();
         settings.can_remove_team_domains = admin;
-        settings.multi_inbox_available = multi_inbox_available;
         // Archived companies are visible only to team admins and owners.
         if !admin {
             settings.archived_team_domains.clear();
         }
-        for mailbox in &mut settings.mailboxes {
-            mailbox.can_enable = mailbox.is_primary || multi_inbox_available;
-        }
-        settings.shared_inboxes.retain_mut(|inbox| {
-            inbox.can_manage = admin && inbox.is_connected && multi_inbox_available;
-            inbox.can_stop = admin && inbox.enabled;
-            (inbox.enabled && (admin || inbox.is_connected)) || inbox.can_manage
-        });
         Ok(settings)
     }
 
@@ -107,16 +90,11 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
         let user = access.receipt().get_authenticated_user().map_err(|_| {
             CrmError::InvalidRequest("email consent requires an authenticated user".into())
         })?;
-        let admin = access.has_admin_role();
-        let mut options = EmailPrivacyWriteOptions {
-            allow_multi_inbox: false,
-            caller_is_admin: admin,
-        };
         match &mut change {
             EmailPrivacyChange::RemoveDomain {
                 scope: EmailBlockScope::Team,
                 ..
-            } if !admin => {
+            } if !access.has_admin_role() => {
                 return Err(CrmError::SettingsAdminRequired);
             }
             EmailPrivacyChange::AddDomain { domain, .. }
@@ -145,58 +123,10 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> EmailPrivacyService
                     return Err(CrmError::ThreadExclusionsUnavailable);
                 }
             }
-            EmailPrivacyChange::SetConsent { enabled, link_id } => {
-                let multi_inbox = self.multi_inbox_email_available(user.clone()).await;
-                options.allow_multi_inbox = multi_inbox;
-                if *enabled {
-                    let target_link = link_id.ok_or_else(|| {
-                        CrmError::InvalidRequest("select a connected mailbox to contribute".into())
-                    })?;
-                    if let Some(target) = self
-                        .companies_repository
-                        .resolve_email_mailbox(access.team_id(), user.as_ref(), Some(target_link))
-                        .await?
-                    {
-                        match target.owner_kind {
-                            EmailConsentOwnerKind::Member if !target.is_primary => {
-                                if !multi_inbox {
-                                    return Err(CrmError::MultiInboxUnavailable);
-                                }
-                            }
-                            EmailConsentOwnerKind::Shared => {
-                                if !admin {
-                                    return Err(CrmError::SettingsAdminRequired);
-                                }
-                                if !target.caller_connected {
-                                    return Err(CrmError::SharedInboxAccessRequired);
-                                }
-                                if !multi_inbox {
-                                    return Err(CrmError::MultiInboxUnavailable);
-                                }
-                            }
-                            EmailConsentOwnerKind::Member => {}
-                        }
-                    }
-                } else if let Some(target_link) = *link_id
-                    && let Some(target) = self
-                        .companies_repository
-                        .resolve_email_mailbox(access.team_id(), user.as_ref(), Some(target_link))
-                        .await?
-                    && target.owner_kind == EmailConsentOwnerKind::Shared
-                    && !admin
-                {
-                    return Err(CrmError::SettingsAdminRequired);
-                }
-            }
+            EmailPrivacyChange::SetConsent { .. } => {}
         }
         self.companies_repository
-            .change_email_privacy_with_options(
-                access.team_id(),
-                user.as_ref(),
-                actor,
-                options,
-                change,
-            )
+            .change_email_privacy(access.team_id(), user.as_ref(), actor, change)
             .await?;
         self.email_privacy(access).await
     }
@@ -206,7 +136,6 @@ impl EmailPrivacyService for NoOpCrmService {
     async fn email_consent(
         &self,
         _: &CrmTeamReceipt<MemberTeamRole>,
-        _: Option<uuid::Uuid>,
     ) -> Result<EmailContributionConsent, CrmError> {
         unimplemented!("NoOpCrmService.email_consent")
     }

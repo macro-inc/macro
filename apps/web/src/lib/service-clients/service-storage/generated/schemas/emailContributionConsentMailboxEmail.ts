@@ -6,6 +6,6 @@
  */
 
 /**
- * The primary (or requested) mailbox that would contribute, if connected.
+ * The primary mailbox that would contribute, if connected.
  */
 export type EmailContributionConsentMailboxEmail = string | null;

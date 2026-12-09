@@ -28,10 +28,9 @@ async fn population_defers_when_scanned_message_evidence_is_deleted(
             consent_to_mailbox(&pool, team, link).await?;
             let sent_at = Utc::now() - chrono::Duration::days(1);
             let sent =
-                insert_interaction(&pool, link, "contact@acme.example.com", sent_at, true).await?;
+                insert_interaction(&pool, link, "contact@example.com", sent_at, true).await?;
             let received =
-                insert_interaction(&pool, link, "contact@acme.example.com", Utc::now(), false)
-                    .await?;
+                insert_interaction(&pool, link, "contact@example.com", Utc::now(), false).await?;
             let gate = Arc::new(super::ContactWriteGate::default());
             let mut gated = CompaniesRepositoryImpl::new(pool.clone());
             gated.after_eligible_scan = Some(gate.clone());
@@ -40,8 +39,8 @@ async fn population_defers_when_scanned_message_evidence_is_deleted(
                     .populate_company_contact(
                         &team,
                         &link,
-                        "acme.example.com",
-                        "contact@acme.example.com",
+                        "example.com",
+                        "contact@example.com",
                         None,
                         None,
                     )
@@ -90,8 +89,8 @@ async fn population_defers_when_scanned_message_evidence_is_deleted(
                 .populate_company_contact(
                     &team,
                     &link,
-                    "acme.example.com",
-                    "contact@acme.example.com",
+                    "example.com",
+                    "contact@example.com",
                     None,
                     None,
                 )
@@ -118,7 +117,7 @@ async fn history_scan_rejects_a_regranted_policy_generation(pool: PgPool) -> any
     enable_crm_for_team(&pool, team).await?;
     let link = insert_email_link(&pool, owner, "owner@example.com").await?;
     consent_to_mailbox(&pool, team, link).await?;
-    insert_interaction(&pool, link, "contact@acme.example.com", Utc::now(), true).await?;
+    insert_interaction(&pool, link, "contact@example.com", Utc::now(), true).await?;
     let repo = CompaniesRepositoryImpl::new(pool.clone());
     let policy = repo
         .open_email_policy(
@@ -141,7 +140,7 @@ async fn history_scan_rejects_a_regranted_policy_generation(pool: PgPool) -> any
             .history_interactions(
                 team,
                 link,
-                "contact@acme.example.com",
+                "contact@example.com",
                 EmailHistoryAuthority::Policy(generation),
             )
             .await
@@ -201,7 +200,7 @@ async fn population_rechecks_authority_after_the_unlocked_scan(pool: PgPool) -> 
             enable_crm_for_team(&pool, team).await?;
             let link = insert_email_link(&pool, &owner, &address).await?;
             consent_to_mailbox(&pool, team, link).await?;
-            insert_interaction(&pool, link, "contact@acme.example.com", Utc::now(), true).await?;
+            insert_interaction(&pool, link, "contact@example.com", Utc::now(), true).await?;
             let gate = Arc::new(super::ContactWriteGate::default());
             let mut repo = CompaniesRepositoryImpl::new(pool.clone());
             repo.after_eligible_scan = Some(gate.clone());
@@ -209,8 +208,8 @@ async fn population_rechecks_authority_after_the_unlocked_scan(pool: PgPool) -> 
                 repo.populate_company_contact(
                     &team,
                     &link,
-                    "acme.example.com",
-                    "contact@acme.example.com",
+                    "example.com",
+                    "contact@example.com",
                     None,
                     legacy.then_some(EmailHistoryAuthority::Legacy),
                 )

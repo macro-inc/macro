@@ -645,5 +645,18 @@ async fn one_teams_retry_exhaustion_still_populates_healthy_sibling_teams() {
         vec![team_a, team_b],
         "healthy team_b must still be populated before settling team_a's gave_up"
     );
-    assert!(state.calls.contains(&"settle"));
+    let settle_idx = state
+        .calls
+        .iter()
+        .position(|call| *call == "settle")
+        .expect("claim must be settled after team_a exhausts retries");
+    let populate_before_settle = state.calls[..settle_idx]
+        .iter()
+        .filter(|call| **call == "populate")
+        .count();
+    assert_eq!(
+        populate_before_settle, 2,
+        "both team population attempts must run before settle: {:?}",
+        state.calls
+    );
 }

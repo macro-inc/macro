@@ -16,7 +16,7 @@ where
     CR: CompaniesRepository + EmailPolicyAuthoringRepository + EmailPreviewRepository,
     R: CompanyMetadataResolver,
 {
-    #[tracing::instrument(skip_all,fields(team_id=%access.team_id(),link_id=?input.link_id),err)]
+    #[tracing::instrument(skip_all,fields(team_id=%access.team_id()),err)]
     async fn preview_email_rules(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
@@ -26,53 +26,51 @@ where
             .receipt()
             .get_authenticated_user()
             .map_err(|_| CrmError::AccessDenied)?;
-        let resolved = self.resolve_policy_mailbox(access, input.link_id).await?;
-        let selective_available = self.selective_email_available(user.clone()).await;
-        let multi_inbox_available = self.multi_inbox_email_available(user.clone()).await;
-        Self::authorize_policy_authoring(&resolved, selective_available, multi_inbox_available)?;
+        if !self.selective_email_available(user.clone()).await {
+            return Err(CrmError::SelectiveEmailUnavailable);
+        }
         input.rules = canonical_rules(input.rules)?;
         let observed = self
             .companies_repository
-            .inspect_email_policy_scoped(access.team_id(), &resolved.scope)
+            .inspect_email_policy(access.team_id(), user.as_ref())
             .await?;
         let (Some(link), Some(mailbox)) = (observed.link_id, observed.mailbox_email) else {
             return Err(CrmError::EmailPolicyConflict);
         };
         let facts = self
             .companies_repository
-            .email_rule_targets_scoped(
-                access.team_id(),
-                &resolved.scope,
-                link,
-                &input.rules.include,
-            )
+            .email_rule_targets(access.team_id(), user.as_ref(), link, &input.rules.include)
             .await?;
         input.rules = validate_targets(input.rules, facts, &mailbox)?.rules;
         self.companies_repository
-            .start_email_preview_scoped(access.team_id(), &resolved.scope, &input)
+            .start_email_preview(access.team_id(), user.as_ref(), &input)
             .await
     }
-    #[tracing::instrument(skip_all,fields(team_id=%access.team_id(),link_id=?link_id),err)]
+    #[tracing::instrument(skip_all,fields(team_id=%access.team_id()),err)]
     async fn email_rule_preview(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        link_id: Option<Uuid>,
     ) -> Result<Option<EmailPreviewView>, CrmError> {
-        let resolved = self.resolve_policy_mailbox(access, link_id).await?;
+        let user = access
+            .receipt()
+            .get_authenticated_user()
+            .map_err(|_| CrmError::AccessDenied)?;
         self.companies_repository
-            .email_preview_scoped(access.team_id(), &resolved.scope)
+            .email_preview(access.team_id(), user.as_ref())
             .await
     }
-    #[tracing::instrument(skip_all,fields(team_id=%access.team_id(),link_id=?link_id,preview_id=%preview_id),err)]
+    #[tracing::instrument(skip_all,fields(team_id=%access.team_id(),preview_id=%preview_id),err)]
     async fn cancel_email_rule_preview(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        link_id: Option<Uuid>,
         preview_id: Uuid,
     ) -> Result<(), CrmError> {
-        let resolved = self.resolve_policy_mailbox(access, link_id).await?;
+        let user = access
+            .receipt()
+            .get_authenticated_user()
+            .map_err(|_| CrmError::AccessDenied)?;
         self.companies_repository
-            .cancel_email_preview_scoped(access.team_id(), &resolved.scope, preview_id)
+            .cancel_email_preview(access.team_id(), user.as_ref(), preview_id)
             .await
     }
 }

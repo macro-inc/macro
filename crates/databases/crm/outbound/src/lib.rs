@@ -16,8 +16,6 @@ pub mod email_policy;
 #[cfg(feature = "lookup")]
 pub mod lookup;
 mod member_access;
-/// Remote rollout gate for secondary and promoted shared-inbox opt-in.
-pub mod multi_inbox;
 /// Resolver stub for binaries that don't populate the CRM
 pub mod no_op_resolver;
 /// Global rollout gate for manual and imported contact phone writes.

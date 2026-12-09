@@ -16,7 +16,7 @@
 -- with $3. Archived people qualify.
 --
 -- Every check is an indexed probe per record the mailbox found, starting from
--- crm_contact_sources_link_id_idx; the reference probes repeat the partial
+-- crm_contact_sources_link_team_idx; the reference probes repeat the partial
 -- GIN indexes' predicates so they can use them.
 WITH sourced AS MATERIALIZED (
     -- Two arms rather than ($4 IS NULL OR contact_id = $4), each with its

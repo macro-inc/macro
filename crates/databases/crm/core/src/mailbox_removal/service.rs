@@ -223,11 +223,10 @@ impl<R: MailboxRemovalRepository> MailboxRemovalService<R> {
         else {
             return Ok(None);
         };
-        let own = !mailbox.is_shared_inbox && mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
-        if scope.admin || own {
+        if scope.admin || mailbox.user_id.eq_ignore_ascii_case(&scope.actor) {
             Ok(Some(mailbox))
         } else {
-            // A member learns nothing about a teammate's or shared mailbox.
+            // A member learns nothing about a teammate's mailbox.
             Err(RemovalError::MailboxUnavailable)
         }
     }
@@ -322,7 +321,7 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
                 .ok_or(RemovalError::MailboxUnavailable)?;
             return Ok(replayed(&span, committed));
         };
-        let own = !mailbox.is_shared_inbox && mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
+        let own = mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
         if mailbox.sharing {
             // The mailbox may have shared again since this request's removal
             // committed: its retry gets that removal and stops nothing.
@@ -334,11 +333,7 @@ impl<R: MailboxRemovalRepository> MailboxRemovals for MailboxRemovalService<R> {
             }
         }
         let repository = self.repository.clone();
-        // Promoted shared inboxes have no single member owner to notify.
-        let notices = self
-            .notices
-            .clone()
-            .filter(|_| !own && !mailbox.is_shared_inbox);
+        let notices = self.notices.clone().filter(|_| !own);
         let command = command.clone();
         // From the stop on, the work runs to its end even when the request is
         // dropped, so an owner whose sharing stopped always hears of it.

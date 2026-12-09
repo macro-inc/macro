@@ -5,7 +5,6 @@ use crate::{
     company_metadata_resolver::CompanyMetadataResolver,
     email_policy::{EmailPolicyTransaction, NewEmailPolicyAudit, NewEmailPolicyIdempotency},
     email_policy_api::*,
-    email_privacy::EmailConsentOwnerKind,
     email_rules::*,
     generic_email_domains::is_personal_email_domain,
     model::CrmError,
@@ -105,12 +104,6 @@ pub(super) fn validate_targets(
     })
 }
 
-pub(super) struct ResolvedPolicyMailbox {
-    pub(super) scope: EmailMailboxScope,
-    pub(super) is_primary: bool,
-    pub(super) caller_connected: bool,
-}
-
 impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> {
     pub(super) async fn selective_email_available(
         &self,
@@ -121,74 +114,6 @@ impl<CR: CompaniesRepository, R: CompanyMetadataResolver> CrmServiceImpl<CR, R> 
             None => false,
         }
     }
-
-    pub(super) async fn resolve_policy_mailbox(
-        &self,
-        access: &CrmTeamReceipt<MemberTeamRole>,
-        link_id: Option<Uuid>,
-    ) -> Result<ResolvedPolicyMailbox, CrmError> {
-        let user = access
-            .receipt()
-            .get_authenticated_user()
-            .map_err(|_| CrmError::AccessDenied)?;
-        let admin = access.has_admin_role();
-        let Some(link_id) = link_id else {
-            return Ok(ResolvedPolicyMailbox {
-                scope: EmailMailboxScope {
-                    owner_id: user.as_ref().to_owned(),
-                    owner_kind: EmailConsentOwnerKind::Member,
-                    link_id: None,
-                    actor_user_id: user.as_ref().to_owned(),
-                    actor_is_admin: admin,
-                },
-                is_primary: true,
-                caller_connected: true,
-            });
-        };
-        let target = self
-            .companies_repository
-            .resolve_email_mailbox(access.team_id(), user.as_ref(), Some(link_id))
-            .await?
-            .ok_or(CrmError::AccessDenied)?;
-        if target.owner_kind == EmailConsentOwnerKind::Shared && !admin {
-            return Err(CrmError::SettingsAdminRequired);
-        }
-        Ok(ResolvedPolicyMailbox {
-            scope: EmailMailboxScope::from_target(&target, user.as_ref(), admin),
-            is_primary: target.is_primary,
-            caller_connected: target.caller_connected,
-        })
-    }
-
-    pub(super) fn authorize_policy_authoring(
-        resolved: &ResolvedPolicyMailbox,
-        selective_available: bool,
-        multi_inbox_available: bool,
-    ) -> Result<(), CrmError> {
-        match resolved.scope.owner_kind {
-            EmailConsentOwnerKind::Member if resolved.is_primary => {}
-            EmailConsentOwnerKind::Member => {
-                if !multi_inbox_available {
-                    return Err(CrmError::MultiInboxUnavailable);
-                }
-            }
-            EmailConsentOwnerKind::Shared => {
-                if !resolved.scope.actor_is_admin {
-                    return Err(CrmError::SettingsAdminRequired);
-                }
-                if !resolved.caller_connected {
-                    return Err(CrmError::SharedInboxAccessRequired);
-                }
-                if !multi_inbox_available {
-                    return Err(CrmError::MultiInboxUnavailable);
-                }
-            }
-        }
-        if !selective_available {
-            return Err(CrmError::SelectiveEmailUnavailable);
-        }
-        Ok(())
-    }
 }
 
 impl<CR, R> EmailPolicyService for CrmServiceImpl<CR, R>
@@ -196,25 +121,19 @@ where
     CR: CompaniesRepository + EmailPolicyAuthoringRepository,
     R: CompanyMetadataResolver,
 {
-    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), link_id = ?link_id), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn email_policy(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        link_id: Option<Uuid>,
     ) -> Result<EmailPolicyView, CrmError> {
         let user = access
             .receipt()
             .get_authenticated_user()
             .map_err(|_| CrmError::AccessDenied)?;
-        let resolved = self.resolve_policy_mailbox(access, link_id).await?;
-        let selective_available = self.selective_email_available(user.clone()).await;
-        let multi_inbox_available = self.multi_inbox_email_available(user.clone()).await;
-        let available =
-            Self::authorize_policy_authoring(&resolved, selective_available, multi_inbox_available)
-                .is_ok();
+        let available = self.selective_email_available(user.clone()).await;
         let observed = self
             .companies_repository
-            .inspect_email_policy_scoped(access.team_id(), &resolved.scope)
+            .inspect_email_policy(access.team_id(), user.as_ref())
             .await?;
         let token = match observed.token {
             Some(EmailPolicyToken::Legacy { .. }) if !available => None,
@@ -223,7 +142,6 @@ where
         Ok(EmailPolicyView {
             authoring_available: available,
             link_id: observed.link_id,
-            owner_kind: observed.owner_kind,
             mailbox_email: observed.mailbox_email,
             mode: observed.mode,
             enabled: observed.enabled,
@@ -234,40 +152,38 @@ where
         })
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), link_id = ?link_id), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn validate_email_rules(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        link_id: Option<Uuid>,
         rules: EmailRuleSet,
     ) -> Result<EmailRuleValidation, CrmError> {
         let user = access
             .receipt()
             .get_authenticated_user()
             .map_err(|_| CrmError::AccessDenied)?;
-        let resolved = self.resolve_policy_mailbox(access, link_id).await?;
-        let selective_available = self.selective_email_available(user.clone()).await;
-        let multi_inbox_available = self.multi_inbox_email_available(user.clone()).await;
-        Self::authorize_policy_authoring(&resolved, selective_available, multi_inbox_available)?;
+        if !self.selective_email_available(user.clone()).await {
+            return Err(CrmError::SelectiveEmailUnavailable);
+        }
         let rules = canonical_rules(rules)?;
         let observed = self
             .companies_repository
-            .inspect_email_policy_scoped(access.team_id(), &resolved.scope)
+            .inspect_email_policy(access.team_id(), user.as_ref())
             .await?;
         let (Some(link), Some(mailbox)) = (observed.link_id, observed.mailbox_email) else {
             return Err(CrmError::InvalidRequest(
-                "connect a mailbox before defining email rules".into(),
+                "connect a primary mailbox before defining email rules".into(),
             ));
         };
         let facts = self
             .companies_repository
-            .email_rule_targets_scoped(access.team_id(), &resolved.scope, link, &rules.include)
+            .email_rule_targets(access.team_id(), user.as_ref(), link, &rules.include)
             .await?;
         let validated = validate_targets(rules, facts, &mailbox)?;
         self.companies_repository
             .admit_email_rule_resources(
                 access.team_id(),
-                &resolved.scope.owner_id,
+                user.as_ref(),
                 link,
                 &validated.rules.include,
             )
@@ -275,7 +191,7 @@ where
         Ok(validated)
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), request_id = %command.request_id, link_id = ?command.link_id), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), request_id = %command.request_id), err)]
     async fn change_email_policy(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
@@ -286,12 +202,7 @@ where
             .receipt()
             .get_authenticated_user()
             .map_err(|_| CrmError::AccessDenied)?;
-        let resolved = self.resolve_policy_mailbox(access, command.link_id).await?;
-        let selective_available = self.selective_email_available(user.clone()).await;
-        let multi_inbox_available = self.multi_inbox_email_available(user.clone()).await;
-        let authoring_auth =
-            Self::authorize_policy_authoring(&resolved, selective_available, multi_inbox_available);
-        let available = authoring_auth.is_ok();
+        let available = self.selective_email_available(user.clone()).await;
         let withdraw = matches!(command.change, EmailPolicyChange::Withdraw {});
         if let EmailPolicyChange::ReplaceRules { rules } = &mut command.change {
             *rules = canonical_rules(rules.clone())?;
@@ -302,19 +213,19 @@ where
         .to_vec();
         let Some(mut tx) = self
             .companies_repository
-            .open_email_policy_authoring_scoped(
+            .open_email_policy_authoring(
                 access.team_id(),
-                &resolved.scope,
+                user.as_ref(),
                 &command.if_policy,
                 available || withdraw,
             )
             .await?
         else {
-            if available || withdraw {
-                return Err(CrmError::EmailPolicyConflict);
-            }
-            authoring_auth?;
-            return Err(CrmError::EmailPolicyConflict);
+            return Err(if available || withdraw {
+                CrmError::EmailPolicyConflict
+            } else {
+                CrmError::SelectiveEmailUnavailable
+            });
         };
         if let Some(previous) = tx.idempotency(command.request_id).await? {
             if previous.request_hash != request_hash {
@@ -343,7 +254,9 @@ where
             _ => return Err(CrmError::EmailPolicyConflict),
         };
         if !withdraw {
-            authoring_auth?;
+            if !available {
+                return Err(CrmError::SelectiveEmailUnavailable);
+            }
             if !actor.may_share {
                 return Err(CrmError::EmailPolicySharingRefused);
             }
@@ -352,7 +265,7 @@ where
         let revision = if let EmailPolicyChange::ReplaceRules { rules } = &command.change {
             let mailbox = tx.authoring_mailbox().await?.ok_or_else(|| {
                 CrmError::InvalidRequest(
-                    "the consent mailbox is not connected or accessible for sharing".into(),
+                    "the consent mailbox is not the connected primary mailbox".into(),
                 )
             })?;
             let facts = tx.lock_rule_targets(&rules.include).await?;
@@ -362,7 +275,7 @@ where
         } else {
             if !withdraw && tx.authoring_mailbox().await?.is_none() {
                 return Err(CrmError::InvalidRequest(
-                    "the consent mailbox is not connected or accessible for sharing".into(),
+                    "the consent mailbox is not the connected primary mailbox".into(),
                 ));
             }
             None
@@ -417,40 +330,34 @@ where
         Ok(outcome)
     }
 
-    #[tracing::instrument(skip_all,fields(team_id=%access.team_id(),link_id=?link_id,revision),err)]
+    #[tracing::instrument(skip_all,fields(team_id=%access.team_id(),revision),err)]
     async fn email_policy_revision(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        link_id: Option<Uuid>,
         revision: i64,
     ) -> Result<Option<EmailPolicyRevision>, CrmError> {
-        let mut resolved = self.resolve_policy_mailbox(access, link_id).await?;
-        if resolved.scope.link_id.is_none() {
-            let Some(primary) = self
-                .companies_repository
-                .resolve_email_mailbox(access.team_id(), &resolved.scope.owner_id, None)
-                .await?
-            else {
-                return Ok(None);
-            };
-            resolved.scope.link_id = Some(primary.link_id);
-        }
+        let user = access
+            .receipt()
+            .get_authenticated_user()
+            .map_err(|_| CrmError::AccessDenied)?;
         self.companies_repository
-            .email_rule_revision_scoped(access.team_id(), &resolved.scope, revision)
+            .email_rule_revision(access.team_id(), user.as_ref(), revision)
             .await
     }
 
-    #[tracing::instrument(skip_all, fields(team_id = %access.team_id(), link_id = ?link_id), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %access.team_id()), err)]
     async fn email_policy_history(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
-        link_id: Option<Uuid>,
         before: Option<Uuid>,
     ) -> Result<EmailPolicyHistory, CrmError> {
-        let resolved = self.resolve_policy_mailbox(access, link_id).await?;
+        let user = access
+            .receipt()
+            .get_authenticated_user()
+            .map_err(|_| CrmError::AccessDenied)?;
         let events = self
             .companies_repository
-            .email_policy_audit_scoped(access.team_id(), &resolved.scope, before)
+            .email_policy_audit(access.team_id(), user.as_ref(), before)
             .await?;
         let next_cursor = (events.len() == 50)
             .then(|| events.last().map(|event| event.entry.event_id))

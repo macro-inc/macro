@@ -393,18 +393,6 @@ impl IntoResponse for CrmHttpError {
                     message: "selective email contribution is not available".into(),
                 }),
             ),
-            CrmError::MultiInboxUnavailable => (
-                StatusCode::FORBIDDEN,
-                Json(ErrorResponse {
-                    message: "multi-inbox email contribution is not available".into(),
-                }),
-            ),
-            CrmError::SharedInboxAccessRequired => (
-                StatusCode::FORBIDDEN,
-                Json(ErrorResponse {
-                    message: "managing a shared inbox requires being a team admin or owner connected to that inbox".into(),
-                }),
-            ),
             CrmError::EmailPolicyConflict => (
                 StatusCode::CONFLICT,
                 Json(ErrorResponse {

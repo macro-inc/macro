@@ -713,10 +713,7 @@ impl<'a> TeamRead<'a> {
             SELECT consent.team_id, l.id AS link_id, l.macro_id"#,
         );
         if !self.selected_inboxes.is_empty() {
-            builder.push(
-                ",\n                   consent.mode, consent.active_rule_revision, \
-                 CASE WHEN consent.owner_kind = 'shared' THEN 'admin'::team_role ELSE member.team_role END AS team_role",
-            );
+            builder.push(",\n                   consent.mode, consent.active_rule_revision, member.team_role");
         }
         builder.push(
             r#"
@@ -726,8 +723,8 @@ impl<'a> TeamRead<'a> {
         );
         builder.push_bind(self.team_id);
         builder.push(
-            r#" AND consent.link_id = l.id
-             AND consent.user_id = l.macro_id AND "#,
+            r#" AND consent.user_id = l.macro_id
+             AND consent.link_id = l.id AND "#,
         );
         builder.push(if self.selected_inboxes.is_empty() {
             "consent.enabled"
@@ -736,9 +733,7 @@ impl<'a> TeamRead<'a> {
         });
         builder.push(
             r#"
-            LEFT JOIN team_user member
-              ON consent.owner_kind = 'member'
-             AND member.team_id = "#,
+            JOIN team_user member ON member.team_id = "#,
         );
         builder.push_bind(self.team_id);
         builder.push(
@@ -747,39 +742,8 @@ impl<'a> TeamRead<'a> {
         );
         builder.push_bind(self.inboxes.clone());
         builder.push(
-            r#") AND l.deleting_at IS NULL
-              AND (
-                  (consent.owner_kind = 'member' AND member.user_id IS NOT NULL)
-                  OR (
-                      consent.owner_kind = 'shared'
-                      AND EXISTS (
-                          SELECT 1 FROM promoted_shared_mailboxes p
-                          WHERE p.macro_id = l.macro_id
-                      )
-                      AND EXISTS (
-                          SELECT 1
-                          FROM (
-                              SELECT primary_macro_id
-                              FROM macro_user_links
-                              WHERE link_id = l.id AND child_macro_id = l.macro_id
-                              OFFSET 0
-                          ) mul
-                          JOIN LATERAL (
-                              SELECT 1
-                              FROM team_user tu
-                              WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = "#,
-        );
-        builder.push_bind(self.team_id);
-        builder.push(
-            r#" OFFSET 0
-                          ) tu ON TRUE
-                      )
-                  )
-              )
-        ),"#,
-        );
-        builder.push(
-            r#"
+            r#") AND l.is_primary AND l.deleting_at IS NULL
+        ),
         team_blocked AS MATERIALIZED (
             SELECT lower(domain) AS suffix FROM crm_blocked_domains WHERE team_id = "#,
         );

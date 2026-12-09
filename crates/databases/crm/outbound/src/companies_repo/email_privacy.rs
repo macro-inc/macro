@@ -3,14 +3,11 @@ use chrono::{DateTime, Utc};
 use crm_core::{
     email_policy_api::EmailPolicyActor,
     email_privacy::{
-        EmailBlockScope, EmailConsentOwnerKind, EmailContributionConsent, EmailContributionMailbox,
-        EmailMailboxTarget, EmailPrivacyChange, EmailPrivacyMailbox, EmailPrivacyRepository,
-        EmailPrivacySettings, EmailPrivacyWriteOptions, ExcludedEmailThread, ExcludedEmailThreads,
-        SharedInboxPrivacy,
+        EmailBlockScope, EmailContributionConsent, EmailContributionMailbox, EmailPrivacyChange,
+        EmailPrivacyRepository, EmailPrivacySettings, ExcludedEmailThread, ExcludedEmailThreads,
         mailbox_domains::{self, ConnectedMailboxDomain},
     },
-    email_rules::{EmailContributionMode, EmailPolicyAuditAction},
-    generic_email_domains::is_personal_email_domain,
+    email_rules::EmailPolicyAuditAction,
     model::CrmError,
 };
 use opentelemetry::trace::TraceContextExt as _;
@@ -125,71 +122,20 @@ impl CompaniesRepositoryImpl {
         scope: EmailBlockScope,
     ) -> Result<Vec<ConnectedMailboxDomain>, CrmError> {
         let personal = scope == EmailBlockScope::Personal;
-        // Start at this team's membership index and lock member primaries and
-        // actively-sharing secondaries in member -> email_links -> consent order.
-        let mut mailboxes = sqlx::query_file_as!(
+        // Start at this team's membership index and probe only each member's
+        // primary connection. Keep lifecycle locks until the caller commits,
+        // before any domain/entity locks, so a checked mailbox cannot change
+        // between validation and the exclusion write.
+        sqlx::query_file_as!(
             ConnectedMailboxDomain,
             "src/companies_repo/email_privacy/lock_mailbox_domains.sql",
             team,
             user,
             personal
         )
-        .fetch_all(&mut *conn)
+        .fetch_all(conn)
         .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        if !personal {
-            // Also lock actively-sharing promoted shared inboxes in
-            // email_links/promoted_shared_mailboxes -> crm_email_consent order.
-            let shared = sqlx::query_as!(
-                ConnectedMailboxDomain,
-                r#"WITH shared_candidates AS MATERIALIZED (
-                       SELECT c.link_id, c.user_id
-                       FROM crm_email_consent c
-                       WHERE c.team_id = $1 AND c.owner_kind = 'shared'
-                         AND (c.enabled OR c.selected_enabled)
-                   )
-                   SELECT mailbox.domain AS "domain!", FALSE AS "is_caller!"
-                   FROM shared_candidates sc
-                   JOIN LATERAL (
-                       SELECT l.id, l.macro_id, lower(split_part(l.email_address, '@', 2)) AS domain
-                       FROM email_links l
-                       JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-                       WHERE l.id = sc.link_id AND l.macro_id = sc.user_id
-                         AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL
-                         AND NOT l.needs_reauth
-                       OFFSET 0 FOR SHARE OF l FOR KEY SHARE OF p
-                   ) mailbox ON TRUE
-                   JOIN LATERAL (
-                       SELECT c.link_id
-                       FROM crm_email_consent c
-                       WHERE c.team_id = $1 AND c.link_id = mailbox.id
-                         AND c.user_id = mailbox.macro_id AND c.owner_kind = 'shared'
-                         AND (c.enabled OR c.selected_enabled)
-                       OFFSET 0 FOR SHARE
-                   ) shared_consent ON TRUE
-                   WHERE EXISTS (
-                       SELECT 1
-                       FROM (
-                           SELECT primary_macro_id
-                           FROM macro_user_links
-                           WHERE link_id = mailbox.id AND child_macro_id = mailbox.macro_id
-                           OFFSET 0
-                       ) mul
-                       JOIN LATERAL (
-                           SELECT 1
-                           FROM team_user tu
-                           WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
-                           OFFSET 0
-                       ) tu ON TRUE
-                   )"#,
-                team
-            )
-            .fetch_all(&mut *conn)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            mailboxes.extend(shared);
-        }
-        Ok(mailboxes)
+        .map_err(|e| CrmError::StorageLayerError(e.into()))
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team), err)]
@@ -214,221 +160,26 @@ impl CompaniesRepositoryImpl {
         conn: &mut PgConnection,
         team: Uuid,
         user: &str,
-        link_id: Option<Uuid>,
-        caller_is_admin: bool,
     ) -> Result<EmailContributionConsent, CrmError> {
-        let mailbox = if let Some(target_link) = link_id {
-            sqlx::query!(
-                r#"SELECT l.id, l.email_address,
-                          CASE
-                              WHEN l.macro_id = $2 THEN
-                                  COALESCE(
-                                      c.owner_kind = 'member'
-                                      AND (c.enabled OR c.selected_enabled),
-                                      FALSE
-                                  )
-                              ELSE
-                                  COALESCE(
-                                      c.owner_kind = 'shared'
-                                      AND (c.enabled OR c.selected_enabled)
-                                      AND EXISTS (
-                                          SELECT 1
-                                          FROM (
-                                              SELECT primary_macro_id
-                                              FROM macro_user_links
-                                              WHERE link_id = l.id AND child_macro_id = l.macro_id
-                                              OFFSET 0
-                                          ) mul
-                                          JOIN LATERAL (
-                                              SELECT 1
-                                              FROM team_user tu
-                                              WHERE tu.user_id = mul.primary_macro_id
-                                                AND tu.team_id = $1
-                                              OFFSET 0
-                                          ) tu ON TRUE
-                                      ),
-                                      FALSE
-                                  )
-                          END AS "enabled!"
-                   FROM email_links l
-                   LEFT JOIN crm_email_consent c
-                     ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = l.macro_id
-                   WHERE l.id = $3 AND l.deleting_at IS NULL
-                     AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
-                     AND (
-                         l.macro_id = $2
-                         OR (
-                             EXISTS (
-                                 SELECT 1 FROM promoted_shared_mailboxes p
-                                 WHERE p.macro_id = l.macro_id
-                             )
-                             AND (
-                                 EXISTS (
-                                     SELECT 1 FROM macro_user_links mul
-                                     WHERE mul.link_id = l.id
-                                       AND mul.child_macro_id = l.macro_id
-                                       AND mul.primary_macro_id = $2
-                                 )
-                                 OR (
-                                     $4::boolean
-                                     AND c.owner_kind = 'shared'
-                                     AND (c.enabled OR c.selected_enabled)
-                                     AND EXISTS (
-                                         SELECT 1
-                                         FROM (
-                                             SELECT primary_macro_id
-                                             FROM macro_user_links
-                                             WHERE link_id = l.id AND child_macro_id = l.macro_id
-                                             OFFSET 0
-                                         ) mul
-                                         JOIN LATERAL (
-                                             SELECT 1
-                                             FROM team_user tu
-                                             WHERE tu.user_id = mul.primary_macro_id
-                                               AND tu.team_id = $1
-                                             OFFSET 0
-                                         ) tu ON TRUE
-                                     )
-                                 )
-                             )
-                         )
-                     )
-                   LIMIT 1"#,
-                team,
-                user,
-                target_link,
-                caller_is_admin
-            )
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?
-            .map(|m| (m.id, m.email_address, m.enabled))
-        } else {
-            sqlx::query!(
-                r#"SELECT l.id, l.email_address,
-                          COALESCE(c.enabled OR c.selected_enabled, FALSE) AS "enabled!"
-                   FROM email_links l
-                   LEFT JOIN crm_email_consent c
-                     ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = $2 AND c.owner_kind = 'member'
-                   WHERE l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL
-                     AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
-                   LIMIT 1"#,
-                team,
-                user
-            )
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?
-            .map(|m| (m.id, m.email_address, m.enabled))
-        };
-        let shared_link_ids = sqlx::query_scalar!(
-            r#"SELECT link_id AS "link_id!" FROM (
-                   SELECT c.link_id
-                   FROM crm_email_consent c
-                   JOIN email_links l
-                     ON l.id = c.link_id AND l.macro_id = c.user_id
-                    AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
-                   WHERE c.team_id = $1 AND c.owner_kind = 'member'
-                     AND c.member_user_id = $2 AND c.user_id = $2
-                     AND (c.enabled OR c.selected_enabled)
-                   UNION
-                   SELECT c.link_id
-                   FROM macro_user_links mul
-                   JOIN promoted_shared_mailboxes p ON p.macro_id = mul.child_macro_id
-                   JOIN email_links l
-                     ON l.id = mul.link_id AND l.macro_id = mul.child_macro_id
-                    AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
-                   JOIN crm_email_consent c
-                     ON c.team_id = $1 AND c.link_id = l.id
-                    AND c.user_id = l.macro_id AND c.owner_kind = 'shared'
-                    AND (c.enabled OR c.selected_enabled)
-                   WHERE mul.primary_macro_id = $2
-               ) shared
-               ORDER BY link_id"#,
+        let mailbox = sqlx::query!(
+            r#"SELECT l.id, l.email_address, COALESCE(c.enabled OR c.selected_enabled, FALSE) AS "enabled!"
+               FROM email_links l LEFT JOIN crm_email_consent c
+                 ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = $2
+               WHERE l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL
+                 AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
+               ORDER BY COALESCE(c.enabled OR c.selected_enabled, FALSE) DESC, l.updated_at DESC, l.id DESC
+               LIMIT 1"#,
             team,
             user
         )
-        .fetch_all(&mut *conn)
+        .fetch_optional(conn)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(EmailContributionConsent {
-            enabled: mailbox.as_ref().is_some_and(|m| m.2),
-            mailbox_link_id: mailbox.as_ref().map(|m| m.0),
-            mailbox_email: mailbox.map(|m| m.1),
-            shared_link_ids,
+            enabled: mailbox.as_ref().is_some_and(|m| m.enabled),
+            mailbox_link_id: mailbox.as_ref().map(|m| m.id),
+            mailbox_email: mailbox.map(|m| m.email_address),
         })
-    }
-
-    /// Revoke any enrolled promoted shared inbox whose last team delegate just
-    /// detached from `link`, recording the system withdrawal audit inside the
-    /// caller's existing detach transaction so delegate removal and consent
-    /// withdrawal stay atomic and owned by the CRM crate.
-    ///
-    /// Deliberately does not lock `crm_email_backfill_outbox`,
-    /// `crm_email_policy_work`, or `crm_email_policy_previews`: callers hold
-    /// `email_links FOR UPDATE` here, and outbox/history/preview workers recheck
-    /// consent and live delegates. Also preserves `orphan_teardown_pending`
-    /// untouched (detach alone keeps records available for admin removal, while
-    /// an earlier team departure keeps its pending teardown marker).
-    pub async fn revoke_orphaned_shared_consent_for_detached_link(
-        conn: &mut PgConnection,
-        link: Uuid,
-        actor_macro_id: &str,
-    ) -> Result<(), sqlx::Error> {
-        let orphaned = sqlx::query!(
-            r#"UPDATE crm_email_consent c
-               SET enabled = FALSE, selected_enabled = FALSE, updated_at = now()
-               WHERE c.link_id = $1
-                 AND c.owner_kind = 'shared'
-                 AND (c.enabled OR c.selected_enabled)
-                 AND NOT EXISTS (
-                     SELECT 1
-                     FROM (
-                         SELECT primary_macro_id
-                         FROM macro_user_links
-                         WHERE link_id = c.link_id AND child_macro_id = c.user_id
-                         OFFSET 0
-                     ) mul
-                     JOIN LATERAL (
-                         SELECT 1
-                         FROM team_user tu
-                         WHERE tu.user_id = mul.primary_macro_id
-                           AND tu.team_id = c.team_id
-                         OFFSET 0
-                     ) tu ON TRUE
-                 )
-               RETURNING c.team_id, c.user_id, c.link_id, c.consent_incarnation,
-                         c.policy_version, c.mode, c.active_rule_revision"#,
-            link
-        )
-        .fetch_all(&mut *conn)
-        .await?;
-        for row in orphaned {
-            let details = serde_json::json!({
-                "mode": row.mode,
-                "enabled": false,
-                "reason": "last_delegate_detached"
-            });
-            sqlx::query!(
-                r#"INSERT INTO crm_email_policy_audit
-                       (team_id, user_id, owner_kind, actor_user_id, event_id, link_id,
-                        consent_incarnation, policy_version, action, actor_kind,
-                        previous_revision, next_revision, details)
-                   VALUES ($1, $2, 'shared', $3, $4, $5, $6, $7, 'withdrawn', 'system', $8, $8, $9)"#,
-                row.team_id,
-                row.user_id,
-                actor_macro_id,
-                Uuid::now_v7(),
-                row.link_id,
-                row.consent_incarnation,
-                row.policy_version,
-                row.active_rule_revision,
-                details
-            )
-            .execute(&mut *conn)
-            .await?;
-        }
-        Ok(())
     }
 
     // Persist only W3C context, never request data, across the outbox hop.
@@ -467,11 +218,9 @@ impl CompaniesRepositoryImpl {
         Ok(())
     }
 
-    /// Whether the mailbox may contribute this address at all: a live consented
-    /// mailbox (member primary/secondary or promoted shared inbox with a live team
-    /// delegate), consent (in a queued worker's exact generation), an unblocked
-    /// domain, and not one of the owner's own addresses or internal domains.
-    /// It reads no message history.
+    /// Whether the mailbox may contribute this address at all: a live primary
+    /// mailbox, current membership, consent (in a queued worker's exact
+    /// generation) and an unblocked domain. It reads no message history.
     async fn admitted(
         conn: &mut PgConnection,
         team: Uuid,
@@ -480,10 +229,6 @@ impl CompaniesRepositoryImpl {
         authority: Option<crm_core::email_policy_work::EmailHistoryAuthority>,
     ) -> Result<bool, CrmError> {
         use crm_core::email_policy_work::EmailHistoryAuthority;
-        let email = email.to_ascii_lowercase();
-        let check_own_domain = email
-            .split_once('@')
-            .is_some_and(|(_, domain)| !is_personal_email_domain(domain));
         let (incarnation, version) = match authority {
             Some(EmailHistoryAuthority::Policy(generation)) => (
                 Some(generation.consent_incarnation),
@@ -498,8 +243,7 @@ impl CompaniesRepositoryImpl {
             email,
             authority.is_some(),
             incarnation,
-            version,
-            check_own_domain
+            version
         )
         .fetch_one(conn)
         .await
@@ -626,296 +370,82 @@ impl CompaniesRepositoryImpl {
         email: &str,
         authority: Option<crm_core::email_policy_work::EmailHistoryAuthority>,
     ) -> Result<bool, CrmError> {
-        let email = email.to_ascii_lowercase();
-        let check_own_domain = email
-            .split_once('@')
-            .is_some_and(|(_, domain)| !is_personal_email_domain(domain));
-        // Preserve global team_user -> email_links -> crm_email_consent lock
-        // order so population cannot deadlock with team_user deletion or
-        // mailbox detach, while holding a live member/delegate team_user lock
-        // and mailbox lock through the CRM write.
-        let Some(owner_macro_id) = sqlx::query_scalar!(
-            "SELECT macro_id FROM email_links WHERE id = $1 AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth",
-            link
-        )
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?
-        else {
-            return Ok(false);
-        };
-        let member_locked = sqlx::query_scalar!(
-            "SELECT user_id FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE",
-            team,
-            owner_macro_id
-        )
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?
-        .is_some();
-        let (owner_kind, locked_delegate) = if member_locked {
-            ("member", None)
-        } else {
-            let Some(delegate_user_id) = sqlx::query_scalar!(
-                r#"SELECT tu.user_id
-                   FROM promoted_shared_mailboxes p
-                   JOIN macro_user_links mul
-                     ON mul.link_id = $3 AND mul.child_macro_id = p.macro_id
-                   JOIN team_user tu
-                     ON tu.team_id = $1 AND tu.user_id = mul.primary_macro_id
-                   WHERE p.macro_id = $2
-                   ORDER BY tu.user_id
-                   LIMIT 1
-                   FOR KEY SHARE OF tu, p"#,
-                team,
-                owner_macro_id,
-                link
-            )
-            .fetch_optional(&mut *conn)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?
-            else {
-                return Ok(false);
-            };
-            ("shared", Some(delegate_user_id))
-        };
-        let link_still_live = sqlx::query_scalar!(
-            r#"SELECT id FROM email_links
-               WHERE id = $1 AND macro_id = $2
-                 AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth
-                 AND (
-                     $3::text IS NULL
-                     OR EXISTS (
-                         SELECT 1 FROM macro_user_links mul
-                         WHERE mul.link_id = $1 AND mul.child_macro_id = $2
-                           AND mul.primary_macro_id = $3
-                     )
-                 )
-               FOR SHARE"#,
-            link,
-            owner_macro_id,
-            locked_delegate
-        )
-        .fetch_optional(&mut *conn)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?
-        .is_some();
-        if !link_still_live {
+        // Preserve mailbox/member -> consent -> domain/entity lock order.
+        // Lifecycle writers own the mailbox before revoking consent and do
+        // not acquire the team privacy lock.
+        let live = sqlx::query_scalar!(
+            "SELECT l.id FROM email_links l JOIN team_user tu ON tu.user_id = l.macro_id AND tu.team_id = $1 WHERE l.id = $2 AND l.is_primary AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth FOR SHARE OF l FOR KEY SHARE OF tu",
+            team, link
+        ).fetch_optional(&mut *conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if live.is_none() {
             return Ok(false);
         }
         // Consent can change while waiting for the mailbox guard; use a new
         // statement snapshot, including the queued worker's exact generation.
-        let (check_authority, incarnation, version) = match authority {
-            Some(crm_core::email_policy_work::EmailHistoryAuthority::Legacy) => (true, None, None),
-            Some(crm_core::email_policy_work::EmailHistoryAuthority::Policy(g)) => {
-                (true, Some(g.consent_incarnation), Some(g.policy_version))
-            }
-            None => (false, None, None),
-        };
-        // Fold the retained grant and own-address/own-domain guard into the
-        // locked consent probe without an extra per-contact database round trip.
-        let consented = sqlx::query_scalar!(
-            r#"SELECT c.link_id FROM crm_email_consent c
-               WHERE c.team_id = $1 AND c.link_id = $2
-                 AND c.user_id = $3 AND c.owner_kind = $4
-                 AND (c.enabled OR c.selected_enabled)
-                 AND (NOT $6::boolean OR (
-                     c.consent_incarnation IS NOT DISTINCT FROM $7
-                     AND (($7::uuid IS NULL AND c.mode = 'all' AND c.enabled)
-                          OR c.policy_version = $8)
-                 ))
-                 AND NOT crm_email_domain_blocked($1, c.user_id, split_part($5, '@', 2))
-                 AND NOT EXISTS (
-                     SELECT 1 FROM email_links own
-                     WHERE own.macro_id = $3
-                       AND own.deleting_at IS NULL
-                       AND own.disconnect_requested_at IS NULL
-                       AND NOT own.needs_reauth
-                       AND (
-                           lower(own.email_address) = $5
-                           OR (
-                               $9::boolean
-                               AND lower(split_part(own.email_address, '@', 2)) = split_part($5, '@', 2)
-                               AND (
-                                   own.id = $2
-                                   OR own.is_primary
-                                   OR EXISTS (
-                                       SELECT 1 FROM crm_email_consent c_own
-                                       WHERE c_own.team_id = $1 AND c_own.link_id = own.id
-                                         AND (c_own.enabled OR c_own.selected_enabled)
-                                   )
-                               )
-                           )
-                       )
-                 )
-               FOR SHARE OF c"#,
+        let consented = if let Some(authority) = authority {
+            use crm_core::email_policy_work::EmailHistoryAuthority;
+            let (incarnation, version) = match authority {
+                EmailHistoryAuthority::Legacy => (None, None),
+                EmailHistoryAuthority::Policy(g) => {
+                    (Some(g.consent_incarnation), Some(g.policy_version))
+                }
+            };
+            // Fold the retained grant into the existing consent probe. Mailbox
+            // and membership were locked first; consent stays locked through
+            // this transaction without an extra per-contact database round trip.
+            sqlx::query_scalar!(
+                r#"SELECT c.link_id FROM crm_email_consent c
+                   JOIN email_links l ON l.id=c.link_id AND l.macro_id=c.user_id AND l.is_primary AND l.deleting_at IS NULL
+                   JOIN team_user tu ON tu.team_id=c.team_id AND tu.user_id=c.user_id
+                   WHERE c.team_id=$1 AND c.link_id=$2 AND c.consent_incarnation IS NOT DISTINCT FROM $4
+                     AND (($4::uuid IS NULL AND c.mode='all' AND c.enabled)
+                          OR (c.policy_version=$5 AND (c.enabled OR c.selected_enabled)))
+                     AND NOT crm_email_domain_blocked($1,c.user_id,split_part($3,'@',2))
+                   FOR SHARE OF c"#,
+                team,link,email,incarnation,version
+            ).fetch_optional(&mut *conn).await.map_err(|e| CrmError::StorageLayerError(e.into()))?.is_some()
+        } else {
+            sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                SELECT 1 FROM crm_email_consent c
+                JOIN email_links l ON l.id = c.link_id AND l.macro_id = c.user_id AND l.is_primary AND l.deleting_at IS NULL
+                JOIN team_user tu ON tu.team_id = c.team_id AND tu.user_id = c.user_id
+                WHERE c.team_id = $1 AND c.link_id = $2 AND (c.enabled OR c.selected_enabled)
+                  AND NOT crm_email_domain_blocked($1, c.user_id, split_part($3, '@', 2))
+            ) AS "consented!""#,
             team,
             link,
-            owner_macro_id,
-            owner_kind,
-            email,
-            check_authority,
-            incarnation,
-            version,
-            check_own_domain
+            email
         )
-        .fetch_optional(&mut *conn)
+        .fetch_one(&mut *conn)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?
-        .is_some();
+        };
         Ok(consented)
     }
 }
 
 impl EmailPrivacyRepository for CompaniesRepositoryImpl {
-    #[tracing::instrument(skip_all, fields(team_id = %team, link_id = ?link_id), err)]
+    #[tracing::instrument(skip_all, fields(team_id = %team), err)]
     async fn email_consent(
         &self,
         team: Uuid,
         user: &str,
-        link_id: Option<Uuid>,
-    ) -> Result<EmailContributionConsent, CrmError> {
-        self.email_consent_for_caller(team, user, link_id, false)
-            .await
-    }
-
-    #[tracing::instrument(skip_all, fields(team_id = %team, link_id = ?link_id), err)]
-    async fn email_consent_for_caller(
-        &self,
-        team: Uuid,
-        user: &str,
-        link_id: Option<Uuid>,
-        caller_is_admin: bool,
     ) -> Result<EmailContributionConsent, CrmError> {
         let mut tx = self
             .pool
             .begin()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        sqlx::query!("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ READ ONLY")
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let consent =
-            Self::read_email_consent(&mut tx, team, user, link_id, caller_is_admin).await?;
+        let consent = Self::read_email_consent(&mut tx, team, user).await?;
         tx.commit()
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(consent)
-    }
-
-    #[tracing::instrument(skip_all, fields(team_id = %team, link_id = ?link_id), err)]
-    async fn resolve_email_mailbox(
-        &self,
-        team: Uuid,
-        caller: &str,
-        link_id: Option<Uuid>,
-    ) -> Result<Option<EmailMailboxTarget>, CrmError> {
-        let Some(target_link) = link_id else {
-            let row = sqlx::query!(
-                r#"WITH live_primary AS (
-                       SELECT id FROM email_links
-                       WHERE macro_id = $2 AND is_primary
-                         AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth
-                       LIMIT 1
-                   ), existing_primary AS (
-                       SELECT c.link_id AS id
-                       FROM crm_email_consent c
-                       JOIN email_links l ON l.id = c.link_id AND l.is_primary
-                       WHERE NOT EXISTS (SELECT 1 FROM live_primary)
-                         AND c.team_id = $1 AND c.member_user_id = $2 AND c.user_id = $2
-                       ORDER BY (c.enabled OR c.selected_enabled) DESC, c.updated_at DESC, c.link_id DESC
-                       LIMIT 1
-                   ), target AS (
-                       SELECT id FROM live_primary
-                       UNION ALL
-                       SELECT id FROM existing_primary
-                   )
-                   SELECT l.id AS link_id, l.macro_id AS owner_id, l.email_address, l.is_primary,
-                          (l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth) AS "connected!",
-                          COALESCE(c.enabled OR c.selected_enabled, FALSE) AS "actively_sharing!",
-                          (c.link_id IS NOT NULL) AS "has_consent_row!"
-                   FROM target
-                   JOIN email_links l ON l.id = target.id AND l.macro_id = $2
-                   LEFT JOIN crm_email_consent c
-                     ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = l.macro_id AND c.owner_kind = 'member'
-                   LIMIT 1"#,
-                team,
-                caller
-            )
-            .fetch_optional(&self.pool)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            return Ok(row.map(|r| EmailMailboxTarget {
-                link_id: r.link_id,
-                owner_id: r.owner_id,
-                owner_kind: EmailConsentOwnerKind::Member,
-                email_address: r.email_address,
-                is_primary: r.is_primary,
-                connected: r.connected,
-                caller_connected: true,
-                actively_sharing: r.actively_sharing,
-                has_consent_row: r.has_consent_row,
-            }));
-        };
-        let row = sqlx::query!(
-            r#"SELECT l.id AS link_id, l.macro_id AS owner_id, l.email_address,
-                      CASE WHEN p.macro_id IS NOT NULL THEN 'shared' ELSE 'member' END AS "owner_kind!",
-                      (p.macro_id IS NULL AND l.is_primary) AS "is_primary!",
-                      (l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth) AS "connected!",
-                      CASE
-                          WHEN p.macro_id IS NULL THEN (l.macro_id = $2)
-                          ELSE EXISTS (
-                              SELECT 1 FROM macro_user_links mul
-                              WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id AND mul.primary_macro_id = $2
-                          )
-                      END AS "caller_connected!",
-                      COALESCE(c.enabled OR c.selected_enabled, FALSE) AS "actively_sharing!",
-                      (c.link_id IS NOT NULL) AS "has_consent_row!"
-               FROM email_links l
-               LEFT JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-               LEFT JOIN crm_email_consent c
-                 ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = l.macro_id
-                AND c.owner_kind = CASE WHEN p.macro_id IS NOT NULL THEN 'shared' ELSE 'member' END
-               WHERE l.id = $3
-                 AND (
-                     (p.macro_id IS NULL AND l.macro_id = $2)
-                     OR (
-                         p.macro_id IS NOT NULL
-                         AND (
-                             c.link_id IS NOT NULL
-                             OR EXISTS (
-                                 SELECT 1 FROM macro_user_links mul
-                                 WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id AND mul.primary_macro_id = $2
-                             )
-                         )
-                     )
-                 )"#,
-            team,
-            caller,
-            target_link
-        )
-        .fetch_optional(&self.pool)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        row.map(|r| {
-            Ok(EmailMailboxTarget {
-                link_id: r.link_id,
-                owner_id: r.owner_id,
-                owner_kind: EmailConsentOwnerKind::from_db_str(&r.owner_kind)?,
-                email_address: r.email_address,
-                is_primary: r.is_primary,
-                connected: r.connected,
-                caller_connected: r.caller_connected,
-                actively_sharing: r.actively_sharing,
-                has_consent_row: r.has_consent_row,
-            })
-        })
-        .transpose()
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team, thread_id = ?thread_id), err)]
@@ -1003,13 +533,11 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
         sqlx::query_as!(
             EmailContributionMailbox,
             r#"SELECT l.id AS link_id, l.email_address FROM crm_email_consent c
-               JOIN email_links l
-                 ON l.id = c.link_id AND l.macro_id = c.user_id
-                AND l.is_primary AND l.deleting_at IS NULL
+               JOIN email_links l ON l.id = c.link_id AND l.macro_id = c.user_id AND l.is_primary AND l.deleting_at IS NULL
                JOIN team_user tu ON tu.team_id = c.team_id AND tu.user_id = c.user_id
-               WHERE c.team_id = $1 AND c.owner_kind = 'member'
-                 AND c.member_user_id = $2 AND c.user_id = $2
+               WHERE c.team_id = $1 AND c.member_user_id = $2 AND c.user_id = $2
                  AND (c.enabled OR c.selected_enabled)
+               ORDER BY (l.disconnect_requested_at IS NULL AND NOT l.needs_reauth) DESC, l.updated_at DESC, l.id DESC
                LIMIT 1"#,
             team,
             user
@@ -1053,123 +581,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let consent = Self::read_email_consent(&mut tx, team, user, None, false).await?;
-        let own_mailbox_rows = sqlx::query!(
-            r#"SELECT l.id AS link_id, l.email_address, l.is_primary,
-                      COALESCE(c.enabled OR c.selected_enabled, FALSE) AS "enabled!",
-                      COALESCE(c.mode, 'all') AS "mode!"
-               FROM email_links l
-               LEFT JOIN crm_email_consent c
-                 ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = l.macro_id AND c.owner_kind = 'member'
-               WHERE l.macro_id = $2 AND l.deleting_at IS NULL
-                 AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
-               ORDER BY l.is_primary DESC, lower(l.email_address), l.id"#,
-            team,
-            user
-        )
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let mut own_mailboxes = Vec::with_capacity(own_mailbox_rows.len());
-        for row in own_mailbox_rows {
-            let mode: EmailContributionMode =
-                serde_json::from_value(serde_json::Value::String(row.mode))
-                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            own_mailboxes.push(EmailPrivacyMailbox {
-                link_id: row.link_id,
-                email_address: row.email_address,
-                is_primary: row.is_primary,
-                enabled: row.enabled,
-                mode,
-                can_enable: row.is_primary,
-            });
-        }
-        let shared_rows = sqlx::query!(
-            r#"WITH visible_shared AS (
-                   SELECT c.link_id
-                   FROM (
-                       SELECT link_id, user_id
-                       FROM crm_email_consent
-                       WHERE team_id = $1 AND owner_kind = 'shared'
-                         AND (enabled OR selected_enabled)
-                       OFFSET 0
-                   ) c
-                   CROSS JOIN LATERAL (
-                       SELECT l.id, l.macro_id
-                       FROM email_links l
-                       JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-                       WHERE l.id = c.link_id AND l.macro_id = c.user_id
-                         AND l.deleting_at IS NULL
-                       OFFSET 0
-                   ) l
-                   WHERE EXISTS (
-                       SELECT 1
-                       FROM (
-                           SELECT primary_macro_id
-                           FROM macro_user_links
-                           WHERE link_id = l.id AND child_macro_id = l.macro_id
-                           OFFSET 0
-                       ) mul
-                       JOIN LATERAL (
-                           SELECT 1
-                           FROM team_user tu
-                           WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
-                           OFFSET 0
-                       ) tu ON TRUE
-                   )
-                   UNION
-                   SELECT mul.link_id
-                   FROM (
-                       SELECT link_id, child_macro_id
-                       FROM macro_user_links
-                       WHERE primary_macro_id = $2
-                       OFFSET 0
-                   ) mul
-                   JOIN promoted_shared_mailboxes p ON p.macro_id = mul.child_macro_id
-                   JOIN email_links l
-                     ON l.id = mul.link_id AND l.macro_id = mul.child_macro_id
-                    AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
-               )
-               SELECT l.id AS link_id, l.email_address,
-                      COALESCE(c.enabled OR c.selected_enabled, FALSE) AS "enabled!",
-                      COALESCE(c.mode, 'all') AS "mode!",
-                      EXISTS (
-                          SELECT 1 FROM macro_user_links mul
-                          WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
-                            AND mul.primary_macro_id = $2
-                      ) AS "is_connected!"
-               FROM visible_shared vs
-               CROSS JOIN LATERAL (
-                   SELECT id, email_address, macro_id
-                   FROM email_links
-                   WHERE id = vs.link_id
-                   OFFSET 0
-               ) l
-               LEFT JOIN crm_email_consent c
-                 ON c.team_id = $1 AND c.link_id = l.id
-                AND c.user_id = l.macro_id AND c.owner_kind = 'shared'
-               ORDER BY lower(l.email_address), l.id"#,
-            team,
-            user
-        )
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let mut shared_inboxes = Vec::with_capacity(shared_rows.len());
-        for row in shared_rows {
-            let mode: EmailContributionMode =
-                serde_json::from_value(serde_json::Value::String(row.mode))
-                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            shared_inboxes.push(SharedInboxPrivacy {
-                link_id: row.link_id,
-                email_address: row.email_address,
-                enabled: row.enabled,
-                mode,
-                is_connected: row.is_connected,
-                can_manage: false,
-                can_stop: false,
-            });
-        }
+        let consent = Self::read_email_consent(&mut tx, team, user).await?;
         // The company team predicate lets the partial disabled-company index
         // drive this reload, including after an individual thread toggle.
         // The materialized CTE keeps it in charge: unfenced, fresh statistics
@@ -1222,36 +634,15 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             personal_domain_warnings,
             archived_team_domains,
             can_remove_team_domains: false,
-            multi_inbox_available: false,
-            mailboxes: own_mailboxes,
-            shared_inboxes,
         })
     }
 
+    #[tracing::instrument(skip_all, fields(team_id = %team, thread_id = tracing::field::Empty), err)]
     async fn change_email_privacy(
         &self,
         team: Uuid,
         user: &str,
         actor: &EmailPolicyActor,
-        change: EmailPrivacyChange,
-    ) -> Result<(), CrmError> {
-        self.change_email_privacy_with_options(
-            team,
-            user,
-            actor,
-            EmailPrivacyWriteOptions::default(),
-            change,
-        )
-        .await
-    }
-
-    #[tracing::instrument(skip_all, fields(team_id = %team, thread_id = tracing::field::Empty), err)]
-    async fn change_email_privacy_with_options(
-        &self,
-        team: Uuid,
-        user: &str,
-        actor: &EmailPolicyActor,
-        options: EmailPrivacyWriteOptions,
         change: EmailPrivacyChange,
     ) -> Result<(), CrmError> {
         let mut tx = self
@@ -1269,8 +660,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Self::lock_email_privacy(&mut tx, team, true).await?;
         let mut backfill_team = false;
-        let mut backfill_user = false;
-        let mut backfill_link: Option<Uuid> = None;
+        let backfill_user;
         match change {
             EmailPrivacyChange::SetThreadExclusion {
                 thread_id,
@@ -1315,15 +705,14 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                         team, user, link, thread_id
                     ).execute(&mut *tx).await
                         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    backfill_user = false;
                 } else {
                     let removed = sqlx::query!(
                         "DELETE FROM crm_email_thread_exclusions WHERE team_id = $1 AND user_id = $2 AND thread_id = $3 AND link_id = $4",
                         team, user, thread_id, link
                     ).execute(&mut *tx).await
                         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                    if removed.rows_affected() > 0 {
-                        backfill_link = Some(link);
-                    }
+                    backfill_user = removed.rows_affected() > 0;
                 }
             }
             EmailPrivacyChange::SetConsent {
@@ -1331,65 +720,51 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                 link_id,
             } => {
                 // Withdrawal is independent of the current connection state.
-                // Lock caller's team_user row FOR SHARE BEFORE crm_email_consent
-                // to match global team_user -> crm_email_consent lock order and
-                // block concurrent admin role demotion.
-                let caller_role = sqlx::query_scalar!(
-                    r#"SELECT team_role IN ('admin', 'owner') AS "admin!"
-                       FROM team_user WHERE team_id = $1 AND user_id = $2 FOR SHARE"#,
-                    team,
-                    user
-                )
-                .fetch_optional(&mut *tx)
-                .await
-                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                let target_row = if let Some(target_link) = link_id {
-                    sqlx::query!(
-                        r#"SELECT link_id, user_id, owner_kind, policy_version
-                           FROM crm_email_consent
-                           WHERE team_id = $1 AND link_id = $2
-                           FOR NO KEY UPDATE"#,
-                        team,
-                        target_link
-                    )
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(|e| CrmError::StorageLayerError(e.into()))?
-                    .map(|r| (r.link_id, r.user_id, r.owner_kind, r.policy_version))
-                } else {
-                    // Legacy caller omitting link_id withdraws only the primary mailbox.
-                    sqlx::query!(
-                        r#"SELECT c.link_id, c.user_id, c.owner_kind, c.policy_version
-                           FROM crm_email_consent c
-                           JOIN email_links l ON l.id = c.link_id AND l.is_primary
-                           WHERE c.team_id = $1 AND c.member_user_id = $2 AND c.user_id = $2
-                           ORDER BY (c.enabled OR c.selected_enabled) DESC,
-                                    c.updated_at DESC, c.link_id DESC
-                           LIMIT 1
-                           FOR NO KEY UPDATE OF c"#,
+                // Resolve the target link unlocked first, then lock email_links
+                // FOR KEY SHARE before crm_email_consent FOR NO KEY UPDATE so
+                // inserting into crm_email_policy_audit (FK -> email_links)
+                // preserves canonical team_user -> email_links -> consent order
+                // and cannot 40P01-deadlock with PgMailboxSync::remove.
+                let target_link = match link_id {
+                    Some(link_id) => Some(link_id),
+                    None => sqlx::query_scalar!(
+                        r#"SELECT link_id FROM crm_email_consent
+                           WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2
+                           ORDER BY (enabled OR selected_enabled) DESC, updated_at DESC, link_id DESC
+                           LIMIT 1"#,
                         team,
                         user
                     )
                     .fetch_optional(&mut *tx)
                     .await
-                    .map_err(|e| CrmError::StorageLayerError(e.into()))?
-                    .map(|r| (r.link_id, r.user_id, r.owner_kind, r.policy_version))
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?,
                 };
-                if let Some((target_link, owner_id, owner_kind, before)) = target_row {
-                    if owner_kind == "shared" {
-                        if !options.caller_is_admin || caller_role != Some(true) {
-                            return Err(CrmError::SettingsAdminRequired);
-                        }
-                    } else if owner_id != user {
-                        return Err(CrmError::AccessDenied);
-                    }
+                if let Some(target_link) = target_link {
+                    sqlx::query!(
+                        "SELECT id FROM email_links WHERE id = $1 FOR KEY SHARE",
+                        target_link
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                    let before = sqlx::query_scalar!(
+                        r#"SELECT policy_version FROM crm_email_consent
+                           WHERE team_id = $1 AND link_id = $2 AND user_id = $3
+                           FOR NO KEY UPDATE"#,
+                        team,
+                        target_link,
+                        user
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
                     let stopped = sqlx::query!(
                         r#"UPDATE crm_email_consent SET enabled = FALSE, updated_at = now()
-                           WHERE team_id = $1 AND link_id = $2
-                           RETURNING link_id, user_id, owner_kind, consent_incarnation,
-                                     policy_version, mode, active_rule_revision"#,
+                           WHERE team_id = $1 AND link_id = $2 AND user_id = $3
+                           RETURNING link_id, consent_incarnation, policy_version, mode, active_rule_revision"#,
                         team,
-                        target_link
+                        target_link,
+                        user
                     )
                     .fetch_optional(&mut *tx)
                     .await
@@ -1397,7 +772,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                     // The history entry the policy API's withdrawal writes. The
                     // version moves only when sharing was on, so stopping again
                     // records nothing.
-                    if let Some(stopped) = stopped
+                    if let (Some(before), Some(stopped)) = (before, stopped)
                         && stopped.policy_version != before
                     {
                         let action = serde_json::to_value(EmailPolicyAuditAction::Withdrawn)
@@ -1406,191 +781,84 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
                         sqlx::query!(
                             r#"INSERT INTO crm_email_policy_audit
-                               (team_id, user_id, owner_kind, actor_user_id, event_id, link_id,
-                                consent_incarnation, policy_version, action, actor_kind,
-                                agent_id, agent_session_id, previous_revision, next_revision, details)
-                               VALUES ($1, $2, $3, $4, $5, $6, $7, $8,
-                                       $9::jsonb #>> '{}', $10::jsonb #>> '{}',
-                                       $11, $12, $13, $13, $14)"#,
-                            team,
-                            stopped.user_id,
-                            stopped.owner_kind,
-                            user,
-                            Uuid::now_v7(),
-                            stopped.link_id,
-                            stopped.consent_incarnation,
-                            stopped.policy_version,
-                            action,
-                            actor_kind,
-                            actor.agent_id,
-                            actor.session_id,
+                               (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
+                                action, actor_kind, agent_id, agent_session_id, previous_revision, next_revision, details)
+                               VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $10, $11, $11, $12)"#,
+                            team, user, Uuid::now_v7(), stopped.link_id, stopped.consent_incarnation,
+                            stopped.policy_version, action, actor_kind, actor.agent_id, actor.session_id,
                             stopped.active_rule_revision,
                             serde_json::json!({ "mode": stopped.mode, "enabled": false, "consent_wording_version": 1 }),
-                        )
-                        .execute(&mut *tx)
-                        .await
-                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                        ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                     }
                 }
                 // Do not wait for an outbox publisher holding its row lock
                 // through a network request. It and its consumer recheck consent.
+                backfill_user = false;
             }
-            EmailPrivacyChange::SetConsent {
-                enabled: true,
-                link_id,
-            } => {
+            EmailPrivacyChange::SetConsent { enabled, link_id } => {
                 let link_id = link_id.ok_or_else(|| {
-                    CrmError::InvalidRequest("select a connected mailbox to contribute".into())
+                    CrmError::InvalidRequest("select the primary mailbox to contribute".into())
                 })?;
                 if !Self::team_exists(&mut tx, &team).await? {
                     return Err(CrmError::CrmDisabledForTeam);
                 }
-                // Preserve global team_user -> email_links -> crm_email_consent
-                // lock order and hold FOR SHARE on team_user so a concurrent
-                // role demotion or departure cannot race with admission.
-                let caller_is_admin = sqlx::query_scalar!(
-                    r#"SELECT team_role IN ('admin', 'owner') AS "admin!"
-                       FROM team_user WHERE team_id = $1 AND user_id = $2 FOR SHARE"#,
+                // Preserve canonical team_user -> email_links -> crm_email_consent
+                // lock order in separate statements.
+                let member_locked = sqlx::query_scalar!(
+                    "SELECT user_id FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE",
                     team,
                     user
                 )
                 .fetch_optional(&mut *tx)
                 .await
                 .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                // Serialize admission with mailbox lifecycle changes. Those
-                // writers hold the mailbox row before revoking consent; do not
-                // acquire this lock after touching the consent row.
-                let Some(link_row) = sqlx::query!(
-                    r#"SELECT id, macro_id, is_primary
-                       FROM email_links
-                       WHERE id = $1 AND deleting_at IS NULL
+                if member_locked.is_none() {
+                    return Err(CrmError::InvalidRequest(
+                        "review your connected primary mailbox before contributing to CRM".into(),
+                    ));
+                }
+                let current = sqlx::query_scalar!(
+                    r#"SELECT id FROM email_links
+                       WHERE id = $1 AND macro_id = $2 AND is_primary AND deleting_at IS NULL
                          AND disconnect_requested_at IS NULL AND NOT needs_reauth
                        FOR SHARE"#,
-                    link_id
+                    link_id,
+                    user
                 )
                 .fetch_optional(&mut *tx)
                 .await
-                .map_err(|e| CrmError::StorageLayerError(e.into()))?
-                else {
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                if current.is_none() {
                     return Err(CrmError::InvalidRequest(
-                        "review your connected mailbox before contributing to CRM".into(),
+                        "review your connected primary mailbox before contributing to CRM".into(),
                     ));
-                };
-                if link_row.macro_id == user {
-                    if !link_row.is_primary && !options.allow_multi_inbox {
-                        return Err(CrmError::MultiInboxUnavailable);
-                    }
-                    if caller_is_admin.is_none() {
-                        return Err(CrmError::InvalidRequest(
-                            "review your connected mailbox before contributing to CRM".into(),
-                        ));
-                    }
-                    if link_row.is_primary {
-                        Self::clear_superseded_link_state(
-                            &mut tx,
-                            team,
-                            link_id,
-                            user,
-                            EmailConsentOwnerKind::Member,
-                        )
-                        .await?;
-                        let rows_affected = sqlx::query!(
-                            r#"INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled)
-                               VALUES ($1, $2, 'member', $3, TRUE)
-                               ON CONFLICT (team_id, link_id) DO UPDATE SET
-                                 enabled = TRUE, updated_at = now()
-                               WHERE crm_email_consent.user_id = EXCLUDED.user_id
-                                 AND crm_email_consent.owner_kind = EXCLUDED.owner_kind"#,
-                            team,
-                            user,
-                            link_id
-                        )
-                        .execute(&mut *tx)
-                        .await
-                        .map_err(|e| CrmError::StorageLayerError(e.into()))?
-                        .rows_affected();
-                        if rows_affected == 0 {
-                            return Err(CrmError::InvalidRequest(
-                                "connect your email before contributing to CRM".into(),
-                            ));
-                        }
-                    } else {
-                        // Secondary mailboxes always initialize modern consent identity so
-                        // history schedules via the per-link policy work queue rather than
-                        // the legacy per-user primary backfill payload.
-                        Self::initialize_policy_identity(
-                            &mut tx,
-                            team,
-                            user,
-                            EmailConsentOwnerKind::Member,
-                            link_id,
-                        )
-                        .await?;
-                        sqlx::query!(
-                            r#"UPDATE crm_email_consent SET enabled = TRUE, updated_at = now()
-                               WHERE team_id = $1 AND link_id = $2 AND user_id = $3 AND owner_kind = 'member'"#,
-                            team,
-                            link_id,
-                            user
-                        )
-                        .execute(&mut *tx)
-                        .await
-                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                    }
-                } else {
-                    let promoted = sqlx::query_scalar!(
-                        "SELECT macro_id FROM promoted_shared_mailboxes WHERE macro_id = $1 FOR KEY SHARE",
-                        link_row.macro_id
-                    )
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                    if promoted.is_none() {
-                        return Err(CrmError::InvalidRequest(
-                            "review your connected mailbox before contributing to CRM".into(),
-                        ));
-                    }
-                    if !options.caller_is_admin || caller_is_admin != Some(true) {
-                        return Err(CrmError::SettingsAdminRequired);
-                    }
-                    let delegate = sqlx::query_scalar!(
-                        r#"SELECT link_id FROM macro_user_links
-                           WHERE link_id = $1 AND child_macro_id = $2 AND primary_macro_id = $3
-                           FOR SHARE"#,
-                        link_id,
-                        link_row.macro_id,
-                        user
-                    )
-                    .fetch_optional(&mut *tx)
-                    .await
-                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                    if delegate.is_none() {
-                        return Err(CrmError::SharedInboxAccessRequired);
-                    }
-                    if !options.allow_multi_inbox {
-                        return Err(CrmError::MultiInboxUnavailable);
-                    }
-                    Self::initialize_policy_identity(
-                        &mut tx,
-                        team,
-                        &link_row.macro_id,
-                        EmailConsentOwnerKind::Shared,
-                        link_id,
-                    )
-                    .await?;
-                    sqlx::query!(
-                        r#"UPDATE crm_email_consent
-                           SET enabled = TRUE, orphan_teardown_pending = FALSE, updated_at = now()
-                           WHERE team_id = $1 AND link_id = $2 AND user_id = $3 AND owner_kind = 'shared'"#,
-                        team,
-                        link_id,
-                        link_row.macro_id
-                    )
-                    .execute(&mut *tx)
-                    .await
-                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
                 }
-                backfill_link = Some(link_id);
+                // Reclaim a re-homed link whose previous owner's consent was revoked
+                // by email_links_revoke_crm_consent. Contribution ownership is immutable,
+                // so clear the previous owner's disabled slot before claiming it for `user`.
+                Self::clear_superseded_link_state(&mut tx, team, link_id, user).await?;
+                Self::clear_superseded_member_primary_state(&mut tx, team, link_id, user).await?;
+                let rows_affected = sqlx::query!(
+                    r#"INSERT INTO crm_email_consent (team_id, user_id, link_id, enabled)
+                       SELECT $1, $2, l.id, $3 FROM email_links l WHERE l.macro_id = $2 AND l.is_primary AND l.deleting_at IS NULL AND l.id = $4
+                       ON CONFLICT (team_id, link_id) DO UPDATE SET
+                         enabled = EXCLUDED.enabled, updated_at = now()
+                       WHERE crm_email_consent.user_id = EXCLUDED.user_id"#,
+                    team,
+                    user,
+                    enabled,
+                    link_id
+                )
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?
+                .rows_affected();
+                if enabled && rows_affected == 0 {
+                    return Err(CrmError::InvalidRequest(
+                        "connect your email before contributing to CRM".into(),
+                    ));
+                }
+                backfill_user = enabled;
             }
             EmailPrivacyChange::AddDomain { scope, domain } => {
                 let mailboxes =
@@ -1606,6 +874,7 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                             .execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
                     }
                 }
+                backfill_user = false;
             }
             EmailPrivacyChange::RemoveDomain { scope, domain } => {
                 match scope {
@@ -1655,18 +924,15 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                     EmailBlockScope::Personal => {
                         sqlx::query!("DELETE FROM crm_personal_email_blocklist WHERE team_id = $1 AND user_id = $2 AND domain = $3", team, user, domain)
                             .execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-                        backfill_user = true;
                     }
                 }
+                backfill_user = true;
             }
         }
         Self::invalidate_email_previews(&mut tx, team).await?;
-        if backfill_team {
-            Self::schedule_contribution_history(&mut tx, team, None, None).await?;
-        } else if let Some(link) = backfill_link {
-            Self::schedule_contribution_history(&mut tx, team, None, Some(link)).await?;
-        } else if backfill_user {
-            Self::schedule_contribution_history(&mut tx, team, Some(user), None).await?;
+        if backfill_user || backfill_team {
+            Self::schedule_contribution_history(&mut tx, team, (!backfill_team).then_some(user))
+                .await?;
         }
         tx.commit()
             .await

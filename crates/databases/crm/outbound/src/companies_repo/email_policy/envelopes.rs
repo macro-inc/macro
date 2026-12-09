@@ -67,13 +67,12 @@ impl EmailPolicyTransaction for PgEmailPolicyTransaction {
         // The committed version comes from the locked consent, never a payload.
         Ok(sqlx::query!(
             r#"INSERT INTO crm_email_policy_idempotency
-               (team_id, user_id, owner_kind, consent_incarnation, request_id, link_id,
+               (team_id, user_id, consent_incarnation, request_id, link_id,
                 expected_policy_version, policy_version, request_hash, outcome)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)
                ON CONFLICT (team_id, user_id, consent_incarnation, request_id) DO NOTHING"#,
             self.team,
             self.user,
-            self.owner_kind.as_db_str(),
             self.state.generation.consent_incarnation,
             result.request_id,
             self.state.link_id,
@@ -97,25 +96,14 @@ impl EmailPolicyTransaction for PgEmailPolicyTransaction {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(sqlx::query!(
             r#"INSERT INTO crm_email_policy_audit
-               (team_id, user_id, owner_kind, actor_user_id, event_id, link_id, consent_incarnation, policy_version,
+               (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
                 action, actor_kind, agent_id, agent_session_id, previous_revision, next_revision, details)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb #>> '{}', $10::jsonb #>> '{}', $11, $12, $13, $14, $15)
+               VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $10, $11, $12, $13)
                ON CONFLICT (team_id, user_id, event_id) DO NOTHING"#,
-            self.team,
-            self.user,
-            self.owner_kind.as_db_str(),
-            self.actor_user_id,
-            entry.event_id,
-            self.state.link_id,
-            self.state.generation.consent_incarnation,
-            self.state.generation.policy_version,
-            action,
-            actor,
-            entry.agent_id,
-            entry.agent_session_id,
-            entry.previous_revision,
-            entry.next_revision,
-            entry.details
+            self.team, self.user, entry.event_id, self.state.link_id,
+            self.state.generation.consent_incarnation, self.state.generation.policy_version,
+            action, actor, entry.agent_id, entry.agent_session_id,
+            entry.previous_revision, entry.next_revision, entry.details
         ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?.rows_affected() > 0)
     }
 
@@ -126,11 +114,11 @@ impl EmailPolicyTransaction for PgEmailPolicyTransaction {
     ) -> Result<Vec<EmailPolicyAudit>, CrmError> {
         let rows = sqlx::query!(
             r#"SELECT event_id, link_id, consent_incarnation, policy_version, action, actor_kind,
-                      actor_user_id, agent_id, agent_session_id, previous_revision, next_revision, details, created_at
-               FROM crm_email_policy_audit WHERE team_id = $1 AND link_id = $4 AND user_id = $2
+                      agent_id, agent_session_id, previous_revision, next_revision, details, created_at
+               FROM crm_email_policy_audit WHERE team_id = $1 AND user_id = $2
                  AND event_id < COALESCE($3, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
                ORDER BY event_id DESC LIMIT 50"#,
-            self.team, self.user, before, self.state.link_id
+            self.team, self.user, before
         ).fetch_all(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         rows.into_iter()
             .map(|row| {
@@ -152,7 +140,6 @@ impl EmailPolicyTransaction for PgEmailPolicyTransaction {
                     link_id: row.link_id,
                     consent_incarnation: row.consent_incarnation,
                     policy_version: row.policy_version,
-                    actor_user_id: row.actor_user_id,
                     created_at: row.created_at,
                 })
             })
@@ -184,11 +171,21 @@ impl EmailPolicyTransaction for PgEmailPolicyTransaction {
             serde_json::to_value(definition).map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let counts = serde_json::to_value(EmailPolicyPreviewCounts::default())
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        // Rolling-deploy bridge while crm_email_policy_previews_pkey (team_id, user_id) still exists.
+        sqlx::query!(
+            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND link_id <> $3",
+            self.team,
+            self.user,
+            self.state.link_id
+        )
+        .execute(&mut *self.tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
             r#"INSERT INTO crm_email_policy_previews
-               (team_id, user_id, owner_kind, preview_id, link_id, consent_incarnation, policy_version,
+               (team_id, user_id, preview_id, link_id, consent_incarnation, policy_version,
                 context_id, definition, counts, expires_at)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, $11)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10)
                ON CONFLICT (team_id, link_id) DO UPDATE
                SET preview_id = EXCLUDED.preview_id,
                    consent_incarnation = EXCLUDED.consent_incarnation, policy_version = EXCLUDED.policy_version,
@@ -196,17 +193,8 @@ impl EmailPolicyTransaction for PgEmailPolicyTransaction {
                    status = 'pending', counts = EXCLUDED.counts, after_thread_id = NULL,
                    scanned_threads = 0, created_at = now(), expires_at = EXCLUDED.expires_at
 "#,
-            self.team,
-            self.user,
-            self.owner_kind.as_db_str(),
-            preview_id,
-            self.state.link_id,
-            self.state.generation.consent_incarnation,
-            self.state.generation.policy_version,
-            context_id,
-            definition,
-            counts,
-            expires_at
+            self.team, self.user, preview_id, self.state.link_id, self.state.generation.consent_incarnation,
+            self.state.generation.policy_version, context_id, definition, counts, expires_at
         ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
@@ -301,10 +289,20 @@ impl EmailPolicyTransaction for PgEmailPolicyTransaction {
         }
         let current_trace = super::CompaniesRepositoryImpl::current_traceparent();
         let traceparent = traceparent.or(current_trace.as_deref());
+        // Rolling-deploy bridge while crm_email_policy_work_pkey (team_id, user_id) still exists.
+        sqlx::query!(
+            "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND link_id <> $3",
+            self.team,
+            self.user,
+            self.state.link_id
+        )
+        .execute(&mut *self.tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
             r#"INSERT INTO crm_email_policy_work
-               (team_id, user_id, owner_kind, work_id, link_id, consent_incarnation, policy_version, traceparent)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8)
+               (team_id, user_id, work_id, link_id, consent_incarnation, policy_version, traceparent)
+               VALUES ($1, $2, $3, $4, $5, $6, $7)
                ON CONFLICT (team_id, link_id) DO UPDATE SET work_id = EXCLUDED.work_id,
                    consent_incarnation = EXCLUDED.consent_incarnation,
                    policy_version = EXCLUDED.policy_version, after_thread_id = NULL, after_contact_address = NULL, received_pass = FALSE,
@@ -312,14 +310,8 @@ impl EmailPolicyTransaction for PgEmailPolicyTransaction {
                WHERE (crm_email_policy_work.work_id, crm_email_policy_work.consent_incarnation,
                       crm_email_policy_work.policy_version)
                    IS DISTINCT FROM (EXCLUDED.work_id, EXCLUDED.consent_incarnation, EXCLUDED.policy_version)"#,
-            self.team,
-            self.user,
-            self.owner_kind.as_db_str(),
-            work_id,
-            self.state.link_id,
-            self.state.generation.consent_incarnation,
-            self.state.generation.policy_version,
-            traceparent
+            self.team, self.user, work_id, self.state.link_id, self.state.generation.consent_incarnation,
+            self.state.generation.policy_version, traceparent
         ).execute(&mut *self.tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
         self.publish_history_work(work_id, traceparent).await?;
         Ok(())

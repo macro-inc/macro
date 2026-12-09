@@ -527,14 +527,8 @@ impl CompaniesRepositoryImpl {
 impl MailboxRemovalRepository for CompaniesRepositoryImpl {
     #[tracing::instrument(skip_all, fields(team_id = %team_id), err)]
     async fn shared_mailboxes(&self, team_id: Uuid) -> Result<Vec<SharedMailbox>, RemovalError> {
-        let mut tx = self.pool.begin().await.map_err(db)?;
-        sqlx::query!("SET LOCAL statement_timeout = '10s'")
-            .execute(&mut *tx)
-            .await
-            .map_err(db)?;
-        let mailboxes = shared_mailboxes(&mut tx, team_id, None).await?;
-        tx.commit().await.map_err(db)?;
-        Ok(mailboxes)
+        let mut conn = self.pool.acquire().await.map_err(db)?;
+        shared_mailboxes(&mut conn, team_id, None).await
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team_id, link_id = %link_id), err)]
@@ -543,17 +537,11 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         team_id: Uuid,
         link_id: Uuid,
     ) -> Result<Option<SharedMailbox>, RemovalError> {
-        let mut tx = self.pool.begin().await.map_err(db)?;
-        sqlx::query!("SET LOCAL statement_timeout = '10s'")
-            .execute(&mut *tx)
-            .await
-            .map_err(db)?;
-        let mailbox = shared_mailboxes(&mut tx, team_id, Some(link_id))
+        let mut conn = self.pool.acquire().await.map_err(db)?;
+        Ok(shared_mailboxes(&mut conn, team_id, Some(link_id))
             .await?
             .into_iter()
-            .next();
-        tx.commit().await.map_err(db)?;
-        Ok(mailbox)
+            .next())
     }
 
     #[tracing::instrument(skip_all, fields(team_id = %team_id, link_id = %link_id), err)]
@@ -605,7 +593,6 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                      SELECT count(*)
                      FROM crm_email_policy_audit m
                      WHERE m.team_id = c.team_id AND m.user_id = c.user_id
-                       AND m.link_id = c.link_id
                        AND m.event_id > a.event_id
                        AND m.action = 'records_merged'
                        AND m.consent_incarnation IS NOT DISTINCT FROM c.consent_incarnation
@@ -656,10 +643,20 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             tx.commit().await.map_err(db)?;
             return Ok(None);
         }
+        // Preserve canonical team_user -> email_links -> crm_email_consent lock
+        // order before updating consent and inserting into crm_email_policy_audit
+        // (FK -> email_links), preventing 40P01 deadlocks with PgMailboxSync::remove.
+        sqlx::query!(
+            "SELECT id FROM email_links WHERE id = $1 FOR KEY SHARE",
+            mailbox.link_id,
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(db)?;
         let Some(stopped) = sqlx::query!(
             r#"UPDATE crm_email_consent SET enabled = FALSE, selected_enabled = FALSE
                WHERE team_id = $1 AND link_id = $3 AND user_id = $2 AND (enabled OR selected_enabled)
-               RETURNING link_id, owner_kind, consent_incarnation, policy_version, mode, active_rule_revision"#,
+               RETURNING link_id, consent_incarnation, policy_version, mode, active_rule_revision"#,
             scope.team_id,
             mailbox.user_id,
             mailbox.link_id,
@@ -696,14 +693,11 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         let event_id = Uuid::now_v7();
         sqlx::query!(
             r#"INSERT INTO crm_email_policy_audit
-               (team_id, user_id, owner_kind, actor_user_id, event_id, link_id,
-                consent_incarnation, policy_version, action, actor_kind,
-                previous_revision, next_revision, details)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9::jsonb #>> '{}', $10::jsonb #>> '{}', $11, $11, $12)"#,
+               (team_id, user_id, event_id, link_id, consent_incarnation, policy_version,
+                action, actor_kind, previous_revision, next_revision, details)
+               VALUES ($1, $2, $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $9, $10)"#,
             scope.team_id,
             mailbox.user_id,
-            stopped.owner_kind,
-            scope.actor,
             event_id,
             stopped.link_id,
             stopped.consent_incarnation,
@@ -744,7 +738,7 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         if let Some(replayed) = Self::removal_by_key(&mut tx, scope, command).await? {
             return Ok(replayed);
         }
-        let own = !mailbox.is_shared_inbox && mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
+        let own = mailbox.user_id.eq_ignore_ascii_case(&scope.actor);
         // The role read under the lock decides whether archived companies go,
         // so a demotion since the preview changes the set and is re-asked.
         let admin = match Self::lock_actor(&mut tx, scope).await? {
@@ -752,30 +746,10 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
             _ => return Err(RemovalError::PermissionRequired),
         };
         let sharing = sqlx::query_scalar!(
-            r#"SELECT (
-                   (c.enabled OR c.selected_enabled)
-                   AND (
-                       c.owner_kind = 'member'
-                       OR EXISTS (
-                           SELECT 1
-                           FROM (
-                               SELECT primary_macro_id
-                               FROM macro_user_links
-                               WHERE link_id = c.link_id AND child_macro_id = c.user_id
-                               OFFSET 0
-                           ) mul
-                           JOIN LATERAL (
-                               SELECT 1
-                               FROM team_user tu
-                               WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
-                               OFFSET 0
-                           ) tu ON TRUE
-                       )
-                   )
-               ) AS "sharing!"
-               FROM crm_email_consent c
-               WHERE c.team_id = $1 AND c.link_id = $3 AND c.user_id = $2
-               FOR SHARE OF c"#,
+            r#"SELECT (enabled OR selected_enabled) AS "sharing!"
+               FROM crm_email_consent
+               WHERE team_id = $1 AND link_id = $3 AND user_id = $2
+               FOR SHARE"#,
             scope.team_id,
             mailbox.user_id,
             mailbox.link_id,
@@ -1129,235 +1103,29 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
     }
 }
 
-/// The team's mailboxes (member mailboxes and promoted shared inboxes) that
-/// share with the team now, or are a source of one of its records.
+/// The team members' mailboxes that share with the team now, or are a
+/// source of one of its records. Starts from the team's members, so it reads
+/// their mailboxes and one source probe each, never the team's records.
 async fn shared_mailboxes(
     conn: &mut PgConnection,
     team_id: Uuid,
     link_id: Option<Uuid>,
 ) -> Result<Vec<SharedMailbox>, RemovalError> {
-    if let Some(target_link) = link_id {
-        let rows = sqlx::query!(
-            r#"SELECT l.id AS "link_id!", l.email_address AS "email!", l.macro_id AS "user_id!",
-                      CASE
-                          WHEN p.macro_id IS NOT NULL THEN
-                              COALESCE(
-                                  c.owner_kind = 'shared'
-                                  AND (c.enabled OR c.selected_enabled)
-                                  AND EXISTS (
-                                      SELECT 1
-                                      FROM (
-                                          SELECT primary_macro_id
-                                          FROM macro_user_links
-                                          WHERE link_id = l.id AND child_macro_id = l.macro_id
-                                          OFFSET 0
-                                      ) mul
-                                      JOIN LATERAL (
-                                          SELECT 1
-                                          FROM team_user tu
-                                          WHERE tu.user_id = mul.primary_macro_id
-                                            AND tu.team_id = $1
-                                          OFFSET 0
-                                      ) tu ON TRUE
-                                  ),
-                                  FALSE
-                              )
-                          ELSE
-                              COALESCE(
-                                  c.owner_kind = 'member'
-                                  AND (c.enabled OR c.selected_enabled),
-                                  FALSE
-                              )
-                      END AS "sharing!",
-                      (p.macro_id IS NOT NULL) AS "is_shared_inbox!"
-               FROM email_links l
-               LEFT JOIN team_user tu
-                 ON tu.team_id = $1 AND tu.user_id = l.macro_id
-               LEFT JOIN promoted_shared_mailboxes p
-                 ON p.macro_id = l.macro_id
-               LEFT JOIN crm_email_consent c
-                 ON c.team_id = $1 AND c.link_id = l.id AND c.user_id = l.macro_id
-               WHERE l.id = $2
-                 AND (tu.user_id IS NOT NULL OR p.macro_id IS NOT NULL)
-                 AND (
-                     (
-                         p.macro_id IS NULL
-                         AND c.owner_kind = 'member'
-                         AND (c.enabled OR c.selected_enabled)
-                     )
-                     OR (
-                         p.macro_id IS NOT NULL
-                         AND c.owner_kind = 'shared'
-                         AND (c.enabled OR c.selected_enabled)
-                         AND EXISTS (
-                             SELECT 1
-                             FROM (
-                                 SELECT primary_macro_id
-                                 FROM macro_user_links
-                                 WHERE link_id = l.id AND child_macro_id = l.macro_id
-                                 OFFSET 0
-                             ) mul
-                             JOIN LATERAL (
-                                 SELECT 1
-                                 FROM team_user tu2
-                                 WHERE tu2.user_id = mul.primary_macro_id
-                                   AND tu2.team_id = $1
-                                 OFFSET 0
-                             ) tu2 ON TRUE
-                         )
-                     )
-                     OR EXISTS (
-                         SELECT 1
-                         FROM crm_contact_sources s
-                         WHERE s.team_id = $1 AND s.link_id = $2
-                     )
-                 )"#,
-            team_id,
-            target_link,
-        )
-        .fetch_all(&mut *conn)
-        .await
-        .map_err(db)?;
-        return Ok(rows
-            .into_iter()
-            .map(|row| SharedMailbox {
-                link_id: row.link_id,
-                email: row.email,
-                user_id: row.user_id,
-                sharing: row.sharing,
-                is_shared_inbox: row.is_shared_inbox,
-            })
-            .collect());
-    }
-
-    // List view: discover this team's sourced link IDs via a loose index
-    // skip-scan over crm_contact_sources_team_link_idx (O(distinct links) probes,
-    // never scanning crm_contacts or another team's source rows).
     let rows = sqlx::query!(
-        r#"WITH RECURSIVE team_source_links(link_id) AS (
-               (
-                   SELECT s.link_id
-                   FROM crm_contact_sources s
-                   WHERE (s.team_id, s.link_id) >= ($1, '00000000-0000-0000-0000-000000000000'::uuid)
-                     AND (s.team_id, s.link_id) <= ($1, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
-                   ORDER BY s.team_id, s.link_id
-                   LIMIT 1
-               )
-               UNION ALL
-               SELECT next_link.link_id
-               FROM team_source_links cur
-               CROSS JOIN LATERAL (
-                   SELECT s.link_id
-                   FROM crm_contact_sources s
-                   WHERE (s.team_id, s.link_id) > ($1, cur.link_id)
-                     AND (s.team_id, s.link_id) <= ($1, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)
-                   ORDER BY s.team_id, s.link_id
-                   LIMIT 1
-               ) next_link
-           ),
-           source_links AS MATERIALIZED (
-               SELECT link_id FROM team_source_links
-           ),
-           team_members AS MATERIALIZED (
-               SELECT user_id FROM team_user
-               WHERE team_id = $1
-               OFFSET 0
-           ),
-           shared_candidates AS MATERIALIZED (
-               SELECT c.link_id
-               FROM (
-                   SELECT link_id
-                   FROM crm_email_consent
-                   WHERE team_id = $1 AND owner_kind = 'shared'
-                     AND (enabled OR selected_enabled)
-                   OFFSET 0
-               ) c
-               UNION
-               SELECT sl.link_id
-               FROM source_links sl
-               CROSS JOIN LATERAL (
-                   SELECT l.id
-                   FROM email_links l
-                   JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-                   WHERE l.id = sl.link_id
-                   OFFSET 0
-               ) l
-           )
-           SELECT link_id AS "link_id!", email AS "email!", user_id AS "user_id!",
-                  sharing AS "sharing!", is_shared_inbox AS "is_shared_inbox!"
-           FROM (
-               SELECT l.id AS link_id, l.email_address AS email, l.macro_id AS user_id,
-                      COALESCE(c.enabled OR c.selected_enabled, FALSE) AS sharing,
-                      FALSE AS is_shared_inbox
-               FROM team_members tm
-               CROSS JOIN LATERAL (
-                   SELECT id, email_address, macro_id
-                   FROM email_links
-                   WHERE macro_id = tm.user_id
-                   OFFSET 0
-               ) l
-               LEFT JOIN crm_email_consent c
-                 ON c.team_id = $1 AND c.link_id = l.id
-                AND c.user_id = tm.user_id AND c.owner_kind = 'member'
-               WHERE (c.enabled OR c.selected_enabled)
-                  OR l.id IN (SELECT link_id FROM source_links)
-               UNION ALL
-               SELECT l.id AS link_id, l.email_address AS email, l.macro_id AS user_id,
-                      COALESCE(
-                          (c.enabled OR c.selected_enabled)
-                          AND EXISTS (
-                              SELECT 1
-                              FROM (
-                                  SELECT primary_macro_id
-                                  FROM macro_user_links
-                                  WHERE link_id = l.id AND child_macro_id = l.macro_id
-                                  OFFSET 0
-                              ) mul
-                              JOIN LATERAL (
-                                  SELECT 1
-                                  FROM team_user tu
-                                  WHERE tu.user_id = mul.primary_macro_id
-                                    AND tu.team_id = $1
-                                  OFFSET 0
-                              ) tu ON TRUE
-                          ),
-                          FALSE
-                      ) AS sharing,
-                      TRUE AS is_shared_inbox
-               FROM shared_candidates sc
-               CROSS JOIN LATERAL (
-                   SELECT l.id, l.email_address, l.macro_id
-                   FROM email_links l
-                   JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-                   WHERE l.id = sc.link_id
-                   OFFSET 0
-               ) l
-               LEFT JOIN crm_email_consent c
-                 ON c.team_id = $1 AND c.link_id = l.id
-                AND c.user_id = l.macro_id AND c.owner_kind = 'shared'
-               WHERE (
-                   (c.enabled OR c.selected_enabled)
-                   AND EXISTS (
-                       SELECT 1
-                       FROM (
-                           SELECT primary_macro_id
-                           FROM macro_user_links
-                           WHERE link_id = l.id AND child_macro_id = l.macro_id
-                           OFFSET 0
-                       ) mul
-                       JOIN LATERAL (
-                           SELECT 1
-                           FROM team_user tu
-                           WHERE tu.user_id = mul.primary_macro_id
-                             AND tu.team_id = $1
-                           OFFSET 0
-                       ) tu ON TRUE
-                   )
-               )
-                  OR sc.link_id IN (SELECT link_id FROM source_links)
-           ) all_mailboxes
-           ORDER BY lower(email), link_id"#,
+        r#"SELECT l.id AS "link_id!", l.email_address AS "email!", l.macro_id AS "user_id!",
+                  COALESCE(c.link_id = l.id AND (c.enabled OR c.selected_enabled), FALSE) AS "sharing!"
+           FROM team_user tu
+           JOIN email_links l ON l.macro_id = tu.user_id
+           LEFT JOIN crm_email_consent c
+             ON c.team_id = tu.team_id AND c.link_id = l.id AND c.user_id = tu.user_id
+           WHERE tu.team_id = $1
+             AND ($2::uuid IS NULL OR l.id = $2)
+             AND ((c.enabled OR c.selected_enabled)
+                  OR EXISTS (SELECT 1 FROM crm_contact_sources s
+                             WHERE s.team_id = $1 AND s.link_id = l.id))
+           ORDER BY lower(l.email_address), l.id"#,
         team_id,
+        link_id,
     )
     .fetch_all(&mut *conn)
     .await
@@ -1369,7 +1137,6 @@ async fn shared_mailboxes(
             email: row.email,
             user_id: row.user_id,
             sharing: row.sharing,
-            is_shared_inbox: row.is_shared_inbox,
         })
         .collect())
 }

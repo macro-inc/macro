@@ -574,6 +574,28 @@ pub trait CompaniesRepository:
         pairs: &[(uuid::Uuid, String)],
     ) -> impl Future<Output = Result<Vec<(uuid::Uuid, String)>, CrmError>> + Send;
 
+    /// Returns every team ID associated with `link_id`.
+    ///
+    /// When `active_only` is `true`, returns teams with active sharing or
+    /// current member ownership (`team_user`). When `active_only` is `false`,
+    /// also includes teams holding consent or `crm_contact_sources` rows for
+    /// `link_id` so cleanup and mailbox deletion tear down prior teams even
+    /// after membership and consent rows are gone.
+    fn get_team_ids_for_link(
+        &self,
+        _link_id: &uuid::Uuid,
+        owner_macro_id: &str,
+        _active_only: bool,
+    ) -> impl Future<Output = Result<Vec<uuid::Uuid>, CrmError>> + Send {
+        async move {
+            Ok(self
+                .get_team_id_for_user(owner_macro_id)
+                .await?
+                .into_iter()
+                .collect())
+        }
+    }
+
     /// Bulk counterpart to [`depopulate_contact`]: removes what the link
     /// alone contributed to a single team's CRM rows. In one transaction:
     ///   1. Find what only the link added and nobody worked on, by the
@@ -615,35 +637,6 @@ pub trait CompaniesRepository:
         &self,
         macro_id: &str,
     ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send;
-
-    /// Returns every team id associated with `link_id` (the member's team for a
-    /// member mailbox, enrolled teams for a promoted shared inbox, and when
-    /// `active_only` is false also any team holding `crm_contact_sources` from
-    /// this link).
-    fn get_team_ids_for_link(
-        &self,
-        _link_id: &uuid::Uuid,
-        owner_macro_id: &str,
-        _active_only: bool,
-    ) -> impl Future<Output = Result<Vec<uuid::Uuid>, CrmError>> + Send {
-        async move {
-            Ok(self
-                .get_team_id_for_user(owner_macro_id)
-                .await?
-                .into_iter()
-                .collect())
-        }
-    }
-
-    /// Revokes any enrolled promoted shared inbox in `team_id` that no longer
-    /// has a connected team delegate (`macro_user_links` + `team_user`),
-    /// returning the revoked link IDs for downstream CRM teardown.
-    fn revoke_orphaned_shared_inboxes_in_team(
-        &self,
-        _team_id: &uuid::Uuid,
-    ) -> impl Future<Output = Result<Vec<uuid::Uuid>, CrmError>> + Send {
-        async { Ok(Vec::new()) }
-    }
 
     /// Legacy company exclusion switch. False blocks email ingestion and CRM
     /// email access for all company domains, preserving company/contact rows.

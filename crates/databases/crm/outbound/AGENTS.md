@@ -47,4 +47,4 @@ The outbound adapters behind the core's ports: storage, queues and external clie
   admin-authorized removal may take archived records.
 - Eight `crm_email_*` tables derive `member_user_id`/`shared_macro_id` FKs (keep
   ownership checks); 4 PKs key by link, keep outbox triggers till Step 4.
-  `crm_contact_sources.team_id` is trigger-derived (`multi_inbox`).
+  `crm_contact_sources.team_id` is trigger-derived.

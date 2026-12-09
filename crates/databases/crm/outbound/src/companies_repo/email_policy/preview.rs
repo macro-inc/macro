@@ -9,7 +9,6 @@ use sqlx::PgConnection;
 struct PreviewRow {
     team_id: Uuid,
     user_id: String,
-    owner_kind: String,
     link_id: Uuid,
     preview_id: Uuid,
     context_id: Uuid,
@@ -41,13 +40,10 @@ impl PreviewRow {
         })
     }
     fn job(self) -> Result<EmailPreviewJob, CrmError> {
-        let owner_kind =
-            crm_core::email_privacy::EmailConsentOwnerKind::from_db_str(&self.owner_kind)?;
         Ok(EmailPreviewJob {
             view: self.view()?,
             team_id: self.team_id,
             user_id: self.user_id,
-            owner_kind,
             link_id: self.link_id,
             token: serde_json::from_value(
                 self.observed_token.ok_or(CrmError::EmailPolicyConflict)?,
@@ -66,18 +62,14 @@ async fn read_preview(
     conn: &mut PgConnection,
     team: Uuid,
     user: &str,
-    owner_kind: crm_core::email_privacy::EmailConsentOwnerKind,
-    link: Uuid,
 ) -> Result<Option<PreviewRow>, CrmError> {
     sqlx::query_as!(PreviewRow,
-        r#"SELECT team_id,user_id,owner_kind,link_id,preview_id,context_id,definition,status,counts,
+        r#"SELECT team_id,user_id,link_id,preview_id,context_id,definition,status,counts,
            created_at,expires_at,as_of,scanned_threads,observed_token,observed_fingerprint,request_hash,traceparent
            FROM crm_email_policy_previews
-           WHERE team_id=$1 AND link_id=$4 AND user_id=$2 AND owner_kind=$3"#,
-        team,
-        user,
-        owner_kind.as_db_str(),
-        link
+           WHERE team_id=$1 AND member_user_id=$2 AND user_id=$2
+           ORDER BY created_at DESC, link_id DESC
+           LIMIT 1"#,team,user
     ).fetch_optional(conn).await.map_err(|e|CrmError::StorageLayerError(e.into()))
 }
 
@@ -101,10 +93,10 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
     type Snapshot = snapshot::PgEmailPreviewSnapshot;
 
     #[tracing::instrument(skip_all,fields(team_id=%team),err)]
-    async fn start_email_preview_scoped(
+    async fn start_email_preview(
         &self,
         team: Uuid,
-        scope: &EmailMailboxScope,
+        user: &str,
         input: &EmailPreviewRequest,
     ) -> Result<EmailPreviewView, CrmError> {
         input
@@ -125,48 +117,36 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Self::lock_email_privacy(&mut tx, team, true).await?;
-        let observed = super::authoring::observe(&mut tx, team, scope).await?;
+        let observed = super::authoring::observe(&mut tx, team, user).await?;
         let Some(link) = observed.link_id else {
             return Err(CrmError::EmailPolicyConflict);
         };
-        let locked = match scope.owner_kind {
-            crm_core::email_privacy::EmailConsentOwnerKind::Member => sqlx::query_scalar!(
-                r#"SELECT l.id FROM email_links l JOIN team_user member ON member.user_id=l.macro_id AND member.team_id=$1
-                   WHERE l.id=$3 AND l.macro_id=$2 AND l.deleting_at IS NULL
-                     AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth FOR SHARE OF l,member"#,
-                team,
-                scope.owner_id,
-                link
-            )
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?,
-            crm_core::email_privacy::EmailConsentOwnerKind::Shared => sqlx::query_scalar!(
-                r#"SELECT l.id FROM email_links l
-                   JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id
-                   JOIN team_user actor ON actor.team_id = $1 AND actor.user_id = $4
-                   WHERE l.id = $3 AND l.macro_id = $2
-                     AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
-                     AND actor.team_role IN ('admin', 'owner')
-                     AND EXISTS (
-                         SELECT 1 FROM macro_user_links mul
-                         WHERE mul.link_id = l.id AND mul.child_macro_id = l.macro_id
-                           AND mul.primary_macro_id = $4
-                     )
-                   FOR SHARE OF l, p, actor"#,
-                team,
-                scope.owner_id,
-                link,
-                scope.actor_user_id
-            )
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?,
-        };
+        let member_locked = sqlx::query_scalar!(
+            "SELECT user_id FROM team_user WHERE team_id=$1 AND user_id=$2 FOR SHARE",
+            team,
+            user
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if member_locked.is_none() {
+            return Err(CrmError::EmailPolicyConflict);
+        }
+        let locked = sqlx::query_scalar!(
+            r#"SELECT id FROM email_links
+               WHERE id=$2 AND macro_id=$1 AND is_primary AND deleting_at IS NULL
+                 AND disconnect_requested_at IS NULL AND NOT needs_reauth
+               FOR SHARE"#,
+            user,
+            link
+        )
+        .fetch_optional(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         if locked.is_none() {
             return Err(CrmError::EmailPolicyConflict);
         }
-        let observed = super::authoring::observe(&mut tx, team, scope).await?;
+        let observed = super::authoring::observe(&mut tx, team, user).await?;
         if observed.token.as_ref() != Some(&input.if_policy) {
             return Err(CrmError::EmailPolicyConflict);
         }
@@ -174,7 +154,7 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
             serde_json::to_vec(input).map_err(|e| CrmError::StorageLayerError(e.into()))?,
         )
         .to_vec();
-        let existing = read_preview(&mut tx, team, &scope.owner_id, scope.owner_kind, link).await?;
+        let existing = read_preview(&mut tx, team, user).await?;
         if let Some(existing) = &existing
             && existing.request_hash.as_ref() == Some(&request_hash)
         {
@@ -198,17 +178,9 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
         }
         // Repeat target authorization under the same coordination as enqueue.
         // No live expansion is stored and no consent identity is initialized.
-        let facts = super::targets::read_targets(
-            &mut tx,
-            team,
-            &scope.owner_id,
-            scope.owner_kind,
-            &scope.actor_user_id,
-            link,
-            &input.rules.include,
-            true,
-        )
-        .await?;
+        let facts =
+            super::targets::read_targets(&mut tx, team, user, link, &input.rules.include, true)
+                .await?;
         facts.validate_references(&input.rules.include)?;
         let incarnation = match input.if_policy {
             EmailPolicyToken::Policy {
@@ -222,44 +194,29 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
         let token = serde_json::to_value(&input.if_policy)
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         let preview_id = Uuid::now_v7();
-        // Clear any leftover preview row from a previous owner of this link
-        // (e.g. mailbox promotion or re-home to another member) while keeping
-        // the existing compare-and-set / rate-limit semantics for the same owner.
+        // Rolling-deploy bridge while crm_email_policy_previews_pkey (team_id, user_id) still exists.
         sqlx::query!(
-            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND (user_id <> $3 OR owner_kind <> $4)",
+            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND link_id <> $3",
             team,
-            link,
-            scope.owner_id,
-            scope.owner_kind.as_db_str()
+            user,
+            link
         )
         .execute(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
             r#"INSERT INTO crm_email_policy_previews
-               (team_id,user_id,owner_kind,link_id,preview_id,context_id,consent_incarnation,policy_version,
+               (team_id,user_id,link_id,preview_id,context_id,consent_incarnation,policy_version,
                 definition,observed_token,observed_fingerprint,request_hash,expires_at,traceparent)
-               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,now()+interval '5 minutes',$13)
+               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now()+interval '5 minutes',$12)
                ON CONFLICT(team_id,link_id) DO UPDATE SET preview_id=EXCLUDED.preview_id,
                    context_id=EXCLUDED.context_id,consent_incarnation=EXCLUDED.consent_incarnation,policy_version=EXCLUDED.policy_version,
                    definition=EXCLUDED.definition,observed_token=EXCLUDED.observed_token,observed_fingerprint=EXCLUDED.observed_fingerprint,
                    request_hash=EXCLUDED.request_hash,status='pending',counts='{}',after_thread_id=NULL,scanned_threads=0,
                    created_at=now(),expires_at=EXCLUDED.expires_at,run_after=now(),as_of=NULL,traceparent=EXCLUDED.traceparent"#,
-            team,
-            scope.owner_id,
-            scope.owner_kind.as_db_str(),
-            link,
-            preview_id,
-            Uuid::now_v7(),
-            incarnation,
-            observed.policy_version,
-            definition,
-            token,
-            observed.fingerprint,
-            request_hash,
-            Self::current_traceparent()
+            team,user,link,preview_id,Uuid::now_v7(),incarnation,observed.policy_version,definition,token,observed.fingerprint,request_hash,Self::current_traceparent()
         ).execute(&mut *tx).await.map_err(|e|CrmError::StorageLayerError(e.into()))?;
-        let view = read_preview(&mut tx, team, &scope.owner_id, scope.owner_kind, link)
+        let view = read_preview(&mut tx, team, user)
             .await?
             .ok_or(CrmError::EmailPolicyConflict)?
             .view()?;
@@ -269,10 +226,10 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
         Ok(view)
     }
 
-    async fn email_preview_scoped(
+    async fn email_preview(
         &self,
         team: Uuid,
-        scope: &EmailMailboxScope,
+        user: &str,
     ) -> Result<Option<EmailPreviewView>, CrmError> {
         let mut tx = self
             .pool
@@ -287,12 +244,8 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
             .execute(&mut *tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let observed = super::authoring::observe(&mut tx, team, scope).await?;
-        let row = if let Some(link) = observed.link_id {
-            read_preview(&mut tx, team, &scope.owner_id, scope.owner_kind, link).await?
-        } else {
-            None
-        };
+        let observed = super::authoring::observe(&mut tx, team, user).await?;
+        let row = read_preview(&mut tx, team, user).await?;
         let view = row
             .map(|row| -> Result<EmailPreviewView, CrmError> {
                 let mut view = row.view()?;
@@ -308,50 +261,23 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
         Ok(view)
     }
 
-    async fn cancel_email_preview_scoped(
+    async fn cancel_email_preview(
         &self,
         team: Uuid,
-        scope: &EmailMailboxScope,
+        user: &str,
         preview_id: Uuid,
     ) -> Result<(), CrmError> {
-        if let Some(link_id) = scope.link_id {
-            sqlx::query!(
-                r#"UPDATE crm_email_policy_previews SET status='cancelled'
-                   WHERE team_id=$1 AND link_id=$2 AND user_id=$3 AND owner_kind=$4 AND preview_id=$5
-                     AND (
-                         ($4 = 'member' AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$3))
-                         OR ($4 = 'shared' AND EXISTS(
-                             SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$6 AND team_role IN ('admin','owner')
-                         ))
-                     )"#,
-                team,
-                link_id,
-                scope.owner_id,
-                scope.owner_kind.as_db_str(),
-                preview_id,
-                scope.actor_user_id
-            )
-            .execute(&self.pool)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        } else {
-            sqlx::query!(
-                r#"UPDATE crm_email_policy_previews p SET status='cancelled'
-                   WHERE p.team_id=$1 AND p.member_user_id=$2 AND p.user_id=$2 AND p.preview_id=$3
-                     AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2)
-                     AND EXISTS(
-                         SELECT 1 FROM email_links l
-                         WHERE l.id = p.link_id AND l.macro_id = $2
-                           AND l.is_primary AND l.deleting_at IS NULL
-                     )"#,
-                team,
-                scope.owner_id,
-                preview_id
-            )
-            .execute(&self.pool)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        }
+        sqlx::query!(
+            r#"UPDATE crm_email_policy_previews SET status='cancelled'
+               WHERE team_id=$1 AND member_user_id=$2 AND user_id=$2 AND preview_id=$3
+                 AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2)"#,
+            team,
+            user,
+            preview_id
+        )
+        .execute(&self.pool)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Ok(())
     }
 
@@ -374,7 +300,7 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
                UPDATE crm_email_policy_previews p SET status='running',context_id=$1,
                    run_after=now()+interval '6 minutes',counts='{}',scanned_threads=0,after_thread_id=NULL,as_of=NULL
                FROM claimed c WHERE p.team_id=c.team_id AND p.link_id=c.link_id
-               RETURNING p.team_id,p.user_id,p.owner_kind,p.link_id,p.preview_id,p.context_id,p.definition,p.status,p.counts,
+               RETURNING p.team_id,p.user_id,p.link_id,p.preview_id,p.context_id,p.definition,p.status,p.counts,
                    p.created_at,p.expires_at,p.as_of,p.scanned_threads,p.observed_token,p.observed_fingerprint,p.request_hash,p.traceparent"#,
             Uuid::now_v7()
         ).fetch_optional(&mut *tx).await.map_err(|e|CrmError::StorageLayerError(e.into()))?;
@@ -410,15 +336,7 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         Self::lock_email_privacy(&mut tx, job.team_id, false).await?;
-        let scope = EmailMailboxScope {
-            owner_id: job.user_id.clone(),
-            owner_kind: job.owner_kind,
-            link_id: Some(job.link_id),
-            actor_user_id: job.user_id.clone(),
-            actor_is_admin: job.owner_kind
-                == crm_core::email_privacy::EmailConsentOwnerKind::Shared,
-        };
-        let observed = match super::authoring::observe(&mut tx, job.team_id, &scope).await {
+        let observed = match super::authoring::observe(&mut tx, job.team_id, &job.user_id).await {
             Ok(observed) => observed,
             Err(CrmError::AccessDenied) => return Ok(false),
             Err(error) => return Err(error),

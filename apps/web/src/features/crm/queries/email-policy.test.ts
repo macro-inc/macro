@@ -68,7 +68,6 @@ it.each(['response', 'cancellation'] as const)(
           authoring_available: true,
           enabled: false,
           mode: 'all',
-          owner_kind: 'member',
           effect: '',
         })
       ),

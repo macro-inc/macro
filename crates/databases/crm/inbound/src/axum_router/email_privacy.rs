@@ -30,8 +30,6 @@ pub struct EmailPrivacyQuery {
     /// Return only consent and mailbox fields, without querying domain lists.
     #[serde(default)]
     pub consent_only: bool,
-    /// Optional mailbox identifier to inspect when `consent_only=true`.
-    pub link_id: Option<uuid::Uuid>,
 }
 
 /// Full settings by default, or mailbox consent when explicitly requested.
@@ -88,7 +86,7 @@ pub async fn get_handler<
 ) -> Result<Json<EmailPrivacyResponse>, CrmHttpError> {
     let access = CrmTeamReceipt::from_team_receipt(access.entity_access_receipt)?;
     Ok(Json(if query.consent_only {
-        EmailPrivacyResponse::Consent(state.service.email_consent(&access, query.link_id).await?)
+        EmailPrivacyResponse::Consent(state.service.email_consent(&access).await?)
     } else {
         EmailPrivacyResponse::Settings(state.service.email_privacy(&access).await?)
     }))
