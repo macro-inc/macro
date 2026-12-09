@@ -149,6 +149,10 @@ The gate is that preview:
   `sqs-email-backfill-backlog-anomaly` are deleted (none adopted, so none
   `protect`ed); `dss-cpu-at-capacity` and `gateway-alb-rejected-connections`
   are created; the queue alerts dashboard updates.
+- **Adopted `alb-non-200-responses` (`1062605`)** updates its `query` to
+  exclude the scaled-to-zero legacy `macro-gql-service-lb-prod` ALB and
+  changes `onMissingData` from `show_no_data` to `resolve` so zero-error /
+  zero-request windows recover instead of freezing in `Alert`.
 - **Any other update, a replace, or a delete** — the hand-written code in
   `monitors/*.ts` drifted from the live monitor. Reconcile against
   `imported.generated.ts` before deploying.

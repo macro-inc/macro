@@ -6,11 +6,16 @@ import { adopted } from '../adopted';
 import { notify } from '../notify';
 
 // https://us5.datadoghq.com/monitors/1062605
+// Excludes the intentionally scaled-to-zero legacy macro-gql-service-prod ALB,
+// which returns ELB 503s to residual traffic with zero registered targets.
+// Uses `resolve` on missing data because CloudWatch omits HTTPCode_ELB_5XX_Count
+// (and RequestCount on idle ALBs) when counts are zero; `show_no_data` froze
+// triggered groups in Alert instead of sending a recovery.
 adopted('alb-non-200-responses', {
   name: '[PROD] Load Balancer Non-200 Responses',
   type: 'query alert',
   query:
-    'sum(last_1h):(sum:aws.applicationelb.httpcode_elb_5xx{level:prod OR environment:prod*} by {loadbalancer}.as_count() / sum:aws.applicationelb.request_count{level:prod OR environment:prod*} by {loadbalancer}.as_count()) * 100 > 90',
+    'sum(last_1h):(sum:aws.applicationelb.httpcode_elb_5xx{(level:prod OR environment:prod*) AND NOT loadbalancer:app/macro-gql-service-lb-prod/56da482c282f5e77} by {loadbalancer}.as_count() / sum:aws.applicationelb.request_count{(level:prod OR environment:prod*) AND NOT loadbalancer:app/macro-gql-service-lb-prod/56da482c282f5e77} by {loadbalancer}.as_count()) * 100 > 90',
   message: `Detected a high number of non-200 responses for ALB {{loadbalancer.name}}
 
 ${notify({ pages: true })}`,
@@ -18,7 +23,7 @@ ${notify({ pages: true })}`,
     critical: '90',
     warning: '60',
   },
-  onMissingData: 'show_no_data',
+  onMissingData: 'resolve',
   notifyAudit: false,
   includeTags: false,
   newGroupDelay: 0,

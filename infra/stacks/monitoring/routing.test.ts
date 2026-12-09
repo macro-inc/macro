@@ -562,3 +562,11 @@ test('OpenBao watches leader churn, snapshot age and signing, paging only prod s
     expect(handles(dev.inputs.message)).toEqual([]);
   }
 });
+
+test('ALB non-200 responses excludes the scaled-to-zero legacy GraphQL ALB and resolves on missing data', () => {
+  const alb = monitors().find((r) => r.name === 'alb-non-200-responses');
+  expect(alb?.inputs.query).toBe(
+    'sum(last_1h):(sum:aws.applicationelb.httpcode_elb_5xx{(level:prod OR environment:prod*) AND NOT loadbalancer:app/macro-gql-service-lb-prod/56da482c282f5e77} by {loadbalancer}.as_count() / sum:aws.applicationelb.request_count{(level:prod OR environment:prod*) AND NOT loadbalancer:app/macro-gql-service-lb-prod/56da482c282f5e77} by {loadbalancer}.as_count()) * 100 > 90'
+  );
+  expect(alb?.inputs.onMissingData).toBe('resolve');
+});
