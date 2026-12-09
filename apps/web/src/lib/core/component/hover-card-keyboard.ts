@@ -6,6 +6,13 @@ import { isFocusable, tabbable } from 'tabbable';
 type HoverCardKeyboardOptions = {
   /** The focusable element the card hangs off. */
   trigger: Accessor<HTMLElement | undefined>;
+  /**
+   * An element around the trigger that takes no focus itself, holding the
+   * card's hotkey scope. A focused element with a scope of its own stands for
+   * its pane, whose Tab and number keys then switch the pane's tabs
+   * (`useViewTabHotkeys`) instead of moving on from the trigger.
+   */
+  scope: Accessor<HTMLElement | undefined>;
   /** The card's content element, once it has opened. */
   content: Accessor<HTMLElement | undefined>;
   open: Accessor<boolean>;
@@ -41,8 +48,8 @@ export function createHoverCardKeyboard(options: HoverCardKeyboardOptions) {
   const [attachScope, scopeId] = useHotkeyDOMScope('hover-card-trigger');
 
   createEffect(() => {
-    const trigger = options.trigger();
-    if (trigger) attachScope(trigger);
+    const scope = options.scope();
+    if (scope) attachScope(scope);
   });
 
   const cardControls = () => {
