@@ -17739,10 +17739,15 @@ name = "local_e2e_test_support"
 version = "0.1.0"
 dependencies = [
  "anyhow",
+ "clap",
  "dotenvy",
+ "jsonwebtoken 10.3.0",
  "macro_auth",
+ "macro_user_id",
+ "rootcause",
  "serde",
  "serde_json",
+ "tempfile",
  "url",
  "workspace-hack",
 ]

@@ -6,9 +6,16 @@ version = "0.1.0"
 
 [dependencies]
 anyhow = { workspace = true }
+clap = { workspace = true }
 dotenvy = { workspace = true }
 macro_auth = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
 url = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../workspace_hack" }
+
+[dev-dependencies]
+jsonwebtoken = { workspace = true }
+tempfile = { workspace = true }
