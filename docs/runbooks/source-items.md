@@ -114,11 +114,24 @@ all five. Give such migrations a short `lock_timeout`.
 
 ## 3. Backfill
 
-Against the primary, with `DATABASE_URL` from the environment's normal secret
-handling:
+Select the target deployment with `--env <dev|prod>`. The CLI loads the
+account-scoped Secrets Manager secret (`macro-db-{dev|prod}`), verifies the
+primary RDS hostname and TLS certificate, and refuses ambient `DATABASE_URL`,
+uppercase `PG*`, `LOCAL_AWS_URL`, `AWS_ENDPOINT_URL*`, and
+`LOG_SENSITIVE_BODIES` variables before connecting.
+
+`backfill` defaults to a read-only drift preview (`default_transaction_read_only=on`):
 
 ```sh
-cargo run --release -p source_items --features cli --bin source_items -- backfill
+cargo run --release -p source_items --features cli --bin source_items -- --env prod backfill
+```
+
+Pass `--execute` to run the mutating backfill and confirm the resolved target on
+stderr (`y` in `dev`, `prod backfill` in `prod`), or pass `--execute --yes` for
+an unattended run. Pass `--json` for a single JSON summary document on stdout:
+
+```sh
+cargo run --release -p source_items --features cli --bin source_items -- --env prod backfill --execute
 ```
 
 When it finishes with the triggers on throughout, it records the table as
@@ -148,14 +161,18 @@ which only matters once reads are on.
 ## 4. Audit
 
 ```sh
-cargo run --release -p source_items --features cli --bin source_items -- audit
+cargo run --release -p source_items --features cli --bin source_items -- --env prod audit
 ```
 
-Run it on the primary and on every replica soup reads from. It compares the
+The CLI connects read-only (`default_transaction_read_only=on`) to the selected
+deployment's primary RDS instance (pass `--json` for a single JSON summary
+document on stdout). It compares the
 whole table with its inputs in one read-only snapshot (63 s for 6.8M rows on
-the synthetic copy) and exits non-zero unless both mismatch counts are zero. The long
-snapshot holds back vacuum on the primary and can be cancelled by hot-standby
-conflicts on a replica; rerun it if so.
+the synthetic copy) and exits non-zero (1) unless both mismatch counts are zero
+(exit 3 if refused by environment guards or target validation). The long
+snapshot holds back vacuum on the primary; to check a read replica separately,
+run `crates/search/source_items/src/audit.sql` directly in a read-only
+`REPEATABLE READ` transaction (hot-standby conflicts can cancel it; rerun if so).
 
 A non-zero count: rerun the backfill, then the audit. If it stays non-zero,
 something writes `source_items` outside the triggers or the triggers were

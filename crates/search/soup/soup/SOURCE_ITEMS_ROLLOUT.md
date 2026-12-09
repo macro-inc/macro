@@ -30,12 +30,13 @@ they last came on. So turning reads on early, or leaving them on after removing
 the triggers, costs speed, never access.
 
 The backfill (`cargo run --release -p source_items --features cli --bin
-source_items -- backfill`) rewrites every document, chat and project in
+source_items -- --env <dev|prod> backfill --execute`; omit `--execute` for a
+read-only drift preview) rewrites every document, chat and project in
 500-item batches through `source_items_refresh`, which takes the items' buckets
 as a commit does, so it is safe alongside writers and to interrupt and rerun.
 On a synthetic copy at production scale (11.8M documents, 13.9M grants) it wrote
-13.1M rows in 9 minutes and the audit (`... -- audit`, one read-only snapshot
-that fails unless both mismatch counts are zero) took 69 seconds.
+13.1M rows in 9 minutes and the audit (`... -- --env <dev|prod> audit`, one
+read-only snapshot that fails unless both mismatch counts are zero) took 69 seconds.
 
 ## Consistency and recovery
 
