@@ -90,6 +90,10 @@ fn soup_row(row: &Row) -> SoupItem<SoupPropertiesField> {
         id: row.id.into_uuid(),
         table_id: Uuid::nil(),
         database_id: Uuid::nil(),
+        title: None,
+        table_name: None,
+        database_name: None,
+        database_appearance: None,
         position: row
             .position
             .as_ref()

@@ -39,6 +39,22 @@ describe('parseMacroAppUrl', () => {
     }
   );
 
+  it('preserves tableId, viewId, and rowId on pasted database row links', () => {
+    const tableId = '019507e8-14a3-7bc1-8610-419f16bd03a9';
+    const viewId = '019507e8-14a3-7bc1-8610-419f16bd03aa';
+    const rowId = '019507e8-14a3-7bc1-8610-419f16bd03ab';
+    expect(
+      parseMacroAppUrl(
+        `https://dev.macro.com/app/database/${sessionId}?tableId=${tableId}&viewId=${viewId}&rowId=${rowId}`
+      )
+    ).toEqual({
+      isValid: true,
+      id: sessionId,
+      block: 'database',
+      params: { tableId, viewId, rowId },
+    });
+  });
+
   it('does not treat a legacy first pane as a complete legacy link', () => {
     expect(
       parseMacroAppUrl(

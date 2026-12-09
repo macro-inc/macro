@@ -100,6 +100,7 @@ import PaintBrushBroad from '@icon/system/regular/paint-brush-broad.svg';
 import PenNib from '@icon/system/regular/pen-nib.svg';
 import PhoneCall from '@icon/system/regular/phone-call.svg';
 import SlidesIcon from '@icon/system/regular/presentation.svg';
+import Rows from '@icon/system/regular/rows.svg';
 import Shapes from '@icon/system/regular/shapes.svg';
 import Sparkle from '@icon/system/regular/sparkle.svg';
 import Spreadsheet from '@icon/system/regular/table.svg';
@@ -153,6 +154,7 @@ export type EntityWithValidIcon =
   | 'initiative'
   | 'reminder'
   | 'external_chat'
+  | 'database_row'
   | 'saved_view';
 
 const ARCHIVE_EXTENSIONS = new Set(
@@ -246,6 +248,13 @@ export const ENTITY_ICON_CONFIGS: Record<EntityWithValidIcon, IconConfig> = {
     foreground: 'text-code',
     background: 'bg-code/20',
     prettyName: 'Database',
+  },
+  database_row: {
+    icon: Rows,
+    boldIcon: Rows,
+    foreground: 'text-code',
+    background: 'bg-code/20',
+    prettyName: 'Database row',
   },
   form: {
     icon: ClipboardText,
@@ -833,9 +842,10 @@ export function getPreviewItemIconType(item: PreviewItem): EntityWithValidIcon {
   if (item.loading || item.access !== 'access') {
     return 'default';
   }
-  // A pipeline previews like an entity but is not one.
+  // Pipelines and database rows preview like entities but are not standalone entities.
   const { type } = item;
   if (type === 'crm_pipeline') return 'pipeline';
+  if (type === 'database_row') return 'database_row';
 
   return getEntityIconType({ ...item, type });
 }

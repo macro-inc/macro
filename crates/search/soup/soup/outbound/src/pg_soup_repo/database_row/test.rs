@@ -125,6 +125,10 @@ async fn a_viewer_reads_the_won_deals_of_one_table(pool: PgPool) {
                 id: DEAL_3,
                 table_id: DEALS,
                 database_id: CRM,
+                title: Some("Won".into()),
+                table_name: Some("Deals".into()),
+                database_name: Some("CRM".into()),
+                database_appearance: None,
                 position: "c".into(),
                 owner_id: Owner::from_principal_str("macro|owner@databases.test").unwrap(),
                 created_by: None,
@@ -136,6 +140,10 @@ async fn a_viewer_reads_the_won_deals_of_one_table(pool: PgPool) {
                 id: DEAL_1,
                 table_id: DEALS,
                 database_id: CRM,
+                title: Some("Won".into()),
+                table_name: Some("Deals".into()),
+                database_name: Some("CRM".into()),
+                database_appearance: None,
                 position: "a".into(),
                 owner_id: Owner::from_principal_str("macro|owner@databases.test").unwrap(),
                 created_by: Some("macro|owner@databases.test".into()),
@@ -608,6 +616,152 @@ async fn unnamed_rows_page_through_the_missing_name_tail(pool: PgPool) {
     }
 
     assert_eq!(seen, vec![DEAL_3, DEAL_2, DEAL_1]);
+}
+
+#[sqlx::test(fixtures("test/database_rows.sql"), migrator = "MACRO_DB_MIGRATIONS")]
+async fn hydrating_rows_resolves_first_column_title_table_database_and_appearance(pool: PgPool) {
+    let appearance = entity_kind::EntityAppearance {
+        icon: Some(entity_kind::AppearanceIcon::Emoji {
+            value: "🚀".into()
+        }),
+        color: Some(entity_kind::AppearanceColor::Blue),
+    };
+    let appearance_json = serde_json::to_value(&appearance).unwrap();
+    sqlx::query!(
+        "UPDATE database_entities SET appearance = $1 WHERE database_id = $2",
+        appearance_json,
+        CRM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    // Add a String title column ordered before Stage ('0' < 'a').
+    let name_def = Uuid::now_v7();
+    let name_col = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO property_definitions (id, display_name, data_type, is_multi_select, database_id)
+         VALUES ($1, 'Name', 'STRING', false, $2)",
+        name_def,
+        CRM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO database_columns (id, table_id, property_definition_id, position)
+         VALUES ($1, $2, $3, '0')",
+        name_col,
+        DEALS,
+        name_def,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let deal_1_title = serde_json::json!({"type": "String", "value": "  Acme Enterprise  "});
+    let deal_2_blank = serde_json::json!({"type": "String", "value": "   "});
+    sqlx::query!(
+        "INSERT INTO entity_properties (id, entity_id, entity_type, property_definition_id, values)
+         VALUES ($1, $2, 'DATABASE_ROW', $3, $4), ($5, $6, 'DATABASE_ROW', $3, $7)",
+        Uuid::now_v7(),
+        DEAL_1.to_string(),
+        name_def,
+        deal_1_title,
+        Uuid::now_v7(),
+        DEAL_2.to_string(),
+        deal_2_blank,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let entities =
+        [DEAL_1, DEAL_2, NOTE].map(|id| EntityType::DatabaseRow.with_entity_string(id.to_string()));
+    let hydrated = by_ids(
+        &pool,
+        AdvancedSortParams {
+            user_id: viewer(),
+            entities: &entities,
+        },
+    )
+    .await
+    .unwrap();
+    let listed = page(
+        &pool,
+        viewer(),
+        rows_of(Some(Expr::or(
+            Expr::val(DatabaseRowLiteral::Id(DEAL_1)),
+            Expr::val(DatabaseRowLiteral::Id(DEAL_2)),
+        ))),
+    )
+    .await;
+
+    for items in [hydrated, listed] {
+        let rows: Vec<SoupDatabaseRow> = items
+            .into_iter()
+            .map(|item| match item {
+                SoupItem::DatabaseRow(row) => row,
+                other => panic!("expected a database row, got {other:?}"),
+            })
+            .collect();
+        assert_eq!(rows.len(), 2);
+        let deal_1 = rows.iter().find(|row| row.id == DEAL_1).unwrap();
+        assert_eq!(deal_1.title.as_deref(), Some("Acme Enterprise"));
+        assert_eq!(deal_1.table_name.as_deref(), Some("Deals"));
+        assert_eq!(deal_1.database_name.as_deref(), Some("CRM"));
+        assert_eq!(deal_1.database_appearance, Some(appearance.clone()));
+
+        let deal_2 = rows.iter().find(|row| row.id == DEAL_2).unwrap();
+        assert_eq!(deal_2.title, None);
+        assert_eq!(deal_2.table_name.as_deref(), Some("Deals"));
+        assert_eq!(deal_2.database_name.as_deref(), Some("CRM"));
+        assert_eq!(deal_2.database_appearance, Some(appearance.clone()));
+    }
+
+    // Stranger cannot hydrate CRM rows by id or dynamic query.
+    assert!(
+        by_ids(
+            &pool,
+            AdvancedSortParams {
+                user_id: stranger(),
+                entities: &[EntityType::DatabaseRow.with_entity_string(DEAL_1.to_string())],
+            },
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+
+    // Trashed database hides all rows even for viewers with a grant.
+    sqlx::query!(
+        "UPDATE database_entities SET trashed_at = now() WHERE database_id = $1",
+        CRM,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        by_ids(
+            &pool,
+            AdvancedSortParams {
+                user_id: viewer(),
+                entities: &[EntityType::DatabaseRow.with_entity_string(DEAL_1.to_string())],
+            },
+        )
+        .await
+        .unwrap()
+        .is_empty()
+    );
+    assert!(
+        page(
+            &pool,
+            viewer(),
+            rows_of(Some(Expr::val(DatabaseRowLiteral::Id(DEAL_1)))),
+        )
+        .await
+        .is_empty()
+    );
 }
 
 /// An artifact whose own database is the CRM, granting the stranger `level`

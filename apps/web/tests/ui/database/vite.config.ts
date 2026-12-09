@@ -16,6 +16,7 @@ export default defineConfig(async (env) =>
         'tests/ui/database/embed.html',
         'tests/ui/database/grid.html',
         'tests/ui/database/import-plan-row.html',
+        'tests/ui/database/row-entity-chips.html',
         'tests/ui/database/timeline.html',
         'tests/ui/database/toolbar.html',
       ],

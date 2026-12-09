@@ -11416,7 +11416,7 @@ type GraphqlSoupDatabaseRow implements GraphqlSoupEntity {
 	"""
 	cacheProjection: SoupCacheProjection
 	"""
-	Rows have no name of their own.
+	Trimmed non-empty value from the table's first column, when set.
 	"""
 	displayName: String
 	"""
@@ -11431,6 +11431,18 @@ type GraphqlSoupDatabaseRow implements GraphqlSoupEntity {
 	The database the table belongs to.
 	"""
 	databaseId: ID!
+	"""
+	The display name of the table the row belongs to.
+	"""
+	tableName: String
+	"""
+	The display name of the database the row belongs to.
+	"""
+	databaseName: String
+	"""
+	The parent database's icon and color overrides, when set.
+	"""
+	databaseAppearance: JSON
 	"""
 	Fractional index ordering the row within its table.
 	"""

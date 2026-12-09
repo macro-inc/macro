@@ -65,13 +65,8 @@ export function entityTypeToItemType(type: EntityType): ItemType | undefined {
     .with('THREAD', () => 'email')
     .with('COMPANY', () => 'crm_company')
     .with('CONTACT', () => 'crm_contact')
-    .with(
-      'USER',
-      'CALENDAR_EVENT',
-      'INITIATIVE',
-      'DATABASE_ROW',
-      () => undefined
-    )
+    .with('DATABASE_ROW', () => 'database_row')
+    .with('USER', 'CALENDAR_EVENT', 'INITIATIVE', () => undefined)
     .exhaustive(() => undefined);
 }
 

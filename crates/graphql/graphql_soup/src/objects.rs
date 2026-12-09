@@ -1369,9 +1369,9 @@ impl<E: SoupEntityEdges> GraphqlSoupDatabaseRow<E> {
         None
     }
 
-    /// Rows have no name of their own.
+    /// Trimmed non-empty value from the table's first column, when set.
     async fn display_name(&self) -> Option<String> {
-        None
+        self.0.title.clone()
     }
 
     /// Common row metadata; the owner is the database's.
@@ -1395,6 +1395,21 @@ impl<E: SoupEntityEdges> GraphqlSoupDatabaseRow<E> {
     /// The database the table belongs to.
     async fn database_id(&self) -> ID {
         ID(self.0.database_id.to_string())
+    }
+
+    /// The display name of the table the row belongs to.
+    async fn table_name(&self) -> Option<&str> {
+        self.0.table_name.as_deref()
+    }
+
+    /// The display name of the database the row belongs to.
+    async fn database_name(&self) -> Option<&str> {
+        self.0.database_name.as_deref()
+    }
+
+    /// The parent database's icon and color overrides, when set.
+    async fn database_appearance(&self) -> Option<Json<entity_kind::EntityAppearance>> {
+        self.0.database_appearance.clone().map(Json)
     }
 
     /// Fractional index ordering the row within its table.

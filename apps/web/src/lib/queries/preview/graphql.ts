@@ -65,6 +65,7 @@ const GRAPHQL_TYPENAMES = {
   channel: 'GraphqlSoupChannel',
   chat: 'GraphqlSoupChat',
   crm_company: 'GraphqlSoupCrmCompany',
+  database_row: 'GraphqlSoupDatabaseRow',
   document: 'GraphqlSoupDocument',
   email: 'GraphqlSoupEmailThread',
   initiative: 'GraphqlSoupInitiative',
@@ -93,6 +94,8 @@ function graphqlEntityType(type: GraphqlPreviewType): EntityType {
       return 'CALL_RECORD';
     case 'crm_company':
       return 'COMPANY';
+    case 'database_row':
+      return 'DATABASE_ROW';
     case 'initiative':
       return 'INITIATIVE';
   }
@@ -280,6 +283,23 @@ export function graphqlRecordToPreview(
         loading: false,
         rawName: name,
         name: name || 'Unknown Call',
+      };
+    }
+    case 'GraphqlSoupDatabaseRow': {
+      if (!record.databaseId || !record.tableId) return undefined;
+      const rawName = record.displayName ?? '';
+      return {
+        id: record.id,
+        type: 'database_row',
+        access: 'access',
+        loading: false,
+        rawName,
+        name: rawName || 'Untitled row',
+        databaseId: record.databaseId,
+        tableId: record.tableId,
+        tableName: record.tableName,
+        databaseName: record.databaseName,
+        appearance: readEntityAppearance(record.databaseAppearance),
       };
     }
     case 'GraphqlSoupCrmCompany': {
@@ -493,6 +513,10 @@ export async function setGraphqlPreviewName(
     .with('initiative', () => ({
       ...base,
       __typename: 'GraphqlSoupInitiative' as const,
+    }))
+    .with('database_row', () => ({
+      ...base,
+      __typename: 'GraphqlSoupDatabaseRow' as const,
     }))
     .exhaustive(() => null);
   if (!record) return;
@@ -747,13 +771,15 @@ export function createGraphqlItemPreviewQuery(
     const data = result()?.data;
     return data ? previewFromQuery(data, item()) : undefined;
   });
-  // The server stops answering for a company merged into another; only the
-  // REST preview names the company that stays, so a cached title of the
-  // merged one must not stand in once the server has answered without it.
+  // The server stops answering for a company merged into another (only the
+  // REST preview names the company that stays) and for a database row whose
+  // access was revoked or whose record/database was deleted; a stale cached
+  // preview must not stand in once the server has answered without it.
   const answeredWithout = () => {
     const query = result();
+    const type = normalizedItemType(item());
     return (
-      normalizedItemType(item()) === 'crm_company' &&
+      (type === 'crm_company' || type === 'database_row') &&
       !!query?.isFetched &&
       !query.isFetching &&
       !query.stale &&

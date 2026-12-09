@@ -139,6 +139,12 @@ export type DatabaseRecordsViewProps = {
   onOpenDocumentMention?: (id: string) => void;
   /** Opens a Projects cell's project. */
   onOpenProjectMention?: (id: string) => void;
+  /** Opens a database row cell's row directly in its database. */
+  onOpenDatabaseRowMention?: (id: string) => void;
+  /** Copies a direct link to a saved record; omitted on hosts without row URLs. */
+  onCopyRecordLink?: (rowId: string) => void;
+  /** Opens sharing for the parent database from the record panel, when permitted. */
+  onShareRecord?: () => void;
   /** A Projects cell was written: projects open elsewhere read their rows again. */
   onProjectReferencesChanged?: () => void;
   /** Opens what a record's title mentions, such as a pipeline row's company, in place of editing it. */
@@ -369,6 +375,7 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
       resolveCellMentionOpener(column(), isTitle(), {
         document: props.onOpenDocumentMention,
         project: props.onOpenProjectMention,
+        databaseRow: props.onOpenDatabaseRowMention,
         title: props.onOpenTitleMention,
       });
     const relationCell = () => {
@@ -752,31 +759,43 @@ export function DatabaseRecordsView(props: DatabaseRecordsViewProps) {
           </Match>
         </Switch>
         <Show when={records.selected()}>
-          {(row) => (
-            <RecordPanel
-              row={row()}
-              tableName={props.name}
-              columns={columns()}
-              canEdit={props.canEdit}
-              pending={controller.pending()}
-              outsideViewReason={
-                records.selectedPosition() < 0 &&
-                filtered() &&
-                !props.source.pagination?.hasMore()
-                  ? `This record doesn’t match your filters. You can ${props.canEdit ? 'keep editing' : 'view'} it here.`
-                  : undefined
-              }
-              saveError={recordSaveError(row().rowId)}
-              onRetry={() => fireAndForget(records.retry(), 'database')}
-              position={records.selectedPosition()}
-              total={rows().length}
-              renderCell={renderCell}
-              onClose={records.closeRecord}
-              onNavigate={records.navigate}
-              returnFocus={records.returnFocus()}
-              onRequestDelete={() => records.requestDelete(row().rowId)}
-            />
-          )}
+          {(row) => {
+            const savedRowId = () => draftRows.savedRowId(row().rowId);
+            return (
+              <RecordPanel
+                row={row()}
+                tableName={props.name}
+                columns={columns()}
+                canEdit={props.canEdit}
+                pending={controller.pending()}
+                outsideViewReason={
+                  records.selectedPosition() < 0 &&
+                  filtered() &&
+                  !props.source.pagination?.hasMore()
+                    ? `This record doesn’t match your filters. You can ${props.canEdit ? 'keep editing' : 'view'} it here.`
+                    : undefined
+                }
+                saveError={recordSaveError(row().rowId)}
+                onRetry={() => fireAndForget(records.retry(), 'database')}
+                position={records.selectedPosition()}
+                total={rows().length}
+                renderCell={renderCell}
+                onClose={records.closeRecord}
+                onNavigate={records.navigate}
+                returnFocus={records.returnFocus()}
+                onRequestDelete={() => records.requestDelete(row().rowId)}
+                onCopyLink={
+                  props.onCopyRecordLink && savedRowId()
+                    ? () => {
+                        const id = savedRowId();
+                        if (id) props.onCopyRecordLink?.(id);
+                      }
+                    : undefined
+                }
+                onShare={props.onShareRecord}
+              />
+            );
+          }}
         </Show>
         <DeleteDialog
           open={!!records.deleteTarget()}

@@ -11,6 +11,7 @@ export type ItemType =
   | 'channel_thread'
   | 'call'
   | 'database'
+  | 'database_row'
   | 'form'
   | 'agent_session'
   | 'routine'
@@ -54,6 +55,7 @@ export function stringToItemType(str: string): ItemType | undefined {
     .with('routine', 'automation', () => 'routine')
     .with(
       'database',
+      'database_row',
       'form',
       'agent_session',
       'call',

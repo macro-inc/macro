@@ -18,6 +18,10 @@ describe('entityTypeToItemType', () => {
   it('previews a call record as a call', () => {
     expect(entityTypeToItemType('CALL_RECORD')).toBe('call');
   });
+
+  it('previews a database row as a database_row', () => {
+    expect(entityTypeToItemType('DATABASE_ROW')).toBe('database_row');
+  });
 });
 
 describe('parseEntityType', () => {

@@ -3536,6 +3536,7 @@ struct InitiativeDriveFields {
 
 #[derive(Debug, FromRow)]
 struct DatabaseRowRow {
+    appearance: Option<sqlx::types::Json<entity_kind::EntityAppearance>>,
     id: String,
     user_id: String,
     created_at: DateTime<Utc>,
@@ -3594,6 +3595,9 @@ struct FormDriveFields {
 struct DatabaseRowPlacement {
     table_id: Uuid,
     database_id: Uuid,
+    title: Option<String>,
+    table_name: Option<String>,
+    database_name: Option<String>,
     position: String,
     created_by: Option<String>,
 }
@@ -3787,6 +3791,10 @@ impl SoupRow {
                     id: row.id.parse().map_err(type_err)?,
                     table_id: placement.table_id,
                     database_id: placement.database_id,
+                    title: placement.title,
+                    table_name: placement.table_name,
+                    database_name: placement.database_name,
+                    database_appearance: row.appearance.map(|value| value.0),
                     position: placement.position,
                     owner_id: Owner::from_principal_str(&row.user_id).map_err(type_err)?,
                     created_by: placement.created_by,

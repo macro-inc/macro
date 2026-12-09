@@ -1,6 +1,10 @@
+import { t } from '@app/lib/i18n';
 import { usePending } from '@app/observability/flow';
 import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import { toast } from '@core/component/Toast/Toast';
+import { writeClipboardData } from '@core/util/dataTransfer';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { buildSimpleEntityUrl } from '@core/util/url';
 import { refreshInBackground } from '@queries/database-sql/create-database-sql-query';
 import {
   applyDatabaseOps,
@@ -57,6 +61,7 @@ import {
 import {
   createDatabaseDocumentNavigation,
   createDatabaseProjectNavigation,
+  createDatabaseRowNavigation,
   refreshReferencedProjects,
 } from '../navigation-adapter';
 import {
@@ -104,6 +109,8 @@ export type DatabaseGridProps = {
   onOpenRelated?: (destination: DatabaseRelatedDestination) => void;
   /** Opens a clicked record somewhere else in place of the record panel; returns whether it did. */
   onOpenRecord?: (rowId: string) => boolean;
+  /** Opens sharing for the parent database from the record panel, when permitted. */
+  onShareDatabase?: () => void;
 };
 
 /** Production composition. A table switch owns a new query/controller lifetime. */
@@ -185,6 +192,21 @@ function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
   const queryClient = useQueryClient();
   const openDocumentMention = createDatabaseDocumentNavigation();
   const openProjectMention = createDatabaseProjectNavigation();
+  const openDatabaseRowMention = createDatabaseRowNavigation();
+  const copyRecordLink = (rowId: string) => {
+    const url = buildSimpleEntityUrl(
+      { type: 'database', id: databaseId },
+      { tableId: props.tableId, rowId }
+    );
+    fireAndForget(
+      (async () => {
+        const copied = await writeClipboardData({ 'text/plain': url });
+        if (copied) toast.success('Link copied');
+        else toast.failure(t('entityActions.toastCopyFailed', { count: 1 }));
+      })(),
+      'database-copy-row-link'
+    );
+  };
   // Keep the final schema for this table available to already-queued writes
   // after its tab is closed; a new selected table must never redirect them.
   let ownedTable = props.table;
@@ -370,6 +392,9 @@ function TableAdapter(props: DatabaseGridProps & { tableId: string }) {
                 renderMentionValue={renderMentionValue}
                 onOpenDocumentMention={openDocumentMention}
                 onOpenProjectMention={openProjectMention}
+                onOpenDatabaseRowMention={openDatabaseRowMention}
+                onCopyRecordLink={copyRecordLink}
+                onShareRecord={props.onShareDatabase}
                 onProjectReferencesChanged={refreshReferencedProjects}
                 onOpenRecord={props.onOpenRecord}
                 renderRelationCell={(cell) => (

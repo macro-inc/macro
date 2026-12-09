@@ -27,16 +27,16 @@ export function EntityLinkPill(props: {
 }) {
   const ctx = useProperty();
   const reference = () => getEntityValues(props.property)[0];
-  const { display, open } = usePropertyEntityLink(reference, {
+  const { display, canOpen, open } = usePropertyEntityLink(reference, {
     iconSize: 'fill',
     loadingName: () => ctx.pickedEntityName(reference()?.entity_id ?? ''),
   });
   const navHandlers = useSplitNavigationHandler<HTMLButtonElement>(open);
 
-  // A document's type is known only once its preview loads; keep the split
+  // A document or row target is known only once its preview loads; keep the split
   // pill mounted meanwhile so the swap can't drop focus or shift the row.
   const isLinkable = () =>
-    Boolean(reference() && (display.blockOrFileType() || display.isLoading()));
+    Boolean(reference() && (canOpen() || display.isLoading()));
 
   return (
     <Show when={isLinkable()} fallback={props.fallback}>
@@ -50,7 +50,7 @@ export function EntityLinkPill(props: {
           data-property-row-action
           aria-label={props.openLabel(display.name())}
           class="min-w-0 shrink justify-start"
-          disabled={!display.blockOrFileType()}
+          disabled={!canOpen()}
           {...navHandlers}
         >
           <Show when={props.label}>

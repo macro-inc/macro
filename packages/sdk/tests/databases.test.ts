@@ -4,6 +4,7 @@ import type {
   DatabaseDetail,
   Table,
 } from '../generated/storage/types.gen';
+import { DatabaseRow } from '../src/entities/databases/row';
 import { DatabaseTable } from '../src/entities/databases/table';
 import { DatabaseView } from '../src/entities/databases/view';
 import { Macro, MacroOpRefusedError } from '../src/macro';
@@ -92,7 +93,7 @@ afterEach(() => {
 });
 
 describe('Database', () => {
-  test('links a table and a view, opening the database on them', () => {
+  test('links a table, view, and row, opening the database on them', () => {
     const database = new Macro({
       token: 'user-token',
       hosts: { storage: host },
@@ -100,16 +101,25 @@ describe('Database', () => {
     }).databases.byId(databaseId);
     const table = DatabaseTable.byId(database, tableId);
     const view = DatabaseView.byId(table, 'view-1');
+    const row = DatabaseRow.byId(table, 'row-1');
     expect(table.webUrl()).toBe(
       `https://app.example.test/app/database/${databaseId}?tableId=${tableId}`,
     );
     expect(view.webUrl()).toBe(
       `https://app.example.test/app/database/${databaseId}?tableId=${tableId}&viewId=view-1`,
     );
+    expect(row.webUrl()).toBe(
+      `https://app.example.test/app/database/${databaseId}?tableId=${tableId}&rowId=row-1`,
+    );
     expect(JSON.parse(JSON.stringify(view))).toEqual({
       id: 'view-1',
       tableId,
       url: view.webUrl(),
+    });
+    expect(JSON.parse(JSON.stringify(row))).toEqual({
+      id: 'row-1',
+      tableId,
+      url: row.webUrl(),
     });
   });
 

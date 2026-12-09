@@ -86,6 +86,7 @@ import {
   showAsTimelineWithTimeRangeColumn,
   updateDatabaseView,
 } from '../queries/views';
+import { useDatabaseShareModal } from '../views/shared/database-header';
 import { DatabaseGrid } from './DatabaseGrid';
 import { DatabasePageShell } from './DatabasePageShell';
 import { DatabaseBlockSkeleton } from './database-block-skeleton';
@@ -210,6 +211,7 @@ const Block: Component = () => {
   }
   // Reading data only after status resolves keeps the database shell mounted.
   const detail = () => (!detailQuery.isPending ? detailQuery.data : undefined);
+  const openShareDatabase = useDatabaseShareModal(databaseId, detail);
   const tables = () => detail()?.tables ?? [];
   const activeTable = createMemo(
     () =>
@@ -559,6 +561,9 @@ const Block: Component = () => {
                                 });
                               }}
                               onOpenRelated={openRelated}
+                              onShareDatabase={
+                                detail() ? openShareDatabase : undefined
+                              }
                               actionsRef={(actions) => {
                                 gridEntry = {
                                   tableId: table().table.id,

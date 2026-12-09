@@ -31,7 +31,21 @@ export class DatabaseRow {
     return this.table.database.rowHistory(this);
   }
 
-  toJSON(): { id: string; tableId: string } {
-    return { id: this.id, tableId: this.table.id };
+  /**
+   * This row's URL in the Macro web app: the database opened on this table,
+   * revealing this row (highlighting it in table view or opening its record
+   * panel). Hand it to users as the link to a row you created or changed.
+   *
+   * @readonly
+   */
+  webUrl(): string {
+    const url = new URL(this.table.webUrl());
+    url.searchParams.set('rowId', this.id);
+    return url.toString();
+  }
+
+  /** Identity and {@link webUrl}, so serialized handles carry their link. */
+  toJSON(): { id: string; tableId: string; url: string } {
+    return { id: this.id, tableId: this.table.id, url: this.webUrl() };
   }
 }

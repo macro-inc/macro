@@ -48,20 +48,21 @@ export type DatabaseHeaderProps = {
   onOpenChat: () => void;
 };
 
-/** The database as an entity, and the entity actions both headers offer. */
-export function createDatabaseHeader(props: DatabaseHeaderProps) {
-  const databaseId = props.databaseId;
+/** Opens the Share dialog for a Macro database, including form-editor provenance. */
+export function useDatabaseShareModal(
+  databaseId: string,
+  detail: () => DatabaseDetail | undefined
+) {
   const permissions = useGetPermissions();
-  const name = () => props.detail?.database.name ?? 'Database';
-  const openShare = useShareModal(() => {
-    const detail = props.detail;
-    if (!detail) return;
+  return useShareModal(() => {
+    const current = detail();
+    if (!current) return;
     return {
       id: databaseId,
       blockAlias: 'database',
       itemType: 'database',
-      name: detail.database.name,
-      owner: detail.database.owner_id,
+      name: current.database.name,
+      owner: current.database.owner_id,
       userPermissions: permissions(),
       // Form editors hold Edit here through their form: say so, and where.
       audience: () => (
@@ -79,6 +80,14 @@ export function createDatabaseHeader(props: DatabaseHeaderProps) {
       ),
     };
   });
+}
+
+/** The database as an entity, and the entity actions both headers offer. */
+export function createDatabaseHeader(props: DatabaseHeaderProps) {
+  const databaseId = props.databaseId;
+  const permissions = useGetPermissions();
+  const name = () => props.detail?.database.name ?? 'Database';
+  const openShare = useDatabaseShareModal(databaseId, () => props.detail);
   const favoriteAction = makeFavoriteAction();
   const copyLinkAction = makeCopyLinkAction({ silent: true });
   const copyEntityIdAction = makeCopyEntityIdAction({ silent: true });

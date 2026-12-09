@@ -5,14 +5,21 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { SoupDatabaseRowSoupPropertiesFieldAllOfTwoCreatedBy } from './soupDatabaseRowSoupPropertiesFieldAllOfTwoCreatedBy';
+import type { SoupDatabaseRowSoupPropertiesFieldAllOfTwoDatabaseAppearance } from './soupDatabaseRowSoupPropertiesFieldAllOfTwoDatabaseAppearance';
+import type { SoupDatabaseRowSoupPropertiesFieldAllOfTwoDatabaseName } from './soupDatabaseRowSoupPropertiesFieldAllOfTwoDatabaseName';
+import type { SoupDatabaseRowSoupPropertiesFieldAllOfTwoTableName } from './soupDatabaseRowSoupPropertiesFieldAllOfTwoTableName';
+import type { SoupDatabaseRowSoupPropertiesFieldAllOfTwoTitle } from './soupDatabaseRowSoupPropertiesFieldAllOfTwoTitle';
 
 export type SoupDatabaseRowSoupPropertiesFieldAllOfTwo = {
   /** Creation timestamp. */
   createdAt: string;
   /** Who created the row, when they still exist. */
   createdBy?: SoupDatabaseRowSoupPropertiesFieldAllOfTwoCreatedBy;
+  databaseAppearance?: SoupDatabaseRowSoupPropertiesFieldAllOfTwoDatabaseAppearance;
   /** The database the table belongs to. */
   databaseId: string;
+  /** The display name of the database the row belongs to. */
+  databaseName?: SoupDatabaseRowSoupPropertiesFieldAllOfTwoDatabaseName;
   /** Row identifier. */
   id: string;
   /** The database's owner, which owns every row in it. */
@@ -21,6 +28,10 @@ export type SoupDatabaseRowSoupPropertiesFieldAllOfTwo = {
   position: string;
   /** The table the row belongs to. */
   tableId: string;
+  /** The display name of the table the row belongs to. */
+  tableName?: SoupDatabaseRowSoupPropertiesFieldAllOfTwoTableName;
+  /** Trimmed non-empty value from the table's first column, when set. */
+  title?: SoupDatabaseRowSoupPropertiesFieldAllOfTwoTitle;
   /** Last modification timestamp. */
   updatedAt: string;
 };

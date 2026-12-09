@@ -307,6 +307,9 @@ export function itemToSafeName(item: ItemLike): string {
   if (typeof item.name === 'string' && item.name.length > 0) {
     return item.name;
   }
+  if (item.type === 'database_row') {
+    return 'Untitled row';
+  }
   return blockNameToDefaultFile(itemToBlockName(item) || 'unknown');
 }
 

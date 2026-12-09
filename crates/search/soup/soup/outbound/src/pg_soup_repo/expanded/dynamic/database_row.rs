@@ -107,7 +107,7 @@ pub(super) fn database_row_top_clause(
     } else {
         ""
     };
-    // Rows hydrate without a name, so a name-sorted page always puts them last.
+    // Rows sort in the unnamed tail, so a name-sorted page always puts them last.
     let name_column = super::name_sort_column(name_sort, "NULL::text");
     format!(
         r#"SELECT 'database_row'::text as item_type, r.id::text as id,

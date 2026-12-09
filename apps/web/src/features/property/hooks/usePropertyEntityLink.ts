@@ -1,3 +1,4 @@
+import { openDatabaseRow } from '@app/features/block-database/database-route';
 import { openProject } from '@app/features/projects/open-project';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { EntityIconProps } from '@core/component/EntityIcon';
@@ -32,9 +33,13 @@ export function usePropertyEntityLink(
     }
   );
 
-  /** False for a value with no page to open: a person, or a document or project not loaded yet. */
+  /** False for a value with no page to open: a person, or a document, project, or row not loaded yet. */
   const canOpen = () =>
-    Boolean(display.nativeProjectId() || display.blockOrFileType());
+    Boolean(
+      display.nativeProjectId() ||
+        display.databaseRowTarget() ||
+        display.blockOrFileType()
+    );
 
   // `openDocument` reads the surrounding split from context, which a plain
   // event handler runs without.
@@ -46,6 +51,14 @@ export function usePropertyEntityLink(
     const projectId = display.nativeProjectId();
     if (projectId) {
       openProject(layout, projectId, { newSplit: event.shiftKey });
+      return;
+    }
+
+    const rowTarget = display.databaseRowTarget();
+    if (rowTarget) {
+      openDatabaseRow(layout.openWithSplit, rowTarget, {
+        newSplit: event.shiftKey,
+      });
       return;
     }
 

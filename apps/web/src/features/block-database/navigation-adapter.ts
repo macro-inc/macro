@@ -6,7 +6,12 @@ import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { Telemetry } from '@macro-inc/observability';
-import { getItemPreview, isAccessiblePreviewItem } from '@queries/preview';
+import {
+  getItemPreview,
+  isAccessiblePreviewItem,
+  isDatabaseRowPreviewItem,
+} from '@queries/preview';
+import { openDatabaseRow } from './database-route';
 
 /** Capture the database's source panel before the authorized preview resolves. */
 export function createDatabaseDocumentNavigation() {
@@ -40,6 +45,34 @@ export function createDatabaseProjectNavigation() {
       openProject(layout, id, {
         newSplit: openInNewSplitForMention(undefined, true),
       });
+    });
+  }
+  return (id: string) => fireAndForget(open(id), 'database');
+}
+
+/** Open a database row cell's row directly in its database, when the viewer can. */
+export function createDatabaseRowNavigation() {
+  const { openWithSplit } = useSplitLayout();
+  async function open(id: string) {
+    await Telemetry.span('database.row_reference.open', async (span) => {
+      span.setAttr('database_row.id', id);
+      const preview = await getItemPreview({ type: 'database_row', id });
+      if (
+        !isDatabaseRowPreviewItem(preview) ||
+        !preview.databaseId ||
+        !preview.tableId
+      ) {
+        return;
+      }
+      openDatabaseRow(
+        openWithSplit,
+        {
+          databaseId: preview.databaseId,
+          tableId: preview.tableId,
+          rowId: preview.id,
+        },
+        { newSplit: openInNewSplitForMention(undefined, true) }
+      );
     });
   }
   return (id: string) => fireAndForget(open(id), 'database');

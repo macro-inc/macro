@@ -60553,9 +60553,84 @@ export const getItemsSoupResponse = zod
                       .string()
                       .nullish()
                       .describe('Who created the row, when they still exist.'),
+                    databaseAppearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
                     databaseId: zod
                       .uuid()
                       .describe('The database the table belongs to.'),
+                    databaseName: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The display name of the database the row belongs to.'
+                      ),
                     id: zod.uuid().describe('Row identifier.'),
                     ownerId: zod
                       .string()
@@ -60570,6 +60645,18 @@ export const getItemsSoupResponse = zod
                     tableId: zod
                       .uuid()
                       .describe('The table the row belongs to.'),
+                    tableName: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The display name of the table the row belongs to.'
+                      ),
+                    title: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "Trimmed non-empty value from the table's first column, when set."
+                      ),
                     updatedAt: zod.iso
                       .datetime({})
                       .describe('Last modification timestamp.'),
@@ -66806,9 +66893,84 @@ export const postItemsSoupResponse = zod
                       .string()
                       .nullish()
                       .describe('Who created the row, when they still exist.'),
+                    databaseAppearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
                     databaseId: zod
                       .uuid()
                       .describe('The database the table belongs to.'),
+                    databaseName: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The display name of the database the row belongs to.'
+                      ),
                     id: zod.uuid().describe('Row identifier.'),
                     ownerId: zod
                       .string()
@@ -66823,6 +66985,18 @@ export const postItemsSoupResponse = zod
                     tableId: zod
                       .uuid()
                       .describe('The table the row belongs to.'),
+                    tableName: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The display name of the table the row belongs to.'
+                      ),
+                    title: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "Trimmed non-empty value from the table's first column, when set."
+                      ),
                     updatedAt: zod.iso
                       .datetime({})
                       .describe('Last modification timestamp.'),
@@ -72387,9 +72561,84 @@ export const postItemsSoupAstResponse = zod
                       .string()
                       .nullish()
                       .describe('Who created the row, when they still exist.'),
+                    databaseAppearance: zod
+                      .union([
+                        zod.null(),
+                        zod
+                          .object({
+                            color: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .enum([
+                                    'gray',
+                                    'red',
+                                    'tomato',
+                                    'orange',
+                                    'amber',
+                                    'yellow',
+                                    'green',
+                                    'teal',
+                                    'blue',
+                                    'indigo',
+                                    'purple',
+                                    'pink',
+                                  ])
+                                  .describe(
+                                    'Named tint keys from the shared tag color palette.'
+                                  ),
+                              ])
+                              .optional(),
+                            icon: zod
+                              .union([
+                                zod.null(),
+                                zod
+                                  .union([
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['macro']),
+                                        name: zod
+                                          .string()
+                                          .describe(
+                                            'Catalog name without the SVG extension.'
+                                          ),
+                                      })
+                                      .describe(
+                                        "A stable name from Macro's original, distinct icon catalog."
+                                      ),
+                                    zod
+                                      .object({
+                                        kind: zod.enum(['emoji']),
+                                        value: zod
+                                          .string()
+                                          .describe(
+                                            'Unicode emoji text, not markup or a URL.'
+                                          ),
+                                      })
+                                      .describe(
+                                        'A single native emoji, including skin-tone and joined sequences.'
+                                      ),
+                                  ])
+                                  .describe(
+                                    "The source of an entity's custom icon."
+                                  ),
+                              ])
+                              .optional(),
+                          })
+                          .describe(
+                            "An entity's optional icon and tint overrides; absent values retain type defaults."
+                          ),
+                      ])
+                      .optional(),
                     databaseId: zod
                       .uuid()
                       .describe('The database the table belongs to.'),
+                    databaseName: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The display name of the database the row belongs to.'
+                      ),
                     id: zod.uuid().describe('Row identifier.'),
                     ownerId: zod
                       .string()
@@ -72404,6 +72653,18 @@ export const postItemsSoupAstResponse = zod
                     tableId: zod
                       .uuid()
                       .describe('The table the row belongs to.'),
+                    tableName: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        'The display name of the table the row belongs to.'
+                      ),
+                    title: zod
+                      .string()
+                      .nullish()
+                      .describe(
+                        "Trimmed non-empty value from the table's first column, when set."
+                      ),
                     updatedAt: zod.iso
                       .datetime({})
                       .describe('Last modification timestamp.'),
@@ -78558,9 +78819,84 @@ export const postItemsSoupAstGroupedResponse = zod
                             .describe(
                               'Who created the row, when they still exist.'
                             ),
+                          databaseAppearance: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  color: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'gray',
+                                          'red',
+                                          'tomato',
+                                          'orange',
+                                          'amber',
+                                          'yellow',
+                                          'green',
+                                          'teal',
+                                          'blue',
+                                          'indigo',
+                                          'purple',
+                                          'pink',
+                                        ])
+                                        .describe(
+                                          'Named tint keys from the shared tag color palette.'
+                                        ),
+                                    ])
+                                    .optional(),
+                                  icon: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .union([
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['macro']),
+                                              name: zod
+                                                .string()
+                                                .describe(
+                                                  'Catalog name without the SVG extension.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A stable name from Macro's original, distinct icon catalog."
+                                            ),
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['emoji']),
+                                              value: zod
+                                                .string()
+                                                .describe(
+                                                  'Unicode emoji text, not markup or a URL.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'A single native emoji, including skin-tone and joined sequences.'
+                                            ),
+                                        ])
+                                        .describe(
+                                          "The source of an entity's custom icon."
+                                        ),
+                                    ])
+                                    .optional(),
+                                })
+                                .describe(
+                                  "An entity's optional icon and tint overrides; absent values retain type defaults."
+                                ),
+                            ])
+                            .optional(),
                           databaseId: zod
                             .uuid()
                             .describe('The database the table belongs to.'),
+                          databaseName: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'The display name of the database the row belongs to.'
+                            ),
                           id: zod.uuid().describe('Row identifier.'),
                           ownerId: zod
                             .string()
@@ -78575,6 +78911,18 @@ export const postItemsSoupAstGroupedResponse = zod
                           tableId: zod
                             .uuid()
                             .describe('The table the row belongs to.'),
+                          tableName: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'The display name of the table the row belongs to.'
+                            ),
+                          title: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              "Trimmed non-empty value from the table's first column, when set."
+                            ),
                           updatedAt: zod.iso
                             .datetime({})
                             .describe('Last modification timestamp.'),
@@ -84125,9 +84473,84 @@ export const postItemsSoupAstGroupedResponse = zod
                             .describe(
                               'Who created the row, when they still exist.'
                             ),
+                          databaseAppearance: zod
+                            .union([
+                              zod.null(),
+                              zod
+                                .object({
+                                  color: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .enum([
+                                          'gray',
+                                          'red',
+                                          'tomato',
+                                          'orange',
+                                          'amber',
+                                          'yellow',
+                                          'green',
+                                          'teal',
+                                          'blue',
+                                          'indigo',
+                                          'purple',
+                                          'pink',
+                                        ])
+                                        .describe(
+                                          'Named tint keys from the shared tag color palette.'
+                                        ),
+                                    ])
+                                    .optional(),
+                                  icon: zod
+                                    .union([
+                                      zod.null(),
+                                      zod
+                                        .union([
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['macro']),
+                                              name: zod
+                                                .string()
+                                                .describe(
+                                                  'Catalog name without the SVG extension.'
+                                                ),
+                                            })
+                                            .describe(
+                                              "A stable name from Macro's original, distinct icon catalog."
+                                            ),
+                                          zod
+                                            .object({
+                                              kind: zod.enum(['emoji']),
+                                              value: zod
+                                                .string()
+                                                .describe(
+                                                  'Unicode emoji text, not markup or a URL.'
+                                                ),
+                                            })
+                                            .describe(
+                                              'A single native emoji, including skin-tone and joined sequences.'
+                                            ),
+                                        ])
+                                        .describe(
+                                          "The source of an entity's custom icon."
+                                        ),
+                                    ])
+                                    .optional(),
+                                })
+                                .describe(
+                                  "An entity's optional icon and tint overrides; absent values retain type defaults."
+                                ),
+                            ])
+                            .optional(),
                           databaseId: zod
                             .uuid()
                             .describe('The database the table belongs to.'),
+                          databaseName: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'The display name of the database the row belongs to.'
+                            ),
                           id: zod.uuid().describe('Row identifier.'),
                           ownerId: zod
                             .string()
@@ -84142,6 +84565,18 @@ export const postItemsSoupAstGroupedResponse = zod
                           tableId: zod
                             .uuid()
                             .describe('The table the row belongs to.'),
+                          tableName: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              'The display name of the table the row belongs to.'
+                            ),
+                          title: zod
+                            .string()
+                            .nullish()
+                            .describe(
+                              "Trimmed non-empty value from the table's first column, when set."
+                            ),
                           updatedAt: zod.iso
                             .datetime({})
                             .describe('Last modification timestamp.'),

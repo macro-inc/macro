@@ -1,3 +1,4 @@
+import type { DatabaseRowTarget } from '@app/features/block-database/database-route';
 import { supportsEntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import {
@@ -8,7 +9,11 @@ import { UserIcon } from '@core/component/UserIcon';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
 import { useChannelName } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
-import { isAccessiblePreviewItem, useItemPreview } from '@queries/preview';
+import {
+  isAccessiblePreviewItem,
+  isDatabaseRowPreviewItem,
+  useItemPreview,
+} from '@queries/preview';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { createLazyMemo } from '@solid-primitives/memo';
 import { type Accessor, createMemo, type JSX, untrack } from 'solid-js';
@@ -28,6 +33,7 @@ const PREVIEWABLE_ENTITY_TYPES: EntityType[] = [
   'THREAD',
   'COMPANY',
   'CONTACT',
+  'DATABASE_ROW',
 ] as const;
 
 type PreviewableEntityType = (typeof PREVIEWABLE_ENTITY_TYPES)[number];
@@ -47,6 +53,8 @@ type PropertyEntityDisplayResult = {
   name: Accessor<string>;
   /** Native project identity, available only after an authorized read. */
   nativeProjectId: Accessor<string | undefined>;
+  /** Database row destination, available only after an authorized read. */
+  databaseRowTarget: Accessor<DatabaseRowTarget | undefined>;
   /** Icon JSX element for the entity */
   icon: Accessor<JSX.Element>;
   /** Whether preview data is still loading */
@@ -119,6 +127,23 @@ export function usePropertyEntityDisplay(
     const item = preview();
     return !!item && isAccessiblePreviewItem(item);
   };
+  const databaseRowTarget = createMemo<DatabaseRowTarget | undefined>(() => {
+    if (entityType() !== 'DATABASE_ROW') return undefined;
+    const item = preview();
+    if (
+      !item ||
+      !isDatabaseRowPreviewItem(item) ||
+      !item.databaseId ||
+      !item.tableId
+    ) {
+      return undefined;
+    }
+    return {
+      databaseId: item.databaseId,
+      tableId: item.tableId,
+      rowId: item.id,
+    };
+  });
 
   const channelNameSource = createMemo(() => {
     const eType = entityType();
@@ -152,6 +177,14 @@ export function usePropertyEntityDisplay(
       })
       .with('USER', () => user.name())
       .with('CHANNEL', () => channelName() || 'Channel')
+      .with('DATABASE_ROW', () => {
+        const item = preview();
+        if (!item || item.loading) return loadingName();
+        if (isAccessiblePreviewItem(item)) return item.name;
+        return item.access === 'does_not_exist'
+          ? 'Row unavailable'
+          : 'No access';
+      })
       .otherwise(() => {
         const item = preview();
         if (!item || item.loading) return loadingName();
@@ -255,6 +288,20 @@ export function usePropertyEntityDisplay(
       .with('THREAD', () => (
         <CoreEntityIcon targetType="email" size={options?.iconSize ?? 'xs'} />
       ))
+      .with('DATABASE_ROW', () => {
+        const item = preview();
+        return (
+          <CoreEntityIcon
+            targetType="database_row"
+            appearance={
+              item && isDatabaseRowPreviewItem(item)
+                ? item.appearance
+                : undefined
+            }
+            size={options?.iconSize ?? 'xs'}
+          />
+        );
+      })
       .otherwise(() => {
         if (options && 'fallbackIcon' in options) {
           return options.fallbackIcon;
@@ -308,6 +355,7 @@ export function usePropertyEntityDisplay(
     hasPreviewAccess,
     blockOrFileType,
     nativeProjectId,
+    databaseRowTarget,
     linkParams,
   };
 }

@@ -132,6 +132,7 @@ export function resolveCellMentionOpener<T>(
   openers: {
     document?: T;
     project?: T;
+    databaseRow?: T;
     title?: T;
   }
 ): CellMentionOpener<T> {
@@ -139,6 +140,8 @@ export function resolveCellMentionOpener<T>(
     return { open: openers.document, shiftOpens: false };
   if (column.specificEntityType === 'INITIATIVE' && openers.project)
     return { open: openers.project, shiftOpens: false };
+  if (column.specificEntityType === 'DATABASE_ROW' && openers.databaseRow)
+    return { open: openers.databaseRow, shiftOpens: false };
   if (isTitle && openers.title)
     return { open: openers.title, shiftOpens: true };
   return { open: undefined, shiftOpens: false };

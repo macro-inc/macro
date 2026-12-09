@@ -76029,10 +76029,25 @@
                 "type": ["string", "null"],
                 "description": "Who created the row, when they still exist."
               },
+              "databaseAppearance": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/EntityAppearance",
+                    "description": "The parent database's icon and color overrides, when set."
+                  }
+                ]
+              },
               "databaseId": {
                 "type": "string",
                 "format": "uuid",
                 "description": "The database the table belongs to."
+              },
+              "databaseName": {
+                "type": ["string", "null"],
+                "description": "The display name of the database the row belongs to."
               },
               "id": {
                 "type": "string",
@@ -76051,6 +76066,14 @@
                 "type": "string",
                 "format": "uuid",
                 "description": "The table the row belongs to."
+              },
+              "tableName": {
+                "type": ["string", "null"],
+                "description": "The display name of the table the row belongs to."
+              },
+              "title": {
+                "type": ["string", "null"],
+                "description": "Trimmed non-empty value from the table's first column, when set."
               },
               "updatedAt": {
                 "type": "string",

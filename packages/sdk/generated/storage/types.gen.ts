@@ -25304,10 +25304,15 @@ export type SoupDatabaseRowSoupPropertiesField = {
      * Who created the row, when they still exist.
      */
     createdBy?: string | null;
+    databaseAppearance?: null | EntityAppearance;
     /**
      * The database the table belongs to.
      */
     databaseId: string;
+    /**
+     * The display name of the database the row belongs to.
+     */
+    databaseName?: string | null;
     /**
      * Row identifier.
      */
@@ -25324,6 +25329,14 @@ export type SoupDatabaseRowSoupPropertiesField = {
      * The table the row belongs to.
      */
     tableId: string;
+    /**
+     * The display name of the table the row belongs to.
+     */
+    tableName?: string | null;
+    /**
+     * Trimmed non-empty value from the table's first column, when set.
+     */
+    title?: string | null;
     /**
      * Last modification timestamp.
      */

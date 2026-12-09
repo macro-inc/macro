@@ -153,6 +153,7 @@ export type ItemMention = {
     | 'call'
     | 'calendar_event'
     | 'database'
+    | 'database_row'
     | 'form'
     | 'agent_session'
     | 'initiative'
@@ -355,12 +356,14 @@ const getDocumentMentionItemType = (
 
 /** The item a document mention or card of `blockName` references. */
 const blockItemType = (blockName: string): ItemMention['itemType'] => {
+  if (blockName === 'database_row') return 'database_row';
   const itemType = blockNameToItemType(verifyBlockName(blockName));
   return match<ItemType, ItemMention['itemType']>(itemType)
     .with('email', () => 'thread')
     .with('document', () => 'document')
     .with('agent_session', () => 'agent_session')
     .with('database', () => 'database')
+    .with('database_row', () => 'database_row')
     .with('form', () => 'form')
     .with('chat', () => 'chat')
     .with('channel', () => 'channel')

@@ -1,8 +1,10 @@
 import ArrowDownIcon from '@icon/system/regular/arrow-down.svg';
 import ArrowUpIcon from '@icon/system/regular/arrow-up.svg';
 import EyeSlashIcon from '@icon/system/regular/eye-slash.svg';
+import LinkIcon from '@icon/system/regular/link.svg';
 import RowsIcon from '@icon/system/regular/rows.svg';
 import TrashIcon from '@icon/system/regular/trash-simple.svg';
+import UsersIcon from '@icon/system/regular/users.svg';
 import XIcon from '@icon/system/regular/x.svg';
 import { Key } from '@solid-primitives/keyed';
 import { Button, buttonClasses } from '@ui/components/Button';
@@ -40,6 +42,10 @@ type RecordPanelProps = {
   onClose: () => void;
   onNavigate: (delta: number) => void;
   onRequestDelete: () => void;
+  /** Copies a direct link to this record, when supported by the host. */
+  onCopyLink?: () => void;
+  /** Opens sharing for the parent database, when permitted by the host. */
+  onShare?: () => void;
   returnFocus?: HTMLElement;
 };
 
@@ -93,6 +99,32 @@ export function RecordPanel(props: RecordPanelProps) {
           <span class="mr-1 text-[11px] tabular-nums text-ink-placeholder">
             {props.position + 1} of {props.total}
           </span>
+        </Show>
+        <Show when={props.onCopyLink}>
+          {(onCopyLink) => (
+            <Button
+              variant="ghost"
+              aria-label="Copy link"
+              tooltip="Copy link"
+              size="icon-sm"
+              onClick={() => onCopyLink()()}
+            >
+              <LinkIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+            </Button>
+          )}
+        </Show>
+        <Show when={props.onShare}>
+          {(onShare) => (
+            <Button
+              variant="ghost"
+              aria-label="Share database"
+              tooltip="Share database"
+              size="icon-sm"
+              onClick={() => onShare()()}
+            >
+              <UsersIcon class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
+            </Button>
+          )}
         </Show>
         <Button
           variant="ghost"

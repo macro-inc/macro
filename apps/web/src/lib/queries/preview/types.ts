@@ -38,7 +38,10 @@ type PreviewItemAccess = {
   subType?: SubType;
   channelType?: never;
 } & BasePreviewItem<
-  Exclude<ItemType, 'project' | 'document' | 'channel' | 'calendar_event'>
+  Exclude<
+    ItemType,
+    'project' | 'document' | 'channel' | 'calendar_event' | 'database_row'
+  >
 >;
 
 type PreviewProjectAccess = {
@@ -106,12 +109,27 @@ export type PreviewCalendarEventAccess = {
   event: CalendarMentionEvent;
 } & BasePreviewItem<'calendar_event'>;
 
+export type PreviewDatabaseRowAccess = {
+  access: Extract<AccessType, 'access'>;
+  loading: false;
+  rawName: string;
+  name: string;
+  databaseId: string;
+  tableId: string;
+  tableName?: string | null;
+  databaseName?: string | null;
+  fileType?: never;
+  subType?: never;
+  channelType?: never;
+} & BasePreviewItem<'database_row'>;
+
 export type AccessiblePreviewItem =
   | PreviewItemAccess
   | PreviewProjectAccess
   | PreviewDocumentAccess
   | PreviewChannelAccess
-  | PreviewCalendarEventAccess;
+  | PreviewCalendarEventAccess
+  | PreviewDatabaseRowAccess;
 
 export type PreviewItem =
   | PreviewItemLoading
@@ -156,4 +174,10 @@ export const isCalendarEventPreviewItem = (
   item: PreviewItem
 ): item is PreviewCalendarEventAccess => {
   return isAccessiblePreviewItem(item) && item.type === 'calendar_event';
+};
+
+export const isDatabaseRowPreviewItem = (
+  item: PreviewItem
+): item is PreviewDatabaseRowAccess => {
+  return isAccessiblePreviewItem(item) && item.type === 'database_row';
 };

@@ -950,6 +950,118 @@ describe('GraphQL item previews', () => {
     }
   });
 
+  it('maps a database row record with title, coordinates, and parent appearance', () => {
+    const record = {
+      __typename: 'GraphqlSoupDatabaseRow',
+      id: 'row-1',
+      displayName: 'Enterprise Renewal',
+      tableId: 'table-1',
+      databaseId: 'database-1',
+      tableName: 'Deals',
+      databaseName: 'CRM',
+      databaseAppearance: {
+        icon: { kind: 'emoji', value: '💼' },
+        color: 'blue',
+      },
+    } satisfies ItemPreviewFieldsFragment;
+
+    expect(graphqlRecordToPreview(record)).toEqual({
+      id: 'row-1',
+      type: 'database_row',
+      access: 'access',
+      loading: false,
+      rawName: 'Enterprise Renewal',
+      name: 'Enterprise Renewal',
+      tableId: 'table-1',
+      databaseId: 'database-1',
+      tableName: 'Deals',
+      databaseName: 'CRM',
+      appearance: { icon: { kind: 'emoji', value: '💼' }, color: 'blue' },
+    });
+
+    expect(
+      graphqlRecordToPreview({
+        ...record,
+        displayName: null,
+        databaseAppearance: null,
+      })
+    ).toMatchObject({
+      type: 'database_row',
+      rawName: '',
+      name: 'Untitled row',
+      appearance: null,
+    });
+
+    expect(
+      graphqlRecordToPreview({ ...record, databaseId: '' })
+    ).toBeUndefined();
+    expect(graphqlRecordToPreview({ ...record, tableId: '' })).toBeUndefined();
+  });
+
+  it('clears a stale cached database row preview when the server answers without it', async () => {
+    const read = vi.fn(async () => [
+      {
+        recordKey: 'GraphqlSoupDatabaseRow:revoked-row',
+        record: {
+          __typename: 'GraphqlSoupDatabaseRow' as const,
+          id: 'revoked-row',
+          displayName: 'Stale row title',
+          tableId: 'table-1',
+          databaseId: 'database-1',
+          tableName: 'Deals',
+          databaseName: 'CRM',
+          databaseAppearance: null,
+        },
+      },
+    ]);
+    getGraphqlSoupCacheHostMock.mockReturnValue(cacheHost(read));
+    const [result, setResult] = createStore({
+      data: undefined as ItemPreviewQuery | undefined,
+      error: null,
+      isError: false,
+      isFetched: false,
+      isFetching: true,
+      isLoading: true,
+      isEnabled: true,
+      stale: false,
+      refetch: vi.fn(async () => undefined),
+    });
+    createUrqlQueryMock.mockReturnValue(result);
+
+    const { query, dispose } = createRoot((dispose) => ({
+      query: createGraphqlItemPreviewQuery(() => ({
+        id: 'revoked-row',
+        type: 'database_row',
+      })),
+      dispose,
+    }));
+
+    try {
+      await vi.advanceTimersByTimeAsync(30);
+      await vi.waitFor(() => {
+        expect(query.data()).toMatchObject({
+          type: 'database_row',
+          name: 'Stale row title',
+        });
+      });
+      expect(query.shouldFallback()).toBe(false);
+
+      // Authoritative network response omits the revoked/deleted row.
+      setResult({
+        data: { user: { id: 'viewer', soup: { items: [] } } },
+        isFetched: true,
+        isFetching: false,
+        isLoading: false,
+        stale: false,
+      });
+
+      expect(query.data()).toBeUndefined();
+      expect(query.shouldFallback()).toBe(true);
+    } finally {
+      dispose();
+    }
+  });
+
   it('keeps unsupported and enriched preview variants off GraphQL', () => {
     expect(
       isGraphqlPreviewItem({ id: 'event-1', type: 'calendar_event' })
@@ -962,5 +1074,8 @@ describe('GraphQL item previews', () => {
       })
     ).toBe(false);
     expect(isGraphqlPreviewItem({ id: 'doc-1', type: 'document' })).toBe(true);
+    expect(isGraphqlPreviewItem({ id: 'row-1', type: 'database_row' })).toBe(
+      true
+    );
   });
 });

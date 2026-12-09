@@ -1,6 +1,7 @@
 import {
   createSearchParamsCodec,
   type SplitReference,
+  type SplitSearchUpdate,
 } from '@app/lib/split-router';
 import { z } from 'zod';
 
@@ -17,6 +18,46 @@ export const databaseDetailSearch = {
 
 export const databaseDetailSearchCodec =
   createSearchParamsCodec(databaseDetailSearch);
+
+/** Target coordinates for revealing or opening a specific database row. */
+export type DatabaseRowTarget = {
+  databaseId: string;
+  tableId: string;
+  rowId: string;
+  viewId?: string;
+};
+
+/**
+ * Open a database directly on a table targeting a specific row (highlighting
+ * it in table view when loaded, or opening its record panel otherwise).
+ * Routes through `databaseDetailSearchCodec` so it works in place, in a new
+ * split, or when the parent database is already open.
+ */
+export function openDatabaseRow<R>(
+  openWithSplit: (
+    content: { type: 'database'; id: string },
+    options: {
+      preferNewSplit?: boolean;
+      search: Record<string, SplitSearchUpdate>;
+    }
+  ) => R,
+  target: DatabaseRowTarget,
+  options?: { newSplit?: boolean }
+): R {
+  return openWithSplit(
+    { type: 'database', id: target.databaseId },
+    {
+      preferNewSplit: options?.newSplit,
+      search: {
+        [databaseDetailSearch.namespace]: databaseDetailSearchCodec.serialize({
+          tableId: target.tableId,
+          viewId: target.viewId ?? '',
+          rowId: target.rowId,
+        }),
+      },
+    }
+  );
+}
 
 /**
  * The plain query keys a database link carries: `webUrl()` on a table or

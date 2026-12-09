@@ -51,6 +51,7 @@ export function getShareItemNoun(itemType: ShareItemType): string {
       throw new Error('teams do not support entity link sharing');
     })
     .with('external_chat', () => 'chat')
+    .with('database_row', () => 'record')
     .with(
       'document',
       'chat',
