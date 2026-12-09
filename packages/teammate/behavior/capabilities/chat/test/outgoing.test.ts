@@ -1,6 +1,6 @@
 import { expect, test } from 'bun:test';
-import { type Body, textOf } from '../macro.ts';
-import { observeOutgoing } from '../outgoing.ts';
+import { type Audio, type Body, textOf } from '../macro.ts';
+import { observeOutgoing, recordOutgoing } from '../outgoing.ts';
 
 test('SDK wording is warned about on posts, replies and DMs without recording the message', async () => {
   const sent: string[] = [];
@@ -132,5 +132,53 @@ test('raw errors and the runtime package are internal wording', async () => {
   ]);
   expect(await reasonsFor('I checked macro.email.inbox().')).toEqual([
     'sdk-call',
+  ]);
+});
+
+test('audio clips pass through observeOutgoing and recordOutgoing and record a chat.send effect', async () => {
+  const received: {
+    channelId: string;
+    text: string;
+    audio?: readonly Audio[];
+  }[] = [];
+  const recorded: { effect: string; target?: string; ref: string }[] = [];
+  const clip: Audio = {
+    bytes: new Uint8Array([1, 2, 3]),
+    fileName: 'Thalia.wav',
+    contentType: 'audio/wav',
+  };
+  const posted = { channelId: 'dm-1', messageId: 'msg-1' };
+  const base = {
+    send: async (
+      channelId: string,
+      text: Body,
+      _pictures?: readonly unknown[],
+      audio?: readonly Audio[]
+    ) => {
+      received.push({ channelId, text: textOf(text), audio });
+      return posted;
+    },
+    reply: async () => posted,
+    dm: async () => posted,
+  };
+  const chat = recordOutgoing(
+    observeOutgoing(base, { event: async () => undefined }, () => []),
+    {
+      run: async ({ effect, target, act }) => {
+        const { made, ref } = await act(undefined);
+        recorded.push({ effect, target, ref });
+        return made;
+      },
+    }
+  );
+
+  expect(await chat.send('dm-1', 'Here is Thalia.', undefined, [clip])).toEqual(
+    posted
+  );
+  expect(received).toEqual([
+    { channelId: 'dm-1', text: 'Here is Thalia.', audio: [clip] },
+  ]);
+  expect(recorded).toEqual([
+    { effect: 'chat.send', target: 'dm-1', ref: 'dm-1/msg-1' },
   ]);
 });

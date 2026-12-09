@@ -1,4 +1,5 @@
 import {
+  type Audio,
   type Chat,
   type EmailLine,
   type Line,
@@ -10,6 +11,10 @@ import {
 /** A message's pictures in `said`, only when it showed some, so a plain message reads as before. */
 const shows = (pictures: readonly Picture[]) =>
   pictures.length === 0 ? {} : { pictures };
+
+/** A message's audio clips in `said`, only when it carried some, so a plain message reads as before. */
+const carries = (audio: readonly Audio[]) =>
+  audio.length === 0 ? {} : { audio };
 
 export type FakeChat = Chat & {
   /** What the agent said, in order: posts, DMs, replies and reactions. */
@@ -25,6 +30,8 @@ export type Said =
       readonly text: string;
       /** The pictures it showed, when it showed any. */
       readonly pictures?: readonly Picture[];
+      /** The audio clips it attached, when it attached any. */
+      readonly audio?: readonly Audio[];
     }
   | {
       readonly kind: 'dm';
@@ -75,8 +82,14 @@ export const fakeChat = ({
     channels: async () => [...lines.keys()].map((id) => ({ id, name: id })),
     join: async () => undefined,
     leave: async () => undefined,
-    send: async (channelId, text, pictures = []) => {
-      said.push({ kind: 'send', channelId, text: textOf(text), ...shows(pictures) });
+    send: async (channelId, text, pictures = [], audio = []) => {
+      said.push({
+        kind: 'send',
+        channelId,
+        text: textOf(text),
+        ...shows(pictures),
+        ...carries(audio),
+      });
       return posted(channelId);
     },
     dm: async (userId, text, pictures = []) => {
@@ -85,7 +98,13 @@ export const fakeChat = ({
     },
     dmChannel: async (userId) => `dm:${userId}`,
     reply: async (channelId, root, text, pictures = []) => {
-      said.push({ kind: 'reply', channelId, root, text: textOf(text), ...shows(pictures) });
+      said.push({
+        kind: 'reply',
+        channelId,
+        root,
+        text: textOf(text),
+        ...shows(pictures),
+      });
       return posted(channelId);
     },
     react: async (channelId, messageId, emoji, on) => {

@@ -8,6 +8,7 @@ import type { AgentLook } from '@macro-inc/agent-portrait';
 import { behavior, type ContextOf } from '@macro-inc/muppet/core/behavior';
 import type { StaticImage } from '@macro-inc/sdk';
 import type { Base } from '../../context/index.ts';
+import type { Audio } from '../chat/macro.ts';
 
 /** The side of a stored picture: the portrait's, so every face is the same size. */
 const pictureSize = 256;
@@ -51,15 +52,12 @@ export type ProfilePorts = {
   readonly update: (change: OwnProfileChange) => Promise<OwnProfile>;
   readonly voices: () => Promise<readonly VoiceOption[]>;
   /**
-   * Posts in `channelId` one message with `text` and each voice's sample
-   * attached as audio, played inline like a voice memo; resolves to the
-   * message's id.
+   * Fetches each listed voice's sample WAV, in order, ready to attach to a
+   * chat message through `chat.send`.
    */
-  readonly sendSamples: (input: {
-    readonly models: readonly string[];
-    readonly channelId: string;
-    readonly text: string;
-  }) => Promise<string>;
+  readonly voiceSamples: (
+    models: readonly string[]
+  ) => Promise<readonly Audio[]>;
 };
 
 const sharpOf = async () => {
@@ -132,22 +130,20 @@ export const profilePorts = (
       ...(updated.portrait === undefined ? {} : { portrait: updated.portrait }),
     };
   },
-  sendSamples: async ({ models, channelId, text }) => {
+  voiceSamples: async (models) => {
     const macro = await base.macro();
     const known = await macro.me.agentVoices();
-    const audio = [];
+    const audio: Audio[] = [];
     for (const model of models) {
       const voice = known.find((option) => option.model === model);
       if (voice === undefined) throw new Error(`voice: ${model} isn't listed`);
-      audio.push(
-        await macro.audio.upload(await macro.me.agentVoiceSample(voice), {
-          fileName: `${voice.name}.wav`,
-          contentType: 'audio/wav',
-        })
-      );
+      audio.push({
+        bytes: await macro.me.agentVoiceSample(voice),
+        fileName: `${voice.name}.wav`,
+        contentType: 'audio/wav',
+      });
     }
-    const message = await macro.channels.byId(channelId).send(text, { audio });
-    return message.id;
+    return audio;
   },
   voices: async () =>
     (await (await base.macro()).me.agentVoices()).map((voice) => ({

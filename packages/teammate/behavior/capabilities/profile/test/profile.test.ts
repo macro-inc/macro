@@ -1,7 +1,19 @@
 import { expect, test } from 'bun:test';
 import { portraitSvg } from '@macro-inc/agent-portrait';
 import { Macro } from '@macro-inc/sdk';
+import { fakeChat } from '../../../../testing/chat.ts';
+import { filePausedReplies } from '../../../agent/paused.ts';
 import { passthrough } from '../../../agent/trace.ts';
+import { wakes } from '../../../agent/wakes.ts';
+import { fixedClock, join, memoryDisk } from '../../../context/test/fakes.ts';
+import { replyTurn } from '../../../events/handlers/chat.ts';
+import type { Conversation, Queued } from '../../chat/entry.ts';
+import type { Audio } from '../../chat/macro.ts';
+import {
+  AlreadyAnswered,
+  type Receipt,
+  receipts,
+} from '../../chat/receipts.ts';
 import type { OwnProfileChange, ProfilePorts } from '../context.ts';
 import {
   listVoices,
@@ -13,16 +25,21 @@ import {
 const macro = new Macro({ auth: { type: 'user', apiKey: 'mak_test' } });
 const stored = macro.images.byId('face-1');
 
+const sampleClip = (model: string): Audio => ({
+  bytes: new Uint8Array([model.length]),
+  fileName: `${model}.wav`,
+  contentType: 'audio/wav',
+});
+
 /** Ports that record what was drawn, stored and changed, and answer as Macro does. */
 const recording = () => {
   const drawn: string[] = [];
   const squared: string[] = [];
   const changes: OwnProfileChange[] = [];
-  const samples: {
-    models: readonly string[];
-    channelId: string;
-    text: string;
-  }[] = [];
+  const sampled: (readonly string[])[] = [];
+  const filed: Omit<Receipt, 'at'>[] = [];
+  const stopped: string[] = [];
+  const chat = fakeChat();
   const profile: ProfilePorts = {
     draw: async (svg) => {
       drawn.push(svg);
@@ -55,12 +72,39 @@ const recording = () => {
         description: 'American, masculine',
       },
     ],
-    sendSamples: async (input) => {
-      samples.push(input);
-      return 'message-1';
+    voiceSamples: async (models) => {
+      sampled.push(models);
+      return models.map(sampleClip);
     },
   };
-  return { profile, drawn, squared, changes, samples };
+  const sampleContext = {
+    profile,
+    chat,
+    receipts: {
+      claim: async () => true,
+      unclaim: async () => undefined,
+      record: async (receipt: Omit<Receipt, 'at'>) => {
+        filed.push(receipt);
+      },
+    },
+    typing: {
+      stop: async (channelId: string) => {
+        stopped.push(channelId);
+      },
+    },
+    trace: passthrough,
+  };
+  return {
+    profile,
+    chat,
+    sampleContext,
+    drawn,
+    squared,
+    changes,
+    sampled,
+    filed,
+    stopped,
+  };
 };
 
 test('an agent asked for a new face draws the shared portrait, stores it and changes its own record', async () => {
@@ -177,36 +221,40 @@ test('a voice that is not listed, or not a voice, is refused before anything cha
 });
 
 test('an agent lets someone hear a few voices in one message before changing its own', async () => {
-  const { profile, samples, changes } = recording();
+  const { sampleContext, chat, sampled, filed, stopped, changes } = recording();
 
-  const sent = await sendVoiceSamples(
-    { profile, trace: passthrough },
-    {
-      voices: ['aura-2-thalia-en', ' aura-2-orion-en'],
-      channelId: 'dm-1',
-      text: 'First Thalia, then Orion: which do you like?',
-    }
-  );
+  const sent = await sendVoiceSamples(sampleContext, {
+    voices: ['aura-2-thalia-en', ' aura-2-orion-en'],
+    channelId: 'dm-1',
+    text: 'First Thalia, then Orion: which do you like?',
+  });
 
   expect(sent).toEqual({ messageId: 'message-1', voices: 2 });
-  expect(samples).toEqual([
+  expect(sampled).toEqual([['aura-2-thalia-en', 'aura-2-orion-en']]);
+  expect(chat.said).toEqual([
     {
-      models: ['aura-2-thalia-en', 'aura-2-orion-en'],
+      kind: 'send',
       channelId: 'dm-1',
       text: 'First Thalia, then Orion: which do you like?',
+      audio: [sampleClip('aura-2-thalia-en'), sampleClip('aura-2-orion-en')],
     },
   ]);
+  expect(filed).toEqual([
+    { kind: 'post', channelId: 'dm-1', messageId: 'message-1' },
+  ]);
+  expect(stopped).toEqual(['dm-1']);
   // Hearing them changes nothing.
   expect(changes).toEqual([]);
 });
 
 test('samples are only of listed voices, at most four at once', async () => {
-  const { profile, samples } = recording();
+  const { sampleContext, chat, sampled, filed } = recording();
   const send = (voices: string[]) =>
-    sendVoiceSamples(
-      { profile, trace: passthrough },
-      { voices, channelId: 'dm-1', text: 'Have a listen.' }
-    );
+    sendVoiceSamples(sampleContext, {
+      voices,
+      channelId: 'dm-1',
+      text: 'Have a listen.',
+    });
 
   await expect(send(['aura-2-zeus-en'])).rejects.toThrow('listVoices');
   await expect(send([])).rejects.toThrow();
@@ -219,5 +267,173 @@ test('samples are only of listed voices, at most four at once', async () => {
       'aura-2-thalia-en',
     ])
   ).rejects.toThrow();
-  expect(samples).toEqual([]);
+  expect(sampled).toEqual([]);
+  expect(chat.said).toEqual([]);
+  expect(filed).toEqual([]);
+});
+
+test('sending voice samples in a reply turn records a delivery receipt so chat.turn does not enqueue a rescue', async () => {
+  const disk = memoryDisk();
+  const clock = fixedClock('2026-12-08T12:00:00Z');
+  const store = (wakeId: string | undefined) =>
+    receipts({
+      disk,
+      join,
+      directory: 'run/chat/receipts',
+      clock,
+      wakeId,
+      id: () => crypto.randomUUID(),
+    });
+  const registry = wakes();
+  const { profile, chat } = recording();
+  const dmMessage: Queued = {
+    id: 'm1',
+    root: 'm1',
+    thread: null,
+    dm: true,
+    from: 'Ada',
+    sender_id: 'macro|ada@example.com',
+    at: '2026-12-08T11:59:55Z',
+    text: 'Can I hear a couple of voices?',
+    channel_id: 'dm-1',
+    channel: 'Ada',
+    mentioned: false,
+    p: {},
+  };
+  const conversation: Conversation = {
+    channelId: 'dm-1',
+    channel: 'Ada',
+    messages: [dmMessage],
+  };
+  const rescued: Conversation[] = [];
+  const answered: string[] = [];
+  const attributes: Record<string, unknown> = {};
+
+  await replyTurn(conversation, 'answer', {
+    typing: { stop: async () => undefined },
+    history: {
+      answered: async (_channel, ids) => void answered.push(...ids),
+    },
+    unanswered: { push: async (pushed) => void rescued.push(pushed) },
+    receipts: store(undefined),
+    wakes: registry,
+    log: { event: async () => undefined },
+    clock,
+    trace: (name, run) =>
+      passthrough(name, (span) =>
+        run({
+          ...span,
+          set: (key, value) => {
+            attributes[key] = value;
+          },
+        })
+      ),
+    wake: async () => {
+      registry.started({ name: 'conversations', payload: conversation }, 'w1');
+      await store(undefined).replying('w1', 'dm-1');
+      clock.advance(2_000);
+      await sendVoiceSamples(
+        {
+          profile,
+          chat,
+          receipts: store('w1'),
+          typing: { stop: async () => undefined },
+          trace: passthrough,
+        },
+        {
+          voices: ['aura-2-thalia-en', 'aura-2-orion-en'],
+          channelId: 'dm-1',
+          text: 'Here are Thalia and Orion.',
+        }
+      );
+      return { kind: 'done', reply: 'sent samples' };
+    },
+    paused: {
+      ...filePausedReplies({ disk, join, directory: 'run/budget' }),
+      chat,
+      log: { event: async () => undefined },
+      clock,
+      timeZone: 'UTC',
+      owner: 'macro|owner@example.com',
+    },
+  });
+
+  expect(chat.said).toHaveLength(1);
+  expect(rescued).toEqual([]);
+  expect(answered).toEqual(['m1']);
+  expect(attributes['chat.turn.answered']).toBe(true);
+  expect(attributes['chat.turn.delivery']).toBe('posted');
+  expect(attributes['chat.turn.result']).toBe('posted');
+  expect(attributes['chat.turn.rescued']).toBe(false);
+});
+
+test('in a reply run, voice samples claim the channel once and release the claim if sending fails', async () => {
+  const disk = memoryDisk();
+  const clock = fixedClock('2026-12-08T12:00:00Z');
+  const store = (wakeId: string | undefined) =>
+    receipts({
+      disk,
+      join,
+      directory: 'run/chat/receipts',
+      clock,
+      wakeId,
+      id: () => crypto.randomUUID(),
+    });
+  await store(undefined).replying('w1', 'dm-1');
+  let failOnce = true;
+  const baseChat = fakeChat();
+  const { profile } = recording();
+  const context = {
+    profile,
+    chat: {
+      send: async (
+        channelId: string,
+        text: Parameters<typeof baseChat.send>[1],
+        pictures?: Parameters<typeof baseChat.send>[2],
+        audio?: Parameters<typeof baseChat.send>[3]
+      ) => {
+        if (failOnce) {
+          failOnce = false;
+          throw new Error('502');
+        }
+        return baseChat.send(channelId, text, pictures, audio);
+      },
+    },
+    receipts: store('w1'),
+    typing: { stop: async () => undefined },
+    trace: passthrough,
+  };
+
+  await expect(
+    sendVoiceSamples(context, {
+      voices: ['aura-2-thalia-en'],
+      channelId: 'dm-1',
+      text: 'Thalia.',
+    })
+  ).rejects.toThrow('502');
+  expect(await store(undefined).of('w1')).toEqual([]);
+
+  const sent = await sendVoiceSamples(context, {
+    voices: ['aura-2-thalia-en'],
+    channelId: 'dm-1',
+    text: 'Thalia.',
+  });
+  expect(sent).toEqual({ messageId: 'message-1', voices: 1 });
+  expect(await store(undefined).of('w1')).toEqual([
+    {
+      kind: 'post',
+      channelId: 'dm-1',
+      messageId: 'message-1',
+      at: '2026-12-08T12:00:00Z',
+    },
+  ]);
+
+  await expect(
+    sendVoiceSamples(context, {
+      voices: ['aura-2-orion-en'],
+      channelId: 'dm-1',
+      text: 'Orion.',
+    })
+  ).rejects.toBeInstanceOf(AlreadyAnswered);
+  expect(baseChat.said).toHaveLength(1);
 });
