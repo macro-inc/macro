@@ -42,7 +42,9 @@ use access::{AccessGuard, EngineAccess};
 mod authority;
 mod commits;
 mod idle;
+mod recovery;
 pub use authority::AuthorityTransitionWire;
+pub use recovery::{PhysicalResetOutcome, PhysicalResetRecovery, reset_telemetry_fields};
 
 mod calendar;
 mod people;
@@ -331,15 +333,22 @@ pub enum RollbackOptimisticWriteResultWire {
     },
 }
 
-impl TryFrom<ClaimedMutation> for ClaimedMutationWire {
-    type Error = String;
+/// Stride separating wire claim lease generations across native physical
+/// resets so a claim issued before a reset can never match a reused queue row
+/// ID and lease generation on the replacement database.
+const CLAIM_GENERATION_EPOCH_STRIDE: u64 = 1 << 32;
 
-    fn try_from(claimed: ClaimedMutation) -> Result<Self, Self::Error> {
+impl ClaimedMutationWire {
+    fn from_claimed(claimed: ClaimedMutation, claim_generation_base: u64) -> Result<Self, String> {
         let requires_confirmation = claimed.queued.requires_confirmation();
         let client_metadata = cache_core::queue::decode_optimistic_source(
             &claimed.queued.optimistic.optimistic_data_json,
         )?
         .client_metadata;
+        let lease_generation = claimed
+            .lease_generation
+            .checked_add(claim_generation_base)
+            .ok_or_else(|| "optimistic mutation lease generation overflow".to_string())?;
         let request = claimed.queued.mutation.request;
         Ok(Self {
             client_metadata,
@@ -347,7 +356,7 @@ impl TryFrom<ClaimedMutation> for ClaimedMutationWire {
             uuid: claimed.queued.uuid.to_string(),
             superseded: claimed.queued.superseded,
             requires_confirmation,
-            lease_generation: claimed.lease_generation.to_string(),
+            lease_generation: lease_generation.to_string(),
             query: request.query,
             operation_name: request.operation_name,
             variables: serde_json::from_str(&request.variables_json).map_err(|e| e.to_string())?,
@@ -389,6 +398,10 @@ impl OpInterner {
             .filter_map(|id| self.by_id.get(&id).cloned())
             .collect()
     }
+
+    fn all_names(&self) -> Vec<String> {
+        self.by_id.values().cloned().collect()
+    }
 }
 
 type Variables = serde_json::Map<String, serde_json::Value>;
@@ -419,11 +432,79 @@ pub struct WriteRequest {
     pub identity: Option<String>,
 }
 
+struct EngineParts<'a> {
+    engine: &'a mut Engine<TursoStorage>,
+    ops: &'a mut OpInterner,
+    selections: &'a mut RecordSelectionCache,
+    commits: &'a mut commits::CommitLog,
+    mail_generation: &'a str,
+}
+
 struct EngineState {
-    engine: Engine<TursoStorage>,
+    engine: Option<Engine<TursoStorage>>,
     ops: OpInterner,
     selections: RecordSelectionCache,
     commits: commits::CommitLog,
+    // Changed whenever the native engine is opened or physically replaced.
+    // Revisions alone may repeat across restarts or physical resets.
+    mail_generation: String,
+    hot_capacity: Option<u32>,
+    epoch: u64,
+    reset_base_revision: CacheRevision,
+    reset_attempted_epoch: Option<u64>,
+    consecutive_resets: u32,
+    failed_reset_error: Option<String>,
+    commits_shared: Arc<commits::Commits>,
+    recovery: Option<PhysicalResetRecovery>,
+}
+
+impl EngineState {
+    fn unavailable_error(&self) -> String {
+        self.failed_reset_error.clone().unwrap_or_else(|| {
+            "graphql cache storage unavailable after physical reset failure".to_string()
+        })
+    }
+
+    fn claim_generation_base(&self) -> u64 {
+        self.epoch
+            .saturating_sub(1)
+            .saturating_mul(CLAIM_GENERATION_EPOCH_STRIDE)
+    }
+
+    fn decode_claim_generation(
+        &self,
+        transaction: u64,
+        wire_generation: u64,
+    ) -> Result<u64, String> {
+        wire_generation
+            .checked_sub(self.claim_generation_base())
+            .filter(|&generation| generation > 0 && generation < CLAIM_GENERATION_EPOCH_STRIDE)
+            .ok_or_else(|| format!("stale claim for optimistic transaction {transaction}"))
+    }
+
+    fn engine(&self) -> Result<&Engine<TursoStorage>, String> {
+        self.engine.as_ref().ok_or_else(|| self.unavailable_error())
+    }
+
+    fn engine_mut(&mut self) -> Result<&mut Engine<TursoStorage>, String> {
+        if self.engine.is_none() {
+            return Err(self.unavailable_error());
+        }
+        Ok(self.engine.as_mut().expect("checked above"))
+    }
+
+    fn parts_mut(&mut self) -> Result<EngineParts<'_>, String> {
+        if self.engine.is_none() {
+            return Err(self.unavailable_error());
+        }
+        Ok(EngineParts {
+            engine: self.engine.as_mut().expect("checked above"),
+            ops: &mut self.ops,
+            selections: &mut self.selections,
+            commits: &mut self.commits,
+            mail_generation: &self.mail_generation,
+        })
+    }
 }
 
 /// Cheaply-clonable handle to the shared engine. Foreground methods serialize
@@ -437,9 +518,6 @@ pub struct EngineHandle {
     authority_listener: Option<(String, Arc<authority::AuthorityListener>)>,
     // Per-command capture, never shared mutable state between windows.
     generation: Option<Uuid>,
-    // Shared by cloned handles, changed when the native engine is reopened.
-    // Revisions alone may repeat across process restarts.
-    mail_generation: String,
     // Reads now running with a request id, shared by cloned handles.
     abandons: Arc<abandon::Abandons>,
     // Per-command: this read's registration, when it came with a request id.
@@ -583,6 +661,18 @@ impl EngineHandle {
         hot_capacity: Option<u32>,
         schema: Arc<cache_core::meta::Schema>,
     ) -> Self {
+        Self::with_schema_and_recovery(storage, hot_capacity, schema, None)
+    }
+
+    /// Constructs the native engine with metadata loaded from its frontend
+    /// bundle and an optional physical-reset recovery hook for latched storage
+    /// faults.
+    pub fn with_schema_and_recovery(
+        storage: TursoStorage,
+        hot_capacity: Option<u32>,
+        schema: Arc<cache_core::meta::Schema>,
+        recovery: Option<PhysicalResetRecovery>,
+    ) -> Self {
         let engine = Engine::with_schema(
             storage,
             hot_capacity
@@ -591,22 +681,39 @@ impl EngineHandle {
             schema,
         )
         .with_optimistic_replay(soup_filter_cache_adapter::task_dependency::replay);
-        let inner = Arc::new(EngineAccess::new(EngineState {
-            engine,
-            ops: OpInterner::default(),
-            selections: RecordSelectionCache::default(),
-            commits: commits::CommitLog::default(),
-        }));
+        let commits: Arc<commits::Commits> = Arc::default();
+        let inner = Arc::new(EngineAccess::with_on_release(
+            EngineState {
+                engine: Some(engine),
+                ops: OpInterner::default(),
+                selections: RecordSelectionCache::default(),
+                commits: commits::CommitLog::default(),
+                mail_generation: soup_filter_cache_adapter::mail::new_generation(),
+                hot_capacity,
+                epoch: 1,
+                reset_base_revision: CacheRevision::ZERO,
+                reset_attempted_epoch: None,
+                consecutive_resets: 0,
+                failed_reset_error: None,
+                commits_shared: Arc::clone(&commits),
+                recovery,
+            },
+            EngineState::recover_if_latched,
+        ));
         idle::install(&inner);
         EngineHandle {
             generation: None,
             authority_listener: None,
             abandons: Arc::default(),
             abandon: None,
-            commits: Arc::default(),
-            mail_generation: soup_filter_cache_adapter::mail::new_generation(),
+            commits,
             inner,
         }
+    }
+
+    #[cfg(test)]
+    pub(super) async fn mail_generation(&self) -> String {
+        self.inner.lock().await.mail_generation.clone()
     }
 
     /// Consumes the sole handle and explicitly closes native Turso storage.
@@ -618,8 +725,10 @@ impl EngineHandle {
             return Err("graphql cache still has active command handles".to_string());
         };
         let state = access.into_inner();
-        let outcome = state
-            .engine
+        let Some(engine) = state.engine else {
+            return Ok(());
+        };
+        let outcome = engine
             .into_storage()
             .try_close()
             .map_err(|error| error.to_string())?;
@@ -631,8 +740,8 @@ impl EngineHandle {
     }
 
     /// Returns the current in-memory cache revision.
-    pub async fn current_revision(&self) -> CacheRevision {
-        self.inner.lock().await.engine.current_revision()
+    pub async fn current_revision(&self) -> Result<CacheRevision, String> {
+        Ok(self.inner.lock().await.engine()?.current_revision())
     }
 
     /// Returns the durable cache generation, initializing it when absent.
@@ -640,7 +749,7 @@ impl EngineHandle {
         self.inner
             .lock()
             .await
-            .engine
+            .engine_mut()?
             .current_storage_generation()
             .await
             .map(|generation| generation.to_string())
@@ -653,20 +762,13 @@ impl EngineHandle {
     /// changes.
     pub async fn install_schema(&self, schema: &cache_core::meta::Schema) -> Result<(), String> {
         let mut state = self.inner.lock().await;
-        let merged = state
-            .engine
-            .schema()
-            .merge(schema)
-            .map_err(|e| e.to_string())?;
-        state
-            .engine
+        let engine = state.engine_mut()?;
+        let merged = engine.schema().merge(schema).map_err(|e| e.to_string())?;
+        engine
             .storage()
             .record_schema(&merged, schema)
             .map_err(|e| e.to_string())?;
-        state
-            .engine
-            .install_schema(&merged)
-            .map_err(|e| e.to_string())
+        engine.install_schema(&merged).map_err(|e| e.to_string())
     }
 
     /// Cache read; registers `op_id` as active when given.
@@ -680,7 +782,7 @@ impl EngineHandle {
         entity_resolvers: Vec<EntityResolver>,
     ) -> Result<ReadResultWire, String> {
         let mut state = self.ready_op_read(op_id.as_deref()).await?;
-        let EngineState { engine, ops, .. } = &mut *state;
+        let EngineParts { engine, ops, .. } = state.parts_mut()?;
         let op = op_id.map(|name| ops.intern(&name));
         engine
             .read_query_with_entity_resolvers(
@@ -714,7 +816,7 @@ impl EngineHandle {
             .transpose()
             .map_err(|error| error.to_string())?;
         let mut state = self.ready_op_read(Some(&op_id)).await?;
-        let EngineState { engine, ops, .. } = &mut *state;
+        let EngineParts { engine, ops, .. } = state.parts_mut()?;
         let op = ops.intern(&op_id);
         engine
             .watch_query(
@@ -737,14 +839,15 @@ impl EngineHandle {
         keys: Vec<String>,
     ) -> Result<RecordSelectionResultWire, String> {
         let mut state = self.ready_read().await?;
-        let schema = state.engine.schema_snapshot();
-        let selection = state
-            .selections
+        let EngineParts {
+            engine, selections, ..
+        } = state.parts_mut()?;
+        let schema = engine.schema_snapshot();
+        let selection = selections
             .get(&schema, document, fragment_name)
             .map_err(|error| error.to_string())?;
         let keys: Vec<_> = keys.into_iter().map(|key| EntityKey(key.into())).collect();
-        state
-            .engine
+        engine
             .read_records_by_keys(&selection, &keys)
             .await
             .map(|result| RecordSelectionResultWire {
@@ -758,7 +861,7 @@ impl EngineHandle {
     pub async fn search(&self, request: SearchRequest) -> Result<SearchPage, String> {
         self.ready_read()
             .await?
-            .engine
+            .engine_mut()?
             .search(&request)
             .await
             .map_err(|error| error.to_string())
@@ -770,14 +873,13 @@ impl EngineHandle {
         request: EntityFilterRequest,
     ) -> Result<EntityFilterResult, String> {
         let mut state = self.ready_read().await?;
-        let state = &mut *state;
-        soup::filter(
-            &mut state.engine,
-            &mut state.selections,
-            &self.mail_generation,
-            request,
-        )
-        .await
+        let EngineParts {
+            engine,
+            selections,
+            mail_generation,
+            ..
+        } = state.parts_mut()?;
+        soup::filter(engine, selections, mail_generation, request).await
     }
 
     /// Reads a retained live view, atomically checking its specification identity.
@@ -793,7 +895,7 @@ impl EngineHandle {
             .map_err(|error: cache_core::revision::ParseCacheRevisionError| error.to_string())?;
         self.ready_read()
             .await?
-            .engine
+            .engine_mut()?
             .resume_live_query(&id, registration_id, since)
             .await
             .map(|update| update.map(|update| soup::LiveQueryResult::LiveQuery { update }))
@@ -809,7 +911,7 @@ impl EngineHandle {
     ) -> Result<Vec<CachedQueryVariant>, String> {
         self.ready_read()
             .await?
-            .engine
+            .engine_mut()?
             .inspect_query_variants(&QueryInspection {
                 query,
                 operation_name,
@@ -830,7 +932,7 @@ impl EngineHandle {
     ) -> Result<Vec<CachedQueryInstance>, String> {
         self.ready_read()
             .await?
-            .engine
+            .engine_mut()?
             .inspect_query(&QueryInspection {
                 query,
                 operation_name,
@@ -864,12 +966,12 @@ impl EngineHandle {
             identity,
         } = request;
         let mut state = self.snapshot_write().await?;
-        let EngineState {
+        let EngineParts {
             engine,
             ops,
             commits,
             ..
-        } = &mut *state;
+        } = state.parts_mut()?;
         let origin = origin_op_id.map(|name| ops.intern(&name));
         let registration = registration.map(|registration| {
             let op_id = ops.intern(&registration.op_id);
@@ -1007,12 +1109,16 @@ impl EngineHandle {
         let (normalized, projections, registered) = 'compute: loop {
             // Computed from storage as it stands; a command that stepped in
             // and changed it starts the write again.
-            let wal = state.engine.storage().wal_position().ok();
-            let schema = state.engine.schema_snapshot();
+            let storage_epoch = state.epoch;
+            let wal = state.engine()?.storage().wal_position().ok();
+            let schema = state.engine()?.schema_snapshot();
             let stepping = steps.restarts < RESTARTS && wal.is_some();
-            let unmoved = |engine: &Engine<TursoStorage>| {
-                engine.storage().wal_position().ok() == wal
-                    && Arc::ptr_eq(&engine.schema_snapshot(), &schema)
+            let unmoved = |state: &EngineState| {
+                state.epoch == storage_epoch
+                    && state.engine.as_ref().is_some_and(|engine| {
+                        engine.storage().wal_position().ok() == wal
+                            && Arc::ptr_eq(&engine.schema_snapshot(), &schema)
+                    })
             };
             let registered = registration
                 .as_ref()
@@ -1024,7 +1130,7 @@ impl EngineHandle {
                     )
                 });
             let normalized = state
-                .engine
+                .engine_mut()?
                 .normalize_network(
                     registered.map(|(op_id, entity_resolvers)| QueryRegistration {
                         op_id,
@@ -1034,7 +1140,7 @@ impl EngineHandle {
                 )
                 .ok();
             let mut passes = soup::write_passes(
-                &mut state.engine,
+                state.engine_mut()?,
                 &query,
                 operation_name.as_deref(),
                 &data,
@@ -1052,7 +1158,7 @@ impl EngineHandle {
             loop {
                 if stepping {
                     state = self.let_commands_run(state, &mut steps).await;
-                    if !unmoved(&state.engine) {
+                    if !unmoved(&state) {
                         drop(response);
                         self.recheck_hydration(&mut state).await?;
                         steps.restarts += 1;
@@ -1060,14 +1166,14 @@ impl EngineHandle {
                     }
                 }
                 if let WritePassStep::Done(projections) = passes
-                    .step(&mut state.engine, &response)
+                    .step(state.engine_mut()?, &response)
                     .await
                     .map_err(|error| error.to_string())?
                 {
                     drop(response);
                     if stepping {
                         state = self.let_commands_run(state, &mut steps).await;
-                        if !unmoved(&state.engine) {
+                        if !unmoved(&state) {
                             self.recheck_hydration(&mut state).await?;
                             steps.restarts += 1;
                             continue 'compute;
@@ -1077,12 +1183,12 @@ impl EngineHandle {
                 }
             }
         };
-        let EngineState {
+        let EngineParts {
             engine,
             ops,
             commits,
             ..
-        } = &mut *state;
+        } = state.parts_mut()?;
         if arrival.overtaken(
             commits,
             normalized.as_ref().map(NormalizedResponse::updates),
@@ -1185,31 +1291,35 @@ impl EngineHandle {
         let mut state = self.snapshot_hydration(epoch, false).await?;
         // One normalization serves the projection passes and the write, as in
         // `write`.
-        let mut normalized = state.engine.normalize_network(None, write).ok();
-        let normalized_under = state.engine.schema_snapshot();
+        let storage_epoch = state.epoch;
+        let mut normalized = state.engine_mut()?.normalize_network(None, write).ok();
+        let normalized_under = state.engine()?.schema_snapshot();
         // Compute the write in read-only steps (the authoritative rows, each
         // projection pass, the merge), letting commands or reads that queued
         // meanwhile run after each (`give_way`). If storage or the schema
         // moved anyway, the hydrate runs whole after rechecking the session.
         let mut reuse = None;
         if staging()
-            && let Ok(wal) = state.engine.storage().wal_position()
+            && let Ok(wal) = state.engine()?.storage().wal_position()
         {
-            let unmoved = |engine: &Engine<TursoStorage>| {
-                engine.storage().wal_position().ok() == Some(wal)
-                    && Arc::ptr_eq(&engine.schema_snapshot(), &normalized_under)
+            let unmoved = |state: &EngineState| {
+                state.epoch == storage_epoch
+                    && state.engine.as_ref().is_some_and(|engine| {
+                        engine.storage().wal_position().ok() == Some(wal)
+                            && Arc::ptr_eq(&engine.schema_snapshot(), &normalized_under)
+                    })
             };
             // A failed read is the hydrate's error, as it is for a whole
             // one: retrying it whole could succeed where that failed.
             let mut passes = soup::write_passes(
-                &mut state.engine,
+                state.engine_mut()?,
                 &query,
                 operation_name.as_deref(),
                 &data,
                 identity.as_deref(),
             )
             .await?;
-            let schema = state.engine.schema_snapshot();
+            let schema = state.engine()?.schema_snapshot();
             let response = soup::write_response(
                 &schema,
                 &query,
@@ -1221,11 +1331,11 @@ impl EngineHandle {
             let mut projections = None;
             loop {
                 state = self.give_way(state, epoch).await?;
-                if !unmoved(&state.engine) {
+                if !unmoved(&state) {
                     break;
                 }
                 if let WritePassStep::Done(done) = passes
-                    .step(&mut state.engine, &response)
+                    .step(state.engine_mut()?, &response)
                     .await
                     .map_err(|error| error.to_string())?
                 {
@@ -1236,10 +1346,10 @@ impl EngineHandle {
             }
             drop(response);
             if let Some(projections) = projections
-                && unmoved(&state.engine)
+                && unmoved(&state)
             {
                 let staged = state
-                    .engine
+                    .engine_mut()?
                     .stage_normalized_hydrate(
                         write,
                         &mut normalized,
@@ -1257,16 +1367,18 @@ impl EngineHandle {
                 match staged {
                     Some(staged) => {
                         state = self.give_way(state, epoch).await?;
-                        let EngineState { engine, ops, .. } = &mut *state;
-                        if unmoved(engine) && engine.staged_hydrate_current(&staged) {
-                            let result = engine
-                                .commit_staged_hydrate(staged, projections)
-                                .await
-                                .map_err(|error| error.to_string())?;
-                            #[cfg(test)]
-                            test_hooks::STAGED_COMMITS
-                                .with(|commits| commits.set(commits.get() + 1));
-                            return Ok(self.hydration_wire(engine, ops, result).await);
+                        if unmoved(&state) {
+                            let EngineParts { engine, ops, .. } = state.parts_mut()?;
+                            if engine.staged_hydrate_current(&staged) {
+                                let result = engine
+                                    .commit_staged_hydrate(staged, projections)
+                                    .await
+                                    .map_err(|error| error.to_string())?;
+                                #[cfg(test)]
+                                test_hooks::STAGED_COMMITS
+                                    .with(|commits| commits.set(commits.get() + 1));
+                                return Ok(self.hydration_wire(engine, ops, result).await);
+                            }
                         }
                     }
                     // Not staged (it binds the account, meets optimistic
@@ -1277,12 +1389,12 @@ impl EngineHandle {
             self.recheck_hydration(&mut state).await?;
             // A command that took the engine while this hydrate gave way may
             // have installed a schema, which its write must run under.
-            if !Arc::ptr_eq(&state.engine.schema_snapshot(), &normalized_under) {
-                normalized = state.engine.normalize_network(None, write).ok();
+            if !Arc::ptr_eq(&state.engine()?.schema_snapshot(), &normalized_under) {
+                normalized = state.engine_mut()?.normalize_network(None, write).ok();
                 reuse = None;
             }
         }
-        let EngineState { engine, ops, .. } = &mut *state;
+        let EngineParts { engine, ops, .. } = state.parts_mut()?;
         let projections = match reuse {
             Some(projections) => projections,
             None => {
@@ -1409,12 +1521,13 @@ impl EngineHandle {
     ) -> Result<EnqueueOptimisticMutationResultWire, String> {
         let mut state = self.inner.write().await;
         self.resume_retirement(&mut state).await?;
-        let EngineState {
+        let claim_generation_base = state.claim_generation_base();
+        let EngineParts {
             engine,
             ops,
             selections,
             ..
-        } = &mut *state;
+        } = state.parts_mut()?;
         let origin = origin_op_id.map(|name| ops.intern(&name));
         let client_metadata = soup_filter_cache_adapter::permissions::legacy_draft_metadata(
             client_metadata,
@@ -1497,7 +1610,7 @@ impl EngineHandle {
             .map_err(|error| error.to_string())?;
         let initial_claim = match result.initial_claim {
             InitialClaimOutcome::Claimed(claimed) => InitialMutationClaimWire::Claimed {
-                mutation: ClaimedMutationWire::try_from(*claimed)?,
+                mutation: ClaimedMutationWire::from_claimed(*claimed, claim_generation_base)?,
             },
             InitialClaimOutcome::NotRunnable => InitialMutationClaimWire::NotRunnable,
             InitialClaimOutcome::Failed(error) => InitialMutationClaimWire::Failed {
@@ -1527,9 +1640,24 @@ impl EngineHandle {
         &self,
     ) -> Result<Vec<cache_core::queue::MutationInspection>, String> {
         let state = self.inner.lock().await;
-        soup_filter_cache_adapter::permissions::inspect_authored_mutations(&state.engine)
-            .await
-            .map_err(|error| error.to_string())
+        let claim_generation_base = state.claim_generation_base();
+        let mut mutations =
+            soup_filter_cache_adapter::permissions::inspect_authored_mutations(state.engine()?)
+                .await
+                .map_err(|error| error.to_string())?;
+        if claim_generation_base > 0 {
+            for mutation in &mut mutations {
+                if let Some(lease) = &mut mutation.lease
+                    && let Ok(generation) = lease.generation.parse::<u64>()
+                {
+                    lease.generation = generation
+                        .checked_add(claim_generation_base)
+                        .ok_or_else(|| "optimistic mutation lease generation overflow".to_string())?
+                        .to_string();
+                }
+            }
+        }
+        Ok(mutations)
     }
 
     /// Claims the strict mutation queue head when it is runnable.
@@ -1540,8 +1668,9 @@ impl EngineHandle {
         lease_expires_at_ms: i64,
     ) -> Result<Option<ClaimedMutationWire>, String> {
         let mut state = self.inner.lock().await;
+        let claim_generation_base = state.claim_generation_base();
         state
-            .engine
+            .engine_mut()?
             .claim_next_mutation(MutationClaimRequest {
                 owner,
                 now_ms,
@@ -1549,7 +1678,7 @@ impl EngineHandle {
             })
             .await
             .map_err(|e| e.to_string())?
-            .map(ClaimedMutationWire::try_from)
+            .map(|claimed| ClaimedMutationWire::from_claimed(claimed, claim_generation_base))
             .transpose()
     }
 
@@ -1564,12 +1693,13 @@ impl EngineHandle {
         server_failure: bool,
     ) -> Result<DeferOptimisticWriteResultWire, String> {
         let transaction = parse_transaction_id(&transaction_id)?;
+        let wire_generation = parse_u64(&lease_generation, "lease generation")?;
+        let mut state = self.inner.lock().await;
         let claim = MutationClaimToken {
             owner: lease_owner,
-            generation: parse_u64(&lease_generation, "lease generation")?,
+            generation: state.decode_claim_generation(transaction, wire_generation)?,
         };
-        let mut state = self.inner.lock().await;
-        let EngineState { engine, ops, .. } = &mut *state;
+        let EngineParts { engine, ops, .. } = state.parts_mut()?;
         match engine
             .defer_optimistic_write(
                 transaction,
@@ -1603,18 +1733,19 @@ impl EngineHandle {
         data: serde_json::Value,
     ) -> Result<CommitOptimisticWriteResultWire, String> {
         let transaction = parse_transaction_id(&transaction_id)?;
-        let claim = MutationClaimToken {
-            owner: lease_owner,
-            generation: parse_u64(&lease_generation, "lease generation")?,
-        };
+        let wire_generation = parse_u64(&lease_generation, "lease generation")?;
         let mut state = self.inner.write().await;
         self.resume_retirement(&mut state).await?;
-        let EngineState {
+        let claim = MutationClaimToken {
+            owner: lease_owner,
+            generation: state.decode_claim_generation(transaction, wire_generation)?,
+        };
+        let EngineParts {
             engine,
             ops,
             commits,
             ..
-        } = &mut *state;
+        } = state.parts_mut()?;
         let admitted = engine
             .snapshot_is_current(self.generation)
             .await
@@ -1740,12 +1871,13 @@ impl EngineHandle {
         lease_generation: String,
     ) -> Result<RollbackOptimisticWriteResultWire, String> {
         let transaction = parse_transaction_id(&transaction_id)?;
+        let wire_generation = parse_u64(&lease_generation, "lease generation")?;
+        let mut state = self.inner.write().await;
         let claim = MutationClaimToken {
             owner: lease_owner,
-            generation: parse_u64(&lease_generation, "lease generation")?,
+            generation: state.decode_claim_generation(transaction, wire_generation)?,
         };
-        let mut state = self.inner.write().await;
-        let EngineState { engine, ops, .. } = &mut *state;
+        let EngineParts { engine, ops, .. } = state.parts_mut()?;
         match engine
             .rollback_optimistic_write_with_outcome(transaction, claim)
             .await
@@ -1771,12 +1903,12 @@ impl EngineHandle {
         keys: Vec<String>,
     ) -> Result<AffectedOperationsResultWire, String> {
         let mut state = self.snapshot_write().await?;
-        let EngineState {
+        let EngineParts {
             engine,
             ops,
             commits,
             ..
-        } = &mut *state;
+        } = state.parts_mut()?;
         let projections = soup::invalidation_projections(engine, &keys).await?;
         let keys: Vec<EntityKey<'static>> =
             keys.into_iter().map(|key| EntityKey(key.into())).collect();
@@ -1801,12 +1933,12 @@ impl EngineHandle {
         keys: Vec<String>,
     ) -> Result<AffectedOperationsResultWire, String> {
         let mut state = self.snapshot_write().await?;
-        let EngineState {
+        let EngineParts {
             engine,
             ops,
             commits,
             ..
-        } = &mut *state;
+        } = state.parts_mut()?;
         let projections = soup::deletion_projections(engine, &keys).await?;
         let keys: Vec<EntityKey<'static>> =
             keys.into_iter().map(|key| EntityKey(key.into())).collect();
@@ -1833,7 +1965,9 @@ impl EngineHandle {
             commits,
             ..
         } = &mut *state;
-        if let Some(id) = ops.remove(&op_id) {
+        if let Some(id) = ops.remove(&op_id)
+            && let Some(engine) = engine.as_mut()
+        {
             engine.teardown_operation(id);
         }
         self.commits.tear_down(commits, &op_id);
@@ -1843,7 +1977,11 @@ impl EngineHandle {
     /// Drops all cached state (logout).
     pub async fn clear(&self) -> Result<CacheRevision, String> {
         let mut state = self.inner.write().await;
-        let revision = state.engine.clear().await.map_err(|e| e.to_string())?;
+        let revision = state
+            .engine_mut()?
+            .clear()
+            .await
+            .map_err(|e| e.to_string())?;
         self.commits.settle(&mut state.commits, || None);
         Ok(revision)
     }

@@ -33,7 +33,7 @@ impl EngineHandle {
 
     pub(super) async fn resume_retirement(&self, state: &mut EngineState) -> Result<(), String> {
         let resumed =
-            soup_filter_cache_adapter::permissions::resume_crm_retirement(&mut state.engine)
+            soup_filter_cache_adapter::permissions::resume_crm_retirement(state.engine_mut()?)
                 .await
                 .map_err(|error| error.to_string())?;
         if let Some(result) = resumed
@@ -68,17 +68,16 @@ impl EngineHandle {
     }
 
     async fn check_generation(&self, state: &mut EngineState) -> Result<(), String> {
+        let engine = state.engine_mut()?;
         // Prepare legacy callers too, before any response is committed. Identity
         // binding updates this authority in the same durable batch as its witness.
         if let Some((identity, _)) = &self.authority_listener {
-            state
-                .engine
+            engine
                 .current_authority(identity)
                 .await
                 .map_err(|error| error.to_string())?;
         }
-        if state
-            .engine
+        if engine
             .snapshot_is_current(self.generation)
             .await
             .map_err(|error| error.to_string())?
@@ -164,7 +163,7 @@ impl EngineHandle {
     pub async fn current_authority(&self, identity: &str) -> Result<CacheAuthority, String> {
         self.ready_read()
             .await?
-            .engine
+            .engine_mut()?
             .current_authority(identity)
             .await
             .map_err(|error| error.to_string())
@@ -180,7 +179,7 @@ impl EngineHandle {
     ) -> Result<AuthorityTransitionWire, String> {
         let mut state = self.inner.write().await;
         let result = soup_filter_cache_adapter::permissions::transition_crm_authority(
-            &mut state.engine,
+            state.engine_mut()?,
             identity,
             expected,
             policy,
@@ -208,5 +207,7 @@ impl EngineHandle {
 /// Registers an operation whose read was abandoned against every change.
 fn register_broadly(state: &mut EngineState, op_id: &str) {
     let op = state.ops.intern(op_id);
-    state.engine.register_operation_broadly(op);
+    if let Some(engine) = state.engine.as_mut() {
+        engine.register_operation_broadly(op);
+    }
 }

@@ -693,3 +693,490 @@ fn sync_lanes_answer_every_saved_lane_through_the_invoke_handler() {
         ])
     );
 }
+
+#[test]
+fn uncertain_commit_triggers_one_physical_reset_and_resumes_calendar_sync() {
+    use cache_core::calendar::{
+        CalendarCommit, CalendarFreshness, CalendarRangeRequest, CalendarSpan, CalendarSpanKind,
+    };
+    use cache_core::engine::authority::CacheAuthority;
+    use std::sync::{Arc, Mutex};
+    use tauri::{Listener, Manager};
+
+    let dir = tempfile::tempdir().unwrap();
+    let schema = labelled("String");
+    let (storage, adoption, _) = super::open_cache(dir.path(), "profile", &schema).unwrap();
+
+    let app = tauri::test::mock_builder()
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let sync = crate::sync::SyncRuns::default();
+    let recovery = super::build_physical_reset_recovery(
+        app.handle().clone(),
+        dir.path().to_path_buf(),
+        "profile".into(),
+        &sync,
+    );
+    let authority_events_handle = app.handle().clone();
+    let handle = crate::engine::EngineHandle::with_schema_and_recovery(
+        storage,
+        None,
+        adoption.schema,
+        Some(recovery),
+    )
+    .with_authority_listener("profile".into(), move |authority| {
+        crate::emit_cache_event(
+            &authority_events_handle,
+            "graphql-cache://authority-changed",
+            authority,
+        );
+    });
+    let inspect = handle.clone();
+    app.manage(crate::CacheState::with_cache(crate::InitializedCache {
+        scope: "profile".into(),
+        handle,
+    }));
+
+    let reset_events = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let reset_events_rx = Arc::clone(&reset_events);
+    app.listen(crate::STORAGE_RESET_REQUIRED_EVENT, move |event| {
+        reset_events_rx
+            .lock()
+            .unwrap()
+            .push(serde_json::from_str(event.payload()).unwrap());
+    });
+
+    let ops_events = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let ops_events_rx = Arc::clone(&ops_events);
+    app.listen(crate::OPS_AFFECTED_EVENT, move |event| {
+        ops_events_rx
+            .lock()
+            .unwrap()
+            .push(serde_json::from_str(event.payload()).unwrap());
+    });
+
+    let cache_changed_events = Arc::new(Mutex::new(Vec::<serde_json::Value>::new()));
+    let cache_changed_rx = Arc::clone(&cache_changed_events);
+    app.listen(crate::CACHE_CHANGED_EVENT, move |event| {
+        cache_changed_rx
+            .lock()
+            .unwrap()
+            .push(serde_json::from_str(event.payload()).unwrap());
+    });
+
+    let authority_events = Arc::new(Mutex::new(Vec::<CacheAuthority>::new()));
+    let authority_events_rx = Arc::clone(&authority_events);
+    app.listen("graphql-cache://authority-changed", move |event| {
+        authority_events_rx
+            .lock()
+            .unwrap()
+            .push(serde_json::from_str(event.payload()).unwrap());
+    });
+
+    let range_request = CalendarRangeRequest {
+        start_ms: 1_000,
+        end_ms: 2_000,
+        start_day: 0,
+        end_day: 0,
+        event_key: None,
+    };
+
+    pollster::block_on(async {
+        let before =
+            super::graphql_cache_current_authority(app.state(), "profile".into(), None, None)
+                .await
+                .unwrap();
+
+        // Seed a registered query and a calendar coverage interval.
+        super::graphql_cache_write(
+            app.handle().clone(),
+            app.state(),
+            Some(before.generation),
+            None,
+            Some(super::WriteRegistrationWire {
+                op_id: "client-1:42".into(),
+                entity_resolvers: vec![],
+            }),
+            LABEL_QUERY.into(),
+            None,
+            None,
+            serde_json::json!({"user": {"id": "viewer-1", "runtimeLabel": "before"}}),
+            Some("viewer-1".into()),
+            None,
+            None,
+        )
+        .await
+        .unwrap();
+
+        super::graphql_cache_calendar_commit(
+            app.handle().clone(),
+            app.state(),
+            Some(before.generation),
+            CalendarCommit {
+                coverage: vec![CalendarSpan {
+                    kind: CalendarSpanKind::Timed,
+                    start: 1_000,
+                    end: 2_000,
+                }],
+                freshness: Some(CalendarFreshness::Fresh),
+                ..CalendarCommit::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let seeded = super::graphql_cache_calendar_range(app.state(), range_request.clone(), None)
+            .await
+            .unwrap();
+        let crate::engine::CalendarRangeResultWire::Range { result, .. } = seeded;
+        assert!(result.gaps.is_empty(), "seeded window should be covered");
+        assert_eq!(result.freshness, CalendarFreshness::Fresh);
+
+        // Clear events observed during setup so assertions check only the fault + recovery.
+        ops_events.lock().unwrap().clear();
+        cache_changed_events.lock().unwrap().clear();
+        authority_events.lock().unwrap().clear();
+
+        let pre_reset_revision = inspect.current_revision().await.unwrap();
+
+        // Inject an uncertain commit during a runtime write, matching the production fault.
+        cache_turso::migration_test_hooks::fail_next_commit();
+        let err = super::graphql_cache_write(
+            app.handle().clone(),
+            app.state(),
+            Some(before.generation),
+            None,
+            None,
+            LABEL_QUERY.into(),
+            None,
+            None,
+            serde_json::json!({"user": {"id": "viewer-1", "runtimeLabel": "after"}}),
+            Some("viewer-1".into()),
+            None,
+            None,
+        )
+        .await
+        .expect_err("injected uncertain commit must fail the in-flight write");
+        assert!(
+            err.contains("transaction outcome is uncertain"),
+            "unexpected error: {err}"
+        );
+
+        // Recovery ran once on lock release and notified webviews.
+        let resets = reset_events.lock().unwrap().clone();
+        assert_eq!(
+            resets,
+            vec![serde_json::json!({
+                "epoch": 1,
+                "resetReason": "storage-reset-required",
+                "openOutcome": "reset-storage-uncertain",
+            })]
+        );
+        let ops = ops_events.lock().unwrap().clone();
+        assert!(
+            ops.iter().any(|event| {
+                event["opIds"]
+                    .as_array()
+                    .is_some_and(|ids| ids.iter().any(|id| id == "client-1:42"))
+            }),
+            "expected registered op to be invalidated on reset: {ops:?}"
+        );
+        let expected_reset_revision = pre_reset_revision.checked_successor().unwrap().to_string();
+        let changed = cache_changed_events.lock().unwrap().clone();
+        assert_eq!(
+            changed,
+            vec![serde_json::json!({
+                "authorityGeneration": null,
+                "revision": expected_reset_revision,
+                "reset": true,
+            })]
+        );
+        let authorities = authority_events.lock().unwrap().clone();
+        assert_eq!(authorities.len(), 1);
+        let recovered_generation = authorities[0].generation;
+        assert_ne!(recovered_generation, before.generation);
+
+        // A second tab's startup (`install_schema` + `current_authority`) succeeds on the fresh DB.
+        inspect.install_schema(&schema).await.unwrap();
+        let after =
+            super::graphql_cache_current_authority(app.state(), "profile".into(), None, None)
+                .await
+                .unwrap();
+        assert_eq!(after.generation, recovered_generation);
+
+        // Calendar range read succeeds and reports the wiped range as a gap to resync.
+        let after_reset =
+            super::graphql_cache_calendar_range(app.state(), range_request.clone(), None)
+                .await
+                .unwrap();
+        let crate::engine::CalendarRangeResultWire::Range { result, .. } = after_reset;
+        assert_eq!(result.gaps.len(), 1, "wiped cache should request resync");
+        assert_eq!(result.freshness, CalendarFreshness::Unknown);
+
+        // Stale generation from before the reset is fenced; the new generation commits cleanly.
+        assert!(
+            super::graphql_cache_calendar_commit(
+                app.handle().clone(),
+                app.state(),
+                Some(before.generation),
+                CalendarCommit {
+                    freshness: Some(CalendarFreshness::Fresh),
+                    ..CalendarCommit::default()
+                },
+            )
+            .await
+            .is_err()
+        );
+
+        super::graphql_cache_calendar_commit(
+            app.handle().clone(),
+            app.state(),
+            Some(recovered_generation),
+            CalendarCommit {
+                coverage: vec![CalendarSpan {
+                    kind: CalendarSpanKind::Timed,
+                    start: 1_000,
+                    end: 2_000,
+                }],
+                freshness: Some(CalendarFreshness::Fresh),
+                ..CalendarCommit::default()
+            },
+        )
+        .await
+        .unwrap();
+
+        let resynced = super::graphql_cache_calendar_range(app.state(), range_request, None)
+            .await
+            .unwrap();
+        let crate::engine::CalendarRangeResultWire::Range { result, .. } = resynced;
+        assert!(
+            result.gaps.is_empty(),
+            "resynced window should be covered again"
+        );
+        assert_eq!(result.freshness, CalendarFreshness::Fresh);
+
+        // Still only one reset event across the whole recovery.
+        assert_eq!(reset_events.lock().unwrap().len(), 1);
+    });
+
+    drop(inspect);
+    app.state::<crate::CacheState>().shutdown().unwrap();
+}
+
+#[test]
+fn stale_pre_reset_rollback_cannot_discard_new_mutation_with_reused_id() {
+    let dir = tempfile::tempdir().unwrap();
+    let schema = labelled("String");
+    let (storage, adoption, _) = super::open_cache(dir.path(), "profile", &schema).unwrap();
+
+    let app = tauri::test::mock_builder()
+        .build(tauri::test::mock_context(tauri::test::noop_assets()))
+        .unwrap();
+    let sync = crate::sync::SyncRuns::default();
+    let recovery = super::build_physical_reset_recovery(
+        app.handle().clone(),
+        dir.path().to_path_buf(),
+        "profile".into(),
+        &sync,
+    );
+    let handle = crate::engine::EngineHandle::with_schema_and_recovery(
+        storage,
+        None,
+        adoption.schema,
+        Some(recovery),
+    );
+
+    pollster::block_on(async {
+        let mutation = "mutation Set($input: SetEntityPropertyInput!) { setEntityProperty(input: $input) { __typename id propertyDefinitionId } }";
+        let variables =
+            serde_json::json!({"input": {"entityId": "owner", "entityType": "DOCUMENT"}})
+                .as_object()
+                .unwrap()
+                .clone();
+        let pre_reset = handle
+            .enqueue_optimistic_mutation(
+                None,
+                "00000000-0000-4000-8000-000000000001".into(),
+                mutation.into(),
+                Some("Set".into()),
+                variables.clone(),
+                serde_json::json!({"setEntityProperty": {"__typename": "GraphqlProperty", "id": "p-1", "propertyDefinitionId": "def-old"}}),
+                vec![],
+                vec![],
+                vec![],
+                1_000,
+                "owner-1".into(),
+                1_000,
+                60_000,
+                None,
+                vec![],
+                None,
+            )
+            .await
+            .unwrap();
+        let crate::engine::InitialMutationClaimWire::Claimed {
+            mutation: old_claim,
+        } = pre_reset.initial_claim
+        else {
+            panic!("expected pre-reset mutation to be claimed");
+        };
+
+        // Trigger physical reset on an uncertain commit.
+        cache_turso::migration_test_hooks::fail_next_commit();
+        assert!(
+            handle
+                .write(crate::engine::WriteRequest {
+                    origin_op_id: None,
+                    registration: None,
+                    query: LABEL_QUERY.into(),
+                    operation_name: None,
+                    variables: serde_json::Map::new(),
+                    data: serde_json::json!({"user": {"id": "viewer-1", "runtimeLabel": "boom"}}),
+                    identity: Some("viewer-1".into()),
+                })
+                .await
+                .is_err()
+        );
+
+        // Replacement DB reuses row ID 1 with the same owner.
+        let post_reset = handle
+            .enqueue_optimistic_mutation(
+                None,
+                "00000000-0000-4000-8000-000000000002".into(),
+                mutation.into(),
+                Some("Set".into()),
+                variables,
+                serde_json::json!({"setEntityProperty": {"__typename": "GraphqlProperty", "id": "p-2", "propertyDefinitionId": "def-new"}}),
+                vec![],
+                vec![],
+                vec![],
+                2_000,
+                "owner-1".into(),
+                2_000,
+                60_000,
+                None,
+                vec![],
+                None,
+            )
+            .await
+            .unwrap();
+        let crate::engine::InitialMutationClaimWire::Claimed {
+            mutation: new_claim,
+        } = post_reset.initial_claim
+        else {
+            panic!("expected post-reset mutation to be claimed");
+        };
+        assert_eq!(new_claim.transaction_id, old_claim.transaction_id);
+        assert_ne!(new_claim.lease_generation, old_claim.lease_generation);
+
+        // A stale rollback from before the reset must be rejected without touching the new row.
+        let err = handle
+            .rollback_optimistic_write(
+                old_claim.transaction_id,
+                "owner-1".into(),
+                old_claim.lease_generation,
+            )
+            .await
+            .expect_err("pre-reset rollback must not match post-reset claim");
+        assert!(err.contains("stale claim"), "unexpected error: {err}");
+
+        let queued = handle.inspect_mutations().await.unwrap();
+        assert_eq!(queued.len(), 1);
+        assert_eq!(queued[0].uuid, "00000000-0000-4000-8000-000000000002");
+        assert_eq!(
+            queued[0]
+                .lease
+                .as_ref()
+                .map(|lease| lease.generation.as_str()),
+            Some(new_claim.lease_generation.as_str())
+        );
+
+        // Settling with the post-reset lease generation succeeds.
+        handle
+            .rollback_optimistic_write(
+                new_claim.transaction_id,
+                "owner-1".into(),
+                new_claim.lease_generation,
+            )
+            .await
+            .unwrap();
+        assert!(handle.inspect_mutations().await.unwrap().is_empty());
+    });
+
+    handle.shutdown().unwrap();
+}
+
+#[test]
+fn failed_physical_reset_attempts_once_per_epoch_without_looping() {
+    use std::sync::{
+        Arc, Mutex,
+        atomic::{AtomicUsize, Ordering},
+    };
+
+    let dir = tempfile::tempdir().unwrap();
+    let schema = labelled("String");
+    let (storage, adoption, _) = super::open_cache(dir.path(), "profile", &schema).unwrap();
+
+    let reopen_calls = Arc::new(AtomicUsize::new(0));
+    let reopen_calls_cb = Arc::clone(&reopen_calls);
+    let outcomes = Arc::new(Mutex::new(Vec::<(u64, bool)>::new()));
+    let outcomes_cb = Arc::clone(&outcomes);
+
+    let handle = crate::engine::EngineHandle::with_schema_and_recovery(
+        storage,
+        None,
+        adoption.schema,
+        Some(crate::engine::PhysicalResetRecovery {
+            authority_scope: Some("profile".into()),
+            reopen: Box::new(move |_| {
+                reopen_calls_cb.fetch_add(1, Ordering::SeqCst);
+                Err("simulated reopen failure".into())
+            }),
+            on_reset: Box::new(move |outcome| {
+                outcomes_cb
+                    .lock()
+                    .unwrap()
+                    .push((outcome.epoch, outcome.recovered));
+            }),
+        }),
+    );
+
+    pollster::block_on(async {
+        cache_turso::migration_test_hooks::fail_next_commit();
+        let first_err = handle
+            .write(crate::engine::WriteRequest {
+                origin_op_id: None,
+                registration: None,
+                query: "{ user { id } }".into(),
+                operation_name: None,
+                variables: serde_json::Map::new(),
+                data: serde_json::json!({"user": {"id": "viewer-1"}}),
+                identity: Some("viewer-1".into()),
+            })
+            .await
+            .expect_err("injected uncertain commit must fail");
+        assert!(first_err.contains("transaction outcome is uncertain"));
+        assert_eq!(reopen_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(*outcomes.lock().unwrap(), vec![(1, false)]);
+
+        // Subsequent operations fail closed without repeating reopen or re-notifying.
+        assert!(handle.current_authority("profile").await.is_err());
+        assert!(handle.current_revision().await.is_err());
+        assert!(
+            handle
+                .read(
+                    None,
+                    "{ user { id } }".into(),
+                    None,
+                    serde_json::Map::new(),
+                    vec![],
+                )
+                .await
+                .is_err()
+        );
+        assert_eq!(reopen_calls.load(Ordering::SeqCst), 1);
+        assert_eq!(*outcomes.lock().unwrap(), vec![(1, false)]);
+    });
+
+    handle.shutdown().unwrap();
+}

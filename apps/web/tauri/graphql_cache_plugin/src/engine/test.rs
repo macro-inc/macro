@@ -68,13 +68,13 @@ fn spawn_handle() -> EngineHandle {
 /// cleanup, as an update finds it when that cleanup was interrupted.
 async fn leave_closed_marker(handle: &EngineHandle, policy: &str) {
     let mut state = handle.inner.lock().await;
-    let current = state.engine.current_authority("profile").await.unwrap();
+    let engine = state.engine_mut().unwrap();
+    let current = engine.current_authority("profile").await.unwrap();
     let marker = serde_json::json!({
         "identity": current.identity, "account": current.account,
         "generation": uuid::Uuid::now_v7(), "policy": policy, "ready": false,
     });
-    state
-        .engine
+    engine
         .put_records_with_projections(
             None,
             vec![(
@@ -94,7 +94,7 @@ async fn leave_closed_marker(handle: &EngineHandle, policy: &str) {
         .await
         .unwrap();
     // The engine reads the marker again, as it does after a restart.
-    state.engine.external_reset().unwrap();
+    engine.external_reset().unwrap();
 }
 
 #[test]
@@ -818,7 +818,12 @@ fn quiet_engine_checkpoints_the_wal_off_the_command_path() {
             std::thread::sleep(std::time::Duration::from_millis(5));
         }
         let state = block_on(handle.inner.lock());
-        let checkpoint = state.engine.storage().checkpoint_if_due().unwrap();
+        let checkpoint = state
+            .engine()
+            .unwrap()
+            .storage()
+            .checkpoint_if_due()
+            .unwrap();
         if checkpoint.wal_frames >= 500 {
             due = Some(checkpoint);
             break;
