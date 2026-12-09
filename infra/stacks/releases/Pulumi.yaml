@@ -1,0 +1,3 @@
+name: releases
+runtime: nodejs
+description: Private release artifact storage and CloudFront delivery for releases.macro.com
