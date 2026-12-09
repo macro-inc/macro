@@ -28,7 +28,8 @@ The main Tasks list (List layout, not project or CRM task lists) starts with the
 
 `Go to Tasks` → `/app/component/tasks`. Task views: `My tasks`, `All tasks`, and `Created by me`.
 The single-row desktop header contains the title, `Filter`, a separate
-`Task layout` single-select icon group for `List`, `Board`, and enabled `Gantt`,
+`Task layout` single-select icon group for `List`, `Board`, enabled `Tree`, and
+enabled `Gantt`,
 `Sort`, `Group`, `New`, and an expandable Search icon
 (`Ctrl+F` opens it). A pane too narrow for those actions hides the layout
 group, then Sort and Group, before New or Search would leave the pane; each
@@ -174,15 +175,16 @@ Filters (including Tags). The mobile bottom dock has **+ Task** and Search,
 with no floating Ask AI input.
 Mobile does not show the separate layout, sort, group, and filter toolbar.
 Use the compact sliders drawer for task-list controls; project task lists use the
-same drawer. Mobile supports List only. Opening a Board or Gantt link, or
-restoring either layout, automatically selects List and replaces that host's
+same drawer. Mobile supports List only. Opening a Board, Tree or Gantt link, or
+restoring one of those layouts, automatically selects List and replaces that host's
 layout URL parameter without adding history or clearing search, sorting,
 grouping, or filters. Desktop supports List and Board, plus Gantt when the
 PostHog `enable-gantt` flag is enabled, or when running the local hot-reload
 preview. This flag also gates project-task and Projects collection timelines. When the flag is disabled or still loading,
 saved Gantt layouts and Gantt URLs render List without clearing the selected
 layout, so enabling the flag restores Gantt. The local override is
-`VITE_ENABLE_GANTT=true` (or `false` to force it off).
+`VITE_ENABLE_GANTT=true` (or `false` to force it off). Tree follows the same
+rules behind its own flag; see [Tree layout](#tree-layout).
 
 **Keyboard:** **H** and **←** collapse the focused item or its parent group.
 On a focused group header, **H** collapses only that group; pressing it again
@@ -838,7 +840,72 @@ Exercise these flows at desktop, phone, and tablet widths. Verify the touch head
 Also return a malformed definition from create or from another row's update: the selected view must remain accessible. Advance the selected view's revision while a duplicate saves; completion must not navigate away. Ordinary creation retains current facets even if its confirmed definition differs.
 Verify mixed supported and invalid entries, unsupported fields, conflicting tag bindings, and an unknown version. Supported conditions must immediately filter results while the danger banner stays visible. If none apply, verify unfiltered tasks, including closed tasks. Confirm the saved definition is unchanged on load, reset, and navigation, and permission failures still show an unavailable state without querying tasks.
 Verify banner cleanup on desktop and mobile, including an entirely unsupported definition. Confirm that only owners see the action, temporary filter edits stay unsaved, sharing stays unchanged, and failed or conflicting writes retain the original definition and warning.
-Verify layout-only, grouping-only, and sort-only save/reset, duplicate and reload, sort direction, mobile list fallback without overwriting a saved board/Gantt layout, and delayed saves while presentation changes. Older views without grouping default to Priority. A future filter, layout, grouping, sort, or version must warn and block ordinary Save changes without altering the original; explicit cleanup remains available.
+Verify layout-only, grouping-only, and sort-only save/reset, duplicate and reload, sort direction, mobile list fallback without overwriting a saved board/Tree/Gantt layout, and delayed saves while presentation changes. Older views without grouping default to Priority. A future filter, layout, grouping, sort, or version must warn and block ordinary Save changes without altering the original; explicit cleanup remains available.
+
+## Tree layout
+
+Choose **Tree** in the **Task layout** group, after **Board**, to nest each
+subtask under its parent task. The same button is in a project's Tasks tab
+and in the CRM task lists (Sales Tasks and a record's Tasks tab).
+Tree is the List layout with nesting: Filter, Sort, Group and search work as
+they do in List. Selecting Tree persists in `tasks.layout` or
+`projectTasks.layout`, and a saved view can store it.
+
+Tree is desktop only, behind the PostHog `enable-task-tree` flag. The flag is
+on in development builds; `VITE_ENABLE_TASK_TREE=true` (or `false`) overrides
+it.
+
+- Flag off or still loading: there is no Tree button. A Tree URL
+  (`?s0.tasks.layout=tree`) or a saved Tree view shows List and keeps the
+  stored layout, so enabling the flag restores Tree.
+- Touch: there is no Tree control. A Tree link shows List and replaces the
+  layout URL parameter, as for Board and Gantt. A saved view shows List and
+  keeps its stored Tree layout.
+
+What to check in Tree:
+
+- **Nesting.** A subtask sits under its parent, one indent step for each
+  level, with thread lines from the parent to its subtasks. Nesting is inside
+  each group: with **Group** set, a subtask nests only under a parent in the
+  same group. Top-level tasks and the subtasks of one parent keep the sort order.
+- **Parent name.** A subtask whose parent is not a row of its group is a
+  top-level row with no thread line. It shows its parent's name in a pill on
+  the row. A subtask under its parent shows no pill.
+- **Expand and collapse.** A task with subtasks has a caret, named
+  `Subtasks of <task>`. Click it to hide or show the subtasks; the click does
+  not open the task. With the row focused, **←** collapses it, and **→** or
+  **L** expands it. **←** on a collapsed task, or on a task without subtasks,
+  collapses its group. A collapsed task is collapsed in every group. It stays
+  collapsed through Back and Forward, and expands again after a reload.
+- **Add subtask.** Right-click a task and choose **Add subtask**. The task
+  expands and the task composer opens with that task as Parent task. The item
+  is in the Tree layout only, and only where the list can create tasks.
+- **Drag.** Drag a task onto another task to make it a subtask. The target
+  expands at the drop. A drag from a selection moves every selected task; a
+  selected subtask of a selected task stays under it. A drop on the task's own
+  subtask moves nothing, at any depth, when every task between them is
+  loaded. A drag with **Alt** held moves nothing.
+
+Limits:
+
+- The tree shows only the tasks that match the filters. It does not load a
+  filtered-out parent or subtask to complete a branch.
+- A parent shows the subtasks that its group has loaded so far. More can
+  appear under it when the group loads more tasks.
+- A subtask whose parent is filtered out, or in another group, sits at the
+  top level with its parent's name.
+- No drag moves a subtask back to the top level. Clear **Parent task** in the
+  task's Properties panel.
+- The drop reads a task's parents from the loaded tasks only. When a task
+  between the dragged task and the target is filtered out or not loaded, a
+  drop on the dragged task's own subtask is accepted and stores a loop. Each
+  task in a loop then shows as a top-level row.
+- A CRM record's Tasks tab nests rows and has carets, but takes no drop and
+  has no **Add subtask**.
+
+The functional browser test mounts the real layout switcher and task list
+over five synthetic tasks, with the data source and HTTP replaced. Run from
+`apps/web`: `just test-functional task-tree.spec.ts`.
 
 ## Gantt layout
 

@@ -73,6 +73,7 @@ export default defineConfig(async (environment) => {
             directory,
             'settings-search-target/index.html'
           ),
+          taskTree: resolve(directory, 'task-tree/index.html'),
         },
       },
     },

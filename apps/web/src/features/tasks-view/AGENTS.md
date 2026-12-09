@@ -40,9 +40,11 @@ shared app GraphQL provider.
   and fences completions by account, navigation, and filter edits.
 - Mark row opens via `features/notifications/mark-row-seen.ts`. Close menus
   before opening mobile action dialogs (`onCloseAutoFocus`).
+- Tree: branch on `state.layout`, not the flag; `source.items()` is pre-nested.
 
 ## Checks
 
 From `apps/web`:
 
 - `bun run test src/features/tasks-view`
+- `just test-functional task-tree.spec.ts` (the Tree layout in Chromium)

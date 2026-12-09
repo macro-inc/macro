@@ -10,6 +10,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import GanttIcon from '@icon/system/regular/chart-gantt.svg';
 import BoardIcon from '@icon/system/regular/kanban.svg';
 import ListIcon from '@icon/system/regular/list-bullets.svg';
+import TreeIcon from '@icon/system/regular/tree-structure.svg';
 import { useStartDateEnabled } from '@property/hooks/useStartDateEnabled';
 import { ButtonGroup, cn } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
@@ -25,7 +26,7 @@ import { TaskDueDateRangeDialog } from './task-due-date-range-dialog';
 export type TasksControlsProps = {
   /** On touch, the filter trigger sits in an in-flow header row. */
   inline?: boolean;
-  /** Hides the layout switch (List, Board, Gantt) when the header has no room. */
+  /** Hides the layout switch (List, Board, Tree, Gantt) when the header has no room. */
   hideLayout?: boolean;
   /** Hides the view options (sort, group) when the header has no room. */
   hideViewOptions?: boolean;
@@ -50,7 +51,8 @@ function DesktopTasksControls(
 ) {
   const startDates = useStartDateEnabled();
   const panel = useSplitPanelOrThrow();
-  const { state, setPrimarySort, setState, ganttEnabled } = useTasksView();
+  const { state, setPrimarySort, setState, ganttEnabled, treeEnabled } =
+    useTasksView();
   const filters = useTaskFilters();
   const [openMenu, setOpenMenu] = createSignal<'filters' | 'sort'>();
   let filterTrigger: HTMLButtonElement | undefined;
@@ -147,6 +149,18 @@ function DesktopTasksControls(
           >
             <BoardIcon class="size-4" />
           </ButtonGroup.Button>
+          <Show when={treeEnabled()}>
+            <ButtonGroup.Button
+              aria-label="Tree"
+              tooltip="Tree"
+              variant="ghost"
+              size="icon-md"
+              aria-pressed={state.layout === 'tree'}
+              onClick={() => setState('layout', 'tree')}
+            >
+              <TreeIcon class="size-4" />
+            </ButtonGroup.Button>
+          </Show>
           <Show when={ganttEnabled()}>
             <ButtonGroup.Button
               aria-label="Gantt"

@@ -92,7 +92,7 @@ domain match without a stored property does not add a display pill. The row
 uses shared property previews rather than a separate association lookup.
 Verify these interactions at desktop and phone widths.
 Sales Tasks use the normal Tasks filters (status, priority, assignee, creator,
-and tags), sorting and grouping, with list/board/Gantt layouts when enabled. Touch
+and tags), sorting and grouping, with list/board/tree/Gantt layouts when enabled. Touch
 uses the normal list and filter drawer. The default is open tasks grouped by date.
 Sales Email exposes the normal read/done, attachment, calendar and tag filters. Sales
 Notes has creator/tag filters and Sales Calls has audience/tag filters. Sales Notes' creator chooser

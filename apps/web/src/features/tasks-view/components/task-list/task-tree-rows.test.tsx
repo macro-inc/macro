@@ -11,7 +11,6 @@ import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { PaneScope } from '@app/lib/split-router/solid/pane-scope';
 import { taskDetailRoute, tasksSplitRoute } from '@app/routes/routes';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
-import { visibleTreeRows } from '@app/util/tree';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import { ItemDndProvider } from '@components/app/ItemDragAndDrop';
 import {
@@ -34,7 +33,7 @@ import { setActiveScope } from '@core/hotkey/state';
 import type { BlockOrchestrator } from '@core/orchestrator';
 import type { TaskEntityWithProperties } from '@entity/types/entity';
 import type { NotificationSource } from '@notifications';
-import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
+import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { TagSetsProvider } from '@property/tags/tag-sets-context';
 import { queryClient } from '@queries/client';
 import { MutationUndoProvider } from '@queries/undo';
@@ -44,14 +43,8 @@ import type {
 } from '@service-storage/graphql/generated/graphql';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
-import { createMemo, createRoot } from 'solid-js';
+import { createRoot } from 'solid-js';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
-import { buildTaskTree } from '../../core/task-tree';
-import type {
-  TasksDataSource,
-  TasksDataSourceItem,
-  UseTasksDataSourceOptions,
-} from '../../queries/use-tasks-query';
 import { TasksContent } from '../../tasks-content';
 import {
   type TasksViewContext,
@@ -59,7 +52,12 @@ import {
   type TasksViewProviderProps,
   useTasksView,
 } from '../../tasks-view-context';
-import { boardEntity, boardProperty } from '../../tests/task-board-fixture';
+import {
+  GROUP_ROW,
+  groupSource,
+  rowOf,
+  task,
+} from '../../tests/task-tree-source';
 import type { TaskCreateOptions, TasksViewState } from '../../types';
 
 // The flag reads its override when its module loads.
@@ -102,11 +100,6 @@ Object.defineProperty(document, 'elementFromPoint', {
 /** What the composer calls to save its task. */
 type CreateTask = typeof createTaskWithProperties;
 
-const GROUP = PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
-const GROUP_ROW = `group:${GROUP}`;
-const COLLAPSED_GROUP = PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS;
-/** A row's ID is not its task's ID, as in the real data source. */
-const rowOf = (taskId: string) => `row:${taskId}`;
 const OUTSIDE_PARENT = '01a0cf92-3101-7e21-9a20-6e21058d20e0';
 
 /** The service's answer to a name lookup: each task named after its ID. */
@@ -179,90 +172,6 @@ vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
   nameLookups.push(request);
   return Response.json({ data: previewsOf(['parent', OUTSIDE_PARENT]) });
 });
-
-function task(id: string, parentId?: string): TaskEntityWithProperties {
-  if (!parentId) return boardEntity(id);
-  return boardEntity(id, [
-    boardProperty(SYSTEM_PROPERTY_IDS.PARENT_TASK, {
-      type: 'EntityReference',
-      value: [{ entity_id: parentId, entity_type: 'TASK' }],
-    }),
-  ]);
-}
-
-/**
- * The rows the tasks data source gives the list for one group of `tasks`:
- * tree order, tree positions and collapsed rows hidden in the tree layout,
- * input order in the others. Only loading from the service is left out.
- */
-function groupSource(
-  tasks: TaskEntityWithProperties[],
-  options: UseTasksDataSourceOptions,
-  /** Loaded tasks of a second group, which is collapsed. */
-  collapsedGroupTasks: TaskEntityWithProperties[] = []
-): TasksDataSource {
-  const entries = createMemo(() =>
-    options.tree?.() ? buildTaskTree(tasks) : undefined
-  );
-  const header: TasksDataSourceItem = {
-    kind: 'group-header',
-    id: GROUP_ROW,
-    groupId: GROUP,
-    label: 'Not started',
-    count: tasks.length,
-  };
-  const row = (
-    entity: TaskEntityWithProperties,
-    groupId: string = GROUP
-  ): TasksDataSourceItem => ({
-    kind: 'entity',
-    id: rowOf(entity.id),
-    entity,
-    groupId,
-  });
-  const collapsedHeader: TasksDataSourceItem = {
-    kind: 'group-header',
-    id: `group:${COLLAPSED_GROUP}`,
-    groupId: COLLAPSED_GROUP,
-    label: 'In progress',
-    count: collapsedGroupTasks.length,
-  };
-  const collapsedGroup =
-    collapsedGroupTasks.length > 0 ? [collapsedHeader] : [];
-  // A memo, as in the real source: a row keeps its identity, and so its
-  // mounted row and open menu, until the rows change.
-  const items = createMemo(() => {
-    if (!options.isGroupExpanded(GROUP)) return [header, ...collapsedGroup];
-    const tree = entries();
-    const shown = tree
-      ? visibleTreeRows(tree, options.isTaskCollapsed ?? (() => false)).map(
-          (entry) => entry.task
-        )
-      : tasks;
-    return [header, ...shown.map((task) => row(task)), ...collapsedGroup];
-  });
-  return {
-    items,
-    // Every loaded row, whatever is collapsed.
-    boardRows: () => [
-      header,
-      ...tasks.map((task) => row(task)),
-      ...collapsedGroup,
-      ...collapsedGroupTasks.map((task) => row(task, COLLAPSED_GROUP)),
-    ],
-    treeMeta: (rowId) =>
-      entries()?.find((entry) => rowOf(entry.task.id) === rowId),
-    isLoading: () => false,
-    isFetching: () => false,
-    isLoadingMore: () => false,
-    error: () => undefined,
-    refresh: async () => {},
-    hasMore: () => false,
-    loadMore: async () => {},
-    loadMoreGroup: async () => {},
-    sortsSearchResults: false,
-  };
-}
 
 // jsdom cannot scroll; a closing menu puts the page's scroll back.
 const scrollTo = vi.spyOn(window, 'scrollTo').mockImplementation(() => {});

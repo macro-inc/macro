@@ -229,6 +229,12 @@ unsupported sort entries are skipped, preserving supported order,
 with updated-at descending used when no supported sort remains. Mobile and
 feature-flag fallbacks never replace the raw selected layout on save.
 
+Task layouts are `list`, `board`, `gantt`, and `tree`. Tree nests each subtask
+under its parent task and is a saved layout like the others. With the
+`enable-task-tree` flag off or still loading, and on touch, a saved Tree view
+renders List and keeps `tree` as its stored layout. Which tasks are collapsed
+in the tree is not part of the definition.
+
 Apply supported conditions immediately, omitting unsupported or malformed entries
 and conflicting tag bindings. Show a danger-colored banner above the results that
 identifies skipped filters or view settings without an additional description. If no supported
