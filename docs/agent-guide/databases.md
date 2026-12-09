@@ -164,7 +164,10 @@ Deal Stage) no longer surface on company property reads or company definition
 listings, whether or not recorded in `crm_retired_company_deal_definitions` (so
 deferred or unmappable legacy values do not appear on Properties either);
 non-company entities keep same-name fields, and stored archived values stay
-private on the company until restore copies them transactionally. Pipeline rows
+private on the company until restore copies any mappable deal values
+transactionally (an archived company whose only legacy value is an unmapped
+system Stage—leaving resolved stage, owner, and revenue all null—restores
+without creating a pipeline entry and stays hidden). Pipeline rows
 and their other cells are not hidden when a Company reference becomes inaccessible.
 The pipeline can be renamed, customized or trashed normally.
 

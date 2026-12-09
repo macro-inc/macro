@@ -57,7 +57,10 @@ pipeline access hides the Company reference from members, not the other cells.
 Stored values remain in place on the company without surfacing in company
 property reads. Restore takes the copy lock before the company row lock and, in
 the same transaction as visibility, contact restore and email eligibility,
-copies the legacy deal. A failed copy rolls restore back. The existing team
+copies any mappable legacy deal (an archived company whose only legacy value is
+an unmapped system Stage, leaving resolved stage, owner and revenue all null,
+restores without creating a pipeline entry and stays hidden on company property
+reads). A failed copy rolls restore back. The existing team
 domain exclusions and consent-aware email history behavior remain in effect.
 Restores without legacy values also take the global copy lock. A long-running
 copy can make one time out (15 seconds when the caller has no statement
@@ -71,7 +74,8 @@ copy with at most 100 explicit ids, and commits each batch. The nontransactional
 SQLx migration consists of that single CALL. A restart is safe. Each batch skips
 locked company rows and rechecks visibility under a share lock, preventing archive
 from committing partway through its copy. Busy append pipelines are deferred after
-five seconds; their source values remain readable for a later pass. Contention on
+five seconds; their stored source values stay in place (hidden from company
+property reads) for a later pass. Contention on
 the global copy lock instead aborts the procedure before advancing its page;
 rerun the CALL after the competing copy finishes. Earlier pages stay committed.
 Restore uses
@@ -82,8 +86,8 @@ every legacy company deal field covered by the write freeze
 (`is_company_deal_definition`: system Stage, Owner, Revenue and any team
 single-select `Deal Stage`), regardless of whether the ledger or
 `crm_retired_company_deal_definitions` records it. Stored values are not
-deleted, so restoring an archived company still copies its deal and cleanup's
-stricter deletion proof below stays unchanged. Other entity types are never
+deleted, so restoring an archived company still copies any mappable deal and
+cleanup's stricter deletion proof below stays unchanged. Other entity types are never
 hidden by company deal rules: contact/task/document/database-row reads,
 catalogs and writes keep same-name fields, and companies keep user-owned or
 non-single-select `Deal Stage` fields. Value writes to the legacy fields remain

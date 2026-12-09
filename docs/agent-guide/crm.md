@@ -136,9 +136,11 @@ Company icons use the logo resolved for the primary (earliest-created) domain ac
 Deals are pipeline entries. Legacy company deal fields (system Stage, Owner,
 Revenue and team single-select Deal Stage) are hidden unconditionally from
 company property reads and company definition listings while remaining frozen
-to writes; stored values stay in place on the company until restore copies an
-archived company's deal into the team's **Company deals** pipeline atomically
-with visibility and email eligibility. Verify restore refreshes the open
+to writes; stored values stay in place on the company so restore can copy any
+mappable deal on an archived company into the team's **Company deals** pipeline
+atomically with visibility and email eligibility (an archived company whose
+only legacy value is an unmapped system Stage restores without a copy and stays
+hidden). Verify restore refreshes the open
 Properties panel and pipeline list. The Customer and Last
 Interaction column headers sort: the first click sorts by name A to Z or by
 newest interaction, the next click reverses it, and the arrow turns up. Only
