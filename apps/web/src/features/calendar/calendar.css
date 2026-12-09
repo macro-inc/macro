@@ -1293,6 +1293,13 @@ html[data-touch-device="true"] .calendar-view-content {
 	background: var(--color-accent);
 }
 
+/* Task blocks and timed due pins take keyboard focus; the focus ring marks it,
+   so FullCalendar's dark overlay on a focused event stays off them. */
+.calendar-view .fc .fc-event.calendar-task-session,
+.calendar-view .fc .fc-event.calendar-task-due {
+	--fc-event-selected-overlay-color: transparent;
+}
+
 @media (hover: hover) {
 	.calendar-view .fc .fc-event.calendar-task-session:hover:not(.fc-event-dragging) .fc-event-resizer {
 		display: block;
