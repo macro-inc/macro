@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14985
 title: "fix(notifications): keep e on the clicked row when the pointer moves"
 date: 2026-12-09
 area: "notifications"
@@ -21,7 +21,7 @@ source: written
 
 # fix(notifications): keep e on the clicked row when the pointer moves
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14985](https://github.com/macro-inc/macro/pull/14985).
 
 ## Symptom
 
