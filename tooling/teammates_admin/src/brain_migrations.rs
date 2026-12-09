@@ -14,7 +14,7 @@ use macro_user_id::user_id::MacroUserIdStr;
 use serde::Serialize;
 use service_urls::AgentGitServiceUrl;
 
-use crate::cli::{Context, Exit, Failure, Outcome};
+use crate::cli::{Context, Exit, Failure, Outcome, parse_user_id};
 use crate::table;
 
 #[derive(Debug, Subcommand)]
@@ -22,7 +22,7 @@ pub(crate) enum BrainMigrationCommand {
     /// Show one teammate's migration answers.
     Status {
         /// The teammate's Macro user ID.
-        #[arg(value_parser = parse_agent)]
+        #[arg(value_parser = parse_user_id)]
         agent: MacroUserIdStr<'static>,
         /// A file holding the internal API key for the selected environment.
         #[arg(long)]
@@ -107,10 +107,6 @@ fn client_failure(error: AgentGitClientError) -> Failure {
         }
         AgentGitClientError::Request(_) => Failure::failed(error),
     }
-}
-
-fn parse_agent(value: &str) -> Result<MacroUserIdStr<'static>, &'static str> {
-    MacroUserIdStr::try_from(value.to_owned()).map_err(|_| "expected a Macro user ID")
 }
 
 #[derive(Serialize)]

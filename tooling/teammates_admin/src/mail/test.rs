@@ -8,7 +8,7 @@ fn at(time: &str) -> DateTime<Utc> {
 
 #[test]
 fn the_listing_shows_whose_each_mailbox_is_and_counts_them() {
-    let ada = agent_id("macro|ada@agents.macro.invalid").unwrap();
+    let ada = parse_user_id("macro|ada@agents.macro.invalid").unwrap();
     let mailboxes = vec![
         MailboxView {
             id: "inbox-ada".to_owned(),
@@ -43,6 +43,6 @@ fn the_listing_shows_whose_each_mailbox_is_and_counts_them() {
 
 #[test]
 fn an_agent_id_is_parsed_and_anything_else_refused() {
-    assert!(agent_id("macro|ada@agents.macro.invalid").is_ok());
-    assert!(agent_id("ada").is_err());
+    assert!(parse_user_id("macro|ada@agents.macro.invalid").is_ok());
+    assert!(parse_user_id("ada").is_err());
 }
