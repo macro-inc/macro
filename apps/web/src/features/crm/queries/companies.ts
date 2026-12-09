@@ -46,6 +46,7 @@ import type {
 import { crmKeys } from './keys';
 import { inputCanIncludeCrm, inputCanIncludeCrmContacts } from './list-refresh';
 import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
+import { hasRecordData } from './record-ready-gate';
 import {
   updateVisibilityDetails,
   visibilityDetailsFilter,
@@ -108,9 +109,8 @@ export function useCompanyQuery(
   );
 
   const company = createMemo<CrmCompanyEntity | undefined>(() => {
-    const data = query.isSuccess ? query.data : undefined;
-    if (!data) return undefined;
-    return responseToEntity(data);
+    if (!hasRecordData(query)) return undefined;
+    return responseToEntity(query.data);
   });
 
   return { query, company };

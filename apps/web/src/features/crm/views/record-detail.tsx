@@ -1,4 +1,5 @@
 import { ViewBreadcrumbs } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { SidePanel } from '@components/app/side-panel';
 import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import {
@@ -9,7 +10,7 @@ import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { Button, Tooltip } from '@ui';
+import { Tooltip } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -23,6 +24,7 @@ import {
   Suspense,
   untrack,
 } from 'solid-js';
+import { RecordDetailError } from '../components/record-error';
 import { CrmRecordSkeleton } from '../components/record-skeleton';
 import { RecordTabs } from '../components/record-tabs';
 import { useCrmContext } from '../context/crm-context';
@@ -53,7 +55,7 @@ export function createRecordName(record: CrmRecordRef): () => string {
   }
   const query = useContactQuery(() => record.id);
   return () => {
-    const contact = query.isSuccess ? query.data : undefined;
+    const contact = query.data;
     return contact?.name ?? contact?.email ?? fallback;
   };
 }
@@ -237,6 +239,12 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                         companyId={record.id}
                         section={companySection()}
                         headerToggle={false}
+                        onBack={back}
+                        backLabel={
+                          trail().length > 1
+                            ? t('crmRecord.goBack')
+                            : t('crmRecord.backToView')
+                        }
                         onOpenPipeline={props.onOpenPipeline}
                         onShowEmails={() => props.onSectionChange('emails')}
                         onMerged={(id) =>
@@ -256,6 +264,12 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                       contactId={record.id}
                       section={contactSection()}
                       headerToggle={false}
+                      onBack={back}
+                      backLabel={
+                        trail().length > 1
+                          ? t('crmRecord.goBack')
+                          : t('crmRecord.backToView')
+                      }
                       onOpenPipeline={props.onOpenPipeline}
                       onShowEmails={() => props.onSectionChange('emails')}
                       onMerged={(id) =>
@@ -284,10 +298,22 @@ function RecordContent(props: {
   onBack: () => void;
   children: JSX.Element;
 }) {
-  const query =
+  const source =
     props.record.type === 'company'
-      ? useCompanyQuery(() => props.record.id).query
-      : useContactQuery(() => props.record.id);
+      ? (() => {
+          const company = useCompanyQuery(() => props.record.id);
+          return {
+            query: company.query,
+            hasData: () => Boolean(company.company()),
+          };
+        })()
+      : (() => {
+          const contact = useContactQuery(() => props.record.id);
+          return {
+            query: contact,
+            hasData: () => contact.data !== undefined,
+          };
+        })();
   // The Discussion reads its linked message from these params; each request,
   // a new `seek`, scrolls to it again.
   const params = createParamsState();
@@ -306,11 +332,13 @@ function RecordContent(props: {
     )
   );
   const error = (onRetry: () => void) => (
-    <DetailError
+    <RecordDetailError
+      record={props.record.type}
       onRetry={onRetry}
       onBack={props.onBack}
-      record={props.record.type}
-      nested={props.nested}
+      backLabel={
+        props.nested ? t('crmRecord.goBack') : t('crmRecord.backToView')
+      }
     />
   );
   return (
@@ -321,8 +349,8 @@ function RecordContent(props: {
       }}
     >
       <Show
-        when={!query.isError}
-        fallback={error(() => fireAndForget(query.refetch(), 'crm'))}
+        when={!(source.query.isError && !source.hasData())}
+        fallback={error(() => fireAndForget(source.query.refetch(), 'crm'))}
       >
         <Suspense
           fallback={
@@ -333,26 +361,5 @@ function RecordContent(props: {
         </Suspense>
       </Show>
     </ErrorBoundary>
-  );
-}
-
-function DetailError(props: {
-  onRetry: () => void;
-  onBack: () => void;
-  record: CrmRecordRef['type'];
-  nested: boolean;
-}) {
-  return (
-    <div class="flex size-full flex-col items-center justify-center gap-3 text-sm text-ink-muted">
-      <p>This {props.record} couldn’t be loaded.</p>
-      <div class="flex gap-2">
-        <Button variant="secondary" size="sm" onClick={props.onRetry}>
-          Try again
-        </Button>
-        <Button variant="ghost" size="sm" onClick={props.onBack}>
-          {props.nested ? 'Go back' : 'Back to view'}
-        </Button>
-      </div>
-    </div>
   );
 }

@@ -7,6 +7,7 @@ import {
 import { useOpenMergedRecord } from '@app/features/crm/crm-merged-record';
 import {
   type CrmRecordBlockProps,
+  createRecordBackAction,
   createRecordSection,
   followRecordCommentLink,
   mergedRecordBlockContent,
@@ -45,6 +46,7 @@ export function ContactBlockAdapter(props: CrmRecordBlockProps) {
     id: contactId,
   });
   const panel = useSplitPanelOrThrow();
+  const back = createRecordBackAction(panel.handle, 'contact');
   const chooseSection = (next: ContactSection) => {
     setSection(next);
     // Opening a file swaps this block out without leaving its history
@@ -106,6 +108,8 @@ export function ContactBlockAdapter(props: CrmRecordBlockProps) {
         <Contact
           contactId={contactId}
           section={section()}
+          onBack={back.goBack}
+          backLabel={back.label()}
           onShowEmails={() => setSection('emails')}
           onMerged={(id) => openMerged({ type: 'contact', id })}
         />

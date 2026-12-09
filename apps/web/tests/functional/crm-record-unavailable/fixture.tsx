@@ -1,0 +1,427 @@
+import '../../../src/index.css';
+import {
+  type CrmContext,
+  CrmProvider,
+} from '@app/features/crm/context/crm-context';
+import type { CrmContact } from '@app/features/crm/core/contact';
+import type {
+  CompanySection,
+  ContactSection,
+} from '@app/features/crm/core/record';
+import {
+  createRecordBackAction,
+  type RecordBackHandle,
+} from '@app/features/crm/crm-record-block';
+import { useCompanyQuery } from '@app/features/crm/queries/companies';
+import { useContactQuery } from '@app/features/crm/queries/contacts';
+import type { CrmRecordDependencies } from '@app/features/crm/queries/dependencies';
+import { crmKeys } from '@app/features/crm/queries/keys';
+import { withReadyGate } from '@app/features/crm/queries/record-ready-gate';
+import { Company } from '@app/features/crm/views/company-detail';
+import { Contact } from '@app/features/crm/views/contact-detail';
+import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
+import { PosthogProvider } from '@app/lib/analytics/posthog';
+import {
+  createParamsState,
+  ParamsProvider,
+} from '@core/component/ParamsProvider';
+import { UserContextProvider } from '@core/context/user';
+import { fireAndForget } from '@core/util/fireAndForget';
+import type { BaseFetchErrorCode } from '@core/util/safeFetch';
+import type { storageServiceClient } from '@service-storage/client';
+import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
+import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
+import { MemoryRouter, Route } from '@solidjs/router';
+import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
+import { DEFAULT_THEMES } from '@theme/constants';
+import { applyTheme } from '@theme/utils/themeUtils';
+import { err, ok } from 'neverthrow';
+import { createSignal, Show } from 'solid-js';
+import { render } from 'solid-js/web';
+
+type RecordKind = 'company' | 'contact';
+type FetchBehavior = 'hold' | 'ok' | BaseFetchErrorCode;
+
+const SAMPLE_COMPANY: CrmCompanyResponse = {
+  id: 'company-1',
+  teamId: 'team-1',
+  name: 'Example Co',
+  hidden: false,
+  emailSync: true,
+  domains: [
+    {
+      id: 'domain-1',
+      companyId: 'company-1',
+      domain: 'example.test',
+      createdAt: '2026-12-08T12:00:00Z',
+    },
+  ],
+  createdAt: '2026-12-08T12:00:00Z',
+  updatedAt: '2026-12-08T12:00:00Z',
+  contacts: [],
+};
+
+const SAMPLE_CONTACT: CrmContactDetailResponse = {
+  id: 'contact-1',
+  companyId: 'company-1',
+  name: 'Example Contact',
+  email: 'contact@example.test',
+  hidden: false,
+  createdAt: '2026-12-08T12:00:00Z',
+  updatedAt: '2026-12-08T12:00:00Z',
+  firstInteraction: '2026-12-08T12:00:00Z',
+  lastInteraction: '2026-12-08T12:00:00Z',
+};
+
+const emptyList = {
+  isPending: false,
+  isEnabled: true,
+  isLoading: false,
+  data: { entities: [] },
+  hasNextPage: false,
+  isFetchingNextPage: false,
+  isError: false,
+  isFetchNextPageError: false,
+  fetchNextPage: async () => undefined,
+  refetch: async () => undefined,
+};
+
+const noopMutation = {
+  isPending: false,
+  mutate: () => undefined,
+  mutateAsync: async () => undefined,
+};
+
+const queryClient = new QueryClient({
+  defaultOptions: { queries: { retry: false } },
+});
+
+function CrmRecordUnavailableFixture() {
+  const queryParams = new URLSearchParams(window.location.search);
+  const initialRecord: RecordKind =
+    queryParams.get('record') === 'contact' ? 'contact' : 'company';
+  const initialHistory = queryParams.get('history') === '1';
+  const initialBehavior: FetchBehavior =
+    queryParams.get('phase') === 'error' ? 'UNAUTHORIZED' : 'hold';
+
+  const [record] = createSignal<RecordKind>(initialRecord);
+  const [section, setSection] = createSignal<CompanySection | ContactSection>(
+    'overview'
+  );
+  const [hasHistory] = createSignal(initialHistory);
+  const [readCount, setReadCount] = createSignal(0);
+  const [refetchSettledCount, setRefetchSettledCount] = createSignal(0);
+  const [backLog, setBackLog] = createSignal<string[]>([]);
+
+  let nextBehavior: FetchBehavior = initialBehavior;
+  const heldResolvers: Array<(behavior: 'ok' | BaseFetchErrorCode) => void> =
+    [];
+
+  const readRecord = async <T,>(value: T) => {
+    setReadCount((count) => count + 1);
+    const current = nextBehavior;
+    const decision =
+      current === 'hold'
+        ? await new Promise<'ok' | BaseFetchErrorCode>((resolve) => {
+            heldResolvers.push(resolve);
+          })
+        : current;
+    return decision === 'ok'
+      ? ok(value)
+      : err([{ code: decision, message: decision }]);
+  };
+
+  const failInitialRead = () => {
+    nextBehavior = 'UNAUTHORIZED';
+    while (heldResolvers.length > 0) heldResolvers.shift()?.('UNAUTHORIZED');
+  };
+
+  const allowRetryRecovery = () => {
+    nextBehavior = 'ok';
+  };
+
+  const failBackgroundRefetch = async (code: BaseFetchErrorCode) => {
+    nextBehavior = code;
+    const queryKey =
+      initialRecord === 'company'
+        ? crmKeys.company(SAMPLE_COMPANY.id).queryKey
+        : crmKeys.contact(SAMPLE_CONTACT.id).queryKey;
+    await queryClient.refetchQueries({ queryKey });
+    setRefetchSettledCount((count) => count + 1);
+  };
+
+  const storage = new Proxy<Partial<typeof storageServiceClient>>(
+    {
+      getCompany: () => readRecord(SAMPLE_COMPANY),
+      getContact: () => readRecord(SAMPLE_CONTACT),
+    },
+    {
+      get(target, prop, receiver) {
+        if (Reflect.has(target, prop))
+          return Reflect.get(target, prop, receiver);
+        throw new Error(`Unexpected storage access: ${String(prop)}`);
+      },
+    }
+  ) as typeof storageServiceClient;
+
+  const queryDeps: CrmRecordDependencies = {
+    storage,
+    client: queryClient,
+  };
+
+  const backHandle: RecordBackHandle = {
+    canGoBack: () => hasHistory(),
+    goBack: () => setBackLog((prev) => [...prev, 'goBack']),
+    replace: ({ next, mergeHistory }) => {
+      const search =
+        next.entryMetadata &&
+        typeof next.entryMetadata === 'object' &&
+        'search' in next.entryMetadata
+          ? next.entryMetadata.search
+          : undefined;
+      const tab =
+        search &&
+        typeof search === 'object' &&
+        'crm' in search &&
+        search.crm &&
+        typeof search.crm === 'object' &&
+        'tab' in search.crm &&
+        Array.isArray(search.crm.tab)
+          ? search.crm.tab[0]
+          : 'active';
+      setBackLog((prev) => [
+        ...prev,
+        `replace:${next.id}:${tab}:${String(Boolean(mergeHistory))}`,
+      ]);
+    },
+  };
+
+  const back = createRecordBackAction(backHandle, initialRecord);
+
+  const baseContext: Partial<CrmContext> = {
+    canAccess: () => true,
+    phoneNumbers: () => ({ enabled: false, loading: false }),
+    accessState: () => 'allowed',
+    retryAccess: async () => undefined,
+    listsEnabled: () => () => false,
+    userId: () => undefined,
+    isTeamAdmin: () => () => false,
+    registerTaskComposerRecord: () => () => undefined,
+    createCapabilities: () => ({
+      role: () => 'member',
+      permissions: () => ({
+        editStages: 'admin',
+        moveClosedDeals: 'admin',
+        deleteRecords: 'admin',
+      }),
+      isLoading: () => false,
+      canEditCrm: () => false,
+      canEditStages: () => false,
+      canMoveClosedDeals: () => false,
+      canDeleteRecords: () => false,
+    }),
+    createCompanySource: (id) => useCompanyQuery(queryDeps, id),
+    createContactSource: (id) => withReadyGate(useContactQuery(queryDeps, id)),
+    createCompanyContactsSource: () => ({
+      contacts: [],
+      loadedSearch: '',
+      isPending: false,
+      isSearching: false,
+      isError: false,
+      hasNextPage: false,
+      isFetchingNextPage: false,
+      isFetchNextPageError: false,
+      fetchNextPage: async () => undefined,
+      refetch: async () => undefined,
+    }),
+    createCompanyEmails: () => emptyList,
+    createContactEmails: () => emptyList,
+    createRecordFiles: () => emptyList,
+    createRecordCalls: () => emptyList,
+    createRecordReferences: () => emptyList,
+    createPipelineEntriesLoading: () => () => false,
+    createAddToPipeline: () => ({
+      pipelines: () => [],
+      loading: () => false,
+      error: () => false,
+      retry: async () => undefined,
+      entries: () => [],
+      createSchema: () => ({
+        columns: () => undefined,
+        requirements: () => undefined,
+        loading: () => false,
+        error: () => false,
+      }),
+      addRow: async () => ({ kind: 'added' }),
+      cells: {
+        renderTextEditor: () => null,
+        renderTextValue: () => null,
+        renderLinkValue: () => null,
+        renderMentionPicker: () => null,
+        renderMentionValue: () => null,
+      },
+    }),
+    PipelineEntries: () => null,
+    RecordActivity: () => null,
+    RecordTasks: () => null,
+    RecordProjects: () => null,
+    ShareRecord: () => null,
+    createContactPhoto: () => () => undefined,
+    contactInitials: (name, email) => (name || email || '?').slice(0, 1),
+    openBlockedDomains: () => undefined,
+    openEmailComposer: () => undefined,
+    openTaskComposer: () => undefined,
+    openRecordChat: () => undefined,
+    feedback: { success: () => undefined, failure: () => undefined },
+    createNavigation: () => ({
+      splitId: undefined,
+      openWithSplit: () => undefined,
+      showCompanies: () => undefined,
+      openEntity: () => undefined,
+    }),
+    renameCompany: () => noopMutation,
+    changeCompanyLogo: () => noopMutation,
+    chooseCompanyLogo: () => undefined,
+    renameContact: () => noopMutation,
+    editContactEmail: () => ({
+      isPending: false,
+      mutate: () => undefined,
+      mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
+    }),
+    editContactCompany: () => ({
+      isPending: false,
+      mutate: () => undefined,
+      mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
+    }),
+    editContactPhones: () => ({
+      isPending: false,
+      mutate: () => undefined,
+      mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
+    }),
+    editContactLinkedin: () => ({
+      isPending: false,
+      mutate: () => undefined,
+      mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
+    }),
+    editCompanyDomain: () => noopMutation,
+    hideCompany: () => noopMutation,
+    hideContact: () => noopMutation,
+  };
+
+  const crmContext = new Proxy(baseContext, {
+    get(target, prop, receiver) {
+      if (Reflect.has(target, prop)) return Reflect.get(target, prop, receiver);
+      throw new Error(`Unexpected CrmContext access: ${String(prop)}`);
+    },
+  }) as CrmContext;
+
+  const params = createParamsState();
+
+  return (
+    <QueryClientProvider client={queryClient}>
+      <AnalyticsContextProvider>
+        <PosthogProvider>
+          <UserContextProvider>
+            <ParamsProvider state={params}>
+              <CrmProvider value={crmContext}>
+                <div
+                  class="relative h-screen w-screen bg-panel text-ink"
+                  style={{
+                    '--mobile-content-inset-top': '56px',
+                    '--mobile-content-inset-bottom': '64px',
+                  }}
+                >
+                  <div class="fixed inset-x-0 top-0 z-50 flex flex-wrap gap-1 p-1 text-xs">
+                    <button type="button" onClick={failInitialRead}>
+                      Fail read
+                    </button>
+                    <button type="button" onClick={allowRetryRecovery}>
+                      Allow retry recovery
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        fireAndForget(
+                          failBackgroundRefetch('SERVER_ERROR'),
+                          'crm'
+                        )
+                      }
+                    >
+                      Fail transient refetch
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        fireAndForget(failBackgroundRefetch('NOT_FOUND'), 'crm')
+                      }
+                    >
+                      Fail not-found refetch
+                    </button>
+                    <button type="button" onClick={() => setSection('tasks')}>
+                      Switch to tasks
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setSection('overview')}
+                    >
+                      Switch to overview
+                    </button>
+                  </div>
+                  <output data-testid="read-count" class="sr-only">
+                    {readCount()}
+                  </output>
+                  <output data-testid="refetch-settled" class="sr-only">
+                    {refetchSettledCount()}
+                  </output>
+                  <output data-testid="back-log" class="sr-only">
+                    {backLog().join('|')}
+                  </output>
+                  <Show
+                    when={record() === 'contact'}
+                    fallback={
+                      <Company
+                        companyId={SAMPLE_COMPANY.id}
+                        section={section() as CompanySection}
+                        headerToggle={false}
+                        onBack={back.goBack}
+                        backLabel={back.label()}
+                      />
+                    }
+                  >
+                    <Contact
+                      contactId={SAMPLE_CONTACT.id}
+                      section={
+                        section() === 'team'
+                          ? 'overview'
+                          : (section() as ContactSection)
+                      }
+                      headerToggle={false}
+                      onBack={back.goBack}
+                      backLabel={back.label()}
+                    />
+                  </Show>
+                </div>
+              </CrmProvider>
+            </ParamsProvider>
+          </UserContextProvider>
+        </PosthogProvider>
+      </AnalyticsContextProvider>
+    </QueryClientProvider>
+  );
+}
+
+const root = document.getElementById('root');
+if (root) {
+  document.documentElement.setAttribute('data-touch-device', 'true');
+  const darkTheme =
+    DEFAULT_THEMES.find((theme) => theme.mode === 'dark') ?? DEFAULT_THEMES[0];
+  applyTheme(darkTheme.id);
+  render(
+    () => (
+      <MemoryRouter>
+        <Route path="*" component={CrmRecordUnavailableFixture} />
+      </MemoryRouter>
+    ),
+    root
+  );
+}

@@ -63,7 +63,7 @@ import { createCrmActivityFilters } from './activity-filters-adapter';
 import { createCrmActivityState } from './activity-state-adapter';
 import { createAddToPipelineSource } from './add-to-pipeline-adapter';
 import type { CrmContext } from './context/crm-context';
-import type { CrmQuery, ItemListSource } from './context/crm-sources';
+import type { ItemListSource } from './context/crm-sources';
 import {
   openCreateCompanyModal,
   openCreateContactModal,
@@ -121,6 +121,7 @@ import {
   useRecordFilesQuery,
   useRecordReferencesQuery,
 } from './queries/record-items';
+import { withReadyGate } from './queries/record-ready-gate';
 import { usePersonalCrmViews, useTeamCrmViews } from './queries/saved-views';
 import { usePatchTeamCrmSettingsMutation } from './queries/settings-commands';
 import {
@@ -206,31 +207,6 @@ function withRowNotifications(
     },
     fetchNextPage: () => source.fetchNextPage(),
     refetch: () => source.refetch(),
-  };
-}
-
-/**
- * A query contract whose `data` reads as `undefined` until the query is
- * ready, so views can read it eagerly (e.g. in a memo) without suspending.
- */
-function withReadyGate<T>(query: CrmQuery<T>): CrmQuery<T> {
-  return {
-    get data() {
-      return queryReadyGate(query) ? query.data : undefined;
-    },
-    get isPending() {
-      return query.isPending;
-    },
-    get isSuccess() {
-      return query.isSuccess;
-    },
-    get isLoading() {
-      return query.isLoading;
-    },
-    get isError() {
-      return query.isError;
-    },
-    refetch: () => query.refetch(),
   };
 }
 
