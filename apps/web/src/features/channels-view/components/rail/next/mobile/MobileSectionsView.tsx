@@ -5,6 +5,7 @@ import { PickerSheet } from '@components/app/mobile/PickerSheet';
 import { PillTabs } from '@components/app/mobile/PillTabs';
 import { enableChannelTags } from '@core/constant/featureFlags';
 import { useChannelDirectory } from '@core/context/channels';
+import { arrayEquals, deepEqual, setEquals } from '@core/util/compareUtils';
 import type { ChannelEntity } from '@entity';
 import FunnelIcon from '@icon/system/regular/funnel.svg';
 import UsersIcon from '@icon/system/regular/users.svg';
@@ -76,7 +77,7 @@ export function MobileSectionsView(props: {
       ? (personal.data?.labels ?? [])
       : [];
     return [...teamLabels, ...personalLabels];
-  });
+  }, [], { equals: deepEqual });
   const [selection, setSelection] = createSignal<MobileSectionTab>('all');
   const keys = () => mobileSectionTabKeys(labels(), state.sectionOrder);
   const selected = () => resolveMobileSectionTab(selection(), keys());
@@ -106,7 +107,9 @@ export function MobileSectionsView(props: {
         [...props.sources.recents.items(), ...unread()].map(
           (channel) => channel.id
         )
-      )
+      ),
+    new Set(),
+    { equals: setEquals }
   );
   const [rowsOnScreen, setRowsOnScreen] = createSignal<
     { tab: MobileSectionTab; rows: MobileRowsOnScreen } | undefined
@@ -133,7 +136,9 @@ export function MobileSectionsView(props: {
     return label;
   };
   const localIds = createMemo(
-    () => new Set(localChannels().map((channel) => channel.id))
+    () => new Set(localChannels().map((channel) => channel.id)),
+    new Set(),
+    { equals: setEquals }
   );
   // What discovery found stays while its tab is chosen, past the window's
   // retention; the directory keeps joined channels itself.
@@ -150,15 +155,19 @@ export function MobileSectionsView(props: {
     new Map()
   );
   // Live records first, then the directory's and those that left the window.
-  const sectionRecords = createMemo(() =>
-    deduplicateChannels([
-      members.channels(),
-      unread(),
-      props.sources.recents.items(),
-      localChannels(),
-      [...discoveredChannels().values()],
-      members.retained(),
-    ])
+  // Its sources update often with the same records; keep the list then.
+  const sectionRecords = createMemo(
+    () =>
+      deduplicateChannels([
+        members.channels(),
+        unread(),
+        props.sources.recents.items(),
+        localChannels(),
+        [...discoveredChannels().values()],
+        members.retained(),
+      ]),
+    [],
+    { equals: arrayEquals }
   );
   const channelsById = createMemo(
     () => new Map(sectionRecords().map((channel) => [channel.id, channel]))
@@ -235,12 +244,15 @@ export function MobileSectionsView(props: {
     selected() === 'direct_messages'
       ? props.sources.direct_messages
       : props.sources.recents;
-  const sectionChannels = createMemo(() =>
-    channelsForMobileSection({
-      tab: selected(),
-      channels: selectedLabel() ? sectionRecords() : base().items(),
-      labels: labels(),
-    })
+  const sectionChannels = createMemo(
+    () =>
+      channelsForMobileSection({
+        tab: selected(),
+        channels: selectedLabel() ? sectionRecords() : base().items(),
+        labels: labels(),
+      }),
+    [],
+    { equals: arrayEquals }
   );
   const source: ChannelsDataSource = {
     items: sectionChannels,
@@ -301,6 +313,17 @@ export function MobileSectionsView(props: {
     labels().find((label) => label.id === optionsFor());
   const team = useCurrentTeamQuery();
   const favorites = useFavoritesData({ entityType: ['channel'] });
+  // Each row's notification view reads this; build it once per change.
+  const favoriteChannelIds = createMemo(
+    () =>
+      new Set(
+        (favorites()?.favorites ?? [])
+          .filter((favorite) => favorite.entityType === 'channel')
+          .map((favorite) => favorite.entityId)
+      ),
+    new Set<string>(),
+    { equals: setEquals }
+  );
   const channelNotifications = createChannelNotificationSettings({
     labels,
     resolveConflictChannels: true,
@@ -311,12 +334,7 @@ export function MobileSectionsView(props: {
       directory.complete()
         ? directory.channels()
         : directory.readComplete(signal),
-    favoriteChannelIds: () =>
-      new Set(
-        (favorites()?.favorites ?? [])
-          .filter((favorite) => favorite.entityType === 'channel')
-          .map((favorite) => favorite.entityId)
-      ),
+    favoriteChannelIds,
   });
   // Dialogs from the section's options sheet replace it, under this view.
   const sectionNotifications = sectionNotificationMenus(channelNotifications, {
