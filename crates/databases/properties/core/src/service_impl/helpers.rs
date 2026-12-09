@@ -51,8 +51,8 @@ pub fn is_team_deal_stage(
 
 /// Whether a definition is one companies held their own deal on: the system
 /// Stage, Owner or Revenue, or the team "Deal Stage" ([`is_team_deal_stage`]).
-/// Used to freeze legacy writes. Read retirement is separate: it requires
-/// a matching copy ledger value on a company, not this name/type predicate.
+/// Shared by the company write freeze, company property reads, and company
+/// definition listings.
 pub fn is_company_deal_definition(
     id: Uuid,
     owner: &PropertyOwner,

@@ -14,6 +14,18 @@ fn test_get_entity_properties_schema_validation() {
         validated.description.contains("Get all properties"),
         "Description should contain expected text"
     );
+    assert!(
+        validated
+            .description
+            .contains("system Stage, Owner, Revenue and team single-select Deal Stage"),
+        "Description should name the exact frozen deal-field set: {}",
+        validated.description
+    );
+    assert!(
+        validated.description.contains("do not try to set them"),
+        "Description should retain write-freeze warning: {}",
+        validated.description
+    );
 }
 
 #[test]
@@ -26,6 +38,18 @@ fn test_set_entity_property_schema_validation() {
     assert!(
         validated.description.contains("Set or update a property"),
         "Description should contain expected text"
+    );
+    assert!(
+        validated
+            .description
+            .contains("system Stage, Owner, Revenue and team single-select Deal Stage"),
+        "Description should name the exact frozen deal-field set: {}",
+        validated.description
+    );
+    assert!(
+        validated.description.contains("do not try to set them"),
+        "Description should retain don't-set warning: {}",
+        validated.description
     );
 }
 

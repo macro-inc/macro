@@ -133,12 +133,15 @@ column.
 
 Company icons use the logo resolved for the primary (earliest-created) domain across lists, record headers, mentions and pickers, on desktop and phone. The shared icon reserves its existing size and shows the building while loading, when no logo exists or when loading fails. Automatic images use the same unfurl proxy as link favicons. Press the header logo to upload or replace a PNG, JPEG, WebP or GIF (up to 2 MiB), or reset to automatic. The custom image overrides the primary domain logo for the team. Like rename, anyone who can edit the company can change it. `PUT /crm/companies/{id}/logo` accepts `source: "file"` with `fileId`, `source: "public_url"` with `url`, or `source: "automatic"`. `SetCompanyLogo` and SDK `company.setLogo(image)`, `setLogoFromUrl(url)` and `resetLogo()` use the same domain service. Both uploaded files and public URL imports validate decoded raster bytes up to 2 MiB and copy the verified bytes into a new caller-owned static file; public URL imports pass through the unfurl service's safe fetcher. File IDs and effective URLs travel only in authorized company projections, including search and the normal GraphQL cache; shared-pipeline previews for denied CRM viewers carry neither. Bytes use the unguessable static-image URL model of channel/profile pictures. Merges retain the surviving company's logo override (including an absent override), following the existing company-name rule.
 
-Deals are pipeline entries. Legacy Stage, Owner and Revenue disappear
-from a company's Properties only after their copy is recorded. Uncopied values
-remain readable and frozen. An archived company's values stay on that company,
-under its existing archive access rules, until restore copies them into the
-team's **Company deals** pipeline atomically with visibility and email eligibility.
-Verify restore refreshes the open Properties panel and pipeline list. The Customer and Last
+Deals are pipeline entries. Legacy company deal fields (system Stage, Owner,
+Revenue and team single-select Deal Stage) are hidden unconditionally from
+company property reads and company definition listings while remaining frozen
+to writes; stored values stay in place on the company so restore can copy any
+mappable deal on an archived company into the team's **Company deals** pipeline
+atomically with visibility and email eligibility (an archived company whose
+only legacy value is an unmapped system Stage restores without a copy, and that
+Stage value stays hidden from company property reads). Verify restore refreshes the open
+Properties panel and pipeline list. The Customer and Last
 Interaction column headers sort: the first click sorts by name A to Z or by
 newest interaction, the next click reverses it, and the arrow turns up. Only
 the sorted column shows its arrow; another sortable header shows it on hover

@@ -1,7 +1,27 @@
 use ai_toolset::schema::generate_validated_input_schema;
 
-use super::{AddCompanyDomain, CreateCompany, CreateContact, RemoveCompanyDomain, crm_error};
+use super::{
+    AddCompanyDomain, CreateCompany, CreateContact, GetCompany, RemoveCompanyDomain, crm_error,
+};
 use crm_core::model::{CompanyDomainHolder, CrmError};
+
+#[test]
+fn get_company_schema_describes_omitted_frozen_deal_fields() {
+    let validated = generate_validated_input_schema::<GetCompany>().expect("valid schema");
+    assert_eq!(validated.name, "GetCompany");
+    assert!(
+        validated
+            .description
+            .contains("system Stage, Owner, Revenue and team single-select Deal Stage"),
+        "expected GetCompany description to name the exact frozen deal-field set: {}",
+        validated.description
+    );
+    assert!(
+        validated.description.contains("do not try to set them"),
+        "expected GetCompany description to retain write-freeze warning: {}",
+        validated.description
+    );
+}
 
 #[test]
 fn create_tools_have_valid_schemas() {

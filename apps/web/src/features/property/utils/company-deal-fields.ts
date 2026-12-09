@@ -71,7 +71,7 @@ export function isUnresolvedCompanyDealField(
   );
 }
 
-/** Matches the backend write freeze; uncopied values remain visible. */
+/** Matches the backend write freeze for company deal fields. */
 export function isFrozenCompanyDealField(
   entityType: EntityType,
   property: Pick<
@@ -131,5 +131,26 @@ export function isFrozenCompanyDealDefinition(
       definition.valueType,
       definition.isMultiSelect
     )
+  );
+}
+
+/**
+ * Filters out legacy company deal fields from a Properties panel's list using
+ * the same write-freeze predicate as the server (system Stage, Owner, Revenue
+ * and any team single-select `Deal Stage`). Non-company entities keep them.
+ */
+export function omitLegacyCompanyDealFields<
+  T extends Pick<
+    Property,
+    | 'propertyDefinitionId'
+    | 'owner'
+    | 'displayName'
+    | 'valueType'
+    | 'isMultiSelect'
+  >,
+>(entityType: EntityType, properties: readonly T[]): T[] {
+  if (entityType !== 'COMPANY') return [...properties];
+  return properties.filter(
+    (property) => !isFrozenCompanyDealField(entityType, property)
   );
 }
