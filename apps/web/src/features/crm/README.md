@@ -269,8 +269,11 @@ editor stops that so Tab reaches each action. Only committed responses update co
 and company eligibility included), both company lists, address lookups and
 normalized contact fields, with session and stale-response fences. A lookup
 keeps naming the contact only while the contact holds the looked-up address.
-The Emails tab sends every address as the CRM scope (`crmScope.addresses`),
-and Files adds one
+The Emails tab sends the record association (`crmAssociation`) alongside every
+address or domain as the CRM scope (`crmScope.addresses` / `crmScope.domains`),
+so viewer-readable threads linked via the Companies or Contacts property merge
+with team-contributed participant mail (and still list when a record has no
+domains or addresses); Files adds one
 email-attachment participant leaf per address; the server rejects the whole
 Emails request when an address is no longer the contact's, so both read the
 committed list.

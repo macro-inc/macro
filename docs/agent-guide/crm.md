@@ -367,7 +367,8 @@ rows. Each row offers **Remove** (a trash icon) and **Make primary** (a pin)
 when it can take them: on desktop they appear while the pointer is on the row
 or focus is in it, and on touch they always show. Removing an address deletes
 nothing; the contact's Emails tab and the email attachments in Files then stop
-covering it. Removing the primary promotes the oldest address left. Emails and
+covering that address (threads linked via the Contacts or Companies property
+remain listed to viewers who can read them). Removing the primary promotes the oldest address left. Emails and
 Files cover every address of the contact.
 
 A person's LinkedIn profile is a field of its own. Once set, a **LinkedIn**
