@@ -4,7 +4,10 @@ use std::collections::{BTreeMap, HashMap};
 
 use macro_user_id::user_id::MacroUserIdStr;
 
-use crate::model::{CustomerError, ScheduledSeatPlan, SeatDowngrade, SeatPlan, SubscriptionTerms};
+use crate::model::{
+    CustomerError, ScheduledSeatPlan, SeatDowngrade, SeatPlan, SubscriptionStatus,
+    SubscriptionTerms,
+};
 
 /// The CustomerRepository defines a set of actions to perform on customer data
 ///
@@ -141,6 +144,12 @@ pub trait CustomerRepository<Provider: stripe_provider::StripeTypes>:
         &self,
         subscription: &Provider::SubscriptionId,
     ) -> impl Future<Output = Result<(), CustomerError>> + Send;
+
+    /// The subscription's current status at the billing provider.
+    fn subscription_status(
+        &self,
+        subscription_id: &Provider::SubscriptionId,
+    ) -> impl Future<Output = Result<SubscriptionStatus, CustomerError>> + Send;
 
     /// The subscription's current period end, interval and currency.
     fn subscription_terms(

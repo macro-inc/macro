@@ -1005,9 +1005,10 @@ async fn a_failed_subscription_listing_is_an_error_not_a_free_customer(pool: sql
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn subscription_terms_are_read_from_stripe(pool: sqlx::PgPool) {
+async fn raw_terms_can_still_be_read_for_a_canceled_subscription(pool: sqlx::PgPool) {
     let server = MockServer::start().await;
     let mut sub = subscription();
+    sub.status = stripe::SubscriptionStatus::Canceled;
     sub.items.data[0].price.as_mut().unwrap().recurring = Some(stripe::Recurring {
         interval: stripe::RecurringInterval::Year,
         interval_count: 1,
@@ -1026,4 +1027,35 @@ async fn subscription_terms_are_read_from_stripe(pool: sqlx::PgPool) {
             trialing: false,
         }
     );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn subscription_status_distinguishes_active_trialing_and_inactive(pool: sqlx::PgPool) {
+    use stripe::SubscriptionStatus as StripeStatus;
+
+    let server = MockServer::start().await;
+    let repo = repo(&server, pool);
+    for (stripe_status, status) in [
+        (StripeStatus::Active, SubscriptionStatus::Active),
+        (StripeStatus::Trialing, SubscriptionStatus::Trialing),
+        (StripeStatus::PastDue, SubscriptionStatus::Inactive),
+        (StripeStatus::Unpaid, SubscriptionStatus::Inactive),
+        (StripeStatus::Canceled, SubscriptionStatus::Inactive),
+        (StripeStatus::Incomplete, SubscriptionStatus::Inactive),
+        (
+            StripeStatus::IncompleteExpired,
+            SubscriptionStatus::Inactive,
+        ),
+        (StripeStatus::Paused, SubscriptionStatus::Inactive),
+    ] {
+        let sub = stripe::Subscription {
+            id: format!("sub_{}", stripe_status.as_str()).parse().unwrap(),
+            status: stripe_status,
+            ..subscription()
+        };
+        let route = format!("/v1/subscriptions/{}", sub.id);
+        mount(&server, "GET", &route, &sub, 1).await;
+
+        assert_eq!(repo.subscription_status(&sub.id).await.unwrap(), status);
+    }
 }

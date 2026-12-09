@@ -2,6 +2,20 @@
 
 use super::*;
 
+impl CustomerRepositoryImpl {
+    pub(super) async fn retrieve_subscription(
+        &self,
+        subscription_id: &stripe::SubscriptionId,
+    ) -> Result<stripe::Subscription, CustomerError> {
+        traced(
+            stripe_span!("stripe.subscription.retrieve", subscription_id = %subscription_id),
+            stripe::Subscription::retrieve(&self.client, subscription_id, &[]),
+        )
+        .await
+        .map_err(storage)
+    }
+}
+
 /// Period end, interval, currency and trial of a subscription.
 pub(super) fn terms_of(
     subscription: &stripe::Subscription,
