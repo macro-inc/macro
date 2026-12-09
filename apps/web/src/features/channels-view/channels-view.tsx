@@ -18,7 +18,10 @@ import { TutorialPill } from '@app/features/video-tutorials';
 import { SplitRouter } from '@app/lib/split-router';
 import { usePending } from '@app/observability/flow';
 import { ChannelDetailLayout } from '@channel/Channel/ChannelDetailLayout';
-import { ChannelLoading } from '@channel/Channel/ChannelLoading';
+import {
+  ChannelDetailLoading,
+  ChannelLoading,
+} from '@channel/Channel/ChannelLoading';
 import { useChannelByIdQuery } from '@channel/Channel/channel-entity';
 import { ChannelAccessDenied } from '@channel/ChannelAccessDenied';
 import { ChannelUnavailable } from '@channel/components/ChannelUnavailable';
@@ -58,7 +61,10 @@ import { MAX_PINNED_CHANNELS } from './components/ChannelPins';
 import { ChannelsMobileView } from './components/ChannelsMobileView';
 import { ChannelsTouchSidebar } from './components/ChannelsTouchSidebar';
 import { ChannelsViewMain } from './components/ChannelsViewMain';
-import { ChannelThreadsView } from './components/ChannelThreadsView';
+import {
+  ChannelThreadsSkeleton,
+  ChannelThreadsView,
+} from './components/ChannelThreadsView';
 import { PendingDirectMessageDetail } from './components/PendingDirectMessageDetail';
 import { ChannelsRail } from './components/rail/ChannelsRail';
 import { RailListSkeleton } from './components/rail/ChannelsRailSection';
@@ -80,7 +86,6 @@ import { channelsTour } from './tour';
 const ChannelSourcesContext =
   createContext<ReturnType<typeof useChannelsSources>>();
 
-import { Skeleton } from '@ui';
 import type { ChannelsViewStateOptions } from './types';
 
 export type ChannelsViewProps = {
@@ -413,22 +418,13 @@ function ChannelsViewRoot(props: {
               <Show
                 when={!threadsTab()}
                 fallback={
-                  <Suspense
-                    fallback={
-                      <Skeleton.List
-                        label="Loading threads"
-                        variant="thread"
-                        count={6}
-                        class="p-3"
-                      />
-                    }
-                  >
+                  <Suspense fallback={<ChannelThreadsSkeleton />}>
                     <DesktopChannelThreads sources={sources} />
                   </Suspense>
                 }
               >
                 <ChannelSourcesContext.Provider value={sources}>
-                  <Suspense fallback={<ChannelLoading />}>
+                  <Suspense fallback={<ChannelDetailLoading />}>
                     <SplitRouter.Outlet
                       fallback={() => (
                         <>
@@ -544,7 +540,7 @@ function ChannelDetailRouteContent() {
   };
 
   return (
-    <Suspense fallback={<ChannelLoading />}>
+    <Suspense fallback={<ChannelDetailLoading />}>
       <Show
         when={visibleChannel()}
         fallback={
@@ -610,7 +606,7 @@ export function ChannelDetailRouteView() {
   };
 
   return (
-    <Suspense fallback={<ChannelLoading />}>
+    <Suspense fallback={<ChannelDetailLoading />}>
       <Show
         when={draftId()}
         keyed

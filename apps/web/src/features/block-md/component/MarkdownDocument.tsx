@@ -318,7 +318,7 @@ export function MarkdownDocumentContent(props: MarkdownDocumentContentProps) {
         }}
       >
         <div class="relative portal-scope touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-          <Suspense fallback={<MarkdownSkeleton />}>
+          <Suspense fallback={<MarkdownSkeleton insideScroll />}>
             <TraceFlow name="doc.editor">
               <Notebook
                 loroManager={loroManager}

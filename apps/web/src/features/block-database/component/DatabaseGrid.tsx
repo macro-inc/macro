@@ -114,6 +114,7 @@ export function DatabaseGrid(props: DatabaseGridProps) {
         <RecordsSkeleton
           layout={props.view.layout.kind}
           toolbar={!!props.renderToolbar}
+          contentClass={props.contentClass}
         />
       }
     >

@@ -30,32 +30,18 @@ export function ProjectContentSkeleton(props: { section: ProjectSection }) {
           </Show>
         }
       >
-        <span class="block px-6 pb-8 pt-12 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1.5rem)]">
+        <span class="block px-6 pb-8 pt-12 touch:pt-[calc(var(--mobile-content-inset-top,0px)+1.5rem)] mobile:px-5 mobile:pt-[calc(var(--mobile-content-inset-top,0px)+1rem)]">
           <span class="mx-auto block max-w-3xl">
-            <Skeleton.Line size="title" width={288} class="max-w-full" />
+            <Skeleton.Line size="lg" width={216} class="max-w-full" />
             <span class="mb-6 mt-3 flex flex-wrap items-center gap-2">
               <Skeleton.Box radius="full" class="h-6 w-28" />
               <Skeleton.Box radius="full" class="h-6 w-24" />
-              <Skeleton.Box radius="full" class="h-6 w-20" />
-              <Skeleton.Box radius="full" class="h-6 w-28" />
             </span>
             <Skeleton.Text
-              lines={3}
               size="base"
-              widths={['full', '4/5', '3/5']}
-              class="min-h-24 max-w-lg"
+              widths={['4/5', '2/3', '2/5']}
+              class="min-h-24"
             />
-            <span class="mt-6 flex flex-col gap-4">
-              <Skeleton.Line size="sm" width={96} />
-              <span class="flex gap-3">
-                <Skeleton.Circle size={8} />
-                <span class="min-w-0 flex-1">
-                  <Skeleton.Line size="sm" width={144} />
-                  <Skeleton.Line size="sm" width="2/3" class="max-w-sm" />
-                </span>
-              </span>
-              <Skeleton.Box radius="lg" class="h-12 w-full" />
-            </span>
           </span>
         </span>
       </Show>
@@ -130,13 +116,13 @@ function ProjectTimeSkeleton() {
 }
 
 /** Project list rows before the first page: icon, name, progress and date. */
-export function ProjectRowsSkeleton(props: { label?: string }) {
+export function ProjectRowsSkeleton(props: { label?: string; class?: string }) {
   return (
     <Skeleton.List
       label={props.label ?? 'Loading projects'}
-      count={8}
+      count={6}
       variant="entity"
-      class="min-h-0 flex-1 overflow-hidden px-2"
+      class={props.class}
     />
   );
 }

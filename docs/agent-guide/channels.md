@@ -1501,8 +1501,9 @@ server-confirmed conversation; a stale positive row cannot undo a fresh denial o
 deletion. Contradictory cache membership triggers a bounded server confirmation.
 An initially empty cache result waits for that confirmation before declaring the
 channel unavailable. Unavailable routes still recover from invite notifications
-and reconnect without mounting a message view first. A route without cached channel metadata shows **Loading conversation**
-until its channel arrives. On mobile, opening from the Recent conversation list
+and reconnect without mounting a message view first. A route without cached
+channel metadata shows a loading skeleton in the centered message column with a
+compact composer placeholder. On mobile, opening from the Recent conversation list
 also navigates immediately: a slow or failed notification lookup must not prevent
 messages and the composer from loading. Full-edge notification hydration runs
 only after navigation is accepted; failure leaves unread state unchanged and

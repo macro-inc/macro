@@ -1,4 +1,5 @@
 import { t } from '@app/lib/i18n';
+import { isMarkdownWide } from '@block-md/wide-mode';
 import type { BlockName } from '@core/block';
 import { Skeleton } from '@ui/components/Skeleton';
 import { For, type JSX } from 'solid-js';
@@ -63,7 +64,9 @@ export function FileDetailSkeleton(props: {
 }): JSX.Element {
   const label = () => `Loading ${props.label}`;
   return match(props.entityType)
-    .with('md', () => <Skeleton.DocPage label={label()} />)
+    .with('md', () => (
+      <Skeleton.DocPage label={label()} wide={isMarkdownWide()} />
+    ))
     .with('pdf', () => <Skeleton.DocPage label={label()} variant="pdf" />)
     .otherwise((entityType) => (
       <Skeleton.Root label={label()} class="size-full overflow-hidden">

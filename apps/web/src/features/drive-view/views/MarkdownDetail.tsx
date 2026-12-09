@@ -16,6 +16,7 @@ import {
 import { loadMarkdownCachedSnapshot } from '@block-md/queries/markdown-document-operations';
 import type { MarkdownDocumentKind } from '@block-md/types';
 import { MarkdownHeaderActions } from '@block-md/views/markdown-header-parts';
+import { isMarkdownWide } from '@block-md/wide-mode';
 import {
   useGlobalBlockOrchestrator,
   useGlobalNotificationSource,
@@ -66,7 +67,12 @@ export function MarkdownDetailBodyState(props: {
   return (
     <Show
       when={props.error !== undefined}
-      fallback={<Skeleton.DocPage label={`Loading ${entityLabel()}`} />}
+      fallback={
+        <Skeleton.DocPage
+          label={`Loading ${entityLabel()}`}
+          wide={isMarkdownWide()}
+        />
+      }
     >
       <div class="grid size-full place-items-center text-ink-muted">
         <div class="flex max-w-xl flex-col items-center gap-3 px-6 text-center">

@@ -6,6 +6,34 @@ import { settingsTarget } from './core/settings-target';
 /** Detail pages inherit the mobile sheet's header and compact spacing. */
 export const SettingsSheetContext = createContext(false);
 
+export function SettingsPageLayout(props: {
+  contentClass?: string;
+  children: JSX.Element;
+}) {
+  const inSheet = useContext(SettingsSheetContext);
+  return (
+    <div
+      data-settings-page
+      data-drawer-scroll-body={inSheet ? true : undefined}
+      class="@container/settings-page h-full min-h-0 overflow-y-auto [overflow-anchor:none] select-children bg-panel"
+    >
+      {/* On touch, the insets are inside the scroll content so the page can
+          scroll under the floating chrome. */}
+      <div
+        class={cn(
+          'mx-auto w-full max-w-[960px]',
+          inSheet
+            ? '@container px-3 pt-2 pb-[max(24px,var(--mobile-sheet-safe-padding))]'
+            : '@container px-12 pt-8 pb-24 @max-[480px]/settings-page:px-4 touch:px-5 touch:pt-[calc(var(--mobile-content-inset-top,0px)+2rem)] touch:pb-[calc(var(--mobile-content-inset-bottom,0px)+3rem)]',
+          props.contentClass
+        )}
+      >
+        {props.children}
+      </div>
+    </div>
+  );
+}
+
 /*
  * Shared building blocks for the settings panels. Every settings tab composes
  * these so the whole menu shares one rhythm: a centered content column,
@@ -46,64 +74,45 @@ export function SettingsPage(props: {
 }) {
   const inSheet = useContext(SettingsSheetContext);
   return (
-    <div
-      data-settings-page
-      data-drawer-scroll-body={inSheet ? true : undefined}
-      class="@container/settings-page h-full min-h-0 overflow-y-auto [overflow-anchor:none] select-children bg-panel"
-    >
-      {/* On mobile/tablet the page is full-frame: the chrome insets live inside the
-          scroll content (plus the usual breathing room) so pages scroll under
-          the floating header and bottom rows like every other block. */}
-      <div
-        class={cn(
-          'mx-auto w-full max-w-[960px]',
-          inSheet
-            ? '@container px-3 pt-2 pb-[max(24px,var(--mobile-sheet-safe-padding))]'
-            : '@container px-12 pt-8 pb-24 @max-[480px]/settings-page:px-4 touch:px-5 touch:pt-[calc(var(--mobile-content-inset-top,0px)+2rem)] touch:pb-[calc(var(--mobile-content-inset-bottom,0px)+3rem)]',
-          props.contentClass
-        )}
-      >
-        <Show when={props.onBack}>
-          <button
-            type="button"
-            class="mb-5 -ml-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted outline-none hover:bg-ink/4 hover:text-ink focus-visible:bg-ink/6"
-            onClick={props.onBack}
-          >
-            <CaretLeftIcon class="size-4" />
-            {props.backLabel ?? 'Back'}
-          </button>
-        </Show>
-        <header class="flex flex-wrap items-start justify-between gap-4 @max-[480px]/settings-page:flex-col @max-[480px]/settings-page:gap-3">
-          <div class="flex min-w-0 grow basis-64 flex-col gap-1.5 @max-[480px]/settings-page:basis-auto">
-            <Show when={!inSheet || props.showTitleInSheet || props.onBack}>
-              <div class="flex min-w-0 items-center gap-3">
-                <Show when={props.icon}>
-                  <div class="flex size-9 shrink-0 items-center justify-center [&_svg]:size-7 [&_img]:size-7">
-                    {props.icon}
-                  </div>
-                </Show>
-                <h1 class="min-w-0 text-[26px]/tight font-medium tracking-[-0.025em] text-ink">
-                  {props.title}
-                </h1>
-              </div>
-            </Show>
-            <Show when={props.description}>
-              <p class="text-sm leading-relaxed text-ink/60">
-                {props.description}
-              </p>
-            </Show>
-          </div>
-          <Show when={props.actions}>
-            <div class="max-w-full shrink-0 pt-1">{props.actions}</div>
-          </Show>
-        </header>
-        <SettingsSections
-          class={cn(inSheet ? 'mt-3' : 'mt-6', props.bodyClass)}
+    <SettingsPageLayout contentClass={props.contentClass}>
+      <Show when={props.onBack}>
+        <button
+          type="button"
+          class="mb-5 -ml-1.5 inline-flex items-center gap-1.5 rounded-md px-1.5 py-1 text-sm text-ink-muted outline-none hover:bg-ink/4 hover:text-ink focus-visible:bg-ink/6"
+          onClick={props.onBack}
         >
-          {props.children}
-        </SettingsSections>
-      </div>
-    </div>
+          <CaretLeftIcon class="size-4" />
+          {props.backLabel ?? 'Back'}
+        </button>
+      </Show>
+      <header class="flex flex-wrap items-start justify-between gap-4 @max-[480px]/settings-page:flex-col @max-[480px]/settings-page:gap-3">
+        <div class="flex min-w-0 grow basis-64 flex-col gap-1.5 @max-[480px]/settings-page:basis-auto">
+          <Show when={!inSheet || props.showTitleInSheet || props.onBack}>
+            <div class="flex min-w-0 items-center gap-3">
+              <Show when={props.icon}>
+                <div class="flex size-9 shrink-0 items-center justify-center [&_svg]:size-7 [&_img]:size-7">
+                  {props.icon}
+                </div>
+              </Show>
+              <h1 class="min-w-0 text-[26px]/tight font-medium tracking-[-0.025em] text-ink">
+                {props.title}
+              </h1>
+            </div>
+          </Show>
+          <Show when={props.description}>
+            <p class="text-sm leading-relaxed text-ink/60">
+              {props.description}
+            </p>
+          </Show>
+        </div>
+        <Show when={props.actions}>
+          <div class="max-w-full shrink-0 pt-1">{props.actions}</div>
+        </Show>
+      </header>
+      <SettingsSections class={cn(inSheet ? 'mt-3' : 'mt-6', props.bodyClass)}>
+        {props.children}
+      </SettingsSections>
+    </SettingsPageLayout>
   );
 }
 

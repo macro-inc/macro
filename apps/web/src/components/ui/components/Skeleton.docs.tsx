@@ -27,6 +27,12 @@ function ListsDemo() {
       <Skeleton.List label="Loading channels" variant="nav" count={5} />
       <Skeleton.List label="Loading files" variant="entity" count={4} />
       <Skeleton.List label="Loading messages" variant="message" count={3} />
+      <Skeleton.List
+        label="Loading channel messages"
+        variant="channel-message"
+        count={3}
+        class="macro-message-width"
+      />
       <Skeleton.List label="Loading threads" variant="thread" count={3} />
     </div>
   );

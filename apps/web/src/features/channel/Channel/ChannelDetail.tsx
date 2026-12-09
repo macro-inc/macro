@@ -84,7 +84,7 @@ import {
 } from '../Call/views/ActiveCallHeader';
 import type { MessageTimelineStateSnapshot } from './Channel';
 import { ChannelDetailLayout } from './ChannelDetailLayout';
-import { ChannelLoading } from './ChannelLoading';
+import { ChannelDetailLoading, ChannelLoading } from './ChannelLoading';
 import {
   ChannelMessages,
   ChannelSurface,
@@ -831,7 +831,7 @@ export function ChannelDetail(props: ChannelDetailProps) {
   return (
     <Show when={props.channelId} keyed>
       {(channelId) => (
-        <Suspense fallback={<ChannelLoading />}>
+        <Suspense fallback={<ChannelDetailLoading />}>
           <ChannelDetailContent {...props} channelId={channelId} />
         </Suspense>
       )}

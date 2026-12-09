@@ -1,4 +1,5 @@
 import { usePreference } from '@app/lib/preferences/use-preference';
+import { isMobile } from '@core/mobile/isMobile';
 
 /**
  * Whether markdown documents fill the width of their pane instead of the
@@ -11,3 +12,5 @@ export const [markdownWideMode, setMarkdownWideMode] = usePreference(
   'macro:pref:markdown:wide-mode',
   { default: false }
 );
+
+export const isMarkdownWide = () => markdownWideMode() && !isMobile();

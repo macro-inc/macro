@@ -65,6 +65,10 @@ import {
 import type { DatabaseTableModel } from '../primitives/table-model';
 import type { DatabaseColumnHeaderProps } from './database-column-header';
 import { DatabaseColumnHeader } from './database-column-header';
+import {
+  DATABASE_ROW_HEIGHT,
+  databaseTableTracks,
+} from './database-table-layout';
 import { DatabaseTableSummary } from './database-table-summary';
 
 /** The cell this client has focused, as shared with the table's other viewers. */
@@ -100,8 +104,6 @@ const EDITOR_FIELDS =
   'input:not([type="checkbox"]), textarea, [contenteditable="true"]';
 /** Portaled editors keep the cell current while they hold focus. */
 const PORTALED_EDITORS = '[role="dialog"], [role="listbox"]';
-/** A row's height until one is measured. */
-const ROW_HEIGHT = 47;
 // Half a 500-record page: the next page is requested well before the last row.
 const PREFETCH_ROW_COUNT = 250;
 /**
@@ -425,7 +427,7 @@ export function DatabaseTable(props: DatabaseTableProps) {
   // Placeholder rows past the loaded ones, so a fast scroll lands on rows that
   // fill in rather than on empty space while the next page loads.
   const pendingRows = () => (props.hasMoreRows ? PENDING_ROW_COUNT : 0);
-  const [rowHeight, setRowHeight] = createSignal(ROW_HEIGHT);
+  const [rowHeight, setRowHeight] = createSignal(DATABASE_ROW_HEIGHT);
   // Rows mounted mid-scroll, or out of view, render cell previews. Once
   // scrolling settles, the ones in view turn live, nearest the middle first and
   // within a per-frame budget, so a pause between flicks doesn't stall the next
@@ -641,17 +643,11 @@ export function DatabaseTable(props: DatabaseTableProps) {
     );
   };
   // Every row lays out on this one track list.
-  const template = createMemo(
-    () =>
-      `2.75rem ${columns()
-        .map((column, index) => {
-          const width = props.model.width(column.id);
-          if (width !== undefined) return `${width}px`;
-          return index === 0
-            ? 'min(var(--database-title-column-width, 18rem), max(9rem, calc(100cqw - 11.5rem)))'
-            : '12rem';
-        })
-        .join(' ')} ${hasAddColumn() ? '8.75rem' : ''}`
+  const template = createMemo(() =>
+    databaseTableTracks(
+      columns().map((column) => props.model.width(column.id)),
+      hasAddColumn()
+    )
   );
   function moveFocus(event: KeyboardEvent) {
     if (

@@ -1,4 +1,4 @@
-import { ChannelLoading } from '@channel/Channel/ChannelLoading';
+import { ChannelBlockLoading } from '@channel/Channel/ChannelLoading';
 import { defineBlock, type ExtractLoadType, LoadErrors } from '@core/block';
 import { lazy } from '@core/util/lazy';
 import { ok } from 'neverthrow';
@@ -6,7 +6,7 @@ import { ok } from 'neverthrow';
 export const definition = defineBlock({
   name: 'channel',
   description: '',
-  loading: ChannelLoading,
+  loading: ChannelBlockLoading,
   component: lazy(async () => ({
     default: (await import('./component/NewChannelBlockAdapter'))
       .NewChannelBlockAdapter,

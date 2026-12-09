@@ -1401,8 +1401,8 @@ html[data-theme-light='true'] :is(.glass-input, .elevated-surface) {
   }
 }
 
-/* The only skeleton fill. The fixed attachment phase-syncs every bar on
-   screen into one sweep; iOS Safari ignores `fixed` and sweeps per element. */
+/* The fixed attachment aligns the sweep across the viewport. Both endpoints
+   put the highlight outside the viewport, so the fill rests at its base color. */
 @utility skeleton {
   background: linear-gradient(
       90deg,
@@ -1410,13 +1410,13 @@ html[data-theme-light='true'] :is(.glass-input, .elevated-surface) {
       var(--color-skeleton-sweep) 50%,
       var(--color-skeleton) 60%
     )
-    0 0 / 200vw 100% fixed;
-  animation: skeleton-sweep var(--skeleton-duration) linear infinite;
+    50vw 0 / 200vw 100% fixed;
+  animation: skeleton-sweep var(--skeleton-duration) linear 1;
 }
 
 @keyframes skeleton-sweep {
-  from { background-position: 100vw 0; }
-  to   { background-position: -100vw 0; }
+  from { background-position: 50vw 0; }
+  to   { background-position: -150vw 0; }
 }
 
 /* `Skeleton.Root`: layout from the first frame, invisible for the delay, then
@@ -1844,6 +1844,14 @@ a {
 
 @utility macro-message-padding {
   @container (width < 936px) { padding-inline: calc(var(--spacing) * 4); }
+}
+
+@utility markdown-wide-gutter {
+  padding-inline: clamp(1.5rem, calc((100% - 48rem) / 2), 4rem);
+}
+
+@utility markdown-reading-column {
+  max-width: 48rem;
 }
 
 @utility macro-message-margin {

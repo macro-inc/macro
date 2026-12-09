@@ -1,4 +1,5 @@
 import { ViewSkeleton } from '@app/components/view-shell/ViewSkeleton';
+import { SoupListSkeleton } from '../next-soup/soup-view/soup-list-skeleton';
 
 /** Email while its code loads: the inbox sidebar and the searchable list. */
 export function EmailViewSkeleton() {
@@ -10,7 +11,9 @@ export function EmailViewSkeleton() {
         tabs={['Signal', 'Noise']}
         controls={[2, 1, '+ New', 1]}
         searchPlaceholder="Search email"
-      />
+      >
+        <SoupListSkeleton label="Loading email" />
+      </ViewSkeleton.Main>
     </ViewSkeleton.Root>
   );
 }

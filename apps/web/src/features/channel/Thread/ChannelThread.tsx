@@ -391,7 +391,7 @@ export function ChannelThread(props: ThreadProps) {
                 fallback={
                   <Skeleton.List
                     label="Loading message"
-                    variant="message"
+                    variant="channel-message"
                     count={1}
                   />
                 }
@@ -446,11 +446,15 @@ export function ChannelThread(props: ThreadProps) {
               </Show>
               <Suspense
                 fallback={
-                  <Skeleton.List
-                    label="Loading replies"
-                    variant="message"
-                    count={2}
-                  />
+                  <Thread.RepliesContainer
+                    flat={props.monorail || props.repliesAsRoots}
+                  >
+                    <Skeleton.List
+                      label="Loading replies"
+                      variant="channel-message"
+                      count={2}
+                    />
+                  </Thread.RepliesContainer>
                 }
               >
                 <Thread.RepliesContainer
@@ -460,7 +464,7 @@ export function ChannelThread(props: ThreadProps) {
                     fallback={
                       <Skeleton.List
                         label="Loading replies"
-                        variant="message"
+                        variant="channel-message"
                         count={2}
                       />
                     }
@@ -563,7 +567,14 @@ function ThreadReadBoundary(props: ParentProps<{ available: boolean }>) {
     <MessageReadVisibilityProvider>
       <Suspense
         fallback={
-          <Skeleton.List label="Loading message" variant="message" count={1} />
+          <span class="flex w-full justify-center">
+            <Skeleton.List
+              label="Loading message"
+              variant="channel-message"
+              count={1}
+              class="macro-message-width"
+            />
+          </span>
         }
       >
         <Show when={props.available}>{props.children}</Show>

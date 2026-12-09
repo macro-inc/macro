@@ -96,7 +96,6 @@ import {
 import { timelineEntryKey } from '@queries/messages/timeline-entries';
 import { usePostTypingUpdateMutation } from '@queries/messages/typing';
 import { ChannelTypeEnum } from '@service-storage/client';
-import { Skeleton } from '@ui';
 import { tourTarget } from '@ui/components/Tour';
 import { cn } from '@ui/utils/classname';
 import {
@@ -139,7 +138,7 @@ import { CHANNEL_TOUR } from '../tour';
 import { isUnifiedInputMode } from '../unified-input-mode';
 import { ActiveCallMessage } from './ActiveCallMessage';
 import { ChannelDropZone } from './ChannelDropZone';
-import { ChannelLoading } from './ChannelLoading';
+import { ChannelComposerSkeleton, ChannelLoading } from './ChannelLoading';
 import { ChannelFindField } from './channel-find-field';
 import { createChannelDragState } from './create-channel-drag-state';
 import { createChannelFindBar } from './create-channel-find-bar';
@@ -240,6 +239,9 @@ function channelReplyTargetStorage(
 export function Channel(props: ChannelProps) {
   // Read once: a channel doesn't change between being a panel and not.
   const callPanel = props.callPanel;
+  const composerClass = callPanel
+    ? 'px-(--message-padding-x) touch:px-(--message-padding-x)'
+    : undefined;
   // The panel has one composer however wide it is, always bound to a thread.
   const usesUnifiedInput = () => !!callPanel || isUnifiedInputMode();
   const userId = useUserId();
@@ -995,7 +997,7 @@ export function Channel(props: ChannelProps) {
     >
       <EntityLoadGate
         result={messagesLoadResult}
-        loadingFallback={<ChannelLoading />}
+        loadingFallback={<ChannelLoading composerClass={composerClass} />}
         loadErrorTitle="Unable to load this channel"
         onRetry={() => fireAndForget(messagesQuery.refetch(), 'channel')}
         unauthorized={
@@ -1007,7 +1009,7 @@ export function Channel(props: ChannelProps) {
           />
         }
       >
-        <Suspense fallback={<ChannelLoading />}>
+        <Suspense fallback={<ChannelLoading composerClass={composerClass} />}>
           <deleteConfirmation.ConfirmationDialog />
           <StaticMarkdownContext host="channel">
             <SearchHighlightTermsProvider
@@ -1379,11 +1381,7 @@ export function Channel(props: ChannelProps) {
                     </div>
                     <Suspense
                       fallback={
-                        <div class="px-3 pb-3">
-                          <Skeleton.Root label="Loading composer">
-                            <Skeleton.Box radius="xl" class="h-24 w-full" />
-                          </Skeleton.Root>
-                        </div>
+                        <ChannelComposerSkeleton class={composerClass} />
                       }
                     >
                       <Dynamic
@@ -1408,11 +1406,7 @@ export function Channel(props: ChannelProps) {
                           </Suspense>
                         </Show>
                         <ChannelInputContainer
-                          class={
-                            callPanel
-                              ? 'px-(--message-padding-x) touch:px-(--message-padding-x)'
-                              : undefined
-                          }
+                          class={composerClass}
                           ref={(el) => {
                             attachInputRef(el);
                             composerTarget(el);

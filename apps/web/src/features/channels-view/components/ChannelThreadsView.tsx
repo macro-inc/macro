@@ -1,16 +1,18 @@
 import { ViewShell } from '@app/components/view-shell';
+import { ThreadRepliesContainer } from '@channel/Thread/ThreadRepliesContainer';
 import { MessageThread, threadListItem } from '@core/messages/MessageThread';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { ChannelEntity, ChannelThreadEntity } from '@entity';
 import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import { useMessageThreadQuery } from '@queries/messages/thread-replies';
-import { Button, cn, Scroll, Skeleton, type SkeletonWidth } from '@ui';
+import { Button, cn, Scroll, Skeleton } from '@ui';
 import {
   createMemo,
   createSignal,
   For,
   Match,
+  type ParentProps,
   Show,
   Suspense,
   Switch,
@@ -21,36 +23,17 @@ import { ChannelAvatar } from './rail/ChannelRailItems';
 
 /** Load the next page once the list is within this many pixels of its end. */
 const LOAD_MORE_THRESHOLD = 600;
-const LIST_SKELETON_CARDS = [0, 1, 2];
-/** Reply rows sketched under the root while a card loads. */
-const CARD_SKELETON_REPLIES: readonly SkeletonWidth[] = ['2/3', '1/2'];
 const CARD_CLASS =
   'relative flex flex-col gap-2 rounded-xl border border-edge-muted bg-surface p-3';
 
-/** One sketched message row: avatar, name, and a line of text. */
-function MessageSkeleton(props: {
-  textWidth: SkeletonWidth;
-  indent?: boolean;
-}) {
-  return (
-    <div class={cn('flex items-start gap-2', props.indent && 'pl-8')}>
-      <Skeleton.Box radius="full" class="size-7" />
-      <div class="flex min-w-0 flex-1 flex-col">
-        <Skeleton.Line width={96} />
-        <Skeleton.Line width={props.textWidth} />
-      </div>
-    </div>
-  );
-}
-
-/** The body of a card whose thread is still loading: a root and two replies. */
+/** The body of a card whose thread is still loading. */
 function ThreadSkeleton() {
   return (
-    <Skeleton.Root label="Loading thread" class="flex flex-col gap-3">
-      <MessageSkeleton textWidth="4/5" />
-      <For each={CARD_SKELETON_REPLIES}>
-        {(width) => <MessageSkeleton textWidth={width} indent />}
-      </For>
+    <Skeleton.Root label="Loading thread">
+      <Skeleton.List variant="channel-message" count={1} />
+      <ThreadRepliesContainer>
+        <Skeleton.List variant="channel-message" count={1} />
+      </ThreadRepliesContainer>
     </Skeleton.Root>
   );
 }
@@ -58,7 +41,7 @@ function ThreadSkeleton() {
 function ThreadListSkeleton() {
   return (
     <Skeleton.Root label="Loading threads" class="flex flex-col gap-6">
-      <For each={LIST_SKELETON_CARDS}>
+      <For each={[0, 1]}>
         {() => (
           <div class={CARD_CLASS}>
             <ThreadSkeleton />
@@ -66,6 +49,22 @@ function ThreadListSkeleton() {
         )}
       </For>
     </Skeleton.Root>
+  );
+}
+
+function ThreadListColumn(props: ParentProps) {
+  return (
+    <div class="mx-auto flex w-full max-w-3xl flex-col px-4 py-4">
+      {props.children}
+    </div>
+  );
+}
+
+export function ChannelThreadsSkeleton() {
+  return (
+    <ThreadListColumn>
+      <ThreadListSkeleton />
+    </ThreadListColumn>
   );
 }
 
@@ -218,7 +217,7 @@ function ThreadList(props: {
 
   return (
     <Scroll scrollRef={setScrollRoot}>
-      <div class="mx-auto flex w-full max-w-3xl flex-col px-4 py-4">
+      <ThreadListColumn>
         <Switch>
           <Match when={props.isPending()}>
             <ThreadListSkeleton />
@@ -306,7 +305,7 @@ function ThreadList(props: {
             </Show>
           </Match>
         </Switch>
-      </div>
+      </ThreadListColumn>
     </Scroll>
   );
 }

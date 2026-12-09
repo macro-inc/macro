@@ -595,7 +595,7 @@ export function TaskList(props: TaskListProps) {
                 <Match when={!forceEmptyState() && source.isLoading()}>
                   <Show
                     when={props.loadingContent !== undefined}
-                    fallback={<TaskRowsSkeleton />}
+                    fallback={<TaskRowsSkeleton insideList />}
                   >
                     {props.loadingContent}
                   </Show>

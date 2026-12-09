@@ -45,12 +45,17 @@ composed to the loaded layout, at the same height:
   in. A Root that mounts while another shown Root is mounted, or within
   100 ms of one unmounting, appears at once, so chained fallbacks never
   blink. Under reduced motion it is a static fill with no fade.
+- Each fill sweeps once when mounted, then rests at the base color while
+  loading continues.
 - Atoms (`Line`, `Text`, `Circle`, `Box`) are `aria-hidden` and must render
   inside a Root (a dev error otherwise). `Line` heights follow the type scale.
 - Presets (`Row`, `List`, `Pane`, `Table`, `Board`, `DocPage`, `EditorFrame`,
   `Media`, `Chip`, `Section`, `Breadcrumb`, `CalendarGrid`) open their own
   Root when given a `label`, or join an enclosing one. When none fits, compose
   atoms in a thin local `*-skeleton.tsx`; never add a fill or animation.
+- Share the loaded view's layout classes, sizing rules, or wrappers so the
+  content keeps its alignment across pane sizes. A few varied lines usually
+  convey a document or message body.
 - `<Suspense fallback={<Skeleton.X label="…" />}>` around the content that
   changes, never around chrome; `fallback={null}` only for invisible
   backstops. Nested boundaries must not re-skeleton an area already drawn.
