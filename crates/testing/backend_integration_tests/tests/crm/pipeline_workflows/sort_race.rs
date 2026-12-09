@@ -134,6 +134,13 @@ impl PipelineService for BeforeApplyPipelines {
     ) -> Result<Vec<crm_core::pipelines::records::PipelineRecord>, PipelineError> {
         self.inner.row_records(receipt, rows).await
     }
+    async fn ranked_row_records(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        rows: &[&databases_core::storage::StorageRow],
+    ) -> Result<crm_core::pipelines::records::RankedPipelineRecords, PipelineError> {
+        self.inner.ranked_row_records(receipt, rows).await
+    }
     async fn entry_records(
         &self,
         viewer: &MacroUserIdStr<'static>,

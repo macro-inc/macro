@@ -238,6 +238,12 @@ pub async fn record_entries<
     State(state): State<PipelineWorkflowRouterState<Workflows, Transfer, Authorization>>,
     Json(request): Json<RecordEntriesRequest>,
 ) -> Result<Json<Vec<PipelineEntries>>, WorkflowHttpError> {
+    if request.record_ids.len() > MAX_SCANNED_ROWS {
+        return Err(WorkflowError::Invalid(format!(
+            "Look up at most {MAX_SCANNED_ROWS} records at a time."
+        ))
+        .into());
+    }
     let found = state
         .workflows
         .record_entries(&viewer(&auth), &request.record_ids)

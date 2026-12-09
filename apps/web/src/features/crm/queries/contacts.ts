@@ -26,6 +26,7 @@ import { contactEmails } from '../core/contact';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
 import { inputCanIncludeCrmContacts } from './list-refresh';
+import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
 import {
   updateVisibilityDetails,
   visibilityDetailsFilter,
@@ -177,7 +178,7 @@ export function useSetContactNameMutation(deps: CrmRecordDependencies) {
           );
         }
       },
-      onSettled: async (_data, _err, { contactId, companyId }) => {
+      onSettled: async (_data, err, { contactId, companyId }, context) => {
         await invalidateCachedCrmContacts(contactId);
         return Promise.all([
           deps.client.invalidateQueries({
@@ -188,6 +189,12 @@ export function useSetContactNameMutation(deps: CrmRecordDependencies) {
               queryKey: crmKeys.companyContacts(companyId).queryKey,
             }),
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
+          !err &&
+            invalidatePipelineRecordQueries(
+              deps.client,
+              [contactId],
+              context?.canCache
+            ),
           // The rename writes no Soup row and the cache dropped the contact,
           // so the lists that held it read it again.
           refreshActiveGraphqlSoupQueries({

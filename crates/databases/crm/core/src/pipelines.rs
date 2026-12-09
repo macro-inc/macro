@@ -513,13 +513,64 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
     /// The companies or contacts among `records` that `viewer` would see
     /// as a current member of the record's team, whatever their CRM access:
     /// a member sees no hidden company, hidden contact or contact under a
-    /// hidden company. Each is named as `POST /crm/previews` names it.
+    /// hidden company, and private records remain owner-only. Each is named
+    /// as `POST /crm/previews` names it.
     fn record_names(
         &self,
         record_type: PipelineRecordType,
         viewer: &str,
         records: &[Uuid],
     ) -> impl Future<Output = Result<Vec<PipelineRecord>, Self::Error>> + Send;
+    /// Ascending 1-based display-name ranks for readable named records among
+    /// `records`, using [`Self::record_names`]'s visibility and the ICU
+    /// case-insensitive collation of the CRM lists. Unreadable, missing and
+    /// unnamed records are omitted so they sort last in both directions without
+    /// exposing their names or relative order.
+    fn record_sort_ranks(
+        &self,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, u64>, Self::Error>> + Send;
+    /// [`Self::record_sort_ranks`] executed inside `guard`'s live-pipeline
+    /// transaction so `query_rows` never checks out a second pool connection
+    /// while holding `guard`.
+    fn record_sort_ranks_in(
+        &self,
+        _guard: &mut Self::Guard,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, u64>, Self::Error>> + Send {
+        self.record_sort_ranks(record_type, viewer, records)
+    }
+    /// [`Self::record_names`] paired with [`Self::record_sort_ranks`] from one
+    /// consistent read snapshot so callers sorting returned payloads never
+    /// rank a concurrent rename against stale names.
+    fn ranked_record_names(
+        &self,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> impl Future<Output = Result<records::RankedPipelineRecords, Self::Error>> + Send {
+        async move {
+            let named = self.record_names(record_type, viewer, records).await?;
+            let ids: Vec<Uuid> = named
+                .iter()
+                .filter(|record| record.name.is_some())
+                .map(|record| record.id)
+                .collect();
+            let ranks = if ids.len() <= 1 {
+                HashMap::new()
+            } else {
+                self.record_sort_ranks(record_type, viewer, &ids).await?
+            };
+            Ok(records::RankedPipelineRecords {
+                records: named,
+                ranks,
+            })
+        }
+    }
     /// The user's current team and whether they may use its CRM, in one
     /// read; `None` when they are in no team.
     fn current_member_access(
@@ -781,6 +832,22 @@ pub trait PipelineService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[&StorageRow],
     ) -> impl Future<Output = Result<Vec<PipelineRecord>, PipelineError>> + Send;
+    /// [`Self::row_records`] paired with ascending 1-based display-name ranks
+    /// from the same read snapshot, so sorted workflow payloads always match
+    /// the names they return.
+    fn ranked_row_records(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        rows: &[&StorageRow],
+    ) -> impl Future<Output = Result<records::RankedPipelineRecords, PipelineError>> + Send {
+        async move {
+            let named = self.row_records(receipt, rows).await?;
+            Ok(records::RankedPipelineRecords {
+                records: named,
+                ranks: HashMap::new(),
+            })
+        }
+    }
     /// The companies or contacts `entries` track, named as
     /// [`Self::record_previews`] names them. [`Self::entries`] already read
     /// the references and the viewer's grant on each pipeline holding them.
@@ -2021,7 +2088,7 @@ where
         let pipeline = self
             .with_activity_column(self.pipeline(&receipt).await?)
             .await;
-        let _guard = self
+        let guard = self
             .repo
             .lock_live(pipeline.id)
             .await
@@ -2036,7 +2103,8 @@ where
             pipeline
         };
         let viewer = actor(&receipt)?;
-        let projection = activity::CompanyActivity::new(&self.repo, &pipeline, viewer.as_ref());
+        let projection =
+            activity::CompanyActivity::with_guard(&self.repo, guard, &pipeline, viewer.as_ref());
         Ok(self
             .databases
             .storage_rows_projected(pipeline.database_id, pipeline.table_id, query, &projection)
@@ -2187,6 +2255,36 @@ where
         let named = self.named_records(&receipt, record_type, &records).await?;
         tracing::Span::current().record("named", span_count(named.len()));
         Ok(named)
+    }
+
+    #[tracing::instrument(name = "crm.pipeline.ranked_row_records", skip_all, fields(pipeline_id = %receipt.entity().entity_id, rows = span_count(rows.len()), named = tracing::field::Empty, ranked = tracing::field::Empty), err)]
+    async fn ranked_row_records(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        rows: &[&StorageRow],
+    ) -> Result<records::RankedPipelineRecords, PipelineError> {
+        let pipeline = self.live_pipeline(&receipt).await?;
+        let Some(record_type) = pipeline.record_type else {
+            return Ok(records::RankedPipelineRecords::default());
+        };
+        let mut records: Vec<Uuid> = rows
+            .iter()
+            .filter_map(|row| records::record_id(row.cells.get(&pipeline.primary_column_id)))
+            .collect();
+        records.sort_unstable();
+        records.dedup();
+        if records.is_empty() {
+            return Ok(records::RankedPipelineRecords::default());
+        }
+        let viewer = actor(&receipt)?;
+        let ranked = self
+            .repo
+            .ranked_record_names(record_type, viewer.as_ref(), &records)
+            .await
+            .map_err(storage)?;
+        tracing::Span::current().record("named", span_count(ranked.records.len()));
+        tracing::Span::current().record("ranked", span_count(ranked.ranks.len()));
+        Ok(ranked)
     }
 
     async fn apply_ops(

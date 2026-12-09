@@ -1135,6 +1135,213 @@ async fn updating_writable_fields_succeeds_when_activity_lookup_fails(pool: PgPo
     assert_eq!(updated.updated[0].changes[0].after, labels("Demo"));
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn finding_entries_sorted_by_record_field_orders_by_resolved_name_and_hides_unreadable(
+    pool: PgPool,
+) {
+    let Fixture { workflows, .. } = fixture(&pool).await;
+    let team: Uuid = sqlx::query_scalar!("SELECT id FROM team LIMIT 1")
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE team_user SET team_role = 'owner' WHERE team_id = $1 AND user_id = $2",
+        team,
+        OWNER
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let make_company = async |name: Option<&str>, domain: Option<&str>, hidden: bool| {
+        let id = Uuid::now_v7();
+        sqlx::query!(
+            "INSERT INTO crm_companies (id, team_id, custom_name, hidden, first_interaction, last_interaction)
+             VALUES ($1, $2, $3, $4, now(), now())",
+            id,
+            team,
+            name,
+            hidden
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        if let Some(d) = domain {
+            sqlx::query!(
+                "INSERT INTO crm_domains (company_id, team_id, domain) VALUES ($1, $2, $3)",
+                id,
+                team,
+                d
+            )
+            .execute(&pool)
+            .await
+            .unwrap();
+        }
+        id
+    };
+
+    let c_zebra = make_company(Some("The Zebra"), None, false).await;
+    let c_hidden = make_company(Some("000 Archived Secret"), Some("arch.example.com"), true).await;
+    let c_eclair_acc = make_company(Some("Éclair"), None, false).await;
+    let c_domain = make_company(None, Some("beta.example.com"), false).await;
+    let c_ezra = make_company(Some("ezra"), None, false).await;
+    let c_apple = make_company(Some("apple"), None, false).await;
+    let c_eclair = make_company(Some("eclair"), None, false).await;
+
+    let deals = sales(&workflows, PipelineSharing::Team).await;
+    let deal_id = deals.pipeline.pipeline.id;
+    workflows
+        .add(
+            &viewer(OWNER),
+            deal_id,
+            [
+                c_zebra,
+                c_hidden,
+                c_eclair_acc,
+                c_domain,
+                c_ezra,
+                c_apple,
+                c_eclair,
+            ]
+            .into_iter()
+            .map(|id| EntryAddition {
+                record: Some(RecordTarget::Id(id)),
+                set: vec![],
+            })
+            .collect(),
+            false,
+        )
+        .await
+        .unwrap();
+
+    let asc = workflows
+        .find(
+            &viewer(MEMBER),
+            deal_id,
+            EntryQuery {
+                sort: Some(("Company".into(), false)),
+                limit: 50,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        asc.entries
+            .iter()
+            .map(|e| e.record.as_ref().and_then(|r| r.name.as_deref()))
+            .collect::<Vec<_>>(),
+        vec![
+            Some("apple"),
+            Some("beta.example.com"),
+            Some("eclair"),
+            Some("Éclair"),
+            Some("ezra"),
+            Some("The Zebra"),
+            None, // hidden company sorts last and its name never leaks
+        ]
+    );
+
+    let desc = workflows
+        .find(
+            &viewer(MEMBER),
+            deal_id,
+            EntryQuery {
+                sort: Some(("Company".into(), true)),
+                limit: 50,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        desc.entries
+            .iter()
+            .map(|e| e.record.as_ref().and_then(|r| r.name.as_deref()))
+            .collect::<Vec<_>>(),
+        vec![
+            Some("The Zebra"),
+            Some("ezra"),
+            Some("Éclair"),
+            Some("eclair"),
+            Some("beta.example.com"),
+            Some("apple"),
+            None, // hidden company still sorts last
+        ]
+    );
+
+    // Also test a Contact pipeline (`sort: ("Contact", false)`):
+    let hiring = workflows
+        .create(
+            &viewer(OWNER),
+            NewPipeline {
+                name: "Hiring".into(),
+                record_type: Some(PipelineRecordType::Contact),
+                sharing: PipelineSharing::Team,
+                stages: vec!["Screen".into()],
+                fields: vec![],
+            },
+        )
+        .await
+        .unwrap();
+    let make_contact = async |name: Option<&str>, email: &str, hidden: bool| {
+        let id = Uuid::now_v7();
+        sqlx::query!(
+            "INSERT INTO crm_contacts (id, team_id, name, email, hidden, first_interaction, last_interaction)
+             VALUES ($1, $2, $3, $4, $5, now(), now())",
+            id,
+            team,
+            name,
+            email,
+            hidden
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        id
+    };
+    let p_zoe = make_contact(Some("Zoe"), "zoe@example.com", false).await;
+    let p_hidden = make_contact(Some("000 Hidden"), "hidden@example.com", true).await;
+    let p_email = make_contact(None, "cara@example.com", false).await;
+    let p_ada = make_contact(Some("Ada"), "ada@example.com", false).await;
+    workflows
+        .add(
+            &viewer(OWNER),
+            hiring.pipeline.pipeline.id,
+            [p_zoe, p_hidden, p_email, p_ada]
+                .into_iter()
+                .map(|id| EntryAddition {
+                    record: Some(RecordTarget::Id(id)),
+                    set: vec![],
+                })
+                .collect(),
+            false,
+        )
+        .await
+        .unwrap();
+
+    let people_asc = workflows
+        .find(
+            &viewer(MEMBER),
+            hiring.pipeline.pipeline.id,
+            EntryQuery {
+                sort: Some(("Contact".into(), false)),
+                limit: 50,
+                ..Default::default()
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        people_asc
+            .entries
+            .iter()
+            .map(|e| e.record.as_ref().and_then(|r| r.name.as_deref()))
+            .collect::<Vec<_>>(),
+        vec![Some("Ada"), Some("cara@example.com"), Some("Zoe"), None]
+    );
+}
+
 #[path = "pipeline_workflows/http.rs"]
 mod http;
 

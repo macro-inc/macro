@@ -3,7 +3,12 @@ import { throwOnErr } from '@core/util/result';
 import { storageServiceClient } from '@service-storage/client';
 import type { PipelineRecord } from '@service-storage/generated/schemas/pipelineRecord';
 import { AsyncBatcher } from '@tanstack/pacer';
-import { queryOptions, useQuery } from '@tanstack/solid-query';
+import {
+  type Query,
+  type QueryClient,
+  queryOptions,
+  useQuery,
+} from '@tanstack/solid-query';
 import type { Accessor } from 'solid-js';
 import { crmKeys } from './keys';
 import { canonicalRecordId } from './previews';
@@ -135,4 +140,68 @@ export function usePipelineRecordPreview(
   return useQuery(() =>
     pipelineRecordPreviewOptions(pipelineId(), recordId(), enabled())
   );
+}
+
+function normalizeRecordId(id: string): string {
+  return canonicalRecordId(id) ?? id.trim().toLowerCase();
+}
+
+export function isPipelineRowsQueryKey(
+  key: readonly unknown[],
+  sortedRowsOnly = false
+): boolean {
+  if (key[0] !== 'crm') return false;
+  if (key[1] === 'pipelineRows') return !sortedRowsOnly;
+  if (
+    key[1] !== 'pipeline' ||
+    key[3] !== 'database-editor' ||
+    key[5] !== 'rows'
+  )
+    return false;
+  if (!sortedRowsOnly) return true;
+  const query = key[6];
+  if (
+    typeof query === 'object' &&
+    query !== null &&
+    'sort' in query &&
+    Array.isArray(query.sort)
+  ) {
+    return query.sort.length > 0;
+  }
+  return true;
+}
+
+/**
+ * Cancels in-flight reads and invalidates pipeline row pages and only the
+ * pipeline record previews of `recordIds`. Pure display-name edits skip
+ * unsorted pipeline row pages (`sortedRowsOnly = true`) since their stored
+ * cells and row order cannot change; visibility edits pass `sortedRowsOnly =
+ * false` so projected `Last Interaction` cells refresh too.
+ */
+export async function invalidatePipelineRecordQueries(
+  client: QueryClient,
+  recordIds: Iterable<string>,
+  isCurrent: () => boolean = () => true,
+  sortedRowsOnly = true
+): Promise<void> {
+  const affected = new Set<string>();
+  for (const raw of recordIds) {
+    const normalized = normalizeRecordId(raw);
+    if (normalized) affected.add(normalized);
+  }
+  const predicate = (query: Query): boolean => {
+    const key = query.queryKey;
+    if (isPipelineRowsQueryKey(key, sortedRowsOnly)) return true;
+    if (
+      key[0] === 'crm' &&
+      key[1] === 'pipelineRecordPreview' &&
+      typeof key[3] === 'string'
+    ) {
+      return affected.has(normalizeRecordId(key[3]));
+    }
+    return false;
+  };
+  await client.cancelQueries({ predicate });
+  if (!isCurrent()) return;
+  await client.invalidateQueries({ predicate });
 }

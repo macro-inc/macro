@@ -38,6 +38,7 @@ import {
 } from './create-refresh';
 import type { CrmCreateDependencies } from './dependencies';
 import { crmKeys } from './keys';
+import { isPipelineRowsQueryKey } from './pipeline-record-previews';
 
 /**
  * The review's block as the dialog reads it, with the people it names. A
@@ -190,12 +191,18 @@ export async function refreshAfterMerge(
     );
   }
   await step('crm.merge.refresh.contacts', () => invalidateCachedCrmContacts());
-  await step('crm.merge.refresh.queries', () =>
-    Promise.all([
+  await step('crm.merge.refresh.queries', async () => {
+    await client.cancelQueries({
+      predicate: (query) =>
+        isPipelineRowsQueryKey(query.queryKey) ||
+        (query.queryKey[0] === 'crm' &&
+          query.queryKey[1] === 'pipelineRecordPreview'),
+    });
+    await Promise.all([
       client.invalidateQueries({ queryKey: crmKeys._def }),
       client.invalidateQueries({ queryKey: soupKeys._def }),
-    ])
-  );
+    ]);
+  });
   await step('crm.merge.refresh.soup', async () => {
     if (!graphql) return refreshActiveGraphqlSoupQueries();
     // The exchange may still be reading the lists behind the answer: read

@@ -4,9 +4,8 @@ CRM records and pipelines. Use the narrowest `lookup`, `search` or `email_discov
 
 ## Checks
 
-- `cargo test -p 'crm_*'`; member-access changes also
-  `cargo test -p 'crm_*' --all-features member_access`.
-- After query changes: `just prepare_db` from `crates/databases/crm` inside Nix.
+- `cargo test -p 'crm_*' --all-features` (filter `member_access` for access edits).
+- Query changes: `just sqlx::prepare_db "$DATABASE_URL"` from repo root in Nix.
 
 ## Gotchas
 
@@ -22,7 +21,7 @@ CRM records and pipelines. Use the narrowest `lookup`, `search` or `email_discov
 - Merged records answer to old ids via `crm_company_aliases` and
   `crm_contact_aliases`: act on the receipt's id, not the requested one.
 - `POST /crm/previews` must refuse exactly what GET record reads refuse
-  (`companies_repo/test/previews.rs`); `PipelineRepo::record_names` follows.
+  (`companies_repo/test/previews.rs`); `PipelineRepo::record_names` and `record_sort_ranks` follow.
 - A new address, domain or visibility writer adds the transactional hook from
   `companies_repo/email_policy/source_changes.rs`.
 - Contribution and privacy controls stay available to members denied CRM
@@ -37,12 +36,12 @@ CRM records and pipelines. Use the narrowest `lookup`, `search` or `email_discov
 - Pipeline `edit` refuses `sharing` from a scoped agent session
   (`refuse_sharing`); new sharing fields join it.
 - Phone rollout and rollback floor: [guide](../../../docs/agent-guide/crm.md#phone-rollout).
-- Sales migrations are forward-only. `team_crm_settings.default_stages` is
-  template-only. Cleanup retries the copy, then deletes complete ledger/Stage-label
-  matches in 100-company pages; any unproved field retains the whole deal.
-  Restore copies archived deals transactionally. Keep definitions/options,
-  ledger, retirement ids and pipeline pointers while archived values need them.
-- Keep duplicate SQL identical: `SoupItem::name` sort keys, the search
+- Sales migrations are forward-only; `team_crm_settings.default_stages` is
+  template-only. Cleanup retries copy, then deletes complete ledger/Stage-label
+  matches in 100-company pages; any unproved field retains the deal. Restore copies
+  archived deals transactionally. Keep definitions/options, ledger, retirement ids
+  and pipeline pointers while archived values need them.
+- Keep duplicate SQL identical: `SoupItem::name` and pipeline record sort keys, the search
   predicate in both company list files, the company-domain contact expression.
 ## Related
 - `docs/CRM_EMAIL_PRIVACY.md`, `SALES_BACKFILL.md`, `docs/design/crm-*.md`

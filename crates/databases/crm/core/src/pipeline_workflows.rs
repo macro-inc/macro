@@ -1111,7 +1111,21 @@ where
             }
         }
 
-        let records = self.records(&receipt, &matched).await?;
+        let sort_by_record = sort.is_some_and(|(field, _)| field.is_record());
+        let (records, record_ranks) = if sort_by_record {
+            let ranked = self
+                .pipelines
+                .ranked_row_records(receipt.clone(), &matched)
+                .await?;
+            let by_id = ranked
+                .records
+                .into_iter()
+                .map(|record| (record.id, record))
+                .collect();
+            (by_id, ranked.ranks)
+        } else {
+            (self.records(&receipt, &matched).await?, HashMap::new())
+        };
         let mut entries: Vec<PipelineEntryView> = matched
             .into_iter()
             .map(|row| entry_view(&overview, row, &records))
@@ -1125,14 +1139,40 @@ where
         let counts = option_counts(&overview, &entries);
         let totals = totals(&overview, &entries);
         if let Some((field, descending)) = sort {
-            entries.sort_by(|left, right| {
-                fields::compare(
-                    field,
-                    value_of(left, &field.name),
-                    value_of(right, &field.name),
-                    descending,
-                )
-            });
+            if field.is_record() {
+                let single_named = record_ranks.is_empty();
+                entries.sort_by(|left, right| {
+                    let rank_of = |entry: &PipelineEntryView| {
+                        let record = entry.record.as_ref().filter(|r| r.name.is_some())?;
+                        if single_named {
+                            Some(1)
+                        } else {
+                            record_ranks.get(&record.id).copied()
+                        }
+                    };
+                    match (rank_of(left), rank_of(right)) {
+                        (Some(l), Some(r)) => {
+                            if descending {
+                                r.cmp(&l)
+                            } else {
+                                l.cmp(&r)
+                            }
+                        }
+                        (Some(_), None) => std::cmp::Ordering::Less,
+                        (None, Some(_)) => std::cmp::Ordering::Greater,
+                        (None, None) => std::cmp::Ordering::Equal,
+                    }
+                });
+            } else {
+                entries.sort_by(|left, right| {
+                    fields::compare(
+                        field,
+                        value_of(left, &field.name),
+                        value_of(right, &field.name),
+                        descending,
+                    )
+                });
+            }
         }
         let matched = entries.len();
         entries.truncate(query.limit);

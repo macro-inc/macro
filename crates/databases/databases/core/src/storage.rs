@@ -94,6 +94,18 @@ pub trait StorageRowProjection: Sync {
         columns: &[ColumnId],
         rows: &mut [StorageRow],
     ) -> impl Future<Output = Result<(), DatabaseError>> + Send;
+    /// Columns whose sort order this host supplies per row, leaving cell values and filters unchanged.
+    fn sort_columns(&self) -> &[ColumnId] {
+        &[]
+    }
+    /// Relative ascending ranks for `sorted_columns`; absent rows sort last in both directions.
+    fn sort_ranks(
+        &self,
+        _sorted_columns: &[ColumnId],
+        _rows: &[StorageRow],
+    ) -> impl Future<Output = Result<HashMap<(ColumnId, RowId), u64>, DatabaseError>> + Send {
+        std::future::ready(Ok(HashMap::new()))
+    }
 }
 
 /// Project before evaluating derived cells; viewer-specific inputs and outputs
