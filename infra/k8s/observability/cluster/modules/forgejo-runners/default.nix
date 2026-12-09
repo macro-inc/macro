@@ -11,7 +11,7 @@
 # Synced before ../aws or Forgejo exist, none of them does harm: the scaler
 # errors and starts nothing, the autoscaler finds no group, the
 # ExternalSecrets wait for their secrets.
-{ lib, ... }:
+{ config, lib, ... }:
 {
   imports = [
     ./keda.nix
@@ -79,12 +79,71 @@
       default = "forgejo/keda-token";
       description = "Secrets Manager secret (plain text): the Forgejo token KEDA reads waiting jobs with (../aws).";
     };
+    backend = mkOption {
+      type = types.enum [
+        "namespace"
+        "cluster"
+      ];
+      default = "namespace";
+      description = ''
+        Where jobs run. `namespace`: each runner Job is a small launcher pod
+        that runs `forgejo-runner one-job` on its own ephemeral Namespace
+        (namespace.so) instance and waits for it (runners.nix, README
+        "Forgejo runners"). `cluster`: on this cluster's `ci` nodes, in a
+        Docker-in-Docker pod.
+      '';
+    };
+    # Namespace (namespace.so), for `backend = "namespace"`.
+    namespaceCloud = {
+      tokenSecret = mkOption {
+        type = types.str;
+        default = "forgejo/nsc-token";
+        description = "Secrets Manager secret: the JSON token file `nsc token create --token_file` writes (../aws).";
+      };
+      machineType = mkOption {
+        type = types.str;
+        default = "linux/amd64:8x16";
+        description = "Shape of each job's Namespace instance.";
+      };
+      duration = mkOption {
+        type = types.str;
+        default = "120m";
+        description = "Hard cap on an instance's life: the longest job plus `idleMinutes`.";
+      };
+      cacheVolume = mkOption {
+        type = types.str;
+        default = "cache:forgejo-ci:/cache:100gb";
+        description = ''
+          Namespace cache volume for the runner's own `actions/cache` server
+          (`--volume`): each instance forks the latest committed copy, and
+          commits it back when the runner exits 0.
+        '';
+      };
+      nsc = {
+        version = mkOption {
+          type = types.str;
+          default = "0.0.605";
+          description = "Namespace's CLI, downloaded by the launcher pod.";
+        };
+        sha256 = mkOption {
+          type = types.str;
+          default = "dd54a0f777f92d8da3448f04344e206516ffe6c0a187e71a23b22c05516e0595";
+          description = "SHA-256 of `nsc_<version>_linux_arm64.tar.gz` (the launcher runs on arm64 nodes).";
+        };
+      };
+      image = mkOption {
+        type = types.str;
+        default = "docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f";
+        description = "The launcher pod's image (busybox sh, wget, sha256sum, tar).";
+      };
+    };
     maxJobs = mkOption {
       type = types.ints.positive;
-      default = 8;
+      default = if config.macro.forgejoRunners.backend == "namespace" then 20 else 8;
       description = ''
-        Most runner Jobs at once: two fit on each `ci` node (README "Forgejo
-        runners"), and the group has at most four (../aws).
+        Most runner Jobs at once. On the cluster two fit on each `ci` node
+        (README "Forgejo runners"), and the group has at most four (../aws);
+        on Namespace, each is its own instance.
       '';
     };
     privateCidrs = mkOption {

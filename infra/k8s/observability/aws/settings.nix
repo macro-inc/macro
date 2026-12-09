@@ -386,6 +386,8 @@ rec {
       "metrics-token"
       "runner-secret"
       "keda-token"
+      # The runners' Namespace token (../cluster, backend "namespace").
+      "nsc-token"
     ];
 
     # AWS Backup of the repository volume: the gp3 StorageClass is shared,

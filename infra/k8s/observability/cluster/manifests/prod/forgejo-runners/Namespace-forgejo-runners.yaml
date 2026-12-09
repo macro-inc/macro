@@ -4,5 +4,5 @@ metadata:
   annotations:
     argocd.argoproj.io/sync-options: Prune=false
   labels:
-    pod-security.kubernetes.io/enforce: privileged
+    pod-security.kubernetes.io/enforce: restricted
   name: forgejo-runners

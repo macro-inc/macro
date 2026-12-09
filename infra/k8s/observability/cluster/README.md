@@ -234,8 +234,44 @@ serves without sign-in.
 
 ## Forgejo runners
 
-Forgejo Actions jobs of the `macro` organization run on runners that exist
-only while there is work, on their own nodes (`modules/forgejo-runners/`):
+Jobs run on Namespace (namespace.so) by default
+(`macro.forgejoRunners.backend = "namespace"`):
+
+```
+Forgejo ◀── waiting jobs ── KEDA ── one Job per job ──▶ launcher pod ── nsc run ──▶ Namespace instance (8 vCPU, 16 GiB)
+                                                                                     forgejo-runner one-job + Docker
+```
+
+- **The launcher pod** (alpine, on an arm64 node, restricted) downloads a
+  pinned `nsc`, then `nsc run`s the runner image with Docker on its own
+  ephemeral instance (`namespaceCloud.machineType`, at most
+  `namespaceCloud.duration`), passing the runner registration as
+  environment variables, and waits until the instance is gone. The instance
+  ends when the runner exits (one job, or `idleMinutes` without one).
+  Deleting the pod (a cancelled scale-down) destroys the instance.
+- **On the instance** jobs run as below: in the job image, in the instance's
+  Docker on its host network, so `docker run --publish 127.0.0.1::port`
+  works. `actions/cache` goes to the runner's own cache server on the
+  Namespace cache volume `forgejo-ci` (`namespaceCloud.cacheVolume`): each
+  instance starts from the last copy committed by an instance whose runner
+  exited 0. The runner reaches Forgejo at its public URL.
+- **Credentials**: the launcher reads `forgejo/nsc-token`, the JSON file of
+  a revocable Namespace token (`nsc token create --user --name <name>
+  --expires_in 8760h --grant
+  '{"resource_type":"instance","resource_id":"*","actions":["create","destroy","dial_host","exec","get","list","refresh","ssh","wait"]}'
+  --token_file token.json`, then `aws secretsmanager put-secret-value
+  --region us-east-2 --secret-id forgejo/nsc-token --secret-string
+  file://token.json`). Only workspace admins can make workspace-wide
+  tokens; a `--user` token works for its user's membership and expires in
+  a year. The runner secret is an `nsc run` environment variable, visible to
+  the Namespace workspace. Instances carry no AWS credentials.
+- **Cost**: Namespace bills per instance-minute (8x16: about $0.008 a
+  minute). The `ci` node group stays at zero.
+
+`backend = "cluster"` runs jobs on this cluster instead (the rest of this
+section). Forgejo Actions jobs of the `macro` organization then run on
+runners that exist only while there is work, on their own nodes
+(`modules/forgejo-runners/`):
 
 ```
 Forgejo ◀── waiting jobs (org API, every 15 s) ── KEDA ── one Job per job ──▶ runner pod (ci node)

@@ -18,119 +18,129 @@ spec:
         automountServiceAccountToken: false
         containers:
           - command:
-              - /bin/bash
+              - /bin/sh
               - -c
               - |
-                set -euo pipefail
+                set -eu
+                export HOME=/tmp NSC_TOKEN_FILE=/nsc-token/token.json
+                nsc=/nsc/nsc
                 secret=$(tr -d '[:space:]' </secrets/runner-secret)
-                printf %s "$secret" >/run/forgejo-runner/token
-                tr -d '[:space:]' </secrets/cache-secret >/run/forgejo-runner/cache-secret
-                hex=$(printf %s "${secret:0:16}" | od -An -tx1 -v | tr -d ' \n')
-                uuid="${hex:0:8}-${hex:8:4}-${hex:12:4}-${hex:16:4}-${hex:20:12}"
-                sed "s/@UUID@/$uuid/" /config/config.yml >/run/forgejo-runner/config.yml
-                deadline=$((SECONDS + 600))
+                hex=$(printf %s "$secret" | cut -c1-16 | tr -d '\n' | od -An -tx1 -v | tr -d ' \n')
+                uuid=$(echo "$hex" | sed -E 's/^(.{8})(.{4})(.{4})(.{4})(.{12})$/\1-\2-\3-\4-\5/')
+                out=$("$nsc" run --image data.forgejo.org/forgejo/runner:13.3.0@sha256:99467ac759767c1e47088d766dc452d70a64cd737b077e9a374cf97927c2f015 --enable_docker --user root \
+                  --machine_type linux/amd64:8x16 --duration 120m --volume cache:forgejo-ci:/cache:100gb \
+                  --documented_purpose "forgejo-runner one-job ($POD_NAME)" \
+                  -e RUNNER_TOKEN="$secret" -e RUNNER_UUID="$uuid" \
+                  --wait -o json -- sh -c "$(cat /config/namespace-runner.sh)")
+                id=$(printf %s "$out" | tr -d ' \n' | sed -n 's/.*"instance_id":"\([^"]*\)".*/\1/p')
+                [ -n "$id" ] || { echo "nsc run gave no instance: $out"; exit 1; }
+                echo "instance $id"
+                trap '"$nsc" destroy --force "$id" >/dev/null 2>&1 || true' TERM INT
+                misses=0
                 while :; do
-                  status=0
-                  forgejo-runner --config /run/forgejo-runner/config.yml one-job || status=$?
-                  if [ "$status" -ne 2 ]; then exit "$status"; fi
-                  if [ "$SECONDS" -ge "$deadline" ]; then
-                    echo "no job for 10 minutes"
-                    exit 0
+                  if list=$("$nsc" list -o json 2>/dev/null); then
+                    misses=0
+                    case "$list" in *"\"$id\""*) ;; *) echo "instance $id ended"; exit 0 ;; esac
+                  else
+                    misses=$((misses + 1))
+                    if [ "$misses" -ge 20 ]; then echo "nsc list failing"; "$nsc" destroy --force "$id" || true; exit 1; fi
                   fi
-                  sleep 10
+                  sleep 15 & wait $!
                 done
             env:
-              - name: DOCKER_HOST
-                value: tcp://127.0.0.1:2375
-            image: data.forgejo.org/forgejo/runner:13.3.0@sha256:99467ac759767c1e47088d766dc452d70a64cd737b077e9a374cf97927c2f015
-            name: runner
+              - name: POD_NAME
+                valueFrom:
+                  fieldRef:
+                    fieldPath: metadata.name
+            image: docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+            name: launcher
             resources:
               limits:
-                memory: 1Gi
+                memory: 256Mi
               requests:
-                cpu: 200m
-                memory: 512Mi
+                cpu: 20m
+                memory: 64Mi
             securityContext:
               allowPrivilegeEscalation: false
               capabilities:
                 drop:
                   - ALL
               readOnlyRootFilesystem: true
-              runAsGroup: 1000
-              runAsNonRoot: true
-              runAsUser: 1000
               seccompProfile:
                 type: RuntimeDefault
             volumeMounts:
+              - mountPath: /nsc
+                name: nsc
+                readOnly: true
               - mountPath: /config
                 name: config
                 readOnly: true
               - mountPath: /secrets
                 name: secrets
                 readOnly: true
-              - mountPath: /run/forgejo-runner
-                name: run
-              - mountPath: /data
-                name: data
+              - mountPath: /nsc-token
+                name: nsc-token
+                readOnly: true
               - mountPath: /tmp
                 name: tmp
         enableServiceLinks: false
         initContainers:
-          - args:
-              - dockerd
-              - --host=tcp://127.0.0.1:2375
-              - --tls=false
-            image: docker.io/library/docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
-            name: dind
+          - command:
+              - /bin/sh
+              - -c
+              - |
+                set -eu
+                wget -qO /tmp/nsc.tgz https://get.namespace.so/packages/nsc/v0.0.605/nsc_0.0.605_linux_arm64.tar.gz
+                echo "dd54a0f777f92d8da3448f04344e206516ffe6c0a187e71a23b22c05516e0595  /tmp/nsc.tgz" | sha256sum -c -
+                tar -xzf /tmp/nsc.tgz -C /nsc nsc
+            image: docker.io/library/alpine:3.22@sha256:49340b346798875b5592e5d420241f2f9cfba5f47e62ebb1446a1b34734e898f
+            name: nsc
             resources:
               limits:
-                memory: 12Gi
+                memory: 256Mi
               requests:
-                cpu: 3500m
-                ephemeral-storage: 40Gi
-                memory: 12Gi
-            restartPolicy: Always
+                cpu: 50m
+                memory: 64Mi
             securityContext:
-              privileged: true
-            startupProbe:
-              exec:
-                command:
-                  - docker
-                  - --host=tcp://127.0.0.1:2375
-                  - version
-              failureThreshold: 60
-              periodSeconds: 2
-              timeoutSeconds: 2
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+              seccompProfile:
+                type: RuntimeDefault
             volumeMounts:
-              - mountPath: /var/lib/docker
-                name: docker
+              - mountPath: /nsc
+                name: nsc
+              - mountPath: /tmp
+                name: tmp
         nodeSelector:
-          macro.com/pool: ci
+          kubernetes.io/arch: arm64
         restartPolicy: Never
+        securityContext:
+          fsGroup: 1000
+          runAsGroup: 1000
+          runAsNonRoot: true
+          runAsUser: 1000
+          seccompProfile:
+            type: RuntimeDefault
         serviceAccountName: forgejo-runner
-        terminationGracePeriodSeconds: 60
-        tolerations:
-          - effect: NoSchedule
-            key: ci
-            operator: Equal
-            value: "true"
+        terminationGracePeriodSeconds: 30
         volumes:
           - emptyDir: {}
-            name: docker
+            name: nsc
           - configMap:
               name: forgejo-runner
             name: config
           - name: secrets
             secret:
               secretName: forgejo-runner
-          - emptyDir:
-              medium: Memory
-            name: run
-          - emptyDir: {}
-            name: data
+          - name: nsc-token
+            secret:
+              secretName: forgejo-runner-nsc
           - emptyDir: {}
             name: tmp
-  maxReplicaCount: 8
+  maxReplicaCount: 20
   pollingInterval: 15
   scalingStrategy:
     strategy: default
