@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT o.draft_id, o.trigger\n            FROM email_messages m\n            JOIN email_draft_reply_origins o ON o.draft_id = m.id\n            JOIN email_links l ON l.id = m.link_id\n            LEFT JOIN LATERAL (\n                SELECT 1 AS ok\n                FROM macro_user_links u\n                WHERE l.macro_id <> $2\n                  AND u.link_id = l.id\n                  AND u.primary_macro_id = $2\n                LIMIT 1\n            ) delegated ON true\n            WHERE m.thread_id = $1\n              AND m.is_draft\n              AND NOT m.is_sent\n              AND o.user_id = $2\n              AND (l.macro_id = $2 OR delegated.ok IS NOT NULL)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "draft_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "trigger",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e7c6f3006f09c99fd0d080fc3facd12a6c37ec8b579f013653a4b4820e3c2280"
+}

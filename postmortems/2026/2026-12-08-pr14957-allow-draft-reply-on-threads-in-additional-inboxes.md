@@ -8,7 +8,9 @@ crates:
   - "email_outbound"
 paths:
   - ".sqlx/query-120e4a83184128008c2e682efc043fce468ff13a8f05168a2cd6d393cec90743.json"
+  - ".sqlx/query-95c6dc1ce9ec9ad52d5643be46de90b460298ee95c0d2fb21da2a60f4fbbd5b4.json"
   - ".sqlx/query-c2b8732cbb5e147526e32eafa228088efff3dc1608f13c90a23958d385391603.json"
+  - ".sqlx/query-e7c6f3006f09c99fd0d080fc3facd12a6c37ec8b579f013653a4b4820e3c2280.json"
   - "crates/email/email/core/src/draft_reply.rs"
   - "crates/email/email/core/src/draft_reply/test.rs"
   - "crates/email/email/core/src/service/reply_draft.rs"
@@ -32,7 +34,7 @@ In Mail, clicking Draft reply on a thread in an additional inbox failed with `40
 
 ## Fix
 
-`DraftReplyPg::owned_thread` now accepts threads whose link belongs to the caller directly or via `macro_user_links.primary_macro_id` using a `LEFT JOIN LATERAL (... LIMIT 1)` probe on `macro_user_links_link_primary_idx`, keeping shared threads and other users' inboxes excluded. `EmailServiceImpl::save_macro_reply_draft` now resolves the target inbox from `inboxes_for_macro_id` by `draft.link_id`, matching normal draft saves.
+`DraftReplyPg::owned_thread` now accepts threads whose link belongs to the caller directly or via `macro_user_links.primary_macro_id` using a `LEFT JOIN LATERAL (... LIMIT 1)` probe on `macro_user_links_link_primary_idx` inside a `REPEATABLE READ, READ ONLY` transaction, keeping shared threads and other users' inboxes excluded. `DraftReplyPg::origins` applies the same ownership check so detached inboxes stop returning origin metadata. `EmailServiceImpl::save_macro_reply_draft` now resolves the target inbox from `inboxes_for_macro_id` by `draft.link_id`, matching normal draft saves.
 
 ## How it was found
 
@@ -40,7 +42,7 @@ User report of a 404 `thread_not_found` error from `POST /email/threads/{thread_
 
 ## Prevention
 
-Added Postgres-backed regression tests in `crates/email/email/outbound/src/draft_reply_pg/test.rs` covering click and rewrite on Gmail and Outlook additional inboxes as well as `ThreadNotFound` refusal on shared threads, other users' inboxes, and additional inboxes attached to a different primary, plus a unit test in `crates/email/email/core/src/draft_reply/test.rs`.
+Added Postgres-backed regression tests in `crates/email/email/outbound/src/draft_reply_pg/test.rs` covering click and rewrite on a Gmail additional inbox, click and mailbox draft snapshot on an Outlook additional inbox, revocation of origins and draft requests after detaching the additional inbox, and `ThreadNotFound` refusal on shared threads, other users' inboxes, and additional inboxes attached to a different primary, plus a unit test in `crates/email/email/core/src/draft_reply/test.rs`.
 
 ## Prior art
 

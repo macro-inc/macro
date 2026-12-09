@@ -102,6 +102,12 @@ impl DraftReplyStore for DraftReplyPg {
         user: &MacroUserIdStr<'_>,
         thread_id: Uuid,
     ) -> Result<Option<ReplyThread>, Report> {
+        // Read ownership and message bodies from one consistent snapshot so a
+        // concurrent inbox detach cannot happen between the two queries.
+        let mut tx = self
+            .pool
+            .begin_with("BEGIN ISOLATION LEVEL REPEATABLE READ, READ ONLY")
+            .await?;
         // One of the person's own inboxes (direct or attached via
         // macro_user_links); shared threads and other people's inboxes stay out.
         // The lateral probe with LIMIT 1 keeps the delegation check on
@@ -138,7 +144,7 @@ impl DraftReplyStore for DraftReplyPg {
             thread_id,
             user.as_ref(),
         )
-        .fetch_optional(&self.pool)
+        .fetch_optional(&mut *tx)
         .await?
         else {
             return Ok(None);
@@ -185,8 +191,9 @@ impl DraftReplyStore for DraftReplyPg {
             BODY_CHARS,
             CONTEXT_MESSAGES as i64,
         )
-        .fetch_all(&self.pool)
+        .fetch_all(&mut *tx)
         .await?;
+        tx.commit().await?;
 
         let subject = rows.first().and_then(|row| row.subject.clone());
         let mut messages = Vec::with_capacity(rows.len());
@@ -241,10 +248,20 @@ impl DraftReplyStore for DraftReplyPg {
             SELECT o.draft_id, o.trigger
             FROM email_messages m
             JOIN email_draft_reply_origins o ON o.draft_id = m.id
+            JOIN email_links l ON l.id = m.link_id
+            LEFT JOIN LATERAL (
+                SELECT 1 AS ok
+                FROM macro_user_links u
+                WHERE l.macro_id <> $2
+                  AND u.link_id = l.id
+                  AND u.primary_macro_id = $2
+                LIMIT 1
+            ) delegated ON true
             WHERE m.thread_id = $1
               AND m.is_draft
               AND NOT m.is_sent
               AND o.user_id = $2
+              AND (l.macro_id = $2 OR delegated.ok IS NOT NULL)
             "#,
             thread_id,
             user.as_ref(),

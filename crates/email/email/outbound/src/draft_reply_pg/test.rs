@@ -913,4 +913,32 @@ async fn click_and_rewrite_succeed_on_an_additional_inbox_and_refuse_others(pool
         }
     }
     assert_eq!(writer.0.lock().unwrap().len(), calls_before);
+
+    // 5. Detaching the additional inbox revokes both draft origins and new requests.
+    sqlx::query!(
+        "DELETE FROM macro_user_links WHERE primary_macro_id = $1 AND link_id = $2",
+        primary,
+        id(LINK),
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    assert!(
+        store
+            .origins(&user(primary), id(THREAD))
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    let detached_err = service
+        .draft(
+            user(primary),
+            id(THREAD),
+            DraftReplyTrigger::Click,
+            Utc::now(),
+            DraftReplyInput::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(detached_err, DraftReplyError::ThreadNotFound));
 }
