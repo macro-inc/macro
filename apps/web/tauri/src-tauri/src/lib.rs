@@ -559,6 +559,10 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             desktop::upload_files::stage_desktop_upload_file,
             #[cfg(desktop)]
             desktop::upload_files::hash_desktop_upload_file,
+            #[cfg(desktop)]
+            desktop::upload_files::begin_desktop_upload_copy,
+            #[cfg(desktop)]
+            desktop::upload_files::append_desktop_upload_copy,
             #[cfg(any(target_os = "macos", target_os = "windows"))]
             desktop::upload_files::pick_desktop_upload_files,
         ])
@@ -590,6 +594,8 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             app.chain(attach_deep_link_handler);
             install_cache_sync_opener(app.handle());
             cleanup_stale_staged_files(&app.handle());
+            #[cfg(desktop)]
+            desktop::upload_files::remove_copies_from_earlier_runs(app.handle());
             #[cfg(desktop)]
             {
                 app.manage(desktop::macrod::MacrodState::default());

@@ -3,6 +3,8 @@
     "ack_bundle_update_reload",
     "ack_native_crash_reports",
     "allow_screen_capture",
+    "append_desktop_upload_copy",
+    "begin_desktop_upload_copy",
     "cancel_staged_upload",
     "check_for_update",
     "clear_shared_files",

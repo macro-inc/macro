@@ -11,6 +11,12 @@
 //!   (`stage_desktop_upload_file`);
 //! - a paste, which `super::pasteboard` stages separately.
 //!
+//! A dropped file Rust can't place (no matching drop path: the drop bridge
+//! missed it, or the runtime reported no path) is copied instead: JS sends its
+//! bytes in bounded raw-binary chunks (`begin_desktop_upload_copy`,
+//! `append_desktop_upload_copy`) into the app cache, never as the JSON number
+//! array the HTTP plugin builds, and Rust uploads the copy from disk.
+//!
 //! Each file is registered under a `desktop-file-` token by its path. JS only
 //! ever names a file the user handed over, so it can't make Rust read any
 //! other path.
@@ -19,9 +25,11 @@ use crate::staged_upload::{StagedUploadSource, is_valid_stage_token, next_stage_
 use serde::Serialize;
 use std::collections::{HashMap, VecDeque};
 use std::fs::Metadata;
+use std::io::Write;
 use std::path::{Path, PathBuf};
-use std::sync::Mutex;
-use std::time::{Duration, Instant, UNIX_EPOCH};
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant, SystemTime, UNIX_EPOCH};
+use tauri::ipc::{InvokeBody, Request};
 use tauri::{AppHandle, DragDropEvent, Manager, Runtime};
 
 /// How long a drop stays matchable. Uploads start when the drop lands, but a
@@ -33,10 +41,28 @@ const MAX_DROPPED_PATHS: usize = 1024;
 /// browser rounds them to milliseconds.
 const MODIFIED_TOLERANCE_MS: f64 = 2_000.0;
 
+/// Where copies of files Rust couldn't place live, under the app cache.
+const COPY_DIRECTORY_NAME: &str = "desktop-upload-copies";
+/// Copies older than this are removed when the next copy starts. Every copy
+/// from an earlier run is removed at launch: its token died with that run.
+const COPY_TTL: Duration = Duration::from_secs(60 * 60 * 6);
+/// The largest chunk JS may send at once, so one IPC body stays small.
+const MAX_COPY_CHUNK_BYTES: usize = 16 * 1024 * 1024;
+const COPY_TOKEN_HEADER: &str = "x-desktop-upload-token";
+const COPY_OFFSET_HEADER: &str = "x-desktop-upload-offset";
+
 #[derive(Default)]
 pub(crate) struct DesktopUploadFiles {
     dropped: Mutex<VecDeque<DroppedPath>>,
     registered: Mutex<HashMap<String, RegisteredFile>>,
+    copies: Mutex<HashMap<String, Arc<Mutex<FileCopy>>>>,
+}
+
+/// A copy JS is filling in, chunk by chunk, in order.
+struct FileCopy {
+    path: PathBuf,
+    size: u64,
+    written: u64,
 }
 
 struct DroppedPath {
@@ -156,6 +182,89 @@ impl DesktopUploadFiles {
         token
     }
 
+    /// Starts an empty copy of a file named `name` with `size` bytes in
+    /// `dir/<uuid>/`, registered under a new token.
+    fn begin_copy(&self, dir: &Path, name: &str, size: u64) -> Result<DesktopUploadFile, String> {
+        if name.is_empty() || Path::new(name).file_name().and_then(|n| n.to_str()) != Some(name) {
+            return Err("invalid file name".to_string());
+        }
+        let copy_dir = dir.join(uuid::Uuid::new_v4().simple().to_string());
+        std::fs::create_dir_all(&copy_dir)
+            .map_err(|error| format!("failed to create the copy directory: {error}"))?;
+        let path = copy_dir.join(name);
+        std::fs::File::create(&path)
+            .map_err(|error| format!("failed to create the copy: {error}"))?;
+        let token = self.register(path.clone());
+        self.copies.lock().unwrap().insert(
+            token.clone(),
+            Arc::new(Mutex::new(FileCopy {
+                path: path.clone(),
+                size,
+                written: 0,
+            })),
+        );
+        Ok(DesktopUploadFile {
+            mime_type: mime_type(&path),
+            token,
+            name: name.to_string(),
+            size,
+            last_modified: None,
+            preview_path: None,
+        })
+    }
+
+    /// Appends `bytes` at `offset`, which must be where the copy ends.
+    /// Returns the bytes written so far. A failed write discards the copy,
+    /// and a complete copy stops taking chunks.
+    fn append_copy(&self, token: &str, offset: u64, bytes: &[u8]) -> Result<u64, String> {
+        let copy = self
+            .copies
+            .lock()
+            .unwrap()
+            .get(token)
+            .cloned()
+            .ok_or_else(|| "desktop file copy not found".to_string())?;
+        let mut copy = copy.lock().unwrap();
+        if offset != copy.written {
+            return Err(format!(
+                "copy chunk out of order: expected offset {}, got {offset}",
+                copy.written
+            ));
+        }
+        let end = copy.written + bytes.len() as u64;
+        if end > copy.size {
+            return Err("copy chunk past the end of the file".to_string());
+        }
+        let written = std::fs::OpenOptions::new()
+            .append(true)
+            .open(&copy.path)
+            .and_then(|mut file| file.write_all(bytes));
+        if let Err(error) = written {
+            self.discard_copy(token, &copy.path);
+            return Err(format!("failed to write the copy: {error}"));
+        }
+        copy.written = end;
+        if end == copy.size {
+            self.copies.lock().unwrap().remove(token);
+        }
+        Ok(end)
+    }
+
+    /// Forgets a copy and removes its directory.
+    fn discard_copy(&self, token: &str, path: &Path) {
+        self.copies.lock().unwrap().remove(token);
+        self.registered.lock().unwrap().remove(token);
+        if let Some(dir) = path.parent() {
+            let _ = std::fs::remove_dir_all(dir);
+        }
+    }
+
+    /// Whether `token` names a copy that has not received all its bytes
+    /// (complete copies leave `copies`).
+    fn copy_incomplete(&self, token: &str) -> bool {
+        self.copies.lock().unwrap().contains_key(token)
+    }
+
     fn path(&self, token: &str) -> Option<PathBuf> {
         self.registered
             .lock()
@@ -194,16 +303,58 @@ impl DesktopUploadFiles {
         let name = path.file_name()?.to_str()?.to_string();
         let preview_path = preview.then(|| path.to_string_lossy().into_owned());
         Some(DesktopUploadFile {
-            mime_type: mime_guess::from_path(&path)
-                .first_or_octet_stream()
-                .essence_str()
-                .to_string(),
+            mime_type: mime_type(&path),
             token: self.register(path),
             name,
             size: metadata.len(),
             last_modified: modified_millis(metadata),
             preview_path,
         })
+    }
+}
+
+fn mime_type(path: &Path) -> String {
+    mime_guess::from_path(path)
+        .first_or_octet_stream()
+        .essence_str()
+        .to_string()
+}
+
+fn copy_dir<R: Runtime>(app: &AppHandle<R>) -> Result<PathBuf, String> {
+    Ok(app
+        .path()
+        .app_cache_dir()
+        .map_err(|error| format!("failed to resolve app cache directory: {error}"))?
+        .join(COPY_DIRECTORY_NAME))
+}
+
+/// Removes every copy left by an earlier run, off the main thread. Called at
+/// launch, before any copy of this run starts.
+pub(crate) fn remove_copies_from_earlier_runs<R: Runtime>(app: &AppHandle<R>) {
+    let Ok(dir) = copy_dir(app) else {
+        return;
+    };
+    std::thread::spawn(move || {
+        let _ = std::fs::remove_dir_all(dir);
+    });
+}
+
+/// Removes copies (each in its own directory) older than [`COPY_TTL`].
+fn remove_stale_copies(dir: &Path) {
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    let cutoff = SystemTime::now()
+        .checked_sub(COPY_TTL)
+        .unwrap_or(UNIX_EPOCH);
+    for entry in entries.flatten() {
+        let stale = entry
+            .metadata()
+            .and_then(|metadata| metadata.modified())
+            .is_ok_and(|modified| modified < cutoff);
+        if stale {
+            let _ = std::fs::remove_dir_all(entry.path());
+        }
     }
 }
 
@@ -232,7 +383,11 @@ pub(crate) fn registered_path<R: Runtime>(
     if !is_valid_stage_token(StagedUploadSource::DesktopFile, token) {
         return Err("invalid desktop file token".to_string());
     }
-    app.state::<DesktopUploadFiles>()
+    let files = app.state::<DesktopUploadFiles>();
+    if files.copy_incomplete(token) {
+        return Err("desktop file copy is incomplete".to_string());
+    }
+    files
         .path(token)
         .ok_or_else(|| "desktop file not found".to_string())
 }
@@ -265,6 +420,74 @@ pub(crate) async fn stage_desktop_upload_file<R: Runtime>(
         .and_then(|(path, metadata)| files.describe(path, &metadata, false));
     tracing::Span::current().record("matched", staged.is_some());
     Ok(staged)
+}
+
+/// Starts a copy of a file JS holds but Rust couldn't place
+/// (`stage_desktop_upload_file` returned `None`). JS then sends its bytes with
+/// `append_desktop_upload_copy` and uploads the returned token once all have
+/// arrived.
+#[tauri::command]
+#[tracing::instrument(name = "desktop.upload_files.begin_copy", skip_all, fields(bytes = size), err)]
+pub(crate) async fn begin_desktop_upload_copy<R: Runtime>(
+    app: AppHandle<R>,
+    name: String,
+    size: u64,
+) -> Result<DesktopUploadFile, String> {
+    let dir = copy_dir(&app)?;
+    let files = app.state::<DesktopUploadFiles>();
+    tauri::async_runtime::spawn_blocking({
+        let dir = dir.clone();
+        move || remove_stale_copies(&dir)
+    })
+    .await
+    .map_err(|error| format!("copy cleanup task failed: {error}"))?;
+    files.begin_copy(&dir, &name, size)
+}
+
+/// Appends one chunk to a copy: the raw request body, at the offset in the
+/// `x-desktop-upload-offset` header, for the token in
+/// `x-desktop-upload-token`. Returns the bytes written so far.
+#[tauri::command]
+#[tracing::instrument(
+    name = "desktop.upload_files.append_copy",
+    skip_all,
+    fields(bytes = tracing::field::Empty),
+    err
+)]
+pub(crate) async fn append_desktop_upload_copy<R: Runtime>(
+    app: AppHandle<R>,
+    request: Request<'_>,
+) -> Result<u64, String> {
+    let header = |name: &str| {
+        request
+            .headers()
+            .get(name)
+            .and_then(|value| value.to_str().ok())
+            .map(str::to_string)
+            .ok_or_else(|| format!("missing {name} header"))
+    };
+    let token = header(COPY_TOKEN_HEADER)?;
+    if !is_valid_stage_token(StagedUploadSource::DesktopFile, &token) {
+        return Err("invalid desktop file token".to_string());
+    }
+    let offset: u64 = header(COPY_OFFSET_HEADER)?
+        .parse()
+        .map_err(|_| "invalid copy offset".to_string())?;
+    let InvokeBody::Raw(bytes) = request.body() else {
+        return Err("copy chunk must be a raw body".to_string());
+    };
+    if bytes.len() > MAX_COPY_CHUNK_BYTES {
+        return Err("copy chunk too large".to_string());
+    }
+    tracing::Span::current().record("bytes", bytes.len());
+    let bytes = bytes.clone();
+    let app = app.clone();
+    tauri::async_runtime::spawn_blocking(move || {
+        app.state::<DesktopUploadFiles>()
+            .append_copy(&token, offset, &bytes)
+    })
+    .await
+    .map_err(|error| format!("copy task failed: {error}"))?
 }
 
 /// The SHA-256 of a registered file, as lowercase hex. Drive needs it before
@@ -536,6 +759,71 @@ mod tests {
 
         std::fs::write(&path, b"hello, world").unwrap();
         assert_eq!(files.sha256(&token, file_version(&path).unwrap()), None);
+    }
+
+    #[test]
+    fn copies_a_file_in_order_and_registers_it_once_complete() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = DesktopUploadFiles::default();
+        let file = files.begin_copy(dir.path(), "clip.mov", 6).unwrap();
+        assert_eq!(file.mime_type, "video/quicktime");
+        assert_eq!(file.size, 6);
+        assert!(files.copy_incomplete(&file.token));
+
+        assert_eq!(files.append_copy(&file.token, 0, b"abc").unwrap(), 3);
+        assert!(files.append_copy(&file.token, 0, b"abc").is_err());
+        assert!(files.append_copy(&file.token, 3, b"defg").is_err());
+        assert_eq!(files.append_copy(&file.token, 3, b"def").unwrap(), 6);
+        assert!(!files.copy_incomplete(&file.token));
+        assert!(files.append_copy(&file.token, 6, b"").is_err());
+
+        let path = files.path(&file.token).unwrap();
+        assert!(path.starts_with(dir.path()));
+        assert_eq!(std::fs::read(path).unwrap(), b"abcdef");
+    }
+
+    #[test]
+    fn discards_a_copy_whose_write_fails() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = DesktopUploadFiles::default();
+        let file = files.begin_copy(dir.path(), "clip.mov", 6).unwrap();
+        let path = files.path(&file.token).unwrap();
+        // A directory in the copy's place makes the append fail.
+        std::fs::remove_file(&path).unwrap();
+        std::fs::create_dir(&path).unwrap();
+
+        assert!(files.append_copy(&file.token, 0, b"abc").is_err());
+        assert!(!path.parent().unwrap().exists());
+        assert!(files.path(&file.token).is_none());
+        assert!(!files.copy_incomplete(&file.token));
+    }
+
+    #[test]
+    fn removes_stale_copies_only() {
+        let dir = tempfile::tempdir().unwrap();
+        let fresh = dir.path().join("fresh");
+        let stale = dir.path().join("stale");
+        std::fs::create_dir(&fresh).unwrap();
+        std::fs::create_dir(&stale).unwrap();
+        let old = SystemTime::now() - COPY_TTL - Duration::from_secs(60);
+        std::fs::File::open(&stale)
+            .unwrap()
+            .set_modified(old)
+            .unwrap();
+
+        remove_stale_copies(dir.path());
+        assert!(fresh.exists());
+        assert!(!stale.exists());
+    }
+
+    #[test]
+    fn copies_only_plain_file_names() {
+        let dir = tempfile::tempdir().unwrap();
+        let files = DesktopUploadFiles::default();
+        for name in ["", "..", "../clip.mov", "a/clip.mov"] {
+            assert!(files.begin_copy(dir.path(), name, 1).is_err(), "{name}");
+        }
+        assert!(files.append_copy("desktop-file-missing", 0, b"a").is_err());
     }
 
     #[test]

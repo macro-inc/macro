@@ -197,8 +197,13 @@ to the presigned URL (`upload_staged_file_to_presigned_url` in
   reports dropped paths as `DragDrop` events while Chromium still delivers the
   page's drop. `record_drag_drop` keeps the recent ones, and
   `stage_desktop_upload_file` registers the one matching a dropped `File`'s
-  name, size and modification time; when several match, none is registered
-  and the file goes through the JS path. The WKWebView macOS and the Windows
+  name, size and modification time. When none (or several) match, JS copies
+  the `File` into the app cache in 8 MiB raw-binary chunks
+  (`begin_desktop_upload_copy`, `append_desktop_upload_copy`) and Rust
+  uploads the copy, so the file never goes through the HTTP plugin's
+  number-array body. A failed copy fails the upload and is removed; copies
+  are removed at launch and after six hours. Native builds without these
+  commands keep the JS path. The WKWebView macOS and the Windows
   configs keep `dragDropEnabled: false`, because wry's handler would swallow
   the page's drop.
 - **Pasted files** of 16 MB or more are cloned into a staging directory and

@@ -4,7 +4,7 @@ import { hashFile } from '@core/util/hashFile';
 import { isDesktopPlatform, isTauri } from '@core/util/platform';
 import { Telemetry } from '@macro-inc/observability';
 import { Channel, convertFileSrc, invoke } from '@tauri-apps/api/core';
-import { ResultAsync } from 'neverthrow';
+import { err, ok, type Result, ResultAsync } from 'neverthrow';
 
 /**
  * Native staged upload bridge.
@@ -40,6 +40,12 @@ export type NativeStagedUploadData = {
  * copy is harmless.
  */
 export const NATIVE_UPLOAD_MIN_BYTES = 16 * 1024 * 1024;
+
+/**
+ * Bytes per chunk when copying a file Rust can't place into the app. Each
+ * chunk crosses IPC as a raw body, so only one chunk is in JS memory at once.
+ */
+export const DESKTOP_COPY_CHUNK_BYTES = 8 * 1024 * 1024;
 
 /** What `cancel_staged_upload` makes the native upload reject with. */
 const NATIVE_UPLOAD_CANCELLED = 'upload cancelled';
@@ -236,9 +242,10 @@ export async function resolveUploadSource(
  * The staged upload for `file`, staging it first when the desktop app holds a
  * large file the user dropped. Every desktop upload path calls this before it
  * sends, so a large `File` from a drop uploads from disk however it reached
- * the uploader. Returns undefined for a file that uploads from JS: small
- * files, other platforms, a file Rust can't place, and native builds that
- * predate desktop staging.
+ * the uploader. A large file no dropped path matches is copied into the app
+ * in chunks first, and a failed copy throws `DesktopUploadCopyError`. Returns
+ * undefined for a file that uploads from JS: small files, other platforms,
+ * and native builds that predate desktop staging or copying.
  */
 export async function stageForNativeUpload(
   file: File
@@ -263,9 +270,22 @@ export async function stageForNativeUpload(
       span.setAttr('file_upload.error', String(result.error));
       return undefined;
     }
-    const media = result.value;
+    let media: NativeStagedUploadData | null | undefined = result.value;
     span.setAttr('file_upload.outcome', media ? 'staged' : 'unmatched');
-    if (!media) return undefined;
+    if (!media) {
+      // No dropped path matched (the runtime missed or never reported the
+      // drop). Sending the File through the HTTP plugin instead copies it
+      // into the renderer as a JSON number array, which crashes the app.
+      const copied = await copyForNativeUpload(file);
+      if (copied.isErr()) {
+        span.setAttr('file_upload.outcome', 'copy_failed');
+        span.setAttr('file_upload.error', String(copied.error));
+        throw new DesktopUploadCopyError(copied.error);
+      }
+      media = copied.value;
+      span.setAttr('file_upload.outcome', media ? 'copied' : 'unmatched');
+      if (!media) return undefined;
+    }
     // Previews keep using the real File; only the upload goes through Rust.
     const tagged = tagNativeStagedUpload(file, 'desktop-file', {
       ...media,
@@ -274,6 +294,68 @@ export async function stageForNativeUpload(
     });
     return tagged ? getNativeStagedUpload(file) : undefined;
   });
+}
+
+/**
+ * Copying a dropped file into the desktop app failed. The upload fails rather
+ * than falling back to the HTTP plugin, which crashes on a large body.
+ */
+export class DesktopUploadCopyError extends Error {
+  constructor(readonly reason: unknown) {
+    super('Could not prepare this file for upload. Try again.');
+    this.name = 'DesktopUploadCopyError';
+  }
+}
+
+/**
+ * Copies `file` into the desktop app's cache in raw-binary chunks. Ok with
+ * the registered copy, or Ok(undefined) on native builds without copying
+ * (they keep the JS upload); Err when the copy failed.
+ */
+async function copyForNativeUpload(
+  file: File
+): Promise<Result<NativeStagedUploadData | undefined, unknown>> {
+  const begun = await ResultAsync.fromPromise(
+    invoke<NativeStagedUploadData>('begin_desktop_upload_copy', {
+      name: file.name,
+      size: file.size,
+    }),
+    (error) => error
+  );
+  if (begun.isErr()) {
+    // `Command … not found` on native builds before copying.
+    if (String(begun.error).includes('not found')) return ok(undefined);
+    return err(begun.error);
+  }
+  const token = begun.value?.token;
+  if (!token) return err(new Error('copy has no token'));
+  for (let offset = 0; offset < file.size; offset += DESKTOP_COPY_CHUNK_BYTES) {
+    const chunk = await ResultAsync.fromPromise(
+      file.slice(offset, offset + DESKTOP_COPY_CHUNK_BYTES).arrayBuffer(),
+      (error) => error
+    ).andThen((bytes) =>
+      ResultAsync.fromPromise(
+        invoke<number>('append_desktop_upload_copy', new Uint8Array(bytes), {
+          headers: {
+            'x-desktop-upload-token': token,
+            'x-desktop-upload-offset': String(offset),
+          },
+        }),
+        (error) => error
+      ).andThen((written) =>
+        // A runtime that dropped part of the body reports fewer bytes.
+        written === offset + bytes.byteLength
+          ? ok(written)
+          : err(
+              new Error(
+                `copy wrote ${written} bytes, expected ${offset + bytes.byteLength}`
+              )
+            )
+      )
+    );
+    if (chunk.isErr()) return err(chunk.error);
+  }
+  return ok(begun.value);
 }
 
 /** S3 expects the native SHA-256 digest as base64 rather than hexadecimal. */

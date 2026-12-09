@@ -1,5 +1,7 @@
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
+  DESKTOP_COPY_CHUNK_BYTES,
+  DesktopUploadCopyError,
   getNativeStagedUpload,
   getNativeStagedUploadChecksum,
   NATIVE_UPLOAD_MIN_BYTES,
@@ -11,7 +13,10 @@ import {
 const native = vi.hoisted(() => ({
   tauri: true,
   desktop: true,
-  invoke: vi.fn<(command: string, args?: unknown) => Promise<unknown>>(),
+  invoke:
+    vi.fn<
+      (command: string, args?: unknown, options?: unknown) => Promise<unknown>
+    >(),
 }));
 const spans = vi.hoisted(() => [] as { name: string; attrs: object }[]);
 
@@ -44,6 +49,18 @@ vi.mock('@macro-inc/observability', () => ({
     },
   },
 }));
+
+// jsdom's Blob has no arrayBuffer(); the copy reads chunks with it.
+if (!Blob.prototype.arrayBuffer) {
+  Blob.prototype.arrayBuffer = function (this: Blob) {
+    return new Promise<ArrayBuffer>((resolve, reject) => {
+      const reader = new FileReader();
+      reader.onload = () => resolve(reader.result as ArrayBuffer);
+      reader.onerror = () => reject(reader.error);
+      reader.readAsArrayBuffer(this);
+    });
+  };
+}
 
 /** A File reporting `size` bytes without allocating them. */
 function largeFile(name: string, size: number, lastModified = 1_700_000_000) {
@@ -113,16 +130,87 @@ describe('stageForNativeUpload', () => {
     expect(native.invoke).not.toHaveBeenCalled();
   });
 
-  it('leaves a file Rust can not place to the JS upload', async () => {
-    native.invoke.mockResolvedValue(null);
-    const file = largeFile('clip.mp4', NATIVE_UPLOAD_MIN_BYTES);
+  it('copies a file Rust can not place into the app in raw chunks', async () => {
+    const copy = { ...STAGED, token: 'desktop-file-copy' };
+    let written = 0;
+    native.invoke.mockImplementation(async (command) => {
+      if (command === 'stage_desktop_upload_file') return null;
+      if (command === 'begin_desktop_upload_copy') return copy;
+      written += DESKTOP_COPY_CHUNK_BYTES;
+      return written;
+    });
+    const file = largeFile('clip.mov', NATIVE_UPLOAD_MIN_BYTES);
+
+    const staged = await stageForNativeUpload(file);
+
+    expect(staged).toMatchObject({
+      source: 'desktop-file',
+      token: 'desktop-file-copy',
+    });
+    expect(native.invoke).toHaveBeenCalledWith('begin_desktop_upload_copy', {
+      name: 'clip.mov',
+      size: NATIVE_UPLOAD_MIN_BYTES,
+    });
+    const chunks = native.invoke.mock.calls.filter(
+      ([command]) => command === 'append_desktop_upload_copy'
+    );
+    expect(
+      chunks.map(([, bytes, options]) => [
+        bytes instanceof Uint8Array ? bytes.byteLength : undefined,
+        options,
+      ])
+    ).toEqual(
+      [0, DESKTOP_COPY_CHUNK_BYTES].map((offset) => [
+        DESKTOP_COPY_CHUNK_BYTES,
+        {
+          headers: {
+            'x-desktop-upload-token': 'desktop-file-copy',
+            'x-desktop-upload-offset': String(offset),
+          },
+        },
+      ])
+    );
+    expect(spans[0].attrs).toMatchObject({
+      'file_upload.outcome': 'copied',
+    });
+  });
+
+  it('leaves an unmatched file to the JS upload on a native build without copying', async () => {
+    native.invoke.mockImplementation(async (command) => {
+      if (command === 'begin_desktop_upload_copy')
+        throw 'Command begin_desktop_upload_copy not found';
+      return null;
+    });
+    const file = largeFile('clip.mov', NATIVE_UPLOAD_MIN_BYTES);
 
     await expect(stageForNativeUpload(file)).resolves.toBeUndefined();
-    expect(getNativeStagedUpload(file)).toBeUndefined();
     expect(spans[0].attrs).toMatchObject({
       'file_upload.outcome': 'unmatched',
     });
   });
+
+  it.each([
+    ['an append error', async () => Promise.reject('disk full')],
+    ['a short write', async () => 1],
+  ])(
+    'fails the upload on %s instead of taking the JS path',
+    async (_, append) => {
+      native.invoke.mockImplementation(async (command) => {
+        if (command === 'stage_desktop_upload_file') return null;
+        if (command === 'begin_desktop_upload_copy') return STAGED;
+        return append();
+      });
+      const file = largeFile('clip.mov', NATIVE_UPLOAD_MIN_BYTES);
+
+      await expect(stageForNativeUpload(file)).rejects.toBeInstanceOf(
+        DesktopUploadCopyError
+      );
+      expect(getNativeStagedUpload(file)).toBeUndefined();
+      expect(spans[0].attrs).toMatchObject({
+        'file_upload.outcome': 'copy_failed',
+      });
+    }
+  );
 
   it('falls back on a native build without desktop staging', async () => {
     native.invoke.mockRejectedValue(
