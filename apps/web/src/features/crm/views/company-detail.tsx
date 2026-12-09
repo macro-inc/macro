@@ -2,9 +2,11 @@ import { EntityPropertiesSection } from '@app/features/property/side-panel/prope
 import { TraceFlow, usePending } from '@app/observability/flow';
 import { SidePanel } from '@components/app/side-panel';
 import { createOpenTracker } from '@core/internal/open-tracker';
+import { fireAndForget } from '@core/util/fireAndForget';
 import {
   createEffect,
   createMemo,
+  ErrorBoundary,
   Match,
   onCleanup,
   Show,
@@ -15,6 +17,7 @@ import {
 import { CompanyDiscussionSection } from '../company-discussion-section';
 import { CrmAccessFallback } from '../components/access-denied';
 import { CrmListSkeleton } from '../components/list-state';
+import { RecordDetailError } from '../components/record-error';
 import { RecordLayout } from '../components/record-layout';
 import { RecordOverview } from '../components/record-overview';
 import { useCrmContext } from '../context/crm-context';
@@ -50,6 +53,8 @@ type CompanyProps = {
   companyId: string;
   section?: CompanySection;
   headerToggle?: boolean;
+  onBack?: () => void;
+  backLabel?: string;
   onOpenContact?: (contact: CompanyContact) => void;
   onOpenPipeline?: (pipelineId: string) => void;
   onShowEmails?: () => void;
@@ -127,107 +132,134 @@ function CompanyContent(props: CompanyProps) {
     { equals: sameRecordScope }
   );
 
-  return (
-    <RecordLayout headerToggle={props.headerToggle}>
-      <div class="flex size-full min-h-0 min-w-0 flex-col">
-        <div class="min-h-0 min-w-0 flex-1">
-          <Switch>
-            <Match when={section() === 'overview'}>
-              <RecordOverview>
-                <CompanyHeader company={company()} />
-                <context.PipelineEntries
-                  record={{ type: 'company', id: props.companyId }}
-                  onOpenPipeline={props.onOpenPipeline}
-                />
-                <CompanyRecentEmails
-                  company={company()}
-                  onViewAll={props.onShowEmails}
-                />
-                <CompanyDiscussionSection
-                  companyId={props.companyId}
-                  headerReady={!query.isPending}
-                />
-              </RecordOverview>
-            </Match>
-            <Match when={section() === 'team'}>
-              <CompanyContactsSection
-                company={company()}
-                onOpenContact={props.onOpenContact}
-              />
-            </Match>
-            <Match when={section() === 'emails'}>
-              <CompanyEmailsSection company={company()} />
-            </Match>
-            <Match when={section() === 'files'}>
-              <RecordFilesSection scope={scope()} />
-            </Match>
-            <Match when={section() === 'tasks'}>
-              <Suspense fallback={<CrmListSkeleton label="Loading tasks" />}>
-                <Show
-                  when={scope()}
-                  fallback={<CrmListSkeleton label="Loading tasks" />}
-                >
-                  {(current) => <context.RecordTasks scope={current()} />}
-                </Show>
-              </Suspense>
-            </Match>
-            <Match when={section() === 'projects'}>
-              <Suspense fallback={<CrmListSkeleton label="Loading projects" />}>
-                <Show
-                  when={scope()}
-                  fallback={<CrmListSkeleton label="Loading projects" />}
-                >
-                  {(current) => <context.RecordProjects scope={current()} />}
-                </Show>
-              </Suspense>
-            </Match>
-            <Match when={section() === 'calls'}>
-              <RecordCallsSection scope={scope()} />
-            </Match>
-          </Switch>
-        </div>
-      </div>
+  const renderError = (onRetry: () => void) => (
+    <RecordDetailError
+      record="company"
+      onRetry={onRetry}
+      onBack={props.onBack}
+      backLabel={props.backLabel}
+    />
+  );
 
-      <RecordDetailsSection company={company()} />
-      <SidePanel.Section
-        id="company-properties"
-        title="Properties"
-        order={RECORD_PANEL_ORDER.properties}
-        defaultOpen
-        render={(renderSection) => (
-          <EntityPropertiesSection
-            entityId={props.companyId}
-            entityType="COMPANY"
-            canEdit={canEditCrm()}
-            renderSection={renderSection}
+  return (
+    <ErrorBoundary
+      fallback={(cause, reset) => {
+        console.error('Failed to render CRM company', cause);
+        return renderError(reset);
+      }}
+    >
+      <Show
+        when={!query.isError}
+        fallback={renderError(() => fireAndForget(query.refetch(), 'crm'))}
+      >
+        <RecordLayout headerToggle={props.headerToggle}>
+          <div class="flex size-full min-h-0 min-w-0 flex-col">
+            <div class="min-h-0 min-w-0 flex-1">
+              <Switch>
+                <Match when={section() === 'overview'}>
+                  <RecordOverview>
+                    <CompanyHeader company={company()} />
+                    <context.PipelineEntries
+                      record={{ type: 'company', id: props.companyId }}
+                      onOpenPipeline={props.onOpenPipeline}
+                    />
+                    <CompanyRecentEmails
+                      company={company()}
+                      onViewAll={props.onShowEmails}
+                    />
+                    <CompanyDiscussionSection
+                      companyId={props.companyId}
+                      headerReady={!query.isPending}
+                    />
+                  </RecordOverview>
+                </Match>
+                <Match when={section() === 'team'}>
+                  <CompanyContactsSection
+                    company={company()}
+                    onOpenContact={props.onOpenContact}
+                  />
+                </Match>
+                <Match when={section() === 'emails'}>
+                  <CompanyEmailsSection company={company()} />
+                </Match>
+                <Match when={section() === 'files'}>
+                  <RecordFilesSection scope={scope()} />
+                </Match>
+                <Match when={section() === 'tasks'}>
+                  <Suspense
+                    fallback={<CrmListSkeleton label="Loading tasks" />}
+                  >
+                    <Show
+                      when={scope()}
+                      fallback={<CrmListSkeleton label="Loading tasks" />}
+                    >
+                      {(current) => <context.RecordTasks scope={current()} />}
+                    </Show>
+                  </Suspense>
+                </Match>
+                <Match when={section() === 'projects'}>
+                  <Suspense
+                    fallback={<CrmListSkeleton label="Loading projects" />}
+                  >
+                    <Show
+                      when={scope()}
+                      fallback={<CrmListSkeleton label="Loading projects" />}
+                    >
+                      {(current) => (
+                        <context.RecordProjects scope={current()} />
+                      )}
+                    </Show>
+                  </Suspense>
+                </Match>
+                <Match when={section() === 'calls'}>
+                  <RecordCallsSection scope={scope()} />
+                </Match>
+              </Switch>
+            </div>
+          </div>
+
+          <RecordDetailsSection company={company()} />
+          <SidePanel.Section
+            id="company-properties"
+            title="Properties"
+            order={RECORD_PANEL_ORDER.properties}
+            defaultOpen
+            render={(renderSection) => (
+              <EntityPropertiesSection
+                entityId={props.companyId}
+                entityType="COMPANY"
+                canEdit={canEditCrm()}
+                renderSection={renderSection}
+              />
+            )}
           />
-        )}
-      />
-      <Show when={listsEnabled()}>
-        <Suspense fallback={null}>
-          <CompanyListsSection companyId={props.companyId} />
-        </Suspense>
+          <Show when={listsEnabled()}>
+            <Suspense fallback={null}>
+              <CompanyListsSection companyId={props.companyId} />
+            </Suspense>
+          </Show>
+          <SidePanel.Section
+            id="company-sharing"
+            title="Email sharing"
+            order={RECORD_PANEL_ORDER.sharing}
+          >
+            <CompanySharingSection company={company()} />
+          </SidePanel.Section>
+          <Suspense fallback={null}>
+            <context.RecordActivity
+              record={{ type: 'company', id: props.companyId }}
+              order={RECORD_PANEL_ORDER.activity}
+            />
+          </Suspense>
+          <SidePanel.Section
+            id="company-references"
+            title="References"
+            order={RECORD_PANEL_ORDER.references}
+          >
+            <RecordReferencesSection scope={scope()} />
+          </SidePanel.Section>
+        </RecordLayout>
       </Show>
-      <SidePanel.Section
-        id="company-sharing"
-        title="Email sharing"
-        order={RECORD_PANEL_ORDER.sharing}
-      >
-        <CompanySharingSection company={company()} />
-      </SidePanel.Section>
-      <Suspense fallback={null}>
-        <context.RecordActivity
-          record={{ type: 'company', id: props.companyId }}
-          order={RECORD_PANEL_ORDER.activity}
-        />
-      </Suspense>
-      <SidePanel.Section
-        id="company-references"
-        title="References"
-        order={RECORD_PANEL_ORDER.references}
-      >
-        <RecordReferencesSection scope={scope()} />
-      </SidePanel.Section>
-    </RecordLayout>
+    </ErrorBoundary>
   );
 }

@@ -2,6 +2,18 @@ import { paneRoute } from '@app/routes/app-route';
 import type { SplitContent } from '@components/app/split-layout/layoutManager';
 import { crmPeopleSearch, crmRecordSearch } from './crm-route';
 
+/** Customers showing the list for `record` (Companies or People). */
+export function crmListContent(record: 'company' | 'contact'): SplitContent {
+  return {
+    type: 'component',
+    id: 'companies',
+    entryMetadata: {
+      route: paneRoute({ id: 'view-companies', params: {} }),
+      search: record === 'contact' ? crmPeopleSearch : {},
+    },
+  };
+}
+
 /** Customers showing `pipelineId`, without mounting a legacy pipeline block. */
 export function crmPipelineContent(pipelineId: string): SplitContent {
   return {

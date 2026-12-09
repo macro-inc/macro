@@ -1,6 +1,9 @@
 import { createSearchParams } from '@app/lib/split-router';
 import { useEntryState } from '@components/app/split-layout/entry-state';
-import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import type {
+  SplitContent,
+  SplitHandle,
+} from '@components/app/split-layout/layoutManager';
 import type { ParamsState } from '@core/component/ParamsProvider';
 import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { createEffect, on, untrack } from 'solid-js';
@@ -13,6 +16,7 @@ import {
   type CrmMergeSurvivor,
   type CrmRecordSection,
 } from './core/record';
+import { crmListContent } from './crm-hosted-content';
 import { crmRecordSearch } from './crm-route';
 
 /** What a record block is sent when it opens: the Discussion message to show. */
@@ -129,5 +133,36 @@ export function recordLocationOpener(
     const commentId = next[COMMENT_LINK_PARAM];
     if (commentId) show(commentId);
     else params.navigate(next);
+  };
+}
+
+export type RecordBackHandle = Pick<
+  SplitHandle,
+  'canGoBack' | 'goBack' | 'replace'
+>;
+
+/**
+ * Back navigation for a standalone record page (e.g. phone record layout):
+ * steps back in split history when available, otherwise replaces the
+ * unavailable record entry with Companies or People.
+ */
+export function createRecordBackAction(
+  handle: RecordBackHandle,
+  record: CrmMergeSurvivor['type']
+) {
+  const fallbackLabel =
+    record === 'company' ? 'Back to Companies' : 'Back to People';
+  return {
+    label: () => (handle.canGoBack() ? 'Go back' : fallbackLabel),
+    goBack: () => {
+      if (handle.canGoBack()) {
+        handle.goBack();
+        return;
+      }
+      handle.replace({
+        next: crmListContent(record),
+        mergeHistory: true,
+      });
+    },
   };
 }

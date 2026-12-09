@@ -9,7 +9,7 @@ import { COMMENT_LINK_PARAM } from '@core/messages/comment-link';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { Button, Tooltip } from '@ui';
+import { Tooltip } from '@ui';
 import {
   createEffect,
   createMemo,
@@ -23,6 +23,7 @@ import {
   Suspense,
   untrack,
 } from 'solid-js';
+import { RecordDetailError } from '../components/record-error';
 import { CrmRecordSkeleton } from '../components/record-skeleton';
 import { RecordTabs } from '../components/record-tabs';
 import { useCrmContext } from '../context/crm-context';
@@ -237,6 +238,10 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                         companyId={record.id}
                         section={companySection()}
                         headerToggle={false}
+                        onBack={back}
+                        backLabel={
+                          trail().length > 1 ? 'Go back' : 'Back to view'
+                        }
                         onOpenPipeline={props.onOpenPipeline}
                         onShowEmails={() => props.onSectionChange('emails')}
                         onMerged={(id) =>
@@ -256,6 +261,10 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                       contactId={record.id}
                       section={contactSection()}
                       headerToggle={false}
+                      onBack={back}
+                      backLabel={
+                        trail().length > 1 ? 'Go back' : 'Back to view'
+                      }
                       onOpenPipeline={props.onOpenPipeline}
                       onShowEmails={() => props.onSectionChange('emails')}
                       onMerged={(id) =>
@@ -306,11 +315,11 @@ function RecordContent(props: {
     )
   );
   const error = (onRetry: () => void) => (
-    <DetailError
+    <RecordDetailError
+      record={props.record.type}
       onRetry={onRetry}
       onBack={props.onBack}
-      record={props.record.type}
-      nested={props.nested}
+      backLabel={props.nested ? 'Go back' : 'Back to view'}
     />
   );
   return (
@@ -333,26 +342,5 @@ function RecordContent(props: {
         </Suspense>
       </Show>
     </ErrorBoundary>
-  );
-}
-
-function DetailError(props: {
-  onRetry: () => void;
-  onBack: () => void;
-  record: CrmRecordRef['type'];
-  nested: boolean;
-}) {
-  return (
-    <div class="flex size-full flex-col items-center justify-center gap-3 text-sm text-ink-muted">
-      <p>This {props.record} couldn’t be loaded.</p>
-      <div class="flex gap-2">
-        <Button variant="secondary" size="sm" onClick={props.onRetry}>
-          Try again
-        </Button>
-        <Button variant="ghost" size="sm" onClick={props.onBack}>
-          {props.nested ? 'Go back' : 'Back to view'}
-        </Button>
-      </div>
-    </div>
   );
 }

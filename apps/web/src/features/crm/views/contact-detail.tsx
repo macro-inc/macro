@@ -2,9 +2,11 @@ import { EntityPropertiesSection } from '@app/features/property/side-panel/prope
 import { TraceFlow, usePending } from '@app/observability/flow';
 import { SidePanel } from '@components/app/side-panel';
 import { createOpenTracker } from '@core/internal/open-tracker';
+import { fireAndForget } from '@core/util/fireAndForget';
 import {
   createEffect,
   createMemo,
+  ErrorBoundary,
   Match,
   onCleanup,
   Show,
@@ -14,6 +16,7 @@ import {
 } from 'solid-js';
 import { CrmAccessFallback } from '../components/access-denied';
 import { CrmListSkeleton } from '../components/list-state';
+import { RecordDetailError } from '../components/record-error';
 import { RecordLayout } from '../components/record-layout';
 import { RecordOverview } from '../components/record-overview';
 import { useCrmContext } from '../context/crm-context';
@@ -46,6 +49,8 @@ type ContactProps = {
   contactId: string;
   section?: ContactSection;
   headerToggle?: boolean;
+  onBack?: () => void;
+  backLabel?: string;
   onOpenCompany?: (companyId: string) => boolean;
   onOpenPipeline?: (pipelineId: string) => void;
   onShowEmails?: () => void;
@@ -125,95 +130,124 @@ function ContactContent(props: ContactProps) {
     { equals: sameRecordScope }
   );
 
-  return (
-    <RecordLayout headerToggle={props.headerToggle}>
-      <div class="flex size-full min-h-0 min-w-0 flex-col">
-        <div class="min-h-0 min-w-0 flex-1">
-          <Switch>
-            <Match when={section() === 'overview'}>
-              <RecordOverview>
-                <ContactHeader
-                  contact={contact()}
-                  onOpenCompany={props.onOpenCompany}
-                />
-                <context.PipelineEntries
-                  record={{ type: 'contact', id: props.contactId }}
-                  onOpenPipeline={props.onOpenPipeline}
-                />
-                <ContactRecentEmails
-                  contact={contact()}
-                  onViewAll={props.onShowEmails}
-                />
-                <ContactDiscussionSection
-                  contactId={props.contactId}
-                  headerReady={!contactQuery.isPending}
-                />
-              </RecordOverview>
-            </Match>
-            <Match when={section() === 'emails'}>
-              <ContactEmailsSection contact={contact()} />
-            </Match>
-            <Match when={section() === 'files'}>
-              <RecordFilesSection scope={scope()} />
-            </Match>
-            <Match when={section() === 'tasks'}>
-              <Suspense fallback={<CrmListSkeleton label="Loading tasks" />}>
-                <Show
-                  when={scope()}
-                  fallback={<CrmListSkeleton label="Loading tasks" />}
-                >
-                  {(current) => <context.RecordTasks scope={current()} />}
-                </Show>
-              </Suspense>
-            </Match>
-            <Match when={section() === 'projects'}>
-              <Suspense fallback={<CrmListSkeleton label="Loading projects" />}>
-                <Show
-                  when={scope()}
-                  fallback={<CrmListSkeleton label="Loading projects" />}
-                >
-                  {(current) => <context.RecordProjects scope={current()} />}
-                </Show>
-              </Suspense>
-            </Match>
-            <Match when={section() === 'calls'}>
-              <RecordCallsSection scope={scope()} />
-            </Match>
-          </Switch>
-        </div>
-      </div>
+  const renderError = (onRetry: () => void) => (
+    <RecordDetailError
+      record="contact"
+      onRetry={onRetry}
+      onBack={props.onBack}
+      backLabel={props.backLabel}
+    />
+  );
 
-      <RecordDetailsSection
-        contact={contact()}
-        onOpenCompany={props.onOpenCompany}
-      />
-      <SidePanel.Section
-        id="contact-properties"
-        title="Properties"
-        order={RECORD_PANEL_ORDER.properties}
-        defaultOpen
-        render={(renderSection) => (
-          <EntityPropertiesSection
-            entityId={props.contactId}
-            entityType="CONTACT"
-            canEdit={canEditCrm()}
-            renderSection={renderSection}
-          />
+  return (
+    <ErrorBoundary
+      fallback={(cause, reset) => {
+        console.error('Failed to render CRM contact', cause);
+        return renderError(reset);
+      }}
+    >
+      <Show
+        when={!contactQuery.isError}
+        fallback={renderError(() =>
+          fireAndForget(contactQuery.refetch(), 'crm')
         )}
-      />
-      <Suspense fallback={null}>
-        <context.RecordActivity
-          record={{ type: 'contact', id: props.contactId }}
-          order={RECORD_PANEL_ORDER.activity}
-        />
-      </Suspense>
-      <SidePanel.Section
-        id="contact-references"
-        title="References"
-        order={RECORD_PANEL_ORDER.references}
       >
-        <RecordReferencesSection scope={scope()} />
-      </SidePanel.Section>
-    </RecordLayout>
+        <RecordLayout headerToggle={props.headerToggle}>
+          <div class="flex size-full min-h-0 min-w-0 flex-col">
+            <div class="min-h-0 min-w-0 flex-1">
+              <Switch>
+                <Match when={section() === 'overview'}>
+                  <RecordOverview>
+                    <ContactHeader
+                      contact={contact()}
+                      onOpenCompany={props.onOpenCompany}
+                    />
+                    <context.PipelineEntries
+                      record={{ type: 'contact', id: props.contactId }}
+                      onOpenPipeline={props.onOpenPipeline}
+                    />
+                    <ContactRecentEmails
+                      contact={contact()}
+                      onViewAll={props.onShowEmails}
+                    />
+                    <ContactDiscussionSection
+                      contactId={props.contactId}
+                      headerReady={!contactQuery.isPending}
+                    />
+                  </RecordOverview>
+                </Match>
+                <Match when={section() === 'emails'}>
+                  <ContactEmailsSection contact={contact()} />
+                </Match>
+                <Match when={section() === 'files'}>
+                  <RecordFilesSection scope={scope()} />
+                </Match>
+                <Match when={section() === 'tasks'}>
+                  <Suspense
+                    fallback={<CrmListSkeleton label="Loading tasks" />}
+                  >
+                    <Show
+                      when={scope()}
+                      fallback={<CrmListSkeleton label="Loading tasks" />}
+                    >
+                      {(current) => <context.RecordTasks scope={current()} />}
+                    </Show>
+                  </Suspense>
+                </Match>
+                <Match when={section() === 'projects'}>
+                  <Suspense
+                    fallback={<CrmListSkeleton label="Loading projects" />}
+                  >
+                    <Show
+                      when={scope()}
+                      fallback={<CrmListSkeleton label="Loading projects" />}
+                    >
+                      {(current) => (
+                        <context.RecordProjects scope={current()} />
+                      )}
+                    </Show>
+                  </Suspense>
+                </Match>
+                <Match when={section() === 'calls'}>
+                  <RecordCallsSection scope={scope()} />
+                </Match>
+              </Switch>
+            </div>
+          </div>
+
+          <RecordDetailsSection
+            contact={contact()}
+            onOpenCompany={props.onOpenCompany}
+          />
+          <SidePanel.Section
+            id="contact-properties"
+            title="Properties"
+            order={RECORD_PANEL_ORDER.properties}
+            defaultOpen
+            render={(renderSection) => (
+              <EntityPropertiesSection
+                entityId={props.contactId}
+                entityType="CONTACT"
+                canEdit={canEditCrm()}
+                renderSection={renderSection}
+              />
+            )}
+          />
+          <Suspense fallback={null}>
+            <context.RecordActivity
+              record={{ type: 'contact', id: props.contactId }}
+              order={RECORD_PANEL_ORDER.activity}
+            />
+          </Suspense>
+          <SidePanel.Section
+            id="contact-references"
+            title="References"
+            order={RECORD_PANEL_ORDER.references}
+          >
+            <RecordReferencesSection scope={scope()} />
+          </SidePanel.Section>
+        </RecordLayout>
+      </Show>
+    </ErrorBoundary>
   );
 }

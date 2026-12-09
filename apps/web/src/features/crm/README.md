@@ -27,7 +27,10 @@ record's denied state. Add deal, Add contact and the board's add-to-column
 action follow `crmAccessAllowed`, as does the CRM import under Integrations.
 The workspace owns the record
 detail gate and unmounts its content on denial; standalone record views retain
-their own gate. Close global company/contact creation dialogs and the merge dialog on proven
+their own gate and share `RecordDetailError` (`components/record-error.tsx`)
+with `CrmRecordDetail` when a record query or render fails, offering Try again
+and back navigation (`createRecordBackAction` falls back to Companies or People
+when a cold deep link has no split history). Close global company/contact creation dialogs and the merge dialog on proven
 denial, and do not navigate to a late successful creation after access has been lost.
 The retired CRM/activity/pipeline rollout flags never replace this access gate.
 While sharing is off and no mailbox is linked, the privacy controls offer
