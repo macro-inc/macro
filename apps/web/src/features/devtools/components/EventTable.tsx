@@ -122,6 +122,8 @@ export function EventTable(props: {
   onSelect?: (event: DevtoolsEvent) => void;
   /** The rows to mark, such as the events that a replay has passed. */
   marked?: (event: DevtoolsEvent) => boolean;
+  /** With it, only the events that it accepts show. */
+  filter?: (event: DevtoolsEvent) => boolean;
 }) {
   const [events, setEvents] = createSignal<DevtoolsEvent[]>([]);
   const [view, setView] = createStore({
@@ -173,6 +175,7 @@ export function EventTable(props: {
       .filter(
         (event) =>
           view.levels[event.level] &&
+          (props.filter?.(event) ?? true) &&
           (needle === '' || searchText(event).includes(needle))
       )
       .reverse();

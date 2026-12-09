@@ -6,6 +6,11 @@
  * addressed by a caller-chosen `docKey`.
  */
 
+import {
+  timeWasmRequest,
+  wasmEngineFailed,
+  wasmEngineLoading,
+} from '@app/lib/devtools/wasm';
 import type { DocxRequest, DocxResponse } from './protocol';
 import type {
   CaretRect,
@@ -45,6 +50,7 @@ function ensureWorker(): Worker {
   const started = new Worker(new URL('./docx.worker.ts', import.meta.url), {
     type: 'module',
   });
+  wasmEngineLoading('docx_engine');
   started.addEventListener('message', (event: MessageEvent<DocxResponse>) => {
     const response = event.data;
     const waiting = pending.get(response.id);
@@ -57,6 +63,7 @@ function ensureWorker(): Worker {
     // The worker died: nothing in flight will be answered, and every open
     // document died with it.
     const error = new Error(`docx engine worker failed: ${event.message}`);
+    wasmEngineFailed('docx_engine', 'worker died');
     for (const waiting of pending.values()) waiting.reject(error);
     pending.clear();
     worker = undefined;
@@ -77,7 +84,7 @@ function request<K extends Ok['kind']>(
   transfer: Transferable[] = []
 ): Promise<Extract<Ok, { kind: K }>> {
   const id = nextId++;
-  return new Promise((resolve, reject) => {
+  const answer = new Promise<Extract<Ok, { kind: K }>>((resolve, reject) => {
     pending.set(id, {
       resolve: (response) => {
         if (response.kind === expect) {
@@ -92,6 +99,7 @@ function request<K extends Ok['kind']>(
     });
     ensureWorker().postMessage({ ...body, id } as DocxRequest, transfer);
   });
+  return timeWasmRequest('docx_engine', body.kind, answer);
 }
 
 export type Opened = { pages: PageInfo[]; state: EditResult };

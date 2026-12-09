@@ -6,6 +6,11 @@
  * surface, and the live sessions' machines all live in one place.
  */
 
+import {
+  timeWasmRequest,
+  wasmEngineFailed,
+  wasmEngineLoading,
+} from '@app/lib/devtools/wasm';
 import type {
   FoldedMessage,
   FoldedStreamEvent,
@@ -67,6 +72,7 @@ function ensureWorker(): Worker {
   // A standalone new URL('./fold.worker.ts', import.meta.url) makes Vite
   // emit raw TypeScript as an asset instead of compiling a worker entry.
   const started = new Worker(workerUrl, { type: 'module' });
+  wasmEngineLoading('agent_fold');
 
   started.addEventListener('message', (event: MessageEvent<FoldResponse>) => {
     const response = event.data;
@@ -85,6 +91,7 @@ function ensureWorker(): Worker {
     // One error event takes down every fold in flight, which is why a single
     // failure reports as many: the count is concurrent folds, not causes.
     const error = workerStartupFailure(workerUrl, event.message ?? '');
+    wasmEngineFailed('agent_fold', error);
     for (const waiting of pending.values()) waiting.reject(error);
     pending.clear();
     // Dropped so the next call starts a fresh one rather than waiting on a
@@ -103,7 +110,7 @@ function request(
   const id = nextId++;
   const message = build(id);
 
-  return new Promise((resolve, reject) => {
+  const answer: ReturnType<typeof request> = new Promise((resolve, reject) => {
     try {
       const target = ensureWorker();
       pending.set(id, { resolve, reject });
@@ -113,6 +120,7 @@ function request(
       reject(error);
     }
   });
+  return timeWasmRequest('agent_fold', message.kind, answer);
 }
 
 /**

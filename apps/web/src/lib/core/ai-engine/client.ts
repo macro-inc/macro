@@ -10,6 +10,11 @@
  * memory never shrinks while a worker lives).
  */
 
+import {
+  timeWasmRequest,
+  wasmEngineFailed,
+  wasmEngineLoading,
+} from '@app/lib/devtools/wasm';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { AiRequest, AiResponse, QueryMethod } from './protocol';
 import type {
@@ -93,6 +98,7 @@ class EngineWorker {
     this.worker = new Worker(new URL('./ai.worker.ts', import.meta.url), {
       type: 'module',
     });
+    wasmEngineLoading('ai_engine');
     this.worker.addEventListener(
       'message',
       (event: MessageEvent<AiResponse>) => {
@@ -110,6 +116,7 @@ class EngineWorker {
     this.worker.addEventListener('error', (event) => {
       this.dead = true;
       const error = new Error(`ai engine worker failed: ${event.message}`);
+      wasmEngineFailed('ai_engine', 'worker died');
       for (const waiting of this.pending.values()) waiting.reject(error);
       this.pending.clear();
       onDeath(error);
@@ -122,10 +129,11 @@ class EngineWorker {
 
   requestWithId(id: number, body: Body, transfer: Transferable[] = []) {
     if (this.dead) return Promise.reject(new Error('the file engine stopped'));
-    return new Promise<Ok>((resolve, reject) => {
+    const answer = new Promise<Ok>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.worker.postMessage({ ...body, id } as AiRequest, transfer);
     });
+    return timeWasmRequest('ai_engine', body.kind, answer);
   }
 
   cancel(ids: number[]) {

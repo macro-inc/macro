@@ -3,6 +3,12 @@
  * `just build-database-sql-wasm` builds it into the gitignored `./wasm/`.
  */
 
+import {
+  wasmEngineFailed,
+  wasmEngineLoading,
+  wasmEngineReady,
+  wasmResponseBytes,
+} from '@app/lib/devtools/wasm';
 import type {
   Bin,
   Board,
@@ -73,6 +79,8 @@ let modulePromise: Promise<DatabaseSqlWasmModule> | undefined;
 export function loadDatabaseSqlWasm(): Promise<DatabaseSqlWasmModule> {
   if (!modulePromise) {
     modulePromise = (async () => {
+      const started = performance.now();
+      wasmEngineLoading('database_sql');
       try {
         const url = new URL('./wasm/database_sql.js', import.meta.url).href;
         const wasm = (await import(
@@ -81,9 +89,17 @@ export function loadDatabaseSqlWasm(): Promise<DatabaseSqlWasmModule> {
         // The generated JS's own relative wasm URL 404s in production; a static
         // `new URL` makes vite emit and rewrite the binary.
         const wasmUrl = new URL('./wasm/database_sql_bg.wasm', import.meta.url);
-        await wasm.default({ module_or_path: wasmUrl });
+        // Fetched here, as the generated JS would, to read the file's size.
+        const response = await fetch(wasmUrl);
+        await wasm.default({ module_or_path: response });
+        wasmEngineReady('database_sql', {
+          ms: performance.now() - started,
+          bytes: wasmResponseBytes(response),
+          thread: 'main',
+        });
         return wasm;
       } catch (error) {
+        wasmEngineFailed('database_sql', error);
         modulePromise = undefined;
         throw error;
       }

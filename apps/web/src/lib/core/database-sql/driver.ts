@@ -1,5 +1,6 @@
 /** Feeds the engine what a `RowSource` reads until it has the outcome; a write is refused. */
 
+import { wasmEngineCall } from '@app/lib/devtools/wasm';
 import { err, errAsync, ok, okAsync, Result, ResultAsync } from 'neverthrow';
 import { match } from 'ts-pattern';
 import type {
@@ -108,8 +109,20 @@ export function engineFailure(thrown: unknown): DatabaseSqlFailure {
   };
 }
 
-function feed(next: () => Step): Result<Step, DatabaseSqlFailure> {
-  return Result.fromThrowable(next, engineFailure)();
+/**
+ * Reports an engine call to devtools. A failure gives its kind only: the
+ * engine's message can quote the statement.
+ */
+function reportCall(op: string, started: number, failure?: DatabaseSqlFailure) {
+  const ms = performance.now() - started;
+  wasmEngineCall('database_sql', op, ms, !failure, failure?.kind);
+}
+
+function feed(op: string, next: () => Step): Result<Step, DatabaseSqlFailure> {
+  const started = performance.now();
+  const step = Result.fromThrowable(next, engineFailure)();
+  reportCall(op, started, step.isErr() ? step.error : undefined);
+  return step;
 }
 
 function nextStep(
@@ -135,7 +148,9 @@ function nextStep(
           (page) => page.rows.length
         )
         .andThen((page) =>
-          trace.fold(() => feed(() => query.feed_page(request.id, page)))
+          trace.fold(() =>
+            feed('feed_page', () => query.feed_page(request.id, page))
+          )
         )
     )
     .with({ step: 'bins' }, (request) =>
@@ -146,7 +161,9 @@ function nextStep(
           (bins) => bins.length
         )
         .andThen((bins) =>
-          trace.fold(() => feed(() => query.feed_bins(request.id, bins)))
+          trace.fold(() =>
+            feed('feed_bins', () => query.feed_bins(request.id, bins))
+          )
         )
     )
     .with({ step: 'ops' }, () =>
@@ -162,7 +179,7 @@ async function steps(
   signal?: AbortSignal
 ): Promise<Result<Outcome, DatabaseSqlFailure>> {
   if (signal?.aborted) return err({ kind: 'cancelled' });
-  let step = trace.start(() => feed(() => query.start()));
+  let step = trace.start(() => feed('start', () => query.start()));
   while (step.isOk()) {
     if (signal?.aborted) return err({ kind: 'cancelled' });
     const current = step.value;
@@ -182,18 +199,22 @@ function drive(
   signal?: AbortSignal
 ): ResultAsync<Outcome, DatabaseSqlFailure> {
   if (signal?.aborted) return errAsync({ kind: 'cancelled' });
+  const started = performance.now();
   return ResultAsync.fromPromise(trace.open(opened), (thrown) =>
     signal?.aborted ? ({ kind: 'cancelled' } as const) : engineFailure(thrown)
-  ).andThen((query) => {
-    const read = async () => {
-      try {
-        return await steps(query, source, trace, signal);
-      } finally {
-        query.free();
-      }
-    };
-    return new ResultAsync(read());
-  });
+  )
+    .andTee(() => reportCall('open', started))
+    .orTee((failure) => reportCall('open', started, failure))
+    .andThen((query) => {
+      const read = async () => {
+        try {
+          return await steps(query, source, trace, signal);
+        } finally {
+          query.free();
+        }
+      };
+      return new ResultAsync(read());
+    });
 }
 
 /** Run a read-only statement to its outcome; a write is refused. */

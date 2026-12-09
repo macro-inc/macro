@@ -1,3 +1,4 @@
+import { timeWasmCall } from '@app/lib/devtools/wasm';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
 import { ResultAsync } from 'neverthrow';
@@ -29,5 +30,18 @@ async function loadInto(setState: (state: NaturalTimeState) => void) {
     setState({ status: 'failed' });
     return;
   }
-  setState({ status: 'ready', reader: loaded.value });
+  setState({ status: 'ready', reader: reportingReads(loaded.value) });
+}
+
+/** The reader, with each read reported to devtools. */
+function reportingReads(wasm: NaturalTimeWasmModule): NaturalTimeWasmModule {
+  return {
+    default: wasm.default,
+    read: (...phrase) =>
+      timeWasmCall('natural_time', 'read', () => wasm.read(...phrase)),
+    readOtherMeridiem: (...phrase) =>
+      timeWasmCall('natural_time', 'readOtherMeridiem', () =>
+        wasm.readOtherMeridiem(...phrase)
+      ),
+  };
 }

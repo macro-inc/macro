@@ -6,6 +6,11 @@
  * is addressed by a caller-chosen `docKey`.
  */
 
+import {
+  timeWasmRequest,
+  wasmEngineFailed,
+  wasmEngineLoading,
+} from '@app/lib/devtools/wasm';
 import type { Span } from '@macro-inc/observability';
 import type {
   HistoryState,
@@ -66,6 +71,7 @@ function ensureWorker(): Worker {
   const started = new Worker(new URL('./pptx.worker.ts', import.meta.url), {
     type: 'module',
   });
+  wasmEngineLoading('pptx_engine');
   started.addEventListener('message', (event: MessageEvent<PptxResponse>) => {
     const response = event.data;
     const waiting = pending.get(response.id);
@@ -78,6 +84,7 @@ function ensureWorker(): Worker {
     // The worker died: nothing in flight will be answered, and every open
     // presentation died with it.
     const error = new Error(`pptx engine worker failed: ${event.message}`);
+    wasmEngineFailed('pptx_engine', 'worker died');
     for (const waiting of pending.values()) waiting.reject(error);
     pending.clear();
     worker = undefined;
@@ -107,7 +114,7 @@ function request<K extends Ok['kind']>(
   const settle = (timing?: WorkerTiming, error?: unknown) => {
     if (span && trace) endRequestSpan(span, trace, timing, error);
   };
-  return new Promise((resolve, reject) => {
+  const answer = new Promise<Extract<Ok, { kind: K }>>((resolve, reject) => {
     pending.set(id, {
       resolve: (response) => {
         if (response.kind === expect) {
@@ -135,6 +142,7 @@ function request<K extends Ok['kind']>(
       pending.delete(id);
     }
   });
+  return timeWasmRequest('pptx_engine', body.kind, answer);
 }
 
 /** Opens a presentation (the bytes are transferred to the worker). */

@@ -1,3 +1,8 @@
+import {
+  timeWasmRequest,
+  wasmEngineLoading,
+  wasmEngineReady,
+} from '@app/lib/devtools/wasm';
 import type {
   CalculationOperation,
   CalculationRequest,
@@ -21,6 +26,7 @@ export function createCalculationClient(
 ) {
   let worker: CalculationWorker | undefined;
   let initialized = false;
+  let workerStarted = 0;
   let sequence = 0;
   // Counts stopped workers; a new worker has none of the previous one's state.
   let epoch = 0;
@@ -52,15 +58,21 @@ export function createCalculationClient(
     budgetMs = timeoutMs
   ): Promise<CalculationResponse> {
     if (pending) stop();
-    return new Promise((resolve, reject) => {
+    const answer = new Promise<CalculationResponse>((resolve, reject) => {
       try {
         if (!worker) {
           worker = makeWorker();
+          workerStarted = performance.now();
+          wasmEngineLoading('ironcalc');
           worker.onmessage = (event: MessageEvent<CalculationResponse>) => {
             if (event.data.id !== pending?.id) return;
             const current = pending;
             clearTimeout(current.timer);
             if (event.data.type === 'started') {
+              if (!initialized) {
+                const ms = performance.now() - workerStarted;
+                wasmEngineReady('ironcalc', { ms, thread: 'worker' });
+              }
               initialized = true;
               // The handler outlives the request that created the worker.
               current.timer = setTimeout(
@@ -119,6 +131,7 @@ export function createCalculationClient(
         reject(cause);
       }
     });
+    return timeWasmRequest('ironcalc', operation.type, answer);
   }
   return { run, dispose: stop, epoch: () => epoch, busy: () => !!pending };
 }

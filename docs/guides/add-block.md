@@ -283,6 +283,10 @@ was moved onto `crates/engines/docx/docx_engine` the next day; start with a crat
     builds.
   - Keep the engine out of the entry chunk: `definition.ts` and shared helpers
     import only types from it, and nothing touches it at module load.
+  - Report to devtools from `client.ts`, never from the worker: add the engine
+    to `WASM_ENGINES` in `apps/web/src/lib/devtools/wasm.ts`, call
+    `wasmEngineLoading` where the worker starts and `wasmEngineFailed` where it
+    dies, and wrap each request in `timeWasmRequest` (see `pptx-engine/client.ts`).
   - Open the block in the native iOS app once. Relative wasm URLs there were
     routed to native HTTP until `apps/web/src/index.tsx` resolved them first.
 - **Untrusted input.** Parsers get fixed budgets for decompression, pixel

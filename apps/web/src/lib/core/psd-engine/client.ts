@@ -9,6 +9,11 @@
  * lives).
  */
 
+import {
+  timeWasmRequest,
+  wasmEngineFailed,
+  wasmEngineLoading,
+} from '@app/lib/devtools/wasm';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type {
   BytesMethod,
@@ -83,6 +88,7 @@ class EngineWorker {
     this.worker = new Worker(new URL('./psd.worker.ts', import.meta.url), {
       type: 'module',
     });
+    wasmEngineLoading('psd_engine');
     this.worker.addEventListener(
       'message',
       (event: MessageEvent<PsdResponse>) => {
@@ -100,6 +106,7 @@ class EngineWorker {
     this.worker.addEventListener('error', (event) => {
       this.dead = true;
       const error = new Error(`psd engine worker failed: ${event.message}`);
+      wasmEngineFailed('psd_engine', 'worker died');
       for (const waiting of this.pending.values()) waiting.reject(error);
       this.pending.clear();
       onDeath(error);
@@ -112,10 +119,11 @@ class EngineWorker {
 
   requestWithId(id: number, body: Body, transfer: Transferable[] = []) {
     if (this.dead) return Promise.reject(new Error('the image engine stopped'));
-    return new Promise<Ok>((resolve, reject) => {
+    const answer = new Promise<Ok>((resolve, reject) => {
       this.pending.set(id, { resolve, reject });
       this.worker.postMessage({ ...body, id } as PsdRequest, transfer);
     });
+    return timeWasmRequest('psd_engine', body.kind, answer);
   }
 
   cancel(ids: number[]) {
