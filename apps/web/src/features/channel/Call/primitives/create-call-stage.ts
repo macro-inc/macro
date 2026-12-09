@@ -10,6 +10,7 @@ import {
   normalizeCallLayout,
   sameCallPin,
   selectCallStageParticipant,
+  shareStripFitsBeside,
 } from '../core/call-layout';
 import type { createCallPin } from './create-call-pin';
 
@@ -26,6 +27,8 @@ type CallStageSources = {
   localSpeaking: Accessor<boolean>;
   mobile: Accessor<boolean>;
   compact: Accessor<boolean>;
+  /** The stage area's size, which picks where the strip beside a share goes. */
+  stageSize: Accessor<{ width: number; height: number }>;
 };
 
 export function createCallStage(options: CallStageSources) {
@@ -95,27 +98,51 @@ export function createCallStage(options: CallStageSources) {
     if (!speakerLayout() || options.participants().length === 0) return false;
     return !hasAnyScreenShare() && !activePin();
   };
+  // While you present, the stage keeps the people you present to: your own
+  // screen is already in front of you, so it waits in the strip as a preview.
+  const audience = () =>
+    selectCallStageParticipant(
+      options.participants(),
+      (participant) => options.isSpeaking(participant),
+      false
+    );
   const stageTarget = (): CallPin<RemoteParticipant> | undefined => {
     const pinned = activePin();
     if (pinned) return pinned;
     if (hasAnyScreenShare() && layout() !== 'grid') {
-      if (options.screenSharing()) return 'local-share';
       const share = options.screens()[0];
       if (share) return { share };
+      // Hiding participants maximizes your own share instead.
+      if (options.participants().length > 0 && !hideParticipants())
+        return audience();
+      return 'local-share';
     }
     return spotlight() ? primary() : undefined;
   };
   const staged = () => stageTarget() !== undefined;
   const isStage = (target: CallPin<RemoteParticipant>) =>
     sameCallPin(stageTarget(), target);
+  // Automatic layout moves the strip beside a share when that leaves the
+  // share taller than a strip below it would.
+  const stripBeside = () => {
+    if (layout() === 'sidebar') return true;
+    if (layout() !== 'auto' || options.mobile() || !hasAnyScreenShare())
+      return false;
+    const { width, height } = options.stageSize();
+    return shareStripFitsBeside(width, height);
+  };
   const sideStrip = () =>
-    layout() === 'sidebar' &&
-    (staged() || showScreenShare()) &&
-    !hideParticipants();
+    stripBeside() && (staged() || showScreenShare()) && !hideParticipants();
   const stagePerson = () => {
     const target = stageTarget();
     if (!target || typeof target !== 'object') return undefined;
     return 'share' in target ? undefined : target;
+  };
+  // A person on stage fills it, even while a share runs (the audience you
+  // present to); everyone else is a small strip tile beside the stage or share.
+  const inFilmstrip = (participant: RemoteParticipant) => {
+    if (staged()) return stagePerson() !== participant;
+    return showScreenShare();
   };
   const localOnStage = () => stageTarget() === 'local';
   const selfInGrid = () => {
@@ -123,7 +150,9 @@ export function createCallStage(options: CallStageSources) {
     if (layout() !== 'auto') return true;
     if (staged() && activePin()) return true;
     if (options.mobile()) return staged() || !hasAnyScreenShare();
-    return options.compact() && !hasAnyScreenShare();
+    // Beside a share, the floating self view would cover the share's corner.
+    if (hasAnyScreenShare()) return stripBeside() && !hideParticipants();
+    return options.compact();
   };
   const stripTargets = () => {
     const targets: CallPin<RemoteParticipant>[] = [
@@ -163,8 +192,10 @@ export function createCallStage(options: CallStageSources) {
     stageTarget,
     staged,
     isStage,
+    stripBeside,
     sideStrip,
     stagePerson,
+    inFilmstrip,
     localOnStage,
     selfInGrid,
     stripTargets,

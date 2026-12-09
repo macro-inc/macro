@@ -48,6 +48,23 @@ export function selectCallStageParticipant<T>(
   return participants[0] ?? 'local';
 }
 
+/** Strip sizes from `callStageGridStyle`, in px at the default 16px rem. */
+const SIDE_STRIP_PX = 9 * 16 + 8;
+const BOTTOM_STRIP_PX = 6 * 16 + 8;
+const SHARE_ASPECT = 16 / 9;
+
+/**
+ * Whether a 16:9 share on a stage of this size comes out larger with the
+ * participant strip beside it than below it. Wide stages lose less to a
+ * narrow side column than to a row taken off their height.
+ */
+export function shareStripFitsBeside(width: number, height: number) {
+  if (width <= 0 || height <= 0) return false;
+  const beside = Math.min(height, (width - SIDE_STRIP_PX) / SHARE_ASPECT);
+  const below = Math.min(height - BOTTOM_STRIP_PX, width / SHARE_ASPECT);
+  return beside > below;
+}
+
 /** One shared stage/strip geometry for automatic, speaker and pinned placement. */
 export function callStageGridStyle(
   count: number,

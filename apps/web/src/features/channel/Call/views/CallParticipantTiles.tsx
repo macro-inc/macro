@@ -4,6 +4,7 @@ import { touchHandler } from '@core/directive/touchHandler';
 import { isMobile } from '@core/mobile/isMobile';
 import { getDisplayName, tryMacroId } from '@core/user';
 import { fireAndForget } from '@core/util/fireAndForget';
+import PictureInPicture from '@icon/system/regular/picture-in-picture.svg';
 import PinIcon from '@icon/system/regular/push-pin.svg';
 import UnpinIcon from '@icon/system/regular/push-pin-slash.svg';
 import Screencast from '@icon/system/regular/screencast.svg';
@@ -17,8 +18,10 @@ import { useCallVolumeOptional } from '../context/call-volume';
 import { isProgramParticipant } from '../is-program-participant';
 import { LK_TRACK_SOURCE } from '../livekit-loader';
 import { MutedMicrophoneBadge } from '../MutedMicrophoneBadge';
+import { createCallPopout } from '../primitives/create-call-popout';
 import { TrackView } from '../TrackView';
 import { CallParticipantVolume } from './CallParticipantVolume';
+import { CallPresenterPopout } from './CallPresenterPopout';
 
 function VideoTag(props: { children: JSXElement; class?: string }) {
   return (
@@ -38,6 +41,18 @@ function trackAspectRatio(track: Track | undefined) {
   return settings?.width && settings.height
     ? settings.width / settings.height
     : 16 / 9;
+}
+
+/**
+ * A share's aspect ratio from its frames as they arrive, before them from
+ * the track's settings.
+ */
+function createFrameAspectRatio(track: () => Track | undefined) {
+  const [frameRatio, setFrameRatio] = createSignal<number>();
+  return {
+    ratio: () => frameRatio() ?? trackAspectRatio(track()),
+    onAspectRatio: setFrameRatio,
+  };
 }
 
 function ParticipantTileWrapper(props: {
@@ -451,6 +466,7 @@ export function ScreenShareTile(props: {
     return props.participant.getTrackPublication(LK_TRACK_SOURCE.ScreenShare)
       ?.track;
   };
+  const frame = createFrameAspectRatio(screenTrack);
 
   return (
     <ParticipantTileWrapper
@@ -459,14 +475,18 @@ export function ScreenShareTile(props: {
       class={
         props.inStrip ? 'h-auto max-h-full aspect-video self-center' : undefined
       }
-      aspectRatio={trackAspectRatio(screenTrack())}
+      aspectRatio={frame.ratio()}
       participantId={props.participant.identity}
       isPinned={props.isPinned}
       onTogglePin={props.onTogglePin}
       pinEnabled={props.pinEnabled}
       pinName={t('calls.participantScreen', { name: displayName() })}
     >
-      <TrackView track={screenTrack()} fit="contain" />
+      <TrackView
+        track={screenTrack()}
+        fit="contain"
+        onAspectRatio={frame.onAspectRatio}
+      />
 
       <VideoTag class="max-w-[80%]">
         <Show when={props.isPinned}>
@@ -508,6 +528,38 @@ export function LocalScreenShareTile(props: {
   onTogglePin: () => void;
 }) {
   const call = useCallContext();
+  const popout = createCallPopout(() => <CallPresenterPopout />);
+  const screenTrack = () => {
+    call.trackVersion();
+    return call
+      .room()
+      ?.localParticipant.getTrackPublication(LK_TRACK_SOURCE.ScreenShare)
+      ?.track;
+  };
+  const frame = createFrameAspectRatio(screenTrack);
+  const stopSharing = () =>
+    fireAndForget(call.toggleScreenShare(), 'channel-call');
+  const openPopout = () => fireAndForget(popout.open(), 'call-popout');
+  const popoutButton = (size: 'sm' | 'icon-sm') => (
+    <Show when={popout.supported && !popout.isOpen()}>
+      <Button
+        appearance={size === 'icon-sm' ? 'bare' : undefined}
+        variant={size === 'icon-sm' ? 'ghost' : 'secondary'}
+        size={size}
+        class={cn(
+          'relative z-40',
+          size === 'icon-sm' && 'rounded-full bg-surface/70 text-ink'
+        )}
+        aria-label={t('calls.popOutParticipants')}
+        tooltip={{ content: t('calls.popOutParticipants'), placement: 'top' }}
+        onClick={openPopout}
+      >
+        <PictureInPicture class="size-4" />
+        <Show when={size === 'sm'}>{t('calls.popOut')}</Show>
+      </Button>
+    </Show>
+  );
+
   return (
     <ParticipantTileWrapper
       isSpeaking={false}
@@ -515,37 +567,39 @@ export function LocalScreenShareTile(props: {
       class={
         props.inStrip ? 'h-auto max-h-full aspect-video self-center' : undefined
       }
+      aspectRatio={frame.ratio()}
       isPinned={props.isPinned}
       pinName={t('calls.yourScreen')}
       pinEnabled={props.pinEnabled}
       onTogglePin={props.onTogglePin}
+      actions={props.inStrip ? popoutButton('icon-sm') : undefined}
     >
-      <div class="flex size-full flex-col items-center justify-center gap-3 p-4">
-        <Show
-          when={!props.inStrip}
-          fallback={
-            <VideoTag>
-              <Screencast class="size-3 shrink-0" />
-              <span class="min-w-0 truncate">{t('calls.yourScreen')}</span>
-            </VideoTag>
-          }
-        >
-          <Screencast class="size-10 text-accent" />
-          <p class="font-semibold">{t('calls.youAreSharing')}</p>
-          <p class="text-sm text-ink-muted">{t('calls.everyoneCanSee')}</p>
-          <Button
-            variant="danger"
-            size="sm"
-            class="relative z-40"
-            onClick={() =>
-              fireAndForget(call.toggleScreenShare(), 'channel-call')
-            }
-          >
-            <Screencast class="size-4" />
+      {/* What everyone sees, so you know which screen or window is shared. */}
+      <div data-call-local-share-preview class="size-full">
+        <TrackView
+          track={screenTrack()}
+          fit="contain"
+          onAspectRatio={frame.onAspectRatio}
+        />
+      </div>
+      <Show
+        when={!props.inStrip}
+        fallback={
+          <VideoTag>
+            <Screencast class="size-3 shrink-0" />
+            <span class="min-w-0 truncate">{t('calls.yourScreen')}</span>
+          </VideoTag>
+        }
+      >
+        <div class="absolute bottom-3 left-1/2 z-40 flex max-w-[calc(100%-1.5rem)] -translate-x-1/2 flex-wrap items-center justify-center gap-2 rounded-xl bg-surface/90 px-3 py-2">
+          <Screencast class="size-4 shrink-0 text-accent" />
+          <span class="text-sm font-medium">{t('calls.youAreSharing')}</span>
+          <Button variant="danger" size="sm" onClick={stopSharing}>
             {t('calls.stopSharing')}
           </Button>
-        </Show>
-      </div>
+          {popoutButton('sm')}
+        </div>
+      </Show>
     </ParticipantTileWrapper>
   );
 }

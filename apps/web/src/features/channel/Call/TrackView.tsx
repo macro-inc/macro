@@ -9,6 +9,11 @@ export function TrackView(props: {
   track: Track | undefined;
   fit?: 'cover' | 'contain';
   mirror?: boolean;
+  /**
+   * The video's width / height whenever its frames change size. A remote
+   * track's settings can describe its first frames, not the stream.
+   */
+  onAspectRatio?: (ratio: number) => void;
 }) {
   let ref!: HTMLDivElement;
   let attachedTrack: Track | undefined;
@@ -55,6 +60,20 @@ export function TrackView(props: {
         });
       }
     )
+  );
+
+  createEffect(
+    on(attachedElement, (element) => {
+      const report = props.onAspectRatio;
+      if (!(element instanceof HTMLVideoElement) || !report) return;
+      const measure = () => {
+        if (element.videoWidth && element.videoHeight)
+          report(element.videoWidth / element.videoHeight);
+      };
+      measure();
+      element.addEventListener('resize', measure);
+      onCleanup(() => element.removeEventListener('resize', measure));
+    })
   );
 
   onCleanup(() => {

@@ -142,6 +142,7 @@ export function CallOverlay(props: {
   createCallHotkeys(callCtx, fullscreen, callScope);
   const reactions = createCallReactions(callCtx.room);
   const [reactionRoot, setReactionRoot] = createSignal<HTMLDivElement>();
+  const participantStageSize = createElementSize(reactionRoot);
   const currentUserId = useUserId();
   const currentUserName = useAuthor();
   const isConnecting = () => callCtx.isConnecting();
@@ -295,8 +296,10 @@ export function CallOverlay(props: {
     spotlight,
     staged,
     isStage,
+    stripBeside,
     sideStrip,
     stagePerson,
+    inFilmstrip,
     localOnStage,
     selfInGrid,
     stripTargets,
@@ -310,6 +313,10 @@ export function CallOverlay(props: {
     localSpeaking: isLocalSpeaking,
     mobile: isMobile,
     compact: compactControls,
+    stageSize: () => ({
+      width: participantStageSize.width ?? 0,
+      height: participantStageSize.height ?? 0,
+    }),
   });
 
   const talking = () =>
@@ -355,8 +362,7 @@ export function CallOverlay(props: {
     return { bottom: 'calc(6rem + 1rem)' };
   };
   const edgeIcon = () => {
-    if (layout() === 'sidebar')
-      return hideParticipants() ? CaretLeft : CaretRight;
+    if (stripBeside()) return hideParticipants() ? CaretLeft : CaretRight;
     return hideParticipants() ? CaretUp : CaretDown;
   };
   const participantAreaClass = () => {
@@ -372,10 +378,6 @@ export function CallOverlay(props: {
     if (sideStrip())
       return 'flex h-full flex-col items-center gap-2 overflow-y-auto size-full';
     return 'flex h-full justify-center gap-2 overflow-hidden size-full';
-  };
-  const smallParticipant = (participant: ReturnType<typeof stagePerson>) => {
-    const inStrip = staged() && stagePerson() !== participant;
-    return inStrip || showScreenShare();
   };
   const selfPositionClass = () => {
     if (localOnStage()) return cn(slotClass(true), 'min-h-0');
@@ -663,13 +665,12 @@ export function CallOverlay(props: {
                               content: hideParticipants()
                                 ? t('calls.showParticipants')
                                 : t('calls.hideParticipants'),
-                              placement:
-                                layout() === 'sidebar' ? 'left' : 'top',
+                              placement: stripBeside() ? 'left' : 'top',
                             }}
                             style={edgeStyle()}
                             class={cn(
                               'absolute z-20 rounded-full border border-edge-muted bg-surface/70 text-ink opacity-0 pointer-events-none group-hover/share:opacity-100 group-hover/share:pointer-events-auto group-focus-within/share:opacity-100 group-focus-within/share:pointer-events-auto focus-visible:opacity-100 focus-visible:pointer-events-auto',
-                              layout() === 'sidebar'
+                              stripBeside()
                                 ? 'right-2 top-1/2 -translate-y-1/2 h-11 w-6'
                                 : 'bottom-2 left-1/2 -translate-x-1/2 h-6 w-11'
                             )}
@@ -727,9 +728,9 @@ export function CallOverlay(props: {
                                 sidebar={
                                   sideStrip() && stagePerson() !== participant
                                 }
-                                filmstrip={smallParticipant(participant)}
+                                filmstrip={inFilmstrip(participant)}
                                 avatarSize={
-                                  smallParticipant(participant) ? 'sm' : 'md'
+                                  inFilmstrip(participant) ? 'sm' : 'md'
                                 }
                                 isPinned={pinnedPerson() === participant}
                                 hidden={false}
