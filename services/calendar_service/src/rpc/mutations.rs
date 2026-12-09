@@ -341,7 +341,10 @@ pub fn mutation_error(error: CalendarMutationError) -> ErrorResponse {
             "This is your own copy of a shared event, so answers and guests won't reach its organizer.",
         ),
         CalendarMutationError::InvalidInput(msg) => {
-            return ErrorResponse::new(ErrorCode::InvalidInput, msg.clone());
+            return ErrorResponse::new(
+                ErrorCode::InvalidInput,
+                sanitize_mutation_invalid_input(msg),
+            );
         }
         CalendarMutationError::ReauthRequired(_) => (
             ErrorCode::ReauthRequired,
@@ -366,6 +369,18 @@ pub fn mutation_error(error: CalendarMutationError) -> ErrorResponse {
         }
     };
     ErrorResponse::new(code, message)
+}
+
+/// Strip supplied attendee or reminder values from validation messages so
+/// untrusted meeting input never travels in gRPC status text.
+fn sanitize_mutation_invalid_input(message: &str) -> String {
+    if message.starts_with("invalid attendee email:") {
+        "invalid attendee email".to_string()
+    } else if message.starts_with("unsupported reminder method:") {
+        "unsupported reminder method".to_string()
+    } else {
+        message.to_string()
+    }
 }
 
 /// Map a Macro-call mutation error, matching `mutation_router.rs`.

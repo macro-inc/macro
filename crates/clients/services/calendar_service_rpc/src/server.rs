@@ -13,11 +13,12 @@ use std::sync::Arc;
 use macro_rpc::convert::ConversionError;
 use macro_rpc::error::{error_status, invalid_argument};
 use macro_rpc::server::{PeerIdentity, ServerBuilder};
+use prost::Message as _;
 use tonic::{Request, Response, Status};
 
 use crate::caller::{CallerService, Rpc};
 use crate::convert;
-use crate::errors::{CalendarErrors, ErrorResponse};
+use crate::errors::{CalendarErrors, ErrorCode, ErrorResponse};
 use crate::generated as proto;
 use crate::generated::calendar_mutations_server::CalendarMutationsServer;
 use crate::generated::scheduling_administration_server::SchedulingAdministrationServer;
@@ -317,9 +318,16 @@ where
             .list_bookings_in_range(acting_user, team_id, from, to)
             .await
             .map_err(status)?;
-        Ok(Response::new(proto::ListBookingsInRangeResponse {
+        let response = proto::ListBookingsInRangeResponse {
             bookings: bookings.into_iter().map(Into::into).collect(),
-        }))
+        };
+        if response.encoded_len() > MAX_MESSAGE_BYTES {
+            return Err(status(ErrorResponse::new(
+                ErrorCode::InvalidInput,
+                "Too many bookings in this date range to return at once; choose a shorter date range",
+            )));
+        }
+        Ok(Response::new(response))
     }
 
     async fn get_booking_insights(

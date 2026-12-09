@@ -462,6 +462,7 @@ async fn connect(
         Arc::new(SchedulingAdministrationRpc::new(
             calendar_sync_enabled,
             domain,
+            TaskTracker::new(),
         )),
     )
     .build()
@@ -925,4 +926,136 @@ async fn enabled_server_routes_mutations_macro_calls_and_scheduling() {
     assert!(domain.calls().contains(&"update_event"));
     assert!(domain.calls().contains(&"change_booking"));
     stop.cancel();
+}
+
+#[test]
+fn invalid_input_errors_omit_emails_and_untrusted_values() {
+    let attendee_err = mutation_error(CalendarMutationError::InvalidInput(
+        r#"invalid attendee email: "private meeting note""#.into(),
+    ));
+    assert_eq!(attendee_err.code, ErrorCode::InvalidInput);
+    assert_eq!(attendee_err.message, "invalid attendee email");
+    assert!(!attendee_err.message.contains("private meeting note"));
+
+    let reminder_err = mutation_error(CalendarMutationError::InvalidInput(
+        r#"unsupported reminder method: "secret-channel""#.into(),
+    ));
+    assert_eq!(reminder_err.code, ErrorCode::InvalidInput);
+    assert_eq!(reminder_err.message, "unsupported reminder method");
+    assert!(!reminder_err.message.contains("secret-channel"));
+
+    let video_err = scheduling_error(DomainSchedulingError::Invalid(
+        "private-host@example.com can't add video meetings. Choose a Macro call or a custom location."
+            .into(),
+    ));
+    assert_eq!(video_err.code, ErrorCode::InvalidInput);
+    assert!(!video_err.message.contains("private-host@example.com"));
+    assert!(video_err.message.contains("cannot add video meetings"));
+}
+
+#[tokio::test]
+async fn detached_change_booking_task_is_tracked_for_shutdown_drain() {
+    struct BlockingScheduling {
+        started: Arc<tokio::sync::Notify>,
+        release: Arc<tokio::sync::Notify>,
+        finished: Arc<std::sync::atomic::AtomicBool>,
+        booking: DomainBooking,
+    }
+
+    impl DomainSchedulingAdministration for BlockingScheduling {
+        async fn settings(
+            &self,
+            _user: &str,
+            _team: Option<Uuid>,
+        ) -> Result<DomainProfile, DomainSchedulingError> {
+            unreachable!()
+        }
+        async fn save(
+            &self,
+            _user: &str,
+            _team: Option<Uuid>,
+            _profile: DomainProfile,
+        ) -> Result<DomainProfile, DomainSchedulingError> {
+            unreachable!()
+        }
+        async fn bookings_in_range(
+            &self,
+            _user: &str,
+            _team: Option<Uuid>,
+            _from: DateTime<Utc>,
+            _to: DateTime<Utc>,
+        ) -> Result<Vec<DomainBooking>, DomainSchedulingError> {
+            unreachable!()
+        }
+        async fn booking_insights(
+            &self,
+            _user: &str,
+            _team: Option<Uuid>,
+            _query: DomainInsightQuery,
+        ) -> Result<DomainInsights, DomainSchedulingError> {
+            unreachable!()
+        }
+        async fn change_booking(
+            &self,
+            _user: &str,
+            _booking_id: Uuid,
+            _change: DomainBookingChange,
+        ) -> Result<DomainBooking, DomainSchedulingError> {
+            self.started.notify_one();
+            self.release.notified().await;
+            self.finished
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+            Ok(self.booking.clone())
+        }
+        async fn host_replacement_slots(
+            &self,
+            _user: &str,
+            _booking_id: Uuid,
+            _date: NaiveDate,
+        ) -> Result<Vec<DomainSlot>, DomainSchedulingError> {
+            unreachable!()
+        }
+    }
+
+    let started = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let finished = Arc::new(std::sync::atomic::AtomicBool::new(false));
+    let domain = FakeDomain::new();
+    let booking_id = domain.booking.id;
+    let blocking = Arc::new(BlockingScheduling {
+        started: Arc::clone(&started),
+        release: Arc::clone(&release),
+        finished: Arc::clone(&finished),
+        booking: domain.booking,
+    });
+    let detached_tasks = TaskTracker::new();
+    let rpc = SchedulingAdministrationRpc::new(true, blocking, detached_tasks.clone());
+
+    // Simulate a caller deadline dropping the RPC handler future mid-flight.
+    let call = tokio::spawn(async move {
+        let _ = rpc
+            .change_booking(user(), booking_id, BookingChange::Approve)
+            .await;
+    });
+    started.notified().await;
+    call.abort();
+    let _ = call.await;
+
+    // Even after the caller future is dropped, the detached booking task is
+    // still tracked so shutdown waits until it completes.
+    detached_tasks.close();
+    assert!(!detached_tasks.is_empty());
+    let drain = tokio::spawn({
+        let detached_tasks = detached_tasks.clone();
+        async move {
+            detached_tasks.wait().await;
+        }
+    });
+    tokio::task::yield_now().await;
+    assert!(!drain.is_finished());
+    assert!(!finished.load(std::sync::atomic::Ordering::SeqCst));
+
+    release.notify_one();
+    drain.await.unwrap();
+    assert!(finished.load(std::sync::atomic::Ordering::SeqCst));
 }

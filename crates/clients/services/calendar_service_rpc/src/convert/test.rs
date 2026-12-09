@@ -499,9 +499,18 @@ fn invalid_wire_inputs_are_refused_without_leaking_user_id() {
         }
     );
 
-    // Invalid ISO dates and non-canonical width.
+    // Invalid ISO dates and non-canonical width, plus signed-year round-trip
+    // (e.g. GetBookingInsights comparison period for 0000-01-01).
     assert!(naive_date("2026-02-30", "date").is_err());
     assert!(naive_date("2026-5-1", "date").is_err());
+    assert!(naive_date("+2026-05-01", "date").is_err());
+    let zero_year = NaiveDate::from_ymd_opt(0, 1, 1).unwrap();
+    let negative_year = zero_year.pred_opt().unwrap();
+    assert_eq!(format_naive_date(negative_year), "-0001-12-31");
+    assert_eq!(
+        naive_date(&format_naive_date(negative_year), "previous_from").unwrap(),
+        negative_year
+    );
 
     // Invalid IANA time zone.
     assert!(matches!(

@@ -61,6 +61,7 @@ pub fn listen_port(environment: Environment) -> anyhow::Result<u16> {
 /// The internal gRPC API, served on its own port until [`Self::stop`].
 pub struct InternalRpcServer {
     tasks: TaskTracker,
+    detached_tasks: TaskTracker,
     stop: CancellationToken,
     /// Keeps the certificate expiry gauge reporting for the process's life.
     _certificate_expiry: macro_rpc::tls::CertificateExpiry,
@@ -97,6 +98,7 @@ impl InternalRpcServer {
             max_connection_age_grace: INTERNAL_RPC_MAX_CONNECTION_AGE_GRACE,
             ..Default::default()
         };
+        let detached_tasks = TaskTracker::new();
         let server = calendar_service_rpc::server::add_services(
             macro_rpc::server::ServerBuilder::new(settings),
             Arc::new(CalendarMutationsRpc::new(
@@ -107,6 +109,7 @@ impl InternalRpcServer {
             Arc::new(SchedulingAdministrationRpc::new(
                 calendar_sync_enabled,
                 scheduling,
+                detached_tasks.clone(),
             )),
         )
         .build()
@@ -124,21 +127,34 @@ impl InternalRpcServer {
         tasks.close();
         Ok(Self {
             tasks,
+            detached_tasks,
             stop,
             _certificate_expiry: certificate_expiry,
         })
     }
 
-    /// Stop accepting, and wait (bounded) for the calls in flight.
+    /// Stop accepting, and wait (bounded) for the calls and detached booking
+    /// tasks in flight.
     pub async fn stop(self) {
         self.stop.cancel();
-        if tokio::time::timeout(INTERNAL_RPC_DRAIN_TIMEOUT, self.tasks.wait())
+        let deadline = tokio::time::Instant::now() + INTERNAL_RPC_DRAIN_TIMEOUT;
+        if tokio::time::timeout_at(deadline, self.tasks.wait())
             .await
             .is_err()
         {
             tracing::warn!(
                 timeout_seconds = INTERNAL_RPC_DRAIN_TIMEOUT.as_secs(),
                 "timed out waiting for internal gRPC calls to finish"
+            );
+        }
+        self.detached_tasks.close();
+        if tokio::time::timeout_at(deadline, self.detached_tasks.wait())
+            .await
+            .is_err()
+        {
+            tracing::warn!(
+                timeout_seconds = INTERNAL_RPC_DRAIN_TIMEOUT.as_secs(),
+                "timed out waiting for detached internal gRPC booking tasks to finish"
             );
         }
     }

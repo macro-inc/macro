@@ -3,9 +3,10 @@
 //!
 //! The channel's mTLS certificate is the caller's identity. Every call carries
 //! a deadline, zstd compression, the caller's trace context and an `rpc.client`
-//! span (`macro_rpc::client`). Reads and idempotent writes are retried while
-//! the service cannot be reached; non-idempotent writes (`CreateEvent`,
-//! `UpdateEvent` with `macro_call`, `InviteGuests`, `CopySharedEvent`,
+//! span (`macro_rpc::client`). Reads and idempotent writes are retried on
+//! transport `UNAVAILABLE` without a domain code (which may replay after the
+//! service acted); non-idempotent writes (`CreateEvent`, `UpdateEvent` with
+//! `macro_call` or conference creation, `InviteGuests`, `CopySharedEvent`,
 //! `RespondToJoinRequest`, `ChangeBooking`) are sent once.
 
 use std::time::Duration;
@@ -21,8 +22,8 @@ use uuid::Uuid;
 
 use crate::api::{
     Booking, BookingChange, BookingInsights, CalendarColor, CalendarEvent, CalendarJoinRequest,
-    CreateEventParams, DeleteEventParams, InsightQuery, InviteGuestsParams, MacroUserIdStr,
-    Profile, RespondToEventParams, Slot, UpdateEventParams, VisibleCalendar,
+    ConferenceChange, CreateEventParams, DeleteEventParams, InsightQuery, InviteGuestsParams,
+    MacroUserIdStr, Profile, RespondToEventParams, Slot, UpdateEventParams, VisibleCalendar,
 };
 use crate::convert;
 use crate::errors::CalendarRpcError;
@@ -186,13 +187,7 @@ impl CalendarMutations for CalendarRpcClient {
         acting_user: MacroUserIdStr<'static>,
         params: UpdateEventParams,
     ) -> Result<CalendarEvent, CalendarRpcError> {
-        // Switching an event to a Macro call mints a meeting link before
-        // patching, so send it once; ordinary patches are idempotent.
-        let idempotency = if params.macro_call {
-            Idempotency::Once
-        } else {
-            Idempotency::Idempotent
-        };
+        let idempotency = update_event_idempotency(&params);
         let answer = unary(
             method(CALENDAR_MUTATIONS, "UpdateEvent"),
             idempotency,
@@ -440,5 +435,25 @@ impl SchedulingAdministration for CalendarRpcClient {
             .into_iter()
             .map(TryInto::try_into)
             .collect::<Result<Vec<_>, _>>()?)
+    }
+}
+
+/// Switching an event to a Macro call mints a meeting link before patching, and
+/// attaching a provider conference mints a fresh provider `requestId` per
+/// attempt, so either must be sent once; ordinary patches and conference
+/// removal are safe to replay.
+pub(crate) fn update_event_idempotency(params: &UpdateEventParams) -> Idempotency {
+    let creates_conference = matches!(
+        params.patch.conference,
+        Some(
+            ConferenceChange::ProviderDefault
+                | ConferenceChange::GoogleMeet
+                | ConferenceChange::MicrosoftTeams
+        )
+    );
+    if params.macro_call || creates_conference {
+        Idempotency::Once
+    } else {
+        Idempotency::Idempotent
     }
 }

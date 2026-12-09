@@ -31,24 +31,38 @@ use calendar_service_rpc::api::{
 };
 use calendar_service_rpc::{ErrorCode, ErrorResponse, SchedulingAdministration};
 use chrono::{DateTime, NaiveDate, Utc};
+use tokio_util::task::TaskTracker;
 use tracing::Instrument;
 use uuid::Uuid;
 
 use super::sync_disabled_error;
+
+const VIDEO_MEETINGS_UNSUPPORTED_SUFFIX: &str =
+    " can't add video meetings. Choose a Macro call or a custom location.";
 
 /// Server implementation of [`SchedulingAdministration`] backed by the
 /// scheduling domain service.
 pub struct SchedulingAdministrationRpc<S> {
     calendar_sync_enabled: bool,
     scheduling: Arc<S>,
+    detached_tasks: TaskTracker,
 }
 
 impl<S> SchedulingAdministrationRpc<S> {
     /// Construct the scheduling administration RPC adapter.
-    pub fn new(calendar_sync_enabled: bool, scheduling: Arc<S>) -> Self {
+    ///
+    /// `detached_tasks` tracks `change_booking` writes that must outlive a
+    /// cancelled caller stream so server shutdown drains them within the grace
+    /// window.
+    pub fn new(
+        calendar_sync_enabled: bool,
+        scheduling: Arc<S>,
+        detached_tasks: TaskTracker,
+    ) -> Self {
         Self {
             calendar_sync_enabled,
             scheduling,
+            detached_tasks,
         }
     }
 
@@ -153,7 +167,7 @@ where
                 .await
         }
         .in_current_span();
-        let booking = match tokio::spawn(task).await {
+        let booking = match self.detached_tasks.spawn(task).await {
             Ok(result) => result.map_err(scheduling_error)?,
             Err(error) => {
                 tracing::error!(error = ?error, "scheduling rpc booking change task did not finish");
@@ -183,20 +197,31 @@ where
     }
 }
 
-/// Map a scheduling domain error to its RPC error code and message.
+/// Map a scheduling domain error to its RPC error code and message without
+/// exposing connected account email addresses in status text.
 pub fn scheduling_error(error: DomainError) -> ErrorResponse {
-    let message = error.to_string();
-    let code = match error {
-        DomainError::Invalid(_) => ErrorCode::InvalidInput,
-        DomainError::NotFound => ErrorCode::NotFound,
-        DomainError::Forbidden => ErrorCode::Forbidden,
-        DomainError::Conflict => ErrorCode::Conflict,
-        DomainError::CalendarUnavailable => ErrorCode::CalendarUnavailable,
-        DomainError::CalendarRejected => ErrorCode::CalendarRejected,
-        DomainError::RateLimited => ErrorCode::RateLimited,
-        DomainError::Unavailable => ErrorCode::Unavailable,
-    };
-    ErrorResponse::new(code, message)
+    match error {
+        DomainError::Invalid(message) => {
+            let message = if message.ends_with(VIDEO_MEETINGS_UNSUPPORTED_SUFFIX) {
+                "The selected account cannot add video meetings. Choose a Macro call or a custom location."
+                    .to_string()
+            } else {
+                message
+            };
+            ErrorResponse::new(ErrorCode::InvalidInput, message)
+        }
+        DomainError::NotFound => ErrorResponse::new(ErrorCode::NotFound, error.to_string()),
+        DomainError::Forbidden => ErrorResponse::new(ErrorCode::Forbidden, error.to_string()),
+        DomainError::Conflict => ErrorResponse::new(ErrorCode::Conflict, error.to_string()),
+        DomainError::CalendarUnavailable => {
+            ErrorResponse::new(ErrorCode::CalendarUnavailable, error.to_string())
+        }
+        DomainError::CalendarRejected => {
+            ErrorResponse::new(ErrorCode::CalendarRejected, error.to_string())
+        }
+        DomainError::RateLimited => ErrorResponse::new(ErrorCode::RateLimited, error.to_string()),
+        DomainError::Unavailable => ErrorResponse::new(ErrorCode::Unavailable, error.to_string()),
+    }
 }
 
 // RPC ↔ domain conversions

@@ -34,4 +34,4 @@ tower = { workspace = true }
 [package.metadata.cargo-shear]
 # Used by the code `build.rs` generates into `OUT_DIR` (`prost-types`: the
 # proto's `google.protobuf.Timestamp`).
-ignored = ["prost", "prost-types", "tonic-prost"]
+ignored = ["prost-types", "tonic-prost"]

@@ -26,9 +26,15 @@ place proto and the `api` types meet. Callers and the service see only the
   `CallerService` and lists who may make each RPC; only
   `document-storage-service` and `agent-harness-service` are allowed.
 - `CreateEvent`, `InviteGuests`, `CopySharedEvent`, `RespondToJoinRequest`,
-  `UpdateEvent` with `macro_call = true`, and `ChangeBooking` use
-  `Idempotency::Once`; every other RPC is retried while the service is
-  unreachable.
+  `UpdateEvent` with `macro_call = true` or a non-removal `ConferenceChange`,
+  and `ChangeBooking` use `Idempotency::Once`.
+- `macro_rpc` retries `Idempotency::Idempotent` calls on transport
+  `UNAVAILABLE` without a domain code, which does not prove the service never
+  received or acted on the request. Only calls safe to replay after an
+  ambiguous failure use `Idempotent`: `ListVisibleCalendars`,
+  `SetCalendarColor`, `UpdateEvent` (without `macro_call` or conference
+  creation), `DeleteEvent`, `RespondToEvent`, `GetSettings`, `SaveSettings`,
+  `ListBookingsInRange`, `GetBookingInsights`, and `ListHostReplacementSlots`.
 - User ids are email addresses and events carry private meeting details: no
   span or error records either.
 - Proto fields stay wire compatible: add fields with new numbers, never reuse

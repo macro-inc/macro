@@ -60,7 +60,7 @@ pub(crate) fn naive_date(value: &str, field: &'static str) -> Result<NaiveDate, 
     }
     let parsed = NaiveDate::parse_from_str(value, "%Y-%m-%d")
         .map_err(|_| invalid(field, "expected YYYY-MM-DD"))?;
-    if value.len() != 10 {
+    if format_naive_date(parsed) != value {
         return Err(invalid(field, "expected YYYY-MM-DD"));
     }
     Ok(parsed)

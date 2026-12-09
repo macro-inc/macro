@@ -10,6 +10,7 @@ use std::sync::{Arc, Mutex};
 use chrono::{DateTime, NaiveDate, TimeZone, Utc};
 use chrono_tz::Tz;
 use hyper_util::rt::TokioIo;
+use macro_rpc::client::Idempotency;
 use macro_rpc::error::RpcError;
 use macro_rpc::server::{PeerIdentity, ServerBuilder, ServerSettings};
 use pretty_assertions::assert_eq;
@@ -22,12 +23,13 @@ use crate::api::{
     AttendeeResponseStatus, Booking, BookingAttendance, BookingChange, BookingInsights,
     BookingStatus, CalendarCapabilities, CalendarColor, CalendarDeletionScope, CalendarEvent,
     CalendarEventDraft, CalendarEventPatch, CalendarJoinRequest, CalendarJoinRequestStatus,
-    CalendarProvider, CalendarRsvpScope, CalendarUpdateScope, CreateEventParams, DeleteEventParams,
-    EventReminders, EventStatus, EventTime, EventTransparency, EventType, EventVisibility,
-    GuestPolicy, InsightCounts, InsightPeriod, InsightQuery, InviteGuestsParams, MacroUserIdStr,
-    Profile, RespondToEventParams, Slot, UpdateEventParams, ViewerCapabilities, VisibleCalendar,
+    CalendarProvider, CalendarRsvpScope, CalendarUpdateScope, ConferenceChange, CreateEventParams,
+    DeleteEventParams, EventReminders, EventStatus, EventTime, EventTransparency, EventType,
+    EventVisibility, GuestPolicy, InsightCounts, InsightPeriod, InsightQuery, InviteGuestsParams,
+    MacroUserIdStr, Profile, RespondToEventParams, Slot, UpdateEventParams, ViewerCapabilities,
+    VisibleCalendar,
 };
-use crate::client::CalendarRpcClient;
+use crate::client::{CalendarRpcClient, update_event_idempotency};
 use crate::errors::{ErrorCode, ErrorResponse};
 use crate::generated as proto;
 use crate::generated::calendar_mutations_client::CalendarMutationsClient;
@@ -202,6 +204,7 @@ struct FakeCalendar {
     join_request: CalendarJoinRequest,
     profile: Profile,
     booking: Booking,
+    bookings_repeat: usize,
     insights: BookingInsights,
     slot: Slot,
     fail_with: Mutex<Option<ErrorResponse>>,
@@ -216,6 +219,7 @@ impl FakeCalendar {
             join_request: sample_join_request(),
             profile: sample_profile(),
             booking: sample_booking(),
+            bookings_repeat: 1,
             insights: sample_insights(),
             slot: sample_slot(),
             fail_with: Mutex::new(None),
@@ -353,7 +357,7 @@ impl SchedulingAdministration for FakeCalendar {
         _to: DateTime<Utc>,
     ) -> Result<Vec<Booking>, ErrorResponse> {
         self.record("list_bookings_in_range")?;
-        Ok(vec![self.booking.clone()])
+        Ok(vec![self.booking.clone(); self.bookings_repeat])
     }
 
     async fn get_booking_insights(
@@ -872,4 +876,80 @@ async fn unauthorized_callers_are_denied_on_every_rpc_without_reaching_service()
         );
         stop.cancel();
     }
+}
+
+#[test]
+fn update_event_marks_macro_call_and_conference_creation_once() {
+    let base = |macro_call, conference| UpdateEventParams {
+        event_id: Uuid::now_v7(),
+        calendar_id: None,
+        patch: CalendarEventPatch {
+            conference,
+            ..Default::default()
+        },
+        scope: CalendarUpdateScope::All,
+        macro_call,
+    };
+
+    assert_eq!(
+        update_event_idempotency(&base(false, None)),
+        Idempotency::Idempotent
+    );
+    assert_eq!(
+        update_event_idempotency(&base(false, Some(ConferenceChange::Removed))),
+        Idempotency::Idempotent
+    );
+    for conference in [
+        ConferenceChange::ProviderDefault,
+        ConferenceChange::GoogleMeet,
+        ConferenceChange::MicrosoftTeams,
+    ] {
+        assert_eq!(
+            update_event_idempotency(&base(false, Some(conference))),
+            Idempotency::Once
+        );
+    }
+    assert_eq!(
+        update_event_idempotency(&base(true, None)),
+        Idempotency::Once
+    );
+    assert_eq!(
+        update_event_idempotency(&base(true, Some(ConferenceChange::Removed))),
+        Idempotency::Once
+    );
+}
+
+#[tokio::test]
+async fn list_bookings_in_range_rejects_oversized_response_with_typed_error() {
+    let mut fake = FakeCalendar::new();
+    fake.booking.answers = BTreeMap::from([(Uuid::now_v7(), "a".repeat(64 * 1024))]);
+    // 260 * ~64 KiB > 16 MiB MAX_MESSAGE_BYTES.
+    fake.bookings_repeat = 260;
+    let fake = Arc::new(fake);
+    let (client, _, stop) = connect_as(
+        Arc::clone(&fake),
+        Some("spiffe://macro.com/prd/document-storage-service"),
+    )
+    .await;
+
+    let err = client
+        .list_bookings_in_range(
+            acting_user(),
+            None,
+            Utc.with_ymd_and_hms(2026, 6, 1, 0, 0, 0).unwrap(),
+            Utc.with_ymd_and_hms(2026, 6, 30, 0, 0, 0).unwrap(),
+        )
+        .await
+        .unwrap_err();
+    match err {
+        RpcError::Service { code, message, .. } => {
+            assert_eq!(code, ErrorCode::InvalidInput);
+            assert!(
+                message.contains("shorter date range"),
+                "unexpected: {message}"
+            );
+        }
+        other => panic!("expected typed InvalidInput for oversized booking list, got {other:?}"),
+    }
+    stop.cancel();
 }

@@ -396,32 +396,45 @@ async fn main() -> anyhow::Result<()> {
         meeting_links,
     };
 
-    // On a shutdown signal both APIs stop taking calls and drain together, so
-    // the internal one fits within the task's 40 s stop timeout alongside the
-    // event broker drain; if the HTTP API ends on its own, the internal one
-    // stops after it.
-    let api_result = if let Some(internal_rpc_server) = internal_rpc_server {
-        let api = calendar_service::api::setup_and_serve(api_context);
-        tokio::pin!(api);
-        tokio::select! {
-            result = &mut api => {
-                internal_rpc_server.stop().await;
-                result
-            }
-            () = macro_entrypoint::shutdown_signal() => {
-                let (result, ()) = tokio::join!(api, internal_rpc_server.stop());
-                result
-            }
+    // On a shutdown signal stop worker intake immediately and drain the HTTP
+    // API, internal gRPC API, and active workers together under one 25 s
+    // budget, leaving 10 s for the event broker drain inside ECS's 40 s stop
+    // timeout. If the HTTP API ends on its own, stop the internal API and
+    // workers together under the same budget.
+    let api = calendar_service::api::setup_and_serve(api_context);
+    tokio::pin!(api);
+    let api_result = tokio::select! {
+        result = &mut api => {
+            worker_cancellation_token.cancel();
+            worker_tracker.close();
+            let drain_deadline =
+                tokio::time::Instant::now() + calendar_service::rpc::INTERNAL_RPC_DRAIN_TIMEOUT;
+            let stop_rpc = async {
+                if let Some(internal_rpc_server) = internal_rpc_server {
+                    internal_rpc_server.stop().await;
+                }
+            };
+            tokio::join!(stop_rpc, drain_workers(&worker_tracker, drain_deadline));
+            result
         }
-    } else {
-        calendar_service::api::setup_and_serve(api_context).await
+        () = macro_entrypoint::shutdown_signal() => {
+            worker_cancellation_token.cancel();
+            worker_tracker.close();
+            let drain_deadline =
+                tokio::time::Instant::now() + calendar_service::rpc::INTERNAL_RPC_DRAIN_TIMEOUT;
+            let stop_rpc = async {
+                if let Some(internal_rpc_server) = internal_rpc_server {
+                    internal_rpc_server.stop().await;
+                }
+            };
+            let (result, (), ()) = tokio::join!(
+                api,
+                stop_rpc,
+                drain_workers(&worker_tracker, drain_deadline),
+            );
+            result
+        }
     };
-
-    worker_cancellation_token.cancel();
-    worker_tracker.close();
-    tracing::info!("waiting for calendar workers to stop");
-    worker_tracker.wait().await;
-    tracing::info!("calendar workers stopped");
 
     event_broker_tracker.close();
     tracing::info!("waiting for event broker publishes to drain");
@@ -435,4 +448,16 @@ async fn main() -> anyhow::Result<()> {
     }
 
     api_result
+}
+
+async fn drain_workers(worker_tracker: &TaskTracker, deadline: tokio::time::Instant) {
+    tracing::info!("waiting for calendar workers to stop");
+    match tokio::time::timeout_at(deadline, worker_tracker.wait()).await {
+        Ok(()) => tracing::info!("calendar workers stopped"),
+        Err(error) => tracing::warn!(
+            error = ?error,
+            timeout_seconds = calendar_service::rpc::INTERNAL_RPC_DRAIN_TIMEOUT.as_secs(),
+            "timed out waiting for calendar workers to stop"
+        ),
+    }
 }
