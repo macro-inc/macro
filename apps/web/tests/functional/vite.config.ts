@@ -73,6 +73,10 @@ export default defineConfig(async (environment) => {
             directory,
             'settings-search-target/index.html'
           ),
+          settingsNarrowLayout: resolve(
+            directory,
+            'settings-narrow-layout/index.html'
+          ),
           taskTree: resolve(directory, 'task-tree/index.html'),
         },
       },
