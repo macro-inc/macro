@@ -2,7 +2,7 @@ use super::*;
 use email_api_client_core::models::FolderRole;
 use email_core::mailbox::claim::StreamClaim;
 use email_core::mailbox::projection::ProjectionClaim;
-use email_core::mailbox::schedule::POLL_INTERVALS;
+use email_core::mailbox::schedule::POLL_SCHEDULE;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 mod claim_order;
@@ -86,7 +86,7 @@ async fn a_round_records_the_reader_revision_it_started_at(db: PgPool) {
             position: StreamPosition::Continue(StreamToken::new("page-2".into())),
             reader_revision: 1,
         },
-        POLL_INTERVALS,
+        POLL_SCHEDULE,
     )
     .await
     .unwrap();
@@ -104,7 +104,7 @@ async fn a_round_records_the_reader_revision_it_started_at(db: PgPool) {
             position: StreamPosition::Checkpoint(StreamToken::new("delta".into())),
             reader_revision: 2,
         },
-        POLL_INTERVALS,
+        POLL_SCHEDULE,
     )
     .await
     .unwrap();
@@ -132,7 +132,7 @@ async fn checkpoint_commits_with_deduplicated_changes_and_folder_removals(db: Pg
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_page(&lease, &page(), POLL_INTERVALS)
+    repo.commit_page(&lease, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let row = sqlx::query!(
@@ -179,7 +179,7 @@ async fn stale_worker_cannot_advance_cursor_or_enqueue_work(db: PgPool) {
         .unwrap();
     assert!(current.fence > stale.fence);
     assert!(matches!(
-        repo.commit_page(&stale, &page(), POLL_INTERVALS).await,
+        repo.commit_page(&stale, &page(), POLL_SCHEDULE).await,
         Err(MailboxError::Stale)
     ));
     let count = sqlx::query_scalar!(
@@ -190,7 +190,7 @@ async fn stale_worker_cannot_advance_cursor_or_enqueue_work(db: PgPool) {
     .await
     .unwrap();
     assert_eq!(count, Some(0));
-    repo.commit_page(&current, &page(), POLL_INTERVALS)
+    repo.commit_page(&current, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
 }
@@ -204,7 +204,7 @@ async fn wakeup_arriving_during_reconciliation_survives_old_acknowledgement(db: 
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_page(&stream, &page(), POLL_INTERVALS)
+    repo.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let work = repo
@@ -226,7 +226,7 @@ async fn wakeup_arriving_during_reconciliation_survives_old_acknowledgement(db: 
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_page(&stream, &page(), POLL_INTERVALS)
+    repo.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     repo.complete_message(&work).await.unwrap();
@@ -245,7 +245,7 @@ async fn expired_stream_reset_preserves_other_streams_and_pending_work(db: PgPoo
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_page(&stream, &page(), POLL_INTERVALS)
+    repo.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let known = repo
@@ -478,7 +478,7 @@ async fn ingestion_commits_content_state_and_outbox_without_treating_categories_
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_page(&stream, &page(), POLL_INTERVALS)
+    repo.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let work = repo
@@ -533,7 +533,7 @@ async fn stale_ingestion_cannot_overwrite_a_reconnected_mailbox(db: PgPool) {
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_page(&stream, &page(), POLL_INTERVALS)
+    repo.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let work = repo
@@ -579,7 +579,7 @@ async fn projection_ack_keeps_version_watermark_and_exposes_normalized_state(db:
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_page(&stream, &page(), POLL_INTERVALS)
+    repo.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let work = repo
@@ -691,7 +691,7 @@ async fn mailbox_previews_distinguish_categories_trash_and_imported_drafts(db: P
         .unwrap()
         .into_lease()
         .unwrap();
-    sync.commit_page(&stream, &page(), POLL_INTERVALS)
+    sync.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let work = sync
@@ -1013,7 +1013,7 @@ async fn completed_import_rechecks_attachments_after_later_sent_correspondence(d
             position: StreamPosition::Checkpoint(StreamToken::new("finished".into())),
             reader_revision: 1,
         },
-        POLL_INTERVALS,
+        POLL_SCHEDULE,
     )
     .await
     .unwrap();

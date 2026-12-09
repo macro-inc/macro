@@ -30,7 +30,7 @@ impl Mailbox {
             .unwrap()
             .into_lease()
             .unwrap();
-        sync.commit_page(&stream, &page(), POLL_INTERVALS)
+        sync.commit_page(&stream, &page(), POLL_SCHEDULE)
             .await
             .unwrap();
         let mut lease = sync

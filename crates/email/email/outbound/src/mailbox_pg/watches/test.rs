@@ -1,7 +1,7 @@
 use super::*;
 use email_api_client_core::models::EmailApiError;
 use email_core::mailbox::claim::StreamClaim;
-use email_core::mailbox::schedule::POLL_INTERVALS;
+use email_core::mailbox::schedule::POLL_SCHEDULE;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sha2::{Digest, Sha256};
 
@@ -103,7 +103,7 @@ async fn notification_during_a_delta_page_is_not_erased_by_its_checkpoint(db: Pg
         .receive(id, vec![notification("secret", "sub", WatchHint::Changed)])
         .await
         .unwrap();
-    repo.commit_page(&stream, &super::super::test::page(), POLL_INTERVALS)
+    repo.commit_page(&stream, &super::super::test::page(), POLL_SCHEDULE)
         .await
         .unwrap();
     assert!(
@@ -679,7 +679,7 @@ async fn a_folder_page_listing_a_notified_message_reads_it_as_its_own(db: PgPool
             position: StreamPosition::Checkpoint(StreamToken::new("checkpoint-2".into())),
             reader_revision: 1,
         },
-        POLL_INTERVALS,
+        POLL_SCHEDULE,
     )
     .await
     .unwrap();
@@ -695,4 +695,71 @@ async fn a_folder_page_listing_a_notified_message_reads_it_as_its_own(db: PgPool
         !from_notification,
         "a message a folder page lists follows the folder page's rules, wherever it moved"
     );
+}
+
+/// Streams of the mailbox due now, of every kind a notification wakes.
+async fn due_streams(db: &PgPool, link: Uuid) -> i64 {
+    sqlx::query_scalar!(
+        r#"SELECT count(*) AS "due!" FROM email_sync_streams WHERE link_id = $1 AND next_run_at <= now()"#,
+        link
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
+}
+
+async fn schedule_streams_later(db: &PgPool, link: Uuid) {
+    sqlx::query!(
+        "UPDATE email_sync_streams SET next_run_at = now() + interval '1 hour' WHERE link_id = $1",
+        link
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// The read stores the change a notification names, so polling every folder
+/// of the mailbox for it again only makes the line of due polls longer.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_notification_whose_message_is_queued_wakes_no_folder(db: PgPool) {
+    let (repo, link, _, id) = setup(&db).await;
+    finish_import(&db, link).await;
+    schedule_streams_later(&db, link).await;
+
+    MailboxWatchNotifications::new(repo.clone())
+        .with_message_reads(reads_on())
+        .receive(id, vec![notified("new-mail")])
+        .await
+        .unwrap();
+
+    assert!(queued(&db, link, "new-mail").await);
+    assert_eq!(due_streams(&db, link).await, 0);
+}
+
+/// Without a read of its message, a notification is only a sign that
+/// something in the mailbox changed: its folders are polled at once.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_notification_that_queues_no_read_wakes_the_folders(db: PgPool) {
+    let (repo, link, _, id) = setup(&db).await;
+    finish_import(&db, link).await;
+    sqlx::query!(
+        r#"
+        INSERT INTO email_message_reconciliation (link_id,generation,provider_id,is_import)
+        SELECT $1,1,'queued-' || n,false FROM generate_series(1,50) n
+    "#,
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    schedule_streams_later(&db, link).await;
+
+    MailboxWatchNotifications::new(repo.clone())
+        .with_message_reads(reads_on())
+        .receive(id, vec![notified("past-the-cap")])
+        .await
+        .unwrap();
+
+    assert!(!queued(&db, link, "past-the-cap").await);
+    assert_eq!(due_streams(&db, link).await, 1, "the mailbox's one folder");
 }

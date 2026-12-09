@@ -1,7 +1,15 @@
 //! Provider-scoped due-work selection; provider IO starts after leases commit.
 
 use super::*;
+use std::time::Instant;
 use tracing::Instrument;
+
+/// An empty claim window that took at least this long has a span.
+const SLOW_EMPTY_WINDOW_MS: i64 = 10;
+
+pub(super) fn elapsed_ms(started: Instant) -> i64 {
+    i64::try_from(started.elapsed().as_millis()).unwrap_or(i64::MAX)
+}
 
 /// The stream row a claim returns, from either kind's claim.
 struct ClaimedStream {
@@ -34,13 +42,17 @@ impl PgMailboxSync {
             StreamKind::MailFolder => StreamWork::Folder,
             StreamKind::LivePass => StreamWork::Live,
         };
+        let started = Instant::now();
         let window = self.lock_stream_window(&mut tx, work).await?;
+        let window_ms = elapsed_ms(started);
         if window.ids.is_empty() {
             tx.commit().await.map_err(db_error)?;
+            self.empty_window(kind.as_str(), window.maintained, window_ms);
             return Ok(SyncClaim::Idle);
         }
-        // Empty polls have no span; a nonempty maintained window is work
-        // even when it does not produce a provider lease.
+        // Only a slow empty window has a span (`empty_window`); a nonempty
+        // maintained window is work even when it does not produce a provider
+        // lease.
         let claim_span = tracing::info_span!(
             "email.mailbox.claim",
             mailbox.provider = self.provider.as_str(),
@@ -48,6 +60,7 @@ impl PgMailboxSync {
             mailbox.window_rows =
                 i64::try_from(window.ids.len()).map_err(|_| MailboxError::Persistence)?,
             mailbox.window_maintained = window.maintained,
+            mailbox.window_ms = window_ms,
             mailbox.link_id = tracing::field::Empty,
             mailbox.outcome = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,
@@ -161,6 +174,24 @@ impl PgMailboxSync {
         result
     }
 
+    /// A claim whose window held nothing due. A loop with nothing due checks
+    /// its windows every second, so only a window walk slower than
+    /// `SLOW_EMPTY_WINDOW_MS` gets a span: the time a busy loop spends finding
+    /// nothing, without a span a second per idle loop.
+    pub(super) fn empty_window(&self, work: &str, maintained: i64, window_ms: i64) {
+        if window_ms >= SLOW_EMPTY_WINDOW_MS {
+            let _claim = tracing::info_span!(
+                "email.mailbox.claim",
+                mailbox.provider = self.provider.as_str(),
+                mailbox.work = work,
+                mailbox.window_maintained = maintained,
+                mailbox.window_ms = window_ms,
+                mailbox.outcome = "empty",
+            )
+            .entered();
+        }
+    }
+
     pub(super) async fn lock_stream_window(
         &self,
         connection: &mut sqlx::PgConnection,
@@ -256,15 +287,19 @@ impl PgMailboxSync {
         lease_id: Uuid,
     ) -> Result<SyncClaim<MessageLease>, MailboxError> {
         let mut tx = self.begin_claim().await?;
+        let started = Instant::now();
         let window = self.lock_message_window(&mut tx).await?;
+        let window_ms = elapsed_ms(started);
         if window.link_ids.is_empty() {
             tx.commit().await.map_err(db_error)?;
+            self.empty_window("reconciliation", window.maintained, window_ms);
             return Ok(SyncClaim::Idle);
         }
         // The first statement holds these rows. Re-read their parent fences
         // after maintenance commits its own changes within this transaction.
-        // Empty polls have no span; a nonempty maintained window is work
-        // even when it does not produce a provider lease.
+        // Only a slow empty window has a span (`empty_window`); a nonempty
+        // maintained window is work even when it does not produce a provider
+        // lease.
         let claim_span = tracing::info_span!(
             "email.mailbox.claim",
             mailbox.provider = self.provider.as_str(),
@@ -272,6 +307,7 @@ impl PgMailboxSync {
             mailbox.window_rows =
                 i64::try_from(window.link_ids.len()).map_err(|_| MailboxError::Persistence)?,
             mailbox.window_maintained = window.maintained,
+            mailbox.window_ms = window_ms,
             mailbox.link_id = tracing::field::Empty,
             mailbox.outcome = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,

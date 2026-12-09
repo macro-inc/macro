@@ -8,15 +8,19 @@ impl PgMailboxSync {
         lease_id: Uuid,
     ) -> Result<SyncClaim<CatalogLease>, MailboxError> {
         let mut tx = self.begin_claim().await?;
+        let started = std::time::Instant::now();
         let window = self
             .lock_stream_window(&mut tx, super::claims::StreamWork::Catalog)
             .await?;
+        let window_ms = super::claims::elapsed_ms(started);
         if window.ids.is_empty() {
             tx.commit().await.map_err(db_error)?;
+            self.empty_window("folder_catalog", window.maintained, window_ms);
             return Ok(SyncClaim::Idle);
         }
-        // Empty polls have no span; a nonempty maintained window is work
-        // even when it does not produce a provider lease.
+        // Only a slow empty window has a span (`empty_window`); a nonempty
+        // maintained window is work even when it does not produce a provider
+        // lease.
         let claim_span = tracing::info_span!(
             "email.mailbox.claim",
             mailbox.provider = self.provider.as_str(),
@@ -24,6 +28,7 @@ impl PgMailboxSync {
             mailbox.window_rows =
                 i64::try_from(window.ids.len()).map_err(|_| MailboxError::Persistence)?,
             mailbox.window_maintained = window.maintained,
+            mailbox.window_ms = window_ms,
             mailbox.link_id = tracing::field::Empty,
             mailbox.outcome = tracing::field::Empty,
             otel.status_code = tracing::field::Empty,

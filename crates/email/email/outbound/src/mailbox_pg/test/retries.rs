@@ -10,7 +10,7 @@ use email_api_client_core::models::{
 };
 use email_core::mailbox::claim::StreamClaim;
 use email_core::mailbox::progress::MailboxProgressRepository;
-use email_core::mailbox::schedule::POLL_INTERVALS;
+use email_core::mailbox::schedule::POLL_SCHEDULE;
 use email_core::mailbox::*;
 use email_core::telemetry_capture::Telemetry;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -235,7 +235,7 @@ async fn a_message_refused_outright_stops_after_three_attempts_until_it_changes(
             position: StreamPosition::Checkpoint(StreamToken::new("next".into())),
             reader_revision: 1,
         },
-        POLL_INTERVALS,
+        POLL_SCHEDULE,
     )
     .await
     .unwrap();
@@ -424,7 +424,7 @@ async fn new_mail_on_a_message_an_import_was_reading_waits_for_no_import_delay(d
             position: StreamPosition::Checkpoint(StreamToken::new("next".into())),
             reader_revision: 1,
         },
-        POLL_INTERVALS,
+        POLL_SCHEDULE,
     )
     .await
     .unwrap();
@@ -687,7 +687,7 @@ async fn a_message_whose_claims_keep_ending_unfinished_is_abandoned_unread_until
             position: StreamPosition::Checkpoint(StreamToken::new("next".into())),
             reader_revision: 1,
         },
-        POLL_INTERVALS,
+        POLL_SCHEDULE,
     )
     .await
     .unwrap();
@@ -734,7 +734,7 @@ async fn a_change_during_an_unfinished_claim_is_read_with_a_fresh_count(db: PgPo
             position: StreamPosition::Checkpoint(StreamToken::new("next".into())),
             reader_revision: 1,
         },
-        POLL_INTERVALS,
+        POLL_SCHEDULE,
     )
     .await
     .unwrap();

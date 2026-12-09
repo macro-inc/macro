@@ -5,7 +5,7 @@ use crate::{
 };
 use email_api_client_core::models::{MailboxState, SendRequest};
 use email_core::mailbox::claim::StreamClaim;
-use email_core::mailbox::schedule::POLL_INTERVALS;
+use email_core::mailbox::schedule::POLL_SCHEDULE;
 use email_core::{
     models::{ResolvedDraftInput, UpsertedContacts},
     ports::EmailRepo,
@@ -140,7 +140,7 @@ async fn sent_sync_settles_uncertainty_and_fences_a_late_coordinator(db: PgPool)
         .unwrap()
         .into_lease()
         .unwrap();
-    sync.commit_page(&stream, &page(), POLL_INTERVALS)
+    sync.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let work = sync
@@ -628,7 +628,7 @@ async fn remote_ingestion_preserves_an_unsynced_local_edit_and_records_remote_co
         .unwrap()
         .into_lease()
         .unwrap();
-    sync.commit_page(&stream, &page(), POLL_INTERVALS)
+    sync.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let work = sync
@@ -927,7 +927,7 @@ async fn sync_before_creation_response_binds_the_existing_macro_message(db: PgPo
         .unwrap()
         .into_lease()
         .unwrap();
-    sync.commit_page(&stream, &page(), POLL_INTERVALS)
+    sync.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let work = sync

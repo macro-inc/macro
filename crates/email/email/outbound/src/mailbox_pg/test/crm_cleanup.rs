@@ -6,7 +6,7 @@ use email_api_client_core::models::{
     MailboxChangePage, MailboxState, ProviderId, StreamPosition, StreamToken,
 };
 use email_core::mailbox::claim::StreamClaim;
-use email_core::mailbox::schedule::POLL_INTERVALS;
+use email_core::mailbox::schedule::POLL_SCHEDULE;
 use email_core::mailbox::*;
 use email_types::email::service::address::ContactInfo;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -61,7 +61,7 @@ async fn mail_deleted_at_outlook_leaves_its_correspondents_to_the_crm_cleanup(db
             position: StreamPosition::Checkpoint(StreamToken::new("delta".into())),
             reader_revision: 1,
         },
-        POLL_INTERVALS,
+        POLL_SCHEDULE,
     )
     .await
     .unwrap();

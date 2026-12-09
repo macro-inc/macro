@@ -2,7 +2,7 @@ use super::*;
 use email_api_client_core::models::{MailboxAccess, TokenError};
 use email_core::mailbox::claim::StreamClaim;
 use email_core::mailbox::credentials::{CredentialHealth, MailboxCredentialHealthRepository};
-use email_core::mailbox::schedule::POLL_INTERVALS;
+use email_core::mailbox::schedule::POLL_SCHEDULE;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::sync::{
@@ -754,7 +754,7 @@ async fn outlook_resync_fences_page_workers_and_never_creates_a_gmail_backfill(d
     assert!(again.already_in_progress);
     assert_eq!(first.run_id, again.run_id);
     assert!(matches!(
-        repo.commit_page(&old, &super::super::test::page(), POLL_INTERVALS)
+        repo.commit_page(&old, &super::super::test::page(), POLL_SCHEDULE)
             .await,
         Err(MailboxError::Stale)
     ));

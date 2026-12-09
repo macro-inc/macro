@@ -202,7 +202,18 @@ async fn a_notified_message_in_a_folder_the_catalog_does_not_list_is_not_stored(
         .unwrap()
         .id;
 
+    sqlx::query!(
+        "UPDATE email_sync_streams SET next_run_at = now() + interval '1 hour' WHERE link_id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
     notify(&repo, attempt, true, &filed).await;
+    assert!(
+        !catalog_due(&db, link).await,
+        "the notification queued its read"
+    );
 
     let service = MailboxSyncService::new(
         repo.clone(),
@@ -212,6 +223,10 @@ async fn a_notified_message_in_a_folder_the_catalog_does_not_list_is_not_stored(
     );
     assert!(service.reconcile_once().await.unwrap());
     assert!(!stored(&db, link, &filed).await);
+    assert!(
+        catalog_due(&db, link).await,
+        "the read wakes the catalog, which lists a folder made since"
+    );
     let left = sqlx::query_scalar!(
         r#"SELECT count(*) AS "count!" FROM email_message_reconciliation WHERE link_id = $1"#,
         link
@@ -220,6 +235,16 @@ async fn a_notified_message_in_a_folder_the_catalog_does_not_list_is_not_stored(
     .await
     .unwrap();
     assert_eq!(left, 0, "the read settles without storing");
+}
+
+async fn catalog_due(db: &PgPool, link: Uuid) -> bool {
+    sqlx::query_scalar!(
+        r#"SELECT next_run_at <= now() AS "due!" FROM email_sync_streams WHERE link_id = $1 AND kind = 'folder_catalog'"#,
+        link
+    )
+    .fetch_one(db)
+    .await
+    .unwrap()
 }
 
 /// Puts the mailbox's folder `role` (or the one named `name`) back in its

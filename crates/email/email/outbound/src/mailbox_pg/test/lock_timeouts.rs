@@ -29,7 +29,7 @@ async fn a_page_commit_behind_a_share_locked_link_fails_fast_then_commits(db: Pg
 
     let blocked = tokio::time::timeout(
         std::time::Duration::from_secs(10),
-        repo.commit_page(&lease, &page(), POLL_INTERVALS),
+        repo.commit_page(&lease, &page(), POLL_SCHEDULE),
     )
     .await;
     assert!(
@@ -57,7 +57,7 @@ async fn a_page_commit_behind_a_share_locked_link_fails_fast_then_commits(db: Pg
     assert_eq!(queued, Some(0));
 
     population.rollback().await.unwrap();
-    repo.commit_page(&lease, &page(), POLL_INTERVALS)
+    repo.commit_page(&lease, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let position = sqlx::query_scalar!(

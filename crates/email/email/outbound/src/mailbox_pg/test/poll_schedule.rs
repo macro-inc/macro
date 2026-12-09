@@ -1,10 +1,10 @@
-//! A checkpoint schedules a finished folder's next poll by whether its
-//! mailbox has a working Graph subscription.
+//! A checkpoint schedules a finished folder's next poll by its role and by
+//! whether its mailbox has a working Graph subscription.
 
 use super::{fixture, page};
 use crate::mailbox_pg::PgMailboxSync;
 use email_core::mailbox::claim::StreamClaim;
-use email_core::mailbox::schedule::POLL_INTERVALS;
+use email_core::mailbox::schedule::POLL_SCHEDULE;
 use email_core::mailbox::{MailboxSyncRepository, StreamLease};
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 use sqlx::PgPool;
@@ -72,7 +72,7 @@ async fn a_mailbox_with_a_working_subscription_is_polled_every_ten_minutes(db: P
     let lease = claim(&repo).await;
 
     let committed = repo
-        .commit_page(&lease, &page(), POLL_INTERVALS)
+        .commit_page(&lease, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
 
@@ -115,7 +115,7 @@ async fn a_mailbox_without_a_working_subscription_is_polled_every_two_minutes(db
         assert_eq!(lease.mailbox.link_id, link);
 
         let committed = repo
-            .commit_page(&lease, &page(), POLL_INTERVALS)
+            .commit_page(&lease, &page(), POLL_SCHEDULE)
             .await
             .unwrap();
 
@@ -146,7 +146,7 @@ async fn a_notification_during_the_read_leaves_a_subscribed_folder_due(db: PgPoo
     .unwrap();
 
     let committed = repo
-        .commit_page(&lease, &page(), POLL_INTERVALS)
+        .commit_page(&lease, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
 
@@ -168,4 +168,77 @@ async fn a_claim_reports_when_its_stream_came_due(db: PgPool) {
     let lease = claim(&repo).await;
 
     assert_eq!(lease.due_at, due_at);
+}
+
+/// Files the fixture's folder in the catalog with `role`, and makes its
+/// stream due again.
+async fn file_as(db: &PgPool, link: Uuid, role: &str) {
+    sqlx::query!(
+        r#"
+        INSERT INTO email_mailbox_folders (link_id, provider_id, display_name, role, catalog_generation)
+        VALUES ($1, 'folder', 'Folder', $2, 1)
+        ON CONFLICT (link_id, provider_id) DO UPDATE SET role = EXCLUDED.role
+    "#,
+        link,
+        role
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE email_sync_streams SET next_run_at = now() - interval '1 second' WHERE link_id = $1",
+        link
+    )
+    .execute(db)
+    .await
+    .unwrap();
+}
+
+/// Most folders are the owner's own, where little new mail lands, and a
+/// notification names any message that changes in them: the Inbox keeps its
+/// ten-minute poll, the others wait longer.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_subscribed_mailbox_polls_each_kind_of_folder_on_its_own_interval(db: PgPool) {
+    let (repo, link) = fixture(&db).await;
+    subscribe(&db, link, 1, Some("graph-subscription"), 3.0 * 86_400.0, 0).await;
+    for (role, seconds) in [
+        ("inbox", 600),
+        ("sent", 3_600),
+        ("drafts", 3_600),
+        ("archive", 3_600),
+        ("trash", 3_600),
+        ("junk", 3_600),
+        ("other", 21_600),
+    ] {
+        file_as(&db, link, role).await;
+        let lease = claim(&repo).await;
+
+        let committed = repo
+            .commit_page(&lease, &page(), POLL_SCHEDULE)
+            .await
+            .unwrap();
+
+        assert_eq!(committed.next_poll_seconds, Some(seconds), "{role}");
+        assert_eq!(
+            poll_interval_seconds(&db, lease.id).await,
+            f64::from(seconds),
+            "{role}"
+        );
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_mailbox_without_a_subscription_polls_each_kind_of_folder_more_often(db: PgPool) {
+    let (repo, link) = fixture(&db).await;
+    for (role, seconds) in [("inbox", 120), ("sent", 1_800), ("other", 14_400)] {
+        file_as(&db, link, role).await;
+        let lease = claim(&repo).await;
+
+        let committed = repo
+            .commit_page(&lease, &page(), POLL_SCHEDULE)
+            .await
+            .unwrap();
+
+        assert_eq!(committed.next_poll_seconds, Some(seconds), "{role}");
+    }
 }

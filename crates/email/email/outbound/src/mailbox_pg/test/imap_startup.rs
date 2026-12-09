@@ -189,7 +189,7 @@ async fn successful_imap_commits_preserve_hints_even_when_their_timestamps_prece
     .execute(&db)
     .await
     .unwrap();
-    repo.commit_page(&stream, &page(), POLL_INTERVALS)
+    repo.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     repo.commit_catalog(&catalog, &[]).await.unwrap();

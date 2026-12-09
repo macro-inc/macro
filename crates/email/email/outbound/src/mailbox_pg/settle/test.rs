@@ -1,7 +1,7 @@
 use super::*;
 use email_api_client_core::models::MailboxState;
 use email_core::mailbox::claim::StreamClaim;
-use email_core::mailbox::schedule::POLL_INTERVALS;
+use email_core::mailbox::schedule::POLL_SCHEDULE;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
 
 async fn queued_rechecks(db: &PgPool, link: Uuid) -> i64 {
@@ -51,7 +51,7 @@ async fn completed_with_recheck_due(db: &PgPool) -> (PgMailboxSync, MailboxKey) 
             position: StreamPosition::Checkpoint(StreamToken::new("finished".into())),
             reader_revision: 1,
         },
-        POLL_INTERVALS,
+        POLL_SCHEDULE,
     )
     .await
     .unwrap();

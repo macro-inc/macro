@@ -90,7 +90,7 @@ async fn blocked_imap_ingestion_records_one_recoverable_move_with_the_message(db
         .unwrap()
         .into_lease()
         .unwrap();
-    repo.commit_page(&stream, &page(), POLL_INTERVALS)
+    repo.commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
     let work = repo
@@ -976,13 +976,13 @@ async fn an_imap_checkpoint_polls_every_two_minutes_unless_a_newer_revision_arri
         .unwrap();
 
     let committed = repo
-        .commit_page(&stream, &page(), POLL_INTERVALS)
+        .commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
 
     assert_eq!(
         committed.next_poll_seconds,
-        Some(POLL_INTERVALS.unsubscribed)
+        Some(POLL_SCHEDULE.inbox.unsubscribed)
     );
     let interval = sqlx::query_scalar!(
         r#"
@@ -995,7 +995,7 @@ async fn an_imap_checkpoint_polls_every_two_minutes_unless_a_newer_revision_arri
     .fetch_one(&db)
     .await
     .unwrap();
-    assert_eq!(interval, f64::from(POLL_INTERVALS.unsubscribed));
+    assert_eq!(interval, f64::from(POLL_SCHEDULE.inbox.unsubscribed));
 
     sqlx::query!(
         "UPDATE email_sync_streams SET next_run_at = now() WHERE id = $1",
@@ -1023,7 +1023,7 @@ async fn an_imap_checkpoint_polls_every_two_minutes_unless_a_newer_revision_arri
     .unwrap();
 
     let committed = repo
-        .commit_page(&stream, &page(), POLL_INTERVALS)
+        .commit_page(&stream, &page(), POLL_SCHEDULE)
         .await
         .unwrap();
 

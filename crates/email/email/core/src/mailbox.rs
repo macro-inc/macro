@@ -9,7 +9,7 @@ use email_api_client_core::models::{
 use live_pass::{FolderPass, LiveImportPass};
 use progress::{ImportCompleted, ImportTally};
 use retry::{message_retry, retry_seconds};
-use schedule::{POLL_INTERVALS, PollIntervals};
+use schedule::{POLL_SCHEDULE, PollSchedule};
 use std::future::Future;
 use std::time::Instant;
 use telemetry::{
@@ -357,13 +357,14 @@ pub trait MailboxSyncRepository: Send + Sync + 'static {
     ) -> impl Future<Output = Result<SyncClaim<StreamLease>, MailboxError>> + Send;
     /// Atomically records every changed/removed ID and advances the opaque
     /// cursor only while this generation and lease fence are still current.
-    /// A checkpoint schedules the next poll by `polls`, unless a notification
-    /// arrived during the read, which leaves the stream due.
+    /// A checkpoint schedules the next poll by `polls` for the folder's role,
+    /// unless a notification arrived during the read, which leaves the stream
+    /// due.
     fn commit_page(
         &self,
         lease: &StreamLease,
         page: &MailboxChangePage,
-        polls: PollIntervals,
+        polls: PollSchedule,
     ) -> impl Future<Output = Result<CommittedPage, MailboxError>> + Send;
     /// Reset only this expired stream; this operation never removes messages.
     /// Its folder's live pass goes with the round it ran beside.
@@ -406,6 +407,12 @@ pub trait MailboxSyncRepository: Send + Sync + 'static {
         &self,
         mailbox: MailboxKey,
     ) -> impl Future<Output = Result<Vec<MailFolder>, MailboxError>> + Send;
+    /// Makes the mailbox's folder catalog due, as a notification would, for a
+    /// message in a folder the catalog does not list.
+    fn wake_catalog(
+        &self,
+        mailbox: MailboxKey,
+    ) -> impl Future<Output = Result<(), MailboxError>> + Send;
     /// When the import round of `folder` started, while the folder is still
     /// in it: the claim of the round's first page, or now when none has been
     /// read yet. `None` once its round has ended.
@@ -806,7 +813,7 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
                     span_int(page.changed.len() + page.removed.len()),
                 );
                 let checkpoint = matches!(page.position, StreamPosition::Checkpoint(_));
-                let committed = self.repo.commit_page(lease, &page, POLL_INTERVALS).await;
+                let committed = self.repo.commit_page(lease, &page, POLL_SCHEDULE).await;
                 if committed.is_ok() && live_pass::opens(lease, checkpoint, &self.live_pass) {
                     self.open_live_pass(lease).await;
                 }
@@ -999,7 +1006,12 @@ impl<R: MailboxSyncRepository, P: MailboxGateway, I: MailboxIngest> MailboxSyncS
             };
             let ingest_lease = round_import.as_ref().unwrap_or(lease);
             let outcome = match snapshot {
-                Some(_) if unsynced => "unsynced",
+                // Its folder may be new: the catalog lists it, and the folder's
+                // import stores the message, once discovery runs.
+                Some(_) if unsynced => {
+                    self.repo.wake_catalog(lease.mailbox).await?;
+                    "unsynced"
+                }
                 Some(snapshot) => {
                     span.record(
                         "outlook.attachments",
