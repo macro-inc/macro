@@ -1090,10 +1090,10 @@ Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: fired in neither, on an
 #### us-east-1
 
 - Rules: `dd-053394bce620-crit` (critical, > 90), `dd-053394bce620-warn` (warning, > 60)
-- `errors`: sum over 1h, 15m late. CloudWatch us-east-1: `AWS/ApplicationELB HTTPCode_ELB_5XX_Count {LoadBalancer=app/authentication-service-alb-prod/c238552e2c16f0e5|app/convert-service-alb-prod/48ced5a77f1728bc|app/document-processing-alb-prod/868781496a437fe3|app/fusionauth-alb-prod/a700e4b7eedde8bc|app/macro-compare-service-lb/1403c0c4572b1193|app/macro-connect-prod-alb-6b22a57/41074eb7b1361a9b|app/macro-convert-service-lb/6ea37176f7f205ca|app/macro-gql-service-lb-prod/56da482c282f5e77|app/prod-gateway-alb/8e99d35bdc70b1c9|app/pvgw-http-prod-c1f9698/a8ce0455a73fcc7b|app/static-file-service-alb-prod/1fb34755c33ec300} Sum` per minute
-- `requests`: sum over 1h, 15m late. CloudWatch us-east-1: `AWS/ApplicationELB RequestCount {LoadBalancer=app/authentication-service-alb-prod/c238552e2c16f0e5|app/convert-service-alb-prod/48ced5a77f1728bc|app/document-processing-alb-prod/868781496a437fe3|app/fusionauth-alb-prod/a700e4b7eedde8bc|app/macro-compare-service-lb/1403c0c4572b1193|app/macro-connect-prod-alb-6b22a57/41074eb7b1361a9b|app/macro-convert-service-lb/6ea37176f7f205ca|app/macro-gql-service-lb-prod/56da482c282f5e77|app/prod-gateway-alb/8e99d35bdc70b1c9|app/pvgw-http-prod-c1f9698/a8ce0455a73fcc7b|app/static-file-service-alb-prod/1fb34755c33ec300} Sum` per minute
+- `errors`: sum over 1h, 15m late. CloudWatch us-east-1: `AWS/ApplicationELB HTTPCode_ELB_5XX_Count {LoadBalancer=app/authentication-service-alb-prod/c238552e2c16f0e5|app/convert-service-alb-prod/48ced5a77f1728bc|app/document-processing-alb-prod/868781496a437fe3|app/fusionauth-alb-prod/a700e4b7eedde8bc|app/macro-compare-service-lb/1403c0c4572b1193|app/macro-connect-prod-alb-6b22a57/41074eb7b1361a9b|app/macro-convert-service-lb/6ea37176f7f205ca|app/prod-gateway-alb/8e99d35bdc70b1c9|app/pvgw-http-prod-c1f9698/a8ce0455a73fcc7b|app/static-file-service-alb-prod/1fb34755c33ec300} Sum` per minute
+- `requests`: sum over 1h, 15m late. CloudWatch us-east-1: `AWS/ApplicationELB RequestCount {LoadBalancer=app/authentication-service-alb-prod/c238552e2c16f0e5|app/convert-service-alb-prod/48ced5a77f1728bc|app/document-processing-alb-prod/868781496a437fe3|app/fusionauth-alb-prod/a700e4b7eedde8bc|app/macro-compare-service-lb/1403c0c4572b1193|app/macro-connect-prod-alb-6b22a57/41074eb7b1361a9b|app/macro-convert-service-lb/6ea37176f7f205ca|app/prod-gateway-alb/8e99d35bdc70b1c9|app/pvgw-http-prod-c1f9698/a8ce0455a73fcc7b|app/static-file-service-alb-prod/1fb34755c33ec300} Sum` per minute
 - Value: `$errors / $requests * 100`.
-- Translation: The load balancer's own 5xx (not its targets') as a share of its requests over the hour, per load balancer: Datadog's prod set when this was written, a rule per region. A load balancer with no 5xx has no datapoints, which is OK.
+- Translation: The load balancer's own 5xx (not its targets') as a share of its requests over the hour, per load balancer: Datadog's prod set when this was written less the scaled-to-zero legacy GraphQL load balancer, a rule per region. A load balancer with no 5xx has no datapoints, which is OK.
 
 #### us-east-2
 
@@ -1101,7 +1101,7 @@ Comparison: Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: fired in neither, on an
 - `errors`: sum over 1h, 15m late. CloudWatch us-east-2: `AWS/ApplicationELB HTTPCode_ELB_5XX_Count {LoadBalancer=app/observability-a77ca6f/fbcdce04c386aea2} Sum` per minute
 - `requests`: sum over 1h, 15m late. CloudWatch us-east-2: `AWS/ApplicationELB RequestCount {LoadBalancer=app/observability-a77ca6f/fbcdce04c386aea2} Sum` per minute
 - Value: `$errors / $requests * 100`.
-- Translation: The load balancer's own 5xx (not its targets') as a share of its requests over the hour, per load balancer: Datadog's prod set when this was written, a rule per region. A load balancer with no 5xx has no datapoints, which is OK.
+- Translation: The load balancer's own 5xx (not its targets') as a share of its requests over the hour, per load balancer: Datadog's prod set when this was written less the scaled-to-zero legacy GraphQL load balancer, a rule per region. A load balancer with no 5xx has no datapoints, which is OK.
 
 ### `alb-high-response-time`
 

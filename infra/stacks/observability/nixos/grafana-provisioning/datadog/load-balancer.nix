@@ -19,6 +19,11 @@ let
     ];
     us-east-2 = [ "app/observability-a77ca6f/fbcdce04c386aea2" ];
   };
+  # Intentionally scaled-to-zero legacy GraphQL ALB: returns ELB 503s to
+  # residual traffic with zero registered targets.
+  scaledToZeroAlbs = [
+    "app/macro-gql-service-lb-prod/56da482c282f5e77"
+  ];
   # The legacy compare and convert load balancers: their rare slow requests,
   # averaged over a quiet hour, crossed 3s with nothing failing.
   legacyDocumentAlbs = [
@@ -31,7 +36,7 @@ let
     query = q.cloudwatch {
       inherit region metricName;
       namespace = "AWS/ApplicationELB";
-      dimensions.LoadBalancer = prod.${region};
+      dimensions.LoadBalancer = lib.subtractLists scaledToZeroAlbs prod.${region};
       statistic = "Sum";
     };
   };
@@ -53,7 +58,7 @@ let
     comparator = ">";
     critical = 90;
     warning = 60;
-    translation = "The load balancer's own 5xx (not its targets') as a share of its requests over the hour, per load balancer: Datadog's prod set when this was written, a rule per region. A load balancer with no 5xx has no datapoints, which is OK.";
+    translation = "The load balancer's own 5xx (not its targets') as a share of its requests over the hour, per load balancer: Datadog's prod set when this was written less the scaled-to-zero legacy GraphQL load balancer, a rule per region. A load balancer with no 5xx has no datapoints, which is OK.";
     comparison = "Replay, 2026-11-13 05:00 to 11-28 00:00 UTC: fired in neither, on any of the 12 load balancers. Live, 2026-11-27 23:43 to 11-28 00:48 UTC: neither fired.";
   };
   # Every load balancer, as Datadog's `{*}`: dev too.
