@@ -87,6 +87,8 @@ export type EntitySelectorConfig = {
   /** When the query is a valid email that is not already in the pool,
    * offer it as an "Add {email}" row (calendar guests, share sheets). */
   allowCustomEmail?: boolean;
+  /** Hide automated mailboxes from suggestions unless their full address is typed. */
+  hideAutomatedAddresses?: boolean;
   /** A complete typed address names that exact person, also outside
    * `users`: one with a Macro account is offered to pick, and one without is
    * offered to `invite` when given (Share's invite) and never picked. */

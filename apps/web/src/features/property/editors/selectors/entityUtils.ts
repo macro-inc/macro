@@ -7,8 +7,12 @@ import {
   useQuickAccess,
 } from '@core/context/quickAccess';
 import { deduplicateContactItems } from '@core/context/quickAccess/crm-contacts';
-import { BUCKET_COMBINATIONS } from '@core/context/quickAccess/types';
+import {
+  BUCKET_COMBINATIONS,
+  type QuickAccessListOptions,
+} from '@core/context/quickAccess/types';
 import type { IUser } from '@core/user';
+import { isSuggestedAddress } from '@core/user/automated-address';
 import {
   createFreshSearch,
   type FreshSortConfig,
@@ -101,7 +105,8 @@ export function useQuickAccessEntities<T extends EntityType>(
   enabled: Accessor<boolean> = () => true,
   excludedPeople?: Accessor<ReadonlySet<string>>,
   readsCache?: Accessor<boolean>,
-  documentPermissions?: Accessor<boolean>
+  documentPermissions?: Accessor<boolean>,
+  peopleMode?: Accessor<QuickAccessListOptions['peopleMode']>
 ) {
   const quickAccess = useQuickAccess();
 
@@ -123,17 +128,19 @@ export function useQuickAccessEntities<T extends EntityType>(
           previous.every((bucket, index) => bucket === next[index])),
     }
   );
+  const mode = createMemo(() => peopleMode?.() ?? 'property');
   const list = createMemo(() => {
     const b = buckets();
     if (b?.length === 0) return;
-    // Factory setup may read query state. Only a bucket change should replace
-    // its owner; pagination/loading must not recreate the list at page one.
+    const currentMode = mode();
+    // Factory setup may read query state. Only a bucket or mode change should
+    // replace its owner; pagination/loading must not recreate the list at page one.
     return untrack(() =>
       quickAccess.useList({
         buckets: b ?? BUCKET_COMBINATIONS.all,
         searchTerm,
         enabled,
-        peopleMode: 'property',
+        peopleMode: currentMode,
         excludedPeople,
         readsCache,
         documentPermissions,
@@ -196,6 +203,16 @@ export function canChooseDependencyTask(
   if (selected) return true;
   if (entity.kind !== 'entity' || !isTaskEntity(entity.data)) return true;
   return !isTaskClosed(entity.data, categories);
+}
+
+/** Selected guests stay shown; automated mailboxes are hidden until their full address is typed. */
+export function canSuggestUser(
+  entity: CombinedEntity,
+  selected = false,
+  query = ''
+): boolean {
+  if (selected || entity.kind !== 'user') return true;
+  return isSuggestedAddress(entity.data.email, query);
 }
 
 /** Converts a QuickAccessItem to CombinedEntity */

@@ -18,7 +18,7 @@ const LOOKUP_DEBOUNCE_MS = 250;
 /** The typed text as a whole address, lowercased; undefined for any other
  * text, a partial address included. */
 export function completeAddress(text: string): string | undefined {
-  const address = text.trim();
+  const address = text.trim().replace(/^macro\|/i, '');
   return EmailValidator.validate(address) ? address.toLowerCase() : undefined;
 }
 

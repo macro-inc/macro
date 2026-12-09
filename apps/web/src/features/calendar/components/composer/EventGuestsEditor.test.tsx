@@ -43,6 +43,7 @@ it('preserves explicit selections and names for newly selected off-window people
     />
   ));
   expect(picker?.config.users).toBeUndefined();
+  expect(picker?.config.hideAutomatedAddresses).toBe(true);
   expect(picker?.selectedOptions()).toEqual(
     new Set(['macro|existing@example.com'])
   );
