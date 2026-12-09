@@ -30,7 +30,6 @@ export function useEmailParticipantSuggestions(): Accessor<
     search: () => '',
     enabled: () => true,
     selfId: () => undefined,
-    senderDomain: () => undefined,
     includeSelf: () => true,
   });
   const crm = useQuickAccessCrmCompaniesQuery();

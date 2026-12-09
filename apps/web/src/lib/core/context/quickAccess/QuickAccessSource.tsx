@@ -1175,18 +1175,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
       search: () => options?.searchTerm?.() ?? '',
       enabled: listsPeople,
       teammates: useTeammateIds(listsPeople),
-      policy: () => {
-        const viewer = directoryScope().userId;
-        return {
-          mode: options?.peopleMode ?? 'command',
-          senderDomain:
-            options?.peopleMode === 'property'
-              ? viewer?.split('@')[1]
-              : undefined,
-          excluded: personExclusions.native(),
-          listPriority: options?.peopleListPriority?.(),
-        };
-      },
+      policy: () => ({
+        mode: options?.peopleMode ?? 'command',
+        excluded: personExclusions.native(),
+        listPriority: options?.peopleListPriority?.(),
+      }),
       activity: dmActivityByUserId,
       excluded: (id) =>
         personExclusions.ids().has(id) || isConnectedSecondaryInbox(id),

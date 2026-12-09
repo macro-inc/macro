@@ -5,10 +5,11 @@ import {
   readEmailSendStatus,
   submitEmailSend,
 } from '@service-storage/email-send';
-import { queryPersistence } from '../client';
+import { queryClient, queryPersistence } from '../client';
 import { publishDraftSent } from './draft-lifecycle-events';
 import { createEmailSendDispatcher } from './email-send-dispatcher';
 import { createEmailSendRecovery } from './email-send-recovery';
+import { emailKeys } from './keys';
 import {
   emailStorageSession,
   localDraftStore,
@@ -117,6 +118,12 @@ async function start(accountId: string, current: number) {
       const ids = new Set([String(input.message.draftId), attempt.message?.id]);
       const inboxId = String(input.attempt.linkId);
       for (const id of ids) if (id) publishDraftSent(id, inboxId);
+      fireAndForget(
+        queryClient.invalidateQueries({
+          queryKey: emailKeys.recipientScores._def,
+        }),
+        'email'
+      );
     },
   });
 }

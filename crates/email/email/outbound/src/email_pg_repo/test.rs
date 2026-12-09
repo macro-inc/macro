@@ -20,6 +20,7 @@ mod preview;
 mod project;
 mod project_scope_dynamic_query;
 mod recipient_order;
+mod recipient_scores;
 mod reminder_collection;
 mod scheduled;
 mod scheduled_trash;

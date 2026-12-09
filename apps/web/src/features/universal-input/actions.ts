@@ -54,7 +54,7 @@ import {
 } from '@queries/channel/get-or-create-dm';
 import {
   useCombinedRecipientSource,
-  useContactRecipientSource,
+  useEmailRecipientSource,
 } from '@queries/contacts/recipient-source';
 import { useUpsertToHistoryMutation } from '@queries/history/history';
 import { useSendMessageMutation } from '@queries/messages/mutations';
@@ -593,7 +593,7 @@ export function createInputActions(
       messageMentions = read;
     },
     messageChannels,
-    createRecipientSource: useContactRecipientSource,
+    createRecipientSource: useEmailRecipientSource,
     createMessageSource: useCombinedRecipientSource,
     captureCalendarEditor: (editor: LexicalEditor | undefined) => {
       calendarEditor = editor;

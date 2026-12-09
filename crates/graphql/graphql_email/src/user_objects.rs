@@ -2,8 +2,8 @@ use std::sync::Arc;
 
 use async_graphql::{ComplexObject, Enum, ErrorExtensions, ID, SimpleObject};
 use email_core::models::{
-    EmailSyncStatus, LabelListVisibility, LabelType, LinkLabel, MessageListVisibility,
-    SenderDisplayName, UserEmailLink, UserEmailLinkSettings, UserProvider,
+    EmailRecipientScore, EmailSyncStatus, LabelListVisibility, LabelType, LinkLabel,
+    MessageListVisibility, SenderDisplayName, UserEmailLink, UserEmailLinkSettings, UserProvider,
 };
 use email_core::ports::EmailUserService;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -230,6 +230,30 @@ impl<S: EmailUserService> GraphqlEmailLink<S> {
             has_calendar_data: link.has_calendar_data,
             created_at: link.created_at.to_rfc3339(),
             updated_at: link.updated_at.to_rfc3339(),
+        }
+    }
+}
+
+/// Sent-mail correspondence score for one email recipient.
+#[derive(SimpleObject)]
+pub struct GraphqlEmailRecipientScore {
+    /// Canonical Macro user identifier (`macro|<email>`).
+    user_id: String,
+    /// Exponential-decay effective correspondence timestamp in Unix
+    /// milliseconds (30-day half-life; `To` weighted 1.0, `Cc`/`Bcc` 0.5).
+    /// Larger values rank higher in email recipient suggestions.
+    frecency_ms: f64,
+    /// Timestamp in Unix milliseconds of the most recent sent message to this
+    /// recipient within the bounded sent-message window.
+    last_sent_ms: f64,
+}
+
+impl From<EmailRecipientScore> for GraphqlEmailRecipientScore {
+    fn from(score: EmailRecipientScore) -> Self {
+        Self {
+            user_id: score.user_id.to_string(),
+            frecency_ms: score.frecency_ms as f64,
+            last_sent_ms: score.last_sent_ms as f64,
         }
     }
 }

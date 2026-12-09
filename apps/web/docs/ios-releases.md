@@ -230,6 +230,25 @@ new web bundles work with installed binaries, which retain selective retirement
 until a store release includes the shared engine change. Web workers receive the
 full clear with the bundle. See [CRM email privacy](../../../docs/CRM_EMAIL_PRIVACY.md#member-access).
 
+### People ranking policy 9 compatibility
+
+People policy 9 adds optional `affinityProfile`, `matchLocalPart` and
+`excludeAutomated` fields to the cache's people search, and optional
+`macroFrecencyMs` and `emailFrecencyMs` facts to its context updates. Installed
+iOS, Android and desktop apps compile policy 5 to 8, whose request structs
+deny unknown fields, so one of these fields would fail the whole call. The web
+bundle sends them only to a host that has answered a search with policy 9 or
+later (`searchWithHostPolicy` in `src/lib/queries/contacts/directory.ts`; the
+context publisher probes first, `host-policy.ts`), so older hosts keep their
+current ranking until a store release ships the new cache. A newer host reads an older
+bundle's requests unchanged; that bundle reads people from the server instead,
+as after every policy bump. `readByNativeHost`
+(`src/lib/graphql-cache/people/test-support.ts`) freezes the policy 5 to 8
+request contracts, and the directory and context publisher tests fail if an
+older host is sent a request it cannot read. The cache wasm version is not
+bumped. This does not raise the native floor or require an App Store release;
+use `skip-ios-update` for this compatible change.
+
 ## What counts as native code
 
 Two things:

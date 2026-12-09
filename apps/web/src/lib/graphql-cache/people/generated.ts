@@ -2,7 +2,7 @@
 
 import { z } from 'zod/v3';
 
-export const PEOPLE_POLICY_VERSION = 8;
+export const PEOPLE_POLICY_VERSION = 9;
 
 export const PEOPLE_MIN_POLICY_VERSION = 5;
 
@@ -114,7 +114,13 @@ export const PeopleContextUpdateSchema = z
                           z.null(),
                         ])
                         .optional(),
+                      emailFrecencyMs: z
+                        .union([z.number().int(), z.null()])
+                        .optional(),
                       lastInteractionMs: z
+                        .union([z.number().int(), z.null()])
+                        .optional(),
+                      macroFrecencyMs: z
                         .union([z.number().int(), z.null()])
                         .optional(),
                       secondaryInbox: z.boolean(),
@@ -203,10 +209,22 @@ export type PeopleScope = z.infer<typeof PeopleScopeSchema>;
 
 export const PeopleSearchSchema = z
   .object({
+    affinityProfile: z
+      .union([
+        z.union([
+          z.literal('general'),
+          z.literal('email'),
+          z.literal('command'),
+        ]),
+        z.null(),
+      ])
+      .optional(),
     cursor: z.union([z.string(), z.null()]).optional(),
+    excludeAutomated: z.union([z.boolean(), z.null()]).optional(),
     excluded: z.array(z.string()).max(500),
     limit: z.number().int().gte(1).lte(500),
     listPriority: z.array(z.array(z.string())).max(16).optional(),
+    matchLocalPart: z.union([z.boolean(), z.null()]).optional(),
     mode: z.union([
       z.literal('command'),
       z.literal('recipient'),

@@ -951,6 +951,12 @@ from newer native hosts. The mutation request and durable queue format are
 unchanged. This does not raise the native floor or require a Play release;
 use `skip-android-update` for this compatible change.
 
+People policy 9's optional search options and context facts reach only hosts
+that have answered with policy 9 or later, so older Android builds keep their
+current ranking until a Play release (see
+[people ranking policy 9 compatibility](../../apps/web/docs/ios-releases.md#people-ranking-policy-9-compatibility)).
+This does not raise the native floor; use `skip-android-update`.
+
 Android ConnectivityManager reports the validated default network and takes a
 fresh snapshot on resume. Captive/unvalidated networks count as offline. Older
 native binaries lacking the command retain browser connectivity. Neither signal

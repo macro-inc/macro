@@ -1,7 +1,12 @@
 import type {
   PeopleContextState,
   PeopleContextUpdate,
+  PeopleSearch,
 } from '@graphql-cache/people/generated';
+import {
+  NATIVE_LEGACY_POLICIES,
+  readByNativeHost,
+} from '@graphql-cache/people/test-support';
 import { parseCacheRevision } from '@graphql-cache/protocol';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { expect, it, vi } from 'vitest';
@@ -10,6 +15,7 @@ import {
   ContactContextCanceled,
   ContactContextPublisher,
 } from './context-publisher';
+import { recordPeoplePolicy } from './host-policy';
 
 const SCOPE = {
   identity: 'macro|viewer@example.com',
@@ -235,4 +241,214 @@ it('treats missing inputs as waiting, known empty inputs as a snapshot, and unsu
   expect(await old.flush()).toBe('unsupported');
   expect(unsupported.context).toHaveBeenCalledOnce();
   expect(unsupported.update).not.toHaveBeenCalled();
+});
+
+it('probes host policy after initial commit and sends policy-9 frecency facts only to policy >= 9 hosts', async () => {
+  const withFrecency: PersonFacts = {
+    ...EMPTY_PERSON_FACTS,
+    lastInteractionMs: 10,
+    macroFrecencyMs: 10,
+    emailFrecencyMs: 1_796_000_000_000,
+  };
+  const nextFrecency: PersonFacts = {
+    ...withFrecency,
+    macroFrecencyMs: 20,
+    emailFrecencyMs: 1_796_500_000_000,
+  };
+
+  // Policy 9 host: initial snapshot omits macroFrecencyMs and emailFrecencyMs,
+  // probe discovers 9, and a follow-up patch immediately publishes both.
+  const host9 = {
+    ...cachePort(),
+    search: vi.fn(async () => ({
+      kind: 'page' as const,
+      policyVersion: 9,
+      people: [],
+      truncated: false,
+      nextCursor: null,
+    })),
+  };
+  const pub9 = new ContactContextPublisher(host9, SCOPE, () => true);
+  pub9.replace(new Map([['macro|freq@example.com', withFrecency]]));
+  expect(await pub9.flush()).toBe('ready');
+  expect(host9.search).toHaveBeenCalledOnce();
+  const patches9 = host9.writes
+    .filter((w) => w.action.kind === 'patch')
+    .flatMap((w) => (w.action.kind === 'patch' ? w.action.updates : []));
+  expect('emailFrecencyMs' in patches9[0].facts).toBe(false);
+  expect('macroFrecencyMs' in patches9[0].facts).toBe(false);
+  expect(patches9[1].facts.macroFrecencyMs).toBe(10);
+  expect(patches9[1].facts.emailFrecencyMs).toBe(1_796_000_000_000);
+  // Subsequent patch sends both fields directly with no extra probe.
+  host9.writes.length = 0;
+  pub9.replace(new Map([['macro|freq@example.com', nextFrecency]]));
+  expect(await pub9.flush()).toBe('ready');
+  expect(host9.search).toHaveBeenCalledOnce();
+  expect(host9.writes).toHaveLength(1);
+  expect(
+    host9.writes[0].action.kind === 'patch' &&
+      host9.writes[0].action.updates[0].facts
+  ).toMatchObject({
+    macroFrecencyMs: 20,
+    emailFrecencyMs: 1_796_500_000_000,
+  });
+
+  // A policy 9 fact write is one an installed native app cannot read.
+  expect(() => readByNativeHost(8, 'update', host9.writes[0])).toThrow(
+    'macroFrecencyMs'
+  );
+
+  // Installed native hosts (policy 5-8) only ever receive writes they read.
+  for (const policy of NATIVE_LEGACY_POLICIES) {
+    const port = cachePort();
+    const legacy = {
+      ...port,
+      update: vi.fn(async (update: PeopleContextUpdate) => {
+        readByNativeHost(policy, 'update', update);
+        return port.update(update);
+      }),
+      search: vi.fn(async (request: PeopleSearch) => {
+        readByNativeHost(policy, 'search', request);
+        return {
+          kind: 'page' as const,
+          policyVersion: policy,
+          people: [],
+          truncated: false,
+          nextCursor: null,
+        };
+      }),
+    };
+    const publisher = new ContactContextPublisher(legacy, SCOPE, () => true);
+    publisher.replace(new Map([['macro|freq@example.com', withFrecency]]));
+    expect(await publisher.flush()).toBe('ready');
+    expect(legacy.search).toHaveBeenCalledOnce();
+    expect(port.rows.get('macro|freq@example.com')?.facts).toEqual({
+      lastInteractionMs: 10,
+      directMessage: EMPTY_PERSON_FACTS.directMessage,
+      secondaryInbox: false,
+    });
+    port.writes.length = 0;
+    publisher.replace(
+      new Map([
+        [
+          'macro|freq@example.com',
+          {
+            ...withFrecency,
+            macroFrecencyMs: 99,
+            emailFrecencyMs: 1_797_000_000_000,
+          },
+        ],
+      ])
+    );
+    expect(await publisher.flush()).toBe('ready');
+    // Policy-9-only fact changes on an older host produce zero redundant writes.
+    expect(port.writes).toHaveLength(0);
+  }
+});
+
+it('repairs early snapshot rows when policy 9 is discovered mid-snapshot', async () => {
+  const base = cachePort();
+  const host = {
+    ...base,
+    update: vi.fn(async (update) => {
+      const rev = await base.update(update);
+      // Simulate a concurrent people.search recording policy 9 while the
+      // snapshot is in flight (after early rows were serialized without scores).
+      if (update.action.kind === 'patch') recordPeoplePolicy(host, 9);
+      return rev;
+    }),
+    search: vi.fn(async () => ({
+      kind: 'page' as const,
+      policyVersion: 9,
+      people: [],
+      truncated: false,
+      nextCursor: null,
+    })),
+  };
+  const pub = new ContactContextPublisher(host, SCOPE, () => true);
+  pub.replace(
+    new Map([
+      [
+        'macro|freq@example.com',
+        { ...EMPTY_PERSON_FACTS, emailFrecencyMs: 1_796_000_000_000 },
+      ],
+    ])
+  );
+  expect(await pub.flush()).toBe('ready');
+  // Policy was already discovered mid-snapshot so no redundant probe is needed.
+  expect(host.search).not.toHaveBeenCalled();
+  // Follow-up patch after commit delivers the omitted emailFrecencyMs.
+  const patches = host.writes.flatMap((w) =>
+    w.action.kind === 'patch' ? w.action.updates : []
+  );
+  expect(patches.at(-1)?.facts.emailFrecencyMs).toBe(1_796_000_000_000);
+});
+
+it('retains omitted emailFrecencyMs repair across a failed policy probe and retries on recovery', async () => {
+  const withEmail: PersonFacts = {
+    ...EMPTY_PERSON_FACTS,
+    emailFrecencyMs: 1_796_000_000_000,
+  };
+  let probeAttempt = 0;
+  const host = {
+    ...cachePort(),
+    search: vi.fn(async () => {
+      probeAttempt++;
+      if (probeAttempt === 1) throw new Error('temporary probe failure');
+      return {
+        kind: 'page' as const,
+        policyVersion: 9,
+        people: [],
+        truncated: false,
+        nextCursor: null,
+      };
+    }),
+  };
+  const pub = new ContactContextPublisher(host, SCOPE, () => true);
+  pub.replace(new Map([['macro|freq@example.com', withEmail]]));
+  expect(await pub.flush()).toBe('ready');
+  // First probe failed; repair remains pending while rows were committed stripped.
+  expect(pub.needsPolicyRepair).toBe(true);
+  expect(host.search).toHaveBeenCalledTimes(1);
+  const initialPatches = host.writes.flatMap((w) =>
+    w.action.kind === 'patch' ? w.action.updates : []
+  );
+  expect(initialPatches).toHaveLength(1);
+  expect('emailFrecencyMs' in initialPatches[0].facts).toBe(false);
+
+  // Subsequent flush with no new dirty rows retries discovery and repairs scores.
+  host.writes.length = 0;
+  expect(await pub.flush()).toBe('ready');
+  expect(pub.needsPolicyRepair).toBe(false);
+  expect(host.search).toHaveBeenCalledTimes(2);
+  const repairPatches = host.writes.flatMap((w) =>
+    w.action.kind === 'patch' ? w.action.updates : []
+  );
+  expect(repairPatches).toHaveLength(1);
+  expect(repairPatches[0].facts.emailFrecencyMs).toBe(1_796_000_000_000);
+
+  // Confirmed policy-8 host clears repair obligation on retry without writing scores.
+  let probe8 = 0;
+  const host8 = {
+    ...cachePort(),
+    search: vi.fn(async () => {
+      probe8++;
+      if (probe8 === 1) return { kind: 'contextPending' as const };
+      return {
+        kind: 'page' as const,
+        policyVersion: 8,
+        people: [],
+        truncated: false,
+        nextCursor: null,
+      };
+    }),
+  };
+  const pub8 = new ContactContextPublisher(host8, SCOPE, () => true);
+  pub8.replace(new Map([['macro|freq@example.com', withEmail]]));
+  expect(await pub8.flush()).toBe('ready');
+  expect(pub8.needsPolicyRepair).toBe(true);
+  host8.writes.length = 0;
+  expect(await pub8.flush()).toBe('ready');
+  expect(pub8.needsPolicyRepair).toBe(false);
+  expect(host8.writes).toHaveLength(0);
 });

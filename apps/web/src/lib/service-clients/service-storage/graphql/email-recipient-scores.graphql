@@ -1,0 +1,12 @@
+# Bounded sent-mail correspondence scores across the viewer's owned and
+# delegated inboxes, used by the local contact cache's EmailRecipient mode.
+query EmailRecipientScores($limit: Int) {
+  user {
+    id
+    emailRecipientScores(limit: $limit) {
+      userId
+      frecencyMs
+      lastSentMs
+    }
+  }
+}

@@ -11,7 +11,13 @@ import {
   equalPersonFacts,
   type PersonFactPatch,
   type PersonFacts,
+  stripPolicy9PersonFacts,
 } from './context-facts';
+import {
+  knownPeoplePolicy,
+  probePeoplePolicy,
+  UNIFIED_PEOPLE_POLICY_VERSION,
+} from './host-policy';
 
 export class ContactContextCanceled extends Error {
   constructor() {
@@ -37,16 +43,47 @@ export class ContactContextPublisher {
   private epoch: string | undefined;
   private stopped = false;
   private unsupported = false;
+  private pendingPolicy9FactsRepair = false;
   private running: Promise<ContactContextPublishState> | undefined;
 
   constructor(
-    private readonly cache: Pick<PeopleCache, 'context' | 'update'>,
+    private readonly cache: Pick<PeopleCache, 'context' | 'update'> &
+      Partial<Pick<PeopleCache, 'search'>>,
     private readonly scope: PeopleScope,
     private readonly current: () => boolean
   ) {}
 
+  private supportsPolicy9Facts(): boolean {
+    return (
+      (knownPeoplePolicy(this.cache) ?? 0) >= UNIFIED_PEOPLE_POLICY_VERSION
+    );
+  }
+
+  private wireFacts(facts: PersonFacts): PersonFacts {
+    return this.supportsPolicy9Facts() ? facts : stripPolicy9PersonFacts(facts);
+  }
+
+  private hasOmittedPolicy9Facts(raw: PersonFacts, wire: PersonFacts): boolean {
+    return (
+      (raw.macroFrecencyMs != null && wire.macroFrecencyMs === undefined) ||
+      (raw.emailFrecencyMs != null && wire.emailFrecencyMs === undefined)
+    );
+  }
+
+  private markDirty(id: string): void {
+    if (this.full) return;
+    if (!this.dirty.has(id) && this.dirty.size === MAX_PEOPLE_BATCH) {
+      this.full = true;
+      this.dirty.clear();
+    } else this.dirty.set(id, ++this.sequence);
+  }
+
   get pendingCount(): number {
     return this.dirty.size;
+  }
+
+  get needsPolicyRepair(): boolean {
+    return this.pendingPolicy9FactsRepair;
   }
 
   replace(source: ReadonlyMap<string, PersonFacts> | undefined): void {
@@ -56,25 +93,28 @@ export class ContactContextPublisher {
     if (!source || !previous) {
       this.continuity++;
       this.full = true;
+      this.pendingPolicy9FactsRepair = false;
       this.dirty.clear();
       return;
     }
     if (this.full) return;
-    const mark = (id: string) => {
-      if (this.full) return;
-      if (!this.dirty.has(id) && this.dirty.size === MAX_PEOPLE_BATCH) {
-        this.full = true;
-        this.dirty.clear();
-      } else this.dirty.set(id, ++this.sequence);
+    const same = (a: PersonFacts | undefined, b: PersonFacts | undefined) => {
+      if (knownPeoplePolicy(this.cache) === undefined)
+        return equalPersonFacts(a, b);
+      return equalPersonFacts(
+        a ? this.wireFacts(a) : undefined,
+        b ? this.wireFacts(b) : undefined
+      );
     };
     for (const [id, facts] of source)
-      if (!equalPersonFacts(facts, previous.get(id))) mark(id);
-    for (const id of previous.keys()) if (!source.has(id)) mark(id);
+      if (!same(facts, previous.get(id))) this.markDirty(id);
+    for (const id of previous.keys()) if (!source.has(id)) this.markDirty(id);
   }
 
   dispose(): void {
     this.stopped = true;
     this.source = undefined;
+    this.pendingPolicy9FactsRepair = false;
     this.dirty.clear();
   }
 
@@ -118,10 +158,13 @@ export class ContactContextPublisher {
     while (!this.full && this.dirty.size) {
       this.assertActive(continuity);
       const batch = [...this.dirty]; // capped before admission, not after copying
-      const updates = batch.map(([userId]) => ({
-        userId,
-        facts: this.source?.get(userId) ?? EMPTY_PERSON_FACTS,
-      }));
+      const updates = batch.map(([userId]) => {
+        const raw = this.source?.get(userId) ?? EMPTY_PERSON_FACTS;
+        const facts = this.wireFacts(raw);
+        if (this.hasOmittedPolicy9Facts(raw, facts))
+          this.pendingPolicy9FactsRepair = true;
+        return { userId, facts };
+      });
       await this.write({ kind: 'patch', updates }, epoch, continuity, span);
       // A later change to this same ID survives the earlier write's ack.
       for (const [id, sequence] of batch)
@@ -129,11 +172,39 @@ export class ContactContextPublisher {
     }
   }
 
+  private async repairOmittedPolicy9Facts(
+    continuity: number,
+    probedThisFlush: boolean
+  ): Promise<boolean> {
+    if (!this.pendingPolicy9FactsRepair) return probedThisFlush;
+    let probed = probedThisFlush;
+    if (
+      knownPeoplePolicy(this.cache) === undefined &&
+      !probed &&
+      this.cache.search
+    ) {
+      probed = true;
+      await probePeoplePolicy(this.cache, this.scope);
+      this.assertActive(continuity);
+    }
+    const policy = knownPeoplePolicy(this.cache);
+    if (policy === undefined) return probed;
+    this.pendingPolicy9FactsRepair = false;
+    if (policy >= UNIFIED_PEOPLE_POLICY_VERSION && this.source) {
+      for (const [id, facts] of this.source) {
+        if (facts.macroFrecencyMs != null || facts.emailFrecencyMs != null)
+          this.markDirty(id);
+      }
+    }
+    return probed;
+  }
+
   private async snapshot(continuity: number, span: Span): Promise<void> {
     this.assertActive(continuity);
     const source = this.source;
     if (!source) return;
     this.full = false;
+    this.pendingPolicy9FactsRepair = false;
     this.dirty.clear(); // this snapshot covers all currently queued source values
     const state = await span.run(() => this.cache.context(this.scope));
     this.assertActive(continuity);
@@ -157,7 +228,10 @@ export class ContactContextPublisher {
     let updates: PersonFactPatch[] = [];
     for (const [userId, facts] of source) {
       if (this.full) return; // overflow supersedes the incomplete snapshot
-      updates.push({ userId, facts });
+      const wire = this.wireFacts(facts);
+      if (this.hasOmittedPolicy9Facts(facts, wire))
+        this.pendingPolicy9FactsRepair = true;
+      updates.push({ userId, facts: wire });
       if (updates.length === MAX_PEOPLE_BATCH) {
         await this.write({ kind: 'patch', updates }, epoch, continuity, span);
         updates = [];
@@ -177,11 +251,13 @@ export class ContactContextPublisher {
       return await Telemetry.span('contacts.context.publish', async (span) => {
         span.setAttr('cache.storage_generation', this.scope.storageGeneration);
         try {
+          let probed = false;
           do {
             this.assertActive(continuity);
             if (this.full || !this.epoch) await this.snapshot(continuity, span);
             else await this.patchDirty(this.epoch, continuity, span);
             if (this.unsupported) return 'unsupported';
+            probed = await this.repairOmittedPolicy9Facts(continuity, probed);
           } while (this.full || this.dirty.size);
           return 'ready';
         } catch (error) {

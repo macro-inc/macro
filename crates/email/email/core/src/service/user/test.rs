@@ -9,8 +9,9 @@ use uuid::Uuid;
 
 use crate::{
     models::{
-        EmailBackfillStatus, EmailInboxDetails, EmailSyncStatus, Link, LinkLabel,
-        UserEmailLinkSettings, UserProvider,
+        EMAIL_RECIPIENT_SCORE_TOTAL_MESSAGE_BUDGET, EmailBackfillStatus, EmailInboxDetails,
+        EmailSyncStatus, Link, LinkLabel, RawEmailRecipientScore, UserEmailLinkSettings,
+        UserProvider,
     },
     ports::{EmailUserRepo, EmailUserService},
 };
@@ -21,13 +22,18 @@ use crate::models::EmailFilter;
 
 mod senders;
 
+type ScoreRequest = (Vec<Uuid>, Vec<String>, usize, usize);
+
 #[derive(Clone, Default)]
 struct FakeUserRepo {
     inboxes: Vec<Link>,
+    usable_inboxes: Option<Vec<Link>>,
     labels: HashMap<Uuid, Vec<LinkLabel>>,
     details: Vec<EmailInboxDetails>,
+    raw_recipient_scores: Vec<RawEmailRecipientScore>,
     requested_users: Arc<Mutex<Vec<MacroUserIdStr<'static>>>>,
     requested_label_links: Arc<Mutex<Vec<Uuid>>>,
+    requested_score_args: Arc<Mutex<Vec<ScoreRequest>>>,
 }
 
 impl EmailUserRepo for FakeUserRepo {
@@ -45,6 +51,17 @@ impl EmailUserRepo for FakeUserRepo {
         Ok(self.inboxes.clone())
     }
 
+    async fn user_usable_inboxes(
+        &self,
+        macro_id: MacroUserIdStr<'static>,
+    ) -> Result<Vec<Link>, crate::models::EmailErr> {
+        self.requested_users.lock().unwrap().push(macro_id);
+        Ok(self
+            .usable_inboxes
+            .clone()
+            .unwrap_or_else(|| self.inboxes.clone()))
+    }
+
     async fn user_labels_for_link(
         &self,
         link_id: Uuid,
@@ -59,6 +76,22 @@ impl EmailUserRepo for FakeUserRepo {
     ) -> Result<Vec<EmailInboxDetails>, crate::models::EmailErr> {
         self.requested_users.lock().unwrap().push(macro_id);
         Ok(self.details.clone())
+    }
+
+    async fn user_email_recipient_scores_for_links(
+        &self,
+        link_ids: &[Uuid],
+        excluded_emails: &[String],
+        per_link_message_limit: usize,
+        limit: usize,
+    ) -> Result<Vec<RawEmailRecipientScore>, crate::models::EmailErr> {
+        self.requested_score_args.lock().unwrap().push((
+            link_ids.to_vec(),
+            excluded_emails.to_vec(),
+            per_link_message_limit,
+            limit,
+        ));
+        Ok(self.raw_recipient_scores.clone())
     }
 }
 
@@ -217,4 +250,153 @@ fn own_address_and_domain_overrides_apply_to_offline_drafts() {
             filter(Some("sender@example.com"), None, false)
         ]
     ));
+}
+
+#[tokio::test]
+async fn recipient_scores_aggregate_accessible_inboxes_and_filter_automated_addresses() {
+    let primary_id = Uuid::from_u128(101);
+    let delegated_id = Uuid::from_u128(102);
+    let mut delegated = link(delegated_id, "team-shared@example.com");
+    delegated.is_primary = false;
+    let primary = link(primary_id, "viewer@example.com");
+    let repo = FakeUserRepo {
+        inboxes: vec![delegated, primary],
+        raw_recipient_scores: vec![
+            RawEmailRecipientScore {
+                email: "no-reply@example.com".to_owned(),
+                frecency_ms: 9_000,
+                last_sent_ms: 9_000,
+            },
+            RawEmailRecipientScore {
+                email: "not-an-email".to_owned(),
+                frecency_ms: 8_000,
+                last_sent_ms: 8_000,
+            },
+            RawEmailRecipientScore {
+                email: "frequent@example.com".to_owned(),
+                frecency_ms: 5_000,
+                last_sent_ms: 4_000,
+            },
+            RawEmailRecipientScore {
+                email: "support@example.com".to_owned(),
+                frecency_ms: 3_000,
+                last_sent_ms: 3_000,
+            },
+            RawEmailRecipientScore {
+                email: "third@example.com".to_owned(),
+                frecency_ms: 2_000,
+                last_sent_ms: 2_000,
+            },
+        ],
+        ..Default::default()
+    };
+    let score_args = Arc::clone(&repo.requested_score_args);
+
+    let scores = service(repo)
+        .get_user_email_recipient_scores(user_id(), 2)
+        .await
+        .unwrap();
+
+    assert_eq!(
+        scores
+            .iter()
+            .map(|row| (row.user_id.as_ref(), row.frecency_ms, row.last_sent_ms))
+            .collect::<Vec<_>>(),
+        vec![
+            ("macro|frequent@example.com", 5_000, 4_000),
+            ("macro|support@example.com", 3_000, 3_000),
+        ]
+    );
+    let calls = score_args.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, vec![primary_id, delegated_id]);
+    assert_eq!(
+        calls[0].1,
+        vec![
+            "team-shared@example.com".to_owned(),
+            "viewer@example.com".to_owned()
+        ]
+    );
+    assert_eq!(calls[0].2, EMAIL_RECIPIENT_SCORE_TOTAL_MESSAGE_BUDGET / 2);
+    assert_eq!(calls[0].3, 102);
+}
+
+#[tokio::test]
+async fn recipient_scores_skip_repository_when_user_has_no_inboxes() {
+    let repo = FakeUserRepo::default();
+    let score_args = Arc::clone(&repo.requested_score_args);
+
+    let scores = service(repo)
+        .get_user_email_recipient_scores(user_id(), 500)
+        .await
+        .unwrap();
+
+    assert!(scores.is_empty());
+    assert!(score_args.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn recipient_scores_keep_viewers_own_primary_inbox_ahead_of_newer_delegated_primaries() {
+    let own_primary_id = Uuid::from_u128(1);
+    let mut own_primary = link(own_primary_id, "viewer@example.com");
+    own_primary.created_at = Utc::now() - chrono::Duration::days(365);
+
+    let mut inboxes = vec![own_primary];
+    for i in 0..22_u128 {
+        let mut delegated = link(
+            Uuid::from_u128(1_000 + i),
+            &format!("delegated-{i}@example.com"),
+        );
+        delegated.macro_id =
+            MacroUserIdStr::try_from_email(&format!("delegated-{i}@example.com")).unwrap();
+        delegated.is_primary = true;
+        delegated.created_at = Utc::now() - chrono::Duration::minutes(i as i64);
+        inboxes.push(delegated);
+    }
+
+    let repo = FakeUserRepo {
+        inboxes,
+        ..Default::default()
+    };
+    let score_args = Arc::clone(&repo.requested_score_args);
+
+    service(repo)
+        .get_user_email_recipient_scores(user_id(), 500)
+        .await
+        .unwrap();
+
+    let calls = score_args.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0.len(), 20);
+    assert_eq!(calls[0].0[0], own_primary_id);
+}
+
+#[tokio::test]
+async fn recipient_scores_read_only_usable_inboxes_excluding_removing() {
+    let active_id = Uuid::from_u128(10);
+    let removing_id = Uuid::from_u128(11);
+    let active = link(active_id, "active@example.com");
+    let removing = link(removing_id, "removing@example.com");
+    let repo = FakeUserRepo {
+        inboxes: vec![active.clone(), removing],
+        usable_inboxes: Some(vec![active]),
+        ..Default::default()
+    };
+    let score_args = Arc::clone(&repo.requested_score_args);
+
+    service(repo)
+        .get_user_email_recipient_scores(user_id(), 500)
+        .await
+        .unwrap();
+
+    let calls = score_args.lock().unwrap();
+    assert_eq!(calls.len(), 1);
+    assert_eq!(calls[0].0, vec![active_id]);
+    assert_eq!(
+        calls[0].1,
+        vec![
+            "active@example.com".to_owned(),
+            "viewer@example.com".to_owned()
+        ]
+    );
 }

@@ -41,6 +41,19 @@ describe('person transport admission', () => {
       isPeopleSearch({ ...SEARCH, nowMs: Number.MAX_SAFE_INTEGER + 1 })
     ).toBe(false);
     expect(isPeopleSearch({ ...SEARCH, mode: 'unknown' })).toBe(false);
+    expect(isPeopleSearch({ ...SEARCH, mode: 'emailRecipient' })).toBe(false);
+    expect(
+      isPeopleSearch({
+        ...SEARCH,
+        mode: 'recipient',
+        affinityProfile: 'email',
+        matchLocalPart: true,
+        excludeAutomated: false,
+      })
+    ).toBe(true);
+    expect(isPeopleSearch({ ...SEARCH, affinityProfile: 'unknown' })).toBe(
+      false
+    );
     expect(isPeopleSearch({ ...SEARCH, limit: 501 })).toBe(false);
     expect(
       isPeopleSearch({
@@ -52,6 +65,64 @@ describe('person transport admission', () => {
       isPeopleContextUpdate({
         ...UPDATE,
         action: { kind: 'patch', updates: Array(501).fill({}) },
+      })
+    ).toBe(false);
+    expect(
+      isPeopleContextUpdate({
+        ...UPDATE,
+        action: {
+          kind: 'patch',
+          updates: [
+            {
+              userId: 'macro|peer@example.com',
+              facts: {
+                lastInteractionMs: 100,
+                macroFrecencyMs: 200,
+                emailFrecencyMs: 300,
+                directMessage: null,
+                secondaryInbox: false,
+              },
+            },
+          ],
+        },
+      })
+    ).toBe(true);
+    expect(
+      isPeopleContextUpdate({
+        ...UPDATE,
+        action: {
+          kind: 'patch',
+          updates: [
+            {
+              userId: 'macro|peer@example.com',
+              facts: {
+                lastInteractionMs: 100,
+                macroFrecencyMs: Number.MAX_SAFE_INTEGER + 1,
+                directMessage: null,
+                secondaryInbox: false,
+              },
+            },
+          ],
+        },
+      })
+    ).toBe(false);
+    expect(
+      isPeopleContextUpdate({
+        ...UPDATE,
+        action: {
+          kind: 'patch',
+          updates: [
+            {
+              userId: 'macro|peer@example.com',
+              facts: {
+                lastInteractionMs: 100,
+                emailFrecencyMs: Number.MAX_SAFE_INTEGER + 1,
+                directMessage: null,
+                secondaryInbox: false,
+              },
+            },
+          ],
+        },
       })
     ).toBe(false);
     expect(

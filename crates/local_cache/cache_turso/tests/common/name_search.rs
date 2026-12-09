@@ -43,6 +43,9 @@ pub async fn contract<S: Storage>(engine: &mut Engine<S>, scope: &HydrationScope
             cursor: None,
             list_priority: vec![],
             only_listed: false,
+            affinity_profile: None,
+            match_local_part: None,
+            exclude_automated: None,
         };
         for _ in 0..3 {
             let mut expected =
@@ -79,6 +82,9 @@ pub async fn contract<S: Storage>(engine: &mut Engine<S>, scope: &HydrationScope
         cursor: None,
         list_priority: vec![],
         only_listed: false,
+        affinity_profile: None,
+        match_local_part: None,
+        exclude_automated: None,
     };
     let PeopleSearchResult::Page { next_cursor, .. } =
         engine.search_people(&request).await.unwrap()
@@ -136,6 +142,9 @@ pub async fn contract<S: Storage>(engine: &mut Engine<S>, scope: &HydrationScope
                 cursor: None,
                 list_priority: vec![],
                 only_listed: false,
+                affinity_profile: None,
+                match_local_part: None,
+                exclude_automated: None,
             })
             .await
             .is_err()

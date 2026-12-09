@@ -320,6 +320,103 @@ async fn user_inbox_details_reports_removal_from_disconnect_until_deletion(
     Ok(())
 }
 
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn user_usable_inboxes_excludes_removing_inboxes_while_keeping_active_owned_and_delegated(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let owner_uid = Uuid::now_v7();
+    let delegate_uid = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO "macro_user" (id, username, email, stripe_customer_id) VALUES
+            ($1, 'usable_owner', 'usable-owner@example.com', 'stripe_usable_owner'),
+            ($2, 'usable_delegate', 'usable-delegate@example.com', 'stripe_usable_delegate')
+        "#,
+    )
+    .bind(owner_uid)
+    .bind(delegate_uid)
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        r#"
+        INSERT INTO "User" (id, email, name, macro_user_id) VALUES
+            ('macro|usable-owner@example.com', 'usable-owner@example.com', 'Usable Owner', $1),
+            ('macro|usable-delegate@example.com', 'usable-delegate@example.com', 'Usable Delegate', $2)
+        "#,
+    )
+    .bind(owner_uid)
+    .bind(delegate_uid)
+    .execute(&pool)
+    .await?;
+
+    let owner = MacroUserIdStr::try_from_email("usable-owner@example.com")?;
+    let owned_id = Uuid::now_v7();
+    let delegated_id = Uuid::now_v7();
+    sqlx::query(
+        r#"
+        INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider, is_sync_active)
+        VALUES
+            ($1, 'macro|usable-owner@example.com', 'auth-owner', 'usable-owner@example.com', 'GMAIL', TRUE),
+            ($2, 'macro|usable-delegate@example.com', 'auth-delegate', 'usable-delegate@example.com', 'GMAIL', TRUE)
+        "#,
+    )
+    .bind(owned_id)
+    .bind(delegated_id)
+    .execute(&pool)
+    .await?;
+    sqlx::query(
+        r#"
+        INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
+        VALUES ('macro|usable-owner@example.com', 'macro|usable-delegate@example.com', $1)
+        "#,
+    )
+    .bind(delegated_id)
+    .execute(&pool)
+    .await?;
+
+    let repo = EmailPgRepo::new(
+        pool.clone(),
+        std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(
+            pool.clone(),
+        )),
+    );
+    let ids = |links: Vec<email_core::models::Link>| -> Vec<Uuid> {
+        let mut out: Vec<Uuid> = links.into_iter().map(|link| link.id).collect();
+        out.sort();
+        out
+    };
+    let mut both = vec![owned_id, delegated_id];
+    both.sort();
+    assert_eq!(ids(repo.user_usable_inboxes(owner.clone()).await?), both);
+
+    sqlx::query("UPDATE email_links SET disconnect_requested_at = now() WHERE id = $1")
+        .bind(owned_id)
+        .execute(&pool)
+        .await?;
+    assert_eq!(
+        ids(repo.user_usable_inboxes(owner.clone()).await?),
+        vec![delegated_id]
+    );
+
+    sqlx::query(
+        "UPDATE email_links SET disconnect_requested_at = NULL, deleting_at = now() WHERE id = $1",
+    )
+    .bind(owned_id)
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        ids(repo.user_usable_inboxes(owner.clone()).await?),
+        vec![delegated_id]
+    );
+
+    sqlx::query("UPDATE email_links SET deleting_at = now() WHERE id = $1")
+        .bind(delegated_id)
+        .execute(&pool)
+        .await?;
+    assert!(repo.user_usable_inboxes(owner).await?.is_empty());
+    Ok(())
+}
+
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../fixtures", scripts("email_message"))

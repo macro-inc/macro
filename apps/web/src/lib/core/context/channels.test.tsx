@@ -522,11 +522,22 @@ describe('useChannelLastViewed', () => {
 });
 
 describe('direct message peers', () => {
-  const dm = (id: string, userIds: string[], updatedAt: string) =>
+  const message = (createdAt: string, deletedAt: string | null = null) => ({
+    messageId: '00000000-0000-4000-8000-000000000099',
+    threadId: null,
+    senderId: 'peer',
+    content: 'hello',
+    createdAt,
+    updatedAt: createdAt,
+    deletedAt,
+    mentions: [],
+  });
+  const dm = (id: string, userIds: string[], createdAt: string) =>
     directoryChannel(id, {
       channelType: 'direct_message',
-      updatedAt,
+      updatedAt: createdAt,
       participants: userIds.map((userId) => directoryParticipant(userId)),
+      latestMessage: createdAt ? message(createdAt) : null,
     });
 
   it('names the other person, else the bot', () => {
@@ -552,7 +563,7 @@ describe('direct message peers', () => {
     ).toBe('bot|bot-1');
   });
 
-  it('dates each peer by their DM and skips other channels', () => {
+  it('dates each peer by their DM latest message, credits small group DMs, and skips empty, deleted-only, large, or non-DM channels', () => {
     const filling = fillingDirectory();
     let activity!: ReturnType<typeof useDmActivityByUserId>;
     render(() => (
@@ -564,10 +575,44 @@ describe('direct message peers', () => {
       </ChannelDirectoryProvider>
     ));
     filling.fill([
-      dm('a', ['viewer', 'peer'], '2026-11-02T00:00:00+00:00'),
+      dm(
+        'small-group',
+        ['viewer', 'peer', 'peer-2'],
+        '2026-11-04T00:00:00+00:00'
+      ),
+      dm('older-one-on-one', ['viewer', 'peer'], '2026-11-02T00:00:00+00:00'),
+      directoryChannel('empty-dm', {
+        channelType: 'direct_message',
+        updatedAt: '2026-11-05T00:00:00+00:00',
+        participants: [
+          directoryParticipant('viewer'),
+          directoryParticipant('empty-peer'),
+        ],
+        latestMessage: null,
+      }),
+      directoryChannel('deleted-dm', {
+        channelType: 'direct_message',
+        updatedAt: '2026-11-05T00:00:00+00:00',
+        participants: [
+          directoryParticipant('viewer'),
+          directoryParticipant('deleted-peer'),
+        ],
+        latestMessage: message(
+          '2026-11-04T00:00:00+00:00',
+          '2026-11-05T00:00:00+00:00'
+        ),
+      }),
+      dm(
+        'large-group',
+        ['viewer', 'c1', 'c2', 'c3', 'c4', 'c5', 'c6', 'c7', 'c8'],
+        '2026-11-05T00:00:00+00:00'
+      ),
       directoryChannel('group', { updatedAt: '2026-11-03T00:00:00+00:00' }),
     ]);
-    expect([...activity()]).toEqual([['peer', '2026-11-02T00:00:00+00:00']]);
+    expect([...activity()]).toEqual([
+      ['peer', '2026-11-04T00:00:00+00:00'],
+      ['peer-2', '2026-11-04T00:00:00+00:00'],
+    ]);
   });
 
   it('dates a DM by the person in it when it has a bot too', () => {
@@ -599,6 +644,7 @@ describe('direct message peers', () => {
             leftAt: null,
           },
         ],
+        latestMessage: message('2026-11-02T00:00:00+00:00'),
       }),
     ]);
     expect([...activity().keys()]).toEqual(['peer']);

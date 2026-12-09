@@ -8,7 +8,9 @@ import type {
   RecipientSourceInput,
 } from '@core/user/recipient-source';
 import type { IUser } from '@core/user/types';
+import type { DateValue } from '@core/util/date';
 import { isCharacterSubsequence } from '@core/util/string';
+import type { PeopleSearch } from '@graphql-cache/people/generated';
 import { type Accessor, createMemo } from 'solid-js';
 import { readContactDirectory } from './directory';
 import { createContactDirectoryList } from './directory-list';
@@ -35,15 +37,29 @@ const stillMatches = (search: string) => {
   };
 };
 
-/** A selector's query, exclusions and domain reach the ranker before its limit. */
+/** A selector's query and exclusions reach the ranker before its limit. */
 export function createContactRecipientSource(
   scope: Parameters<typeof createContactDirectoryWindow>[0],
   input: RecipientSourceInput,
   isSecondaryInbox: (id: string) => boolean,
   reader: typeof readContactDirectory = readContactDirectory,
   /** Members of the viewer's team, to rank a page the server did not. */
-  teammates?: Accessor<ReadonlySet<string>>
+  teammates?: Accessor<ReadonlySet<string>>,
+  options?: {
+    affinityProfile?: PeopleSearch['affinityProfile'];
+    matchLocalPart?: boolean;
+    excludeAutomated?: boolean;
+    directMessages?: Accessor<ReadonlyMap<string, DateValue>>;
+    emailScores?: Accessor<ReadonlyMap<string, number>>;
+  }
 ): RecipientSource<'user'> {
+  const affinityProfile = options?.affinityProfile ?? undefined;
+  const matchLocalPart = options?.matchLocalPart;
+  const excludeAutomated = options?.excludeAutomated;
+  const hidesAutomated = excludeAutomated !== false;
+  const emailRecipients = createMemo(() =>
+    options?.emailScores ? [...options.emailScores().keys()] : []
+  );
   const exclusions = createContactExclusions(
     () => input.excludedIds?.() ?? [],
     () => (input.includeSelf() ? undefined : input.selfId())
@@ -52,10 +68,15 @@ export function createContactRecipientSource(
     search: input.search,
     resetKey: exclusions.key,
     teammates,
+    directMessages: options?.directMessages,
+    emailScores: options?.emailScores,
+    emailRecipients: affinityProfile != null ? emailRecipients : undefined,
     policy: () => ({
       mode: 'recipient',
       excluded: exclusions.native(),
-      senderDomain: input.senderDomain(),
+      ...(affinityProfile != null ? { affinityProfile } : {}),
+      ...(matchLocalPart != null ? { matchLocalPart } : {}),
+      ...(excludeAutomated != null ? { excludeAutomated } : {}),
     }),
     // Roster members beyond the native budget never count toward the bound.
     eligible: (user) =>
@@ -67,7 +88,7 @@ export function createContactRecipientSource(
   const listable = (user: Pick<IUser, 'id' | 'email'>) =>
     !exclusions.ids().has(user.id) &&
     !isSecondaryInbox(user.id) &&
-    isSuggestedAddress(user.email, input.search());
+    (!hidesAutomated || isSuggestedAddress(user.email, input.search()));
   let shownFor: string | undefined;
   return {
     items: createMemo<CombinedRecipientItem<'user'>[]>((shown) => {

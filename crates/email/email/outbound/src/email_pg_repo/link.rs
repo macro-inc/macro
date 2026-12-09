@@ -159,6 +159,62 @@ pub(super) async fn inboxes_for_macro_id(
         .collect()
 }
 
+/// Owned and delegated inboxes for `macro_id` that are not pending removal.
+#[tracing::instrument(err, skip(pool, macro_id))]
+pub(super) async fn usable_inboxes_for_macro_id(
+    pool: &PgPool,
+    macro_id: MacroUserIdStr<'_>,
+) -> Result<Vec<Link>, sqlx::Error> {
+    let mut tx = pool.begin().await?;
+    sqlx::query!("SET LOCAL statement_timeout = '5s'")
+        .execute(&mut *tx)
+        .await?;
+    let db_links: Vec<DbLink> = sqlx::query_as!(
+        DbLink,
+        r#"
+        SELECT id as "id!", macro_id as "macro_id!",
+               fusionauth_user_id as "fusionauth_user_id!",
+               email_address as "email_address!",
+               provider as "provider!: _",
+               is_sync_active as "is_sync_active!",
+               is_primary as "is_primary!",
+               created_at as "created_at!",
+               updated_at as "updated_at!"
+        FROM (
+            SELECT el.id, el.macro_id, el.fusionauth_user_id, el.email_address,
+                   el.provider, el.is_sync_active, el.is_primary, el.created_at, el.updated_at
+            FROM email_links el
+            WHERE el.macro_id = $1
+              AND el.provider IN ('GMAIL', 'OUTLOOK', 'IMAP')
+              AND el.disconnect_requested_at IS NULL
+              AND el.deleting_at IS NULL
+            UNION
+            SELECT el.id, el.macro_id, el.fusionauth_user_id, el.email_address,
+                   el.provider, el.is_sync_active, el.is_primary, el.created_at, el.updated_at
+            FROM email_links el
+            JOIN macro_user_links mul ON el.id = mul.link_id
+            WHERE mul.primary_macro_id = $1
+              AND el.provider IN ('GMAIL', 'OUTLOOK', 'IMAP')
+              AND el.disconnect_requested_at IS NULL
+              AND el.deleting_at IS NULL
+        ) AS combined
+        ORDER BY created_at DESC
+        "#,
+        macro_id.as_ref()
+    )
+    .fetch_all(&mut *tx)
+    .await?;
+    tx.commit().await?;
+
+    db_links
+        .into_iter()
+        .map(|v| {
+            v.try_into_model()
+                .map_err(|e| sqlx::Error::Decode(Box::new(e)))
+        })
+        .collect()
+}
+
 /// Which of `ids` `macro_id` owns or has delegated to it, reading one row per
 /// asked id and never the account's links or a link's other delegates, either
 /// of which can be many. The fence keeps the owned check on the primary key;

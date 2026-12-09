@@ -193,8 +193,27 @@ from an inbox; contains-only and address matches still follow, each by group. Wi
 invited, then Gmail and Outlook contacts; other surfaces pass none yet. Hosts report their
 policy only in answers and those on 5 or 6 refuse list fields, so the web sends an order
 only to a host that has answered with 7 or later (the first search on a host goes without
-it and is resent); a policy 7 host ranks name stage before group. Consumers preserve that
-order; server suggestion fallback and old person scoring are removed. Partial
+it and is resent); a policy 7 host ranks name stage before group. Policy 9 adds
+optional unified people ranking fields on `PeopleSearch` (`affinityProfile` in
+`general` | `email` | `command`, `matchLocalPart`, and `excludeAutomated`) and
+optional `PersonFacts.macroFrecencyMs` / `PersonFacts.emailFrecencyMs` across
+projection v4 (`RELATIONSHIP_RANK`, `EMAIL_RANK`, `COMMAND_REL_RANK`, and sparse
+list-membership `BAND_RANK`): email and Macro activity blend on a shared 30-day
+half-life scale (weighted 4× toward email in `email` and 2× toward Macro
+activity in `general` and `command`) across three relationship bands (active
+collaborators and teammates, passive list contacts, and directory strangers).
+Across strong match tiers (exact local part, exact name, word prefix, local-part
+prefix, and `@` address prefix), relationship band precedes match tier, with
+active collaborators ordered by pure blended frecency and quiet teammates
+guaranteed above strangers; literal `Contains` follows below all strong matches
+(ordered by band then frecency), ahead of address-only matches. Email compose,
+reply/forward, Universal Input email drafts (`excludeAutomated: true`), and Mail
+search filters (`excludeAutomated: false`) opt into `affinityProfile: 'email'`
+with `matchLocalPart: true`; other surfaces remain on their existing modes until
+subsequent cutovers, and pre-policy-9 native hosts omit the policy-9 fields and
+keep policy-8 behavior until a host answer reports policy 9 or later. Consumers
+preserve that order; server suggestion fallback mirrors the unified bands and
+tiers when no local cache is available. Partial
 hydration stays explicit, and refresh schedules background sync. Fresh regular-profile
 runs of `94dce7c0` put 100k broad command reads at 89–92 ms, recipient reads at
 229–236 ms and paging at 78–79 ms. Retained JS is 57.4 MiB after sync and 69.6 MiB
