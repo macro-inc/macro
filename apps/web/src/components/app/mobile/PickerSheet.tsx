@@ -12,6 +12,7 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
   useContext,
 } from 'solid-js';
 import { MobileDrawer } from './MobileDrawer';
@@ -66,8 +67,12 @@ function Root(props: {
   open: boolean;
   /** Close without applying the picks. */
   onCancel: () => void;
-  /** Receives the mounted drawer content element (and `undefined` on close/unmount). */
-  contentRef?: (element: HTMLElement | undefined) => void;
+  /**
+   * Receives the mounted portal root containing the sheet's overlay and content
+   * (and `undefined` once the portal unmounts), so a parent dialog treats both
+   * as part of this nested surface through the full close transition.
+   */
+  surfaceRef?: (element: HTMLElement | undefined) => void;
   children: JSX.Element;
 }) {
   let content: HTMLElement | undefined;
@@ -93,7 +98,6 @@ function Root(props: {
       () => props.open,
       (open) => {
         if (!open) {
-          props.contentRef?.(undefined);
           handBackFocus();
           return;
         }
@@ -104,10 +108,7 @@ function Root(props: {
       { defer: true }
     )
   );
-  onCleanup(() => {
-    props.contentRef?.(undefined);
-    handBackFocus();
-  });
+  onCleanup(handBackFocus);
   return (
     <PickerSheetContext.Provider
       value={{ onCancel: () => props.onCancel(), settled }}
@@ -130,12 +131,22 @@ function Root(props: {
             settle();
         }}
       >
-        <MobileDrawer.Portal>
+        <MobileDrawer.Portal
+          ref={(element: Element) => {
+            if (!(element instanceof HTMLElement)) return;
+            // Solid's `Portal` invokes `ref` inside its own `createEffect`,
+            // whose cleanup runs when the portal container unmounts after
+            // slide-out. Untrack so the portal effect never re-runs on caller
+            // prop reads, and capture the callback before cleanup (FE-77).
+            const onSurfaceRef = untrack(() => props.surfaceRef);
+            untrack(() => onSurfaceRef?.(element));
+            onCleanup(() => onSurfaceRef?.(undefined));
+          }}
+        >
           <MobileDrawer.Overlay />
           <MobileDrawer.Content
             ref={(element: HTMLElement) => {
               content = element;
-              props.contentRef?.(element);
               // A listener beside the drawer's own: an onTransitionEnd prop
               // would replace the handler that finishes its slides.
               element.addEventListener('transitionend', (event) => {

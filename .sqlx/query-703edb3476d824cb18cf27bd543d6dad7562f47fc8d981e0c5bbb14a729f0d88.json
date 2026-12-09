@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        UPDATE macro_user\n        SET id = $2,\n            username = $3\n        WHERE id = $1\n          AND NOT signup_confirmed\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "703edb3476d824cb18cf27bd543d6dad7562f47fc8d981e0c5bbb14a729f0d88"
+}

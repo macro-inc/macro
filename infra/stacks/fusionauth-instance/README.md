@@ -37,9 +37,12 @@ api-key: bf69486b-4733-4954-a44e-2e1b5f2c8a91
 ## Sign-in validation error message
 
 `update-theme-message.ts` sets `[IdentityProviderValidationException]` to
-conditional sign-in recovery guidance. It replaces or adds this one single-line
-entry, preserving the rest of `defaultMessages`. Authentication and
-reconciliation are unchanged.
+neutral sign-in recovery guidance. Because FusionAuth uses this key for any
+unexpected identity-provider or sign-up webhook failure (not only connected
+additional inboxes), the copy leads with retrying or choosing Continue with
+email and mentions additional inboxes only conditionally. It replaces or adds
+this one single-line entry, preserving the rest of `defaultMessages`.
+Authentication and reconciliation are unchanged.
 
 FusionAuth rejects any save of a theme that lacks a message key or page
 template its version requires, which happens to a theme copied before an

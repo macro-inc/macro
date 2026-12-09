@@ -58,6 +58,7 @@ pub(crate) struct DocumentQueryBuilder {
     inner: SearchQueryBuilder<DocumentSearchConfig>,
     sub_types: Vec<String>,
     excluded_sub_types: Vec<String>,
+    is_email_attachment: Option<bool>,
     mode: DocumentSearchMode,
     property_filters: Vec<PropertyFilterArg>,
     excluded_property_filters: Vec<PropertyFilterArg>,
@@ -72,6 +73,7 @@ impl DocumentQueryBuilder {
             inner: SearchQueryBuilder::new(terms),
             sub_types: Vec::new(),
             excluded_sub_types: Vec::new(),
+            is_email_attachment: None,
             mode: DocumentSearchMode::default(),
             property_filters: Vec::new(),
             excluded_property_filters: Vec::new(),
@@ -110,6 +112,11 @@ impl DocumentQueryBuilder {
         self
     }
 
+    pub fn email_attachment(mut self, is_email_attachment: Option<bool>) -> Self {
+        self.is_email_attachment = is_email_attachment;
+        self
+    }
+
     pub fn property_filters(mut self, property_filters: Vec<PropertyFilterArg>) -> Self {
         self.property_filters = property_filters;
         self
@@ -144,8 +151,8 @@ impl DocumentQueryBuilder {
     /// Parent/child join query: one `has_child` clause per term, ANDed
     /// inside `bool.must`, or a single passage clause under
     /// [`DocumentTermMatching::Dynamic`]. Parent metadata filters (owner, ids,
-    /// sub_type) sit on `bool.filter` directly because they live on
-    /// the parent doc.
+    /// sub_type, email attachment) sit on `bool.filter` (or `bool.must_not`)
+    /// directly because they live on the parent doc.
     pub fn build_bool_query<'a>(&'a self) -> Result<BoolQueryBuilder<'a>> {
         if self.inner.ids_only && self.inner.ids.is_empty() {
             return Err(crate::error::OpensearchClientError::EmptyIdsWithIdsOnly(
@@ -180,6 +187,19 @@ impl DocumentQueryBuilder {
                 "sub_type",
                 self.excluded_sub_types.clone(),
             ));
+        }
+
+        // Optional email attachment filter (parent field). Excluding
+        // attachments is a must_not on `true` rather than a filter on `false`,
+        // so a parent indexed before the field existed still matches.
+        match self.is_email_attachment {
+            Some(true) => {
+                bool_query.filter(QueryType::term("is_email_attachment", true));
+            }
+            Some(false) => {
+                bool_query.must_not(QueryType::term("is_email_attachment", true));
+            }
+            None => {}
         }
 
         // Property filters: one nested clause per filter, ANDed via bool.filter.
@@ -519,6 +539,9 @@ pub struct DocumentSearchArgs {
     pub ids_only: bool,
     pub sub_types: Vec<String>,
     pub excluded_sub_types: Vec<String>,
+    /// `Some(true)` keeps only email attachments, `Some(false)` leaves them
+    /// out, `None` doesn't filter on it.
+    pub is_email_attachment: Option<bool>,
     pub mode: DocumentSearchMode,
     pub property_filters: Vec<PropertyFilterArg>,
     /// Property filters a hit must meet none of.
@@ -541,6 +564,7 @@ impl From<DocumentSearchArgs> for DocumentQueryBuilder {
             .ids_only(args.ids_only)
             .sub_types(args.sub_types)
             .excluded_sub_types(args.excluded_sub_types)
+            .email_attachment(args.is_email_attachment)
             .mode(args.mode)
             .property_filters(args.property_filters)
             .excluded_property_filters(args.excluded_property_filters)

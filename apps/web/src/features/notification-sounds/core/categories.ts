@@ -118,6 +118,7 @@ const CATEGORY_BY_EVENT: Record<
   entity_access_granted: 'other',
   runtime_access_removed: 'other',
   invite_to_team: 'other',
+  team_member_joined: 'other',
   inbox_reauth_required: 'other',
   crm_email_sharing_changed: 'other',
   agent_sign_in_expiry: 'other',

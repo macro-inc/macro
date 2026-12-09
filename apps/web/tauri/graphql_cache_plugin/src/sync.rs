@@ -20,6 +20,7 @@ use async_trait::async_trait;
 use cache_core::sync::{SyncRun, SyncRunResult, SyncStartArgs, SyncStreamFailureClass};
 use serde::ser::{Serialize, SerializeStruct, Serializer};
 use soup_filter_cache_adapter::host_projections::SyncClock;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, PoisonError};
 use std::time::{Duration, Instant};
 use tokio::sync::{OwnedSemaphorePermit, Semaphore, mpsc, oneshot};
@@ -177,6 +178,9 @@ impl Serialize for SyncRunOutcome {
 #[derive(Clone, Default)]
 struct ActiveRun {
     cancel: CancellationToken,
+    /// True when cancelled by a physical storage reset, so coalesced pending
+    /// pages from the wiped epoch are discarded instead of flushed on drop.
+    reset_cancelled: Arc<AtomicBool>,
     tracker: TaskTracker,
 }
 
@@ -238,6 +242,7 @@ impl SyncRuns {
             outcome: Some(outcome_tx),
         };
         let cancel = active.cancel.clone();
+        let reset_cancelled = Arc::clone(&active.reset_cancelled);
         let limits = self.limits;
         tauri::async_runtime::spawn(active.tracker.track_future(async move {
             let hooks = native_sync_hooks();
@@ -249,6 +254,7 @@ impl SyncRuns {
                     let stream = Stream {
                         opener: opener.as_ref(),
                         cancel: &cancel,
+                        reset_cancelled: reset_cancelled.as_ref(),
                         limits,
                     };
                     drive(&engine, stream, &args, run, &hooks, publish)
@@ -288,6 +294,23 @@ impl SyncRuns {
     pub(crate) fn cancel(&self) {
         if let Some(active) = self.active() {
             active.cancel.cancel();
+        }
+    }
+
+    /// Returns a canceller closure for physical-reset recovery that stops any
+    /// active run and marks it reset-cancelled so coalesced pre-reset pages
+    /// are discarded rather than flushed after the reset event.
+    pub(crate) fn reset_canceller(&self) -> impl Fn() + Send + Sync + 'static {
+        let active = Arc::clone(&self.active);
+        move || {
+            if let Some(active) = active
+                .lock()
+                .unwrap_or_else(PoisonError::into_inner)
+                .clone()
+            {
+                active.reset_cancelled.store(true, Ordering::Release);
+                active.cancel.cancel();
+            }
         }
     }
 
@@ -467,6 +490,10 @@ impl<P: Fn(SyncPublication)> Coalesced<P> {
             self.last = Some(Instant::now());
         }
     }
+
+    fn discard(&mut self) {
+        self.pending = None;
+    }
 }
 
 impl<P: Fn(SyncPublication)> Drop for Coalesced<P> {
@@ -510,6 +537,7 @@ impl Default for Limits {
 struct Stream<'a> {
     opener: &'a dyn SyncStreamOpener,
     cancel: &'a CancellationToken,
+    reset_cancelled: &'a AtomicBool,
     limits: Limits,
 }
 
@@ -619,7 +647,12 @@ impl Stream<'_> {
             };
             let chunk = tokio::select! {
                 biased;
-                () = self.cancel.cancelled() => return Err(SyncFailure::Aborted),
+                () = self.cancel.cancelled() => {
+                    if self.reset_cancelled.load(Ordering::Acquire) {
+                        publish.discard();
+                    }
+                    return Err(SyncFailure::Aborted);
+                }
                 received = chunks.recv() => match received {
                     // The reader is done: the body ended.
                     None => return Ok(()),
@@ -634,6 +667,9 @@ impl Stream<'_> {
             while run.pending_frames() > 0 {
                 // A write is never interrupted; a stop takes effect between frames.
                 if self.cancel.is_cancelled() {
+                    if self.reset_cancelled.load(Ordering::Acquire) {
+                        publish.discard();
+                    }
                     return Err(SyncFailure::Aborted);
                 }
                 match engine.sync_apply_next(run, hooks).await {
@@ -642,8 +678,11 @@ impl Stream<'_> {
                     Err(SyncApplyFailure {
                         failure,
                         publication,
+                        discard_pending,
                     }) => {
-                        if let Some(publication) = publication {
+                        if discard_pending {
+                            publish.discard();
+                        } else if let Some(publication) = publication {
                             publish.push(publication);
                         }
                         return Err(failure);

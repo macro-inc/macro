@@ -4970,6 +4970,27 @@ export type UserToolResponseForSendEmailResponse =
   | {
       UserAction: SendEmailResponse;
     };
+/**
+ * Choose an uploaded image, copy a public image, or restore the automatic logo.
+ */
+export type SetCompanyLogoRequest =
+  | {
+      /**
+       * The uploaded static image's id.
+       */
+      fileId: string;
+      source: 'file';
+    }
+  | {
+      /**
+       * Public HTTP(S) image URL. The server copies the bytes into static storage.
+       */
+      url: string;
+      source: 'public_url';
+    }
+  | {
+      source: 'automatic';
+    };
 export type ToolEntityType =
   | 'document'
   | 'task'
@@ -7104,9 +7125,13 @@ export interface CrmCompanySearchResponseItem {
    */
   description?: string | null;
   /**
-   * Logo URL resolved from the primary domain directory entry.
+   * Effective logo URL: custom static image, otherwise the primary domain logo.
    */
   iconUrl?: string | null;
+  /**
+   * Custom static image id, absent for an automatic logo.
+   */
+  customLogoFileId?: string | null;
   /**
    * Whether the company is hidden from CRM listings.
    */
@@ -11059,6 +11084,14 @@ export interface GetCompanyResponse {
    * Short company description, when resolved.
    */
   description?: string | null;
+  /**
+   * Effective company logo URL.
+   */
+  iconUrl?: string | null;
+  /**
+   * Custom static image id, absent for an automatic logo.
+   */
+  customLogoFileId?: string | null;
   /**
    * The company's email domains, primary domain first.
    */
@@ -16817,6 +16850,25 @@ export interface SendEmail {
    * uploaded file the user can view; together they may total 18 MB.
    */
   attachments?: EmailAttachment[];
+}
+/**
+ * Change a CRM company's logo. Use public_url to copy a public PNG, JPEG, GIF or WebP image (at most 2 MiB) into Macro storage; the image is not hotlinked. Use file for a completed static image upload you own, or automatic to reset to the company's resolved domain logo. Anyone who can edit the company may change its logo.
+ */
+export interface SetCompanyLogo {
+  /**
+   * Company id from ListCompanies or GetCompany.
+   */
+  companyId: string;
+  logo: SetCompanyLogoRequest;
+}
+/**
+ * Acknowledges the company whose logo changed.
+ */
+export interface SetCompanyLogoResponse {
+  /**
+   * The company id, resolved through any merge alias.
+   */
+  companyId: string;
 }
 /**
  * Set or update a property value on an entity. Tasks are targeted as entity_type='document'. Projects in the Tasks UI are entity_type='initiative'; entity_type='project' still means a folder. Initiatives share the Assignees, Status, Priority, Start Date and Due Date definitions below and their clearing behavior. Project Status accepts only Not Started (00000001-0000-0000-0002-000000000001), In Progress (...0002), and Completed (...0004); In Review and Canceled are task-only options. Provide the property_definition_id and exactly one value field matching the property's data type.

@@ -68,7 +68,7 @@ export function PhoneCountryPickerMobile(props: {
       <PickerSheet.Root
         open={props.open && !props.disabled}
         onCancel={close}
-        contentRef={props.onContentRef}
+        surfaceRef={props.onContentRef}
       >
         <MobileDrawer.Title class="px-6 pt-4 pb-3 text-lg font-semibold">
           {t('crm.phoneCountry')}

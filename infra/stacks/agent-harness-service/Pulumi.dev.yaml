@@ -6,3 +6,8 @@ config:
   agent-harness-service:operator_exec: true
   doppler:dopplerToken:
     secure: AAABAMAvciyFFxQUXx5q3TKfE5pCSuR1ZpRMH0LV8HxE6OPsuYnmJ+kBpgRcHIqxNT9ycOHRJAfvfX0TUFOtTb7Nt0RjI8EolBCC+toRf/E6
+  agent-harness-service:connector_client:
+    # The connector's dev private API (macro-inc/connect, NLB connector-dev-nlb).
+    endpointServiceName: com.amazonaws.vpce.us-east-1.vpce-svc-0b6c81c40e3f98393
+    # api.connect.dev.macro.com is the service's verified private DNS name.
+    privateDns: true

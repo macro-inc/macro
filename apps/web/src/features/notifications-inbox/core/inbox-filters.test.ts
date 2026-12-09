@@ -46,14 +46,14 @@ describe('saved filters', () => {
     expect(activeFilterCount(DEFAULT_INBOX_FILTERS)).toBe(0);
     expect(activeFilterCount({ status: 'unread', categories: 'all' })).toBe(0);
     expect(activeFilterCount({ status: 'unread', categories: ['email'] })).toBe(
-      9
+      INBOX_CATEGORIES.length - 1
     );
     expect(
       activeFilterCount({
         status: 'all',
         categories: ['mentions', 'calendar'],
       })
-    ).toBe(8);
+    ).toBe(INBOX_CATEGORIES.length - 2);
   });
 
   it('migrates the old empty selection without confusing it with None', () => {
@@ -68,7 +68,7 @@ describe('saved filters', () => {
       '{"categories":[],"selectedCategories":["email"]}'
     );
     expect(rowTypesFor(none)).toEqual([]);
-    expect(activeFilterCount(none)).toBe(10);
+    expect(activeFilterCount(none)).toBe(INBOX_CATEGORIES.length);
     expect(clearFor({ kind: 'all' }, none, new Date()).rowTypes).toEqual([]);
   });
 
@@ -123,6 +123,7 @@ describe('saved filters', () => {
         'pull_requests',
         'access',
         'agents',
+        'team',
       ],
     });
     expect(rowTypesFor(filters)).toEqual([
@@ -138,6 +139,7 @@ describe('saved filters', () => {
       'access_requested',
       'access_granted',
       'access_removed',
+      'team_member_joined',
     ]);
   });
 
@@ -171,7 +173,7 @@ describe('saved filters', () => {
       })
     );
     expect(filters.status).toBe('unread');
-    expect(filters.categories).toHaveLength(9);
+    expect(filters.categories).toHaveLength(INBOX_CATEGORIES.length - 1);
     expect(rowTypesFor(filters)).not.toContain('email');
   });
 

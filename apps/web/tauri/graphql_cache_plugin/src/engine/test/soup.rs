@@ -286,7 +286,15 @@ fn native_live_query_resume_finishes_interrupted_retirement() {
     );
     block_on(async {
         let state = handle.inner.lock().await;
-        assert_eq!(state.engine.unfinished_retirement().await.unwrap(), None);
+        assert_eq!(
+            state
+                .engine()
+                .unwrap()
+                .unfinished_retirement()
+                .await
+                .unwrap(),
+            None
+        );
     });
     let current = block_on(handle.current_authority("profile")).unwrap();
     assert!(current.ready);
@@ -299,7 +307,8 @@ fn native_live_query_resume_finishes_interrupted_retirement() {
                 .inner
                 .lock()
                 .await
-                .engine
+                .engine()
+                .unwrap()
                 .storage()
                 .get_batch(&[EntityKey(project_key.into())])
                 .await
@@ -311,7 +320,8 @@ fn native_live_query_resume_finishes_interrupted_retirement() {
                 .inner
                 .lock()
                 .await
-                .engine
+                .engine()
+                .unwrap()
                 .storage()
                 .get_batch(&[EntityKey(key(4).into())])
                 .await
@@ -396,10 +406,10 @@ fn native_mail_projections_persist_and_reopen_with_a_new_cursor_generation() {
     let handle = EngineHandle::new(database.open_or_reset("native-mail").unwrap(), None);
     hydrate(&handle);
     let page = evaluate(&handle, request("ALL", None, 2, None));
-    let generation = handle.mail_generation.clone();
+    let generation = block_on(handle.mail_generation());
     handle.shutdown().unwrap();
     let reopened = EngineHandle::new(database.open_or_reset("native-mail").unwrap(), None);
-    assert_ne!(generation, reopened.mail_generation);
+    assert_ne!(generation, block_on(reopened.mail_generation()));
     assert_eq!(
         keys(&evaluate(
             &reopened,
@@ -726,7 +736,8 @@ fn native_attachment_lists_read_the_server_until_the_idle_task_writes_the_facts(
     }
     assert!(
         !block_on(reopened.inner.lock())
-            .engine
+            .engine()
+            .unwrap()
             .storage()
             .attachment_facts_pending()
     );

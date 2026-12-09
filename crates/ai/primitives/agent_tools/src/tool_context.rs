@@ -648,6 +648,7 @@ pub type ToolCrmToolContext =
 pub fn build_crm_tool_context(
     pool: sqlx::PgPool,
     flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    logo_images: Arc<dyn crm_core::company_logo::CompanyLogoImages>,
 ) -> ToolCrmToolContext {
     let entity_access_service =
         Arc::new(entity_access_core::service::EntityAccessServiceImpl::new(
@@ -659,7 +660,8 @@ pub fn build_crm_tool_context(
     let mut service = crm_core::service::CrmServiceImpl::new(
         crm_outbound::companies_repo::CompaniesRepositoryImpl::new(pool.clone()),
         crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver,
-    );
+    )
+    .with_company_logo_images(logo_images);
     if let Some(flags) = flags {
         service = service.with_phone_rollout(Arc::new(
             crm_outbound::phone_rollout::FlaggedContactPhones(flags),

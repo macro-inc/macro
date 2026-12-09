@@ -533,57 +533,471 @@ fn a_custom_agent_with_instructions_gets_no_opening_line() {
     assert!(!macro_context.to_string().contains(opener::NOT_OPENED));
 }
 
-#[tokio::test]
-async fn opening_verdict_split_across_deltas_keeps_the_head_of_the_line() {
-    let (lines, mut receiver) = mpsc::channel(8);
-    for delta in ["tr", "ue|Hi", " there", "!"] {
-        lines.send(delta.to_owned()).await.unwrap();
-    }
-
-    let verdict = opener::verdict(&mut receiver).await;
-
-    assert!(matches!(verdict, Some(opener::Verdict::Complete(head)) if head == "Hi"));
-    assert_eq!(receiver.recv().await.as_deref(), Some(" there"));
+fn receiver_stream<T>(rx: mpsc::Receiver<T>) -> impl futures::Stream<Item = T> {
+    futures::stream::unfold(rx, |mut rx| async move {
+        rx.recv().await.map(|item| (item, rx))
+    })
 }
 
 #[tokio::test]
-async fn opening_verdict_reads_false_as_an_opening_only() {
-    let (lines, mut receiver) = mpsc::channel(8);
-    lines
-        .send("false| Let me check your calendar.".to_owned())
+async fn turn_one_complete_verdict_streams_without_leaking_delimiter_and_cancels_main_model() {
+    for (chunks, expected) in [
+        (&["Hi", "!", "|", "tr", "ue"][..], "Hi!"),
+        (&["Hi!", "|true\n", "How can I help?"][..], "Hi!"),
+        (&["skip", "|true"][..], "skip"),
+    ] {
+        let (lines_tx, lines_rx) = mpsc::channel(16);
+        for delta in chunks {
+            lines_tx.send((*delta).to_owned()).await.unwrap();
+        }
+        drop(lines_tx);
+
+        let (_main_tx, main_rx) = mpsc::channel::<Result<StreamPart, AgentError>>(4);
+        let (parts_tx, mut parts_rx) = mpsc::channel(16);
+        let cancel = CancellationToken::new();
+
+        opener::forward_turn(
+            receiver_stream(main_rx),
+            lines_rx,
+            false,
+            tokio::time::Instant::now(),
+            &tracing::Span::none(),
+            None,
+            &cancel,
+            &parts_tx,
+        )
         .await
         .unwrap();
+        drop(parts_tx);
 
-    let verdict = opener::verdict(&mut receiver).await;
-
-    assert!(matches!(
-        verdict,
-        Some(opener::Verdict::Opening(head)) if head == "Let me check your calendar."
-    ));
-}
-
-#[tokio::test]
-async fn opening_verdict_skip_shows_nothing() {
-    let (lines, mut receiver) = mpsc::channel(8);
-    for delta in ["sk", "ip|"] {
-        lines.send(delta.to_owned()).await.unwrap();
+        assert!(cancel.is_cancelled(), "chunks={chunks:?}");
+        let mut emitted = String::new();
+        while let Some(part) = parts_rx.recv().await {
+            if let Ok(StreamPart::Content(text)) = part {
+                assert!(!text.contains('|'), "delimiter leaked in chunk: {text:?}");
+                emitted.push_str(&text);
+            }
+        }
+        assert_eq!(emitted, expected, "chunks={chunks:?}");
     }
+}
 
-    let verdict = opener::verdict(&mut receiver).await;
+#[tokio::test(start_paused = true)]
+async fn turn_one_false_verdict_preserves_literal_pipes_and_runs_main_model() {
+    for (input, expected_opener) in [
+        ("A | B|false", "A | B"),
+        ("A | true story|false", "A | true story"),
+        ("Café — checking…|false", "Café — checking…"),
+        ("Let me check.|false.", "Let me check."),
+        ("Let me check.|false\nExtra line", "Let me check."),
+    ] {
+        let (lines_tx, lines_rx) = mpsc::channel(64);
+        for ch in input.chars() {
+            lines_tx.send(ch.to_string()).await.unwrap();
+        }
+        drop(lines_tx);
 
-    assert!(matches!(verdict, Some(opener::Verdict::Silent)));
+        let main_stream = futures::stream::once(async {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            Ok(StreamPart::Content("Main answer.".to_owned()))
+        });
+
+        let (parts_tx, mut parts_rx) = mpsc::channel(64);
+        let cancel = CancellationToken::new();
+        opener::forward_turn(
+            main_stream,
+            lines_rx,
+            false,
+            tokio::time::Instant::now(),
+            &tracing::Span::none(),
+            None,
+            &cancel,
+            &parts_tx,
+        )
+        .await
+        .unwrap();
+        drop(parts_tx);
+
+        assert!(!cancel.is_cancelled(), "input={input}");
+        let mut emitted = String::new();
+        while let Some(part) = parts_rx.recv().await {
+            if let Ok(StreamPart::Content(text)) = part {
+                emitted.push_str(&text);
+            }
+        }
+        assert_eq!(
+            emitted,
+            format!("{expected_opener}\n\nMain answer."),
+            "input={input}"
+        );
+    }
 }
 
 #[tokio::test]
-async fn opening_without_a_verdict_is_dropped() {
-    let (lines, mut receiver) = mpsc::channel(8);
-    lines
+async fn turn_one_opener_first_finishes_line_before_forwarding_ready_main_stream() {
+    let (lines_tx, lines_rx) = mpsc::channel(16);
+    let (main_tx, main_rx) = mpsc::channel::<Result<StreamPart, AgentError>>(4);
+    let (parts_tx, mut parts_rx) = mpsc::channel(16);
+    let cancel = CancellationToken::new();
+
+    let drive = tokio::spawn({
+        let cancel = cancel.clone();
+        let parts_tx = parts_tx.clone();
+        async move {
+            opener::forward_turn(
+                receiver_stream(main_rx),
+                lines_rx,
+                false,
+                tokio::time::Instant::now(),
+                &tracing::Span::none(),
+                None,
+                &cancel,
+                &parts_tx,
+            )
+            .await
+        }
+    });
+
+    // Opener wins Phase 1 with its first chunk.
+    lines_tx.send("Let me ".to_owned()).await.unwrap();
+    let first = parts_rx.recv().await.unwrap().unwrap();
+    assert!(matches!(first, StreamPart::Content(ref text) if text == "Let me"));
+
+    // Main model now becomes ready BEFORE the opener finishes its line.
+    main_tx
+        .send(Ok(StreamPart::Content("Here are your events.".to_owned())))
+        .await
+        .unwrap();
+    drop(main_tx);
+
+    // Opener completes its line with `|false`; main reply must follow after `\n\n`.
+    lines_tx.send("check.|false".to_owned()).await.unwrap();
+    drop(lines_tx);
+
+    drive.await.unwrap().unwrap();
+    drop(parts_tx);
+
+    assert!(!cancel.is_cancelled());
+    let mut rest = String::new();
+    while let Some(part) = parts_rx.recv().await {
+        if let Ok(StreamPart::Content(text)) = part {
+            rest.push_str(&text);
+        }
+    }
+    assert_eq!(rest, " check.\n\nHere are your events.");
+}
+
+#[tokio::test(start_paused = true)]
+async fn turn_one_malformed_empty_or_truncated_openers_never_cancel_or_leak_delimiters() {
+    for (chunks, expected_prefix) in [
+        (&["   |true"][..], ""),
+        (
+            &["Sure, let me look into it."][..],
+            "Sure, let me look into it.\n\n",
+        ),
+        (&["Check ", "|", "f"][..], "Check\n\n"),
+        (&["A ", "|"][..], "A\n\n"),
+        (&["|skip"][..], ""),
+    ] {
+        let (lines_tx, lines_rx) = mpsc::channel(16);
+        for chunk in chunks {
+            lines_tx.send((*chunk).to_owned()).await.unwrap();
+        }
+        drop(lines_tx);
+
+        let main_stream = futures::stream::once(async {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            Ok(StreamPart::Content("Real answer.".to_owned()))
+        });
+
+        let (parts_tx, mut parts_rx) = mpsc::channel(32);
+        let cancel = CancellationToken::new();
+        opener::forward_turn(
+            main_stream,
+            lines_rx,
+            false,
+            tokio::time::Instant::now(),
+            &tracing::Span::none(),
+            None,
+            &cancel,
+            &parts_tx,
+        )
+        .await
+        .unwrap();
+        drop(parts_tx);
+
+        assert!(!cancel.is_cancelled(), "chunks={chunks:?}");
+        let mut emitted = String::new();
+        while let Some(part) = parts_rx.recv().await {
+            if let Ok(StreamPart::Content(text)) = part {
+                assert!(!text.contains('|'), "delimiter leaked: {text:?}");
+                emitted.push_str(&text);
+            }
+        }
+        assert_eq!(
+            emitted,
+            format!("{expected_prefix}Real answer."),
+            "chunks={chunks:?}"
+        );
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn follow_up_refuses_true_verdict_drops_line_and_never_cancels_main_model() {
+    // Reproduces follow-up confirmation ("yes") and status-check ("did you do it?")
+    // turns where a fast model tries to complete the reply with `|true`.
+    for (opener_chunks, main_reply) in [
+        (
+            &["I'll do it.", "|", "tr", "ue"][..],
+            "Sending the calendar invite now.",
+        ),
+        (
+            &["Yes.", "|true"][..],
+            "Not yet — the invite is still awaiting your approval.",
+        ),
+    ] {
+        let (lines_tx, lines_rx) = mpsc::channel(16);
+        for chunk in opener_chunks {
+            lines_tx.send((*chunk).to_owned()).await.unwrap();
+        }
+        drop(lines_tx);
+
+        let reply = main_reply.to_owned();
+        let main_stream = futures::stream::once(async move {
+            tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+            Ok(StreamPart::Content(reply))
+        });
+
+        let (parts_tx, mut parts_rx) = mpsc::channel(16);
+        let cancel = CancellationToken::new();
+        opener::forward_turn(
+            main_stream,
+            lines_rx,
+            true,
+            tokio::time::Instant::now(),
+            &tracing::Span::none(),
+            None,
+            &cancel,
+            &parts_tx,
+        )
+        .await
+        .unwrap();
+        drop(parts_tx);
+
+        assert!(
+            !cancel.is_cancelled(),
+            "follow-up must never cancel the main model for {opener_chunks:?}"
+        );
+        let mut emitted = String::new();
+        while let Some(part) = parts_rx.recv().await {
+            if let Ok(StreamPart::Content(text)) = part {
+                emitted.push_str(&text);
+            }
+        }
+        assert_eq!(emitted, main_reply);
+    }
+}
+
+#[tokio::test]
+async fn follow_up_opening_and_skip_behave_without_leaking_delimiters() {
+    // Valid `<line>|false` on a follow-up shows the line and runs the main model.
+    let (lines_tx, lines_rx) = mpsc::channel(16);
+    for chunk in ["Let me move ", "it to 3.", "|", "fa", "lse"] {
+        lines_tx.send(chunk.to_owned()).await.unwrap();
+    }
+    drop(lines_tx);
+    let (main_tx, main_rx) = mpsc::channel::<Result<StreamPart, AgentError>>(4);
+    let (parts_tx, mut parts_rx) = mpsc::channel(16);
+    let cancel = CancellationToken::new();
+    let drive = tokio::spawn({
+        let cancel = cancel.clone();
+        let parts_tx = parts_tx.clone();
+        async move {
+            opener::forward_turn(
+                receiver_stream(main_rx),
+                lines_rx,
+                true,
+                tokio::time::Instant::now(),
+                &tracing::Span::none(),
+                None,
+                &cancel,
+                &parts_tx,
+            )
+            .await
+        }
+    });
+    // Wait until the opener line has been emitted so this tests opener-first deterministically.
+    let first = parts_rx.recv().await.unwrap().unwrap();
+    assert!(matches!(first, StreamPart::Content(ref text) if text == "Let me move it to 3."));
+    main_tx
+        .send(Ok(StreamPart::Content("Moved to 3pm.".to_owned())))
+        .await
+        .unwrap();
+    drop(main_tx);
+    drive.await.unwrap().unwrap();
+    drop(parts_tx);
+    assert!(!cancel.is_cancelled());
+    let second = parts_rx.recv().await.unwrap().unwrap();
+    assert!(matches!(second, StreamPart::Content(ref text) if text == "\n\nMoved to 3pm."));
+
+    // `skip|` on a follow-up emits zero opener text and does not add a separator.
+    let (skip_tx, mut skip_rx) = mpsc::channel(8);
+    for delta in ["sk", "ip|"] {
+        skip_tx.send(delta.to_owned()).await.unwrap();
+    }
+    assert_eq!(
+        opener::collect_follow_up(&mut skip_rx).await,
+        opener::FollowUpOutcome::Silent
+    );
+
+    // Missing verdict on a follow-up is dropped.
+    let (plain_tx, mut plain_rx) = mpsc::channel(8);
+    plain_tx
         .send("Sure, let me look into it.".to_owned())
         .await
         .unwrap();
-    drop(lines);
+    drop(plain_tx);
+    assert_eq!(
+        opener::collect_follow_up(&mut plain_rx).await,
+        opener::FollowUpOutcome::NoVerdict
+    );
 
-    assert!(opener::verdict(&mut receiver).await.is_none());
+    // A newline-terminated follow-up resolves immediately without waiting for EOF.
+    let (nl_tx, mut nl_rx) = mpsc::channel(8);
+    nl_tx
+        .send("Let me move it.|false\n".to_owned())
+        .await
+        .unwrap();
+    assert_eq!(
+        opener::collect_follow_up(&mut nl_rx).await,
+        opener::FollowUpOutcome::Opening("Let me move it.".to_owned())
+    );
+    drop(nl_tx);
+
+    let (refuse_nl_tx, mut refuse_nl_rx) = mpsc::channel(8);
+    refuse_nl_tx.send("Yes.|true\n".to_owned()).await.unwrap();
+    assert_eq!(
+        opener::collect_follow_up(&mut refuse_nl_rx).await,
+        opener::FollowUpOutcome::RefusedComplete
+    );
+    drop(refuse_nl_tx);
+}
+
+#[tokio::test(start_paused = true)]
+async fn turn_one_verdict_after_line_break_never_cancels_main_model() {
+    let (lines_tx, lines_rx) = mpsc::channel(8);
+    lines_tx.send("Hi!|\ntrue".to_owned()).await.unwrap();
+    drop(lines_tx);
+
+    let main_stream = futures::stream::once(async {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        Ok(StreamPart::Content("Main answer.".to_owned()))
+    });
+
+    let (parts_tx, mut parts_rx) = mpsc::channel(16);
+    let cancel = CancellationToken::new();
+    opener::forward_turn(
+        main_stream,
+        lines_rx,
+        false,
+        tokio::time::Instant::now(),
+        &tracing::Span::none(),
+        None,
+        &cancel,
+        &parts_tx,
+    )
+    .await
+    .unwrap();
+    drop(parts_tx);
+
+    assert!(!cancel.is_cancelled());
+    let mut emitted = String::new();
+    while let Some(part) = parts_rx.recv().await {
+        if let Ok(StreamPart::Content(text)) = part {
+            emitted.push_str(&text);
+        }
+    }
+    assert!(emitted.ends_with("\n\nMain answer."));
+}
+
+#[tokio::test]
+async fn turn_first_race_forwards_thinking_and_drops_slower_opener() {
+    let (_lines_tx, lines_rx) = mpsc::channel::<String>(8);
+    let (main_tx, main_rx) = mpsc::channel::<Result<StreamPart, AgentError>>(8);
+    main_tx
+        .send(Ok(StreamPart::Thinking("Checking...".to_owned())))
+        .await
+        .unwrap();
+    main_tx
+        .send(Ok(StreamPart::Content("Here is the answer.".to_owned())))
+        .await
+        .unwrap();
+    drop(main_tx);
+
+    let (parts_tx, mut parts_rx) = mpsc::channel(8);
+    let cancel = CancellationToken::new();
+    opener::forward_turn(
+        receiver_stream(main_rx),
+        lines_rx,
+        false,
+        tokio::time::Instant::now(),
+        &tracing::Span::none(),
+        None,
+        &cancel,
+        &parts_tx,
+    )
+    .await
+    .unwrap();
+    drop(parts_tx);
+
+    assert!(!cancel.is_cancelled());
+    assert!(matches!(
+        parts_rx.recv().await.unwrap().unwrap(),
+        StreamPart::Thinking(text) if text == "Checking..."
+    ));
+    assert!(matches!(
+        parts_rx.recv().await.unwrap().unwrap(),
+        StreamPart::Content(text) if text == "Here is the answer."
+    ));
+    assert!(parts_rx.recv().await.is_none());
+}
+
+#[tokio::test(start_paused = true)]
+async fn turn_one_line_timeout_mid_delimiter_never_leaks_and_runs_main_model() {
+    let (lines_tx, lines_rx) = mpsc::channel(8);
+    lines_tx.send("Let me check |fa".to_owned()).await.unwrap();
+
+    let main_stream = futures::stream::once(async {
+        tokio::time::sleep(std::time::Duration::from_millis(10)).await;
+        Ok(StreamPart::Content("Done checking.".to_owned()))
+    });
+
+    let (parts_tx, mut parts_rx) = mpsc::channel(16);
+    let cancel = CancellationToken::new();
+    opener::forward_turn(
+        main_stream,
+        lines_rx,
+        false,
+        tokio::time::Instant::now(),
+        &tracing::Span::none(),
+        None,
+        &cancel,
+        &parts_tx,
+    )
+    .await
+    .unwrap();
+    drop(parts_tx);
+    drop(lines_tx);
+
+    assert!(!cancel.is_cancelled());
+    let mut emitted = String::new();
+    while let Some(part) = parts_rx.recv().await {
+        if let Ok(StreamPart::Content(text)) = part {
+            assert!(!text.contains('|'), "partial delimiter leaked: {text:?}");
+            emitted.push_str(&text);
+        }
+    }
+    assert_eq!(emitted, "Let me check\n\nDone checking.");
 }
 
 #[tokio::test]
@@ -591,14 +1005,38 @@ async fn a_summary_turns_closed_opener_has_no_verdict() {
     // A summary turn races nothing: its opener is closed before it speaks.
     let mut receiver = mpsc::channel::<String>(1).1;
 
-    assert!(opener::verdict(&mut receiver).await.is_none());
+    assert_eq!(
+        opener::collect_follow_up(&mut receiver).await,
+        opener::FollowUpOutcome::NoVerdict
+    );
+}
+
+#[test]
+fn opener_system_prompt_enforces_suffix_verdict_no_acknowledgements_and_anti_assumption() {
+    let speaker = opener::Speaker {
+        agent: "Macro",
+        model: "Claude Sonnet",
+    };
+    let turn_one = opener::system_prompt(&speaker, "ExecuteCode, PresentReview", false);
+    assert!(turn_one.contains("<line>|true or <line>|false"));
+    assert!(!turn_one.contains("acknowledgements"));
+    assert!(turn_one.contains("NEVER |true"));
+    assert!(turn_one.contains("Never assume what has happened"));
+    assert!(turn_one.contains("never claim something was done, sent, scheduled, or completed"));
+
+    let follow_up = opener::system_prompt(&speaker, "ExecuteCode, PresentReview", true);
+    assert!(follow_up.contains("<line>|false or skip|"));
+    assert!(follow_up.contains("never output |true"));
+    assert!(!follow_up.contains("answer true as usual"));
+    assert!(follow_up.contains("Never assume what has happened"));
+    assert!(follow_up.contains("never claim something was done, sent, scheduled, or completed"));
 }
 
 #[test]
 fn opening_transcript_leaves_out_the_hidden_agent_context() {
     let messages = vec![agent_loop::types::ChatMessage {
         content: agent_loop::types::ChatMessageContent::Text(
-            "<m-agent-context>{\"version\":1,\"text\":\"<session owner=\\\"wolf@macro.com\\\"/>\"}</m-agent-context>\n\nwhat is going on in my workspace".to_owned(),
+            "<m-agent-context>{\"version\":1,\"text\":\"<session owner=\\\"user@example.com\\\"/>\"}</m-agent-context>\n\nwhat is going on in my workspace".to_owned(),
         ),
         role: agent_loop::types::Role::User,
         attachments: None,
@@ -608,6 +1046,105 @@ fn opening_transcript_leaves_out_the_hidden_agent_context() {
         opener::transcript(&messages),
         "User: what is going on in my workspace"
     );
+}
+
+#[test]
+fn opening_transcript_renders_tool_calls_with_text_and_handles_tool_only_turns() {
+    use agent_loop::types::{AssistantMessagePart, ChatMessage, ChatMessageContent, Role};
+
+    let messages = vec![
+        ChatMessage {
+            role: Role::User,
+            content: ChatMessageContent::Text("Send the calendar invite.".to_owned()),
+            attachments: None,
+        },
+        // Tool-only turn (no Text parts) must not be silently dropped.
+        ChatMessage {
+            role: Role::Assistant,
+            content: ChatMessageContent::AssistantMessageParts(vec![
+                AssistantMessagePart::McpToolCall {
+                    name: "ExecuteCode".to_owned(),
+                    service: "macro_internal".to_owned(),
+                    display_name: None,
+                    json: serde_json::json!({"code": "secret payload"}),
+                    id: "call-1".to_owned(),
+                },
+                AssistantMessagePart::ToolCallResponseJson {
+                    name: "mcp__macro_internal__ExecuteCode".to_owned(),
+                    json: serde_json::json!({"result": "raw output"}),
+                    id: "call-1".to_owned(),
+                },
+                AssistantMessagePart::McpToolCall {
+                    name: "ExecuteCode".to_owned(),
+                    service: "macro_internal".to_owned(),
+                    display_name: None,
+                    json: serde_json::json!({}),
+                    id: "call-2".to_owned(),
+                },
+                AssistantMessagePart::ToolCall {
+                    name: "mcp__macro_internal__PresentReview".to_owned(),
+                    json: serde_json::json!({}),
+                    id: "call-3".to_owned(),
+                },
+                AssistantMessagePart::ToolCall {
+                    name: "SendEmail".to_owned(),
+                    json: serde_json::json!({}),
+                    id: "call-4".to_owned(),
+                },
+                AssistantMessagePart::ToolCallErr {
+                    name: "SendEmail".to_owned(),
+                    description: "private error details".to_owned(),
+                    id: "call-4".to_owned(),
+                },
+            ]),
+            attachments: None,
+        },
+        ChatMessage {
+            role: Role::User,
+            content: ChatMessageContent::Text("yes".to_owned()),
+            attachments: None,
+        },
+    ];
+
+    let rendered = opener::transcript(&messages);
+    assert_eq!(
+        rendered,
+        "User: Send the calendar invite.\n\n\
+         Assistant: [called ExecuteCode x2]\n\
+         [called PresentReview]\n\
+         [called SendEmail (failed)]\n\n\
+         User: yes"
+    );
+    assert!(!rendered.contains("secret payload"));
+    assert!(!rendered.contains("raw output"));
+    assert!(!rendered.contains("private error details"));
+}
+
+#[test]
+fn opening_transcript_keeps_tool_markers_intact_when_prose_exceeds_budget() {
+    use agent_loop::types::{AssistantMessagePart, ChatMessage, ChatMessageContent, Role};
+
+    let long_prose = format!("{}Would you like me to send it?", "a".repeat(800));
+    let messages = vec![ChatMessage {
+        role: Role::Assistant,
+        content: ChatMessageContent::AssistantMessageParts(vec![
+            AssistantMessagePart::McpToolCall {
+                name: "PresentReview".to_owned(),
+                service: "macro_internal".to_owned(),
+                display_name: None,
+                json: serde_json::json!({}),
+                id: "call-1".to_owned(),
+            },
+            AssistantMessagePart::Text { text: long_prose },
+        ]),
+        attachments: None,
+    }];
+
+    let rendered = opener::transcript(&messages);
+    let body = rendered.strip_prefix("Assistant: ").unwrap();
+    assert!(body.starts_with("[called PresentReview]\n"));
+    assert!(body.ends_with("Would you like me to send it?"));
+    assert!(body.chars().count() <= 600);
 }
 
 struct SelectedActor(MacroUserIdStr<'static>);

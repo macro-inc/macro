@@ -265,7 +265,7 @@ test.describe('CRM phone country picker (touch tablet Dialog + PickerSheet)', ()
     isMobile: false,
   });
 
-  test('keeps the phone dialog and draft open when using the country sheet, and closes on outside tap', async ({
+  test('cancelling the country sheet via its backdrop preserves the phone dialog and draft across mouse and touch', async ({
     page,
   }) => {
     await stubNetwork(page);
@@ -284,7 +284,8 @@ test.describe('CRM phone country picker (touch tablet Dialog + PickerSheet)', ()
     const search = page.getByRole('textbox', {
       name: 'Search countries or codes',
     });
-    await expect(search).toBeVisible();
+    const listbox = page.getByRole('listbox', { name: 'Country code' });
+    await expect(listbox).toBeVisible();
     await search.click();
     await search.fill('United Kingdom');
     await page.getByRole('option', { name: /United Kingdom/ }).click();
@@ -296,16 +297,37 @@ test.describe('CRM phone country picker (touch tablet Dialog + PickerSheet)', ()
     await expect(ukTrigger).toHaveText('+44');
     await expect(input).toHaveValue('7400');
 
-    // Re-opening the sheet and tapping outside both closes the editor.
+    // Re-opening the sheet and clicking its backdrop with a mouse/trackpad
+    // cancels only the country sheet, preserving the dialog, country, and draft.
     await ukTrigger.click();
-    await expect(search).toBeVisible();
+    await expect(listbox).toBeVisible();
     await page.mouse.click(10, 10);
-    await expect(input).toHaveCount(0);
-
-    // Tapping outside the dialog alone also closes the editor.
-    await page.getByRole('button', { name: 'Add phone', exact: true }).click();
+    await expect(search).toHaveCount(0);
     await expect(input).toBeVisible();
-    await input.fill('555');
+    await expect(ukTrigger).toHaveText('+44');
+    await expect(input).toHaveValue('7400');
+
+    // Touch tap on the sheet backdrop also cancels only the country sheet.
+    await ukTrigger.tap();
+    await expect(listbox).toBeVisible();
+    await page.touchscreen.tap(10, 10);
+    await expect(search).toHaveCount(0);
+    await expect(input).toBeVisible();
+    await expect(ukTrigger).toHaveText('+44');
+    await expect(input).toHaveValue('7400');
+
+    // Touch-tapping an unfiltered country option keeps the parent dialog and draft open.
+    await ukTrigger.tap();
+    await expect(listbox).toBeVisible();
+    await page.getByRole('option', { name: /Afghanistan/ }).tap();
+    await expect(search).toHaveCount(0);
+    await expect(
+      page.getByRole('button', { name: 'Country code: Afghanistan (+93)' })
+    ).toHaveText('+93');
+    await expect(input).toBeVisible();
+    await expect(input).toHaveValue('74 00');
+
+    // Clicking outside the dialog once the sheet is closed dismisses the editor.
     await page.mouse.click(10, 10);
     await expect(input).toHaveCount(0);
   });

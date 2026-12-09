@@ -20,7 +20,9 @@ Members who opt in feed the same Customers. Two people emailing someone at one c
 
 ## Companies and people
 
-Companies show their website logo when available, with a building icon when it is missing or cannot load.
+Companies show their website logo when available, with a building icon when it is missing or cannot load. To change it, open the company, press its logo, and choose **Upload logo** or **Replace logo**. Choose **Reset to automatic** to use its website logo again. Anyone who can edit the company can change its logo for the team.
+
+Through MCP, ask your agent to set the company's logo from a public image URL or reset it to automatic. Logos can be PNG, JPG, WebP, or GIF images up to 2 MiB; URL imports save a copy in Macro. With the SDK, call `company.setLogoFromUrl(url)` or `company.resetLogo()`. For a local image, upload it with `macro.images.upload(bytes, { fileName, contentType })`, then pass the returned image to `company.setLogo(image)`.
 
 **Companies** lists every visible company and its **Last Interaction**. A company's deals, each with its stage, owner, and revenue, are its entries in [pipelines](#pipelines). Earlier company deal values move into your team's **Company deals** pipeline and no longer show under a company's **Properties**. Archived companies keep those values private until you restore them.
 
@@ -98,7 +100,7 @@ Company and person headers show **Team**: everyone on your team with CRM access 
 
 An admin or owner can **Archive** a company or person. Archived records leave members' lists and search; admins and owners can find them with the **Archived** filter. Archiving a company also archives its people and stops its email sharing. **Restore** brings back the company and all its people, including people archived individually. Email sharing resumes unless a company domain is blocked for the team.
 
-**Blocked domains** in **Settings → CRM** keeps threads with those domains or their subdomains out of everyone's shared email. Any member can add a domain; only admins and owners can remove one. An archived company's domain offers **Open company** so an admin can restore it first. A company with blocked email shows **Email blocked**; select it to open **Settings → CRM → Blocked domains**, with the add field ready. A person with a legacy email exclusion also shows **Email blocked**. That exclusion stays scoped to the person’s addresses and does not block everyone using the same email provider. **My blocked domains** applies only to your mailbox; a teammate's copy can still be shared. One blocked participant excludes the whole thread, including past and future messages.
+**Blocked domains** in **Settings → CRM** keeps threads with those domains or their subdomains out of everyone's shared email. Any member can add a domain; only admins and owners can remove one. Archived companies' domains are grouped under one note with **Open company** on each row so an admin can restore a company first. A company with blocked email shows **Email blocked**; select it to open **Settings → CRM → Blocked domains**, with the add field ready. A person with a legacy email exclusion also shows **Email blocked**. That exclusion stays scoped to the person’s addresses and does not block everyone using the same email provider. **My blocked domains** applies only to your mailbox; a teammate's copy can still be shared. One blocked participant excludes the whole thread, including past and future messages.
 
 @mentioning a company or contact does not share it. See [Mentions](/concepts/mentions#what-happens-when-you-mention).
 

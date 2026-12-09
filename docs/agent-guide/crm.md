@@ -129,7 +129,11 @@ fields must be absent from the teammate's property lists, including their names,
 values, and edit controls. Verify denied mutations at the service boundary as well.
 
 Companies lists every visible company, ungrouped, with a Last Interaction
-column. Company icons use the logo resolved for the primary (earliest-created) domain across lists, record headers, mentions and pickers, on desktop and phone. The shared icon reserves its existing size and shows the building while loading, when no logo exists or when loading fails. Images use the same unfurl proxy as link favicons. Only authorized company projections carry the logo URL; upload is not supported. Deals are pipeline entries. Legacy company deal fields (system Stage, Owner,
+column.
+
+Company icons use the logo resolved for the primary (earliest-created) domain across lists, record headers, mentions and pickers, on desktop and phone. The shared icon reserves its existing size and shows the building while loading, when no logo exists or when loading fails. Automatic images use the same unfurl proxy as link favicons. Press the header logo to upload or replace a PNG, JPEG, WebP or GIF (up to 2 MiB), or reset to automatic. The custom image overrides the primary domain logo for the team. Like rename, anyone who can edit the company can change it. `PUT /crm/companies/{id}/logo` accepts `source: "file"` with `fileId`, `source: "public_url"` with `url`, or `source: "automatic"`. `SetCompanyLogo` and SDK `company.setLogo(image)`, `setLogoFromUrl(url)` and `resetLogo()` use the same domain service. Both uploaded files and public URL imports validate decoded raster bytes up to 2 MiB and copy the verified bytes into a new caller-owned static file; public URL imports pass through the unfurl service's safe fetcher. File IDs and effective URLs travel only in authorized company projections, including search and the normal GraphQL cache; shared-pipeline previews for denied CRM viewers carry neither. Bytes use the unguessable static-image URL model of channel/profile pictures. Merges retain the surviving company's logo override (including an absent override), following the existing company-name rule.
+
+Deals are pipeline entries. Legacy company deal fields (system Stage, Owner,
 Revenue and team single-select Deal Stage) are hidden unconditionally from
 company property reads and company definition listings while remaining frozen
 to writes; stored values stay in place on the company until restore copies an
@@ -860,7 +864,8 @@ Focusing the suggestion reveals its full name; Enter accepts it without submitti
 the form, and closes the tooltip without a browser error.
 **Add deal** stays disabled until a record is chosen, and Command-Enter submits.
 Use **Stage requirements** in the toolbar to choose a single-select stage field,
-a stage, and the fields required to enter it. Save one stage at a time; unchecking
+a stage, and the editable fields required to enter it (excluding the stage field,
+formulas, relations, and read-only fields such as **Last Interaction**). Save one stage at a time; unchecking
 all fields removes that rule. Renaming a field or stage keeps the rule. Deleting
 one removes its corresponding requirements. Remove requirements before changing
 a referenced field's type or deleting options from a required field. Existing
@@ -1031,8 +1036,14 @@ place without a reload, the row shows it with sharing still off until the
 member opts in.
 
 When selective contribution is enabled, the contribution row holds **Change**
-and, while sharing, **Stop sharing my emails**, and **Sharing rules** sits below
-**Your email contribution** and above the blocked domains and excluded threads. **Edit JSON**,
+and, while sharing, **Stop sharing my emails**. **Change** opens **Change email
+sharing**, which lists **Selected by rules**, **All eligible email**, and
+**Sharing off**, marks the option in use **Current** without an action button,
+and keeps **Review and opt in** reachable only when switching to all eligible
+email. **Sharing rules** sits below **Your email contribution** and above the
+blocked domains and excluded threads only while sharing is selected by rules;
+in all-mail and off modes it is hidden, and **History** appears in **Your email
+contribution** when history exists (or failed to load). **Edit JSON**,
 **Preview counts**, and **History** open separate settings pages, including inside
 the phone settings sheet. Opening these pages never initializes consent.
 **Save and share** validates the JSON first and shows server validation problems,
@@ -1054,9 +1065,9 @@ rules/history and withdraw with the single **Stop sharing my emails** action.
 
 Any member can add a team domain; only team admins/owners can remove one, and
 only they see **Remove** on **Blocked domains** rows. A long domain wraps beside
-**Remove** instead of pushing it onto its own line. Archiving a company lists
-its domains there until it is restored. Admins see that the row's company is
-archived and get **Open company** (where **Restore** is) instead of **Remove**;
+**Remove** instead of pushing it onto its own line. Archiving a company lists its domains there until it is restored. For admins,
+archived companies' domains are grouped under one note above those rows and get
+**Open company** (where **Restore** is) instead of **Remove**;
 shift-click opens it in a new split, and a company already open in another split
 is brought to the front instead. Members, who can't see
 archived companies, get a plain row. A remove refused because the company was

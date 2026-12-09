@@ -71,6 +71,7 @@
     {"route":"companies-pipeline","navigable":true,"segments":["companies","pipeline",":"]},
     {"route":"companies-retired-database","navigable":false,"segments":["companies","database",":"]},
     {"route":"drive-document","navigable":true,"segments":["drive",":",":"]},
+    {"route":"settings","navigable":false,"segments":["settings",":",":"]},
     {"route":"home-document","navigable":true,"segments":["home",":",":"]},
     {"route":"home-preview","navigable":true,"segments":["home",":",":"]},
     {"route":"companies-item","navigable":true,"segments":["companies",":",":"]},

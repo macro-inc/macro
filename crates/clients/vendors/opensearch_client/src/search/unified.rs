@@ -72,6 +72,7 @@ impl From<UnifiedSearchArgs> for DocumentSearchArgs {
             document_ids: args.document_search_args.document_ids,
             sub_types: args.document_search_args.sub_types,
             excluded_sub_types: args.document_search_args.excluded_sub_types,
+            is_email_attachment: args.document_search_args.is_email_attachment,
             mode: args.document_search_args.mode,
             property_filters: args.document_search_args.property_filters,
             excluded_property_filters: args.document_search_args.excluded_property_filters,

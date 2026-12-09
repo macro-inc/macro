@@ -30,6 +30,9 @@ use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::{borrow::Cow, collections::HashSet, sync::Arc};
 use uuid::Uuid;
 
+/// Stored event type for a notification about a new team member.
+pub const TEAM_MEMBER_JOINED_EVENT_TYPE: &str = "team_member_joined";
+
 /// Notification ID paired with its APNS collapse key, for push clearing.
 #[derive(Debug, Clone)]
 pub struct NotificationIdAndCollapseKey {
