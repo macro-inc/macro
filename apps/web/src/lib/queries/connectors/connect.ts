@@ -33,9 +33,9 @@ type ConnectArgs = {
    */
   account?: string;
   /**
-   * Where an embedded connect dialog mounts; `document.body` by default. A
-   * surface inside a modal passes the modal's content so the dialog stays
-   * usable under its focus trap.
+   * Where an embedded connect dialog mounts. By default inside the open
+   * modal the connect started from (see `defaultContainer`), else
+   * `document.body`. A surface passes its own element to pick another place.
    */
   container?: HTMLElement;
 };
@@ -59,6 +59,22 @@ function currentUserId() {
   return queryClient.getQueryData<UserInfoData>(authKeys.userInfo.queryKey)?.id;
 }
 
+/**
+ * The open modal a connect starts from, if any. A modal makes the rest of the
+ * page inert (the body takes no pointer events, focus stays inside it), so an
+ * embedded dialog on the body could be seen but not used, and a click on it
+ * would close the modal instead. The modal is the dialog holding focus, else
+ * the last one opened.
+ */
+function defaultContainer(): HTMLElement | undefined {
+  if (getComputedStyle(document.body).pointerEvents !== 'none') return;
+  const focused =
+    document.activeElement?.closest<HTMLElement>('[role="dialog"]');
+  if (focused) return focused;
+  const dialogs = document.querySelectorAll<HTMLElement>('[role="dialog"]');
+  return dialogs[dialogs.length - 1];
+}
+
 /** A catalog app's key, as opposed to a server added by URL. */
 const isAppKey = (key: string) => key.startsWith('app/');
 
@@ -80,8 +96,13 @@ const sleep = (ms: number) =>
  * Rejects when the server refuses or the connection fails.
  */
 export async function connectConnector(
-  args: ConnectArgs
+  connect: ConnectArgs
 ): Promise<ConnectOutcome> {
+  // Read now: focus and the open modal are those of the click.
+  const args = {
+    ...connect,
+    container: connect.container ?? defaultContainer(),
+  };
   // The server may answer with a page to open, which Safari only allows from
   // a tab opened inside the click: reserve one now (none in the native apps),
   // and close it again unless the answer needs it. An app's page (the

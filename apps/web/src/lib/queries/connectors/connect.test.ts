@@ -454,6 +454,34 @@ describe('connecting through Nango Connect', () => {
     expect(mocks.complete).toHaveBeenCalledTimes(2);
   });
 
+  it('mounts inside the modal the connect started from', async () => {
+    // A modal makes the rest of the page inert: on the body the UI could be
+    // seen but not used.
+    const modal = document.createElement('div');
+    modal.setAttribute('role', 'dialog');
+    const button = document.createElement('button');
+    modal.appendChild(button);
+    document.body.appendChild(modal);
+    document.body.style.pointerEvents = 'none';
+    button.focus();
+    try {
+      const { pending, options } = await openNango('app/slack');
+      expect(options.container).toBe(modal);
+      options.onEvent({ type: 'close' });
+      expect(await pending).toBe('closed');
+    } finally {
+      document.body.style.pointerEvents = '';
+      modal.remove();
+    }
+  });
+
+  it('mounts on the page when no modal is open', async () => {
+    const { pending, options } = await openNango('app/slack');
+    expect(options.container).toBeUndefined();
+    options.onEvent({ type: 'close' });
+    expect(await pending).toBe('closed');
+  });
+
   it('does not record a connection after the user changes accounts', async () => {
     mocks.complete.mockResolvedValue(connector('app/slack'));
     const { pending, options } = await openNango('app/slack');
