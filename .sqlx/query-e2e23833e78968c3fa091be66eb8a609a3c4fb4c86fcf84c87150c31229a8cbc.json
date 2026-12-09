@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND (user_id <> $3 OR owner_kind <> 'member')",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e2e23833e78968c3fa091be66eb8a609a3c4fb4c86fcf84c87150c31229a8cbc"
+}

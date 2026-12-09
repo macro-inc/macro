@@ -567,3 +567,307 @@ async fn mailbox_deletion_cleans_private_envelopes(pool: PgPool) -> anyhow::Resu
     );
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rehomed_mailbox_preview_and_per_link_upserts_claim_new_owner(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::email_policy_api::EmailPolicyAuthoringRepository;
+    use crm_core::email_policy_preview::{EmailPreviewRepository, EmailPreviewRequest};
+    use crm_core::email_privacy::EmailBlockScope;
+
+    let (team, link, repo) = setup(&pool).await?;
+    let new_owner = "macro|rehomed@example.com";
+    let new_user_id = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO macro_user (id, username, email, stripe_customer_id)
+           VALUES ($1, 'rehomed@example.com', 'rehomed@example.com', 'cus-rehomed-preview')"#,
+        new_user_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'rehomed@example.com', $2)"#,
+        new_owner,
+        new_user_id
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member'::team_role)",
+        team,
+        new_owner
+    )
+    .execute(&pool)
+    .await?;
+
+    let rules = EmailRuleSet {
+        schema_version: 1,
+        include: vec![EmailInclusionRule::Domain {
+            domain: "client.example.com".into(),
+        }],
+    };
+    let owner_token = repo
+        .inspect_email_policy(team, OWNER)
+        .await?
+        .token
+        .expect("owner token");
+    repo.start_email_preview(
+        team,
+        OWNER,
+        &EmailPreviewRequest {
+            if_policy: owner_token,
+            if_preview_id: None,
+            rules: rules.clone(),
+        },
+    )
+    .await?;
+
+    // Re-home the mailbox to new_owner; new_owner previews rules before saving any policy.
+    sqlx::query!(
+        "UPDATE email_links SET macro_id = $2, email_address = 'rehomed@example.com' WHERE id = $1",
+        link,
+        new_owner
+    )
+    .execute(&pool)
+    .await?;
+
+    let new_owner_token = repo
+        .inspect_email_policy(team, new_owner)
+        .await?
+        .token
+        .expect("new owner token");
+    let preview = repo
+        .start_email_preview(
+            team,
+            new_owner,
+            &EmailPreviewRequest {
+                if_policy: new_owner_token,
+                if_preview_id: None,
+                rules: rules.clone(),
+            },
+        )
+        .await?;
+    let row = sqlx::query!(
+        "SELECT user_id, owner_kind, preview_id FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2",
+        team,
+        link
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(row.user_id, new_owner);
+    assert_eq!(row.owner_kind, "member");
+    assert_eq!(row.preview_id, preview.preview_id);
+
+    // Bounce back to OWNER after OWNER has an initialized policy identity while
+    // new_owner left per-link rows in previews, work, and outbox.
+    sqlx::query!(
+        "UPDATE email_links SET macro_id = $2, email_address = 'owner@example.com' WHERE id = $1",
+        link,
+        OWNER
+    )
+    .execute(&pool)
+    .await?;
+    let owner_obs = repo.inspect_email_policy(team, OWNER).await?;
+    let tx = repo
+        .open_email_policy_authoring(
+            team,
+            OWNER,
+            owner_obs.token.as_ref().expect("owner legacy token"),
+            true,
+        )
+        .await?
+        .expect("initialize owner");
+    let inc = tx.state().generation.consent_incarnation;
+    let ver = tx.state().generation.policy_version;
+    tx.commit().await?;
+
+    sqlx::query!(
+        "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2",
+        team,
+        link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO crm_email_policy_previews
+           (team_id, user_id, preview_id, link_id, consent_incarnation, policy_version,
+            context_id, definition, counts, expires_at)
+           VALUES ($1, $2, $3, $4, $5, $6, $7, '{}'::jsonb, '{}'::jsonb, now() + interval '5 minutes')"#,
+        team,
+        new_owner,
+        Uuid::now_v7(),
+        link,
+        inc,
+        ver,
+        Uuid::now_v7()
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO crm_email_policy_work
+           (team_id, user_id, work_id, link_id, consent_incarnation, policy_version)
+           VALUES ($1, $2, $3, $4, $5, $6)"#,
+        team,
+        new_owner,
+        Uuid::now_v7(),
+        link,
+        inc,
+        ver
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO crm_email_backfill_outbox
+           (team_id, user_id, mailbox_link_id, link_id, consent_incarnation, policy_version, work_id)
+           VALUES ($1, $2, $3, $3, $4, $5, $6)"#,
+        team,
+        new_owner,
+        link,
+        inc,
+        ver,
+        Uuid::now_v7()
+    )
+    .execute(&pool)
+    .await?;
+
+    let owner_policy_token = repo
+        .inspect_email_policy(team, OWNER)
+        .await?
+        .token
+        .expect("owner policy token");
+    let mut tx = repo
+        .open_email_policy_authoring(team, OWNER, &owner_policy_token, false)
+        .await?
+        .expect("reopen existing incarnation");
+    tx.start_preview(
+        Uuid::now_v7(),
+        Uuid::now_v7(),
+        &rules,
+        Utc::now() + Duration::minutes(5),
+    )
+    .await?;
+    tx.request_work(Uuid::now_v7(), None).await?;
+    tx.commit().await?;
+
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT user_id FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2",
+            team,
+            link
+        )
+        .fetch_one(&pool)
+        .await?,
+        OWNER
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT user_id FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2",
+            team,
+            link
+        )
+        .fetch_one(&pool)
+        .await?,
+        OWNER
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT user_id FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2",
+            team,
+            link
+        )
+        .fetch_one(&pool)
+        .await?,
+        OWNER
+    );
+
+    sqlx::query!(
+        "UPDATE crm_email_consent SET enabled = TRUE WHERE team_id = $1 AND link_id = $2 AND user_id = $3",
+        team,
+        link,
+        OWNER
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2",
+        team,
+        link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2",
+        team,
+        link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO crm_email_policy_work
+           (team_id, user_id, work_id, link_id, consent_incarnation, policy_version)
+           VALUES ($1, $2, $3, $4, $5, $6)"#,
+        team,
+        new_owner,
+        Uuid::now_v7(),
+        link,
+        inc,
+        ver
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO crm_email_backfill_outbox
+           (team_id, user_id, mailbox_link_id, link_id, consent_incarnation, policy_version, work_id)
+           VALUES ($1, $2, $3, $3, $4, $5, $6)"#,
+        team,
+        new_owner,
+        link,
+        inc,
+        ver,
+        Uuid::now_v7()
+    )
+    .execute(&pool)
+    .await?;
+    repo.change_email_privacy(
+        team,
+        OWNER,
+        &EmailPolicyActor::member(),
+        EmailPrivacyChange::AddDomain {
+            scope: EmailBlockScope::Team,
+            domain: "temp-blocked.example.org".into(),
+        },
+    )
+    .await?;
+    repo.change_email_privacy(
+        team,
+        OWNER,
+        &EmailPolicyActor::member(),
+        EmailPrivacyChange::RemoveDomain {
+            scope: EmailBlockScope::Team,
+            domain: "temp-blocked.example.org".into(),
+        },
+    )
+    .await?;
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT user_id FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2",
+            team,
+            link
+        )
+        .fetch_one(&pool)
+        .await?,
+        OWNER
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT user_id FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2",
+            team,
+            link
+        )
+        .fetch_one(&pool)
+        .await?,
+        OWNER
+    );
+    Ok(())
+}

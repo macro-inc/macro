@@ -62,14 +62,27 @@ impl EmailPolicyRepository for CompaniesRepositoryImpl {
 
         // Read the link without locking consent first: mailbox lifecycle writers
         // hold the mailbox before consent. Recheck consent after taking that lock.
-        let existing_link = sqlx::query_scalar!(
-            "SELECT link_id FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
-            team,
-            user
-        )
-        .fetch_optional(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let existing_link = match open {
+            OpenEmailPolicy::Initialize {
+                primary_link_id: Some(target_link),
+            } => sqlx::query_scalar!(
+                "SELECT link_id FROM crm_email_consent WHERE team_id = $1 AND link_id = $3 AND user_id = $2",
+                team,
+                user,
+                target_link
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?,
+            _ => sqlx::query_scalar!(
+                "SELECT link_id FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
+                team,
+                user
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?,
+        };
         let link = match (existing_link, open) {
             (Some(link), _) => link,
             (

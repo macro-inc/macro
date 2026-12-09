@@ -185,12 +185,23 @@ impl EmailPreviewRepository for CompaniesRepositoryImpl {
         .execute(&mut *tx)
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        // Clear any leftover preview row from a previous owner of this link.
+        sqlx::query!(
+            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND (user_id <> $3 OR owner_kind <> 'member')",
+            team,
+            link,
+            user
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
             r#"INSERT INTO crm_email_policy_previews
-               (team_id,user_id,link_id,preview_id,context_id,consent_incarnation,policy_version,
+               (team_id,user_id,owner_kind,link_id,preview_id,context_id,consent_incarnation,policy_version,
                 definition,observed_token,observed_fingerprint,request_hash,expires_at,traceparent)
-               VALUES($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,now()+interval '5 minutes',$12)
-               ON CONFLICT(team_id,link_id) DO UPDATE SET preview_id=EXCLUDED.preview_id,
+               VALUES($1,$2,'member',$3,$4,$5,$6,$7,$8,$9,$10,$11,now()+interval '5 minutes',$12)
+               ON CONFLICT(team_id,link_id) DO UPDATE SET
+                   user_id=EXCLUDED.user_id,owner_kind=EXCLUDED.owner_kind,preview_id=EXCLUDED.preview_id,
                    context_id=EXCLUDED.context_id,consent_incarnation=EXCLUDED.consent_incarnation,policy_version=EXCLUDED.policy_version,
                    definition=EXCLUDED.definition,observed_token=EXCLUDED.observed_token,observed_fingerprint=EXCLUDED.observed_fingerprint,
                    request_hash=EXCLUDED.request_hash,status='pending',counts='{}',after_thread_id=NULL,scanned_threads=0,

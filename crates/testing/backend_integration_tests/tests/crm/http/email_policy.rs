@@ -20,7 +20,7 @@ use axum::{
     routing::{get, post},
 };
 use crm_core::{email_policy_api::*, service::CrmServiceImpl};
-use crm_inbound::axum_router::{CrmRouterState, email_policy};
+use crm_inbound::axum_router::{CrmRouterState, email_policy, email_privacy};
 use crm_outbound::no_op_resolver::NoOpCompanyMetadataResolver;
 use entity_access_core::service::EntityAccessServiceImpl;
 use entity_access_outbound::PgAccessRepository;
@@ -52,6 +52,7 @@ impl SelectiveEmailGate for Rollout {
         self.0.load(Ordering::SeqCst)
     }
 }
+const REHOMED: &str = "macro|rehomed@example.com";
 #[derive(Clone)]
 struct Credential;
 impl JwtValidator for Credential {
@@ -59,11 +60,15 @@ impl JwtValidator for Credential {
         &self,
         token: &str,
     ) -> Result<ValidatedCredential, rootcause::Report<MacroAuthorizationError>> {
-        if !matches!(token, "owner" | "agent") {
-            return Err(rootcause::Report::new(
-                MacroAuthorizationError::InvalidCredentials,
-            ));
-        }
+        let user_id = match token {
+            "owner" | "agent" => OWNER,
+            "rehomed" => REHOMED,
+            _ => {
+                return Err(rootcause::Report::new(
+                    MacroAuthorizationError::InvalidCredentials,
+                ));
+            }
+        };
         Ok(ValidatedCredential {
             origin: if token == "agent" {
                 CredentialOrigin::MacroApiJwt
@@ -71,7 +76,7 @@ impl JwtValidator for Credential {
                 CredentialOrigin::Session
             },
             identity: ValidatedIdentity {
-                user_id: OWNER.into(),
+                user_id: user_id.into(),
                 fusion_user_id: "fixture".into(),
                 organization_id: None,
                 permissions: None,
@@ -130,6 +135,11 @@ fn app(pool: &PgPool, rollout: Arc<AtomicBool>) -> Router {
             "/preview",
             get(email_policy::preview_handler::<_, (), _, _>)
                 .post(email_policy::start_preview_handler::<_, (), _, _>),
+        )
+        .route(
+            "/crm/email-privacy",
+            get(email_privacy::get_handler::<_, (), _, _>)
+                .put(email_privacy::update_handler::<_, (), _, _>),
         )
         .with_state(state)
 }
@@ -517,5 +527,133 @@ async fn deleted_recreated_consent_and_membership_do_not_accept_an_old_legacy_ob
     let (status, rejoined) = request(&app, "agent", "/policy", Some(command)).await;
     assert_eq!(status, StatusCode::OK, "{rejoined}");
     assert_ne!(rejoined["token"]["consent_incarnation"], prior_incarnation);
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn selected_and_all_primary_reconnect_opt_in_succeeds_over_both_http_endpoints(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    // 1. Selected-mode disconnect -> reconnect -> PUT /crm/email-privacy (SetConsent)
+    let (team, l1, _) = setup(&pool).await?;
+    let app = app(&pool, Arc::new(AtomicBool::new(true)));
+    let token = request(&app, "owner", "/policy", None).await.1["token"].clone();
+    let set_rules = json!({
+        "if_policy": token,
+        "request_id": Uuid::now_v7(),
+        "change": {
+            "action": "replace_rules",
+            "rules": {"schema_version": 1, "include": [{"kind": "address", "address": "vip@client.example.com"}]}
+        }
+    });
+    let (status, _) = request(&app, "owner", "/policy", Some(set_rules)).await;
+    assert_eq!(status, StatusCode::OK);
+
+    sqlx::query!(
+        "UPDATE email_links SET is_sync_active = FALSE, disconnect_requested_at = now() WHERE id = $1",
+        l1
+    )
+    .execute(&pool)
+    .await?;
+    let l2 = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, 'fa-http-l2', 'owner@example.com', 'OUTLOOK')"#,
+        l2,
+        OWNER
+    )
+    .execute(&pool)
+    .await?;
+
+    let (status, privacy) = request(
+        &app,
+        "owner",
+        "/crm/email-privacy",
+        Some(json!({"action": "set_consent", "enabled": true, "link_id": l2})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{privacy}");
+    assert_eq!(privacy["enabled"], true);
+    assert_eq!(privacy["mailbox_link_id"], l2.to_string());
+
+    // 2. Selected-mode on L2 -> disconnect L2 -> connect L3 -> PUT /policy (ReplaceRules & EnableAll)
+    let token = request(&app, "owner", "/policy", None).await.1["token"].clone();
+    let set_rules_l2 = json!({
+        "if_policy": token,
+        "request_id": Uuid::now_v7(),
+        "change": {
+            "action": "replace_rules",
+            "rules": {"schema_version": 1, "include": [{"kind": "domain", "domain": "client.example.com"}]}
+        }
+    });
+    let (status, l2_policy) = request(&app, "owner", "/policy", Some(set_rules_l2)).await;
+    assert_eq!(status, StatusCode::OK, "{l2_policy}");
+    let l2_incarnation = l2_policy["token"]["consent_incarnation"].clone();
+
+    sqlx::query!(
+        "UPDATE email_links SET is_sync_active = FALSE, disconnect_requested_at = now() WHERE id = $1",
+        l2
+    )
+    .execute(&pool)
+    .await?;
+    let l3 = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, 'fa-http-l3', 'owner@example.com', 'IMAP')"#,
+        l3,
+        OWNER
+    )
+    .execute(&pool)
+    .await?;
+
+    let (status, l3_view) = request(&app, "owner", "/policy", None).await;
+    assert_eq!(status, StatusCode::OK, "{l3_view}");
+    assert_eq!(l3_view["link_id"], l3.to_string());
+    assert_eq!(l3_view["enabled"], false);
+    assert_eq!(l3_view["mode"], "all");
+    assert!(l3_view["rules"].is_null());
+
+    let enable_l3 = json!({
+        "if_policy": l3_view["token"],
+        "request_id": Uuid::now_v7(),
+        "change": {"action": "enable_all"}
+    });
+    let (status, l3_policy) = request(&app, "owner", "/policy", Some(enable_l3)).await;
+    assert_eq!(status, StatusCode::OK, "{l3_policy}");
+    let l3_incarnation = l3_policy["token"]["consent_incarnation"].clone();
+    assert_ne!(l3_incarnation, l2_incarnation);
+
+    // 3. All-mode on L3 -> disconnect L3 -> connect L4 -> SetConsent keeps incarnation/audit separate
+    sqlx::query!(
+        "UPDATE email_links SET is_sync_active = FALSE, disconnect_requested_at = now() WHERE id = $1",
+        l3
+    )
+    .execute(&pool)
+    .await?;
+    let l4 = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, 'fa-http-l4', 'owner@example.com', 'GMAIL')"#,
+        l4,
+        OWNER
+    )
+    .execute(&pool)
+    .await?;
+    let (status, _) = request(
+        &app,
+        "owner",
+        "/crm/email-privacy",
+        Some(json!({"action": "set_consent", "enabled": true, "link_id": l4})),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    let l4_incarnation = sqlx::query_scalar!(
+        "SELECT consent_incarnation FROM crm_email_consent WHERE team_id = $1 AND user_id = $2",
+        team,
+        OWNER
+    )
+    .fetch_one(&pool)
+    .await?;
+    assert!(l4_incarnation.is_none());
     Ok(())
 }
