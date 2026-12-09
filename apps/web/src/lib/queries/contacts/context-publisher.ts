@@ -11,12 +11,12 @@ import {
   equalPersonFacts,
   type PersonFactPatch,
   type PersonFacts,
-  stripEmailFrecency,
+  stripPolicy9PersonFacts,
 } from './context-facts';
 import {
-  EMAIL_RECIPIENT_POLICY_VERSION,
   knownPeoplePolicy,
   probePeoplePolicy,
+  UNIFIED_PEOPLE_POLICY_VERSION,
 } from './host-policy';
 
 export class ContactContextCanceled extends Error {
@@ -43,7 +43,7 @@ export class ContactContextPublisher {
   private epoch: string | undefined;
   private stopped = false;
   private unsupported = false;
-  private pendingEmailFrecencyRepair = false;
+  private pendingPolicy9FactsRepair = false;
   private running: Promise<ContactContextPublishState> | undefined;
 
   constructor(
@@ -53,14 +53,21 @@ export class ContactContextPublisher {
     private readonly current: () => boolean
   ) {}
 
-  private supportsEmailFrecency(): boolean {
+  private supportsPolicy9Facts(): boolean {
     return (
-      (knownPeoplePolicy(this.cache) ?? 0) >= EMAIL_RECIPIENT_POLICY_VERSION
+      (knownPeoplePolicy(this.cache) ?? 0) >= UNIFIED_PEOPLE_POLICY_VERSION
     );
   }
 
   private wireFacts(facts: PersonFacts): PersonFacts {
-    return this.supportsEmailFrecency() ? facts : stripEmailFrecency(facts);
+    return this.supportsPolicy9Facts() ? facts : stripPolicy9PersonFacts(facts);
+  }
+
+  private hasOmittedPolicy9Facts(raw: PersonFacts, wire: PersonFacts): boolean {
+    return (
+      (raw.macroFrecencyMs != null && wire.macroFrecencyMs === undefined) ||
+      (raw.emailFrecencyMs != null && wire.emailFrecencyMs === undefined)
+    );
   }
 
   private markDirty(id: string): void {
@@ -76,7 +83,7 @@ export class ContactContextPublisher {
   }
 
   get needsPolicyRepair(): boolean {
-    return this.pendingEmailFrecencyRepair;
+    return this.pendingPolicy9FactsRepair;
   }
 
   replace(source: ReadonlyMap<string, PersonFacts> | undefined): void {
@@ -86,7 +93,7 @@ export class ContactContextPublisher {
     if (!source || !previous) {
       this.continuity++;
       this.full = true;
-      this.pendingEmailFrecencyRepair = false;
+      this.pendingPolicy9FactsRepair = false;
       this.dirty.clear();
       return;
     }
@@ -107,7 +114,7 @@ export class ContactContextPublisher {
   dispose(): void {
     this.stopped = true;
     this.source = undefined;
-    this.pendingEmailFrecencyRepair = false;
+    this.pendingPolicy9FactsRepair = false;
     this.dirty.clear();
   }
 
@@ -154,8 +161,8 @@ export class ContactContextPublisher {
       const updates = batch.map(([userId]) => {
         const raw = this.source?.get(userId) ?? EMPTY_PERSON_FACTS;
         const facts = this.wireFacts(raw);
-        if (raw.emailFrecencyMs != null && facts.emailFrecencyMs === undefined)
-          this.pendingEmailFrecencyRepair = true;
+        if (this.hasOmittedPolicy9Facts(raw, facts))
+          this.pendingPolicy9FactsRepair = true;
         return { userId, facts };
       });
       await this.write({ kind: 'patch', updates }, epoch, continuity, span);
@@ -165,11 +172,11 @@ export class ContactContextPublisher {
     }
   }
 
-  private async repairOmittedEmailFrecency(
+  private async repairOmittedPolicy9Facts(
     continuity: number,
     probedThisFlush: boolean
   ): Promise<boolean> {
-    if (!this.pendingEmailFrecencyRepair) return probedThisFlush;
+    if (!this.pendingPolicy9FactsRepair) return probedThisFlush;
     let probed = probedThisFlush;
     if (
       knownPeoplePolicy(this.cache) === undefined &&
@@ -182,10 +189,11 @@ export class ContactContextPublisher {
     }
     const policy = knownPeoplePolicy(this.cache);
     if (policy === undefined) return probed;
-    this.pendingEmailFrecencyRepair = false;
-    if (policy >= EMAIL_RECIPIENT_POLICY_VERSION && this.source) {
+    this.pendingPolicy9FactsRepair = false;
+    if (policy >= UNIFIED_PEOPLE_POLICY_VERSION && this.source) {
       for (const [id, facts] of this.source) {
-        if (facts.emailFrecencyMs != null) this.markDirty(id);
+        if (facts.macroFrecencyMs != null || facts.emailFrecencyMs != null)
+          this.markDirty(id);
       }
     }
     return probed;
@@ -196,7 +204,7 @@ export class ContactContextPublisher {
     const source = this.source;
     if (!source) return;
     this.full = false;
-    this.pendingEmailFrecencyRepair = false;
+    this.pendingPolicy9FactsRepair = false;
     this.dirty.clear(); // this snapshot covers all currently queued source values
     const state = await span.run(() => this.cache.context(this.scope));
     this.assertActive(continuity);
@@ -221,8 +229,8 @@ export class ContactContextPublisher {
     for (const [userId, facts] of source) {
       if (this.full) return; // overflow supersedes the incomplete snapshot
       const wire = this.wireFacts(facts);
-      if (facts.emailFrecencyMs != null && wire.emailFrecencyMs === undefined)
-        this.pendingEmailFrecencyRepair = true;
+      if (this.hasOmittedPolicy9Facts(facts, wire))
+        this.pendingPolicy9FactsRepair = true;
       updates.push({ userId, facts: wire });
       if (updates.length === MAX_PEOPLE_BATCH) {
         await this.write({ kind: 'patch', updates }, epoch, continuity, span);
@@ -249,7 +257,7 @@ export class ContactContextPublisher {
             if (this.full || !this.epoch) await this.snapshot(continuity, span);
             else await this.patchDirty(this.epoch, continuity, span);
             if (this.unsupported) return 'unsupported';
-            probed = await this.repairOmittedEmailFrecency(continuity, probed);
+            probed = await this.repairOmittedPolicy9Facts(continuity, probed);
           } while (this.full || this.dirty.size);
           return 'ready';
         } catch (error) {

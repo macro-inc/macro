@@ -22,19 +22,24 @@ pub const MAX_PEOPLE_BATCH: usize = 500;
 /// Version 8 lets the list group decide before exact over word-prefix: among
 /// names starting with the query, the group, then exact before word-prefix,
 /// then recency. Without a list order it ranks as version 7 does.
-/// Version 9 adds `PeopleMode::EmailRecipient` and optional
-/// `PersonFacts.email_frecency_ms`: single-term `@`-less queries match address
-/// local parts (`ExactLocalPart`, `LocalPartPrefix`), emailed strong matches
-/// rank by pure correspondence frecency, DM-only and directory-only strong
-/// matches follow (`ExactLocalPart > ExactName > Prefix`). Other modes keep
-/// policy 8 semantics unchanged.
+/// Version 9 adds optional `PeopleSearch` surface flags (`affinity_profile`,
+/// `match_local_part`, `exclude_automated`) and optional
+/// `PersonFacts.{macro_frecency_ms, email_frecency_ms}`: email and Macro
+/// activity blend on one 30-day half-life scale across three relationship bands
+/// (people you work with, passive contacts, strangers), single-term `@`-less
+/// queries match address local parts when `match_local_part` is set, and
+/// `exclude_automated` controls automated-sender filtering independently of
+/// `mode`. Omitting `affinity_profile` keeps policy 8 mode ranking unchanged.
 pub const PEOPLE_POLICY_VERSION: u32 = 9;
-/// Band offset separating emailed correspondence scores (`>= EMAIL_RANK_BAND`)
-/// from DM-only timestamps (`1..EMAIL_RANK_BAND`) and directory-only (`0`) in
-/// `RECIPIENT_RANK` keys. Kept at `2^51` so every encoded timestamp stays below
-/// `2^52 <= JS Number.MAX_SAFE_INTEGER (2^53 - 1)` when crossing the Wasm/JSON
-/// boundary (`serde_wasm_bindgen::Serializer::json_compatible()`).
-pub const EMAIL_RANK_BAND: i64 = 1_i64 << 51;
+/// Band step (`2^50`) separating active collaborators & teammates
+/// (`>= 2 * PEOPLE_BAND_STEP`), passive Macro contacts
+/// (`PEOPLE_BAND_STEP..2 * PEOPLE_BAND_STEP`), and directory strangers (`0`).
+/// Kept at `2^50` so `3 * PEOPLE_BAND_STEP - 1 < 2^52 <= JS Number.MAX_SAFE_INTEGER`
+/// (`2^53 - 1`) across the Wasm/JSON boundary.
+pub const PEOPLE_BAND_STEP: i64 = 1_i64 << 50;
+/// Exponential decay half-life (30 days in milliseconds) shared by sent-mail
+/// and Macro collaboration effective timestamps.
+pub const PEOPLE_HALF_LIFE_MS: i64 = 30 * 86_400 * 1_000;
 /// Oldest suggestion policy a frontend still accepts. Native hosts (desktop,
 /// iOS, Android) compile this crate and update only with an app release, while
 /// the frontend ships over the air; their policy-5 windows differ only in order.
@@ -75,26 +80,107 @@ pub struct PersonFacts {
     pub direct_message: Option<DirectMessageFacts>,
     /// Connected secondary inboxes do not appear as recipient/person suggestions.
     pub secondary_inbox: bool,
-    /// Sent-mail correspondence effective timestamp (30-day half-life), used
-    /// only by `PeopleMode::EmailRecipient`. Omitted when absent so policy 5-8
-    /// hosts receive compatible base facts.
+    /// Macro collaboration effective timestamp (30-day half-life: DMs now,
+    /// shares and assignments later). Omitted when absent so policy 5-8 hosts
+    /// receive compatible base facts.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub macro_frecency_ms: Option<i64>,
+    /// Email correspondence effective timestamp (30-day half-life). Omitted
+    /// when absent so policy 5-8 hosts receive compatible base facts.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub email_frecency_ms: Option<i64>,
 }
 
-/// Encode `EmailRecipient`'s three strictly-ordered correspondence bands into
-/// one signed `RecentKey` timestamp:
-/// - Emailed (`email_frecency_ms > 0`): `EMAIL_RANK_BAND + clamped`
-/// - DM-only (`last_interaction_ms > 0`): `clamped` in `1..EMAIL_RANK_BAND`
-/// - Directory-only: `0`
-pub fn recipient_rank_timestamp(facts: &PersonFacts) -> i64 {
-    const MAX_OFFSET: i64 = EMAIL_RANK_BAND - 1;
-    if let Some(frecency) = facts.email_frecency_ms.filter(|&ms| ms > 0) {
-        EMAIL_RANK_BAND + frecency.min(MAX_OFFSET)
-    } else if let Some(dm) = facts.last_interaction_ms.filter(|&ms| ms > 0) {
-        dm.min(MAX_OFFSET)
+/// Relationship-score weighting profile for unified people ranking.
+#[derive(Clone, Copy, Debug, Serialize, Deserialize, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
+#[cfg_attr(any(test, feature = "schema"), derive(schemars::JsonSchema))]
+pub enum AffinityProfile {
+    /// DMs and Macro activity weighted 2x over email correspondence.
+    General,
+    /// Email correspondence weighted 4x over DMs and Macro activity.
+    Email,
+    /// Viewed-first one-to-one DM recency, blended 2x over email correspondence.
+    Command,
+}
+
+/// Passive or teammate baseline timestamp from `GraphqlContact.lists` when a
+/// contact has no positive correspondence frecency:
+/// - `teammates`: `2 * PEOPLE_BAND_STEP` (Band 2 floor)
+/// - `interacted` | `invited`: `PEOPLE_BAND_STEP` (Band 1)
+/// - otherwise: `None` (Band 0 = `0`)
+pub fn list_band_timestamp(lists: &std::collections::BTreeSet<&str>) -> Option<i64> {
+    if lists.contains("teammates") {
+        Some(2 * PEOPLE_BAND_STEP)
+    } else if lists.contains("interacted") || lists.contains("invited") {
+        Some(PEOPLE_BAND_STEP)
     } else {
-        0
+        None
+    }
+}
+
+fn blend_shifted_frecency(a: Option<i64>, b: Option<i64>) -> Option<i64> {
+    const MAX_OFFSET: i64 = PEOPLE_BAND_STEP - 1;
+    match (a, b) {
+        (Some(x), Some(y)) => {
+            let high = x.max(y);
+            let diff = x.abs_diff(y);
+            let bonus = if diff >= (PEOPLE_HALF_LIFE_MS as u64) * 64 {
+                0
+            } else {
+                let h = PEOPLE_HALF_LIFE_MS as f64;
+                let ratio = (-(diff as f64) / h).exp2();
+                (h * (1.0 + ratio).log2()).round() as i64
+            };
+            Some(high.saturating_add(bonus).clamp(1, MAX_OFFSET))
+        }
+        (Some(x), None) | (None, Some(x)) => Some(x.clamp(1, MAX_OFFSET)),
+        (None, None) => None,
+    }
+}
+
+/// Encode the unified three-band relationship timestamp into one signed
+/// `RecentKey` timestamp (`< 3 * 2^50 < JS Number.MAX_SAFE_INTEGER`):
+/// - Band 2 active (`blended > 0`): `2 * PEOPLE_BAND_STEP + blended`
+/// - Band 2 teammate floor (`lists` has `teammates`, 0 activity): `2 * PEOPLE_BAND_STEP`
+/// - Band 1 passive (`lists` has `interacted` or `invited`, 0 activity): `PEOPLE_BAND_STEP`
+/// - Band 0 stranger: `0`
+pub fn people_rank_timestamp(
+    profile: AffinityProfile,
+    facts: &PersonFacts,
+    lists: &std::collections::BTreeSet<&str>,
+) -> i64 {
+    const MAX_INPUT: i64 = PEOPLE_BAND_STEP - 1 - 3 * PEOPLE_HALF_LIFE_MS;
+    let base_macro = facts
+        .macro_frecency_ms
+        .filter(|&ms| ms > 0)
+        .or_else(|| facts.last_interaction_ms.filter(|&ms| ms > 0));
+    let macro_ms = match profile {
+        AffinityProfile::Command => facts
+            .direct_message
+            .as_ref()
+            .map(|dm| dm.timestamp_ms)
+            .filter(|&ms| ms > 0)
+            .or(base_macro),
+        AffinityProfile::General | AffinityProfile::Email => base_macro,
+    };
+    let email_ms = facts.email_frecency_ms.filter(|&ms| ms > 0);
+    let (shifted_macro, shifted_email) = match profile {
+        // 4x toward email in Mail: log2(4) = 2 half-lives.
+        AffinityProfile::Email => (
+            macro_ms.map(|ms| ms.min(MAX_INPUT)),
+            email_ms.map(|ms| ms.min(MAX_INPUT) + 2 * PEOPLE_HALF_LIFE_MS),
+        ),
+        // 2x toward Macro activity elsewhere: log2(2) = 1 half-life.
+        AffinityProfile::General | AffinityProfile::Command => (
+            macro_ms.map(|ms| ms.min(MAX_INPUT) + PEOPLE_HALF_LIFE_MS),
+            email_ms.map(|ms| ms.min(MAX_INPUT)),
+        ),
+    };
+    if let Some(blended) = blend_shifted_frecency(shifted_macro, shifted_email) {
+        2 * PEOPLE_BAND_STEP + blended
+    } else {
+        list_band_timestamp(lists).unwrap_or(0)
     }
 }
 
@@ -156,10 +242,6 @@ pub enum PeopleMode {
     Command,
     /// Name tiers and recent-first ordering, with automated-address exclusions.
     Recipient,
-    /// Email composer To/Cc/Bcc ranking: local-part matching without `@`,
-    /// pure sent-mail frecency among emailed strong matches, DM-only and
-    /// directory-only bands below, and automated-address exclusions.
-    EmailRecipient,
     /// Name tiers and user interaction recency for personal mentions.
     Mention,
     /// Name tiers and personal recency; empty browsing pins self.
@@ -206,6 +288,19 @@ pub struct PeopleSearch {
     /// last; with no groups, nobody is listed. The empty-browse self pin stays.
     #[serde(default, skip_serializing_if = "std::ops::Not::not")]
     pub only_listed: bool,
+    /// Unified 3-band relationship blending profile (`general`, `email`,
+    /// `command`). Omitted on policy 5-8 hosts and unmoved surfaces, which keep
+    /// policy 8 mode ranking.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub affinity_profile: Option<AffinityProfile>,
+    /// Promote single-term `@`-less matches on the address local part to strong
+    /// match stages (`ExactLocalPart`, `LocalPartPrefix`). Defaults to `false`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub match_local_part: Option<bool>,
+    /// Hide automated recipient mailboxes (`noreply@`, `notifications@`) unless
+    /// typed as an explicit full address. Defaults to `mode == Recipient`.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub exclude_automated: Option<bool>,
 }
 
 /// Fully materialized winning person; neither the cache key nor DM id replaces user_id.

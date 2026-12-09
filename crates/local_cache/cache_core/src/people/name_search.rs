@@ -24,14 +24,14 @@ pub enum NameStage {
     /// Literal per-term containment in a name, never arbitrary gaps.
     Contains,
     /// Single-term query without `@` prefixes the address's local part
-    /// (`PeopleMode::EmailRecipient` only).
+    /// (when `match_local_part` is enabled).
     LocalPartPrefix,
     /// Every query word prefixes a name word.
     WordPrefix,
     /// Exact normalized full name, or a one-term query equal to the first name.
     ExactName,
     /// Single-term query without `@` equals the address's local part
-    /// (`PeopleMode::EmailRecipient` only).
+    /// (when `match_local_part` is enabled).
     ExactLocalPart,
     /// An incomplete typed address prefixes the actual email.
     EmailPrefix,
@@ -78,47 +78,18 @@ impl NameSearch {
     /// Classify normalized name and canonical identity; callers establish
     /// membership before invoking this method or exposing the label.
     pub fn classify(&self, normalized_name: &str, user: &MacroUserIdStr<'_>) -> Option<NameStage> {
-        match self {
-            Self::Identity(id) => (id.as_ref() == user.as_ref()).then_some(NameStage::Identity),
-            Self::EmailPrefix(prefix) => user
-                .email_str()
-                .starts_with(prefix)
-                .then_some(NameStage::EmailPrefix),
-            Self::Name(query) => {
-                let name_stage =
-                    query
-                        .classify_normalized(normalized_name)
-                        .map(|tier| match tier {
-                            NameMatch::Browse => NameStage::Browse,
-                            NameMatch::Contains => NameStage::Contains,
-                            NameMatch::WordPrefix => NameStage::WordPrefix,
-                            NameMatch::Exact => NameStage::ExactName,
-                        });
-                if name_stage.is_some() {
-                    return name_stage;
-                }
-
-                // People also look someone up by part of their address: a
-                // local part that differs from their name, or a domain. That
-                // ranks below every name match. Storage mirrors this with a
-                // LIKE over the `email_lower` fact.
-                let email = user.email_str();
-                query
-                    .normalized()
-                    .split_whitespace()
-                    .all(|term| email.contains(term))
-                    .then_some(NameStage::Address)
-            }
-        }
+        self.classify_with_options(normalized_name, user, false)
     }
 
-    /// Email composer classification: promotes single-term `@`-less queries
-    /// matching the address local part (`ExactLocalPart`, `LocalPartPrefix`)
-    /// while leaving domain/mid-address hits in `Address`.
-    pub fn classify_email_recipient(
+    /// Classify normalized name and canonical identity, optionally promoting
+    /// single-term `@`-less queries matching the address local part
+    /// (`ExactLocalPart`, `LocalPartPrefix`) while leaving domain/mid-address
+    /// hits in `Address`.
+    pub fn classify_with_options(
         &self,
         normalized_name: &str,
         user: &MacroUserIdStr<'_>,
+        match_local_part: bool,
     ) -> Option<NameStage> {
         match self {
             Self::Identity(id) => (id.as_ref() == user.as_ref()).then_some(NameStage::Identity),
@@ -127,6 +98,27 @@ impl NameSearch {
                 .starts_with(prefix)
                 .then_some(NameStage::EmailPrefix),
             Self::Name(query) => {
+                if !match_local_part {
+                    let name_stage =
+                        query
+                            .classify_normalized(normalized_name)
+                            .map(|tier| match tier {
+                                NameMatch::Browse => NameStage::Browse,
+                                NameMatch::Contains => NameStage::Contains,
+                                NameMatch::WordPrefix => NameStage::WordPrefix,
+                                NameMatch::Exact => NameStage::ExactName,
+                            });
+                    if name_stage.is_some() {
+                        return name_stage;
+                    }
+                    let email = user.email_str();
+                    return query
+                        .normalized()
+                        .split_whitespace()
+                        .all(|term| email.contains(term))
+                        .then_some(NameStage::Address);
+                }
+
                 let normalized = query.normalized();
                 if normalized.is_empty() {
                     return Some(NameStage::Browse);

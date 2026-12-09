@@ -2,8 +2,8 @@ use super::*;
 use cache_core::{
     engine::{Engine, HydrationScope},
     people::{
-        ContextAction, ContextUpdate, PeopleMode, PeopleSearch, PeopleSearchResult,
-        PersonFactPatch, PersonFacts,
+        AffinityProfile, ContextAction, ContextUpdate, PeopleMode, PeopleSearch,
+        PeopleSearchResult, PersonFactPatch, PersonFacts,
     },
     value::CacheValue,
 };
@@ -113,6 +113,9 @@ fn request(scope: &HydrationScope, query: &str, mode: PeopleMode) -> PeopleSearc
         cursor: None,
         list_priority: vec![],
         only_listed: false,
+        affinity_profile: None,
+        match_local_part: None,
+        exclude_automated: None,
     }
 }
 async fn reference(
@@ -144,9 +147,12 @@ async fn parity(
     assert_eq!(
         serde_json::to_value(&indexed).unwrap(),
         serde_json::to_value(reference).unwrap(),
-        "{} {:?}",
+        "{} {:?} {:?} {:?} {:?}",
         request.query,
-        request.mode
+        request.mode,
+        request.affinity_profile,
+        request.match_local_part,
+        request.exclude_automated
     );
     indexed
 }
@@ -469,6 +475,7 @@ fn current_epoch_overrides_inboxes_and_dm_aliases_do_not_weaken_membership() {
                         name: "Shared DM".into(),
                         timestamp_ms: 200,
                     }),
+                    macro_frecency_ms: None,
                     email_frecency_ms: None,
                 },
             });
@@ -756,7 +763,6 @@ fn list_groups_match_complete_scan_with_small_groups_and_continuations() {
                 for mode in [
                     PeopleMode::Command,
                     PeopleMode::Recipient,
-                    PeopleMode::EmailRecipient,
                     PeopleMode::Mention,
                     PeopleMode::Property,
                 ] {
@@ -1003,39 +1009,104 @@ fn list_group_leads_exact_over_word_prefix_on_broad_and_sparse_reads() {
     });
 }
 
+fn record_with_lists(user: &str, name: &str, lists: &[&str]) -> Record {
+    let mut rec = record(user, name);
+    rec.fields.insert(
+        "lists".into(),
+        CacheValue::List(
+            lists
+                .iter()
+                .map(|&l| CacheValue::String(l.into()))
+                .collect(),
+        ),
+    );
+    rec
+}
+
+fn email_request(scope: &HydrationScope, query: &str, exclude_automated: bool) -> PeopleSearch {
+    let mut req = request(scope, query, PeopleMode::Recipient);
+    req.affinity_profile = Some(AffinityProfile::Email);
+    req.match_local_part = Some(true);
+    req.exclude_automated = Some(exclude_automated);
+    req
+}
+
 #[test]
-fn email_recipient_indexed_parity_frecency_and_local_part_at_scale() {
+fn unified_indexed_parity_bands_blending_and_options_at_scale() {
     block_on(async {
+        const NOW: i64 = 1_796_500_000_000;
+        const DAY: i64 = 86_400 * 1_000;
+
         let (engine, scope) = seed(2_500).await;
         let mut storage = engine.into_storage();
         let mut extra = vec![
             (
                 key("macro|teo@example.com"),
-                record("macro|teo@example.com", "Platymantis Lawtoni"),
+                record_with_lists("macro|teo@example.com", "Platymantis Lawtoni", &["gmail"]),
             ),
             (
                 key("macro|teo+qa@example.com"),
-                record("macro|teo+qa@example.com", "Teo QA"),
+                record_with_lists("macro|teo+qa@example.com", "Teo QA", &["gmail"]),
             ),
             (
                 key("macro|jdoe@example.com"),
-                record("macro|jdoe@example.com", "Jordan Doe"),
+                record_with_lists("macro|jdoe@example.com", "Jordan Doe", &["gmail"]),
             ),
             (
                 key("macro|jdo@example.com"),
-                record("macro|jdo@example.com", "Jdo Once"),
+                record_with_lists("macro|jdo@example.com", "Jdo Stale", &["gmail"]),
             ),
             (
                 key("macro|jdo.dm@example.com"),
-                record("macro|jdo.dm@example.com", "Jdo Dm"),
+                record_with_lists(
+                    "macro|jdo.dm@example.com",
+                    "Jdo Dm",
+                    &["teammates", "interacted"],
+                ),
+            ),
+            // Quiet teammate (no PersonFacts, only `teammates` list -> Band 2 floor via BAND_RANK)
+            (
+                key("macro|jdo.team@example.com"),
+                record_with_lists(
+                    "macro|jdo.team@example.com",
+                    "Jdoer Teammate",
+                    &["teammates"],
+                ),
+            ),
+            // Passive contact (no PersonFacts, only `interacted` list -> Band 1 via BAND_RANK)
+            (
+                key("macro|jdo.passive@example.com"),
+                record_with_lists(
+                    "macro|jdo.passive@example.com",
+                    "Jdoer Passive",
+                    &["interacted"],
+                ),
+            ),
+            // Band 0 exact-name stranger
+            (
+                key("macro|jdo.exact.stranger@example.com"),
+                record_with_lists("macro|jdo.exact.stranger@example.com", "Jdo", &["gmail"]),
+            ),
+            // Band 2 active Contains-only match (must stay below Band 0 exact-name stranger)
+            (
+                key("macro|contains.active@example.com"),
+                record_with_lists(
+                    "macro|contains.active@example.com",
+                    "Ajdoz Collaborator",
+                    &["teammates"],
+                ),
             ),
             (
                 key("macro|noreply-jdo@example.com"),
-                record("macro|noreply-jdo@example.com", "Jdo Automated"),
+                record_with_lists("macro|noreply-jdo@example.com", "Jdo Automated", &["gmail"]),
             ),
             (
                 key("macro|corp@jdo-domain.example.com"),
-                record("macro|corp@jdo-domain.example.com", "Domain Match"),
+                record_with_lists(
+                    "macro|corp@jdo-domain.example.com",
+                    "Domain Match",
+                    &["gmail"],
+                ),
             ),
         ];
         // Add 200 single-domain directory coworkers starting with "Teo" and "Jdo"
@@ -1066,25 +1137,38 @@ fn email_recipient_indexed_parity_frecency_and_local_part_at_scale() {
                                 last_interaction_ms: None,
                                 direct_message: None,
                                 secondary_inbox: false,
-                                email_frecency_ms: Some(1_796_000_000_000),
+                                macro_frecency_ms: None,
+                                email_frecency_ms: Some(NOW - 7 * DAY),
                             },
                         },
                         PersonFactPatch {
                             user_id: "macro|jdo@example.com".try_into().unwrap(),
                             facts: PersonFacts {
-                                last_interaction_ms: Some(1_795_999_999_999),
+                                last_interaction_ms: None,
                                 direct_message: None,
                                 secondary_inbox: false,
-                                email_frecency_ms: Some(1_790_000_000_000),
+                                macro_frecency_ms: None,
+                                email_frecency_ms: Some(NOW - 540 * DAY),
                             },
                         },
                         PersonFactPatch {
                             user_id: "macro|jdo.dm@example.com".try_into().unwrap(),
                             facts: PersonFacts {
-                                last_interaction_ms: Some(1_796_500_000_000),
+                                last_interaction_ms: Some(NOW),
                                 direct_message: None,
                                 secondary_inbox: false,
+                                macro_frecency_ms: Some(NOW),
                                 email_frecency_ms: None,
+                            },
+                        },
+                        PersonFactPatch {
+                            user_id: "macro|contains.active@example.com".try_into().unwrap(),
+                            facts: PersonFacts {
+                                last_interaction_ms: Some(NOW),
+                                direct_message: None,
+                                secondary_inbox: false,
+                                macro_frecency_ms: Some(NOW),
+                                email_frecency_ms: Some(NOW),
                             },
                         },
                         PersonFactPatch {
@@ -1093,7 +1177,8 @@ fn email_recipient_indexed_parity_frecency_and_local_part_at_scale() {
                                 last_interaction_ms: None,
                                 direct_message: None,
                                 secondary_inbox: false,
-                                email_frecency_ms: Some(1_796_999_000_000),
+                                macro_frecency_ms: None,
+                                email_frecency_ms: Some(NOW),
                             },
                         },
                     ],
@@ -1103,13 +1188,8 @@ fn email_recipient_indexed_parity_frecency_and_local_part_at_scale() {
             .unwrap();
 
         // Exact local-part match without @ ("teo") surfaces teo@example.com #1
-        // above 200+ Teo* directory matches, while PeopleMode::Recipient stays unchanged.
-        let teo_page = parity(
-            &mut engine,
-            &request(&scope, "teo", PeopleMode::EmailRecipient),
-            EPOCH,
-        )
-        .await;
+        // above 200+ Teo* directory matches, while unmoved PeopleMode::Recipient stays unchanged.
+        let teo_page = parity(&mut engine, &email_request(&scope, "teo", true), EPOCH).await;
         let PeopleSearchResult::Page { people, .. } = teo_page else {
             panic!("page");
         };
@@ -1118,73 +1198,111 @@ fn email_recipient_indexed_parity_frecency_and_local_part_at_scale() {
         assert_eq!(people[1].user_id.as_ref(), "macro|teo+qa@example.com");
         assert_eq!(people[1].match_rank, 3);
 
-        // Frequent correspondent typed by local-part prefix ("jdo", "j") ranks #1.
-        for q in ["jdo", "j"] {
-            let page = parity(
-                &mut engine,
-                &request(&scope, q, PeopleMode::EmailRecipient),
-                EPOCH,
-            )
-            .await;
-            let PeopleSearchResult::Page { people, .. } = page else {
-                panic!("page");
-            };
-            assert_eq!(
-                people[0].user_id.as_ref(),
-                "macro|jdoe@example.com",
-                "query={q}"
-            );
-            assert_eq!(people[0].match_rank, 8, "query={q}");
-            assert_eq!(
-                people[1].user_id.as_ref(),
-                "macro|jdo@example.com",
-                "query={q}"
-            );
-            assert_eq!(people[1].match_rank, 8, "query={q}");
-            assert_eq!(
-                people[2].user_id.as_ref(),
-                "macro|jdo.dm@example.com",
-                "query={q}"
-            );
-            assert!(
-                !people
-                    .iter()
-                    .any(|p| p.user_id.as_ref() == "macro|noreply-jdo@example.com")
-            );
-        }
+        // Pin both band edges & 4x email blending at scale:
+        // 1. Active Band 2 (weekly email > daily DM > 18mo email)
+        // 2. Quiet Band 2 teammate prefix (`jdo.team`) > Band 1 passive prefix (`jdo.passive`)
+        //    > Band 0 exact-name stranger (`jdo.exact.stranger`)
+        // 3. Band 0 exact-name stranger (`jdo.exact.stranger`) and all 200 Band 0 strong prefixes
+        //    > Band 2 Contains-only (`contains.active`)!
+        let jdo_page = parity(&mut engine, &email_request(&scope, "jdo", true), EPOCH).await;
+        let PeopleSearchResult::Page { people, .. } = jdo_page else {
+            panic!("page");
+        };
+        assert_eq!(people[0].user_id.as_ref(), "macro|jdoe@example.com");
+        assert_eq!(people[1].user_id.as_ref(), "macro|jdo.dm@example.com");
+        assert_eq!(people[2].user_id.as_ref(), "macro|jdo@example.com");
+        assert_eq!(people[3].user_id.as_ref(), "macro|jdo.team@example.com");
+        assert_eq!(people[4].user_id.as_ref(), "macro|jdo.passive@example.com");
+        assert_eq!(
+            people[5].user_id.as_ref(),
+            "macro|jdo.exact.stranger@example.com"
+        );
+        assert!(
+            !people
+                .iter()
+                .any(|p| p.user_id.as_ref() == "macro|noreply-jdo@example.com")
+        );
+        assert!(
+            !people
+                .iter()
+                .any(|p| p.user_id.as_ref() == "macro|contains.active@example.com"),
+            "Band 2 Contains-only match must rank below all 200+ Band 0 strong matches"
+        );
 
-        // Full pagination parity across every query shape (including empty browse,
-        // local-part exact/prefix, multi-word, incomplete @, full identity, and domain).
-        for query in [
-            "",
-            "teo",
-            "jdo",
-            "j",
-            "jordan d",
-            "teo@",
-            "teo@example.com",
-            "noreply-jdo@example.com",
-            "jdo-domain",
+        // Mail search (`exclude_automated = false`) surfaces automated senders while composer hides them.
+        let search_page =
+            parity(&mut engine, &email_request(&scope, "noreply", false), EPOCH).await;
+        let PeopleSearchResult::Page {
+            people: search_people,
+            ..
+        } = search_page
+        else {
+            panic!("page");
+        };
+        assert_eq!(
+            search_people[0].user_id.as_ref(),
+            "macro|noreply-jdo@example.com"
+        );
+        let compose_page =
+            parity(&mut engine, &email_request(&scope, "noreply", true), EPOCH).await;
+        let PeopleSearchResult::Page {
+            people: compose_people,
+            ..
+        } = compose_page
+        else {
+            panic!("page");
+        };
+        assert!(compose_people.is_empty());
+
+        // Differential pagination parity across all option combinations & query shapes.
+        for profile in [
+            None,
+            Some(AffinityProfile::General),
+            Some(AffinityProfile::Email),
+            Some(AffinityProfile::Command),
         ] {
-            let mut req = request(&scope, query, PeopleMode::EmailRecipient);
-            req.limit = 2;
-            for _ in 0..5 {
-                let PeopleSearchResult::Page { next_cursor, .. } =
-                    parity(&mut engine, &req, EPOCH).await
-                else {
-                    panic!("page");
-                };
-                if next_cursor.is_none() {
-                    break;
+            for (match_local, exclude_auto, mode) in [
+                (Some(true), Some(true), PeopleMode::Recipient),
+                (Some(true), Some(false), PeopleMode::Recipient),
+                (Some(false), Some(true), PeopleMode::Property),
+                (None, None, PeopleMode::Command),
+            ] {
+                for query in [
+                    "",
+                    "teo",
+                    "jdo",
+                    "j",
+                    "jordan d",
+                    "jdo@",
+                    "teo@example.com",
+                    "noreply-jdo@example.com",
+                    "ajdoz",
+                    "jdo-domain",
+                ] {
+                    let mut req = request(&scope, query, mode);
+                    req.affinity_profile = profile;
+                    req.match_local_part = match_local;
+                    req.exclude_automated = exclude_auto;
+                    req.limit = 2;
+                    for _ in 0..5 {
+                        let PeopleSearchResult::Page { next_cursor, .. } =
+                            parity(&mut engine, &req, EPOCH).await
+                        else {
+                            panic!("page");
+                        };
+                        if next_cursor.is_none() {
+                            break;
+                        }
+                        req.cursor = next_cursor;
+                    }
                 }
-                req.cursor = next_cursor;
             }
         }
     });
 }
 
 #[test]
-fn email_recipient_sql_cost_is_bounded_at_n_and_2n() {
+fn unified_people_sql_cost_is_bounded_at_n_and_2n() {
     block_on(async {
         let mut metrics = Vec::new();
         for n in [2_000_usize, 4_000_usize] {
@@ -1220,6 +1338,7 @@ fn email_recipient_sql_cost_is_bounded_at_n_and_2n() {
                                     last_interaction_ms: None,
                                     direct_message: None,
                                     secondary_inbox: false,
+                                    macro_frecency_ms: Some(1_794_000_000_000 + i as i64 * 1_000),
                                     email_frecency_ms: Some(1_795_000_000_000 + i as i64 * 1_000),
                                 },
                             })
@@ -1229,6 +1348,7 @@ fn email_recipient_sql_cost_is_bounded_at_n_and_2n() {
                                     last_interaction_ms: None,
                                     direct_message: None,
                                     secondary_inbox: false,
+                                    macro_frecency_ms: None,
                                     email_frecency_ms: Some(1_796_000_000_000),
                                 },
                             }])
@@ -1240,7 +1360,7 @@ fn email_recipient_sql_cost_is_bounded_at_n_and_2n() {
 
             let conn = engine.storage().connection();
             // 1. ExactLocalPart seed ("teo" -> email_lower prefix "teo@")
-            let teo_req = request(&scope, "teo", PeopleMode::EmailRecipient);
+            let teo_req = email_request(&scope, "teo", true);
             let teo_read =
                 NameSearchRead::new(&teo_req, EPOCH, engine.people_read_version()).unwrap();
             let teo_seed = sql::seeds(&teo_read, NameStage::ExactLocalPart).remove(0);
@@ -1263,7 +1383,7 @@ fn email_recipient_sql_cost_is_bounded_at_n_and_2n() {
             );
 
             // 2. LocalPartPrefix seed ("jdo" -> email_lower prefix "jdo")
-            let jdo_req = request(&scope, "jdo", PeopleMode::EmailRecipient);
+            let jdo_req = email_request(&scope, "jdo", true);
             let jdo_read =
                 NameSearchRead::new(&jdo_req, EPOCH, engine.people_read_version()).unwrap();
             let jdo_seed = sql::seeds(&jdo_read, NameStage::LocalPartPrefix).remove(0);
@@ -1289,45 +1409,57 @@ fn email_recipient_sql_cost_is_bounded_at_n_and_2n() {
                 "LocalPartPrefix at N={n} took {jdo_steps} VM steps"
             );
 
-            // 3. RECIPIENT_RANK ordered scan ("j" over emailed contacts, stopping after 51 winners)
-            let j_req = request(&scope, "j", PeopleMode::EmailRecipient);
+            // 3. EMAIL_RANK & RELATIONSHIP_RANK ordered scans ("j" over active contacts, stopping after 51 winners)
+            let j_req = email_request(&scope, "j", true);
             let j_read = NameSearchRead::new(&j_req, EPOCH, engine.people_read_version()).unwrap();
-            let mut p = sql::Params::default();
-            let attr = p.bind(text(names::RECIPIENT_RANK));
-            let epoch_prefix = EPOCH.as_bytes().to_vec();
-            let low = p.bind(Value::from_blob(epoch_prefix.clone()));
-            let high = p.bind(Value::from_blob(prefix_end(&epoch_prefix).unwrap()));
-            let scope_sql = sql::scope(&mut p, &j_read, true);
-            let filter_sql = sql::matches(&mut p, &j_read, NameStage::LocalPartPrefix);
-            let rank_sql = crate::sql!(
-                "SELECT r.__typename,r.id,r.value,rank.value FROM exact_facts rank INDEXED BY exact_facts_lookup_idx CROSS JOIN index_documents d ON d.id=rank.document_id {join} WHERE rank.attribute={attr} AND rank.value>={low} AND rank.value<{high} AND {scope_sql} AND {filter_sql} ORDER BY rank.value LIMIT 51",
-                join = sql::RECORD_JOIN,
-                attr,
-                low,
-                high,
-                scope_sql,
-                filter_sql
-            );
-            let rank_plan = explain_plan(&conn, &rank_sql, p.values.clone());
-            assert!(
-                rank_plan
-                    .iter()
-                    .any(|line| line.contains("exact_facts_lookup_idx")),
-                "RECIPIENT_RANK ordered scan must seek exact_facts_lookup_idx: {rank_plan:?}"
-            );
-            let mut rank_stmt = driver::prepare(&conn, &rank_sql).unwrap();
-            let rank_rows = driver::query_prepared(&mut rank_stmt, p.values).unwrap();
-            assert_eq!(rank_rows.len(), 51);
-            let rank_steps = rank_stmt.metrics().vm_steps;
-            assert!(
-                rank_steps < 50_000,
-                "RECIPIENT_RANK ordered scan at N={n} took {rank_steps} VM steps"
-            );
+            let mut rank_step_pair = [0_u64; 2];
+            for (idx, attr_name) in [names::EMAIL_RANK, names::RELATIONSHIP_RANK]
+                .into_iter()
+                .enumerate()
+            {
+                let mut p = sql::Params::default();
+                let attr = p.bind(text(attr_name));
+                let epoch_prefix = EPOCH.as_bytes().to_vec();
+                let low = p.bind(Value::from_blob(epoch_prefix.clone()));
+                let high = p.bind(Value::from_blob(prefix_end(&epoch_prefix).unwrap()));
+                let scope_sql = sql::scope(&mut p, &j_read, true);
+                let filter_sql = sql::matches(&mut p, &j_read, NameStage::LocalPartPrefix);
+                let rank_sql = crate::sql!(
+                    "SELECT r.__typename,r.id,r.value,rank.value FROM exact_facts rank INDEXED BY exact_facts_lookup_idx CROSS JOIN index_documents d ON d.id=rank.document_id {join} WHERE rank.attribute={attr} AND rank.value>={low} AND rank.value<{high} AND {scope_sql} AND {filter_sql} ORDER BY rank.value LIMIT 51",
+                    join = sql::RECORD_JOIN,
+                    attr,
+                    low,
+                    high,
+                    scope_sql,
+                    filter_sql
+                );
+                let rank_plan = explain_plan(&conn, &rank_sql, p.values.clone());
+                assert!(
+                    rank_plan
+                        .iter()
+                        .any(|line| line.contains("exact_facts_lookup_idx")),
+                    "{attr_name} ordered scan must seek exact_facts_lookup_idx: {rank_plan:?}"
+                );
+                let mut rank_stmt = driver::prepare(&conn, &rank_sql).unwrap();
+                let rank_rows = driver::query_prepared(&mut rank_stmt, p.values).unwrap();
+                assert_eq!(rank_rows.len(), 51);
+                let rank_steps = rank_stmt.metrics().vm_steps;
+                assert!(
+                    rank_steps < 50_000,
+                    "{attr_name} ordered scan at N={n} took {rank_steps} VM steps"
+                );
+                rank_step_pair[idx] = rank_steps;
+            }
 
-            metrics.push((n, teo_steps, jdo_steps, rank_steps));
+            metrics.push((
+                n,
+                teo_steps,
+                jdo_steps,
+                rank_step_pair[0],
+                rank_step_pair[1],
+            ));
         }
         eprintln!("CACHE_COST_METRICS: {metrics:?}");
-        // Work must stay O(1) (well under 2x) when background directory doubles from N to 2N.
         assert!(
             metrics[1].1 <= metrics[0].1 * 2,
             "ExactLocalPart grew >2x: {metrics:?}"
@@ -1338,7 +1470,11 @@ fn email_recipient_sql_cost_is_bounded_at_n_and_2n() {
         );
         assert!(
             metrics[1].3 <= metrics[0].3 * 2,
-            "RECIPIENT_RANK grew >2x: {metrics:?}"
+            "EMAIL_RANK grew >2x: {metrics:?}"
+        );
+        assert!(
+            metrics[1].4 <= metrics[0].4 * 2,
+            "RELATIONSHIP_RANK grew >2x: {metrics:?}"
         );
     });
 }

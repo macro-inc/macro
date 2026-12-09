@@ -68,25 +68,48 @@ afterEach(() => {
   vi.useRealTimers();
 });
 
-it('ranks frequent local-part correspondents first on server fallback in emailRecipient mode', async () => {
-  const queryClient = new QueryClient({
-    defaultOptions: { queries: { retry: false } },
-  });
+it('matches cache-core unified ranking parity on server fallback across email and general profiles, bands, and edges', async () => {
+  const NOW = 1_796_000_000_000;
+  const DAY = 86_400_000;
+  // Exact same fixture scenarios as `cache_core::people::name_search::reader::test`:
+  // - weekly emailed prefix (`jdoe@`) vs daily DM-only (`jdo.dm@`) vs 18mo stale exact local-part (`jdo@`)
+  // - quiet Band 2 teammate prefix (`jdo.teammate@`) vs Band 0 exact-name stranger (`stranger.exact@`)
+  // - Band 0 exact-name stranger vs Band 2 active `Contains`-only (`contains.active@`) vs Band 0 `Contains` vs Address-only
   const users: IUser[] = [
     {
-      id: 'macro|jdo.dir@example.com',
-      email: 'jdo.dir@example.com',
-      name: 'Jdo Directory',
+      id: 'macro|other@jdo-corp.example.com',
+      email: 'other@jdo-corp.example.com',
+      name: 'Other Person',
+    },
+    {
+      id: 'macro|contains.stranger@example.com',
+      email: 'contains.stranger@example.com',
+      name: 'Ajdonson Stranger',
+    },
+    {
+      id: 'macro|contains.active@example.com',
+      email: 'contains.active@example.com',
+      name: 'Ajdonson Active',
+    },
+    {
+      id: 'macro|stranger.exact@example.com',
+      email: 'stranger.exact@example.com',
+      name: 'Jdo',
+    },
+    {
+      id: 'macro|jdo.teammate@example.com',
+      email: 'jdo.teammate@example.com',
+      name: 'Jordan Teammate',
     },
     {
       id: 'macro|jdo.dm@example.com',
       email: 'jdo.dm@example.com',
-      name: 'Jdo Dm',
+      name: 'Jordan Chat',
     },
     {
       id: 'macro|jdo@example.com',
       email: 'jdo@example.com',
-      name: 'Jdo Once',
+      name: 'Stale Exact',
     },
     {
       id: 'macro|jdoe@example.com',
@@ -100,8 +123,16 @@ it('ranks frequent local-part correspondents first on server fallback in emailRe
       named: {
         exactLocalPart:
           request.query === 'jdo' ? ['macro|jdo@example.com'] : [],
-        exact: ['macro|jdo.dir@example.com', 'macro|jdo.dm@example.com'],
-        wordStart: ['macro|jdoe@example.com'],
+        exact: ['macro|stranger.exact@example.com'],
+        wordStart: [
+          'macro|jdoe@example.com',
+          'macro|jdo.dm@example.com',
+          'macro|jdo.teammate@example.com',
+        ],
+        contains: [
+          'macro|contains.active@example.com',
+          'macro|contains.stranger@example.com',
+        ],
       },
       query: request.query,
       source: 'server',
@@ -111,57 +142,96 @@ it('ranks frequent local-part correspondents first on server fallback in emailRe
     })
   );
 
-  let dispose!: () => void;
-  let source!: ReturnType<typeof createContactRecipientSource>;
-  createRoot((cleanup) => {
-    dispose = cleanup;
-    const [search] = createSignal('jdo');
-    const [enabled] = createSignal(true);
-    const emailScores = () =>
-      new Map<string, number>([
-        ['macro|jdoe@example.com', 1_796_000_000_000],
-        ['macro|jdo@example.com', 1_790_000_000_000],
-      ]);
-    const directMessages = () =>
-      new Map<string, DateValue>([
-        ['macro|jdo.dm@example.com', new Date(1_796_500_000_000)],
-      ]);
-    function Harness() {
-      source = createContactRecipientSource(
-        () => ({ userId: VIEWER }),
-        {
-          search,
-          enabled,
-          selfId: () => VIEWER,
-          includeSelf: () => false,
-        },
-        () => false,
-        reader,
-        undefined,
-        { mode: 'emailRecipient', emailScores, directMessages }
-      );
-      return null;
-    }
-    createComponent(QueryClientProvider, {
-      client: queryClient,
-      get children() {
-        return createComponent(Harness, {});
-      },
+  const runProfile = async (affinityProfile: 'email' | 'general') => {
+    const queryClient = new QueryClient({
+      defaultOptions: { queries: { retry: false } },
     });
-  });
+    let dispose!: () => void;
+    let source!: ReturnType<typeof createContactRecipientSource>;
+    createRoot((cleanup) => {
+      dispose = cleanup;
+      const [search] = createSignal('jdo');
+      const [enabled] = createSignal(true);
+      const emailScores = () =>
+        new Map<string, number>([
+          ['macro|jdoe@example.com', NOW - 7 * DAY],
+          ['macro|jdo@example.com', NOW - 540 * DAY],
+          ['macro|contains.active@example.com', NOW],
+          ['macro|other@jdo-corp.example.com', NOW],
+        ]);
+      const directMessages = () =>
+        new Map<string, DateValue>([
+          ['macro|jdo.dm@example.com', new Date(NOW)],
+          ['macro|contains.active@example.com', new Date(NOW)],
+        ]);
+      const teammates = () => new Set(['macro|jdo.teammate@example.com']);
+      function Harness() {
+        source = createContactRecipientSource(
+          () => ({ userId: VIEWER }),
+          {
+            search,
+            enabled,
+            selfId: () => VIEWER,
+            includeSelf: () => false,
+          },
+          () => false,
+          reader,
+          teammates,
+          {
+            affinityProfile,
+            matchLocalPart: true,
+            excludeAutomated: true,
+            emailScores,
+            directMessages,
+          }
+        );
+        return null;
+      }
+      createComponent(QueryClientProvider, {
+        client: queryClient,
+        get children() {
+          return createComponent(Harness, {});
+        },
+      });
+    });
 
-  await flush();
-  expect(source.items().map((item) => item.data.email)).toEqual([
+    await flush();
+    const emails = source.items().map((item) => item.data.email);
+    dispose();
+    queryClient.clear();
+    return emails;
+  };
+
+  // Email profile (4x email over Macro): weekly email (`jdoe@`) > daily DM (`jdo.dm@`) >
+  // 18mo stale email (`jdo@`) > quiet Band 2 teammate prefix (`jdo.teammate@`) >
+  // Band 0 exact-name stranger (`stranger.exact@`) > Band 2 Contains (`contains.active@`) >
+  // Band 0 Contains (`contains.stranger@`) > Address-only (`other@jdo-corp.example.com`).
+  expect(await runProfile('email')).toEqual([
+    'jdoe@example.com',
+    'jdo.dm@example.com',
+    'jdo@example.com',
+    'jdo.teammate@example.com',
+    'stranger.exact@example.com',
+    'contains.active@example.com',
+    'contains.stranger@example.com',
+    'other@jdo-corp.example.com',
+  ]);
+
+  // General profile (2x Macro over email): flips daily DM (`jdo.dm@`) ahead of
+  // weekly email (`jdoe@`) while keeping all band and Contains edges identical!
+  expect(await runProfile('general')).toEqual([
+    'jdo.dm@example.com',
     'jdoe@example.com',
     'jdo@example.com',
-    'jdo.dm@example.com',
-    'jdo.dir@example.com',
+    'jdo.teammate@example.com',
+    'stranger.exact@example.com',
+    'contains.active@example.com',
+    'contains.stranger@example.com',
+    'other@jdo-corp.example.com',
   ]);
-  dispose();
-  queryClient.clear();
 });
 
-it('keeps emailRecipient call-site work bounded at N and 2N and ignores unrelated writes', async () => {
+it('keeps unified email recipient call-site work bounded at N and 2N and ignores unrelated writes', async () => {
   const results: Array<{
     n: number;
     initialReads: number;
@@ -226,7 +296,12 @@ it('keeps emailRecipient call-site work bounded at N and 2N and ignores unrelate
           () => false,
           reader,
           undefined,
-          { mode: 'emailRecipient', emailScores: () => emailScoresMap }
+          {
+            affinityProfile: 'email',
+            matchLocalPart: true,
+            excludeAutomated: true,
+            emailScores: () => emailScoresMap,
+          }
         );
         return null;
       }
@@ -344,7 +419,13 @@ it('keeps name-contains matches ahead of emailed address-only matches on server 
         () => false,
         reader,
         undefined,
-        { mode: 'emailRecipient', emailScores, directMessages }
+        {
+          affinityProfile: 'email',
+          matchLocalPart: true,
+          excludeAutomated: true,
+          emailScores,
+          directMessages,
+        }
       );
       return null;
     }

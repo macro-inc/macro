@@ -39,6 +39,7 @@ fn activity_and_name_deltas_preserve_unrelated_fact_rows() {
                                 last_interaction_ms: Some(time),
                                 secondary_inbox: true,
                                 direct_message: None,
+                                macro_frecency_ms: None,
                                 email_frecency_ms: None,
                             },
                         }],

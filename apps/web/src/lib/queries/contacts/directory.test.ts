@@ -1109,47 +1109,77 @@ it('does not hide errors or exceed bounded transport input/output', async () => 
   expect(remote).not.toHaveBeenCalled();
 });
 
-it('upgrades emailRecipient mode on policy 9 hosts and stays on recipient on policy 8 hosts', async () => {
+it('upgrades unified policy-9 search options on policy 9 hosts and omits them on policy 5-8 hosts', async () => {
+  const emailPolicy = {
+    mode: 'recipient' as const,
+    excluded: [],
+    affinityProfile: 'email' as const,
+    matchLocalPart: true,
+    excludeAutomated: true,
+  };
   const host9 = host();
   await readContactDirectory(
     VIEWER,
     host9,
-    { query: 'teo', policy: { mode: 'emailRecipient', excluded: [] } },
+    { query: 'teo', policy: emailPolicy },
     signal()
   );
   expect(host9.people.search).toHaveBeenCalledTimes(2);
   expect(host9.people.search.mock.calls[0][0].mode).toBe('recipient');
-  expect(host9.people.search.mock.calls[1][0].mode).toBe('emailRecipient');
+  expect('affinityProfile' in host9.people.search.mock.calls[0][0]).toBe(false);
+  expect('matchLocalPart' in host9.people.search.mock.calls[0][0]).toBe(false);
+  expect('excludeAutomated' in host9.people.search.mock.calls[0][0]).toBe(
+    false
+  );
+  expect(host9.people.search.mock.calls[1][0]).toMatchObject({
+    mode: 'recipient',
+    affinityProfile: 'email',
+    matchLocalPart: true,
+    excludeAutomated: true,
+  });
 
-  // Policy 9 is now cached on this host, so subsequent reads send emailRecipient directly.
+  // Policy 9 is now cached on this host, so subsequent reads send policy-9 options directly.
   await readContactDirectory(
     VIEWER,
     host9,
-    { query: 'jdo', policy: { mode: 'emailRecipient', excluded: [] } },
+    {
+      query: 'jdo',
+      policy: { ...emailPolicy, excludeAutomated: false },
+    },
     signal()
   );
   expect(host9.people.search).toHaveBeenCalledTimes(3);
-  expect(host9.people.search.mock.calls[2][0].mode).toBe('emailRecipient');
-
-  const host8 = host();
-  host8.people.search.mockResolvedValue({
-    kind: 'page',
-    policyVersion: 8,
-    people: [person],
-    truncated: false,
-    nextCursor: null,
+  expect(host9.people.search.mock.calls[2][0]).toMatchObject({
+    mode: 'recipient',
+    affinityProfile: 'email',
+    matchLocalPart: true,
+    excludeAutomated: false,
   });
-  await readContactDirectory(
-    VIEWER,
-    host8,
-    { query: 'teo', policy: { mode: 'emailRecipient', excluded: [] } },
-    signal()
-  );
-  expect(host8.people.search).toHaveBeenCalledOnce();
-  expect(host8.people.search.mock.calls[0][0].mode).toBe('recipient');
+
+  for (const legacyVersion of [5, 8]) {
+    const legacyHost = host();
+    legacyHost.people.search.mockResolvedValue({
+      kind: 'page',
+      policyVersion: legacyVersion,
+      people: [person],
+      truncated: false,
+      nextCursor: null,
+    });
+    await readContactDirectory(
+      VIEWER,
+      legacyHost,
+      { query: 'teo', policy: emailPolicy },
+      signal()
+    );
+    expect(legacyHost.people.search).toHaveBeenCalledOnce();
+    expect(legacyHost.people.search.mock.calls[0][0].mode).toBe('recipient');
+    expect('affinityProfile' in legacyHost.people.search.mock.calls[0][0]).toBe(
+      false
+    );
+  }
 });
 
-it('classifies exact local part and local-part prefix on server fallback only in emailRecipient mode', async () => {
+it('classifies exact local part and local-part prefix on server fallback when matchLocalPart is enabled', async () => {
   const nodes = [
     {
       id: '1',
@@ -1180,10 +1210,16 @@ it('classifies exact local part and local-part prefix on server fallback only in
     user: { id: VIEWER, contactsByUserIds: [] },
   });
 
+  const localPartPolicy = {
+    mode: 'recipient' as const,
+    excluded: [],
+    affinityProfile: 'email' as const,
+    matchLocalPart: true,
+  };
   const emailPage = await readContactDirectory(
     VIEWER,
     undefined,
-    { query: 'teo', policy: { mode: 'emailRecipient', excluded: [] } },
+    { query: 'teo', policy: localPartPolicy },
     signal()
   );
   expect(emailPage.named?.exactLocalPart).toEqual(['macro|teo@example.com']);
@@ -1202,7 +1238,7 @@ it('classifies exact local part and local-part prefix on server fallback only in
   const prefixPage = await readContactDirectory(
     VIEWER,
     undefined,
-    { query: 'jdo', policy: { mode: 'emailRecipient', excluded: [] } },
+    { query: 'jdo', policy: localPartPolicy },
     signal()
   );
   expect(prefixPage.named?.wordStart).toEqual(['macro|jdoe@example.com']);
@@ -1249,7 +1285,12 @@ it('reserves teammate lookup capacity when 500 scored email recipients are passe
     undefined,
     {
       query: 'ann',
-      policy: { mode: 'emailRecipient', excluded: [] },
+      policy: {
+        mode: 'recipient',
+        excluded: [],
+        affinityProfile: 'email',
+        matchLocalPart: true,
+      },
       emailRecipients: scored,
       teammates,
     },
@@ -1262,7 +1303,7 @@ it('reserves teammate lookup capacity when 500 scored email recipients are passe
   expect(page.named?.contains).toEqual(['macro|jane@example.com']);
 });
 
-it('classifies exact local-part matches returned only in the ANY_NAME exact response in emailRecipient mode', async () => {
+it('classifies exact local-part matches returned only in the ANY_NAME exact response when matchLocalPart is enabled', async () => {
   const nameOnlyExact = {
     id: '20',
     userId: 'macro|other@example.com',
@@ -1292,7 +1333,15 @@ it('classifies exact local-part matches returned only in the ANY_NAME exact resp
   const emailPage = await readContactDirectory(
     VIEWER,
     undefined,
-    { query: 'ann', policy: { mode: 'emailRecipient', excluded: [] } },
+    {
+      query: 'ann',
+      policy: {
+        mode: 'recipient',
+        excluded: [],
+        affinityProfile: 'email',
+        matchLocalPart: true,
+      },
+    },
     signal()
   );
   expect(emailPage.named?.exactLocalPart).toEqual(['macro|ann@example.com']);

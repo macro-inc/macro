@@ -1,5 +1,5 @@
 import { useTagOptionSummaries } from '@property/tags/tag-sets-context';
-import { useContactRecipientSource } from '@queries/contacts/recipient-source';
+import { useEmailRecipientSource } from '@queries/contacts/recipient-source';
 import { useEmailUserLabelsQuery } from '@queries/email/labels';
 import { queryReadyGate } from '@queries/gate';
 import { ApiLabelType } from '@service-email/generated/schemas/apiLabelType';
@@ -55,13 +55,41 @@ export function toEmailSearchLabels(
   ];
 }
 
+export function createEmailSearchPeople(
+  search: Accessor<string>,
+  active: Accessor<boolean>,
+  createSource: typeof useEmailRecipientSource = useEmailRecipientSource
+): Accessor<EmailSearchPerson[]> {
+  const typing = createMemo(() =>
+    active() ? emailSearchValueBeingTyped(search()) : undefined
+  );
+  const name = createMemo(() =>
+    active() ? emailSearchNameBeingTyped(search()) : undefined
+  );
+  const namesPerson = () => typing()?.kind === 'person';
+  const findsPeople = () => namesPerson() || name() !== undefined;
+
+  const recipients = createSource(
+    {
+      search: () => (namesPerson() ? (typing()?.value ?? '') : (name() ?? '')),
+      enabled: findsPeople,
+      selfId: () => undefined,
+      includeSelf: () => true,
+    },
+    { excludeAutomated: false }
+  );
+  return createMemo((): EmailSearchPerson[] =>
+    findsPeople() ? toEmailSearchPeople(recipients.items()) : []
+  );
+}
+
 /**
  * The people and labels Mail's search field offers after an operator that
  * names them (`from:an`, `label:trav`), and the people a plain word may name
  * (`ana`). Each is read only while the field is `active` (open and focused)
- * and such an operator or word is being typed: people as the composer's
- * recipient picker finds and ranks them, labels as the person's tags and
- * their inboxes' own labels.
+ * and such an operator or word is being typed: people ranked with the email
+ * affinity profile and automated senders included, labels as the person's tags
+ * and their inboxes' own labels.
  */
 export function useEmailSearchValues(
   search: Accessor<string>,
@@ -73,22 +101,8 @@ export function useEmailSearchValues(
   const typing = createMemo(() =>
     active() ? emailSearchValueBeingTyped(search()) : undefined
   );
-  const name = createMemo(() =>
-    active() ? emailSearchNameBeingTyped(search()) : undefined
-  );
-  const namesPerson = () => typing()?.kind === 'person';
   const namesLabel = () => typing()?.kind === 'label';
-  const findsPeople = () => namesPerson() || name() !== undefined;
-
-  const recipients = useContactRecipientSource({
-    search: () => (namesPerson() ? (typing()?.value ?? '') : (name() ?? '')),
-    enabled: findsPeople,
-    selfId: () => undefined,
-    includeSelf: () => true,
-  });
-  const people = createMemo((): EmailSearchPerson[] =>
-    findsPeople() ? toEmailSearchPeople(recipients.items()) : []
-  );
+  const people = createEmailSearchPeople(search, active);
 
   const mailboxLabels = useEmailUserLabelsQuery(namesLabel);
   const tags = useTagOptionSummaries();

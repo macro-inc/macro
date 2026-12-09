@@ -418,7 +418,7 @@
               "description": "Optional command-row substitution."
             },
             "emailFrecencyMs": {
-              "description": "Sent-mail correspondence effective timestamp (30-day half-life), used\nonly by `PeopleMode::EmailRecipient`. Omitted when absent so policy 5-8\nhosts receive compatible base facts.",
+              "description": "Email correspondence effective timestamp (30-day half-life). Omitted\nwhen absent so policy 5-8 hosts receive compatible base facts.",
               "format": "int64",
               "type": [
                 "integer",
@@ -427,6 +427,14 @@
             },
             "lastInteractionMs": {
               "description": "Legacy user/recipient interaction timestamp, not relationship updated_at.",
+              "format": "int64",
+              "type": [
+                "integer",
+                "null"
+              ]
+            },
+            "macroFrecencyMs": {
+              "description": "Macro collaboration effective timestamp (30-day half-life: DMs now,\nshares and assignments later). Omitted when absent so policy 5-8 hosts\nreceive compatible base facts.",
               "format": "int64",
               "type": [
                 "integer",
@@ -685,6 +693,26 @@
     },
     "PeopleSearch": {
       "$defs": {
+        "AffinityProfile": {
+          "description": "Relationship-score weighting profile for unified people ranking.",
+          "oneOf": [
+            {
+              "const": "general",
+              "description": "DMs and Macro activity weighted 2x over email correspondence.",
+              "type": "string"
+            },
+            {
+              "const": "email",
+              "description": "Email correspondence weighted 4x over DMs and Macro activity.",
+              "type": "string"
+            },
+            {
+              "const": "command",
+              "description": "Viewed-first one-to-one DM recency, blended 2x over email correspondence.",
+              "type": "string"
+            }
+          ]
+        },
         "HydrationScope": {
           "additionalProperties": false,
           "description": "Scope captured before starting a background request. Guarded hydration never\nswitches identity or restores a response into a different storage generation.",
@@ -727,11 +755,6 @@
               "type": "string"
             },
             {
-              "const": "emailRecipient",
-              "description": "Email composer To/Cc/Bcc ranking: local-part matching without `@`,\npure sent-mail frecency among emailed strong matches, DM-only and\ndirectory-only bands below, and automated-address exclusions.",
-              "type": "string"
-            },
-            {
               "const": "mention",
               "description": "Name tiers and user interaction recency for personal mentions.",
               "type": "string"
@@ -748,10 +771,28 @@
       "additionalProperties": false,
       "description": "A ranked window over the current cached directory, not a completeness claim.\nContinuations bind membership/owner and context tokens as well as the\npublication epoch. Changed eligible data requires restarting the window.",
       "properties": {
+        "affinityProfile": {
+          "anyOf": [
+            {
+              "$ref": "#/$defs/AffinityProfile"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "description": "Unified 3-band relationship blending profile (`general`, `email`,\n`command`). Omitted on policy 5-8 hosts and unmoved surfaces, which keep\npolicy 8 mode ranking."
+        },
         "cursor": {
           "description": "Opaque continuation from this same account, generation and search policy.",
           "type": [
             "string",
+            "null"
+          ]
+        },
+        "excludeAutomated": {
+          "description": "Hide automated recipient mailboxes (`noreply@`, `notifications@`) unless\ntyped as an explicit full address. Defaults to `mode == Recipient`.",
+          "type": [
+            "boolean",
             "null"
           ]
         },
@@ -780,6 +821,13 @@
           },
           "maxItems": 16,
           "type": "array"
+        },
+        "matchLocalPart": {
+          "description": "Promote single-term `@`-less matches on the address local part to strong\nmatch stages (`ExactLocalPart`, `LocalPartPrefix`). Defaults to `false`.",
+          "type": [
+            "boolean",
+            "null"
+          ]
         },
         "mode": {
           "$ref": "#/$defs/PeopleMode",

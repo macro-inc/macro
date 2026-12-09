@@ -2,9 +2,9 @@
 use super::{NameSearch, NameStage, RecentKey, contact_lists};
 use crate::{
     people::{
-        CONTEXT_FIELD, EMAIL_RANK_BAND, MAX_LIST_GROUPS, MAX_LIST_KEY_BYTES, MAX_LIST_KEYS,
-        MAX_PEOPLE_BATCH, PeopleError, PeopleMode, PeopleSearch, PeopleSearchResult, PersonFacts,
-        PersonHit, StoredFacts, recipient_rank_timestamp,
+        AffinityProfile, CONTEXT_FIELD, MAX_LIST_GROUPS, MAX_LIST_KEY_BYTES, MAX_LIST_KEYS,
+        MAX_PEOPLE_BATCH, PEOPLE_BAND_STEP, PeopleError, PeopleMode, PeopleSearch,
+        PeopleSearchResult, PersonFacts, PersonHit, StoredFacts, people_rank_timestamp,
     },
     value::{CacheValue, EntityKey, Record},
 };
@@ -75,19 +75,22 @@ fn text<'a>(record: &'a Record, field: &str) -> Option<&'a str> {
     }
 }
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord)]
-enum EmailBand {
-    None,
-    Dm,
-    Emailed,
+enum RelationshipBand {
+    Stranger,
+    Passive,
+    TeammateFloor,
+    Active,
 }
 
-fn email_band(timestamp: i64) -> EmailBand {
-    if timestamp >= EMAIL_RANK_BAND {
-        EmailBand::Emailed
-    } else if timestamp > 0 {
-        EmailBand::Dm
+fn relationship_band(timestamp: i64) -> RelationshipBand {
+    if timestamp > 2 * PEOPLE_BAND_STEP {
+        RelationshipBand::Active
+    } else if timestamp >= 2 * PEOPLE_BAND_STEP {
+        RelationshipBand::TeammateFloor
+    } else if timestamp >= PEOPLE_BAND_STEP {
+        RelationshipBand::Passive
     } else {
-        EmailBand::None
+        RelationshipBand::Stranger
     }
 }
 
@@ -113,42 +116,48 @@ fn priority(stage: NameStage, messaged: bool) -> u8 {
     }
 }
 
-/// Priority tiers for `PeopleMode::EmailRecipient`:
-/// - `Identity` (10) > `EmailPrefix` (9)
-/// - Emailed strong matches (`ExactLocalPart`, `ExactName`, `WordPrefix`,
-///   `LocalPartPrefix`) all share priority 8 -> pure correspondence frecency.
-/// - DM-only strong matches: `ExactLocalPart` (7) > `ExactName` (6) > Prefix (5).
-/// - Directory-only strong matches: `ExactLocalPart` (4) > `ExactName` (3) > Prefix (2).
-/// - `Contains` (1) > `Address` / `Browse` (0).
-fn email_recipient_priority(stage: NameStage, band: EmailBand) -> u8 {
+/// Unified 3-band priority tiers when `affinity_profile` is set:
+/// - `Identity` (12) > strong matches (`ExactLocalPart`, `ExactName`,
+///   `WordPrefix`, `LocalPartPrefix`, `EmailPrefix`), where relationship band
+///   ALWAYS beats match tier:
+///   * Band 2 active (`frecency > 0`): all strong matches share priority 11
+///     -> ordered by pure blended frecency.
+///   * Band 2 teammate floor (`teammates`, 0 activity): 10 > 9 > 8.
+///   * Band 1 passive (`interacted` / `invited`, 0 activity): 7 > 6 > 5.
+///   * Band 0 stranger: 4 > 3 > 2.
+/// - `Contains` (1) > `Address` / `Browse` (0), each ordered by band then frecency.
+fn unified_priority(stage: NameStage, band: RelationshipBand) -> u8 {
     match (stage, band) {
         (NameStage::Browse | NameStage::Address, _) => 0,
         (NameStage::Contains, _) => 1,
-        (NameStage::WordPrefix | NameStage::LocalPartPrefix, EmailBand::None) => 2,
-        (NameStage::ExactName, EmailBand::None) => 3,
-        (NameStage::ExactLocalPart, EmailBand::None) => 4,
-        (NameStage::WordPrefix | NameStage::LocalPartPrefix, EmailBand::Dm) => 5,
-        (NameStage::ExactName, EmailBand::Dm) => 6,
-        (NameStage::ExactLocalPart, EmailBand::Dm) => 7,
+        (NameStage::WordPrefix | NameStage::LocalPartPrefix, RelationshipBand::Stranger) => 2,
+        (NameStage::ExactName, RelationshipBand::Stranger) => 3,
+        (NameStage::ExactLocalPart | NameStage::EmailPrefix, RelationshipBand::Stranger) => 4,
+        (NameStage::WordPrefix | NameStage::LocalPartPrefix, RelationshipBand::Passive) => 5,
+        (NameStage::ExactName, RelationshipBand::Passive) => 6,
+        (NameStage::ExactLocalPart | NameStage::EmailPrefix, RelationshipBand::Passive) => 7,
+        (NameStage::WordPrefix | NameStage::LocalPartPrefix, RelationshipBand::TeammateFloor) => 8,
+        (NameStage::ExactName, RelationshipBand::TeammateFloor) => 9,
+        (NameStage::ExactLocalPart | NameStage::EmailPrefix, RelationshipBand::TeammateFloor) => 10,
         (
             NameStage::ExactLocalPart
             | NameStage::ExactName
             | NameStage::WordPrefix
-            | NameStage::LocalPartPrefix,
-            EmailBand::Emailed,
-        ) => 8,
-        (NameStage::EmailPrefix, _) => 9,
-        (NameStage::Identity, _) => 10,
+            | NameStage::LocalPartPrefix
+            | NameStage::EmailPrefix,
+            RelationshipBand::Active,
+        ) => 11,
+        (NameStage::Identity, _) => 12,
     }
 }
 
 const SELF_PRIORITY: u8 = 8;
-const EMAIL_RECIPIENT_MAX_PRIORITY: u8 = 10;
+const UNIFIED_SELF_PRIORITY: u8 = 13;
 
 /// Window order: tier and list group, then recency, then identity. Less is earlier.
-fn compare(email_recipient: bool, listed: bool, a: &Winner, b: &Winner) -> std::cmp::Ordering {
+fn compare(unified: bool, listed: bool, a: &Winner, b: &Winner) -> std::cmp::Ordering {
     tier_order(
-        email_recipient,
+        unified,
         listed,
         a.hit.match_rank,
         a.group,
@@ -164,7 +173,7 @@ fn compare(email_recipient: bool, listed: bool, a: &Winner, b: &Winner) -> std::
 /// decides before exact over prefix; every other tier comes whole, its groups
 /// within it.
 fn tier_order(
-    email_recipient: bool,
+    unified: bool,
     listed: bool,
     priority: u8,
     group: u8,
@@ -174,7 +183,7 @@ fn tier_order(
     let strong_bucket = |rank: u8| {
         if !listed {
             rank
-        } else if email_recipient {
+        } else if unified {
             if matches!(rank, 2..=4) { 4 } else { rank }
         } else if rank == self::priority(NameStage::WordPrefix, false) {
             self::priority(NameStage::ExactName, false)
@@ -245,6 +254,9 @@ impl<'a> NameSearchRead<'a> {
                 version.contacts,
                 version.context,
                 request.mode,
+                request.affinity_profile,
+                request.match_local_part,
+                request.exclude_automated,
                 &request.query,
                 &request.excluded,
                 &request.sender_domain,
@@ -258,8 +270,8 @@ impl<'a> NameSearchRead<'a> {
             }
             let after: Continuation =
                 serde_json::from_str(value).map_err(|_| PeopleError::StaleCursor)?;
-            let max_priority = if request.mode == PeopleMode::EmailRecipient {
-                EMAIL_RECIPIENT_MAX_PRIORITY
+            let max_priority = if request.affinity_profile.is_some() {
+                UNIFIED_SELF_PRIORITY
             } else {
                 SELF_PRIORITY
             };
@@ -310,18 +322,40 @@ impl<'a> NameSearchRead<'a> {
     pub fn substitutes_dm(&self) -> bool {
         self.request.mode == PeopleMode::Command && !self.browsing()
     }
-    /// Email composer mode uses 3-band correspondence ranking and local-part stages.
-    pub fn is_email_recipient(&self) -> bool {
-        self.request.mode == PeopleMode::EmailRecipient
+    /// Requested unified relationship blending profile, if any.
+    pub fn affinity_profile(&self) -> Option<AffinityProfile> {
+        self.request.affinity_profile
+    }
+    /// Whether unified 3-band relationship ranking is active.
+    pub fn is_unified(&self) -> bool {
+        self.request.affinity_profile.is_some()
+    }
+    /// Whether single-term `@`-less queries match address local parts.
+    pub fn matches_local_part(&self) -> bool {
+        self.request.match_local_part.unwrap_or(false)
+    }
+    /// Whether automated recipient mailboxes (`noreply@`, `notifications@`) are hidden.
+    pub fn excludes_automated(&self) -> bool {
+        self.request
+            .exclude_automated
+            .unwrap_or(self.request.mode == PeopleMode::Recipient)
+    }
+    fn self_priority(&self) -> u8 {
+        if self.is_unified() {
+            UNIFIED_SELF_PRIORITY
+        } else {
+            SELF_PRIORITY
+        }
     }
     /// Empty property pickers retain their independent self pin.
     pub fn self_pin(&self) -> bool {
+        let self_priority = self.self_priority();
         self.request.mode == PeopleMode::Property
             && self.browsing()
             && self
                 .after
                 .as_ref()
-                .is_none_or(|a| a.priority >= SELF_PRIORITY)
+                .is_none_or(|a| a.priority >= self_priority)
     }
     /// Stages still reachable after the continuation, in descending priority.
     pub fn stages(&self) -> Vec<NameStage> {
@@ -329,7 +363,7 @@ impl<'a> NameSearchRead<'a> {
             NameSearch::Identity(_) => vec![NameStage::Identity],
             NameSearch::EmailPrefix(_) => vec![NameStage::EmailPrefix],
             NameSearch::Name(q) if q.normalized().is_empty() => vec![NameStage::Browse],
-            NameSearch::Name(q) if self.is_email_recipient() => {
+            NameSearch::Name(q) if self.matches_local_part() => {
                 let single_term = !q.normalized().contains(' ');
                 let has_words = q.words().next().is_some();
                 let mut stages = Vec::with_capacity(6);
@@ -370,7 +404,7 @@ impl<'a> NameSearchRead<'a> {
             .filter(|stage| {
                 self.after.as_ref().is_none_or(|a| {
                     !tier_order(
-                        self.is_email_recipient(),
+                        self.is_unified(),
                         self.listed(),
                         self.min_tier(*stage),
                         self.unlisted_group(),
@@ -388,34 +422,34 @@ impl<'a> NameSearchRead<'a> {
     }
     /// Highest tier reachable by any row in `stage`.
     fn max_tier(&self, stage: NameStage) -> u8 {
-        if self.is_email_recipient() {
+        if self.is_unified() {
             let band = if self.listed() {
-                EmailBand::None
+                RelationshipBand::Stranger
             } else {
-                EmailBand::Emailed
+                RelationshipBand::Active
             };
-            email_recipient_priority(stage, band)
+            unified_priority(stage, band)
         } else {
             priority(stage, !self.listed())
         }
     }
     /// Lowest tier reachable by any row in `stage`.
     fn min_tier(&self, stage: NameStage) -> u8 {
-        if self.is_email_recipient() {
-            email_recipient_priority(stage, EmailBand::None)
+        if self.is_unified() {
+            unified_priority(stage, RelationshipBand::Stranger)
         } else {
             priority(stage, false)
         }
     }
     /// Priority tier for a row with encoded rank `timestamp`.
     fn tier_for_timestamp(&self, stage: NameStage, timestamp: i64) -> u8 {
-        if self.is_email_recipient() {
+        if self.is_unified() {
             let band = if self.listed() {
-                EmailBand::None
+                RelationshipBand::Stranger
             } else {
-                email_band(timestamp)
+                relationship_band(timestamp)
             };
-            email_recipient_priority(stage, band)
+            unified_priority(stage, band)
         } else {
             priority(stage, timestamp > 0 && !self.listed())
         }
@@ -439,10 +473,10 @@ impl<'a> NameSearchRead<'a> {
         let Some(after) = &self.after else {
             return ScanStart::First;
         };
-        let email_recipient = self.is_email_recipient();
+        let unified = self.is_unified();
         let listed = self.listed();
         let best = tier_order(
-            email_recipient,
+            unified,
             listed,
             self.max_tier(stage),
             group,
@@ -450,7 +484,7 @@ impl<'a> NameSearchRead<'a> {
             after.group,
         );
         let worst = tier_order(
-            email_recipient,
+            unified,
             listed,
             self.min_tier(stage),
             group,
@@ -460,20 +494,25 @@ impl<'a> NameSearchRead<'a> {
         if best.is_gt() {
             return ScanStart::First;
         }
-        let matches_band = if email_recipient && !listed {
-            [EmailBand::Emailed, EmailBand::Dm, EmailBand::None]
-                .into_iter()
-                .any(|band| {
-                    tier_order(
-                        true,
-                        false,
-                        email_recipient_priority(stage, band),
-                        group,
-                        after.priority,
-                        after.group,
-                    )
-                    .is_eq()
-                })
+        let matches_band = if unified && !listed {
+            [
+                RelationshipBand::Active,
+                RelationshipBand::TeammateFloor,
+                RelationshipBand::Passive,
+                RelationshipBand::Stranger,
+            ]
+            .into_iter()
+            .any(|band| {
+                tier_order(
+                    true,
+                    false,
+                    unified_priority(stage, band),
+                    group,
+                    after.priority,
+                    after.group,
+                )
+                .is_eq()
+            })
         } else {
             best.is_eq() || worst.is_eq()
         };
@@ -515,10 +554,8 @@ impl<'a> NameSearchRead<'a> {
         if !email.eq_ignore_ascii_case(user.email_str()) {
             return None;
         }
-        if matches!(
-            self.request.mode,
-            PeopleMode::Recipient | PeopleMode::EmailRecipient
-        ) && !matches!(&self.query, NameSearch::Identity(id) if id.as_ref() == user.as_ref())
+        if self.excludes_automated()
+            && !matches!(&self.query, NameSearch::Identity(id) if id.as_ref() == user.as_ref())
             && is_automated_recipient_local_part(user.email_part().local_part())
         {
             return None;
@@ -543,15 +580,15 @@ impl<'a> NameSearchRead<'a> {
         if facts.secondary_inbox {
             return None;
         }
-        let group = self.group(record);
-        let stage = if self.is_email_recipient() {
-            self.query
-                .classify_email_recipient(&normalize_text(name), &user)?
-        } else {
-            self.query.classify(&normalize_text(name), &user)?
-        };
-        let timestamp = if self.is_email_recipient() {
-            recipient_rank_timestamp(&facts)
+        let lists = contact_lists(record);
+        let group = self.group_from_lists(&lists);
+        let stage = self.query.classify_with_options(
+            &normalize_text(name),
+            &user,
+            self.matches_local_part(),
+        )?;
+        let timestamp = if let Some(profile) = self.affinity_profile() {
+            people_rank_timestamp(profile, &facts, &lists)
         } else if self.substitutes_dm() {
             facts
                 .direct_message
@@ -566,7 +603,7 @@ impl<'a> NameSearchRead<'a> {
             && self.browsing()
             && user.as_ref() == self.request.scope.identity;
         let priority = if self_pin {
-            SELF_PRIORITY
+            self.self_priority()
         } else {
             self.tier_for_timestamp(stage, timestamp)
         };
@@ -589,11 +626,10 @@ impl<'a> NameSearchRead<'a> {
         })
     }
     /// The first requested group holding any of the contact's lists.
-    fn group(&self, record: &Record) -> Option<u8> {
+    fn group_from_lists(&self, lists: &std::collections::BTreeSet<&str>) -> Option<u8> {
         if self.request.list_priority.is_empty() {
             return None;
         }
-        let lists = contact_lists(record);
         let index = self
             .request
             .list_priority
@@ -604,7 +640,7 @@ impl<'a> NameSearchRead<'a> {
     fn after(&self, p: &Evaluated<'_>) -> bool {
         self.after.as_ref().is_none_or(|a| {
             tier_order(
-                self.is_email_recipient(),
+                self.is_unified(),
                 self.listed(),
                 p.priority,
                 p.group,
@@ -634,11 +670,11 @@ impl<'a> NameSearchRead<'a> {
             None
         };
         // Less when the existing winner ranks after the new person.
-        let email_recipient = self.is_email_recipient();
+        let unified = self.is_unified();
         let listed = self.listed();
         let compares = |old: &Winner| {
             tier_order(
-                email_recipient,
+                unified,
                 listed,
                 p.priority,
                 p.group,
@@ -686,7 +722,7 @@ impl<'a> NameSearchRead<'a> {
         };
         let index = self
             .best
-            .binary_search_by(|old| compare(email_recipient, listed, old, &winner))
+            .binary_search_by(|old| compare(unified, listed, old, &winner))
             .unwrap_or_else(|i| i);
         self.users.insert(winner.hit.user_id.to_string());
         if self.substitutes_dm()
@@ -721,13 +757,32 @@ impl<'a> NameSearchRead<'a> {
         self.full()
             && self.best.last().is_some_and(|worst| {
                 tier_order(
-                    self.is_email_recipient(),
+                    self.is_unified(),
                     self.listed(),
                     worst.hit.match_rank,
                     worst.group,
                     self.max_tier(stage),
                     group,
                 )
+                .is_lt()
+            })
+    }
+    /// Whether no sparse list-band (`BAND_RANK`, max timestamp `2 * PEOPLE_BAND_STEP`)
+    /// row in this stage and group can improve an already-full window.
+    pub fn skip_band_rank(&self, stage: NameStage, group: u8) -> bool {
+        let max_band_ts = 2 * PEOPLE_BAND_STEP;
+        let band_tier = self.tier_for_timestamp(stage, max_band_ts);
+        self.full()
+            && self.best.last().is_some_and(|worst| {
+                tier_order(
+                    self.is_unified(),
+                    self.listed(),
+                    worst.hit.match_rank,
+                    worst.group,
+                    band_tier,
+                    group,
+                )
+                .then_with(|| max_band_ts.cmp(&worst.hit.timestamp_ms))
                 .is_lt()
             })
     }
@@ -738,7 +793,7 @@ impl<'a> NameSearchRead<'a> {
         self.full()
             && self.best.last().is_some_and(|worst| {
                 tier_order(
-                    self.is_email_recipient(),
+                    self.is_unified(),
                     self.listed(),
                     worst.hit.match_rank,
                     worst.group,
@@ -762,7 +817,7 @@ impl<'a> NameSearchRead<'a> {
         self.full()
             && self.best.last().is_some_and(|worst| {
                 tier_order(
-                    self.is_email_recipient(),
+                    self.is_unified(),
                     self.listed(),
                     worst.hit.match_rank,
                     worst.group,

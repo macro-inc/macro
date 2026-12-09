@@ -58,9 +58,10 @@ async fn people_abi_preserves_scope_publication_and_winning_identity() {
             "updates": [{
                 "userId": user,
                 "facts": {
-                    "lastInteractionMs": null,
+                    "lastInteractionMs": 1_795_000_000_000_i64,
                     "directMessage": null,
                     "secondaryInbox": false,
+                    "macroFrecencyMs": 1_795_000_000_000_i64,
                     "emailFrecencyMs": 1_796_000_000_000_i64
                 }
             }]
@@ -82,12 +83,27 @@ async fn people_abi_preserves_scope_publication_and_winning_identity() {
         page["people"][0]["recordKey"],
         format!("GraphqlContact:{contact}")
     );
-    let email_request = serde_json::json!({"scope":scope,"query":"pers","mode":"emailRecipient","limit":1,"excluded":[],"nowMs":0});
+    let email_request = serde_json::json!({
+        "scope": scope,
+        "query": "pers",
+        "mode": "recipient",
+        "affinityProfile": "email",
+        "matchLocalPart": true,
+        "excludeAutomated": true,
+        "limit": 1,
+        "excluded": [],
+        "nowMs": 0
+    });
     let email_page: serde_json::Value =
         from_js(resolved(engine.people_search(js(email_request))).await);
     assert_eq!(email_page["kind"], "page");
     assert_eq!(email_page["people"][0]["userId"], user);
-    assert_eq!(email_page["people"][0]["matchRank"], 8);
+    assert_eq!(email_page["people"][0]["matchRank"], 11);
+    assert!(
+        email_page["people"][0]["timestampMs"]
+            .as_f64()
+            .is_some_and(|ts| ts > 0.0 && ts <= 9_007_199_254_740_991.0)
+    );
     let snapshot: serde_json::Value = from_js(
         resolved(engine.contact_snapshot(js(
             serde_json::json!({"scope":scope,"scan":{"after":null,"limit":500}}),

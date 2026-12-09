@@ -62,18 +62,57 @@ function rereadFirstPage(
 type WorkingRelationships = {
   /** Latest direct-message activity per person the viewer has a DM with. */
   directMessages: ReadonlyMap<string, DateValue>;
-  /** Sent-mail correspondence scores (emailRecipient server fallback only). */
+  /** Sent-mail correspondence scores (for unified `affinityProfile` server fallback). */
   emailScores: ReadonlyMap<string, number>;
   teammates: ReadonlySet<string>;
-  emailRecipient: boolean;
+  affinityProfile: 'general' | 'email' | 'command' | undefined;
+  query: string;
 };
+
+const PEOPLE_HALF_LIFE_MS = 30 * 24 * 60 * 60 * 1000;
+
+function combineEffectiveTimestamps(a: number, b: number): number {
+  if (a <= 0) return Math.max(b, 0);
+  if (b <= 0) return Math.max(a, 0);
+  const high = Math.max(a, b);
+  const low = Math.min(a, b);
+  const diff = high - low;
+  if (diff >= 53 * PEOPLE_HALF_LIFE_MS) return high;
+  const bonus = Math.round(
+    PEOPLE_HALF_LIFE_MS * Math.log2(1 + 2 ** (-diff / PEOPLE_HALF_LIFE_MS))
+  );
+  return high + bonus;
+}
+
+/** Log-sum-exp blended effective timestamp matching `cache-core`'s 30-day
+ * half-life scale: 4x email weight (`+2H`) in `email`, 2x Macro weight (`+H`)
+ * in `general` and `command`. */
+export function blendedPeopleFrecencyMs(
+  profile: 'general' | 'email' | 'command',
+  macroMs: number,
+  emailMs: number
+): number {
+  const m = macroMs > 0 ? macroMs : 0;
+  const e = emailMs > 0 ? emailMs : 0;
+  if (m === 0 && e === 0) return 0;
+  if (profile === 'email') {
+    return combineEffectiveTimestamps(
+      e > 0 ? e + 2 * PEOPLE_HALF_LIFE_MS : 0,
+      m
+    );
+  }
+  return combineEffectiveTimestamps(m > 0 ? m + PEOPLE_HALF_LIFE_MS : 0, e);
+}
 
 /**
  * Orders the first server page as the local ranking orders the same people.
- * In `emailRecipient` mode: strong matches come first — emailed people by pure
- * correspondence frecency, then DM-only and directory-only people ordered by
- * exact local part, exact name, then prefix. Other modes preserve the existing
- * DM > teammates > everyone else split with exact before word-start.
+ * When `affinityProfile` is set: exact full-address identity matches lead,
+ * followed by strong matches across relationship bands — active collaborators
+ * (`blended > 0`) by pure blended frecency, quiet teammates (guaranteed above
+ * strangers), then strangers ordered by exact local part > exact name > prefix —
+ * followed by name-contains (ordered by band then frecency) and address-only.
+ * Unmoved modes without `affinityProfile` preserve the existing DM > teammates
+ * > everyone else split with exact before word-start.
  */
 function orderServerPage(
   users: IUser[],
@@ -84,49 +123,70 @@ function orderServerPage(
   const exact = new Set(named.exact);
   const wordStart = new Set(named.wordStart);
   const contains = new Set(named.contains ?? []);
+  const normalizedQuery = working.query
+    .trim()
+    .replace(/^macro\|/i, '')
+    .toLowerCase();
+  const fullAddressIdentity = normalizedQuery.includes('@')
+    ? normalizedQuery
+    : undefined;
   const rows = users.map((user, index) => {
     const messaged = toDate(working.directMessages.get(user.id) ?? 0);
     // A missing or unreadable time counts as no direct message.
     const lastMessage = Math.max(messaged.getTime() || 0, 0);
-    const emailFrecency = working.emailRecipient
-      ? (working.emailScores.get(user.id.toLowerCase()) ?? 0)
-      : 0;
+    const isTeammate = working.teammates.has(user.id.toLowerCase());
 
-    let match = 4;
-    if (exactLocalPart.has(user.id)) match = 0;
-    else if (exact.has(user.id)) match = 1;
-    else if (wordStart.has(user.id)) match = 2;
-    else if (contains.has(user.id)) match = 3;
+    let rawMatch = 4;
+    if (exactLocalPart.has(user.id)) rawMatch = 0;
+    else if (exact.has(user.id)) rawMatch = 1;
+    else if (wordStart.has(user.id)) rawMatch = 2;
+    else if (contains.has(user.id)) rawMatch = 3;
 
-    // Preserve local `cache-core` stage precedence: strong matches (0) >
-    // name-contains (1) > address-only (2), regardless of correspondence band.
-    const stageGroup = match <= 2 ? 0 : match === 3 ? 1 : 2;
+    // Preserve local `cache-core` stage precedence: full-address identity (-1) >
+    // strong matches (0) > name-contains (1) > address-only (2).
+    const isIdentity =
+      fullAddressIdentity !== undefined &&
+      user.email.toLowerCase() === fullAddressIdentity;
+    let stageGroup = 2;
+    if (isIdentity) stageGroup = -1;
+    else if (rawMatch <= 2) stageGroup = 0;
+    else if (rawMatch === 3) stageGroup = 1;
 
-    if (working.emailRecipient) {
-      let band = 2;
-      if (emailFrecency > 0) band = 0;
-      else if (lastMessage > 0) band = 1;
+    if (working.affinityProfile) {
+      const emailFrecency = working.emailScores.get(user.id.toLowerCase()) ?? 0;
+      const blended = blendedPeopleFrecencyMs(
+        working.affinityProfile,
+        lastMessage,
+        emailFrecency
+      );
+      // Band 2 active (`blended > 0`) -> 0; Band 2 quiet teammate floor -> 1;
+      // Band 0 strangers -> 2. Across all strong tiers, band always beats tier.
+      let closeness = 2;
+      if (blended > 0) closeness = 0;
+      else if (isTeammate) closeness = 1;
       return {
         user,
         index,
         stageGroup,
-        closeness: band,
-        // Emailed strong matches use pure frecency (no exact-over-prefix split).
-        match: stageGroup === 0 && band === 0 ? 0 : match,
-        score: band === 0 ? emailFrecency : lastMessage,
+        closeness,
+        // Active Band 2 strong matches collapse into one frecency-ordered tier.
+        match: stageGroup === 0 && closeness === 0 ? 0 : rawMatch,
+        rawMatch,
+        score: blended,
       };
     }
 
     let closeness = 2;
     if (lastMessage > 0) closeness = 0;
-    else if (working.teammates.has(user.id.toLowerCase())) closeness = 1;
+    else if (isTeammate) closeness = 1;
 
     return {
       user,
       index,
       stageGroup,
       closeness,
-      match,
+      match: rawMatch,
+      rawMatch,
       score: lastMessage,
     };
   });
@@ -137,6 +197,7 @@ function orderServerPage(
         a.closeness - b.closeness ||
         a.match - b.match ||
         b.score - a.score ||
+        a.rawMatch - b.rawMatch ||
         a.index - b.index
     )
     .map((row) => row.user);
@@ -201,7 +262,8 @@ export function createContactDirectoryList(
           directMessages: options.directMessages?.() ?? NO_DIRECT_MESSAGES,
           emailScores: options.emailScores?.() ?? NO_EMAIL_SCORES,
           teammates: options.teammates?.() ?? NO_TEAMMATES,
-          emailRecipient: options.policy?.().mode === 'emailRecipient',
+          affinityProfile: options.policy?.().affinityProfile ?? undefined,
+          query: window.search(),
         })
       : pages.first;
   const data = createMemo<ContactDirectoryPage | undefined>((shown) => {

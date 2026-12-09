@@ -30,11 +30,14 @@ export function useContactRecipientSource(
   );
 }
 
-/** Email composer To/Cc/Bcc recipient source (`PeopleMode::EmailRecipient`).
- * Ranks by local-part match and sent-mail correspondence frecency through
- * cache-core policy 9, with server-fallback parity when the cache is absent. */
+/** Email recipient source (`affinityProfile: 'email'`, `matchLocalPart: true`).
+ * Blends sent-mail correspondence (4x) and Macro activity across the unified
+ * 3-band people ranking in policy 9, with server-fallback parity when the cache
+ * is absent. Automated senders are hidden in compose/reply/forward/universal
+ * pickers and shown when `options.excludeAutomated` is `false` (Mail search). */
 export function useEmailRecipientSource(
-  input: RecipientSourceInput
+  input: RecipientSourceInput,
+  options?: { excludeAutomated?: boolean }
 ): RecipientSource<'user'> {
   return createContactRecipientSource(
     useContactDirectoryScope(),
@@ -43,7 +46,9 @@ export function useEmailRecipientSource(
     undefined,
     useTeammateIds(input.enabled),
     {
-      mode: 'emailRecipient',
+      affinityProfile: 'email',
+      matchLocalPart: true,
+      excludeAutomated: options?.excludeAutomated ?? true,
       directMessages: useDmActivityByUserId(),
       emailScores: useEmailRecipientScores(input.enabled),
     }

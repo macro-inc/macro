@@ -6,6 +6,7 @@ mod test;
 
 use super::*;
 use crate::sql::Sql as SqlTemplate;
+use cache_core::people::AffinityProfile;
 use cache_core::people::name_search::{
     self as names_search, NameSearch, NameStage, prefix_end, projection as names,
     reader::{NameSearchRead, ScanStart},
@@ -221,13 +222,31 @@ fn ordered(
     read: &mut NameSearchRead<'_>,
     stage: NameStage,
 ) -> Result<bool, TursoStorageError> {
-    let (override_attribute, list_override_attribute) = if read.is_email_recipient() {
-        (names::RECIPIENT_RANK, names::LIST_RECIPIENT_RANK)
-    } else if read.substitutes_dm() {
-        (names::COMMAND_RANK, names::LIST_COMMAND_RANK)
-    } else {
-        (names::USER_RANK, names::LIST_USER_RANK)
-    };
+    let (override_attribute, list_override_attribute, band_attribute, list_band_attribute) =
+        match read.affinity_profile() {
+            Some(AffinityProfile::General) => (
+                names::RELATIONSHIP_RANK,
+                names::LIST_RELATIONSHIP_RANK,
+                Some(names::BAND_RANK),
+                Some(names::LIST_BAND_RANK),
+            ),
+            Some(AffinityProfile::Email) => (
+                names::EMAIL_RANK,
+                names::LIST_EMAIL_RANK,
+                Some(names::BAND_RANK),
+                Some(names::LIST_BAND_RANK),
+            ),
+            Some(AffinityProfile::Command) => (
+                names::COMMAND_REL_RANK,
+                names::LIST_COMMAND_REL_RANK,
+                Some(names::BAND_RANK),
+                Some(names::LIST_BAND_RANK),
+            ),
+            None if read.substitutes_dm() => {
+                (names::COMMAND_RANK, names::LIST_COMMAND_RANK, None, None)
+            }
+            None => (names::USER_RANK, names::LIST_USER_RANK, None, None),
+        };
     let groups = read.list_groups().to_vec();
     let mut scanned = BTreeSet::new();
     for (group, keys) in groups.iter().enumerate() {
@@ -243,6 +262,7 @@ fn ordered(
             let scan = RankScan {
                 group,
                 default_attribute: names::LIST_DEFAULT_RANK,
+                band_attribute: list_band_attribute,
                 override_attribute: list_override_attribute,
                 prefix: &prefix,
                 excluded_lists: &[],
@@ -260,6 +280,7 @@ fn ordered(
     let scan = RankScan {
         group,
         default_attribute: names::DEFAULT_RANK,
+        band_attribute,
         override_attribute,
         prefix: &[],
         excluded_lists: &excluded_lists,
@@ -267,15 +288,24 @@ fn ordered(
     ordered_scan(connection, read, stage, &scan)
 }
 
-/// One group's rank streams: keys under `prefix` in the default stream, and
-/// under `prefix` then the epoch in the current-epoch stream. Members of
+/// One group's rank streams: keys under `prefix` in the default stream, the
+/// optional sparse list-band stream (`teammates` / `interacted` / `invited`),
+/// and under `prefix` then the epoch in the current-epoch stream. Members of
 /// `excluded_lists` belong to an earlier group and are left out.
 struct RankScan<'a> {
     group: u8,
     default_attribute: &'static str,
+    band_attribute: Option<&'static str>,
     override_attribute: &'static str,
     prefix: &'a [u8],
     excluded_lists: &'a [&'a str],
+}
+
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum RankStreamKind {
+    Override,
+    Band,
+    Default,
 }
 
 fn ordered_scan(
@@ -290,14 +320,26 @@ fn ordered_scan(
         ScanStart::After(key) => Some(key),
     };
     let epoch = read.epoch();
-    for (attribute, prefix) in [
-        (
-            scan.override_attribute,
-            [scan.prefix, epoch.as_bytes().as_slice()].concat(),
-        ),
-        (scan.default_attribute, scan.prefix.to_vec()),
-    ] {
-        if attribute == scan.default_attribute && read.skip_default_rank(stage, scan.group) {
+    let mut streams = Vec::with_capacity(3);
+    streams.push((
+        RankStreamKind::Override,
+        scan.override_attribute,
+        [scan.prefix, epoch.as_bytes().as_slice()].concat(),
+    ));
+    if let Some(band_attr) = scan.band_attribute {
+        streams.push((RankStreamKind::Band, band_attr, scan.prefix.to_vec()));
+    }
+    streams.push((
+        RankStreamKind::Default,
+        scan.default_attribute,
+        scan.prefix.to_vec(),
+    ));
+
+    for (kind, attribute, prefix) in streams {
+        if kind == RankStreamKind::Band && read.skip_band_rank(stage, scan.group) {
+            continue;
+        }
+        if kind == RankStreamKind::Default && read.skip_default_rank(stage, scan.group) {
             continue;
         }
         let mut p = Params::default();
@@ -332,9 +374,12 @@ fn ordered_scan(
         }
         let scope = sql::scope(&mut p, read, true);
         let filter = sql::matches(&mut p, read, stage);
-        if attribute == scan.default_attribute {
+        if kind != RankStreamKind::Override {
             let epoch_param = p.bind(Value::from_blob(epoch.as_bytes().to_vec()));
             range.push(crate::sql!(" AND NOT EXISTS (SELECT 1 FROM exact_facts current INDEXED BY sqlite_autoindex_exact_facts_1 WHERE current.document_id=d.id AND current.attribute='{epoch}' AND current.value={epoch_param})", epoch = names::CONTEXT_EPOCH, epoch_param));
+        }
+        if kind == RankStreamKind::Default && scan.band_attribute.is_some() {
+            range.push(crate::sql!(" AND NOT EXISTS (SELECT 1 FROM exact_facts banded INDEXED BY sqlite_autoindex_exact_facts_1 WHERE banded.document_id=d.id AND banded.attribute='{band}')", band = names::BAND_RANK));
         }
         if !scan.excluded_lists.is_empty() {
             let keys = scan

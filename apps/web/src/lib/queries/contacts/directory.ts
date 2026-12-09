@@ -30,10 +30,10 @@ import {
 } from './cache-scope';
 import { canonicalContactUserId } from './contact-user-id';
 import {
-  EMAIL_RECIPIENT_POLICY_VERSION,
   knownPeoplePolicy,
   LIST_ORDER_POLICY_VERSION,
   recordPeoplePolicy,
+  UNIFIED_PEOPLE_POLICY_VERSION,
 } from './host-policy';
 import type { ContactListPriority } from './list-priority';
 
@@ -70,7 +70,12 @@ export type ContactDirectoryCursor =
     };
 export type ContactPeoplePolicy = Pick<
   PeopleSearch,
-  'mode' | 'excluded' | 'onlyListed'
+  | 'mode'
+  | 'excluded'
+  | 'onlyListed'
+  | 'affinityProfile'
+  | 'matchLocalPart'
+  | 'excludeAutomated'
 > & {
   /** Orders people by contact list; see `PeopleSearch.listPriority`. On
    * policy 8 the group decides before exact over word-prefix among names that
@@ -98,14 +103,15 @@ export type ContactDirectoryRequest = {
    * and lists them among the first rows. */
   teammates?: readonly string[];
   /** Frequently emailed recipients (ordered by descending frecency) for
-   * server-fallback `emailRecipient` pages when the local cache is unavailable. */
+   * server-fallback pages when an `affinityProfile` is set and the local cache
+   * is unavailable. */
   emailRecipients?: readonly string[];
 };
 export type ContactDirectoryPage = {
   users: IUser[];
   people?: RankedPerson[];
   /** On the first server page of a typed search: the listed people the text
-   * names, who lead `users`. `exactLocalPart` (emailRecipient mode only) by
+   * names, who lead `users`. `exactLocalPart` (when `matchLocalPart` is true) by
    * exact address local part; `exact` by whole name, first name or address;
    * `wordStart` by a word of their name starting with each typed word, or by
    * their address/local part starting with the typed text; `contains` by
@@ -257,13 +263,13 @@ function typedText(query: string): TypedText {
 
 /** How typed text names a person, as the leading stages of the local ranking
  * decide it: a whole address by the one person it identifies, part of an
- * address by the addresses it starts, in `emailRecipient` mode an exact or
+ * address by the addresses it starts, when `matchLocalPart` is true an exact or
  * prefix match on the address local part without `@`, a name by the whole name
  * or first name it equals, or by starting a word of the name with each typed word. */
 function namedBy(
   { text, identity }: TypedText,
   user: IUser,
-  mode: ContactPeoplePolicy['mode']
+  matchLocalPart: boolean
 ): 'exactLocalPart' | 'exact' | 'wordStart' | undefined {
   // No text names nobody, whatever a blank name would equal.
   if (!text) return undefined;
@@ -272,12 +278,11 @@ function namedBy(
   if (text.includes('@'))
     return user.email.toLowerCase().startsWith(text) ? 'wordStart' : undefined;
 
-  const emailRecipient = mode === 'emailRecipient';
   const singleTerm = !text.includes(' ');
-  const localPart = emailRecipient
+  const localPart = matchLocalPart
     ? (user.email.toLowerCase().split('@')[0] ?? '')
     : '';
-  if (emailRecipient && singleTerm && localPart === text)
+  if (matchLocalPart && singleTerm && localPart === text)
     return 'exactLocalPart';
 
   const name = normalizeNameText(user.name);
@@ -290,7 +295,7 @@ function namedBy(
     startsWordsOf(user.name, text)
   )
     return 'wordStart';
-  if (emailRecipient && singleTerm && localPart.startsWith(text))
+  if (matchLocalPart && singleTerm && localPart.startsWith(text))
     return 'wordStart';
   return undefined;
 }
@@ -325,7 +330,7 @@ function emailIdMatchesTyped(typed: TypedText, userId: string): boolean {
  * correspondents and any overflow teammates. */
 function selectNamedLookupIds(
   typed: TypedText,
-  mode: ContactPeoplePolicy['mode'],
+  policy: ContactPeoplePolicy,
   emailRecipients: readonly string[] | undefined,
   teammates: readonly string[] | undefined
 ): string[] {
@@ -339,7 +344,8 @@ function selectNamedLookupIds(
     return [...lookupIds];
   }
   const teamIds = teammates ?? [];
-  const scoredIds = mode === 'emailRecipient' ? (emailRecipients ?? []) : [];
+  const scoredIds =
+    policy.affinityProfile != null ? (emailRecipients ?? []) : [];
   if (!scoredIds.length) {
     for (const id of teamIds) addId(id);
     return [...lookupIds];
@@ -441,8 +447,54 @@ function listOrder(policy: ContactPeoplePolicy): ListOrder | undefined {
   };
 }
 
+type Policy9Options = Pick<
+  PeopleSearch,
+  'affinityProfile' | 'matchLocalPart' | 'excludeAutomated'
+>;
+
+function policy9Options(
+  policy: ContactPeoplePolicy
+): Policy9Options | undefined {
+  const hasProfile = policy.affinityProfile != null;
+  const hasLocalPart = policy.matchLocalPart != null;
+  const hasExcludeAutomated = policy.excludeAutomated != null;
+  if (!hasProfile && !hasLocalPart && !hasExcludeAutomated) return undefined;
+  return {
+    ...(hasProfile ? { affinityProfile: policy.affinityProfile } : {}),
+    ...(hasLocalPart ? { matchLocalPart: policy.matchLocalPart } : {}),
+    ...(hasExcludeAutomated
+      ? { excludeAutomated: policy.excludeAutomated }
+      : {}),
+  };
+}
+
+function gatedOption<T>(
+  value: T | undefined,
+  policyVersion: number | undefined,
+  minVersion: number
+): T | undefined {
+  return value !== undefined &&
+    policyVersion !== undefined &&
+    policyVersion >= minVersion
+    ? value
+    : undefined;
+}
+
+function recordListOrderTelemetry(
+  span: Span,
+  sentLists: boolean,
+  upgradedLists: boolean,
+  answeredPage: boolean
+): void {
+  let outcome = 'unknown';
+  if (sentLists || upgradedLists) outcome = 'sent';
+  else if (answeredPage) outcome = 'unsupported';
+  span.setAttr('contacts.list_order', outcome);
+  span.setAttr('contacts.list_order_resent', upgradedLists);
+}
+
 /** Searches with host-policy-gated extensions (`listPriority`/`onlyListed` on
- * policy >= 7, `emailRecipient` mode on policy >= 9). On a host whose policy
+ * policy >= 7, unified people options on policy >= 9). On a host whose policy
  * is not yet known, the first call uses policy-5-compatible fields; if the
  * host answers with a newer policy, the search is sent once more with the
  * requested options so the first window already uses them. */
@@ -450,49 +502,44 @@ async function searchWithHostPolicy(
   people: PeopleCache,
   policy: ContactPeoplePolicy,
   search: (
-    mode: PeopleSearch['mode'],
-    lists: ListOrder | undefined
+    lists: ListOrder | undefined,
+    unified: Policy9Options | undefined
   ) => ReturnType<PeopleCache['search']>,
   span: Span
 ): ReturnType<PeopleCache['search']> {
   const lists = listOrder(policy);
-  const wantsEmailRecipient = policy.mode === 'emailRecipient';
-  const known = knownPeoplePolicy(people) ?? 0;
-  const sendsLists = !!lists && known >= LIST_ORDER_POLICY_VERSION;
-  const sendsEmailMode =
-    wantsEmailRecipient && known >= EMAIL_RECIPIENT_POLICY_VERSION;
-  const initialMode: PeopleSearch['mode'] =
-    wantsEmailRecipient && !sendsEmailMode ? 'recipient' : policy.mode;
-  const first = await search(initialMode, sendsLists ? lists : undefined);
+  const unified = policy9Options(policy);
+  const known = knownPeoplePolicy(people);
+  const initialLists = gatedOption(lists, known, LIST_ORDER_POLICY_VERSION);
+  const initialUnified = gatedOption(
+    unified,
+    known,
+    UNIFIED_PEOPLE_POLICY_VERSION
+  );
+  const first = await search(initialLists, initialUnified);
   const answered = first.kind === 'page' ? first.policyVersion : undefined;
-  const upgradeLists =
-    !!lists &&
-    !sendsLists &&
-    answered !== undefined &&
-    answered >= LIST_ORDER_POLICY_VERSION;
-  const upgradeEmailMode =
-    wantsEmailRecipient &&
-    !sendsEmailMode &&
-    answered !== undefined &&
-    answered >= EMAIL_RECIPIENT_POLICY_VERSION;
-  const resend = upgradeLists || upgradeEmailMode;
-  const result = resend
-    ? await search(
-        upgradeEmailMode ? 'emailRecipient' : initialMode,
-        sendsLists || upgradeLists ? lists : undefined
-      )
-    : first;
+  const nextLists =
+    initialLists ?? gatedOption(lists, answered, LIST_ORDER_POLICY_VERSION);
+  const nextUnified =
+    initialUnified ??
+    gatedOption(unified, answered, UNIFIED_PEOPLE_POLICY_VERSION);
+  const upgradedLists = !initialLists && !!nextLists;
+  const upgradedUnified = !initialUnified && !!nextUnified;
+  const result =
+    upgradedLists || upgradedUnified
+      ? await search(nextLists, nextUnified)
+      : first;
   if (result.kind === 'page') {
     recordPeoplePolicy(people, result.policyVersion);
     span.setAttr('contacts.policy_version', result.policyVersion);
   }
   if (lists) {
-    // A host that has not answered with a page has told no policy yet.
-    let outcome = 'unknown';
-    if (sendsLists || upgradeLists) outcome = 'sent';
-    else if (result.kind === 'page') outcome = 'unsupported';
-    span.setAttr('contacts.list_order', outcome);
-    span.setAttr('contacts.list_order_resent', upgradeLists);
+    recordListOrderTelemetry(
+      span,
+      !!initialLists,
+      upgradedLists,
+      result.kind === 'page'
+    );
   }
   return result;
 }
@@ -526,12 +573,16 @@ async function readLocalWindow(
   )
     throw new ContactDirectoryScopeError();
 
-  const search = (mode: PeopleSearch['mode'], lists: ListOrder | undefined) =>
+  const search = (
+    lists: ListOrder | undefined,
+    unified: Policy9Options | undefined
+  ) =>
     people.search({
-      mode,
+      mode: policy.mode,
       excluded: policy.excluded,
       senderDomain: null,
       ...lists,
+      ...unified,
       scope: { identity: viewer, storageGeneration: generation },
       query: request.query,
       limit,
@@ -724,11 +775,11 @@ async function readNamedPeople(
   if (!typed.text) return { exact: [], named: [], lookedUp: [] };
 
   // A whole address names one person; any other text may name a frequent email
-  // recipient (in emailRecipient mode) or a teammate without letting one list
-  // starve the other out of the 500-ID lookup cap.
+  // recipient (when an affinityProfile is set) or a teammate without letting one
+  // list starve the other out of the 500-ID lookup cap.
   const lookupIds = selectNamedLookupIds(
     typed,
-    input.policy.mode,
+    input.policy,
     request.emailRecipients,
     request.teammates
   );
@@ -792,7 +843,7 @@ async function readNamedPeople(
  * `named` people come in the server's rank order, ahead of the other reads. */
 function listNamedFirst(
   typed: TypedText,
-  mode: ContactPeoplePolicy['mode'],
+  policy: ContactPeoplePolicy,
   people: { exact: IUser[]; named: IUser[]; lookedUp: IUser[]; page: IUser[] }
 ): { users: IUser[]; named: NonNullable<ContactDirectoryPage['named']> } {
   const listed = new Map<string, IUser>();
@@ -805,25 +856,27 @@ function listNamedFirst(
     }
     return added;
   };
+  const matchLocalPart = policy.matchLocalPart === true;
   const read = [...people.named, ...people.lookedUp, ...people.page];
-  const exactLocalPart =
-    mode === 'emailRecipient'
-      ? add(
-          [...people.exact, ...read].filter(
-            (user) => namedBy(typed, user, mode) === 'exactLocalPart'
-          )
+  const exactLocalPart = matchLocalPart
+    ? add(
+        [...people.exact, ...read].filter(
+          (user) => namedBy(typed, user, matchLocalPart) === 'exactLocalPart'
         )
-      : [];
+      )
+    : [];
   const named: NonNullable<ContactDirectoryPage['named']> = {
     ...(exactLocalPart.length ? { exactLocalPart } : {}),
     exact: add([
       ...people.exact,
-      ...read.filter((user) => namedBy(typed, user, mode) === 'exact'),
+      ...read.filter(
+        (user) => namedBy(typed, user, matchLocalPart) === 'exact'
+      ),
     ]),
-    wordStart: add(read.filter((user) => namedBy(typed, user, mode))),
+    wordStart: add(read.filter((user) => namedBy(typed, user, matchLocalPart))),
   };
   const contains =
-    mode === 'emailRecipient'
+    policy.affinityProfile != null || matchLocalPart
       ? add(read.filter((user) => containsNameTerms(typed, user)))
       : [];
   if (contains.length) named.contains = contains;
@@ -872,7 +925,7 @@ async function readServerWindow(
     contacts
       .map(contactToUser)
       .filter((user) => !excluded.has(user.id.toLowerCase()));
-  const { users, named } = listNamedFirst(typed, policy.mode, {
+  const { users, named } = listNamedFirst(typed, policy, {
     exact: eligible(namedPeople.exact),
     named: eligible(namedPeople.named),
     lookedUp: eligible(namedPeople.lookedUp),

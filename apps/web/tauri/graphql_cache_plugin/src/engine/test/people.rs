@@ -93,6 +93,9 @@ fn native_person_policy_preserves_scope_and_publication() {
             cursor: None,
             list_priority: vec![],
             only_listed: false,
+            affinity_profile: None,
+            match_local_part: None,
+            exclude_automated: None,
         };
         assert!(matches!(
             handle.people_search(request.clone()).await.unwrap(),

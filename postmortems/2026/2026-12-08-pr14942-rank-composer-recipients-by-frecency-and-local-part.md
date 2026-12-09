@@ -1,10 +1,11 @@
 ---
 pr: 14942
-title: "fix(email): rank composer recipients by frecency and local part"
+title: "fix(email): rank email recipients by blended frecency and local part"
 date: 2026-12-08
 area: "email"
 crates:
   - "web"
+  - "graphql_cache_plugin"
   - "email_core"
   - "email_e2e"
   - "email_outbound"
@@ -24,13 +25,17 @@ paths:
   - "apps/web/src/features/channel/message-recipients.test.ts"
   - "apps/web/src/features/email-compose/compose-adapter.ts"
   - "apps/web/src/features/email-view/queries/use-email-participant-suggestions.ts"
+  - "apps/web/src/features/email-view/queries/use-email-search-values.test.ts"
   - "apps/web/src/features/email-view/queries/use-email-search-values.ts"
   - "apps/web/src/features/next-soup/soup-view/filters-bar/search-operator-values.ts"
   - "apps/web/src/features/universal-input/actions.ts"
   - "apps/web/src/lib/core/component/RecipientSelector.tsx"
+  - "apps/web/src/lib/core/context/channels.test.tsx"
+  - "apps/web/src/lib/core/context/channels.ts"
   - "apps/web/src/lib/core/context/quickAccess/QuickAccessSource.tsx"
   - "apps/web/src/lib/core/user/recipient-source.ts"
   - "apps/web/src/lib/graphql-cache/people/generated.ts"
+  - "apps/web/src/lib/graphql-cache/people/protocol.test.ts"
   - "apps/web/src/lib/graphql-cache/people/protocol.ts"
   - "apps/web/src/lib/queries/contacts/context-facts.test.ts"
   - "apps/web/src/lib/queries/contacts/context-facts.ts"
@@ -59,6 +64,7 @@ paths:
   - "apps/web/src/lib/service-clients/service-storage/email-recipient-scores.ts"
   - "apps/web/src/lib/service-clients/service-storage/graphql/email-recipient-scores.graphql"
   - "apps/web/src/lib/service-clients/service-storage/graphql/generated/graphql.ts"
+  - "apps/web/tauri/graphql_cache_plugin/src/engine/test/people.rs"
   - "apps/web/tests/email-e2e/ledger/manifest/network.ts"
   - "crates/email/email/core/Cargo.toml"
   - "crates/email/email/core/src/attachment_access/test.rs"
@@ -89,7 +95,9 @@ paths:
   - "crates/local_cache/cache_turso/src/storage/name_search/sql.rs"
   - "crates/local_cache/cache_turso/src/storage/name_search/test.rs"
   - "crates/local_cache/cache_turso/src/storage/people_sql/test/name_index.rs"
+  - "crates/local_cache/cache_turso/tests/common/name_search.rs"
   - "crates/local_cache/cache_turso/tests/common/people.rs"
+  - "crates/local_cache/cache_turso/tests/people.rs"
   - "crates/local_cache/cache_wasm/src/shell/test/people.rs"
   - "crates/macro_db/macro_db_client/src/user/get_user_name.rs"
   - "crates/macro_db/macro_db_client/src/user/get_user_name/names_with_email.sql"
@@ -101,24 +109,25 @@ severity: user-facing
 source: written
 ---
 
-# fix(email): rank composer recipients by frecency and local part
+# fix(email): rank email recipients by blended frecency and local part
 
 [#14942](https://github.com/macro-inc/macro/pull/14942).
 
 ## Symptom
 
-In the email composer's To, Cc, and Bcc fields, typing the start of a frequent correspondent's address local part without `@` (or a single letter) ranked un-emailed directory entries and loosely matching contacts ahead of the person the user emails most, and sometimes omitted an exact local-part match from the 50-row suggestion window when their display name differed from their address.
+In the email composer's To, Cc, and Bcc fields, typing the start of a frequent correspondent's address local part without `@` (or a single letter) ranked un-emailed directory entries and loosely matching contacts ahead of the person the user emails or messages most, and sometimes omitted an exact local-part match from the 50-row suggestion window when their display name differed from their address. In Mail search filters (`from:`, `to:`, `cc:`, `bcc:`), automated senders (`noreply@`, `notifications@`) were also filtered out of suggestions.
 
 ## Root cause
 
-Two gaps in the local contacts ranking path (`cache-core` and `cache-turso`, plus the server-fallback mirror):
+Three gaps across the local contacts ranking path (`cache-core` and `cache-turso`, plus the client DM derivation and server-fallback mirror):
 
 1. `NameSearch::classify` only promoted email-address prefixes (`NameStage::EmailPrefix`) when the query contained `@`. Without `@`, address matches fell to `NameStage::Address` (rank 0) below every name match and were pushed past the 50-row page window.
-2. Email composer pickers shared `PeopleMode::Recipient`, whose only recency signal was DM-derived `lastInteractionMs`. Sent-mail correspondence frequency and recency were never computed or projected into `PersonFacts`.
+2. `PeopleMode::Recipient` had no sent-mail correspondence frecency signal (`emailFrecencyMs`) or shared blended relationship scale across email and Macro activity, while `buildContactContextFacts` and `useDmActivityByUserId` treated empty auto-created `direct_message` channels (`latestMessage === null`) as recent interactions from `channel.updatedAt` and credited only the first non-viewer participant of group DMs.
+3. Automated-sender filtering was hardcoded on `PeopleMode::Recipient` and `createContactRecipientSource` with no search-option flag to keep automated senders visible in Mail search filters while hiding them in sending pickers.
 
 ## Fix
 
-Added a bounded server query (`user.emailRecipientScores`, 2,000 total sent messages across up to 20 owned/delegated inboxes over 2 years, 30-day exponential decay half-life, `To` = 1.0 / `Cc`/`Bcc` = 0.5), projected `PersonFacts.emailFrecencyMs` through `ContactContextPublisher`, and introduced `PeopleMode::EmailRecipient` in `cache-core` policy 9 / `cache-turso` projection v4 (with `RECIPIENT_RANK` and `@`-less `ExactLocalPart` / `LocalPartPrefix` stages). Wired only email composer To/Cc/Bcc pickers (compose, reply/forward, and Universal Input `EmailDraft`) to `emailRecipient` mode with server-fallback parity and pre-policy-9 native host compatibility, leaving all other people pickers on their existing modes.
+Added a bounded server query (`user.emailRecipientScores`, 2,000 total sent messages across up to 20 owned/delegated inboxes over 2 years, 30-day exponential decay half-life, `To` = 1.0 / `Cc`/`Bcc` = 0.5), added optional `PersonFacts.macroFrecencyMs` and `PersonFacts.emailFrecencyMs` in policy 9, and updated `buildContactContextFacts` and `useDmActivityByUserId` to count only small DMs (`<= 8` participants) with a non-deleted `latestMessage` (crediting every participant by latest message time). Added optional policy-9 `PeopleSearch` fields (`affinityProfile` in `general` | `email` | `command`, `matchLocalPart`, and `excludeAutomated`) backed by projection v4 (`RELATIONSHIP_RANK`, `EMAIL_RANK`, `COMMAND_REL_RANK`, and sparse list-membership `BAND_RANK`), blending email and Macro activity on one 30-day half-life scale across three relationship bands (active collaborators and teammates, passive contacts, strangers) where band precedes strong match tier and literal `Contains` stays below strong matches. Wired email compose, reply/forward, and Universal Input email drafts (`excludeAutomated: true`) plus Mail search filters (`excludeAutomated: false`) to `affinityProfile: 'email'` and `matchLocalPart: true` with server-fallback parity and pre-policy-9 native host compatibility, leaving other surfaces on their existing modes for subsequent cutover steps.
 
 ## How it was found
 
@@ -126,7 +135,7 @@ User reports of poor email recipient autocomplete ordering in single-domain work
 
 ## Prevention
 
-Added unit, differential storage, N→2N VM-step cost, JS safe-integer, Wasm ABI, Postgres integration, and web call-site tests covering frequent local-part correspondents in single-domain workspaces, exact local-part matches with differing display names, non-composer mode isolation, and pre-policy-9 host fallback (`crates/local_cache/cache_core/src/people/name_search/reader/test.rs`, `crates/local_cache/cache_turso/src/storage/name_search/test.rs`, `crates/local_cache/cache_wasm/src/shell/test/people.rs`, `crates/email/email/outbound/src/email_pg_repo/test/recipient_scores.rs`, `apps/web/src/lib/queries/contacts/email-recipient-window.test.ts`).
+Added unit, differential storage, N→2N VM-step cost, JS safe-integer, Wasm ABI, Postgres integration, and web call-site tests covering blended `email` / `general` / `command` profiles, 3-band priority edges (active collaborators and quiet teammates ahead of exact-name strangers; exact-name strangers ahead of active `Contains` matches), empty and small-group DM derivation, automated-sender visibility in Mail search vs hiding in composer pickers, non-moved mode isolation, and pre-policy-9 host fallback (`crates/local_cache/cache_core/src/people/name_search/reader/test.rs`, `crates/local_cache/cache_turso/src/storage/name_search/test.rs`, `crates/local_cache/cache_wasm/src/shell/test/people.rs`, `crates/email/email/outbound/src/email_pg_repo/test/recipient_scores.rs`, `apps/web/src/lib/queries/contacts/context-facts.test.ts`, `apps/web/src/lib/queries/contacts/email-recipient-window.test.ts`, `apps/web/src/features/email-view/queries/use-email-search-values.test.ts`).
 
 ## Prior art
 
@@ -136,3 +145,4 @@ Added unit, differential storage, N→2N VM-step cost, JS safe-integer, Wasm ABI
 - [#11702](https://github.com/macro-inc/macro/pull/11702) and [#11942](https://github.com/macro-inc/macro/pull/11942): policies 7 and 8 added `listPriority` interleaving and continuation reachability in `NameSearchRead`.
 - [#11705](https://github.com/macro-inc/macro/pull/11705) (`postmortems/2026/2026-11-21-pr11705-list-a-typed-teammate-first-when-the-server-lists.md`): added client-side `namedBy` page-1 ranking on the server-fallback path.
 - [#8799](https://github.com/macro-inc/macro/pull/8799) and [#11394](https://github.com/macro-inc/macro/pull/11394): `RecipientSelector` exact-address ranking, automated-address filtering, and precomputed option fields.
+- [#13889](https://github.com/macro-inc/macro/pull/13889) (`postmortems/2026/2026-12-04-pr13889-decide-a-teammate-dm-by-one-rule-everywhere.md`): unified DM partner derivation across `DirectoryChannel` consumers.

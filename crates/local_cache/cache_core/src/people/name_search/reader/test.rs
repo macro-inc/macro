@@ -21,6 +21,9 @@ fn request(query: &str, mode: PeopleMode, limit: usize) -> PeopleSearch {
         cursor: None,
         list_priority: vec![],
         only_listed: false,
+        affinity_profile: None,
+        match_local_part: None,
+        exclude_automated: None,
     }
 }
 fn person(
@@ -38,6 +41,7 @@ fn person(
             timestamp_ms: time,
         }),
         secondary_inbox: false,
+        macro_frecency_ms: None,
         email_frecency_ms: None,
     };
     (
@@ -626,104 +630,172 @@ fn list_priority_is_bounded_and_part_of_the_cursor() {
     assert!(NameSearchRead::new(&request, Uuid::from_u128(2), VERSION).is_err());
 }
 
-fn email_person(
+fn unified_person(
     request: &PeopleSearch,
     id: &str,
     name: &str,
-    dm_ms: Option<i64>,
+    macro_frecency_ms: Option<i64>,
     email_frecency_ms: Option<i64>,
+    lists: &[&str],
 ) -> (EntityKey<'static>, Record) {
-    let facts = PersonFacts {
-        last_interaction_ms: dm_ms,
-        direct_message: None,
-        secondary_inbox: false,
-        email_frecency_ms,
-    };
+    let mut fields: std::collections::BTreeMap<String, CacheValue> = [
+        ("userId".into(), CacheValue::String(id.into())),
+        (
+            "email".into(),
+            CacheValue::String(id.strip_prefix("macro|").unwrap().into()),
+        ),
+        ("name".into(), CacheValue::String(name.into())),
+    ]
+    .into_iter()
+    .collect();
+    if !lists.is_empty() {
+        fields.insert(
+            "lists".into(),
+            CacheValue::List(
+                lists
+                    .iter()
+                    .map(|&k| CacheValue::String(k.into()))
+                    .collect(),
+            ),
+        );
+    }
+    if macro_frecency_ms.is_some() || email_frecency_ms.is_some() {
+        let facts = PersonFacts {
+            last_interaction_ms: macro_frecency_ms,
+            direct_message: None,
+            secondary_inbox: false,
+            macro_frecency_ms,
+            email_frecency_ms,
+        };
+        fields.insert(
+            CONTEXT_FIELD.into(),
+            CacheValue::opaque(
+                &serde_json::to_value(StoredFacts {
+                    epoch: Uuid::from_u128(2),
+                    facts,
+                })
+                .unwrap(),
+            ),
+        );
+    }
     (
         crate::people::contact_key(&request.scope.identity, id),
-        Record {
-            fields: [
-                ("userId".into(), CacheValue::String(id.into())),
-                (
-                    "email".into(),
-                    CacheValue::String(id.strip_prefix("macro|").unwrap().into()),
-                ),
-                ("name".into(), CacheValue::String(name.into())),
-                (
-                    CONTEXT_FIELD.into(),
-                    CacheValue::opaque(
-                        &serde_json::to_value(StoredFacts {
-                            epoch: Uuid::from_u128(2),
-                            facts,
-                        })
-                        .unwrap(),
-                    ),
-                ),
-            ]
-            .into_iter()
-            .collect(),
-        },
+        Record { fields },
     )
 }
 
 #[test]
-fn email_recipient_ranks_frequent_local_part_correspondent_first_and_preserves_other_modes() {
-    let req = request("jdo", PeopleMode::EmailRecipient, 20);
+fn unified_profiles_blend_email_and_macro_activity_enforce_band_edges_and_preserve_legacy_modes() {
+    const NOW: i64 = 1_796_500_000_000;
+    const DAY: i64 = 86_400 * 1_000;
+
+    let mut mail_req = request("jdo", PeopleMode::Recipient, 20);
+    mail_req.affinity_profile = Some(AffinityProfile::Email);
+    mail_req.match_local_part = Some(true);
+    mail_req.exclude_automated = Some(true);
+
     let rows = [
-        // Frequent correspondent typed by start of local part (no @) in single-domain workspace
-        email_person(
-            &req,
+        // Weekly email correspondent typed by local-part prefix (no @)
+        unified_person(
+            &mail_req,
             "macro|jdoe@example.com",
             "Jordan Doe",
             None,
-            Some(9_000),
+            Some(NOW - 7 * DAY),
+            &["gmail"],
         ),
-        // Less-frequent correspondent with exact local-part + exact first name
-        email_person(
-            &req,
-            "macro|jdo@example.com",
-            "Jdo Once",
-            Some(50_000),
-            Some(1_000),
-        ),
-        // Never emailed, has a newer DM channel, exact local part
-        email_person(
-            &req,
+        // Daily DM collaborator (never emailed): loses to weekly email in Email profile
+        // (4x email = +60d shift), beats weekly email in General profile (2x Macro = +30d),
+        // and beats stale 18-month-old email even in Email profile!
+        unified_person(
+            &mail_req,
             "macro|jdo.dm@example.com",
-            "Jdo Dm",
-            Some(99_000),
+            "Jordan DailyDm",
+            Some(NOW),
             None,
+            &["teammates", "interacted"],
         ),
-        // Directory-only coworkers sharing the same domain
-        email_person(
-            &req,
-            "macro|jdo.dir@example.com",
-            "Jdo Directory",
+        // Stale one-off email from 18 months ago with exact local part
+        unified_person(
+            &mail_req,
+            "macro|jdo@example.com",
+            "Jdo StaleEmail",
             None,
-            None,
+            Some(NOW - 540 * DAY),
+            &["gmail"],
         ),
-        email_person(
-            &req,
+        // Quiet teammate (0 activity) matching only by prefix -> Band 2 floor, still beats
+        // passive contacts and exact-name strangers!
+        unified_person(
+            &mail_req,
+            "macro|jdo.teammate@example.com",
+            "Jdoer Teammate",
+            None,
+            None,
+            &["teammates"],
+        ),
+        // Passive contact (shared channel / invited, 0 activity)
+        unified_person(
+            &mail_req,
+            "macro|jdo.passive@example.com",
+            "Jdoer Passive",
+            None,
+            None,
+            &["interacted"],
+        ),
+        // Band 0 exact-name stranger -> must rank BELOW every Band 2 and Band 1 strong match,
+        // and ABOVE a Band 2 active collaborator that matches by Contains only!
+        unified_person(
+            &mail_req,
+            "macro|stranger.exact@example.com",
+            "Jdo",
+            None,
+            None,
+            &["gmail"],
+        ),
+        // Band 2 active collaborator matching by Contains only ("ajdoz") -> stays below Band 0 exact stranger!
+        unified_person(
+            &mail_req,
+            "macro|contains.active@example.com",
+            "Ajdoz Collaborator",
+            Some(NOW),
+            Some(NOW),
+            &["teammates"],
+        ),
+        // Band 0 Contains-only stranger -> stays below Band 2 Contains!
+        unified_person(
+            &mail_req,
+            "macro|contains.stranger@example.com",
+            "Ajdoz Stranger",
+            None,
+            None,
+            &["gmail"],
+        ),
+        // Domain-only address match -> rank 0 even when actively emailed
+        unified_person(
+            &mail_req,
             "macro|other@jdo-corp.example.com",
             "Other Corp",
             None,
-            Some(99_999),
+            Some(NOW),
+            &["gmail"],
         ),
-        // Automated address must stay hidden unless typed explicitly
-        email_person(
-            &req,
+        // Automated sender: hidden when exclude_automated = true, shown when false (Mail search)
+        unified_person(
+            &mail_req,
             "macro|noreply-jdo@example.com",
-            "Jdo Automated",
+            "Jdo Notifications",
             None,
-            Some(99_999),
+            None,
+            &["gmail"],
         ),
     ];
 
-    let mut read = NameSearchRead::new(&req, Uuid::from_u128(2), VERSION).unwrap();
+    let mut mail_read = NameSearchRead::new(&mail_req, Uuid::from_u128(2), VERSION).unwrap();
     for (k, r) in &rows {
-        read.push(k, r, None);
+        mail_read.push(k, r, None);
     }
-    let PeopleSearchResult::Page { people, .. } = read.finish().unwrap() else {
+    let PeopleSearchResult::Page { people, .. } = mail_read.finish().unwrap() else {
         panic!("expected page");
     };
     assert_eq!(
@@ -732,49 +804,122 @@ fn email_recipient_ranks_frequent_local_part_correspondent_first_and_preserves_o
             .map(|p| (p.user_id.as_ref(), p.match_rank))
             .collect::<Vec<_>>(),
         vec![
-            // Emailed strong matches ordered by pure frecency: prefix beats exact when more frequent
-            ("macro|jdoe@example.com", 8),
-            ("macro|jdo@example.com", 8),
-            // DM-only strong match below emailed
-            ("macro|jdo.dm@example.com", 6),
-            // Directory-only strong match below DM-only
-            ("macro|jdo.dir@example.com", 3),
-            // Domain/address match stays rank 0 even when emailed
+            // Active Band 2 (pure blended frecency: weekly email > daily DM > 18mo stale email)
+            ("macro|jdoe@example.com", 11),
+            ("macro|jdo.dm@example.com", 11),
+            ("macro|jdo@example.com", 11),
+            // Quiet Band 2 teammate prefix beats Band 1 passive and Band 0 exact-name stranger
+            ("macro|jdo.teammate@example.com", 8),
+            // Band 1 passive prefix beats Band 0 exact-name stranger
+            ("macro|jdo.passive@example.com", 5),
+            // Band 0 exact-name stranger beats Band 2 Contains-only match
+            ("macro|stranger.exact@example.com", 3),
+            // Contains ordered by band then frecency
+            ("macro|contains.active@example.com", 1),
+            ("macro|contains.stranger@example.com", 1),
+            // Address-only match last
             ("macro|other@jdo-corp.example.com", 0),
         ]
     );
 
-    // Non-emailed ExactLocalPart beats ExactName and Prefix in EmailRecipient,
-    // while PeopleMode::Recipient keeps policy-8 behavior unchanged (no local-part promotion).
-    let teo_email_req = request("teo", PeopleMode::EmailRecipient, 10);
+    // General profile (2x Macro over email) flips daily DM ahead of weekly email-only,
+    // while keeping weekly email-only in Band 2 ahead of strangers.
+    let mut general_req = mail_req.clone();
+    general_req.affinity_profile = Some(AffinityProfile::General);
+    let mut general_read = NameSearchRead::new(&general_req, Uuid::from_u128(2), VERSION).unwrap();
+    for (k, r) in &rows {
+        general_read.push(k, r, None);
+    }
+    let PeopleSearchResult::Page { people, .. } = general_read.finish().unwrap() else {
+        panic!("expected page");
+    };
+    assert_eq!(people[0].user_id.as_ref(), "macro|jdo.dm@example.com");
+    assert_eq!(people[1].user_id.as_ref(), "macro|jdoe@example.com");
+
+    // Mail search (`exclude_automated = Some(false)`): surfaces automated senders!
+    let mut search_req = mail_req.clone();
+    search_req.exclude_automated = Some(false);
+    let mut search_read = NameSearchRead::new(&search_req, Uuid::from_u128(2), VERSION).unwrap();
+    for (k, r) in &rows {
+        search_read.push(k, r, None);
+    }
+    let PeopleSearchResult::Page { people, .. } = search_read.finish().unwrap() else {
+        panic!("expected page");
+    };
+    assert!(
+        people
+            .iter()
+            .any(|p| p.user_id.as_ref() == "macro|noreply-jdo@example.com")
+    );
+
+    // EmailPrefix (`jdo.teammate@`): band still beats tier across incomplete `@` prefixes.
+    let mut at_req = mail_req.clone();
+    at_req.query = "jdo.teammate@".into();
+    let at_rows = [
+        unified_person(
+            &at_req,
+            "macro|jdo.teammate@other.example.com",
+            "Stranger",
+            None,
+            None,
+            &[],
+        ),
+        unified_person(
+            &at_req,
+            "macro|jdo.teammate@example.com",
+            "Teammate",
+            None,
+            None,
+            &["teammates"],
+        ),
+    ];
+    let mut at_read = NameSearchRead::new(&at_req, Uuid::from_u128(2), VERSION).unwrap();
+    for (k, r) in &at_rows {
+        at_read.push(k, r, None);
+    }
+    let PeopleSearchResult::Page { people, .. } = at_read.finish().unwrap() else {
+        panic!("expected page");
+    };
+    assert_eq!(people[0].user_id.as_ref(), "macro|jdo.teammate@example.com");
+    assert_eq!(people[0].match_rank, 10);
+    assert_eq!(people[1].match_rank, 4);
+
+    // Stranger / quiet-teammate tiebreak: ExactLocalPart > ExactName > Prefix when match_local_part is true,
+    // while omitting options preserves policy-8 Recipient behavior.
+    let mut teo_req = request("teo", PeopleMode::Recipient, 10);
+    teo_req.affinity_profile = Some(AffinityProfile::Email);
+    teo_req.match_local_part = Some(true);
     let teo_rows = [
-        email_person(
-            &teo_email_req,
+        unified_person(
+            &teo_req,
             "macro|teo@example.com",
             "Platymantis Lawtoni",
             None,
             None,
+            &[],
         ),
-        email_person(
-            &teo_email_req,
+        unified_person(
+            &teo_req,
             "macro|teo+qa@example.com",
             "Teo QA",
             None,
             None,
+            &[],
         ),
-        email_person(
-            &teo_email_req,
+        unified_person(
+            &teo_req,
             "macro|teodoro@example.com",
             "Teodoro Smith",
             None,
             None,
+            &[],
         ),
     ];
-    let mut email_read = NameSearchRead::new(&teo_email_req, Uuid::from_u128(2), VERSION).unwrap();
+    let mut teo_read = NameSearchRead::new(&teo_req, Uuid::from_u128(2), VERSION).unwrap();
     for (k, r) in &teo_rows {
-        email_read.push(k, r, None);
+        teo_read.push(k, r, None);
     }
-    let PeopleSearchResult::Page { people, .. } = email_read.finish().unwrap() else {
+    let PeopleSearchResult::Page { people, .. } = teo_read.finish().unwrap() else {
         panic!("expected page");
     };
     assert_eq!(
@@ -809,8 +954,9 @@ fn email_recipient_ranks_frequent_local_part_correspondent_first_and_preserves_o
         ]
     );
 
-    // Full typed address (Identity, priority 10) always stays on top.
-    let identity_req = request("teo@example.com", PeopleMode::EmailRecipient, 10);
+    // Full typed address (Identity, priority 12) always stays on top.
+    let mut identity_req = teo_req.clone();
+    identity_req.query = "teo@example.com".into();
     let mut id_read = NameSearchRead::new(&identity_req, Uuid::from_u128(2), VERSION).unwrap();
     for (k, r) in &teo_rows {
         id_read.push(k, r, None);
@@ -820,32 +966,48 @@ fn email_recipient_ranks_frequent_local_part_correspondent_first_and_preserves_o
     };
     assert_eq!(people.len(), 1);
     assert_eq!(people[0].user_id.as_ref(), "macro|teo@example.com");
-    assert_eq!(people[0].match_rank, 10);
+    assert_eq!(people[0].match_rank, 12);
 }
 
 #[test]
-fn recipient_rank_timestamp_fits_within_js_safe_integer_range() {
+fn people_rank_timestamp_fits_within_js_safe_integer_range_across_all_bands() {
     const JS_MAX_SAFE_INTEGER: i64 = (1_i64 << 53) - 1;
-    let none = recipient_rank_timestamp(&PersonFacts::default());
-    let dm = recipient_rank_timestamp(&PersonFacts {
-        last_interaction_ms: Some(1_796_500_000_000),
-        ..Default::default()
-    });
-    let dm_max = recipient_rank_timestamp(&PersonFacts {
-        last_interaction_ms: Some(i64::MAX),
-        ..Default::default()
-    });
-    let emailed = recipient_rank_timestamp(&PersonFacts {
-        email_frecency_ms: Some(1_796_000_000_000),
-        last_interaction_ms: Some(1_796_500_000_000),
-        ..Default::default()
-    });
-    let emailed_max = recipient_rank_timestamp(&PersonFacts {
-        email_frecency_ms: Some(i64::MAX),
-        ..Default::default()
-    });
+    let empty_lists = std::collections::BTreeSet::new();
+    let passive_lists = std::collections::BTreeSet::from(["interacted"]);
+    let team_lists = std::collections::BTreeSet::from(["teammates"]);
 
-    assert_eq!(none, 0);
-    assert!(none < dm && dm < dm_max && dm_max < emailed && emailed < emailed_max);
-    assert!(emailed_max <= JS_MAX_SAFE_INTEGER);
+    for profile in [
+        AffinityProfile::General,
+        AffinityProfile::Email,
+        AffinityProfile::Command,
+    ] {
+        let stranger = people_rank_timestamp(profile, &PersonFacts::default(), &empty_lists);
+        let passive = people_rank_timestamp(profile, &PersonFacts::default(), &passive_lists);
+        let teammate = people_rank_timestamp(profile, &PersonFacts::default(), &team_lists);
+        let active = people_rank_timestamp(
+            profile,
+            &PersonFacts {
+                macro_frecency_ms: Some(1_796_000_000_000),
+                email_frecency_ms: Some(1_796_000_000_000),
+                ..Default::default()
+            },
+            &empty_lists,
+        );
+        let active_max = people_rank_timestamp(
+            profile,
+            &PersonFacts {
+                macro_frecency_ms: Some(i64::MAX),
+                email_frecency_ms: Some(i64::MAX),
+                ..Default::default()
+            },
+            &team_lists,
+        );
+
+        assert_eq!(stranger, 0);
+        assert!(stranger < passive);
+        assert!(passive < teammate);
+        assert!(teammate < active);
+        assert!(active < active_max);
+        assert!(active_max <= JS_MAX_SAFE_INTEGER);
+    }
 }

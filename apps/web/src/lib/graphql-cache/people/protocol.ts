@@ -134,6 +134,8 @@ export function isPeopleContextUpdate(
         UTF8.encode(userId).length <= 1024 &&
         (facts.lastInteractionMs == null ||
           Number.isSafeInteger(facts.lastInteractionMs)) &&
+        (facts.macroFrecencyMs == null ||
+          Number.isSafeInteger(facts.macroFrecencyMs)) &&
         (facts.emailFrecencyMs == null ||
           Number.isSafeInteger(facts.emailFrecencyMs)) &&
         (facts.directMessage == null ||

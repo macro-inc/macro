@@ -238,19 +238,21 @@ it('treats missing inputs as waiting, known empty inputs as a snapshot, and unsu
   expect(unsupported.update).not.toHaveBeenCalled();
 });
 
-it('probes host policy after initial commit and sends emailFrecencyMs only to policy >= 9 hosts', async () => {
-  const withEmail: PersonFacts = {
+it('probes host policy after initial commit and sends policy-9 frecency facts only to policy >= 9 hosts', async () => {
+  const withFrecency: PersonFacts = {
     ...EMPTY_PERSON_FACTS,
     lastInteractionMs: 10,
+    macroFrecencyMs: 10,
     emailFrecencyMs: 1_796_000_000_000,
   };
-  const nextEmail: PersonFacts = {
-    ...withEmail,
+  const nextFrecency: PersonFacts = {
+    ...withFrecency,
+    macroFrecencyMs: 20,
     emailFrecencyMs: 1_796_500_000_000,
   };
 
-  // Policy 9 host: initial snapshot omits emailFrecencyMs, probe discovers 9,
-  // and a follow-up patch immediately publishes emailFrecencyMs.
+  // Policy 9 host: initial snapshot omits macroFrecencyMs and emailFrecencyMs,
+  // probe discovers 9, and a follow-up patch immediately publishes both.
   const host9 = {
     ...cachePort(),
     search: vi.fn(async () => ({
@@ -262,26 +264,31 @@ it('probes host policy after initial commit and sends emailFrecencyMs only to po
     })),
   };
   const pub9 = new ContactContextPublisher(host9, SCOPE, () => true);
-  pub9.replace(new Map([['macro|freq@example.com', withEmail]]));
+  pub9.replace(new Map([['macro|freq@example.com', withFrecency]]));
   expect(await pub9.flush()).toBe('ready');
   expect(host9.search).toHaveBeenCalledOnce();
   const patches9 = host9.writes
     .filter((w) => w.action.kind === 'patch')
     .flatMap((w) => (w.action.kind === 'patch' ? w.action.updates : []));
   expect('emailFrecencyMs' in patches9[0].facts).toBe(false);
+  expect('macroFrecencyMs' in patches9[0].facts).toBe(false);
+  expect(patches9[1].facts.macroFrecencyMs).toBe(10);
   expect(patches9[1].facts.emailFrecencyMs).toBe(1_796_000_000_000);
-  // Subsequent patch sends emailFrecencyMs directly with no extra probe.
+  // Subsequent patch sends both fields directly with no extra probe.
   host9.writes.length = 0;
-  pub9.replace(new Map([['macro|freq@example.com', nextEmail]]));
+  pub9.replace(new Map([['macro|freq@example.com', nextFrecency]]));
   expect(await pub9.flush()).toBe('ready');
   expect(host9.search).toHaveBeenCalledOnce();
   expect(host9.writes).toHaveLength(1);
   expect(
     host9.writes[0].action.kind === 'patch' &&
-      host9.writes[0].action.updates[0].facts.emailFrecencyMs
-  ).toBe(1_796_500_000_000);
+      host9.writes[0].action.updates[0].facts
+  ).toMatchObject({
+    macroFrecencyMs: 20,
+    emailFrecencyMs: 1_796_500_000_000,
+  });
 
-  // Policy 8 native host: never receives emailFrecencyMs on snapshot or later patches.
+  // Policy 8 native host: never receives macroFrecencyMs or emailFrecencyMs.
   const host8 = {
     ...cachePort(),
     search: vi.fn(async () => ({
@@ -293,7 +300,7 @@ it('probes host policy after initial commit and sends emailFrecencyMs only to po
     })),
   };
   const pub8 = new ContactContextPublisher(host8, SCOPE, () => true);
-  pub8.replace(new Map([['macro|freq@example.com', withEmail]]));
+  pub8.replace(new Map([['macro|freq@example.com', withFrecency]]));
   expect(await pub8.flush()).toBe('ready');
   expect(host8.search).toHaveBeenCalledOnce();
   const patches8 = host8.writes.flatMap((write) =>
@@ -301,10 +308,22 @@ it('probes host policy after initial commit and sends emailFrecencyMs only to po
   );
   expect(patches8).toHaveLength(1);
   expect('emailFrecencyMs' in patches8[0].facts).toBe(false);
+  expect('macroFrecencyMs' in patches8[0].facts).toBe(false);
   host8.writes.length = 0;
-  pub8.replace(new Map([['macro|freq@example.com', nextEmail]]));
+  pub8.replace(
+    new Map([
+      [
+        'macro|freq@example.com',
+        {
+          ...withFrecency,
+          macroFrecencyMs: 99,
+          emailFrecencyMs: 1_797_000_000_000,
+        },
+      ],
+    ])
+  );
   expect(await pub8.flush()).toBe('ready');
-  // Email-only change on a policy 8 host produces zero redundant writes.
+  // Policy-9-only fact changes on a policy 8 host produce zero redundant writes.
   expect(host8.writes).toHaveLength(0);
 });
 

@@ -19,10 +19,17 @@ export const EMPTY_PERSON_FACTS: Readonly<PersonFacts> = {
   secondaryInbox: false,
 };
 
+export const MAX_SMALL_DM_PARTICIPANTS = 8;
+
 /** Policy 5-8 hosts reject unknown fields on `PersonFacts`, so omit
- * `emailFrecencyMs` unless the host has confirmed policy >= 9. */
-export function stripEmailFrecency(facts: PersonFacts): PersonFacts {
-  if (facts.emailFrecencyMs === undefined) return facts;
+ * `macroFrecencyMs` and `emailFrecencyMs` unless the host has confirmed
+ * policy >= 9. */
+export function stripPolicy9PersonFacts(facts: PersonFacts): PersonFacts {
+  if (
+    facts.macroFrecencyMs === undefined &&
+    facts.emailFrecencyMs === undefined
+  )
+    return facts;
   return {
     lastInteractionMs: facts.lastInteractionMs,
     directMessage: facts.directMessage,
@@ -37,16 +44,33 @@ function timestamp(value: string | null | undefined): number | null {
   return Number.isSafeInteger(parsed) ? parsed : null;
 }
 
+export type ContextLatestMessage = {
+  createdAt: string;
+  updatedAt?: string;
+  deletedAt?: string | null;
+};
+
 export type ContextChannel = Pick<
   DirectoryChannel,
   'id' | 'name' | 'channelType' | 'updatedAt' | 'viewedAt'
 > & {
   participants: readonly Pick<DirectoryParticipant, 'userId'>[];
   botParticipants: readonly unknown[];
+  latestMessage?: ContextLatestMessage | null;
 };
 
+function latestMessageTimestamp(channel: ContextChannel): number | null {
+  const msg = channel.latestMessage;
+  if (!msg || msg.deletedAt != null) return null;
+  return timestamp(msg.createdAt) ?? timestamp(msg.updatedAt);
+}
+
 /** A command target is a one-to-one DM: the viewer and one other person. */
-function commandTarget(channel: ContextChannel, viewer: string | undefined) {
+function commandTarget(
+  channel: ContextChannel,
+  viewer: string | undefined,
+  messageMs: number | null
+) {
   // A bot in the conversation makes it more than one-to-one.
   if (channel.botParticipants.length > 0) return;
   let other: string | undefined;
@@ -61,7 +85,9 @@ function commandTarget(channel: ContextChannel, viewer: string | undefined) {
   const name = channel.name ?? '';
   if (UTF8.encode(name).length > 4096) return;
   const timestampMs =
-    timestamp(channel.viewedAt) ?? timestamp(channel.updatedAt) ?? 0;
+    timestamp(channel.viewedAt) ??
+    (messageMs !== null && messageMs > 0 ? messageMs : null) ??
+    0;
   return { userId, directMessage: { id: channel.id, name, timestampMs } };
 }
 
@@ -69,6 +95,68 @@ export type ContextEmailScore = {
   userId: string;
   frecencyMs: number;
 };
+
+function recordDmChannelFacts(
+  result: Map<string, PersonFacts>,
+  channel: ContextChannel,
+  viewer: string | undefined
+): void {
+  if (channel.channelType !== 'direct_message') return;
+  const messageMs = latestMessageTimestamp(channel);
+  if (
+    messageMs !== null &&
+    channel.participants.length <= MAX_SMALL_DM_PARTICIPANTS
+  ) {
+    for (const person of channel.participants) {
+      const peer = canonicalContactUserId(person.userId);
+      if (!peer || peer === viewer) continue;
+      const current = result.get(peer) ?? EMPTY_PERSON_FACTS;
+      const lastInteractionMs =
+        current.lastInteractionMs == null
+          ? messageMs
+          : Math.max(current.lastInteractionMs, messageMs);
+      const macroFrecencyMs =
+        lastInteractionMs > 0 ? lastInteractionMs : current.macroFrecencyMs;
+      result.set(peer, {
+        ...current,
+        lastInteractionMs,
+        ...(macroFrecencyMs !== undefined ? { macroFrecencyMs } : {}),
+      });
+    }
+  }
+  const target = commandTarget(channel, viewer, messageMs);
+  if (!target) return;
+  const commandFacts = result.get(target.userId) ?? EMPTY_PERSON_FACTS;
+  const commandTime = target.directMessage.timestampMs;
+  const previous = commandFacts.directMessage;
+  if (
+    previous &&
+    (previous.timestampMs > commandTime ||
+      (previous.timestampMs === commandTime && previous.id < channel.id))
+  )
+    return;
+  result.set(target.userId, {
+    ...commandFacts,
+    directMessage: target.directMessage,
+  });
+}
+
+function recordEmailScoreFacts(
+  result: Map<string, PersonFacts>,
+  emailScores: readonly ContextEmailScore[]
+): void {
+  for (const score of emailScores) {
+    const peer = canonicalContactUserId(score.userId);
+    const ms = Math.trunc(score.frecencyMs);
+    if (!peer || !Number.isSafeInteger(ms) || ms <= 0) continue;
+    const current = result.get(peer) ?? EMPTY_PERSON_FACTS;
+    const best = Math.max(current.emailFrecencyMs ?? 0, ms);
+    result.set(peer, {
+      ...current,
+      emailFrecencyMs: best,
+    });
+  }
+}
 
 /** Only channel/inbox metadata and bounded sent-mail scores, never a contact
  * directory or private contact-name catalog. The map is proportional to
@@ -82,34 +170,7 @@ export function buildContactContextFacts(input: {
   const result = new Map<string, PersonFacts>();
   const viewer = canonicalContactUserId(input.viewer);
   for (const channel of input.channels) {
-    if (channel.channelType !== 'direct_message') continue;
-    // Preserve useDmActivityByUserId's first-other semantics, including
-    // group-DM activity; only one-to-one DMs become command targets.
-    const firstOther = channel.participants.find(
-      (person) => canonicalContactUserId(person.userId) !== viewer
-    );
-    const peer = firstOther && canonicalContactUserId(firstOther.userId);
-    if (!peer) continue;
-    const facts: PersonFacts = {
-      ...(result.get(peer) ?? EMPTY_PERSON_FACTS),
-      lastInteractionMs: timestamp(channel.updatedAt),
-    };
-    result.set(peer, facts);
-    const target = commandTarget(channel, viewer);
-    if (!target) continue;
-    const commandFacts = result.get(target.userId) ?? EMPTY_PERSON_FACTS;
-    const commandTime = target.directMessage.timestampMs;
-    const previous = commandFacts.directMessage;
-    if (
-      previous &&
-      (previous.timestampMs > commandTime ||
-        (previous.timestampMs === commandTime && previous.id < channel.id))
-    )
-      continue;
-    result.set(target.userId, {
-      ...commandFacts,
-      directMessage: target.directMessage,
-    });
+    recordDmChannelFacts(result, channel, viewer);
   }
   for (const link of input.links) {
     if (link.is_primary) continue;
@@ -121,17 +182,7 @@ export function buildContactContextFacts(input: {
         secondaryInbox: true,
       });
   }
-  for (const score of input.emailScores ?? []) {
-    const peer = canonicalContactUserId(score.userId);
-    const ms = Math.trunc(score.frecencyMs);
-    if (!peer || !Number.isSafeInteger(ms) || ms <= 0) continue;
-    const current = result.get(peer) ?? EMPTY_PERSON_FACTS;
-    const best = Math.max(current.emailFrecencyMs ?? 0, ms);
-    result.set(peer, {
-      ...current,
-      emailFrecencyMs: best,
-    });
-  }
+  if (input.emailScores) recordEmailScoreFacts(result, input.emailScores);
   return result;
 }
 
@@ -144,6 +195,7 @@ export function equalPersonFacts(
     (!!a &&
       !!b &&
       a.lastInteractionMs === b.lastInteractionMs &&
+      (a.macroFrecencyMs ?? null) === (b.macroFrecencyMs ?? null) &&
       (a.emailFrecencyMs ?? null) === (b.emailFrecencyMs ?? null) &&
       a.secondaryInbox === b.secondaryInbox &&
       a.directMessage?.id === b.directMessage?.id &&

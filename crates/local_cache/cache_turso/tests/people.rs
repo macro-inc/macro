@@ -72,6 +72,9 @@ fn people_policy_100k() {
                     cursor: None,
                     list_priority: list_priority.clone(),
                     only_listed: false,
+                    affinity_profile: None,
+                    match_local_part: None,
+                    exclude_automated: None,
                 })
                 .await
                 .unwrap();

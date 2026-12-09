@@ -4,10 +4,11 @@ import type { PeopleCache } from '@graphql-cache/people/host';
 /** The first people policy that reads a list order (`listPriority` / `onlyListed`). */
 export const LIST_ORDER_POLICY_VERSION = 7;
 
-/** The first people policy that supports `PeopleMode::EmailRecipient` and
- * optional `PersonFacts.emailFrecencyMs`. Older native builds (policy 5-8)
- * reject unknown fields on `PersonFacts` and unknown mode values. */
-export const EMAIL_RECIPIENT_POLICY_VERSION = 9;
+/** The first people policy that supports unified people ranking options
+ * (`affinityProfile`, `matchLocalPart`, `excludeAutomated`) on `PeopleSearch`
+ * and optional `macroFrecencyMs` / `emailFrecencyMs` on `PersonFacts`. Older
+ * native builds (policy 5-8) reject unknown fields on strict request structs. */
+export const UNIFIED_PEOPLE_POLICY_VERSION = 9;
 
 type PeopleHostIdentity = Pick<PeopleCache, 'context' | 'update'>;
 type ProbeablePeopleHost = PeopleHostIdentity &

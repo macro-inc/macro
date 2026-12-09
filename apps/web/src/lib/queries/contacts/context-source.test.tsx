@@ -32,6 +32,7 @@ function directMessage(viewedAt: string | null): ContextChannel {
     viewedAt,
     participants: [{ userId: VIEWER }, { userId: PEER }],
     botParticipants: [],
+    latestMessage: { createdAt: '2025-01-01T00:00:00.000Z' },
   };
 }
 

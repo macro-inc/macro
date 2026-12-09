@@ -120,6 +120,9 @@ export const PeopleContextUpdateSchema = z
                       lastInteractionMs: z
                         .union([z.number().int(), z.null()])
                         .optional(),
+                      macroFrecencyMs: z
+                        .union([z.number().int(), z.null()])
+                        .optional(),
                       secondaryInbox: z.boolean(),
                     })
                     .strict(),
@@ -206,14 +209,25 @@ export type PeopleScope = z.infer<typeof PeopleScopeSchema>;
 
 export const PeopleSearchSchema = z
   .object({
+    affinityProfile: z
+      .union([
+        z.union([
+          z.literal('general'),
+          z.literal('email'),
+          z.literal('command'),
+        ]),
+        z.null(),
+      ])
+      .optional(),
     cursor: z.union([z.string(), z.null()]).optional(),
+    excludeAutomated: z.union([z.boolean(), z.null()]).optional(),
     excluded: z.array(z.string()).max(500),
     limit: z.number().int().gte(1).lte(500),
     listPriority: z.array(z.array(z.string())).max(16).optional(),
+    matchLocalPart: z.union([z.boolean(), z.null()]).optional(),
     mode: z.union([
       z.literal('command'),
       z.literal('recipient'),
-      z.literal('emailRecipient'),
       z.literal('mention'),
       z.literal('property'),
     ]),

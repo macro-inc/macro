@@ -117,6 +117,15 @@ export function createContactDirectoryWindow(
               ? { listPriority: value.listPriority.map((group) => [...group]) }
               : {}),
             ...(value.onlyListed ? { onlyListed: true } : {}),
+            ...(value.affinityProfile != null
+              ? { affinityProfile: value.affinityProfile }
+              : {}),
+            ...(value.matchLocalPart != null
+              ? { matchLocalPart: value.matchLocalPart }
+              : {}),
+            ...(value.excludeAutomated != null
+              ? { excludeAutomated: value.excludeAutomated }
+              : {}),
           }
         : undefined;
       // Only a typed search reads its teammates / email recipients. Browsing
@@ -124,7 +133,7 @@ export function createContactDirectoryWindow(
       const typing = !!search().trim();
       const teammates = typing ? [...(options.teammates?.() ?? [])].sort() : [];
       const emailRecipients =
-        typing && policy?.mode === 'emailRecipient'
+        typing && policy?.affinityProfile != null
           ? [...(options.emailRecipients?.() ?? [])]
           : [];
       return {
