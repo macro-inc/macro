@@ -1,0 +1,41 @@
+# DO NOT EDIT — regenerate with `cargo x workflows` (from the repository root).
+# Source: tooling/xtask/crates/xtask_workflows/src/workflows/code_check_proto.rs
+name: proto code check
+on:
+  workflow_call: {}
+permissions:
+  contents: read
+jobs:
+  proto:
+    name: Proto format, lint & schema
+    runs-on: namespace-profile-linux-small
+    timeout-minutes: 15
+    steps:
+      - name: Checkout
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          clean: 'false'
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Mount /nix cache volume
+        uses: namespacelabs/nscloud-cache-action@15799a6b54e5765f85b2aac25b3f0df43ed571c0
+        with:
+          cache: nix
+        continue-on-error: true
+      - name: Setup Nix
+        uses: ./.github/actions/setup-nix
+      - name: Setup Nix dev shell
+        uses: ./.github/actions/setup-nix-dev-shell
+        with:
+          shell: proto-lint
+      - name: Validate .proto files
+        run: python3 checks/proto_check.py
+      - name: Run proto check unit tests
+        run: python3 -m unittest -v checks/tests/test_proto_check.py
+        env:
+          REQUIRE_BUF: '1'
+      - name: Teardown Nix
+        if: always()
+        uses: ./.github/actions/teardown-nix

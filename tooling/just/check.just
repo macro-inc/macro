@@ -7,7 +7,7 @@
 # (typescript/no-floating-promises, --type-aware on apps/web), and FE-78
 # (vitest/* test rules on *.test.ts(x)).
 #
-#   just check        fast: rustfmt + cargo shear + biome + oxlint + ast-grep + checks/ + PII   (~seconds)
+#   just check        fast: rustfmt + cargo shear + biome + oxlint + proto + ast-grep + checks/ + PII   (~seconds)
 #   just check full   also runs tsc + clippy                      (~minutes)
 #
 # Override the diff base with CHECK_BASE=<ref> (useful in shallow clones,
@@ -36,6 +36,8 @@ check *ARGS:
 
     rs=$(grep -E '^(crates|services|tooling)/.*\.rs$' <<<"$changed" || true)
     manifests=$(grep -E '(^|/)Cargo\.toml$' <<<"$changed" || true)
+    proto=$(grep -E '\.proto$' <<<"$changed" | grep -Ev '^crates/comms/whatsapp/(whatsmeow_proto|whatsmeow_signal)/proto/' || true)
+    proto_config=$(grep -E '^(buf\.yaml|checks/proto_check\.py)$' <<<"$changed" || true)
     # Match the SDK and collaboration Biome configs: preserve generator output verbatim.
     js=$(grep -E '^(apps/(web|marketing)|packages|services/(analytics_proxy_service|ai_editing_service|lexical_service|websocket_service))/.*\.(ts|tsx)$' <<<"$changed" | grep -Ev '^packages/(sdk/generated|collaboration/src/sync-service/generated)/' || true)
     sg=$(grep -E '^(apps|crates|packages|services|tooling)/.*\.(rs|ts|tsx|plist)$' <<<"$changed" || true)
@@ -107,6 +109,17 @@ check *ARGS:
       echo "── GraphQL schema compatibility (docs/guides/add-graphql-field.md step 8)"
       cargo x graphql-schema-compat --base "${base:-origin/main}" || fail=1
     fi
+    if [ -n "$proto_config" ]; then
+      echo "── proto (buf build + format + lint, whole repo)"
+      python3 checks/proto_check.py || fail=1
+    elif [ -n "$proto" ]; then
+      echo "── proto (buf build + format + lint, changed .proto roots)"
+      proto_paths=()
+      while IFS= read -r f; do
+        proto_paths+=("$f")
+      done <<<"$proto"
+      python3 checks/proto_check.py "${proto_paths[@]}" || fail=1
+    fi
     if [ -n "$sg" ]; then
       echo "── ast-grep code rules (rule ids map to docs/development/style-guide.md)"
       bunx --yes @ast-grep/cli@0.44.1 scan --report-style=short $sg || fail=1
@@ -148,3 +161,11 @@ check *ARGS:
 pr-privacy BODY="":
     @cd {{ justfile_directory() }} && PR_BODY_FILE="{{ BODY }}" \
       bash tooling/xtask/crates/xtask_workflows/src/workflows/scripts/pr_privacy_check.sh
+
+# Validate all non-vendored .proto files with buf (schema build + format + lint).
+proto-check *ARGS:
+    @cd {{ justfile_directory() }} && python3 checks/proto_check.py {{ ARGS }}
+
+# Format all non-vendored .proto files in place with buf.
+proto-fmt *ARGS:
+    @cd {{ justfile_directory() }} && python3 checks/proto_check.py --fix {{ ARGS }}

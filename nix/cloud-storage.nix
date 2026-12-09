@@ -1380,6 +1380,7 @@
           just
           just-lsp
           taplo
+          buf
           bun
           brotli
           pnpm

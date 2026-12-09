@@ -10,7 +10,11 @@ Firecracker host agent's (`firecracker_host_rpc`, #12888).
 ## Add a service
 
 1. `proto/<package>/v1/*.proto`, in a package whose first segment is not a Rust
-   keyword (`macro.` is).
+   keyword (`macro.` is). Root `buf.yaml` configures `buf build`, `buf format`,
+   and `buf lint` (`STANDARD` rules tuned for Macro's service and shared
+   request/response naming); run `just proto-check` (or `just check`) to
+   validate and `just proto-fmt` to format. PR CI enforces the same checks in
+   `Proto / Proto format, lint & schema` using the `proto-lint` Nix dev shell.
 2. `build.rs` is `macro_rpc_build::build()` (a build-dependency on
    `macro_rpc_build`): it compiles every proto under `proto/` with `protox`
    (no `protoc`), generates the tonic + prost code and writes the descriptor

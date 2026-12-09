@@ -11,6 +11,10 @@ directory names without scanning build output or untracked fixtures.
 ## Layout
 
 - `run.py`: runs every check, then the tests.
+- `proto_check.py`: validates non-vendored `.proto` files with `buf` (`build`,
+  `format`, `lint`) against root `buf.yaml`. Invoked by `just check`,
+  `just proto-check`, `just proto-fmt`, and PR CI (`code_check_proto.yml` via
+  `nix develop .#proto-lint`). Vendored WhatsApp/Signal protos are excluded.
 - `checks/python/<rule_name>.py`: one rule per file. Checks in another language
   get a sibling folder of `checks/python/`.
 - `tests/`: unittest tests proving each check fails on the mistake it guards

@@ -52,6 +52,7 @@ mod code_check_analytics_proxy;
 mod code_check_cloud_storage;
 mod code_check_conventions;
 mod code_check_infra;
+mod code_check_proto;
 mod code_check_repository;
 mod code_check_transcription;
 pub mod composite;
@@ -349,6 +350,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "code_check_conventions",
         file_name: "code_check_conventions.yml",
         render_yaml: || render_gh_workflow(code_check_conventions::code_check_conventions)(),
+    },
+    WorkflowFile {
+        slug: "code_check_proto",
+        file_name: "code_check_proto.yml",
+        render_yaml: || render_gh_workflow(code_check_proto::code_check_proto)(),
     },
     WorkflowFile {
         slug: "code_check_repository",

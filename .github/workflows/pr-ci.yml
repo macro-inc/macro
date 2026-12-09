@@ -23,6 +23,7 @@ jobs:
       transcription: ${{ steps.filter.outputs.transcription }}
       infra: ${{ steps.filter.outputs.infra }}
       conventions: ${{ steps.filter.outputs.conventions }}
+      proto: ${{ steps.filter.outputs.proto }}
       cargo_deny: ${{ steps.filter.outputs.cargo_deny }}
       workspace_dependencies: ${{ steps.filter.outputs.workspace_dependencies }}
       generated_workflows: ${{ steps.filter.outputs.generated_workflows }}
@@ -550,6 +551,16 @@ jobs:
               - 'sgconfig.yml'
               - '.github/actions/teardown-nix/**'
               - '.github/workflows/code_check_conventions.yml'
+            proto:
+              - '**/*.proto'
+              - 'buf.yaml'
+              - 'nix/proto-lint.nix'
+              - 'checks/proto_check.py'
+              - 'checks/tests/test_proto_check.py'
+              - '.github/actions/setup-nix/**'
+              - '.github/actions/setup-nix-dev-shell/**'
+              - '.github/actions/teardown-nix/**'
+              - '.github/workflows/code_check_proto.yml'
             cargo_deny:
               - 'Cargo.toml'
               - 'crates/**/Cargo.toml'
@@ -733,6 +744,12 @@ jobs:
     if: needs.start.outputs.run == 'true' && needs.start.outputs.conventions == 'true'
     name: Conventions
     uses: ./.github/workflows/code_check_conventions.yml
+  proto:
+    needs:
+      - start
+    if: needs.start.outputs.run == 'true' && needs.start.outputs.proto == 'true'
+    name: Proto
+    uses: ./.github/workflows/code_check_proto.yml
   cargo-deny:
     needs:
       - start
@@ -830,6 +847,7 @@ jobs:
       - infra
       - repository-checks
       - conventions
+      - proto
       - cargo-deny
       - workspace-dependencies
       - generated-workflows
