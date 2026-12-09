@@ -287,9 +287,14 @@ export function ChatComposer(props: {
 
   const focusEditor = (event: Event) => {
     const target = event.target as HTMLElement | null;
+    // Only real controls take the press. The controls rows themselves stretch
+    // across the input's bottom edge, so their empty space keeps the editor
+    // focused like the rest of the surface.
     if (
       !target ||
-      target.closest('[data-composer-controls], button, input, select, a')
+      target.closest(
+        'button, input, select, textarea, a, [role="button"], [role="combobox"], [role="tab"], [role="slider"]'
+      )
     )
       return;
     // Solid delegates events from popups the editor portals out of the
@@ -362,6 +367,11 @@ export function ChatComposer(props: {
         data-open={drawerOpen() ? '' : undefined}
         aria-hidden={!drawerOpen()}
         inert={!drawerOpen()}
+        // The drawer reads as the input's own edge: pressing its empty space
+        // keeps the editor focused instead of blurring it (and, on touch,
+        // dropping the keyboard), as the surface above does.
+        onPointerDown={focusEditor}
+        onMouseDown={focusEditor}
       >
         <div class="composer-drawer-inner">
           <div

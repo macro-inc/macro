@@ -694,6 +694,77 @@ describe('Chat session input', () => {
     }
   );
   it.each([false, true])(
+    'keeps the editor focused when the empty space of the settings below it is pressed (touch: %s)',
+    (touch) => {
+      vi.mocked(isTouchDevice).mockReturnValue(touch);
+      const { container } = render(() => (
+        <ChatComposer
+          draft=""
+          onDraftChange={vi.fn()}
+          onSend={vi.fn()}
+          selector={<button>Model</button>}
+          settingsPlacement="below"
+          drawerOpen
+          drawer={<button>Auto / Chat / Code</button>}
+        />
+      ));
+      const drawer = container.querySelector('.composer-drawer-content');
+      if (!drawer) throw new Error('settings did not render');
+      const press = (target: Element, type: string) => {
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      const modes = screen.getByRole('button', { name: 'Auto / Chat / Code' });
+      for (const type of ['pointerdown', 'mousedown']) {
+        // Empty space must not take focus from the editor; controls still do.
+        expect(press(drawer, type)).toBe(true);
+        expect(press(modes, type)).toBe(false);
+      }
+    }
+  );
+  it.each([
+    ['a session', false, false],
+    ['a session', true, false],
+    ['a new chat', false, false],
+    ['a new chat', true, false],
+    ['a new chat', true, true],
+  ] as const)(
+    'keeps the editor focused when the empty space of the controls row in %s is pressed (touch: %s, phone: %s)',
+    (kind, touch, phone) => {
+      vi.mocked(isTouchDevice).mockReturnValue(touch);
+      const { container } = render(() =>
+        kind === 'a session' ? (
+          <ChatSessionInput
+            onSend={vi.fn()}
+            modelControl={<button>Model</button>}
+          />
+        ) : (
+          <ChatComposer
+            draft=""
+            onDraftChange={vi.fn()}
+            onSend={vi.fn()}
+            phoneLayout={phone}
+            selector={<button>Model</button>}
+          />
+        )
+      );
+      const model = screen.getByRole('button', { name: 'Model' });
+      const row = model.closest('[data-composer-controls]');
+      if (!row || !container.contains(row))
+        throw new Error('controls row did not render');
+      const press = (target: Element, type: string) => {
+        const event = new MouseEvent(type, { bubbles: true, cancelable: true });
+        target.dispatchEvent(event);
+        return event.defaultPrevented;
+      };
+      for (const type of ['pointerdown', 'mousedown']) {
+        expect(press(row, type)).toBe(true);
+        expect(press(model, type)).toBe(false);
+      }
+    }
+  );
+  it.each([false, true])(
     'keeps settings and editor mounted in desktop controls or the touch drawer (touch: %s)',
     (touch) => {
       vi.mocked(isTouchDevice).mockReturnValue(touch);
