@@ -12,6 +12,7 @@ import { PaneScope } from '@app/lib/split-router/solid/pane-scope';
 import { taskDetailRoute, tasksSplitRoute } from '@app/routes/routes';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
+import { ItemDndProvider } from '@components/app/ItemDragAndDrop';
 import {
   SplitLayoutContext,
   SplitPanelContext,
@@ -36,7 +37,10 @@ import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property/constants';
 import { TagSetsProvider } from '@property/tags/tag-sets-context';
 import { queryClient } from '@queries/client';
 import { MutationUndoProvider } from '@queries/undo';
-import type { ItemPreviewsQuery } from '@service-storage/graphql/generated/graphql';
+import type {
+  ItemPreviewsQuery,
+  SetEntityPropertyMutation,
+} from '@service-storage/graphql/generated/graphql';
 import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createMemo, createRoot } from 'solid-js';
@@ -47,6 +51,7 @@ import type {
   TasksDataSourceItem,
   UseTasksDataSourceOptions,
 } from '../../queries/use-tasks-query';
+import { TasksContent } from '../../tasks-content';
 import {
   type TasksViewContext,
   TasksViewProvider,
@@ -55,7 +60,6 @@ import {
 } from '../../tasks-view-context';
 import { boardEntity, boardProperty } from '../../tests/task-board-fixture';
 import type { TaskCreateOptions, TasksViewState } from '../../types';
-import { TaskList } from './TaskList';
 
 // The flag reads its override when its module loads.
 vi.hoisted(() => vi.stubEnv('VITE_ENABLE_TASK_TREE', 'true'));
@@ -87,11 +91,19 @@ Object.defineProperty(HTMLElement.prototype, 'offsetParent', {
   },
 });
 
+// Nor can jsdom say which element is at a point. A drag is over the row the
+// test names.
+let rowUnderPointer: Element | null = null;
+Object.defineProperty(document, 'elementFromPoint', {
+  value: () => rowUnderPointer,
+});
+
 /** What the composer calls to save its task. */
 type CreateTask = typeof createTaskWithProperties;
 
 const GROUP = PROPERTY_OPTION_IDS.STATUS.NOT_STARTED;
 const GROUP_ROW = `group:${GROUP}`;
+const COLLAPSED_GROUP = PROPERTY_OPTION_IDS.STATUS.IN_PROGRESS;
 /** A row's ID is not its task's ID, as in the real data source. */
 const rowOf = (taskId: string) => `row:${taskId}`;
 const OUTSIDE_PARENT = '01a0cf92-3101-7e21-9a20-6e21058d20e0';
@@ -122,20 +134,47 @@ function previewsOf(ids: string[]): ItemPreviewsQuery {
   };
 }
 
+/** The service's answer to a saved Parent task: the property as stored. */
+function savedParentTask(parentId: string): SetEntityPropertyMutation {
+  return {
+    setEntityProperty: {
+      id: `assignment:${SYSTEM_PROPERTY_IDS.PARENT_TASK}`,
+      propertyDefinitionId: SYSTEM_PROPERTY_IDS.PARENT_TASK,
+      displayName: 'Parent Task',
+      dataType: 'ENTITY',
+      isMultiSelect: false,
+      specificEntityType: 'TASK',
+      isSystem: true,
+      isMetadata: false,
+      value: {
+        __typename: 'GraphqlEntityReferencePropertyValue',
+        references: [
+          { entityId: parentId, entityType: 'TASK', specificMessageId: null },
+        ],
+      },
+    },
+  };
+}
+
 // Only the network is replaced. A name lookup gets the names of both parents
-// a test can ask for, and the service refuses to create a task; every other
-// request gets an empty answer.
+// a test can ask for, the service refuses to create a task, and it stores
+// the Parent task it is sent; every other request gets an empty answer.
 let nameLookups: string[] = [];
 let createTaskRequests: unknown[] = [];
+let parentTaskSaves: { taskId: string; parentId: string }[] = [];
 vi.stubGlobal('fetch', async (input: RequestInfo | URL, init?: RequestInit) => {
   const request = String(init?.body ?? '{}');
   if (String(input).endsWith('/documents/create_task')) {
     createTaskRequests.push(JSON.parse(request));
     return new Response(null, { status: 500 });
   }
-  if (JSON.parse(request).operationName !== 'ItemPreviews') {
-    return Response.json({});
+  const { operationName, variables } = JSON.parse(request);
+  if (operationName === 'SetEntityProperty') {
+    const parentId = variables.input.value.entityReference.entityId;
+    parentTaskSaves.push({ taskId: variables.input.entityId, parentId });
+    return Response.json({ data: savedParentTask(parentId) });
   }
+  if (operationName !== 'ItemPreviews') return Response.json({});
   nameLookups.push(request);
   return Response.json({ data: previewsOf(['parent', OUTSIDE_PARENT]) });
 });
@@ -157,7 +196,9 @@ function task(id: string, parentId?: string): TaskEntityWithProperties {
  */
 function groupSource(
   tasks: TaskEntityWithProperties[],
-  options: UseTasksDataSourceOptions
+  options: UseTasksDataSourceOptions,
+  /** Loaded tasks of a second group, which is collapsed. */
+  collapsedGroupTasks: TaskEntityWithProperties[] = []
 ): TasksDataSource {
   const entries = createMemo(() =>
     options.tree?.() ? buildTaskTree(tasks) : undefined
@@ -169,26 +210,45 @@ function groupSource(
     label: 'Not started',
     count: tasks.length,
   };
-  const row = (entity: TaskEntityWithProperties): TasksDataSourceItem => ({
+  const row = (
+    entity: TaskEntityWithProperties,
+    groupId: string = GROUP
+  ): TasksDataSourceItem => ({
     kind: 'entity',
     id: rowOf(entity.id),
     entity,
-    groupId: GROUP,
+    groupId,
   });
+  const collapsedHeader: TasksDataSourceItem = {
+    kind: 'group-header',
+    id: `group:${COLLAPSED_GROUP}`,
+    groupId: COLLAPSED_GROUP,
+    label: 'In progress',
+    count: collapsedGroupTasks.length,
+  };
+  const collapsedGroup =
+    collapsedGroupTasks.length > 0 ? [collapsedHeader] : [];
   // A memo, as in the real source: a row keeps its identity, and so its
   // mounted row and open menu, until the rows change.
   const items = createMemo(() => {
-    if (!options.isGroupExpanded(GROUP)) return [header];
+    if (!options.isGroupExpanded(GROUP)) return [header, ...collapsedGroup];
     const tree = entries();
     const shown = tree
       ? visibleTaskTree(tree, options.isTaskCollapsed ?? (() => false)).map(
           (entry) => entry.task
         )
       : tasks;
-    return [header, ...shown.map(row)];
+    return [header, ...shown.map((task) => row(task)), ...collapsedGroup];
   });
   return {
     items,
+    // Every loaded row, whatever is collapsed.
+    boardRows: () => [
+      header,
+      ...tasks.map((task) => row(task)),
+      ...collapsedGroup,
+      ...collapsedGroupTasks.map((task) => row(task, COLLAPSED_GROUP)),
+    ],
     treeMeta: (rowId) =>
       entries()?.find((entry) => rowOf(entry.task.id) === rowId),
     isLoading: () => false,
@@ -218,6 +278,8 @@ afterEach(() => {
   unmount = () => {};
   nameLookups = [];
   createTaskRequests = [];
+  parentTaskSaves = [];
+  rowUnderPointer = null;
   setActiveScope('global');
 });
 
@@ -226,7 +288,8 @@ async function mountTaskList(
   tasks: TaskEntityWithProperties[],
   layout: TasksViewState['layout'],
   /** What a page that embeds the list, such as a project, passes the view. */
-  host: Pick<TasksViewProviderProps, 'scopeKey' | 'onCreateTask'> = {}
+  host: Pick<TasksViewProviderProps, 'scopeKey' | 'onCreateTask'> = {},
+  collapsedGroupTasks: TaskEntityWithProperties[] = []
 ) {
   const { router, dispose } = createRoot((dispose) => ({
     router: createSplitRouter({
@@ -323,15 +386,21 @@ async function mountTaskList(
                                   {...host}
                                   initialState={{ layout, groupBy: 'status' }}
                                   sourceFactory={(_state, options) =>
-                                    groupSource(tasks, options)
+                                    groupSource(
+                                      tasks,
+                                      options,
+                                      collapsedGroupTasks
+                                    )
                                   }
                                 >
                                   <Capture />
-                                  <TaskList
-                                    ref={(element) => {
-                                      grid = element;
-                                    }}
-                                  />
+                                  <ItemDndProvider>
+                                    <TasksContent
+                                      ref={(element) => {
+                                        grid = element;
+                                      }}
+                                    />
+                                  </ItemDndProvider>
                                 </TasksViewProvider>
                               </TagSetsProvider>
                             </MutationUndoProvider>
@@ -418,6 +487,32 @@ async function mountTaskList(
       await waitFor(() => expect(screen.queryByRole('menu')).toBeNull());
     },
     popovers: () => popovers,
+    /**
+     * Drags a task's row onto another task's row with the mouse and lets go
+     * there, as the app's drag sensor sees it.
+     */
+    drag: async (
+      taskId: string,
+      ontoTaskId: string,
+      held: { altKey?: true } = {}
+    ) => {
+      const rowOfTask = (id: string) =>
+        view.getByText(id, { selector: 'span' }).closest('[role="row"]');
+      if (held.altKey) fireEvent.keyDown(window, { key: 'Alt', altKey: true });
+      fireEvent.mouseDown(rowOfTask(taskId)!, { button: 0 });
+      rowUnderPointer = rowOfTask(ontoTaskId);
+      // The drag starts once the pointer is 10px from where it went down.
+      fireEvent.mouseMove(window, { buttons: 1, clientX: 50, clientY: 50 });
+      fireEvent.mouseUp(window, { button: 0, clientX: 50, clientY: 50 });
+      if (held.altKey) fireEvent.keyUp(window, { key: 'Alt' });
+      await router.settled();
+    },
+    /** Changes the layout, as the layout switcher does. */
+    showLayout: async (next: TasksViewState['layout']) => {
+      tasksView.setState('layout', next);
+      await router.settled();
+      await Promise.resolve();
+    },
   };
 }
 
@@ -610,4 +705,81 @@ it('offers no Add subtask in the list layout', async () => {
   expect(list.menuItem('Add subtask')).toBeNull();
   // Nor a divider with nothing under it, where the item would be.
   expect(list.menuEndsWithDivider()).toBe(false);
+});
+
+it("makes a task dropped on a task's row its subtask, and shows that task's subtasks", async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+  await list.click(list.caret('child')!);
+  expect(list.rowIds()).not.toContain(rowOf('grandchild'));
+
+  await list.drag('other', 'child');
+
+  expect(list.rowIds()).toEqual(FAMILY_ROWS);
+  await waitFor(() =>
+    expect(parentTaskSaves).toEqual([{ taskId: 'other', parentId: 'child' }])
+  );
+});
+
+it('moves the whole selection when one of its rows is dropped, then clears the selection', async () => {
+  const list = await mountTaskList([...FAMILY, task('loose')], 'tree');
+  list.select('other');
+  list.select('loose');
+
+  await list.drag('loose', 'parent');
+
+  await waitFor(() =>
+    expect(parentTaskSaves).toEqual([
+      { taskId: 'other', parentId: 'parent' },
+      { taskId: 'loose', parentId: 'parent' },
+    ])
+  );
+  await waitFor(() => expect(list.selectedRowIds()).toEqual([]));
+});
+
+it('moves nothing when a task is dropped on its own subtask', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+
+  await list.drag('parent', 'grandchild');
+  // A later drop that does move a task: its save is the only one.
+  await list.drag('other', 'parent');
+
+  await waitFor(() => expect(parentTaskSaves).not.toEqual([]));
+  expect(parentTaskSaves).toEqual([{ taskId: 'other', parentId: 'parent' }]);
+});
+
+it('moves nothing when a task is dropped on a subtask of its subtask in a collapsed group', async () => {
+  // 'middle' links the two rows, and its group hides it.
+  const list = await mountTaskList(
+    [task('top'), task('leaf', 'middle'), task('other')],
+    'tree',
+    {},
+    [task('middle', 'top')]
+  );
+
+  await list.drag('top', 'leaf');
+  await list.drag('other', 'top');
+
+  await waitFor(() => expect(parentTaskSaves).not.toEqual([]));
+  expect(parentTaskSaves).toEqual([{ taskId: 'other', parentId: 'top' }]);
+});
+
+it('moves nothing when the drag is a copy, with Alt held', async () => {
+  const list = await mountTaskList(FAMILY, 'tree');
+
+  await list.drag('other', 'child', { altKey: true });
+  await list.drag('other', 'parent');
+
+  await waitFor(() => expect(parentTaskSaves).not.toEqual([]));
+  expect(parentTaskSaves).toEqual([{ taskId: 'other', parentId: 'parent' }]);
+});
+
+it('takes no dropped task in the list layout, and takes one after a switch to the tree', async () => {
+  const list = await mountTaskList(FAMILY, 'list');
+
+  await list.drag('other', 'child');
+  await list.showLayout('tree');
+  await list.drag('other', 'parent');
+
+  await waitFor(() => expect(parentTaskSaves).not.toEqual([]));
+  expect(parentTaskSaves).toEqual([{ taskId: 'other', parentId: 'parent' }]);
 });

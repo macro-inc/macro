@@ -10,7 +10,11 @@ import { FileDropOverlay } from '@core/component/FileDropOverlay';
 import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { type EntityData, isEntityDragData } from '@entity';
+import {
+  draggedSelectionClearer,
+  type EntityData,
+  isEntityDragData,
+} from '@entity';
 import { createFolderList } from '@queries/storage/folder-list';
 import { createDroppable, useDragDropContext } from '@thisbeyond/solid-dnd';
 import {
@@ -130,15 +134,10 @@ export function createFolderDropTargets(
     const entities = droppableEntities(data, folderId, target?.ownSplitId?.());
     if (entities.length === 0) return;
 
-    // Read now: the moved rows can leave the list before the server answers.
-    const held = new Set(data.selection?.selected().map(({ id }) => id));
-    const clearSelection = () => {
-      const rowsAdded = data.selection
-        ?.selected()
-        .some(({ id }) => !held.has(id));
-      if (held.has(data.id) && !rowsAdded) data.selection?.clear();
-    };
-    fireAndForget(move(entities, folderId, clearSelection), 'folder-drop');
+    fireAndForget(
+      move(entities, folderId, draggedSelectionClearer(data)),
+      'folder-drop'
+    );
   });
 
   return (folderId, targetOptions) => {

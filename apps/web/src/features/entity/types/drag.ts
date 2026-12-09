@@ -26,6 +26,23 @@ export type EntityDragEvent = DragEvent & {
   };
 };
 
+/**
+ * For a drop that moves the dragged rows: returns the function that clears
+ * their selection once the move has succeeded. Call it at the drop, because
+ * the moved rows can leave the list before the server answers. The returned
+ * function leaves alone a selection the dragged row was not part of, and one
+ * that gained rows after the drop.
+ */
+export function draggedSelectionClearer(data: EntityDragData): () => void {
+  const held = new Set(data.selection?.selected().map(({ id }) => id));
+  return () => {
+    const rowsAdded = data.selection
+      ?.selected()
+      .some(({ id }) => !held.has(id));
+    if (held.has(data.id) && !rowsAdded) data.selection?.clear();
+  };
+}
+
 const ENTITY_DRAG_TYPES = [
   'channel',
   'channel_message',
