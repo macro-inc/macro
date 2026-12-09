@@ -25,7 +25,7 @@ const DEFINED_TABS = Object.values(
   .map((module) => module.default)
   .sort((a, b) => a.order - b.order);
 
-type ShownTab = Pick<DevtoolsTab, 'id' | 'title' | 'component'>;
+type ShownTab = Pick<DevtoolsTab, 'id' | 'title' | 'component' | 'mark'>;
 
 /**
  * The devtools tabs for the shell's client: each defined tab by `order`, then
@@ -98,7 +98,20 @@ export function DevtoolsPanel() {
             <TabSelector.List aria-label="Devtools tabs">
               <For each={tabs()}>
                 {(tab) => (
-                  <TabSelector.Tab value={tab.id}>{tab.title}</TabSelector.Tab>
+                  <TabSelector.Tab value={tab.id}>
+                    {tab.title}
+                    <Show when={tab.mark}>
+                      {(mark) => (
+                        // The live client: a capture file can be open while
+                        // the page records. Keyed, so a new one starts it again.
+                        <Show when={shell.live()} keyed>
+                          {(client) => (
+                            <Dynamic component={mark()} client={client} />
+                          )}
+                        </Show>
+                      )}
+                    </Show>
+                  </TabSelector.Tab>
                 )}
               </For>
             </TabSelector.List>

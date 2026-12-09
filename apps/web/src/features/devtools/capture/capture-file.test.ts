@@ -6,7 +6,7 @@ import {
 } from '@app/lib/devtools';
 import { afterEach, describe, expect, it } from 'vitest';
 import { buildCapture, captureFileSchema } from './capture-file';
-import { createCaptureBuffer } from './recorder';
+import { createCaptureBuffer, createOptInRecording } from './recorder';
 
 const META = 4;
 const FULL_SNAPSHOT = 2;
@@ -147,5 +147,91 @@ describe('createCaptureBuffer', () => {
       { type: FULL_SNAPSHOT, timestamp: 61_000 },
     ]);
     expect(buffer.events('recording')).toHaveLength(6);
+  });
+});
+
+describe('createOptInRecording', () => {
+  /** A recorder that only knows whether it runs. */
+  function fakeRecorder() {
+    const recorder = {
+      running: false,
+      start() {
+        recorder.running = true;
+      },
+      stop() {
+        recorder.running = false;
+      },
+    };
+    return recorder;
+  }
+
+  /** What `localStorage` keeps, so two visits can share it. */
+  function memoryStorage(initial: Record<string, string> = {}) {
+    const items = new Map(Object.entries(initial));
+    return {
+      getItem: (key: string) => items.get(key) ?? null,
+      setItem: (key: string, value: string) => {
+        items.set(key, value);
+      },
+    };
+  }
+
+  it('records nothing until the user turns recording on', () => {
+    const storage = memoryStorage();
+    const recorder = fakeRecorder();
+    const recording = createOptInRecording(recorder, () => storage);
+
+    expect(recording.on()).toBe(false);
+    expect(recorder.running).toBe(false);
+
+    recording.set(true);
+
+    expect(recording.on()).toBe(true);
+    expect(recorder.running).toBe(true);
+  });
+
+  it('records again on the next visit, until the user turns it off', () => {
+    const storage = memoryStorage();
+    createOptInRecording(fakeRecorder(), () => storage).set(true);
+
+    const secondVisit = fakeRecorder();
+    const second = createOptInRecording(secondVisit, () => storage);
+    expect(second.on()).toBe(true);
+    expect(secondVisit.running).toBe(true);
+
+    second.set(false);
+    expect(secondVisit.running).toBe(false);
+
+    const thirdVisit = fakeRecorder();
+    const third = createOptInRecording(thirdVisit, () => storage);
+    expect(third.on()).toBe(false);
+    expect(thirdVisit.running).toBe(false);
+  });
+
+  it.each([
+    ['is not a boolean', '"yes"'],
+    ['is not JSON', 'tru'],
+  ])('stays off when the stored choice %s', (_, stored) => {
+    const storage = memoryStorage({
+      'macro:devtools:capture:recording': stored,
+    });
+    const recorder = fakeRecorder();
+
+    const recording = createOptInRecording(recorder, () => storage);
+
+    expect(recording.on()).toBe(false);
+    expect(recorder.running).toBe(false);
+  });
+
+  it('stays off, and still records on request, when storage is blocked', () => {
+    const recorder = fakeRecorder();
+    const recording = createOptInRecording(recorder, () => {
+      throw new DOMException('blocked', 'SecurityError');
+    });
+
+    expect(recorder.running).toBe(false);
+
+    recording.set(true);
+    expect(recorder.running).toBe(true);
   });
 });

@@ -5,51 +5,23 @@ import { downloadFile } from '@filesystem/download';
 import { Button, Skeleton, ToggleSwitch } from '@ui';
 import { format } from 'date-fns';
 import { ResultAsync } from 'neverthrow';
-import { createSignal, Match, onCleanup, Show, Switch } from 'solid-js';
-import type { z } from 'zod';
-import {
-  CAPTURE_SOURCE,
-  type CaptureMode,
-  captureSnapshotSchema,
-} from '../../core/capture';
-
-const REFRESH_MS = 1000;
-
-type CaptureSnapshot = z.infer<typeof captureSnapshotSchema>;
+import { createSignal, Match, Show, Switch } from 'solid-js';
+import { CAPTURE_SOURCE, type CaptureMode } from '../../core/capture';
+import { createCaptureSnapshot } from './capture-snapshot';
+import { RecordingDot } from './RecordingMark';
 
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 /**
- * The session recording: a switch to pause it, how much is buffered, and the
- * buttons that save it with every source's state as one capture file.
+ * The session recording: the switch that turns it on, how much is buffered,
+ * and the buttons that save it with every source's state as one capture file.
  */
 export default function CaptureTab(props: { client: DevtoolsClient }) {
-  // `unavailable`: the client has no capture snapshot this tab can read.
-  const [snapshot, setSnapshot] = createSignal<
-    CaptureSnapshot | 'loading' | 'unavailable'
-  >('loading');
+  const { snapshot, reload } = createCaptureSnapshot(props.client);
   const [failure, setFailure] = createSignal<string>();
   // A capture file has no page to record or save.
   const canAct = () => props.client.kind !== 'file';
-
-  const load = async () => {
-    const read = await ResultAsync.fromPromise(
-      props.client.snapshot(CAPTURE_SOURCE),
-      errorMessage
-    );
-    const parsed = captureSnapshotSchema.safeParse(read.unwrapOr(null));
-    setSnapshot(parsed.success ? parsed.data : 'unavailable');
-  };
-  fireAndForget(load(), 'devtools');
-  // The buffer grows while the tab is open. A capture file's does not.
-  if (canAct()) {
-    const timer = setInterval(
-      () => fireAndForget(load(), 'devtools'),
-      REFRESH_MS
-    );
-    onCleanup(() => clearInterval(timer));
-  }
 
   const setRecording = async (on: boolean) => {
     const result = await ResultAsync.fromPromise(
@@ -57,7 +29,7 @@ export default function CaptureTab(props: { client: DevtoolsClient }) {
       errorMessage
     );
     setFailure(result.isErr() ? result.error : undefined);
-    await load();
+    await reload();
   };
 
   const save = async (mode: CaptureMode) => {
@@ -102,6 +74,21 @@ export default function CaptureTab(props: { client: DevtoolsClient }) {
               disabled={!canAct()}
               onChange={(on) => fireAndForget(setRecording(on), 'devtools')}
             />
+            <Show when={canAct()}>
+              <p
+                data-testid="capture-recording-status"
+                class="flex items-center gap-1.5 text-ink-muted"
+              >
+                <Show
+                  when={shown().recording}
+                  fallback="Not recording. Turn Record on to add a session recording to saved files."
+                >
+                  <RecordingDot />
+                  Recording this session. It stays on, across visits, until you
+                  turn Record off.
+                </Show>
+              </p>
+            </Show>
             <p data-testid="capture-buffer" class="text-ink-muted">
               {Math.floor(shown().seconds / 60)} min {shown().seconds % 60} s
               buffered, {shown().events} events, {humanFileSize(shown().bytes)}

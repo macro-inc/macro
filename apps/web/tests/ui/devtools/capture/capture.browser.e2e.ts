@@ -6,9 +6,17 @@ const FULL_SNAPSHOT = 2;
 
 type SavedCapture = { version: number; rrweb: { type: number }[] };
 
+/** Opens the Capture tab. Nothing records yet. */
 async function open(page: Page) {
   await page.goto('/tests/ui/devtools/index.html');
   await page.getByRole('tab', { name: 'Capture', exact: true }).click();
+  await expect(page.getByRole('switch', { name: 'Record' })).not.toBeChecked();
+}
+
+/** Opens the Capture tab and turns Record on, as a user who opts in does. */
+async function openRecording(page: Page) {
+  await open(page);
+  await page.getByText('Record', { exact: true }).click();
   // The recorder has taken its first full snapshot.
   await expect(page.getByTestId('capture-buffer')).toContainText(
     /[1-9]\d* events/
@@ -35,8 +43,79 @@ async function save(page: Page, button: 'Save capture' | 'Save snapshot') {
   return { name: download.suggestedFilename(), text, capture };
 }
 
-test('saves what the page showed, with typed text masked', async ({ page }) => {
+test('records nothing, and loads no recorder, until Record is turned on', async ({
+  page,
+}) => {
+  const recorderRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('rrweb-record'))
+      recorderRequests.push(request.url());
+  });
+  const mark = page.getByTestId('capture-recording-mark');
+  const status = page.getByTestId('capture-recording-status');
+
   await open(page);
+  await addText(page, 'added-before-opting-in');
+
+  await expect(status).toContainText('Not recording');
+  await expect(mark).toBeHidden();
+  // Saving still works: the file has no recording.
+  const before = await save(page, 'Save capture');
+  expect(before.capture.rrweb).toEqual([]);
+  expect(recorderRequests).toEqual([]);
+
+  await page.getByText('Record', { exact: true }).click();
+
+  await expect(page.getByRole('switch', { name: 'Record' })).toBeChecked();
+  await expect(status).toContainText('Recording this session');
+  await expect(page.getByTestId('capture-buffer')).toContainText(
+    /[1-9]\d* events/
+  );
+  expect(recorderRequests).toHaveLength(1);
+  // The mark is in the tab strip, so another tab shows it too.
+  await page.getByRole('tab', { name: 'Replay', exact: true }).click();
+  await expect(mark).toBeVisible();
+  // The page still records while the panel shows a capture file.
+  await page.evaluate(() => window.devtoolsFixture.openCapture('capture.json'));
+  await expect(page.getByTestId('devtools-client-banner')).toBeVisible();
+  await expect(mark).toBeVisible();
+});
+
+test('keeps recording on the next visit, until Record is turned off', async ({
+  page,
+}) => {
+  const record = page.getByRole('switch', { name: 'Record' });
+  const mark = page.getByTestId('capture-recording-mark');
+  await openRecording(page);
+
+  await page.reload();
+
+  // The mark shows before the Capture tab is opened.
+  await expect(mark).toBeVisible();
+  await page.getByRole('tab', { name: 'Capture', exact: true }).click();
+  await expect(record).toBeChecked();
+  await expect(page.getByTestId('capture-buffer')).toContainText(
+    /[1-9]\d* events/
+  );
+
+  await page.getByText('Record', { exact: true }).click();
+  await expect(mark).toBeHidden();
+  const recorderRequests: string[] = [];
+  page.on('request', (request) => {
+    if (request.url().includes('rrweb-record'))
+      recorderRequests.push(request.url());
+  });
+  await page.reload();
+
+  await page.getByRole('tab', { name: 'Capture', exact: true }).click();
+  await expect(record).not.toBeChecked();
+  await expect(page.getByTestId('capture-buffer')).toContainText(' 0 events');
+  await expect(mark).toBeHidden();
+  expect(recorderRequests).toEqual([]);
+});
+
+test('saves what the page showed, with typed text masked', async ({ page }) => {
+  await openRecording(page);
   await page.evaluate(() => {
     const input = document.createElement('input');
     input.setAttribute('aria-label', 'Typed');
@@ -60,7 +139,7 @@ test('saves what the page showed, with typed text masked', async ({ page }) => {
 });
 
 test('saves the page as it is now as a still', async ({ page }) => {
-  await open(page);
+  await openRecording(page);
   await addText(page, 'added-after-the-start');
 
   const saved = await save(page, 'Save snapshot');
@@ -72,13 +151,12 @@ test('saves the page as it is now as a still', async ({ page }) => {
   expect(saved.text).toContain('added-after-the-start');
 });
 
-test('records nothing while the Record switch is off', async ({ page }) => {
-  await open(page);
-  const record = page.getByRole('switch', { name: 'Record' });
-  await expect(record).toBeChecked();
-
+test('keeps the buffer, and adds nothing, after Record is turned off', async ({
+  page,
+}) => {
+  await openRecording(page);
   await page.getByText('Record', { exact: true }).click();
-  await expect(record).not.toBeChecked();
+  await expect(page.getByRole('switch', { name: 'Record' })).not.toBeChecked();
   await addText(page, 'added-while-paused');
 
   // The buffer keeps what it recorded before the pause.
@@ -88,7 +166,7 @@ test('records nothing while the Record switch is off', async ({ page }) => {
 });
 
 test('records nothing on a private call page', async ({ page }) => {
-  await open(page);
+  await openRecording(page);
 
   // As the router does it: the page shows first, its URL follows.
   await page.evaluate(async () => {

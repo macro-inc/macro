@@ -1,7 +1,10 @@
 import type { Json } from '@app/lib/devtools';
+import { makePersistedState } from '@app/lib/persistence';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { redactLinkTokens } from '@core/util/telemetryUrl';
 import { Telemetry } from '@macro-inc/observability';
+import { createSignal } from 'solid-js';
+import { z } from 'zod';
 import type { CaptureMode } from '../core/capture';
 
 /** rrweb's `EventType.Meta`. rrweb emits one just before every full snapshot. */
@@ -16,6 +19,8 @@ const KEPT_MS = 2 * CHECKOUT_MS;
  * URL still shows the private page.
  */
 const RESUME_AFTER_MS = 1000;
+/** Where the user's choice to record is kept. */
+const RECORDING_STORAGE_KEY = 'macro:devtools:capture:recording';
 
 type RecordedEvent = { type: number; timestamp: number };
 
@@ -152,6 +157,42 @@ export function createRecorder(options: { isPrivatePage: () => boolean }) {
       if (mode === 'snapshot') session?.takeFullSnapshot();
       commit();
       return buffer.events(mode);
+    },
+  };
+}
+
+/**
+ * Recording as the user's choice. The recorder starts only once the user has
+ * turned recording on, in this visit or an earlier one: the choice is kept in
+ * storage until they turn it off.
+ *
+ * `storage` is read on each use: where the browser blocks storage, reading
+ * `localStorage` itself throws, and recording then stays off.
+ */
+export function createOptInRecording(
+  recorder: { start: () => void; stop: () => void },
+  storage: () => Pick<Storage, 'getItem' | 'setItem'>
+) {
+  const [on, storeOn] = makePersistedState(createSignal(false), {
+    storages: {
+      restore: () => {
+        const stored = storage().getItem(RECORDING_STORAGE_KEY);
+        if (stored === null) return undefined;
+        const parsed = z.boolean().safeParse(JSON.parse(stored));
+        return parsed.success ? parsed.data : undefined;
+      },
+      write: (value) =>
+        storage().setItem(RECORDING_STORAGE_KEY, JSON.stringify(value)),
+    },
+  });
+  if (on()) recorder.start();
+
+  return {
+    on,
+    set(next: boolean) {
+      storeOn(next);
+      if (next) recorder.start();
+      else recorder.stop();
     },
   };
 }

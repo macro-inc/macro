@@ -4,7 +4,7 @@ export const CAPTURE_SOURCE = 'capture';
 
 /** The `capture` source's snapshot. The tab parses it: it can come from a capture file. */
 export const captureSnapshotSchema = z.object({
-  /** False while the user has paused the recording. */
+  /** True once the user has turned recording on. It starts off. */
   recording: z.boolean(),
   /** The time the buffered rrweb events span. */
   seconds: z.number(),

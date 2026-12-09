@@ -20,4 +20,11 @@ export type DevtoolsTab = {
   available?: () => boolean;
   /** Made with `lazy()` from `@core/util/lazy`, so each tab is its own chunk. */
   component: Component<{ client: DevtoolsClient }>;
+  /**
+   * Shown beside the title in the tab strip, whichever tab is open: the
+   * capture tab's recording dot. It says what the page does now, so it gets
+   * the live client, also while a capture file is open. Not lazy: it mounts
+   * with the panel.
+   */
+  mark?: Component<{ client: DevtoolsClient }>;
 };

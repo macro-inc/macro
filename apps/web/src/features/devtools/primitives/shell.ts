@@ -54,6 +54,8 @@ export const [devtoolsWindow, setDevtoolsWindow] = makePersistedState(
 /** Which client the tabs read, and how a tab opens another one. */
 export type DevtoolsShell = {
   client: Accessor<DevtoolsClient>;
+  /** The page's own client, also while `client` is an opened one. */
+  live: Accessor<DevtoolsClient>;
   /** The opened client's name, such as a capture file's. Undefined on the live client. */
   label: Accessor<string | undefined>;
   /** Shows `client` in place of the live one. The panel shows `label` in a banner. */
@@ -76,6 +78,7 @@ export function createDevtoolsShell(live: DevtoolsClient): DevtoolsShell {
     label: () => opened()?.label,
     setClient: (client, label) => setOpened({ client, label }),
     resetClient: () => setOpened(undefined),
+    live: () => live,
   };
 }
 
