@@ -155,12 +155,16 @@ their visible companies and copied Stage, Owner and Revenue values, including
 closed and unstaged companies. Hidden companies are excluded. The migration is
 a one-time copy. A second copy records remaining visible-company values in an
 existing matching entry in any live team-shared company pipeline, or appends to
-**Company deals** when none matches. Legacy company deal fields (system Stage,
-Owner, Revenue and team single-select Deal Stage) no longer surface on company
-property reads or company definition listings, whether or not recorded in
-`crm_retired_company_deal_definitions`; non-company entities keep same-name
-fields, and stored archived values stay private on the company until restore
-copies them transactionally. Pipeline rows
+**Company deals** when none matches; if the append pipeline is busy, the retry
+skips that team while committing its page, leaving those companies deferred
+until the retry procedure in
+[SALES_BACKFILL.md](../../crates/databases/crm/SALES_BACKFILL.md) runs again.
+Legacy company deal fields (system Stage, Owner, Revenue and team single-select
+Deal Stage) no longer surface on company property reads or company definition
+listings, whether or not recorded in `crm_retired_company_deal_definitions` (so
+deferred or unmappable legacy values do not appear on Properties either);
+non-company entities keep same-name fields, and stored archived values stay
+private on the company until restore copies them transactionally. Pipeline rows
 and their other cells are not hidden when a Company reference becomes inaccessible.
 The pipeline can be renamed, customized or trashed normally.
 

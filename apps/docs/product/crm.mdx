@@ -24,7 +24,7 @@ Companies show their website logo when available, with a building icon when it i
 
 Through MCP, ask your agent to set the company's logo from a public image URL or reset it to automatic. Logos can be PNG, JPG, WebP, or GIF images up to 2 MiB; URL imports save a copy in Macro. With the SDK, call `company.setLogoFromUrl(url)` or `company.resetLogo()`. For a local image, upload it with `macro.images.upload(bytes, { fileName, contentType })`, then pass the returned image to `company.setLogo(image)`.
 
-**Companies** lists every visible company and its **Last Interaction**. A company's deals, each with its stage, owner, and revenue, are its entries in [pipelines](#pipelines). Earlier company deal values move into your team's **Company deals** pipeline and no longer show under a company's **Properties**. Archived companies keep those values private until you restore them.
+**Companies** lists every visible company and its **Last Interaction**. A company's deals, each with its stage, owner, and revenue, are its entries in [pipelines](#pipelines). Migrated deals appear on the company's **Pipelines** card rather than under **Properties**; some earlier values, such as stages that could not be mapped, do not appear there. Archived companies keep stored deal values private until you restore them.
 
 **Settings → CRM → Default stages for new pipelines** lists the stages a new pipeline starts with. An admin can **Customize** them: rename a stage, drag it into a new order, **Add** one, or delete one. **Reset to defaults** goes back to Macro's stages. These changes never reach a pipeline you already created. To change a pipeline's stages, edit its **Stage** field.
 
