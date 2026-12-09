@@ -22,12 +22,14 @@ import {
 import {
   createMemo,
   createSignal,
-  For,
   Match,
   onCleanup,
   Show,
   Switch,
 } from 'solid-js';
+import { Virtualizer } from 'virtua/solid';
+
+const nameCollator = new Intl.Collator();
 
 const searchChannels = createFreshSearch<DirectoryChannel>({
   config: {
@@ -62,16 +64,12 @@ export function SectionChannelsPicker(props: SectionChannelsPickerProps) {
   });
 
   // The joined channels so far; a cold directory lists more as it fills.
-  const available = createMemo(() =>
-    directory
+  const available = createMemo(() => {
+    const excluded = new Set([...props.label.channelIds, ...added()]);
+    return directory
       .channels()
       .filter((channel) => {
-        if (
-          props.label.channelIds.includes(channel.id) ||
-          added().includes(channel.id)
-        ) {
-          return false;
-        }
+        if (excluded.has(channel.id)) return false;
 
         if (props.label.teamId) {
           return (
@@ -86,15 +84,22 @@ export function SectionChannelsPicker(props: SectionChannelsPickerProps) {
           channel.channelType === 'private'
         );
       })
-      .sort((left, right) => (left.name ?? '').localeCompare(right.name ?? ''))
-  );
+      .sort((left, right) =>
+        nameCollator.compare(left.name ?? '', right.name ?? '')
+      );
+  });
   const visible = createMemo(() =>
     searchChannels(available(), search()).map((result) => result.item)
   );
-  const chosen = () =>
-    available()
-      .filter((channel) => selected().includes(channel.id))
+  // Every row reads whether it is chosen; one set answers each in O(1).
+  const selectedIds = createMemo(() => new Set(selected()));
+  const isSelected = (id: string) => selectedIds().has(id);
+  const chosen = createMemo(() => {
+    const ids = selectedIds();
+    return available()
+      .filter((channel) => ids.has(channel.id))
       .map((channel) => channel.id);
+  });
 
   const toggleChannel = (id: string, checked: boolean) => {
     setSelected((current) => {
@@ -196,14 +201,16 @@ export function SectionChannelsPicker(props: SectionChannelsPickerProps) {
         class="min-h-0 flex-1 overflow-y-auto px-3"
         aria-busy={!directory.complete()}
       >
-        <For each={visible()}>
+        {/* A personal section can be offered every joined channel: the
+            list mounts only the rows on screen, in this scroll root. */}
+        <Virtualizer data={visible()}>
           {(channel) => (
             <Show
               when={props.presentation === 'sheet'}
               fallback={
                 <Checkbox
                   class="flex w-full gap-2 rounded-lg px-2 py-2 hover:bg-hover"
-                  checked={selected().includes(channel.id)}
+                  checked={isSelected(channel.id)}
                   disabled={saving()}
                   onChange={(checked) => toggleChannel(channel.id, checked)}
                 >
@@ -217,21 +224,21 @@ export function SectionChannelsPicker(props: SectionChannelsPickerProps) {
               <button
                 type="button"
                 role="checkbox"
-                aria-checked={selected().includes(channel.id)}
+                aria-checked={isSelected(channel.id)}
                 disabled={saving()}
                 class="flex min-h-11 w-full items-center gap-2 rounded-lg px-2 py-2 text-left text-sm disabled:opacity-50"
                 onPointerDown={(event) => event.preventDefault()}
                 onMouseDown={(event) => event.preventDefault()}
                 onClick={() =>
-                  toggleChannel(channel.id, !selected().includes(channel.id))
+                  toggleChannel(channel.id, !isSelected(channel.id))
                 }
               >
-                <InlineCheckbox checked={selected().includes(channel.id)} />
+                <InlineCheckbox checked={isSelected(channel.id)} />
                 {channelFace(channel)}
               </button>
             </Show>
           )}
-        </For>
+        </Virtualizer>
         {/* A cold directory lists the channels it has while it fills. */}
         <Switch>
           <Match when={directory.failed()}>

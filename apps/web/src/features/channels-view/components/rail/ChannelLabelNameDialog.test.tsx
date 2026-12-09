@@ -81,13 +81,48 @@ function DialogHost() {
   );
 }
 
+/**
+ * The picker's list mounts only the rows on screen; jsdom lays nothing out,
+ * so report a 360px list of 36px rows.
+ */
+function stubListLayout() {
+  vi.spyOn(HTMLElement.prototype, 'offsetParent', 'get').mockImplementation(
+    function (this: HTMLElement) {
+      return this.parentElement;
+    }
+  );
+  vi.stubGlobal(
+    'ResizeObserver',
+    class {
+      constructor(
+        private readonly report: (entries: ResizeObserverEntry[]) => void
+      ) {}
+      observe(target: HTMLElement) {
+        const height = target.classList.contains('overflow-y-auto') ? 360 : 36;
+        this.report([
+          {
+            target,
+            contentRect: { width: 300, height },
+            borderBoxSize: [{ inlineSize: 300, blockSize: height }],
+            contentBoxSize: [{ inlineSize: 300, blockSize: height }],
+          } as unknown as ResizeObserverEntry,
+        ]);
+      }
+      unobserve() {}
+      disconnect() {}
+    }
+  );
+}
+
 beforeEach(() => {
   device.touch = false;
   vi.stubGlobal('scrollTo', vi.fn());
+  stubListLayout();
 });
 afterEach(() => {
   cleanup();
   vi.unstubAllGlobals();
+  vi.restoreAllMocks();
 });
 
 describe('label naming', () => {
