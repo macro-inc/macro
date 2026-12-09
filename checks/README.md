@@ -38,3 +38,16 @@ Markdown. It ignores case and reports each file's count and how far it exceeds
 its baseline. Use feature flags for account-specific behavior. When removing
 existing literals, lower the file's baseline count in the check or delete its
 entry if none remain.
+
+## Redundant tooltips
+
+The [tooltip similarity check](checks/python/tooltip_similarity.py) rejects new
+tooltips (`<Tooltip>`, `<Tooltip.Root>`, `tooltip=...`, and native HTML
+`title=...`) whose text is more than 70% similar to the control's visible text,
+evaluating both literals and localized `t('...')` strings across all repository
+locales (`en` plus all translated catalogs under
+`apps/web/src/lib/i18n/locales/`) with Unicode NFKC + casefold normalization.
+Icon-only controls, overflow-gated (`measureTarget`) tooltips, explicitly
+disabled tooltips, and tooltips that add a keyboard shortcut are allowed. When
+removing an existing grandfathered tooltip, lower its baseline count in the
+check or delete its entry if none remain.
