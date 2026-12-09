@@ -219,6 +219,11 @@ export function networkRevalidationExchange(
       const owner = operation.context.networkRevalidation;
       if (owner) {
         const keyOwners = owners.get(operation.key) ?? new Set();
+        // Another reader can keep the key from ever tearing down, and each
+        // owner holds its whole list: drop the lists that are gone.
+        for (const previous of keyOwners) {
+          if (previous.gone()) keyOwners.delete(previous);
+        }
         keyOwners.add(owner);
         owners.set(operation.key, keyOwners);
       }
