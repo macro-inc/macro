@@ -416,11 +416,6 @@ export default {
     guideSubtask: '상위 작업을 선택하고 그 작업을 더 작은 단계로 나눕니다.',
     guideProject: '공동 목표를 중심으로 관련 작업을 묶습니다.',
     guideTag: '작업에 태그를 붙여 프로젝트 전반에서 정리하고 필터링합니다.',
-    guideConversation: '기존 에이전트와 대화를 시작합니다.',
-    guideWorkAgent:
-      '지침과 Macro 워크스페이스 접근 권한을 갖춘 어시스턴트를 만듭니다.',
-    guideCodingAgent: '연결된 코딩 환경에서 작동하는 에이전트를 만듭니다.',
-    guideRoutine: '정기 일정에 따라 실행되는 에이전트를 설정합니다.',
     guideCompany: '조직과 소속 인물, 조직과의 관계를 추적합니다.',
     guideContact: '사람의 세부 정보와 활동을 소속 회사와 연결해 둡니다.',
     guidePipeline:
@@ -902,7 +897,6 @@ export default {
     findATime: '편한 시간 찾기',
     chooseMeeting: '회의 선택',
     noEvents: '지금 예약할 수 있는 일정이 없습니다.',
-    minutes: { other: '{{count}}분' },
     macroCall: 'Macro 통화',
     videoMeeting: '화상 회의',
     meeting: '회의',

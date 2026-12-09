@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM team_join_notification_outbox WHERE id = $1 AND lease_id = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "aed2ef37ee8957ad30638d3e9f0ecdadc0b66b1b18d7f6e8605fd9e1ff02fce2"
+}

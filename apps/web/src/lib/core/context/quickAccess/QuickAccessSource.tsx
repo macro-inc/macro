@@ -308,7 +308,7 @@ function getCrmCompanyVersion(
   viewedAt?: string
 ): string {
   const domains = company.domains.map((d) => d.domain).join(',');
-  return `${company.name}|${domains}|${company.updatedAt}|${viewedAt}`;
+  return `${company.name}|${domains}|${company.updatedAt}|${viewedAt}|${company.iconUrl}|${company.customLogoFileId}`;
 }
 
 function getCrmContactVersion(contact: CrmContactEntity): string {
@@ -1342,7 +1342,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   refreshPermissions
                 ),
                 materializeCachedGraphqlChannels(rowHost, documents),
-                materializeCachedGraphqlCrmCompanies(rowHost, missing),
+                materializeCachedGraphqlCrmCompanies(rowHost, missing, signal),
                 materializeCachedGraphqlCrmContacts(rowHost, missing),
                 materializeCachedEmailItems(
                   {
@@ -1368,9 +1368,6 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               const channelsById = new Map(
                 cachedChannelItems.map((item) => [item.id, item])
               );
-              const companiesById = new Map(
-                cachedCompanies.map((company) => [company.id, company])
-              );
               const contactsById = new Map(
                 cachedContacts.map((contact) => [contact.id, contact])
               );
@@ -1382,7 +1379,8 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               );
               const rowOf = (
                 document: SearchDocumentWire,
-                emailsById: ReadonlyMap<string, QuickAccessItem>
+                emailsById: ReadonlyMap<string, QuickAccessItem>,
+                companiesById: ReadonlyMap<string, CrmCompanyEntity>
               ): QuickAccessItem[] => {
                 const id = idOf(document.recordKey);
                 if (document.bucket === 'email') {
@@ -1473,25 +1471,38 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                 return [];
               };
               const rowsFor = (
-                emails: readonly QuickAccessItem[]
+                emails: readonly QuickAccessItem[],
+                companies: readonly CrmCompanyEntity[] = cachedCompanies.items
               ): QuickAccessItem[] => {
                 const emailsById = new Map(
                   emails.map((item) => [item.id, item])
                 );
+                const companiesById = new Map(
+                  companies.map((company) => [company.id, company])
+                );
                 return documents.flatMap((document) =>
-                  rowOf(document, emailsById)
+                  rowOf(document, emailsById, companiesById)
                 );
               };
-              // Shared threads join once the cache answers which they are;
-              // everything else lists without waiting for that read, and a
-              // thread it may list stays on screen until it answers.
+              // Cached rows publish immediately; slower company hydration and
+              // shared-mail reads join through the same deferred page contract.
               const { items: ownEmails, withShared, pendingIds } = cachedEmails;
-              if (!withShared) return rowsFor(ownEmails);
-              const listWithShared = async () => rowsFor(await withShared);
+              if (!withShared && !cachedCompanies.complete)
+                return rowsFor(ownEmails);
+              const finish = async () => {
+                const [emails, companies] = await Promise.all([
+                  withShared?.catch(() => ownEmails) ?? ownEmails,
+                  cachedCompanies.complete ?? cachedCompanies.items,
+                ]);
+                return rowsFor(emails, companies);
+              };
               return {
                 rows: rowsFor(ownEmails),
-                complete: listWithShared(),
-                pendingIds,
+                complete: finish(),
+                pendingIds: [
+                  ...(pendingIds ?? []),
+                  ...(cachedCompanies.pendingIds ?? []),
+                ],
               };
             },
           })

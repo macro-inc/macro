@@ -28,7 +28,7 @@ const iconFor = (type: RowType) =>
     .with('task', () => CheckSquareIcon)
     .with('pull_request', () => GitPullRequestIcon)
     .with('calendar_event', () => CalendarBlankIcon)
-    .with('calendar_join_request', () => UserPlusIcon)
+    .with('calendar_join_request', 'team_member_joined', () => UserPlusIcon)
     .with('access_requested', () => LockKeyIcon)
     .with('access_granted', () => LockKeyOpenIcon)
     .with('access_removed', () => LockKeyIcon)

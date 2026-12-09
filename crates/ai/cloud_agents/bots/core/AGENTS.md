@@ -4,6 +4,7 @@ The domain: models, ports and services. No I/O. Family guide: [`bots`](../AGENTS
 
 ## Map
 
+- `assignee_agents`: The agents a person may assign to a task or project, behind properties' `AgentAssignees` port.
 - `events`: Bot lifecycle event contracts.
 - `models`: Bot domain models.
 - `ports`: Bot ports.

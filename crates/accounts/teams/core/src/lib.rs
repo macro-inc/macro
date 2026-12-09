@@ -15,6 +15,7 @@ pub mod domain_notice;
 pub mod events;
 pub mod invite_rewards;
 pub mod join_announcement;
+pub mod join_notification;
 pub mod model;
 pub mod open_seat_release;
 pub mod owned_entity_cleanup;

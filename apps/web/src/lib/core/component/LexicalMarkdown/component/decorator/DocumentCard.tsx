@@ -10,12 +10,12 @@ import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import { isInBlock, type PreviewState, useMaybeBlockName } from '@core/block';
 import { EntityIcon } from '@core/component/EntityIcon';
 import { useItemPreviewData } from '@core/component/ItemPreview';
+import { PreviewAuthorName } from '@core/component/PreviewAuthorName';
 import { toast } from '@core/component/Toast/Toast';
 import { resolveBlockAlias, verifyBlockName } from '@core/constant/allBlocks';
 import { ENABLE_BLOCK_IN_BLOCK } from '@core/constant/featureFlags';
 import { canNestBlock, createBlockInstance } from '@core/orchestrator';
 import { blockElementSignal } from '@core/signal/blockElement';
-import { getDisplayName, tryMacroId } from '@core/user';
 import { copyBranchNameToClipboard } from '@core/util/branchName';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { lazyNamed } from '@core/util/lazyNamed';
@@ -119,7 +119,7 @@ function CardHeaderRow(props: {
           <Item.Title>{props.title}</Item.Title>
           <Show when={props.description}>
             {(description) => (
-              <Item.Description class="text-left wrap-anywhere">
+              <Item.Description class="text-left truncate">
                 {description()}
               </Item.Description>
             )}
@@ -594,6 +594,9 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
     blockName: string;
     blockParams: DocumentCardDecoratorProps['blockParams'];
   }) => {
+    const hasDescription = createMemo(() =>
+      Boolean(props.item.owner || props.item.updatedAt)
+    );
     return (
       <CardHeaderRow
         icon={
@@ -639,13 +642,10 @@ function DocumentCardInner(props: DocumentCardDecoratorProps) {
           </BlockLink>
         }
         description={
-          props.item.owner || props.item.updatedAt ? (
+          hasDescription() ? (
             <>
               <Show when={props.item.owner}>
-                {(owner) =>
-                  getDisplayName(tryMacroId(owner())) ||
-                  owner().replace('macro|', '')
-                }
+                {(owner) => <PreviewAuthorName owner={owner()} />}
               </Show>
               <Show when={props.item.owner && props.item.updatedAt}>
                 {' - '}

@@ -142,6 +142,7 @@ export type DriveFolderFilter = {
   matches: (folder: {
     name: string;
     userId: string;
+    initiativeId?: string | null;
     createdAt?: string;
     updatedAt?: string;
   }) => boolean;
@@ -170,9 +171,12 @@ export function driveFolderFilter(
     .filter(isDriveModifiedPreset)
     .map((preset) => modifiedPresetRange(preset, today));
 
+  const typeFilters = facets.type ?? [];
+  const filtersProjects = typeFilters.includes('project');
+
   return {
     excludesFolders:
-      (facets.type?.length ?? 0) > 0 ||
+      (typeFilters.length > 0 && !filtersProjects) ||
       (facets.tags?.length ?? 0) > 0 ||
       selection.scope === 'attachments',
     flattens:
@@ -183,6 +187,7 @@ export function driveFolderFilter(
           facetId !== DRIVE_SHARE_SOURCE_FACET_ID && (ids?.length ?? 0) > 0
       ),
     matches: (folder) => {
+      if (filtersProjects && !folder.initiativeId) return false;
       if (searchTerm && !folder.name.toLocaleLowerCase().includes(searchTerm))
         return false;
       if (allowedCreatorIds && !allowedCreatorIds.has(folder.userId))

@@ -1,6 +1,6 @@
 # One IAM role per service account, bound with EKS Pod Identity. The same
-# least-privilege split as the host's systemd units: each backend reaches only
-# its own bucket. Loki and Tempo may also use the host's bucket of their kind,
+# least-privilege split as the host's systemd units: each backend (and
+# Forgejo) reaches only its own bucket. Loki and Tempo may also use the host's bucket of their kind,
 # which they take over at the switch.
 { lib, settings, ... }:
 let
@@ -124,12 +124,15 @@ let
           (ref "data.aws_secretsmanager_secret.observability.arn")
           (ref "aws_db_instance.grafana.master_user_secret[0].secret_arn")
           "arn:aws:secretsmanager:${settings.region}:${settings.accountId}:secret:${settings.clusterSecretPrefix}*"
+          # Forgejo's: its hand-set secrets and its RDS-managed database secret.
+          "arn:aws:secretsmanager:${settings.region}:${settings.accountId}:secret:${settings.forgejo.secretPrefix}*"
+          (ref "aws_db_instance.forgejo.master_user_secret[0].secret_arn")
         ];
       }
     ];
 
     # Only TargetGroupBinding: register and deregister pod IPs in this
-    # layer's target groups. The controller creates no load balancers, and
+    # layer's target groups (the ALB's, the private ingest NLB's and Forgejo's SSH NLB's). The controller creates no load balancers, and
     # the security group rules for ALB -> pods are in modules/edge.nix.
     loadBalancerController = [
       {
@@ -151,11 +154,60 @@ let
           "elasticloadbalancing:RegisterTargets"
           "elasticloadbalancing:DeregisterTargets"
         ];
-        Resource = lib.mapAttrsToList (name: _: ref "aws_lb_target_group.${name}.arn") settings.hosts;
+        Resource = lib.mapAttrsToList (name: _: ref "aws_lb_target_group.${name}.arn") settings.hosts ++ [
+          (ref "aws_lb_target_group.private_ingest.arn")
+          (ref "aws_lb_target_group.forgejo_ssh.arn")
+        ];
       }
     ];
 
     ebsCsi = null;
+
+    # Forgejo's object storage: its own bucket, nothing else.
+    forgejo = bucketAccess [ (newBucket "forgejo") ];
+
+    # The cluster-autoscaler: reads every Auto Scaling group (it discovers by
+    # tag) and the instance types and node group it builds a node template
+    # from when a group is at zero, but changes only groups tagged for it
+    # (`settings.cluster.nodeGroups.*.autoscaled`, modules/eks.nix), never the
+    # fixed node groups.
+    clusterAutoscaler =
+      let
+        autoscaled = lib.filterAttrs (_: group: group ? autoscaled) settings.cluster.nodeGroups;
+      in
+      [
+        {
+          Effect = "Allow";
+          Action = [
+            "autoscaling:DescribeAutoScalingGroups"
+            "autoscaling:DescribeAutoScalingInstances"
+            "autoscaling:DescribeLaunchConfigurations"
+            "autoscaling:DescribeScalingActivities"
+            "autoscaling:DescribeTags"
+            "ec2:DescribeImages"
+            "ec2:DescribeInstanceTypes"
+            "ec2:DescribeLaunchTemplateVersions"
+            "ec2:GetInstanceTypesFromInstanceRequirements"
+          ];
+          Resource = "*";
+        }
+        {
+          Effect = "Allow";
+          Action = "eks:DescribeNodegroup";
+          Resource = lib.mapAttrsToList (name: _: ref "aws_eks_node_group.${name}.arn") autoscaled;
+        }
+        {
+          Effect = "Allow";
+          Action = [
+            "autoscaling:SetDesiredCapacity"
+            "autoscaling:TerminateInstanceInAutoScalingGroup"
+          ];
+          Resource = "*";
+          Condition.StringEquals."aws:ResourceTag/macro.com/cluster-autoscaler" = lib.unique (
+            lib.mapAttrsToList (_: group: group.autoscaled) autoscaled
+          );
+        }
+      ];
   };
 
   roleName = key: "observability-k8s-${sa.${key}.name}";

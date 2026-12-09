@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE team_join_notification_outbox\n            SET confirmed = true, available_at = now(), lease_id = NULL\n            WHERE id = $1 AND NOT confirmed\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4a2e47d99e19d960c7e81a59597aa9271b6676759d842c10f2b648ed0f88248c"
+}

@@ -458,6 +458,7 @@ export default {
   eventLabel: 'Event',
   bookingLinkLabel: 'Booking link',
   subtaskLabel: 'Subtask',
+  addSubtask: 'Add subtask',
   tagLabel: 'Tag',
   conversationLabel: 'Conversation',
   workAgentLabel: 'Work agent',
@@ -470,11 +471,6 @@ export default {
   guideSubtask: 'Choose a parent task and break its work into a smaller step.',
   guideProject: 'Group related tasks around a shared goal.',
   guideTag: 'Label work so you can organize and filter it across projects.',
-  guideConversation: 'Start a conversation with an existing agent.',
-  guideWorkAgent:
-    'Create an assistant with instructions and access to your Macro workspace.',
-  guideCodingAgent: 'Create an agent that works in a connected coding harness.',
-  guideRoutine: 'Set up an agent to run on a recurring schedule.',
   guideCompany:
     'Track an organization, its people, and your relationship with it.',
   guideContact:

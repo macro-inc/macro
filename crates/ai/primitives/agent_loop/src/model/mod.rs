@@ -1,10 +1,12 @@
 //! Models are strings
 //! AgentModel exists to help the backend use AI
 //! Model routing takes a string and returns the appropriate client
+mod channels;
 mod predefined_model;
 mod reasoning_effort;
 mod speed;
 pub(crate) mod types;
+pub use channels::*;
 pub use predefined_model::*;
 pub use reasoning_effort::*;
 pub use speed::*;

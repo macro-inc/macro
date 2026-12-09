@@ -12,8 +12,8 @@ use tracing_opentelemetry::OpenTelemetrySpanExt as _;
 /// Only these keys cross the queue; baggage is never forwarded.
 const KEYS: [&str; 2] = ["traceparent", "tracestate"];
 
-/// The current span's context, empty when there is none.
-pub(crate) fn current() -> HashMap<String, String> {
+/// The current span's W3C context for a durable handoff, empty when there is none.
+pub fn current() -> HashMap<String, String> {
     let mut carrier = HashMap::new();
     opentelemetry::global::get_text_map_propagator(|propagator| {
         propagator.inject_context(&tracing::Span::current().context(), &mut carrier);

@@ -7,8 +7,8 @@ import WarningIcon from '@icon/system/regular/warning-circle.svg';
 import RemoveIcon from '@icon/system/regular/x.svg';
 import { useEntityProperties } from '@property/hooks';
 import {
+  createRelatedTaskStates,
   createTaskDependencyQuery,
-  createTaskDependencyStatesSource,
 } from '@property/queries/task-dependencies';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { Button, RowActionFade, Spinner } from '@ui';
@@ -40,7 +40,7 @@ export function TaskStatusBlockers(props: {
         state()?.openBlockerIds.includes(reference.entityId)
     );
   };
-  const related = createTaskDependencyStatesSource(() =>
+  const related = createRelatedTaskStates(query, () =>
     blockers()
       .filter((reference) =>
         state()?.visibleBlockerIds.includes(reference.entityId)

@@ -42,6 +42,8 @@ pub(super) async fn by_ids(
                 id: row.id,
                 name: row.name,
                 owner_id: Owner::from_principal_str(&row.owner_user_id).map_err(super::type_err)?,
+                folder_id: super::parse_folder_id(row.folder_id)?,
+                parent_folder_id: super::parse_folder_id(row.parent_folder_id)?,
                 created_at: row.created_at,
                 updated_at: row.updated_at,
                 viewed_at: row.viewed_at,

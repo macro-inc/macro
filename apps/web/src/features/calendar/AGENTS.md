@@ -12,8 +12,7 @@ Route: `../calendar-view/`; legacy: `../block-calendar/`.
 ## Gotchas
 
 - Gate desktop task drops with `useCalendarSessionsFlag`; `core/task-drop-question.ts` cancels, `createTaskDropQueue` orders cross-mount reads/saves, and due drops need no session read.
-- Reuse `lib/queries/calendar`, never a parallel event cache; mirror its export
-  changes in `calendar-view/browser-test/preview-adapters.tsx`.
+- Reuse `lib/queries/calendar` as the event cache.
 - Agenda stays on the navigation contract and phone Month on `MonthGrid`, never
   a (hidden) FullCalendar view.
 - Carry event ID + occurrence key (a series ID is not one). Provider ends are
@@ -46,5 +45,3 @@ Route: `../calendar-view/`; legacy: `../block-calendar/`.
 ## Checks (from `apps/web`)
 
 - `bun run test src/features/calendar src/features/calendar-view src/components/date-time-range`
-- `bunx playwright test --config src/features/calendar/browser-test/playwright.config.ts`
-- `just test-calendar-details-browser`

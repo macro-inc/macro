@@ -14,18 +14,11 @@ use std::sync::Arc;
 /// 2026-11-24). Older Haiku models take only the manual form.
 const ADAPTIVE_HAIKU_MODELS: &[&str] = &["claude-haiku-5-5"];
 
-/// Model id prefixes whose Messages API output cap is 32K (Opus 4 / 4.1).
-const OUTPUT_32K_PREFIXES: &[&str] = &["claude-opus-4-0", "claude-opus-4-1", "claude-opus-4-2"];
-
 /// Model id prefixes whose Messages API output cap is 64K. Every other Claude
 /// model (Opus and Sonnet 4.6 and later, Haiku 5.5, Fable, Mythos) allows 128K.
-const OUTPUT_64K_PREFIXES: &[&str] = &[
-    "claude-haiku-4-5",
-    "claude-opus-4-5",
-    "claude-sonnet-4-0",
-    "claude-sonnet-4-2",
-    "claude-sonnet-4-5",
-];
+/// Releases their provider retired are refused before routing
+/// (`provider_retired`), so they need no cap.
+const OUTPUT_64K_PREFIXES: &[&str] = &["claude-haiku-4-5", "claude-opus-4-5"];
 
 /// A Claude model bound to the native Anthropic client that serves it.
 ///
@@ -53,9 +46,7 @@ impl<'a, H: HttpClientExt + Clone + Default + 'static> AnthropicModel<'a, H> {
     /// sets no limit of its own asks for the whole cap.
     pub(crate) fn max_output_tokens(&self) -> u64 {
         let name = self.model.name();
-        if OUTPUT_32K_PREFIXES.iter().any(|p| name.starts_with(p)) {
-            32_000
-        } else if OUTPUT_64K_PREFIXES.iter().any(|p| name.starts_with(p)) {
+        if OUTPUT_64K_PREFIXES.iter().any(|p| name.starts_with(p)) {
             64_000
         } else {
             128_000

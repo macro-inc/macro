@@ -7,7 +7,9 @@ import {
   StaticMarkdown,
   StaticMarkdownContext,
 } from '@core/component/LexicalMarkdown/component/core/StaticMarkdown';
+import { MarkdownImageSourceContext } from '@core/component/LexicalMarkdown/context/MarkdownImageSourceContext';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isTauri } from '@core/util/platform';
 import ArrowBendUpLeft from '@icon/system/regular/arrow-bend-up-left.svg';
 import CaretDown from '@icon/system/regular/caret-down.svg';
 import CheckCircle from '@icon/system/regular/check-circle.svg';
@@ -16,17 +18,22 @@ import GitCommit from '@icon/system/regular/git-commit.svg';
 import { normalizeGithubMarkdown } from '@macro-inc/lexical-core';
 import type { FileDiffMetadata } from '@pierre/diffs';
 import { Key } from '@solid-primitives/keyed';
+import { createResizeObserver } from '@solid-primitives/resize-observer';
 import { Badge, Button, cn, Layer, ToggleSwitch, Tooltip } from '@ui';
 import { CollapseTransition } from '@ui/components/CollapseTransition';
 import {
+  createEffect,
   createMemo,
   createSignal,
   type JSX,
   Match,
+  onCleanup,
+  type ParentProps,
   Show,
   Switch,
 } from 'solid-js';
 import { createStore } from 'solid-js/store';
+import { Virtualizer } from 'virtua/solid';
 import { usePrPage } from '../../context/pr-page-context';
 import type {
   PrPageComment,
@@ -41,9 +48,31 @@ import {
   type PrPageTimelineItem,
   prPageTimelineFeed,
 } from '../../primitives/pr-page-timeline';
+import { pullRequestImageSource } from '../../queries/pr-image-source';
 import { isGithubBotLogin } from '../../util/githubMarkdown';
 import { PrExpandableBody } from './pr-expandable-body';
 import { PrGithubAvatar, PrOpenedDate } from './pr-header';
+
+/**
+ * Renders GitHub bodies of this pull request, loading their GitHub
+ * attachments through the pull request so private repositories' images show
+ * for viewers with access.
+ */
+function PrMarkdownContext(props: ParentProps) {
+  const { page } = usePrPage();
+  const imageSource = (src: string) =>
+    pullRequestImageSource(
+      { pullRequestId: page()?.id, native: isTauri() },
+      src
+    );
+  return (
+    <StaticMarkdownContext>
+      <MarkdownImageSourceContext.Provider value={imageSource}>
+        {props.children}
+      </MarkdownImageSourceContext.Provider>
+    </StaticMarkdownContext>
+  );
+}
 
 export function PrCommentBody(props: {
   comment: PrPageComment;
@@ -61,7 +90,7 @@ export function PrCommentBody(props: {
     );
   return (
     <PrExpandableBody>
-      <StaticMarkdownContext>
+      <PrMarkdownContext>
         <div class="ph-no-capture flex min-w-0 flex-col gap-3 overflow-x-auto text-sm wrap-break-word">
           <Switch>
             <Match when={suggestion()}>
@@ -115,7 +144,7 @@ export function PrCommentBody(props: {
             </Match>
           </Switch>
         </div>
-      </StaticMarkdownContext>
+      </PrMarkdownContext>
     </PrExpandableBody>
   );
 }
@@ -427,7 +456,7 @@ export function PrDescription(props: { page: PrPageReadModel }) {
           )}
         </Show>
         <PrExpandableBody class="touch:[--pr-body-limit:300px]">
-          <StaticMarkdownContext>
+          <PrMarkdownContext>
             <div class="ph-no-capture min-w-0 overflow-x-auto text-sm wrap-break-word">
               <StaticMarkdown
                 markdown={normalizeGithubMarkdown(
@@ -436,16 +465,21 @@ export function PrDescription(props: { page: PrPageReadModel }) {
                 target="internal"
               />
             </div>
-          </StaticMarkdownContext>
+          </PrMarkdownContext>
         </PrExpandableBody>
       </section>
     </Show>
   );
 }
 
+/** Excerpts longer than this stay mounted once rendered; see `longExcerpt`. */
+const LONG_EXCERPT_ROW_COUNT = 500;
+
 export function PrTimeline(props: {
   page: PrPageReadModel;
   onFile: (path: string) => void;
+  /** The page's vertical scroll owner; entries far outside it are not rendered. */
+  scroller?: HTMLElement;
 }) {
   const { model } = useChanges();
   // The Changes owner keeps the patch gated; share one parse across this feed.
@@ -476,6 +510,132 @@ export function PrTimeline(props: {
         return [];
       })
       .filter((comment) => isGithubBotLogin(comment.authorLogin)).length;
+
+  // Virtua keys rendered rows by item identity, and each feed rebuild makes
+  // new entry objects. Rows are keyed by the stable entry key instead, so an
+  // updated entry re-renders in place, like the keyed list it replaces.
+  const keys = createMemo(() => entries().map((entry) => entry.key));
+  const entryByKey = createMemo(() =>
+    Object.fromEntries(entries().map((entry) => [entry.key, entry]))
+  );
+
+  // Entries hold their own disclosure, excerpt and reply state. Once the
+  // person interacts with an entry it stays mounted, so scrolling far away
+  // never drops a half-written reply or collapses what they opened.
+  const [kept, setKept] = createSignal<readonly string[]>([]);
+  const keepMounted = createMemo(() => {
+    const held = kept();
+    return keys().flatMap((key, index) => (held.includes(key) ? [index] : []));
+  });
+  const keep = (key: string) => {
+    if (!kept().includes(key)) setKept([...kept(), key]);
+  };
+  const touch = (event: Event) => {
+    if (!(event.target instanceof Element)) return;
+    const key = event.target
+      .closest('[data-timeline-key]')
+      ?.getAttribute('data-timeline-key');
+    if (key) keep(key);
+  };
+  // An excerpt highlights its whole hunk as it mounts. An entry whose excerpt
+  // is a very long hunk, such as a large new file, stays mounted once it has
+  // rendered, so scrolling back past it never pays for that again.
+  const longExcerpt = createMemo(() => {
+    const files = diffs();
+    if (!files) return new Set<string>();
+    return new Set(
+      entries().flatMap((entry) => {
+        const anchors =
+          entry.kind === 'comment'
+            ? [entry.comment]
+            : entry.kind === 'review'
+              ? entry.threads.map((thread) => thread.comment)
+              : [];
+        const long = anchors.some(
+          (comment) =>
+            (prCommentDiffContext(comment, files)?.diff.unifiedLineCount ?? 0) >
+            LONG_EXCERPT_ROW_COUNT
+        );
+        return long ? [entry.key] : [];
+      })
+    );
+  });
+
+  // The rows start below the page header and description; virtua needs that
+  // offset inside the scroller to pick the rows in view. It moves when content
+  // above changes, so it is read again on scroll and when the list resizes.
+  // The other PR tab shares this scroller: while the discussion is hidden, an
+  // offset past the scroll end keeps virtua on its first rows instead of
+  // mounting rows for the other tab's scroll position.
+  const [list, setList] = createSignal<HTMLDivElement>();
+  const [startMargin, setStartMargin] = createSignal(0);
+  const measureStart = () => {
+    const element = list();
+    const scroller = props.scroller;
+    if (!element || !scroller) return false;
+    if (!element.offsetParent) {
+      setStartMargin(scroller.scrollHeight);
+      return false;
+    }
+    const next =
+      element.getBoundingClientRect().top -
+      scroller.getBoundingClientRect().top -
+      scroller.clientTop +
+      scroller.scrollTop;
+    const moved = Math.abs(next - startMargin()) > 1;
+    setStartMargin(next);
+    return moved;
+  };
+  // Content above the list (a late image in the description, a disclosure)
+  // moves it without a scroll. Virtua picks rows only on scroll or resize, so
+  // a moved list gets a scroll event once virtua has the new offset.
+  createResizeObserver(
+    () => [list(), ...(props.scroller ? [...props.scroller.children] : [])],
+    () => {
+      if (!measureStart()) return;
+      const scroller = props.scroller;
+      queueMicrotask(() => scroller?.dispatchEvent(new Event('scroll')));
+    }
+  );
+  createEffect(() => {
+    const scroller = props.scroller;
+    if (!scroller) return;
+    scroller.addEventListener('scroll', measureStart, { passive: true });
+    onCleanup(() => scroller.removeEventListener('scroll', measureStart));
+  });
+
+  // Virtua binds its scroll owner once, so a new scroller mounts new rows.
+  const rows = (scroller: HTMLElement) => (
+    <div ref={setList} class="min-w-0" onPointerDown={touch} onFocusIn={touch}>
+      <Virtualizer
+        data={keys()}
+        scrollRef={scroller}
+        startMargin={startMargin()}
+        keepMounted={keepMounted()}
+      >
+        {(key, index) => (
+          <div
+            data-timeline-key={key}
+            class={index() < keys().length - 1 ? 'pb-2' : undefined}
+          >
+            <Show when={entryByKey()[key]}>
+              {(entry) => {
+                if (longExcerpt().has(key)) keep(key);
+                return (
+                  <PrTimelineItemView
+                    item={entry()}
+                    onFile={props.onFile}
+                    diffs={diffs()}
+                  />
+                );
+              }}
+            </Show>
+          </div>
+        )}
+      </Virtualizer>
+    </div>
+  );
+
   return (
     <section class="flex min-w-0 flex-col gap-2 py-5">
       <div class="flex items-center justify-between gap-3 py-1">
@@ -523,15 +683,24 @@ export function PrTimeline(props: {
               </div>
             }
           >
-            <Key each={entries()} by="key">
-              {(entry) => (
-                <PrTimelineItemView
-                  item={entry()}
-                  onFile={props.onFile}
-                  diffs={diffs()}
-                />
-              )}
-            </Key>
+            {/* Without a page scroller (galleries, tests) every entry renders. */}
+            <Show
+              when={props.scroller}
+              keyed
+              fallback={
+                <Key each={entries()} by="key">
+                  {(entry) => (
+                    <PrTimelineItemView
+                      item={entry()}
+                      onFile={props.onFile}
+                      diffs={diffs()}
+                    />
+                  )}
+                </Key>
+              }
+            >
+              {(scroller) => rows(scroller)}
+            </Show>
           </Show>
         </div>
       </CollapseTransition>
@@ -589,14 +758,14 @@ function PrTimelineItemView(props: {
                       />
                     </button>
                     <Show when={contextOpen()}>
-                      <StaticMarkdownContext>
+                      <PrMarkdownContext>
                         <blockquote class="ph-no-capture m-0 min-w-0 pl-9 text-sm text-ink-muted wrap-break-word">
                           <StaticMarkdown
                             markdown={normalizeGithubMarkdown(root().body)}
                             target="internal"
                           />
                         </blockquote>
-                      </StaticMarkdownContext>
+                      </PrMarkdownContext>
                     </Show>
                   </div>
                 )}

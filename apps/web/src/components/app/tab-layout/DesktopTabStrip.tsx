@@ -1,6 +1,7 @@
 import { t } from '@app/lib/i18n';
 import { globalTabManager } from '@app/signal/tabLayout';
 import { TOKENS } from '@core/hotkey/tokens';
+import { hasOverlayTitleBar } from '@core/util/platform';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import SquareSplitIcon from '@icon/system/regular/square-split-horizontal.svg';
 import XIcon from '@icon/system/regular/x.svg';
@@ -77,7 +78,8 @@ function tabListBasis(count: number) {
 }
 
 /**
- * The browser-style tab strip in the title bar's center slot. Renders nothing
+ * The browser-style tab strip: in the macOS title bar's center slot, or in
+ * `DesktopTabRow` on Linux. Renders nothing
  * until the tab manager exists (desktop tabs enabled and a user signed in).
  */
 export function DesktopTabStrip() {
@@ -109,9 +111,31 @@ export function DesktopTabStrip() {
           >
             <PlusIcon class="size-4" />
           </Button>
-          <div data-tauri-drag-region class="h-full min-w-4 flex-1" />
+          {/* Only the macOS overlay title bar may drag the window; Linux
+              doesn't grant start_dragging, and its row sits under a native bar. */}
+          <div
+            data-tauri-drag-region={hasOverlayTitleBar() ? '' : undefined}
+            class="h-full min-w-4 flex-1"
+          />
         </div>
       )}
+    </Show>
+  );
+}
+
+/**
+ * The tab strip as its own row, for desktop apps whose native title bar has no
+ * room for it (Linux). Renders nothing while tabs are off.
+ */
+export function DesktopTabRow() {
+  return (
+    <Show when={!hasOverlayTitleBar() && globalTabManager()}>
+      <div
+        data-desktop-tab-row
+        class="flex h-[40px] shrink-0 items-center select-none"
+      >
+        <DesktopTabStrip />
+      </div>
     </Show>
   );
 }

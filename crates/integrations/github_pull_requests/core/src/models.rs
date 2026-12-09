@@ -6,6 +6,7 @@ mod test;
 mod changes;
 mod code_review_stack;
 mod diff;
+mod images;
 mod index;
 mod key;
 mod merge_options;
@@ -27,6 +28,11 @@ pub use code_review_stack::{
 pub use diff::{
     ChangesetRange, GitRef, GithubPullRequestDiff, GithubPullRequestDiffError, PullRequestRef,
     RepositorySlug,
+};
+pub use images::{
+    GITHUB_ATTACHMENT_IMAGE_TYPES, GITHUB_SIGNED_ATTACHMENT_HOST, GithubAttachmentId,
+    GithubPullRequestImage, GithubPullRequestImageError, MAX_BODIES_HOLDING_ATTACHMENT,
+    PullRequestBody, signed_attachment_url,
 };
 pub use index::{PullRequestIndexOutcome, PullRequestIndexRecord, PullRequestIndexSummary};
 pub use key::GithubKey;

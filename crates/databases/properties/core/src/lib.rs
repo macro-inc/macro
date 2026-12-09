@@ -39,7 +39,8 @@ pub use crate::model::{
 };
 
 pub use crate::ports::{
-    InitiativeAssigneeService, NotificationService, PermissionService, PropertiesRepo,
+    AgentAssignees, AssigneeAgent, InitiativeAssigneeService, NotificationService,
+    PermissionService, PropertiesRepo,
 };
 
 pub use crate::service::{PropertiesService, TeamReceipt};

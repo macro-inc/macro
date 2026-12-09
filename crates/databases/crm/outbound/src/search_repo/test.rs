@@ -586,10 +586,16 @@ async fn enrich_hydrates_name_description_and_domains(pool: PgPool) -> anyhow::R
     let id = insert_company(&pool, team, &["acme.com", "acmecorp.com"]).await?;
     insert_directory(&pool, "acme.com", Some("Acme Inc."), Some("Rocket skates.")).await?;
 
+    sqlx::query!("UPDATE crm_domain_directory SET icon_url = 'https://example.com/logo.png' WHERE domain = 'acme.com'")
+        .execute(&pool).await?;
     let repo = CrmSearchRepositoryImpl::new(pool);
     let results = repo.enrich_companies(&team, &[id], false).await?;
 
     assert_eq!(results.len(), 1);
+    assert_eq!(
+        results[0].icon_url.as_deref(),
+        Some("https://example.com/logo.png")
+    );
     assert_eq!(results[0].company.id, id);
     assert_eq!(results[0].name.as_deref(), Some("Acme Inc."));
     assert_eq!(results[0].description.as_deref(), Some("Rocket skates."));
@@ -724,7 +730,16 @@ async fn enrich_member_cannot_enrich_hidden(pool: PgPool) -> anyhow::Result<()> 
     seed_team(&pool, team, "macro|o@test.com").await?;
     let hidden = insert_company(&pool, team, &["acme.com"]).await?;
     set_hidden(&pool, hidden).await?;
+    sqlx::query!("INSERT INTO crm_domain_directory (domain, icon_url) VALUES ('acme.com', 'https://example.com/hidden.png')")
+        .execute(&pool).await?;
 
+    sqlx::query!(
+        "UPDATE crm_companies SET custom_logo_file_id = $2 WHERE id = $1",
+        hidden,
+        Uuid::from_u128(77)
+    )
+    .execute(&pool)
+    .await?;
     let repo = CrmSearchRepositoryImpl::new(pool);
     // Member passes the hidden id directly — must still get nothing.
     let results = repo.enrich_companies(&team, &[hidden], false).await?;

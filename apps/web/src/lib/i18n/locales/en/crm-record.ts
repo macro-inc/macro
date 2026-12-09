@@ -1,4 +1,11 @@
 export default {
+  logoUpdated: 'Updated company logo',
+  changeLogo: 'Change company logo',
+  uploadLogo: 'Upload logo',
+  replaceLogo: 'Replace logo',
+  resetLogo: 'Reset to automatic',
+  logoFailed: 'Could not update company logo. Please try again.',
+  logoFormat: 'Choose a PNG, JPG, WebP, or GIF image up to 2 MiB',
   emailTeam: 'Email team',
   email: 'Email',
   addTask: 'Add task',
@@ -6,6 +13,9 @@ export default {
   sharing: 'Sharing',
   share: 'Share',
   shareTooltip: 'Send to a channel or a direct message',
+  teamVisibility: 'Team',
+  emailBlocked: 'Email blocked',
+  sharedWithAdmins: 'Team admins and owners can open archived records',
   sharedWith: 'Shared with',
   sharedWithTeam: 'Everyone on your team who can use CRM',
   shareSendsCompany:

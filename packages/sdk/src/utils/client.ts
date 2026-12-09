@@ -273,6 +273,17 @@ export class MacroClient {
   }
 
   /**
+   * The person requests act for: the signed-in user (a hosted teammate is
+   * one), the user a bot acts for via `requestedAs`, or `undefined` for a
+   * bot acting for its team. Never the bot itself.
+   */
+  async actingUser(): Promise<User | undefined> {
+    if (this.authConfig.type === 'bot')
+      return this.requestedAs ? User.byId(this, this.requestedAs) : undefined;
+    return User.me(this);
+  }
+
+  /**
    * The authenticated bot's own record, fetched once and cached. Bot auth
    * only. Failed lookups are not cached, so a later call retries.
    */

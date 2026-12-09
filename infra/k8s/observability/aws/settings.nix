@@ -4,6 +4,10 @@
 rec {
   region = "us-east-2";
   accountId = "569036502058";
+  # The account of the regional EKS add-on image registry
+  # (602401143452.dkr.ecr.<region>.amazonaws.com), the only ECR registry the
+  # `ci` nodes may pull from.
+  eksAddonRegistryAccount = "602401143452";
 
   # Applied to every resource through the provider's default_tags. Not
   # `project = observability`: the Pulumi stack's resources carry that tag and
@@ -68,10 +72,37 @@ rec {
     # zone's volume can move to the other node there, and room for the memory
     # prod's busiest minute (57,500 spans a second) needs. With three, one
     # ran out of memory at 45,000 (the cluster's README).
+    # A group with `autoscaled` is sized by the cluster's cluster-autoscaler
+    # between `min` and `max` instead of `count`: it finds the group by the
+    # tag `macro.com/cluster-autoscaler = <autoscaled>` on its Auto Scaling
+    # group, and scales from zero by the node-template tags made from
+    # `labels` and `taints` (modules/eks.nix). Optional per group: `amiType`
+    # and `diskGiB` (default `nodes`), `labels`, `taints`, and `role = "ci"`
+    # for the minimal node role (no SSM).
     nodeGroups = {
       observability-xlarge = {
         instanceType = "m7g.xlarge";
         count = 6;
+      };
+      # Forgejo Actions runners (`forgejo`): only runner pods tolerate the
+      # taint. Idle at zero nodes; the autoscaler adds one per pending job
+      # batch and removes it after 15 idle minutes.
+      ci = {
+        instanceType = "m7a.2xlarge";
+        amiType = "AL2023_x86_64_STANDARD";
+        diskGiB = 100;
+        role = "ci";
+        autoscaled = "ci";
+        min = 0;
+        max = 4;
+        labels."macro.com/pool" = "ci";
+        taints = [
+          {
+            key = "ci";
+            value = "true";
+            effect = "NO_SCHEDULE";
+          }
+        ];
       };
     };
     nodes = {
@@ -123,6 +154,14 @@ rec {
     ebsCsi = {
       namespace = "kube-system";
       name = "ebs-csi-controller-sa";
+    };
+    forgejo = {
+      namespace = "forgejo";
+      name = "forgejo";
+    };
+    clusterAutoscaler = {
+      namespace = "kube-system";
+      name = "cluster-autoscaler";
     };
   };
 
@@ -207,6 +246,41 @@ rec {
       priority = 12;
       own = true;
     };
+    # Forgejo (`forgejo`): the ALB sends straight to its pods on its own
+    # port, not through the edge, so `port` and `healthPath` override `edge`.
+    forgejo = {
+      inherit (forgejo) hostname port healthPath;
+      targetGroup = "obs-k8s-forgejo";
+      priority = 13;
+      own = true;
+      # Its target-group alarms only once Forgejo serves (`forgejo.serving`).
+      alarms = forgejo.serving;
+    };
+  };
+
+  # The private path into OTLP ingest for senders in other AWS accounts
+  # (modules/private-ingest.nix): an internal Network Load Balancer with a TLS
+  # listener (the stack's certificate, which covers `hosts.otlp.hostname`) in
+  # front of the edge nginx pods, offered as a PrivateLink endpoint service.
+  # Each connection is accepted by hand; only `allowedPrincipals` may ask, and
+  # from `supportedRegions` (cross-region PrivateLink) besides this one.
+  # Senders still authenticate with the OTLP bearer token at Alloy; the edge
+  # serves the same routes as through the ALB.
+  privateIngest = {
+    name = "obs-k8s-otlp-private";
+    targetGroup = "obs-k8s-otlp-private";
+    inherit (hosts.otlp) hostname;
+    # The load balancer's own subnets, one per edge zone (`existing.albZones`):
+    # NetworkPolicy admits the edge port from these addresses only, so they
+    # hold nothing else. Free in the VPC's 10.88.0.0/16 after privateSubnets.
+    subnets = {
+      a = "10.88.48.0/27";
+      b = "10.88.48.32/27";
+    };
+    # The connector service's account (Macro Connect).
+    allowedPrincipals = [ "arn:aws:iam::978285923813:root" ];
+    supportedRegions = [ "us-east-1" ];
+    sslPolicy = "ELBSecurityPolicy-TLS13-1-2-2021-06";
   };
 
   # The switch (README "The switch"). True adds a listener rule per host and
@@ -247,6 +321,86 @@ rec {
     bufferSeconds = 60;
     retrySeconds = 300;
     errorLogDays = 14;
+  };
+
+  # Forgejo, the git forge for private repositories, and its Actions runners
+  # (../cluster: namespaces `forgejo` and `forgejo-runners`). This layer makes
+  # its database, bucket, secrets, ALB route (`hosts.forgejo`), the `ci` node
+  # group (`cluster.nodeGroups.ci`) and the backup of its repository volume.
+  forgejo = {
+    hostname = "git.macro-internal.com";
+    # Forgejo's HTTP port, on the container and its Service; the ALB's
+    # target group and the cluster's TargetGroupBinding use the same.
+    port = 3000;
+    healthPath = "/api/healthz";
+    # False until Forgejo runs and its target is healthy (README "Forgejo"):
+    # until then its "no healthy target" alarm would page from the first apply.
+    serving = true;
+
+    # Git over SSH (modules/forgejo-ssh.nix): Forgejo's built-in SSH server
+    # (key auth only) behind its own internet-facing Network Load Balancer,
+    # since the ALB speaks only HTTP(S). Its own hostname, as `hostname`
+    # points at the ALB: clone URLs read `git@<ssh.hostname>:<owner>/<repo>.git`.
+    ssh = {
+      hostname = "ssh.git.macro-internal.com";
+      name = "obs-k8s-forgejo-ssh";
+      targetGroup = "obs-k8s-forgejo-ssh";
+      # The container's SSH_LISTEN_PORT (rootless image: not root, so not 22).
+      port = 2222;
+      # Open to the internet like the ALB: people clone from anywhere, and
+      # the server takes only keys registered in Forgejo.
+      sourceCidrs = [ "0.0.0.0/0" ];
+    };
+
+    db = {
+      identifier = "observability-forgejo";
+      instanceClass = "db.t4g.micro";
+      engineVersion = "17";
+      storageGiB = 20;
+      name = "forgejo";
+      username = "forgejo";
+      backupDays = 14;
+      # As Grafana's: Forgejo reads its password at start, so rotate once a
+      # year (the first Sunday of January, after the maintenance window), not
+      # every 7 days.
+      passwordRotation = grafanaDb.passwordRotation;
+    };
+
+    # Repository archives, LFS, attachments, packages and Actions artifacts
+    # (Forgejo's MinIO storage type against S3, credentials by Pod Identity).
+    # Versioned; a deleted or overwritten object is kept `noncurrentDays`.
+    bucket = "macro-forgejo";
+    noncurrentDays = 30;
+
+    # Secrets Manager secrets this layer creates empty; each value is set by
+    # hand (README "Forgejo"), and External Secrets reads everything under
+    # `secretPrefix`.
+    secretPrefix = "forgejo/";
+    secrets = [
+      "secret-key"
+      "internal-token"
+      "jwt-secret"
+      "lfs-jwt-secret"
+      "google-oauth"
+      "admin-password"
+      "metrics-token"
+      "runner-secret"
+      "keda-token"
+    ];
+
+    # AWS Backup of the repository volume: the gp3 StorageClass is shared,
+    # so it is chosen by the tag the EBS CSI driver puts on every volume it
+    # provisions, the PVC's namespace.
+    backup = {
+      vault = "observability-forgejo";
+      # Daily at 06:00 UTC, after the database's backup window.
+      schedule = "cron(0 6 * * ? *)";
+      keepDays = 35;
+      volumeTag = {
+        key = "kubernetes.io/created-for/pvc/namespace";
+        value = "forgejo";
+      };
+    };
   };
 
   # ECS task stops to Loki (modules/ecs-events.nix): the log group in

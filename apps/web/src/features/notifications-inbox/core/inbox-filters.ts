@@ -19,6 +19,7 @@ export const ALL_INBOX_ROW_TYPES: readonly InboxRowType[] = [
   'access_granted',
   'access_removed',
   'email_sharing_changed',
+  'team_member_joined',
 ];
 
 /** The kinds of notification a reader filters by. */
@@ -32,7 +33,8 @@ export type InboxCategory =
   | 'tasks'
   | 'pull_requests'
   | 'calendar'
-  | 'access';
+  | 'access'
+  | 'team';
 
 /** Categories in menu order. */
 export const INBOX_CATEGORIES: readonly InboxCategory[] = [
@@ -46,6 +48,7 @@ export const INBOX_CATEGORIES: readonly InboxCategory[] = [
   'calendar',
   'access',
   'agents',
+  'team',
 ];
 
 /** The category a row type is filtered under. */
@@ -57,6 +60,7 @@ export const rowCategory = (type: InboxRowType): InboxCategory =>
     .with('channel_messages', () => 'messages' as const)
     .with('discussion_messages', () => 'comments' as const)
     .with('email', 'email_sharing_changed', () => 'email' as const)
+    .with('team_member_joined', () => 'team' as const)
     .with('task', () => 'tasks' as const)
     .with('pull_request', () => 'pull_requests' as const)
     .with('calendar_event', 'calendar_join_request', () => 'calendar' as const)

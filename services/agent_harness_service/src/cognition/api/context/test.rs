@@ -519,7 +519,20 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         pool.clone(),
         None,
     );
-    let crm_tool_context = agent_tools::build_crm_tool_context(pool.clone());
+    let crm_tool_context = agent_tools::build_crm_tool_context(
+        pool.clone(),
+        None,
+        Arc::new(
+            crm_outbound::company_logo_images::StaticCompanyLogoImages::new(
+                static_file_service_client::StaticFileServiceClient::new(
+                    "test-internal-api-key".into(),
+                    "http://localhost:0".into(),
+                ),
+                "http://localhost:0",
+            )
+            .unwrap(),
+        ),
+    );
     let pipeline_tool_context = agent_tools::build_pipeline_tool_context(
         pool.clone(),
         &databases_tool_context,
@@ -786,7 +799,7 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         notification_ingress_service,
         connection_repo: MockConnectionRepo::new(),
         connection_gateway_client: Arc::new(
-            notification_outbound::websocket::ConnectionGatewayClient::new(
+            connection_gateway_client::ConnectionGatewayClient::new(
                 "testing".to_string(),
                 "http://localhost".to_string(),
             ),
@@ -857,6 +870,8 @@ pub async fn test_api_context(pool: sqlx::Pool<sqlx::Postgres>) -> std::sync::Ar
         callbacks_state: connectors_inbound::callbacks::CallbacksState::new(
             composed.sign_ins.clone(),
         ),
+        connector_events: None,
+        client_jwks: None,
         connectors: composed.connectors.clone(),
         import_service: import_service.clone(),
         onboarding_service,
@@ -880,8 +895,10 @@ fn test_connectors(pool: sqlx::PgPool) -> connectors_outbound::composition::Comp
             ),
             mcp_pre_registered: connectors_outbound::composition::PreRegisteredProviders::empty(),
             pipedream: None,
-            connect: None,
+            connector: None,
             feature_flags: None,
+            connect_v2_local_rollout: false,
+            client_jwks: None,
         },
         pool,
         Arc::new(redis::Client::open("redis://127.0.0.1:6379/").expect("valid redis url")),

@@ -10,6 +10,7 @@
 
 use super::*;
 use ai_toolset::{RequestSchema, SearchableTool, ToolResult, ToolSetError};
+use futures::StreamExt as _;
 use std::pin::Pin;
 use std::sync::Mutex;
 use {
@@ -34,7 +35,11 @@ impl UsageTracking for RecordedUsage {
         Box::pin(async { Ok(WriteDisposition::Inserted) })
     }
 
-    fn finalize(&self, evidence: FinalizeInvocation) -> FinancialFuture<'_, WriteDisposition> {
+    fn finalize(
+        &self,
+        evidence: FinalizeInvocation,
+        _: ai_usage_core::CallDiagnostics,
+    ) -> FinancialFuture<'_, WriteDisposition> {
         self.0.lock().unwrap().push(evidence.usage);
         Box::pin(async { Ok(WriteDisposition::Inserted) })
     }

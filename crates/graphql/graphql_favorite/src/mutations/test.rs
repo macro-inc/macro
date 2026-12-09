@@ -57,6 +57,13 @@ impl SoupEntityEdges for TestSoupEdges {
     ) -> async_graphql::Result<Vec<bool>> {
         Ok(vec![])
     }
+
+    async fn resolve_blocker_tasks(
+        _ctx: &Context<'_>,
+        _task_id: uuid::Uuid,
+    ) -> async_graphql::Result<Vec<bool>> {
+        Ok(vec![])
+    }
     type EmailThreadEdges = TestEmailEdges;
     type CrmRecordEdges = TestEmailEdges;
     type InitiativeEdges = TestEmailEdges;

@@ -1307,7 +1307,8 @@ it('keeps the list composer expanded across model selection and dismisses an orp
   expect(scopeOpen()).toBe(true);
   expect(surface.hasAttribute('data-composer-expanded')).toBe(true);
   await waitFor(() => expect(scopeOpen()).toBe(false));
-  expect(model()).toBe('anthropic/claude-sonnet-5-5');
+  // A Suggested row follows its channel.
+  expect(model()).toBe('channel:sonnet');
   await waitFor(() => expect(screen.queryByRole('textbox')).toBeNull());
   expect(surface.hasAttribute('data-composer-expanded')).toBe(false);
   expect(screen.getByTestId('editor')).toBe(input);

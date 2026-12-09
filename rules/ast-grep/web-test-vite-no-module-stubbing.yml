@@ -1,0 +1,117 @@
+# Keep these rules in sync across the native JS, TS and TSX parsers.
+id: tsx-test-vite-no-module-stubbing
+language: tsx
+severity: error
+message: Keep the app's module graph in browser tests. Use the shared Vite config and pass test dependencies through explicit interfaces.
+files:
+  - 'apps/web/{src,tests}/**/vite.config.*'
+  - 'apps/web/{src,tests}/**/vite[-.]*.config.*'
+  - 'apps/web/vite[-.]{test,browser}*.config.*'
+ignores:
+  # The file-level rule and repository check govern legacy harness directories.
+  - 'apps/web/src/**/*browser-test*/**'
+rule:
+  any:
+    - any:
+        - kind: pair
+          has:
+            field: key
+            regex: "^['\"]?alias['\"]?$"
+        - kind: shorthand_property_identifier
+          regex: '^alias$'
+      inside:
+        kind: object
+        inside:
+          kind: pair
+          has:
+            field: key
+            regex: "^['\"]?resolve['\"]?$"
+    - pattern: $CONFIG.resolve.alias = $ALIASES
+    - kind: pair
+      has:
+        field: key
+        regex: "^['\"]?resolveId['\"]?$"
+    - kind: method_definition
+      has:
+        field: name
+        regex: "^['\"]?resolveId['\"]?$"
+    - kind: shorthand_property_identifier
+      regex: '^resolveId$'
+---
+id: ts-test-vite-no-module-stubbing
+language: ts
+severity: error
+message: Keep the app's module graph in browser tests. Use the shared Vite config and pass test dependencies through explicit interfaces.
+files:
+  - 'apps/web/{src,tests}/**/vite.config.*'
+  - 'apps/web/{src,tests}/**/vite[-.]*.config.*'
+  - 'apps/web/vite[-.]{test,browser}*.config.*'
+ignores:
+  # The file-level rule and repository check govern legacy harness directories.
+  - 'apps/web/src/**/*browser-test*/**'
+rule:
+  any:
+    - any:
+        - kind: pair
+          has:
+            field: key
+            regex: "^['\"]?alias['\"]?$"
+        - kind: shorthand_property_identifier
+          regex: '^alias$'
+      inside:
+        kind: object
+        inside:
+          kind: pair
+          has:
+            field: key
+            regex: "^['\"]?resolve['\"]?$"
+    - pattern: $CONFIG.resolve.alias = $ALIASES
+    - kind: pair
+      has:
+        field: key
+        regex: "^['\"]?resolveId['\"]?$"
+    - kind: method_definition
+      has:
+        field: name
+        regex: "^['\"]?resolveId['\"]?$"
+    - kind: shorthand_property_identifier
+      regex: '^resolveId$'
+---
+id: js-test-vite-no-module-stubbing
+language: js
+severity: error
+message: Keep the app's module graph in browser tests. Use the shared Vite config and pass test dependencies through explicit interfaces.
+files:
+  - 'apps/web/{src,tests}/**/vite.config.*'
+  - 'apps/web/{src,tests}/**/vite[-.]*.config.*'
+  - 'apps/web/vite[-.]{test,browser}*.config.*'
+ignores:
+  # The file-level rule and repository check govern legacy harness directories.
+  - 'apps/web/src/**/*browser-test*/**'
+rule:
+  any:
+    - any:
+        - kind: pair
+          has:
+            field: key
+            regex: "^['\"]?alias['\"]?$"
+        - kind: shorthand_property_identifier
+          regex: '^alias$'
+      inside:
+        kind: object
+        inside:
+          kind: pair
+          has:
+            field: key
+            regex: "^['\"]?resolve['\"]?$"
+    - pattern: $CONFIG.resolve.alias = $ALIASES
+    - kind: pair
+      has:
+        field: key
+        regex: "^['\"]?resolveId['\"]?$"
+    - kind: method_definition
+      has:
+        field: name
+        regex: "^['\"]?resolveId['\"]?$"
+    - kind: shorthand_property_identifier
+      regex: '^resolveId$'

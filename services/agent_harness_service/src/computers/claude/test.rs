@@ -31,6 +31,7 @@ impl macro_authorization_core::ports::JwtValidator for TestIdentity {
                 agent_id: None,
                 agent_via: None,
                 routine_id: None,
+                artifact_id: None,
                 user_id: user_id.to_owned(),
                 fusion_user_id: "test-user".to_owned(),
                 permissions: None,

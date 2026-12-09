@@ -23,6 +23,8 @@ Add or change models with the `upgrade-model` skill; pricing is in `ai_usage`.
 - Gemini interim chunks lack cache reads, so `MeteredHttpClient` strips their
   usage (`src/model/metering_http/interim_usage.rs`); trust `ai_usage` over
   spans for billed Gemini usage.
+- Cache-miss diagnosis fields go only to Anthropic's and OpenAI's own hosts
+  and never change caching (`src/model/metering_http/prompt_cache.rs`).
 - Gemini thought signatures replay through `src/model/gemini_replay.rs`, matched
   by visible content. Replay fails open (unsigned), except a tool call whose
   response lost signatures is held back.

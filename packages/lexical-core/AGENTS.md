@@ -10,8 +10,7 @@ explicit unlinks and canvas text.
 - In `apps/web`: `bun run test --project lexical-core`.
 - Here: `bunx @biomejs/biome ci <changed-files>` (include untracked files).
 - Link changes: also `bun run test --project core linksPlugin.test.ts
-  StaticMarkdown.test.tsx` in `apps/web`, plus the browser check in
-  `apps/web/src/lib/core/component/LexicalMarkdown/component/core/browser-test/`.
+  StaticMarkdown.test.tsx` in `apps/web`.
 
 ## Gotchas
 
@@ -34,7 +33,8 @@ explicit unlinks and canvas text.
   typed numbering resets to 1.
 - Images under list items export through `listItemImage`; add it to any new set
   with image transformers. Indented pipe tables import as top-level tables that
-  end the list.
+  end the list. GitHub images among text, in links or in cells import from
+  `<m-inline-image>` (`INLINE_IMAGE`); table cell sets need it too.
 - `PROMPT_LANGUAGE` (`prompt`) code blocks are hidden from generic language
   menus; editors that opt in offer it themselves.
 - Notion database occurrences are counted per container across recursive

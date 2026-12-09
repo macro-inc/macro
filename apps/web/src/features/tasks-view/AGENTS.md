@@ -46,5 +46,3 @@ shared app GraphQL provider.
 From `apps/web`:
 
 - `bun run test src/features/tasks-view`
-- `bunx playwright test --config src/lib/core/internal/browser-test/playwright.config.ts task-filters.browser.e2e.ts`
-- `bunx playwright test --config src/features/tasks-view/browser-test/playwright.config.ts project-grouping.browser.e2e.ts`

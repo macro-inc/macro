@@ -79,7 +79,11 @@ export function getNotificationIcon(
     .with('call_started', () => PhoneIcon)
     .with('reminder', () => BellIcon)
     .with('calendar_event_reminder', () => CalendarBlankIcon)
-    .with('calendar_event_join_request', () => UserPlusIcon)
+    .with(
+      'calendar_event_join_request',
+      'team_member_joined',
+      () => UserPlusIcon
+    )
     .with('password_access_requested', () => KeyIcon)
     .with('inbox_reauth_required', () => EnvelopeIcon)
     .with('crm_email_sharing_changed', () => EnvelopeIcon)

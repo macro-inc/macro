@@ -5798,6 +5798,20 @@ export type ContactEmailRequest = {
 };
 
 /**
+ * A canonical dial target with its human-readable label.
+ */
+export type ContactPhoneResponse = {
+    /**
+     * Number formatted for reading.
+     */
+    formatted: string;
+    /**
+     * E.164 number used in a tel: link.
+     */
+    phone: string;
+};
+
+/**
  * Source Slack conversation ID (C, G or D prefix); unique only within a source.
  */
 export type ConversationId = string;
@@ -7345,6 +7359,10 @@ export type CrmCompanyResponse = {
      */
     createdAt: string;
     /**
+     * Custom static image id, absent for an automatic logo.
+     */
+    customLogoFileId?: string | null;
+    /**
      * Display description from the primary domain's directory entry.
      */
     description?: string | null;
@@ -7353,6 +7371,10 @@ export type CrmCompanyResponse = {
      * time ascending (primary first).
      */
     domains: Array<CrmDomainResponse>;
+    /**
+     * Whether a team domain exclusion or legacy company veto blocks its mail.
+     */
+    emailBlocked?: boolean;
     /**
      * Whether email sync is enabled for this company.
      */
@@ -7364,6 +7386,10 @@ export type CrmCompanyResponse = {
      * hidden companies so they can render the right toggle state.
      */
     hidden: boolean;
+    /**
+     * Effective company logo URL.
+     */
+    iconUrl?: string | null;
     /**
      * The id of the company.
      */
@@ -7510,6 +7536,10 @@ export type CrmContactResponse = {
      * Older servers omit this classification; clients must then keep it read-only.
      */
     personalEmail?: boolean;
+    /**
+     * Phone numbers; omitted by servers that predate phone editing.
+     */
+    phones?: Array<ContactPhoneResponse>;
     /**
      * When the contact record was last updated.
      */
@@ -10482,7 +10512,7 @@ export type EditPdfPlaceableCommentAnchorRequest = {
 };
 
 /**
- * Changes to a pipeline's name, sharing, fields and options, applied
+ * Changes to a pipeline's name, sharing, fields, options and saved-view sort, applied
  * together.
  */
 export type EditPipelineRequest = {
@@ -10515,6 +10545,7 @@ export type EditPipelineRequest = {
      */
     renameOptions?: Array<OptionRename>;
     sharing?: null | PipelineSharing;
+    viewSort?: null | PipelineViewSortRequest;
 };
 
 /**
@@ -17247,6 +17278,11 @@ export type MessageAttachmentCreatedMetadata = {
      * Root identifier for a reply; absent for a root.
      */
     thread_id?: string | null;
+    /**
+     * User whose invocation produced a bot's attachments: the message's
+     * `triggered_by` when its own bot sender added them.
+     */
+    triggered_by?: string | null;
 };
 
 /**
@@ -17508,6 +17544,11 @@ export type MessageMentionedMetadata = {
      * Root identifier for a reply; absent for a root.
      */
     thread_id?: string | null;
+    /**
+     * User whose invocation produced a bot's post; absent for a person's
+     * post, an autonomous bot's, and facts published before it was added.
+     */
+    triggered_by?: string | null;
 };
 
 /**
@@ -17660,6 +17701,12 @@ export type MessagePostedMetadata = {
      * Author, including bot principals.
      */
     sender: ChannelSender;
+    /**
+     * Posted without notifying anyone (`PostMessageNotificationPolicy::Silent`).
+     * An agent's silent post is not news yet: a placeholder or a step on the
+     * way, whose finished reply arrives later as `completed_reply`.
+     */
+    silent?: boolean;
     /**
      * Root identifier for a reply; absent for a new root.
      */
@@ -20730,6 +20777,10 @@ export type PipelineFields = AccessiblePipeline & {
      * Its table's version when read.
      */
     version: number;
+    /**
+     * Named views and their current sort; All records is browser-local.
+     */
+    views: Array<PipelineSavedView>;
 };
 
 /**
@@ -20826,9 +20877,56 @@ export type PipelineRecordPreviewsRequest = {
 export type PipelineRecordType = 'company' | 'contact';
 
 /**
+ * A named view the pipeline's editors can sort for everyone using it.
+ */
+export type PipelineSavedView = {
+    /**
+     * Pass as viewId when changing this view's sort.
+     */
+    id: string;
+    /**
+     * Its name.
+     */
+    name: string;
+    /**
+     * Its current sort keys, first key first; empty uses the table's order.
+     */
+    sort: Array<PipelineSortField>;
+};
+
+/**
  * Initial sharing, or the desired team grant. Individual ownership is preserved.
  */
 export type PipelineSharing = 'private' | 'team';
+
+/**
+ * One field in a saved view's sort, first key first.
+ */
+export type PipelineSortField = {
+    /**
+     * Ascending puts earliest/smallest first; descending puts newest/largest first.
+     */
+    direction: SortDirection;
+    /**
+     * An existing field name from the pipeline's fields, ignoring case.
+     */
+    field: string;
+};
+
+/**
+ * Replace a saved view's sort; filters and layout stay as they are.
+ */
+export type PipelineViewSortRequest = {
+    /**
+     * The complete sort, first key first. An empty list clears it.
+     */
+    sort: Array<PipelineSortField>;
+    /**
+     * A saved view id from the pipeline's views. Null means All records,
+     * which is browser-local and is refused with instructions to choose a named view.
+     */
+    viewId?: string | null;
+};
 
 /**
  * What a placeholder inserted on a slide layout holds (PowerPoint's Slide
@@ -20994,7 +21092,8 @@ export type PostMessage = {
     /**
      * Who hears about this post. `Silent` still delivers and shows the
      * message, but sends no notification of any kind, mentions included.
-     * Channel messages only; other parents accept only `Default`.
+     * A mention in a silent comment on a link-shared document still grants
+     * the mentioned person that link access, as any comment's mention does.
      */
     notification_policy?: PostMessageNotificationPolicy;
     /**
@@ -21005,7 +21104,7 @@ export type PostMessage = {
 
 /**
  * Who hears about a posted message. A caller may choose it for its own
- * channel message, since every choice only narrows who is notified.
+ * message or comment, since every choice only narrows who is notified.
  */
 export type PostMessageNotificationPolicy = 'Default' | 'MentionsOnly' | 'Silent';
 
@@ -23812,6 +23911,19 @@ export type SetCompanyHiddenRequest = {
     hidden: boolean;
 };
 
+export type SetCompanyLogoRequest = {
+    fileId: string;
+    source: 'file';
+} | {
+    source: 'public_url';
+    /**
+     * Public HTTP(S) PNG, JPEG, GIF or WebP image, at most 2 MiB. Copied into static storage.
+     */
+    url: string;
+} | {
+    source: 'automatic';
+};
+
 /**
  * Request body for `PUT /companies/{company_id}/name`.
  */
@@ -23882,6 +23994,20 @@ export type SetContactNameRequest = {
      * directory is involved. Must be non-blank (400 otherwise).
      */
     name: string;
+};
+
+/**
+ * Set a contact's phone numbers.
+ */
+export type SetContactPhonesRequest = {
+    /**
+     * Add CSV-imported numbers without replacing existing values. Defaults to false.
+     */
+    append?: boolean;
+    /**
+     * Numbers with country codes. An empty list clears numbers only when append is false or omitted.
+     */
+    phones: Array<string>;
 };
 
 /**
@@ -25023,6 +25149,10 @@ export type SoupCrmCompanySoupPropertiesField = {
      */
     createdAt: string;
     /**
+     * Custom static image id, absent for an automatic logo.
+     */
+    customLogoFileId?: string | null;
+    /**
      * Display description from the primary domain's directory entry.
      */
     description?: string | null;
@@ -25040,6 +25170,10 @@ export type SoupCrmCompanySoupPropertiesField = {
      * these out by default.
      */
     hidden: boolean;
+    /**
+     * Effective logo URL: custom static image, otherwise the primary domain logo.
+     */
+    iconUrl?: string | null;
     /**
      * The id of the company.
      */
@@ -25579,6 +25713,10 @@ export type SoupInitiativeSoupPropertiesField = {
      */
     createdAt: string;
     /**
+     * Backing Drive folder id (`"Project".id`), when provisioned.
+     */
+    folderId?: string | null;
+    /**
      * Initiative identifier.
      */
     id: string;
@@ -25590,6 +25728,10 @@ export type SoupInitiativeSoupPropertiesField = {
      * Initiative owner.
      */
     ownerId: string;
+    /**
+     * Immediate parent Drive folder id (`"Project".parentId`), when nested.
+     */
+    parentFolderId?: string | null;
     /**
      * Last modification timestamp.
      */
@@ -25840,6 +25982,7 @@ export type SoupProjectSoupPropertiesField = {
      */
     properties: Array<SoupProperty>;
 } & {
+    appearance?: null | EntityAppearance;
     /**
      * The time the project was created
      */
@@ -25852,6 +25995,10 @@ export type SoupProjectSoupPropertiesField = {
      * The id of the project
      */
     id: string;
+    /**
+     * Linked initiative (user-facing Project) id when this folder backs a Project.
+     */
+    initiativeId?: string | null;
     /**
      * The name of the project
      */
@@ -34778,6 +34925,33 @@ export type SetCompanyHiddenResponses = {
 
 export type SetCompanyHiddenResponse = SetCompanyHiddenResponses[keyof SetCompanyHiddenResponses];
 
+export type SetCrmCompanyLogoData = {
+    body: SetCompanyLogoRequest;
+    path: {
+        /**
+         * The CRM company whose logo changes
+         */
+        company_id: string;
+    };
+    query?: never;
+    url: '/crm/companies/{company_id}/logo';
+};
+
+export type SetCrmCompanyLogoErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmCompanyLogoError = SetCrmCompanyLogoErrors[keyof SetCrmCompanyLogoErrors];
+
+export type SetCrmCompanyLogoResponses = {
+    204: void;
+};
+
+export type SetCrmCompanyLogoResponse = SetCrmCompanyLogoResponses[keyof SetCrmCompanyLogoResponses];
+
 export type SetCrmCompanyNameData = {
     body: SetCompanyNameRequest;
     path: {
@@ -35166,6 +35340,61 @@ export type SetCrmContactNameResponses = {
 };
 
 export type SetCrmContactNameResponse = SetCrmContactNameResponses[keyof SetCrmContactNameResponses];
+
+export type GetCrmContactPhonesData = {
+    body?: never;
+    path: {
+        /**
+         * The contact to read
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/phones';
+};
+
+export type GetCrmContactPhonesErrors = {
+    404: ErrorResponse;
+};
+
+export type GetCrmContactPhonesError = GetCrmContactPhonesErrors[keyof GetCrmContactPhonesErrors];
+
+export type GetCrmContactPhonesResponses = {
+    200: CrmContactResponse;
+};
+
+export type GetCrmContactPhonesResponse = GetCrmContactPhonesResponses[keyof GetCrmContactPhonesResponses];
+
+export type SetCrmContactPhonesData = {
+    body: SetContactPhonesRequest;
+    path: {
+        /**
+         * The contact to update
+         */
+        contact_id: string;
+    };
+    query?: never;
+    url: '/crm/contacts/{contact_id}/phones';
+};
+
+export type SetCrmContactPhonesErrors = {
+    400: ErrorResponse;
+    401: ErrorResponse;
+    /**
+     * Phone writes are not enabled
+     */
+    403: ErrorResponse;
+    404: ErrorResponse;
+    500: ErrorResponse;
+};
+
+export type SetCrmContactPhonesError = SetCrmContactPhonesErrors[keyof SetCrmContactPhonesErrors];
+
+export type SetCrmContactPhonesResponses = {
+    200: CrmContactResponse;
+};
+
+export type SetCrmContactPhonesResponse = SetCrmContactPhonesResponses[keyof SetCrmContactPhonesResponses];
 
 export type GetCrmEmailPrivacyData = {
     body?: never;
@@ -40712,6 +40941,41 @@ export type GetGithubPullRequestChangesPatchResponses = {
 };
 
 export type GetGithubPullRequestChangesPatchResponse = GetGithubPullRequestChangesPatchResponses[keyof GetGithubPullRequestChangesPatchResponses];
+
+export type GetGithubPullRequestImageData = {
+    body?: never;
+    path: {
+        /**
+         * The caller's foreign entity record for the pull request
+         */
+        id: string;
+    };
+    query: {
+        /**
+         * The attachment URL as the pull request's Markdown writes it
+         */
+        url: string;
+    };
+    url: '/github_pull_requests/{id}/image';
+};
+
+export type GetGithubPullRequestImageErrors = {
+    401: ErrorResponse;
+    404: ErrorResponse;
+    415: ErrorResponse;
+    500: ErrorResponse;
+    502: ErrorResponse;
+    503: ErrorResponse;
+};
+
+export type GetGithubPullRequestImageError = GetGithubPullRequestImageErrors[keyof GetGithubPullRequestImageErrors];
+
+export type GetGithubPullRequestImageResponses = {
+    /**
+     * The image
+     */
+    200: unknown;
+};
 
 export type CreateHarnessPairingData = {
     body: CreatePairingRequest;

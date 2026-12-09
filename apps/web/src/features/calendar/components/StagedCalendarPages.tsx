@@ -1,6 +1,6 @@
 import { OutsideFlow, useFlow } from '@app/observability/flow';
 import { SnapPager } from '@ui/components/SnapPager/SnapPager';
-import { For, type JSX, Show, untrack } from 'solid-js';
+import { createMemo, For, type JSX, on, Show, untrack } from 'solid-js';
 import {
   createPageStaging,
   type ScheduleIdle,
@@ -28,27 +28,35 @@ function StagedPage(props: { onScreen: boolean; children: JSX.Element }) {
 
 /**
  * The pager's seven page frames, each building its page only once it is on
- * screen or the main thread is idle, so opening the calendar waits for one
- * grid instead of seven.
+ * screen or the main thread is idle, so opening the calendar or changing its
+ * view waits for one grid instead of seven. A new view starts over, since it
+ * remounts every built grid.
  */
 export function StagedCalendarPages(props: StagedCalendarPagesProps) {
   const calendarPager = useCalendarPager();
   const flow = useFlow();
-  const staging = createPageStaging({
-    pages: calendarPager.pager.pages,
-    activePage: calendarPager.activePageId,
-    viewport: calendarPager.pager.fractionalPosition,
-    moving: () =>
-      calendarPager.pager.phase() !== 'idle' || calendarPager.pager.locked(),
-    trace: { run: (work) => flow.span.run(work) },
-    schedule: untrack(() => props.schedule),
-  });
+  const staging = createMemo(
+    on(calendarPager.periodView, () =>
+      createPageStaging({
+        pages: calendarPager.pager.pages,
+        activePage: calendarPager.activePageId,
+        viewport: calendarPager.pager.fractionalPosition,
+        moving: () =>
+          calendarPager.pager.phase() !== 'idle' ||
+          calendarPager.pager.locked(),
+        trace: calendarPager.viewTrace() ?? {
+          run: (work) => flow.span.run(work),
+        },
+        schedule: props.schedule,
+      })
+    )
+  );
   return (
     <For each={calendarPager.pager.pages()}>
       {(page) => (
         <SnapPager.Page page={page} inert={props.inert(page.key)}>
-          <Show when={staging.isBuilt(page.key)}>
-            <StagedPage onScreen={staging.isBuiltOnScreen(page.key)}>
+          <Show when={staging().isBuilt(page.key)}>
+            <StagedPage onScreen={staging().isBuiltOnScreen(page.key)}>
               {props.children(page.key)}
             </StagedPage>
           </Show>

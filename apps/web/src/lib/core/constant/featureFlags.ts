@@ -150,7 +150,7 @@ export const enableEntityAppearance = defineFlag({
   default: onInDev,
 });
 
-/** Browser-style tabs in the macOS desktop title bar; each tab holds a split layout. */
+/** Browser-style window tabs in the macOS and Linux desktop apps; each tab holds a split layout. */
 export const enableDesktopTabs = defineFlag({
   key: 'enable-desktop-tabs',
   env: 'ENABLE_DESKTOP_TABS',
@@ -188,6 +188,16 @@ export const enableComposerAutoMode = defineFlag({
   default: onInDev,
 });
 
+/**
+ * Lets people choose the agent and model new conversations start on, in Agent
+ * settings and from the model selector's card. Off, saved defaults are ignored.
+ */
+export const enableConversationDefaults = defineFlag({
+  key: 'enable-conversation-defaults',
+  env: 'ENABLE_CONVERSATION_DEFAULTS',
+  default: onInDev,
+});
+
 /** Shows the Reviews shortcut in Tasks; copied Reviews links remain accessible. */
 export const enableTasksReviews = defineFlag({
   key: 'enable-tasks-reviews',
@@ -214,6 +224,13 @@ export const enableGantt = defineFlag({
   default: LOCAL_ONLY || undefined,
 });
 
+/** Tree layout in Tasks: each subtask nests under its parent task. */
+export const enableTaskTree = defineFlag({
+  key: 'enable-task-tree',
+  env: 'ENABLE_TASK_TREE',
+  default: onInDev,
+});
+
 /**
  * Redesigned Drive workspace (unified My Drive hierarchy, List/Grid/Columns
  * views, inline rename and folder creation, Shared with me provenance, Trash,
@@ -223,6 +240,19 @@ export const enableGantt = defineFlag({
 export const enableDriveRedesign = defineFlag({
   key: 'enable-drive-redesign',
   env: 'ENABLE_DRIVE_REDESIGN',
+  default: LOCAL_ONLY || undefined,
+});
+
+/**
+ * Unified project containers in Drive and Projects: projects appear in Drive,
+ * can nest inside folders, contain documents and subfolders in a Files tab,
+ * and support per-item parent-access inheritance restrictions in the Share
+ * modal. Visible in local previews; deployed apps defer to PostHog. Override
+ * with VITE_ENABLE_PROJECT_FOLDERS.
+ */
+export const enableProjectFolders = defineFlag({
+  key: 'enable-project-folders',
+  env: 'ENABLE_PROJECT_FOLDERS',
   default: LOCAL_ONLY || undefined,
 });
 
@@ -522,9 +552,21 @@ export const enableCrmSelectiveEmailContribution = defineFlag({
   env: 'ENABLE_CRM_SELECTIVE_EMAIL_CONTRIBUTION',
 });
 
+// Internal rollout only. Keep off in dev until every privacy reader and cache
+// transition ships; the server also refuses authoring during the staged rollout.
+export const enableCrmPrivateRecords = defineFlag({
+  key: 'enable-crm-private-records',
+});
+
 // No dev override: the server requires this same remote flag before merging.
 export const enableCrmMerge = defineFlag({
   key: 'enable-crm-merge',
+});
+
+// Off in every environment until all servers preserve phone rows during merges and cleanup.
+export const enableCrmPhoneNumbers = defineFlag({
+  key: 'enable-crm-phone-numbers',
+  env: 'ENABLE_CRM_PHONE_NUMBERS',
 });
 
 // Company collections are paused until ready; preserve stored lists while off.
@@ -642,11 +684,6 @@ export const enableMicrosoftSignup = defineFlag({
   default: onInDev,
 });
 
-export const enableSoupGroupBy = defineFlag({
-  key: 'enable-soup-group-by',
-  default: onInDev,
-});
-
 /**
  * Typed search in the Search view: operators in its field with their
  * suggestions and tips, and the phone's operator pills. Off, the Search view
@@ -655,18 +692,6 @@ export const enableSoupGroupBy = defineFlag({
 export const enableSearchOperators = defineFlag({
   key: 'enable-search-operators',
   env: 'ENABLE_SEARCH_OPERATORS',
-  default: onInDev,
-});
-
-// Persist soup filters, predicates and tabs across reloads. PostHog controls
-// production rollout; VITE_ENABLE_SOUP_FILTER_PERSISTENCE overrides locally.
-export const enableSoupFilterPersistence = defineFlag({
-  key: 'enable-soup-filter-persistence',
-  env: 'ENABLE_SOUP_FILTER_PERSISTENCE',
-});
-
-export const enableSupportedSoupForeignEntities = defineFlag({
-  key: 'enable-supported-soup-foreign-entities',
   default: onInDev,
 });
 
@@ -1213,4 +1238,17 @@ export const enableWholeDayDates = defineFlag({
 export const pipedreamOutageBanner = defineFlag({
   key: 'pipedream-outage-banner',
   env: 'PIPEDREAM_OUTAGE_BANNER',
+});
+
+/**
+ * ConnectV2: a user's third-party apps come from the connector service and
+ * Macro's own integrations only (no Pipedream catalog, no native overlays).
+ * The server applies it to what a user has and what the catalog lists; the
+ * web reads it only through `useConnectV2Enabled` in lib/queries/connectors
+ * to lay out Settings → Integrations. Off by default; PostHog turns it on.
+ * Override locally with VITE_CONNECT_V2=true.
+ */
+export const connectV2 = defineFlag({
+  key: 'connect-v2',
+  env: 'CONNECT_V2',
 });

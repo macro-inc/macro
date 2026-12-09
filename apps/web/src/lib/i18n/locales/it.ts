@@ -421,13 +421,6 @@ export default {
     guideProject: 'Raggruppa attività correlate attorno a un obiettivo comune.',
     guideTag:
       'Aggiungi tag al lavoro per organizzarlo e filtrarlo tra i progetti.',
-    guideConversation: 'Avvia una conversazione con un agente esistente.',
-    guideWorkAgent:
-      'Crea un assistente con istruzioni e accesso al tuo spazio di lavoro Macro.',
-    guideCodingAgent:
-      'Crea un agente che lavora in un ambiente di programmazione collegato.',
-    guideRoutine:
-      'Imposta un agente da eseguire secondo una pianificazione ricorrente.',
     guideCompany:
       'Segui un’organizzazione, le sue persone e il tuo rapporto con essa.',
     guideContact:
@@ -951,11 +944,6 @@ export default {
     findATime: 'Trova un momento per sentirci',
     chooseMeeting: 'Scegli una riunione',
     noEvents: 'Al momento non ci sono eventi prenotabili.',
-    minutes: {
-      one: '{{count}} minuto',
-      many: '{{count}} di minuti',
-      other: '{{count}} minuti',
-    },
     macroCall: 'Chiamata Macro',
     videoMeeting: 'Videochiamata',
     meeting: 'Riunione',

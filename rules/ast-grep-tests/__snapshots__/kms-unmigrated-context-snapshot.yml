@@ -1,0 +1,14 @@
+id: kms-unmigrated-context
+snapshots:
+  "fn context(map: HashMap<String, String>) -> Result<EncryptionContext, ContextError> { EncryptionContext::unmigrated(PURPOSE, VERSION, map, None) }\n":
+    labels:
+    - source: EncryptionContext::unmigrated
+      style: primary
+      start: 86
+      end: 115
+  "fn context(map: HashMap<String, String>) { let _ = macro_kms::EncryptionContext::unmigrated(PURPOSE, VERSION, map, None); }\n":
+    labels:
+    - source: macro_kms::EncryptionContext::unmigrated
+      style: primary
+      start: 51
+      end: 91

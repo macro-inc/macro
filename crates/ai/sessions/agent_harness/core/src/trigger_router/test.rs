@@ -90,6 +90,7 @@ fn document() -> MessageParent {
 /// A document discussion post, which only the parent-aware shape carries.
 fn document_message(sender: ChannelSender<'static>) -> MessagePostedMetadata {
     MessagePostedMetadata {
+        silent: false,
         parent: document(),
         message_id: Uuid::from_u128(2),
         thread_id: None,
@@ -479,6 +480,7 @@ fn task_discussion_followups_keep_the_managed_and_external_session_origin() {
             session_id: AgentSessionId::TEST_A,
             kind: ThreadMessageKind::MentionThread,
             message: MessagePostedMetadata {
+                silent: false,
                 message_id,
                 thread_id: Some(thread_id),
                 root_id: thread_id,

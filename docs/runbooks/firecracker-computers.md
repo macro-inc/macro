@@ -404,7 +404,7 @@ the agent. The command prints whether the guest installed it and fails if not.
 ## Grow a host's storage pool
 
 The pool `tank` takes the host's whole durable disk (`<host>-durable`,
-`/dev/disk/by-id/google-durable`) with `autoexpand=on`, so it grows online
+`/dev/disk/by-id/google-<host>-durable` on a metal shape) with `autoexpand=on`, so it grows online
 when the disk does: no restart, no detach, computers keep running. Growing the
 disk and changing its performance both write production infrastructure and
 need approval.
@@ -420,7 +420,7 @@ need approval.
    gcloud compute disks resize <host>-durable --size <GB> --zone <zone>
    ```
 
-3. On the host, `lsblk /dev/disk/by-id/google-durable` shows the new size.
+3. On the host, `lsblk /dev/disk/by-id/google-<host>-durable` shows the new size.
    ZFS sees it and, with `autoexpand=on`, rewrites its own partition table and
    grows the pool by itself. If `lsblk` still shows the old size, rescan the
    NVMe controller (`echo 1 | sudo tee /sys/class/nvme/<nvmeN>/rescan_controller`).

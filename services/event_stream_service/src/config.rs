@@ -1,0 +1,43 @@
+//! The service's configuration, read once at startup.
+
+use datastore_env_vars::{DatabaseUrl, RedisUri};
+use macro_auth::InternalApiKey;
+use macro_env::Environment;
+use macro_env_var::{env_vars, maybe_env_vars};
+
+env_vars! {
+    /// Comma-separated Kafka bootstrap servers.
+    pub struct KafkaBrokers;
+    /// PostHog project key for the preview and stream-switch flags.
+    pub struct PosthogApiKey;
+}
+
+maybe_env_vars! {
+    /// PostHog host; PostHog's US origin when unset.
+    pub struct PosthogHost;
+}
+
+/// Everything the event stream service reads from its environment.
+#[derive(macro_config::MacroConfig)]
+#[serde(rename_all = "SCREAMING_SNAKE_CASE")]
+pub struct Config {
+    /// The port the HTTP server listens on.
+    #[macro_config_default(8080)]
+    pub port: u16,
+    /// The environment this process runs in.
+    #[macro_config_default(Environment::new_or_prod())]
+    pub environment: Environment,
+    /// MacroDB connection URL (audiences, webhooks, bots, GitHub claims).
+    pub database_url: DatabaseUrl,
+    /// Redis URI for the per-user stream limit.
+    pub redis_uri: RedisUri,
+    /// Kafka bootstrap servers.
+    pub kafka_brokers: KafkaBrokers,
+    /// Key internal callers authenticate with. Internal credentials may not
+    /// open a stream; the authorizer needs one all the same.
+    pub internal_api_key: InternalApiKey,
+    /// PostHog project key.
+    pub posthog_api_key: PosthogApiKey,
+    /// PostHog host (optional).
+    pub posthog_host: PosthogHost,
+}

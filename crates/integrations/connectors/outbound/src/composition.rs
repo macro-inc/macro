@@ -1,20 +1,27 @@
 //! The one place the crate's adapters are built: [`build`] turns a process's
 //! configuration into [`Connectors`] over every source, the overlay table and
-//! the rollout flag, and [`compose`] also into what the routes need beside
-//! them: the app catalog and the server sign-ins the OAuth callback finishes.
+//! the ConnectV2 rollout flag, and [`compose`] also into what the routes need
+//! beside them: the app catalog, the server sign-ins the OAuth callback
+//! finishes and the connector's pushed events.
 //!
 //! Call one of them once per process, at startup: the flag's cache, the
-//! overlay table's cache and Connect's catalog cache live in what it builds.
+//! overlay table's cache and the connector's catalog cache live in what it
+//! builds.
 
 use crate::app_directory::HostedAppDirectory;
+use crate::app_directory::connector::{ConnectorAppDirectory, FlaggedAppDirectory};
 use crate::app_directory::merged::MergedAppDirectory;
-use crate::app_directory::native::{ConnectCatalog, NativeAppDirectory, ShippedMetadata};
+use crate::app_directory::native::{NativeAppDirectory, ShippedMetadata};
+use crate::connect_v2_flag::CachedConnectV2Flag;
+use crate::connector::{
+    ConnectorAccess, ConnectorCatalog as ConnectorAppCatalog, ConnectorEvents, ConnectorLoginCheck,
+    ConnectorSource, GrantsRepo, RedisFlows, VendorRedirects,
+};
+use crate::connector_connections::ConnectionsRepo;
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
-use crate::hosted_connections::{HostedRepo, Provider, RevokeGrant};
-use crate::macro_connect::{ConnectAppCatalog, ConnectSource, ConnectVendor, ConnectVendorClient};
-use crate::macro_connect_flag::CachedMacroConnectEnabledFlag;
+use crate::hosted_connections::{HostedRepo, Provider};
 use crate::mcp_runtime::RmcpRuntime;
 use crate::native::oauth::OAuthService;
 use crate::native::pg_server_repo::PgServerRepo;
@@ -27,9 +34,7 @@ use crate::pipedream::source::PipedreamSource;
 use authentication_service_client::AuthServiceClient;
 use connectors_core::catalog::Overlays;
 use connectors_core::discovery::{AppDirectory, Catalog};
-use connectors_core::ports::{
-    MacroConnectEnabledFlagReader, OverlayCatalog, ServerDirectory, Source,
-};
+use connectors_core::ports::{ConnectV2FlagReader, OverlayCatalog, ServerDirectory, Source};
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -55,7 +60,9 @@ pub type Permitted<'a> = connectors_core::models::Permitted<'a, mcp_toolset::Mcp
 
 // The types a process fills [`ConnectorsConfig`] with, named here so the
 // composition root never reaches into a source's module.
-pub use crate::macro_connect::ConnectConfig;
+pub use crate::connector::ConnectorConfig;
+pub use crate::connector::client_jwks::{PublicKeys, client_jwks, client_jwks_from_kms};
+pub use crate::connector::signing::{SigningKey, signer as connector_signer};
 pub use crate::native::models::{AesKey, OAuthClientMetadata};
 #[cfg(feature = "providers")]
 pub use crate::native::provider_registry::PreRegisteredProviders;
@@ -63,6 +70,7 @@ pub use crate::pipedream::api::{
     DEFAULT_API_URL as PIPEDREAM_DEFAULT_API_URL, DEFAULT_MCP_URL as PIPEDREAM_DEFAULT_MCP_URL,
     PipedreamConfig,
 };
+pub use connectors_core::models::ClientJwks;
 
 /// How long one read of the rollout flag may take before it counts as off.
 const FLAG_READ_TIMEOUT: Duration = Duration::from_secs(3);
@@ -70,7 +78,7 @@ const FLAG_READ_TIMEOUT: Duration = Duration::from_secs(3);
 /// What [`build`] needs from the process's configuration.
 pub struct ConnectorsConfig {
     /// Where this process runs: which addresses user servers may resolve
-    /// to, and the flag provider's targeting.
+    /// to.
     pub environment: Environment,
     /// The web app's origin, where a user links GitHub.
     pub app_origin: Url,
@@ -84,11 +92,28 @@ pub struct ConnectorsConfig {
     pub mcp_pre_registered: PreRegisteredProviders,
     /// Pipedream, when this process has its credentials.
     pub pipedream: Option<PipedreamSettings>,
-    /// Macro Connect, when this process has its key.
-    pub connect: Option<ConnectConfig>,
+    /// The connector service (ConnectV2), when this process is one of its
+    /// OAuth clients (`CONNECTOR_CLIENT_ID`). Without it, nobody is on
+    /// ConnectV2, whatever the flag says.
+    pub connector: Option<ConnectorConfig>,
     /// The flag provider, when this process has its key. Without one,
-    /// nobody is on Macro Connect.
+    /// nobody is on ConnectV2.
     pub feature_flags: Option<FeatureFlagsConfig>,
+    /// A local stack's switch putting every user on ConnectV2, PostHog
+    /// unread. Refused outside [`Environment::Local`].
+    pub connect_v2_local_rollout: bool,
+    /// The public keys this process publishes as the connector's client
+    /// (`GET /connectors/jwks.json`), read at startup; `None` publishes
+    /// nothing (the route answers 404).
+    pub client_jwks: Option<ClientJwks>,
+}
+
+/// The PostHog project the rollout flag is read from.
+pub struct FeatureFlagsConfig {
+    /// The project's regional ingestion origin.
+    pub host: String,
+    /// The project token.
+    pub api_key: String,
 }
 
 /// Pipedream's client settings, and where it reports connect-flow outcomes.
@@ -98,14 +123,6 @@ pub struct PipedreamSettings {
     /// The webhook Pipedream posts connect-flow outcomes to, when this
     /// process serves one.
     pub webhook_uri: Option<String>,
-}
-
-/// The PostHog project the rollout flag is read from.
-pub struct FeatureFlagsConfig {
-    /// The project's regional ingestion origin.
-    pub host: String,
-    /// The project token.
-    pub api_key: String,
 }
 
 /// The catalog of connectable apps the `/connectors` routes and the
@@ -125,13 +142,21 @@ pub struct Composed {
     pub catalog: ConnectorCatalog,
     /// Finishing sign-ins to servers by URL, for the OAuth callback route.
     pub sign_ins: ServerSignIns,
+    /// The connector's pushed grant events, when this process is its client.
+    pub connector_events: Option<ConnectorEvents>,
+    /// The startup check of Macro's signed login to the connector, when this
+    /// process is its client.
+    pub connector_login_check: Option<ConnectorLoginCheck>,
+    /// The public keys to publish as the connector's client.
+    pub client_jwks: Option<ClientJwks>,
 }
 
 /// The connection services over every source this process is configured
 /// for.
 ///
-/// Native servers and the GitHub link are always on; Pipedream and Macro
-/// Connect only with their credentials.
+/// Native servers and the GitHub link are always on; Pipedream and the
+/// connector service only with their credentials, and each only for the
+/// users its side of the `connect-v2` flag reads.
 pub fn build(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -144,10 +169,11 @@ pub fn build(
 /// [`build`], with the catalog and the server sign-ins the routes need.
 ///
 /// The catalog lists every app a native source connects (the overlay
-/// table, GitHub, and Connect's apps for a user on its rollout), with the
+/// table and GitHub), with the
 /// metadata shipped in `app_directory/native_apps.json`. With Pipedream it is
 /// Pipedream's directory with those apps' native entries in place, and the
-/// native catalog alone while Pipedream's directory is down.
+/// native catalog alone while Pipedream's directory is down. A user on the
+/// `connect-v2` flag sees the connector's apps and GitHub instead.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -162,7 +188,7 @@ pub fn compose(
     let servers = PgServerRepo::new(pool.clone(), config.mcp_credentials_key);
     let oauth = Arc::new(OAuthService::new(
         servers.clone(),
-        RedisOAuthStateStore::new(redis),
+        RedisOAuthStateStore::new(redis.clone()),
         config.mcp_oauth_client.clone(),
         http.clone(),
         #[cfg(feature = "providers")]
@@ -178,8 +204,6 @@ pub fn compose(
         &config.app_origin,
     )?;
 
-    // Pipedream and Connect share one table keyed by user and app, so each
-    // revokes the other's grant when a connection through it replaces one.
     let pipedream = match config.pipedream {
         Some(settings) => {
             let client = PipedreamClient::new(settings.client).into_rootcause()?;
@@ -191,59 +215,64 @@ pub fn compose(
         }
         None => None,
     };
-    let connect = config
-        .connect
-        .map(ConnectVendorClient::new)
-        .transpose()?
-        .map(Arc::new);
-
-    let connect_catalog = connect.clone().map(|vendor| {
-        Arc::new(ConnectAppCatalog::new(vendor as Arc<dyn ConnectVendor>))
-            as Arc<dyn ConnectCatalog>
-    });
+    // The connector service, with Macro as its OAuth client: grants sealed
+    // with KMS, connections in their own table, connect flows in Redis.
+    let connector = config
+        .connector
+        .map(|connector| {
+            let grants = GrantsRepo::new(pool.clone(), connector.grant_cipher.clone());
+            // Vendors' redirects resolve under the same address policy as
+            // users' servers: no private addresses outside a local stack.
+            let redirects =
+                VendorRedirects::new(AddressPolicy::for_environment(config.environment))?;
+            Ok::<_, Report>(Arc::new(ConnectorAccess::new(connector, grants, redirects)))
+        })
+        .transpose()?;
+    // Its pushed events, verified against the keys it publishes at
+    // `{api origin}/jwks.json` (fetched, never pinned).
+    let connector_events = connector.clone().map(ConnectorEvents::new).transpose()?;
+    let connector_login_check = connector.clone().map(ConnectorLoginCheck::new);
 
     let mut sources: Vec<Arc<dyn Source<McpServer>>> = vec![native.clone(), Arc::new(github)];
     if let Some(client) = &pipedream {
-        let connect_grants = connect
-            .clone()
-            .map(|connect| connect as Arc<dyn RevokeGrant>);
         sources.push(Arc::new(PipedreamSource::new(
             client.clone(),
             HostedRepo::new(pool.clone(), Provider::Pipedream),
-            connect_grants,
         )));
     }
-    if let Some(vendor) = connect {
-        let pipedream_grants = pipedream
-            .clone()
-            .map(|client| client as Arc<dyn RevokeGrant>);
-        sources.push(Arc::new(ConnectSource::new(
-            vendor,
-            HostedRepo::new(pool.clone(), Provider::Connect),
-            pipedream_grants,
+    if let Some(access) = &connector {
+        sources.push(Arc::new(ConnectorSource::new(
+            access.clone(),
+            ConnectionsRepo::new(pool.clone()),
+            Arc::new(RedisFlows::new(redis)),
         )));
     }
 
-    let flags = config
-        .feature_flags
-        .map(|flags| {
-            PostHogFeatureFlags::new(
-                &flags.host,
-                flags.api_key,
-                FLAG_READ_TIMEOUT,
-                config.environment,
-            )
-        })
-        .transpose()?;
+    // The rollout flag. A process without the connector reads nobody as on,
+    // so a flag set before the connector's config is in place takes nothing
+    // away.
+    if config.connect_v2_local_rollout && !matches!(config.environment, Environment::Local) {
+        return Err(rootcause::report!(
+            "the local ConnectV2 rollout is for local stacks only"
+        ));
+    }
+    let flags = match (&connector, config.feature_flags) {
+        (Some(_), Some(flags)) => Some(PostHogFeatureFlags::new(
+            &flags.host,
+            flags.api_key,
+            FLAG_READ_TIMEOUT,
+            config.environment,
+        )?),
+        _ => None,
+    };
+    let flag = SharedFlag(Arc::new(
+        CachedConnectV2Flag::new(flags)
+            .everyone_on(config.connect_v2_local_rollout && connector.is_some()),
+    ));
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
-    let flag = SharedFlag(Arc::new(CachedMacroConnectEnabledFlag::new(flags)));
-    let native_directory = NativeAppDirectory::new(
-        overlays.clone(),
-        flag.clone(),
-        connect_catalog,
-        Arc::new(ShippedMetadata::load()?),
-    );
+    let shipped = Arc::new(ShippedMetadata::load()?);
+    let native_directory = NativeAppDirectory::new(overlays.clone(), Arc::clone(&shipped));
     let directory: Arc<dyn AppDirectory> = match &pipedream {
         Some(client) => Arc::new(MergedAppDirectory::new(
             native_directory,
@@ -251,6 +280,17 @@ pub fn compose(
         )),
         None => Arc::new(native_directory),
     };
+    let connector_directory = connector.map(|access| {
+        Arc::new(ConnectorAppDirectory::new(
+            Arc::new(ConnectorAppCatalog(access)),
+            shipped,
+        )) as Arc<dyn AppDirectory>
+    });
+    let directory: Arc<dyn AppDirectory> = Arc::new(FlaggedAppDirectory::new(
+        flag.clone(),
+        directory,
+        connector_directory,
+    ));
 
     let connectors = Connectors::new(
         sources,
@@ -263,6 +303,9 @@ pub fn compose(
         catalog: Catalog::new(directory, connectors.clone()),
         sign_ins: ServerSignIns::new(Arc::new(sign_in), overlays),
         connectors,
+        connector_events,
+        connector_login_check,
+        client_jwks: config.client_jwks,
     })
 }
 
@@ -279,9 +322,9 @@ impl OverlayCatalog for SharedOverlays {
 /// One rollout flag and its per-user cache, read by the services and the
 /// catalog.
 #[derive(Clone)]
-struct SharedFlag(Arc<CachedMacroConnectEnabledFlag<PostHogFeatureFlags>>);
+struct SharedFlag(Arc<CachedConnectV2Flag<PostHogFeatureFlags>>);
 
-impl MacroConnectEnabledFlagReader for SharedFlag {
+impl ConnectV2FlagReader for SharedFlag {
     async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, Report> {
         self.0.read(user).await
     }

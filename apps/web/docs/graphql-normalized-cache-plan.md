@@ -1428,12 +1428,14 @@ path: CRM email lists can restore independently from native Soup persistence
 before the owner finishes interrupted cleanup. A ready allowed local owner still opens
 native CRM without waiting for a network proof.
 
-The shared owner persists the new policy and generation before selective
-retirement. The application adapter removes CRM records, derived email and
-property content, mixed viewer lists and projection-only orphans. An interrupted
-retirement resumes before cached content is returned. Initial allowed/team-less
-proofs preserve both legacy offline data and the existing generation. Denial or
-a team change retires old content; an unchanged ready policy needs no owner
+A proven denial or change away from a known team clears every cached record and derived table in
+one durable transaction with the new ready policy and generation. Identity
+metadata and queued commands survive; copied overlays retire without decoding
+queued request or normalized-update blobs. A definite rollback leaves the prior cache and authority intact. An uncertain
+COMMIT or durable WAL flush outcome requires storage recovery. Legacy incomplete markers from selective retirement
+finish through this clear before cached content is returned. Initial allowed or
+team-less proofs preserve offline data and the existing generation. A same-team
+regrant keeps data fetched while denied; an unchanged ready policy needs no owner
 transition. Client snapshots may still need cleanup after an earlier failure.
 
 Every request and subscription source captures one owner-issued generation.

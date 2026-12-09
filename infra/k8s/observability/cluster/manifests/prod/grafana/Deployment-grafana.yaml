@@ -26,7 +26,7 @@ spec:
     metadata:
       annotations:
         checksum/config: 1a6898a961e0789abacb8110313db492de460f1776e9b919af580944c4039a63
-        checksum/provisioning: cb7264f3af88dc76ea8c0495e0590ffbe10c7a4c170f97e9143ffd5a2ee57c8e
+        checksum/provisioning: 74814ad8908b0e6d734c281bc39a785aa70f0418d8fd6b240388da0e36323aec
         checksum/sc-dashboard-provider-config: e70bf6a851099d385178a76de9757bb0bef8299da6d8443602590e44f05fdf24
         kubectl.kubernetes.io/default-container: grafana
       labels:
@@ -158,6 +158,9 @@ spec:
               readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-computers-fleet
               name: grafana-dashboards-macro-computers-fleet
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-connector
+              name: grafana-dashboards-macro-connector
               readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-dd-agent-harness-runtimes
               name: grafana-dashboards-macro-dd-agent-harness-runtimes
@@ -299,6 +302,9 @@ spec:
         - configMap:
             name: grafana-dashboards-macro-computers-fleet
           name: grafana-dashboards-macro-computers-fleet
+        - configMap:
+            name: grafana-dashboards-macro-connector
+          name: grafana-dashboards-macro-connector
         - configMap:
             name: grafana-dashboards-macro-dd-agent-harness-runtimes
           name: grafana-dashboards-macro-dd-agent-harness-runtimes

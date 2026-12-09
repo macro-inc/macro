@@ -105,6 +105,7 @@ fn tokens_not_issued_by_fusionauth_for_this_application_are_rejected() {
         routine_id: None,
         routine_run: None,
         agent_scope: None,
+        artifact_id: None,
     })
     .unwrap();
 

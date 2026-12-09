@@ -40,6 +40,7 @@ const RoutineSettings = lazyNamed(
 export function SettingsTabContent(props: {
   tab: SettingsTab;
   phone?: boolean;
+  teamId?: string;
 }) {
   const isAvailable = useSettingsTabAvailable();
   const isCurrentTab = (tab: SettingsTab) =>
@@ -86,7 +87,9 @@ export function SettingsTabContent(props: {
         <TeamPage>{(team) => <TeamGeneral team={team} />}</TeamPage>
       </Show>
       <Show when={isCurrentTab('Team Members')}>
-        <TeamPage>{(team) => <TeamMembers team={team} />}</TeamPage>
+        <TeamPage teamId={props.teamId}>
+          {(team) => <TeamMembers team={team} />}
+        </TeamPage>
       </Show>
       <Show when={isCurrentTab('Tags')}>
         <Tags />

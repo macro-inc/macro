@@ -45,7 +45,7 @@ use super::metering_http::MeteredHttpClient;
 use super::openai::{CompatibleCompletionModel, OpenAiChatCompletionsModel, OpenAiResponsesModel};
 use super::types::Model;
 use super::usage_amount::usage_amount;
-use super::{ModelSpeed, PredefinedModel, ReasoningEffort};
+use super::{ModelSpeed, PredefinedModel, ReasoningEffort, provider_retired};
 use crate::agent_loop::ToolSearch;
 use crate::error::AgentError;
 use crate::hook::{BridgeInputs, StreamBridge};
@@ -634,10 +634,18 @@ impl ModelRouter<MeteredHttpClient> {
 impl<H: HttpClientExt + Clone + Default + std::fmt::Debug + 'static> ModelRouter<H> {
     /// Route a `provider/model` id to the provider that serves it.
     ///
-    /// Returns [`AgentError::UnknownModel`] if no provider claims it (and
+    /// Returns [`AgentError::UnknownModel`] if no provider claims it,
+    /// [`AgentError::RetiredModel`] if its provider retired it (and
     /// [`AgentError::MalformedModel`] if the id has no `provider/` segment).
     pub(crate) fn route<'a>(&self, model: &'a str) -> Result<RoutedModel<'a, H>, AgentError> {
         let parsed = Model::try_from(model)?;
+
+        if let Some(channel) = provider_retired(model) {
+            return Err(AgentError::RetiredModel {
+                model: model.trim().to_owned(),
+                channel,
+            });
+        }
 
         if parsed.provider() == ANTHROPIC_PROVIDER {
             return Ok(RoutedModel::Anthropic(AnthropicModel::new(

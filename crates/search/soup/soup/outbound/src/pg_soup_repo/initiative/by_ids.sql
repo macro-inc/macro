@@ -5,8 +5,10 @@
             UNION ALL SELECT team_id::text FROM team_user WHERE user_id = $1
             UNION ALL SELECT $1
         )
-        SELECT i.id, i.name, i.appearance, i.owner_user_id, i.created_at, i.updated_at, uh."updatedAt"::timestamptz AS viewed_at
+        SELECT i.id, i.name, i.appearance, i.owner_user_id, i.created_at, i.updated_at, uh."updatedAt"::timestamptz AS viewed_at,
+               p.id AS folder_id, p."parentId" AS parent_folder_id
         FROM initiative i
+        LEFT JOIN "Project" p ON p.initiative_id = i.id AND p."deletedAt" IS NULL
         LEFT JOIN "UserHistory" uh ON uh."itemId" = i.id::text
             AND uh."itemType" = 'initiative' AND uh."userId" = $1
         WHERE i.id = ANY($2) AND (

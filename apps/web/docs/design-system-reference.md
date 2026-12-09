@@ -118,6 +118,11 @@ mock; prefer not mocking `@ui`.
   submenu advances again, clamped at depth 4. An explicit `depth` overrides the
   offset; without any enclosing Layer, preserve the normal depth-2 menu fallback.
   The menu's glass and raised controls derive from the resulting surface.
+  A host whose depth varies by where it opens pins its own Layer, as the
+  calendar composer does (3). `LayerScope` sets the depth nested layers
+  inside measure from without the data-depth marker, recolouring nothing:
+  composers in a popover split or a dialog pass `EntityComposer.Root
+  depth={1}`, so every menu in them is depth 2.
 - Use shared `createMenuStack`/`MenuStack` for portaled submenus: inherit the
   parent's portal host outside its painted content and stack above its effective
   z-index, independently of surface depth; never patch z-order per caller.

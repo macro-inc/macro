@@ -10,6 +10,7 @@ default = ["call_link"]
 search = []
 
 [dependencies]
+phone_number = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
 anyhow = { workspace = true }
 async-trait = {workspace = true}
@@ -36,10 +37,11 @@ strum = { workspace = true }
 system_properties_core = { workspace = true, default-features = false }
 thiserror = { workspace = true }
 tracing = { workspace = true }
+upstream_error = { workspace = true, default-features = false }
 url = { workspace = true }
 utoipa = {workspace = true}
 uuid = { workspace = true }
-tokio = {workspace = true, features = ["rt"]}
+tokio = {workspace = true, features = ["rt", "sync", "time"]}
 
 [dev-dependencies]
 macro_user_id = { workspace = true }

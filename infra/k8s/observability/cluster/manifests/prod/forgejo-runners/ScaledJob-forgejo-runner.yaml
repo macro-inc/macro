@@ -1,0 +1,146 @@
+apiVersion: keda.sh/v1alpha1
+kind: ScaledJob
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+  name: forgejo-runner
+spec:
+  failedJobsHistoryLimit: 5
+  jobTargetRef:
+    backoffLimit: 0
+    template:
+      metadata:
+        annotations:
+          cluster-autoscaler.kubernetes.io/safe-to-evict: "false"
+        labels:
+          app.kubernetes.io/name: forgejo-runner
+      spec:
+        automountServiceAccountToken: false
+        containers:
+          - command:
+              - /bin/bash
+              - -c
+              - |
+                set -euo pipefail
+                secret=$(tr -d '[:space:]' </secrets/runner-secret)
+                printf %s "$secret" >/run/forgejo-runner/token
+                tr -d '[:space:]' </secrets/cache-secret >/run/forgejo-runner/cache-secret
+                hex=$(printf %s "${secret:0:16}" | od -An -tx1 -v | tr -d ' \n')
+                uuid="${hex:0:8}-${hex:8:4}-${hex:12:4}-${hex:16:4}-${hex:20:12}"
+                sed "s/@UUID@/$uuid/" /config/config.yml >/run/forgejo-runner/config.yml
+                deadline=$((SECONDS + 600))
+                while :; do
+                  status=0
+                  forgejo-runner --config /run/forgejo-runner/config.yml one-job || status=$?
+                  if [ "$status" -ne 2 ]; then exit "$status"; fi
+                  if [ "$SECONDS" -ge "$deadline" ]; then
+                    echo "no job for 10 minutes"
+                    exit 0
+                  fi
+                  sleep 10
+                done
+            env:
+              - name: DOCKER_HOST
+                value: tcp://127.0.0.1:2375
+            image: data.forgejo.org/forgejo/runner:13.3.0@sha256:99467ac759767c1e47088d766dc452d70a64cd737b077e9a374cf97927c2f015
+            name: runner
+            resources:
+              limits:
+                memory: 1Gi
+              requests:
+                cpu: 200m
+                memory: 512Mi
+            securityContext:
+              allowPrivilegeEscalation: false
+              capabilities:
+                drop:
+                  - ALL
+              readOnlyRootFilesystem: true
+              runAsGroup: 1000
+              runAsNonRoot: true
+              runAsUser: 1000
+              seccompProfile:
+                type: RuntimeDefault
+            volumeMounts:
+              - mountPath: /config
+                name: config
+                readOnly: true
+              - mountPath: /secrets
+                name: secrets
+                readOnly: true
+              - mountPath: /run/forgejo-runner
+                name: run
+              - mountPath: /data
+                name: data
+              - mountPath: /tmp
+                name: tmp
+        enableServiceLinks: false
+        initContainers:
+          - args:
+              - dockerd
+              - --host=tcp://127.0.0.1:2375
+              - --tls=false
+            image: docker.io/library/docker:29.10.1-dind@sha256:788c403e819858c41171119a6fa32ac79431d3ea5b50596a9712a5a7db5a1679
+            name: dind
+            resources:
+              limits:
+                memory: 12Gi
+              requests:
+                cpu: 3500m
+                ephemeral-storage: 40Gi
+                memory: 12Gi
+            restartPolicy: Always
+            securityContext:
+              privileged: true
+            startupProbe:
+              exec:
+                command:
+                  - docker
+                  - --host=tcp://127.0.0.1:2375
+                  - version
+              failureThreshold: 60
+              periodSeconds: 2
+              timeoutSeconds: 2
+            volumeMounts:
+              - mountPath: /var/lib/docker
+                name: docker
+        nodeSelector:
+          macro.com/pool: ci
+        restartPolicy: Never
+        serviceAccountName: forgejo-runner
+        terminationGracePeriodSeconds: 60
+        tolerations:
+          - effect: NoSchedule
+            key: ci
+            operator: Equal
+            value: "true"
+        volumes:
+          - emptyDir: {}
+            name: docker
+          - configMap:
+              name: forgejo-runner
+            name: config
+          - name: secrets
+            secret:
+              secretName: forgejo-runner
+          - emptyDir:
+              medium: Memory
+            name: run
+          - emptyDir: {}
+            name: data
+          - emptyDir: {}
+            name: tmp
+  maxReplicaCount: 8
+  pollingInterval: 15
+  scalingStrategy:
+    strategy: default
+  successfulJobsHistoryLimit: 5
+  triggers:
+    - authenticationRef:
+        kind: ClusterTriggerAuthentication
+        name: forgejo
+      metadata:
+        address: http://forgejo-http.forgejo.svc.cluster.local:3000
+        labels: ubuntu-24.04
+        org: macro
+      type: forgejo-runner

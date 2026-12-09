@@ -1,19 +1,19 @@
 //! The three services other crates use, and [`Connectors`], the one
 //! implementation of all three. They are the only way in: no other crate can
-//! read a source's store, the overlay table or the flag, or build a handle by
-//! hand.
+//! read a source's store or the overlay table, or build a handle by hand.
 
-use crate::catalog::{ConnectSupport, Overlays};
+use crate::catalog::{ConnectorSupport, Overlays};
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
-    ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey, ConnectorsError,
-    McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status, Surfaces, Upstream,
+    ConnectRedirect, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
+    ConnectorsError, McpConnections, McpHandle, Permitted, Result, ServerUrl, Sought, Status,
+    Surfaces, Upstream, VendorRevocation,
 };
 use crate::ports::{
-    DialedServer, MacroConnectEnabledFlagReader, McpRuntime, OverlayCatalog, ServerDirectory,
-    Source, SourceConnection, SourceKind, SourceRefusal,
+    ConnectV2FlagReader, DialedServer, McpRuntime, OverlayCatalog, ServerDirectory, Source,
+    SourceConnection, SourceKind, SourceRefusal,
 };
-use crate::resolve::{self, MacroConnectEnabledFlag, Resolution};
+use crate::resolve::{self, ConnectV2Flag, Resolution};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::marker::PhantomData;
@@ -77,8 +77,7 @@ pub trait ApiConnectionsService: Send + Sync + 'static {
     /// this, and stops the sync of anyone left out, so the answer never
     /// leaves out a user it could not resolve: the call fails instead, and
     /// the caller retries. Only a source that lists the user as holding the
-    /// app (or the flag, or Connect's catalog) can fail it; any other source
-    /// being down does not.
+    /// app can fail it; any other source being down does not.
     fn holders(&self, app: &ConnectorId) -> impl Future<Output = Result<Vec<ApiHandle>>> + Send;
 
     /// Call the app's API through a connection.
@@ -128,6 +127,23 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         app: &ConnectorId,
     ) -> impl Future<Output = Result<Connector>> + Send;
 
+    /// The account the connect flow a redirect's `state` names is for, so
+    /// the caller can be checked against it before anything is redeemed.
+    /// [`ConnectorsError::UnknownConnect`] when no source started it.
+    fn redirect_account(
+        &self,
+        state: &str,
+    ) -> impl Future<Output = Result<MacroUserIdStr<'static>>> + Send;
+
+    /// Finish the connect flow `redirect` ends, for `user` (the account
+    /// [`redirect_account`](Self::redirect_account) named), and answer the
+    /// connection it made.
+    fn finish_connect(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        redirect: &ConnectRedirect,
+    ) -> impl Future<Output = Result<Connector>> + Send;
+
     /// Add a server by URL, enabled and not yet signed in to. A URL the user
     /// already has is returned as it stands.
     fn add_server(
@@ -154,12 +170,14 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
         name: &str,
     ) -> impl Future<Output = Result<()>> + Send;
 
-    /// Remove a connection. Removing GitHub unlinks the account.
+    /// Remove a connection, and answer what happened at the vendor where its
+    /// source can tell (the worst outcome when several sources held it).
+    /// Removing GitHub unlinks the account.
     fn remove(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
-    ) -> impl Future<Output = Result<()>> + Send;
+    ) -> impl Future<Output = Result<Option<VendorRevocation>>> + Send;
 
     /// Remove every connection an agent account holds in every source,
     /// revoking each where its source can, and answer what was removed.
@@ -169,11 +187,36 @@ pub trait ConnectionManagementService: Send + Sync + 'static {
     fn remove_all(&self, account: &AgentAccount) -> impl Future<Output = ClosedConnections> + Send;
 }
 
+/// The connector service's pushed grant events (RFC 8417 Security Event
+/// Tokens, delivered per RFC 8935).
+pub trait ConnectorEventsService: Send + Sync + 'static {
+    /// Verify one pushed event and apply it. Applying is idempotent: the
+    /// connector redelivers until it is accepted.
+    fn receive(
+        &self,
+        token: &[u8],
+    ) -> impl Future<Output = std::result::Result<(), EventRefusal>> + Send;
+}
+
+/// Why a pushed event was not accepted.
+#[derive(Debug, thiserror::Error)]
+pub enum EventRefusal {
+    /// The event does not verify; `code` is RFC 8935's `err`.
+    #[error("refused event: {code}")]
+    Invalid {
+        /// `invalid_request`, `invalid_key`, `invalid_issuer` or
+        /// `invalid_audience`.
+        code: &'static str,
+    },
+    /// Applying it failed; the connector delivers it again.
+    #[error("could not apply the event: {0:?}")]
+    Failed(rootcause::Report),
+}
+
 /// How many users [`ApiConnectionsService::holders`] resolves at once.
 const HOLDER_RESOLUTIONS_IN_FLIGHT: usize = 8;
 
-/// The connection services over every source, the flag and the overlay
-/// table. Cheap to clone; built once per process by `composition`.
+/// The connection services over every source and the overlay table. Cheap to clone; built once per process by `composition`.
 ///
 /// `Runtime` is the MCP client the outbound adapters dial with; the facade
 /// names the one it uses.
@@ -197,21 +240,21 @@ struct Inner<Server: Send + Sync + 'static> {
     sources: Vec<Arc<dyn Source<Server>>>,
     /// Where servers added by URL are kept; `None` without the native source.
     servers: Option<Arc<dyn ServerDirectory<Server>>>,
-    macro_connect_enabled: Box<dyn ReadMacroConnectEnabledFlag>,
+    connect_v2: Box<dyn ReadConnectV2Flag>,
     overlays: Box<dyn ReadOverlays>,
 }
 
-/// [`MacroConnectEnabledFlagReader`], object-safe (`#[async_trait]`) so [`Connectors`] names no
-/// adapter type.
+/// [`ConnectV2FlagReader`], object-safe (`#[async_trait]`) so [`Connectors`]
+/// names no adapter type.
 #[async_trait::async_trait]
-trait ReadMacroConnectEnabledFlag: Send + Sync {
+trait ReadConnectV2Flag: Send + Sync {
     async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report>;
 }
 
 #[async_trait::async_trait]
-impl<F: MacroConnectEnabledFlagReader> ReadMacroConnectEnabledFlag for F {
+impl<F: ConnectV2FlagReader> ReadConnectV2Flag for F {
     async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<bool, rootcause::Report> {
-        MacroConnectEnabledFlagReader::read(self, user).await
+        ConnectV2FlagReader::read(self, user).await
     }
 }
 
@@ -230,23 +273,21 @@ impl<O: OverlayCatalog> ReadOverlays for O {
 }
 
 /// What to do when part of a user's answer cannot be read: one source's
-/// listing, or Connect's catalog.
+/// listing, or the connector's catalog.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 enum SourceOutage<'a> {
     /// Answer without what is down. Safe for tool loading: leaving a source
     /// out only removes connections, and the rules never count a connection
-    /// from a source other than the one they name. Connect's catalog being
-    /// unreachable answers as if the Connect rollout were off, as a failed
-    /// flag read does (rule 9): Connect's connections are left out and the
-    /// rest count as they would without it.
+    /// from a source other than the one they name. The connector's catalog
+    /// being unreachable leaves the connector's connections out.
     Skip,
     /// Fail the call: a listing or API lookup must not report "not
     /// connected" because a store was down.
     Fail,
     /// Resolving a candidate from [`ApiConnectionsService::holders`], which
     /// the named sources listed as holding the app: fail when one of them
-    /// cannot list, or when the flag or Connect's catalog cannot be read,
-    /// since any of those can change which connection counts. Answer
+    /// cannot list, or when the flag or the connector's catalog cannot be
+    /// read, since any of those can change which connection counts. Answer
     /// without any other source: by its own holder listing it holds no
     /// enabled connection to the app, so leaving it out changes nothing.
     Candidate(&'a [SourceKind]),
@@ -265,9 +306,9 @@ impl SourceOutage<'_> {
 
 /// Everything the rules need for one user.
 struct Snapshot<Server> {
-    macro_connect_enabled: MacroConnectEnabledFlag,
+    flag: ConnectV2Flag,
     overlays: Overlays,
-    connect: ConnectSupport,
+    connector: ConnectorSupport,
     connections: Vec<SourceConnection<Server>>,
 }
 
@@ -275,9 +316,9 @@ impl<Server> Snapshot<Server> {
     fn resolve(&self, user: &MacroUserIdStr<'static>) -> Resolution<Server> {
         resolve::resolve(
             user,
-            self.macro_connect_enabled,
+            self.flag,
             &self.overlays,
-            &self.connect,
+            &self.connector,
             self.connections.clone(),
         )
     }
@@ -294,14 +335,14 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
     pub fn new(
         sources: Vec<Arc<dyn Source<Runtime::Server>>>,
         servers: Option<Arc<dyn ServerDirectory<Runtime::Server>>>,
-        macro_connect_enabled: impl MacroConnectEnabledFlagReader,
+        connect_v2: impl ConnectV2FlagReader,
         overlays: impl OverlayCatalog,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
                 sources,
                 servers,
-                macro_connect_enabled: Box::new(macro_connect_enabled),
+                connect_v2: Box::new(connect_v2),
                 overlays: Box::new(overlays),
             }),
             runtime: PhantomData,
@@ -315,8 +356,13 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             .find(|source| source.kind() == kind)
     }
 
-    /// The flag, the overlay table, every source's connections, and what
-    /// Connect serves among the apps they are to.
+    /// The user's flag, read as the rules read it (a failed read is off).
+    async fn flag(&self, user: &MacroUserIdStr<'static>) -> ConnectV2Flag {
+        ConnectV2Flag::from_read(self.inner.connect_v2.read(user).await)
+    }
+
+    /// The flag, the overlay table, the connections of every source the flag
+    /// reads, and what the connector serves among the apps they are to.
     async fn snapshot(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -333,44 +379,74 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         sought: Option<Sought<'_>>,
         outage: SourceOutage<'_>,
     ) -> Result<Snapshot<Runtime::Server>> {
-        let (macro_connect_enabled, overlays, connections) = futures::join!(
-            self.inner.macro_connect_enabled.read(user),
-            self.inner.overlays.read(),
-            self.held(user, sought, outage),
-        );
-        let macro_connect_enabled = match (macro_connect_enabled, outage) {
+        let (flag, overlays) =
+            futures::join!(self.inner.connect_v2.read(user), self.inner.overlays.read());
+        let flag = match (flag, outage) {
             (Err(error), SourceOutage::Candidate(_)) => return Err(error.into()),
-            (read, _) => MacroConnectEnabledFlag::from_read(read),
+            (read, _) => ConnectV2Flag::from_read(read),
         };
         let overlays = overlays?;
-        let mut connections = connections?;
-        let connect = match self
-            .connect_support(macro_connect_enabled, &overlays, &connections)
-            .await
-        {
-            Ok(connect) => connect,
+        let mut connections = self.held(user, flag, sought, outage).await?;
+        let connector = match self.connector_support(flag, &overlays, &connections).await {
+            Ok(connector) => connector,
             Err(error) if outage == SourceOutage::Skip => {
-                tracing::warn!(error = ?error, "could not read Connect's catalog; answering as if the Connect rollout were off");
-                tracing::Span::current().record("connect_catalog_down", true);
-                connections.retain(|connection| connection.source != SourceKind::Connect);
-                ConnectSupport::default()
+                tracing::warn!(error = ?error, "could not read the connector's catalog; answering without its connections");
+                tracing::Span::current().record("connector_catalog_down", true);
+                connections.retain(|connection| connection.source != SourceKind::ConnectV2);
+                ConnectorSupport::default()
             }
             Err(error) => return Err(error),
         };
 
         Ok(Snapshot {
-            macro_connect_enabled,
+            flag,
             overlays,
-            connect,
+            connector,
             connections,
         })
     }
 
-    /// Every connection the user holds in the sources that can count for
-    /// `sought`; in every source for `None`.
+    /// What the connector serves among the apps `connections` are to. Only
+    /// asked with the flag on: off, no connector connection is read.
+    async fn connector_support(
+        &self,
+        flag: ConnectV2Flag,
+        overlays: &Overlays,
+        connections: &[SourceConnection<Runtime::Server>],
+    ) -> Result<ConnectorSupport> {
+        let (ConnectV2Flag::On, Some(connector)) = (flag, self.source(SourceKind::ConnectV2))
+        else {
+            return Ok(ConnectorSupport::default());
+        };
+
+        let apps: HashSet<ConnectorId> = connections
+            .iter()
+            .flat_map(|connection| resolve::identify(connection, overlays))
+            .filter_map(|key| match key {
+                ConnectorKey::App(app) => Some(app),
+                ConnectorKey::Server(_) => None,
+            })
+            .collect();
+        let answers = futures::future::join_all(apps.into_iter().map(|app| async move {
+            let surfaces = connector.supports(&app).await?;
+            Ok::<_, rootcause::Report>(surfaces.map(|surfaces| (app, surfaces)))
+        }))
+        .await;
+
+        let mut supported = Vec::new();
+        for answer in answers {
+            supported.extend(answer?);
+        }
+
+        Ok(ConnectorSupport::new(supported))
+    }
+
+    /// Every connection the user holds in the sources `flag` reads that can
+    /// count for `sought`; in every such source for `None`.
     async fn held(
         &self,
         user: &MacroUserIdStr<'static>,
+        flag: ConnectV2Flag,
         sought: Option<Sought<'_>>,
         outage: SourceOutage<'_>,
     ) -> Result<Vec<SourceConnection<Runtime::Server>>> {
@@ -378,6 +454,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             self.inner
                 .sources
                 .iter()
+                .filter(|source| resolve::reads(source.kind(), flag))
                 .filter(|source| {
                     sought.is_none_or(|sought| resolve::can_count(source.kind(), sought))
                 })
@@ -399,42 +476,6 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         Ok(connections)
     }
 
-    /// What Connect serves among the apps `connections` are to. Only asked
-    /// with the flag on: off, no Connect connection counts.
-    async fn connect_support(
-        &self,
-        macro_connect_enabled: MacroConnectEnabledFlag,
-        overlays: &Overlays,
-        connections: &[SourceConnection<Runtime::Server>],
-    ) -> Result<ConnectSupport> {
-        let (MacroConnectEnabledFlag::On, Some(connect)) =
-            (macro_connect_enabled, self.source(SourceKind::Connect))
-        else {
-            return Ok(ConnectSupport::default());
-        };
-
-        let apps: HashSet<ConnectorId> = connections
-            .iter()
-            .flat_map(|connection| resolve::identify(connection, overlays))
-            .filter_map(|key| match key {
-                ConnectorKey::App(app) => Some(app),
-                ConnectorKey::Server(_) => None,
-            })
-            .collect();
-        let answers = futures::future::join_all(apps.into_iter().map(|app| async move {
-            let surfaces = connect.supports(&app).await?;
-            Ok::<_, rootcause::Report>(surfaces.map(|surfaces| (app, surfaces)))
-        }))
-        .await;
-
-        let mut supported = Vec::new();
-        for answer in answers {
-            supported.extend(answer?);
-        }
-
-        Ok(ConnectSupport::new(supported))
-    }
-
     /// The source whose connection counts for `app` for this user, and the
     /// key that source knows it by: an overlaid app's server for the native
     /// source, the app for every other.
@@ -443,22 +484,18 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<(&Arc<dyn Source<Runtime::Server>>, ConnectorKey)> {
-        let (macro_connect_enabled, overlays) = futures::join!(
-            self.inner.macro_connect_enabled.read(user),
-            self.inner.overlays.read()
-        );
-        let macro_connect_enabled = MacroConnectEnabledFlag::from_read(macro_connect_enabled);
+        let (flag, overlays) = futures::join!(self.flag(user), self.inner.overlays.read());
         let overlays = overlays?;
 
-        let mut connect = ConnectSupport::default();
-        if let (MacroConnectEnabledFlag::On, Some(source)) =
-            (macro_connect_enabled, self.source(SourceKind::Connect))
+        let mut connector = ConnectorSupport::default();
+        if let (ConnectV2Flag::On, Some(source)) = (flag, self.source(SourceKind::ConnectV2))
             && let Some(surfaces) = source.supports(app).await?
         {
-            connect = ConnectSupport::new([(app.clone(), surfaces)]);
+            connector = ConnectorSupport::new([(app.clone(), surfaces)]);
         }
 
-        let kind = resolve::counted_source(app, macro_connect_enabled, &overlays, &connect);
+        let kind = resolve::counted_source(app, flag, &overlays, &connector)
+            .ok_or_else(|| ConnectorsError::UnknownApp(app.clone()))?;
         let source = self
             .source(kind)
             .ok_or_else(|| ConnectorsError::UnknownApp(app.clone()))?;
@@ -491,18 +528,17 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
     }
 
     /// Every connection the user holds that is to `key`, each with the
-    /// source holding it. A native row at an overlay server is to every app
-    /// overlaid there.
+    /// source holding it, among the sources the user's flag reads: a change
+    /// never reaches the connections the flag sets aside. A native row at an
+    /// overlay server is to every app overlaid there.
     async fn holding(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<Vec<HeldConnection<'_, Runtime>>> {
-        let (overlays, connections) = futures::join!(
-            self.inner.overlays.read(),
-            self.held(user, None, SourceOutage::Fail)
-        );
+        let (flag, overlays) = futures::join!(self.flag(user), self.inner.overlays.read());
         let overlays = overlays?;
+        let connections = self.held(user, flag, None, SourceOutage::Fail).await;
 
         let mut holding: Vec<HeldConnection<'_, Runtime>> = Vec::new();
         for connection in connections? {
@@ -565,7 +601,8 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     resolved.status,
                     true,
                     resolved.surfaces,
-                ),
+                )
+                .needing_more_access(resolved.needs_more_access),
             );
         }
 
@@ -581,14 +618,18 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     continue;
                 }
 
-                let counted = resolve::counted_source(
+                // An app nothing serves for this user can't be connected,
+                // so it isn't offered.
+                let Some(counted) = resolve::counted_source(
                     app,
-                    snapshot.macro_connect_enabled,
+                    snapshot.flag,
                     &snapshot.overlays,
-                    &snapshot.connect,
-                );
+                    &snapshot.connector,
+                ) else {
+                    continue;
+                };
                 let surfaces = match counted {
-                    SourceKind::Connect => snapshot.connect.surfaces(app).unwrap_or_default(),
+                    SourceKind::ConnectV2 => snapshot.connector.surfaces(app).unwrap_or_default(),
                     SourceKind::Pipedream => Surfaces::new(true, true)
                         .naming_account(true)
                         .downloading(true),
@@ -623,10 +664,15 @@ fn refusal_error(report: rootcause::Report) -> ConnectorsError {
         | SourceRefusal::Unsupported(key @ ConnectorKey::Server(_)) => {
             ConnectorsError::NotFound(key)
         }
-        SourceRefusal::NeedsReauth(key) => ConnectorsError::NeedsReauth(key),
+        // Both are answered the same way: connect the app again.
+        SourceRefusal::NeedsReauth(key) | SourceRefusal::NeedsScope(key) => {
+            ConnectorsError::NeedsReauth(key)
+        }
         SourceRefusal::Unsupported(ConnectorKey::App(app)) => ConnectorsError::UnknownApp(app),
         SourceRefusal::NonPublic(url) => ConnectorsError::NonPublicServer(url),
         SourceRefusal::EmptyName => ConnectorsError::EmptyName,
+        SourceRefusal::UnknownConnect => ConnectorsError::UnknownConnect,
+        SourceRefusal::RefusedConnect(reason) => ConnectorsError::RefusedConnect(reason),
     }
 }
 
@@ -634,7 +680,7 @@ impl<Runtime: McpRuntime> McpConnectionsService for Connectors<Runtime> {
     type Server = Runtime::Server;
     type Tools = Runtime::Tools;
 
-    #[tracing::instrument(name = "connectors.mcp_connections", skip_all, err, fields(connections = tracing::field::Empty, connect_catalog_down = tracing::field::Empty))]
+    #[tracing::instrument(name = "connectors.mcp_connections", skip_all, err, fields(connections = tracing::field::Empty, connector_catalog_down = tracing::field::Empty))]
     async fn connections(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -646,7 +692,7 @@ impl<Runtime: McpRuntime> McpConnectionsService for Connectors<Runtime> {
         Ok(connections)
     }
 
-    #[tracing::instrument(name = "connectors.mcp_connections_to", skip_all, err, fields(?sought, connections = tracing::field::Empty, connect_catalog_down = tracing::field::Empty))]
+    #[tracing::instrument(name = "connectors.mcp_connections_to", skip_all, err, fields(?sought, connections = tracing::field::Empty, connector_catalog_down = tracing::field::Empty))]
     async fn connections_to(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -666,16 +712,21 @@ impl<Runtime: McpRuntime> McpConnectionsService for Connectors<Runtime> {
         let dials = connections.iter().map(|handle| async move {
             handle
                 .connection()
-                .dial()
+                .dial_servers()
                 .await
                 .inspect_err(|error| {
                     tracing::warn!(connector = %handle.key(), error = ?error, "could not dial a connection; leaving its tools out");
                 })
-                .ok()
-                .map(|client| DialedServer {
-                    name: handle.name().to_owned(),
+                .unwrap_or_default()
+                .into_iter()
+                .map(|(server, client)| DialedServer {
+                    name: match server {
+                        Some(server) => format!("{} {server}", handle.name()),
+                        None => handle.name().to_owned(),
+                    },
                     client,
                 })
+                .collect::<Vec<_>>()
         });
         let servers: Vec<DialedServer<Runtime::Server>> = futures::future::join_all(dials)
             .await
@@ -874,6 +925,44 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
             .ok_or(ConnectorsError::NotFound(key))
     }
 
+    #[tracing::instrument(name = "connectors.redirect_account", skip_all, err)]
+    async fn redirect_account(&self, state: &str) -> Result<MacroUserIdStr<'static>> {
+        for source in &self.inner.sources {
+            if let Some(user) = source.redirect_account(state).await? {
+                return Ok(user);
+            }
+        }
+        Err(ConnectorsError::UnknownConnect)
+    }
+
+    #[tracing::instrument(name = "connectors.finish_connect", skip_all, fields(app = tracing::field::Empty), err)]
+    async fn finish_connect(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        redirect: &ConnectRedirect,
+    ) -> Result<Connector> {
+        let mut owner = None;
+        for source in &self.inner.sources {
+            if source.redirect_account(&redirect.state).await?.as_ref() == Some(user) {
+                owner = Some(source);
+                break;
+            }
+        }
+        let source = owner.ok_or(ConnectorsError::UnknownConnect)?;
+        let app = source
+            .finish_redirect(user, redirect)
+            .await
+            .map_err(refusal_error)?;
+        tracing::Span::current().record("app", app.as_str());
+
+        let key = ConnectorKey::App(app);
+        let snapshot = self.snapshot(user, SourceOutage::Skip).await?;
+        Self::listing(user, &snapshot)
+            .into_iter()
+            .find(|connector| *connector.key() == key)
+            .ok_or(ConnectorsError::NotFound(key))
+    }
+
     #[tracing::instrument(name = "connectors.add_server", skip(self, user, name), err)]
     async fn add_server(
         &self,
@@ -944,15 +1033,21 @@ impl<Runtime: McpRuntime> ConnectionManagementService for Connectors<Runtime> {
     }
 
     #[tracing::instrument(name = "connectors.remove", skip(self, user), err)]
-    async fn remove(&self, user: &MacroUserIdStr<'static>, key: &ConnectorKey) -> Result<()> {
+    async fn remove(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        key: &ConnectorKey,
+    ) -> Result<Option<VendorRevocation>> {
+        let mut outcome = None;
         for (source, source_key) in self.holding(user, key).await? {
-            source
-                .remove(user, &source_key)
+            let revocation = source
+                .remove_reporting(user, &source_key)
                 .await
                 .map_err(refusal_error)?;
+            outcome = outcome.max(revocation);
         }
 
-        Ok(())
+        Ok(outcome)
     }
 
     #[tracing::instrument(

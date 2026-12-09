@@ -2,6 +2,7 @@ import { createAssertedContextProvider } from '@core/context/createContext';
 import { createMemo, type ParentProps } from 'solid-js';
 import { createCalendarRsvpController } from '../hooks/create-calendar-rsvp-controller';
 import type { CalendarEvent } from '../types';
+import { canRsvpToCalendarEvent } from '../utils/event-interaction';
 
 /** One event response session shared by cards, agenda rows, and sidebar controls. */
 export const [EventRsvpRoot, useEventRsvp] = createAssertedContextProvider(
@@ -10,10 +11,7 @@ export const [EventRsvpRoot, useEventRsvp] = createAssertedContextProvider(
     const selfAttendee = createMemo(() =>
       props.event.attendees.find((attendee) => attendee.isSelf)
     );
-    const canRespond = () =>
-      props.event.viewerCan.rsvp &&
-      selfAttendee() !== undefined &&
-      !props.event.isCancelled;
+    const canRespond = () => canRsvpToCalendarEvent(props.event);
     const recurring = () =>
       props.event.recurrenceLines.length > 0 ||
       props.event.recurrenceId !== undefined;

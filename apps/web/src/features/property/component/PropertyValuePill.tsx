@@ -1,7 +1,22 @@
 import { t } from '@app/lib/i18n';
 import { cn } from '@ui';
-import { type ComponentProps, type JSX, Match, Show, Switch } from 'solid-js';
+import {
+  type ComponentProps,
+  createMemo,
+  type JSX,
+  Match,
+  Show,
+  Switch,
+} from 'solid-js';
 import { Dynamic } from 'solid-js/web';
+import { AgentPill, AssignToAgentPill } from '../agent-assignee/AgentPill';
+import {
+  type AgentAssigneeHost,
+  assignedAgentId,
+  isAssigneesProperty,
+  withPeopleOnly,
+} from '../agent-assignee/agent-assignee';
+import { useAssigneeEditor } from '../agent-assignee/assignee-editor-context';
 import { SYSTEM_PROPERTY_IDS } from '../identifiers';
 import { Property } from '../property';
 import { getEntityValues, hasValue } from '../utils';
@@ -36,18 +51,38 @@ type PropertyValuePillProps = Pick<
    * two pills of one kind apart (Start and Due); the empty pill reads it alone.
    */
   prefix?: string;
+  /**
+   * The task or project whose header shows this pill. Its Assignees then show
+   * the people here and the agent in its own pill after them, or a dashed
+   * "Assign to agent" pill for someone who can edit.
+   */
+  agentHost?: AgentAssigneeHost;
 };
 
 /** Controlled property pill shared by task and project composers. */
 export function PropertyValuePill(props: PropertyValuePillProps) {
+  const assigneeEditor = useAssigneeEditor();
+  const splitsAgent = () =>
+    props.agentHost !== undefined && isAssigneesProperty(props.property);
   return (
     <Property.Root
       property={props.property}
       canEdit={props.canEdit}
       onSave={props.onSave}
       onEdit={props.onEdit}
+      // The agent pill sits beside the people pill in the host's row.
+      class={splitsAgent() ? 'contents' : undefined}
     >
-      {(property) => {
+      {(fullProperty) => {
+        // With the agent apart, this pill shows the people alone.
+        const property = createMemo(() =>
+          splitsAgent() ? withPeopleOnly(fullProperty()) : fullProperty()
+        );
+        const agentId = () =>
+          splitsAgent() ? assignedAgentId(fullProperty()) : undefined;
+        const editor = () =>
+          props.editor ??
+          (isAssigneesProperty(props.property) ? assigneeEditor() : undefined);
         const isUserEntity = () =>
           property().valueType === 'ENTITY' &&
           property().specificEntityType === 'USER';
@@ -64,6 +99,7 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
             class={props.class}
             variant={props.variant ?? 'outline'}
             size={props.size}
+            empty={splitsAgent() ? !hasValue(property()) : undefined}
           >
             <Show
               when={
@@ -197,8 +233,32 @@ export function PropertyValuePill(props: PropertyValuePillProps) {
                 </Match>
               </Switch>
             </Property.Tooltip>
+            <Show when={splitsAgent() && props.agentHost}>
+              {(host) => (
+                <Show
+                  when={agentId()}
+                  fallback={
+                    <AssignToAgentPill
+                      size={props.size}
+                      class={props.class}
+                      iconClass={props.iconClass}
+                    />
+                  }
+                >
+                  {(id) => (
+                    <AgentPill
+                      agentId={id()}
+                      host={host()}
+                      variant={props.variant ?? 'outline'}
+                      size={props.size}
+                      class={props.class}
+                    />
+                  )}
+                </Show>
+              )}
+            </Show>
             <Dynamic
-              component={props.editor ?? Property.PopoverEditor}
+              component={editor() ?? Property.PopoverEditor}
               entitySelfFilter={props.entitySelfFilter}
               taskId={props.taskId}
             />

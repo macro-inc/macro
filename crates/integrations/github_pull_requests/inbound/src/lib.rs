@@ -5,3 +5,4 @@
 
 pub mod axum_router;
 pub mod changes_router;
+pub mod images_router;

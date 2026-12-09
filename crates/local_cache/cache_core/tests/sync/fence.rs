@@ -99,10 +99,16 @@ fn a_run_begun_before_an_authority_transition_writes_nothing_after_it() {
 
         // A permission change retires records under a new generation.
         let after = engine
-            .begin_authority_transition("session", before.generation, "denied".into(), true)
+            .transition_authority(
+                "session",
+                before.generation,
+                "denied".into(),
+                true,
+                |_, _| {},
+            )
             .await
             .unwrap();
-        assert_ne!(after.generation, before.generation);
+        assert_ne!(after.authority.generation, before.generation);
         superseded(
             run_stream(
                 &mut engine,
@@ -122,7 +128,13 @@ fn a_run_follows_the_generation_its_own_page_gave_the_authority() {
         // A policy recorded before any response bound the account.
         let unbound = engine.current_authority("session").await.unwrap();
         engine
-            .begin_authority_transition("session", unbound.generation, "allowed".into(), false)
+            .transition_authority(
+                "session",
+                unbound.generation,
+                "allowed".into(),
+                false,
+                |_, _| {},
+            )
             .await
             .unwrap();
         let mut run = start(&mut engine, &tasks_plan()).await;
@@ -177,7 +189,13 @@ fn a_run_begun_before_the_cache_had_an_authority_stops_at_one_that_retires_recor
         // The first authority arrives with a denial that retires records.
         let first = engine.current_authority("session").await.unwrap();
         engine
-            .begin_authority_transition("session", first.generation, "denied".into(), true)
+            .transition_authority(
+                "session",
+                first.generation,
+                "denied".into(),
+                true,
+                |_, _| {},
+            )
             .await
             .unwrap();
         superseded(

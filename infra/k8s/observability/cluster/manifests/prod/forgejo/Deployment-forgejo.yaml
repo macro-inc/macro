@@ -1,0 +1,317 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  annotations:
+    secret.reloader.stakater.com/reload: forgejo-db,forgejo-metrics-token
+  labels:
+    app: forgejo
+    app.kubernetes.io/instance: forgejo
+    app.kubernetes.io/managed-by: Helm
+    app.kubernetes.io/name: forgejo
+    app.kubernetes.io/version: 17.0.2
+    helm.sh/chart: forgejo-17.3.3
+    version: 17.0.2
+  name: forgejo
+  namespace: forgejo
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app.kubernetes.io/instance: forgejo
+      app.kubernetes.io/name: forgejo
+  strategy:
+    type: Recreate
+  template:
+    metadata:
+      annotations:
+        checksum/config: 5f0bf6469d0ab968b11aa4d04df0e811d91cd26183cd92361ca79c98941cc6f9
+        checksum/oauth_0: 5ac6fa9689fae86bcb0103943036e9e49863179e61c942dde576b9396276b15e
+        checksum/rds-ca: d46e1bdfda05c8e7644e50930806a19b139a222542bf0348082fb59ece2b5fa5
+      labels:
+        app: forgejo
+        app.kubernetes.io/instance: forgejo
+        app.kubernetes.io/managed-by: Helm
+        app.kubernetes.io/name: forgejo
+        app.kubernetes.io/version: 17.0.2
+        helm.sh/chart: forgejo-17.3.3
+        version: 17.0.2
+    spec:
+      affinity:
+        nodeAffinity:
+          requiredDuringSchedulingIgnoredDuringExecution:
+            nodeSelectorTerms:
+              - matchExpressions:
+                  - key: topology.kubernetes.io/zone
+                    operator: In
+                    values:
+                      - us-east-2a
+                      - us-east-2b
+      containers:
+        - env:
+            - name: SSH_LISTEN_PORT
+              value: "2222"
+            - name: SSH_PORT
+              value: "22"
+            - name: GITEA_APP_INI
+              value: /data/gitea/conf/app.ini
+            - name: GITEA_CUSTOM
+              value: /data/gitea
+            - name: GITEA_WORK_DIR
+              value: /data
+            - name: GITEA_TEMP
+              value: /tmp/gitea
+            - name: TMPDIR
+              value: /tmp/gitea
+            - name: HOME
+              value: /data/gitea/git
+          image: code.forgejo.org/forgejo/forgejo:17.0.2-rootless@sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04
+          imagePullPolicy: IfNotPresent
+          livenessProbe:
+            failureThreshold: 10
+            initialDelaySeconds: 200
+            periodSeconds: 10
+            successThreshold: 1
+            tcpSocket:
+              port: http
+            timeoutSeconds: 1
+          name: forgejo
+          ports:
+            - containerPort: 2222
+              name: ssh
+            - containerPort: 3000
+              name: http
+          readinessProbe:
+            failureThreshold: 3
+            httpGet:
+              path: /api/healthz
+              port: http
+            initialDelaySeconds: 5
+            periodSeconds: 10
+            successThreshold: 1
+            timeoutSeconds: 1
+          resources:
+            limits:
+              cpu: "2"
+              memory: 4Gi
+            requests:
+              cpu: "1"
+              memory: 2Gi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - mountPath: /tmp
+              name: temp
+            - mountPath: /data
+              name: data
+            - mountPath: /etc/forgejo/rds
+              name: rds-ca
+              readOnly: true
+      initContainers:
+        - command:
+            - /usr/sbin/init_directory_structure.sh
+          env:
+            - name: GITEA_APP_INI
+              value: /data/gitea/conf/app.ini
+            - name: GITEA_CUSTOM
+              value: /data/gitea
+            - name: GITEA_WORK_DIR
+              value: /data
+            - name: GITEA_TEMP
+              value: /tmp/gitea
+          image: code.forgejo.org/forgejo/forgejo:17.0.2-rootless@sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04
+          imagePullPolicy: IfNotPresent
+          name: init-directories
+          resources:
+            limits: {}
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - mountPath: /usr/sbin
+              name: init
+            - mountPath: /tmp
+              name: temp
+            - mountPath: /data
+              name: data
+            - mountPath: /etc/forgejo/rds
+              name: rds-ca
+              readOnly: true
+        - command:
+            - /usr/sbin/config_environment.sh
+          env:
+            - name: GITEA_APP_INI
+              value: /data/gitea/conf/app.ini
+            - name: GITEA_CUSTOM
+              value: /data/gitea
+            - name: GITEA_WORK_DIR
+              value: /data
+            - name: GITEA_TEMP
+              value: /tmp/gitea
+            - name: FORGEJO__DATABASE__USER
+              valueFrom:
+                secretKeyRef:
+                  key: username
+                  name: forgejo-db
+            - name: FORGEJO__DATABASE__PASSWD
+              valueFrom:
+                secretKeyRef:
+                  key: password
+                  name: forgejo-db
+            - name: FORGEJO__SECURITY__SECRET_KEY
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: forgejo-secret-key
+            - name: FORGEJO__SECURITY__INTERNAL_TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: forgejo-internal-token
+            - name: FORGEJO__OAUTH2__JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: forgejo-jwt-secret
+            - name: FORGEJO__SERVER__LFS_JWT_SECRET
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: forgejo-lfs-jwt-secret
+            - name: FORGEJO__METRICS__TOKEN
+              valueFrom:
+                secretKeyRef:
+                  key: token
+                  name: forgejo-metrics-token
+          image: code.forgejo.org/forgejo/forgejo:17.0.2-rootless@sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04
+          imagePullPolicy: IfNotPresent
+          name: init-app-ini
+          resources:
+            limits: {}
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - mountPath: /usr/sbin
+              name: config
+            - mountPath: /tmp
+              name: temp
+            - mountPath: /data
+              name: data
+            - mountPath: /env-to-ini-mounts/inlines/
+              name: inline-config-sources
+            - mountPath: /etc/forgejo/rds
+              name: rds-ca
+              readOnly: true
+        - command:
+            - /usr/sbin/configure_gitea.sh
+          env:
+            - name: GITEA_APP_INI
+              value: /data/gitea/conf/app.ini
+            - name: GITEA_CUSTOM
+              value: /data/gitea
+            - name: GITEA_WORK_DIR
+              value: /data
+            - name: GITEA_TEMP
+              value: /tmp/gitea
+            - name: HOME
+              value: /data/gitea/git
+            - name: GITEA_OAUTH_KEY_0
+              valueFrom:
+                secretKeyRef:
+                  key: key
+                  name: forgejo-google-oauth
+            - name: GITEA_OAUTH_SECRET_0
+              valueFrom:
+                secretKeyRef:
+                  key: secret
+                  name: forgejo-google-oauth
+            - name: GITEA_ADMIN_USERNAME
+              valueFrom:
+                secretKeyRef:
+                  key: username
+                  name: forgejo-admin
+            - name: GITEA_ADMIN_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  key: password
+                  name: forgejo-admin
+            - name: GITEA_ADMIN_PASSWORD_MODE
+              value: keepUpdated
+          image: code.forgejo.org/forgejo/forgejo:17.0.2-rootless@sha256:39362ab93a94c0c9b8b330d2a877ddbb3f02fa8c0cba1b8d686d437b39f36a04
+          imagePullPolicy: IfNotPresent
+          name: configure-gitea
+          resources:
+            limits: {}
+            requests:
+              cpu: 100m
+              memory: 128Mi
+          securityContext:
+            allowPrivilegeEscalation: false
+            capabilities:
+              drop:
+                - ALL
+            readOnlyRootFilesystem: true
+            runAsUser: 1000
+            seccompProfile:
+              type: RuntimeDefault
+          volumeMounts:
+            - mountPath: /usr/sbin
+              name: init
+            - mountPath: /tmp
+              name: temp
+            - mountPath: /data
+              name: data
+            - mountPath: /etc/forgejo/rds
+              name: rds-ca
+              readOnly: true
+      securityContext:
+        fsGroup: 1000
+        runAsGroup: 1000
+        runAsNonRoot: true
+        runAsUser: 1000
+        seccompProfile:
+          type: RuntimeDefault
+      serviceAccountName: forgejo
+      terminationGracePeriodSeconds: 60
+      volumes:
+        - name: init
+          secret:
+            defaultMode: 110
+            secretName: forgejo-init
+        - name: config
+          secret:
+            defaultMode: 110
+            secretName: forgejo
+        - configMap:
+            name: forgejo-rds-ca
+          name: rds-ca
+        - name: inline-config-sources
+          secret:
+            secretName: forgejo-inline-config
+        - emptyDir: {}
+          name: temp
+        - name: data
+          persistentVolumeClaim:
+            claimName: forgejo-data

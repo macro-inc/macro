@@ -1784,6 +1784,10 @@ export const SearchToolResponse = z.object({
                 name: z.union([z.string(), z.null()]).optional(),
                 nameHighlighted: z.union([z.string(), z.null()]).optional(),
                 description: z.union([z.string(), z.null()]).optional(),
+                iconUrl: z.union([z.string(), z.null()]).optional(),
+                customLogoFileId: z
+                  .union([z.string().uuid(), z.null()])
+                  .optional(),
                 hidden: z.boolean(),
                 createdAt: z.string().datetime({ offset: true }),
                 updatedAt: z.string().datetime({ offset: true }),
@@ -5315,12 +5319,15 @@ export const CreateInitiative = z.object({
   description: z.union([z.string(), z.null()]).optional(),
   memberIds: z.union([z.array(z.string()), z.null()]).optional(),
   shareWithTeam: z.union([z.boolean(), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
 });
 
 export const ProjectDetails = z.object({
   initiativeId: z.string().uuid(),
   name: z.string(),
   ownerId: z.string(),
+  folderId: z.union([z.string().uuid(), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
   memberIds: z.array(z.string()),
   taskIds: z.array(z.string()),
   taskCount: z.number().int().gte(0),
@@ -5429,6 +5436,41 @@ export const CreatePipelineResponse = z.object({
         required: z.boolean(),
         readOnly: z.boolean(),
         currencyField: z.union([z.string(), z.null()]).optional(),
+      })
+    ),
+    views: z.array(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string(),
+        sort: z.array(
+          z
+            .object({
+              field: z.string(),
+              direction: z.any().superRefine((x, ctx) => {
+                const schemas = [
+                  z.literal('ascending'),
+                  z.literal('descending'),
+                ];
+                const errors = schemas.reduce<z.ZodError[]>(
+                  (errors, schema) =>
+                    ((result) =>
+                      result.error ? [...errors, result.error] : errors)(
+                      schema.safeParse(x)
+                    ),
+                  []
+                );
+                if (schemas.length - errors.length !== 1) {
+                  ctx.addIssue({
+                    path: ctx.path,
+                    code: 'invalid_union',
+                    unionErrors: errors,
+                    message: 'Invalid input: Should pass single schema',
+                  });
+                }
+              }),
+            })
+            .strict()
+        ),
       })
     ),
     version: z.number().int(),
@@ -8041,6 +8083,45 @@ export const EditPipeline = z.object({
   removeOptions: z
     .array(z.object({ field: z.string(), label: z.string() }))
     .optional(),
+  viewSort: z
+    .union([
+      z
+        .object({
+          viewId: z.union([z.string().uuid(), z.null()]).optional(),
+          sort: z.array(
+            z
+              .object({
+                field: z.string(),
+                direction: z.any().superRefine((x, ctx) => {
+                  const schemas = [
+                    z.literal('ascending'),
+                    z.literal('descending'),
+                  ];
+                  const errors = schemas.reduce<z.ZodError[]>(
+                    (errors, schema) =>
+                      ((result) =>
+                        result.error ? [...errors, result.error] : errors)(
+                        schema.safeParse(x)
+                      ),
+                    []
+                  );
+                  if (schemas.length - errors.length !== 1) {
+                    ctx.addIssue({
+                      path: ctx.path,
+                      code: 'invalid_union',
+                      unionErrors: errors,
+                      message: 'Invalid input: Should pass single schema',
+                    });
+                  }
+                }),
+              })
+              .strict()
+          ),
+        })
+        .strict(),
+      z.null(),
+    ])
+    .optional(),
 });
 
 export const EditPipelineResponse = z.object({
@@ -8112,6 +8193,41 @@ export const EditPipelineResponse = z.object({
         required: z.boolean(),
         readOnly: z.boolean(),
         currencyField: z.union([z.string(), z.null()]).optional(),
+      })
+    ),
+    views: z.array(
+      z.object({
+        id: z.string().uuid(),
+        name: z.string(),
+        sort: z.array(
+          z
+            .object({
+              field: z.string(),
+              direction: z.any().superRefine((x, ctx) => {
+                const schemas = [
+                  z.literal('ascending'),
+                  z.literal('descending'),
+                ];
+                const errors = schemas.reduce<z.ZodError[]>(
+                  (errors, schema) =>
+                    ((result) =>
+                      result.error ? [...errors, result.error] : errors)(
+                      schema.safeParse(x)
+                    ),
+                  []
+                );
+                if (schemas.length - errors.length !== 1) {
+                  ctx.addIssue({
+                    path: ctx.path,
+                    code: 'invalid_union',
+                    unionErrors: errors,
+                    message: 'Invalid input: Should pass single schema',
+                  });
+                }
+              }),
+            })
+            .strict()
+        ),
       })
     ),
     version: z.number().int(),
@@ -11187,6 +11303,8 @@ export const GetCompanyResponse = z.object({
   id: z.string().uuid(),
   name: z.union([z.string(), z.null()]).optional(),
   description: z.union([z.string(), z.null()]).optional(),
+  iconUrl: z.union([z.string(), z.null()]).optional(),
+  customLogoFileId: z.union([z.string().uuid(), z.null()]).optional(),
   domains: z.array(z.string()),
   hidden: z.boolean(),
   emailSync: z.boolean(),
@@ -11198,6 +11316,7 @@ export const GetCompanyResponse = z.object({
       email: z.union([z.string(), z.null()]).optional(),
       name: z.union([z.string(), z.null()]).optional(),
       linkedinUrl: z.union([z.string(), z.null()]).optional(),
+      phones: z.array(z.string()).optional(),
       lastInteraction: z.string().datetime({ offset: true }),
     })
   ),
@@ -11450,6 +11569,7 @@ export const ImportCompaniesCsvResponse = z.object({
         invalidCount: z.number().int().gte(0),
         invalid: z.array(z.object({ key: z.string(), reason: z.string() })),
         skippedRows: z.number().int().gte(0),
+        invalidCells: z.number().int().gte(0).optional(),
         filledFields: z.array(z.string()),
         ignoredColumns: z.array(z.string()),
         addedOptions: z.array(
@@ -15042,6 +15162,7 @@ export const ImportPipelineCsvResponse = z.object({
   invalidCount: z.number().int().gte(0),
   invalid: z.array(z.object({ key: z.string(), reason: z.string() })),
   skippedRows: z.number().int().gte(0),
+  invalidCells: z.number().int().gte(0).optional(),
   filledFields: z.array(z.string()),
   ignoredColumns: z.array(z.string()),
   addedOptions: z.array(
@@ -16710,6 +16831,41 @@ export const ListPipelinesResponse = z.object({
           required: z.boolean(),
           readOnly: z.boolean(),
           currencyField: z.union([z.string(), z.null()]).optional(),
+        })
+      ),
+      views: z.array(
+        z.object({
+          id: z.string().uuid(),
+          name: z.string(),
+          sort: z.array(
+            z
+              .object({
+                field: z.string(),
+                direction: z.any().superRefine((x, ctx) => {
+                  const schemas = [
+                    z.literal('ascending'),
+                    z.literal('descending'),
+                  ];
+                  const errors = schemas.reduce<z.ZodError[]>(
+                    (errors, schema) =>
+                      ((result) =>
+                        result.error ? [...errors, result.error] : errors)(
+                        schema.safeParse(x)
+                      ),
+                    []
+                  );
+                  if (schemas.length - errors.length !== 1) {
+                    ctx.addIssue({
+                      path: ctx.path,
+                      code: 'invalid_union',
+                      unionErrors: errors,
+                      message: 'Invalid input: Should pass single schema',
+                    });
+                  }
+                }),
+              })
+              .strict()
+          ),
         })
       ),
       version: z.number().int(),
@@ -21394,6 +21550,8 @@ export const ProjectReadResult = z.object({
     initiativeId: z.string().uuid(),
     name: z.string(),
     ownerId: z.string(),
+    folderId: z.union([z.string().uuid(), z.null()]).optional(),
+    parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
     memberIds: z.array(z.string()),
     taskIds: z.array(z.string()),
     taskCount: z.number().int().gte(0),
@@ -22796,6 +22954,36 @@ export const UserToolResponseForSendEmailResponse = z
     }
   });
 
+export const SetCompanyLogo = z.object({
+  companyId: z.string().uuid(),
+  logo: z.any().superRefine((x, ctx) => {
+    const schemas = [
+      z
+        .object({ fileId: z.string().uuid(), source: z.literal('file') })
+        .strict(),
+      z.object({ url: z.string(), source: z.literal('public_url') }).strict(),
+      z.object({ source: z.literal('automatic') }).strict(),
+    ];
+    const errors = schemas.reduce<z.ZodError[]>(
+      (errors, schema) =>
+        ((result) => (result.error ? [...errors, result.error] : errors))(
+          schema.safeParse(x)
+        ),
+      []
+    );
+    if (schemas.length - errors.length !== 1) {
+      ctx.addIssue({
+        path: ctx.path,
+        code: 'invalid_union',
+        unionErrors: errors,
+        message: 'Invalid input: Should pass single schema',
+      });
+    }
+  }),
+});
+
+export const SetCompanyLogoResponse = z.object({ companyId: z.string() });
+
 export const SetEntityProperty = z.object({
   entity_id: z.string(),
   entity_type: z.enum([
@@ -23597,6 +23785,8 @@ export const UpdateInitiative = z.object({
   initiativeId: z.string().uuid(),
   name: z.union([z.string(), z.null()]).optional(),
   memberIds: z.union([z.array(z.string()), z.null()]).optional(),
+  parentFolderId: z.union([z.string().uuid(), z.null()]).optional(),
+  moveToRoot: z.union([z.boolean(), z.null()]).optional(),
 });
 
 export const UpdateInitiativeSharing = z.object({

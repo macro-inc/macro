@@ -3677,3 +3677,92 @@ mod tools {
         assert_eq!(left, 0);
     }
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_merge_preserves_the_survivors_logo_override_like_its_name(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    for kept_logo in [Some(Uuid::from_u128(77)), None] {
+        let stays = world.company("Stays", true, &[]).await;
+        let merged = world.company("Merged", true, &[]).await;
+        sqlx::query!(
+            "UPDATE crm_companies SET custom_logo_file_id = $2 WHERE id = $1",
+            stays,
+            kept_logo
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "UPDATE crm_companies SET custom_logo_file_id = $2 WHERE id = $1",
+            merged,
+            Uuid::from_u128(88)
+        )
+        .execute(&pool)
+        .await
+        .unwrap();
+        world
+            .merge(&targets(stays, &[merged]), SharingRulesChoice::Keep)
+            .await
+            .unwrap();
+        let record = sqlx::query!(
+            "SELECT custom_name, custom_logo_file_id FROM crm_companies WHERE id = $1",
+            stays
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap();
+        assert_eq!(record.custom_name.as_deref(), Some("Stays"));
+        assert_eq!(record.custom_logo_file_id, kept_logo);
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_people_merge_unions_phone_numbers_and_binds_them_to_the_review(pool: PgPool) {
+    let world = World::new(pool.clone()).await;
+    let stays = world
+        .contact(None, Some("Person"), &["person@example.com"], 1)
+        .await;
+    let merged = world
+        .contact(None, Some("Person"), &["person2@example.com"], 1)
+        .await;
+    sqlx::query!("INSERT INTO crm_contact_phones (contact_id, phone, source) VALUES ($1, '+12025550143', 'manual'), ($2, '+12025550143', 'csv'), ($2, '+12025550144', 'csv')", stays, merged).execute(&pool).await.unwrap();
+    let targets = contact_targets(stays, &[merged]);
+    let command = reviewed_command(&world, &targets).await;
+    sqlx::query!("INSERT INTO crm_contact_phones (contact_id, phone, source) VALUES ($1, '+12025550145', 'manual')", merged).execute(&pool).await.unwrap();
+    assert!(matches!(
+        world.merges.commit(&world.scope(), &command).await,
+        Err(MergeError::PreviewStale)
+    ));
+    world
+        .merge(&targets, SharingRulesChoice::Keep)
+        .await
+        .unwrap();
+    let phones = sqlx::query!(
+        "SELECT phone, source FROM crm_contact_phones WHERE contact_id = $1 ORDER BY phone",
+        stays
+    )
+    .fetch_all(&pool)
+    .await
+    .unwrap();
+    assert_eq!(
+        phones
+            .iter()
+            .map(|row| (row.phone.as_str(), row.source.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("+12025550143", "manual"),
+            ("+12025550144", "csv"),
+            ("+12025550145", "manual")
+        ]
+    );
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM crm_contact_phones WHERE contact_id = $1",
+            merged
+        )
+        .fetch_one(&pool)
+        .await
+        .unwrap(),
+        Some(0)
+    );
+}

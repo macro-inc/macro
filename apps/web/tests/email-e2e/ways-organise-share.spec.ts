@@ -8,7 +8,7 @@
 // composers open filled from the thread on the screen.
 
 import { loadAppSteadily } from './harness/drafts';
-import { guestSummary } from './harness/event-composer';
+import { expectEventGuests } from './harness/event-composer';
 import { expect, test } from './harness/fixtures';
 import { openThreadId, rowIds } from './harness/list';
 import { answerSharingAsUser, grantView } from './harness/sharing';
@@ -167,5 +167,5 @@ test('the menu after the subject starts a task and an event from the thread', as
     'Agenda'
   );
   // The sender is the one guest.
-  await expect(guestSummary(composer, ['grace@example.com'])).toBeVisible();
+  await expectEventGuests(composer, ['grace@example.com']);
 });

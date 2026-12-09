@@ -1,3 +1,4 @@
+import type { EntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import { compareDateDesc } from '@core/util/date';
 import { createFreshSearch, NAME_MATCH_RANKING } from '@core/util/freshSort';
 import type { FolderRow } from '@queries/storage/folder-list';
@@ -12,6 +13,8 @@ export type FolderDestination = {
   /** The folders above this one, outermost first. */
   path: string;
   group: FolderGroup;
+  initiativeId?: string | null;
+  appearance?: EntityAppearance | null;
 };
 
 export type FolderPickerItem =
@@ -114,6 +117,10 @@ export function folderDestinations(options: {
           .map((parent) => parent.name)
           .join(' / '),
         group: groupOf(folder),
+        ...(folder.initiativeId ? { initiativeId: folder.initiativeId } : {}),
+        ...(folder.appearance !== undefined
+          ? { appearance: folder.appearance }
+          : {}),
       })
     )
     .toSorted((a, b) => position(a) - position(b));

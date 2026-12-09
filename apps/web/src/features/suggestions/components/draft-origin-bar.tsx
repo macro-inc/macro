@@ -11,6 +11,7 @@ import { Show } from 'solid-js';
 export function DraftOriginBar(props: {
   onOpenSuggestion?: () => void;
   onRewrite(): void;
+  rewriteDisabled?: boolean;
 }) {
   return (
     <div
@@ -44,6 +45,7 @@ export function DraftOriginBar(props: {
         size="sm"
         class="ml-auto"
         tooltip={t('suggestions.rewriteDraftHint')}
+        disabled={props.rewriteDisabled}
         onClick={props.onRewrite}
       >
         <ArrowsClockwiseIcon class="size-3.5" />

@@ -233,6 +233,8 @@ fn to_response_item(
         company,
         name,
         description,
+        icon_url,
+        custom_logo_file_id,
         // Search results aren't view-tracked; no viewed_at in the response.
         viewed_at: _,
     } = c;
@@ -242,6 +244,8 @@ fn to_response_item(
         name,
         name_highlighted,
         description,
+        icon_url,
+        custom_logo_file_id,
         hidden: company.hidden,
         created_at: company.created_at,
         updated_at: company.updated_at,

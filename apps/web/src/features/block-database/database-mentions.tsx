@@ -126,14 +126,16 @@ export function DatabaseTextEditor(props: DatabaseTextEditorProps) {
         <MentionsMenu
           menu={menu}
           anchor={anchor}
-          sources={['users', 'documents', 'channels', 'emails']}
+          sources={['users', 'documents', 'channels', 'emails', 'crm']}
+          searchContactsOnly
           includeGroups={false}
           showOpenTabs={false}
           onPick={(item) => {
             const mention = databaseMentionFromItem(item);
+            // Inference replaces the whole draft, so the active search must span it.
             if (
               props.inferType &&
-              props.value.startsWith('@') &&
+              props.value === `@${menu.searchTerm()}` &&
               mention &&
               props.onInferMention
             ) {

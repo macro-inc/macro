@@ -14,6 +14,8 @@ import { createLazyMemo } from '@solid-primitives/memo';
 import { type Accessor, createMemo, type JSX, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useProjectIdentityQuery } from '../../projects/queries/project-identity';
+import { AgentPortrait } from '../agent-assignee/AgentPortrait';
+import { isAgentAssigneeId } from '../agent-assignee/agent-assignee';
 import { entityTypeToItemType } from '../utils';
 import { usePropertyUserDisplay } from './usePropertyUserDisplay';
 
@@ -180,9 +182,17 @@ export function usePropertyEntityDisplay(
           );
         }
       )
-      .with('USER', () => (
-        <UserIcon id={entityId()} size="sm" photoUrl={user.photoUrl()} />
-      ))
+      .with('USER', () =>
+        isAgentAssigneeId(entityId()) ? (
+          <AgentPortrait
+            id={entityId()}
+            name={user.knownName()}
+            photoUrl={user.photoUrl()}
+          />
+        ) : (
+          <UserIcon id={entityId()} size="sm" photoUrl={user.photoUrl()} />
+        )
+      )
       .with('CHANNEL', () => (
         <CoreEntityIcon targetType="channel" size={options?.iconSize ?? 'xs'} />
       ))
@@ -220,6 +230,22 @@ export function usePropertyEntityDisplay(
       .with('COMPANY', () => (
         <CoreEntityIcon
           targetType="crm_company"
+          iconUrl={(() => {
+            const item = preview();
+            return item &&
+              isAccessiblePreviewItem(item) &&
+              item.type === 'crm_company'
+              ? item.iconUrl
+              : undefined;
+          })()}
+          customLogoFileId={(() => {
+            const item = preview();
+            return item &&
+              isAccessiblePreviewItem(item) &&
+              item.type === 'crm_company'
+              ? item.customLogoFileId
+              : undefined;
+          })()}
           size={options?.iconSize ?? 'xs'}
         />
       ))

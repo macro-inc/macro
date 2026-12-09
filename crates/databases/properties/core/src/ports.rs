@@ -323,15 +323,26 @@ pub trait PropertiesRepo: Send + Sync + 'static {
         value: Option<PropertyValue>,
     ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
 
-    /// Append entity references atomically while preserving current references.
-    /// Duplicates are ignored and the snapshot captures the locked previous value.
-    fn add_entity_property_references(
+    /// Attach a property to an entity without a value, only where the entity
+    /// lacks it. Answers whether it was attached; a stored value is untouched.
+    fn attach_entity_property_if_absent(
         &self,
         entity_id: &str,
         entity_type: EntityType,
         property_definition_id: Uuid,
-        references: Vec<EntityReference>,
-    ) -> impl Future<Output = Result<EntityPropertyMutationSnapshot, Self::Err>> + Send;
+    ) -> impl Future<Output = Result<bool, Self::Err>> + Send;
+
+    /// Append `agent` to an Assignees value atomically, preserving the
+    /// references already there, unless the value already holds an agent
+    /// (a `bot|` user): then nothing is written and the answer is `None`.
+    /// The snapshot captures the locked previous value.
+    fn add_agent_assignee_unless_assigned(
+        &self,
+        entity_id: &str,
+        entity_type: EntityType,
+        property_definition_id: Uuid,
+        agent: EntityReference,
+    ) -> impl Future<Output = Result<Option<EntityPropertyMutationSnapshot>, Self::Err>> + Send;
 
     /// Atomically add one option to a multi-select entity property value,
     /// attaching the property if needed. Re-adding a present option is deduped.
@@ -633,6 +644,29 @@ pub trait InitiativeAssigneeService: std::fmt::Debug + Send + Sync + 'static {
         access: &'a EditReceipt,
         user_ids: Vec<MacroUserIdStr<'static>>,
     ) -> Pin<Box<dyn Future<Output = Result<(), super::error::PropertiesErr>> + Send + 'a>>;
+}
+
+/// An agent named in an Assignees write, as the person making the write sees it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct AssigneeAgent {
+    /// The agent's display name, for messages.
+    pub name: String,
+    /// Whether the person may assign it: a system agent that runs sessions,
+    /// or an active agent they own or share through their team.
+    pub assignable: bool,
+}
+
+/// Agent facts the bots domain owns, needed to accept an agent in Assignees.
+/// Hosts hold it as `Arc<dyn AgentAssignees>`, hence the boxed futures.
+pub trait AgentAssignees: std::fmt::Debug + Send + Sync + 'static {
+    /// The active agent `bot_id`, with whether `user` may assign it (always
+    /// false without a user), or `None` when there is no such active agent:
+    /// deleted, never existed, or a bot that runs no sessions.
+    fn agent<'a>(
+        &'a self,
+        user: Option<&'a MacroUserIdStr<'static>>,
+        bot_id: bot_id::BotId,
+    ) -> Pin<Box<dyn Future<Output = Result<Option<AssigneeAgent>, anyhow::Error>> + Send + 'a>>;
 }
 
 /// Whether a user's dates without a time are written and read as calendar

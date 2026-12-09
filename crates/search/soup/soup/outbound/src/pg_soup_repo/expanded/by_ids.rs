@@ -110,7 +110,8 @@ async fn expanded_soup_by_ids_hydrated<'a>(
                     THEN false
                     ELSE NULL
                 END as "is_completed",
-                d."deletedAt"::timestamptz as "deleted_at"
+                d."deletedAt"::timestamptz as "deleted_at",
+                NULL::uuid as "initiative_id"
             FROM "Document" d
             LEFT JOIN document_sub_type dt ON dt.document_id = d.id
             LEFT JOIN entity_properties ep_status 
@@ -170,7 +171,8 @@ async fn expanded_soup_by_ids_hydrated<'a>(
                 ARRAY[]::uuid[] as "status_option_ids!: Vec<Uuid>",
                 uh."updatedAt"::timestamptz as "viewed_at",
                 NULL as "is_completed",
-                c."deletedAt"::timestamptz as "deleted_at"
+                c."deletedAt"::timestamptz as "deleted_at",
+                NULL::uuid as "initiative_id"
             FROM "Chat" c
             LEFT JOIN "UserHistory" uh
                 ON uh."itemId" = c.id

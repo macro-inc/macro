@@ -38,7 +38,11 @@ import type {
   PropertyApiValues,
 } from '@property/types';
 import { getEntityValues, hasValue, isDateProperty } from '@property/utils';
-import { isFrozenCompanyDealField } from '@property/utils/company-deal-fields';
+import {
+  isFrozenCompanyDealField,
+  isReadOnlyCompanyDealField,
+  isUnresolvedCompanyDealField,
+} from '@property/utils/company-deal-fields';
 import { type DateField, dateFieldOf } from '@property/utils/start-due';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { useTagsQuery } from '@queries/properties/tags';
@@ -58,7 +62,16 @@ import {
   Show,
   Switch,
 } from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
+import { AgentPill, AssignToAgentPill } from '../../agent-assignee/AgentPill';
+import {
+  agentAssigneeHost,
+  assignedAgentId,
+  isAssigneesProperty,
+  withPeopleOnly,
+} from '../../agent-assignee/agent-assignee';
+import { useAssigneeEditor } from '../../agent-assignee/assignee-editor-context';
 import { EntityDisplayName } from '../../component/EntityDisplayName';
 import {
   type CollectionSaveOutcome,
@@ -222,14 +235,29 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
     return sortPinnedProperties(visible, props.pinnedPropertyDefinitionOrder);
   });
 
-  const gridProperties = createMemo(() =>
+  const frozenDealProperties = createMemo(() =>
+    filteredProperties().filter((property) =>
+      isFrozenCompanyDealField(props.entityType, property)
+    )
+  );
+  const editableProperties = createMemo(() =>
     filteredProperties().filter(
+      (property) => !isFrozenCompanyDealField(props.entityType, property)
+    )
+  );
+  const gridProperties = createMemo(() =>
+    editableProperties().filter(
       (property) => !isNonUserMultiEntityProperty(property)
     )
   );
   const collectionProperties = createMemo(() =>
-    filteredProperties().filter(isNonUserMultiEntityProperty)
+    editableProperties().filter(isNonUserMultiEntityProperty)
   );
+  const hasContentAboveFrozen = () =>
+    (props.showTags !== false && isTaggableEntityType(props.entityType)) ||
+    gridProperties().length > 0 ||
+    collectionProperties().length > 0 ||
+    (props.canEdit && props.showAddProperty !== false);
   const defaultPinnedDefinitionIds = createMemo(
     () =>
       new Set([
@@ -247,7 +275,7 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
         placeholder.propertyDefinitionId === property.propertyDefinitionId
     );
   const canRemoveFromEntity = (property: Property) =>
-    !isFrozenCompanyDealField(props.entityType, property) &&
+    !isReadOnlyCompanyDealField(props.entityType, property) &&
     !defaultPinnedDefinitionIds().has(property.propertyDefinitionId) &&
     !isDefaultPlaceholder(property);
 
@@ -444,28 +472,40 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
           >
             <Key each={gridProperties()} by="propertyDefinitionId">
               {(property) => (
-                <SidePanelPropertyRow
-                  entityId={props.entityId}
-                  properties={properties}
-                  getEmptyLabel={emptyLabel}
-                  property={property()}
-                  dateField={() => pairedDateField(property())}
-                  otherDateEnd={() => otherDateEnd(property())}
-                  saveOtherDateEnd={(end, value) => saveOne(end, value)}
-                  canRemoveFromEntity={canRemoveFromEntity(property())}
-                  canPinPendingProperty={
-                    props
-                      .defaultTitlePropertyDefinitionIds?.()
-                      .includes(property().propertyDefinitionId) ||
-                    (props.pairStartAndDue?.() &&
-                      property().propertyDefinitionId ===
-                        SYSTEM_PROPERTY_IDS.START_DATE)
+                <Show
+                  when={
+                    !isUnresolvedCompanyDealField(props.entityType, property())
                   }
-                  onRemovePendingProperty={removePendingProperty}
-                  onPropertyPinned={
-                    props.onPropertyPinned ? pinProperty : undefined
+                  fallback={
+                    <ReadOnlyPropertyRow
+                      property={property()}
+                      getEmptyLabel={emptyLabel}
+                    />
                   }
-                />
+                >
+                  <SidePanelPropertyRow
+                    entityId={props.entityId}
+                    properties={properties}
+                    getEmptyLabel={emptyLabel}
+                    property={property()}
+                    dateField={() => pairedDateField(property())}
+                    otherDateEnd={() => otherDateEnd(property())}
+                    saveOtherDateEnd={(end, value) => saveOne(end, value)}
+                    canRemoveFromEntity={canRemoveFromEntity(property())}
+                    canPinPendingProperty={
+                      props
+                        .defaultTitlePropertyDefinitionIds?.()
+                        .includes(property().propertyDefinitionId) ||
+                      (props.pairStartAndDue?.() &&
+                        property().propertyDefinitionId ===
+                          SYSTEM_PROPERTY_IDS.START_DATE)
+                    }
+                    onRemovePendingProperty={removePendingProperty}
+                    onPropertyPinned={
+                      props.onPropertyPinned ? pinProperty : undefined
+                    }
+                  />
+                </Show>
               )}
             </Key>
           </SidePanel.Grid>
@@ -529,6 +569,32 @@ export function EntityPropertiesSection(props: EntityPropertiesSectionProps) {
         <Show when={props.canEdit && props.showAddProperty !== false}>
           <div class="flex items-center">
             <AddPropertyButton size="xs" class="m-px gap-1.5" />
+          </div>
+        </Show>
+
+        <Show when={frozenDealProperties().length > 0}>
+          <div
+            class={cn(
+              'flex flex-col gap-1.5',
+              hasContentAboveFrozen() &&
+                'mt-2 border-t border-edge-muted pt-2.5'
+            )}
+          >
+            <SidePanel.Grid class="auto-rows-[minmax(1.75rem,auto)] gap-y-1">
+              <Key each={frozenDealProperties()} by="propertyDefinitionId">
+                {(property) => (
+                  <ReadOnlyPropertyRow
+                    property={property()}
+                    getEmptyLabel={emptyLabel}
+                  />
+                )}
+              </Key>
+            </SidePanel.Grid>
+            <p class="text-xs leading-4 text-ink-muted">
+              {t('crm.legacyCompanyDealFieldsNote', {
+                count: frozenDealProperties().length,
+              })}
+            </p>
           </div>
         </Show>
       </div>
@@ -621,6 +687,7 @@ function SidePanelPropertyRow(props: {
   ) => Promise<unknown>;
 }) {
   const ctx = usePropertiesContext();
+  const assigneeEditor = useAssigneeEditor();
   if (
     ctx.entityType === 'TASK' &&
     (props.property.propertyDefinitionId === SYSTEM_PROPERTY_IDS.DEPENDS_ON ||
@@ -687,7 +754,7 @@ function SidePanelPropertyRow(props: {
             property={props.property}
             canEdit={
               ctx.canEdit &&
-              !isFrozenCompanyDealField(ctx.entityType, props.property)
+              !isReadOnlyCompanyDealField(ctx.entityType, props.property)
             }
             onSave={ctx.saveHandler.saveProperty}
           >
@@ -739,7 +806,12 @@ function SidePanelPropertyRow(props: {
                         <TaskSidePanelStatusEditor taskId={props.entityId} />
                       </Match>
                       <Match when={true}>
-                        <PropertyNS.PopoverEditor
+                        <Dynamic
+                          component={
+                            (isAssigneesProperty(props.property)
+                              ? assigneeEditor()
+                              : undefined) ?? PropertyNS.PopoverEditor
+                          }
                           entitySelfFilter={{
                             entityType: ctx.entityType,
                             blockId: props.entityId,
@@ -776,6 +848,43 @@ function SidePanelPropertyRow(props: {
             </PropertyRowActions.Root>
           </Show>
         </div>
+      </div>
+    </div>
+  );
+}
+
+function ReadOnlyPropertyRow(props: {
+  property: Property;
+  getEmptyLabel?: (property: Property) => JSX.Element | undefined;
+}) {
+  const empty = () => !hasValue(props.property);
+  return (
+    <div class="contents">
+      <span class="min-w-0 self-center truncate text-ink-muted">
+        {props.property.displayName}
+      </span>
+      <div class="flex min-w-0 max-w-full items-center self-center overflow-hidden">
+        <span class="inline-flex h-6 min-w-0 max-w-full items-center gap-1.5 px-2 text-xs text-ink-muted touch:h-9">
+          <Show
+            when={!empty()}
+            fallback={
+              <EmptyPropertyValue
+                property={props.property}
+                getEmptyLabel={props.getEmptyLabel}
+              />
+            }
+          >
+            <PropertyNS.Icon
+              property={props.property}
+              class="size-3 shrink-0"
+            />
+            <PropertyNS.Text
+              property={props.property}
+              fullUserName
+              class="min-w-0"
+            />
+          </Show>
+        </span>
       </div>
     </div>
   );
@@ -935,12 +1044,22 @@ function UserStackPill(props: {
   property: Property;
   getEmptyLabel?: (property: Property) => JSX.Element | undefined;
 }) {
-  const empty = () => !hasValue(props.property);
+  const ctx = usePropertiesContext();
+  // A task's or project's Assignees show the people here and the agent in
+  // its own pill after them.
+  const host = () =>
+    isAssigneesProperty(props.property)
+      ? agentAssigneeHost(ctx.entityType)
+      : undefined;
+  const shown = createMemo(() =>
+    host() ? withPeopleOnly(props.property) : props.property
+  );
+  const empty = () => !hasValue(shown());
 
-  return (
-    <PropertyNS.Tooltip property={props.property}>
+  const peoplePill = () => (
+    <PropertyNS.Tooltip property={shown()}>
       <Layer depth={2}>
-        <PropertyNS.Pill class="w-fit">
+        <PropertyNS.Pill class="w-fit" empty={host() ? empty() : undefined}>
           <Show
             when={!empty()}
             fallback={
@@ -950,15 +1069,40 @@ function UserStackPill(props: {
               />
             }
           >
-            <PropertyNS.UserStack property={props.property} maxUsers={3} />
+            <PropertyNS.UserStack property={shown()} maxUsers={3} />
             <span class="min-w-0 truncate">
-              <PropertyNS.Text property={props.property} />
+              <PropertyNS.Text property={shown()} />
             </span>
           </Show>
           <PropertyNS.Caret />
         </PropertyNS.Pill>
       </Layer>
     </PropertyNS.Tooltip>
+  );
+
+  return (
+    <Show when={host()} fallback={peoplePill()}>
+      {(agentHost) => (
+        <div class="flex min-w-0 flex-wrap items-center gap-1">
+          {peoplePill()}
+          <Layer depth={2}>
+            <Show
+              when={assignedAgentId(props.property)}
+              fallback={<AssignToAgentPill iconClass="touch:size-4" />}
+            >
+              {(agentId) => (
+                <AgentPill
+                  agentId={agentId()}
+                  host={agentHost()}
+                  nameOnly
+                  class="min-w-0"
+                />
+              )}
+            </Show>
+          </Layer>
+        </div>
+      )}
+    </Show>
   );
 }
 

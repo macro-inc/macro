@@ -161,7 +161,6 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
 | [`teammates/agent_egress/inbound`](teammates/agent_egress/inbound/AGENTS.md) (package `agent_egress_inbound`) | Part of `agent_egress`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`teammates/agent_egress/outbound`](teammates/agent_egress/outbound/AGENTS.md) (package `agent_egress_outbound`) | Part of `agent_egress`: the outbound adapters behind the core's ports: storage, queues and external clients. |
 | [`teammates/agent_git`](teammates/agent_git/AGENTS.md) | Agent teammates (`docs/design/agent-teammates.md`, "The repo"): exactly one bare git repo per agent user, served over smart HTTP behind Macro auth, plus the internal … |
-| [`teammates/agent_git/cli`](teammates/agent_git/cli/AGENTS.md) |  |
 | [`teammates/agent_git/core`](teammates/agent_git/core/AGENTS.md) (package `agent_git_core`) | Part of `agent_git`: the domain: models, ports and services. No I/O. |
 | [`teammates/agent_git/inbound`](teammates/agent_git/inbound/AGENTS.md) (package `agent_git_inbound`) | Part of `agent_git`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
 | [`teammates/agent_git/outbound`](teammates/agent_git/outbound/AGENTS.md) (package `agent_git_outbound`) | Part of `agent_git`: the outbound adapters behind the core's ports: storage, queues and external clients. |

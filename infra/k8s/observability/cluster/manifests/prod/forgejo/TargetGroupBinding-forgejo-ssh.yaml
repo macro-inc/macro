@@ -1,0 +1,12 @@
+apiVersion: elbv2.k8s.aws/v1beta1
+kind: TargetGroupBinding
+metadata:
+  annotations:
+    argocd.argoproj.io/sync-options: SkipDryRunOnMissingResource=true
+  name: forgejo-ssh
+spec:
+  serviceRef:
+    name: forgejo-ssh
+    port: 22
+  targetGroupName: obs-k8s-forgejo-ssh
+  targetType: ip

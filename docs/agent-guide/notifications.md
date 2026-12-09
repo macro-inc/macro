@@ -34,7 +34,8 @@ Each list row is one row of the server's notification inbox
 (`user.notificationInbox`): an email thread, a channel's top-level messages, one
 top-level message with everything about it (its replies, mentions and reactions,
 once there is more than one thing), an entity's comments, a task assignment, a
-pull request, a calendar event, an access request or grant, or an agent session.
+pull request, a calendar event, an access request or grant, an agent session,
+or the new members of one team. Expand a team row to see the individual joins.
 A top-level message that mentions you has its own row, with its thread; an
 entity's comments stay on one row even when one mentions you. The server decides
 all of this (`crates/notifications/notification_inbox/core/src/rows.rs`), so live updates and
@@ -116,7 +117,9 @@ alternate key opens a new split, a project's at that message, or moves a split
 already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
 open preview and the list's focus move to the next row, so `e` again completes
-that one and the arrows go on from it. A toast offers **Undo**, as does
+that one and the arrows go on from it. A previewed email's checkmark, and `e` inside
+the thread, are the row's Mark done: they archive the thread and move on the
+same way. A toast offers **Undo**, as does
 `⌘Z`/`Ctrl+Z`. A new notification in a done row brings it back. An empty inbox
 reads **You’re all caught up**; with nothing chosen the pane reads **No
 notification selected**.
@@ -502,6 +505,14 @@ Desktop and mobile share this scale, with accessibility text scaling preserved.
 
 Desktop channel and AI composers use an `Attach files` paperclip that opens the file picker directly, without a plus menu. Comment composers open the image picker directly. Channels and DMs always open in message mode; create tasks through the task creation dialog. Shift+Enter, including an empty new line, expands channel and AI inputs so text starts above the toolbar at the left inset. Sent AI message bubbles use the ink fill with a contrasting foreground in each theme.
 
+### New team members
+
+Team owners and admins receive a notification when someone joins their team.
+The row names the member and team and shows how they joined. Multiple joins
+for the same team stack together. Open the row to go to that team's
+**Settings → Team → Members**. Turn off **Settings → Notifications → Team →
+Member joins** to stop future alerts.
+
 ### Macro computer agent sign-ins
 
 `agent_sign_in_expiry` notifications (inbox, browser, and phone push) carry the
@@ -703,12 +714,7 @@ items still arrive. The schedule is saved on this device with the sound
 settings, so a phone and a computer can differ. A sound preview still plays.
 Mobile push sent while the app is not open is unchanged.
 
-The backend-free desktop/phone regression drives the real settings section,
-persistence, previews, and delivery through a stand-in notification feed:
-`bunx playwright test --config src/features/notification-sounds/browser-test/playwright.config.ts`
-(from `apps/web`). It also checks that taps start no `AudioContext` while
-sounds are off, that one runs once they are on, and that it suspends while
-the page is hidden and when a stand-in call ends. To check real delivery, turn sounds on, click anywhere in
+To check delivery, turn sounds on, click anywhere in
 Macro, and trigger a mention from another session; then turn Mentions off and
 check that the next mention is quiet.
 
