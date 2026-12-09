@@ -27,6 +27,8 @@ export type WorkRequest = {
   readonly priority?: Priority;
   /** Whether it needs the computer (the browser, a CAPTCHA, the desktop). One such task runs at a time. */
   readonly computer?: boolean;
+  /** Runtime-owned follow-up (e.g. an unanswered-reply rescue): still reports back where asked, without creating a Macro task. */
+  readonly internal?: boolean;
 };
 
 /** Whether the acknowledgement reached the conversation. */

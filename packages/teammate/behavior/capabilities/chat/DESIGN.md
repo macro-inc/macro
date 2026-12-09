@@ -67,8 +67,8 @@ owner, and it needs nothing but `MACRO_API_KEY`: sending, reading, the relevance
    (`receipts.ts`, `state/run/chat/receipts`); the turn reads its own wake's receipts
    (`agent/wakes.ts` joins the conversation to its wake), so another wake posting in the same DM
    never counts as this turn's answer. A run that sent nothing, and either failed or had a DM or
-   an @mention to answer, is pushed to `unanswered`, and the later area hands a run of its own
-   the task of answering it.
+   an @mention to answer, is pushed to `unanswered`, and the later area hands an internal job
+   (no Macro task) the work of answering it.
 6. **Tasks** (`capabilities/later`, `capabilities/jobs`). A task is a job digest in the agent's
    repository (`.jobs/<id>.md`, committed and pushed in batches by the heartbeat's
    committer, indexed by agent_git for the dashboard): what was asked, the acknowledgement, the

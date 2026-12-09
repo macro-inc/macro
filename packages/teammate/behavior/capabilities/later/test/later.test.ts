@@ -43,6 +43,7 @@ import {
 import { laterContext } from '../context.ts';
 import {
   cancelJob,
+  doLater,
   finishTask,
   later,
   laterModule,
@@ -1211,12 +1212,80 @@ test('a rescue forgets the messages it answers only once its job is saved', asyn
   await rescue(conversation, { work: context.work, history });
   expect(answered).toEqual(['m1']);
   // Its name is said to whoever wrote (a quiet run's notice, the fallback
-  // line, its Macro task), so it is theirs to read, not the runtime's.
-  const label = (await digestOf(context, 'j1')).label;
-  expect(label).toBe('reply to your message');
-  expect(quietText(label, 10)).toBe(
+  // line), so it is theirs to read, not the runtime's. Being internal, it
+  // creates no Macro task.
+  const digest = await digestOf(context, 'j1');
+  expect(digest.label).toBe('reply to your message');
+  expect(digest.asker).toEqual({ channelId: 'dm1' });
+  expect(digest.macroTaskId).toBeUndefined();
+  expect(context.taskCalls).toEqual([]);
+  expect(quietText(digest.label, 10)).toBe(
     "Still on \"reply to your message\", but I haven't made visible progress in 10 minutes. I'll tell you when I'm past it or if I'm stuck."
   );
+});
+
+test('a rescue creates no Macro task, keeps its reply target and quiet watchdog, and still answers', async () => {
+  const conversation = {
+    channelId: 'c1',
+    channel: 'general',
+    messages: [
+      {
+        id: 'm1',
+        root: 'm1',
+        thread: null,
+        dm: false,
+        from: 'Ada',
+        sender_id: 'u1',
+        at: start,
+        text: 'hello',
+        channel_id: 'c1',
+        channel: 'general',
+        mentioned: true,
+        p: {},
+      },
+    ],
+  };
+  const history = { answered: async () => {} };
+  const context = area({
+    wake: async () => {
+      // Quiet watchdog still posts to the conversation's thread with the label.
+      context.clock.advance(10 * 60_000);
+      expect(await checkQuiet(context, `${quietPrefix}j1`)).toBe('quiet');
+      await finishTask(context, {
+        taskId: 'j1',
+        outcome: 'done',
+        text: 'Here is the answer.',
+      });
+      return { kind: 'done', reply: 'ok' };
+    },
+  });
+  await rescue(conversation, { work: context.work, history });
+  const digest = await digestOf(context, 'j1');
+  expect(digest.asker).toEqual({ channelId: 'c1', root: 'm1' });
+  expect(digest.macroTaskId).toBeUndefined();
+  await syncTasks(context, (await context.jobs.list()).digests);
+  await runAll(context);
+  await syncTasks(context, (await context.jobs.list()).digests);
+  expect(context.taskCalls).toEqual([]);
+  expect(context.timerCalls).toEqual([]);
+  expect(
+    context.posted.map(({ channelId, root, text }) => ({
+      channelId,
+      root,
+      text,
+    }))
+  ).toEqual([
+    {
+      channelId: 'c1',
+      root: 'm1',
+      text: "Still on \"reply to your message\", but I haven't made visible progress in 10 minutes. I'll tell you when I'm past it or if I'm stuck.",
+    },
+    {
+      channelId: 'c1',
+      root: 'm1',
+      text: 'Here is the answer.',
+    },
+  ]);
 });
 
 test('a run whose start or end throws still frees the slot for the next job', async () => {
@@ -1317,16 +1386,25 @@ test("a job someone asked for is a Macro task of the teammate's own, which follo
       return { kind: 'done', reply: 'ok' };
     },
   });
-  await context.work.start({
+  await doLater(context, {
     task: 'Sign up.',
     label: 'sign up',
     channelId: 'dm1',
     ack: 'On it.',
   });
   // Nobody asked: no task.
-  await context.work.start({ task: 'tidy', label: 'tidy' });
+  await doLater(context, { task: 'tidy', label: 'tidy' });
+  // Internal follow-up: reports back where asked, but no Macro task.
+  await context.work.start({
+    task: 'Answer unread notes.',
+    label: 'answer messages for "sign up"',
+    channelId: 'dm1',
+    internal: true,
+  });
   expect((await digestOf(context, 'j1')).macroTaskId).toBe('t1');
   expect((await digestOf(context, 'j2')).macroTaskId).toBeUndefined();
+  expect((await digestOf(context, 'j3')).macroTaskId).toBeUndefined();
+  expect((await digestOf(context, 'j3')).asker).toEqual({ channelId: 'dm1' });
   await syncTasks(context, (await context.jobs.list()).digests);
   await runAll(context);
   await syncTasks(context, (await context.jobs.list()).digests);

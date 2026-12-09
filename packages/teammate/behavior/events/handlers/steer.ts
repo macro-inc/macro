@@ -28,10 +28,11 @@ export type Orphans = Pick<Base, 'trace'> & {
 };
 
 /**
- * A job that finished before reading messages passed on to it: a run of its
- * own answers them where the job reported back, so nobody who was told
- * "passed on" is left waiting. Notes about the computer are only dropped.
- * A job that stopped on a blocker keeps its notes for its next run.
+ * A job that finished before reading messages passed on to it: an internal
+ * run of its own answers them where the job reported back (without creating a
+ * Macro task), so nobody who was told "passed on" is left waiting. Notes about
+ * the computer are only dropped. A job that stopped on a blocker keeps its
+ * notes for its next run.
  */
 export const answerOrphans = async (
   job: Job,
@@ -62,6 +63,7 @@ export const answerOrphans = async (
           ...orphanedWork(job, orphans),
           channelId: job.channelId,
           ...(job.root === undefined ? {} : { root: job.root }),
+          internal: true,
         });
         span.set('agent.note.answered_by', id);
       } catch (error) {

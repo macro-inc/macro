@@ -39,9 +39,10 @@ that started it, so this stays right if jobs come to run side by side.
    answers too. Anything else about a running job goes through the reply
    run's `steerJob`.
 4. A job that finished (done or failed) with messages unread: they are set
-   aside and answered by a job of their own where it reported back
-   (`answerOrphans`, `events/handlers/steer.ts`, span `agent.note.orphaned`).
-   A job waiting on a person keeps them for its next run.
+   aside and answered by an internal job (no Macro task) of their own where it
+   reported back (`answerOrphans`, `events/handlers/steer.ts`, span
+   `agent.note.orphaned`). A job waiting on a person keeps them for its next
+   run.
 5. At the agent's start, before any wake (`agent.start.steer`), the records
    of an earlier process's wakes go: they are not running. Notes stay.
 6. A note telling a running job to stop (from its owner, or whoever asked)

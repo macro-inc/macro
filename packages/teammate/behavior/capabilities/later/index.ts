@@ -134,6 +134,7 @@ export const later = ({
       span.set('agent.task.reports_back', asked.channelId !== undefined);
       if (asked.channelId !== undefined)
         span.set('chat.channel_id', asked.channelId);
+      if (asked.internal === true) span.set('agent.task.internal', true);
       const traceparent = span.traceparent();
       const digest = created({
         id: jobId,
@@ -169,9 +170,15 @@ export const later = ({
         } catch {
           span.set('agent.task.ack_unrecorded', true);
         }
-      // Someone asked: the work is a Macro task of the teammate's own. A
-      // task that can't be made leaves the job as it is, said on the span.
-      if (tasks !== undefined && asked.channelId !== undefined)
+      // Someone asked: the work is a Macro task of the teammate's own, unless
+      // it is internal runtime follow-up (an unanswered-reply rescue or
+      // orphaned steering messages). A task that can't be made leaves the job
+      // as it is, said on the span.
+      if (
+        tasks !== undefined &&
+        asked.channelId !== undefined &&
+        asked.internal !== true
+      )
         try {
           const taskId = await tasks.create(
             taskTitle(asked.label),
