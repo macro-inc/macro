@@ -154,6 +154,8 @@ export type QueueAttemptContext = AttemptToken & {
   /** Transport-only metadata; urql drops the response on error-free payloads. */
   response?: Response;
   telemetry?: MutationAttemptTelemetry;
+  /** Replayed from the queue: no caller waits for its result. */
+  replayed?: boolean;
 };
 
 function claimOf(token: AttemptToken): MutationClaim {
@@ -373,6 +375,7 @@ export type MutationQueueRunnerDeps = {
     | 'onMutationAttemptResult'
     | 'shouldRetryMutation'
     | 'onCacheError'
+    | 'onQueuedMutationRolledBack'
     | 'mutationQueueTelemetry'
   >;
   /** Lease owner for this exchange's claims, and other owners' liveness. */
@@ -789,6 +792,7 @@ export function createMutationQueueRunner(
       );
     } else {
       let replayOperation: Operation | undefined;
+      attempt.replayed = true;
       attemptTelemetry.sent('replay', admissionTrace);
       // No caller is left to name a trace, so the reads the reply starts
       // join this attempt's.
@@ -835,6 +839,7 @@ export function createMutationQueueRunner(
               deps.revalidate(rolledBack.revalidations ?? [], replayOperation),
               'graphql-cache-mutation-queue'
             );
+            reportRolledBack(attempt);
           }
         } finally {
           if (transition(attempt, IDLE)) scheduleDrain();
@@ -1318,6 +1323,19 @@ export function createMutationQueueRunner(
     return await routed;
   }
 
+  /**
+   * A replayed write's caller took it as queued, so it showed the change as
+   * made: only the app is left to say the server refused it.
+   */
+  function reportRolledBack(attempt: QueueAttemptContext): void {
+    if (!attempt.replayed || !attempt.mutation) return;
+    try {
+      options.onQueuedMutationRolledBack?.(attempt.mutation);
+    } catch {
+      // Telling the user cannot undo the rollback.
+    }
+  }
+
   async function settle(
     networkResult: OperationResult,
     attempt: QueueAttemptContext
@@ -1466,6 +1484,7 @@ export function createMutationQueueRunner(
               deps.revalidate(rolledBack.revalidations ?? [], op),
               'graphql-cache-mutation-queue'
             );
+            reportRolledBack(attempt);
           }
         }
       } else {
