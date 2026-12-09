@@ -246,13 +246,89 @@ fn company_ids_all_nil(filter: Option<&Expr<CrmCompanyLiteral>>) -> bool {
     !ids.is_empty() && ids.iter().all(Uuid::is_nil)
 }
 
+/// Whether a document filter names `record`.
+fn names_record(expr: &Expr<DocumentLiteral>, record: CrmAssociation) -> bool {
+    match expr {
+        Expr::Literal(DocumentLiteral::CrmAssociated(candidate)) => *candidate == record,
+        Expr::Literal(_) => false,
+        Expr::And(a, b) | Expr::Or(a, b) => names_record(a, record) || names_record(b, record),
+        Expr::Not(a) => names_record(a, record),
+    }
+}
+
 /// Whether a document filter names the activity scope.
 fn names_activity(expr: &Expr<DocumentLiteral>) -> bool {
-    match expr {
-        Expr::Literal(DocumentLiteral::CrmAssociated(CrmAssociation::Activity)) => true,
-        Expr::Literal(_) => false,
-        Expr::And(a, b) | Expr::Or(a, b) => names_activity(a) || names_activity(b),
-        Expr::Not(a) => names_activity(a),
+    names_record(expr, CrmAssociation::Activity)
+}
+
+/// What a request reads for a specific CRM record (`Company`, `Contact`, or
+/// `Activity` when database rows force the record path). Any Soup leg pinned
+/// to the nil id returns nothing whatever it is constrained to, so property
+/// edges only that leg would consume — and `comms` reference edges when every
+/// reference-consuming leg is excluded — are skipped.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct RecordReads {
+    pub entity_types: Vec<PropertyEntityType>,
+    pub custom_task_properties: bool,
+    pub references: bool,
+}
+
+impl RecordReads {
+    pub(super) fn of(ast: &EntityFilterAst, record: CrmAssociation) -> Self {
+        let filter = Some(ast);
+        let top_level = ast.crm_association == Some(record);
+        let in_documents = ast
+            .document_filter
+            .as_deref()
+            .is_some_and(|expr| names_record(expr, record));
+        let documents = (top_level || in_documents) && !exclusions::document(filter);
+        let initiatives = top_level
+            && item_filters::ast::initiative::initiatives_requested(
+                ast.initiative_filter.as_deref(),
+            );
+        let calls = top_level && !exclusions::call(filter);
+        let contacts = top_level && ast.crm_contact_filter.is_some();
+        let companies = top_level && !company_ids_all_nil(ast.crm_company_filter.as_deref());
+        let channel_threads = top_level && !exclusions::channel_thread(filter);
+
+        let mut entity_types = Vec::new();
+        if documents {
+            entity_types.extend([PropertyEntityType::Document, PropertyEntityType::Task]);
+        }
+        if top_level {
+            for (included, entity_type) in [
+                (!exclusions::email(filter), PropertyEntityType::Thread),
+                (!exclusions::chat(filter), PropertyEntityType::Chat),
+                (!exclusions::project(filter), PropertyEntityType::Project),
+                (!exclusions::channel(filter), PropertyEntityType::Channel),
+                (calls, PropertyEntityType::CallRecord),
+                (
+                    !exclusions::calendar_event(filter),
+                    PropertyEntityType::CalendarEvent,
+                ),
+                (initiatives, PropertyEntityType::Initiative),
+                (
+                    item_filters::ast::database_row::database_rows_requested(
+                        ast.database_row_filter.as_deref(),
+                    ),
+                    PropertyEntityType::DatabaseRow,
+                ),
+                (contacts, PropertyEntityType::Contact),
+                (companies, PropertyEntityType::Company),
+            ] {
+                if included {
+                    entity_types.push(entity_type);
+                }
+            }
+        }
+
+        let is_record = record != CrmAssociation::Activity;
+        Self {
+            entity_types,
+            custom_task_properties: is_record && documents,
+            references: is_record
+                && (documents || channel_threads || initiatives || calls || companies || contacts),
+        }
     }
 }
 
@@ -549,8 +625,10 @@ where
                 activity_email = email;
                 entities
             } else {
-                let (association, entities) =
-                    self.resolve_record(user, access.as_ref(), record).await?;
+                let record_reads = RecordReads::of(ast, record);
+                let (association, entities) = self
+                    .resolve_record(user, access.as_ref(), record, &record_reads)
+                    .await?;
                 if record == CrmAssociation::Activity {
                     activity_email = participant_tree(&association);
                 }
@@ -610,37 +688,43 @@ where
         Ok((email, entities))
     }
 
-    /// A record's entities from its ids: their property edges and, for a
-    /// company or contact, the references to them.
+    /// A record's entities from its ids: only the property edges and
+    /// references `reads` shows the request can consume.
     async fn resolve_record(
         &self,
         user: &MacroUserIdStr<'_>,
         access: Option<&CrmTeamReceipt<MemberTeamRole>>,
         record: CrmAssociation,
+        reads: &RecordReads,
     ) -> Result<(CrmRecordAssociation, AssociatedEntities), SoupErr> {
         let association = self
             .crm_service
             .resolve_association(user.as_ref(), access, record)
             .await
             .map_err(crm_error)?;
-        let targets = reference_targets(&association);
-        // A record lists the tasks whose own custom properties name it. The
-        // activity scope matches the built-in properties only.
-        let custom_task_properties = record != CrmAssociation::Activity;
+        let targets = if reads.references {
+            reference_targets(&association)
+        } else {
+            Vec::new()
+        };
         let (property_edges, reference_sources) = tokio::join!(
             async {
+                if reads.entity_types.is_empty() {
+                    return Ok(Vec::new());
+                }
                 self.soup_storage
                     .crm_property_edges(
                         &association.company_ids,
                         &association.contact_ids,
-                        custom_task_properties,
+                        &reads.entity_types,
+                        reads.custom_task_properties,
                     )
                     .await
                     .map_err(anyhow::Error::from)
                     .map_err(SoupErr::from)
             },
             async {
-                if record == CrmAssociation::Activity {
+                if !reads.references {
                     return Ok(Vec::new());
                 }
                 self.comms_service

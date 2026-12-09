@@ -56,6 +56,10 @@ struct QueryParams {
     project_scope: Option<ProjectScope>,
 }
 
+/// Cap on an explicit `ThreadId` whitelist bound into `unnest($ids::uuid[])`,
+/// keeping worst-case primary-key probes bounded on a single page read.
+const MAX_WANTED_THREAD_IDS: usize = 10_000;
+
 /// See [`QueryParams::project_scope`].
 struct ProjectScope {
     project_ids: Vec<String>,
@@ -67,6 +71,7 @@ enum ThreadCandidateSource {
     Owned,
     Shared,
     Project,
+    WantedId,
 }
 
 /// `email_user_history` (`uh`) only drives ordering/cursoring for the
@@ -94,13 +99,20 @@ fn uses_view_history(ast: &Expr<EmailLiteral>, sort_method_str: &str) -> bool {
     sort_uses_view_history(sort_method_str) || filter_uses_view_history(ast)
 }
 
-/// Pushes the `user_source_ids AS (…), SharedEmailThreads AS (…)` CTE pair
-/// (without the leading `WITH` keyword and without trailing comma) into the
-/// builder. Caller is responsible for emitting the `WITH` keyword and any
-/// commas between sibling CTEs.
-fn push_shared_cte(builder: &mut QueryBuilder<'static, Postgres>, params: &QueryParams) {
+/// Pushes `user_source_ids AS MATERIALIZED (…)` (without leading `WITH` or
+/// trailing comma) for per-thread `entity_access` checks.
+fn push_user_source_ids_cte(
+    builder: &mut QueryBuilder<'static, Postgres>,
+    params: &QueryParams,
+    materialized: bool,
+) {
+    builder.push(if materialized {
+        "user_source_ids AS MATERIALIZED ("
+    } else {
+        "user_source_ids AS ("
+    });
     builder.push(
-        r#"user_source_ids AS (
+        r#"
             SELECT cp.channel_id::text as source_id FROM comms_channel_participants cp
                 WHERE cp.user_id = "#,
     );
@@ -120,7 +132,18 @@ fn push_shared_cte(builder: &mut QueryBuilder<'static, Postgres>, params: &Query
     builder.push_bind(params.user_id.clone());
     builder.push(
         r#"
-        ),
+        )"#,
+    );
+}
+
+/// Pushes the `user_source_ids AS (…), SharedEmailThreads AS (…)` CTE pair
+/// (without the leading `WITH` keyword and without trailing comma) into the
+/// builder. Caller is responsible for emitting the `WITH` keyword and any
+/// commas between sibling CTEs.
+fn push_shared_cte(builder: &mut QueryBuilder<'static, Postgres>, params: &QueryParams) {
+    push_user_source_ids_cte(builder, params, false);
+    builder.push(
+        r#",
         SharedEmailThreads AS (
             SELECT entity_id AS thread_id
             FROM entity_access
@@ -230,6 +253,9 @@ fn push_source_scope(
                 builder.push_bind(params.link_ids.clone());
                 builder.push("))");
             }
+        }
+        ThreadCandidateSource::WantedId => {
+            builder.push("TRUE");
         }
     }
 }
@@ -482,7 +508,8 @@ fn push_candidate_body(
     source: ThreadCandidateSource,
     links: LinkScope,
 ) {
-    let pick_preview = picks_preview_in_candidates(view, email_filter, params);
+    let pick_preview = !matches!(source, ThreadCandidateSource::WantedId)
+        && picks_preview_in_candidates(view, email_filter, params);
     let defer_uh = !uses_view_history(email_filter, &params.sort_method_str);
     // All Mail displays the latest eligible message date, even when a newer
     // junk/trash message or a read-state write updates the thread metadata.
@@ -575,6 +602,11 @@ fn push_candidate_body(
         super::folders::push_folder_threads(builder, view, |builder| {
             push_source_scope(builder, params, source, links);
         });
+    } else if matches!(source, ThreadCandidateSource::WantedId) {
+        // Fence `email_threads_pkey` before `effective_filter` so an `Owner`
+        // (`t.link_id = $owner`) or `ProjectId` term cannot hijack the scan
+        // onto `idx_email_threads_link_id` when statistics are stale.
+        builder.push(" FROM (SELECT * FROM email_threads WHERE id = wanted.id OFFSET 0) t ");
     } else {
         builder.push(" FROM email_threads t ");
     }
@@ -766,8 +798,19 @@ fn push_page_tail(
     params: &QueryParams,
     defer_uh: bool,
 ) {
+    push_page_tail_with(builder, view, email_filter, params, defer_uh, true);
+}
+
+fn push_page_tail_with(
+    builder: &mut QueryBuilder<'static, Postgres>,
+    view: &PreviewView,
+    email_filter: &Expr<EmailLiteral>,
+    params: &QueryParams,
+    defer_uh: bool,
+    allow_candidate_preview: bool,
+) {
     builder.push(") AS t");
-    if picks_preview_in_candidates(view, email_filter, params) {
+    if allow_candidate_preview && picks_preview_in_candidates(view, email_filter, params) {
         builder.push(
             r#"
         -- Step 2: the preview message was picked with the candidate
@@ -820,6 +863,190 @@ fn push_page_tail(
     );
 }
 
+/// Candidate selection when top-level `ThreadId` conjuncts already name the
+/// exact thread set: probe `email_threads_pkey` once per id behind `OFFSET 0`
+/// and check viewer access per matched row behind `OFFSET 0`, avoiding both
+/// full-mailbox scans under `OR` filters and `SharedEmailThreads` scans of
+/// every thread shared with the viewer.
+fn push_wanted_threads_candidate_select(
+    builder: &mut QueryBuilder<'static, Postgres>,
+    view: &PreviewView,
+    effective_filter: &Expr<EmailLiteral>,
+    params: &QueryParams,
+    sort_ts_field: &str,
+    wanted_ids: &[Uuid],
+) {
+    builder.push(
+        r#"
+                SELECT wanted_thread.*
+                FROM unnest("#,
+    );
+    builder.push_bind(wanted_ids.to_vec());
+    builder.push(
+        r#"::uuid[]) AS wanted(id)
+                CROSS JOIN LATERAL ("#,
+    );
+    push_candidate_body(
+        builder,
+        view,
+        effective_filter,
+        params,
+        sort_ts_field,
+        ThreadCandidateSource::WantedId,
+        LinkScope::All,
+    );
+    builder.push(
+        r#"
+                    OFFSET 0
+                ) AS wanted_thread
+                WHERE "#,
+    );
+
+    let push_owned = |b: &mut QueryBuilder<'static, Postgres>| {
+        b.push("wanted_thread.link_id = ANY(");
+        b.push_bind(params.link_ids.clone());
+        b.push(")");
+    };
+    let push_shared = |b: &mut QueryBuilder<'static, Postgres>| {
+        b.push(
+            r#"EXISTS (
+                        SELECT 1 FROM entity_access ea
+                        WHERE ea.entity_id = wanted_thread.id
+                          AND ea.entity_type = 'email_thread'
+                          AND ea.source_id = ANY(ARRAY(SELECT source_id FROM user_source_ids))
+                        OFFSET 0
+                    )"#,
+        );
+    };
+    let push_project = |b: &mut QueryBuilder<'static, Postgres>, scope: &ProjectScope| {
+        b.push("(wanted_thread.project_id = ANY(");
+        b.push_bind(scope.project_ids.clone());
+        b.push(
+            r#") AND EXISTS (
+                        SELECT 1 FROM entity_access pea
+                        WHERE pea.entity_id::text = wanted_thread.project_id
+                          AND pea.entity_type = 'project'
+                          AND pea.source_id = ANY("#,
+        );
+        b.push_bind(scope.source_ids.clone());
+        b.push(
+            r#")
+                        OFFSET 0
+                    ))"#,
+        );
+    };
+
+    match (params.shared, params.project_scope.as_ref()) {
+        (SharedEmailFilter::Exclude, None) => push_owned(builder),
+        (SharedEmailFilter::Exclude, Some(scope)) => {
+            builder.push("(");
+            push_owned(builder);
+            builder.push(" OR ");
+            push_project(builder, scope);
+            builder.push(")");
+        }
+        (SharedEmailFilter::Include, None) => {
+            builder.push("(");
+            push_owned(builder);
+            builder.push(" OR ");
+            push_shared(builder);
+            builder.push(")");
+        }
+        (SharedEmailFilter::Include, Some(scope)) => {
+            builder.push("(");
+            push_owned(builder);
+            builder.push(" OR ");
+            push_shared(builder);
+            builder.push(" OR ");
+            push_project(builder, scope);
+            builder.push(")");
+        }
+        (SharedEmailFilter::Only, None) => {
+            builder.push("(NOT (");
+            push_owned(builder);
+            builder.push(") AND ");
+            push_shared(builder);
+            builder.push(")");
+        }
+        (SharedEmailFilter::Only, Some(scope)) => {
+            builder.push("(NOT (");
+            push_owned(builder);
+            builder.push(") AND (");
+            push_shared(builder);
+            builder.push(" OR ");
+            push_project(builder, scope);
+            builder.push("))");
+        }
+    }
+}
+
+/// Top-level `ThreadId` disjunctions that pin a query to an explicit id set,
+/// paired with the remaining filter expression after stripping those conjuncts.
+fn extract_wanted_thread_ids(
+    ast: &Expr<EmailLiteral>,
+) -> Option<(Vec<Uuid>, Option<Expr<EmailLiteral>>)> {
+    fn collect_disjunction(expr: &Expr<EmailLiteral>) -> Option<Vec<Uuid>> {
+        let mut stack = vec![expr];
+        let mut ids = Vec::new();
+        while let Some(node) = stack.pop() {
+            match node {
+                Expr::Literal(EmailLiteral::ThreadId(id)) => {
+                    if !id.is_nil() {
+                        ids.push(*id);
+                    }
+                }
+                Expr::Or(left, right) => {
+                    stack.push(right);
+                    stack.push(left);
+                }
+                _ => return None,
+            }
+        }
+        let mut seen = HashSet::with_capacity(ids.len());
+        let mut deduped: Vec<Uuid> = ids.into_iter().filter(|id| seen.insert(*id)).collect();
+        if deduped.len() > MAX_WANTED_THREAD_IDS {
+            // Keep the tail of chronologically ordered BTreeSet whitelists
+            // (newest UUIDv7 ids) when capping pathological edge counts.
+            let drop_prefix = deduped.len() - MAX_WANTED_THREAD_IDS;
+            deduped.drain(..drop_prefix);
+        }
+        Some(deduped)
+    }
+
+    fn split(expr: &Expr<EmailLiteral>) -> (Option<Vec<Uuid>>, Option<Expr<EmailLiteral>>) {
+        if let Some(ids) = collect_disjunction(expr) {
+            return (Some(ids), None);
+        }
+        if let Expr::And(left, right) = expr {
+            let (left_ids, left_rest) = split(left);
+            let (right_ids, right_rest) = split(right);
+            let ids = match (left_ids, right_ids) {
+                (Some(left_ids), Some(right_ids)) => {
+                    let right_set: HashSet<Uuid> = right_ids.into_iter().collect();
+                    Some(
+                        left_ids
+                            .into_iter()
+                            .filter(|id| right_set.contains(id))
+                            .collect(),
+                    )
+                }
+                (Some(ids), None) | (None, Some(ids)) => Some(ids),
+                (None, None) => None,
+            };
+            let rest = match (left_rest, right_rest) {
+                (Some(l), Some(r)) => Some(Expr::and(l, r)),
+                (Some(r), None) | (None, Some(r)) => Some(r),
+                (None, None) => None,
+            };
+            return (ids, rest);
+        }
+        (None, Some(expr.clone()))
+    }
+
+    let (ids, rest) = split(ast);
+    ids.map(|ids| (ids, rest))
+}
+
 /// Builds a dynamic email thread query with filters applied.
 /// All user-controlled values are parameterized via `push_bind`.
 fn build_query(
@@ -831,11 +1058,24 @@ fn build_query(
         view,
         PreviewView::StandardLabel(PreviewViewStandardLabel::Trash)
     );
+    let wanted_split = (params.team_id.is_none() && !super::folders::is_folder(view))
+        .then(|| extract_wanted_thread_ids(email_filter))
+        .flatten();
+    let stripped_filter;
+    let (wanted_thread_ids, effective_filter) = if let Some((wanted_ids, rest_filter)) =
+        wanted_split
+    {
+        stripped_filter = rest_filter.unwrap_or(Expr::Literal(EmailLiteral::Shared(params.shared)));
+        (Some(wanted_ids), &stripped_filter)
+    } else {
+        (None, email_filter)
+    };
+
     let sort_ts_field = get_sort_timestamp_field(view);
     // When neither ordering nor filtering needs view history, the
     // `email_user_history` join is pushed past the candidate `LIMIT` so it
     // runs once per returned row instead of once per candidate thread.
-    let defer_uh = !uses_view_history(email_filter, &params.sort_method_str);
+    let defer_uh = !uses_view_history(effective_filter, &params.sort_method_str);
 
     let needs_shared_cte = !matches!(params.shared, SharedEmailFilter::Exclude);
     // All Mail keeps its index-driven address prefilter as well as the exact
@@ -861,7 +1101,7 @@ fn build_query(
             None => Some(params.link_ids.as_slice()),
         })
         .flatten();
-        build_matching_threads_ctes(email_filter, &params.resolved, link_scope)
+        build_matching_threads_ctes(effective_filter, &params.resolved, link_scope)
     };
 
     let mut builder = sqlx::QueryBuilder::new("");
@@ -876,7 +1116,11 @@ fn build_query(
             if needs_comma {
                 builder.push(",\n        ");
             }
-            push_shared_cte(&mut builder, &params);
+            if wanted_thread_ids.is_some() {
+                push_user_source_ids_cte(&mut builder, &params, true);
+            } else {
+                push_shared_cte(&mut builder, &params);
+            }
             needs_comma = true;
         }
         if let Some(ctes) = matching_threads {
@@ -923,24 +1167,61 @@ fn build_query(
         );
     }
 
-    match params.shared {
-        SharedEmailFilter::Exclude => push_thread_candidate_select(
+    if let Some(wanted_ids) = wanted_thread_ids.as_deref() {
+        push_wanted_threads_candidate_select(
             &mut builder,
             view,
-            email_filter,
+            effective_filter,
             &params,
             sort_ts_field,
-            ThreadCandidateSource::Owned,
-        ),
-        SharedEmailFilter::Include => {
-            push_thread_candidate_select(
+            wanted_ids,
+        );
+    } else {
+        match params.shared {
+            SharedEmailFilter::Exclude => push_thread_candidate_select(
                 &mut builder,
                 view,
-                email_filter,
+                effective_filter,
                 &params,
                 sort_ts_field,
                 ThreadCandidateSource::Owned,
-            );
+            ),
+            SharedEmailFilter::Include => {
+                push_thread_candidate_select(
+                    &mut builder,
+                    view,
+                    effective_filter,
+                    &params,
+                    sort_ts_field,
+                    ThreadCandidateSource::Owned,
+                );
+                builder.push(
+                    r#"
+                UNION
+                "#,
+                );
+                push_thread_candidate_select(
+                    &mut builder,
+                    view,
+                    effective_filter,
+                    &params,
+                    sort_ts_field,
+                    ThreadCandidateSource::Shared,
+                );
+            }
+            SharedEmailFilter::Only => push_thread_candidate_select(
+                &mut builder,
+                view,
+                effective_filter,
+                &params,
+                sort_ts_field,
+                ThreadCandidateSource::Shared,
+            ),
+        }
+
+        // Project-scoped source is additive: callers without project access
+        // still get their own (and shared) threads from the branches above.
+        if params.project_scope.is_some() {
             builder.push(
                 r#"
                 UNION
@@ -949,38 +1230,12 @@ fn build_query(
             push_thread_candidate_select(
                 &mut builder,
                 view,
-                email_filter,
+                effective_filter,
                 &params,
                 sort_ts_field,
-                ThreadCandidateSource::Shared,
+                ThreadCandidateSource::Project,
             );
         }
-        SharedEmailFilter::Only => push_thread_candidate_select(
-            &mut builder,
-            view,
-            email_filter,
-            &params,
-            sort_ts_field,
-            ThreadCandidateSource::Shared,
-        ),
-    }
-
-    // Project-scoped source is additive: callers without project access
-    // still get their own (and shared) threads from the branches above.
-    if params.project_scope.is_some() {
-        builder.push(
-            r#"
-                UNION
-                "#,
-        );
-        push_thread_candidate_select(
-            &mut builder,
-            view,
-            email_filter,
-            &params,
-            sort_ts_field,
-            ThreadCandidateSource::Project,
-        );
     }
 
     if let Some(team_id) = params.team_id {
@@ -1028,7 +1283,14 @@ fn build_query(
     }
 
     builder.push_bind(params.query_limit);
-    push_page_tail(&mut builder, view, email_filter, &params, defer_uh);
+    push_page_tail_with(
+        &mut builder,
+        view,
+        effective_filter,
+        &params,
+        defer_uh,
+        wanted_thread_ids.is_none(),
+    );
     builder
 }
 
@@ -1458,6 +1720,18 @@ async fn read_page(
 
     // Extract email filter from query
     let email_filter = query.filter();
+    let has_wanted_threads = if team_id.is_none() && !super::folders::is_folder(view) {
+        if let Some((wanted_ids, _)) = extract_wanted_thread_ids(email_filter) {
+            if wanted_ids.is_empty() {
+                return Ok((Vec::new(), None));
+            }
+            true
+        } else {
+            false
+        }
+    } else {
+        false
+    };
     let shared = extract_shared_filter(email_filter);
 
     // Project-scoped queries widen the candidate set to every thread in the
@@ -1501,8 +1775,10 @@ async fn read_page(
         }
         resolved
     };
-    let subject_subscans =
-        team_id.is_none() && !link_ids.is_empty() && uses_subject_subscans(view, email_filter);
+    let subject_subscans = team_id.is_none()
+        && !has_wanted_threads
+        && !link_ids.is_empty()
+        && uses_subject_subscans(view, email_filter);
 
     let params = QueryParams {
         link_ids: link_ids.to_vec(),
@@ -1552,15 +1828,21 @@ async fn read_page(
     // stable for ~1ms of planning.
     let query = qb.build().persistent(false).try_map(map_row);
 
-    if subject_subscans {
-        // Parallel workers on a subject subscan run ahead of its LIMIT: for
-        // a word in about 1% of a large inbox's threads they walked eight
-        // times the threads one page needs and read 15 times the buffers,
-        // so the page took 2.5 times as long warm, and far longer cold.
+    let bounded_tx =
+        subject_subscans || has_wanted_threads || !matches!(shared, SharedEmailFilter::Exclude);
+    if bounded_tx {
+        // Bound shared and explicit-thread reads so client retries cannot pile
+        // up runaway queries on primary, and disable parallel workers on
+        // subject subscans where workers run ahead of LIMIT.
         let mut transaction = pool.begin().await?;
-        sqlx::query!("SET LOCAL max_parallel_workers_per_gather = 0")
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
             .execute(&mut *transaction)
             .await?;
+        if subject_subscans {
+            sqlx::query!("SET LOCAL max_parallel_workers_per_gather = 0")
+                .execute(&mut *transaction)
+                .await?;
+        }
         let rows = query.fetch_all(&mut *transaction).await?;
         transaction.commit().await?;
         return Ok((rows, None));

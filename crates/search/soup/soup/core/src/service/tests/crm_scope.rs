@@ -270,7 +270,7 @@ fn tree_contains(expr: &Expr<EmailLiteral>, check: &impl Fn(&EmailLiteral) -> bo
 
 #[tokio::test]
 async fn crm_scoped_email_unions_domain_mail_with_viewer_readable_linked_threads() {
-    use super::crm_association::{COMPANY, FakeCrm};
+    use super::crm_association::{COMPANY, FakeCrm, ReferencingComms};
     use crate::models::CrmPropertyEdge;
     use properties_types::EntityType as PropertyEntityType;
 
@@ -280,11 +280,19 @@ async fn crm_scoped_email_unions_domain_mail_with_viewer_readable_linked_threads
     let linked_only = Uuid::from_u128(0x202);
     let both = Uuid::from_u128(0x303);
 
+    let comms = ReferencingComms::default();
     let mut soup_mock = MockSoupRepo::new();
-    soup_mock
-        .expect_crm_property_edges()
-        .times(1)
-        .returning(move |_, _, _| {
+    soup_mock.expect_crm_property_edges().times(1).returning(
+        move |_, _, entity_types, custom_task_properties| {
+            assert_eq!(
+                entity_types,
+                [PropertyEntityType::Thread],
+                "email-only CRM lists read only THREAD property edges"
+            );
+            assert!(
+                !custom_task_properties,
+                "email-only CRM lists skip custom task property probes"
+            );
             Box::pin(async move {
                 Ok(vec![
                     CrmPropertyEdge {
@@ -297,7 +305,8 @@ async fn crm_scoped_email_unions_domain_mail_with_viewer_readable_linked_threads
                     },
                 ])
             })
-        });
+        },
+    );
     soup_mock
         .expect_expanded_generic_cursor_soup()
         .returning(|_| Box::pin(async { Ok(Vec::new()) }));
@@ -329,7 +338,7 @@ async fn crm_scoped_email_unions_domain_mail_with_viewer_readable_linked_threads
         soup_mock,
         FrecencyQueryServiceImpl::new(MockFrecencyStorage::new()),
         email_service.clone(),
-        NoopCommsService,
+        comms.clone(),
         NoopCallRecordQueryService,
         FakeCrm::default(),
         NoopPullRequestListing,
@@ -367,6 +376,10 @@ async fn crm_scoped_email_unions_domain_mail_with_viewer_readable_linked_threads
         "linked and domain threads merge newest-first without duplicating threads that match both"
     );
 
+    assert!(
+        comms.targets.lock().unwrap().is_empty(),
+        "email-only CRM lists must skip comms reference queries"
+    );
     let calls = email_service.calls.lock().unwrap().clone();
     assert_eq!(calls.len(), 2, "runs scoped leg and viewer-associated leg");
     let scoped = calls
@@ -410,17 +423,18 @@ async fn crm_scoped_email_strips_domain_tree_but_preserves_me_and_signal_on_link
     let linked_only = Uuid::from_u128(0x202);
 
     let mut soup_mock = MockSoupRepo::new();
-    soup_mock
-        .expect_crm_property_edges()
-        .times(1)
-        .returning(move |_, _, _| {
+    soup_mock.expect_crm_property_edges().times(1).returning(
+        move |_, _, entity_types, custom_task_properties| {
+            assert_eq!(entity_types, [PropertyEntityType::Thread]);
+            assert!(!custom_task_properties);
             Box::pin(async move {
                 Ok(vec![CrmPropertyEdge {
                     entity_type: PropertyEntityType::Thread,
                     entity_id: linked_only.to_string(),
                 }])
             })
-        });
+        },
+    );
     soup_mock
         .expect_expanded_generic_cursor_soup()
         .returning(|_| Box::pin(async { Ok(Vec::new()) }));
@@ -513,17 +527,18 @@ async fn associated_email_reaches_shared_threads_without_viewer_mailbox_or_domai
     let sharer_link = Uuid::from_u128(0x99);
 
     let mut soup_mock = MockSoupRepo::new();
-    soup_mock
-        .expect_crm_property_edges()
-        .times(1)
-        .returning(move |_, _, _| {
+    soup_mock.expect_crm_property_edges().times(1).returning(
+        move |_, _, entity_types, custom_task_properties| {
+            assert_eq!(entity_types, [PropertyEntityType::Thread]);
+            assert!(!custom_task_properties);
             Box::pin(async move {
                 Ok(vec![CrmPropertyEdge {
                     entity_type: PropertyEntityType::Thread,
                     entity_id: shared_thread.to_string(),
                 }])
             })
-        });
+        },
+    );
     soup_mock
         .expect_expanded_generic_cursor_soup()
         .returning(|_| Box::pin(async { Ok(Vec::new()) }));
@@ -604,7 +619,7 @@ async fn crm_scoped_email_skips_associated_leg_when_no_threads_are_linked() {
     soup_mock
         .expect_crm_property_edges()
         .times(1)
-        .returning(|_, _, _| Box::pin(async { Ok(Vec::new()) }));
+        .returning(|_, _, _, _| Box::pin(async { Ok(Vec::new()) }));
     soup_mock
         .expect_expanded_generic_cursor_soup()
         .returning(|_| Box::pin(async { Ok(Vec::new()) }));

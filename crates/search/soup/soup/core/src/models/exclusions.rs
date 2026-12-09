@@ -50,7 +50,7 @@ pub(crate) fn channel(filter: Option<&EntityFilterAst>) -> bool {
     )
 }
 
-pub(super) fn channel_thread(filter: Option<&EntityFilterAst>) -> bool {
+pub(crate) fn channel_thread(filter: Option<&EntityFilterAst>) -> bool {
     excludes_all(
         filter.and_then(|filter| filter.channel_thread_filter.as_deref()),
         |literal| {

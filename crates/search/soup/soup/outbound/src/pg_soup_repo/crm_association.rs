@@ -9,6 +9,31 @@ use soup_core::models::CrmPropertyEdge;
 #[cfg(test)]
 mod test;
 
+/// Maximum record ids combined into one `jsonb_path_ops` `@@` probe on
+/// `idx_ep_companies_value_gin` / `idx_ep_contacts_value_gin`, cutting per-id
+/// GIN pending-list re-scans from `K` to `ceil(K / 64)` while keeping the
+/// balanced `||` tree 6 levels deep.
+const JSONPATH_CHUNK_SIZE: usize = 64;
+
+fn entity_id_jsonpaths(ids: &[Uuid]) -> Vec<String> {
+    fn balanced_or(ids: &[Uuid]) -> String {
+        debug_assert!(!ids.is_empty());
+        if ids.len() == 1 {
+            return format!(r#"$[*].entity_id == "{}""#, ids[0]);
+        }
+        let mid = ids.len() / 2;
+        format!(
+            "({} || {})",
+            balanced_or(&ids[..mid]),
+            balanced_or(&ids[mid..])
+        )
+    }
+
+    ids.chunks(JSONPATH_CHUNK_SIZE)
+        .map(|chunk| format!("strict {}", balanced_or(chunk)))
+        .collect()
+}
+
 /// Entities whose Companies or Contacts properties name the requested CRM records,
 /// including typed references in entity columns currently bound to database rows.
 /// With `custom_task_properties`, also the tasks whose own custom
@@ -40,6 +65,7 @@ mod test;
     fields(
         companies = company_ids.len(),
         contacts = contact_ids.len(),
+        entity_types = entity_types.len(),
         custom_task_properties,
         edges = tracing::field::Empty,
     ),
@@ -49,11 +75,16 @@ pub(super) async fn property_edges(
     pool: &PgPool,
     company_ids: &[Uuid],
     contact_ids: &[Uuid],
+    entity_types: &[EntityType],
     custom_task_properties: bool,
 ) -> Result<Vec<CrmPropertyEdge>, sqlx::Error> {
-    if company_ids.is_empty() && contact_ids.is_empty() {
+    if (company_ids.is_empty() && contact_ids.is_empty()) || entity_types.is_empty() {
         return Ok(Vec::new());
     }
+    let database_rows = entity_types.contains(&EntityType::DatabaseRow);
+    let custom_task_properties = custom_task_properties && entity_types.contains(&EntityType::Task);
+    let company_paths = entity_id_jsonpaths(company_ids);
+    let contact_paths = entity_id_jsonpaths(contact_ids);
     let company_ids: Vec<String> = company_ids.iter().map(Uuid::to_string).collect();
     let contact_ids: Vec<String> = contact_ids.iter().map(Uuid::to_string).collect();
     // Activity asks for every visible record of the caller's teams, so the
@@ -66,24 +97,41 @@ pub(super) async fn property_edges(
     let rows = sqlx::query!(
         r#"
         SELECT ep.entity_type AS "entity_type!: EntityType", ep.entity_id AS "entity_id!"
-        FROM UNNEST($1::text[]) AS company(id)
-        JOIN entity_properties ep
-            ON ep.property_definition_id = '00000001-0000-0000-0000-00000000000c'
-           AND ep.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', company.id))
+        FROM (SELECT p::jsonpath AS path FROM UNNEST($6::text[]) AS p OFFSET 0) AS company
+        -- Fenced per 64-id jsonpath chunk so `idx_ep_companies_value_gin`
+        -- (`jsonb_path_ops`) is probed without scanning all Companies rows when
+        -- statistics are stale or re-reading GIN pending lists once per id.
+        CROSS JOIN LATERAL (
+            SELECT ep.entity_type, ep.entity_id
+            FROM entity_properties ep
+            WHERE ep.property_definition_id = '00000001-0000-0000-0000-00000000000c'
+              AND (ep.values->'value') @@ company.path
+              AND ep.entity_type = ANY($3::property_entity_type[])
+            OFFSET 0
+        ) AS ep
         UNION
         SELECT ep.entity_type, ep.entity_id
-        FROM UNNEST($2::text[]) AS contact(id)
-        JOIN entity_properties ep
-            ON ep.property_definition_id = '00000001-0000-0000-0000-000000000013'
-           AND ep.values->'value' @> jsonb_build_array(jsonb_build_object('entity_id', contact.id))
+        FROM (SELECT p::jsonpath AS path FROM UNNEST($7::text[]) AS p OFFSET 0) AS contact
+        -- Fenced per 64-id jsonpath chunk so a company with thousands of
+        -- contacts probes `idx_ep_contacts_value_gin` in ceil(K / 64) batches.
+        CROSS JOIN LATERAL (
+            SELECT ep.entity_type, ep.entity_id
+            FROM entity_properties ep
+            WHERE ep.property_definition_id = '00000001-0000-0000-0000-000000000013'
+              AND (ep.values->'value') @@ contact.path
+              AND ep.entity_type = ANY($3::property_entity_type[])
+            OFFSET 0
+        ) AS ep
         UNION
         SELECT cell.entity_type, cell.entity_id
         FROM (
             SELECT jsonb_build_array(jsonb_build_object('entity_type', 'COMPANY', 'entity_id', id))
             FROM UNNEST($1::text[]) AS company(id)
+            WHERE $4
             UNION ALL
             SELECT jsonb_build_array(jsonb_build_object('entity_type', 'CONTACT', 'entity_id', id))
             FROM UNNEST($2::text[]) AS contact(id)
+            WHERE $4
         ) AS record(reference)
         -- Fenced so each record probes the index. Joined plainly, the planner
         -- can start from every entity definition and compare all of their
@@ -99,7 +147,8 @@ pub(super) async fn property_edges(
         ) AS cell
         -- Fenced too: three lookups by key per matched cell, never a join
         -- over every definition, row, or column.
-        WHERE EXISTS (
+        WHERE $4
+          AND EXISTS (
             SELECT 1
             FROM property_definitions pd
             -- A row cell's entity id is its row id's canonical text; anything else
@@ -119,9 +168,11 @@ pub(super) async fn property_edges(
         FROM (
             SELECT jsonb_build_array(jsonb_build_object('entity_type', 'COMPANY', 'entity_id', id))
             FROM UNNEST($1::text[]) AS company(id)
+            WHERE $5
             UNION ALL
             SELECT jsonb_build_array(jsonb_build_object('entity_type', 'CONTACT', 'entity_id', id))
             FROM UNNEST($2::text[]) AS contact(id)
+            WHERE $5
         ) AS record(reference)
         -- Fenced so each record probes the index. Joined plainly, the planner
         -- can start from every custom entity definition and read all of their
@@ -138,7 +189,7 @@ pub(super) async fn property_edges(
               AND ep.values->'value' @> record.reference
             OFFSET 0
         ) AS task
-        WHERE $3
+        WHERE $5
           -- Fenced too: one lookup by key per matched value, never a read of
           -- every custom definition.
           AND EXISTS (
@@ -153,7 +204,11 @@ pub(super) async fn property_edges(
         "#,
         &company_ids,
         &contact_ids,
+        entity_types as &[EntityType],
+        database_rows,
         custom_task_properties,
+        &company_paths,
+        &contact_paths,
     )
     .fetch_all(&mut *transaction)
     .await?;

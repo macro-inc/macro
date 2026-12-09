@@ -2089,3 +2089,80 @@ fn test_build_query_keeps_preview_pick_after_limit_when_candidates_are_discarded
         );
     }
 }
+
+#[test]
+fn test_build_query_top_level_thread_id_whitelist_probes_unnest_without_shared_email_threads_scan()
+{
+    let all = PreviewView::StandardLabel(PreviewViewStandardLabel::All);
+    let id1 = Uuid::from_u128(0x101);
+    let id2 = Uuid::from_u128(0x202);
+    let owner = Uuid::from_u128(0x11);
+    let expr = Expr::and(
+        Expr::or(
+            Expr::Literal(EmailLiteral::ThreadId(id1)),
+            Expr::Literal(EmailLiteral::ThreadId(id2)),
+        ),
+        Expr::and(
+            Expr::Literal(EmailLiteral::Shared(
+                item_filters::SharedEmailFilter::Include,
+            )),
+            Expr::and(
+                Expr::Literal(EmailLiteral::Importance(true)),
+                Expr::Literal(EmailLiteral::Owner(owner)),
+            ),
+        ),
+    );
+
+    let sql = super::query::debug_build_query_sql(&all, &expr);
+    assert!(
+        sql.contains("AS wanted(id)"),
+        "probes wanted thread ids via unnest: {sql}"
+    );
+    assert!(
+        sql.contains("FROM (SELECT * FROM email_threads WHERE id = wanted.id OFFSET 0) t"),
+        "fences email_threads_pkey before Owner/Importance filters: {sql}"
+    );
+    assert!(
+        !sql.contains("SharedEmailThreads"),
+        "must not materialize all shared threads in entity_access: {sql}"
+    );
+    assert!(
+        sql.contains("WHERE ea.entity_id = wanted_thread.id"),
+        "checks entity_access per matched thread behind OFFSET 0: {sql}"
+    );
+    assert!(
+        sql.contains("t.is_signal"),
+        "preserves Importance predicate on matched threads: {sql}"
+    );
+    assert!(
+        sql.contains("t.link_id ="),
+        "preserves Owner predicate on matched threads: {sql}"
+    );
+    assert!(
+        !sql.contains("email_filter_thread"),
+        "strips top-level ThreadId disjunction from per-message lateral: {sql}"
+    );
+}
+
+#[test]
+fn test_build_query_negated_or_mixed_thread_id_keeps_general_candidate_scan() {
+    let all = PreviewView::StandardLabel(PreviewViewStandardLabel::All);
+    let id = Uuid::from_u128(0x101);
+
+    let negated = Expr::and(
+        Expr::is_not(Expr::Literal(EmailLiteral::ThreadId(id))),
+        Expr::Literal(EmailLiteral::Shared(
+            item_filters::SharedEmailFilter::Include,
+        )),
+    );
+    let negated_sql = super::query::debug_build_query_sql(&all, &negated);
+    assert!(!negated_sql.contains("AS wanted(id)"));
+    assert!(negated_sql.contains("SharedEmailThreads"));
+
+    let mixed = Expr::or(
+        Expr::Literal(EmailLiteral::ThreadId(id)),
+        Expr::Literal(EmailLiteral::Sender(complete("test@example.com"))),
+    );
+    let mixed_sql = super::query::debug_build_query_sql(&all, &mixed);
+    assert!(!mixed_sql.contains("AS wanted(id)"));
+}

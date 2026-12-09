@@ -1,0 +1,53 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH targets AS MATERIALIZED (\n                SELECT * FROM UNNEST($1::text[], $2::text[]) AS t(entity_type, entity_id)\n            ),\n            edges AS MATERIALIZED (\n                SELECT em.source_type, em.source_id\n                FROM targets t\n                CROSS JOIN LATERAL (\n                    SELECT em.source_entity_type::text AS source_type,\n                           em.source_entity_id AS source_id\n                    FROM comms_entity_mentions em\n                    WHERE em.entity_type = t.entity_type\n                      AND em.entity_id = t.entity_id\n                      AND em.source_entity_type IN ('document', 'message')\n                    OFFSET 0\n                ) AS em\n                UNION\n                SELECT 'message', a.message_id::text\n                FROM targets t\n                CROSS JOIN LATERAL (\n                    SELECT a.message_id\n                    FROM comms_attachments a\n                    WHERE a.entity_type = t.entity_type\n                      AND a.entity_id = t.entity_id\n                    OFFSET 0\n                ) AS a\n            )\n            SELECT\n                e.source_type AS \"source_type!\",\n                e.source_id AS \"source_id!\",\n                m.id AS \"message_id?\",\n                m.thread_id AS \"thread_id?\",\n                m.parent_entity_type AS \"parent_entity_type?\",\n                m.parent_entity_id AS \"parent_entity_id?\"\n            FROM edges e\n            LEFT JOIN LATERAL (\n                SELECT m.id, m.thread_id, m.parent_entity_type, m.parent_entity_id\n                FROM comms_messages m\n                WHERE e.source_type = 'message'\n                  AND m.id = (CASE WHEN e.source_type = 'message' THEN e.source_id END)::uuid\n                  AND m.deleted_at IS NULL\n                OFFSET 0\n            ) AS m ON TRUE\n            WHERE e.source_type = 'document' OR m.id IS NOT NULL\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "source_type!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "source_id!",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 2,
+        "name": "message_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "thread_id?",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 4,
+        "name": "parent_entity_type?",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "parent_entity_id?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "96bdde436b864b25d89a4a6b6b27f4c78abf4ac6f7e473feaa19b7a8ba01584a"
+}

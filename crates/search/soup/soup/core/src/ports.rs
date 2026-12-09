@@ -132,15 +132,18 @@ pub trait SoupRepo: Send + Sync + 'static {
         req: TouchedSoupRequest<'a>,
     ) -> impl Future<Output = Result<Vec<TouchedEntity>, Self::Err>> + Send;
 
-    /// Every entity whose Companies property names one of `company_ids` or
-    /// whose Contacts property names one of `contact_ids`. With
-    /// `custom_task_properties`, also every task whose own custom
-    /// entity-reference property names one of those records. Not authorized:
-    /// each entity reaches the caller only through its own source query.
+    /// Every entity of `entity_types` whose Companies property names one of
+    /// `company_ids` or whose Contacts property names one of `contact_ids`
+    /// (including database row entity-column cells when `DatabaseRow` is in
+    /// `entity_types`). With `custom_task_properties` and `Task` in
+    /// `entity_types`, also every task whose own custom entity-reference
+    /// property names one of those records. Not authorized: each entity reaches
+    /// the caller only through its own source query.
     fn crm_property_edges<'a>(
         &self,
         company_ids: &'a [uuid::Uuid],
         contact_ids: &'a [uuid::Uuid],
+        entity_types: &'a [properties_types::EntityType],
         custom_task_properties: bool,
     ) -> impl Future<Output = Result<Vec<CrmPropertyEdge>, Self::Err>> + Send;
 
