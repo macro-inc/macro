@@ -156,7 +156,12 @@ export async function updateVisibilityDetails(
         : company;
     }
   );
-  await invalidatePipelineRecordQueries(client, affectedRecordIds, isCurrent);
+  await invalidatePipelineRecordQueries(
+    client,
+    affectedRecordIds,
+    isCurrent,
+    false
+  );
   if (!isCurrent()) return;
   if (change.kind === 'company' && !change.hidden) {
     const keys: (readonly unknown[])[] = [

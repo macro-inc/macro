@@ -146,23 +146,43 @@ function normalizeRecordId(id: string): string {
   return canonicalRecordId(id) ?? id.trim().toLowerCase();
 }
 
-export function isPipelineRowsQueryKey(key: readonly unknown[]): boolean {
+export function isPipelineRowsQueryKey(
+  key: readonly unknown[],
+  sortedRowsOnly = false
+): boolean {
   if (key[0] !== 'crm') return false;
-  if (key[1] === 'pipelineRows') return true;
-  return (
-    key[1] === 'pipeline' && key[3] === 'database-editor' && key[5] === 'rows'
-  );
+  if (key[1] === 'pipelineRows') return !sortedRowsOnly;
+  if (
+    key[1] !== 'pipeline' ||
+    key[3] !== 'database-editor' ||
+    key[5] !== 'rows'
+  )
+    return false;
+  if (!sortedRowsOnly) return true;
+  const query = key[6];
+  if (
+    typeof query === 'object' &&
+    query !== null &&
+    'sort' in query &&
+    Array.isArray(query.sort)
+  ) {
+    return query.sort.length > 0;
+  }
+  return true;
 }
 
 /**
  * Cancels in-flight reads and invalidates pipeline row pages and only the
- * pipeline record previews of `recordIds`. Leaves pipeline schemas, catalogs,
- * board card positions, Soup queries, and unrelated record previews untouched.
+ * pipeline record previews of `recordIds`. Pure display-name edits skip
+ * unsorted pipeline row pages (`sortedRowsOnly = true`) since their stored
+ * cells and row order cannot change; visibility edits pass `sortedRowsOnly =
+ * false` so projected `Last Interaction` cells refresh too.
  */
 export async function invalidatePipelineRecordQueries(
   client: QueryClient,
   recordIds: Iterable<string>,
-  isCurrent: () => boolean = () => true
+  isCurrent: () => boolean = () => true,
+  sortedRowsOnly = true
 ): Promise<void> {
   const affected = new Set<string>();
   for (const raw of recordIds) {
@@ -171,7 +191,7 @@ export async function invalidatePipelineRecordQueries(
   }
   const predicate = (query: Query): boolean => {
     const key = query.queryKey;
-    if (isPipelineRowsQueryKey(key)) return true;
+    if (isPipelineRowsQueryKey(key, sortedRowsOnly)) return true;
     if (
       key[0] === 'crm' &&
       key[1] === 'pipelineRecordPreview' &&

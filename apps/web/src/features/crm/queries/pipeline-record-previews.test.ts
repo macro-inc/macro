@@ -159,6 +159,15 @@ it.each(['rename', 'domain'] as const)(
       'rows',
       { filter: null, sort: [{ column: 'col-1', direction: 'ascending' }] },
     ] as const;
+    const unsortedRows = [
+      'crm',
+      'pipeline',
+      'deals',
+      'database-editor',
+      'table-1',
+      'rows',
+      { filter: null, sort: [] },
+    ] as const;
     const pipelineSchema = [
       'crm',
       'pipeline',
@@ -172,6 +181,7 @@ it.each(['rename', 'domain'] as const)(
     const pipelineCatalog = crmKeys.pipelines('team-1').queryKey;
 
     client.setQueryData(pipelineRows, { rows: [], version: 1 });
+    client.setQueryData(unsortedRows, { rows: [], version: 1 });
     client.setQueryData(pipelineSchema, { id: 'table-1' });
     client.setQueryData(ownPreview, { id: TRACKED, name: 'Before' });
     client.setQueryData(otherPreview, { id: OTHER, name: 'Other' });
@@ -215,6 +225,7 @@ it.each(['rename', 'domain'] as const)(
     }
 
     expect(client.getQueryState(pipelineRows)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(unsortedRows)?.isInvalidated).toBe(false);
     expect(client.getQueryState(ownPreview)?.isInvalidated).toBe(true);
     expect(client.getQueryState(pipelineSchema)?.isInvalidated).toBe(false);
     expect(client.getQueryState(otherPreview)?.isInvalidated).toBe(false);
