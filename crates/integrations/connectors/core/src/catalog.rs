@@ -3,7 +3,8 @@
 //! service (ConnectV2) serves.
 
 use crate::models::{ConnectorId, ServerUrl, Surfaces};
-use std::collections::{BTreeSet, HashMap};
+use crate::ports::SourceKind;
+use std::collections::{BTreeSet, HashMap, HashSet};
 
 #[cfg(test)]
 mod test;
@@ -185,5 +186,56 @@ impl NangoApps {
     /// Every allowlisted app, in no particular order.
     pub fn apps(&self) -> impl Iterator<Item = &ConnectorId> {
         self.apps.keys()
+    }
+}
+
+/// The order in which sources serve an app more than one of them could
+/// serve: Macro's own (the GitHub link, and the apps synced outside this
+/// crate), then the connector service (Macro Connect), then Nango, then
+/// Composio. One source per app: a lower source's duplicate is skipped.
+///
+/// The one place this rule lives. Nango's per-app `over_connector` setting
+/// still puts it above the connector for the apps that ask for it
+/// ([`NangoPrecedence`]), until Nango reads its apps from Nango itself.
+pub const SOURCE_PRECEDENCE: [SourceKind; 4] = [
+    SourceKind::GithubLink,
+    SourceKind::ConnectV2,
+    SourceKind::Nango,
+    SourceKind::Composio,
+];
+
+/// The source that serves an app among `serving` (every source that could),
+/// by [`SOURCE_PRECEDENCE`]; `None` when none of those sources serves it.
+pub fn preferred_source(serving: &[SourceKind]) -> Option<SourceKind> {
+    SOURCE_PRECEDENCE
+        .into_iter()
+        .find(|source| serving.contains(source))
+}
+
+/// The apps Composio serves under `connect-v2`: the toolkits of the
+/// project's enabled auth configs, read from Composio (never configured in
+/// Macro), less any app a source above Composio serves. Empty when Composio
+/// is not configured or can't be read, so the rules never name it.
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct ComposioApps {
+    apps: HashSet<ConnectorId>,
+}
+
+impl ComposioApps {
+    /// The apps.
+    pub fn new(apps: impl IntoIterator<Item = ConnectorId>) -> Self {
+        Self {
+            apps: apps.into_iter().collect(),
+        }
+    }
+
+    /// Whether Composio serves `app`.
+    pub fn serves(&self, app: &ConnectorId) -> bool {
+        self.apps.contains(app)
+    }
+
+    /// Every app, in no particular order.
+    pub fn apps(&self) -> impl Iterator<Item = &ConnectorId> {
+        self.apps.iter()
     }
 }

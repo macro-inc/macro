@@ -8,6 +8,8 @@
 
 /// The catalog's directory over the hosted app directory.
 pub(crate) mod app_directory;
+/// Composio as a source of connections.
+pub(crate) mod composio;
 /// Builds the services from configuration: the only constructor of the adapters.
 pub mod composition;
 /// The ConnectV2 rollout flag (`connect-v2`), read through a per-user cache.

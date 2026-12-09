@@ -306,7 +306,10 @@ MACRO_LOCAL_CONNECTOR=~/connect just run_local --instance <name>
   on the `connect-v2` flag (unset it to see the flag-off behaviour), and
   `NANGO_LOCAL_ROLLOUT=true` puts every user on the `nango` flag, which
   turns Nango on only with a `NANGO_SECRET_KEY` in your `local/lcl_personal`
-  ([Nango runbook](../runbooks/nango.md)). Both are refused outside local.
+  ([Nango runbook](../runbooks/nango.md)), and `COMPOSIO_LOCAL_ROLLOUT=true`
+  does the same for `composio` with a `COMPOSIO_API_KEY`
+  ([Composio runbook](../runbooks/composio.md)). All three are refused
+  outside local.
 - The connector's pages are `http://localhost:<connector port>` (the run's
   summary prints it), so consent from a browser on this machine.
 - By default it serves its fake vendor: connect **Fake App** in Settings →

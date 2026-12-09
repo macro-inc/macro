@@ -7,7 +7,9 @@ use macro_env::Environment;
 use macro_env_var::maybe_env_var;
 use secretsmanager_client::{SecretManager, SecretsManager};
 use {
-    connectors_outbound::composition::AesKey, connectors_outbound::composition::ConnectorConfig,
+    connectors_outbound::composition::AesKey, connectors_outbound::composition::ComposioConfig,
+    connectors_outbound::composition::ComposioSettings,
+    connectors_outbound::composition::ConnectorConfig,
     connectors_outbound::composition::ConnectorsConfig,
     connectors_outbound::composition::FeatureFlagsConfig,
     connectors_outbound::composition::NangoConfig, connectors_outbound::composition::NangoSettings,
@@ -41,6 +43,8 @@ maybe_env_var! {
         NangoSecretKey,
         /// Nango's allowlist as JSON; unset: the defaults.
         NangoApps,
+        /// The Composio project's API key. Unset: no Composio.
+        ComposioApiKey,
         /// PostHog project token.
         PosthogApiKey,
         /// Regional PostHog origin; defaults to the US origin.
@@ -110,9 +114,13 @@ pub async fn connectors_config_from_env(
             secret_key: value!(nango_secret_key),
             apps: value!(nango_apps),
         })?,
+        composio: composio_settings(ComposioEnvValues {
+            api_key: value!(composio_api_key),
+        })?,
         connector: connector_config(environment).await?,
         connect_v2_local_rollout: connect_v2_local_rollout(environment)?,
         nango_local_rollout: nango_local_rollout(environment)?,
+        composio_local_rollout: composio_local_rollout(environment)?,
         // Only the agent harness publishes the client's keys.
         client_jwks: None,
         feature_flags: feature_flags_config(
@@ -211,6 +219,29 @@ pub fn nango_settings(values: NangoEnvValues) -> anyhow::Result<Option<NangoSett
     }))
 }
 
+/// A host's Composio values, as read from its configuration.
+#[derive(Default)]
+pub struct ComposioEnvValues {
+    /// `COMPOSIO_API_KEY`: the Composio project's API key.
+    pub api_key: Option<String>,
+}
+
+/// Composio's settings, or `None` without an API key (no Composio). The
+/// apps it serves are its project's enabled auth configs, read from
+/// Composio, so there is nothing else to configure.
+pub fn composio_settings(values: ComposioEnvValues) -> anyhow::Result<Option<ComposioSettings>> {
+    let Some(api_key) = values.api_key.filter(|key| !key.trim().is_empty()) else {
+        tracing::info!("Composio key not set; Composio connectors disabled");
+        return Ok(None);
+    };
+    let api_url = url::Url::parse(service_urls::ComposioApiUrl::new()?.as_str())
+        .context("the Composio API is not a URL")?;
+
+    Ok(Some(ComposioSettings {
+        client: ComposioConfig { api_key, api_url },
+    }))
+}
+
 /// The OAuth client Macro signs in to users' MCP servers as: its metadata
 /// document and callback are served by cognition's public origin.
 pub fn mcp_oauth_client() -> anyhow::Result<OAuthClientMetadata> {
@@ -277,6 +308,10 @@ maybe_env_var! {
         /// PostHog unread. Nango still needs `NANGO_SECRET_KEY` and counts
         /// only beside ConnectV2.
         NangoLocalRollout,
+        /// Local stacks only: `true` puts every user on the `composio` flag,
+        /// PostHog unread. Composio still needs `COMPOSIO_API_KEY` and counts
+        /// only beside ConnectV2.
+        ComposioLocalRollout,
         /// The KMS keys (ids or ARNs, comma-separated) whose public halves
         /// Macro publishes as the connector's client at
         /// `/connectors/jwks.json`: every key allowed to sign as the client,
@@ -374,6 +409,19 @@ pub fn nango_local_rollout(environment: Environment) -> anyhow::Result<bool> {
     local_switch(
         "NANGO_LOCAL_ROLLOUT",
         env.nango_local_rollout
+            .as_ref()
+            .and_then(|value| value.value()),
+        environment,
+    )
+}
+
+/// Whether a local stack puts everyone on the `composio` flag
+/// (`COMPOSIO_LOCAL_ROLLOUT=true`). Refused outside local.
+pub fn composio_local_rollout(environment: Environment) -> anyhow::Result<bool> {
+    let env = ConnectorEnv::new();
+    local_switch(
+        "COMPOSIO_LOCAL_ROLLOUT",
+        env.composio_local_rollout
             .as_ref()
             .and_then(|value| value.value()),
         environment,

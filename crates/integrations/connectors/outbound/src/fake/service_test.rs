@@ -16,6 +16,7 @@ use std::collections::HashMap;
 use std::sync::Mutex;
 
 type Connectors = connectors_core::service::Connectors<crate::mcp_runtime::RmcpRuntime>;
+mod composio;
 mod connect_v2;
 mod nango;
 mod remove_all;
@@ -45,7 +46,8 @@ fn server_key(url: &str) -> ConnectorKey {
 /// Every source over one table, with the catalog the tests share:
 /// Pipedream lists Notion, Linear, Granola and Asana; Stripe is overlaid;
 /// the connector serves Linear (with an API), Slack and Stripe; Nango serves
-/// Slack over the connector and Microsoft Teams under it.
+/// Slack over the connector and Microsoft Teams under it; Composio has auth
+/// configs for Notion, Asana and Slack (which the connector and Nango serve).
 struct World {
     store: SharedStore,
     /// Users on the rollout flags, or whose flag read fails.
@@ -81,6 +83,7 @@ impl World {
             Ok(RolloutFlags {
                 connect_v2: true,
                 nango: false,
+                composio: false,
             }),
         );
         self
@@ -93,6 +96,33 @@ impl World {
             Ok(RolloutFlags {
                 connect_v2: true,
                 nango: true,
+                composio: false,
+            }),
+        );
+        self
+    }
+
+    /// `user` is on `connect-v2` and `composio`: Composio counts for them.
+    fn composio_flagged(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags.insert(
+            user.clone(),
+            Ok(RolloutFlags {
+                connect_v2: true,
+                nango: false,
+                composio: true,
+            }),
+        );
+        self
+    }
+
+    /// `user` is on all three flags.
+    fn all_flagged(mut self, user: &MacroUserIdStr<'static>) -> Self {
+        self.flags.insert(
+            user.clone(),
+            Ok(RolloutFlags {
+                connect_v2: true,
+                nango: true,
+                composio: true,
             }),
         );
         self
@@ -142,6 +172,10 @@ impl World {
                 .into_iter()
                 .map(|slug| (app(slug), Surfaces::new(true, true)))
                 .collect(),
+            SourceKind::Composio => ["notion", "asana", "slack"]
+                .into_iter()
+                .map(|slug| (app(slug), Surfaces::new(true, true)))
+                .collect(),
             SourceKind::Native => HashMap::new(),
         };
         // Google is one provider whose products are its MCP servers.
@@ -169,6 +203,7 @@ impl World {
             SourceKind::Pipedream,
             SourceKind::ConnectV2,
             SourceKind::Nango,
+            SourceKind::Composio,
         ]
         .into_iter()
         .map(|kind| -> Arc<dyn Source<McpServer>> {
@@ -195,7 +230,12 @@ impl World {
             FakeRolloutFlags(self.flags.clone()),
             FakeOverlays(Self::overlays()),
             Self::nango(),
+            Self::composio(),
         )
+    }
+
+    fn composio() -> ComposioApps {
+        ComposioApps::new([app("notion"), app("asana"), app("slack")])
     }
 
     fn nango() -> NangoApps {
@@ -314,7 +354,7 @@ impl Source<McpServer> for Down {
 fn row(source: SourceKind, key: ConnectorKey) -> FakeRow {
     let api = matches!(
         source,
-        SourceKind::Pipedream | SourceKind::ConnectV2 | SourceKind::Nango
+        SourceKind::Pipedream | SourceKind::ConnectV2 | SourceKind::Nango | SourceKind::Composio
     );
     FakeRow::new(user(), source, key, api)
 }

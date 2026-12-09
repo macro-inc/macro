@@ -453,6 +453,19 @@ service_url! {
 }
 
 service_url! {
+    /// Composio's API origin (connect links, connected accounts, the proxy
+    /// and tool router sessions under `/api/v3.1`), read by the connectors'
+    /// Composio source. Composio's host in every environment; unit tests
+    /// point a client at a wiremock server directly, and
+    /// `OVERRIDE_COMPOSIO_API_URL` points a process at a mock.
+    pub struct ComposioApiUrl {
+        local: "https://backend.composio.dev",
+        dev: "https://backend.composio.dev",
+        prod: "https://backend.composio.dev",
+    }
+}
+
+service_url! {
     /// Static file service/CDN URL.
     pub struct StaticFileServiceUrl {
         local: "http://localhost:8100",

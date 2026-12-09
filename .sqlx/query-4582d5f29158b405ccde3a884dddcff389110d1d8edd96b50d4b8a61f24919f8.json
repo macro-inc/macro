@@ -1,0 +1,26 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH previous AS (\n                SELECT connected_account_id\n                FROM composio_connections\n                WHERE user_id = $1 AND app_slug = $2\n            )\n            INSERT INTO composio_connections\n                (user_id, app_slug, server_name, auth_config_id, connected_account_id, enabled)\n            VALUES ($1, $2, $3, $4, $5, TRUE)\n            ON CONFLICT (user_id, app_slug) DO UPDATE\n            SET auth_config_id = EXCLUDED.auth_config_id,\n                connected_account_id = EXCLUDED.connected_account_id,\n                enabled = TRUE,\n                updated_at = NOW()\n            RETURNING (SELECT connected_account_id FROM previous) AS \"previous?\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "previous?",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Text",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "4582d5f29158b405ccde3a884dddcff389110d1d8edd96b50d4b8a61f24919f8"
+}

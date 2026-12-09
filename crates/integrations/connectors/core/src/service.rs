@@ -2,7 +2,7 @@
 //! implementation of all three. They are the only way in: no other crate can
 //! read a source's store or the overlay table, or build a handle by hand.
 
-use crate::catalog::{ConnectorSupport, NangoApps, NangoPrecedence, Overlays};
+use crate::catalog::{ComposioApps, ConnectorSupport, NangoApps, NangoPrecedence, Overlays};
 use crate::models::{
     AddedBy, AgentAccount, ApiBytesResponse, ApiHandle, ApiRequest, ApiResponse, ClosedConnections,
     ConnectRedirect, ConnectStep, ConnectingFor, Connector, ConnectorId, ConnectorKey,
@@ -10,10 +10,10 @@ use crate::models::{
     Sought, Status, Surfaces, Upstream, VendorRevocation,
 };
 use crate::ports::{
-    DialedServer, McpRuntime, OverlayCatalog, RolloutFlagReader, RolloutFlags, ServerDirectory,
-    Source, SourceConnection, SourceKind, SourceRefusal,
+    ComposioAppsReader, DialedServer, McpRuntime, OverlayCatalog, RolloutFlagReader, RolloutFlags,
+    ServerDirectory, Source, SourceConnection, SourceKind, SourceRefusal,
 };
-use crate::resolve::{self, ConnectV2Flag, Resolution, Rollout};
+use crate::resolve::{self, ComposioFlag, ConnectV2Flag, Resolution, Rollout};
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::marker::PhantomData;
@@ -256,6 +256,23 @@ struct Inner<Server: Send + Sync + 'static> {
     /// The apps Nango serves to a user on `connect-v2` and `nango`; empty
     /// without Nango.
     nango: Arc<NangoApps>,
+    /// The apps Composio serves to a user on `connect-v2` and `composio`,
+    /// read only for such a user; empty without Composio.
+    composio: Box<dyn ReadComposioApps>,
+}
+
+/// [`ComposioAppsReader`], object-safe (`#[async_trait]`) so [`Connectors`]
+/// names no adapter type.
+#[async_trait::async_trait]
+trait ReadComposioApps: Send + Sync {
+    async fn read(&self) -> ComposioApps;
+}
+
+#[async_trait::async_trait]
+impl<C: ComposioAppsReader> ReadComposioApps for C {
+    async fn read(&self) -> ComposioApps {
+        ComposioAppsReader::read(self).await
+    }
 }
 
 /// [`RolloutFlagReader`], object-safe (`#[async_trait]`) so [`Connectors`]
@@ -339,6 +356,7 @@ struct Snapshot<Server> {
     overlays: Overlays,
     connector: ConnectorSupport,
     nango: Arc<NangoApps>,
+    composio: Arc<ComposioApps>,
     connections: Vec<SourceConnection<Server>>,
 }
 
@@ -350,6 +368,7 @@ impl<Server> Snapshot<Server> {
             &self.overlays,
             &self.connector,
             &self.nango,
+            &self.composio,
             self.connections.clone(),
         )
     }
@@ -364,13 +383,15 @@ type HeldConnection<'a, Runtime> = (
 impl<Runtime: McpRuntime> Connectors<Runtime> {
     /// The services over `sources` (at most one of each kind), with `nango`
     /// the apps the Nango source serves to a user on `connect-v2` and
-    /// `nango` (empty without it).
+    /// `nango` (empty without it), and `composio` the same for Composio and
+    /// the `composio` flag.
     pub fn new(
         sources: Vec<Arc<dyn Source<Runtime::Server>>>,
         servers: Option<Arc<dyn ServerDirectory<Runtime::Server>>>,
         rollout: impl RolloutFlagReader,
         overlays: impl OverlayCatalog,
         nango: NangoApps,
+        composio: impl ComposioAppsReader,
     ) -> Self {
         Self {
             inner: Arc::new(Inner {
@@ -379,6 +400,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                 rollout: Box::new(rollout),
                 overlays: Box::new(overlays),
                 nango: Arc::new(nango),
+                composio: Box::new(composio),
             }),
             runtime: PhantomData,
         }
@@ -389,6 +411,16 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             .sources
             .iter()
             .find(|source| source.kind() == kind)
+    }
+
+    /// The apps Composio serves to a user under `rollout`: read from
+    /// Composio only for a user on `composio`.
+    async fn composio_apps(&self, rollout: Rollout) -> Arc<ComposioApps> {
+        let read = match rollout.composio {
+            ComposioFlag::On => self.inner.composio.read().await,
+            ComposioFlag::Off => ComposioApps::default(),
+        };
+        rollout.composio_apps(&Arc::new(read))
     }
 
     /// The user's flags, read as the rules read them (a failed read is
@@ -440,6 +472,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             overlays,
             connector,
             nango: rollout.nango_apps(&self.inner.nango),
+            composio: self.composio_apps(rollout).await,
             connections,
         })
     }
@@ -529,6 +562,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
         // Nango over the connector counts whatever the connector serves, so
         // the connector is not asked.
         let nango = &rollout.nango_apps(&self.inner.nango);
+        let composio = &self.composio_apps(rollout).await;
         let nango_over = nango.precedence(app) == Some(NangoPrecedence::OverConnector);
         let mut connector = ConnectorSupport::default();
         if let (ConnectV2Flag::On, false, Some(source)) =
@@ -538,7 +572,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             connector = ConnectorSupport::new([(app.clone(), surfaces)]);
         }
 
-        let kind = resolve::counted_source(app, flag, &overlays, &connector, nango)
+        let kind = resolve::counted_source(app, flag, &overlays, &connector, nango, composio)
             .ok_or_else(|| ConnectorsError::UnknownApp(app.clone()))?;
         let source = self
             .source(kind)
@@ -702,6 +736,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     &snapshot.overlays,
                     &snapshot.connector,
                     &snapshot.nango,
+                    &snapshot.composio,
                 ) else {
                     continue;
                 };
@@ -710,6 +745,7 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
                     SourceKind::Pipedream | SourceKind::Nango => Surfaces::new(true, true)
                         .naming_account(true)
                         .downloading(true),
+                    SourceKind::Composio => Surfaces::new(true, true).naming_account(true),
                     SourceKind::Native | SourceKind::GithubLink => Surfaces::new(true, false),
                 };
                 listed.insert(

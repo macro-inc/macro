@@ -7,6 +7,7 @@
 //! | An app Nango serves over the connector (default Slack, HubSpot) | native if overlaid, else Pipedream | Nango |
 //! | Any other app the connector serves | native if overlaid, else Pipedream | the connector |
 //! | An app only Nango serves among these (default Microsoft Teams) | native if overlaid, else Pipedream | Nango |
+//! | An app only Composio serves among these | native if overlaid, else Pipedream | Composio |
 //! | An overlaid app neither serves | native | nothing |
 //! | Any other catalog app | Pipedream | nothing |
 //! | A server added by URL | its own row | its own row |
@@ -29,6 +30,14 @@
 //! ([`Rollout::nango_apps`]), so the Nango rows in the table become the
 //! connector's (or nothing).
 //!
+//! Composio is a second hosted source: its apps are the project's enabled
+//! auth configs, read from Composio ([`ComposioApps`]), and it has its own
+//! rollout flag (`composio`), counting only beside `connect-v2`. No app is
+//! served by two sources: Composio is last in
+//! [`SOURCE_PRECEDENCE`](crate::catalog::SOURCE_PRECEDENCE) (Macro's own,
+//! the connector, Nango, Composio), so it counts only for an app none of the
+//! others serves ([`counted_source`]).
+//!
 //! Flag on, a connection the user made straight to a vendor's own MCP server
 //! (a native overlay) keeps working: it is a server added by URL, as it would
 //! be if its overlay were deleted, so it lists and its tools run. It is not
@@ -45,7 +54,9 @@
 //! products (Google Drive, Google's `drive`) comes from the connection to
 //! that provider (10), as do its holders and a connect to it.
 
-use crate::catalog::{ConnectorSupport, NangoApps, NangoPrecedence, Overlays};
+use crate::catalog::{
+    ComposioApps, ConnectorSupport, NangoApps, NangoPrecedence, Overlays, preferred_source,
+};
 use crate::models::{
     ApiHandle, ConnectorId, ConnectorKey, McpConnections, McpHandle, Resolved, Sought, Status,
     Surfaces,
@@ -73,17 +84,26 @@ pub(crate) enum NangoFlag {
     Off,
 }
 
+/// The Composio rollout flag (`composio`), as the rules see it: on only for
+/// a user on `connect-v2` too.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum ComposioFlag {
+    On,
+    Off,
+}
+
 /// A user's rollout flags, as the rules see them.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) struct Rollout {
     pub(crate) flag: ConnectV2Flag,
     pub(crate) nango: NangoFlag,
+    pub(crate) composio: ComposioFlag,
 }
 
 impl Rollout {
     /// The flags from a read of them. A failed read is both off (rule 9):
     /// nobody is moved onto the connector or Nango, or off Pipedream, by an
-    /// outage. `nango` without `connect-v2` is off.
+    /// outage. `nango` or `composio` without `connect-v2` is off.
     pub(crate) fn from_read(read: Result<RolloutFlags, rootcause::Report>) -> Self {
         let flags = read.unwrap_or_else(|error| {
             tracing::warn!(error = ?error, "could not read the rollout flags; counting them as off");
@@ -97,7 +117,15 @@ impl Rollout {
             (ConnectV2Flag::On, true) => NangoFlag::On,
             _ => NangoFlag::Off,
         };
-        Self { flag, nango }
+        let composio = match (flag, flags.composio) {
+            (ConnectV2Flag::On, true) => ComposioFlag::On,
+            _ => ComposioFlag::Off,
+        };
+        Self {
+            flag,
+            nango,
+            composio,
+        }
     }
 
     /// The Nango allowlist as the rules use it for this user: all of
@@ -107,6 +135,15 @@ impl Rollout {
         match self.nango {
             NangoFlag::On => Arc::clone(configured),
             NangoFlag::Off => Arc::new(NangoApps::default()),
+        }
+    }
+
+    /// Composio's apps as the rules use them for this user: all of
+    /// `configured` with Composio on, none of them off.
+    pub(crate) fn composio_apps(self, configured: &Arc<ComposioApps>) -> Arc<ComposioApps> {
+        match self.composio {
+            ComposioFlag::On => Arc::clone(configured),
+            ComposioFlag::Off => Arc::new(ComposioApps::default()),
         }
     }
 }
@@ -128,6 +165,7 @@ pub(crate) fn resolve<Server>(
     overlays: &Overlays,
     connector: &ConnectorSupport,
     nango: &NangoApps,
+    composio: &ComposioApps,
     connections: Vec<SourceConnection<Server>>,
 ) -> Resolution<Server> {
     // Keep each key's best connection from the source that counts for it.
@@ -137,7 +175,8 @@ pub(crate) fn resolve<Server>(
         for key in identify_under(flag, &connection, overlays) {
             let counts = match &key {
                 ConnectorKey::App(app) => {
-                    Some(connection.source) == counted_source(app, flag, overlays, connector, nango)
+                    Some(connection.source)
+                        == counted_source(app, flag, overlays, connector, nango, composio)
                 }
                 ConnectorKey::Server(_) => connection.source == SourceKind::Native,
             };
@@ -300,6 +339,7 @@ pub(crate) fn counted_source(
     overlays: &Overlays,
     connector: &ConnectorSupport,
     nango: &NangoApps,
+    composio: &ComposioApps,
 ) -> Option<SourceKind> {
     if *app == ConnectorId::github() {
         return Some(SourceKind::GithubLink);
@@ -308,24 +348,36 @@ pub(crate) fn counted_source(
     match flag {
         ConnectV2Flag::Off if overlays.is_overlaid(app) => Some(SourceKind::Native),
         ConnectV2Flag::Off => Some(SourceKind::Pipedream),
-        ConnectV2Flag::On => match (nango.precedence(app), connector.surfaces(app).is_some()) {
-            (Some(NangoPrecedence::OverConnector), _) => Some(SourceKind::Nango),
-            (_, true) => Some(SourceKind::ConnectV2),
-            (Some(NangoPrecedence::UnderConnector), false) => Some(SourceKind::Nango),
-            (None, false) => None,
-        },
+        // Nango's own `over_connector` apps go first, until Nango follows
+        // the shared order too.
+        ConnectV2Flag::On if nango.precedence(app) == Some(NangoPrecedence::OverConnector) => {
+            Some(SourceKind::Nango)
+        }
+        ConnectV2Flag::On => {
+            let serving: Vec<SourceKind> = [
+                (SourceKind::ConnectV2, connector.surfaces(app).is_some()),
+                (SourceKind::Nango, nango.precedence(app).is_some()),
+                (SourceKind::Composio, composio.serves(app)),
+            ]
+            .into_iter()
+            .filter_map(|(source, serves)| serves.then_some(source))
+            .collect();
+            preferred_source(&serving)
+        }
     }
 }
 
 /// Whether `source` is read at all for a user under `rollout`: with
 /// `connect-v2` off the connector's and Nango's connections are not, with it
-/// on Pipedream's are not, and Nango's are read only with `nango` on too.
+/// on Pipedream's are not, and Nango's and Composio's are read only with
+/// their own flag on too.
 /// None is deleted, so turning a flag back gives them back.
 pub(crate) fn reads(source: SourceKind, rollout: Rollout) -> bool {
     match (source, rollout.flag) {
         (SourceKind::ConnectV2, ConnectV2Flag::Off)
         | (SourceKind::Pipedream, ConnectV2Flag::On) => false,
         (SourceKind::Nango, _) => rollout.nango == NangoFlag::On,
+        (SourceKind::Composio, _) => rollout.composio == ComposioFlag::On,
         (SourceKind::Native | SourceKind::GithubLink, _)
         | (SourceKind::Pipedream, ConnectV2Flag::Off)
         | (SourceKind::ConnectV2, ConnectV2Flag::On) => true,
@@ -338,12 +390,19 @@ pub(crate) fn can_count(source: SourceKind, sought: Sought<'_>) -> bool {
     match (source, sought) {
         (SourceKind::Native, _) => true,
         (SourceKind::GithubLink, Sought::App(app)) => *app == ConnectorId::github(),
-        (SourceKind::Pipedream | SourceKind::ConnectV2 | SourceKind::Nango, Sought::App(_)) => true,
+        (
+            SourceKind::Pipedream
+            | SourceKind::ConnectV2
+            | SourceKind::Nango
+            | SourceKind::Composio,
+            Sought::App(_),
+        ) => true,
         (
             SourceKind::GithubLink
             | SourceKind::Pipedream
             | SourceKind::ConnectV2
-            | SourceKind::Nango,
+            | SourceKind::Nango
+            | SourceKind::Composio,
             Sought::Servers,
         ) => false,
     }
@@ -374,8 +433,8 @@ fn rank(status: Status) -> u8 {
     }
 }
 
-/// Whether `source` provides an API for `app` (rule 6): Pipedream and Nango
-/// (its proxy) for every app, the connector where its catalog lists API
+/// Whether `source` provides an API for `app` (rule 6): Pipedream, Nango and
+/// Composio (their proxies) for every app, the connector where its catalog lists API
 /// access, native servers and the GitHub link never.
 fn source_provides_api(
     source: SourceKind,
@@ -383,7 +442,7 @@ fn source_provides_api(
     connector: &ConnectorSupport,
 ) -> bool {
     match source {
-        SourceKind::Pipedream | SourceKind::Nango => true,
+        SourceKind::Pipedream | SourceKind::Nango | SourceKind::Composio => true,
         SourceKind::ConnectV2 => connector
             .surfaces(app)
             .is_some_and(|surfaces| surfaces.api()),

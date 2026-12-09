@@ -63,6 +63,11 @@ fn nango_api_url_parses() {
 }
 
 #[test]
+fn composio_api_url_parses() {
+    assert_parses_for_all_environments(ComposioApiUrl::default_for_environment);
+}
+
+#[test]
 fn search_processing_service_url_parses() {
     assert_parses_for_all_environments(SearchProcessingServiceUrl::default_for_environment);
 }

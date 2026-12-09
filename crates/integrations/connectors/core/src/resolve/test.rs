@@ -15,6 +15,7 @@ use std::sync::Arc;
 /// Resolving never dials, so the tests need no real session type.
 pub(super) struct NoSession;
 
+mod composio;
 mod connect_v2;
 mod nango;
 mod properties;
@@ -78,9 +79,10 @@ fn overlays() -> Overlays {
 /// where the source can, an API. Its name says which source it came from.
 fn held(source: SourceKind, key: ConnectorKey) -> SourceConnection<NoSession> {
     let api: Option<Arc<dyn ApiConnection>> = match source {
-        SourceKind::Pipedream | SourceKind::ConnectV2 | SourceKind::Nango => {
-            Some(Arc::new(Undialed))
-        }
+        SourceKind::Pipedream
+        | SourceKind::ConnectV2
+        | SourceKind::Nango
+        | SourceKind::Composio => Some(Arc::new(Undialed)),
         SourceKind::Native | SourceKind::GithubLink => None,
     };
     SourceConnection {
@@ -125,6 +127,7 @@ fn run(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession> {
         &overlays(),
         &ConnectorSupport::default(),
         &NangoApps::default(),
+        &ComposioApps::default(),
         connections,
     )
 }
@@ -353,6 +356,7 @@ fn rule4_an_overlay_under_the_alias_is_the_app() {
         &overlays,
         &ConnectorSupport::default(),
         &NangoApps::default(),
+        &ComposioApps::default(),
         vec![held(
             SourceKind::Native,
             server_key("https://mcp.slack.com/mcp"),
@@ -596,6 +600,7 @@ fn clickup_overlaid_counts_only_its_native_sign_in() {
         &overlaid,
         &ConnectorSupport::default(),
         &NangoApps::default(),
+        &ComposioApps::default(),
         vec![
             held(SourceKind::Native, server_key(CLICKUP_SERVER)),
             held(SourceKind::Pipedream, app_key("clickup")),
@@ -681,6 +686,7 @@ fn rule10_flag_off_never_reaches_the_provider() {
         &overlays(),
         &ConnectorSupport::new([(app("google"), Surfaces::new(true, true))]),
         &NangoApps::default(),
+        &ComposioApps::default(),
         vec![held(SourceKind::ConnectV2, app_key("google"))],
     );
     assert_eq!(google.api.len(), 1);

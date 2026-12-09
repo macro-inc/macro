@@ -17,6 +17,10 @@ use crate::app_directory::merged::MergedAppDirectory;
 use crate::app_directory::native::{NativeAppDirectory, ShippedMetadata};
 use crate::app_directory::offline::OfflineAppDirectory;
 use crate::app_directory::switched::SwitchedAppDirectory;
+use crate::composio::api::ComposioClient;
+use crate::composio::apps::{ComposioAppCatalog, SharedComposioApps};
+use crate::composio::repo::ComposioRepo;
+use crate::composio::source::{ComposioSource, ComposioVendor};
 use crate::connect_v2_flag::CachedRolloutFlags;
 use crate::connector::{
     ConnectorAccess, ConnectorCatalog as ConnectorAppCatalog, ConnectorEvents, ConnectorLoginCheck,
@@ -42,11 +46,11 @@ use crate::pipedream::api::PipedreamClient;
 use crate::pipedream::source::PipedreamSource;
 use crate::pipedream_outage_flag::{CachedPipedreamOutageFlag, PipedreamOutage};
 use authentication_service_client::AuthServiceClient;
-use connectors_core::catalog::{NangoApps, Overlays};
+use connectors_core::catalog::{ComposioApps, NangoApps, Overlays};
 use connectors_core::discovery::{AppDirectory, Catalog};
 use connectors_core::models::ConnectorId;
 use connectors_core::ports::{
-    OverlayCatalog, RolloutFlagReader, RolloutFlags, ServerDirectory, Source,
+    ComposioAppsReader, OverlayCatalog, RolloutFlagReader, RolloutFlags, ServerDirectory, Source,
 };
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
@@ -73,6 +77,7 @@ pub type Permitted<'a> = connectors_core::models::Permitted<'a, mcp_toolset::Mcp
 
 // The types a process fills [`ConnectorsConfig`] with, named here so the
 // composition root never reaches into a source's module.
+pub use crate::composio::ComposioConfig;
 pub use crate::connector::ConnectorConfig;
 pub use crate::connector::client_jwks::{PublicKeys, client_jwks, client_jwks_from_kms};
 pub use crate::connector::signing::{SigningKey, signer as connector_signer};
@@ -114,6 +119,10 @@ pub struct ConnectorsConfig {
     /// for users on both `connect-v2` and `nango`, so only beside the
     /// connector.
     pub nango: Option<NangoSettings>,
+    /// Composio, when this process has its API key. It serves the apps of
+    /// the project's enabled auth configs, only for users on both
+    /// `connect-v2` and `composio`, and only where no source above it does.
+    pub composio: Option<ComposioSettings>,
     /// The connector service (ConnectV2), when this process is one of its
     /// OAuth clients (`CONNECTOR_CLIENT_ID`). Without it, nobody is on
     /// ConnectV2, whatever the flag says.
@@ -128,6 +137,10 @@ pub struct ConnectorsConfig {
     /// PostHog unread. It counts only beside ConnectV2 and with Nango's key.
     /// Refused outside [`Environment::Local`].
     pub nango_local_rollout: bool,
+    /// A local stack's switch putting every user on the `composio` flag,
+    /// PostHog unread. It counts only beside ConnectV2 and with Composio's
+    /// key. Refused outside [`Environment::Local`].
+    pub composio_local_rollout: bool,
     /// The public keys this process publishes as the connector's client
     /// (`GET /connectors/jwks.json`), read at startup; `None` publishes
     /// nothing (the route answers 404).
@@ -160,6 +173,13 @@ pub struct NangoSettings {
     pub apps: Vec<NangoAppSettings>,
 }
 
+/// Composio's settings: how to reach it. The apps it serves are its
+/// project's enabled auth configs, read from Composio.
+pub struct ComposioSettings {
+    /// The project's API key and Composio's API origin.
+    pub client: ComposioConfig,
+}
+
 /// The catalog of connectable apps the `/connectors` routes and the
 /// discovery tool browse.
 pub type ConnectorCatalog = Catalog<Connectors>;
@@ -190,9 +210,10 @@ pub struct Composed {
 /// for.
 ///
 /// Native servers and the GitHub link are always on; Pipedream, the
-/// connector service and Nango only with their credentials, and each only
-/// for the users its side of the `connect-v2` flag reads (Nango, like the
-/// connector, only flag on, and only for users on the `nango` flag too).
+/// connector service, Nango and Composio only with their credentials, and
+/// each only for the users its side of the `connect-v2` flag reads (Nango
+/// and Composio, like the connector, only flag on, and only for users on the
+/// `nango` or `composio` flag too).
 pub fn build(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -213,7 +234,7 @@ pub fn build(
 /// stored snapshot of Pipedream's apps (`app_directory/pipedream_apps.json`)
 /// as temporarily unavailable. A user on the `connect-v2` flag sees the
 /// connector's apps and GitHub instead, and Nango's with the `nango` flag
-/// on too.
+/// on too, Composio's with the `composio` flag.
 pub fn compose(
     config: ConnectorsConfig,
     pool: PgPool,
@@ -299,6 +320,29 @@ pub fn compose(
         None => (None, NangoApps::default()),
     };
 
+    // Composio: its apps are its project's enabled auth configs, read from
+    // Composio, less any app the connector or Nango serves.
+    let composio = config
+        .composio
+        .map(|settings| {
+            let vendor: Arc<dyn ComposioVendor> =
+                Arc::new(ComposioClient::new(settings.client, config.environment)?);
+            let connector_catalog = connector.clone().map(|access| {
+                Arc::new(ConnectorAppCatalog(access)) as Arc<dyn ConnectorAppCatalogPort>
+            });
+            let apps = Arc::new(ComposioAppCatalog::new(
+                Arc::clone(&vendor),
+                Arc::clone(&shipped),
+                nango_apps.clone(),
+                connector_catalog,
+            ));
+            let source =
+                ComposioSource::new(vendor, ComposioRepo::new(pool.clone()), Arc::clone(&apps));
+            Ok::<_, Report>((Arc::new(source), apps))
+        })
+        .transpose()?;
+    let composio_apps = composio.as_ref().map(|(_, apps)| Arc::clone(apps));
+
     let posthog = config
         .feature_flags
         .map(|flags| {
@@ -327,6 +371,9 @@ pub fn compose(
     if let Some(source) = nango {
         sources.push(source);
     }
+    if let Some((source, _)) = composio {
+        sources.push(source);
+    }
     if let Some(access) = &connector {
         sources.push(Arc::new(ConnectorSource::new(
             access.clone(),
@@ -348,11 +395,17 @@ pub fn compose(
             "the local Nango rollout is for local stacks only"
         ));
     }
+    if config.composio_local_rollout && !matches!(config.environment, Environment::Local) {
+        return Err(rootcause::report!(
+            "the local Composio rollout is for local stacks only"
+        ));
+    }
     let flags = connector.as_ref().and(posthog);
     let flag = SharedFlag(Arc::new(
         CachedRolloutFlags::new(flags)
             .everyone_on_connect_v2(config.connect_v2_local_rollout && connector.is_some())
-            .everyone_on_nango(config.nango_local_rollout && connector.is_some()),
+            .everyone_on_nango(config.nango_local_rollout && connector.is_some())
+            .everyone_on_composio(config.composio_local_rollout && connector.is_some()),
     ));
 
     let overlays = SharedOverlays(Arc::new(PgOverlayCatalog::new(pool)));
@@ -375,16 +428,21 @@ pub fn compose(
         Arc::new(SwitchedAppDirectory::new(live, offline, outage));
     let connector_directory = connector.map(|access| {
         let catalog: Arc<dyn ConnectorAppCatalogPort> = Arc::new(ConnectorAppCatalog(access));
-        let directory = |nango: Vec<ConnectorId>| {
-            Arc::new(ConnectorAppDirectory::new(
-                Arc::clone(&catalog),
-                Arc::clone(&shipped),
-                nango,
-            )) as Arc<dyn AppDirectory>
+        let directory = |nango: Vec<ConnectorId>, with_composio: bool| {
+            let directory =
+                ConnectorAppDirectory::new(Arc::clone(&catalog), Arc::clone(&shipped), nango);
+            let directory = match (&composio_apps, with_composio) {
+                (Some(apps), true) => directory.with_composio(Arc::clone(apps)),
+                _ => directory,
+            };
+            Arc::new(directory) as Arc<dyn AppDirectory>
         };
+        let nango: Vec<ConnectorId> = nango_apps.apps().cloned().collect();
         OnDirectories {
-            connector: directory(Vec::new()),
-            nango: directory(nango_apps.apps().cloned().collect()),
+            connector: directory(Vec::new(), false),
+            nango: directory(nango.clone(), false),
+            composio: directory(Vec::new(), true),
+            nango_and_composio: directory(nango, true),
         }
     });
     let directory: Arc<dyn AppDirectory> = Arc::new(FlaggedAppDirectory::new(
@@ -399,6 +457,7 @@ pub fn compose(
         flag,
         overlays.clone(),
         nango_apps,
+        ComposioAppsFor(composio_apps.map(SharedComposioApps)),
     );
 
     Ok(Composed {
@@ -429,5 +488,17 @@ struct SharedFlag(Arc<CachedRolloutFlags<PostHogFeatureFlags>>);
 impl RolloutFlagReader for SharedFlag {
     async fn read(&self, user: &MacroUserIdStr<'static>) -> Result<RolloutFlags, Report> {
         self.0.read(user).await
+    }
+}
+
+/// Composio's apps when this process has Composio, else none.
+struct ComposioAppsFor(Option<SharedComposioApps>);
+
+impl ComposioAppsReader for ComposioAppsFor {
+    async fn read(&self) -> ComposioApps {
+        match &self.0 {
+            Some(apps) => apps.read().await,
+            None => ComposioApps::default(),
+        }
     }
 }

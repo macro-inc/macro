@@ -207,14 +207,17 @@ impl RolloutFlagReader for Flag {
 const OFF: RolloutFlags = RolloutFlags {
     connect_v2: false,
     nango: false,
+    composio: false,
 };
 const CONNECT_V2: RolloutFlags = RolloutFlags {
     connect_v2: true,
     nango: false,
+    composio: false,
 };
 const BOTH: RolloutFlags = RolloutFlags {
     connect_v2: true,
     nango: true,
+    composio: false,
 };
 
 /// A directory that says which one answered.
@@ -273,6 +276,8 @@ fn on_directories() -> OnDirectories {
     OnDirectories {
         connector: Arc::new(Named("connector", AtomicBool::new(false))),
         nango: Arc::new(Named("nango", AtomicBool::new(false))),
+        composio: Arc::new(Named("composio", AtomicBool::new(false))),
+        nango_and_composio: Arc::new(Named("nango_and_composio", AtomicBool::new(false))),
     }
 }
 
@@ -288,10 +293,30 @@ async fn the_flag_picks_the_catalog() {
     assert_eq!(answered_by(Ok(OFF), true).await, "today");
     assert_eq!(answered_by(Ok(CONNECT_V2), true).await, "connector");
     assert_eq!(answered_by(Ok(BOTH), true).await, "nango");
+    let composio = RolloutFlags {
+        connect_v2: true,
+        nango: false,
+        composio: true,
+    };
+    assert_eq!(answered_by(Ok(composio), true).await, "composio");
+    let all = RolloutFlags {
+        connect_v2: true,
+        nango: true,
+        composio: true,
+    };
+    assert_eq!(answered_by(Ok(all), true).await, "nango_and_composio");
+    // `composio` without `connect-v2` is off.
+    let composio_only = RolloutFlags {
+        connect_v2: false,
+        nango: false,
+        composio: true,
+    };
+    assert_eq!(answered_by(Ok(composio_only), true).await, "today");
     // `nango` without `connect-v2` is off.
     let nango_only = RolloutFlags {
         connect_v2: false,
         nango: true,
+        composio: false,
     };
     assert_eq!(answered_by(Ok(nango_only), true).await, "today");
     // A failed read is off.

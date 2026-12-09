@@ -1,14 +1,16 @@
 //! The catalog for a user on the ConnectV2 rollout (`connect-v2`): one entry
-//! per connector provider (one OAuth client, one grant), every app Nango
-//! serves that the connector doesn't list, and GitHub, Macro's own (the
+//! per connector provider (one OAuth client, one grant), every app Nango or
+//! Composio serves that the connector doesn't list, and GitHub, Macro's own (the
 //! account link). No Pipedream directory and no native overlays.
 //!
 //! [`FlaggedAppDirectory`] picks per user: the flag off (or unreadable, or a
 //! process without the connector) answers exactly as the catalog did before
 //! the flag; on, [`ConnectorAppDirectory`] answers, listing Nango's apps only
-//! for a user on the `nango` flag too.
+//! for a user on the `nango` flag too, and Composio's only for one on
+//! `composio`.
 
 use super::native::{NativeApp, ShippedMetadata, page};
+use crate::composio::apps::ComposioAppCatalog;
 use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
 use connectors_core::models::{ConnectorId, Surfaces};
 use connectors_core::ports::RolloutFlagReader;
@@ -45,16 +47,18 @@ pub(crate) trait ConnectorAppCatalog: Send + Sync {
     async fn apps(&self) -> Result<Vec<ConnectorCatalogApp>, Report>;
 }
 
-/// [`AppDirectory`] over the connector's catalog, Nango's allowlist and
-/// GitHub.
+/// [`AppDirectory`] over the connector's catalog, the hosted sources'
+/// allowlists (Nango's, Composio's) and GitHub.
 pub(crate) struct ConnectorAppDirectory {
     connector: Arc<dyn ConnectorAppCatalog>,
     shipped: Arc<ShippedMetadata>,
     nango: Vec<ConnectorId>,
+    composio: Option<Arc<ComposioAppCatalog>>,
 }
 
 impl ConnectorAppDirectory {
-    /// The catalog over `connector`, with `nango` the apps Nango serves.
+    /// The catalog over `connector`, with `nango` the apps the hosted
+    /// sources (Nango, Composio) serve to the user.
     pub(crate) fn new(
         connector: Arc<dyn ConnectorAppCatalog>,
         shipped: Arc<ShippedMetadata>,
@@ -64,7 +68,16 @@ impl ConnectorAppDirectory {
             connector,
             shipped,
             nango,
+            composio: None,
         }
+    }
+
+    /// The same, listing the apps Composio serves too, read from its auth
+    /// configs at each ask.
+    #[must_use]
+    pub(crate) fn with_composio(mut self, composio: Arc<ComposioAppCatalog>) -> Self {
+        self.composio = Some(composio);
+        self
     }
 
     /// GitHub, every app the connector serves and every app Nango serves,
@@ -96,7 +109,11 @@ impl ConnectorAppDirectory {
                 hosted_lists_it: false,
             },
         )]);
-        for app in &self.nango {
+        let composio = match &self.composio {
+            Some(composio) => composio.apps().await.keys().cloned().collect(),
+            None => Vec::new(),
+        };
+        for app in self.nango.iter().chain(&composio) {
             apps.insert(
                 app.clone(),
                 NativeApp {
@@ -221,20 +238,25 @@ impl AppDirectory for ConnectorAppDirectory {
 }
 
 /// The catalog each user sees under their rollout flags: `off` with
-/// `connect-v2` off, unreadable, or without the connector; with it on,
-/// `on.nango` for a user on `nango` too and `on.connector` for anyone else.
+/// `connect-v2` off, unreadable, or without the connector; with it on, the
+/// one of `on` listing the hosted sources the user is flagged for.
 pub(crate) struct FlaggedAppDirectory<F> {
     flag: F,
     off: Arc<dyn AppDirectory>,
     on: Option<OnDirectories>,
 }
 
-/// The catalogs a user on `connect-v2` sees, with and without Nango's apps.
+/// The catalogs a user on `connect-v2` sees, with and without Nango's and
+/// Composio's apps.
 pub(crate) struct OnDirectories {
     /// The connector's apps and GitHub.
     pub(crate) connector: Arc<dyn AppDirectory>,
     /// The same, with Nango's apps.
     pub(crate) nango: Arc<dyn AppDirectory>,
+    /// The same, with Composio's apps.
+    pub(crate) composio: Arc<dyn AppDirectory>,
+    /// The same, with Nango's and Composio's apps.
+    pub(crate) nango_and_composio: Arc<dyn AppDirectory>,
 }
 
 impl<F: RolloutFlagReader> FlaggedAppDirectory<F> {
@@ -247,8 +269,12 @@ impl<F: RolloutFlagReader> FlaggedAppDirectory<F> {
             return &self.off;
         };
         match self.flag.read(user).await {
-            Ok(flags) if flags.connect_v2 && flags.nango => &on.nango,
-            Ok(flags) if flags.connect_v2 => &on.connector,
+            Ok(flags) if flags.connect_v2 => match (flags.nango, flags.composio) {
+                (true, true) => &on.nango_and_composio,
+                (true, false) => &on.nango,
+                (false, true) => &on.composio,
+                (false, false) => &on.connector,
+            },
             Ok(_) => &self.off,
             Err(error) => {
                 tracing::warn!(error = ?error, "could not read the rollout flags; listing the catalog as if they were off");

@@ -1,5 +1,5 @@
-//! The one reader of the rollout flags: ConnectV2 (`connect-v2`) and Nango
-//! (`nango`).
+//! The one reader of the rollout flags: ConnectV2 (`connect-v2`), Nango
+//! (`nango`) and Composio (`composio`).
 //!
 //! This is the only Rust file that names the flags. Every answer goes through
 //! one per-user cache, held by the one [`CachedRolloutFlags`] each process
@@ -23,6 +23,10 @@ const CONNECT_V2_FLAG_KEY: &str = "connect-v2";
 /// The PostHog flag that lets Nango Cloud serve its apps to a user. It counts
 /// only beside [`CONNECT_V2_FLAG_KEY`]. The web reads the same key.
 const NANGO_FLAG_KEY: &str = "nango";
+
+/// The PostHog flag that lets Composio serve its apps to a user. It counts
+/// only beside [`CONNECT_V2_FLAG_KEY`].
+const COMPOSIO_FLAG_KEY: &str = "composio";
 
 /// How long one user's answer is reused: every resolution asks.
 const CACHE_TTL: Duration = Duration::from_secs(60);
@@ -66,6 +70,14 @@ impl<F: FeatureFlags + 'static> CachedRolloutFlags<F> {
         self
     }
 
+    /// Put every user on `composio` when `on` (local stacks), whatever the
+    /// provider says. It still counts only beside `connect-v2`.
+    #[must_use]
+    pub fn everyone_on_composio(mut self, on: bool) -> Self {
+        self.everyone_on.composio = on;
+        self
+    }
+
     fn cached(&self, user: &MacroUserIdStr<'static>) -> Option<RolloutFlags> {
         let cache = self.cache.lock().ok()?;
         let (flags, read_at) = cache.get(user)?;
@@ -96,6 +108,7 @@ impl<F: FeatureFlags + 'static> CachedRolloutFlags<F> {
         let read = RolloutFlags {
             connect_v2: snapshot.is_enabled(CONNECT_V2_FLAG_KEY),
             nango: snapshot.is_enabled(NANGO_FLAG_KEY),
+            composio: snapshot.is_enabled(COMPOSIO_FLAG_KEY),
         };
         self.remember(user, read);
 
@@ -109,7 +122,7 @@ impl<F: FeatureFlags + 'static> RolloutFlagReader for CachedRolloutFlags<F> {
         user: &MacroUserIdStr<'static>,
     ) -> Result<RolloutFlags, rootcause::Report> {
         let local = self.everyone_on;
-        if local.connect_v2 && local.nango {
+        if local.connect_v2 && local.nango && local.composio {
             return Ok(local);
         }
         let Some(flags) = &self.flags else {
@@ -120,6 +133,7 @@ impl<F: FeatureFlags + 'static> RolloutFlagReader for CachedRolloutFlags<F> {
             Ok(read) => Ok(RolloutFlags {
                 connect_v2: read.connect_v2 || local.connect_v2,
                 nango: read.nango || local.nango,
+                composio: read.composio || local.composio,
             }),
             // A local switch holds through a provider outage; the rest is off.
             Err(error) if local != RolloutFlags::default() => {

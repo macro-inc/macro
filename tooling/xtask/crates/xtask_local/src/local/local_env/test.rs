@@ -78,6 +78,13 @@ fn nango_is_off_by_default() {
 }
 
 #[test]
+fn composio_is_off_by_default() {
+    let env = local_env();
+
+    assert!(!env.contains_key("COMPOSIO_API_KEY"));
+}
+
+#[test]
 fn emits_required_keys() {
     let env = local_env();
     for key in [

@@ -66,6 +66,9 @@ maybe_env_vars!(
     /// Nango's allowlist as JSON (app slug to integration key, API base and
     /// precedence over the connector). When unset, the code's defaults.
     pub struct NangoApps;
+    /// The Composio project's API key. When unset, Composio connectors are
+    /// off; set, Composio serves its project's enabled auth configs.
+    pub struct ComposioApiKey;
     /// PostHog project token. When unset, integration analytics are not sent.
     pub struct PosthogApiKey;
     /// PostHog ingestion origin. Falls back to the US origin when unset.
@@ -157,6 +160,8 @@ pub struct Config {
     pub nango_secret_key: NangoSecretKey,
     /// Nango's allowlist as JSON.
     pub nango_apps: NangoApps,
+    /// The Composio project's API key.
+    pub composio_api_key: ComposioApiKey,
     /// PostHog project token for integration connect/disconnect analytics.
     pub posthog_api_key: PosthogApiKey,
     /// PostHog ingestion origin for integration analytics.
@@ -244,11 +249,19 @@ impl Config {
                     apps: value(self.nango_apps.value()),
                 },
             )?,
+            composio: agent_tools::connectors_config::composio_settings(
+                agent_tools::connectors_config::ComposioEnvValues {
+                    api_key: value(self.composio_api_key.value()),
+                },
+            )?,
             connector: agent_tools::connectors_config::connector_config(self.environment).await?,
             connect_v2_local_rollout: agent_tools::connectors_config::connect_v2_local_rollout(
                 self.environment,
             )?,
             nango_local_rollout: agent_tools::connectors_config::nango_local_rollout(
+                self.environment,
+            )?,
+            composio_local_rollout: agent_tools::connectors_config::composio_local_rollout(
                 self.environment,
             )?,
             client_jwks: agent_tools::connectors_config::connector_client_jwks().await?,
@@ -360,6 +373,7 @@ impl Config {
             pipedream_webhook_secret: PipedreamWebhookSecret::Unset,
             nango_secret_key: NangoSecretKey::Unset,
             nango_apps: NangoApps::Unset,
+            composio_api_key: ComposioApiKey::Unset,
             posthog_api_key: PosthogApiKey::Unset,
             posthog_host: PosthogHost::Unset,
             internal_api_key: InternalApiKey::Comptime(""),

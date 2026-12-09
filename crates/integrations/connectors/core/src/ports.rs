@@ -6,7 +6,7 @@
 //! from four different sources side by side (`Arc<dyn McpConnection<Server>>`), and
 //! the service walks every source in one list (`Arc<dyn Source<Server>>`).
 
-use crate::catalog::Overlays;
+use crate::catalog::{ComposioApps, Overlays};
 use crate::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectRedirect, ConnectStep, ConnectorId,
     ConnectorKey, ServerUrl, Surfaces, Upstream, VendorRevocation,
@@ -28,6 +28,9 @@ pub enum SourceKind {
     ConnectV2,
     /// Nango Cloud (`nango_connections`), through Nango-managed OAuth apps.
     Nango,
+    /// Composio (`composio_connections`), through Composio-managed auth
+    /// configs.
+    Composio,
 }
 
 impl SourceKind {
@@ -37,7 +40,9 @@ impl SourceKind {
     pub(crate) fn signed_in_account_only(self) -> bool {
         match self {
             Self::GithubLink => true,
-            Self::Native | Self::Pipedream | Self::ConnectV2 | Self::Nango => false,
+            Self::Native | Self::Pipedream | Self::ConnectV2 | Self::Nango | Self::Composio => {
+                false
+            }
         }
     }
 }
@@ -379,9 +384,12 @@ pub struct RolloutFlags {
     /// `nango`: Nango Cloud serves its allowlisted apps to the user. It
     /// counts only beside `connect-v2`.
     pub nango: bool,
+    /// `composio`: Composio serves its allowlisted apps to the user. It
+    /// counts only beside `connect-v2`.
+    pub composio: bool,
 }
 
-/// The rollout flags (`connect-v2`, `nango`) for a user. Read in one place
+/// The rollout flags (`connect-v2`, `nango`, `composio`) for a user. Read in one place
 /// only, through one cache; the resolver counts a failed read as both off.
 pub trait RolloutFlagReader: Send + Sync + 'static {
     /// The flags for `user`.
@@ -389,6 +397,21 @@ pub trait RolloutFlagReader: Send + Sync + 'static {
         &self,
         user: &MacroUserIdStr<'static>,
     ) -> impl Future<Output = Result<RolloutFlags, rootcause::Report>> + Send;
+}
+
+/// The apps Composio serves, read from Composio (its project's enabled auth
+/// configs) through a short cache. Never fails: an outage is no apps, logged
+/// by the adapter.
+pub trait ComposioAppsReader: Send + Sync + 'static {
+    /// The apps Composio serves now.
+    fn read(&self) -> impl Future<Output = ComposioApps> + Send;
+}
+
+/// A fixed set of apps, for tests and processes without Composio.
+impl ComposioAppsReader for ComposioApps {
+    async fn read(&self) -> ComposioApps {
+        self.clone()
+    }
 }
 
 /// The `mcp_overlays` table: catalog apps served by the vendor's own MCP

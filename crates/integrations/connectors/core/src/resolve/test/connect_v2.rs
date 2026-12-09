@@ -21,6 +21,7 @@ fn run_on(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession
         &overlays(),
         &connector(),
         &NangoApps::default(),
+        &ComposioApps::default(),
         connections,
     )
 }
@@ -160,6 +161,7 @@ fn a_kept_direct_connection_leaves_the_app_to_the_connector() {
             &overlays(),
             &connector(),
             &NangoApps::default(),
+            &ComposioApps::default(),
         ),
         Some(SourceKind::ConnectV2)
     );
@@ -270,6 +272,7 @@ fn flag_off_the_connector_never_counts() {
         &overlays(),
         &connector(),
         &NangoApps::default(),
+        &ComposioApps::default(),
         vec![held(SourceKind::ConnectV2, app_key("linear"))],
     );
 
@@ -281,8 +284,13 @@ fn flag_off_the_connector_never_counts() {
 
 #[test]
 fn which_sources_each_flag_reads() {
-    let rollout =
-        |connect_v2: bool, nango: bool| Rollout::from_read(Ok(RolloutFlags { connect_v2, nango }));
+    let rollout = |connect_v2: bool, nango: bool| {
+        Rollout::from_read(Ok(RolloutFlags {
+            connect_v2,
+            nango,
+            composio: false,
+        }))
+    };
     let (off, on, both) = (
         rollout(false, false),
         rollout(true, false),
@@ -318,6 +326,7 @@ fn a_failed_flag_read_is_off() {
     let on = Rollout::from_read(Ok(RolloutFlags {
         connect_v2: true,
         nango: true,
+        composio: false,
     }));
     assert_eq!(on.flag, ConnectV2Flag::On);
     assert_eq!(on.nango, NangoFlag::On);
@@ -328,6 +337,7 @@ fn nango_is_off_without_connect_v2() {
     let rollout = Rollout::from_read(Ok(RolloutFlags {
         connect_v2: false,
         nango: true,
+        composio: false,
     }));
     assert_eq!(rollout.flag, ConnectV2Flag::Off);
     assert_eq!(rollout.nango, NangoFlag::Off);
@@ -338,8 +348,17 @@ fn counted_source_table() {
     let overlays = overlays();
     let connector = connector();
     let nango = super::nango::nango();
-    let on =
-        |slug: &str| counted_source(&app(slug), ConnectV2Flag::On, &overlays, &connector, &nango);
+    let composio = ComposioApps::default();
+    let on = |slug: &str| {
+        counted_source(
+            &app(slug),
+            ConnectV2Flag::On,
+            &overlays,
+            &connector,
+            &nango,
+            &composio,
+        )
+    };
     let off = |slug: &str| {
         counted_source(
             &app(slug),
@@ -347,6 +366,7 @@ fn counted_source_table() {
             &overlays,
             &connector,
             &nango,
+            &composio,
         )
     };
 
@@ -383,6 +403,7 @@ fn drive_api(connections: Vec<SourceConnection<NoSession>>) -> Option<ApiHandle>
         &overlays(),
         &with_google(),
         &NangoApps::default(),
+        &ComposioApps::default(),
         connections,
     );
     api_access(
@@ -428,6 +449,7 @@ fn rule10_without_a_provider_there_is_no_drive_api() {
         &overlays(),
         &with_google(),
         &NangoApps::default(),
+        &ComposioApps::default(),
         vec![held(SourceKind::ConnectV2, app_key("google"))],
     );
 

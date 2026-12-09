@@ -24,6 +24,7 @@ fn run_on(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession
         &overlays(),
         &connector(),
         &nango(),
+        &ComposioApps::default(),
         connections,
     )
 }
@@ -102,6 +103,7 @@ fn nango_never_counts_with_the_flag_off() {
             &overlays(),
             &connector(),
             &nango(),
+            &ComposioApps::default(),
             connections,
         )
     };
@@ -129,6 +131,7 @@ fn nango_off_gives_its_apps_back_to_the_connector() {
     let rollout = Rollout::from_read(Ok(RolloutFlags {
         connect_v2: true,
         nango: false,
+        composio: false,
     }));
     let nango = rollout.nango_apps(&Arc::new(nango()));
     let resolution = resolve(
@@ -137,6 +140,7 @@ fn nango_off_gives_its_apps_back_to_the_connector() {
         &overlays(),
         &connector(),
         &nango,
+        &ComposioApps::default(),
         vec![
             held(SourceKind::ConnectV2, app_key("slack")),
             held(SourceKind::Nango, app_key("slack")),
@@ -158,7 +162,8 @@ fn nango_off_gives_its_apps_back_to_the_connector() {
             rollout.flag,
             &overlays(),
             &connector(),
-            &nango
+            &nango,
+            &ComposioApps::default(),
         ),
         None
     );

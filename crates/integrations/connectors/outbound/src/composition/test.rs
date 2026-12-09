@@ -30,10 +30,12 @@ fn setup() -> (ConnectorsConfig, Arc<redis::Client>, AuthServiceClient) {
         mcp_pre_registered: PreRegisteredProviders::empty(),
         pipedream: None,
         nango: None,
+        composio: None,
         connector: None,
         feature_flags: None,
         connect_v2_local_rollout: false,
         nango_local_rollout: false,
+        composio_local_rollout: false,
         client_jwks: None,
     };
     let redis = Arc::new(redis::Client::open("redis://127.0.0.1:9").unwrap());
@@ -179,6 +181,31 @@ async fn a_nango_app_without_an_https_api_base_stops_startup(pool: PgPool) {
             precedence: NangoPrecedence::OverConnector,
         }],
     });
+
+    assert!(build(config, pool, redis, auth_service).is_err());
+}
+
+/// With Composio's key set, a process builds without any app config: its
+/// apps are read from Composio when a user on the flag asks.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn composio_builds_with_only_its_key(pool: PgPool) {
+    let (mut config, redis, auth_service) = setup();
+    config.composio = Some(ComposioSettings {
+        client: ComposioConfig {
+            api_key: "composio-test-key".to_owned(),
+            api_url: Url::parse(NOWHERE).unwrap(),
+        },
+    });
+
+    assert!(build(config, pool, redis, auth_service).is_ok());
+}
+
+/// The local Composio rollout is refused outside a local stack.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_local_composio_rollout_is_refused_outside_local(pool: PgPool) {
+    let (mut config, redis, auth_service) = setup();
+    config.environment = Environment::Develop;
+    config.composio_local_rollout = true;
 
     assert!(build(config, pool, redis, auth_service).is_err());
 }
