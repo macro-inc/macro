@@ -313,6 +313,14 @@ pub trait CrmService: super::email_privacy::EmailPrivacyService {
         name: &str,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Replace the company's automatic logo with a caller-owned static image,
+    /// import a public image, or reset to automatic. Uses the same access as rename.
+    fn set_company_logo(
+        &self,
+        access: &CrmCompanyReceipt<ViewAccessLevel>,
+        update: crate::company_logo::CompanyLogoUpdate,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Toggle the `hidden` flag on the contact addressed by `access`.
     /// Hiding is a display-only opt-out and does not affect
     /// populate/depopulate. Requires an admin/owner role on the receipt;
@@ -893,6 +901,8 @@ where
     /// [`CrmServiceImpl::enrich_pending_domains`]. The resolver itself is
     /// best-effort — when it is unavailable the entry stays pending.
     metadata_resolver: R,
+    pub(super) company_logo_images:
+        Option<std::sync::Arc<dyn crate::company_logo::CompanyLogoImages>>,
     /// Absent means thread-exclusion writes are unavailable.
     thread_exclusion_gate: Option<std::sync::Arc<dyn super::email_privacy::ThreadExclusionGate>>,
     /// Absent or failed evaluation refuses new policy grants.
@@ -909,6 +919,7 @@ where
         Self {
             companies_repository: self.companies_repository.clone(),
             metadata_resolver: self.metadata_resolver.clone(),
+            company_logo_images: self.company_logo_images.clone(),
             thread_exclusion_gate: self.thread_exclusion_gate.clone(),
             selective_email_gate: self.selective_email_gate.clone(),
             phone_rollout: self.phone_rollout.clone(),
@@ -1063,10 +1074,20 @@ where
         Self {
             companies_repository,
             metadata_resolver,
+            company_logo_images: None,
             thread_exclusion_gate: None,
             selective_email_gate: None,
             phone_rollout: Default::default(),
         }
+    }
+
+    /// Supply static image storage for custom company logo writes.
+    pub fn with_company_logo_images(
+        mut self,
+        images: std::sync::Arc<dyn crate::company_logo::CompanyLogoImages>,
+    ) -> Self {
+        self.company_logo_images = Some(images);
+        self
     }
 
     /// Supply the rollout gate shared by every phone write path; otherwise writes stay off.
@@ -1366,6 +1387,14 @@ where
         self.companies_repository
             .set_company_custom_name(&team_id, &company_id, name, access.include_hidden())
             .await
+    }
+
+    async fn set_company_logo(
+        &self,
+        access: &CrmCompanyReceipt<ViewAccessLevel>,
+        update: crate::company_logo::CompanyLogoUpdate,
+    ) -> Result<(), CrmError> {
+        self.update_company_logo(access, update).await
     }
 
     #[tracing::instrument(skip(self, access), err)]
@@ -2336,6 +2365,14 @@ impl CrmService for NoOpCrmService {
         _name: &str,
     ) -> Result<(), CrmError> {
         unimplemented!("NoOpCrmService.set_company_name")
+    }
+
+    async fn set_company_logo(
+        &self,
+        _: &CrmCompanyReceipt<ViewAccessLevel>,
+        _: crate::company_logo::CompanyLogoUpdate,
+    ) -> Result<(), CrmError> {
+        unimplemented!("NoOpCrmService.set_company_logo")
     }
 
     async fn set_contact_hidden(

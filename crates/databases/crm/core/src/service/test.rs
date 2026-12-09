@@ -30,6 +30,8 @@ struct StubRepo {
     created_contact_emails: Arc<Mutex<Vec<String>>>,
     contact_detail_calls: Arc<Mutex<Vec<(uuid::Uuid, uuid::Uuid, bool)>>>,
     linkedin_writes: Arc<Mutex<Vec<Option<String>>>>,
+    logo_writes: Arc<Mutex<Vec<Option<uuid::Uuid>>>>,
+    logo_access_denied: Arc<std::sync::atomic::AtomicBool>,
 }
 
 impl EmailPrivacyRepository for StubRepo {
@@ -404,6 +406,18 @@ impl CompaniesRepository for StubRepo {
         _company_id: &uuid::Uuid,
         _hidden: bool,
     ) -> Result<(), CrmError> {
+        Ok(())
+    }
+
+    async fn set_company_custom_logo(
+        &self,
+        _: &uuid::Uuid,
+        _: &uuid::Uuid,
+        file_id: Option<uuid::Uuid>,
+        _: &str,
+        _: bool,
+    ) -> Result<(), CrmError> {
+        self.logo_writes.lock().unwrap().push(file_id);
         Ok(())
     }
 
@@ -1468,7 +1482,9 @@ async fn blocking_a_domain_requires_admin_and_a_bare_domain() {
 
 impl crate::auth::CrmMemberAccess for StubRepo {
     async fn member_has_crm_access(&self, _: uuid::Uuid, _: &str) -> Result<bool, CrmError> {
-        Ok(true)
+        Ok(!self
+            .logo_access_denied
+            .load(std::sync::atomic::Ordering::SeqCst))
     }
 }
 
@@ -1589,6 +1605,173 @@ async fn company_search_matches_a_website_address_by_its_host() {
             .map(|(_, matched)| matched.map(str::to_owned))
             .collect::<Vec<_>>()
     );
+}
+
+#[derive(Debug)]
+struct LogoImages {
+    exists: bool,
+    owner: &'static str,
+    content_type: &'static str,
+    valid_bytes: bool,
+    revoke_on_copy: Option<Arc<std::sync::atomic::AtomicBool>>,
+}
+
+#[async_trait::async_trait]
+impl crate::company_logo::CompanyLogoImages for LogoImages {
+    async fn file(
+        &self,
+        _: uuid::Uuid,
+    ) -> Result<Option<crate::company_logo::CompanyLogoFile>, CrmError> {
+        if !self.exists {
+            return Ok(None);
+        }
+        Ok(Some(crate::company_logo::CompanyLogoFile {
+            owner_id: self.owner.to_owned(),
+            content_type: self.content_type.to_owned(),
+        }))
+    }
+
+    async fn copy_uploaded_image(
+        &self,
+        _: &str,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<uuid::Uuid, CrmError> {
+        if self.valid_bytes {
+            Ok(uuid::Uuid::from_u128(33))
+        } else {
+            Err(CrmError::InvalidRequest("invalid logo image".into()))
+        }
+    }
+
+    async fn copy_public_image(&self, _: &str, _: &str) -> Result<uuid::Uuid, CrmError> {
+        if let Some(denied) = &self.revoke_on_copy {
+            denied.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        Ok(uuid::Uuid::from_u128(42))
+    }
+}
+
+#[tokio::test]
+async fn company_logo_requires_owned_valid_raster_image_and_can_reset() {
+    use crate::company_logo::CompanyLogoUpdate;
+    let access = CrmCompanyReceipt::<ViewAccessLevel>::new(
+        EntityAccessReceipt::try_new_authenticated_user(
+            MacroUserIdStr::parse_from_str("macro|user@example.com")
+                .unwrap()
+                .into_owned(),
+            Entity {
+                entity_id: uuid::Uuid::from_u128(1).to_string(),
+                entity_type: EntityType::CrmCompany,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access_core::models::AccessLevel::Edit,
+            },
+        )
+        .unwrap(),
+        uuid::Uuid::from_u128(2),
+        TeamRole::Member,
+    );
+    let repo = StubRepo::default();
+    for (exists, owner, content_type, valid_bytes) in [
+        (false, "macro|user@example.com", "image/png", true),
+        (true, "macro|other@example.com", "image/png", true),
+        (true, "macro|user@example.com", "image/svg+xml", true),
+        (true, "macro|user@example.com", "image/png", false),
+    ] {
+        let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
+            .with_company_logo_images(Arc::new(LogoImages {
+                exists,
+                owner,
+                content_type,
+                valid_bytes,
+                revoke_on_copy: None,
+            }));
+        assert!(matches!(
+            svc.set_company_logo(&access, CompanyLogoUpdate::File(uuid::Uuid::from_u128(3)))
+                .await,
+            Err(CrmError::InvalidRequest(_))
+        ));
+    }
+    assert!(repo.logo_writes.lock().unwrap().is_empty());
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
+        .with_company_logo_images(Arc::new(LogoImages {
+            exists: true,
+            owner: "macro|user@example.com",
+            content_type: "image/png",
+            valid_bytes: true,
+            revoke_on_copy: None,
+        }));
+    svc.set_company_logo(&access, CompanyLogoUpdate::File(uuid::Uuid::from_u128(3)))
+        .await
+        .unwrap();
+    svc.set_company_logo(
+        &access,
+        CompanyLogoUpdate::PublicUrl("https://example.com/logo.png".into()),
+    )
+    .await
+    .unwrap();
+    svc.set_company_logo(&access, CompanyLogoUpdate::Automatic)
+        .await
+        .unwrap();
+    assert_eq!(
+        *repo.logo_writes.lock().unwrap(),
+        [
+            Some(uuid::Uuid::from_u128(33)),
+            Some(uuid::Uuid::from_u128(42)),
+            None
+        ]
+    );
+
+    repo.logo_access_denied
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        svc.set_company_logo(&access, CompanyLogoUpdate::Automatic)
+            .await,
+        Err(CrmError::AccessDenied)
+    ));
+    assert_eq!(repo.logo_writes.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn company_logo_rechecks_access_after_public_image_import() {
+    let access = CrmCompanyReceipt::<ViewAccessLevel>::new(
+        EntityAccessReceipt::try_new_authenticated_user(
+            MacroUserIdStr::parse_from_str("macro|user@example.com")
+                .unwrap()
+                .into_owned(),
+            Entity {
+                entity_id: uuid::Uuid::from_u128(1).to_string(),
+                entity_type: EntityType::CrmCompany,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access_core::models::AccessLevel::Edit,
+            },
+        )
+        .unwrap(),
+        uuid::Uuid::from_u128(2),
+        TeamRole::Member,
+    );
+    let repo = StubRepo::default();
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
+        .with_company_logo_images(Arc::new(LogoImages {
+            exists: true,
+            owner: "macro|user@example.com",
+            content_type: "image/png",
+            valid_bytes: true,
+            revoke_on_copy: Some(repo.logo_access_denied.clone()),
+        }));
+    assert!(matches!(
+        svc.set_company_logo(
+            &access,
+            crate::company_logo::CompanyLogoUpdate::PublicUrl(
+                "https://example.com/logo.png".into()
+            )
+        )
+        .await,
+        Err(CrmError::AccessDenied)
+    ));
+    assert!(repo.logo_writes.lock().unwrap().is_empty());
 }
 
 #[tokio::test]

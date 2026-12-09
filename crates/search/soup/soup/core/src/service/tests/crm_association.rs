@@ -288,6 +288,14 @@ impl CrmService for FakeCrm {
         unimplemented!("FakeCrm.set_company_hidden")
     }
 
+    async fn set_company_logo(
+        &self,
+        _: &CrmCompanyReceipt<ViewAccessLevel>,
+        _: crm_core::company_logo::CompanyLogoUpdate,
+    ) -> Result<(), CrmError> {
+        panic!("unexpected set_company_logo call")
+    }
+
     async fn set_company_name(
         &self,
         _access: &CrmCompanyReceipt<ViewAccessLevel>,
@@ -1091,6 +1099,7 @@ fn company(id: Uuid, name: Option<&str>, domain: &str) -> CrmCompanyForSoup {
         name: name.map(str::to_owned),
         description: None,
         icon_url: None,
+        custom_logo_file_id: None,
         viewed_at: None,
     }
 }

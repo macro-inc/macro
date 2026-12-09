@@ -460,10 +460,10 @@ impl CompaniesRepositoryImpl {
         sqlx::query!(
             r#"INSERT INTO crm_companies (id, team_id, email_sync, created_at, hidden, updated_at,
                                          first_interaction, last_interaction, custom_name, manually_created,
-                                         archive_preserves_email, visibility, user_id, created_by)
+                                         custom_logo_file_id, archive_preserves_email, visibility, user_id, created_by)
                SELECT c.id, $2, c.email_sync, c.created_at, c.hidden, now(),
                       c.first_interaction, c.last_interaction, c.custom_name, c.manually_created,
-                      COALESCE(c.archive_preserves_email, FALSE),
+                      c.custom_logo_file_id, COALESCE(c.archive_preserves_email, FALSE),
                       COALESCE(c.visibility, 'team'), c.user_id,
                       (SELECT u.id FROM "User" u WHERE u.id = c.created_by)
                FROM crm_removed_records r

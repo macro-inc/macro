@@ -7,6 +7,7 @@ import {
   mergeRecordsHandler,
   previewMergeHandler,
   removeCompanyDomainHandler,
+  setCompanyLogoHandler,
 } from '@app/features/crm/crm-tool-renderers';
 import { pipelineToolHandlers } from '@app/features/crm/pipeline-tool-renderers';
 import {
@@ -289,6 +290,7 @@ const toolHandlers: ToolHandlerMap<RenderContext> = {
   ImportNotionPage: importNotionPageHandler,
   ConnectMcpServer: connectMcpServerHandler,
   GetCompany: getCompanyHandler,
+  SetCompanyLogo: setCompanyLogoHandler,
   CreateCompany: createCompanyHandler,
   CreateContact: createContactHandler,
   AddCompanyDomain: addCompanyDomainHandler,

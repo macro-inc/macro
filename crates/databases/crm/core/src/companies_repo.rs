@@ -763,6 +763,19 @@ pub trait CompaniesRepository:
         include_hidden: bool,
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
 
+    /// Replace the team's logo override only while the actor still has CRM access.
+    /// Hidden records additionally require both `include_hidden` and a current
+    /// admin/owner membership. Recheck these facts atomically with the write.
+    /// `None` restores the automatic primary-domain logo.
+    fn set_company_custom_logo(
+        &self,
+        team_id: &uuid::Uuid,
+        company_id: &uuid::Uuid,
+        file_id: Option<uuid::Uuid>,
+        actor: &str,
+        include_hidden: bool,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send;
+
     /// Toggle `crm_contacts.hidden` for `contact_id`, scoped to
     /// `team_id` via the contact's company. Returns
     /// [`CrmError::ContactNotFoundForTeam`] when the contact does not

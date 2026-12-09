@@ -422,14 +422,6 @@ export default {
     guideProject: 'Zusammengehörige Aufgaben um ein gemeinsames Ziel bündeln.',
     guideTag:
       'Arbeit taggen, um sie projektübergreifend zu organisieren und zu filtern.',
-    guideConversation:
-      'Eine Unterhaltung mit einem vorhandenen Agenten beginnen.',
-    guideWorkAgent:
-      'Einen Assistenten mit Anweisungen und Zugriff auf Ihren Macro-Workspace erstellen.',
-    guideCodingAgent:
-      'Einen Agenten erstellen, der in einer verbundenen Coding-Umgebung arbeitet.',
-    guideRoutine:
-      'Einen Agenten nach wiederkehrendem Zeitplan ausführen lassen.',
     guideCompany:
       'Eine Organisation, ihre Personen und Ihre Beziehung zu ihr verfolgen.',
     guideContact:

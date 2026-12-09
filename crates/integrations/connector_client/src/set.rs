@@ -1,5 +1,5 @@
 //! The connector's Security Event Tokens (RFC 8417), pushed per RFC 8935:
-//! [`SetVerifier`] checks one against the connector's pinned JWKS and reads
+//! [`SetVerifier`] checks one against the connector's JWKS (fetched by `keys`) and reads
 //! the grant event it carries. Dedupe (`jti`) and ordering (`seq` per
 //! grant) are the receiver's.
 
@@ -7,8 +7,8 @@ use serde::Deserialize;
 
 use jsonwebtoken::{Algorithm, DecodingKey, Validation, decode, decode_header};
 
-use crate::jose::JwkSet;
 use crate::wire::{GrantId, VendorRevoke};
+use jsonwebtoken::jwk::JwkSet;
 
 /// The content type a SET is pushed with.
 pub const CONTENT_TYPE: &str = "application/secevent+jwt";
@@ -104,47 +104,46 @@ struct RevokedPayload {
     vendor_revoke: VendorRevoke,
 }
 
-/// Checks SETs for one client against the connector's pinned keys, with
-/// `jsonwebtoken` (signature, `typ`, `kid`), then `iss`, `aud` and `iat`.
+/// Checks SETs for one client against the connector's key set, with
+/// `jsonwebtoken` (the key by `kid`, the signature, ES256 only), then `typ`,
+/// `iss`, `aud` and `iat`.
 #[derive(Clone, Debug)]
 pub struct SetVerifier {
-    keys: JwkSet,
     issuer: String,
     client_id: String,
 }
 
 impl SetVerifier {
     /// A verifier for SETs from `issuer` (the connector's issuer string) to
-    /// `client_id`, signed by a key in `keys` (the pinned JWKS).
-    pub fn new(keys: JwkSet, issuer: impl Into<String>, client_id: impl Into<String>) -> Self {
+    /// `client_id`.
+    pub fn new(issuer: impl Into<String>, client_id: impl Into<String>) -> Self {
         SetVerifier {
-            keys,
             issuer: issuer.into(),
             client_id: client_id.into(),
         }
     }
 
-    /// The event `body` (a compact JWS) carries, if it verifies.
-    pub fn verify(&self, body: &[u8]) -> Result<SecurityEvent, SetError> {
+    /// The `kid` the SET `body` names, read to fetch the key set that has
+    /// it. Nothing is verified.
+    pub fn kid_of(body: &[u8]) -> Result<String, SetError> {
+        let token = std::str::from_utf8(body).map_err(|_| SetError::InvalidRequest)?;
+        let header = decode_header(token.trim()).map_err(|_| SetError::InvalidRequest)?;
+        header.kid.ok_or(SetError::InvalidKey)
+    }
+
+    /// The event `body` (a compact JWS) carries, if a key in `keys` (the
+    /// connector's published set) verifies it.
+    pub fn verify(&self, keys: &JwkSet, body: &[u8]) -> Result<SecurityEvent, SetError> {
         let token = std::str::from_utf8(body)
             .map_err(|_| SetError::InvalidRequest)?
             .trim();
         let header = decode_header(token).map_err(|_| SetError::InvalidRequest)?;
-        if header.alg != Algorithm::ES256 || header.typ.as_deref() != Some("secevent+jwt") {
+        if header.typ.as_deref() != Some("secevent+jwt") {
             return Err(SetError::InvalidRequest);
         }
         let kid = header.kid.ok_or(SetError::InvalidKey)?;
-        let jwk = self
-            .keys
-            .keys
-            .iter()
-            .find(|key| key.kid.as_deref() == Some(kid.as_str()))
-            .ok_or(SetError::InvalidKey)?;
-        if jwk.public_key().is_err() {
-            return Err(SetError::InvalidKey);
-        }
-        let key =
-            DecodingKey::from_ec_components(&jwk.x, &jwk.y).map_err(|_| SetError::InvalidKey)?;
+        let jwk = keys.find(&kid).ok_or(SetError::InvalidKey)?;
+        let key = DecodingKey::from_jwk(jwk).map_err(|_| SetError::InvalidKey)?;
 
         // Signature and key first, so a forged token says nothing about its
         // claims; then the issuer and audience, each with its own error. A

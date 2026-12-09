@@ -2,12 +2,13 @@
 //!
 //! Exposes team-scoped CRM company tools (`ListCompanies`, `GetCompany`,
 //! `CreateCompany`, `CreateContact`, `AddCompanyDomain`,
-//! `RemoveCompanyDomain`) to AI agents. A company's custom properties are
+//! `RemoveCompanyDomain`, `SetCompanyLogo`) to AI agents. A company's custom properties are
 //! written through the properties toolset's `SetEntityProperty` with
 //! `entity_type = company`. Its deals (stage, owner, revenue) live on
 //! pipeline entries, which have their own tools in [`pipelines`].
 
 mod company_domains;
+mod company_logo;
 mod create_company;
 mod create_contact;
 mod get_company;
@@ -39,6 +40,7 @@ use crm_core::{
 };
 
 pub use company_domains::{AddCompanyDomain, CompanyDomainsResponse, RemoveCompanyDomain};
+pub use company_logo::{SetCompanyLogo, SetCompanyLogoResponse};
 pub use create_company::{CreateCompany, CreateCompanyResponse};
 pub use create_contact::{CreateContact, CreateContactResponse};
 pub use get_company::{GetCompany, GetCompanyResponse};
@@ -101,6 +103,7 @@ where
     AsyncToolCollection::new()
         .add_tool::<ListCompanies, CrmToolContext<CSvc, ESvc, PSvc>>()
         .add_tool::<GetCompany, CrmToolContext<CSvc, ESvc, PSvc>>()
+        .add_tool::<SetCompanyLogo, CrmToolContext<CSvc, ESvc, PSvc>>()
         .add_tool::<CreateCompany, CrmToolContext<CSvc, ESvc, PSvc>>()
         .add_tool::<CreateContact, CrmToolContext<CSvc, ESvc, PSvc>>()
         .add_tool::<AddCompanyDomain, CrmToolContext<CSvc, ESvc, PSvc>>()
@@ -256,6 +259,7 @@ pub(crate) fn crm_error_description(err: &CrmError) -> String {
             "editing deal stages requires the {} team role",
             role.as_db_str()
         ),
+        CrmError::Upstream(error) => error.to_string(),
         _ => "CRM request failed".to_string(),
     }
 }

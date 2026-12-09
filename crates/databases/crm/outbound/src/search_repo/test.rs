@@ -733,6 +733,13 @@ async fn enrich_member_cannot_enrich_hidden(pool: PgPool) -> anyhow::Result<()> 
     sqlx::query!("INSERT INTO crm_domain_directory (domain, icon_url) VALUES ('acme.com', 'https://example.com/hidden.png')")
         .execute(&pool).await?;
 
+    sqlx::query!(
+        "UPDATE crm_companies SET custom_logo_file_id = $2 WHERE id = $1",
+        hidden,
+        Uuid::from_u128(77)
+    )
+    .execute(&pool)
+    .await?;
     let repo = CrmSearchRepositoryImpl::new(pool);
     // Member passes the hidden id directly — must still get nothing.
     let results = repo.enrich_companies(&team, &[hidden], false).await?;

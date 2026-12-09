@@ -184,3 +184,24 @@ cargo fmt --check
 Review this README and related logs before rollout to confirm they contain only
 placeholders or reserved synthetic examples, never operational email addresses
 or copied Doppler values.
+
+## Team join notification rollout
+
+`TEAM_JOIN_NOTIFICATION_DELIVERY` is an authentication-service Doppler boolean
+that defaults to false. Leave it off during the reader rollout. Upgraded
+authentication instances continue recording admissions while the relay is off.
+
+1. Apply the additive database migrations. Roll out authentication service with
+   the relay off. Deploy notification service and all
+   GraphQL readers, including document storage service, with support for
+   `team_member_joined`.
+2. Release the web client after the GraphQL roll completes. The new notification
+   fragment requires the upgraded schema.
+3. Set `TEAM_JOIN_NOTIFICATION_DELIVERY=true` in the authentication-service
+   config for that environment and restart the service through the normal
+   rollout. The relay sends the queued admissions to current owners and admins.
+
+To roll back, disable the relay first. Roll back the web client before restoring
+an older GraphQL schema. Keep read support for the new notification kind while
+its queue messages and stored notifications still exist. Database migrations
+remain applied throughout the rollback.

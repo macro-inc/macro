@@ -43,6 +43,8 @@
               ./modules/pod-identity.nix
               ./modules/buckets.nix
               ./modules/rds.nix
+              ./modules/forgejo.nix
+              ./modules/forgejo-ssh.nix
               ./modules/edge.nix
               ./modules/private-ingest.nix
               ./modules/alarms.nix
