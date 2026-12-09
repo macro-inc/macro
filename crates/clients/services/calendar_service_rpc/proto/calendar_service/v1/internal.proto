@@ -1,0 +1,731 @@
+// The calendar service's internal API over gRPC: what other Macro services ask
+// of it. This file is the wire's source of truth; Rust code sees only the
+// SDK's types (`calendar_service_rpc`), whose doc comments define what each
+// field means.
+//
+// Callers authenticate with mTLS: a leaf of the environment's internal CA
+// whose URI SAN names the calling service. Each RPC lists the services that
+// may make it (`calendar_service_rpc::caller`): only `document-storage-service`
+// and `agent-harness-service`.
+//
+// Errors: every domain error the service answers carries a
+// `google.rpc.ErrorInfo` detail whose `domain` is `calendar-service.macro.com`
+// and whose `reason` is the SDK's `ErrorCode` in UPPER_SNAKE_CASE
+// (`NOT_FOUND`, `READ_ONLY`, `CALENDAR_SYNC_DISABLED`, ...); the gRPC code
+// alone is coarser. Certificate-policy refusals return bare
+// `PERMISSION_DENIED` without `ErrorInfo`.
+//
+// Disconnecting a calendar is part of an inbox's link lifecycle served by
+// `email_service`, not `calendar_service`, so it is not mounted here.
+//
+// User ids carry an email address and events carry private meeting content:
+// no user id, email, title, description, or location field here is ever logged.
+
+syntax = "proto3";
+
+package calendar_service.v1;
+
+import "google/protobuf/timestamp.proto";
+
+// User-initiated calendar mutations served by `calendar_service` on behalf of
+// an explicit `acting_user`.
+//
+// Reads (`ListVisibleCalendars`) and idempotent writes (`SetCalendarColor`,
+// `DeleteEvent`, `RespondToEvent`, and `UpdateEvent` without `macro_call`)
+// are retried while the service is unreachable; non-idempotent writes
+// (`CreateEvent`, `UpdateEvent` with `macro_call`, `InviteGuests`,
+// `CopySharedEvent`, `RespondToJoinRequest`) are sent once per call.
+service CalendarMutations {
+  // Create a calendar event (optionally minting a Macro call) and return its
+  // synced entity. NOT idempotent: sent once per call.
+  rpc CreateEvent(CreateEventRequest) returns (EventResponse);
+  // List the acting user's visible calendars for pickers and filters.
+  rpc ListVisibleCalendars(ListVisibleCalendarsRequest) returns (ListVisibleCalendarsResponse);
+  // Set or clear the acting user's local color for one of their calendars.
+  rpc SetCalendarColor(SetCalendarColorRequest) returns (SetCalendarColorResponse);
+  // Patch an event (optionally switching it to a Macro call) and return its
+  // synced entity. Sent once when `macro_call` is true.
+  rpc UpdateEvent(UpdateEventRequest) returns (EventResponse);
+  // Delete an event (all, one occurrence, or this and following).
+  rpc DeleteEvent(DeleteEventRequest) returns (DeleteEventResponse);
+  // Set the acting user's RSVP on an event and return its synced entity.
+  rpc RespondToEvent(RespondToEventRequest) returns (EventResponse);
+  // Add guests to an event without touching existing guests. NOT idempotent:
+  // sent once per call.
+  rpc InviteGuests(InviteGuestsRequest) returns (EventResponse);
+  // Add a private snapshot of a channel-shared event to the acting user's
+  // Google calendar. NOT idempotent: sent once per call.
+  rpc CopySharedEvent(CopySharedEventRequest) returns (EventResponse);
+  // Accept or decline a channel member's request to join an event. NOT
+  // idempotent: sent once per call.
+  rpc RespondToJoinRequest(RespondToJoinRequestRequest) returns (RespondToJoinRequestResponse);
+}
+
+// Authorized scheduling administration on behalf of an explicit `acting_user`.
+//
+// Reads and revision-fenced `SaveSettings` are retried while the service is
+// unreachable; `ChangeBooking` is sent once per call.
+service SchedulingAdministration {
+  // Read personal or team scheduling settings without creating them.
+  rpc GetSettings(GetSettingsRequest) returns (ProfileResponse);
+  // Save personal or team scheduling settings at the revision they were read.
+  rpc SaveSettings(SaveSettingsRequest) returns (ProfileResponse);
+  // List authorized bookings starting in a half-open UTC range.
+  rpc ListBookingsInRange(ListBookingsInRangeRequest) returns (ListBookingsInRangeResponse);
+  // Compute filtered booking insights for a local date range and its preceding
+  // comparison period.
+  rpc GetBookingInsights(GetBookingInsightsRequest) returns (BookingInsightsResponse);
+  // Approve, cancel, record attendance for, or reschedule one booking. NOT
+  // idempotent: sent once per call.
+  rpc ChangeBooking(ChangeBookingRequest) returns (BookingResponse);
+  // Discover available replacement start times for one booking on a local date.
+  rpc ListHostReplacementSlots(ListHostReplacementSlotsRequest) returns (ListHostReplacementSlotsResponse);
+}
+
+// ---------------------------------------------------------------------------
+// CalendarMutations messages
+// ---------------------------------------------------------------------------
+
+message CreateEventRequest {
+  // Macro user on whose behalf the event is created.
+  string acting_user = 1;
+  // Connected inbox whose primary calendar receives the event; defaults to the
+  // acting user's primary inbox.
+  optional string email_link_id = 2;
+  // Exact calendar to create the event on; takes precedence over the inbox
+  // default.
+  optional string calendar_id = 3;
+  // Event fields to create.
+  CalendarEventDraft draft = 4;
+  // Mint a Macro call and attach its join link before creating the event.
+  bool macro_call = 5;
+}
+
+message ListVisibleCalendarsRequest {
+  string acting_user = 1;
+}
+
+message ListVisibleCalendarsResponse {
+  repeated VisibleCalendar calendars = 1;
+}
+
+message SetCalendarColorRequest {
+  string acting_user = 1;
+  string calendar_id = 2;
+  // `#rrggbb` hex color, or absent to clear back to the provider's color.
+  optional string color = 3;
+}
+
+message SetCalendarColorResponse {}
+
+message UpdateEventRequest {
+  string acting_user = 1;
+  string event_id = 2;
+  optional string calendar_id = 3;
+  CalendarEventPatch patch = 4;
+  CalendarUpdateScope scope = 5;
+  // Switch the event to a Macro call in this write.
+  bool macro_call = 6;
+}
+
+message DeleteEventRequest {
+  string acting_user = 1;
+  string event_id = 2;
+  optional string calendar_id = 3;
+  CalendarDeletionScope scope = 4;
+}
+
+message DeleteEventResponse {}
+
+message RespondToEventRequest {
+  string acting_user = 1;
+  string event_id = 2;
+  optional string calendar_id = 3;
+  AttendeeResponseStatus response = 4;
+  CalendarRsvpScope scope = 5;
+  optional string responding_email = 6;
+}
+
+message InviteGuestsRequest {
+  string acting_user = 1;
+  string event_id = 2;
+  optional string calendar_id = 3;
+  repeated CalendarAttendeeInput guests = 4;
+  CalendarUpdateScope scope = 5;
+}
+
+message CopySharedEventRequest {
+  string acting_user = 1;
+  string event_id = 2;
+  optional string calendar_id = 3;
+}
+
+message RespondToJoinRequestRequest {
+  string acting_user = 1;
+  string request_id = 2;
+  bool accept = 3;
+}
+
+message RespondToJoinRequestResponse {
+  CalendarJoinRequest join_request = 1;
+}
+
+message EventResponse {
+  CalendarEvent event = 1;
+}
+
+message AllScope {}
+
+message ThisEventScope {
+  string recurrence_id = 1;
+}
+
+message ThisAndFollowingScope {
+  string recurrence_id = 1;
+}
+
+message CalendarUpdateScope {
+  oneof scope {
+    AllScope all = 1;
+    ThisEventScope this_event = 2;
+  }
+}
+
+message CalendarDeletionScope {
+  oneof scope {
+    AllScope all = 1;
+    ThisEventScope this_event = 2;
+    ThisAndFollowingScope this_and_following = 3;
+  }
+}
+
+message CalendarRsvpScope {
+  oneof scope {
+    AllScope all = 1;
+    ThisEventScope this_event = 2;
+  }
+}
+
+message EventTime {
+  oneof kind {
+    TimedEventTime timed = 1;
+    AllDayEventTime all_day = 2;
+  }
+}
+
+message TimedEventTime {
+  google.protobuf.Timestamp starts_at = 1;
+  google.protobuf.Timestamp ends_at = 2;
+  optional string time_zone = 3;
+}
+
+message AllDayEventTime {
+  // ISO-8601 local date (`YYYY-MM-DD`), inclusive.
+  string start_date = 1;
+  // ISO-8601 local date (`YYYY-MM-DD`), exclusive.
+  string end_date = 2;
+}
+
+enum EventStatus {
+  EVENT_STATUS_UNSPECIFIED = 0;
+  EVENT_STATUS_CONFIRMED = 1;
+  EVENT_STATUS_TENTATIVE = 2;
+  EVENT_STATUS_CANCELLED = 3;
+}
+
+enum EventVisibility {
+  EVENT_VISIBILITY_UNSPECIFIED = 0;
+  EVENT_VISIBILITY_DEFAULT = 1;
+  EVENT_VISIBILITY_PUBLIC = 2;
+  EVENT_VISIBILITY_PRIVATE = 3;
+  EVENT_VISIBILITY_CONFIDENTIAL = 4;
+}
+
+enum EventTransparency {
+  EVENT_TRANSPARENCY_UNSPECIFIED = 0;
+  EVENT_TRANSPARENCY_OPAQUE = 1;
+  EVENT_TRANSPARENCY_TRANSPARENT = 2;
+}
+
+enum EventType {
+  EVENT_TYPE_UNSPECIFIED = 0;
+  EVENT_TYPE_DEFAULT = 1;
+  EVENT_TYPE_OUT_OF_OFFICE = 2;
+  EVENT_TYPE_FOCUS_TIME = 3;
+  EVENT_TYPE_WORKING_LOCATION = 4;
+  EVENT_TYPE_BIRTHDAY = 5;
+  EVENT_TYPE_FROM_GMAIL = 6;
+}
+
+enum OutOfOfficeAutoDeclineMode {
+  OUT_OF_OFFICE_AUTO_DECLINE_MODE_UNSPECIFIED = 0;
+  OUT_OF_OFFICE_AUTO_DECLINE_MODE_DECLINE_NONE = 1;
+  OUT_OF_OFFICE_AUTO_DECLINE_MODE_DECLINE_ALL_CONFLICTING_INVITATIONS = 2;
+  OUT_OF_OFFICE_AUTO_DECLINE_MODE_DECLINE_ONLY_NEW_CONFLICTING_INVITATIONS = 3;
+}
+
+message OutOfOfficeProperties {
+  OutOfOfficeAutoDeclineMode auto_decline_mode = 1;
+  optional string decline_message = 2;
+}
+
+enum ConferenceProvider {
+  CONFERENCE_PROVIDER_UNSPECIFIED = 0;
+  CONFERENCE_PROVIDER_MICROSOFT_TEAMS = 1;
+  CONFERENCE_PROVIDER_GOOGLE_MEET = 2;
+  CONFERENCE_PROVIDER_OTHER = 3;
+}
+
+enum ConferenceChange {
+  CONFERENCE_CHANGE_UNSPECIFIED = 0;
+  CONFERENCE_CHANGE_PROVIDER_DEFAULT = 1;
+  CONFERENCE_CHANGE_MICROSOFT_TEAMS = 2;
+  CONFERENCE_CHANGE_GOOGLE_MEET = 3;
+  CONFERENCE_CHANGE_REMOVED = 4;
+}
+
+enum AttendeeResponseStatus {
+  ATTENDEE_RESPONSE_STATUS_UNSPECIFIED = 0;
+  ATTENDEE_RESPONSE_STATUS_NEEDS_ACTION = 1;
+  ATTENDEE_RESPONSE_STATUS_ACCEPTED = 2;
+  ATTENDEE_RESPONSE_STATUS_DECLINED = 3;
+  ATTENDEE_RESPONSE_STATUS_TENTATIVE = 4;
+}
+
+enum CalendarProvider {
+  CALENDAR_PROVIDER_UNSPECIFIED = 0;
+  CALENDAR_PROVIDER_GOOGLE = 1;
+  CALENDAR_PROVIDER_OUTLOOK = 2;
+}
+
+message EventReminderOverride {
+  string method = 1;
+  uint32 minutes = 2;
+}
+
+message EventReminders {
+  bool use_default = 1;
+  repeated EventReminderOverride overrides = 2;
+}
+
+message GuestPolicy {
+  bool can_modify = 1;
+  bool can_invite_others = 2;
+  bool can_see_other_guests = 3;
+}
+
+message ViewerCapabilities {
+  bool edit_details = 1;
+  bool invite_guests = 2;
+  bool remove_guests = 3;
+  bool set_guest_policy = 4;
+  bool rsvp = 5;
+  bool organize = 6;
+}
+
+message CalendarAttendeeInput {
+  string email = 1;
+  bool is_optional = 2;
+  optional AttendeeResponseStatus response_status = 3;
+}
+
+message CalendarAttendee {
+  string email = 1;
+  optional string display_name = 2;
+  AttendeeResponseStatus response_status = 3;
+  bool is_organizer = 4;
+  bool is_optional = 5;
+  bool is_self = 6;
+  optional string comment = 7;
+}
+
+message CalendarEventDraft {
+  optional string idempotency_key = 1;
+  string title = 2;
+  optional string description = 3;
+  optional string location = 4;
+  EventTime time = 5;
+  repeated CalendarAttendeeInput attendees = 6;
+  repeated string recurrence_lines = 7;
+  optional EventVisibility visibility = 8;
+  optional EventTransparency transparency = 9;
+  optional EventReminders reminders = 10;
+  optional ConferenceChange conference = 11;
+  optional OutOfOfficeProperties out_of_office = 12;
+  optional GuestPolicy guest_policy = 13;
+}
+
+message AttendeePatch {
+  repeated CalendarAttendeeInput attendees = 1;
+}
+
+message RecurrenceLinesPatch {
+  repeated string lines = 1;
+}
+
+message CalendarEventPatch {
+  optional string title = 1;
+  optional string description = 2;
+  optional string location = 3;
+  optional EventTime time = 4;
+  optional AttendeePatch attendees = 5;
+  optional RecurrenceLinesPatch recurrence_lines = 6;
+  optional EventVisibility visibility = 7;
+  optional EventTransparency transparency = 8;
+  optional EventReminders reminders = 9;
+  optional ConferenceChange conference = 10;
+  optional OutOfOfficeProperties out_of_office = 11;
+  optional GuestPolicy guest_policy = 12;
+}
+
+message CalendarEventSourceContent {
+  string calendar_id = 1;
+  string title = 2;
+  optional string description = 3;
+  optional string location = 4;
+  EventType event_type = 5;
+  EventVisibility visibility = 6;
+  EventTransparency transparency = 7;
+  bool is_read_only = 8;
+  EventReminders reminders = 9;
+  optional string creator_email = 10;
+  optional string creator_name = 11;
+}
+
+message CalendarEvent {
+  string id = 1;
+  string owner_id = 2;
+  string ical_uid = 3;
+  optional string calendar_id = 4;
+  repeated CalendarEventSourceContent sources = 5;
+  string title = 6;
+  optional string description = 7;
+  optional string location = 8;
+  EventStatus status = 9;
+  EventVisibility visibility = 10;
+  EventTransparency transparency = 11;
+  EventType event_type = 12;
+  EventTime time = 13;
+  repeated string recurrence_lines = 14;
+  optional string organizer_email = 15;
+  optional string organizer_name = 16;
+  optional string creator_email = 17;
+  optional string creator_name = 18;
+  optional string conference_url = 19;
+  optional ConferenceProvider conference_provider = 20;
+  uint32 sequence = 21;
+  bool is_read_only = 22;
+  repeated CalendarAttendee attendees = 23;
+  EventReminders reminders = 24;
+  GuestPolicy guest_policy = 25;
+  bool is_snapshot = 26;
+  ViewerCapabilities viewer_can = 27;
+  google.protobuf.Timestamp created_at = 28;
+  google.protobuf.Timestamp updated_at = 29;
+}
+
+message CalendarCapabilities {
+  optional ConferenceProvider conference_provider = 1;
+  bool remove_conference = 2;
+  bool auto_decline = 3;
+  bool email_reminders = 4;
+  bool custom_recurrence = 5;
+  bool reset_rsvp = 6;
+  bool guest_policy = 7;
+}
+
+message VisibleCalendar {
+  CalendarProvider provider = 1;
+  CalendarCapabilities capabilities = 2;
+  string id = 3;
+  string email_link_id = 4;
+  string email_address = 5;
+  string name = 6;
+  optional string color = 7;
+  optional string custom_color = 8;
+  bool is_primary = 9;
+  bool is_writable = 10;
+  bool is_subscription = 11;
+  bool contributes_to_availability = 12;
+  optional string sync_error = 13;
+  repeated EventReminderOverride default_reminders = 14;
+}
+
+enum CalendarJoinRequestStatus {
+  CALENDAR_JOIN_REQUEST_STATUS_UNSPECIFIED = 0;
+  CALENDAR_JOIN_REQUEST_STATUS_PENDING = 1;
+  CALENDAR_JOIN_REQUEST_STATUS_ACCEPTED = 2;
+  CALENDAR_JOIN_REQUEST_STATUS_DECLINED = 3;
+}
+
+message CalendarJoinRequest {
+  string id = 1;
+  string event_id = 2;
+  string requester_id = 3;
+  string requester_email = 4;
+  CalendarJoinRequestStatus status = 5;
+  google.protobuf.Timestamp created_at = 6;
+}
+
+// ---------------------------------------------------------------------------
+// SchedulingAdministration messages
+// ---------------------------------------------------------------------------
+
+message GetSettingsRequest {
+  string acting_user = 1;
+  optional string team_id = 2;
+}
+
+message SaveSettingsRequest {
+  string acting_user = 1;
+  optional string team_id = 2;
+  Profile profile = 3;
+}
+
+message ProfileResponse {
+  Profile profile = 1;
+}
+
+message ListBookingsInRangeRequest {
+  string acting_user = 1;
+  optional string team_id = 2;
+  google.protobuf.Timestamp from = 3;
+  google.protobuf.Timestamp to = 4;
+}
+
+message ListBookingsInRangeResponse {
+  repeated Booking bookings = 1;
+}
+
+message GetBookingInsightsRequest {
+  string acting_user = 1;
+  optional string team_id = 2;
+  InsightQuery query = 3;
+}
+
+message BookingInsightsResponse {
+  BookingInsights insights = 1;
+}
+
+message ChangeBookingRequest {
+  string acting_user = 1;
+  string booking_id = 2;
+  BookingChange change = 3;
+}
+
+message BookingResponse {
+  Booking booking = 1;
+}
+
+message ListHostReplacementSlotsRequest {
+  string acting_user = 1;
+  string booking_id = 2;
+  // ISO-8601 local date (`YYYY-MM-DD`) in the booking's schedule time zone.
+  string date = 3;
+}
+
+message ListHostReplacementSlotsResponse {
+  repeated Slot slots = 1;
+}
+
+message TimeWindow {
+  string start = 1;
+  string end = 2;
+}
+
+message WeeklyDay {
+  // Sunday is zero (0..=6).
+  uint32 day = 1;
+  repeated TimeWindow windows = 2;
+}
+
+message DateOverride {
+  // ISO-8601 local date (`YYYY-MM-DD`).
+  string date = 1;
+  repeated TimeWindow windows = 2;
+}
+
+message Schedule {
+  string id = 1;
+  string name = 2;
+  // IANA time zone name (e.g. `America/New_York`).
+  string time_zone = 3;
+  repeated WeeklyDay weekly = 4;
+  repeated DateOverride overrides = 5;
+}
+
+enum SchedulingMode {
+  SCHEDULING_MODE_UNSPECIFIED = 0;
+  SCHEDULING_MODE_INDIVIDUAL = 1;
+  SCHEDULING_MODE_COLLECTIVE = 2;
+  SCHEDULING_MODE_ROUND_ROBIN = 3;
+}
+
+message Question {
+  string id = 1;
+  string label = 2;
+  bool required = 3;
+}
+
+message BookingEventType {
+  string id = 1;
+  string title = 2;
+  string slug = 3;
+  string description = 4;
+  uint32 duration_minutes = 5;
+  string location = 6;
+  bool macro_call = 7;
+  bool google_meet = 8;
+  optional string email_link_id = 9;
+  bool enabled = 10;
+  string schedule_id = 11;
+  SchedulingMode mode = 12;
+  repeated string hosts = 13;
+  uint32 before_minutes = 14;
+  uint32 after_minutes = 15;
+  uint32 notice_minutes = 16;
+  uint32 horizon_days = 17;
+  uint32 interval_minutes = 18;
+  optional uint32 daily_limit = 19;
+  bool requires_confirmation = 20;
+  repeated Question questions = 21;
+}
+
+message Profile {
+  string id = 1;
+  string name = 2;
+  string description = 3;
+  repeated Schedule schedules = 4;
+  optional string default_schedule_id = 5;
+  repeated BookingEventType event_types = 6;
+  int64 revision = 7;
+}
+
+enum BookingStatus {
+  BOOKING_STATUS_UNSPECIFIED = 0;
+  BOOKING_STATUS_PENDING = 1;
+  BOOKING_STATUS_CONFIRMED = 2;
+  BOOKING_STATUS_CANCELLED = 3;
+  BOOKING_STATUS_PROCESSING = 4;
+  BOOKING_STATUS_FAILED = 5;
+}
+
+enum BookingAttendance {
+  BOOKING_ATTENDANCE_UNSPECIFIED = 0;
+  BOOKING_ATTENDANCE_UNKNOWN = 1;
+  BOOKING_ATTENDANCE_ATTENDED = 2;
+  BOOKING_ATTENDANCE_GUEST_NO_SHOW = 3;
+  BOOKING_ATTENDANCE_HOST_NO_SHOW = 4;
+}
+
+message QuestionAnswer {
+  string question_id = 1;
+  string answer = 2;
+}
+
+message QuestionLabel {
+  string question_id = 1;
+  string label = 2;
+}
+
+message Booking {
+  string id = 1;
+  string event_type_id = 2;
+  string title = 3;
+  string name = 4;
+  string email = 5;
+  google.protobuf.Timestamp starts_at = 6;
+  google.protobuf.Timestamp ends_at = 7;
+  string time_zone = 8;
+  repeated string hosts = 9;
+  BookingStatus status = 10;
+  BookingAttendance attendance = 11;
+  uint32 reschedule_count = 12;
+  optional google.protobuf.Timestamp rescheduled_at = 13;
+  optional google.protobuf.Timestamp abandoned_at = 14;
+  string location = 15;
+  repeated QuestionAnswer answers = 16;
+  repeated QuestionLabel question_labels = 17;
+}
+
+message Slot {
+  google.protobuf.Timestamp starts_at = 1;
+  google.protobuf.Timestamp ends_at = 2;
+}
+
+message InsightQuery {
+  // Inclusive first local date (`YYYY-MM-DD`).
+  string from = 1;
+  // Inclusive last local date (`YYYY-MM-DD`).
+  string to = 2;
+  // IANA time zone name.
+  string time_zone = 3;
+  optional string event_type_id = 4;
+  optional string host_id = 5;
+}
+
+message InsightCounts {
+  uint32 total = 1;
+  uint32 completed = 2;
+  uint32 rescheduled = 3;
+  uint32 cancelled = 4;
+  uint32 guest_no_show = 5;
+  uint32 host_no_show = 6;
+}
+
+message InsightDayCount {
+  // ISO-8601 local date (`YYYY-MM-DD`).
+  string date = 1;
+  InsightCounts counts = 2;
+}
+
+message EventCount {
+  string event_type_id = 1;
+  uint32 count = 2;
+}
+
+message HostCount {
+  string host_id = 1;
+  uint32 count = 2;
+}
+
+message InsightPeriod {
+  InsightCounts counts = 1;
+  double meeting_minutes = 2;
+  double average_minutes = 3;
+  repeated InsightDayCount days = 4;
+  repeated uint32 hours = 5;
+  repeated EventCount event_counts = 6;
+  repeated HostCount host_counts = 7;
+}
+
+message BookingInsights {
+  google.protobuf.Timestamp as_of = 1;
+  // ISO-8601 local date (`YYYY-MM-DD`).
+  string previous_from = 2;
+  // ISO-8601 local date (`YYYY-MM-DD`).
+  string previous_to = 3;
+  InsightPeriod current = 4;
+  InsightPeriod previous = 5;
+}
+
+message ApproveBooking {}
+
+message CancelBooking {}
+
+message RecordAttendance {
+  BookingAttendance attendance = 1;
+}
+
+message RescheduleBooking {
+  google.protobuf.Timestamp starts_at = 1;
+}
+
+message BookingChange {
+  oneof change {
+    ApproveBooking approve = 1;
+    CancelBooking cancel = 2;
+    RecordAttendance attendance = 3;
+    RescheduleBooking reschedule = 4;
+  }
+}

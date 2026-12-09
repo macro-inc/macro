@@ -18,6 +18,7 @@ lists what it may depend on. `cargo x deps` reports edges that break it.
 | Crate | What it is |
 | --- | --- |
 | [`services/authentication_service_client`](services/authentication_service_client/) | Part of shared infrastructure: the typed Rust client other services use to call `authentication_service`'s internal API (users, Google access tokens, AI billing hooks … |
+| [`services/calendar_service_rpc`](services/calendar_service_rpc/AGENTS.md) | The calendar service's internal API as a gRPC service on `macro_rpc`: calendar mutations and scheduling administration (proto, traits, server adapter, `CalendarRpcClient`, caller policy). |
 | [`services/computer_wake_client`](services/computer_wake_client/AGENTS.md) | Part of agent teammates: the client a service uses to wake the Macro computer that runs an agent teammate, and the wake route's wire types. |
 | [`services/connection_gateway_client`](services/connection_gateway_client/) | Part of shared infrastructure: the HTTP client for `services/connection_gateway_service`, pushing best-effort realtime messages (invalidation events, channel messages … |
 | [`services/document_storage_service_client`](services/document_storage_service_client/AGENTS.md) | Shared infrastructure for the Documents feature (and the other entities DSS hosts): a Rust HTTP client for `document_storage_service` (DSS) covering documents, projects … |

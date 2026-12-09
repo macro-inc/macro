@@ -190,6 +190,9 @@ pub fn generate(
             .and_then(|service| internal_rpc.get(&service))
         {
             environment.extend(credentials.env());
+            if svc.compose_name == "calendar_service" {
+                environment.push(("LOCAL_INTERNAL_RPC_ENABLED", "true"));
+            }
         }
         let pubsub_workers_env = microsoft_emulator::pubsub_workers_env(instance);
         if sidecars.outlook_emulator && svc.compose_name == microsoft_emulator::PUBSUB_WORKERS {

@@ -5,6 +5,8 @@ import {
   DATADOG_API_KEY,
   DEFAULT_CONTINUE_BEFORE_STEADY_STATE,
   EcsDeploymentFailureAlarm,
+  INTERNAL_RPC_STOP_TIMEOUT_SECONDS,
+  InternalRpcLoadBalancer,
   versionEnvironment,
   withTelemetry,
   ServiceTargetGroup,
@@ -13,6 +15,7 @@ import { EcrImage } from '../../packages/service';
 import {
   BASE_DOMAIN,
   CLOUD_TRAIL_SNS_TOPIC_ARN,
+  config,
   DopplerEcsEnvironment,
   getGatewayAlb,
   getKafkaClusterPolicy,
@@ -24,6 +27,8 @@ const gatewayLoadBalancer = getGatewayAlb();
 
 const BASE_NAME = pulumi.getProject();
 const REPO_ROOT = '../../..';
+/** The internal gRPC API's container port (`calendar_service::rpc`). */
+const RPC_PORT = 8451;
 
 type CreateCalendarServiceArgs = {
   calendarBackfillQueueArn: pulumi.Output<string> | string;
@@ -196,6 +201,37 @@ export class CalendarService extends pulumi.ComponentResource {
 
     this.targetGroup = gatewayTargetGroup.target_group;
 
+    // The internal gRPC API: TLS passes through to the tasks, which check
+    // each caller's certificate.
+    const rpc = new InternalRpcLoadBalancer(
+      `calendar-rpc-${stack}`,
+      {
+        vpcId: vpc.vpcId,
+        subnetIds: vpc.privateSubnetIds,
+        dnsName:
+          stack === 'prod'
+            ? 'calendar-rpc.internal.macro.com'
+            : 'calendar-rpc.dev.internal.macro.com',
+        port: RPC_PORT,
+        targetSecurityGroupId: this.serviceSg.id,
+        callerSecurityGroups: Object.fromEntries(
+          ['cloud-storage-service', 'agent-harness-service'].map((caller) => [
+            caller,
+            aws.ec2.getSecurityGroupOutput({
+              vpcId: vpc.vpcId,
+              name: `${caller}-sg-${stack}`,
+            }).id,
+          ])
+        ),
+        tags: this.tags,
+      },
+      { parent: this }
+    );
+    // Register only once the deployed image opens the RPC port. ECS would
+    // otherwise roll back a healthy REST deployment on failed NLB checks.
+    const registerRpcTargets =
+      config.getBoolean('register_rpc_targets') ?? false;
+
     const dopplerEcsEnvironment = new DopplerEcsEnvironment(
       BASE_NAME,
       { tags: this.tags },
@@ -217,13 +253,23 @@ export class CalendarService extends pulumi.ComponentResource {
           enable: true,
           rollback: true,
         },
-        // Register tasks only with the shared gateway.
+        // Register tasks with the shared gateway, and with the RPC load
+        // balancer once the deployed image opens the RPC port (2/5 TGs).
         loadBalancers: [
           {
             targetGroupArn: gatewayTargetGroup.target_group.arn,
             containerName: 'service',
             containerPort: serviceContainerPort,
           },
+          ...(registerRpcTargets
+            ? [
+                {
+                  targetGroupArn: rpc.targetGroup.arn,
+                  containerName: 'service',
+                  containerPort: RPC_PORT,
+                },
+              ]
+            : []),
         ],
         taskDefinitionArgs: {
           // Fargate sizes a task from reservations: 1 GB in dev, 2 GB in prod.
@@ -238,49 +284,59 @@ export class CalendarService extends pulumi.ComponentResource {
           executionRole: {
             roleArn: dopplerEcsEnvironment.executionRole.arn,
           },
-          containers: withTelemetry(BASE_NAME, {
-            service: {
-              name: 'service',
-              image: image.image.imageUri,
-              stopTimeout: 10, // 10 seconds to force kill the task
-              cpu: stack === 'prod' ? 1024 : 512,
-              memory: stack === 'prod' ? 1024 : 512,
-              environment: [
-                ...containerEnvVars,
-                versionEnvironment(image.image.imageUri),
-                {
-                  name: 'BASE_URL',
-                  value: this.domain,
+          containers: withTelemetry(
+            BASE_NAME,
+            {
+              service: {
+                name: 'service',
+                image: image.image.imageUri,
+                // Coordinate with the internal RPC server drain and event
+                // broker drain (25 s + 10 s <= 40 s).
+                stopTimeout: INTERNAL_RPC_STOP_TIMEOUT_SECONDS,
+                cpu: stack === 'prod' ? 1024 : 512,
+                memory: stack === 'prod' ? 1024 : 512,
+                environment: [
+                  ...containerEnvVars,
+                  versionEnvironment(image.image.imageUri),
+                  {
+                    name: 'BASE_URL',
+                    value: this.domain,
+                  },
+                  {
+                    name: 'RUST_BACKTRACE',
+                    value: '1',
+                  },
+                ],
+                secrets: [...dopplerEcsEnvironment.containerSecrets],
+                logConfiguration: {
+                  logDriver: 'awsfirelens',
+                  options: {
+                    Name: 'datadog',
+                    Host: 'http-intake.logs.us5.datadoghq.com',
+                    apikey: DATADOG_API_KEY,
+                    dd_service: 'calendar-service',
+                    dd_source: 'fargate',
+                    dd_tags: `project:cloudstorage, env:${stack}`,
+                    provider: 'ecs',
+                  },
                 },
-                {
-                  name: 'RUST_BACKTRACE',
-                  value: '1',
-                },
-              ],
-              secrets: [...dopplerEcsEnvironment.containerSecrets],
-              logConfiguration: {
-                logDriver: 'awsfirelens',
-                options: {
-                  Name: 'datadog',
-                  Host: 'http-intake.logs.us5.datadoghq.com',
-                  apikey: DATADOG_API_KEY,
-                  dd_service: 'calendar-service',
-                  dd_source: 'fargate',
-                  dd_tags: `project:cloudstorage, env:${stack}`,
-                  provider: 'ecs',
-                },
+                portMappings: [
+                  {
+                    appProtocol: 'http',
+                    name: `${BASE_NAME}-tcp-${stack}`,
+                    hostPort: serviceContainerPort,
+                    containerPort: serviceContainerPort,
+                    targetGroup: this.targetGroup,
+                  },
+                  { containerPort: RPC_PORT },
+                ],
               },
-              portMappings: [
-                {
-                  appProtocol: 'http',
-                  name: `${BASE_NAME}-tcp-${stack}`,
-                  hostPort: serviceContainerPort,
-                  containerPort: serviceContainerPort,
-                  targetGroup: this.targetGroup,
-                },
-              ],
             },
-          }),
+            {
+              logRouter: { stopTimeout: INTERNAL_RPC_STOP_TIMEOUT_SECONDS },
+              datadogAgent: { stopTimeout: INTERNAL_RPC_STOP_TIMEOUT_SECONDS },
+            }
+          ),
           runtimePlatform: {
             operatingSystemFamily: `${platform.family.toUpperCase()}`,
             cpuArchitecture: `${
@@ -295,9 +351,9 @@ export class CalendarService extends pulumi.ComponentResource {
       {
         parent: this,
         // ECS refuses a service whose target group is not yet associated with
-        // a load balancer; it is the listener rule that creates that
-        // association
-        dependsOn: [gatewayTargetGroup.listener_rule],
+        // a load balancer; it is the listener rule / listener that creates
+        // that association.
+        dependsOn: [gatewayTargetGroup.listener_rule, rpc.listener],
       }
     );
     this.service = service;

@@ -35,3 +35,5 @@ round's rules) and `crates/calendar/calendar_scheduling`. Without a Google accou
   on change; sharing changes and uncertain results set `team_ooo_changed`.
 - Reauth notifications ride the shared `LinkManagerQueue` consumed by
   `email_service`; don't add a calendar one.
+- Internal mTLS gRPC (port 8451, `calendar_service_rpc`) runs beside REST; set
+  `LOCAL_INTERNAL_RPC_ENABLED=true` with RPC credentials locally to enable it.

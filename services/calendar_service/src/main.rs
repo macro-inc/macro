@@ -59,8 +59,21 @@ async fn main() -> anyhow::Result<()> {
         aws_sdk_secretsmanager::Client::new(&aws_config),
     );
 
-    let config = Config::from_env()
-        .context("expected to be able to generate config")?
+    let config = Config::from_env().context("expected to be able to generate config")?;
+    let serve_internal_rpc = calendar_service::config::should_serve_internal_rpc(
+        config.environment,
+        config.local_internal_rpc_enabled,
+        macro_env_var::optional_read_env_var,
+    )?;
+    let internal_rpc_config = if serve_internal_rpc {
+        let credentials = macro_rpc::tls::InternalRpcCredentials::load()
+            .context("could not load calendar service internal RPC credentials")?;
+        let port = calendar_service::rpc::listen_port(config.environment)?;
+        Some((credentials, port))
+    } else {
+        None
+    };
+    let config = config
         .resolve_remote_secrets(env, &secretsmanager_client)
         .await
         .context("expected to be able to resolve config secrets")?;
@@ -349,7 +362,27 @@ async fn main() -> anyhow::Result<()> {
             worker_cancellation_token.clone(),
         ));
     }
-    let api_result = calendar_service::api::setup_and_serve(ApiContext {
+    // The internal API other services call over mTLS gRPC.
+    let internal_rpc_server = if let Some((credentials, port)) = internal_rpc_config {
+        Some(
+            calendar_service::rpc::InternalRpcServer::start(
+                &credentials,
+                config.calendar_sync_enabled,
+                calendar_mutation_service.clone(),
+                meeting_links.clone(),
+                scheduling_service.clone(),
+                port,
+            )
+            .await?,
+        )
+    } else {
+        tracing::info!(
+            "internal gRPC API off; set LOCAL_INTERNAL_RPC_ENABLED=true with RPC credentials to serve it"
+        );
+        None
+    };
+
+    let api_context = ApiContext {
         correlation: agent_correlation_inbound::CorrelationState::new(
             agent_correlation_outbound::PgCorrelationRepository(db.clone()),
             jwt_args,
@@ -361,8 +394,28 @@ async fn main() -> anyhow::Result<()> {
         calendar_team_service,
         scheduling_service,
         meeting_links,
-    })
-    .await;
+    };
+
+    // On a shutdown signal both APIs stop taking calls and drain together, so
+    // the internal one fits within the task's 40 s stop timeout alongside the
+    // event broker drain; if the HTTP API ends on its own, the internal one
+    // stops after it.
+    let api_result = if let Some(internal_rpc_server) = internal_rpc_server {
+        let api = calendar_service::api::setup_and_serve(api_context);
+        tokio::pin!(api);
+        tokio::select! {
+            result = &mut api => {
+                internal_rpc_server.stop().await;
+                result
+            }
+            () = macro_entrypoint::shutdown_signal() => {
+                let (result, ()) = tokio::join!(api, internal_rpc_server.stop());
+                result
+            }
+        }
+    } else {
+        calendar_service::api::setup_and_serve(api_context).await
+    };
 
     worker_cancellation_token.cancel();
     worker_tracker.close();

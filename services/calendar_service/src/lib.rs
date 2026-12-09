@@ -25,3 +25,5 @@ pub mod calendar_tokens;
 pub mod config;
 /// Health check router.
 pub mod health;
+/// Internal mTLS gRPC surface (`calendar_service_rpc`).
+pub mod rpc;

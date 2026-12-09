@@ -1,4 +1,6 @@
 config:
+  # Enable after this environment runs the calendar image with RPC on 8451.
+  calendar-service:register_rpc_targets: false
   aws-native:region: us-east-1
   aws:region: us-east-1
   calendar-service:authentication_service_internal_api_key: authentication-service-internal-api-key-prod

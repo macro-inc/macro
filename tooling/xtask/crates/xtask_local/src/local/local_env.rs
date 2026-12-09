@@ -398,6 +398,12 @@ impl InfraEnv {
             "OVERRIDE_CALENDAR_SERVICE_URL".into(),
             "http://calendar-service:8080".into(),
         );
+        // The calendar service's internal gRPC listener, which the document
+        // storage and harness containers call with their `internal_rpc` leaves.
+        env.insert(
+            "OVERRIDE_CALENDAR_SERVICE_RPC_URL".into(),
+            "https://calendar-service:8451".into(),
+        );
         env.insert(
             "OVERRIDE_AUTH_SERVICE_URL".into(),
             "http://authentication-service:8080".into(),

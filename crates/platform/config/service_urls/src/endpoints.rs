@@ -83,6 +83,28 @@ service_url! {
 }
 
 service_url! {
+    /// The calendar service's internal gRPC API (`calendar_service_rpc`): mTLS,
+    /// reached inside the VPC through an internal load balancer that passes
+    /// TLS through.
+    pub struct CalendarServiceRpcUrl {
+        local: "https://localhost:8451",
+        dev: "https://calendar-rpc.dev.internal.macro.com:8451",
+        prod: "https://calendar-rpc.internal.macro.com:8451",
+    }
+}
+
+service_url! {
+    /// The identity the calendar service's internal gRPC certificate names
+    /// (its URI SAN, issued by the environment's internal CA): what a caller
+    /// checks instead of [`CalendarServiceRpcUrl`]'s host.
+    pub struct CalendarServiceRpcIdentity {
+        local: "spiffe://macro.com/local/calendar-service",
+        dev: "spiffe://macro.com/dev/calendar-service",
+        prod: "spiffe://macro.com/prd/calendar-service",
+    }
+}
+
+service_url! {
     /// CapSolver's task API, which the agent harness's CAPTCHA gateway
     /// calls. CapSolver's host in every environment; override it to run
     /// against `crates/testing/capsolver_emulator`.

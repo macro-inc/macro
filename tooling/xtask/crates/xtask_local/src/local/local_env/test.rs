@@ -320,6 +320,10 @@ fn emits_in_network_service_url_overrides() {
             "http://agent-harness-service:8080",
         ),
         (
+            "OVERRIDE_CALENDAR_SERVICE_RPC_URL",
+            "https://calendar-service:8451",
+        ),
+        (
             "OVERRIDE_SCHEDULED_ACTION_SERVICE_URL",
             "http://agent-harness-service:8080/scheduled-action",
         ),

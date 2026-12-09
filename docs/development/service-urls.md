@@ -36,6 +36,22 @@ locally it is LocalStack's, path-style, over the
 plain-http origin a computer accepts, and only locally. Only Rust reads it, so
 it is not in the hand-copied table.
 
+## Internal gRPC addresses
+
+`CalendarServiceRpcUrl` is the calendar service's internal gRPC API
+(`crates/clients/services/calendar_service_rpc`): an `https` mTLS address inside
+the VPC, behind an internal load balancer that passes TLS through. Only Rust
+services read it, so it is not in the hand-copied table; the infra stack that
+creates its DNS name copies it. Callers check the server's certificate for
+`CalendarServiceRpcIdentity`, its SPIFFE URI SAN, not the URL's host.
+
+The calendar service binds its gRPC listener to this URL's port. Generated local
+Compose enables the listener and supplies its mTLS credentials. Direct local
+runs stay HTTP-only with all three RPC credentials unset. To enable gRPC
+locally, set `LOCAL_INTERNAL_RPC_ENABLED=true` and supply
+`INTERNAL_RPC_CERTIFICATE`, `INTERNAL_RPC_PRIVATE_KEY` and
+`INTERNAL_RPC_CA_BUNDLE`. Deployed environments require the three credentials.
+
 ## Overrides
 
 `OVERRIDE_<SNAKE_NAME>` is read from the process environment, never from
