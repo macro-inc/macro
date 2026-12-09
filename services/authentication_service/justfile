@@ -11,7 +11,7 @@ run:
     cargo run
 
 check:
-    SQLX_OFFLINE=true cargo check
+    SQLX_OFFLINE=true mj --name authentication-service-check -- cargo check
 
 generate_keys_dev:
     rm -rf ./output && mkdir output && cargo run --bin generate_keys dev

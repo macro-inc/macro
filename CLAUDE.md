@@ -8,8 +8,8 @@ frontend). `AGENTS.md` symlinks to `CLAUDE.md`; edit `CLAUDE.md` only.
 1. Read [CODING.md](CODING.md), then the affected subtree's `AGENTS.md` (if it
    has one) and only the task-relevant guides below.
 2. Explore the code and callers you will change before editing.
-3. Rules in `.agents/rules/` load automatically for matching paths; prefer them
-   over older code patterns. Real files live in `.agents/` (tool dirs symlink).
+3. Rules in `.agents/rules/` load by path; prefer them over older code. Real
+   files live in `.agents/` (tool dirs symlink).
 
 ## Repository map
 
@@ -61,9 +61,9 @@ root. `python3 checks/run.py` verifies placement and boundaries.
   review replies, comments, and docs describe only code — never name people,
   customers, companies, products, places, or support channels/tickets (`git`
   skill Privacy section; enforced by `PR Privacy Check`).
-- Never `git stash` (shared across sessions). Use `\cd` instead of `cd`. Treat
-  hosted dev data as real; `.cursor/*.sh` is Cursor Cloud only. Verify memory
-  against code.
+- Never `git stash`; use `\cd` not `cd`; verify memory against code. Treat
+  hosted dev data as real (`.cursor/*.sh` is Cursor Cloud only). Use `just` for
+  builds, checks, and tests (telemetry).
 
 ## Before handing off
 

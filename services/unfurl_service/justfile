@@ -15,17 +15,17 @@ test-parsers:
 	cargo run --examples test_parsers
 
 build:
-	cargo build
+	mj --name unfurl-service-build -- cargo build
 
 unfurl URL:
 	curl -X 'GET' \
 	  'http://localhost:8080/unfurl?url='{{URL}} \
 	  -H 'accept: application/json' 2>/dev/null
 test:
-	cargo test --features mock
+	mj --name unfurl-service-test -- cargo test --features mock
 
 check:
-	cargo check
+	mj --name unfurl-service-check -- cargo check
 
 bulk-link-test:
 	curl -X 'POST' \
@@ -41,4 +41,4 @@ docker-run:
 	docker run -p 8080:8080 unfurl-service:latest
 
 clippy:
-	cargo clippy
+	mj --name unfurl-service-clippy -- cargo clippy

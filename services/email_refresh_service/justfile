@@ -3,13 +3,13 @@ lambda_name := file_name(justfile_directory())
 import '../../tooling/just/database.just'
 
 test:
-    cargo test --all-features
+    mj --name email-refresh-service-test -- cargo test --all-features
 
 build compiler="":
-    SQLX_OFFLINE=true cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
+    SQLX_OFFLINE=true mj --name email-refresh-service-build -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
 
 check:
-  SQLX_OFFLINE=true cargo check
+  SQLX_OFFLINE=true mj --name email-refresh-service-check -- cargo check
 
 create-queues:
 	AWS_REGION=us-east-1 aws --endpoint-url=http://localhost:4566 sqs create-queue --queue-name my-test-refresh-queue

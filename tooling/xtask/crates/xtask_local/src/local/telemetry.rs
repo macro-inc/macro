@@ -23,7 +23,9 @@ use std::thread::{JoinHandle, ThreadId};
 use std::time::{Duration, SystemTime};
 
 use serde_json::Value;
-use xtask_local_telemetry::{Event, Paths, Recorder, opaque_id, take_hint};
+use xtask_local_telemetry::{
+    Event, Paths, Recorder, TRACEPARENT_ENV, opaque_id, parse_traceparent, take_hint,
+};
 
 use super::instance::{DEFAULT_NAME, Instance};
 use super::stage::Stage;
@@ -663,6 +665,12 @@ fn common_fields(
     if let Some(host) = xtask_local_telemetry::host_name() {
         fields.insert("host".to_owned(), Value::from(opaque_id(&host)));
     }
+    if let Some(trace_id) = std::env::var_os(TRACEPARENT_ENV)
+        .and_then(|value| value.into_string().ok())
+        .and_then(|value| upstream_trace_id(&value))
+    {
+        fields.insert("upstream_trace_id".to_owned(), Value::from(trace_id));
+    }
     if let Some(sha) = git(&["rev-parse", "--short=12", "HEAD"]) {
         fields.insert("git_sha".to_owned(), Value::from(sha));
     }
@@ -675,6 +683,13 @@ fn common_fields(
         fields.insert("branch".to_owned(), Value::from(branch));
     }
     fields
+}
+
+/// The trace id in a W3C `TRACEPARENT` (`00-<trace id>-<span id>-<flags>`),
+/// set when a caller such as `mj` traces this run. The run keeps its own trace
+/// (its id is the run id), so the caller's trace id is a field to find it by.
+pub(super) fn upstream_trace_id(traceparent: &str) -> Option<String> {
+    parse_traceparent(traceparent).map(|parsed| parsed.trace_id)
 }
 
 /// The machine's memory in whole gibibytes.

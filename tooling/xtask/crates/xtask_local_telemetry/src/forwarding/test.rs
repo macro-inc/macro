@@ -1,8 +1,9 @@
 use std::os::unix::fs::PermissionsExt;
 use std::path::Path;
 
-use super::{Forwarding, ForwardingError, MachineName, write_private};
-use crate::config::{ConfigError, Paths, Switch};
+use local_telemetry_config::{ConfigError, MachineName, Paths, Switch};
+
+use super::{Forwarding, ForwardingError, write_private};
 
 const TOKEN: &str = "secret-0123456789abcdef0123456789abcdef";
 

@@ -7,7 +7,8 @@
 //! is read only by this process, so the token never reaches a commit, a generated
 //! env file, or a container's environment. `enabled = false` in it, or
 //! `MACRO_LOCAL_TELEMETRY=off`, turns telemetry off; so does `CI`. `services =
-//! true` also forwards the local stack's own telemetry (see [`crate::forwarding`]).
+//! true` also forwards the local stack's own telemetry (`xtask_local_telemetry`'s
+//! `forwarding`).
 
 use std::ffi::OsString;
 use std::fmt;
@@ -16,7 +17,7 @@ use std::path::{Path, PathBuf};
 
 use serde::Deserialize;
 
-use crate::forwarding::MachineName;
+use crate::MachineName;
 
 #[cfg(test)]
 mod test;
@@ -75,7 +76,7 @@ impl Paths {
     }
 
     /// The private directory the stack's forwarder container mounts: its token
-    /// and config (see [`crate::forwarding`]).
+    /// and config (`xtask_local_telemetry`'s `forwarding`).
     pub fn forwarder_dir(&self) -> PathBuf {
         self.buffer_dir.join(FORWARDER_DIR)
     }
@@ -105,7 +106,8 @@ impl Switch {
         Self::parse(value(SWITCH_VAR).as_deref(), ci)
     }
 
-    pub(crate) fn parse(switch: Option<&str>, ci: bool) -> Self {
+    /// Decide from `MACRO_LOCAL_TELEMETRY`'s value and whether `CI` is set.
+    pub fn parse(switch: Option<&str>, ci: bool) -> Self {
         match switch {
             Some("0" | "off" | "false" | "no") => Self::Off,
             Some("1" | "on" | "true" | "yes") => Self::On,
@@ -173,7 +175,7 @@ pub struct Config {
 
 /// What the settings file says.
 #[derive(Debug)]
-pub(crate) enum Setting {
+pub enum Setting {
     /// `enabled = false`.
     Off,
     /// No file yet: provision one.
@@ -203,7 +205,8 @@ struct ConfigFile {
 pub struct Token(String);
 
 impl Token {
-    pub(crate) fn expose(&self) -> &str {
+    /// The token itself, for the `Authorization` header or a private file.
+    pub fn expose(&self) -> &str {
         &self.0
     }
 }
@@ -257,7 +260,7 @@ pub enum ConfigError {
 
 impl Config {
     /// Read the settings file: [`Setting::Missing`] when it doesn't exist.
-    pub(crate) fn load(path: &Path) -> Result<Setting, ConfigError> {
+    pub fn load(path: &Path) -> Result<Setting, ConfigError> {
         let text = match std::fs::read_to_string(path) {
             Ok(text) => text,
             Err(error) if error.kind() == std::io::ErrorKind::NotFound => {
@@ -317,17 +320,17 @@ impl Config {
     }
 
     /// Whether provisioning wrote this file, so it may replace a rejected token.
-    pub(crate) fn provisioned(&self) -> bool {
+    pub fn provisioned(&self) -> bool {
         self.provisioned
     }
 
     /// Whether `token` is this config's token.
-    pub(crate) fn has_token(&self, token: &str) -> bool {
+    pub fn has_token(&self, token: &str) -> bool {
         self.token.as_ref().is_some_and(|own| own.expose() == token)
     }
 
     /// Whether `other` sends to the same place with the same token and options.
-    pub(crate) fn same_as(&self, other: &Self) -> bool {
+    pub fn same_as(&self, other: &Self) -> bool {
         self.endpoint == other.endpoint
             && self.traces == other.traces
             && self.services == other.services
@@ -336,41 +339,43 @@ impl Config {
     }
 
     /// Whether `services = true`: the local stack's own telemetry goes out too.
-    pub(crate) fn services(&self) -> bool {
+    pub fn services(&self) -> bool {
         self.services
     }
 
     /// The `machine` setting, when there is one.
-    pub(crate) fn machine(&self) -> Option<&MachineName> {
+    pub fn machine(&self) -> Option<&MachineName> {
         self.machine.as_ref()
     }
 
     /// The configured endpoint, without a trailing slash.
-    pub(crate) fn endpoint(&self) -> &str {
+    pub fn endpoint(&self) -> &str {
         &self.endpoint
     }
 
     /// The OTLP logs route, which Loki stores.
-    pub(crate) fn logs_url(&self) -> String {
+    pub fn logs_url(&self) -> String {
         format!("{}/v1/logs", self.endpoint)
     }
 
     /// The OTLP traces route, when traces are wanted.
-    pub(crate) fn traces_url(&self) -> Option<String> {
+    pub fn traces_url(&self) -> Option<String> {
         self.traces.then(|| format!("{}/v1/traces", self.endpoint))
     }
 
-    pub(crate) fn token(&self) -> Option<&Token> {
+    /// The bearer token, when the file holds one.
+    pub fn token(&self) -> Option<&Token> {
         self.token.as_ref()
     }
 
-    pub(crate) fn into_token(self) -> Option<Token> {
+    /// The bearer token, consuming the config.
+    pub fn into_token(self) -> Option<Token> {
         self.token
     }
 }
 
 fn endpoint_is_safe(endpoint: &str) -> bool {
-    let Ok(url) = reqwest::Url::parse(endpoint) else {
+    let Ok(url) = url::Url::parse(endpoint) else {
         return false;
     };
     match url.scheme() {

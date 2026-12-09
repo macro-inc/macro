@@ -52,16 +52,16 @@ contacts:
       'http://localhost:8080/contacts'
 
 test:
-    SQLX_OFFLINE=true cargo test
+    SQLX_OFFLINE=true mj --name contacts-service-test -- cargo test
 
 run:
     cargo run --features mock
 
 check:
-    SQLX_OFFLINE=true cargo check
+    SQLX_OFFLINE=true mj --name contacts-service-check -- cargo check
 
 list-connections:
     echo "SELECT * FROM connections" | PGPASSWORD=password  psql -h localhost -U user contacts
 
 test-integration:
-    cargo test -- --ignored test_integration
+    mj --name contacts-service-test-integration -- cargo test -- --ignored test_integration

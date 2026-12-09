@@ -107,6 +107,12 @@ have the same build requirements.
 Command definitions live in [rust.just](../../tooling/just/rust.just) and
 [check.just](../../tooling/just/check.just).
 
+Each heavy recipe runs its build, check or test command through
+[`mj`](../../tooling/mj/AGENTS.md) (`mj --name <key> -- <command>`), which runs
+it unchanged and records its wall time, CPU, peak memory, IO, pressure and kache
+hits to the local collector's "Builds" Grafana dashboard. Prefer the recipe over
+the raw command so the run is counted. mj comes from the dev shell.
+
 ## Time zone data
 
 Rust code resolves IANA zones with `chrono-tz`, which the workspace patches to

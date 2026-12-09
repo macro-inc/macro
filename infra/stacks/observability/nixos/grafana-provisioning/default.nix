@@ -91,6 +91,14 @@ in
         dashboard = dashboard ./ci-dashboard.nix;
       }
     ])
+    # Local builds and checks, from mj (tooling/mj). Plain JSON, so the local
+    # lgtm collector mounts the same file (docker/docker-compose.yml).
+    (provider "macro-builds" [
+      {
+        name = "builds.json";
+        dashboard = builtins.fromJSON (builtins.readFile ./builds-dashboard.json);
+      }
+    ])
     # The on-call home dashboard: Grafana's home page in the cluster
     # (`dashboards.default_home_dashboard_path`).
     (provider "macro-home" [

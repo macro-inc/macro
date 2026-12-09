@@ -6,10 +6,10 @@ deploy-dev:
     just ci::deploy-dev email-suppression
 
 test:
-    cargo test --all-features
+    mj --name email-suppression-service-test -- cargo test --all-features
 
 build compiler="":
-    SQLX_OFFLINE=true cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
+    SQLX_OFFLINE=true mj --name email-suppression-service-build -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
 
 check:
-  SQLX_OFFLINE=true cargo check
+  SQLX_OFFLINE=true mj --name email-suppression-service-check -- cargo check

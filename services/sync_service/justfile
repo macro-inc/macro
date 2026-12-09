@@ -6,7 +6,7 @@ worker-build: setup worker_build_setup
 # rust both unit and e2e tests
 test: worker-build
   npx vitest run
-  cargo test
+  mj --name sync-service-test -- cargo test
 
 # Run tests without the alarm-keep-alive feature
 test-no-alarm: setup worker_build_setup

@@ -9,7 +9,7 @@ run:
     cargo run
 
 check:
-    SQLX_OFFLINE=true cargo check
+    SQLX_OFFLINE=true mj --name email-service-check -- cargo check
 
 run-local:
     cargo run --features macro_middleware/local_auth

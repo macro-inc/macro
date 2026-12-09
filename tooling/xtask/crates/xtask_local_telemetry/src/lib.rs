@@ -34,18 +34,23 @@ use serde::{Deserialize, Serialize};
 use serde_json::Value;
 use sha2::{Digest, Sha256};
 
-pub mod config;
 pub mod forwarding;
 mod otlp;
-pub mod provision;
 mod sender;
 
 #[cfg(test)]
 mod test;
 
-pub use config::{ConfigError, Paths, Switch};
-pub use forwarding::{Forwarding, ForwardingError, MachineName, host_name};
-pub use provision::take_hint;
+/// The settings file, the opt-out switches and the machine's name.
+pub use local_telemetry_config as config;
+pub use local_telemetry_config::provision;
+pub use local_telemetry_config::provision::take_hint;
+pub use local_telemetry_config::{
+    ConfigError, MachineName, Paths, Switch, TRACEPARENT_ENV, TraceParent, host_name,
+    parse_traceparent,
+};
+
+pub use forwarding::{Forwarding, ForwardingError};
 
 /// One thing that happened: a finished step, a build, a service turning healthy.
 #[derive(Clone, Debug)]
@@ -411,11 +416,7 @@ impl Drop for Recorder {
     }
 }
 
-pub(crate) fn unix_ns(at: SystemTime) -> u64 {
-    at.duration_since(UNIX_EPOCH)
-        .map(|d| u64::try_from(d.as_nanos()).unwrap_or(u64::MAX))
-        .unwrap_or_default()
-}
+pub(crate) use local_telemetry_config::unix_nanos as unix_ns;
 
 /// A stable opaque id for a value that must not be sent as is, such as a host
 /// name or a worktree path: the first 12 hex digits of its SHA-256.

@@ -8,7 +8,7 @@
 set dotenv-load := true
 
 check:
-  SQLX_OFFLINE=true cargo check
+  SQLX_OFFLINE=true mj --name agent-harness-service-check -- cargo check
 
 # Run against host-exposed local Postgres, Kafka, and connection gateway.
 # Needs DAYTONA_API_KEY, DAYTONA_SNAPSHOT, and GITHUB_TOKEN in the environment.

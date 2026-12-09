@@ -8,6 +8,9 @@
 # `macro.ingest.firehosePort` (./ingest-firehose.alloy), which join the OTLP
 # logs at the memory limiter.
 #
+# Delta counts and histograms go to Mimir's OTLP endpoint
+# (./ingest-delta.alloy): the remote write path drops them.
+#
 # It also forwards the spans and log records that metrics are derived from to the
 # `derived-metrics` application (`macro.derivedMetrics.ingestTap`).
 {
@@ -60,6 +63,12 @@ let
       from = "logs = [otelcol.exporter.otlphttp.loki.input]";
       to = "logs = [otelcol.exporter.otlphttp.loki.input, otelcol.processor.filter.derived.input]";
     }
+    # The cluster's own: delta metrics go to Mimir's OTLP endpoint
+    # (./ingest-delta.alloy), since the Prometheus conversion drops them.
+    {
+      from = "metrics = [otelcol.exporter.prometheus.metrics.input]";
+      to = "metrics = [otelcol.processor.filter.cumulative.input, otelcol.processor.filter.delta.input]";
+    }
     {
       from = "traces = [otelcol.exporter.loadbalancing.sampler.input]";
       to = "traces = [otelcol.exporter.loadbalancing.sampler.input, otelcol.processor.filter.derived.input]";
@@ -78,7 +87,10 @@ let
     assert lib.assertMsg (
       !lib.hasInfix "127.0.0.1" result
     ) "ingest.alloy has a loopback address modules/ingest.nix doesn't replace";
-    result + "\n" + firehoseConfig + "\n" + config.macro.derivedMetrics.ingestTap;
+    result + "\n" + firehoseConfig + "\n" + deltaConfig + "\n" + config.macro.derivedMetrics.ingestTap;
+  deltaConfig = builtins.replaceStrings [ "@MIMIR_OTLP@" ] [ endpoints.mimir.otlp ] (
+    builtins.readFile ./ingest-delta.alloy
+  );
   firehosePort = config.macro.ingest.firehosePort;
   firehoseConfig = builtins.replaceStrings [ "@FIREHOSE_PORT@" ] [ (toString firehosePort) ] (
     builtins.readFile ./ingest-firehose.alloy

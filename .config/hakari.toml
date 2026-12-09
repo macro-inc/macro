@@ -65,6 +65,7 @@ workspace-members = [
     "xtask_local",
     "xtask_ports",
     "xtask_local_telemetry",
+    "local_telemetry_config",
     "macro_sync_service_jwt",
     "sync_service",
     "sync_service_bebop_schema",

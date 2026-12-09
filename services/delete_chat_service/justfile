@@ -7,7 +7,7 @@ force_drop_db:
     echo "y" | just sqlx::drop_db {{ DATABASE_URL }}
 
 check:
-    SQLX_OFFLINE=true cargo check
+    SQLX_OFFLINE=true mj --name delete-chat-service-check -- cargo check
 
 create_db:
     just sqlx::create_db {{ DATABASE_URL }}
@@ -17,7 +17,7 @@ prepare_db:
     just sqlx::prepare_db {{ DATABASE_URL }}
 
 test:
-    cargo test --all-features
+    mj --name delete-chat-service-test -- cargo test --all-features
 
 build compiler="":
-    SQLX_OFFLINE=true cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip
+    SQLX_OFFLINE=true mj --name delete-chat-service-build -- cargo lambda build {{ if compiler == "" { "" } else { "--compiler " + compiler } }} --release --bin {{lambda_name}} --output-format zip

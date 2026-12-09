@@ -18,7 +18,7 @@ alias local := run_local
 #   just run_local --detach             # background, returns once ready (automatic with no terminal)
 #   just run_local status --json        # also: wait, logs, rebuild, restart-frontend, stop
 run_local *ARGS:
-  {{ xtask }} run-local "$@"
+  mj --name run-local -- {{ xtask }} run-local "$@"
 
 # Run local binaries against shared dev resources (no local infra).
 run_dev *ARGS:
@@ -57,20 +57,20 @@ stop_local *ARGS:
 #   just stack status --json           # machine-readable state
 #   just stack down                    # reclaim everything
 stack *ARGS:
-  {{ xtask }} stack "$@"
+  mj --name stack -- {{ xtask }} stack "$@"
 
 # Start an isolated stack, seed it, and run the local Playwright suite.
 local-e2e *ARGS:
-  tooling/scripts/run-local-e2e.sh --suite web -- "$@"
+  mj --name local-e2e -- tooling/scripts/run-local-e2e.sh --suite web -- "$@"
 
 # Start and seed the same isolated stack, then run ignored Rust integration tests.
 local-e2e-rust *ARGS:
-  tooling/scripts/run-local-e2e.sh --suite rust -- "$@"
+  mj --name local-e2e-rust -- tooling/scripts/run-local-e2e.sh --suite rust -- "$@"
 
 # Start and seed once, then run the Rust and Playwright suites.
 local-e2e-all *ARGS:
-  tooling/scripts/run-local-e2e.sh --suite all -- "$@"
+  mj --name local-e2e-all -- tooling/scripts/run-local-e2e.sh --suite all -- "$@"
 
 # Start and seed the stack, then open Playwright UI mode.
 local-e2e-ui *ARGS:
-  tooling/scripts/run-local-e2e.sh --suite web --ui -- "$@"
+  mj --name local-e2e-ui -- tooling/scripts/run-local-e2e.sh --suite web --ui -- "$@"

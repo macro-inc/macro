@@ -26,7 +26,7 @@ spec:
     metadata:
       annotations:
         checksum/config: 1a6898a961e0789abacb8110313db492de460f1776e9b919af580944c4039a63
-        checksum/provisioning: 19a85c5fbbe91893c33d5b94b5e08f19f9c78f170f3afc58a549b48e5dec1fcb
+        checksum/provisioning: 1c27ba66cbd692dc4f2f4ea9e29bb99ddfb4083ffbb26d9aecce7fd8b918e246
         checksum/sc-dashboard-provider-config: e70bf6a851099d385178a76de9757bb0bef8299da6d8443602590e44f05fdf24
         kubectl.kubernetes.io/default-container: grafana
       labels:
@@ -152,6 +152,9 @@ spec:
               readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-aws
               name: grafana-dashboards-macro-aws
+              readOnly: true
+            - mountPath: /etc/grafana/dashboards/macro-builds
+              name: grafana-dashboards-macro-builds
               readOnly: true
             - mountPath: /etc/grafana/dashboards/macro-ci
               name: grafana-dashboards-macro-ci
@@ -296,6 +299,9 @@ spec:
         - configMap:
             name: grafana-dashboards-macro-aws
           name: grafana-dashboards-macro-aws
+        - configMap:
+            name: grafana-dashboards-macro-builds
+          name: grafana-dashboards-macro-builds
         - configMap:
             name: grafana-dashboards-macro-ci
           name: grafana-dashboards-macro-ci
