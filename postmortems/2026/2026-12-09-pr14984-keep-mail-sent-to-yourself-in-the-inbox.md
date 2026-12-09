@@ -1,5 +1,5 @@
 ---
-pr: 0
+pr: 14984
 title: "fix(email): keep mail sent to yourself in the inbox"
 date: 2026-12-09
 area: "email"
@@ -8,6 +8,10 @@ crates:
   - "email_outbound"
   - "email_service"
 paths:
+  - ".sqlx/query-27b2a7f3c4f6f6c5b02946cd7685385c20cac629c1ba3e39bb952c5d52c7f141.json"
+  - ".sqlx/query-3ddbf7933ae0519cb791993b283d173cd9b3fdf364c9fec47e31371ec1615b5d.json"
+  - ".sqlx/query-6c2a2fb68a7f59294b4f04d2c49a5ce975829dbfac607a139899429f2668418e.json"
+  - ".sqlx/query-f347e0a99ace010b528479fcda1e2a67bf6ee6940bf862f1a8ae87265de58043.json"
   - "crates/email/email/outbound/src/email_pg_repo/test/thread.rs"
   - "crates/email/email/outbound/src/email_pg_repo/thread.rs"
   - "crates/email/email_db_client/src/threads/update.rs"
@@ -20,7 +24,7 @@ source: written
 
 # fix(email): keep mail sent to yourself in the inbox
 
-[#0](https://github.com/macro-inc/macro/pull/0).
+[#14984](https://github.com/macro-inc/macro/pull/14984).
 
 ## Symptom
 
