@@ -720,11 +720,12 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                 link_id,
             } => {
                 // Withdrawal is independent of the current connection state.
-                // Resolve the target link unlocked first, then lock email_links
-                // FOR KEY SHARE before crm_email_consent FOR NO KEY UPDATE so
-                // inserting into crm_email_policy_audit (FK -> email_links)
+                // Resolve the target link unlocked first, then lock team_user
+                // FOR KEY SHARE and email_links FOR KEY SHARE before
+                // crm_email_consent FOR NO KEY UPDATE so inserting into
+                // crm_email_policy_audit (FKs -> team_user and email_links)
                 // preserves canonical team_user -> email_links -> consent order
-                // and cannot 40P01-deadlock with PgMailboxSync::remove.
+                // and cannot 40P01-deadlock with team departure or PgMailboxSync::remove.
                 let target_link = match link_id {
                     Some(link_id) => Some(link_id),
                     None => sqlx::query_scalar!(
@@ -740,6 +741,14 @@ impl EmailPrivacyRepository for CompaniesRepositoryImpl {
                     .map_err(|e| CrmError::StorageLayerError(e.into()))?,
                 };
                 if let Some(target_link) = target_link {
+                    sqlx::query_scalar!(
+                        "SELECT user_id FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE",
+                        team,
+                        user
+                    )
+                    .fetch_optional(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
                     sqlx::query!(
                         "SELECT id FROM email_links WHERE id = $1 FOR KEY SHARE",
                         target_link

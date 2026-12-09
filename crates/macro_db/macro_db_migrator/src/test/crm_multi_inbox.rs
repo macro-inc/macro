@@ -476,6 +476,14 @@ async fn crm_contact_sources_team_scope_backfills_in_pages_and_resumes_after_loc
             ) THEN
                 RAISE EXCEPTION 'crm_backfill_contact_source_teams procedure was not dropped';
             END IF;
+            IF NOT EXISTS (
+                SELECT 1 FROM pg_stats
+                WHERE schemaname = 'public'
+                  AND tablename = 'crm_contact_sources'
+                  AND attname = 'team_id'
+            ) THEN
+                RAISE EXCEPTION 'crm_contact_sources.team_id was not analyzed during validation';
+            END IF;
         END $$;",
     )
     .execute(&pool)

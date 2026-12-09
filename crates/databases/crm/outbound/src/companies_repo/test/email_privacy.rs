@@ -1389,6 +1389,169 @@ async fn concurrent_mailbox_remove_and_consent_withdrawal_do_not_deadlock(
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn concurrent_member_departure_and_consent_withdrawal_do_not_deadlock(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::mailbox_removal::{
+        RemovalScope, SharedMailbox, service::MailboxRemovalRepository,
+    };
+
+    let (db_name,): (String,) = sqlx::query_as("SELECT current_database()")
+        .fetch_one(&pool)
+        .await?;
+    let base_url = std::env::var("DATABASE_URL")?;
+    let base = base_url
+        .rsplit_once('/')
+        .map(|(prefix, _)| prefix)
+        .unwrap_or(&base_url);
+
+    let (_repo, team, _owner_link) = setup(&pool).await?;
+    let departing = "macro|departing@example.com";
+    let departing_macro_id = Uuid::now_v7();
+    sqlx::query(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+    )
+    .bind(departing_macro_id)
+    .bind(departing)
+    .execute(&pool)
+    .await?;
+    sqlx::query(r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#)
+        .bind(departing)
+        .bind(departing_macro_id)
+        .execute(&pool)
+        .await?;
+    let member_link = insert_email_link(&pool, departing, "departing@example.com").await?;
+
+    sqlx::raw_sql(
+        r#"CREATE OR REPLACE FUNCTION test_unlock_991061_on_consent_update() RETURNS TRIGGER
+           LANGUAGE plpgsql AS $$
+           BEGIN
+               PERFORM pg_advisory_unlock(991061);
+               RETURN NEW;
+           END $$;
+           CREATE TRIGGER test_zzzz_unlock_991061
+               BEFORE UPDATE ON crm_email_consent
+               FOR EACH ROW EXECUTE FUNCTION test_unlock_991061_on_consent_update();"#,
+    )
+    .execute(&pool)
+    .await?;
+
+    for use_admin_stop in [false, true] {
+        consent_to_mailbox(&pool, team, member_link).await?;
+
+        let withdraw_pool = sqlx::postgres::PgPoolOptions::new()
+            .max_connections(1)
+            .min_connections(1)
+            .connect(&format!("{base}/{db_name}"))
+            .await?;
+        {
+            let mut c = withdraw_pool.acquire().await?;
+            sqlx::query("SELECT pg_advisory_lock(991061)")
+                .execute(&mut *c)
+                .await?;
+            sqlx::query(
+                r#"CREATE TEMP VIEW team_user AS
+                   SELECT * FROM public.team_user
+                   WHERE CASE
+                       WHEN user_id = 'macro|departing@example.com'
+                           THEN pg_advisory_unlock(991061) IS NOT NULL
+                       ELSE TRUE
+                   END"#,
+            )
+            .execute(&mut *c)
+            .await?;
+        }
+        let withdraw_repo = CompaniesRepositoryImpl::new(withdraw_pool.clone());
+
+        // Connection 1 (team departure): holds team_user FOR UPDATE on the
+        // departing member before DELETE FROM team_user cascades to consent.
+        let mut tx_depart = pool.begin().await?;
+        sqlx::query(
+            "SELECT user_id FROM public.team_user WHERE team_id = $1 AND user_id = $2 FOR UPDATE",
+        )
+        .bind(team)
+        .bind(departing)
+        .fetch_one(&mut *tx_depart)
+        .await?;
+
+        let mut waiter = pool.acquire().await?;
+        let entered = tokio::spawn(async move {
+            sqlx::query("SELECT pg_advisory_lock(991061)")
+                .execute(&mut *waiter)
+                .await?;
+            sqlx::query("SELECT pg_advisory_unlock(991061)")
+                .execute(&mut *waiter)
+                .await?;
+            Ok::<_, sqlx::Error>(())
+        });
+
+        let withdraw_task = tokio::spawn(async move {
+            if use_admin_stop {
+                let scope = RemovalScope {
+                    team_id: team,
+                    actor: OWNER.into(),
+                    admin: true,
+                };
+                let mailbox = SharedMailbox {
+                    link_id: member_link,
+                    email: "departing@example.com".into(),
+                    user_id: departing.into(),
+                    sharing: true,
+                };
+                withdraw_repo
+                    .stop_sharing(&scope, &mailbox, Uuid::now_v7())
+                    .await
+                    .map(|_| ())
+                    .map_err(|e| anyhow::anyhow!("{e:?}"))
+            } else {
+                withdraw_repo
+                    .change_email_privacy(
+                        team,
+                        departing,
+                        &EmailPolicyActor::member(),
+                        EmailPrivacyChange::SetConsent {
+                            enabled: false,
+                            link_id: Some(member_link),
+                        },
+                    )
+                    .await
+                    .map_err(anyhow::Error::from)
+            }
+        });
+
+        tokio::time::timeout(std::time::Duration::from_secs(10), entered).await???;
+
+        // Connection 1 now deletes the member from team_user, cascading to
+        // crm_email_consent via crm_email_consent_member_owner_fkey.
+        sqlx::query("DELETE FROM public.team_user WHERE team_id = $1 AND user_id = $2")
+            .bind(team)
+            .bind(departing)
+            .execute(&mut *tx_depart)
+            .await?;
+        tx_depart.commit().await?;
+
+        let outcome =
+            tokio::time::timeout(std::time::Duration::from_secs(10), withdraw_task).await??;
+        if let Err(err) = outcome {
+            let msg = format!("{err:#}");
+            assert!(
+                !msg.contains("deadlock detected"),
+                "40P01 deadlock on use_admin_stop={use_admin_stop}: {msg}"
+            );
+            // SetConsent(false) checks team membership first via lock_member or sees
+            // AccessDenied / clean no-op once team_user is deleted, never 40P01.
+            assert!(
+                msg.contains("AccessDenied") || msg.contains("access denied"),
+                "unexpected withdrawal error after concurrent departure: {msg}"
+            );
+        }
+        withdraw_pool.close().await;
+    }
+
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn flag_off_refuses_second_active_primary_and_preserves_single_row_and_outbox_link(
     pool: PgPool,
 ) -> anyhow::Result<()> {

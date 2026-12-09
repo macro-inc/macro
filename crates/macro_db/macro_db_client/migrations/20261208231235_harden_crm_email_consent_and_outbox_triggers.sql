@@ -112,6 +112,7 @@ BEGIN
         UPDATE crm_email_backfill_outbox o
         SET mailbox_link_id = NEW.link_id
         WHERE o.team_id = NEW.team_id
+          AND o.member_user_id = NEW.user_id
           AND o.user_id = NEW.user_id
           AND o.owner_kind = 'member'
           AND o.link_id IS NULL

@@ -645,7 +645,18 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
         }
         // Preserve canonical team_user -> email_links -> crm_email_consent lock
         // order before updating consent and inserting into crm_email_policy_audit
-        // (FK -> email_links), preventing 40P01 deadlocks with PgMailboxSync::remove.
+        // (FKs -> team_user and email_links), preventing 40P01 deadlocks with
+        // concurrent team departure or PgMailboxSync::remove.
+        if mailbox.user_id != scope.actor {
+            sqlx::query_scalar!(
+                "SELECT user_id FROM team_user WHERE team_id = $1 AND user_id = $2 FOR KEY SHARE",
+                scope.team_id,
+                mailbox.user_id,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(db)?;
+        }
         sqlx::query!(
             "SELECT id FROM email_links WHERE id = $1 FOR KEY SHARE",
             mailbox.link_id,
