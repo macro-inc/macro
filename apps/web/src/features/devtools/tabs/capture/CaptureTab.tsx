@@ -8,20 +8,20 @@ import { ResultAsync } from 'neverthrow';
 import { createSignal, Match, Show, Switch } from 'solid-js';
 import { CAPTURE_SOURCE, type CaptureMode } from '../../core/capture';
 import { createCaptureSnapshot } from './capture-snapshot';
+import { CapturePicker, CaptureReplay } from './OpenCapture';
 import { RecordingDot } from './RecordingMark';
 
 const errorMessage = (error: unknown) =>
   error instanceof Error ? error.message : String(error);
 
 /**
- * The session recording: the switch that turns it on, how much is buffered,
- * and the buttons that save it with every source's state as one capture file.
+ * The page's session recording: the switch that turns it on, how much is
+ * buffered, and the buttons that save it with every source's state as one
+ * capture file.
  */
-export default function CaptureTab(props: { client: DevtoolsClient }) {
+function RecordAndSave(props: { client: DevtoolsClient }) {
   const { snapshot, reload } = createCaptureSnapshot(props.client);
   const [failure, setFailure] = createSignal<string>();
-  // A capture file has no page to record or save.
-  const canAct = () => props.client.kind !== 'file';
 
   const setRecording = async (on: boolean) => {
     const result = await ResultAsync.fromPromise(
@@ -65,30 +65,27 @@ export default function CaptureTab(props: { client: DevtoolsClient }) {
       </Match>
       <Match when={loaded()}>
         {(shown) => (
-          <div class="flex min-h-0 flex-1 flex-col items-start gap-3 overflow-auto p-3 text-xs">
+          <div class="flex shrink-0 flex-col items-start gap-3 p-3">
             <ToggleSwitch
               size="sm"
               label="Record"
               class="touch:min-h-11"
               checked={shown().recording}
-              disabled={!canAct()}
               onChange={(on) => fireAndForget(setRecording(on), 'devtools')}
             />
-            <Show when={canAct()}>
-              <p
-                data-testid="capture-recording-status"
-                class="flex items-center gap-1.5 text-ink-muted"
+            <p
+              data-testid="capture-recording-status"
+              class="flex items-center gap-1.5 text-ink-muted"
+            >
+              <Show
+                when={shown().recording}
+                fallback="Not recording. Turn Record on to add a session recording to saved files."
               >
-                <Show
-                  when={shown().recording}
-                  fallback="Not recording. Turn Record on to add a session recording to saved files."
-                >
-                  <RecordingDot />
-                  Recording this session. It stays on, across visits, until you
-                  turn Record off.
-                </Show>
-              </p>
-            </Show>
+                <RecordingDot />
+                Recording this session. It stays on, across visits, until you
+                turn Record off.
+              </Show>
+            </p>
             <p data-testid="capture-buffer" class="text-ink-muted">
               {Math.floor(shown().seconds / 60)} min {shown().seconds % 60} s
               buffered, {shown().events} events, {humanFileSize(shown().bytes)}
@@ -96,7 +93,6 @@ export default function CaptureTab(props: { client: DevtoolsClient }) {
             <div class="flex flex-wrap items-center gap-2">
               <Button
                 size="xs"
-                disabled={!canAct()}
                 onClick={() => fireAndForget(save('recording'), 'devtools')}
               >
                 Save capture
@@ -104,7 +100,6 @@ export default function CaptureTab(props: { client: DevtoolsClient }) {
               <Button
                 variant="secondary"
                 size="xs"
-                disabled={!canAct()}
                 onClick={() => fireAndForget(save('snapshot'), 'devtools')}
               >
                 Save snapshot
@@ -114,11 +109,6 @@ export default function CaptureTab(props: { client: DevtoolsClient }) {
               The file holds what was on screen and what the app logged. Handle
               it like customer data.
             </p>
-            <Show when={!canAct()}>
-              <p class="text-ink-muted">
-                A capture file cannot record or save.
-              </p>
-            </Show>
             <Show when={failure()}>
               {(message) => <p class="text-failure">Failed: {message()}</p>}
             </Show>
@@ -126,5 +116,24 @@ export default function CaptureTab(props: { client: DevtoolsClient }) {
         )}
       </Match>
     </Switch>
+  );
+}
+
+/**
+ * Both halves of a capture. On the page's client: record and save on top,
+ * open a capture file below. On an opened capture file's client: its replay,
+ * which has no page to record or save.
+ */
+export default function CaptureTab(props: { client: DevtoolsClient }) {
+  return (
+    <Show
+      when={props.client.kind !== 'file'}
+      fallback={<CaptureReplay client={props.client} />}
+    >
+      <div class="flex min-h-0 flex-1 flex-col overflow-auto text-xs">
+        <RecordAndSave client={props.client} />
+        <CapturePicker />
+      </div>
+    </Show>
   );
 }

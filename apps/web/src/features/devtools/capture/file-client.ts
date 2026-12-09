@@ -13,7 +13,7 @@ function newerThan(events: DevtoolsEvent[], afterSeq: number | undefined) {
  *
  * It also answers for `REPLAY_SOURCE`, which `sources()` does not list: the
  * snapshot is the file's recording, and the events are those of every source
- * in the order they were reported. The Replay tab reads both.
+ * in the order they were reported. The Capture tab replays a file from both.
  */
 export function createFileClient(capture: CaptureFile): DevtoolsClient {
   const sources = new Map(capture.sources.map((source) => [source.id, source]));

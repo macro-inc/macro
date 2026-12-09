@@ -11,7 +11,7 @@ export type DevtoolsTab = {
   title: string;
   /**
    * Place in the tab strip, lowest first: flags 10, logs 20, traces 25,
-   * cache 30, wasm 40, native 50, capture 60, replay 70.
+   * cache 30, wasm 40, native 50, capture 60.
    */
   order: number;
   /** Also shown in the phone sheet. */

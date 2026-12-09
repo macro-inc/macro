@@ -73,7 +73,7 @@ test('records nothing, and loads no recorder, until Record is turned on', async 
   );
   expect(recorderRequests).toHaveLength(1);
   // The mark is in the tab strip, so another tab shows it too.
-  await page.getByRole('tab', { name: 'Replay', exact: true }).click();
+  await page.getByRole('tab', { name: 'Panel fixture' }).click();
   await expect(mark).toBeVisible();
   // The page still records while the panel shows a capture file.
   await page.evaluate(() => window.devtoolsFixture.openCapture('capture.json'));
@@ -194,13 +194,41 @@ test('records nothing on a private call page', async ({ page }) => {
   }).toPass();
 });
 
-test('says so when the client has no recording', async ({ page }) => {
+test('records, saves, opens and replays a capture in the one tab', async ({
+  page,
+}) => {
   await open(page);
+  // On the page before recording starts, so the first frame holds it.
+  await addText(page, 'on-the-page-when-recording-starts');
+  await page.getByText('Record', { exact: true }).click();
+  await expect(page.getByTestId('capture-buffer')).toContainText(
+    /[1-9]\d* events/
+  );
+  const saved = await save(page, 'Save capture');
 
-  await page.evaluate(() => window.devtoolsFixture.openCapture('capture.json'));
-  await page.getByRole('tab', { name: 'Capture', exact: true }).click();
+  await page.getByLabel('Capture file').setInputFiles({
+    name: saved.name,
+    mimeType: 'application/json',
+    buffer: Buffer.from(saved.text),
+  });
 
+  // The tab that saved the file replays it: there is no other tab to go to.
+  await expect(page.getByTestId('devtools-client-banner')).toContainText(
+    `Showing ${saved.name}`
+  );
   await expect(
-    page.getByText('This client has no session recording to show.')
+    page.getByRole('tab', { name: 'Capture', exact: true })
+  ).toHaveAttribute('aria-selected', 'true');
+  await expect(
+    page
+      .getByTestId('replay-frame')
+      .frameLocator('iframe')
+      .getByText('on-the-page-when-recording-starts')
   ).toBeVisible();
+  await expect(page.getByRole('tab', { name: 'Replay' })).toHaveCount(0);
+
+  // Back on the page's own client, the tab records and saves again.
+  await page.getByRole('button', { name: 'Back to live' }).click();
+  await expect(page.getByRole('switch', { name: 'Record' })).toBeChecked();
+  await expect(page.getByLabel('Capture file')).toBeAttached();
 });

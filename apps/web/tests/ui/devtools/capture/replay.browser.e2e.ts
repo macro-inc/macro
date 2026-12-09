@@ -1,10 +1,10 @@
 import { expect, type Page, test } from '@playwright/test';
-import { CAPTURE } from './capture';
+import { CAPTURE } from './saved-capture';
 
-/** Chooses `content` as the capture file in the Replay tab's picker. */
+/** Chooses `content` as the capture file in the Capture tab's picker. */
 async function openFile(page: Page, name: string, content: string) {
   await page.goto('/tests/ui/devtools/index.html');
-  await page.getByRole('tab', { name: 'Replay' }).click();
+  await page.getByRole('tab', { name: 'Capture', exact: true }).click();
   await page.getByLabel('Capture file').setInputFiles({
     name,
     mimeType: 'application/json',
@@ -103,4 +103,16 @@ test('shows a still as one frame with no controls', async ({ page }) => {
   await expect(
     page.getByRole('group', { name: 'Replay controls' })
   ).toHaveCount(0);
+});
+
+test('shows only the events of a capture with no recording', async ({
+  page,
+}) => {
+  await openFile(page, 'bare.json', JSON.stringify({ ...CAPTURE, rrweb: [] }));
+
+  await expect(page.getByText('This capture has no recording.')).toBeVisible();
+  await expect(page.getByTestId('devtools-event-row')).toHaveCount(3);
+  await expect(page.getByTestId('replay-frame')).toHaveCount(0);
+  // A capture file has no page to record or save.
+  await expect(page.getByRole('switch', { name: 'Record' })).toHaveCount(0);
 });

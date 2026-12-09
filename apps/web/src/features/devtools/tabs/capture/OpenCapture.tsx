@@ -20,8 +20,11 @@ import { Recording, TIMELINE_COLUMNS } from './Recording';
 // Keeps the directive's import: TypeScript does not see `use:fileDrop` use it.
 false && fileDrop;
 
-/** Choose or drop a capture file. A file that parses opens in every tab. */
-function CapturePicker() {
+/**
+ * Choose or drop a capture file. A file that parses opens in every tab, and
+ * the Capture tab then replays it.
+ */
+export function CapturePicker() {
   const shell = useDevtoolsShell();
   const [dragging, setDragging] = createSignal(false);
   const [failure, setFailure] = createSignal<string>();
@@ -40,7 +43,7 @@ function CapturePicker() {
   };
 
   return (
-    <div class="flex min-h-0 flex-1 flex-col overflow-auto p-3 text-xs">
+    <div class="flex flex-1 flex-col border-t border-edge-muted p-3">
       <div
         class="relative flex min-h-32 flex-1 flex-col items-center justify-center gap-2 rounded-xl border border-dashed border-edge p-4 text-center"
         use:fileDrop={{
@@ -89,7 +92,7 @@ function CapturePicker() {
 }
 
 /** The open capture's recording and events, or only its events when it has no recording. */
-function CaptureReplay(props: { client: DevtoolsClient }) {
+export function CaptureReplay(props: { client: DevtoolsClient }) {
   const [recording, setRecording] = createSignal<
     eventWithTime[] | 'loading' | 'none'
   >('loading');
@@ -133,18 +136,5 @@ function CaptureReplay(props: { client: DevtoolsClient }) {
         </div>
       </Match>
     </Switch>
-  );
-}
-
-/**
- * Opens a capture file, and replays the one that is open. On the live client
- * it is a file picker. On a capture file's client it is the recording beside
- * the events of every source.
- */
-export default function ReplayTab(props: { client: DevtoolsClient }) {
-  return (
-    <Show when={props.client.kind === 'file'} fallback={<CapturePicker />}>
-      <CaptureReplay client={props.client} />
-    </Show>
   );
 }
