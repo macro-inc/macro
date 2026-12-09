@@ -1,4 +1,5 @@
 import { createLocalClient, setDevtoolsActive } from '@app/lib/devtools';
+import { startDevtoolsBridge } from '@app/lib/devtools/remote/bridge';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Telemetry } from '@macro-inc/observability';
@@ -27,11 +28,13 @@ const INSTALLERS = Object.values(
 
 /**
  * Devtools in the app: turns recording on for a user the gate allows, loads
- * the installers, and shows the window when it is open.
+ * the installers, lets devtools windows read this tab, and shows the window
+ * when it is open.
  */
 export default function DevtoolsRoot() {
   const gate = useDevtoolsGate();
-  const shell = createDevtoolsShell(createLocalClient());
+  const local = createLocalClient();
+  const shell = createDevtoolsShell(() => local);
 
   // The gate's last answer. While it loads, recording stays as it is:
   // turning it off would clear the latch that keeps devtools on across a
@@ -77,7 +80,16 @@ export default function DevtoolsRoot() {
           if (result.status === 'rejected')
             Telemetry.error(result.reason, { surface: 'devtools' });
         }
-        if (!stopped) setInstalled(true);
+        if (stopped) return;
+
+        // After the installers, not one of them: a devtools window asks for
+        // the sources as soon as this tab says hello.
+        try {
+          cleanups.push(startDevtoolsBridge());
+        } catch (error) {
+          Telemetry.error(error, { surface: 'devtools' });
+        }
+        setInstalled(true);
       };
       fireAndForget(installAll(), 'devtools');
     })

@@ -38,7 +38,7 @@ declare global {
 }
 
 const live = createFakeClient(FIXTURES);
-const shell = createDevtoolsShell(live);
+const shell = createDevtoolsShell(() => live);
 const capture = createFakeClient(
   [
     {

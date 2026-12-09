@@ -1,5 +1,8 @@
 import type { DevtoolsSourceInfo } from '@app/lib/devtools';
+import { devtoolsTabId } from '@app/lib/devtools/remote/bridge';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isTauri } from '@core/util/platform';
+import ArrowSquareOutIcon from '@icon/system/regular/arrow-square-out.svg';
 import { Telemetry } from '@macro-inc/observability';
 import { Button, Skeleton, TabSelector } from '@ui';
 import {
@@ -14,7 +17,7 @@ import {
 } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import type { DevtoolsTab } from '../core/tab';
-import { useDevtoolsShell } from '../primitives/shell';
+import { setDevtoolsWindow, useDevtoolsShell } from '../primitives/shell';
 import { GenericTab } from './GenericTab';
 
 const DEFINED_TABS = Object.values(
@@ -43,7 +46,13 @@ export function DevtoolsPanel() {
       const load = async () => {
         const listed = await client.sources();
         // A slow answer must not replace the sources of a newer client.
-        if (shell.client() === client) setSources(listed);
+        if (shell.client() !== client) return;
+        const wanted = selected();
+        setSources(listed);
+        // A selected generic tab left with the last client's sources. When
+        // it comes back, the tab list has not registered it yet and selects
+        // its first tab instead: select it again.
+        setSelected(wanted);
       };
       fireAndForget(load(), 'devtools');
     })
@@ -67,6 +76,21 @@ export function DevtoolsPanel() {
   // The selected tab can go away with its source: fall back to the first.
   const shown = () =>
     tabs().find((tab) => tab.id === selected())?.id ?? tabs()[0]?.id;
+
+  // Only this page's own sources can go to another window, and a Tauri
+  // window shares no channel with a browser.
+  const canPopOut = () => shell.client().kind === 'local' && !isTauri();
+  const popOut = () => {
+    // The build's base has no trailing slash (`/app`); the dev server's is `/`.
+    const base = import.meta.env.BASE_URL.replace(/\/$/, '');
+    const opened = window.open(
+      `${base}/devtools.html?attach=${devtoolsTabId()}`,
+      'macro-devtools',
+      'popup,width=960,height=640'
+    );
+    // Null when the browser blocked the window: the panel stays.
+    if (opened) setDevtoolsWindow('minimized', true);
+  };
 
   return (
     <div class="flex min-h-0 flex-1 flex-col">
@@ -115,6 +139,18 @@ export function DevtoolsPanel() {
                 )}
               </For>
             </TabSelector.List>
+            <Show when={canPopOut()}>
+              <Button
+                variant="ghost"
+                size="icon-xs"
+                class="ml-auto shrink-0"
+                aria-label="Open in a new window"
+                tooltip="Open in a new window"
+                onClick={popOut}
+              >
+                <ArrowSquareOutIcon class="size-3.5" />
+              </Button>
+            </Show>
           </TabSelector>
           <For each={tabs()}>
             {(tab) => (

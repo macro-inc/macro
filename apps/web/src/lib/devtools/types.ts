@@ -61,6 +61,10 @@ export interface DevtoolsClient {
     source: string,
     listener: (event: DevtoolsEvent) => void
   ): () => void;
-  /** Rejects when the source or the action does not exist. */
+  /**
+   * Rejects when the source or the action does not exist. A `remote` client
+   * also rejects when the tab does not answer in 5 seconds, so an action that
+   * reloads its tab returns first and reloads in a later task.
+   */
   act(source: string, action: string, args?: Json): Promise<Json>;
 }

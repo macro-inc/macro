@@ -7,9 +7,9 @@ sources report. The core that app code reports to is `src/lib/devtools/`.
 
 ## Scope
 
-- Owns: the gate (`primitives/allowed.ts`), the window and panel
-  (`components/`), installers (`install/<id>.ts`), tabs (`tabs/<id>/`).
-- Not here: reporting from app code → `@app/lib/devtools`.
+- Owns: the gate (`primitives/allowed.ts`), the window and panel (`components/`), installers
+  (`install/<id>.ts`), tabs (`tabs/<id>/`), `devtools.html` (`page/`: the panel in its own window).
+- Not here: reporting from app code, and the channel to that page → `@app/lib/devtools`.
 
 ## Add a source
 

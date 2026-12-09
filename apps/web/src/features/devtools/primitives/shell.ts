@@ -66,19 +66,24 @@ export type DevtoolsShell = {
 
 export const DevtoolsShellContext = createContext<DevtoolsShell>();
 
-/** A shell that starts on `live`: the page's own client, or a test's fake. */
-export function createDevtoolsShell(live: DevtoolsClient): DevtoolsShell {
+/**
+ * A shell on `live`: the page's own client, a client for another tab, or a
+ * test's fake. When `live` changes, the tabs start again on the new client.
+ */
+export function createDevtoolsShell(
+  live: Accessor<DevtoolsClient>
+): DevtoolsShell {
   const [opened, setOpened] = createSignal<{
     client: DevtoolsClient;
     label: string;
   }>();
 
   return {
-    client: () => opened()?.client ?? live,
+    client: () => opened()?.client ?? live(),
     label: () => opened()?.label,
     setClient: (client, label) => setOpened({ client, label }),
     resetClient: () => setOpened(undefined),
-    live: () => live,
+    live,
   };
 }
 

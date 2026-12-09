@@ -661,6 +661,7 @@ const HTML_ENTRIES = {
   pipedreamConnect: resolve(__dirname, 'pipedream-connect.html'),
   inboxLinkReturn: resolve(__dirname, 'inbox-link-return.html'),
   canvasRender: resolve(__dirname, 'canvas-render.html'),
+  devtools: resolve(__dirname, 'devtools.html'),
 };
 
 /** Avoid a redundant gateway preconnect in same-origin bundles. */
