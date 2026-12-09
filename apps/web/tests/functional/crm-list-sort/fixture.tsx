@@ -1,16 +1,24 @@
 import '../../../src/index.css';
 import { createPriorityCollapseController } from '@app/components/priority-collapse/PriorityCollapseOverflowSensor';
 import { ListHeader } from '@app/components/view-shell/ListHeader';
+import { MobileFilterDrawer as FilterDrawer } from '@app/components/view-shell/MobileFilterDrawer';
 import type { SavedSortEntry } from '@app/features/next-soup/create-sort-state';
 import { createSoupState } from '@app/features/next-soup/create-soup-state';
 import { createQueryStore } from '@app/features/next-soup/filters/filter-store/query-store';
 import { SoupViewContextSort } from '@app/features/next-soup/soup-view/filters-bar/soup-view-context-sort';
+import {
+  CRM_COMPANY_SORT_OPTIONS,
+  CRM_PEOPLE_SORT_OPTIONS,
+  isSortOptionActive,
+  sortOptionToEntry,
+} from '@app/features/next-soup/soup-view/sort-options';
 import {
   type createSoupViewState,
   SoupViewStateProvider,
 } from '@app/features/next-soup/soup-view/soup-view-context';
 import { usePreference } from '@app/preferences/use-preference';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
+import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
 import {
   type SplitFileMenuActionGroups,
   SplitPanelContext,
@@ -148,8 +156,9 @@ function createSplitHandle(): SplitHandle {
 }
 
 function CrmListSortFixture() {
-  const initialTab =
-    new URLSearchParams(location.search).get('tab') ?? 'active';
+  const params = new URLSearchParams(location.search);
+  const initialTab = params.get('tab') ?? 'active';
+  const phoneMode = params.get('phone') === '1';
   const [panelRef, setPanelRef] = createSignal<HTMLElement | null>(null);
   const [listRef, setListRef] = createSignal<HTMLElement | undefined>();
   const [offset, setOffset] = createSignal(0);
@@ -319,7 +328,10 @@ function CrmListSortFixture() {
   });
 
   const [savedView, setSavedView] = createSignal<CrmViewConfig | undefined>();
+  const [drawerOpen, setDrawerOpen] = createSignal(false);
   const peopleActive = () => workspace.context.activeTab() === 'people';
+  const phoneSortOptions = () =>
+    peopleActive() ? CRM_PEOPLE_SORT_OPTIONS : CRM_COMPANY_SORT_OPTIONS;
 
   const sortedNames = createMemo(() => {
     const compare = soup.sort.active()[0]?.fn;
@@ -361,16 +373,55 @@ function CrmListSortFixture() {
             <ListHeader
               title={<span>{peopleActive() ? 'People' : 'Companies'}</span>}
             >
-              <HeaderActionGroup
-                label={
-                  peopleActive()
-                    ? 'People view options'
-                    : 'Company view options'
+              <Show
+                when={!phoneMode}
+                fallback={
+                  <FilterDrawer
+                    inline
+                    open={drawerOpen()}
+                    onOpenChange={setDrawerOpen}
+                    activeCount={0}
+                    onClear={() => soup.sort.setAll(['updated_at'])}
+                  >
+                    <MobileDrawer.Label id="sort-section-label">
+                      Sort
+                    </MobileDrawer.Label>
+                    <MobileDrawer.Section
+                      role="radiogroup"
+                      aria-labelledby="sort-section-label"
+                    >
+                      <For each={phoneSortOptions()}>
+                        {(option) => (
+                          <FilterDrawer.Option
+                            selectionMode="single"
+                            checked={isSortOptionActive(
+                              soup.sort.active()[0],
+                              option
+                            )}
+                            onChange={() =>
+                              soup.sort.setAll([sortOptionToEntry(option)])
+                            }
+                            icon={option.icon?.()}
+                          >
+                            {option.label}
+                          </FilterDrawer.Option>
+                        )}
+                      </For>
+                    </MobileDrawer.Section>
+                  </FilterDrawer>
                 }
-                size="md"
               >
-                <SoupViewContextSort grouped />
-              </HeaderActionGroup>
+                <HeaderActionGroup
+                  label={
+                    peopleActive()
+                      ? 'People view options'
+                      : 'Company view options'
+                  }
+                  size="md"
+                >
+                  <SoupViewContextSort grouped />
+                </HeaderActionGroup>
+              </Show>
               <Button
                 size="sm"
                 variant="ghost"

@@ -5,10 +5,11 @@ import { useCrmWorkspace } from '../context/workspace-context';
 
 /**
  * A CRM list column label that sorts the list: the first click sorts by it,
- * the next reverses it. The arrow points down for the sort's own order
- * (newest first, A to Z) and up once reversed. Only the column the list is
- * sorted by shows it; another sortable column shows it on hover or keyboard
- * focus.
+ * the next reverses it. The arrow points up for ascending order (A to Z,
+ * oldest first) and down for descending order (Z to A, newest first), matching
+ * the Sort menu icons and Drive/Database column headers. Only the column the
+ * list is sorted by shows it; another sortable column shows it on hover or
+ * keyboard focus.
  */
 export function CrmSortHeader(props: {
   sortId: SystemSortOption;
@@ -19,6 +20,8 @@ export function CrmSortHeader(props: {
   const { soup, host } = useCrmWorkspace();
   const active = () => soup.sort.active()[0]?.id === props.sortId;
   const reversed = () => active() && soup.sort.active()[0]?.reversed === true;
+  // `name` starts ascending (A to Z); timestamp sorts start descending (newest first).
+  const ascending = () => (props.sortId === 'name') !== reversed();
   const sort = (event: MouseEvent) => {
     if (active()) soup.sort.flip(props.sortId);
     else soup.sort.setAll([props.sortId]);
@@ -48,7 +51,7 @@ export function CrmSortHeader(props: {
           active()
             ? 'text-ink'
             : 'text-ink-extra-muted opacity-0 group-hover/sort:opacity-100 group-focus-visible/sort:opacity-100',
-          reversed() && 'rotate-180'
+          ascending() && 'rotate-180'
         )}
       />
     </button>

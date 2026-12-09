@@ -143,7 +143,9 @@ only legacy value is an unmapped system Stage restores without a copy, and that
 Stage value stays hidden from company property reads). Verify restore refreshes the open
 Properties panel and pipeline list. The Customer and Last
 Interaction column headers sort: the first click sorts by name A to Z or by
-newest interaction, the next click reverses it, and the arrow turns up. Only
+newest interaction, and the next click reverses it. The arrow points up for
+ascending order (A to Z, oldest interaction first) and down for descending
+order (Z to A, newest first), matching the Sort menu icons. Only
 the sorted column shows its arrow; another sortable header shows it on hover
 or keyboard focus. Enter on a header reached by keyboard sorts like Space
 instead of opening the list's highlighted row; after a mouse click focus
