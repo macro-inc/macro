@@ -2,10 +2,18 @@ use super::*;
 
 #[test]
 fn default_forward_target_is_local_https() {
-    assert!(is_local_https("https://localhost:8090/email/gmail/webhook"));
-    assert!(is_local_https("https://127.0.0.1:8090/email/gmail/webhook"));
-    assert!(!is_local_https("http://email-service:8080/gmail/webhook"));
-    assert!(!is_local_https("https://pubsub.googleapis.com/v1/x"));
+    assert!(is_local_https(
+        &Url::parse("https://localhost:8090/email/gmail/webhook").unwrap()
+    ));
+    assert!(is_local_https(
+        &Url::parse("https://127.0.0.1:8090/email/gmail/webhook").unwrap()
+    ));
+    assert!(!is_local_https(
+        &Url::parse("http://email-service:8080/gmail/webhook").unwrap()
+    ));
+    assert!(!is_local_https(
+        &Url::parse("https://pubsub.googleapis.com/v1/x").unwrap()
+    ));
 }
 
 #[test]
@@ -25,8 +33,8 @@ fn local_proxy_ca_loads_the_checked_in_pem() {
 
 #[test]
 fn webhook_client_builds_for_the_default_https_target() {
-    webhook_client("https://localhost:8090/email/gmail/webhook")
-        .expect("webhook client should trust the checked-in CA");
+    let url = Url::parse("https://localhost:8090/email/gmail/webhook").unwrap();
+    webhook_client(&url).expect("webhook client should trust the checked-in CA");
 }
 
 #[tokio::test]
@@ -34,7 +42,7 @@ fn webhook_client_builds_for_the_default_https_target() {
 async fn webhook_client_verifies_local_https_when_the_proxy_is_up() {
     let origin = macro_env_var::maybe_read_env("LOCAL_E2E_BACKEND_ORIGIN")
         .unwrap_or_else(|| "https://localhost:8090".to_owned());
-    let url = format!("{origin}/auth/health");
+    let url = Url::parse(&format!("{origin}/auth/health")).unwrap();
     let client = webhook_client(&url).expect("webhook client should trust the checked-in CA");
     let response = client
         .get(url)

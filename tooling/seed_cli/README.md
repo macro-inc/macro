@@ -6,8 +6,32 @@ Please ensure you have read [RUNNING\_LOCALLY](../../docs/development/running-lo
 have your local environment setup.
 
 ## Usage
-You can explore the CLI and it's usage with `just seed help`. All commands can 
+
+You can explore the CLI and its usage with `just seed help`. All commands can
 be run through the `just seed` base command.
+
+### Safety guardrails, confirmation, and exit codes
+
+`seed_cli` only targets local development stacks (and dedicated
+`@macro-test.com` mailboxes in the separate `gmail` runtime):
+
+- Every stack-connected subcommand validates that `ENVIRONMENT` is unset or
+  `local`, `DATABASE_URL` points to the local MacroDB
+  (`postgres://user:...@(localhost|127.0.0.1|::1|postgres):<port>/macrodb`),
+  `FUSIONAUTH_BASE_URL` and `LOCAL_AWS_URL` point to local loopback or compose
+  hosts, and any configured `SYNC_SERVICE_URL` / `LEXICAL_SERVICE_URL` is local.
+- Destructive scenario commands continue to require their explicit opt-in
+  environment variables (`LOCAL_SEED=true` for `scenario apply`/`reset`,
+  `LOCAL_E2E_SEED=true` for `scenario local-e2e-smoke`).
+- All database-, FusionAuth-, S3-, and Gmail-mutating commands prompt for
+  interactive confirmation on `stderr` showing the resolved action and target.
+  Pass `--yes` (anywhere on the command line) for non-interactive scripts and
+  local E2E runs; non-interactive invocations without `--yes`, EOF, or negative
+  answers fail closed before mutating anything.
+- Command results are written to `stdout`; tracing, prompts, warnings, and
+  errors go to `stderr`.
+- Exit codes: `0` success, `1` operational failure, `2` CLI usage/parse error,
+  `3` safety guardrail or confirmation refusal.
 
 ## Scenarios
 

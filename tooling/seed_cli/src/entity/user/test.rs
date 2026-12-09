@@ -1,15 +1,21 @@
 use std::io::Write;
+use std::path::PathBuf;
 
 use clap::Parser;
+use macro_user_id::email::EmailStr;
 use tempfile::NamedTempFile;
 
-use crate::Cli;
 use crate::config::SeedCliContext;
+use crate::inbound::Cli;
 use crate::service::auth::Auth;
 use crate::service::db::Db;
 use crate::service::s3::S3;
 
 use super::*;
+
+fn test_email(value: &str) -> EmailStr<'static> {
+    EmailStr::try_from(value.to_owned()).unwrap()
+}
 
 #[test]
 fn parse_user_create() {
@@ -19,12 +25,18 @@ fn parse_user_create() {
     match cli.command {
         crate::entity::EntityCommand::User(args) => match args.command {
             super::UserCommand::Create(create) => {
-                assert_eq!(create.email, "alice@example.com");
+                assert_eq!(create.email.0.as_ref(), "alice@example.com");
             }
             other => panic!("expected Create, got {other:?}"),
         },
         other => panic!("expected User, got {other:?}"),
     }
+}
+
+#[test]
+fn parse_user_create_invalid_email_fails() {
+    let result = Cli::try_parse_from(["seed_cli", "user", "create", "--email", "not-an-email"]);
+    assert!(result.is_err());
 }
 
 #[test]
@@ -35,7 +47,7 @@ fn parse_user_bulk_create() {
     match cli.command {
         crate::entity::EntityCommand::User(args) => match args.command {
             super::UserCommand::BulkCreate(bulk) => {
-                assert_eq!(bulk.file_path, "test.csv");
+                assert_eq!(bulk.file_path, PathBuf::from("test.csv"));
             }
             other => panic!("expected BulkCreate, got {other:?}"),
         },
@@ -67,6 +79,7 @@ fn mock_ctx(auth: Auth) -> SeedCliContext {
         fusionauth_client: auth,
         s3: S3::default(),
         doc_content: None,
+        proxy_port: crate::core::target::DEFAULT_PROXY_PORT,
     }
 }
 
@@ -81,7 +94,7 @@ async fn create_user_success() {
 
     let args = UserArgs {
         command: UserCommand::Create(CreateArgs {
-            email: "alice@example.com".to_string(),
+            email: test_email("alice@example.com"),
         }),
     };
 
@@ -100,7 +113,7 @@ async fn create_user_passes_email_as_username() {
 
     let args = UserArgs {
         command: UserCommand::Create(CreateArgs {
-            email: "bob@example.com".to_string(),
+            email: test_email("bob@example.com"),
         }),
     };
 
@@ -118,7 +131,7 @@ async fn create_user_auth_failure_propagates_error() {
 
     let args = UserArgs {
         command: UserCommand::Create(CreateArgs {
-            email: "duplicate@example.com".to_string(),
+            email: test_email("duplicate@example.com"),
         }),
     };
 
@@ -137,7 +150,7 @@ async fn create_user_network_error_propagates() {
 
     let args = UserArgs {
         command: UserCommand::Create(CreateArgs {
-            email: "test@example.com".to_string(),
+            email: test_email("test@example.com"),
         }),
     };
 
@@ -165,7 +178,7 @@ async fn bulk_create_creates_all_users() {
 
     let args = UserArgs {
         command: UserCommand::BulkCreate(BulkCreateArgs {
-            file_path: file.path().to_str().unwrap().to_string(),
+            file_path: file.path().to_path_buf(),
         }),
     };
 
@@ -186,7 +199,7 @@ async fn bulk_create_skips_email_header() {
 
     let args = UserArgs {
         command: UserCommand::BulkCreate(BulkCreateArgs {
-            file_path: file.path().to_str().unwrap().to_string(),
+            file_path: file.path().to_path_buf(),
         }),
     };
 
@@ -206,7 +219,7 @@ async fn bulk_create_skips_empty_lines() {
 
     let args = UserArgs {
         command: UserCommand::BulkCreate(BulkCreateArgs {
-            file_path: file.path().to_str().unwrap().to_string(),
+            file_path: file.path().to_path_buf(),
         }),
     };
 
@@ -222,7 +235,7 @@ async fn bulk_create_empty_file_fails() {
 
     let args = UserArgs {
         command: UserCommand::BulkCreate(BulkCreateArgs {
-            file_path: file.path().to_str().unwrap().to_string(),
+            file_path: file.path().to_path_buf(),
         }),
     };
 
@@ -237,7 +250,7 @@ async fn bulk_create_missing_file_fails() {
 
     let args = UserArgs {
         command: UserCommand::BulkCreate(BulkCreateArgs {
-            file_path: "/nonexistent/path.csv".to_string(),
+            file_path: PathBuf::from("/nonexistent/path.csv"),
         }),
     };
 
@@ -261,7 +274,7 @@ async fn bulk_create_continues_on_failure() {
 
     let args = UserArgs {
         command: UserCommand::BulkCreate(BulkCreateArgs {
-            file_path: file.path().to_str().unwrap().to_string(),
+            file_path: file.path().to_path_buf(),
         }),
     };
 

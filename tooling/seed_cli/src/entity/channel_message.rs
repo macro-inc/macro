@@ -3,7 +3,7 @@
 #[cfg(test)]
 mod test;
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::str::FromStr;
 
 use anyhow::Context;
@@ -11,11 +11,13 @@ use clap::{Args, Subcommand};
 use comms_db_client::messages::create_message::CreateMessageOptions;
 use comms_db_client::messages::seed_message::SeedMessageOptions;
 use comms_db_client::model::SimpleMention;
+use macro_user_id::user_id::MacroUserIdStr;
 use serde::Deserialize;
 use shared_types::item::ShareableItemType;
 use uuid::Uuid;
 
 use crate::config::SeedCliContext;
+use crate::inbound::parse_macro_user_id;
 
 /// Arguments for the `channel-message` entity subcommand.
 #[derive(Debug, Args)]
@@ -39,7 +41,7 @@ pub enum ChannelMessageCommand {
 pub struct SeedArgs {
     /// Path to the JSON file containing messages to seed (defaults to seed/channel_messages.json)
     #[arg(long)]
-    pub file_path: Option<String>,
+    pub file_path: Option<PathBuf>,
 }
 
 /// A row in the seed JSON file.
@@ -67,8 +69,8 @@ pub struct CreateArgs {
     #[arg(long)]
     pub channel_id: Uuid,
     /// The user ID of the message sender
-    #[arg(long)]
-    pub sender_id: String,
+    #[arg(long, value_parser = parse_macro_user_id)]
+    pub sender_id: MacroUserIdStr<'static>,
     /// The message content
     #[arg(long)]
     pub content: String,
@@ -78,6 +80,16 @@ pub struct CreateArgs {
 }
 
 impl ChannelMessageArgs {
+    /// Human description of this mutation for interactive confirmation prompts.
+    pub fn mutation_action(&self) -> String {
+        match &self.command {
+            ChannelMessageCommand::Create(args) => {
+                format!("create channel message in {}", args.channel_id)
+            }
+            ChannelMessageCommand::Seed(_) => "seed channel messages from JSON".to_owned(),
+        }
+    }
+
     /// Execute the channel message command.
     pub async fn execute(self, ctx: SeedCliContext) -> anyhow::Result<()> {
         match self.command {
@@ -93,7 +105,7 @@ async fn create(args: CreateArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
 
     let options = CreateMessageOptions {
         channel_id: args.channel_id,
-        sender_id: args.sender_id,
+        sender_id: args.sender_id.as_ref().to_owned(),
         content: args.content,
         thread_id: args.thread_id,
     };
@@ -106,11 +118,9 @@ async fn create(args: CreateArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
 
 #[tracing::instrument(skip(ctx), err)]
 async fn seed(args: SeedArgs, ctx: SeedCliContext) -> anyhow::Result<()> {
-    let default_path = Path::new("seed/channel_messages.json").to_path_buf();
     let path = args
         .file_path
-        .map(std::path::PathBuf::from)
-        .unwrap_or(default_path);
+        .unwrap_or_else(|| PathBuf::from("seed/channel_messages.json"));
     seed_from_file_ref(&ctx, &path).await
 }
 
@@ -158,7 +168,7 @@ pub(crate) async fn seed_from_file_ref(ctx: &SeedCliContext, path: &Path) -> any
             }
             Err(e) => {
                 tracing::error!(error=?e, message = message_label, "failed to seed message");
-                println!("Failed to seed message {message_label}: {e}");
+                eprintln!("Failed to seed message {message_label}: {e}");
                 failed += 1;
                 continue;
             }
@@ -174,7 +184,7 @@ pub(crate) async fn seed_from_file_ref(ctx: &SeedCliContext, path: &Path) -> any
             .await
         {
             tracing::error!(error=?e, message = message_label, "failed to create message mentions");
-            println!("Warning: failed to create mentions for {message_label}: {e}");
+            eprintln!("Warning: failed to create mentions for {message_label}: {e}");
         }
 
         for mention in &entity_mentions {
@@ -200,7 +210,7 @@ pub(crate) async fn seed_from_file_ref(ctx: &SeedCliContext, path: &Path) -> any
                     entity_id = mention.entity_id,
                     "failed to update share permissions for mention"
                 );
-                println!(
+                eprintln!(
                     "Warning: failed to update share permissions for {}|{} in {message_label}: {e}",
                     mention.entity_type, mention.entity_id,
                 );
