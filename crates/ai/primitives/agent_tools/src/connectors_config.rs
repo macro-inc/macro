@@ -41,8 +41,6 @@ maybe_env_var! {
         PipedreamMcpUrl,
         /// The Nango environment's secret API key. Unset: no Nango.
         NangoSecretKey,
-        /// Nango's allowlist as JSON; unset: the defaults.
-        NangoApps,
         /// The Composio project's API key. Unset: no Composio.
         ComposioApiKey,
         /// PostHog project token.
@@ -112,7 +110,6 @@ pub async fn connectors_config_from_env(
         pipedream,
         nango: nango_settings(NangoEnvValues {
             secret_key: value!(nango_secret_key),
-            apps: value!(nango_apps),
         })?,
         composio: composio_settings(ComposioEnvValues {
             api_key: value!(composio_api_key),
@@ -188,24 +185,15 @@ pub fn pipedream_settings(
 pub struct NangoEnvValues {
     /// `NANGO_SECRET_KEY`: the Nango environment's secret API key.
     pub secret_key: Option<String>,
-    /// `NANGO_APPS`: the allowlist as JSON, each app slug to its
-    /// `integration_key`, `api_base` and `precedence` (`over_connector` or
-    /// `under_connector`).
-    pub apps: Option<String>,
 }
 
-/// Nango's settings, or `None` without a secret key (no Nango). A
-/// malformed `NANGO_APPS` is an error, so a bad value stops startup rather
-/// than silently dropping an app.
+/// Nango's settings, or `None` without a secret key (no Nango). The apps it
+/// serves are its environment's integrations, read from Nango, so there is
+/// nothing else to configure.
 pub fn nango_settings(values: NangoEnvValues) -> anyhow::Result<Option<NangoSettings>> {
     let Some(secret_key) = values.secret_key.filter(|key| !key.trim().is_empty()) else {
         tracing::info!("Nango key not set; Nango connectors disabled");
         return Ok(None);
-    };
-    let apps = match values.apps.filter(|apps| !apps.trim().is_empty()) {
-        Some(json) => connectors_outbound::composition::parse_nango_apps(&json)
-            .map_err(|error| anyhow::anyhow!("NANGO_APPS is malformed: {error}"))?,
-        None => connectors_outbound::composition::nango_default_apps(),
     };
     let api_url = url::Url::parse(service_urls::NangoApiUrl::new()?.as_str())
         .context("the Nango API is not a URL")?;
@@ -215,7 +203,6 @@ pub fn nango_settings(values: NangoEnvValues) -> anyhow::Result<Option<NangoSett
             secret_key,
             api_url,
         },
-        apps,
     }))
 }
 

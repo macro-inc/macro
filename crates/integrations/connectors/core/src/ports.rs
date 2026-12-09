@@ -6,7 +6,7 @@
 //! from four different sources side by side (`Arc<dyn McpConnection<Server>>`), and
 //! the service walks every source in one list (`Arc<dyn Source<Server>>`).
 
-use crate::catalog::{ComposioApps, Overlays};
+use crate::catalog::{HostedApps, Overlays};
 use crate::models::{
     AddedBy, ApiBytesResponse, ApiRequest, ApiResponse, ConnectRedirect, ConnectStep, ConnectorId,
     ConnectorKey, ServerUrl, Surfaces, Upstream, VendorRevocation,
@@ -381,10 +381,10 @@ pub trait ApiConnection: Send + Sync {
 pub struct RolloutFlags {
     /// `connect-v2`: the user's apps come from the connector service.
     pub connect_v2: bool,
-    /// `nango`: Nango Cloud serves its allowlisted apps to the user. It
+    /// `nango`: Nango Cloud serves its integrations' apps to the user. It
     /// counts only beside `connect-v2`.
     pub nango: bool,
-    /// `composio`: Composio serves its allowlisted apps to the user. It
+    /// `composio`: Composio serves its auth configs' apps to the user. It
     /// counts only beside `connect-v2`.
     pub composio: bool,
 }
@@ -399,17 +399,17 @@ pub trait RolloutFlagReader: Send + Sync + 'static {
     ) -> impl Future<Output = Result<RolloutFlags, rootcause::Report>> + Send;
 }
 
-/// The apps Composio serves, read from Composio (its project's enabled auth
-/// configs) through a short cache. Never fails: an outage is no apps, logged
+/// The apps a hosted source (Nango, Composio) serves, read from the source
+/// itself through a short cache. Never fails: an outage is no apps, logged
 /// by the adapter.
-pub trait ComposioAppsReader: Send + Sync + 'static {
-    /// The apps Composio serves now.
-    fn read(&self) -> impl Future<Output = ComposioApps> + Send;
+pub trait HostedAppsReader: Send + Sync + 'static {
+    /// The apps the source serves now.
+    fn read(&self) -> impl Future<Output = HostedApps> + Send;
 }
 
-/// A fixed set of apps, for tests and processes without Composio.
-impl ComposioAppsReader for ComposioApps {
-    async fn read(&self) -> ComposioApps {
+/// A fixed set of apps, for tests and processes without the source.
+impl HostedAppsReader for HostedApps {
+    async fn read(&self) -> HostedApps {
         self.clone()
     }
 }

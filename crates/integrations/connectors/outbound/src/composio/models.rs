@@ -1,5 +1,5 @@
-//! The Composio source's own types: the allowlist as configured and as used,
-//! its validated identifiers, its stored rows and what Composio answers.
+//! The Composio source's own types: the apps it serves, its validated
+//! identifiers, its stored rows and what Composio answers.
 
 use chrono::{DateTime, Utc};
 use connectors_core::models::ConnectorId;

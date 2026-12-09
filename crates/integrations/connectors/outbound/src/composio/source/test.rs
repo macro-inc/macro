@@ -157,8 +157,7 @@ fn source(pool: PgPool, vendor: Arc<FakeComposio>) -> ComposioSource {
     let apps = Arc::new(ComposioAppCatalog::new(
         vendor.clone(),
         Arc::new(ShippedMetadata::load().unwrap()),
-        connectors_core::catalog::NangoApps::default(),
-        None,
+        crate::hosted_apps::Above::new(),
     ));
     ComposioSource::new(vendor, ComposioRepo::new(pool), apps)
 }
@@ -187,7 +186,7 @@ fn active(accounts: &[&str]) -> Option<HashMap<String, AccountStatus>> {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn connecting_opens_composios_link_for_an_allowlisted_app_only(pool: PgPool) {
+async fn connecting_opens_composios_link_for_an_app_it_serves_only(pool: PgPool) {
     let composio = source(pool, Arc::default());
 
     let step = composio
@@ -524,13 +523,13 @@ async fn removing_ends_the_cached_session(pool: PgPool) {
     assert_eq!(*vendor.ended.lock().unwrap(), ["trs_1"]);
 }
 
-/// A row for an app no longer allowlisted provides nothing, but is listed so
+/// A row for an app Composio no longer serves provides nothing, but is listed so
 /// closing the account still deletes it at Composio.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
 )]
-async fn a_row_off_the_allowlist_provides_nothing_but_is_listed(pool: PgPool) {
+async fn a_row_for_an_app_composio_no_longer_serves_provides_nothing_but_is_listed(pool: PgPool) {
     hold(&pool, "box", "ca_b1").await;
     let composio = source(pool, Arc::default());
 
@@ -541,7 +540,7 @@ async fn a_row_off_the_allowlist_provides_nothing_but_is_listed(pool: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn supports_every_allowlisted_app_without_downloads(pool: PgPool) {
+async fn supports_every_app_it_serves_without_downloads(pool: PgPool) {
     let composio = source(pool, Arc::default());
 
     let notion = composio.supports(&app("notion")).await.unwrap().unwrap();

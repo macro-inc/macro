@@ -633,9 +633,8 @@ async fn flag_on_leaves_out_apps_connected_again_and_ones_turned_off() {
             row(SourceKind::Pipedream, app_key("slack_v2")),
             "Slack",
         ))
-        // Slack connected again through Nango, which this world's model
-        // designates over the connector for Slack.
-        .holding(row(SourceKind::Nango, app_key("slack")))
+        // Slack connected again through the connector, which serves it.
+        .holding(row(SourceKind::ConnectV2, app_key("slack")))
         .nango_flagged(&user());
 
     let replaced = world.connectors().replaced(&user()).await.unwrap();

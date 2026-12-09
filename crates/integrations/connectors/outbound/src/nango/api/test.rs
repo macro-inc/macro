@@ -512,3 +512,96 @@ async fn a_redirect_is_followed_without_nangos_key() {
     assert_eq!(answer.status, StatusCode::OK);
     assert_eq!(answer.body, b"file bytes");
 }
+
+#[tokio::test]
+async fn integrations_are_listed_with_their_providers() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/integrations"))
+        .and(header("authorization", format!("Bearer {KEY}").as_str()))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": [
+                { "unique_key": "slack", "display_name": "Slack", "provider": "slack", "auth_mode": "OAUTH2",
+                  "created_at": "2026-12-08T10:00:00.000Z", "updated_at": "2026-12-08T10:00:00.000Z", "logo": "x" },
+                { "unique_key": "Bad Key", "display_name": "Bad", "provider": "hubspot", "auth_mode": "OAUTH2",
+                  "created_at": "2026-12-08T10:00:00.000Z", "updated_at": "2026-12-08T10:00:00.000Z" },
+                { "unique_key": "teams", "display_name": "Teams", "provider": "microsoft-teams", "auth_mode": "OAUTH2",
+                  "created_at": "2026-12-08T10:00:00.000Z", "updated_at": "2026-12-08T10:00:00.000Z" },
+            ]
+        })))
+        .mount(&server)
+        .await;
+
+    let listed = client(&server).list_integrations().await.unwrap();
+
+    let listed: Vec<_> = listed
+        .iter()
+        .map(|integration| (integration.key.as_str(), integration.provider.as_str()))
+        .collect();
+    assert_eq!(listed, [("slack", "slack"), ("teams", "microsoft-teams")]);
+}
+
+#[tokio::test]
+async fn a_providers_base_is_its_proxy_base_when_usable() {
+    let server = MockServer::start().await;
+    for (provider, base) in [
+        (
+            "hubspot",
+            json!({ "base_url": "https://api.hubapi.com", "decompress": true }),
+        ),
+        (
+            "zendesk",
+            json!({ "base_url": "https://${connectionConfig.subdomain}.zendesk.com" }),
+        ),
+        ("plain", json!({ "base_url": "http://api.plain.example" })),
+    ] {
+        Mock::given(method("GET"))
+            .and(path(format!("/providers/{provider}")))
+            .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+                "data": { "name": provider, "auth_mode": "OAUTH2", "proxy": base }
+            })))
+            .mount(&server)
+            .await;
+    }
+    Mock::given(method("GET"))
+        .and(path("/providers/noproxy"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": { "name": "noproxy", "auth_mode": "API_KEY" }
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/providers/gone"))
+        .respond_with(ResponseTemplate::new(404))
+        .mount(&server)
+        .await;
+    let client = client(&server);
+
+    assert_eq!(
+        client
+            .provider_base("hubspot")
+            .await
+            .unwrap()
+            .map(String::from),
+        Some("https://api.hubapi.com/".to_owned())
+    );
+    for unusable in ["zendesk", "plain", "noproxy", "gone"] {
+        assert_eq!(
+            client.provider_base(unusable).await.unwrap(),
+            None,
+            "{unusable}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn an_unreadable_integration_list_is_an_error() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/integrations"))
+        .respond_with(ResponseTemplate::new(503))
+        .mount(&server)
+        .await;
+
+    assert!(client(&server).list_integrations().await.is_err());
+}

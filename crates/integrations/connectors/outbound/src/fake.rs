@@ -10,7 +10,7 @@
 use crate::app_directory::NoAppDirectory;
 use crate::composition::ConnectorCatalog;
 use crate::mcp_runtime::RmcpRuntime;
-use connectors_core::catalog::{ComposioApps, NangoApps, NangoPrecedence, Overlays};
+use connectors_core::catalog::{ComposioApps, NangoApps, Overlays};
 use connectors_core::discovery::Catalog;
 use connectors_core::models::{
     ApiBytesResponse, ApiResponse, ConnectorId, ConnectorKey, ServerUrl, Surfaces,
@@ -223,7 +223,7 @@ pub struct FakeConnectors {
     pipedream_apps: HashSet<ConnectorId>,
     connector_apps: HashMap<ConnectorId, Surfaces>,
     connector_servers: HashMap<ConnectorId, Vec<String>>,
-    nango_apps: HashMap<ConnectorId, NangoPrecedence>,
+    nango_apps: HashSet<ConnectorId>,
     composio_apps: HashSet<ConnectorId>,
     overlays: Vec<(ConnectorId, ServerUrl)>,
     flags: HashMap<MacroUserIdStr<'static>, Result<RolloutFlags, String>>,
@@ -278,10 +278,10 @@ impl FakeConnectors {
         self.with_connector_app(slug, api)
     }
 
-    /// Nango serves `slug` to users on `connect-v2` and `nango`, over or
-    /// under the connector.
-    pub fn with_nango_app(mut self, slug: &str, precedence: NangoPrecedence) -> Self {
-        self.nango_apps.insert(app(slug), precedence);
+    /// Nango has an integration for `slug`: it serves it to users on
+    /// `connect-v2` and `nango` where the connector doesn't.
+    pub fn with_nango_app(mut self, slug: &str) -> Self {
+        self.nango_apps.insert(app(slug));
         self
     }
 
@@ -416,7 +416,7 @@ impl FakeConnectors {
         let github_supported = HashMap::from([(ConnectorId::github(), Surfaces::new(true, false))]);
         let nango_supported = self
             .nango_apps
-            .keys()
+            .iter()
             .map(|app| {
                 (
                     app.clone(),
@@ -497,21 +497,18 @@ impl FakeConnectors {
                 let app = app(slug);
                 let overlay = self.overlays.iter().find(|(overlaid, _)| *overlaid == app);
                 let served = flagged.then(|| self.connector_apps.get(&app)).flatten();
-                let nango = nango_flagged.then(|| self.nango_apps.get(&app)).flatten();
+                let nango = nango_flagged && self.nango_apps.contains(&app);
                 let composio = composio_flagged && self.composio_apps.contains(&app);
                 match overlay {
                     _ if app == ConnectorId::github() => {
                         (SourceKind::GithubLink, ConnectorKey::App(app), false)
-                    }
-                    _ if nango == Some(&NangoPrecedence::OverConnector) => {
-                        (SourceKind::Nango, ConnectorKey::App(app), true)
                     }
                     _ if served.is_some() => (
                         SourceKind::ConnectV2,
                         ConnectorKey::App(app),
                         served.is_some_and(|surfaces| surfaces.api()),
                     ),
-                    _ if nango.is_some() => (SourceKind::Nango, ConnectorKey::App(app), true),
+                    _ if nango => (SourceKind::Nango, ConnectorKey::App(app), true),
                     _ if composio => (SourceKind::Composio, ConnectorKey::App(app), true),
                     Some((_, url)) => {
                         (SourceKind::Native, ConnectorKey::Server(url.clone()), false)

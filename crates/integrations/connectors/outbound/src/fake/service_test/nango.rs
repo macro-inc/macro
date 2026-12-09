@@ -30,8 +30,11 @@ async fn flag_on_connecting_microsoft_teams_goes_through_nango() {
     assert_eq!(opened(step), "source=Nango&key=microsoft_teams");
 }
 
+/// Nango has an integration for Slack, which the connector serves: the
+/// connector is above Nango, so its Slack stays connected, connecting goes
+/// there, and a Nango Slack row is a duplicate that never counts.
 #[tokio::test]
-async fn slack_held_through_the_connector_is_not_connected_while_nango_is_over_it() {
+async fn the_connector_keeps_slack_over_nango() {
     let world = World::new()
         .holding(row(SourceKind::ConnectV2, app_key("slack")))
         .nango_flagged(&user());
@@ -39,7 +42,7 @@ async fn slack_held_through_the_connector_is_not_connected_while_nango_is_over_i
     let listing = world.connectors().list(&user()).await.unwrap();
     assert_eq!(
         status_in(&listing, &app_key("slack")),
-        Some(Status::NotConnected)
+        Some(Status::Connected)
     );
 
     let step = world
@@ -47,7 +50,16 @@ async fn slack_held_through_the_connector_is_not_connected_while_nango_is_over_i
         .start_connect(&user(), &app_key("slack"), ConnectingFor::Themselves)
         .await
         .unwrap();
-    assert_eq!(opened(step), "source=Nango&key=slack");
+    assert_eq!(opened(step), "source=ConnectV2&key=slack");
+
+    let duplicate = World::new()
+        .holding(row(SourceKind::Nango, app_key("slack")))
+        .nango_flagged(&user());
+    let listing = duplicate.connectors().list(&user()).await.unwrap();
+    assert_ne!(
+        status_in(&listing, &app_key("slack")),
+        Some(Status::Connected)
+    );
 }
 
 #[tokio::test]

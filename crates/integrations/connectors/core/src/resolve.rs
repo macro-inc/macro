@@ -4,9 +4,8 @@
 //! | App | `connect-v2` off | `connect-v2` on |
 //! |---|---|---|
 //! | GitHub | the account link | the account link |
-//! | An app Nango serves over the connector (default Slack, HubSpot) | native if overlaid, else Pipedream | Nango |
 //! | Any other app the connector serves | native if overlaid, else Pipedream | the connector |
-//! | An app only Nango serves among these (default Microsoft Teams) | native if overlaid, else Pipedream | Nango |
+//! | An app Nango serves and the connector doesn't | native if overlaid, else Pipedream | Nango |
 //! | An app only Composio serves among these | native if overlaid, else Pipedream | Composio |
 //! | An overlaid app neither serves | native | nothing |
 //! | Any other catalog app | Pipedream | nothing |
@@ -23,14 +22,13 @@
 //! side's connections stay where they are and turning the flag back gives
 //! them back.
 //!
-//! Nango's allowlist is static config ([`NangoApps`]), each app over or
-//! under the connector. Nango has its own rollout flag (`nango`): it counts,
-//! and is read ([`reads`]), only for a user with both `connect-v2` and
-//! `nango` on. For anyone else the rules see an empty allowlist
-//! ([`Rollout::nango_apps`]), so the Nango rows in the table become the
-//! connector's (or nothing).
+//! Nango's apps are its environment's integrations, read from Nango
+//! ([`NangoApps`]), and it has its own rollout flag (`nango`): it counts, and
+//! is read ([`reads`]), only for a user with both `connect-v2` and `nango`
+//! on. For anyone else the rules see no Nango apps
+//! ([`Rollout::nango_apps`]).
 //!
-//! Composio is a second hosted source: its apps are the project's enabled
+//! Composio is the other hosted source: its apps are the project's enabled
 //! auth configs, read from Composio ([`ComposioApps`]), and it has its own
 //! rollout flag (`composio`), counting only beside `connect-v2`. No app is
 //! served by two sources: Composio is last in
@@ -54,9 +52,7 @@
 //! products (Google Drive, Google's `drive`) comes from the connection to
 //! that provider (10), as do its holders and a connect to it.
 
-use crate::catalog::{
-    ComposioApps, ConnectorSupport, NangoApps, NangoPrecedence, Overlays, preferred_source,
-};
+use crate::catalog::{ComposioApps, ConnectorSupport, NangoApps, Overlays, preferred_source};
 use crate::models::{
     ApiHandle, ConnectorId, ConnectorKey, McpConnections, McpHandle, Resolved, Sought, Status,
     Surfaces,
@@ -128,8 +124,8 @@ impl Rollout {
         }
     }
 
-    /// The Nango allowlist as the rules use it for this user: all of
-    /// `configured` with Nango on, none of it off, so the rules never name
+    /// Nango's apps as the rules use them for this user: all of
+    /// `configured` with Nango on, none of them off, so the rules never name
     /// Nango for a user off the flag.
     pub(crate) fn nango_apps(self, configured: &Arc<NangoApps>) -> Arc<NangoApps> {
         match self.nango {
@@ -348,15 +344,10 @@ pub(crate) fn counted_source(
     match flag {
         ConnectV2Flag::Off if overlays.is_overlaid(app) => Some(SourceKind::Native),
         ConnectV2Flag::Off => Some(SourceKind::Pipedream),
-        // Nango's own `over_connector` apps go first, until Nango follows
-        // the shared order too.
-        ConnectV2Flag::On if nango.precedence(app) == Some(NangoPrecedence::OverConnector) => {
-            Some(SourceKind::Nango)
-        }
         ConnectV2Flag::On => {
             let serving: Vec<SourceKind> = [
                 (SourceKind::ConnectV2, connector.surfaces(app).is_some()),
-                (SourceKind::Nango, nango.precedence(app).is_some()),
+                (SourceKind::Nango, nango.serves(app)),
                 (SourceKind::Composio, composio.serves(app)),
             ]
             .into_iter()

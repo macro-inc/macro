@@ -30,13 +30,12 @@ counting again when the flag comes back on. Nango keeps its own flag,
 
 No app is served by two sources. The order is `SOURCE_PRECEDENCE` in
 `crates/integrations/connectors/core/src/catalog.rs`, the one place the rule
-lives (Nango will use it too once it reads its apps from Nango):
+lives; Nango follows it too ([Nango runbook](nango.md)):
 
 1. Macro's own (the GitHub link; Gmail, Calendar and Outlook sync outside
    the connectors);
 2. the connector service (Macro Connect);
-3. Nango (its `over_connector` apps still go above the connector until
-   then);
+3. Nango;
 4. Composio.
 
 An auth config for an app a source above Composio serves is skipped when

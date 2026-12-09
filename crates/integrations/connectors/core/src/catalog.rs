@@ -148,55 +148,13 @@ impl ConnectorSupport {
     }
 }
 
-/// Whether an allowlisted app goes to Nango even where the connector serves
-/// it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Deserialize)]
-#[serde(rename_all = "snake_case")]
-pub enum NangoPrecedence {
-    /// Nango counts even where the connector serves the app (the connector's
-    /// OAuth app for it is not approved yet: Slack, HubSpot).
-    OverConnector,
-    /// The connector counts where it serves the app; Nango only where it
-    /// doesn't.
-    UnderConnector,
-}
-
-/// The apps Nango serves under `connect-v2` (its allowlist), each with its
-/// precedence over the connector. Static per process: built once from
-/// configuration. Empty when Nango is not configured, so the rules never name
-/// it.
-#[derive(Clone, Debug, Default)]
-pub struct NangoApps {
-    apps: HashMap<ConnectorId, NangoPrecedence>,
-}
-
-impl NangoApps {
-    /// The allowlist.
-    pub fn new(entries: impl IntoIterator<Item = (ConnectorId, NangoPrecedence)>) -> Self {
-        Self {
-            apps: entries.into_iter().collect(),
-        }
-    }
-
-    /// `app`'s precedence, or `None` when Nango does not serve it.
-    pub fn precedence(&self, app: &ConnectorId) -> Option<NangoPrecedence> {
-        self.apps.get(app).copied()
-    }
-
-    /// Every allowlisted app, in no particular order.
-    pub fn apps(&self) -> impl Iterator<Item = &ConnectorId> {
-        self.apps.keys()
-    }
-}
-
 /// The order in which sources serve an app more than one of them could
 /// serve: Macro's own (the GitHub link, and the apps synced outside this
 /// crate), then the connector service (Macro Connect), then Nango, then
 /// Composio. One source per app: a lower source's duplicate is skipped.
 ///
-/// The one place this rule lives. Nango's per-app `over_connector` setting
-/// still puts it above the connector for the apps that ask for it
-/// ([`NangoPrecedence`]), until Nango reads its apps from Nango itself.
+/// The one place this rule lives: the rules ([`crate::resolve`]) and each
+/// hosted source's app list follow it.
 pub const SOURCE_PRECEDENCE: [SourceKind; 4] = [
     SourceKind::GithubLink,
     SourceKind::ConnectV2,
@@ -212,16 +170,23 @@ pub fn preferred_source(serving: &[SourceKind]) -> Option<SourceKind> {
         .find(|source| serving.contains(source))
 }
 
-/// The apps Composio serves under `connect-v2`: the toolkits of the
-/// project's enabled auth configs, read from Composio (never configured in
-/// Macro), less any app a source above Composio serves. Empty when Composio
-/// is not configured or can't be read, so the rules never name it.
+/// The apps a hosted source (Nango, Composio) serves under `connect-v2`,
+/// read from the source itself (Nango's integrations, Composio's enabled
+/// auth configs), never configured in Macro, less any app a source above it
+/// serves. Empty when the source is not configured or can't be read, so the
+/// rules never name it.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
-pub struct ComposioApps {
+pub struct HostedApps {
     apps: HashSet<ConnectorId>,
 }
 
-impl ComposioApps {
+/// The apps Nango serves.
+pub type NangoApps = HostedApps;
+
+/// The apps Composio serves.
+pub type ComposioApps = HostedApps;
+
+impl HostedApps {
     /// The apps.
     pub fn new(apps: impl IntoIterator<Item = ConnectorId>) -> Self {
         Self {
@@ -229,7 +194,7 @@ impl ComposioApps {
         }
     }
 
-    /// Whether Composio serves `app`.
+    /// Whether the source serves `app`.
     pub fn serves(&self, app: &ConnectorId) -> bool {
         self.apps.contains(app)
     }

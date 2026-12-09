@@ -45,9 +45,9 @@ fn server_key(url: &str) -> ConnectorKey {
 
 /// Every source over one table, with the catalog the tests share:
 /// Pipedream lists Notion, Linear, Granola and Asana; Stripe is overlaid;
-/// the connector serves Linear (with an API), Slack and Stripe; Nango serves
-/// Slack over the connector and Microsoft Teams under it; Composio has auth
-/// configs for Notion, Asana and Slack (which the connector and Nango serve).
+/// the connector serves Linear (with an API), Slack and Stripe; Nango has
+/// integrations for Slack (which the connector serves) and Microsoft Teams;
+/// Composio has auth configs for Notion, Asana and Slack.
 struct World {
     store: SharedStore,
     /// Users on the rollout flags, or whose flag read fails.
@@ -239,10 +239,7 @@ impl World {
     }
 
     fn nango() -> NangoApps {
-        NangoApps::new([
-            (app("slack"), NangoPrecedence::OverConnector),
-            (app("microsoft_teams"), NangoPrecedence::UnderConnector),
-        ])
+        NangoApps::new([app("slack"), app("microsoft_teams")])
     }
 
     fn rows(&self) -> Vec<FakeRow> {

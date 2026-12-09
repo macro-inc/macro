@@ -51,6 +51,25 @@ impl FakeNango {
 
 #[async_trait::async_trait]
 impl NangoVendor for FakeNango {
+    async fn integrations(&self) -> Result<Vec<Integration>, Report> {
+        Ok(["slack", "hubspot", "microsoft-teams"]
+            .into_iter()
+            .map(|provider| Integration {
+                key: IntegrationKey::parse(provider).unwrap(),
+                provider: provider.to_owned(),
+            })
+            .collect())
+    }
+
+    async fn provider_base(&self, provider: &str) -> Result<Option<Url>, Report> {
+        let base = match provider {
+            "slack" => "https://slack.com/api",
+            "hubspot" => "https://api.hubapi.com",
+            _ => "https://graph.microsoft.com",
+        };
+        Ok(Some(Url::parse(base).unwrap()))
+    }
+
     async fn connect_session(
         &self,
         _user: &MacroUserIdStr<'static>,
@@ -132,16 +151,13 @@ impl NangoVendor for FakeNango {
     }
 }
 
-fn apps() -> Vec<NangoApp> {
-    let settings = crate::nango::default_apps();
-    settings
-        .iter()
-        .map(|settings| NangoApp::new(settings, format!("{} (Nango)", settings.app)).unwrap())
-        .collect()
-}
-
 fn source(pool: PgPool, vendor: Arc<FakeNango>) -> NangoSource {
-    NangoSource::new(vendor, NangoRepo::new(pool), apps()).unwrap()
+    let apps = Arc::new(NangoAppCatalog::new(
+        vendor.clone(),
+        Arc::new(crate::app_directory::native::ShippedMetadata::load().unwrap()),
+        crate::hosted_apps::Above::new(),
+    ));
+    NangoSource::new(vendor, NangoRepo::new(pool), apps).unwrap()
 }
 
 async fn hold(pool: &PgPool, slug: &str, connection_id: &str) {
@@ -159,7 +175,7 @@ async fn hold(pool: &PgPool, slug: &str, connection_id: &str) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
-async fn connecting_opens_nangos_connect_ui_for_an_allowlisted_app_only(pool: PgPool) {
+async fn connecting_opens_nangos_connect_ui_for_an_app_it_serves_only(pool: PgPool) {
     let nango = source(pool, Arc::default());
 
     let step = nango
@@ -378,13 +394,13 @@ async fn a_dial_that_fails_otherwise_drops_the_session(pool: PgPool) {
     assert_eq!(mcp.upstream().await.unwrap().bearer(), Some("token-c1-2"));
 }
 
-/// A row for an app no longer allowlisted provides nothing, but is listed so
+/// A row for an app Nango no longer serves provides nothing, but is listed so
 /// closing the account still deletes it at Nango.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
 )]
-async fn a_row_off_the_allowlist_provides_nothing_but_is_listed(pool: PgPool) {
+async fn a_row_for_an_app_nango_no_longer_serves_provides_nothing_but_is_listed(pool: PgPool) {
     hold(&pool, "box", "b1").await;
     let nango = source(pool, Arc::default());
 

@@ -25,6 +25,9 @@ pub mod fake;
 pub(crate) mod github_link;
 /// Address-guarded HTTP clients for user-chosen servers.
 pub mod guarded_http;
+/// What the hosted sources share when reading their apps: the cache window
+/// and the one-source-per-app rule.
+pub(crate) mod hosted_apps;
 /// The table hosted sources keep their connections in.
 pub(crate) mod hosted_connections;
 /// The rmcp client the connectors dial with, and a user's MCP tools.

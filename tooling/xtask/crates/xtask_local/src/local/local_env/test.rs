@@ -74,7 +74,6 @@ fn nango_is_off_by_default() {
     let env = local_env();
 
     assert!(!env.contains_key("NANGO_SECRET_KEY"));
-    assert!(!env.contains_key("NANGO_APPS"));
 }
 
 #[test]

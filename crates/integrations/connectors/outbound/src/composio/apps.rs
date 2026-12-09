@@ -3,26 +3,23 @@
 //! auth config in Composio's dashboard turns its app on; deleting or
 //! disabling it turns the app off within [`APPS_TTL`].
 //!
-//! One source per app ([`SOURCE_PRECEDENCE`]): a toolkit an app source above
+//! One source per app (`SOURCE_PRECEDENCE`): a toolkit an app source above
 //! Composio serves (Macro's own GitHub link, the connector, Nango) is
-//! skipped, and logged naming the app and both sources.
+//! skipped, and logged naming the app and both sources ([`Above`]).
 
-use crate::app_directory::connector::ConnectorAppCatalog;
 use crate::app_directory::native::ShippedMetadata;
 use crate::composio::models::{AuthConfig, ComposioApp};
 use crate::composio::source::ComposioVendor;
-use connectors_core::catalog::{ComposioApps, NangoApps, SOURCE_PRECEDENCE, preferred_source};
+use crate::hosted_apps::{APPS_TTL, Above, AppsAbove};
+use connectors_core::catalog::ComposioApps;
 use connectors_core::models::ConnectorId;
-use connectors_core::ports::{ComposioAppsReader, SourceKind};
+use connectors_core::ports::{HostedAppsReader, SourceKind};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::{Duration, Instant};
+use std::time::Instant;
 
 #[cfg(test)]
 mod test;
-
-/// How long one read of the auth configs is reused.
-pub(crate) const APPS_TTL: Duration = Duration::from_secs(60);
 
 /// The apps Composio serves, by app.
 pub(crate) type ComposioAppMap = HashMap<ConnectorId, ComposioApp>;
@@ -31,28 +28,23 @@ pub(crate) type ComposioAppMap = HashMap<ConnectorId, ComposioApp>;
 pub(crate) struct ComposioAppCatalog {
     vendor: Arc<dyn ComposioVendor>,
     shipped: Arc<ShippedMetadata>,
-    /// Nango's allowlist, which is above Composio.
-    nango: NangoApps,
-    /// The connector's catalog, which is above Composio, when this process
-    /// has the connector.
-    connector: Option<Arc<dyn ConnectorAppCatalog>>,
+    /// The app sources above Composio (the connector, Nango).
+    above: Above,
     cache: Mutex<Option<(Arc<ComposioAppMap>, Instant)>>,
 }
 
 impl ComposioAppCatalog {
     /// The apps of `vendor`'s auth configs, named from `shipped`, less those
-    /// `nango` or `connector` serve.
+    /// a source `above` serves.
     pub(crate) fn new(
         vendor: Arc<dyn ComposioVendor>,
         shipped: Arc<ShippedMetadata>,
-        nango: NangoApps,
-        connector: Option<Arc<dyn ConnectorAppCatalog>>,
+        above: Above,
     ) -> Self {
         Self {
             vendor,
             shipped,
-            nango,
-            connector,
+            above,
             cache: Mutex::new(None),
         }
     }
@@ -119,7 +111,7 @@ impl ComposioAppCatalog {
             }
         }
 
-        let connector = self.connector_apps().await;
+        let served = self.above.read().await;
         let mut apps = ComposioAppMap::new();
         for config in by_toolkit.into_values() {
             let Ok(app) = ConnectorId::parse(config.toolkit.as_str()) else {
@@ -129,53 +121,21 @@ impl ComposioAppCatalog {
                 );
                 continue;
             };
-            let mut serving = vec![SourceKind::Composio];
-            if app == ConnectorId::github() {
-                serving.push(SourceKind::GithubLink);
+            if !served.keeps(&app, SourceKind::Composio) {
+                continue;
             }
-            if connector.contains(&app) {
-                serving.push(SourceKind::ConnectV2);
-            }
-            if self.nango.precedence(&app).is_some() {
-                serving.push(SourceKind::Nango);
-            }
-            match preferred_source(&serving) {
-                Some(SourceKind::Composio) => {
-                    let name = self.shipped.app(&app).name;
-                    apps.insert(
-                        app.clone(),
-                        ComposioApp {
-                            app,
-                            auth_config_id: config.id,
-                            toolkit: config.toolkit,
-                            name,
-                        },
-                    );
-                }
-                served_by => tracing::warn!(
-                    app = %app,
-                    kept = ?served_by,
-                    skipped = ?SourceKind::Composio,
-                    "an app two sources serve: keeping the higher one ({SOURCE_PRECEDENCE:?})"
-                ),
-            }
+            let name = self.shipped.app(&app).name;
+            apps.insert(
+                app.clone(),
+                ComposioApp {
+                    app,
+                    auth_config_id: config.id,
+                    toolkit: config.toolkit,
+                    name,
+                },
+            );
         }
         apps
-    }
-
-    /// Every app the connector serves, or none when there is no connector or
-    /// its catalog can't be read (the rules still put the connector first).
-    async fn connector_apps(&self) -> HashSet<ConnectorId> {
-        let Some(connector) = &self.connector else {
-            return HashSet::new();
-        };
-        match connector.apps().await {
-            Ok(listed) => listed.into_iter().flat_map(|app| app.ids).collect(),
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not read the connector's catalog; Composio's duplicates of it are left to the rules");
-                HashSet::new()
-            }
-        }
     }
 }
 
@@ -183,8 +143,19 @@ impl ComposioAppCatalog {
 #[derive(Clone)]
 pub(crate) struct SharedComposioApps(pub(crate) Arc<ComposioAppCatalog>);
 
-impl ComposioAppsReader for SharedComposioApps {
+impl HostedAppsReader for SharedComposioApps {
     async fn read(&self) -> ComposioApps {
         ComposioApps::new(self.0.apps().await.keys().cloned())
+    }
+}
+
+#[async_trait::async_trait]
+impl AppsAbove for ComposioAppCatalog {
+    async fn apps(&self) -> HashSet<ConnectorId> {
+        ComposioAppCatalog::apps(self)
+            .await
+            .keys()
+            .cloned()
+            .collect()
     }
 }

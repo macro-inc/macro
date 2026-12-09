@@ -12,13 +12,14 @@
 //! - API calls go through Nango's proxy, only under the app's configured API
 //!   base; MCP through a Nango agent session pinned to the connection,
 //!   cached per process until shortly before it expires.
-//! - Nango counts only with `connect-v2` on, for the apps on its allowlist
-//!   ([`NangoApps`](connectors_core::catalog::NangoApps)).
+//! - Nango counts only with `connect-v2` and `nango` on, for the providers of
+//!   the environment's integrations, read from Nango ([`apps`]), and only
+//!   where no source above it in the shared order serves the app.
 
 pub(crate) mod api;
+pub(crate) mod apps;
 pub(crate) mod models;
 pub(crate) mod repo;
 pub(crate) mod source;
 
 pub use api::NangoConfig;
-pub use models::{NangoAppSettings, default_apps, parse_apps};

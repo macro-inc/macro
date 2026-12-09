@@ -309,25 +309,22 @@ proptest! {
 }
 
 /// The source the model designates for `app` with `connect-v2` on, written
-/// out independently of the resolver: the GitHub link for GitHub; Nango where
-/// it is over the connector; the connector where it serves the app; Nango
-/// where it is under it; Composio where it serves the app; nothing
-/// otherwise.
+/// out independently of the resolver: the GitHub link for GitHub; the
+/// connector where it serves the app; else Nango where it does; else Composio
+/// where it does; nothing otherwise.
 fn designated_on(
     app: &ConnectorId,
     connector: &ConnectorSupport,
     nango: &NangoApps,
     composio: &ComposioApps,
 ) -> Option<SourceKind> {
-    let precedence = nango.precedence(app);
+    let nango = nango.serves(app);
     let composio = composio.serves(app);
     if app.as_str() == "github" {
         Some(SourceKind::GithubLink)
-    } else if precedence == Some(NangoPrecedence::OverConnector) {
-        Some(SourceKind::Nango)
     } else if connector.surfaces(app).is_some() {
         Some(SourceKind::ConnectV2)
-    } else if precedence == Some(NangoPrecedence::UnderConnector) {
+    } else if nango {
         Some(SourceKind::Nango)
     } else if composio {
         Some(SourceKind::Composio)
@@ -375,17 +372,13 @@ fn any_connector_support() -> impl Strategy<Value = ConnectorSupport> {
     })
 }
 
-/// Which apps Nango serves, and how each stands to the connector.
+/// Which apps Nango serves.
 fn any_nango_apps() -> impl Strategy<Value = NangoApps> {
-    proptest::collection::vec(0..3u8, APPS.len()).prop_map(|served| {
+    proptest::collection::vec(any::<bool>(), APPS.len()).prop_map(|served| {
         NangoApps::new(
             APPS.iter()
                 .zip(served)
-                .filter_map(|(slug, precedence)| match precedence {
-                    0 => None,
-                    1 => Some((app(slug), NangoPrecedence::OverConnector)),
-                    _ => Some((app(slug), NangoPrecedence::UnderConnector)),
-                }),
+                .filter_map(|(slug, serves)| serves.then(|| app(slug))),
         )
     })
 }

@@ -10,9 +10,9 @@ use super::*;
 use crate::catalog::{SOURCE_PRECEDENCE, preferred_source};
 
 /// Composio's enabled auth configs: Asana (no one else serves it), Notion
-/// (the connector serves it), Slack (Nango over the connector), Microsoft
-/// Teams (Nango under the connector, which doesn't serve it), Linear (the
-/// connector and Nango both serve it) and GitHub (Macro's own).
+/// (the connector serves it), Slack and Linear (the connector and Nango both
+/// serve them), Microsoft Teams (Nango serves it, the connector doesn't) and
+/// GitHub (Macro's own).
 fn composio() -> ComposioApps {
     ComposioApps::new(
         [
@@ -89,7 +89,7 @@ fn the_shared_order_puts_composio_last() {
 fn composio_counts_only_where_nothing_above_it_serves() {
     assert_eq!(counted_on("asana"), Some(SourceKind::Composio));
     assert_eq!(counted_on("notion"), Some(SourceKind::ConnectV2));
-    assert_eq!(counted_on("slack"), Some(SourceKind::Nango));
+    assert_eq!(counted_on("slack"), Some(SourceKind::ConnectV2));
     assert_eq!(counted_on("microsoft_teams"), Some(SourceKind::Nango));
     assert_eq!(counted_on("linear"), Some(SourceKind::ConnectV2));
     assert_eq!(counted_on("github"), Some(SourceKind::GithubLink));
@@ -100,9 +100,9 @@ fn composio_counts_only_where_nothing_above_it_serves() {
 fn a_composio_duplicate_never_counts() {
     let resolution = run_on(vec![
         held(SourceKind::Composio, app_key("notion")),
-        held(SourceKind::Composio, app_key("slack")),
+        held(SourceKind::Composio, app_key("microsoft_teams")),
         held(SourceKind::Composio, app_key("asana")),
-        held(SourceKind::Nango, app_key("slack")),
+        held(SourceKind::Nango, app_key("microsoft_teams")),
     ]);
 
     assert_eq!(
@@ -110,7 +110,7 @@ fn a_composio_duplicate_never_counts() {
         Status::NotConnected
     );
     assert_eq!(
-        handle_name(&resolution, &app_key("slack")).as_deref(),
+        handle_name(&resolution, &app_key("microsoft_teams")).as_deref(),
         Some("Nango")
     );
     assert_eq!(
@@ -137,7 +137,7 @@ fn composio_takes_an_app_the_others_stop_serving() {
 }
 
 #[test]
-fn a_composio_connection_to_an_app_off_the_allowlist_is_not_connected() {
+fn a_composio_connection_to_an_app_composio_no_longer_serves_is_not_connected() {
     let resolution = run_on(vec![held(SourceKind::Composio, app_key("figma"))]);
 
     assert_eq!(

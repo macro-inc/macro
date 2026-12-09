@@ -380,10 +380,10 @@ fn counted_source_table() {
     assert_eq!(on("linear"), Some(SourceKind::ConnectV2));
     assert_eq!(off("asana"), Some(SourceKind::Pipedream));
     assert_eq!(on("asana"), None);
-    // Nango over the connector, under it where it serves the app, and alone
-    // where it doesn't.
+    // The connector over Nango where both serve the app, Nango where only
+    // it does.
     assert_eq!(off("slack"), Some(SourceKind::Pipedream));
-    assert_eq!(on("slack"), Some(SourceKind::Nango));
+    assert_eq!(on("slack"), Some(SourceKind::ConnectV2));
     assert_eq!(on("hubspot"), Some(SourceKind::Nango));
     assert_eq!(off("microsoft_teams"), Some(SourceKind::Pipedream));
     assert_eq!(on("microsoft_teams"), Some(SourceKind::Nango));

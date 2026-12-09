@@ -63,9 +63,6 @@ maybe_env_vars!(
     /// The Nango environment's secret API key. When unset, Nango Cloud
     /// connectors are off.
     pub struct NangoSecretKey;
-    /// Nango's allowlist as JSON (app slug to integration key, API base and
-    /// precedence over the connector). When unset, the code's defaults.
-    pub struct NangoApps;
     /// The Composio project's API key. When unset, Composio connectors are
     /// off; set, Composio serves its project's enabled auth configs.
     pub struct ComposioApiKey;
@@ -158,8 +155,6 @@ pub struct Config {
     pub pipedream_webhook_secret: PipedreamWebhookSecret,
     /// The Nango environment's secret API key.
     pub nango_secret_key: NangoSecretKey,
-    /// Nango's allowlist as JSON.
-    pub nango_apps: NangoApps,
     /// The Composio project's API key.
     pub composio_api_key: ComposioApiKey,
     /// PostHog project token for integration connect/disconnect analytics.
@@ -246,7 +241,6 @@ impl Config {
             nango: agent_tools::connectors_config::nango_settings(
                 agent_tools::connectors_config::NangoEnvValues {
                     secret_key: value(self.nango_secret_key.value()),
-                    apps: value(self.nango_apps.value()),
                 },
             )?,
             composio: agent_tools::connectors_config::composio_settings(
@@ -372,7 +366,6 @@ impl Config {
             pipedream_webhook_uri: PipedreamWebhookUri::Unset,
             pipedream_webhook_secret: PipedreamWebhookSecret::Unset,
             nango_secret_key: NangoSecretKey::Unset,
-            nango_apps: NangoApps::Unset,
             composio_api_key: ComposioApiKey::Unset,
             posthog_api_key: PosthogApiKey::Unset,
             posthog_host: PosthogHost::Unset,

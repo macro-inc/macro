@@ -30,12 +30,13 @@ use crate::connector_connections::ConnectionsRepo;
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
+use crate::hosted_apps::{Above, AppsAbove, ConnectorApps};
 use crate::hosted_connections::{HostedRepo, Provider};
 use crate::mcp_runtime::RmcpRuntime;
 use crate::nango::api::NangoClient;
-use crate::nango::models::NangoApp;
+use crate::nango::apps::{NangoAppCatalog, SharedNangoApps};
 use crate::nango::repo::NangoRepo;
-use crate::nango::source::NangoSource;
+use crate::nango::source::{NangoSource, NangoVendor};
 use crate::native::oauth::OAuthService;
 use crate::native::pg_server_repo::PgServerRepo;
 use crate::native::redis_state_store::RedisOAuthStateStore;
@@ -46,11 +47,11 @@ use crate::pipedream::api::PipedreamClient;
 use crate::pipedream::source::PipedreamSource;
 use crate::pipedream_outage_flag::{CachedPipedreamOutageFlag, PipedreamOutage};
 use authentication_service_client::AuthServiceClient;
-use connectors_core::catalog::{ComposioApps, NangoApps, Overlays};
+use connectors_core::catalog::{HostedApps, Overlays};
 use connectors_core::discovery::{AppDirectory, Catalog};
-use connectors_core::models::ConnectorId;
 use connectors_core::ports::{
-    ComposioAppsReader, OverlayCatalog, RolloutFlagReader, RolloutFlags, ServerDirectory, Source,
+    HostedAppsReader, OverlayCatalog, RolloutFlagReader, RolloutFlags, ServerDirectory, Source,
+    SourceKind,
 };
 use feature_flags_outbound::posthog::PostHogFeatureFlags;
 use macro_env::Environment;
@@ -81,10 +82,7 @@ pub use crate::composio::ComposioConfig;
 pub use crate::connector::ConnectorConfig;
 pub use crate::connector::client_jwks::{PublicKeys, client_jwks, client_jwks_from_kms};
 pub use crate::connector::signing::{SigningKey, signer as connector_signer};
-pub use crate::nango::{
-    NangoAppSettings, NangoConfig, default_apps as nango_default_apps,
-    parse_apps as parse_nango_apps,
-};
+pub use crate::nango::NangoConfig;
 pub use crate::native::models::{AesKey, OAuthClientMetadata};
 #[cfg(feature = "providers")]
 pub use crate::native::provider_registry::PreRegisteredProviders;
@@ -92,7 +90,6 @@ pub use crate::pipedream::api::{
     DEFAULT_API_URL as PIPEDREAM_DEFAULT_API_URL, DEFAULT_MCP_URL as PIPEDREAM_DEFAULT_MCP_URL,
     PipedreamConfig,
 };
-pub use connectors_core::catalog::NangoPrecedence;
 pub use connectors_core::models::ClientJwks;
 
 /// How long one read of the rollout flag may take before it counts as off.
@@ -164,13 +161,11 @@ pub struct PipedreamSettings {
     pub webhook_uri: Option<String>,
 }
 
-/// Nango Cloud's settings: how to reach it, and the apps it serves.
+/// Nango Cloud's settings: how to reach it. The apps it serves are its
+/// environment's integrations, read from Nango.
 pub struct NangoSettings {
     /// The environment's key and Nango's API origin.
     pub client: NangoConfig,
-    /// The allowlist: each app's integration, API base and precedence over
-    /// the connector.
-    pub apps: Vec<NangoAppSettings>,
 }
 
 /// Composio's settings: how to reach it. The apps it serves are its
@@ -296,29 +291,37 @@ pub fn compose(
 
     let shipped = Arc::new(ShippedMetadata::load()?);
 
-    // Nango: its allowlist feeds the rules; without it the rules never name
-    // Nango, and nothing of it is read.
-    let (nango, nango_apps) = match config.nango {
-        Some(settings) => {
-            let apps = settings
-                .apps
-                .iter()
-                .map(|app| NangoApp::new(app, shipped.app(&app.app).name))
-                .collect::<Result<Vec<_>, Report>>()?;
-            let allowlist = NangoApps::new(
-                settings
-                    .apps
-                    .iter()
-                    .map(|app| (app.app.clone(), app.precedence)),
-            );
+    // The connector's catalog, which both hosted sources are below.
+    let connector_apps = connector.clone().map(|access| {
+        Arc::new(ConnectorApps(Arc::new(ConnectorAppCatalog(access)))) as Arc<dyn AppsAbove>
+    });
+    let above_connector = || match &connector_apps {
+        Some(apps) => Above::new().with(SourceKind::ConnectV2, Arc::clone(apps)),
+        None => Above::new(),
+    };
+
+    // Nango: its apps are its environment's integrations, read from Nango,
+    // less any app the connector serves.
+    let nango = config
+        .nango
+        .map(|settings| {
             let redirects =
                 VendorRedirects::new(AddressPolicy::for_environment(config.environment))?;
-            let client = NangoClient::new(settings.client, config.environment, redirects)?;
-            let source = NangoSource::new(Arc::new(client), NangoRepo::new(pool.clone()), apps)?;
-            (Some(Arc::new(source)), allowlist)
-        }
-        None => (None, NangoApps::default()),
-    };
+            let vendor: Arc<dyn NangoVendor> = Arc::new(NangoClient::new(
+                settings.client,
+                config.environment,
+                redirects,
+            )?);
+            let apps = Arc::new(NangoAppCatalog::new(
+                Arc::clone(&vendor),
+                Arc::clone(&shipped),
+                above_connector(),
+            ));
+            let source = NangoSource::new(vendor, NangoRepo::new(pool.clone()), Arc::clone(&apps))?;
+            Ok::<_, Report>((Arc::new(source), apps))
+        })
+        .transpose()?;
+    let nango_apps = nango.as_ref().map(|(_, apps)| Arc::clone(apps));
 
     // Composio: its apps are its project's enabled auth configs, read from
     // Composio, less any app the connector or Nango serves.
@@ -327,14 +330,15 @@ pub fn compose(
         .map(|settings| {
             let vendor: Arc<dyn ComposioVendor> =
                 Arc::new(ComposioClient::new(settings.client, config.environment)?);
-            let connector_catalog = connector.clone().map(|access| {
-                Arc::new(ConnectorAppCatalog(access)) as Arc<dyn ConnectorAppCatalogPort>
-            });
+            let above = match &nango_apps {
+                Some(nango) => above_connector()
+                    .with(SourceKind::Nango, Arc::clone(nango) as Arc<dyn AppsAbove>),
+                None => above_connector(),
+            };
             let apps = Arc::new(ComposioAppCatalog::new(
                 Arc::clone(&vendor),
                 Arc::clone(&shipped),
-                nango_apps.clone(),
-                connector_catalog,
+                above,
             ));
             let source =
                 ComposioSource::new(vendor, ComposioRepo::new(pool.clone()), Arc::clone(&apps));
@@ -368,7 +372,7 @@ pub fn compose(
             Arc::clone(&outage),
         )));
     }
-    if let Some(source) = nango {
+    if let Some((source, _)) = nango {
         sources.push(source);
     }
     if let Some((source, _)) = composio {
@@ -428,21 +432,22 @@ pub fn compose(
         Arc::new(SwitchedAppDirectory::new(live, offline, outage));
     let connector_directory = connector.map(|access| {
         let catalog: Arc<dyn ConnectorAppCatalogPort> = Arc::new(ConnectorAppCatalog(access));
-        let directory = |nango: Vec<ConnectorId>, with_composio: bool| {
-            let directory =
-                ConnectorAppDirectory::new(Arc::clone(&catalog), Arc::clone(&shipped), nango);
-            let directory = match (&composio_apps, with_composio) {
-                (Some(apps), true) => directory.with_composio(Arc::clone(apps)),
-                _ => directory,
-            };
+        let directory = |with_nango: bool, with_composio: bool| {
+            let mut directory =
+                ConnectorAppDirectory::new(Arc::clone(&catalog), Arc::clone(&shipped), Vec::new());
+            if let (Some(apps), true) = (&nango_apps, with_nango) {
+                directory = directory.with_hosted(Arc::clone(apps) as Arc<dyn AppsAbove>);
+            }
+            if let (Some(apps), true) = (&composio_apps, with_composio) {
+                directory = directory.with_hosted(Arc::clone(apps) as Arc<dyn AppsAbove>);
+            }
             Arc::new(directory) as Arc<dyn AppDirectory>
         };
-        let nango: Vec<ConnectorId> = nango_apps.apps().cloned().collect();
         OnDirectories {
-            connector: directory(Vec::new(), false),
-            nango: directory(nango.clone(), false),
-            composio: directory(Vec::new(), true),
-            nango_and_composio: directory(nango, true),
+            connector: directory(false, false),
+            nango: directory(true, false),
+            composio: directory(false, true),
+            nango_and_composio: directory(true, true),
         }
     });
     let directory: Arc<dyn AppDirectory> = Arc::new(FlaggedAppDirectory::new(
@@ -456,8 +461,8 @@ pub fn compose(
         Some(native as Arc<dyn ServerDirectory<McpServer>>),
         flag,
         overlays.clone(),
-        nango_apps,
-        ComposioAppsFor(composio_apps.map(SharedComposioApps)),
+        HostedAppsFor(nango_apps.map(SharedNangoApps)),
+        HostedAppsFor(composio_apps.map(SharedComposioApps)),
     );
 
     Ok(Composed {
@@ -491,14 +496,14 @@ impl RolloutFlagReader for SharedFlag {
     }
 }
 
-/// Composio's apps when this process has Composio, else none.
-struct ComposioAppsFor(Option<SharedComposioApps>);
+/// A hosted source's apps when this process has the source, else none.
+struct HostedAppsFor<R>(Option<R>);
 
-impl ComposioAppsReader for ComposioAppsFor {
-    async fn read(&self) -> ComposioApps {
+impl<R: HostedAppsReader> HostedAppsReader for HostedAppsFor<R> {
+    async fn read(&self) -> HostedApps {
         match &self.0 {
             Some(apps) => apps.read().await,
-            None => ComposioApps::default(),
+            None => HostedApps::default(),
         }
     }
 }

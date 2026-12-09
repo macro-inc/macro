@@ -1,5 +1,6 @@
 //! Nango Cloud's HTTP API, through `reqwest` (Nango ships no Rust SDK):
-//! connect sessions, connections, the proxy and agent sessions.
+//! integrations and providers, connect sessions, connections, the proxy and
+//! agent sessions.
 //!
 //! Every request carries the environment's secret key and the trace
 //! context. Spans record the app, integration, method, status and sizes,
@@ -8,7 +9,8 @@
 
 use crate::connector::VendorRedirects;
 use crate::nango::models::{
-    AgentSession, ConnectSession, IntegrationKey, ListedConnection, NangoApp, NangoConnectionId,
+    AgentSession, ConnectSession, Integration, IntegrationKey, ListedConnection, NangoApp,
+    NangoConnectionId,
 };
 use bytes::Bytes;
 use chrono::{DateTime, Utc};
@@ -170,6 +172,64 @@ impl NangoClient {
             .map_err(|error| rootcause::report!("{what}: {}", error.without_url()))?;
         tracing::Span::current().record("status", response.status().as_u16());
         Ok(response)
+    }
+
+    /// The environment's integrations. One whose key Nango could not have
+    /// issued is skipped.
+    #[tracing::instrument(name = "nango.integrations", skip_all, fields(status = tracing::field::Empty, listed = tracing::field::Empty), err)]
+    pub(crate) async fn list_integrations(&self) -> Result<Vec<Integration>, Report> {
+        let response = self
+            .send(
+                self.http.get(self.endpoint(&["integrations"])?),
+                "listing Nango integrations",
+            )
+            .await?;
+        let listed: Data<Vec<IntegrationWire>> = success(response).await?;
+
+        let integrations: Vec<Integration> = listed
+            .data
+            .into_iter()
+            .filter_map(
+                |integration| match IntegrationKey::parse(&integration.unique_key) {
+                    Ok(key) => Some(Integration {
+                        key,
+                        provider: integration.provider,
+                    }),
+                    Err(_) => {
+                        tracing::warn!("skipping a Nango integration with a malformed key");
+                        None
+                    }
+                },
+            )
+            .collect();
+        tracing::Span::current().record("listed", integrations.len());
+        Ok(integrations)
+    }
+
+    /// The base URL Nango's proxy calls `provider`'s API under
+    /// (`proxy.base_url`), or `None` when the provider has none Macro can
+    /// use: no proxy, not https, or one that depends on the connection
+    /// (`${...}` templates).
+    #[tracing::instrument(name = "nango.provider", skip_all, fields(provider = %provider, status = tracing::field::Empty), err)]
+    pub(crate) async fn provider_base(&self, provider: &str) -> Result<Option<Url>, Report> {
+        let response = self
+            .send(
+                self.http.get(self.endpoint(&["providers", provider])?),
+                "reading a Nango provider",
+            )
+            .await?;
+        if response.status() == StatusCode::NOT_FOUND {
+            return Ok(None);
+        }
+        let read: Data<ProviderWire> = success(response).await?;
+
+        Ok(read
+            .data
+            .proxy
+            .and_then(|proxy| proxy.base_url)
+            .filter(|base| !base.contains("${"))
+            .and_then(|base| Url::parse(&base).ok())
+            .filter(|base| base.scheme() == "https"))
     }
 
     /// A short-lived token opening Nango's Connect UI on `app` for `user`,
@@ -640,6 +700,24 @@ enum SessionAnswer {
 #[derive(Deserialize)]
 struct Data<T> {
     data: T,
+}
+
+#[derive(Deserialize)]
+struct IntegrationWire {
+    unique_key: String,
+    provider: String,
+}
+
+#[derive(Deserialize)]
+struct ProviderWire {
+    #[serde(default)]
+    proxy: Option<ProxyWire>,
+}
+
+#[derive(Deserialize)]
+struct ProxyWire {
+    #[serde(default)]
+    base_url: Option<String>,
 }
 
 #[derive(Deserialize)]

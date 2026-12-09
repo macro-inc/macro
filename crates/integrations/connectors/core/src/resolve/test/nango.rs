@@ -1,20 +1,19 @@
-//! The rules for Nango Cloud with `connect-v2` on: an allowlisted app goes to
-//! Nango where it is over the connector, or where it is under it and the
-//! connector does not serve the app. With the flag off Nango is never read.
+//! The rules for Nango Cloud with `connect-v2` on: Nango follows the shared
+//! source order (Macro's own, the connector, Nango, Composio), so an app it
+//! serves goes to Nango only where the connector doesn't serve it. With the
+//! flag off Nango is never read.
 
 use super::connect_v2::connector;
 use super::*;
-use crate::catalog::NangoPrecedence;
 
-/// Nango serves Slack and HubSpot over the connector, Microsoft Teams and
-/// Linear under it. The connector serves Slack, Linear and Stripe.
+/// Nango has integrations for Slack, HubSpot, Microsoft Teams and Linear.
+/// The connector serves Slack, Linear and Stripe.
 pub(super) fn nango() -> NangoApps {
-    NangoApps::new([
-        (app("slack"), NangoPrecedence::OverConnector),
-        (app("hubspot"), NangoPrecedence::OverConnector),
-        (app("microsoft_teams"), NangoPrecedence::UnderConnector),
-        (app("linear"), NangoPrecedence::UnderConnector),
-    ])
+    NangoApps::new(
+        ["slack", "hubspot", "microsoft_teams", "linear"]
+            .into_iter()
+            .map(app),
+    )
 }
 
 fn run_on(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession> {
@@ -29,8 +28,10 @@ fn run_on(connections: Vec<SourceConnection<NoSession>>) -> Resolution<NoSession
     )
 }
 
+/// The connector is above Nango: a Slack connection through Nango is a
+/// duplicate and never counts.
 #[test]
-fn nango_over_the_connector_counts_for_slack() {
+fn the_connector_counts_over_nango_for_slack() {
     let resolution = run_on(vec![
         held(SourceKind::ConnectV2, app_key("slack")),
         held(SourceKind::Nango, app_key("slack")),
@@ -38,13 +39,13 @@ fn nango_over_the_connector_counts_for_slack() {
 
     assert_eq!(
         handle_name(&resolution, &app_key("slack")).as_deref(),
-        Some("Nango")
+        Some("ConnectV2")
     );
 }
 
 #[test]
-fn a_connector_connection_to_an_app_nango_serves_over_it_is_not_connected() {
-    let resolution = run_on(vec![held(SourceKind::ConnectV2, app_key("slack"))]);
+fn a_nango_connection_to_an_app_the_connector_serves_is_not_connected() {
+    let resolution = run_on(vec![held(SourceKind::Nango, app_key("slack"))]);
 
     assert_eq!(
         resolution.mcp.status(&app_key("slack")),
@@ -54,7 +55,7 @@ fn a_connector_connection_to_an_app_nango_serves_over_it_is_not_connected() {
 }
 
 #[test]
-fn the_connector_counts_where_nango_is_under_it() {
+fn the_connector_counts_where_both_serve_the_app() {
     let resolution = run_on(vec![
         held(SourceKind::Nango, app_key("linear")),
         held(SourceKind::ConnectV2, app_key("linear")),
@@ -67,7 +68,7 @@ fn the_connector_counts_where_nango_is_under_it() {
 }
 
 #[test]
-fn nango_counts_for_an_allowlisted_app_the_connector_does_not_serve() {
+fn nango_counts_for_an_app_the_connector_does_not_serve() {
     let resolution = run_on(vec![
         held(SourceKind::Nango, app_key("microsoft_teams")),
         held(SourceKind::Nango, app_key("hubspot")),
@@ -84,7 +85,7 @@ fn nango_counts_for_an_allowlisted_app_the_connector_does_not_serve() {
 }
 
 #[test]
-fn a_nango_connection_to_an_app_off_the_allowlist_is_not_connected() {
+fn a_nango_connection_to_an_app_nango_no_longer_serves_is_not_connected() {
     let resolution = run_on(vec![held(SourceKind::Nango, app_key("asana"))]);
 
     assert_eq!(
@@ -124,10 +125,10 @@ fn nango_never_counts_with_the_flag_off() {
     );
 }
 
-/// With `connect-v2` on and `nango` off the rules see no allowlist: Slack
-/// is the connector's again, and Teams, which only Nango serves, is nothing.
+/// With `connect-v2` on and `nango` off the rules see no Nango apps: Teams,
+/// which only Nango serves, is nothing.
 #[test]
-fn nango_off_gives_its_apps_back_to_the_connector() {
+fn nango_off_serves_nothing_through_nango() {
     let rollout = Rollout::from_read(Ok(RolloutFlags {
         connect_v2: true,
         nango: false,
@@ -182,19 +183,26 @@ fn api_comes_from_nango() {
 }
 
 #[test]
-fn a_disabled_nango_connection_does_not_fall_back_to_the_connector() {
-    let resolution = run_on(vec![
-        disabled(held(SourceKind::Nango, app_key("slack"))),
-        held(SourceKind::ConnectV2, app_key("slack")),
-    ]);
+fn a_disabled_nango_connection_is_disabled() {
+    let resolution = run_on(vec![disabled(held(SourceKind::Nango, app_key("hubspot")))]);
 
-    assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Disabled);
+    assert_eq!(resolution.mcp.status(&app_key("hubspot")), Status::Disabled);
     assert_eq!(resolution.mcp.handles().count(), 0);
 }
 
+/// `slack_v2` is `slack` (rule 4): where the connector doesn't serve Slack,
+/// a Nango `slack_v2` row counts for it.
 #[test]
 fn slack_v2_through_nango_is_slack() {
-    let resolution = run_on(vec![held(SourceKind::Nango, app_key("slack_v2"))]);
+    let resolution = resolve(
+        &user(),
+        ConnectV2Flag::On,
+        &overlays(),
+        &ConnectorSupport::default(),
+        &nango(),
+        &ComposioApps::default(),
+        vec![held(SourceKind::Nango, app_key("slack_v2"))],
+    );
 
     assert_eq!(resolution.mcp.status(&app_key("slack")), Status::Connected);
     assert_eq!(

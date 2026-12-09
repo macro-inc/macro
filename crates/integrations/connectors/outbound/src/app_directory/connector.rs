@@ -10,7 +10,7 @@
 //! `composio`.
 
 use super::native::{NativeApp, ShippedMetadata, page};
-use crate::composio::apps::ComposioAppCatalog;
+use crate::hosted_apps::AppsAbove;
 use connectors_core::discovery::{AppDirectory, AppTool, Availability, CatalogApp, CatalogPage};
 use connectors_core::models::{ConnectorId, Surfaces};
 use connectors_core::ports::RolloutFlagReader;
@@ -47,18 +47,18 @@ pub(crate) trait ConnectorAppCatalog: Send + Sync {
     async fn apps(&self) -> Result<Vec<ConnectorCatalogApp>, Report>;
 }
 
-/// [`AppDirectory`] over the connector's catalog, the hosted sources'
-/// allowlists (Nango's, Composio's) and GitHub.
+/// [`AppDirectory`] over the connector's catalog, the hosted sources' apps
+/// (Nango's, Composio's) and GitHub.
 pub(crate) struct ConnectorAppDirectory {
     connector: Arc<dyn ConnectorAppCatalog>,
     shipped: Arc<ShippedMetadata>,
     nango: Vec<ConnectorId>,
-    composio: Option<Arc<ComposioAppCatalog>>,
+    hosted: Vec<Arc<dyn AppsAbove>>,
 }
 
 impl ConnectorAppDirectory {
-    /// The catalog over `connector`, with `nango` the apps the hosted
-    /// sources (Nango, Composio) serve to the user.
+    /// The catalog over `connector`, with `nango` a fixed list of hosted
+    /// apps to list too (tests).
     pub(crate) fn new(
         connector: Arc<dyn ConnectorAppCatalog>,
         shipped: Arc<ShippedMetadata>,
@@ -68,15 +68,15 @@ impl ConnectorAppDirectory {
             connector,
             shipped,
             nango,
-            composio: None,
+            hosted: Vec::new(),
         }
     }
 
-    /// The same, listing the apps Composio serves too, read from its auth
-    /// configs at each ask.
+    /// The same, listing the apps a hosted source (Nango, Composio) serves
+    /// too, read from the source at each ask.
     #[must_use]
-    pub(crate) fn with_composio(mut self, composio: Arc<ComposioAppCatalog>) -> Self {
-        self.composio = Some(composio);
+    pub(crate) fn with_hosted(mut self, hosted: Arc<dyn AppsAbove>) -> Self {
+        self.hosted.push(hosted);
         self
     }
 
@@ -109,11 +109,11 @@ impl ConnectorAppDirectory {
                 hosted_lists_it: false,
             },
         )]);
-        let composio = match &self.composio {
-            Some(composio) => composio.apps().await.keys().cloned().collect(),
-            None => Vec::new(),
-        };
-        for app in self.nango.iter().chain(&composio) {
+        let mut hosted: Vec<ConnectorId> = self.nango.clone();
+        for source in &self.hosted {
+            hosted.extend(source.apps().await);
+        }
+        for app in &hosted {
             apps.insert(
                 app.clone(),
                 NativeApp {

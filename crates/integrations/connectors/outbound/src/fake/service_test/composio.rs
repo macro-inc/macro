@@ -29,8 +29,8 @@ async fn flag_on_connecting_asana_and_notion_goes_through_composio() {
 }
 
 /// Composio has an auth config for Slack, which Nango and the connector
-/// serve: Nango counts for a user on both flags, the connector for a user
-/// on `composio` only. Composio's duplicate never does.
+/// serve: the connector, highest, counts for a user on any flags.
+/// Composio's (and Nango's) duplicate never does.
 #[tokio::test]
 async fn the_sources_above_composio_keep_slack() {
     let both = World::new().all_flagged(&user());
@@ -41,7 +41,7 @@ async fn the_sources_above_composio_keep_slack() {
         .start_connect(&user(), &app_key("slack"), ConnectingFor::Themselves)
         .await
         .unwrap();
-    assert_eq!(opened(step), "source=Nango&key=slack");
+    assert_eq!(opened(step), "source=ConnectV2&key=slack");
 
     let step = composio_only
         .connectors()

@@ -1,8 +1,10 @@
 use super::*;
+use crate::app_directory::connector::ConnectorAppCatalog;
 use crate::app_directory::connector::ConnectorCatalogApp;
 use crate::composio::api::ProxyTarget;
 use crate::composio::models::{AccountStatus, ComposioId, ConnectLink, ListedAccount, ToolSession};
-use connectors_core::catalog::NangoPrecedence;
+use crate::hosted_apps::ConnectorApps;
+use connectors_core::catalog::NangoApps;
 use connectors_core::models::{ApiRequest, ApiResponse, Surfaces};
 use http::HeaderMap;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -123,12 +125,15 @@ fn catalog(
     nango: NangoApps,
     connector: Option<Connector>,
 ) -> ComposioAppCatalog {
-    ComposioAppCatalog::new(
-        vendor,
-        Arc::new(ShippedMetadata::load().unwrap()),
-        nango,
-        connector.map(|connector| Arc::new(connector) as Arc<dyn ConnectorAppCatalog>),
-    )
+    let mut above = Above::new();
+    if let Some(connector) = connector {
+        above = above.with(
+            SourceKind::ConnectV2,
+            Arc::new(ConnectorApps(Arc::new(connector))),
+        );
+    }
+    let above = above.with(SourceKind::Nango, Arc::new(nango));
+    ComposioAppCatalog::new(vendor, Arc::new(ShippedMetadata::load().unwrap()), above)
 }
 
 fn slugs(apps: &ComposioAppMap) -> Vec<String> {
@@ -224,10 +229,7 @@ async fn an_app_a_source_above_composio_serves_is_skipped() {
         ],
         ..Configs::default()
     });
-    let nango = NangoApps::new([
-        (app("slack"), NangoPrecedence::OverConnector),
-        (app("microsoft_teams"), NangoPrecedence::UnderConnector),
-    ]);
+    let nango = NangoApps::new([app("slack"), app("microsoft_teams")]);
     let apps = catalog(vendor, nango, Some(Connector(Ok(vec!["linear"]))))
         .apps()
         .await;

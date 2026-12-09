@@ -4,9 +4,10 @@
 
 use crate::hosted_connections::Revocation;
 use crate::nango::api::{NangoClient, ProxyTarget, SessionRefused};
+use crate::nango::apps::{NangoAppCatalog, NangoAppMap};
 use crate::nango::models::{
-    AgentSession, ConnectSession, IntegrationKey, ListedConnection, NangoApp, NangoConnectionId,
-    NangoRow,
+    AgentSession, ConnectSession, Integration, IntegrationKey, ListedConnection, NangoApp,
+    NangoConnectionId, NangoRow,
 };
 use crate::nango::repo::NangoRepo;
 use chrono::{DateTime, TimeDelta, Utc};
@@ -23,6 +24,7 @@ use mcp_toolset::McpServer;
 use rootcause::Report;
 use std::collections::HashMap;
 use std::sync::{Arc, Mutex, PoisonError};
+use url::Url;
 
 #[cfg(test)]
 mod test;
@@ -41,6 +43,12 @@ const SESSION_REFRESH_MARGIN: TimeDelta = TimeDelta::minutes(10);
 /// share one `Arc<dyn NangoVendor>`.
 #[async_trait::async_trait]
 pub(crate) trait NangoVendor: Send + Sync {
+    /// The environment's integrations.
+    async fn integrations(&self) -> Result<Vec<Integration>, Report>;
+
+    /// `provider`'s proxy base URL, when it has one Macro can use.
+    async fn provider_base(&self, provider: &str) -> Result<Option<Url>, Report>;
+
     /// A connect session opening Nango's Connect UI on `app` for `user`.
     async fn connect_session(
         &self,
@@ -91,6 +99,14 @@ pub(crate) trait NangoVendor: Send + Sync {
 
 #[async_trait::async_trait]
 impl NangoVendor for NangoClient {
+    async fn integrations(&self) -> Result<Vec<Integration>, Report> {
+        self.list_integrations().await
+    }
+
+    async fn provider_base(&self, provider: &str) -> Result<Option<Url>, Report> {
+        NangoClient::provider_base(self, provider).await
+    }
+
     async fn connect_session(
         &self,
         user: &MacroUserIdStr<'static>,
@@ -235,18 +251,19 @@ fn app_of(key: &ConnectorKey) -> Result<&ConnectorId, Report> {
 pub(crate) struct NangoSource {
     vendor: Arc<dyn NangoVendor>,
     repo: NangoRepo,
-    apps: Arc<HashMap<ConnectorId, NangoApp>>,
+    apps: Arc<NangoAppCatalog>,
     pinned: Arc<HashMap<ConnectorId, Vec<String>>>,
     sessions: Arc<SessionCache>,
 }
 
 impl NangoSource {
-    /// A source over `vendor` and `repo`, serving `apps` (the allowlist).
-    /// Built once per process: the agent session cache lives here.
+    /// A source over `vendor` and `repo`, serving the apps of Nango's
+    /// integrations (`apps`). Built once per process: the agent session cache
+    /// lives here.
     pub(crate) fn new(
         vendor: Arc<dyn NangoVendor>,
         repo: NangoRepo,
-        apps: Vec<NangoApp>,
+        apps: Arc<NangoAppCatalog>,
     ) -> Result<Self, Report> {
         let tools: HashMap<String, Vec<String>> =
             serde_json::from_str(PINNED_TOOLS).map_err(Report::new)?;
@@ -258,29 +275,34 @@ impl NangoSource {
         Ok(Self {
             vendor,
             repo,
-            apps: Arc::new(apps.into_iter().map(|app| (app.app.clone(), app)).collect()),
+            apps,
             pinned: Arc::new(pinned),
             sessions: Arc::default(),
         })
     }
 
-    /// The allowlisted app `app`, or the refusal for any other.
-    fn app(&self, app: &ConnectorId) -> Result<&NangoApp, Report> {
-        self.apps.get(app).ok_or_else(|| {
+    /// The app `app` if Nango serves it now, or the refusal.
+    async fn app(&self, app: &ConnectorId) -> Result<NangoApp, Report> {
+        self.apps.app(app).await.ok_or_else(|| {
             Report::new(SourceRefusal::Unsupported(ConnectorKey::App(app.clone()))).into_dynamic()
         })
     }
 
-    /// `row` as a connection. One to an app no longer allowlisted provides
+    /// `row` as a connection. One to an app Nango no longer serves (its
+    /// integration deleted, or a source above it serving it) provides
     /// nothing (the rules don't count it), but is still listed, so closing
     /// the account deletes it at Nango.
-    fn connection(&self, row: NangoRow) -> Result<SourceConnection<McpServer>, Report> {
+    fn connection(
+        &self,
+        row: NangoRow,
+        apps: &NangoAppMap,
+    ) -> Result<SourceConnection<McpServer>, Report> {
         let app = ConnectorId::parse(&row.app_slug).map_err(Report::new)?;
-        // The row's own integration, so changing the allowlist's key never
-        // breaks a connection made under the old one.
+        // The row's own integration, so a renamed integration never breaks
+        // a connection made under the old one.
         let integration_key = IntegrationKey::parse(&row.integration_key)?;
         let connection_id = NangoConnectionId::parse(&row.connection_id)?;
-        let connection = self.apps.get(&app).map(|configured| {
+        let connection = apps.get(&app).map(|configured| {
             Arc::new(NangoAppConnection {
                 vendor: self.vendor.clone(),
                 sessions: self.sessions.clone(),
@@ -370,13 +392,17 @@ impl Source<McpServer> for NangoSource {
         user: &MacroUserIdStr<'static>,
     ) -> Result<Vec<SourceConnection<McpServer>>, Report> {
         let rows = self.repo.list(user).await?;
+        if rows.is_empty() {
+            return Ok(Vec::new());
+        }
+        let apps = self.apps.apps().await;
 
         // A malformed row cannot be any app; skip it rather than fail every
         // other connection.
         Ok(rows
             .into_iter()
             .filter_map(|row| {
-                self.connection(row)
+                self.connection(row, &apps)
                     .inspect_err(
                         |error| tracing::warn!(error = ?error, "skipping a malformed Nango row"),
                     )
@@ -385,9 +411,9 @@ impl Source<McpServer> for NangoSource {
             .collect())
     }
 
-    /// Every allowlisted app, with MCP tools and its REST API.
+    /// Every app Nango serves now, with MCP tools and its REST API.
     async fn supports(&self, app: &ConnectorId) -> Result<Option<Surfaces>, Report> {
-        Ok(self.apps.contains_key(app).then(|| {
+        Ok(self.apps.apps().await.contains_key(app).then(|| {
             Surfaces::new(true, true)
                 .naming_account(true)
                 .downloading(true)
@@ -406,8 +432,8 @@ impl Source<McpServer> for NangoSource {
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<ConnectStep, Report> {
-        let app = self.app(app_of(key)?)?;
-        let session = self.vendor.connect_session(user, app).await?;
+        let app = self.app(app_of(key)?).await?;
+        let session = self.vendor.connect_session(user, &app).await?;
 
         Ok(ConnectStep::NangoConnect {
             token: session.token,
@@ -428,8 +454,8 @@ impl Source<McpServer> for NangoSource {
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<SourceConnection<McpServer>, Report> {
-        let configured = self.app(app)?;
-        let listed = self.vendor.connections(user, configured).await?;
+        let configured = self.app(app).await?;
+        let listed = self.vendor.connections(user, &configured).await?;
         let newest = listed
             .iter()
             .max_by_key(|connection| connection.created)
@@ -486,7 +512,8 @@ impl Source<McpServer> for NangoSource {
             .into_iter()
             .next()
             .ok_or_else(|| rootcause::report!("the stored Nango row disappeared"))?;
-        self.connection(stored)
+        let apps = self.apps.apps().await;
+        self.connection(stored, &apps)
     }
 
     #[tracing::instrument(name = "nango.set_enabled", skip(self, user), fields(key = %key), err)]
