@@ -1,5 +1,6 @@
 import { interfaceLanguageReady, setInterfaceLanguage } from '@app/lib/i18n';
 import { afterEach, describe, expect, it } from 'vitest';
+import { editableClockValue } from './mobile-clock-value';
 import {
   completedTypedTime,
   DAY_TIME_OPTIONS,
@@ -422,5 +423,46 @@ describe('withinEndTimeWindow', () => {
 
   it('rejects unusable values', () => {
     expect(withinEndTimeWindow('2026-03-10', '2026-03-11')).toBe(false);
+  });
+});
+
+describe('editableClockValue', () => {
+  it('splits the stored time when not typing', () => {
+    expect(
+      editableClockValue('12:30', undefined, undefined, '12-hour', 'en-US')
+    ).toEqual({ time: '12:30', meridiem: 'pm' });
+    expect(
+      editableClockValue('12:30', undefined, '15:00', '12-hour', 'en-US')
+    ).toEqual({ time: '3:00', meridiem: 'pm' });
+  });
+
+  it('keeps typed text verbatim and hides the trailing meridiem when explicit or 24-hour', () => {
+    expect(
+      editableClockValue('12:30', '3', '03:00', '12-hour', 'en-US')
+    ).toEqual({ time: '3', meridiem: 'am' });
+    expect(
+      editableClockValue('12:30', '3:30', '15:30', '12-hour', 'en-US')
+    ).toEqual({ time: '3:30', meridiem: 'pm' });
+    expect(
+      editableClockValue('12:30', '330', '15:30', '12-hour', 'en-US')
+    ).toEqual({ time: '330', meridiem: 'pm' });
+    expect(
+      editableClockValue('12:30', '3p', '15:00', '12-hour', 'en-US')
+    ).toEqual({ time: '3p', meridiem: '' });
+    expect(
+      editableClockValue('12:30', '3pm', '15:00', '12-hour', 'en-US')
+    ).toEqual({ time: '3pm', meridiem: '' });
+    expect(
+      editableClockValue('12:30', '3:30 pm', '15:30', '12-hour', 'en-US')
+    ).toEqual({ time: '3:30 pm', meridiem: '' });
+    expect(
+      editableClockValue('12:30', '15:00', '15:00', '12-hour', 'en-US')
+    ).toEqual({ time: '15:00', meridiem: '' });
+    expect(
+      editableClockValue('12:30', '15:', '15:00', '12-hour', 'en-US')
+    ).toEqual({ time: '15:', meridiem: '' });
+    expect(
+      editableClockValue('12:30', 'soon', undefined, '12-hour', 'en-US')
+    ).toEqual({ time: 'soon', meridiem: '' });
   });
 });

@@ -6,7 +6,12 @@ import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { DesktopCalendarTime } from './DesktopCalendarTime';
 import { PhoneClockWheels } from './PhoneClockControls';
 import { TimeInput } from './time-input';
-import { endTimeOptions, type TimeOption } from './time-options';
+import {
+  dayTimeOptions,
+  endTimeOptions,
+  type TimeOption,
+} from './time-options';
+import { moveTimedRange } from './time-range';
 
 beforeAll(() => {
   installTimeInputResizeObserver();
@@ -144,9 +149,437 @@ describe('TimeInput', () => {
       expect.objectContaining({ value: '07:00', dayOffset: 1, detail: '11h' })
     );
   });
+
+  it('commits naturally typed 12-hour entries and repairs completed suffix on Enter', async () => {
+    const onChange = vi.fn<(option: TimeOption) => void>();
+    render(() => {
+      const [value, setValue] = createSignal('12:30');
+      return (
+        <>
+          <TimeInput
+            id="start-12h"
+            label="Start time"
+            value={value()}
+            timeFormat="12-hour"
+            onChange={(option) => {
+              onChange(option);
+              setValue(option.value);
+            }}
+          />
+          <button type="button">Elsewhere</button>
+        </>
+      );
+    });
+    const field = screen.getByRole<HTMLInputElement>('combobox', {
+      name: 'Start time',
+    });
+
+    await userEvent.click(field);
+    await userEvent.keyboard('3:30a{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ value: '03:30' })
+    );
+    expect(field.value).toBe('3:30am');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Elsewhere' }));
+    await userEvent.click(field);
+    await userEvent.keyboard('3p{Backspace}{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ value: '03:00' })
+    );
+    expect(field.value).toBe('3:00am');
+  });
 });
 
 describe('shared calendar time controls', () => {
+  it('commits naturally typed start times in 12-hour mode from AM or PM on Enter and Tab', async () => {
+    const cases: Array<[typed: string, expected: string, shown: string]> = [
+      ['3pm', '15:00', '3:00'],
+      ['3 pm', '15:00', '3:00'],
+      ['3p', '15:00', '3:00'],
+      ['3PM', '15:00', '3:00'],
+      ['3:30pm', '15:30', '3:30'],
+      ['3:30 pm', '15:30', '3:30'],
+      ['11am', '11:00', '11:00'],
+      ['12pm', '12:00', '12:00'],
+      ['12am', '00:00', '12:00'],
+      ['15:00', '15:00', '3:00'],
+      ['3', '03:00', '3:00'],
+    ];
+
+    for (const initial of ['12:30', '09:00'] as const) {
+      for (const [typed, expected, shown] of cases) {
+        for (const commitKey of ['Enter', 'Tab'] as const) {
+          const onChange = vi.fn<(option: TimeOption) => void>();
+          render(() => {
+            const [value, setValue] = createSignal<string>(initial);
+            const [open, setOpen] = createSignal(false);
+            return (
+              <>
+                <DesktopCalendarTime
+                  label="Start time"
+                  value={value()}
+                  format="12-hour"
+                  options={dayTimeOptions('12-hour')}
+                  open={open()}
+                  onOpen={() => setOpen(true)}
+                  onClose={() => setOpen(false)}
+                  onChange={(option) => {
+                    onChange(option);
+                    setValue(option.value);
+                  }}
+                />
+                <button type="button">Next</button>
+              </>
+            );
+          });
+
+          const field = screen.getByRole<HTMLInputElement>('combobox', {
+            name: 'Start time',
+          });
+          await userEvent.click(field);
+          await userEvent.keyboard(typed);
+          expect(field.value).toBe(typed);
+          if (commitKey === 'Tab') {
+            await userEvent.tab();
+          } else {
+            await userEvent.keyboard('{Enter}');
+          }
+          expect(onChange).toHaveBeenCalledExactlyOnceWith(
+            expect.objectContaining({ value: expected, dayOffset: 0 })
+          );
+          expect(field.value).toBe(shown);
+          cleanup();
+        }
+      }
+    }
+  });
+
+  it('commits naturally typed end times with their durations and moves end with start on Tab', async () => {
+    const startChange = vi.fn<(option: TimeOption) => void>();
+    const endChange = vi.fn<(option: TimeOption) => void>();
+    render(() => {
+      const [range, setRange] = createSignal({
+        start: '2026-12-09T12:30',
+        end: '2026-12-09T13:00',
+        allDay: false,
+      });
+      const [active, setActive] = createSignal<'start' | 'end' | undefined>();
+      let resetActive: (() => void) | undefined;
+      const openPicker = (picker: 'start' | 'end', reset: () => void) => {
+        if (active() !== picker) resetActive?.();
+        resetActive = reset;
+        setActive(picker);
+      };
+      const startTime = () => range().start.slice(11, 16);
+      const endTime = () => range().end.slice(11, 16);
+      return (
+        <>
+          <DesktopCalendarTime
+            label="Start time"
+            value={startTime()}
+            format="12-hour"
+            options={dayTimeOptions('12-hour')}
+            open={active() === 'start'}
+            onOpen={(reset) => openPicker('start', reset)}
+            onClose={() => {
+              if (active() === 'start') {
+                resetActive = undefined;
+                setActive(undefined);
+              }
+            }}
+            onChange={(option) => {
+              startChange(option);
+              setRange((current) =>
+                moveTimedRange(
+                  current,
+                  `${current.start.slice(0, 10)}T${option.value}`
+                )
+              );
+            }}
+          />
+          <DesktopCalendarTime
+            label="End time"
+            value={endTime()}
+            format="12-hour"
+            options={endTimeOptions(startTime(), '12-hour')}
+            open={active() === 'end'}
+            onOpen={(reset) => openPicker('end', reset)}
+            onClose={() => {
+              if (active() === 'end') {
+                resetActive = undefined;
+                setActive(undefined);
+              }
+            }}
+            onChange={(option) => {
+              endChange(option);
+              setRange((current) => ({
+                ...current,
+                end: `${current.start.slice(0, 10)}T${option.value}`,
+              }));
+            }}
+          />
+          <button type="button">Next</button>
+        </>
+      );
+    });
+
+    const startField = screen.getByRole<HTMLInputElement>('combobox', {
+      name: 'Start time',
+    });
+    const endField = screen.getByRole<HTMLInputElement>('combobox', {
+      name: 'End time',
+    });
+    await userEvent.click(startField);
+    await userEvent.keyboard('3pm');
+    await userEvent.tab();
+
+    expect(startChange).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ value: '15:00' })
+    );
+    expect(startField.value).toBe('3:00');
+    expect(endField.value).toBe('3:30');
+    expect(document.activeElement).toBe(endField);
+
+    await userEvent.keyboard('4:30 pm{Enter}');
+    expect(endChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({
+        value: '16:30',
+        dayOffset: 0,
+        detail: '1h 30min',
+      })
+    );
+    expect(endField.value).toBe('4:30');
+  });
+
+  it('commits naturally typed end times from AM and PM starts with expected day offset and duration', async () => {
+    const endCases: Array<{
+      start: string;
+      initialEnd: string;
+      typed: string;
+      value: string;
+      dayOffset: number;
+      detail: string;
+    }> = [
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '3pm',
+        value: '15:00',
+        dayOffset: 0,
+        detail: '2h 30min',
+      },
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '3 pm',
+        value: '15:00',
+        dayOffset: 0,
+        detail: '2h 30min',
+      },
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '3p',
+        value: '15:00',
+        dayOffset: 0,
+        detail: '2h 30min',
+      },
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '3PM',
+        value: '15:00',
+        dayOffset: 0,
+        detail: '2h 30min',
+      },
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '3:30pm',
+        value: '15:30',
+        dayOffset: 0,
+        detail: '3h',
+      },
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '3:30 pm',
+        value: '15:30',
+        dayOffset: 0,
+        detail: '3h',
+      },
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '11am',
+        value: '11:00',
+        dayOffset: 1,
+        detail: '22h 30min',
+      },
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '12pm',
+        value: '12:00',
+        dayOffset: 1,
+        detail: '23h 30min',
+      },
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '12am',
+        value: '00:00',
+        dayOffset: 1,
+        detail: '11h 30min',
+      },
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '15:00',
+        value: '15:00',
+        dayOffset: 0,
+        detail: '2h 30min',
+      },
+      {
+        start: '12:30',
+        initialEnd: '13:00',
+        typed: '3',
+        value: '15:00',
+        dayOffset: 0,
+        detail: '2h 30min',
+      },
+      {
+        start: '09:00',
+        initialEnd: '09:30',
+        typed: '3pm',
+        value: '15:00',
+        dayOffset: 0,
+        detail: '6h',
+      },
+      {
+        start: '09:00',
+        initialEnd: '09:30',
+        typed: '11am',
+        value: '11:00',
+        dayOffset: 0,
+        detail: '2h',
+      },
+      {
+        start: '09:00',
+        initialEnd: '09:30',
+        typed: '12pm',
+        value: '12:00',
+        dayOffset: 0,
+        detail: '3h',
+      },
+      {
+        start: '09:00',
+        initialEnd: '09:30',
+        typed: '12am',
+        value: '00:00',
+        dayOffset: 1,
+        detail: '15h',
+      },
+      {
+        start: '09:00',
+        initialEnd: '09:30',
+        typed: '3',
+        value: '15:00',
+        dayOffset: 0,
+        detail: '6h',
+      },
+    ];
+
+    for (const entry of endCases) {
+      const onChange = vi.fn<(option: TimeOption) => void>();
+      render(() => {
+        const [value, setValue] = createSignal(entry.initialEnd);
+        const [open, setOpen] = createSignal(false);
+        return (
+          <DesktopCalendarTime
+            label="End time"
+            value={value()}
+            format="12-hour"
+            options={endTimeOptions(entry.start, '12-hour')}
+            open={open()}
+            onOpen={() => setOpen(true)}
+            onClose={() => setOpen(false)}
+            onChange={(option) => {
+              onChange(option);
+              setValue(option.value);
+            }}
+          />
+        );
+      });
+      const field = screen.getByRole<HTMLInputElement>('combobox', {
+        name: 'End time',
+      });
+      await userEvent.click(field);
+      await userEvent.keyboard(`${entry.typed}{Enter}`);
+      expect(onChange).toHaveBeenCalledExactlyOnceWith(
+        expect.objectContaining({
+          value: entry.value,
+          dayOffset: entry.dayOffset,
+          detail: entry.detail,
+        })
+      );
+      cleanup();
+    }
+  });
+
+  it('switches meridiem on the same hour, edits via backspace, and reverts on Escape', async () => {
+    const onChange = vi.fn<(option: TimeOption) => void>();
+    render(() => {
+      const [value, setValue] = createSignal('03:00');
+      const [open, setOpen] = createSignal(false);
+      return (
+        <>
+          <DesktopCalendarTime
+            label="Start time"
+            value={value()}
+            format="12-hour"
+            options={dayTimeOptions('12-hour')}
+            open={open()}
+            onOpen={() => setOpen(true)}
+            onClose={() => setOpen(false)}
+            onChange={(option) => {
+              onChange(option);
+              setValue(option.value);
+            }}
+          />
+          <button type="button">Elsewhere</button>
+        </>
+      );
+    });
+    const field = screen.getByRole<HTMLInputElement>('combobox', {
+      name: 'Start time',
+    });
+    const elsewhere = screen.getByRole('button', { name: 'Elsewhere' });
+
+    await userEvent.click(field);
+    await userEvent.keyboard('3pm{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ value: '15:00' })
+    );
+    expect(field.value).toBe('3:00');
+
+    await userEvent.click(elsewhere);
+    await userEvent.click(field);
+    await userEvent.keyboard('3pm{Backspace}{Backspace}am{Enter}');
+    expect(onChange).toHaveBeenLastCalledWith(
+      expect.objectContaining({ value: '03:00' })
+    );
+    expect(field.value).toBe('3:00');
+
+    onChange.mockClear();
+    await userEvent.click(elsewhere);
+    await userEvent.click(field);
+    await userEvent.keyboard('3pm{Escape}');
+    expect(onChange).not.toHaveBeenCalled();
+    expect(field.value).toBe('3:00');
+  });
+
   it('discards escaped desktop edits and preserves next-day option commits', async () => {
     const onChange = vi.fn<(option: TimeOption) => void>();
     render(() => {

@@ -106,14 +106,14 @@ export function TimeInput(props: TimeInputProps) {
   const onInput = (event: InputEvent & { currentTarget: HTMLInputElement }) => {
     const text = event.currentTarget.value;
     const filled = model.input(text, event.inputType.startsWith('insert'));
-    // The normalized clock can equal the previous render after typing a period suffix.
-    // Repair the native value too, since Solid then has no changed value to write.
     if (model.highlighted()) revealHighlighted('center');
     if (filled) {
-      const completed = filled;
+      // The normalized clock can equal the previous render while typing forward.
+      // Repair the native value too, since Solid then has no changed value to write.
+      input.value = filled;
       input.setSelectionRange(
-        Math.min(text.length, completed.length),
-        completed.length
+        Math.min(text.length, filled.length),
+        filled.length
       );
     }
   };

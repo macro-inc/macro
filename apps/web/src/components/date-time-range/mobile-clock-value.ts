@@ -1,5 +1,5 @@
 import type { ClockFormat } from './clock-format';
-import { parseTimeValue } from './time-options';
+import { parseTimeValue, typedTimeCandidates } from './time-options';
 
 /** Split display parts so a clock field can align its meridiem independently. */
 export function mobileClockValue(
@@ -32,7 +32,7 @@ export function mobileClockValue(
   };
 }
 
-/** Keep the numeric entry and trailing period in separate columns while editing. */
+/** Keep the typed entry verbatim while showing a trailing meridiem hint only for bare 12-hour input. */
 export function editableClockValue(
   value: string,
   text: string | undefined,
@@ -40,17 +40,22 @@ export function editableClockValue(
   format?: ClockFormat,
   locale?: string
 ) {
-  const display = mobileClockValue(matchedValue ?? value, format, locale);
-  if (text === undefined) return display;
-  const suffix = /^(\d[\d: h]*?)\s*(am?|pm?)$/i.exec(text.trim());
+  if (text === undefined) {
+    return mobileClockValue(matchedValue ?? value, format, locale);
+  }
+
+  const trimmed = text.trim();
+  const hasLetters = /\p{L}/u.test(trimmed);
+  const is24HourEntry =
+    typedTimeCandidates(trimmed).length === 1 ||
+    /^(?:00?|1[3-9]|2\d):/.test(trimmed);
+  const meridiem =
+    matchedValue && !hasLetters && !is24HourEntry
+      ? mobileClockValue(matchedValue, format, locale).meridiem
+      : '';
+
   return {
-    time: suffix ? suffix[1].trim() : text,
-    meridiem: suffix
-      ? suffix[2].toLowerCase().startsWith('p')
-        ? 'pm'
-        : 'am'
-      : /^\d{2}/.test(text) && Number(text.slice(0, 2)) > 12
-        ? ''
-        : display.meridiem,
+    time: text,
+    meridiem,
   };
 }
