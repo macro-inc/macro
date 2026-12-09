@@ -1,0 +1,79 @@
+id: tsx-test-no-style-or-class-assert
+snapshots:
+  ? |
+    expect(button).not.toHaveClass('hidden');
+  : labels:
+    - source: expect(button).not.toHaveClass('hidden')
+      style: primary
+      start: 0
+      end: 40
+  ? |
+    expect(button).toHaveAttribute('class', 'active');
+  : labels:
+    - source: expect(button).toHaveAttribute('class', 'active')
+      style: primary
+      start: 0
+      end: 49
+  ? |
+    expect(button).toHaveClass('bg-surface-2');
+  : labels:
+    - source: expect(button).toHaveClass('bg-surface-2')
+      style: primary
+      start: 0
+      end: 42
+  ? |
+    expect(button.className).toContain('text-primary');
+  : labels:
+    - source: expect(button.className)
+      style: primary
+      start: 0
+      end: 24
+  ? |
+    expect(button.getAttribute('class')).toContain('active');
+  : labels:
+    - source: expect(button.getAttribute('class'))
+      style: primary
+      start: 0
+      end: 36
+  ? |
+    expect(button?.classList.contains('active')).toBe(true);
+  : labels:
+    - source: expect(button?.classList.contains('active'))
+      style: primary
+      start: 0
+      end: 44
+  ? |
+    expect(getComputedStyle(panel).display).toBe('flex');
+  : labels:
+    - source: expect(getComputedStyle(panel).display)
+      style: primary
+      start: 0
+      end: 39
+  ? |
+    expect(getComputedStyle(panel)['display']).toBe('flex');
+  : labels:
+    - source: expect(getComputedStyle(panel)['display'])
+      style: primary
+      start: 0
+      end: 42
+  ? |
+    expect(panel).toHaveStyle({ display: 'none' });
+  : labels:
+    - source: 'expect(panel).toHaveStyle({ display: ''none'' })'
+      style: primary
+      start: 0
+      end: 46
+  ? |
+    expect(panel.getAttribute('style')).toContain('width');
+  : labels:
+    - source: expect(panel.getAttribute('style'))
+      style: primary
+      start: 0
+      end: 35
+  ? |
+    expect(panel.style.width).toBe('240px');
+  : labels:
+    - source: expect(panel.style.width)
+      style: primary
+      start: 0
+      end: 25

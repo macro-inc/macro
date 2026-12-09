@@ -7,15 +7,22 @@ use axum::{
 use std::collections::HashMap;
 use tower_cookies::Cookies;
 
-use crate::api::{
-    context::ApiContext,
-    utils::{
-        append_signed_up_param_if_new_user, create_access_token_cookie, create_refresh_token_cookie,
+use crate::{
+    api::{
+        context::ApiContext,
+        login_code_email::LoginCodeEmail,
+        utils::{
+            append_signed_up_param_if_new_user, create_access_token_cookie,
+            create_refresh_token_cookie,
+        },
     },
+    outbound::email_code_signup::EmailCodeSignupEffects,
+    service::user::email_code_signup::{EmailCodeLogin, finish_email_code_signup},
 };
 use fusionauth::error::FusionAuthClientError;
+use macro_cache_client::auth::PasswordlessCodeCheck;
 
-use model::response::{ErrorResponse, UserTokensResponse};
+use shared_types::response::{ErrorResponse, UserTokensResponse};
 
 #[derive(serde::Deserialize)]
 pub struct Params {
@@ -53,27 +60,32 @@ pub async fn handler(
         false
     };
 
-    // validate email matches code
-    let raw_email = params
+    // The same address the rate limiter counted: one decode (axum's), so
+    // no second spelling of an address reaches its code.
+    let email = params
         .get("email")
-        .ok_or((StatusCode::BAD_REQUEST, "email required").into_response())?;
-
-    let email = urlencoding::decode(raw_email).map_err(|e| {
-        tracing::error!(error=?e, "unable to decode email");
-        (StatusCode::BAD_REQUEST, "unable to decode email").into_response()
+        .ok_or_else(|| (StatusCode::BAD_REQUEST, "email required").into_response())?;
+    let email = LoginCodeEmail::parse(email).map_err(|e| {
+        tracing::warn!(error=%e, "refused login code email");
+        (StatusCode::BAD_REQUEST, "invalid email").into_response()
     })?;
 
-    let passwordless_code = ctx
+    match ctx
         .macro_cache_client
-        .get_passwordless_login_code(&email)
+        .check_passwordless_login_code(email.address(), &code)
         .await
-        .map_err(|e| {
-            tracing::error!(error=?e, email=%email, "unable to get passwordless login code");
-            (StatusCode::UNAUTHORIZED, "no passwordless login found").into_response()
-        })?;
-
-    if passwordless_code != code {
-        return Err((StatusCode::UNAUTHORIZED, "invalid code").into_response());
+    {
+        Ok(PasswordlessCodeCheck::Matches) => {}
+        Ok(PasswordlessCodeCheck::NoCode) => {
+            return Err((StatusCode::UNAUTHORIZED, "no passwordless login found").into_response());
+        }
+        Ok(PasswordlessCodeCheck::Wrong) => {
+            return Err((StatusCode::UNAUTHORIZED, "invalid code").into_response());
+        }
+        Err(e) => {
+            tracing::error!(error=?e, "unable to check passwordless login code");
+            return Err(StatusCode::INTERNAL_SERVER_ERROR.into_response());
+        }
     }
 
     let passwordless_response = ctx
@@ -94,21 +106,23 @@ pub async fn handler(
             }
         })?;
 
-    // Ensure that the user email matches what email we associated with the code
-    // Only perform this check if the email param was not provided
-    if !params.contains_key("email") {
-        tracing::trace!("no email param provided, performing additional verification");
-        let email = passwordless_response.user.email.to_lowercase();
-        let passwordless_code = ctx.macro_cache_client.get_passwordless_login_code(&email).await.map_err(|e| {
-            tracing::error!(error=?e, email=%passwordless_response.user.email, "unable to get passwordless login code");
-            (StatusCode::INTERNAL_SERVER_ERROR, "unable to get passwordless login code").into_response()
-        })?;
-
-        if code != passwordless_code {
-            tracing::error!("passwordless code does not match");
-            return Err((StatusCode::UNAUTHORIZED, "invalid code").into_response());
-        }
-    }
+    // The code proves the address. An account an email-code request created
+    // joins its domain team and is referred now, before the session that
+    // would show them starts.
+    finish_email_code_signup(
+        &EmailCodeSignupEffects {
+            pool: &ctx.db,
+            teams: &*ctx.teams_service,
+            referrals: &*ctx.referral_service,
+        },
+        EmailCodeLogin {
+            fusionauth_user_id: &passwordless_response.user.id,
+            email: &passwordless_response.user.email.to_lowercase(),
+            user_data: passwordless_response.user.data.as_ref(),
+            referral_code: passwordless_response.state.referral_code.as_deref(),
+        },
+    )
+    .await;
 
     cookies.add(create_access_token_cookie(&passwordless_response.token));
     cookies.add(create_refresh_token_cookie(

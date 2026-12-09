@@ -1,3 +1,4 @@
+import type { UnifiedNotification } from '@notifications/types';
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import type { NotificationInboxRow } from '../context/notifications-inbox-context';
@@ -6,10 +7,12 @@ import {
   type InboxShownRow,
   type InboxShownRowLocation,
 } from './inbox-selection';
+import { agentTurnParams } from './notification-location';
 
 const row = (id: string, revision = 'r1'): NotificationInboxRow => ({
   id,
   type: 'task',
+  alsoListedAs: [],
   revision,
   latestAt: 1,
   actions: [],
@@ -113,6 +116,43 @@ describe('createInboxSelection', () => {
     });
   });
 
+  it('stays as it is when the keyboard follows onto the shown row', () => {
+    createRoot((dispose) => {
+      const { location, writes } = memoryLocation();
+      const selection = createInboxSelection(() => [row('a')], location);
+      selection.select(row('a'));
+      // Home on the first row, already shown, follows that row again.
+      selection.select(row('a'), undefined, {
+        replace: true,
+        followsKeyboard: true,
+      });
+      expect(selection.navigationRequest()).toBe(0);
+      expect(writes).toHaveLength(1);
+      dispose();
+    });
+  });
+
+  it('gives way when the keyboard follows onto another row', () => {
+    createRoot((dispose) => {
+      const { location, writes } = memoryLocation();
+      const selection = createInboxSelection(
+        () => [row('a'), row('b')],
+        location
+      );
+      selection.select(row('a'));
+      selection.select(row('b'), undefined, {
+        replace: true,
+        followsKeyboard: true,
+      });
+      expect(selection.selected()?.id).toBe('b');
+      expect(writes.at(-1)).toEqual({
+        next: { row: 'b', item: '' },
+        replace: true,
+      });
+      dispose();
+    });
+  });
+
   it('moves to the next row that stays when the shown row leaves', () => {
     createRoot((dispose) => {
       const rows = () => [row('a'), row('b'), row('c'), row('d')];
@@ -164,5 +204,32 @@ describe('createInboxSelection', () => {
       expect(selection.selectedNotification()?.id).toBe('2');
       dispose();
     });
+  });
+});
+
+const notification = (tag: string, content: Record<string, unknown>) =>
+  ({
+    notification_metadata: { tag, content },
+  }) as unknown as UnifiedNotification;
+
+describe('agentTurnParams', () => {
+  it('points an agent notification at the turn it is about', () => {
+    expect(
+      agentTurnParams(notification('agent_session_settled', { turn: 4 }))
+    ).toEqual({ agent_message_turn: '4', agent_message_author: 'agent' });
+    expect(
+      agentTurnParams(
+        notification('agent_session_waiting_for_input', { turn: 0 })
+      )
+    ).toEqual({ agent_message_turn: '0', agent_message_author: 'agent' });
+  });
+
+  it('has nothing to add for a notification without a turn', () => {
+    expect(
+      agentTurnParams(notification('agent_session_mentioned', {}))
+    ).toBeUndefined();
+    expect(
+      agentTurnParams(notification('channel_message_send', {}))
+    ).toBeUndefined();
   });
 });

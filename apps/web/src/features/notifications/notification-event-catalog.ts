@@ -2,17 +2,27 @@
  * Event types the notification service lets a user disable.
  * Keep this list aligned with `BLOCKABLE_NOTIFICATIONS` in
  * `services/notification_service/src/api/user_notification.rs`.
- * `email-digest-notification` is a delivery control, not an inbox event.
+ * `email-digest-notification` and `whatsapp-mobile-notification` are
+ * delivery controls, not inbox events.
  */
 
 export const EMAIL_DIGEST_NOTIFICATION_TYPE =
   'email-digest-notification' as const;
+
+/**
+ * Turned off, WhatsApp messages stop pushing to the Macro mobile app. Desktop
+ * notifications and the Inbox are unchanged. Matches the backend's
+ * `MobilePushPreference::WhatsappMobileNotification`.
+ */
+export const WHATSAPP_MOBILE_NOTIFICATION_TYPE =
+  'whatsapp-mobile-notification' as const;
 
 export type NotificationEventGroupId =
   | 'channels'
   | 'projects'
   | 'documents'
   | 'sharing'
+  | 'team'
   | 'crm'
   | 'tasks'
   | 'calendar'
@@ -35,6 +45,9 @@ export type NotificationEventGroup = {
   events: readonly NotificationEventDefinition[];
 };
 
+/** Agent pings: notifications written with `macro.notifications.send`. */
+export const AGENT_PINGS_EVENT_TYPE = 'ping';
+
 export const NOTIFICATION_EVENT_GROUPS: readonly NotificationEventGroup[] = [
   {
     id: 'sharing',
@@ -49,6 +62,17 @@ export const NOTIFICATION_EVENT_GROUPS: readonly NotificationEventGroup[] = [
         type: 'entity_access_granted',
         label: 'Access granted',
         description: 'When a permission request is approved',
+      },
+    ],
+  },
+  {
+    id: 'team',
+    label: 'Team',
+    events: [
+      {
+        type: 'team_member_joined',
+        label: 'Member joins',
+        description: 'When a new member joins a team you own or administer',
       },
     ],
   },
@@ -226,6 +250,11 @@ export const NOTIFICATION_EVENT_GROUPS: readonly NotificationEventGroup[] = [
           'When a computer you bought is ready, or could not be set up',
         macroComputers: true,
       },
+      {
+        type: AGENT_PINGS_EVENT_TYPE,
+        label: 'Agent pings',
+        description: 'When an agent or a script pings you',
+      },
     ],
   },
   {
@@ -260,6 +289,22 @@ export const NOTIFICATION_EVENT_GROUPS: readonly NotificationEventGroup[] = [
     ],
   },
 ];
+
+/**
+ * The events of `group` a person can set. Agent pings are left out while
+ * `enable-agent-notifications` is off for them, and Macro computer events
+ * while `enable-macro-computers` is.
+ */
+export function listedNotificationEvents(
+  group: NotificationEventGroup,
+  options: { agentNotifications: boolean; macroComputers: boolean }
+): readonly NotificationEventDefinition[] {
+  return group.events.filter(
+    (event) =>
+      (options.agentNotifications || event.type !== AGENT_PINGS_EVENT_TYPE) &&
+      (options.macroComputers || !event.macroComputers)
+  );
+}
 
 export const BLOCKABLE_NOTIFICATION_EVENT_TYPES: readonly string[] =
   NOTIFICATION_EVENT_GROUPS.flatMap((group) =>

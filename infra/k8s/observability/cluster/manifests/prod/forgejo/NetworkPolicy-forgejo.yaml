@@ -1,0 +1,62 @@
+apiVersion: networking.k8s.io/v1
+kind: NetworkPolicy
+metadata:
+  name: forgejo
+  namespace: forgejo
+spec:
+  egress:
+    - ports:
+        - port: 5432
+          protocol: TCP
+      to:
+        - ipBlock:
+            cidr: 10.88.10.0/24
+        - ipBlock:
+            cidr: 10.88.16.0/20
+        - ipBlock:
+            cidr: 10.88.32.0/20
+    - ports:
+        - port: 443
+          protocol: TCP
+    - ports:
+        - port: 80
+          protocol: TCP
+      to:
+        - ipBlock:
+            cidr: 169.254.170.23/32
+  ingress:
+    - from:
+        - ipBlock:
+            cidr: 10.88.0.0/24
+        - ipBlock:
+            cidr: 10.88.1.0/24
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: forgejo-runners
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: keda
+          podSelector:
+            matchLabels:
+              app.kubernetes.io/name: keda-operator
+        - namespaceSelector:
+            matchLabels:
+              kubernetes.io/metadata.name: alloy
+      ports:
+        - port: 3000
+          protocol: TCP
+    - from:
+        - ipBlock:
+            cidr: 10.88.0.0/24
+        - ipBlock:
+            cidr: 10.88.1.0/24
+      ports:
+        - port: 2222
+          protocol: TCP
+  podSelector:
+    matchLabels:
+      app.kubernetes.io/instance: forgejo
+      app.kubernetes.io/name: forgejo
+  policyTypes:
+    - Ingress
+    - Egress

@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO email_imap_link_state (link_id, mailbox_issue, unreadable_messages)\n                VALUES ($1, $2, $3)\n                ON CONFLICT (link_id) DO UPDATE SET\n                    mailbox_issue = EXCLUDED.mailbox_issue,\n                    unreadable_messages = EXCLUDED.unreadable_messages\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int4"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3ec70c0cff5e51bdb505af8e9039643e339f26c80add9752553cfbb487ec0291"
+}

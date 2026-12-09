@@ -10,5 +10,5 @@ export type EditOpOneOfTwothreezeroOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfTwothreezeroOp = {
-  replyComment: 'replyComment',
+  setBackgroundStyle: 'setBackgroundStyle',
 } as const;

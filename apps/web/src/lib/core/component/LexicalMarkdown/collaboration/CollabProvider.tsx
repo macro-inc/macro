@@ -15,6 +15,7 @@ import {
   initializeEditorWithVersionedState,
   isStateEmpty,
   loroSyncState,
+  recordChangedBlocks,
 } from '@core/component/LexicalMarkdown/utils';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
@@ -73,6 +74,7 @@ import {
 import { FLUSH_COLLABORATION_COMMAND } from './flush';
 
 type MutatedNodes = UpdateListenerPayload['mutatedNodes'];
+type LoroState = Parameters<LoroManager['syncToLoro']>[0];
 
 export type CollabProviderProps = {
   editor: LexicalEditor;
@@ -103,6 +105,8 @@ export type CollabProviderProps = {
   span?: Span;
   /** Optional status UI (e.g. the md block's CollabStatus chrome). */
   statusChrome?: JSX.Element;
+  /** Called after the viewer's own content change is written to the session. */
+  onLocalEdit?: () => void;
 };
 
 export const FROM_LORO_TAG = 'from-loro';
@@ -163,18 +167,35 @@ export function CollabProvider(props: CollabProviderProps) {
     if (!readOnly()) await syncEngine.syncStateToLoro(state);
   };
 
+  // Top-level blocks the editor changed since the last write from the update
+  // listener; writes compare only these with the stored state.
+  let changedBlocks = new Set<NodeKey>();
+
+  /** Writes `state`, keeping the stored derived fields of the content it leaves unchanged. */
+  const writeEditorState = (
+    state: EditorState,
+    changed?: ReadonlySet<NodeKey>
+  ) =>
+    writeStateToLoro(
+      (stored) =>
+        loroSyncState(state, {
+          stored: stored as unknown as SerializedEditorState | undefined,
+          changedBlocks: changed,
+        }) as unknown as LoroState
+    );
+
   onCleanup(
     props.editor.registerCommand(
       FLUSH_COLLABORATION_COMMAND,
       (complete) => {
-        const state = loroSyncState(props.editor.getEditorState());
+        const state = props.editor.getEditorState();
         const flush = async () => {
           try {
             if (!syncEngine.isRunning()) {
               complete(false);
               return;
             }
-            await writeStateToLoro({ ...state });
+            await writeEditorState(state);
             await walSyncer.flush();
             complete((await walSyncer.summary()).dirty === 0);
           } catch (error) {
@@ -285,40 +306,47 @@ export function CollabProvider(props: CollabProviderProps) {
       return;
     }
 
-    props.editor.read(() => {
-      const selection = $getSelection();
+    // Not `editor.read()`: this can run inside update listeners, where `read()`
+    // would commit a pending update and run every update listener again.
+    props.editor.getEditorState().read(
+      () => {
+        const selection = $getSelection();
 
-      if (!selection) {
-        return;
-      }
+        if (!selection) {
+          return;
+        }
 
-      // Convert the current selection to a set of LoroCursors
-      const cursors = $convertLexicalSelectionToCursors(
-        loroManager,
-        props.mappings,
-        selection
-      );
+        // Convert the current selection to a set of LoroCursors
+        const cursors = $convertLexicalSelectionToCursors(
+          loroManager,
+          props.mappings,
+          selection
+        );
 
-      if (!cursors) {
-        console.warn('CollabProvider: Failed to convert selection to cursors');
-        return;
-      }
+        if (!cursors) {
+          console.warn(
+            'CollabProvider: Failed to convert selection to cursors'
+          );
+          return;
+        }
 
-      let localSelection: LexicalSelectionAwareness = {
-        anchor: cursors.anchor,
-        focus: cursors.focus,
-      };
+        let localSelection: LexicalSelectionAwareness = {
+          anchor: cursors.anchor,
+          focus: cursors.focus,
+        };
 
-      let format = $isRangeSelection(selection) ? selection.format : 0;
+        let format = $isRangeSelection(selection) ? selection.format : 0;
 
-      // Update the local awareness with the new cursors
-      // If a engine is configured, it will sync the local awareness to other peers
-      awareness.updateLocalAwareness(localSelection);
-      return {
-        awareness,
-        format,
-      };
-    });
+        // Update the local awareness with the new cursors
+        // If a engine is configured, it will sync the local awareness to other peers
+        awareness.updateLocalAwareness(localSelection);
+        return {
+          awareness,
+          format,
+        };
+      },
+      { editor: props.editor }
+    );
   }
 
   /** Handle the cursor state after successful sync from Lexical->Loro */
@@ -397,8 +425,11 @@ export function CollabProvider(props: CollabProviderProps) {
           discrete: true,
           tag: CODE_HIGHLIGHT_IDS_TAG,
           onUpdate: async () => {
-            const stateToSync = loroSyncState(props.editor.getEditorState());
-            await writeStateToLoro(stateToSync as any);
+            // The update listener has recorded this update's blocks already.
+            await writeEditorState(
+              props.editor.getEditorState(),
+              new Set(changedBlocks)
+            );
             $afterSyncCursorUpdate(loroManager);
           },
         }
@@ -450,8 +481,12 @@ export function CollabProvider(props: CollabProviderProps) {
       }
 
       // Clean the state to remove any state properties that should not be synced
-      const stateToSync = loroSyncState(state);
-      await writeStateToLoro(stateToSync as any);
+      if (!readOnly()) {
+        const changed = changedBlocks;
+        changedBlocks = new Set();
+        await writeEditorState(state, changed);
+        if (changed.size > 0) props.onLocalEdit?.();
+      }
     }
 
     $afterSyncCursorUpdate(loroManager);
@@ -464,7 +499,13 @@ export function CollabProvider(props: CollabProviderProps) {
   function lexicalStateSyncPlugin() {
     return mergeRegister(
       props.editor.registerUpdateListener(
-        ({ editorState, tags, mutatedNodes }) => {
+        ({ editorState, tags, mutatedNodes, dirtyElements, dirtyLeaves }) => {
+          recordChangedBlocks(
+            editorState,
+            dirtyElements,
+            dirtyLeaves,
+            changedBlocks
+          );
           syncLexicalToLoro(editorState, mutatedNodes, tags).catch(
             reportSyncError
           );
@@ -474,8 +515,9 @@ export function CollabProvider(props: CollabProviderProps) {
       props.editor.registerCommand(
         FORCE_SYNC_COMMAND,
         () => {
-          const stateToSync = loroSyncState(props.editor.getEditorState());
-          writeStateToLoro(stateToSync as any).catch(reportSyncError);
+          writeEditorState(props.editor.getEditorState()).catch(
+            reportSyncError
+          );
           return true;
         },
         COMMAND_PRIORITY_NORMAL

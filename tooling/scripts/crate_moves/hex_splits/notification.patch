@@ -1,0 +1,450 @@
+diff --git a/crates/notifications/AGENTS.md b/crates/notifications/AGENTS.md
+index 1d663383c2d..9c12e56fcff 100644
+--- a/crates/notifications/AGENTS.md
++++ b/crates/notifications/AGENTS.md
+@@ -12,14 +12,12 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | Crate | What it is |
+ | --- | --- |
+ | [`model_notifications`](model_notifications/AGENTS.md) | Part of the notifications feature. |
+-| [`notification`](notification/AGENTS.md) | The notifications feature's hexagonal core. |
++| [`notification`](notification/AGENTS.md) | Compatibility facade over `notification_core` and optional inbound/outbound adapters. |
+ | [`notification/inbound`](notification/inbound/AGENTS.md) (package `notification_inbound`) | Part of `notification`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+ | [`notification/outbound`](notification/outbound/AGENTS.md) (package `notification_outbound`) | Part of `notification`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+ | [`notification/core`](notification/core/AGENTS.md) (package `notification_core`) | Part of `notification`: the domain: models, ports and services. No I/O. |
+ | [`notification_db_client`](notification_db_client/AGENTS.md) | Part of the notifications feature. |
+-| [`notification_inbound`](notification_inbound/AGENTS.md) | Part of Notifications: the inbound adapters for `notification`. |
+ | [`notification_inbox`](notification_inbox/AGENTS.md) | The unified notifications inbox: the viewer's pending notifications grouped by the entity they are filed under and cut into rows (one per channel thread, channel top … |
+-| [`notification_outbound`](notification_outbound/AGENTS.md) | Part of Notifications: every adapter behind the `notification` ports, one file per channel or concern: `fanout_realtime.rs` + `kafka_realtime.rs` (live WebSocket … |
+ 
+ ## Recipes
+ 
+diff --git a/crates/notifications/notification/AGENTS.md b/crates/notifications/notification/AGENTS.md
+index f0fa00ff8ba..3db55bbc447 100644
+--- a/crates/notifications/notification/AGENTS.md
++++ b/crates/notifications/notification/AGENTS.md
+@@ -2,7 +2,7 @@
+ 
+ ## What it is
+ 
+-The notifications feature's hexagonal core. Fans a domain event out to
++A facade over `notification_core` and optional nested adapters. The core fans a domain event out to
+ in-app realtime (WebSocket/Kafka), push (mobile/web), and email digests, and
+ manages per-item preferences, snoozing, and muting.
+ 
+@@ -18,13 +18,12 @@ through the same service.
+ 
+ - `core/src/service.rs` + `core/src/ports.rs`: the notification policy
+   and every port an adapter must implement.
+-- The HTTP routes, AI tool and workers are `crates/notifications/notification_inbound`;
+-  every adapter is `crates/notifications/notification_outbound`. This crate is
+-  the domain only, so an adapter edit does not rebuild the ~100 crates that
+-  depend on it.
+-- `domain/retention.rs` (+ `notification_outbound`'s `retention.rs`): bounded
++- The HTTP routes, AI tool and workers are `crates/notifications/notification/inbound`;
++  every adapter is `crates/notifications/notification/outbound`. The facade re-exports the core; adapters stay optional and pure callers can
++  depend on `notification_core` directly.
++- `core/src/retention.rs` (+ `notification_outbound`'s `retention.rs`): bounded
+   30-day cleanup.
+-- `domain/active_notification_ids.rs` (+ `notification_outbound`'s
++- `core/src/active_notification_ids.rs` (+ `notification_outbound`'s
+   `active_notification_ids.rs`): the ids of a user's active notifications of
+   known event types (default 100, at most 500), for clients that act on a type
+   without reading their feed. The service takes the known types from its caller
+@@ -34,13 +33,13 @@ through the same service.
+   event type, under a 5 s statement timeout; the `notification.active_ids` span
+   records `notification.id_count` and `db.statement_timed_out`, and logs a
+   timeout once at warn.
+-- `domain/bulk_action.rs` (+ `notification_outbound`'s `bulk_action.rs`):
++- `core/src/bulk_action.rs` (+ `notification_outbound`'s `bulk_action.rs`):
+   marking many of one user's notifications done as a stored action with a
+   per-notification ledger: chunked, leased, resumable and undoable. The
+   inbox's clear runs on it (`crates/notifications/notification_inbox`).
+   Bulk-action state changes stay in one transaction over the action, ledger
+   and notification; `done_by` is cleared by the existing trigger on other writes.
+-- `domain/channel_settings.rs` + `../notification_outbound/src/channel_settings.rs`: a user's own
++- `core/src/channel_settings.rs` + `outbound/src/channel_settings.rs`: a user's own
+   per-channel choice of which channel notification types they receive
+   (`ChannelNotificationKind`, one per event type), stored in
+   `user_channel_notification_setting`. A channel either follows its sections
+@@ -49,7 +48,7 @@ through the same service.
+   inside muted sections. A kind change or reset also deletes the channel's
+   legacy mentions-only row, which these settings replace. Independent of mute
+   and snooze.
+-- `domain/section_settings.rs` + `../notification_outbound/src/section_settings.rs`: a user's own
++- `core/src/section_settings.rs` + `outbound/src/section_settings.rs`: a user's own
+   settings for Chat sidebar sections (`ChannelSection`: a custom section by
+   `channel_label` id, or Favorites, Direct messages, Team channels), stored in
+   `user_channel_section_notification_setting`: kinds off, and mute or snooze.
+@@ -61,7 +60,7 @@ through the same service.
+   `ChannelSectionMembershipReader` port, implemented by
+   `channel_labels::outbound::section_membership`; ingress without one
+   (`NoChannelSections`) applies no section settings.
+-- `../notification_outbound/src/notification_consumer/health.rs`: periodic per-instance Kafka
++- `outbound/src/notification_consumer/health.rs`: periodic per-instance Kafka
+   backlog and telemetry-health logs; offsets stay uncommitted.
+ 
+ ## Scope
+@@ -73,7 +72,8 @@ through the same service.
+ 
+ ## Boundaries
+ 
+-- Depends on: `notification_state`, `rate_limit`, `macro_event_broker`.
++- The core depends on `notification_state`, `rate_limit_core` and
++  `macro_event_broker_core`; adapter implementations stay outside the core.
+   Features `schema` and `ai_tool` add the utoipa and JsonSchema derives the
+   inbound crate needs.
+ - Used by: most feature crates that need to notify a user (`properties`,
+@@ -90,7 +90,7 @@ through the same service.
+ 
+ ## Checks
+ 
+-- `cargo test -p notification --all-features`; the database and Redis tests
++- `cargo test -p notification_core --all-features --lib`; the database and Redis tests
+   are in `notification_outbound`.
+ 
+ ## Gotchas
+diff --git a/crates/notifications/notification/core/AGENTS.md b/crates/notifications/notification/core/AGENTS.md
+index 25d70cbf77b..ef2e74c10da 100644
+--- a/crates/notifications/notification/core/AGENTS.md
++++ b/crates/notifications/notification/core/AGENTS.md
+@@ -2,13 +2,30 @@
+ 
+ ## What it is
+ 
+-Part of `notification` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++Notification models, ports and use-case policy: preferences, mute/snooze,
++fan-out decisions, devices, retention, active ids and bulk-action ledgers.
++The facade re-exports the same types as `notification::domain`.
++
++## Start here
++
++- `src/service.rs` and sibling use-case modules: policy and port orchestration.
++- `src/models.rs`: `UserNotificationRow` and the canonical shared
++  `notification_state` types, re-exported without copies.
++- `src/models/queue_message.rs`, `src/trace_context.rs`: ingress envelope and
++  crate-private current-span capture; only traceparent/tracestate cross the queue.
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
+-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
++- Persistence, queues, HTTP and delivery implementations remain adapters.
++- Broker and rate-limit ports/models come from `macro_event_broker_core` and
++  `rate_limit_core`, preserving the same nominal types without their adapters.
++- Producers use `models::SendNotificationRequestBuilder` and
++  `service::NotificationIngress`; neither requires a named feature.
++- Trace capture stays beside queue-message construction; the facade retains
++  the public `trace_context::link` path for workers.
++- Original ai_tool/schema/docs/clear_ios_push features remain independent of
++  adapter activation; the facade has no default adapter.
+ 
+ ## Checks
+ 
+-- `cargo check -p notification_core --all-features --tests`
++- `cargo test -p notification_core --all-features --lib` (`SQLX_OFFLINE` unset).
+diff --git a/crates/notifications/notification/core/Cargo.toml b/crates/notifications/notification/core/Cargo.toml
+index dbb3f167b73..80dc8fb9aee 100644
+--- a/crates/notifications/notification/core/Cargo.toml
++++ b/crates/notifications/notification/core/Cargo.toml
+@@ -22,13 +22,13 @@ futures = { workspace = true }
+ hex = { workspace = true }
+ hmac = { workspace = true }
+ itertools = { workspace = true }
+-macro_event_broker = { workspace = true }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ notification_state = { workspace = true }
+ opentelemetry = { workspace = true, features = ["trace"] }
+ pagination_types = { workspace = true }
+-rate_limit = { workspace = true }
++rate_limit_core = { workspace = true, default-features = false }
+ rootcause = { workspace = true }
+ schemars = { workspace = true, optional = true }
+ serde = { workspace = true }
+@@ -47,7 +47,7 @@ uuid = { workspace = true }
+ [dev-dependencies]
+ opentelemetry = { workspace = true, features = ["trace"] }
+ opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
+-rate_limit = { workspace = true, features = ["testing"] }
++rate_limit_core = { workspace = true, default-features = false, features = ["testing"] }
+ tokio = { workspace = true, features = ["macros", "rt", "test-util"] }
+ tracing-opentelemetry = { workspace = true }
+ tracing-subscriber = { workspace = true }
+diff --git a/crates/notifications/notification/core/src/models.rs b/crates/notifications/notification/core/src/models.rs
+index 4f702f68282..b1bb9fd263e 100644
+--- a/crates/notifications/notification/core/src/models.rs
++++ b/crates/notifications/notification/core/src/models.rs
+@@ -23,7 +23,7 @@ use macro_user_id::user_id::MacroUserIdStr;
+ pub use mobile::{DeviceEndpoint, HashedCollapseKey, NotifCollapseKey};
+ pub use notification_state::{NotificationAction, NotificationState};
+ use pagination_types::{CreatedAt, CursorVal, Identify, SortOn};
+-pub use rate_limit::{RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitResult};
++pub use rate_limit_core::{RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitResult};
+ pub use recipient::{ExclusionReason, FilteredRecipient, RecipientExclusion};
+ pub use request::{NotificationResult, SendNotificationRequest, SendNotificationRequestBuilder};
+ use serde::{Deserialize, Serialize, de::DeserializeOwned};
+diff --git a/crates/notifications/notification/core/src/models/queue_message.rs b/crates/notifications/notification/core/src/models/queue_message.rs
+index 02729cc7841..f0211431dd8 100644
+--- a/crates/notifications/notification/core/src/models/queue_message.rs
++++ b/crates/notifications/notification/core/src/models/queue_message.rs
+@@ -13,7 +13,7 @@ use cowlike::CowLike;
+ use entity_kind::Entity;
+ use macro_user_id::email::EmailStr;
+ use macro_user_id::user_id::MacroUserIdStr;
+-use rate_limit::RateLimitExceeded;
++use rate_limit_core::RateLimitExceeded;
+ use rootcause::Report;
+ use serde::{Deserialize, Serialize};
+ use std::collections::HashMap;
+diff --git a/crates/notifications/notification/core/src/models/rate_limit.rs b/crates/notifications/notification/core/src/models/rate_limit.rs
+index 3b5c82ab663..11f1cc7f1d4 100644
+--- a/crates/notifications/notification/core/src/models/rate_limit.rs
++++ b/crates/notifications/notification/core/src/models/rate_limit.rs
+@@ -1,6 +1,6 @@
+-//! Rate limiting models — re-exported from the [`rate_limit`] crate.
++//! Rate limiting models — re-exported from the [`rate_limit_core`] crate.
+ 
+-pub use rate_limit::domain::models::{
++pub use rate_limit_core::models::{
+     RateLimitConfig, RateLimitExceeded, RateLimitKey, RateLimitKeyBuilder, RateLimitOk,
+     RateLimitResult,
+ };
+diff --git a/crates/notifications/notification/core/src/models/websocket_notification_event.rs b/crates/notifications/notification/core/src/models/websocket_notification_event.rs
+index 144b2851e6b..e7294b69e81 100644
+--- a/crates/notifications/notification/core/src/models/websocket_notification_event.rs
++++ b/crates/notifications/notification/core/src/models/websocket_notification_event.rs
+@@ -2,7 +2,7 @@
+ 
+ use std::borrow::Cow;
+ 
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroNotificationsTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use rootcause::prelude::{Report, ResultExt as _};
+diff --git a/crates/notifications/notification/core/src/ports.rs b/crates/notifications/notification/core/src/ports.rs
+index 01033d7b658..a575b1a7e6b 100644
+--- a/crates/notifications/notification/core/src/ports.rs
++++ b/crates/notifications/notification/core/src/ports.rs
+@@ -55,7 +55,7 @@ pub trait NotificationSender: Send + Sync + 'static {
+     ) -> impl Future<Output = Result<String, Report>> + Send;
+ }
+ 
+-pub use rate_limit::{RateLimitPort, RateLimitService};
++pub use rate_limit_core::{RateLimitPort, RateLimitService};
+ 
+ /// Port for notification persistence operations.
+ pub trait NotificationRepository: Send + Sync + 'static {
+diff --git a/crates/notifications/notification/core/src/service/test.rs b/crates/notifications/notification/core/src/service/test.rs
+index c23474bb227..63b6052bbd9 100644
+--- a/crates/notifications/notification/core/src/service/test.rs
++++ b/crates/notifications/notification/core/src/service/test.rs
+@@ -1537,12 +1537,12 @@ struct MockRateLimitPort {
+     should_exceed: bool,
+ }
+ 
+-impl rate_limit::RateLimitPort for MockRateLimitPort {
++impl rate_limit_core::RateLimitPort for MockRateLimitPort {
+     async fn check(
+         &self,
+         _key: RateLimitKey,
+         config: RateLimitConfig,
+-    ) -> Result<rate_limit::RateLimitCheckResult, Report> {
++    ) -> Result<rate_limit_core::RateLimitCheckResult, Report> {
+         if self.should_exceed {
+             Ok(Err(RateLimitExceeded {
+                 current_count: config.max_count.saturating_add(1),
+@@ -1559,16 +1559,16 @@ impl rate_limit::RateLimitPort for MockRateLimitPort {
+     }
+ }
+ 
+-fn allowing_rate_limiter() -> rate_limit::RateLimitServiceImpl<MockRateLimitPort> {
+-    rate_limit::RateLimitServiceImpl {
++fn allowing_rate_limiter() -> rate_limit_core::RateLimitServiceImpl<MockRateLimitPort> {
++    rate_limit_core::RateLimitServiceImpl {
+         repo: MockRateLimitPort {
+             should_exceed: false,
+         },
+     }
+ }
+ 
+-fn exceeding_rate_limiter() -> rate_limit::RateLimitServiceImpl<MockRateLimitPort> {
+-    rate_limit::RateLimitServiceImpl {
++fn exceeding_rate_limiter() -> rate_limit_core::RateLimitServiceImpl<MockRateLimitPort> {
++    rate_limit_core::RateLimitServiceImpl {
+         repo: MockRateLimitPort {
+             should_exceed: true,
+         },
+@@ -1636,7 +1636,7 @@ impl crate::models::email_notification_digest::BulkDigestEgressStateMachine
+     }
+ }
+ 
+-fn create_egress_service<R: rate_limit::RateLimitService>(
++fn create_egress_service<R: rate_limit_core::RateLimitService>(
+     rate_limiter: R,
+ ) -> NotificationEgressService<
+     MockQueue,
+diff --git a/crates/notifications/notification/inbound/AGENTS.md b/crates/notifications/notification/inbound/AGENTS.md
+index 9fadb88026e..8d98ab8de91 100644
+--- a/crates/notifications/notification/inbound/AGENTS.md
++++ b/crates/notifications/notification/inbound/AGENTS.md
+@@ -2,7 +2,7 @@
+ 
+ ## What it is
+ 
+-Part of Notifications: the inbound adapters for `notification`. The HTTP
++Part of Notifications: the inbound adapters for `notification_core`. The HTTP
+ routes (feature `axum`), the AI notification tool (`ai_tool`), the ingress and
+ push-event queue workers, and the PostgreSQL LISTEN adapter that forwards
+ delete events.
+@@ -17,7 +17,7 @@ delete events.
+ 
+ ## Boundaries
+ 
+-- Depends on: `notification` (domain), `macro_authorization` (axum).
++- Depends on: `notification_core` (domain), `macro_authorization` (axum).
+ - Used by: `services/notification_service`, `services/agent_harness_service`,
+   `agent_tools`.
+ 
+diff --git a/crates/notifications/notification/outbound/AGENTS.md b/crates/notifications/notification/outbound/AGENTS.md
+index 4d3ecd0829d..a116262ba1b 100644
+--- a/crates/notifications/notification/outbound/AGENTS.md
++++ b/crates/notifications/notification/outbound/AGENTS.md
+@@ -2,7 +2,7 @@
+ 
+ ## What it is
+ 
+-Part of Notifications: every adapter behind the `notification` ports, one file
++Part of Notifications: every adapter behind the `notification_core` ports, one file
+ per channel or concern: `fanout_realtime.rs` + `kafka_realtime.rs` (live
+ WebSocket fan-out), `mobile.rs` + `sns_endpoint.rs` (push), `email.rs` +
+ `digest_batcher.rs` (digest emails; `email.rs`'s `SignedUnsubscribeLinks`
+@@ -24,7 +24,7 @@ snooze/mute, and a channel's mentions-only level), `retention.rs` (bounded 30-da
+ 
+ ## Boundaries
+ 
+-- Depends on: `notification` (domain), `kafka_util`/`rdkafka` (feature
++- Depends on: `notification_core` (domain), `kafka_util`/`rdkafka` (feature
+   `kafka`, on by default), Redis, SNS, SES, SQS.
+ - Used by: the composition roots, `agent_tools`, `properties_service`,
+   `tooling/notification_sandbox`. Never on `macrod`'s path (librdkafka).
+diff --git a/crates/notifications/notification/outbound/src/repository/test/mentions_only.rs b/crates/notifications/notification/outbound/src/repository/test/mentions_only.rs
+index f2023ed0c80..c3e396ce29b 100644
+--- a/crates/notifications/notification/outbound/src/repository/test/mentions_only.rs
++++ b/crates/notifications/notification/outbound/src/repository/test/mentions_only.rs
+@@ -67,12 +67,12 @@ push_capable!(ChannelMessageSend);
+ push_capable!(ChannelMessageReply);
+ push_capable!(ChannelMention);
+ 
+-#[derive(Default)]
++#[derive(Clone, Default)]
+ struct RecordingQueue {
+-    published: Mutex<Vec<serde_json::Value>>,
++    published: Arc<Mutex<Vec<serde_json::Value>>>,
+ }
+ 
+-impl NotificationQueue for Arc<RecordingQueue> {
++impl NotificationQueue for RecordingQueue {
+     async fn publish<'a, T: Serialize + Send + Sync, U: Serialize + Send + Sync>(
+         &self,
+         messages: Vec<QueueMessage<'a, T, U>>,
+@@ -126,7 +126,7 @@ async fn deliver<T: Notification + NotificationExtIos + Clone>(
+ where
+     T::NotifData: Serialize + Send + Sync + 'static,
+ {
+-    let queue = Arc::new(RecordingQueue::default());
++    let queue = RecordingQueue::default();
+     let service = NotificationIngressService::new(
+         DbNotificationRepository::new(pool.clone()),
+         queue.clone(),
+@@ -243,7 +243,7 @@ async fn mentions_only_delivers_web_and_push_for_direct_mentions_alone(pool: Poo
+     // The option is per channel: her other channels are untouched.
+     let other_service = NotificationIngressService::new(
+         DbNotificationRepository::new(pool.clone()),
+-        Arc::new(RecordingQueue::default()),
++        RecordingQueue::default(),
+         NoDigest,
+     );
+     let other_channel = other_service
+diff --git a/docs/guides/add-notification-kind.md b/docs/guides/add-notification-kind.md
+index 28690a6606c..912ccdc1974 100644
+--- a/docs/guides/add-notification-kind.md
++++ b/docs/guides/add-notification-kind.md
+@@ -51,7 +51,7 @@ In `crates/notifications/model_notifications/src/metadata.rs` (or a submodule li
+   banner on the device and is also the Android identifier, so key it on what a
+   newer notification should supersede (the reaction keys on message + emoji, a
+   reminder on its reminder id). Android pushes are derived from the APNS payload
+-  in `crates/notifications/notification/src/domain/service/egress.rs`; there is no separate
++  in `crates/notifications/notification/core/src/service/egress.rs`; there is no separate
+   Android formatter.
+ - Add title/body tests to `crates/notifications/model_notifications/src/metadata/test.rs`.
+ 
+@@ -78,7 +78,7 @@ Then decide two lists in other crates; nothing will force you to:
+   not be able to turn it off (account-security kinds like `inbox_reauth_required`
+   stay out). The preferences endpoint rejects disabling any type not listed.
+ - **Category filter:** check `push_include_types_filter` in
+-  `crates/notifications/notification_outbound/src/repository.rs`. Categories mostly match on
++  `crates/notifications/notification/outbound/src/repository.rs`. Categories mostly match on
+   `event_item_type`, and `Message` also matches any metadata with a `messageId`.
+   A new kind filed under an existing entity type joins that category, which leaked
+   agent rows into the channel filter once. GitHub kinds are a hand-kept list
+@@ -243,7 +243,7 @@ kinds introduced by a newer backend.
+   `static_assets/schema.graphql`; adding enum values is compatible, removing
+   them is not.
+ - **Channel unread scoping:** channel thread SQL in
+-  `crates/notifications/notification_outbound/src/entity_notifications.rs` lists event types by
++  `crates/notifications/notification/outbound/src/entity_notifications.rs` lists event types by
+   name. Add a channel-scoped kind there, with tests beside it.
+ 
+ ## 8. Docs
+diff --git a/docs/runbooks/android-release-tasks.md b/docs/runbooks/android-release-tasks.md
+index db9f756b285..a02143144ac 100644
+--- a/docs/runbooks/android-release-tasks.md
++++ b/docs/runbooks/android-release-tasks.md
+@@ -40,7 +40,7 @@ Scope:
+ 
+ Acceptance: channel/mention/email and other enabled notification types arrive from real backend events in foreground, background, and normal process-dead states; taps route correctly; denial/revocation, rotation, read/dismiss synchronization, and account switching work. Test Doze/OEM battery behavior separately from user force-stop.
+ 
+-Starting points: `crates/notifications/notification/src/domain/{service/ingress.rs,models/queue_message.rs,models/android.rs}`, `infra/stacks/notification-service/index.ts`, `apps/web/src/lib/tauri/PushNotification.tsx`, the pinned notifications plugin, and audit items 3–4. Depends on task 1's working app/authentication.
++Starting points: `crates/notifications/notification/core/src/{service/ingress.rs,models/queue_message.rs,models/android.rs}`, `infra/stacks/notification-service/index.ts`, `apps/web/src/lib/tauri/PushNotification.tsx`, the pinned notifications plugin, and audit items 3–4. Depends on task 1's working app/authentication.
+ 
+ ## 3. Complete Android input, navigation, attachments, and sharing
+ 
+@@ -71,7 +71,7 @@ Scope:
+ 
+ Acceptance: incoming/outgoing calls work with the app open, backgrounded, and the phone locked; audio routing, remote cancellation, reconnects, and supported video/PiP flows work on Pixel and Samsung hardware.
+ 
+-Starting points: `apps/web/src/features/channel/Call/`, `apps/web/tauri/callkit_plugin/` as the iOS parity reference, `crates/notifications/notification/src/domain/service/voip.rs`, and audit item 7. Coordinate with task 2 for FCM and task 1 for the app shell.
++Starting points: `apps/web/src/features/channel/Call/`, `apps/web/tauri/callkit_plugin/` as the iOS parity reference, `crates/notifications/notification/core/src/service/voip.rs`, and audit item 7. Coordinate with task 2 for FCM and task 1 for the app shell.
+ 
+ ## 5. Make Android offline recovery and OTA updates reliable
+ 
+diff --git a/docs/runbooks/notification-retention.md b/docs/runbooks/notification-retention.md
+index 41a95e9ac4e..66574d73248 100644
+--- a/docs/runbooks/notification-retention.md
++++ b/docs/runbooks/notification-retention.md
+@@ -35,8 +35,8 @@ stack settings still default to disabled/dry-run, and manual invocations with
+ ## Execution and safety limits
+ 
+ The notification domain owns policy and batching in
+-`crates/notifications/notification/src/domain/retention.rs`. Its outbound adapter owns checked
+-SQL and transactions in `crates/notifications/notification_outbound/src/retention.rs`. The
++`crates/notifications/notification/core/src/retention.rs`. Its outbound adapter owns checked
++SQL and transactions in `crates/notifications/notification/outbound/src/retention.rs`. The
+ Lambda only parses an internal event, computes remaining invocation time, and
+ calls the domain service. There is no HTTP route or user-callable cleanup API.
+ IAM controls invocation; do not grant end users permission to invoke this Lambda.
+diff --git a/infra/stacks/monitoring/AGENTS.md b/infra/stacks/monitoring/AGENTS.md
+index fb9e5f68b25..a7963e3c8d0 100644
+--- a/infra/stacks/monitoring/AGENTS.md
++++ b/infra/stacks/monitoring/AGENTS.md
+@@ -92,7 +92,7 @@ From `infra/`:
+   `tokio runtime starvation detected` warning in `crates/platform/macro_tower_layers`;
+   its header is the field contract.
+ - `monitors/calls.ts` matches the text of the `voip push: SNS delivery failed`
+-  log in `crates/notifications/notification/src/domain/service/voip.rs` and the
++  log in `crates/notifications/notification/core/src/service/voip.rs` and the
+   `PushEndpointUnavailable` message. Rewording either silently breaks it.
+ - Keep `monitors/oauth.ts` in sync with the linked-token, native MCP OAuth,
+   and Pipedream failure logs it names; preserve channel-only routing and

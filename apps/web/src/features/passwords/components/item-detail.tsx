@@ -8,12 +8,14 @@ import CopyIcon from '@icon/system/regular/copy.svg';
 import EyeIcon from '@icon/system/regular/eye.svg';
 import EyeSlashIcon from '@icon/system/regular/eye-slash.svg';
 import StarIcon from '@icon/system/regular/star.svg';
-import { Button, Dropdown, Input } from '@ui';
+import { Button, ConfirmDialog, Dropdown, Input } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
+import { match, P } from 'ts-pattern';
 import type { PasswordFailure } from '../context/passwords-context';
 import { KIND_LAYOUTS, type PasswordSlotLabel } from '../core/kinds';
 import type {
   PasswordActivity,
+  PasswordCredentialUse,
   PasswordItem,
   PasswordValues,
   PasswordVersion,
@@ -110,8 +112,79 @@ export type ItemDetailActions = {
   copyValue: (value: string) => Promise<boolean>;
   loadCode: () => void;
   setTotp: (key: string) => Promise<boolean | undefined>;
+  clearCredentialUse: () => Promise<boolean | undefined>;
   loadHistory: () => void;
 };
+
+/**
+ * Where agents may send the item's value, as an agent pinned it. People who
+ * can edit the item may clear the pin.
+ */
+export function CredentialUseRow(props: {
+  use: PasswordCredentialUse;
+  canClear: boolean;
+  onClear: () => Promise<boolean | undefined>;
+}) {
+  const [busy, setBusy] = createSignal(false);
+  const [confirming, setConfirming] = createSignal(false);
+  const hosts = () =>
+    new Intl.ListFormat(formatLocale(), {
+      style: 'long',
+      type: 'conjunction',
+    }).format(props.use.hosts);
+  const scheme = () =>
+    match(props.use.scheme)
+      .with('bearer', () => t('passwords.credentialSchemeBearer'))
+      .with({ header: P.string }, ({ header }) => header)
+      .exhaustive();
+  async function clear() {
+    setBusy(true);
+    try {
+      await props.onClear();
+    } finally {
+      // Closed either way, so a refusal's notice in the pane is visible.
+      setBusy(false);
+      setConfirming(false);
+    }
+  }
+  return (
+    <section aria-label={t('passwords.credentialUse')}>
+      <FieldRow
+        label={t('passwords.credentialUse')}
+        actions={
+          <Show when={props.canClear}>
+            <Button
+              variant="secondary"
+              size="sm"
+              aria-label={t('passwords.credentialUseClearLabel')}
+              onClick={() => setConfirming(true)}
+            >
+              {t('passwords.credentialUseClear')}
+            </Button>
+          </Show>
+        }
+      >
+        {t('passwords.credentialUseHosts', {
+          hosts: hosts(),
+          scheme: scheme(),
+        })}
+      </FieldRow>
+      <ConfirmDialog
+        open={confirming()}
+        onOpenChange={setConfirming}
+        title={t('passwords.credentialUseClearLabel')}
+        body={t('passwords.credentialUseClearHint')}
+        confirmLabel={t('passwords.credentialUseClear')}
+        cancelLabel={t('passwords.cancel')}
+        tone="danger"
+        pending={busy()}
+        onConfirm={() =>
+          fireAndForget(clear(), 'passwords-credential-use-clear')
+        }
+      />
+    </section>
+  );
+}
 
 /** Read view of an item; secret values stay masked until revealed. */
 export function ItemDetailBody(props: {
@@ -185,7 +258,9 @@ export function ItemDetailBody(props: {
                         ? t('passwords.loadingUsername')
                         : props.state.failure === 'unreachable'
                           ? t('passwords.unreachable')
-                          : t('passwords.usernameUnavailable')}
+                          : props.state.failure === 'serviceUnavailable'
+                            ? t('passwords.serviceUnavailable')
+                            : t('passwords.usernameUnavailable')}
                     </span>
                   }
                 >
@@ -469,6 +544,15 @@ export function ItemDetailBody(props: {
           </form>
         </Show>
       </Show>
+      <Show when={props.item.credentialUse}>
+        {(use) => (
+          <CredentialUseRow
+            use={use()}
+            canClear={props.item.canEdit}
+            onClear={props.actions.clearCredentialUse}
+          />
+        )}
+      </Show>
       <div class="flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 text-xs text-ink-muted">
         <Show when={props.item.lastUsedAt}>
           {(used) => (
@@ -525,6 +609,7 @@ export function ItemDetailBody(props: {
 export function FavoriteToggle(props: {
   favorite: boolean;
   onToggle: () => void;
+  pending?: boolean;
 }) {
   return (
     <Button
@@ -537,6 +622,7 @@ export function FavoriteToggle(props: {
       tooltip={
         props.favorite ? t('passwords.unfavorite') : t('passwords.addFavorite')
       }
+      disabled={props.pending}
       onClick={props.onToggle}
     >
       <Show when={props.favorite} fallback={<StarIcon class="size-4" />}>

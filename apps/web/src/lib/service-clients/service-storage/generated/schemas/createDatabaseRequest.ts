@@ -5,6 +5,7 @@
  * OpenAPI spec version: 0.1.0
  */
 import type { CreateDatabaseRequestFirstTable } from './createDatabaseRequestFirstTable';
+import type { CreateDatabaseRequestId } from './createDatabaseRequestId';
 
 /**
  * Request body for creating a database.
@@ -14,6 +15,9 @@ export interface CreateDatabaseRequest {
 you are about to fill a table, and build into it rather than adding a
 second table beside an empty "Table 1". */
   firstTable?: CreateDatabaseRequestFirstTable;
+  /** An id the client mints (UUIDv7) so a retry is safe: a create repeated
+with it by the same owner answers the database the first one made. */
+  id?: CreateDatabaseRequestId;
   /** Display name. */
   name: string;
 }

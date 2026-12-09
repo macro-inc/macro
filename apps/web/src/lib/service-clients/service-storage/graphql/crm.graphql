@@ -1,12 +1,19 @@
+# Fields present in caches written before company logos shipped.
+fragment GraphqlCrmCompanyCachedIdentity on GraphqlSoupCrmCompany {
+  __typename
+  name
+  teamId
+  hidden
+  domains
+  createdAt
+  updatedAt
+  viewedAt
+}
+
 fragment GraphqlCrmCompanyQuickAccessFields on GraphqlSoupCrmCompany {
-	__typename
-	name
-	teamId
-	hidden
-	domains
-	createdAt
-	updatedAt
-	viewedAt
+  ...GraphqlCrmCompanyCachedIdentity
+  iconUrl
+  customLogoFileId
 }
 
 fragment GraphqlCrmContactFields on GraphqlSoupCrmContact {

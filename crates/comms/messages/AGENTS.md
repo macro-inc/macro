@@ -1,0 +1,38 @@
+# messages
+
+Messaging and anchored discussions on channels, documents and other entities:
+models, authorization, mentions, notification policy, and HTTP, Postgres and
+delivery adapters. Most modules are feature-gated (`ai_tools`, `annotations`,
+`broker`, `delivery`, `inbound`, `outbound`, `ports`, `schema`): check
+`[features]` before adding a dependency edge. Every adapter calls
+`MessageServiceApi` (`core/src/api.rs`). Layers: [`core`](core/AGENTS.md), [`inbound`](inbound/AGENTS.md), [`outbound`](outbound/AGENTS.md).
+
+## Checks
+
+- `cargo test -p messages_core -p messages_inbound -p messages_outbound --all-features` (`SQLX_OFFLINE` unset).
+
+## Gotchas
+
+- `DiscussionParentType::from_parent` is exhaustive: a new `MessageParent`
+  variant decides there whether the AI tools address it.
+- A new `ThreadAnchor` kind needs a migration admitting its `type` in
+  `comms_message_threads_anchor_check` (`NOT VALID`, then `VALIDATE`) and a
+  round-trip test in `outbound/src/pg_message_repo/test.rs`; service tests use
+  an in-memory repo and never meet the constraint.
+- New posts use the message sender receipt to keep signed code-mode
+  attribution; every other operation uses the caller receipt. Tools change a
+  message as their bot only when `Message::posted_by_bot_for` says so.
+- `triggered_via` is a display label only; over HTTP it comes only from the
+  signed `agent_via` claim, never the body. `attribution` stays server-set.
+- `notification_policy` only narrows who is notified; `Silent` notifies no one
+  but delivery, search, mention events, agent triggers and a document
+  mention's access grant still run.
+- A finalized bot reply carries `completed_reply` so agent triggers treat it as
+  a new post; streaming updates and ordinary edits never do.
+- Every composition that posts or edits calls `with_media_sizes`, so
+  `static/image` and `static/video` attachments get sizes; stored sizes are
+  never re-read. Local stacks can't measure and post unsized.
+- Only `ensure_call_root` creates `MessageKind::CallRoot` messages. Deleting a
+  call chat's first message tombstones only that message.
+- `outbound/src/record_merge.rs` moves a merged CRM record's messages and
+  threads in one statement: the root key isn't deferrable.

@@ -8,15 +8,24 @@
 }:
 let
   system = "x86_64-linux";
-  # herdr and its skill come from one tagged source; the tag must be the
-  # version that source builds.
+  # The flake inputs every guest takes. herdr and its skill come from one
+  # tagged source, whose tag must be the version that source builds.
   herdrTag = (lib.importJSON ../../flake.lock).nodes.herdr.original.ref;
   herdrVersion = (lib.importTOML "${inputs.herdr}/Cargo.toml").package.version;
-  herdr =
+  # Home Manager moves with nixpkgs: a teammate's configuration is built on
+  # the image's nixpkgs with this Home Manager.
+  homeManagerRelease = (lib.importJSON "${inputs.home-manager}/release.json").release;
+  sources =
     assert lib.assertMsg (herdrTag == "v${herdrVersion}")
       "the herdr input is pinned to ${herdrTag}, but its source builds herdr ${herdrVersion}; pin the input to the v${herdrVersion} tag";
+    assert lib.assertMsg (homeManagerRelease == lib.trivial.release)
+      "the home-manager input is release ${homeManagerRelease}, but nixpkgs is ${lib.trivial.release}; pin home-manager to a commit from the nixpkgs lock's day";
     {
+      # Only the image's /etc carries the commit; the packages don't.
+      macro.box.revision = inputs.self.rev or inputs.self.dirtyRev or null;
       macro.box.herdrSource = inputs.herdr;
+      # Teammates' own tools (`_home.nix`).
+      macro.box.home.homeManager = inputs.home-manager;
     };
   guest =
     module:
@@ -26,10 +35,11 @@ let
         inherit system;
         modules = [
           module
-          herdr
+          sources
           {
-            macro.box.macrod = self'.packages.macrod;
-            macro.box.harnessd.package = self'.packages.harnessd;
+            macro.box.macrod = self'.packages.macro-box-macrod;
+            macro.box.harnessd.package = self'.packages.macro-box-harnessd;
+            macro.box.agent.guest.package = self'.packages.macro-box-teammate-guest;
           }
         ];
       }
@@ -40,14 +50,19 @@ let
     imports = [ image ];
     macro.box.agentMode = true;
   };
-  machine = guest ./_image.nix;
   container = guest ./_container.nix;
-  agentMachine = guest (agentMode ./_image.nix);
+  firecracker = guest {
+    imports = [ ./_firecracker.nix ];
+    macro.box.firecracker.guestAgent = withSystem system (
+      { self', ... }: self'.packages.firecracker-guest-agent
+    );
+  };
   agentContainer = guest (agentMode ./_container.nix);
-  box = machine.config.macro.box;
+  box = container.config.macro.box;
 in
 {
-  flake.nixosConfigurations.macro-box = machine;
+  flake.nixosConfigurations.macro-box = container;
+  flake.nixosConfigurations.macro-box-firecracker = firecracker;
 
   perSystem =
     {
@@ -58,19 +73,13 @@ in
       ...
     }:
     let
-      # What `incus image import` takes.
-      incusImage =
-        name: nixos:
-        pkgs.runCommand name { } ''
-          mkdir $out
-          ln -s ${nixos.config.system.build.metadata}/tarball/*.tar.xz $out/metadata.tar.xz
-          ln -s ${nixos.config.system.build.qemuImage}/nixos.qcow2 $out/disk.qcow2
-        '';
-      # `docker load < result` → <name>:latest; run as DockerFleet does
-      # (AGENTS.md).
+      # A script that streams the uncompressed image: `$(nix build
+      # --print-out-paths .#<attribute>) | docker load` → <name>:latest; run as
+      # DockerFleet does (AGENTS.md). No tarball lands in the store, and
+      # nothing gzips layers that `docker load` unpacks again.
       dockerImage =
         name: nixos:
-        pkgs.dockerTools.buildLayeredImage {
+        pkgs.dockerTools.streamLayeredImage {
           inherit name;
           tag = "latest";
           includeNixDB = true;
@@ -84,16 +93,38 @@ in
             StopSignal = "SIGRTMIN+3";
           };
         };
+      # What the Firecracker host boots: `vmlinux`, `rootfs.ext4` (the first
+      # drive) and `boot_args`.
+      firecrackerImage =
+        name: nixos:
+        let
+          rootfs = import "${inputs.nixpkgs}/nixos/lib/make-disk-image.nix" {
+            inherit pkgs lib;
+            inherit (nixos) config;
+            partitionTableType = "none";
+            installBootLoader = false;
+            format = "raw";
+            additionalSpace = "2G";
+            baseName = "rootfs";
+          };
+        in
+        pkgs.runCommand name { } ''
+          mkdir $out
+          ln -s ${nixos.config.boot.kernelPackages.kernel.dev}/vmlinux $out/vmlinux
+          ln -s ${rootfs}/rootfs.img $out/rootfs.ext4
+          echo ${lib.escapeShellArg (lib.concatStringsSep " " nixos.config.macro.box.firecracker.kernelParams)} > $out/boot_args
+        '';
     in
     {
       packages = lib.optionalAttrs (system == "x86_64-linux") {
         macro-box-claude-code = box.claudeCode;
         macro-box-claude-agent-acp = box.claudeAgentAcp;
-        macro-agent-runtime = box.agent.runtime;
+        # This tree's runtime, which main releases; images carry none (the
+        # teammate guest daemon installs the environment's desired release).
+        macro-agent-runtime = import ./_agent-runtime.nix { inherit (container) pkgs; };
         macro-box-computer-use-linux = box.agent.computerUse.package;
-        macro-box-incus = incusImage "macro-box-incus" machine;
         macro-box-docker = dockerImage "macro-box" container;
-        macro-box-agent = incusImage "macro-box-agent" agentMachine;
+        macro-box-firecracker = firecrackerImage "macro-box-firecracker" firecracker;
         macro-box-agent-docker = dockerImage "macro-box-agent" agentContainer;
       };
       checks = lib.optionalAttrs (system == "x86_64-linux") {
@@ -129,14 +160,72 @@ in
           guest = {
             imports = [
               ./_guest.nix
-              herdr
+              sources
+            ];
+            # Never written, so enrollment fails with its reason.
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
+          runtime = self'.packages.macro-agent-runtime;
+        };
+        macro-box-desktop = import ./_desktop-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              sources
+            ];
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
+        };
+        macro-box-home = import ./_home-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              sources
+            ];
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
+          homeManager = inputs.home-manager;
+        };
+        macro-box-guest = import ./_guest-daemon-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              sources
+            ];
+            macro.box.enrollFrom = lib.mkDefault "file:/run/macro/enrollment.json";
+          };
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
+        };
+        macro-box-firecracker-restore = import ./_firecracker-test.nix {
+          inherit pkgs;
+          guest = {
+            imports = [
+              ./_guest.nix
+              sources
             ];
           };
-          inherit (self'.packages) macrod harnessd;
+          macrod = self'.packages.macro-box-macrod;
+          harnessd = self'.packages.macro-box-harnessd;
+          teammateGuest = self'.packages.macro-box-teammate-guest;
         };
         macro-box-claude-wrapper = import ./_claude-wrapper-test.nix { inherit pkgs; };
-        # start-agent's boot (lock adoption, rollback) and agent-stopped's
-        # failure count, against local git repositories.
+        # start-agent's boot (runtime selection, rollback) and agent-stopped's
+        # failure count, against local git repositories; and
+        # macro-agent-people on this tree's runtime.
         macro-box-boot =
           pkgs.runCommand "macro-box-boot"
             {
@@ -150,7 +239,19 @@ in
                 pkgs.gnugrep
               ];
             }
-            "bash ${./files}/test-start-agent.sh && touch $out";
+            ''
+              bash ${./files}/test-start-agent.sh
+              bash ${./files}/test-agent-people.sh \
+                ${lib.getExe (import ./_agent-bun.nix { inherit pkgs; })} \
+                ${self'.packages.macro-agent-runtime}
+              touch $out
+            '';
+        macro-box-agent-xgate = pkgs.runCommand "macro-box-agent-xgate" {
+          nativeBuildInputs = [ pkgs.python3 ];
+        } "python3 -I ${./files}/test-macro-agent-xgate.py ${./files}/macro-agent-xgate.py && touch $out";
+        macro-box-agent-cdpgate = pkgs.runCommand "macro-box-agent-cdpgate" {
+          nativeBuildInputs = [ pkgs.python3 ];
+        } "python3 -I ${./files}/test-macro-agent-cdpgate.py ${./files}/macro-agent-cdpgate.py && touch $out";
       };
     };
 }

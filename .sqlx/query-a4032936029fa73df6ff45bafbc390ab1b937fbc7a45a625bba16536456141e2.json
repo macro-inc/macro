@@ -1,0 +1,42 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH previous AS MATERIALIZED (\n                   SELECT manually_created, first_interaction, last_interaction, linkedin_url\n                   FROM crm_contacts WHERE id = $1\n               ), span AS (\n                   SELECT MIN(first_interaction) AS first_at, MAX(last_interaction) AS last_at\n                   FROM crm_contacts WHERE id = ANY($2) OR id = $1\n               ), updated AS (\n                   UPDATE crm_contacts SET manually_created = TRUE,\n                       first_interaction = (SELECT first_at FROM span),\n                       last_interaction = (SELECT last_at FROM span),\n                       linkedin_url = $3,\n                       updated_at = NOW()\n                   WHERE id = $1\n               )\n               SELECT manually_created, first_interaction, last_interaction, linkedin_url\n               FROM previous",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "manually_created",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "first_interaction",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 2,
+        "name": "last_interaction",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 3,
+        "name": "linkedin_url",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "a4032936029fa73df6ff45bafbc390ab1b937fbc7a45a625bba16536456141e2"
+}

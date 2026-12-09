@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import type { OutOfOfficeAutoDeclineMode } from '@service-calendar/generated/schemas/outOfOfficeAutoDeclineMode';
 import type { EventType } from '@service-storage/generated/schemas/eventType';
 import { match } from 'ts-pattern';
@@ -46,19 +47,12 @@ export function outOfOfficeNoticeFor(
   declineMessage?: string | null
 ): OutOfOfficeNotice {
   const effect = match(autoDeclineMode ?? 'decline_none')
-    .with(
-      'decline_all_conflicting_invitations',
-      () =>
-        'Your calendar will show you as away and automatically decline all conflicting invitations.'
+    .with('decline_all_conflicting_invitations', () =>
+      t('calendar.outOfOfficeDeclinesAll')
     )
-    .with(
-      'decline_only_new_conflicting_invitations',
-      () =>
-        'Your calendar will show you as away and automatically decline newly received conflicting invitations.'
+    .with('decline_only_new_conflicting_invitations', () =>
+      t('calendar.outOfOfficeDeclinesNew')
     )
-    .otherwise(
-      () =>
-        'Your calendar will show you as away for this time; conflicting invitations are left untouched.'
-    );
+    .otherwise(() => t('calendar.outOfOfficeDeclinesNone'));
   return { effect, declineMessage: declineMessage?.trim() || undefined };
 }

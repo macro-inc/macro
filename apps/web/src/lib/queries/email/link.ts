@@ -1,14 +1,18 @@
+import { t } from '@app/lib/i18n';
+import { toast } from '@core/component/Toast/Toast';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
+import { fetchEmailConnectionProviders } from '@queries/auth/outlook-link';
 import { invalidateUserInfo } from '@queries/auth/user-info';
 import { invalidateCalendarViews } from '@queries/calendar/sync';
 import { queryClient } from '@queries/client';
+import { revalidateMailFolderLists } from '@queries/soup/graphql/mail-list-revalidation';
 import { invalidateAllSoup } from '@queries/soup/normalized-cache';
 import { emailClient } from '@service-email/client';
 import type { ListLinksResponse } from '@service-email/generated/schemas';
-import { useMutation, useQuery } from '@tanstack/solid-query';
+import { type Query, useMutation, useQuery } from '@tanstack/solid-query';
 import { type Accessor, createMemo } from 'solid-js';
 import {
   assertQueryAccount,
@@ -21,9 +25,19 @@ import { useQueryAccount } from '../auth/use-query-account';
 import { queryReadyGate } from '../gate';
 import { type MutationCallbacks, withCallbacks } from '../utils';
 import { emailKeys } from './keys';
+import {
+  beginInboxRemoval,
+  finishedRemovals,
+  rememberInboxRemoval,
+  rollbackInboxRemoval,
+  usableLinks,
+  withInboxRemovals,
+  withInboxRemoved,
+} from './link-removal';
 import { refreshMailAccounts } from './mail-accounts';
 
 const LINK_STALE_TIME = 5 * 60 * 1000;
+const REMOVAL_REFETCH_INTERVAL = 30 * 1000;
 
 const HEALTH_PROBE_STALE_TIME = 15 * 60 * 1000;
 
@@ -57,28 +71,137 @@ export function useInboxHealthProbeQuery() {
   return useQuery(() => inboxHealthQueryOptions(account()));
 }
 
+function copyLinksForReconcile(links: ListLinksResponse): ListLinksResponse {
+  return structuredClone(links);
+}
+
+function copyUsableLinksForReconcile(
+  links: ListLinksResponse
+): ListLinksResponse {
+  const copy = copyLinksForReconcile(links);
+  copy.links = usableLinks(copy.links);
+  return copy;
+}
+
+/**
+ * Announces successful removals initiated in this tab once deletion finishes.
+ * Other tabs and devices only refresh their lists.
+ */
+function announceFinishedRemovals(
+  account: QueryAccount,
+  next: ListLinksResponse
+): void {
+  for (const link of finishedRemovals(queryClient, account, next)) {
+    toast.success(t('emailAccounts.removed', { address: link.email_address }));
+  }
+}
+
 export function emailLinksQueryOptions(
   account: QueryAccount | undefined,
   enabled: boolean
 ) {
+  const queryKey = emailKeys.links(account?.userId).queryKey;
   return {
-    queryKey: emailKeys.links(account?.userId).queryKey,
+    queryKey,
     queryFn: async ({ signal }: { signal: AbortSignal }) => {
       assertQueryAccount(account);
       signal.throwIfAborted();
       const links = await throwOnErr(() => emailClient.getLinks());
       signal.throwIfAborted();
       assertQueryAccount(account);
-      return links;
+      announceFinishedRemovals(account, links);
+      const listed = new Set(links.links.map((link) => link.id));
+      const removalFinished = queryClient
+        .getQueryData<ListLinksResponse>(queryKey)
+        ?.links.some(
+          (link) =>
+            link.removing &&
+            link.macro_id === account.userId &&
+            !listed.has(link.id)
+        );
+      // A recovery read also settles Mail's separate account list. Refresh
+      // only on completion, not on every interval while deletion continues.
+      if (removalFinished)
+        fireAndForget(
+          refreshSenderCatalog({ afterPending: true }),
+          'email-link-removal-complete'
+        );
+      return withInboxRemovals(queryClient, account, links);
     },
     enabled: !!account && enabled,
     staleTime: LINK_STALE_TIME,
     refetchOnWindowFocus: 'always' as const,
+    // Recover a missed completion event without polling ordinary inbox lists.
+    // Use the raw list: most observers select out removing inboxes.
+    refetchInterval: (query: Query<ListLinksResponse>) =>
+      account &&
+      isCurrentQueryAccount(account) &&
+      query.state.data?.links.some(
+        (link) => link.removing && link.macro_id === account.userId
+      )
+        ? REMOVAL_REFETCH_INTERVAL
+        : false,
   };
 }
-export function useEmailLinksQuery(enabled: Accessor<boolean> = queryEnabled) {
+/**
+ * The viewer's inboxes. An inbox being removed is left out, so nothing can
+ * send from it, pick it or open it while its data is deleted; Email settings
+ * passes `includeRemoving` to show it with its removal state.
+ */
+export function useEmailLinksQuery(
+  enabled: Accessor<boolean> = queryEnabled,
+  options: { includeRemoving?: boolean } = {}
+) {
   const account = useQueryAccount();
-  return useQuery(() => emailLinksQueryOptions(account(), enabled()));
+  return useQuery(() => ({
+    ...emailLinksQueryOptions(account(), enabled()),
+    // Startup recovery and focus refreshes must preserve the open inbox editor.
+    // Reconciling mutates the observed data in place, and an observer keeps
+    // that data across an account switch, so it works on a private copy and
+    // never on another account's cached entry. Other readers of these options
+    // do not reconcile.
+    select: options.includeRemoving
+      ? copyLinksForReconcile
+      : copyUsableLinksForReconcile,
+    reconcile: 'id' as const,
+  }));
+}
+
+export function inboxSuggestionQueryOptions(
+  viewer: QueryAccount | undefined,
+  enabled: boolean
+) {
+  return {
+    queryKey: emailKeys.inboxSuggestion(viewer?.userId, viewer?.session)
+      .queryKey,
+    queryFn: async ({ signal }: { signal: AbortSignal }) => {
+      assertQueryAccount(viewer);
+      const suggestion = await throwOnErr(() =>
+        emailClient.imapSuggestion(signal)
+      );
+      assertQueryAccount(viewer);
+      // An MX hint identifies hosting, not permission to enroll with OAuth.
+      // Use the same capability policy as the generic provider chooser.
+      if (suggestion.offer === 'gmail' || suggestion.offer === 'outlook') {
+        const providers = await fetchEmailConnectionProviders();
+        assertQueryAccount(viewer);
+        const available =
+          suggestion.offer === 'gmail'
+            ? providers.gmail !== false
+            : providers.outlook;
+        if (!available) return { ...suggestion, offer: 'none' as const };
+      }
+      return suggestion;
+    },
+    enabled: !!viewer && enabled,
+    staleTime: LINK_STALE_TIME,
+  };
+}
+
+/** Offer the signed-in address only after the caller has established that it needs an inbox. */
+export function useInboxSuggestion(enabled: Accessor<boolean>) {
+  const account = useQueryAccount();
+  return useQuery(() => inboxSuggestionQueryOptions(account(), enabled()));
 }
 
 /**
@@ -174,9 +297,11 @@ export function useNonPrimaryEmailLinkIdHeader() {
     nonPrimaryEmailLinkIdHeader(linkId, primaryLinkId());
 }
 
-async function refreshSenderCatalog(): Promise<void> {
+async function refreshSenderCatalog(options?: {
+  afterPending?: boolean;
+}): Promise<void> {
   try {
-    await refreshMailAccounts();
+    await refreshMailAccounts(undefined, options);
   } catch (error) {
     Telemetry.error(error);
   }
@@ -249,7 +374,9 @@ export function useDisableCalendarMutation(
   }));
 }
 
-type RemoveInboxContext = { previousLinks: ListLinksResponse | undefined };
+type RemoveInboxContext = {
+  removal: ReturnType<typeof beginInboxRemoval> | undefined;
+};
 type RemoveInboxCallbacks = MutationCallbacks<
   void,
   Error,
@@ -258,9 +385,11 @@ type RemoveInboxCallbacks = MutationCallbacks<
 >;
 
 /**
- * Removes a linked inbox, optimistically dropping its row from the cached links
- * list so the change is reflected immediately. Rolls the cache back on failure
- * and reconciles with the server on success.
+ * Removes a linked inbox. The viewer's own inbox is deleted in the background,
+ * which can take minutes or hours, so its row is marked as removing, as the
+ * server will report it until it is gone; an inbox shared with the viewer goes
+ * at once. Rolls the cache back on failure and reconciles with the server
+ * after either outcome.
  */
 export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
   const account = useQueryAccount();
@@ -268,7 +397,12 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
     meta: { queryAccount: account() },
     mutationFn: async (linkId: string, context) => {
       assertQueryAccount(mutationQueryAccount(context));
-      await throwOnErr(() => emailClient.deleteLink({ linkId }));
+      await Telemetry.span('email.link.remove', async (span) => {
+        span.setAttr('email.link.id', linkId);
+        await span.run(() =>
+          throwOnErr(() => emailClient.deleteLink({ linkId }))
+        );
+      });
     },
 
     ...withCallbacks<void, Error, string, RemoveInboxContext>(
@@ -279,44 +413,70 @@ export function useRemoveInboxMutation(callbacks?: RemoveInboxCallbacks) {
           const key = emailKeys.links(owner.userId).queryKey;
           await queryClient.cancelQueries({ queryKey: key });
           assertQueryAccount(owner);
-          const previousLinks =
-            queryClient.getQueryData<ListLinksResponse>(key);
+          const link = queryClient
+            .getQueryData<ListLinksResponse>(key)
+            ?.links.find((entry) => entry.id === linkId);
+          const removal = link
+            ? beginInboxRemoval(queryClient, owner, link)
+            : undefined;
           queryClient.setQueryData<ListLinksResponse>(key, (old) =>
             old
               ? {
                   ...old,
-                  links: old.links.filter((link) => link.id !== linkId),
+                  links: withInboxRemoved(old.links, linkId, owner.userId),
                 }
               : undefined
           );
 
-          return { previousLinks };
+          return { removal };
         },
 
-        onSuccess: async (_data, _linkId, _result, context) => {
-          if (!isCurrentQueryAccount(mutationQueryAccount(context))) return;
-          // Owned inboxes are torn down asynchronously, so the row still appears
-          // in GET /email/links for a short window after the 204. Refetching links
-          // here would resurrect the optimistically-removed row; instead leave the
-          // optimistic cache in place and let the next focus refetch reconcile once
-          // teardown completes.
-          //
+        onSuccess: async (_data, _linkId, result, context) => {
+          const owner = mutationQueryAccount(context);
+          if (!isCurrentQueryAccount(owner)) return;
+          const removed = result?.removal?.link;
+          if (removed) {
+            if (removed.macro_id === owner.userId) {
+              rememberInboxRemoval(queryClient, owner, removed);
+            } else {
+              toast.success('Inbox removed');
+            }
+          }
+          // The server now reports an owned inbox as removing until its
+          // teardown finishes, and a delegated one as gone. Reading it again
+          // also moves the GraphQL account catalog (Mail's account list and
+          // From) to that state.
+          invalidateEmailLinks(owner);
           // Clears a delegated inbox's threads immediately (its removal is a
           // synchronous edge drop). An owned inbox is torn down asynchronously,
           // so its threads are dropped when the `refresh_email` `link_removed`
           // event arrives after teardown — refetching now would race that.
           invalidateAllSoup();
+          // The same holds for the Spam and Trash server pages: read them now only
+          // for an inbox that is not known to be the viewer's own.
+          if (removed?.macro_id !== owner.userId) {
+            fireAndForget(revalidateMailFolderLists(), 'email-link-remove');
+          }
           await invalidateUserInfo();
         },
 
         onError: (_error, _linkId, result, context) => {
+          result?.removal?.finish();
           const owner = mutationQueryAccount(context);
-          if (result?.previousLinks && isCurrentQueryAccount(owner)) {
-            queryClient.setQueryData(
+          const removed = result?.removal?.link;
+          if (removed && isCurrentQueryAccount(owner)) {
+            queryClient.setQueryData<ListLinksResponse>(
               emailKeys.links(owner.userId).queryKey,
-              result.previousLinks
+              (current) =>
+                current &&
+                rollbackInboxRemoval(queryClient, owner, current, removed)
             );
+            // Another tab may have disconnected this inbox since the snapshot.
+            invalidateEmailLinks(owner);
           }
+        },
+        onSettled: (_data, _error, _linkId, result) => {
+          result?.removal?.finish();
         },
       },
       callbacks

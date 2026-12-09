@@ -85,30 +85,18 @@ snapshots:
       start: 4
       end: 55
   ? |
-    use calendar_events::outbound::google::GoogleCalendarClient;
+    use calendar_events_outbound::google::GoogleCalendarClient;
   : labels:
-    - source: calendar_events::outbound::google::GoogleCalendarClient
+    - source: calendar_events_outbound::google::GoogleCalendarClient
       style: primary
       start: 4
-      end: 59
+      end: 58
   ? |
-    use calendar_events::{outbound::google::GoogleCalendarClient};
+    use calendar_events_outbound::{google::GoogleCalendarClient};
   : labels:
-    - source: calendar_events::{outbound::google::GoogleCalendarClient}
+    - source: calendar_events_outbound::{google::GoogleCalendarClient}
       style: primary
       start: 4
-      end: 61
-    - source: calendar_events
-      style: secondary
-      start: 4
-      end: 19
-    - source: outbound::google::GoogleCalendarClient
-      style: secondary
-      start: 22
-      end: 60
-    - source: outbound::google::GoogleCalendarClient
-      style: secondary
-      start: 22
       end: 60
   ? |
     use connection_gateway_client::Client;
@@ -234,76 +222,26 @@ snapshots:
       start: 4
       end: 43
   ? |
-    use email::outbound::EmailPgRepo;
+    use email_api_client_outbound::*;
   : labels:
-    - source: email::outbound::EmailPgRepo
+    - source: email_api_client_outbound::*
       style: primary
       start: 4
       end: 32
   ? |
-    use email::{outbound::EmailPgRepo};
+    use email_api_client_outbound::{OutlookApiClientRepository};
   : labels:
-    - source: email::{outbound::EmailPgRepo}
+    - source: email_api_client_outbound::{OutlookApiClientRepository}
       style: primary
       start: 4
-      end: 34
-    - source: email
-      style: secondary
-      start: 4
-      end: 9
-    - source: outbound::EmailPgRepo
-      style: secondary
-      start: 12
-      end: 33
-    - source: outbound::EmailPgRepo
-      style: secondary
-      start: 12
-      end: 33
+      end: 59
   ? |
-    use email_api_client::*;
+    use email_api_client_outbound::{gmail, GmailApiClientRepository as Provider};
   : labels:
-    - source: email_api_client::*
+    - source: email_api_client_outbound::{gmail, GmailApiClientRepository as Provider}
       style: primary
       start: 4
-      end: 23
-  ? |
-    use email_api_client::{OutlookApiClientRepository};
-  : labels:
-    - source: email_api_client::{OutlookApiClientRepository}
-      style: primary
-      start: 4
-      end: 50
-    - source: email_api_client
-      style: secondary
-      start: 4
-      end: 20
-    - source: OutlookApiClientRepository
-      style: secondary
-      start: 23
-      end: 49
-    - source: OutlookApiClientRepository
-      style: secondary
-      start: 23
-      end: 49
-  ? |
-    use email_api_client::{domain::models::EmailApiError, GmailApiClientRepository as Provider};
-  : labels:
-    - source: email_api_client::{domain::models::EmailApiError, GmailApiClientRepository as Provider}
-      style: primary
-      start: 4
-      end: 91
-    - source: email_api_client
-      style: secondary
-      start: 4
-      end: 20
-    - source: GmailApiClientRepository as Provider
-      style: secondary
-      start: 54
-      end: 90
-    - source: GmailApiClientRepository as Provider
-      style: secondary
-      start: 54
-      end: 90
+      end: 76
   ? |
     use email_db_client::Client;
   : labels:
@@ -311,6 +249,20 @@ snapshots:
       style: primary
       start: 4
       end: 27
+  ? |
+    use email_outbound::EmailPgRepo;
+  : labels:
+    - source: email_outbound::EmailPgRepo
+      style: primary
+      start: 4
+      end: 31
+  ? |
+    use email_outbound::{EmailPgRepo};
+  : labels:
+    - source: email_outbound::{EmailPgRepo}
+      style: primary
+      start: 4
+      end: 33
   ? |
     use gmail_client::Client;
   : labels:

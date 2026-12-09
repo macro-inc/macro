@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM \"UserHistory\" WHERE \"itemId\" = $1",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "3927a632559171ffe5e84bfffc05783d53b3bf6e7f2931414a19ac107353dfac"
+}

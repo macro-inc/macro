@@ -123,6 +123,20 @@ pub enum Port {
     /// The Outlook emulator: Microsoft's sign-in page for the browser, and
     /// its control API.
     OutlookEmulator = 8481,
+    /// The model emulator's control API, where a test scripts the assistant's
+    /// model.
+    ModelEmulator = 8482,
+    /// The fake deadsimple.email API agent mailboxes use on a stack without
+    /// a provider key: its outbox and outside-mail delivery for demos.
+    AgentMailboxFakeVendor = 8483,
+    /// The CapSolver emulator's control API, where a test scripts CAPTCHA
+    /// outcomes.
+    CapsolverEmulator = 8484,
+    /// `event_stream_service`: the live event streams behind `/dss/events`.
+    EventStream = 8113,
+    /// The local connector service's public pages (`MACRO_LOCAL_CONNECTOR`):
+    /// its issuer, where the browser consents.
+    Connector = 8485,
 }
 
 impl Port {

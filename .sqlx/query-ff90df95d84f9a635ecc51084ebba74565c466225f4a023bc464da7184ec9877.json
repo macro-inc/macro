@@ -1,0 +1,30 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT\n            newer.provider_label_id AS \"provider_label_id!\",\n            COUNT(DISTINCT newer.message_id) AS \"messages!\"\n        FROM email_gmail_pending_label_writes mine\n        JOIN email_gmail_pending_label_writes newer\n            ON newer.message_id = mine.message_id\n            AND newer.provider_label_id = ANY($3)\n            AND newer.seq > mine.seq\n            AND newer.expires_at > now()\n        WHERE mine.message_id = ANY($1) AND mine.write_id = $2\n        GROUP BY newer.provider_label_id\n        ORDER BY newer.provider_label_id\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "provider_label_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "messages!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null
+    ]
+  },
+  "hash": "ff90df95d84f9a635ecc51084ebba74565c466225f4a023bc464da7184ec9877"
+}

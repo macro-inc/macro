@@ -78,6 +78,16 @@ export type SplitPanePolicy = PanePolicy<Entry, SplitLocation>;
 export type SplitCloseAction = CloseAction<Entry, SplitLocation>;
 export type RouterPanes = Panes<Entry, SplitLocation>;
 
+export type SplitCloseOptions = {
+  /** Replace the current browser entry instead of adding one. */
+  replace?: boolean;
+  /**
+   * The closed pane's entries showing something gone: Back and Forward pass
+   * over browser entries that show them, as after `removeEntries`.
+   */
+  forget?: (entry: Entry) => boolean;
+};
+
 export type SplitNavigateOptions = EntryOptions & {
   replace?: boolean;
   search?: Readonly<Record<string, SplitSearchUpdate>>;
@@ -107,6 +117,8 @@ export type LeaveGuard = (context: LeaveGuardContext) => MaybePromise<boolean>;
 export type LeaveGuardOptions = {
   /** Also check changes to these search namespaces while the view stays mounted. */
   search?: readonly string[];
+  /** Also guard opening or replacing a child route while this view stays mounted. */
+  descendants?: boolean;
 };
 
 export type RouteMatchInfo = {

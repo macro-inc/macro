@@ -1,3 +1,4 @@
+import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
 import type { DatabaseOp } from '@core/database-sql/generated/types';
 import { throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
@@ -93,6 +94,13 @@ export function usePipelineTableQuery(
   );
 }
 
+function compareViews(left: DatabaseView, right: DatabaseView): number {
+  if (left.position !== right.position)
+    return left.position < right.position ? -1 : 1;
+  if (left.id !== right.id) return left.id < right.id ? -1 : 1;
+  return 0;
+}
+
 /**
  * Stored views of a pipeline's table, written as database view ops through the
  * pipeline's own endpoint. Its storage database is not the viewer's to address.
@@ -111,6 +119,13 @@ export function createPipelineViews(
     order: string,
     write: () => ResultAsync<Value, DatabaseOpFailure>
   ) => new ResultAsync(writes.run(order, async () => await write()));
+  const latestUpdates = new Map<string, number>();
+  const confirmedViews = new Map<string, DatabaseView>();
+  let updateSequence = 0;
+  const cachedView = (viewId: string) =>
+    deps.client
+      .getQueryData<TableDetail>(key)
+      ?.views.find((existing) => existing.id === viewId);
   const patchViews = (change: (views: DatabaseView[]) => DatabaseView[]) =>
     deps.client.setQueryData<TableDetail>(
       key,
@@ -122,12 +137,13 @@ export function createPipelineViews(
         ? views.map((existing) => (existing.id === view.id ? view : existing))
         : [...views, view]
     );
-  const apply = (ops: DatabaseOp[]) =>
+  const apply = (ops: DatabaseOp[], onFailure?: () => void) =>
     deps.storage
       .applyCrmPipelineOps(pipeline.id, { ops })
       .map((response) => response.results)
       .mapErr(([error]): DatabaseOpFailure => ({ kind: 'ops', error }))
       .orElse((failure) => {
+        onFailure?.();
         // A refusal shows what is stored instead of what was patched in.
         deps.client.invalidateQueries({ queryKey: key });
         return errAsync(failure);
@@ -147,16 +163,46 @@ export function createPipelineViews(
   });
 
   /** A batch adding a column and then changing `view`. */
-  const withColumn = (view: DatabaseView, ops: DatabaseOp[]) =>
-    inOrder(view.id, () =>
-      apply(ops)
+  const withColumn = (view: DatabaseView, ops: DatabaseOp[]) => {
+    const canCache = captureQueryAuthorization();
+    const sequence = ++updateSequence;
+    latestUpdates.set(view.id, sequence);
+    const isLatest = () => latestUpdates.get(view.id) === sequence;
+    if (!confirmedViews.has(view.id)) {
+      confirmedViews.set(view.id, cachedView(view.id) ?? view);
+    }
+    const rollback = () => {
+      if (!isLatest()) return;
+      const saved = confirmedViews.get(view.id);
+      latestUpdates.delete(view.id);
+      confirmedViews.delete(view.id);
+      if (!canCache() || !saved) return;
+      patchViews((views) =>
+        views.map((existing) => (existing.id === saved.id ? saved : existing))
+      );
+    };
+    return inOrder(view.id, () =>
+      apply(ops, rollback)
         .andThen(lastView)
         .map((stored) => {
-          upsert(stored);
-          // The new column arrives with the table read.
-          deps.client.invalidateQueries({ queryKey: key });
+          if (isLatest()) {
+            latestUpdates.delete(view.id);
+            confirmedViews.delete(view.id);
+            if (canCache()) upsert(stored);
+          } else if (canCache()) {
+            confirmedViews.set(view.id, stored);
+          }
+          if (canCache()) {
+            // The new column arrives with the table read.
+            deps.client.invalidateQueries({ queryKey: key });
+          }
+        })
+        .mapErr((failure) => {
+          rollback();
+          return failure;
         })
     );
+  };
 
   return {
     /**
@@ -168,6 +214,7 @@ export function createPipelineViews(
       input: NewView,
       columns: readonly DatabaseViewColumn[]
     ) {
+      const canCache = captureQueryAuthorization();
       const viewId = uuidv7();
       const created = (layout: DatabaseView['layout']): DatabaseOp[] => [
         {
@@ -210,27 +257,60 @@ export function createPipelineViews(
         .exhaustive(() => created({ kind: 'table', columns: [] }));
       return inOrder(listKey, () => apply(ops).andThen(lastView)).map(
         (view) => {
-          upsert(view);
+          if (canCache()) upsert(view);
           return view;
         }
       );
     },
     update(view: DatabaseView, change: ViewChange) {
+      const canCache = captureQueryAuthorization();
+      const sequence = ++updateSequence;
+      latestUpdates.set(view.id, sequence);
+      const isLatest = () => latestUpdates.get(view.id) === sequence;
+      if (!confirmedViews.has(view.id)) {
+        confirmedViews.set(view.id, cachedView(view.id) ?? view);
+      }
       patchViews((views) =>
         views.map((existing) =>
           existing.id === view.id ? { ...existing, ...change } : existing
         )
       );
+      const rollback = () => {
+        if (!isLatest()) return;
+        const saved = confirmedViews.get(view.id);
+        latestUpdates.delete(view.id);
+        confirmedViews.delete(view.id);
+        if (!canCache() || !saved) return;
+        patchViews((views) =>
+          views.map((existing) => (existing.id === saved.id ? saved : existing))
+        );
+      };
       return inOrder(view.id, () =>
-        apply([
-          {
-            kind: 'view',
-            table: view.tableId,
-            view: view.id,
-            change: { kind: 'update', ...change },
-          },
-        ]).andThen(lastView)
-      ).map(upsert);
+        apply(
+          [
+            {
+              kind: 'view',
+              table: view.tableId,
+              view: view.id,
+              change: { kind: 'update', ...change },
+            },
+          ],
+          rollback
+        ).andThen(lastView)
+      )
+        .map((stored) => {
+          if (isLatest()) {
+            latestUpdates.delete(view.id);
+            confirmedViews.delete(view.id);
+            if (canCache()) upsert(stored);
+          } else if (canCache()) {
+            confirmedViews.set(view.id, stored);
+          }
+        })
+        .mapErr((failure) => {
+          rollback();
+          return failure;
+        });
     },
     /** Lay a view out as a board grouped by a new Status column, in one batch. */
     showAsBoardWithStatusColumn(
@@ -253,25 +333,67 @@ export function createPipelineViews(
       );
     },
     remove(view: DatabaseView) {
+      const canCache = captureQueryAuthorization();
+      const sequence = ++updateSequence;
+      latestUpdates.set(view.id, sequence);
+      const isLatest = () => latestUpdates.get(view.id) === sequence;
+      if (!confirmedViews.has(view.id)) {
+        confirmedViews.set(view.id, cachedView(view.id) ?? view);
+      }
       patchViews((views) =>
         views.filter((existing) => existing.id !== view.id)
       );
+      const rollback = () => {
+        if (!isLatest()) return;
+        const saved = confirmedViews.get(view.id);
+        latestUpdates.delete(view.id);
+        confirmedViews.delete(view.id);
+        if (!canCache() || !saved) return;
+        patchViews((views) => {
+          if (views.some((existing) => existing.id === saved.id))
+            return views.map((existing) =>
+              existing.id === saved.id ? saved : existing
+            );
+          const next = [...views];
+          const at = next.findIndex(
+            (existing) => compareViews(saved, existing) < 0
+          );
+          if (at < 0) next.push(saved);
+          else next.splice(at, 0, saved);
+          return next;
+        });
+      };
       return inOrder(view.id, () =>
-        apply([
-          {
-            kind: 'view',
-            table: view.tableId,
-            view: view.id,
-            change: { kind: 'delete' },
-          },
-        ])
-      ).map(() => undefined);
+        apply(
+          [
+            {
+              kind: 'view',
+              table: view.tableId,
+              view: view.id,
+              change: { kind: 'delete' },
+            },
+          ],
+          rollback
+        )
+      )
+        .map(() => {
+          if (isLatest()) {
+            latestUpdates.delete(view.id);
+            confirmedViews.delete(view.id);
+          }
+          return undefined;
+        })
+        .mapErr((failure) => {
+          rollback();
+          return failure;
+        });
     },
     /** Move a stored board's card, which also sets its row's grouping cell. */
     moveCard(
       view: DatabaseView,
       move: CardMove
     ): ResultAsync<CardMoved, DatabaseOpFailure> {
+      const canCache = captureQueryAuthorization();
       const positionsKey = crmKeys.pipelinePositions(
         pipeline.id,
         view.id
@@ -313,9 +435,10 @@ export function createPipelineViews(
         return ResultAsync.fromSafePromise(
           deps.client.cancelQueries({ queryKey: positionsKey })
         ).map(() => {
-          deps.client.setQueryData<CardPosition[]>(positionsKey, (current) =>
-            withPositions(current ?? [], moved.positions)
-          );
+          if (canCache())
+            deps.client.setQueryData<CardPosition[]>(positionsKey, (current) =>
+              withPositions(current ?? [], moved.positions)
+            );
           return moved;
         });
       });

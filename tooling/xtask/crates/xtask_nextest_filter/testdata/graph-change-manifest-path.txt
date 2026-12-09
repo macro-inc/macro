@@ -1,0 +1,1 @@
+crates/email/email_validator/Cargo.toml

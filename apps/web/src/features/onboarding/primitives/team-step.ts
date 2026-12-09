@@ -1,3 +1,4 @@
+import { createCopyState } from '@ui/utils/create-copy-state';
 import { createEffect, createSignal } from 'solid-js';
 import type {
   Loadable,
@@ -56,8 +57,9 @@ export function createTeamStep(
     if (joining()) return;
     setJoining(true);
     try {
-      await context.joinTeam(inviteId);
-      context.track('onboarding_v4_team', { action: 'joined_invite' });
+      const joined = await context.joinTeam(inviteId);
+      if (joined)
+        context.track('onboarding_v4_team', { action: 'joined_invite' });
     } catch {
       // The capability reports its own failure; the invite stays offered.
     } finally {
@@ -229,20 +231,35 @@ export function createReferralForm(
     options.onSent();
   };
 
-  const copyLink = async () => {
-    if (copying()) return;
-    setCopying(true);
-    try {
-      await context.copyReferralLink();
-      context.track('onboarding_v4_team', { action: 'referral_link_copied' });
-    } catch {
-      // The capability reports its own failure.
-    } finally {
-      setCopying(false);
-    }
-  };
+  // The copy button turns its icon into a check once the link is copied.
+  const referralCopy = createCopyState();
+  const copyLink = () =>
+    referralCopy.copy(async () => {
+      if (copying()) return false;
+      setCopying(true);
+      try {
+        await context.copyReferralLink();
+        context.track('onboarding_v4_team', {
+          action: 'referral_link_copied',
+        });
+        return true;
+      } catch {
+        // The capability reports its own failure.
+        return false;
+      } finally {
+        setCopying(false);
+      }
+    });
 
-  return { ...rows, invites, sending, send, copying, copyLink };
+  return {
+    ...rows,
+    invites,
+    sending,
+    send,
+    copying,
+    copied: referralCopy.copied,
+    copyLink,
+  };
 }
 
 /** Copies the team's invite link from the on-team confirmation. */
@@ -250,17 +267,22 @@ export function createTeamInviteLinkCopy(
   context: Pick<OnboardingContext, 'copyTeamInviteLink' | 'track'>
 ) {
   const [copying, setCopying] = createSignal(false);
-  const copy = async () => {
-    if (copying()) return;
-    setCopying(true);
-    try {
-      await context.copyTeamInviteLink();
-      context.track('onboarding_v4_team', { action: 'invite_link_copied' });
-    } catch {
-      // The capability reports its own failure.
-    } finally {
-      setCopying(false);
-    }
-  };
-  return { copying, copy };
+  // The copy button turns its icon into a check once the link is copied.
+  const state = createCopyState();
+  const copy = () =>
+    state.copy(async () => {
+      if (copying()) return false;
+      setCopying(true);
+      try {
+        await context.copyTeamInviteLink();
+        context.track('onboarding_v4_team', { action: 'invite_link_copied' });
+        return true;
+      } catch {
+        // The capability reports its own failure.
+        return false;
+      } finally {
+        setCopying(false);
+      }
+    });
+  return { copying, copied: state.copied, copy };
 }

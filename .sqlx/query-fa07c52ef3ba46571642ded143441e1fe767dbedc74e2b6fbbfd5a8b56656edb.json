@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE teammate_event_head\n            SET acked_at = CASE WHEN $2 > acked_seq THEN now() ELSE acked_at END,\n                acked_seq = GREATEST(acked_seq, $2)\n            WHERE agent_user_id = $1 AND $2 < next_seq\n            RETURNING acked_seq\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "acked_seq",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "fa07c52ef3ba46571642ded143441e1fe767dbedc74e2b6fbbfd5a8b56656edb"
+}

@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT ids.message_id AS \"message_id!\"\n            FROM (SELECT DISTINCT unnest($2::text[]) AS message_id) ids\n            WHERE EXISTS (\n                SELECT 1\n                FROM imap_move_reservations r\n                WHERE r.link_id = $1\n                    AND r.message_id = ids.message_id\n                    AND r.folder_id <> $3\n                    AND r.reserved_at > $4)\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "message_id!",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "74478abe073008ae67b61556f0fc448e0d30675034b323771ae021ec4c4985a8"
+}

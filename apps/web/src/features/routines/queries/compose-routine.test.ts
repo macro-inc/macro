@@ -4,6 +4,7 @@ import type {
 } from '@service-scheduled-action/generated/schemas';
 import { err, ok } from 'neverthrow';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { validateRoutineDraft } from '../core/routine-draft';
 import { validateSteps } from '../core/routine-steps';
 import { composeRoutine, draftFromRoutine } from './compose-routine';
 import { draftToCreateBody } from './routine-draft';
@@ -212,6 +213,73 @@ describe('a drafted routine in the editor', () => {
     expect(draft.created).toEqual(created);
   });
 
+  it('keeps the look AI picked, which creating the routine saves', () => {
+    const appearance = {
+      icon: { kind: 'macro', name: 'tag-simple' },
+      color: 'green',
+    } as const;
+    const draft = draftFromRoutine(routine({ appearance }), 'claude');
+    if (typeof draft === 'string') throw new Error(draft);
+    expect(draft.appearance).toEqual(appearance);
+    expect(draftToCreateBody(draft).appearance).toEqual(appearance);
+
+    const plain = draftFromRoutine(routine(), 'claude');
+    if (typeof plain === 'string') throw new Error(plain);
+    expect(plain.appearance).toBeUndefined();
+    expect(draftToCreateBody(plain)).not.toHaveProperty('appearance');
+  });
+
+  it('keeps the sub-routines AI defined, with their problems on their own steps', () => {
+    const checkReplies = {
+      id: 'check_replies',
+      name: 'Check for replies',
+      trigger: { type: 'once' as const },
+      steps: [labelStep],
+    };
+    const draft = draftFromRoutine(
+      routine({
+        subRoutines: [checkReplies],
+        problems: [
+          {
+            index: 0,
+            sub_routine: 'check_replies',
+            problems: ['TS2339'],
+          },
+        ],
+      }),
+      'claude'
+    );
+    if (typeof draft === 'string') throw new Error(draft);
+    expect(draft.subRoutines).toEqual([checkReplies]);
+    // The routine's own step at the same place checks clean.
+    expect(draft.steps?.[0]).not.toHaveProperty('problems');
+    // The sub-routine's are kept for its step, and hold the save back.
+    expect(draft.subRoutineProblems).toEqual([
+      { index: 0, sub_routine: 'check_replies', problems: ['TS2339'] },
+    ]);
+    expect(validateRoutineDraft(draft, true)).toBe(
+      'Sub-routine “Check for replies” doesn’t type-check yet. Draft the routine again.'
+    );
+    expect(draftToCreateBody(draft).task).not.toHaveProperty(
+      'subRoutineProblems'
+    );
+    expect(draftToCreateBody(draft).task).toMatchObject({
+      sub_routines: [checkReplies],
+    });
+
+    // A single Ask AI step that spawns sub-routines stays a program.
+    const agent = draftFromRoutine(
+      routine({
+        steps: [{ type: 'agent', model: 'claude', instructions: 'Watch' }],
+        subRoutines: [checkReplies],
+      }),
+      'claude'
+    );
+    if (typeof agent === 'string') throw new Error(agent);
+    expect(agent.steps).toHaveLength(1);
+    expect(agent.subRoutines).toEqual([checkReplies]);
+  });
+
   it('keeps a trigger limited to the items it names', () => {
     const channel = '0195f5d1-4c4b-7a3e-9b3f-2d6a1c8e9f01';
     const draft = draftFromRoutine(
@@ -244,6 +312,28 @@ describe('a drafted routine in the editor', () => {
     expect(draft.triggers?.[0]).toMatchObject({
       kind: 'schedule',
       frequency: 'day',
+    });
+  });
+
+  it('requires the apps a drafted Ask AI step uses, connected or not, and saves them', () => {
+    const linear = { app_slug: 'linear', server_name: 'Linear' };
+    const notion = { app_slug: 'notion', server_name: 'Notion' };
+    const draft = draftFromRoutine(
+      routine({
+        trigger: { type: 'cron', schedule: '0 0 9 * * *', timezone: 'UTC' },
+        steps: [
+          { type: 'agent', model: 'claude', instructions: 'File the bugs' },
+        ],
+        apps: [linear],
+        missingApps: [notion, linear],
+      }),
+      'claude'
+    );
+    if (typeof draft === 'string') throw new Error(draft);
+    // The review shows Notion unconnected; saving waits until it is.
+    expect(draft.apps).toEqual([linear, notion]);
+    expect(draftToCreateBody(draft).task).toMatchObject({
+      mcp_servers: [linear, notion],
     });
   });
 

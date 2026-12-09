@@ -1,0 +1,9 @@
+[place]
+config = "facade"
+composition = "facade"
+
+[deps]
+outbound = ["async-stripe"]
+
+[drop]
+core = ["sqlx", "macro_db_migrator"]

@@ -16,7 +16,7 @@ import type {
 import { Select as KobalteSelect } from '@kobalte/core/select';
 import { type Component, createSignal, type JSX, splitProps } from 'solid-js';
 import { cn } from '../utils/classname';
-import { Layer } from './Layer';
+import { MenuLayer } from './Layer';
 import type { SurfaceProps } from './Surface';
 
 export type SelectTriggerProps = KobalteSelectTriggerProps & {
@@ -107,7 +107,7 @@ function SelectContent(props: SelectContentProps) {
       <KobalteSelect.Portal
         mount={resolvePortalMount(searchRef(), local.mount, local.portalScope)}
       >
-        <Layer depth={local.depth ?? 3}>
+        <MenuLayer depth={local.depth}>
           <KobalteSelect.Content
             class={cn(
               'menu-surface z-action-menu max-h-[var(--kb-popper-content-available-height)] min-w-[var(--kb-popper-anchor-width)] overflow-y-auto p-1.5 menu-open-animation',
@@ -117,7 +117,7 @@ function SelectContent(props: SelectContentProps) {
           >
             {local.children}
           </KobalteSelect.Content>
-        </Layer>
+        </MenuLayer>
       </KobalteSelect.Portal>
     </>
   );

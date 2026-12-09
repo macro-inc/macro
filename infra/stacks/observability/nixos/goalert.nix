@@ -18,13 +18,18 @@ let
     partOf = [ "observability-secrets.service" ];
   };
   relayUrl = "http://127.0.0.1:8090/goalert";
-  # services/bots/goalert-bot: posts alerts to Macro Alerts with thread replies and
+  # services/bots_service/goalert-bot: posts alerts to Macro Alerts with thread replies and
   # mentions. The webhook secret follows this prefix in the escalation step URL.
   goalertBotUrl = "https://goalert-bot.macroverse.workers.dev/goalert/";
   # GoAlert's config.Config, applied with `goalert set-config` before every
   # start. `@name@` strings are replaced with the credential of that name.
   goalertConfig = {
     General.ApplicationName = "Macro On-Call";
+    # Without this, two notifications pending for one service go out as a
+    # bundle ("N alerts on Notify") counting every open alert of the service,
+    # instead of one post per alert that its acknowledgement and close thread
+    # under.
+    General.DisableMessageBundles = true;
     # Google login, with Grafana's OAuth client. GoAlert cannot restrict OIDC
     # logins to a domain; the client's Internal audience keeps them to Workspace
     # accounts. Basic auth stays on for the break-glass `admin` login, created
@@ -71,7 +76,7 @@ let
     # One object per weekday keeps a rolling week without a lifecycle rule on
     # a bucket whose retention Loki owns.
     ${lib.getExe pkgs.awscli2} s3 cp --only-show-errors "$dump" \
-      "s3://$LOGS_BUCKET/goalert/goalert-$(date +%a).dump"
+      "s3://$BACKUP_BUCKET/goalert/goalert-$(date +%a).dump"
   '';
 in
 {

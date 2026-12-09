@@ -3,9 +3,9 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { getWebOrigin } from '@core/util/webOrigin';
 import CheckIcon from '@icon/system/regular/check.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { useGetChannelJoinLinkMutation } from '@queries/channel/join-links';
 import { Button } from '@ui';
+import { Spinner } from '@ui/components/Spinner';
 import { createSignal, onCleanup, Show } from 'solid-js';
 
 export function ChannelJoinLinkButton(props: {
@@ -84,7 +84,7 @@ export function ChannelJoinLinkButton(props: {
     >
       <Show
         when={!getJoinLinkMutation.isPending}
-        fallback={<SpinnerIcon class="size-4 animate-spin" />}
+        fallback={<Spinner size="sm" decorative />}
       >
         <Show when={copied()} fallback={<LinkIcon class="size-4" />}>
           <CheckIcon class="size-4" />

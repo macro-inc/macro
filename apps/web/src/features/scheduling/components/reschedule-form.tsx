@@ -1,7 +1,33 @@
+import { t } from '@app/lib/i18n';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button, DatePicker } from '@ui';
-import { createSignal, Show } from 'solid-js';
+import { createSignal, onCleanup, Show } from 'solid-js';
+import { match } from 'ts-pattern';
+import { RescheduleRefusedError, TimeTakenError } from '../core/booking-error';
+import { formatGuestTime } from './booking-page-text';
 import { Field, SelectInput, TimeZoneInput } from './fields';
+import { keyboardAdrift, returnKeyboard } from './keyboard-adrift';
+
+/**
+ * Why new times can't be shown or the new time wasn't taken: refused, no
+ * longer free, or no answer.
+ */
+type RescheduleError = 'times-failed' | 'refused' | 'taken' | 'failed';
+
+function refusal(error: unknown): RescheduleError {
+  if (error instanceof TimeTakenError) return 'taken';
+  if (error instanceof RescheduleRefusedError) return 'refused';
+  return 'failed';
+}
+
+function rescheduleErrorMessage(error: RescheduleError) {
+  return match(error)
+    .with('times-failed', () => t('bookingPage.replacementTimesFailed'))
+    .with('refused', () => t('bookingPage.rescheduleRefused'))
+    .with('taken', () => t('bookingPage.timeTaken'))
+    .with('failed', () => t('bookingPage.rescheduleFailed'))
+    .exhaustive();
+}
 
 export function RescheduleForm(props: {
   load: (
@@ -21,14 +47,16 @@ export function RescheduleForm(props: {
   const [selected, setSelected] = createSignal('');
   const [loading, setLoading] = createSignal(false);
   const [saving, setSaving] = createSignal(false);
-  const [error, setError] = createSignal('');
+  const [error, setError] = createSignal<RescheduleError>();
   let request = 0;
-  const load = async (value: string) => {
+  // `again` reads a date's times after its chosen time was taken: the alert
+  // stays and no time is chosen for the guest.
+  const load = async (value: string, again = false) => {
     const current = ++request;
     setDate(value);
     setSlots([]);
     setSelected('');
-    setError('');
+    if (!again) setError(undefined);
     if (!value) {
       setLoading(false);
       return;
@@ -38,36 +66,55 @@ export function RescheduleForm(props: {
       const times = await props.load(value, zone());
       if (current === request) {
         setSlots(times);
-        setSelected(times[0]?.startsAt ?? '');
+        if (!again) setSelected(times[0]?.startsAt ?? '');
       }
     } catch {
-      if (current === request) setError('Could not load replacement times.');
+      if (current === request) setError('times-failed');
     } finally {
       if (current === request) setLoading(false);
     }
   };
+  let heading: HTMLHeadingElement | undefined;
+  let errorAlert: HTMLParagraphElement | undefined;
+  // A refusal the receipt reads back as a booking changed elsewhere closes
+  // the form before its answer is handled.
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
   const save = async (e: SubmitEvent) => {
     e.preventDefault();
     if (!date() || !selected() || saving() || loading()) return;
-    setError('');
+    const sentFrom = document.activeElement;
+    setError(undefined);
     setSaving(true);
     try {
       await props.submit(selected());
-    } catch {
-      setError(
-        'Could not reschedule this meeting. Refresh before trying again.'
-      );
+    } catch (error) {
+      setError(refusal(error));
     } finally {
       setSaving(false);
     }
+    if (disposed) return;
+    // A time no longer free is read again, for the guest to choose another;
+    // the keyboard goes to the alert that says so.
+    if (error() === 'taken') {
+      fireAndForget(load(date(), true), 'scheduling');
+      if (keyboardAdrift()) errorAlert?.focus();
+      return;
+    }
+    // A refused new time keeps the form, with its alert.
+    if (error()) returnKeyboard(sentFrom, heading);
   };
   return (
     <form
       class="mt-6 flex flex-col gap-4 border-t border-edge-muted pt-5"
       onSubmit={(e) => fireAndForget(save(e), 'scheduling')}
     >
-      <h2 class="font-semibold">Choose a new time</h2>
-      <Field label="Your time zone">
+      <h2 ref={heading} tabIndex={-1} class="font-semibold outline-none">
+        {t('bookingPage.chooseNewTime')}
+      </h2>
+      <Field label={t('bookingPage.yourTimeZone')}>
         <TimeZoneInput
           value={zone()}
           disabled={saving()}
@@ -78,13 +125,13 @@ export function RescheduleForm(props: {
             setSlots([]);
             setSelected('');
             setLoading(false);
-            setError('');
+            setError(undefined);
           }}
         />
       </Field>
-      <Field label="Date">
+      <Field label={t('bookingPage.date')}>
         <DatePicker
-          aria-label="Date"
+          aria-label={t('bookingPage.date')}
           disabled={saving()}
           required
           value={date()}
@@ -95,7 +142,7 @@ export function RescheduleForm(props: {
         when={!loading()}
         fallback={
           <p role="status" class="text-sm text-ink-muted">
-            Checking availability…
+            {t('bookingPage.checkingAvailability')}
           </p>
         }
       >
@@ -104,33 +151,39 @@ export function RescheduleForm(props: {
           fallback={
             <Show when={date()}>
               <p class="text-sm text-ink-muted">
-                No available times on this date.
+                {t('bookingPage.noTimesOnDate')}
               </p>
             </Show>
           }
         >
-          <Field label="Time">
+          <Field label={t('bookingPage.time')}>
             <SelectInput
-              label="Time"
+              label={t('bookingPage.time')}
               disabled={saving()}
               value={selected()}
-              onChange={setSelected}
+              onChange={(value) => {
+                setSelected(value);
+                if (error() === 'taken') setError(undefined);
+              }}
               options={slots().map((s) => ({
                 value: s.startsAt,
-                label: new Date(s.startsAt).toLocaleTimeString([], {
-                  timeZone: zone(),
-                  hour: 'numeric',
-                  minute: '2-digit',
-                }),
+                label: formatGuestTime(s.startsAt, zone()),
               }))}
             />
           </Field>
         </Show>
       </Show>
       <Show when={error()}>
-        <p role="alert" class="text-sm text-failure">
-          {error()}
-        </p>
+        {(message) => (
+          <p
+            ref={errorAlert}
+            role="alert"
+            tabIndex={-1}
+            class="text-sm text-failure outline-none"
+          >
+            {rescheduleErrorMessage(message())}
+          </p>
+        )}
       </Show>
       <div class="flex gap-2">
         <Button
@@ -138,10 +191,12 @@ export function RescheduleForm(props: {
           type="submit"
           disabled={!selected() || saving() || loading()}
         >
-          {saving() ? 'Rescheduling…' : 'Confirm new time'}
+          {saving()
+            ? t('bookingPage.rescheduling')
+            : t('bookingPage.confirmNewTime')}
         </Button>
         <Button variant="ghost" disabled={saving()} onClick={props.onCancel}>
-          Keep current time
+          {t('bookingPage.keepCurrentTime')}
         </Button>
       </div>
     </form>

@@ -1,20 +1,48 @@
-import { SearchBar, ViewShell } from '@app/components/view-shell';
+import { useViewTabHotkeys } from '@app/components/view-shell';
 import {
   ListHeader,
   ListHeaderSearch,
 } from '@app/components/view-shell/ListHeader';
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
 import { t } from '@app/lib/i18n';
+import {
+  splitRootScope,
+  useSplitPanel,
+} from '@components/app/split-layout/layoutUtils';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import ClockIcon from '@icon/system/regular/clock-clockwise.svg';
-import { Key } from '@solid-primitives/keyed';
-import { Button, ComposerSurface, Layer, Tabs } from '@ui';
-import { type Accessor, createSignal, type JSX, Show } from 'solid-js';
+import { Button, Tabs, ToggleSwitch } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import {
+  type Accessor,
+  type Component,
+  children,
+  createSignal,
+  For,
+  type JSX,
+  Match,
+  type ParentProps,
+  Show,
+  type Signal,
+  Switch,
+} from 'solid-js';
+import { Dynamic } from 'solid-js/web';
 import type { RoutineTemplate } from '../core/routine-templates';
 import type { RoutineRow } from '../core/types';
-import { RoutineListRow, RoutineRowLayout } from './routine-row';
-import { RoutineRowMenu, type RoutineRowMenuActions } from './routine-row-menu';
+import type { RoutineListTab } from '../routine-navigation';
+import {
+  RoutineCardGrid,
+  RoutineCardSections,
+  RoutinesEmpty,
+} from './routine-cards';
+import { RoutineSurface } from './routine-editor';
+import type { RoutineRowMenuActions } from './routine-row-menu';
 import { RoutineTemplateStrip } from './routine-template-strip';
+
+/** What the suggestions row needs from the routines list. */
+export type RoutinesDiscoverHost = {
+  /** The person has no routines yet, so suggestions are where to start. */
+  empty: boolean;
+};
 
 /**
  * Suggestions on the Routines page: one row above the list, and a Discover
@@ -22,29 +50,50 @@ import { RoutineTemplateStrip } from './routine-template-strip';
  */
 export type RoutinesDiscover = {
   /** The row above the list on All; `openDiscover` switches to Discover. */
-  row(openDiscover: () => void): JSX.Element;
-  /** Discover in place of the list, narrowed by the list's search. */
+  row(openDiscover: () => void, host: RoutinesDiscoverHost): JSX.Element;
+  /**
+   * Discover in place of the list, narrowed by the list's search. What it
+   * shows counts as seen.
+   */
   page(search: Accessor<string>): JSX.Element;
   /** Discover has something the person hasn't seen there. */
   unseen(): boolean;
-  /** Discover was opened or left, so what it shows has been seen. */
-  onSeen(): void;
 };
 
-type ListTab = 'all' | 'on' | 'discover';
+/** The touch list's frame: its header, tabs, search and New button. */
+export type RoutinesListMobileLayoutProps = ParentProps<{
+  leading?: JSX.Element;
+  discover: boolean;
+  tab: RoutineListTab;
+  search: Signal<string>;
+  onTabChange(tab: RoutineListTab): void;
+  onCreate(): void;
+  registerSearchFocus?: (focus: () => void) => void;
+}>;
+
+type Group = {
+  key: 'activity' | 'schedule';
+  title: string;
+  rows: RoutineRow[];
+};
 
 export function RoutinesList(props: {
   rows: RoutineRow[];
   loading: boolean;
   error: boolean;
   pendingId?: string;
-  /** False where the host already titles the page, as Settings does. */
-  showTitle?: boolean;
+  /** Frames the list on touch; touch shows the bare list without one. */
+  mobileLayout?: Component<RoutinesListMobileLayoutProps>;
+  mobileLeading?: JSX.Element;
+  /** Kept by the host while the selected routine replaces the list. */
+  search?: Signal<string>;
   registerSearchFocus?: (focus: () => void) => void;
   onCreate: () => void;
   onOpen: (id: string, history?: boolean) => void;
   onToggle: (row: RoutineRow) => void;
   onRetry: () => void;
+  /** A draft form above the desktop All view's suggestions. */
+  composer?: JSX.Element;
   /** What each row's context menu does; absent where rows have none. */
   menu?: RoutineRowMenuActions;
   /**
@@ -55,59 +104,72 @@ export function RoutinesList(props: {
   onTemplate?: (template: RoutineTemplate) => void;
   /** Suggestions and the Discover tab; absent where they are off. */
   discover?: RoutinesDiscover;
+  tab?: RoutineListTab;
+  onTabChange?: (tab: RoutineListTab) => void;
 }) {
-  const [search, setSearch] = createSignal('');
-  const [show, setShowState] = createSignal<ListTab>('all');
-  const showing = (): ListTab =>
-    show() === 'discover' && !props.discover ? 'all' : show();
-  // Opening or leaving Discover marks what it shows as seen.
-  const setShow = (next: ListTab) => {
+  const searchState = props.search ?? createSignal('');
+  const [search, setSearch] = searchState;
+  const [localTab, setLocalTab] = createSignal<RoutineListTab>('all');
+  const [enabledOnly, setEnabledOnly] = createSignal(false);
+  const showing = () => (props.discover ? (props.tab ?? localTab()) : 'all');
+  const setShow = (next: RoutineListTab) => {
     if (next === showing()) return;
-    if (next === 'discover' || showing() === 'discover')
-      props.discover?.onSeen();
-    setShowState(next);
+    if (props.onTabChange) props.onTabChange(next);
+    else setLocalTab(next);
   };
   let list: HTMLDivElement | undefined;
   const matches = (row: RoutineRow) =>
-    (showing() !== 'on' || row.enabled) &&
-    `${row.name} ${row.when} ${row.does}`
+    (!enabledOnly() || row.enabled) &&
+    `${row.name} ${row.whenDetails ?? row.when} ${row.does}`
       .toLowerCase()
       .includes(search().trim().toLowerCase());
   // A routine shows for its own match or for one of what its runs created.
   const filtered = () =>
     props.rows.filter((row) => matches(row) || row.children.some(matches));
-  const [expanded, setExpanded] = createSignal<string[]>([]);
-  const isExpanded = (row: RoutineRow) =>
-    expanded().includes(row.id) ||
-    // A search that finds only a sub-routine shows it.
-    (Boolean(search().trim()) && !matches(row));
-  const expand = (id: string, open: boolean) =>
-    setExpanded((ids) =>
-      open
-        ? [...ids.filter((other) => other !== id), id]
-        : ids.filter((other) => other !== id)
-    );
-  const groups = () =>
-    (
-      [
-        { key: 'activity', title: 'When something happens' },
-        { key: 'schedule', title: 'On a schedule' },
-      ] as const
-    )
-      .map((group) => ({
-        ...group,
-        rows: filtered().filter((row) => row.group === group.key),
+  const groups = (): Group[] =>
+    (['activity', 'schedule'] as const)
+      .map((key) => ({
+        key,
+        title:
+          key === 'activity'
+            ? t('routinesList.activity')
+            : t('routinesList.schedule'),
+        rows: filtered().filter((row) => row.group === key),
       }))
       .filter((group) => group.rows.length > 0);
+  // What the suggestions row asks of the list.
+  const discoverHost: RoutinesDiscoverHost = {
+    get empty() {
+      return props.rows.length === 0 && !props.loading && !props.error;
+    },
+  };
+  const tabIds = (): RoutineListTab[] =>
+    props.discover ? ['all', 'discover'] : [];
+  const [tabsElement, setTabsElement] = createSignal<HTMLElement>();
+  const panel = useSplitPanel();
+  if (panel) {
+    useViewTabHotkeys<RoutineListTab>({
+      scopeId: splitRootScope(panel),
+      enabled: panel.isPanelActive,
+      tabs: tabsElement,
+      ids: tabIds,
+      activeId: showing,
+      setActiveId: setShow,
+      label: (tab) =>
+        tab === 'all'
+          ? t('routinesList.all')
+          : t('routineSuggestions.discover'),
+    });
+  }
   const tabs = (): JSX.Element => (
     <Tabs
-      aria-label="Show routines"
+      aria-label={t('routinesList.showLabel')}
+      ref={setTabsElement}
       options={[
-        { value: 'all', label: 'All', count: props.rows.length },
         {
-          value: 'on',
-          label: 'On',
-          count: props.rows.filter((row) => row.enabled).length,
+          value: 'all',
+          label: t('routinesList.all'),
+          count: props.rows.length,
         },
         ...(props.discover
           ? [
@@ -126,88 +188,51 @@ export function RoutinesList(props: {
       onChange={setShow}
     />
   );
-  return (
-    <div class="flex size-full min-h-0 min-w-0 flex-col">
-      <Show
-        when={!isTouchDevice()}
-        fallback={
-          <ViewShell.Header>
-            <Show when={props.showTitle !== false}>
-              <h1 class="mb-3 text-xl font-semibold tracking-[-0.03em] text-ink">
-                Routines
-              </h1>
-            </Show>
-            <div class="mb-3">{tabs()}</div>
-            <div class="flex min-w-0 items-center justify-between gap-3">
-              <SearchBar
-                ref={(input) =>
-                  props.registerSearchFocus?.(() => {
-                    input.focus();
-                    input.select();
-                  })
-                }
-                label="Search routines"
-                placeholder="Search routines"
-                value={search()}
-                onValueChange={setSearch}
-                onEscape={() => list?.focus()}
-                class="max-w-md flex-1"
-                hotkey="cmd+f"
-              />
-              <Button variant="secondary" onClick={props.onCreate}>
-                Create Routine
-              </Button>
-            </div>
-          </ViewShell.Header>
-        }
-      >
-        <ListHeader
-          title={
-            <div class="flex min-w-0 items-center gap-3">
-              <h1 class="text-sm font-semibold text-ink">Routines</h1>
-              {tabs()}
-            </div>
-          }
-        >
-          <ViewCreateButton
-            presentation="toolbar"
-            aria-label="Create Routine"
-            onClick={props.onCreate}
-          />
-          <ListHeaderSearch
-            label="Search routines"
-            value={search()}
-            onValueChange={setSearch}
-            focusResults={() => list?.focus()}
-            registerFocus={(focus) => props.registerSearchFocus?.(focus)}
-          />
-        </ListHeader>
-      </Show>
-      <Show when={props.error}>
-        <div
-          role="alert"
-          class="mx-4 mb-3 flex items-center justify-between gap-2 text-sm text-failure"
-        >
-          Could not load routines.
-          <Button variant="ghost" size="sm" onClick={props.onRetry}>
-            Retry
-          </Button>
-        </div>
-      </Show>
-      <div class="@container/routines min-h-0 min-w-0 flex-1 overflow-auto">
+  const filter = () => (
+    <Show when={props.rows.length > 0 || enabledOnly()}>
+      <ToggleSwitch
+        class="min-h-9 text-sm text-ink"
+        label={t('routinesList.onOnly')}
+        checked={enabledOnly()}
+        onChange={setEnabledOnly}
+      />
+    </Show>
+  );
+  const body = (desktop: boolean) => (
+    <div class="@container/routines min-h-0 min-w-0 flex-1 overflow-auto touch:pt-(--mobile-content-inset-top)">
+      <div class="mx-auto w-full max-w-5xl px-4 pt-5 pb-6 touch:px-3 touch:pt-1 touch:pb-[calc(var(--mobile-content-inset-bottom,0px)+1rem)]">
+        <Show when={props.error && showing() === 'all'}>
+          <div
+            role="alert"
+            class="mb-3 flex items-center justify-between gap-2 text-sm text-failure"
+          >
+            {t('routinesList.loadFailed')}
+            <Button variant="ghost" size="sm" onClick={props.onRetry}>
+              {t('routinesList.retry')}
+            </Button>
+          </div>
+        </Show>
+        <Show when={desktop}>
+          <ComposerSlot
+            hidden={showing() !== 'all' || Boolean(search().trim())}
+          >
+            {props.composer}
+          </ComposerSlot>
+        </Show>
         <Show
           when={showing() === 'discover' && props.discover}
           fallback={
-            <RoutinesTable
+            <RoutineCardsPage
               {...props}
+              desktop={desktop}
               search={search()}
-              show={showing()}
+              enabledOnly={enabledOnly()}
+              filter={desktop ? filter() : undefined}
               groups={groups()}
-              isExpanded={isExpanded}
-              onExpand={expand}
               empty={!filtered().length}
               listRef={(element) => (list = element)}
               onOpenDiscover={() => setShow('discover')}
+              discoverHost={discoverHost}
             />
           }
         >
@@ -216,19 +241,68 @@ export function RoutinesList(props: {
       </div>
     </div>
   );
+
+  return (
+    <div class="flex size-full min-h-0 min-w-0 flex-col">
+      <Show
+        when={!isTouchDevice()}
+        fallback={
+          <Show when={props.mobileLayout} fallback={body(false)}>
+            {(layout) => (
+              <Dynamic
+                component={layout()}
+                leading={props.mobileLeading}
+                discover={Boolean(props.discover)}
+                tab={showing()}
+                onTabChange={setShow}
+                search={searchState}
+                registerSearchFocus={props.registerSearchFocus}
+                onCreate={props.onCreate}
+              >
+                {body(false)}
+              </Dynamic>
+            )}
+          </Show>
+        }
+      >
+        <ListHeader
+          title={
+            <div class="flex min-w-0 items-center gap-3">
+              <h1 class="text-sm font-semibold text-ink">
+                {t('routinesList.title')}
+              </h1>
+              <Show when={props.discover}>{tabs()}</Show>
+            </div>
+          }
+        >
+          <ViewCreateButton
+            presentation="toolbar"
+            aria-label={t('routinesList.create')}
+            onClick={props.onCreate}
+          />
+          <ListHeaderSearch
+            label={t('routinesList.search')}
+            value={search()}
+            onValueChange={setSearch}
+            focusResults={() => list?.focus()}
+            registerFocus={(focus) => props.registerSearchFocus?.(focus)}
+          />
+        </ListHeader>
+        {body(true)}
+      </Show>
+    </div>
+  );
 }
 
-/** Above the list: the suggestions row, else the templates strip. */
-function RoutinesTable(props: {
-  rows: RoutineRow[];
+type ListBodyProps = {
+  desktop: boolean;
   loading: boolean;
   error: boolean;
   pendingId?: string;
   search: string;
-  show: ListTab;
-  groups: { key: string; title: string; rows: RoutineRow[] }[];
-  isExpanded(row: RoutineRow): boolean;
-  onExpand(id: string, expanded: boolean): void;
+  enabledOnly: boolean;
+  filter?: JSX.Element;
+  groups: Group[];
   empty: boolean;
   listRef(element: HTMLDivElement): void;
   onCreate: () => void;
@@ -238,167 +312,134 @@ function RoutinesTable(props: {
   templates?: RoutineTemplate[];
   onTemplate?: (template: RoutineTemplate) => void;
   discover?: RoutinesDiscover;
+  discoverHost: RoutinesDiscoverHost;
   onOpenDiscover(): void;
-}) {
-  // Both sit above the list, out of the way of a search.
-  const above = () => !props.search.trim() && props.show === 'all';
+};
+
+/**
+ * Above the routines: the suggestions row, else the templates strip. Both
+ * stay out of the way of a search.
+ */
+function RoutinesAbove(props: ListBodyProps) {
   return (
-    <>
-      <Show
-        when={props.discover}
-        fallback={
-          <Show
-            when={
-              above() && (props.templates?.length ?? 0) > 0 && props.onTemplate
-            }
-          >
-            {(onTemplate) => (
-              <RoutineTemplateStrip
-                templates={props.templates ?? []}
-                onUse={onTemplate()}
-                onAll={props.onCreate}
-              />
-            )}
-          </Show>
-        }
-      >
-        {(discover) => (
-          <Show when={above()}>{discover().row(props.onOpenDiscover)}</Show>
-        )}
+    <Show
+      when={props.discover}
+      fallback={
+        <Show when={(props.templates?.length ?? 0) > 0 && props.onTemplate}>
+          {(onTemplate) => (
+            <RoutineTemplateStrip
+              templates={props.templates ?? []}
+              onUse={onTemplate()}
+              onAll={props.onCreate}
+            />
+          )}
+        </Show>
+      }
+    >
+      {(discover) => discover().row(props.onOpenDiscover, props.discoverHost)}
+    </Show>
+  );
+}
+
+/**
+ * The draft form above All. Searching or Discover hides it without removing
+ * it, so a draft under way carries on.
+ */
+function ComposerSlot(props: { hidden: boolean; children?: JSX.Element }) {
+  const composer = children(() => props.children);
+  return (
+    <Show when={composer()}>
+      <div class="mb-7" hidden={props.hidden}>
+        {composer()}
+      </div>
+    </Show>
+  );
+}
+
+/** Where the cards will be while the routines load: a row of each card's shape. */
+export function RoutineCardsSkeleton() {
+  return (
+    <Skeleton.Root
+      label={t('routinesList.loading')}
+      class="mx-auto w-full max-w-5xl"
+    >
+      <RoutineCardGrid>
+        <For each={[0, 1, 2]}>
+          {() => (
+            <li class="min-w-0">
+              <RoutineSurface class="flex h-20 flex-col justify-center px-3.5">
+                <Skeleton.Line size="sm" width="1/2" />
+                <Skeleton.Line size="xs" width="3/4" />
+              </RoutineSurface>
+            </li>
+          )}
+        </For>
+      </RoutineCardGrid>
+    </Skeleton.Root>
+  );
+}
+
+/**
+ * Suggestions or templates, then the routines as cards by what starts
+ * them, or where to start when there are none.
+ */
+function RoutineCardsPage(props: ListBodyProps) {
+  const searching = () => Boolean(props.search.trim()) || props.enabledOnly;
+  return (
+    <div
+      ref={props.listRef}
+      role="region"
+      aria-label={t('routinesList.listLabel')}
+      aria-busy={props.loading}
+      tabIndex={-1}
+      class="flex min-w-0 flex-col gap-7 outline-none"
+    >
+      <Show when={props.desktop && !props.search.trim()}>
+        <RoutinesAbove {...props} />
       </Show>
-      <div
-        ref={props.listRef}
-        role="table"
-        aria-label="Routines"
-        aria-busy={props.loading}
-        tabIndex={-1}
-        class="min-w-0 outline-none"
+      <section
+        aria-label={t('routinesList.yourRoutines')}
+        class="flex min-w-0 flex-col gap-5"
       >
-        <div
-          role="rowgroup"
-          class="sticky top-0 z-1 mx-1 min-w-[760px] bg-panel pt-2 @max-[760px]/routines:hidden"
-        >
-          <RoutineRowLayout
-            role="row"
-            class="min-h-8 px-2 text-xs font-medium text-ink-extra-muted"
-          >
-            <span role="columnheader">Name</span>
-            <span role="columnheader">Trigger</span>
-            <span role="columnheader">Steps</span>
-            <span role="columnheader">Last run</span>
-            <span role="columnheader" class="sr-only">
-              On
-            </span>
-          </RoutineRowLayout>
-        </div>
-        <div
-          role="rowgroup"
-          class="min-w-[760px] pb-6 @max-[760px]/routines:min-w-0"
-        >
-          {/* Keyed by group and routine: each list update makes new row
-              objects, and a row that remounted would close its open menu. */}
-          <Key each={props.groups} by="key">
-            {(group) => (
-              <>
-                {/* A band like the tasks list's group headers. */}
-                <div role="row" class="pb-0.5 pt-3">
-                  <div role="cell" aria-colspan={5}>
-                    <Layer depth={3}>
-                      <ComposerSurface
-                        as="div"
-                        class="mx-1 flex items-center gap-2 rounded-xl px-3 py-1.5 text-xs font-semibold tracking-tight text-ink-muted touch:rounded-lg touch:border touch:border-edge-muted touch:bg-surface"
-                      >
-                        {group().title}
-                        <span class="font-normal tabular-nums text-ink-extra-muted">
-                          {group().rows.length}
-                        </span>
-                      </ComposerSurface>
-                    </Layer>
-                  </div>
-                </div>
-                <Key each={group().rows} by="id">
-                  {(row) => (
-                    <>
-                      <RoutineRowMenu
-                        row={row()}
-                        pending={props.pendingId === row().id}
-                        onToggle={props.onToggle}
-                        actions={props.menu}
-                      >
-                        <RoutineListRow
-                          row={row()}
-                          pending={props.pendingId === row().id}
-                          onOpen={props.onOpen}
-                          onToggle={props.onToggle}
-                          expanded={props.isExpanded(row())}
-                          caretGutter={props.rows.some(
-                            (other) => other.children.length > 0
-                          )}
-                          onExpand={
-                            row().children.length > 0
-                              ? (open) => props.onExpand(row().id, open)
-                              : undefined
-                          }
-                        />
-                      </RoutineRowMenu>
-                      <Show when={props.isExpanded(row())}>
-                        <Key each={row().children} by="id">
-                          {(child) => (
-                            <RoutineRowMenu
-                              nested
-                              row={child()}
-                              pending={props.pendingId === child().id}
-                              onToggle={props.onToggle}
-                              actions={props.menu}
-                            >
-                              <RoutineListRow
-                                nested
-                                caretGutter
-                                row={child()}
-                                pending={props.pendingId === child().id}
-                                onOpen={props.onOpen}
-                                onToggle={props.onToggle}
-                              />
-                            </RoutineRowMenu>
-                          )}
-                        </Key>
-                      </Show>
-                    </>
-                  )}
-                </Key>
-              </>
-            )}
-          </Key>
-        </div>
-        <Show when={props.empty}>
-          <div role="row">
-            <div
-              role="cell"
-              aria-colspan={5}
-              class="flex min-h-48 flex-col items-center justify-center gap-3 px-4 py-10 text-center text-sm text-ink-muted"
-            >
-              <ClockIcon class="size-6 text-ink-extra-muted" />
-              <p>
-                {props.loading
-                  ? 'Loading routines…'
-                  : props.error
-                    ? 'Routines are unavailable'
-                    : props.search.trim() || props.show === 'on'
-                      ? 'No matching routines'
-                      : 'No routines yet'}
-              </p>
-              <Show
-                when={!props.loading && !props.error && !props.search.trim()}
-              >
-                <p>
-                  Create a routine to act on new email, tasks and messages, or
-                  on a schedule.
-                </p>
-              </Show>
-            </div>
+        <Show when={props.desktop}>
+          <div class="flex min-w-0 items-center justify-between gap-3">
+            <h2 class="text-sm font-semibold text-ink">
+              {t('routinesList.yourRoutines')}
+            </h2>
+            {props.filter}
           </div>
         </Show>
-      </div>
-    </>
+        <Switch
+          fallback={
+            <p class="px-1 py-10 text-center text-sm text-ink-muted">
+              {props.error
+                ? t('routinesList.unavailable')
+                : props.enabledOnly && !props.search.trim()
+                  ? t('routinesList.noEnabledRoutines')
+                  : t('routinesList.noMatches')}
+            </p>
+          }
+        >
+          <Match when={!props.empty}>
+            <RoutineCardSections
+              groups={props.groups}
+              pendingId={props.pendingId}
+              onOpen={props.onOpen}
+              onToggle={props.onToggle}
+              menu={props.menu}
+            />
+          </Match>
+          <Match when={props.loading}>
+            <RoutineCardsSkeleton />
+          </Match>
+          <Match when={!props.error && !searching()}>
+            <RoutinesEmpty
+              onCreate={props.onCreate}
+              onOpenDiscover={props.discover ? props.onOpenDiscover : undefined}
+            />
+          </Match>
+        </Switch>
+      </section>
+    </div>
   );
 }

@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "-- Identity candidates: pending vanishes and recent fresh-id arrivals with these\n-- digests, and rows of replaced epochs or removed folders, at most $3 per digest.\n-- Live settled rows are never candidates.\nWITH requested AS MATERIALIZED (\n    SELECT DISTINCT fingerprint\n    FROM unnest($2::bytea[]) AS keys(fingerprint)\n)\nSELECT\n    found.folder_id AS \"folder_id!\",\n    found.uid_validity AS \"uid_validity!\",\n    found.uid AS \"uid!\",\n    found.message_id,\n    found.fingerprint,\n    found.flags AS \"flags!\",\n    found.modseq,\n    found.gmail_labels,\n    found.fresh_since,\n    found.vanished_at\nFROM requested\nCROSS JOIN LATERAL (\n    SELECT\n        folder_id,\n        uid_validity,\n        uid,\n        message_id,\n        fingerprint,\n        flags,\n        modseq,\n        gmail_labels,\n        fresh_since,\n        vanished_at\n    FROM imap_message_locations\n    WHERE link_id = $1\n        AND fingerprint = requested.fingerprint\n        AND (\n            vanished_at IS NOT NULL\n            OR fresh_since IS NOT NULL\n            -- Not yet retired by maintenance: a replaced epoch or a removed folder.\n            OR NOT EXISTS (\n                SELECT 1 FROM imap_state_entries f\n                WHERE f.link_id = $1 AND f.kind = 'folder' AND f.key = imap_message_locations.folder_id)\n            OR EXISTS (\n                SELECT 1 FROM imap_folder_state fs\n                WHERE fs.link_id = $1\n                    AND fs.folder_id = imap_message_locations.folder_id\n                    AND fs.uid_validity <> 0\n                    AND fs.uid_validity <> imap_message_locations.uid_validity))\n    ORDER BY vanished_at NULLS LAST, folder_id, uid_validity, uid\n    LIMIT $3\n) found\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folder_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "uid_validity!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "uid!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "fingerprint",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 5,
+        "name": "flags!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "modseq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "gmail_labels",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 8,
+        "name": "fresh_since",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "vanished_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "ByteaArray",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "f15b3c00d375591a961b994f02b5667a4cb214c859b727a3fb7195d8a3a34665"
+}

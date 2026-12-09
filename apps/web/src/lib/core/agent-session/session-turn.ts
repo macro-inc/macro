@@ -29,6 +29,13 @@ export function sessionTurn(sessionId: string): TurnState | undefined {
   return turns.get(sessionId);
 }
 
+/** Sessions whose last published turn is still in motion. */
+export function workingSessionIds(): string[] {
+  return [...turns]
+    .filter(([, turn]) => isWorkingTurn(turn))
+    .map(([sessionId]) => sessionId);
+}
+
 /** Record the fold's turn so list rows can follow without opening the block. */
 export function publishSessionTurn(sessionId: string, turn: TurnState): void {
   if (turns.get(sessionId) === turn) return;

@@ -1,0 +1,44 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH requested AS MATERIALIZED (\n                SELECT DISTINCT fingerprint\n                FROM unnest($2::bytea[]) AS keys(fingerprint)\n            )\n            SELECT found.folder_id AS \"folder_id!\", found.message_id AS \"message_id!\",\n                found.fingerprint AS \"fingerprint!\", found.reserved_at AS \"reserved_at!\"\n            FROM requested\n            CROSS JOIN LATERAL (\n                SELECT folder_id, message_id, fingerprint, reserved_at\n                FROM imap_move_reservations\n                WHERE link_id = $1\n                    AND folder_id = $5\n                    AND fingerprint = requested.fingerprint\n                    AND reserved_at > $4\n                ORDER BY reserved_at DESC, message_id DESC\n                LIMIT $3\n            ) found\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folder_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "message_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "fingerprint!",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 3,
+        "name": "reserved_at!",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "ByteaArray",
+        "Int8",
+        "Timestamptz",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "cd0ee2fe4a6a80586c8dce65e5e0b7d93ee445ba686092bcbfbb9bcb52e72596"
+}

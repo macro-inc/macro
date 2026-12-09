@@ -2,6 +2,7 @@ import type { ApiLabel } from '../../../generated/email/types.gen';
 import { MacroError, MacroNotFoundError, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { MacroEntity } from '../entity';
+import type { Link } from './link';
 
 /**
  * An email label. A free-to-construct handle: there is no single-label GET,
@@ -27,13 +28,20 @@ export class Label extends MacroEntity<ApiLabel> {
     return labels.map((l) => new Label(client, l.id, l));
   }
 
-  /** Create a user label. */
-  static async create(client: MacroClient, name: string): Promise<Label> {
+  /** Create a user label. `inbox` defaults to the caller's primary inbox. */
+  static async create(
+    client: MacroClient,
+    name: string,
+    inbox?: Link,
+  ): Promise<Label> {
     const { label } = unwrap(
-      await client.email.createLabel({ body: { label_name: name } }),
+      await client.email.createLabel({
+        body: { label_name: name },
+        headers: inbox ? { 'X-Email-Link-Id': inbox.id } : undefined,
+      }),
     );
     if (!label.id) throw new MacroError('created label has no id');
-    return new Label(client, label.id);
+    return new Label(client, label.id).withListed({ linkId: label.link_id });
   }
 
   /**
@@ -44,7 +52,24 @@ export class Label extends MacroEntity<ApiLabel> {
    * @idempotent
    */
   async delete(): Promise<void> {
-    unwrap(await this.client.email.deleteLabel({ path: { id: this.id } }));
+    // A handle from a listing or a create already knows its inbox; one made
+    // by id reads it from the listing. The listing leaves out a label whose
+    // delete is still pending, so a label missing from it goes without an
+    // inbox, which the service reads as the primary: a repeated delete of a
+    // primary-inbox label still succeeds, as it did before.
+    let inbox: string | undefined;
+    try {
+      inbox = await this.linkId();
+    } catch (error) {
+      if (!(error instanceof MacroNotFoundError)) throw error;
+    }
+
+    unwrap(
+      await this.client.email.deleteLabel({
+        path: { id: this.id },
+        headers: inbox ? { 'X-Email-Link-Id': inbox } : undefined,
+      }),
+    );
   }
 
   /** The label's display name. */

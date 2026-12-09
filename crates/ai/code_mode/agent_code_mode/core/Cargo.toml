@@ -1,0 +1,51 @@
+[package]
+name = "agent_code_mode_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_runtime_protocol_core = { workspace = true, default-features = true, features = ["utoipa"] }
+agent_session_core = { workspace = true }
+ai_toolset = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+bot_id = { workspace = true }
+calendar_events_core = { workspace = true, features = ["ai_tools"] }
+chrono = { workspace = true }
+code_execution_core = { workspace = true }
+code_mode_assets = { workspace = true }
+cognition_core = { workspace = true }
+connectors_core = { workspace = true }
+dynamic_ui = { workspace = true }
+email_validator = { workspace = true }
+entity_access_core = { workspace = true  }
+futures = { workspace = true }
+genai_telemetry = { workspace = true }
+import_core = { workspace = true }
+lazy-regex = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+nom = { workspace = true }
+nutype = { workspace = true }
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+serde_path_to_error = { workspace = true }
+specta = {workspace = true, features = ["derive"]}
+system_skills = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+urlencoding = { workspace = true }
+utoipa = { workspace = true }
+uuid = { workspace = true }
+specta-serde = {workspace = true}
+specta-typescript = {workspace = true}
+
+[dev-dependencies]
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }
+agent_session_core = {workspace = true, features = ["admission", "test-utils"], default-features = false}

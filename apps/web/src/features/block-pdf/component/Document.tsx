@@ -1,5 +1,9 @@
+import { PdfSkeleton } from './PdfSkeleton';
 import '../PdfViewer/pdf_viewer.css';
 
+import type { AnalyticsInterface } from '@app/lib/analytics/analytics';
+import { useAnalytics } from '@app/lib/analytics/analytics-context';
+import { recordDocumentPdfOpen } from '@app/observability/document-lifecycle';
 import type { PDFViewer } from '@block-pdf/PdfViewer';
 import { ZOOM_MAX, ZOOM_MIN } from '@block-pdf/PdfViewer/zoom';
 import { useGoToLocationHash } from '@block-pdf/signal/tab';
@@ -10,7 +14,6 @@ import {
   isMultiPageSelection,
   useResetSelection,
 } from '@block-pdf/util/selectionUtils';
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
 import {
   ENABLE_PDF_LOCATION_AUTOSAVE,
   ENABLE_PDF_MODIFICATION_DATA_AUTOSAVE,
@@ -23,6 +26,7 @@ import { Telemetry } from '@macro-inc/observability';
 import { createCallback } from '@solid-primitives/rootless';
 import { debounce } from '@solid-primitives/scheduled';
 import { cn } from '@ui';
+import type { PDFDocumentProxy } from 'pdfjs-dist/types/src/display/api';
 import {
   batch,
   createDeferred,
@@ -57,6 +61,23 @@ import { RightMarginLayout } from './RightMarginLayout';
 import { SimpleSearch } from './SimpleSearch';
 
 false && observedSize;
+
+/**
+ * Reports an opened PDF's size, never its name or id, and keeps it for the
+ * next document's report if WebContent is terminated with this one open.
+ */
+async function recordPdfOpen(
+  documentProxy: PDFDocumentProxy,
+  analytics: AnalyticsInterface
+) {
+  const { length } = await documentProxy.getDownloadInfo();
+  const opened = {
+    bytes: Number.isSafeInteger(length) && length >= 0 ? length : undefined,
+    pages: documentProxy.numPages,
+  };
+  recordDocumentPdfOpen(opened);
+  analytics.track('pdf_opened', opened);
+}
 
 const CSS = 96.0;
 const PDF = 72.0;
@@ -171,20 +192,17 @@ function InnerDocument() {
   return <Show when={showOverlays()}>{pageOverlays()}</Show>;
 }
 
-function LoadingDocumentSpinnerEffect() {
+function LoadingDocumentSkeleton() {
   const hasVisiblePages = usePdfViewer().root.hasVisiblePages;
   return (
     <Show when={!hasVisiblePages()}>
-      <div class="flex absolute size-full z-viewer-document-loading-spinner">
-        <div class="absolute top-1/2 left-1/2 transform -translate-1/2">
-          <LoadingSpinner />
-        </div>
-      </div>
+      <PdfSkeleton class="absolute inset-0 z-viewer-document-loading-spinner" />
     </Show>
   );
 }
 
 export function Document() {
+  const analytics = useAnalytics();
   const pdf = usePdfDocument();
   const pdfViewer = usePdfViewer();
   const comments = usePdfComments();
@@ -287,6 +305,7 @@ export function Document() {
 
       rootPdfViewer.load(documentProxy);
       popupPdfViewer.load(documentProxy);
+      fireAndForget(recordPdfOpen(documentProxy, analytics), 'pdf-document');
 
       return documentId;
     }
@@ -443,10 +462,14 @@ export function Document() {
 
     element.addEventListener('copy', onCopy);
     element.addEventListener('keydown', zoomHandler);
+    // Cmd+Left/Right turns pages here, so the desktop app's Back and Forward
+    // leave the key to the PDF (registerSplitHotkeys).
+    element.setAttribute('data-owns-meta-arrow-keys', '');
 
     onCleanup(() => {
       element.removeEventListener('copy', onCopy);
       element.removeEventListener('keydown', zoomHandler);
+      element.removeAttribute('data-owns-meta-arrow-keys');
     });
   });
 
@@ -567,11 +590,9 @@ export function Document() {
   return (
     <>
       <Show when={!pdf.isNested()}>
-        <div class="absolute top-4 right-4 z-simple-search">
-          <SimpleSearch />
-        </div>
+        <SimpleSearch />
       </Show>
-      <LoadingDocumentSpinnerEffect />
+      <LoadingDocumentSkeleton />
       <ViewerPopupProvider>
         <div
           use:observedSize={{

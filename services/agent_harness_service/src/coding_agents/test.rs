@@ -1,5 +1,8 @@
-use harnesses::domain::models::{Harness, HarnessAccess, HarnessOwner};
-use harnesses::domain::ports::MockHarnessRepo;
+use harnesses_core::ports::MockHarnessRepo;
+use {
+    harnesses_core::models::Harness, harnesses_core::models::HarnessAccess,
+    harnesses_core::models::HarnessOwner,
+};
 
 use super::*;
 
@@ -40,9 +43,9 @@ async fn authorized_shared_personas_need_no_permission_to_list_their_private_har
             .unwrap(),
         ..Default::default()
     };
-    assert!(connections.available("macrod", Some(HarnessId::TEST_A)));
-    assert!(!connections.available("macrod", Some(HarnessId::TEST_B)));
-    assert!(!connections.available("macrod", None));
+    assert!(connections.available(&HarnessSlug::Macrod, Some(HarnessId::TEST_A)));
+    assert!(!connections.available(&HarnessSlug::Macrod, Some(HarnessId::TEST_B)));
+    assert!(!connections.available(&HarnessSlug::Macrod, None));
 }
 
 #[tokio::test]
@@ -62,8 +65,8 @@ async fn disconnected_and_deleted_runtime_bindings_are_unavailable() {
             .unwrap(),
         ..Default::default()
     };
-    assert!(!connections.available("macrod", Some(HarnessId::TEST_A)));
-    assert!(!connections.available("macrod", Some(HarnessId::TEST_B)));
+    assert!(!connections.available(&HarnessSlug::Macrod, Some(HarnessId::TEST_A)));
+    assert!(!connections.available(&HarnessSlug::Macrod, Some(HarnessId::TEST_B)));
 }
 
 #[test]
@@ -72,17 +75,17 @@ fn one_provider_connection_does_not_enable_another_provider() {
         cursor: true,
         ..Default::default()
     };
-    assert!(connections.available("cursor", None));
-    assert!(!connections.available("codex-cloud", None));
-    assert!(!connections.available("unknown-runtime", None));
-    assert!(connections.available("in-memory", None));
-    assert!(connections.available("macro-inmem", None));
-    assert!(!RuntimeConnections::default().available("cursor", None));
+    assert!(connections.available(&HarnessSlug::Cursor, None));
+    assert!(!connections.available(&HarnessSlug::CodexCloud, None));
+    assert!(!connections.available(&HarnessSlug::parse("unknown-runtime").unwrap(), None));
+    assert!(connections.available(&HarnessSlug::InMemory, None));
+    assert!(connections.available(&HarnessSlug::MacroInMemory, None));
+    assert!(!RuntimeConnections::default().available(&HarnessSlug::Cursor, None));
 }
 
 #[test]
 fn codex_requires_both_a_connection_and_an_environment() {
-    let mut status = codex_connection::domain::ConnectionStatus {
+    let mut status = codex_connection_core::ConnectionStatus {
         connected: true,
         account_id: None,
         environment_id: None,

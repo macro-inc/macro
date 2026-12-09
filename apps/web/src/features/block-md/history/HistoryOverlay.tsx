@@ -1,6 +1,8 @@
+import { t } from '@app/lib/i18n';
 import { buildConfig } from '@core/component/LexicalMarkdown/builder/MarkdownConfigBuilder';
 import { MarkdownShell } from '@core/component/LexicalMarkdown/builder/MarkdownShell';
 import type { DiffStatus } from '@macro-inc/lexical-core';
+import { Skeleton } from '@ui';
 import type { SerializedEditorState } from 'lexical';
 import { createMemo, createSignal, Show } from 'solid-js';
 import { diffAuthorColorPlugin } from './diffAuthorColorPlugin';
@@ -83,7 +85,15 @@ export function HistoryOverlay(props: {
       onPointerMove={onDiffPointerMove}
       onPointerLeave={() => setHoverAuthor(null)}
     >
-      <Show keyed when={previewState()}>
+      <Show
+        keyed
+        when={previewState()}
+        fallback={
+          <Skeleton.Root label={t('documentLoading.history')}>
+            <Skeleton.Text lines={4} size="base" />
+          </Skeleton.Root>
+        }
+      >
         {(state) => {
           const config = buildConfig('markdown')
             .withMentions()

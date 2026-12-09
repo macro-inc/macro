@@ -3,7 +3,10 @@ import type {
   SettingsTabGroup,
   SettingsTabItem,
 } from '@core/constant/settingsTabsConfig';
-import { NOTIFICATION_EVENT_GROUPS } from '../../notifications/notification-event-catalog';
+import {
+  AGENT_PINGS_EVENT_TYPE,
+  NOTIFICATION_EVENT_GROUPS,
+} from '../../notifications/notification-event-catalog';
 import { settingsTarget } from './settings-target';
 
 type Setting = {
@@ -13,6 +16,16 @@ type Setting = {
   keywords: string;
   /** Listed only with `enable-macro-computers` on. */
   macroComputers?: true;
+  /** The notification event this setting toggles. */
+  eventType?: string;
+  /** Listed only with `enable-whatsapp-linked` on. */
+  whatsappLinked?: true;
+  /** Listed only while Settings › Calendar keeps a time zone. */
+  calendarTimeZone?: true;
+  /** Listed only while Settings › Calendar offers team sharing. */
+  calendarTeamSharing?: true;
+  /** Listed only with `enable-conversation-defaults` on. */
+  conversationDefaults?: true;
 };
 export type SettingsSearchResult = Setting & {
   id: string;
@@ -26,15 +39,15 @@ export type SettingsSearchResult = Setting & {
 const SETTINGS: Setting[] = [
   {
     tab: 'CRM',
-    title: 'Stages',
-    target: 'Stages',
+    title: 'Default stages for new pipelines',
+    target: 'Default stages for new pipelines',
     keywords: 'company deal pipeline reorder rename status sales',
   },
   {
     tab: 'CRM',
-    title: 'Team CRM',
-    target: 'Team CRM',
-    keywords: 'enable disable customers contacts companies team',
+    title: 'Blocked domains',
+    target: 'Blocked domains',
+    keywords: 'email sharing privacy exclude customers contacts companies team',
   },
   {
     tab: 'Shortcuts',
@@ -62,6 +75,7 @@ const SETTINGS: Setting[] = [
       target: group.label,
       keywords: `${group.label} ${event.description}`,
       macroComputers: event.macroComputers,
+      eventType: event.type,
     }))
   ),
   {
@@ -72,22 +86,78 @@ const SETTINGS: Setting[] = [
   },
   {
     tab: 'Email',
+    title: 'Email row style',
+    target: 'Display options',
+    keywords:
+      'display options minimalist classic list rows unread bold divider checkbox density',
+  },
+  {
+    tab: 'Email',
+    title: 'Mark email as read when opened',
+    target: 'Behavior',
+    keywords: 'read unread open click automatically manually mark seen',
+  },
+  {
+    tab: 'Email',
     title: 'Email signatures',
     target: 'Signatures',
     keywords: 'signature footer signoff formatting image replies forwards',
   },
   {
     tab: 'Calendar',
+    title: 'Calendar accounts',
+    target: 'Calendar accounts',
+    keywords:
+      'connect add another account google gmail personal turn off disconnect remove enable',
+  },
+  {
+    tab: 'Calendar',
     title: 'Connected calendars',
     target: 'Connected calendars',
     keywords:
-      'google gmail connect accounts visibility show hide color colour subcalendar',
+      'google gmail connect accounts visibility show hide color colour subcalendar subscription',
+  },
+  {
+    tab: 'Calendar',
+    title: 'Busy calendars',
+    target: 'Connected calendars',
+    keywords: 'busy free availability booking block time',
+  },
+  {
+    tab: 'Calendar',
+    title: 'Your time zone',
+    target: 'Your time zone',
+    keywords: 'timezone default agents routines new events clock',
+    calendarTimeZone: true,
+  },
+  {
+    tab: 'Calendar',
+    title: 'Ask when this device is in another time zone',
+    target: 'Ask when this device is in another time zone',
+    keywords: 'timezone travel prompt switch update',
+    calendarTimeZone: true,
   },
   {
     tab: 'Calendar',
     title: 'Next meeting countdown',
     target: 'Next meeting countdown',
     keywords: 'sidebar badge upcoming meeting minutes now timer hide',
+  },
+  {
+    tab: 'Calendar',
+    title: 'Team sharing',
+    target: 'Team sharing',
+    keywords:
+      'share with teammates colleagues busy blocks event details nothing time off out of office agents',
+    calendarTeamSharing: true,
+  },
+  {
+    tab: 'Agents',
+    title: 'Defaults',
+    target: 'Defaults',
+    keywords:
+      'default model agent new chat conversation coding session start with',
+    conversationDefaults: true,
   },
   {
     tab: 'Agents',
@@ -106,12 +176,6 @@ const SETTINGS: Setting[] = [
     title: 'Agent machines and credentials',
     keywords:
       'cursor harness runtime machine computer api key provider pairing daemon',
-  },
-  {
-    tab: 'Harness',
-    title: 'Run agents on this computer',
-    keywords:
-      'local runtime macrod this computer machine claude code codex desktop daemon',
   },
   {
     tab: 'Account',
@@ -169,6 +233,13 @@ const SETTINGS: Setting[] = [
     title: 'Email digest',
     target: 'Email digest',
     keywords: 'summary notification daily mail',
+  },
+  {
+    tab: 'Notifications',
+    title: 'WhatsApp on mobile',
+    target: 'WhatsApp on mobile',
+    keywords: 'external whatsapp push phone mobile app alerts',
+    whatsappLinked: true,
   },
   {
     tab: 'Notifications',
@@ -239,6 +310,12 @@ const SETTINGS: Setting[] = [
     title: 'Default link sharing',
     target: 'Default link sharing',
     keywords: 'access public private permission',
+  },
+  {
+    tab: 'Tasks',
+    title: 'Prevent completing blocked tasks',
+    target: 'Prevent completing blocked tasks',
+    keywords: 'task depends blocking status completed',
   },
   {
     tab: 'Tags',
@@ -341,14 +418,28 @@ const SETTINGS: Setting[] = [
     keywords: 'agent manager token access revoke',
   },
   {
-    tab: 'Desktop App',
-    title: 'Desktop app version and download',
-    keywords: 'download mac macos linux version latest release updated',
+    tab: 'Downloads',
+    title: 'Download the desktop app',
+    target: 'Desktop app',
+    keywords: 'download install mac macos linux computer latest release',
   },
   {
-    tab: 'Mobile App',
-    title: 'Mobile app version and download',
-    keywords: 'download phone ios android qr code version build bundle',
+    tab: 'Downloads',
+    title: 'Get the mobile app',
+    target: 'Mobile app',
+    keywords: 'download phone ios android iphone qr code app store play',
+  },
+  {
+    tab: 'Native App',
+    title: 'Version and build',
+    target: 'About',
+    keywords: 'installed version build date bundle about',
+  },
+  {
+    tab: 'Native App',
+    title: 'App updates',
+    target: 'Updates',
+    keywords: 'update upgrade check download install restart',
   },
 ];
 
@@ -400,9 +491,22 @@ export function searchSettings(
   groups: readonly SettingsTabGroup[],
   query: string,
   options: {
-    emailSignatures?: boolean;
+    /** Phones always show Minimalist rows and leave out the choice. */
+    emailRowStyle?: boolean;
     outlook?: boolean;
     macroComputers?: boolean;
+    /** The desktop app's Downloads page has no installers to find. */
+    desktopDownload?: boolean;
+    /** Whether search lists the Agent pings notification setting. */
+    agentNotifications?: boolean;
+    /** Whether search lists settings for linked WhatsApp. */
+    whatsappLinked?: boolean;
+    /** Whether Settings › Calendar keeps a time zone. */
+    calendarTimeZone?: boolean;
+    /** Whether Settings › Calendar offers team sharing. */
+    calendarTeamSharing?: boolean;
+    /** Whether Settings › Agents shows Defaults. */
+    conversationDefaults?: boolean;
   } = {}
 ): SettingsSearchResult[] {
   const tokens = words(query);
@@ -422,10 +526,20 @@ export function searchSettings(
     ...SETTINGS.filter(
       (setting) =>
         setting.tab === page.tab &&
-        (options.emailSignatures !== false ||
-          setting.title !== 'Email signatures') &&
+        (options.emailRowStyle !== false ||
+          setting.title !== 'Email row style') &&
         (options.outlook !== false || setting.title !== 'Outlook') &&
-        (options.macroComputers !== false || !setting.macroComputers)
+        (options.macroComputers !== false || !setting.macroComputers) &&
+        (options.desktopDownload !== false ||
+          setting.title !== 'Download the desktop app') &&
+        (options.agentNotifications !== false ||
+          setting.eventType !== AGENT_PINGS_EVENT_TYPE) &&
+        (options.whatsappLinked !== false || !setting.whatsappLinked) &&
+        (options.calendarTimeZone !== false || !setting.calendarTimeZone) &&
+        (options.calendarTeamSharing !== false ||
+          !setting.calendarTeamSharing) &&
+        (options.conversationDefaults !== false ||
+          !setting.conversationDefaults)
     ).map((setting) => ({
       ...setting,
       target: settingsTarget(setting.target),

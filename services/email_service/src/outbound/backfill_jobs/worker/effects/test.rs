@@ -29,13 +29,15 @@ async fn effects(
     );
     let sqs_client = sqs_client::SQS::new(sqs_sdk.clone());
     let email_api = GmailApi::new(
-        email_api_client::GmailApiClientRepository::new(gmail_client::GmailClient::new_with_urls(
-            None,
-            unused_url.to_string(),
-            unused_url.to_string(),
-            unused_url.to_string(),
-            "test".to_string(),
-        )),
+        email_api_client_outbound::GmailApiClientRepository::new(
+            gmail_client::GmailClient::new_with_urls(
+                None,
+                unused_url.to_string(),
+                unused_url.to_string(),
+                unused_url.to_string(),
+                "test".to_string(),
+            ),
+        ),
         EmailServiceTokenSource::new(
             db.clone(),
             redis,
@@ -56,12 +58,13 @@ async fn effects(
             email_api.clone(),
         ),
         sqs_client,
-        contacts_ingress: Arc::new(contacts::domain::service::SqsContactsIngress {
-            queue: contacts::outbound::ingress::SqsContactsQueue::new(
-                sqs_sdk.clone(),
-                unused_url.to_string(),
-            ),
-        }),
+        contacts_ingress: Arc::new(crate::composition::contacts_producer(
+            sqs_sdk.clone(),
+            unused_url.to_string(),
+            // No flags: list-aware contacts messages stay off.
+            macro_env::Environment::Develop,
+            None,
+        )),
         email_api,
         redis_client: RedisClient::new(redis_client, 60),
         sfs_client: static_file_service_client::StaticFileServiceClient::new(
@@ -76,12 +79,19 @@ async fn effects(
             "test".to_string(),
             unused_url.to_string(),
         ),
-        system_properties_service: Arc::new(system_properties::SystemPropertiesServiceImpl::new(
-            system_properties::PgSystemPropertiesRepository::new(db.clone()),
-        )),
-        macro_event_broker: macro_event_broker::MacroEventBrokerService::new(
-            macro_event_broker::KafkaEventPublisher::new("127.0.0.1:9").unwrap(),
-            tokio_util::task::TaskTracker::new(),
+        system_properties_service: Arc::new(
+            system_properties_core::service::SystemPropertiesServiceImpl::new(
+                system_properties_outbound::pgpool::PgSystemPropertiesRepository::new(db.clone()),
+            ),
+        ),
+        macro_event_broker: macro_event_broker_core::MacroEventBrokerService::new(
+            macro_event_broker_outbound::kafka_event_publisher::KafkaEventPublisher::new(
+                "127.0.0.1:9",
+            )
+            .unwrap(),
+            macro_event_broker_outbound::spawner::TrackedSpawner::new(
+                tokio_util::task::TaskTracker::new(),
+            ),
         ),
         db,
     }

@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT computer.id FROM hosted_runtime computer\n            JOIN agent_runtime_update request ON request.computer_id = computer.id\n            WHERE request.id = $1\n            FOR UPDATE OF computer\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "44713f2bcbf9f7a663a9870977a12ec9ec509cba9cd5db98f0f9db6b07e0f50a"
+}

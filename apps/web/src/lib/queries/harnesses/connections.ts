@@ -8,10 +8,23 @@ import { queryReadyGate } from '../gate';
 export function useHarnessConnectionStatus(
   harness: Accessor<string>
 ): Accessor<boolean> {
+  return useHarnessConnection(harness).connected;
+}
+
+/** A harness's connection status, and whether its first read is still loading. */
+export function useHarnessConnection(harness: Accessor<string>): {
+  connected: Accessor<boolean>;
+  loading: Accessor<boolean>;
+} {
   const cursor = useCursorApiKeyStatusQuery(() => harness() === 'cursor');
   const codex = useCodexStatusQuery(() => harness() === 'codex-cloud');
 
-  return () =>
+  const loading = () =>
+    match(harness())
+      .with('cursor', () => cursor.isLoading)
+      .with('codex-cloud', () => codex.isLoading)
+      .otherwise(() => false);
+  const connected = () =>
     match(harness())
       .with('cursor', () => queryReadyGate(cursor) && cursor.data.registered)
       .with(
@@ -22,4 +35,5 @@ export function useHarnessConnectionStatus(
           !!codex.data.environmentId?.trim()
       )
       .otherwise(() => false);
+  return { connected, loading };
 }

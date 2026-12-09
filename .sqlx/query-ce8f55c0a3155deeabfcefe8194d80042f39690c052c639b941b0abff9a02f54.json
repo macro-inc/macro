@@ -1,0 +1,77 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT\n                    folder_id AS \"folder_id!\",\n                    uid_validity AS \"uid_validity!\",\n                    uid AS \"uid!\",\n                    message_id,\n                    fingerprint,\n                    flags AS \"flags!\",\n                    modseq,\n                    gmail_labels,\n                    fresh_since,\n                    vanished_at\n                FROM\n                    imap_message_locations l\n                WHERE\n                    l.link_id = $1\n                    AND l.message_id = $2\n                    AND l.vanished_at IS NULL\n                    -- A location of a replaced incarnation is no longer addressable.\n                    AND NOT EXISTS (\n                        SELECT 1 FROM imap_folder_state fs\n                        WHERE fs.link_id = l.link_id\n                            AND fs.folder_id = l.folder_id\n                            AND fs.uid_validity <> 0\n                            AND fs.uid_validity <> l.uid_validity)\n                        AND NOT EXISTS (\n                            SELECT 1 FROM imap_location_retirements r\n                            WHERE r.link_id = l.link_id\n                                AND r.folder_id = l.folder_id\n                                AND r.uid_validity = l.uid_validity)\n                UNION ALL\n                -- A MOVE without COPYUID: its reservation is a UID-0 location.\n                SELECT\n                    folder_id,\n                    0::bigint,\n                    0::bigint,\n                    message_id,\n                    fingerprint,\n                    '{}'::text[],\n                    NULL::bigint,\n                    NULL::text[],\n                    NULL::timestamptz,\n                    NULL::timestamptz\n                FROM\n                    imap_move_reservations\n                WHERE\n                    link_id = $1\n                    AND message_id = $2\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folder_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "uid_validity!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "uid!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "fingerprint",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 5,
+        "name": "flags!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "modseq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "gmail_labels",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 8,
+        "name": "fresh_since",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "vanished_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ce8f55c0a3155deeabfcefe8194d80042f39690c052c639b941b0abff9a02f54"
+}

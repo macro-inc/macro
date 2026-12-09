@@ -12,9 +12,9 @@ import CaretDown from '@icon/system/regular/caret-down.svg';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import Eye from '@icon/system/regular/eye.svg';
 import EyeSlash from '@icon/system/regular/eye-slash.svg';
-import X from '@icon/system/regular/x.svg';
 import { Button } from '@ui/components/Button';
 import { createSignal, For, Show } from 'solid-js';
+import { PaneShell } from './pane-controls';
 
 /** Where a shape sits: its siblings (bottom first) and its index among them. */
 export function siblingsOf(
@@ -195,7 +195,6 @@ export function SelectionPane(props: {
           <button
             type="button"
             class="shrink-0 rounded p-1 text-ink-muted hover:text-ink disabled:opacity-50"
-            classList={{ 'opacity-0 group-hover:opacity-100': !s().hidden }}
             aria-label={s().hidden ? 'Show' : 'Hide'}
             aria-pressed={s().hidden}
             data-testid="pptx-selection-eye"
@@ -220,23 +219,11 @@ export function SelectionPane(props: {
   };
 
   return (
-    <aside
-      class="flex w-64 shrink-0 flex-col border-edge-muted border-l bg-panel"
-      data-testid="pptx-selection-pane"
-      aria-label="Selection pane"
+    <PaneShell
+      title="Selection"
+      testId="pptx-selection-pane"
+      onClose={props.onClose}
     >
-      <div class="flex h-9 items-center justify-between border-edge-muted border-b px-3">
-        <span class="font-semibold text-ink text-sm">Selection</span>
-        <Button
-          aria-label="Close"
-          tooltip="Close"
-          size="icon-sm"
-          variant="ghost"
-          onClick={props.onClose}
-        >
-          <X class="size-3.5 touch:size-6 shrink-0 pointer-events-none" />
-        </Button>
-      </div>
       <div class="flex items-center gap-1 border-edge-muted border-b px-2 py-1.5">
         <Button
           size="sm"
@@ -306,6 +293,6 @@ export function SelectionPane(props: {
           </For>
         </Show>
       </div>
-    </aside>
+    </PaneShell>
   );
 }

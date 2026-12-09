@@ -1,27 +1,19 @@
 import {
   materializeCachedGraphqlCrmCompanies,
   useQuickAccessCrmCompaniesQuery,
-} from '@app/features/crm/crm-search';
-import {
-  materializeCachedGraphqlCrmContacts,
   useQuickAccessCrmContactsQuery,
-} from '@app/features/crm/record-adapter';
+} from '@app/features/crm/crm-search';
+import { materializeCachedGraphqlCrmContacts } from '@app/features/crm/record-adapter';
 import { readEntityAppearance } from '@app/features/entity-appearance/core/appearance';
 import { scheduleToEntity } from '@app/features/routines/queries/entities';
 import { useSchedulesQuery } from '@app/features/routines/queries/schedules';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { itemToSafeName } from '@core/constant/allBlocks';
 import {
-  enableCrm,
-  enableDatabases,
-  enableForms,
-  enableProjects,
-} from '@core/constant/featureFlags';
-import {
-  useChannelsContext,
+  useChannelDirectory,
   useDmActivityByUserId,
 } from '@core/context/channels';
 import { useEmailLinksContext } from '@core/context/emailLinks';
+import { deepEqual } from '@core/util/compareUtils';
 import type { DateValue } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { preservePersonOrder } from '@core/util/ordered-window';
@@ -35,6 +27,10 @@ import type {
   SkillEntity,
   SnippetEntity,
 } from '@entity';
+import type {
+  EntityFilterOptions,
+  SearchDocumentWire,
+} from '@graphql-cache/index';
 import { useCachedGraphqlChannelsQuery } from '@queries/channel/channels';
 import {
   type CachedGraphqlChannel,
@@ -44,12 +40,18 @@ import { createContactExclusions } from '@queries/contacts/exclusions';
 import { useContactDirectoryScope } from '@queries/contacts/use-directory';
 import { createLocalDraftSource } from '@queries/email/local-draft-source';
 import {
+  createViewerInboxes,
+  type EmailViewer,
   localDraftQuickAccessItems,
   materializeCachedEmailItems,
+  type ReadViewerInboxes,
 } from '@queries/email/quick-access';
 import { queryReadyGate } from '@queries/gate';
 import { materializeCachedGraphqlHistoryItems } from '@queries/history/graphql';
-import { type HistoryItem, useHistoryQuery } from '@queries/history/history';
+import {
+  type HistoryItem,
+  useHistoryQueryWhileRead,
+} from '@queries/history/history';
 import { materializeCachedGraphqlInitiatives } from '@queries/soup/graphql/initiatives';
 import { useQuickAccessAgentSessionsQuery } from '@queries/soup/quick-access-agent-sessions';
 import { useQuickAccessInitiativesQuery } from '@queries/soup/quick-access-initiatives';
@@ -59,14 +61,35 @@ import { useRecentlyViewedSoupQuery } from '@queries/soup/recently-viewed';
 import { useDatabasesQuery } from '@queries/storage/databases';
 import { useFormsQuery } from '@queries/storage/forms';
 import { subscribeToVisibleCacheChanges } from '@queries/subscribe-to-visible-cache-changes';
-import { ACCOUNT_WIDE_REFRESH_INTERVAL_MS } from '@queries/visible-refresh';
-import type { ApiChannelWithLatest } from '@service-storage/channel-list-types';
+import { useTeammateIds } from '@queries/team/roster';
+import {
+  ACCOUNT_WIDE_REFRESH_INTERVAL_MS,
+  intervalWhileRead,
+} from '@queries/visible-refresh';
+import { crmAccessAllowed } from '@service-storage/crm-access-authority';
 import { getGraphqlSoupCacheHost } from '@service-storage/graphql-soup';
 import { formatDocumentName } from '@service-storage/util/filename';
 import { createLazyMemo } from '@solid-primitives/memo';
 import { toDate } from 'date-fns';
-import { createEffect, createMemo, createSignal, onCleanup } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createMemo,
+  createRenderEffect,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
+import {
+  directoryQuickAccessChannel,
+  showsQuickAccessChannel,
+} from './channel-rows';
 import { deduplicateContactItems, toCrmContactItem } from './crm-contacts';
+import {
+  documentWithProjectedPermission,
+  historyRowsToMaterialize,
+  withRefreshedDocumentPermission,
+} from './document-permissions';
 import {
   filterQuickAccessItems,
   searchQuickAccessItems,
@@ -98,10 +121,14 @@ type IndexEntry = {
 /**
  * full item and version hash.
  */
-type CacheEntry = {
-  item: QuickAccessItem;
-  version: string;
-};
+type CacheEntry =
+  | { item: QuickAccessItem; version: string; channel?: undefined }
+  | {
+      item: QuickAccessItem;
+      version?: undefined;
+      /** The row a channel item was built from, compared in place of a version. */
+      channel: CachedGraphqlChannel;
+    };
 
 function historyItemToEntity(item: HistoryItem): QuickAccessEntity {
   const base = {
@@ -147,6 +174,8 @@ function historyItemToEntity(item: HistoryItem): QuickAccessEntity {
         type: 'document',
         fileType,
         subType: item.subType,
+        viewerPermission: item.viewerPermission,
+        properties: item.properties,
       } as QuickAccessEntity;
     }
 
@@ -156,22 +185,6 @@ function historyItemToEntity(item: HistoryItem): QuickAccessEntity {
         type: 'document',
       } as QuickAccessEntity;
   }
-}
-
-function apiChannelToQuickAccessChannel(
-  channel: ApiChannelWithLatest
-): CachedGraphqlChannel {
-  return {
-    id: channel.id,
-    name: channel.name ?? '',
-    ownerId: channel.owner_id ?? '',
-    channelType: channel.channel_type ?? 'public',
-    participantIds: channel.participants?.map((p) => p.user_id) ?? [],
-    createdAt: channel.created_at,
-    updatedAt: channel.updated_at,
-    viewedAt: channel.viewed_at ?? undefined,
-    interactedAt: channel.interacted_at ?? undefined,
-  };
 }
 
 function channelToEntity(channel: CachedGraphqlChannel): ChannelEntity {
@@ -282,7 +295,7 @@ function getHistoryItemVersion(
   item: HistoryItem,
   viewedAt?: DateValue | null
 ): string {
-  return `${item.name}|${item.updatedAt}|${viewedAt}|${item.deletedAt}|${JSON.stringify(item.appearance)}`;
+  return `${item.name}|${item.updatedAt}|${viewedAt}|${item.deletedAt}|${JSON.stringify(item.appearance)}|${JSON.stringify(item.type === 'document' ? [item.viewerPermission, item.properties] : null)}`;
 }
 
 function getCrmCompanySearchText(company: CrmCompanyEntity): string {
@@ -295,7 +308,7 @@ function getCrmCompanyVersion(
   viewedAt?: string
 ): string {
   const domains = company.domains.map((d) => d.domain).join(',');
-  return `${company.name}|${domains}|${company.updatedAt}|${viewedAt}`;
+  return `${company.name}|${domains}|${company.updatedAt}|${viewedAt}|${company.iconUrl}|${company.customLogoFileId}`;
 }
 
 function getCrmContactVersion(contact: CrmContactEntity): string {
@@ -392,21 +405,44 @@ function sortIndexEntries(entries: IndexEntry[]): IndexEntry[] {
 
 /** Builds Quick Access from history and its supporting entity sources. */
 export function createQuickAccessValue(): QuickAccessContextValue {
-  const crmFlag = useFeatureFlag(enableCrm);
-  const projectsFlag = useFeatureFlag(enableProjects);
+  // History and the recent channel list follow cache changes closely only while
+  // some list here reads the cache (an open menu, a typed search), and at most
+  // once a minute otherwise: every cache change in a busy workspace would
+  // reread them with nothing on screen, and a read as a list opens would
+  // reorder the rows it has just shown.
+  const [cacheReaders, setCacheReaders] = createSignal<Accessor<boolean>[]>([]);
+  const listsReadCache = createMemo(() =>
+    cacheReaders().some((reading) => reading())
+  );
+
   // queries
-  const historyQuery = useHistoryQuery();
-  const { channels, isLoading: channelsLoading } = useChannelsContext();
+  const historyQuery = useHistoryQueryWhileRead(listsReadCache);
+  const directory = useChannelDirectory();
+  const channelsLoading = () => !directory.complete();
   const directoryScope = useContactDirectoryScope();
   const rawDmActivityByUserId = useDmActivityByUserId();
   const dmActivityByUserId = createMemo(rawDmActivityByUserId, undefined, {
     equals: equalActivityMaps,
   });
-  const { links: emailLinks, isConnectedSecondaryInbox } =
-    useEmailLinksContext();
+  const {
+    links: emailLinks,
+    linkIds: emailLinkIds,
+    isConnectedSecondaryInbox,
+  } = useEmailLinksContext();
+  // Cached email lists only threads in the viewer's inboxes (until the links
+  // read answers, the ones the cache holds for them); the memo keeps its
+  // identity while the links query refetches the same set.
+  const emailViewer = createMemo(
+    (): EmailViewer => ({
+      userId: directoryScope().userId,
+      linkIds: emailLinkIds()?.toSorted(),
+    }),
+    undefined,
+    { equals: deepEqual }
+  );
   // Read reactively: if the session abandons its cache mid-session, Quick
-  // Access falls back to the REST channel list instead of the dead host. The
-  // memo keeps the subscription below until the host itself changes.
+  // Access falls back to the directory's in-memory pages instead of the dead
+  // host. The memo keeps the subscription below until the host itself changes.
   const cacheHost = createMemo(() => getGraphqlSoupCacheHost());
   const localDrafts = createLocalDraftSource(() => true);
   const draftItems = createMemo(() =>
@@ -423,7 +459,10 @@ export function createQuickAccessValue(): QuickAccessContextValue {
         () => cachedChannelsQuery.refetch({ cancelRefetch: false }),
         {
           searchBuckets: () => ['channel', 'dm'],
-          intervalMs: ACCOUNT_WIDE_REFRESH_INTERVAL_MS,
+          intervalMs: intervalWhileRead(
+            listsReadCache,
+            ACCOUNT_WIDE_REFRESH_INTERVAL_MS
+          ),
         }
       )
     );
@@ -440,15 +479,23 @@ export function createQuickAccessValue(): QuickAccessContextValue {
   const { query: agentSessionsQuery, sessions: agentSessionsAccessor } =
     useQuickAccessAgentSessionsQuery();
   const databasesQuery = useDatabasesQuery();
-  const databasesFlag = useFeatureFlag(enableDatabases);
   const formsQuery = useFormsQuery();
-  const formsFlag = useFeatureFlag(enableForms);
   const schedulesQuery = useSchedulesQuery(() => true);
   const { query: initiativesQuery, initiatives: initiativesAccessor } =
     useQuickAccessInitiativesQuery();
 
   // stable cache for transformed items
   const itemCache = new Map<string, CacheEntry>();
+  // Retire copied CRM rows even when no list observes the lazy index memos.
+  createRenderEffect(
+    on(crmAccessAllowed, (allowed) => {
+      if (allowed) return;
+      for (const [id, { item }] of itemCache) {
+        if (item.bucket === 'crm_company' || item.bucket === 'crm_contact')
+          itemCache.delete(id);
+      }
+    })
+  );
 
   const recentlyViewedQuery = useRecentlyViewedSoupQuery();
 
@@ -530,21 +577,35 @@ export function createQuickAccessValue(): QuickAccessContextValue {
     const startedAt = performance.now();
     const viewedAtMap = soupViewedAtMap();
     const allEntries: IndexEntry[] = [];
-    const completeChannels = channels();
+    const completeChannels = directory.channels();
     const cachedChannels =
       cacheHost() && queryReadyGate(cachedChannelsQuery)
         ? cachedChannelsQuery.data
         : [];
 
-    // A partial cache must not hide channels already available in the complete
-    // channel list. Cached metadata wins for duplicates, retaining newer views.
+    // The recent cached list must not hide channels already in the directory.
+    // Cached metadata wins for duplicates, retaining newer views, unless the
+    // directory changed later: the cached list rereads only while a list here
+    // reads the cache.
     const channelData = new Map(
       completeChannels.map((channel) => [
         channel.id,
-        apiChannelToQuickAccessChannel(channel),
+        directoryQuickAccessChannel(channel),
       ])
     );
     for (const channel of cachedChannels) {
+      const known = channelData.get(channel.id);
+      if (
+        known &&
+        toTimestamp(known.updatedAt) > toTimestamp(channel.updatedAt)
+      ) {
+        channelData.set(channel.id, {
+          ...known,
+          viewedAt: latestDate(known.viewedAt, channel.viewedAt),
+          interactedAt: latestDate(known.interactedAt, channel.interactedAt),
+        });
+        continue;
+      }
       channelData.set(channel.id, {
         ...channel,
         viewedAt: latestDate(
@@ -556,13 +617,18 @@ export function createQuickAccessValue(): QuickAccessContextValue {
     for (const sourceChannel of channelData.values()) {
       const recentlyViewedAt = viewedAtMap.get(sourceChannel.id);
       const viewedAt = latestDate(recentlyViewedAt, sourceChannel.viewedAt);
-      const channel = { ...sourceChannel, viewedAt };
-      const version = JSON.stringify(channel);
-      const cached = itemCache.get(channel.id);
+      const cached = itemCache.get(sourceChannel.id);
 
-      if (!cached || cached.version !== version) {
+      if (
+        !cached?.channel ||
+        !showsQuickAccessChannel(cached.channel, sourceChannel, viewedAt)
+      ) {
+        const channel = { ...sourceChannel, viewedAt };
         const quickAccessItem = channelToQuickAccessItem(channel);
-        itemCache.set(channel.id, { item: quickAccessItem, version });
+        itemCache.set(channel.id, {
+          item: quickAccessItem,
+          channel,
+        });
         allEntries.push({
           id: channel.id,
           bucket: quickAccessItem.bucket,
@@ -570,7 +636,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
         });
       } else {
         allEntries.push({
-          id: channel.id,
+          id: sourceChannel.id,
           bucket: cached.item.bucket,
           sortTimestamp: cached.item.sortTimestamp,
         });
@@ -587,6 +653,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
   });
 
   const crmCompanyEntries = createLazyMemo(() => {
+    if (!crmAccessAllowed()) return [];
     const viewedAtMap = soupViewedAtMap();
     const allEntries: IndexEntry[] = [];
 
@@ -650,6 +717,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
   // CRM contacts (live CRM list, most recently interacted first). They are
   // not Macro users, so they stay out of the 'person' bucket.
   const crmContactEntries = createLazyMemo(() => {
+    if (!crmAccessAllowed()) return [];
     const allEntries: IndexEntry[] = [];
     for (const contact of crmContactsAccessor()) {
       if (contact.hidden) continue;
@@ -830,7 +898,6 @@ export function createQuickAccessValue(): QuickAccessContextValue {
   // Databases are not Soup entities and have no view history, so creation
   // time is the only timestamp to sort on.
   const databaseEntries = createLazyMemo(() => {
-    if (!databasesFlag().enabled) return [];
     const entries: IndexEntry[] = [];
     const listed = databasesQuery.isSuccess ? databasesQuery.data : [];
     for (const { database, grant } of listed) {
@@ -868,7 +935,6 @@ export function createQuickAccessValue(): QuickAccessContextValue {
 
   // Forms, like databases, have only a creation time to sort on.
   const formEntries = createLazyMemo(() => {
-    if (!formsFlag().enabled) return [];
     const entries: IndexEntry[] = [];
     const listed = formsQuery.isSuccess ? formsQuery.data : [];
     for (const { form, access } of listed) {
@@ -993,9 +1059,14 @@ export function createQuickAccessValue(): QuickAccessContextValue {
   });
 
   const getById = (id: string): QuickAccessItem | undefined => {
-    return (
-      draftItems().find((item) => item.id === id) ?? itemCache.get(id)?.item
-    );
+    const item =
+      draftItems().find((item) => item.id === id) ?? itemCache.get(id)?.item;
+    if (
+      !crmAccessAllowed() &&
+      (item?.bucket === 'crm_company' || item?.bucket === 'crm_contact')
+    )
+      return undefined;
+    return item;
   };
 
   const resolveEntries = (entries: IndexEntry[]): QuickAccessItem[] => {
@@ -1081,9 +1152,8 @@ export function createQuickAccessValue(): QuickAccessContextValue {
     const projectedBuckets = createMemo(() =>
       (buckets.length ? buckets : BUCKET_COMBINATIONS.all).filter(
         (bucket) =>
-          ((bucket !== 'crm_company' && bucket !== 'crm_contact') ||
-            crmFlag().enabled) &&
-          (bucket !== 'initiative' || projectsFlag().enabled)
+          (bucket !== 'crm_company' && bucket !== 'crm_contact') ||
+          crmAccessAllowed()
       )
     );
     const personExclusions = createContactExclusions(
@@ -1096,12 +1166,15 @@ export function createQuickAccessValue(): QuickAccessContextValue {
       },
       () => (options?.excludeSelf ? directoryScope().userId : undefined)
     );
+    const listsPeople = () =>
+      projectedBuckets().includes('person') && options?.enabled?.() !== false;
     const personList = createPersonList({
       scope: directoryScope,
       resetKey: personExclusions.key,
+      localBudgetMs: options?.peopleLocalBudgetMs,
       search: () => options?.searchTerm?.() ?? '',
-      enabled: () =>
-        projectedBuckets().includes('person') && options?.enabled?.() !== false,
+      enabled: listsPeople,
+      teammates: useTeammateIds(listsPeople),
       policy: () => {
         const viewer = directoryScope().userId;
         return {
@@ -1111,6 +1184,7 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               ? viewer?.split('@')[1]
               : undefined,
           excluded: personExclusions.native(),
+          listPriority: options?.peopleListPriority?.(),
         };
       },
       activity: dmActivityByUserId,
@@ -1160,17 +1234,38 @@ export function createQuickAccessValue(): QuickAccessContextValue {
 
     const localItems = createLazyMemo(() =>
       options
-        ? searchQuickAccessItems(baseList(), options.searchTerm?.() ?? '')
+        ? searchQuickAccessItems(
+            baseList(),
+            options.searchTerm?.() ?? '',
+            directoryScope().userId
+          )
         : baseList()
     );
     // A retired host degrades this list to local items; later lists skip it.
     const projectionHost = options ? cacheHost() : undefined;
+    const readsCache = () =>
+      options?.enabled?.() !== false && options?.readsCache?.() !== false;
+    if (projectionHost) {
+      const reading = () => cacheHost() === projectionHost && readsCache();
+      setCacheReaders((readers) => [...readers, reading]);
+      onCleanup(() =>
+        setCacheReaders((readers) =>
+          readers.filter((entry) => entry !== reading)
+        )
+      );
+    }
     const [cacheRevision, setCacheRevision] = createSignal(0);
+    // Until the links read answers, one read of the cache's record of the
+    // viewer's inboxes serves every query of a revision.
+    const viewerInboxes: ReadViewerInboxes = projectionHost
+      ? createViewerInboxes(projectionHost)
+      : () => [];
     createEffect(() => {
       if (!projectionHost || cacheHost() !== projectionHost) return;
-      // A disabled list searches afresh when enabled, so it has no use for
-      // change notifications; in a busy workspace they arrive constantly.
-      if (options?.enabled?.() === false) return;
+      // A list that stops reading the cache searches afresh when it starts
+      // again, so it has no use for change notifications meanwhile; in a busy
+      // workspace they arrive constantly.
+      if (!readsCache()) return;
       onCleanup(
         subscribeToVisibleCacheChanges(
           projectionHost,
@@ -1192,13 +1287,17 @@ export function createQuickAccessValue(): QuickAccessContextValue {
             get buckets() {
               return projectedBuckets();
             },
-            revision: () => cacheRevision() + manualRefreshRevision(),
+            revision: () => {
+              // Inboxes loading or changing decide which cached threads list.
+              if (projectedBuckets().includes('email')) emailViewer();
+              return cacheRevision() + manualRefreshRevision();
+            },
             searchTerm: options.searchTerm,
             // An empty bucket list means "all" to the cache, not "none".
-            enabled: () =>
-              projectedBuckets().length > 0 && options.enabled?.() !== false,
+            enabled: () => projectedBuckets().length > 0 && readsCache(),
             existingItems: localItems,
-            filterPreviousItems: filterQuickAccessItems,
+            filterPreviousItems: (items, query) =>
+              filterQuickAccessItems(items, query, directoryScope().userId),
             sourceAttributes: () => {
               const channelIndex = channelEntries();
               return {
@@ -1212,13 +1311,22 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   channelIndex.buildDurationMs,
               };
             },
-            materialize: async (documents, query) => {
+            materialize: async (documents, query, signal) => {
               const rowHost = searchRowHost(projectionHost, query);
               const idOf = (recordKey: string) =>
                 recordKey.slice(recordKey.indexOf(':') + 1);
-              const missing = documents.filter(
-                ({ recordKey }) => !itemCache.has(idOf(recordKey))
+              const refreshPermissions =
+                options.documentPermissions?.() === true;
+              const missing = historyRowsToMaterialize(
+                documents,
+                (id) => itemCache.has(id),
+                refreshPermissions
               );
+              // Like its rows, a typed search's inbox and share reads run
+              // with it; a browse's wait behind queued writes.
+              const rank: Pick<EntityFilterOptions, 'priority'> = query
+                ? { priority: 'typed-search' }
+                : {};
               const [
                 historyItems,
                 cachedChannelItems,
@@ -1227,11 +1335,31 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                 cachedEmails,
                 cachedInitiatives,
               ] = await Promise.all([
-                materializeCachedGraphqlHistoryItems(rowHost, missing),
+                materializeCachedGraphqlHistoryItems(
+                  rowHost,
+                  missing,
+                  refreshPermissions,
+                  refreshPermissions
+                ),
                 materializeCachedGraphqlChannels(rowHost, documents),
-                materializeCachedGraphqlCrmCompanies(rowHost, missing),
+                materializeCachedGraphqlCrmCompanies(rowHost, missing, signal),
                 materializeCachedGraphqlCrmContacts(rowHost, missing),
-                materializeCachedEmailItems(rowHost, documents),
+                materializeCachedEmailItems(
+                  {
+                    readRecordsByKeys: (args) =>
+                      rowHost.readRecordsByKeys(args),
+                    entityFilter: (args, options) =>
+                      projectionHost.entityFilter(args, options),
+                  },
+                  documents,
+                  // Its own read, which the other buckets never wait on.
+                  viewerInboxes(
+                    emailViewer(),
+                    cacheRevision() + manualRefreshRevision(),
+                    rank
+                  ),
+                  { signal, ...rank }
+                ),
                 materializeCachedGraphqlInitiatives(rowHost, documents),
               ]);
               const historyById = new Map(
@@ -1240,14 +1368,8 @@ export function createQuickAccessValue(): QuickAccessContextValue {
               const channelsById = new Map(
                 cachedChannelItems.map((item) => [item.id, item])
               );
-              const companiesById = new Map(
-                cachedCompanies.map((company) => [company.id, company])
-              );
               const contactsById = new Map(
                 cachedContacts.map((contact) => [contact.id, contact])
-              );
-              const emailsById = new Map(
-                cachedEmails.map((item) => [item.id, item])
               );
               const initiativesById = new Map(
                 cachedInitiatives.map((initiative) => [
@@ -1255,7 +1377,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   initiative,
                 ])
               );
-              return documents.flatMap((document): QuickAccessItem[] => {
+              const rowOf = (
+                document: SearchDocumentWire,
+                emailsById: ReadonlyMap<string, QuickAccessItem>,
+                companiesById: ReadonlyMap<string, CrmCompanyEntity>
+              ): QuickAccessItem[] => {
                 const id = idOf(document.recordKey);
                 if (document.bucket === 'email') {
                   const email = emailsById.get(id);
@@ -1283,8 +1409,16 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   ];
                 }
                 const cached = itemCache.get(id)?.item;
-                if (cached) return [cached];
                 const historyItem = historyById.get(id);
+                if (cached)
+                  return [
+                    withRefreshedDocumentPermission(
+                      cached,
+                      historyItem,
+                      document.recordKey,
+                      refreshPermissions
+                    ),
+                  ];
                 if (historyItem) {
                   const viewedAt = latestDate(
                     soupViewedAtMap().get(id),
@@ -1335,7 +1469,41 @@ export function createQuickAccessValue(): QuickAccessContextValue {
                   ];
                 }
                 return [];
-              });
+              };
+              const rowsFor = (
+                emails: readonly QuickAccessItem[],
+                companies: readonly CrmCompanyEntity[] = cachedCompanies.items
+              ): QuickAccessItem[] => {
+                const emailsById = new Map(
+                  emails.map((item) => [item.id, item])
+                );
+                const companiesById = new Map(
+                  companies.map((company) => [company.id, company])
+                );
+                return documents.flatMap((document) =>
+                  rowOf(document, emailsById, companiesById)
+                );
+              };
+              // Cached rows publish immediately; slower company hydration and
+              // shared-mail reads join through the same deferred page contract.
+              const { items: ownEmails, withShared, pendingIds } = cachedEmails;
+              if (!withShared && !cachedCompanies.complete)
+                return rowsFor(ownEmails);
+              const finish = async () => {
+                const [emails, companies] = await Promise.all([
+                  withShared?.catch(() => ownEmails) ?? ownEmails,
+                  cachedCompanies.complete ?? cachedCompanies.items,
+                ]);
+                return rowsFor(emails, companies);
+              };
+              return {
+                rows: rowsFor(ownEmails),
+                complete: finish(),
+                pendingIds: [
+                  ...(pendingIds ?? []),
+                  ...(cachedCompanies.pendingIds ?? []),
+                ],
+              };
             },
           })
         : undefined;
@@ -1359,6 +1527,11 @@ export function createQuickAccessValue(): QuickAccessContextValue {
         .map((item) => {
           const cached = itemCache.get(item.id)?.item;
           if (!cached) return item;
+          const documentWithPermission = documentWithProjectedPermission(
+            item,
+            cached
+          );
+          if (documentWithPermission) return documentWithPermission;
           // Projected channels and projects carry current cache metadata even
           // when their REST list still has an older name. Only overlay newer
           // views.
@@ -1418,6 +1591,14 @@ export function createQuickAccessValue(): QuickAccessContextValue {
       loadMore: async () => {
         await Promise.all([personList.loadMore(), projected?.loadMore()]);
       },
+      // Each failed source reads its page again; the projected list retries
+      // through its ordinary pagination.
+      retry: async () => {
+        await Promise.all([
+          personList.error() ? personList.retry?.() : undefined,
+          projected?.error() ? projected.loadMore() : undefined,
+        ]);
+      },
     };
   }) as QuickAccessContextValue['useList'];
 
@@ -1438,10 +1619,8 @@ export function createQuickAccessValue(): QuickAccessContextValue {
     fireAndForget(snippetsQuery.refetch(), 'quick-access');
     fireAndForget(skillsQuery.refetch(), 'quick-access');
     fireAndForget(agentSessionsQuery.refetch(), 'quick-access');
-    if (databasesFlag().enabled)
-      fireAndForget(databasesQuery.refetch(), 'quick-access');
-    if (formsFlag().enabled)
-      fireAndForget(formsQuery.refetch(), 'quick-access');
+    fireAndForget(databasesQuery.refetch(), 'quick-access');
+    fireAndForget(formsQuery.refetch(), 'quick-access');
     fireAndForget(schedulesQuery.refetch(), 'quick-access');
     fireAndForget(initiativesQuery.refetch(), 'quick-access');
   };

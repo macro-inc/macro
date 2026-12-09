@@ -8,15 +8,22 @@ use axum::http::{Request, StatusCode, header::AUTHORIZATION, header::CONTENT_TYP
 use chrono::{TimeZone, Utc};
 use jsonwebtoken::{Algorithm, EncodingKey, Header};
 use macro_auth::middleware::decode_jwt::{JwtValidationArgs, MacroAccessToken};
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, NoBotAuthorizer, NoUserApiKeyAuthorizer,
-};
-use saved_views::View;
-use saved_views::domain::{Cursor, Error, Page, SavedViewApi, ShareChange, Update};
+use saved_views_core::View;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 use uuid::Uuid;
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::ports::NoBotAuthorizer,
+    macro_authorization_core::ports::NoUserApiKeyAuthorizer,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+};
+use {
+    saved_views_core::Cursor, saved_views_core::Error, saved_views_core::Page,
+    saved_views_core::SavedViewApi, saved_views_core::ShareChange, saved_views_core::Update,
+};
 
 use super::{SavedViewDefinitionsState, router};
 use crate::api::context::AuthorizationService;
@@ -44,6 +51,10 @@ enum Call {
         revision: i64,
         name: Option<String>,
         share: String,
+    },
+    Appearance {
+        id: Uuid,
+        appearance: entity_kind::EntityAppearance,
     },
     Delete {
         id: Uuid,
@@ -89,6 +100,7 @@ fn view(id: Uuid) -> View {
         updated_at: at,
         revision: 3,
         shared_team_id: Some(TEAM),
+        appearance: None,
     }
 }
 
@@ -127,6 +139,7 @@ impl SavedViewApi for FakeSavedViews {
         name: String,
         _config: Value,
         team: Option<Uuid>,
+        _appearance: Option<entity_kind::EntityAppearance>,
     ) -> Result<View, Error> {
         self.record(viewer, Call::Create { id, name, team })?;
         Ok(view(id))
@@ -153,6 +166,16 @@ impl SavedViewApi for FakeSavedViews {
                 share,
             },
         )?;
+        Ok(view(id))
+    }
+
+    async fn set_appearance(
+        &self,
+        viewer: &str,
+        id: Uuid,
+        appearance: entity_kind::EntityAppearance,
+    ) -> Result<View, Error> {
+        self.record(viewer, Call::Appearance { id, appearance })?;
         Ok(view(id))
     }
 
@@ -330,8 +353,8 @@ async fn updates_change_sharing_only_when_asked() {
 /// with, to a team or back to private.
 #[tokio::test]
 async fn a_scoped_session_updates_a_saved_view_but_not_its_sharing() {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let service = Arc::new(FakeSavedViews::default());
     let uri = format!("/saved_views/definitions/{VIEW}");
@@ -372,8 +395,8 @@ async fn a_scoped_session_updates_a_saved_view_but_not_its_sharing() {
 /// team.
 #[tokio::test]
 async fn a_scoped_session_creates_only_private_saved_views() {
-    use agent_correlation::context::{Attribution, scope_attribution};
-    use agent_correlation::scope::SessionScope;
+    use agent_attribution::scope::SessionScope;
+    use {agent_attribution::context::Attribution, agent_attribution::context::scope_attribution};
 
     let service = Arc::new(FakeSavedViews::default());
     let no_send = Attribution {
@@ -566,5 +589,49 @@ async fn requires_a_signed_in_user() {
     let (status, _) = send(&service, request).await;
 
     assert_eq!(status, StatusCode::UNAUTHORIZED);
+    assert!(service.calls().is_empty());
+}
+
+#[tokio::test]
+async fn appearance_replaces_metadata_through_the_signed_in_owner_service() {
+    let service = Arc::new(FakeSavedViews::default());
+    let uri = format!("/saved_views/definitions/{VIEW}/appearance");
+    let (status, body) = send(
+        &service,
+        request(
+            "PUT",
+            &uri,
+            Some(json!({
+                "icon": { "kind": "emoji", "value": "📚" }, "color": "blue"
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK);
+    assert_eq!(body["revision"], json!(3));
+    assert_eq!(
+        service.calls(),
+        vec![Call::Appearance {
+            id: VIEW,
+            appearance: entity_kind::EntityAppearance {
+                icon: Some(entity_kind::AppearanceIcon::Emoji {
+                    value: "📚".into()
+                }),
+                color: Some(entity_kind::AppearanceColor::Blue),
+            },
+        }]
+    );
+    let (status, _) = send(
+        &service,
+        request(
+            "PUT",
+            &uri,
+            Some(json!({
+                "icon": { "kind": "unknown", "value": "📚" }
+            })),
+        ),
+    )
+    .await;
+    assert_eq!(status, StatusCode::UNPROCESSABLE_ENTITY);
     assert!(service.calls().is_empty());
 }

@@ -64,7 +64,7 @@ export function useMarkdownDocumentTools() {
   const { documentId, kind, element } = useMarkdownDocument();
   const history = useHistory();
   const { displayName } = useMarkdownName();
-  const copyAsMarkdown = useCopyDocumentAsMarkdown({ silent: true });
+  const copyAsMarkdown = useCopyDocumentAsMarkdown();
   const downloadAsMarkdownText = useDownloadDocumentAsMarkdownText();
   const openShare = useMarkdownShareModal();
   const dispatchAgentActions = useDispatchAgentSplitFileActions();

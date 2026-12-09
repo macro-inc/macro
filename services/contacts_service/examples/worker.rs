@@ -1,7 +1,7 @@
 use anyhow::Context;
-use contacts::domain::service::ContactsDomainService;
-use contacts::inbound::worker::ContactsWorker;
-use contacts::outbound::repository::DbContactsRepository;
+use contacts_core::service::ContactsDomainService;
+use contacts_inbound::worker::ContactsWorker;
+use contacts_outbound::repository::DbContactsRepository;
 use macro_entrypoint::MacroEntrypoint;
 use sqlx::postgres::PgPoolOptions;
 use std::sync::Arc;
@@ -31,7 +31,7 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         .context("could not connect to db")?;
 
     let repository = DbContactsRepository::new(db);
-    let notifier: Option<contacts::outbound::gateway::ConnectionGatewayNotifier> = None;
+    let notifier: Option<contacts_outbound::gateway::ConnectionGatewayNotifier> = None;
     let service = Arc::new(ContactsDomainService {
         repository,
         notifier,

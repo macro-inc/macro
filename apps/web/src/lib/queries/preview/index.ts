@@ -7,6 +7,7 @@ export {
   setPreviewFileType,
   setPreviewName,
   useItemIdentity,
+  useItemIdentityQuery,
   useItemPreview,
   useItemRawName,
 } from './preview';
@@ -24,7 +25,6 @@ export {
   isPreviewItemNoAccess,
 } from './types';
 export {
-  BULK_DOCUMENT_WAKEUP_FEATURE_FLAG,
   enqueueDocumentWakeup,
   enqueuePreviewWakeup,
   isWakeableDocument,

@@ -13,6 +13,8 @@ vi.mock('./graphql-soup', () => ({
   getGraphqlSoupClient: () => {
     throw new Error('The test must inject a client');
   },
+}));
+vi.mock('../../queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: () => [],
 }));
 
@@ -24,6 +26,8 @@ const project = {
   appearance: null,
   id: 'project-1',
   displayName: 'Launch',
+  folderId: null,
+  parentFolderId: null,
   metadata: {
     ownerId: 'macro|owner@example.com',
     updatedAt: '2026-09-22T12:00:00Z',
@@ -125,7 +129,7 @@ describe('initiative GraphQL transport', () => {
   });
   it('preserves project identity and sharing levels on detail reads', async () => {
     const { client, requests } = clientWith(() => ({
-      data: { user: { initiative: project } },
+      data: { user: { visibleInitiative: project } },
     }));
     const signal = new AbortController().signal;
     const result = await client.get('project-1', signal);
@@ -152,9 +156,21 @@ describe('initiative GraphQL transport', () => {
     });
   });
 
+  it('reads a missing or hidden project as NOT_FOUND', async () => {
+    const { client } = clientWith(() => ({
+      data: { user: { visibleInitiative: null } },
+    }));
+    const result = await client.get('project-1');
+    expect(result.isErr() && result.error).toEqual([
+      { code: 'NOT_FOUND', message: 'initiative not found' },
+    ]);
+  });
+
   it('keeps detail controls read-only when no viewer permission is returned', async () => {
     const { client } = clientWith(() => ({
-      data: { user: { initiative: { ...project, viewerPermission: null } } },
+      data: {
+        user: { visibleInitiative: { ...project, viewerPermission: null } },
+      },
     }));
     const result = await client.get('project-1');
     expect(result.isOk() && result.value.userAccessLevel).toBe('view');
@@ -181,7 +197,7 @@ describe('initiative GraphQL transport', () => {
 
   it('preserves authorization codes and rejects partial cached identity on access loss', async () => {
     const { client } = clientWith(() => ({
-      data: { user: { initiative: project } },
+      data: { user: { visibleInitiative: project } },
       error: new CombinedError({
         graphQLErrors: [
           { message: 'Access revoked', extensions: { code: 'FORBIDDEN' } },
@@ -198,7 +214,7 @@ describe('initiative GraphQL transport', () => {
     const controller = new AbortController();
     const { client } = clientWith(() => {
       controller.abort();
-      return { data: { user: { initiative: project } } };
+      return { data: { user: { visibleInitiative: project } } };
     });
     const result = await client.get('project-1', controller.signal);
     expect(result.isErr()).toBe(true);

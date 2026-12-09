@@ -1,11 +1,11 @@
 //! S3 upload adapter for the email domain's attachment service.
-use email::domain::{
-    draft_attachments::{AttachmentError, DraftAttachmentStorage},
-    models::AttachmentDraft,
-};
-use model::document::FileTypeExt;
 use model_file_type::{ContentType, FileType};
+use shared_types::document::FileTypeExt;
 use std::str::FromStr;
+use {
+    email_core::draft_attachments::AttachmentError,
+    email_core::draft_attachments::DraftAttachmentStorage, email_core::models::AttachmentDraft,
+};
 
 pub struct DraftAttachmentS3 {
     pub s3: s3_client::S3,
@@ -40,11 +40,14 @@ impl DraftAttachmentStorage for DraftAttachmentS3 {
                 &attachment.content_type,
             )
             .await
+            // A local stack signs for its storage's in-network name; the
+            // browser uploads through the stack's public endpoint.
+            .map(|url| macro_aws_config::transform_aws_url(&url))
             .map_err(|_| AttachmentError::Infrastructure)
     }
 }
 
-impl email::domain::attachment_cleanup::DraftObjectDeletion for DraftAttachmentS3 {
+impl email_core::attachment_cleanup::DraftObjectDeletion for DraftAttachmentS3 {
     async fn delete_object(&self, key: &str) -> Result<(), AttachmentError> {
         self.s3
             .delete(&self.bucket, key)
@@ -53,19 +56,19 @@ impl email::domain::attachment_cleanup::DraftObjectDeletion for DraftAttachmentS
     }
 }
 
-impl email::domain::draft_transfer::DraftTransferFiles for DraftAttachmentS3 {
-    async fn store(&self, key: &str, bytes: &[u8]) -> Result<(), email::domain::models::EmailErr> {
+impl email_core::draft_transfer::DraftTransferFiles for DraftAttachmentS3 {
+    async fn store(&self, key: &str, bytes: &[u8]) -> Result<(), email_core::models::EmailErr> {
         self.s3
             .put(&self.bucket, key, bytes)
             .await
-            .map_err(email::domain::models::EmailErr::RepoErr)
+            .map_err(email_core::models::EmailErr::RepoErr)
     }
 }
 
 /// Stores a file the email domain produced itself, such as a forwarded
 /// event's iCalendar file, as draft transfers store copied attachments: the
 /// draft attachment row carries its type.
-impl email::domain::ports::DraftAttachmentStorage for DraftAttachmentS3 {
+impl email_core::ports::DraftAttachmentStorage for DraftAttachmentS3 {
     async fn put_attachment(
         &self,
         key: &str,

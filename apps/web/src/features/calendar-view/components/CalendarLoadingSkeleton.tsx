@@ -1,8 +1,8 @@
-import { isMobile } from '@core/mobile/isMobile';
-import type { DatesSetArg } from '@fullcalendar/core';
+import { Skeleton } from '@ui';
 import { createEffect, createMemo, For, on, onCleanup, Show } from 'solid-js';
 import { createStore, reconcile } from 'solid-js/store';
 import { Portal } from 'solid-js/web';
+import type { CalendarPageDateInfo } from '../../calendar/core/page-range';
 import { createCalendarLoadingTransition } from '../../calendar/primitives/create-calendar-loading-transition';
 
 const SKELETON_VARIANT_COUNT = 3;
@@ -107,15 +107,21 @@ function timedSkeletonTargets(element: HTMLElement): SkeletonTarget[] {
 }
 
 function dayGridSkeletonTargets(element: HTMLElement): SkeletonTarget[] {
-  const isMonthView = element.querySelector('.fc-dayGridMonth-view') !== null;
+  const phoneMonth = element.matches('.phone-month-card');
+  const isMonthView =
+    phoneMonth || element.querySelector('.fc-dayGridMonth-view') !== null;
   const cells = element.querySelectorAll<HTMLElement>(
-    '.fc-daygrid-day[data-date]:not(.fc-day-disabled)'
+    phoneMonth
+      ? '.phone-month-day[data-date]:not(:disabled)'
+      : '.fc-daygrid-day[data-date]:not(.fc-day-disabled)'
   );
 
   return Array.from(cells, (cell): SkeletonTarget => {
     const variant = skeletonVariant(cell.dataset.date);
     const bounds = cell.getBoundingClientRect();
-    const header = cell.querySelector('.fc-daygrid-day-top');
+    const header = cell.querySelector(
+      phoneMonth ? '.phone-month-date' : '.fc-daygrid-day-top'
+    );
     const headerBounds = header?.getBoundingClientRect();
 
     let top = DAY_GRID_SKELETON.topInsetPx;
@@ -139,29 +145,34 @@ function dayGridSkeletonTargets(element: HTMLElement): SkeletonTarget[] {
       requestedCount = 1;
     }
 
-    let count = requestedCount;
-
-    if (bounds.height > 0) {
-      const availableHeight = bounds.height - top;
-      const availableRows = Math.floor(
-        availableHeight / DAY_GRID_SKELETON.rowHeightPx
-      );
-      const rowCapacity = Math.max(0, availableRows);
-
-      count = Math.min(requestedCount, rowCapacity);
-    }
+    // Short phone months still need one compact loading row beneath the date.
+    const availableHeight = Math.max(0, bounds.height - top);
+    const rowHeight = phoneMonth
+      ? Math.min(DAY_GRID_SKELETON.rowHeightPx, availableHeight)
+      : DAY_GRID_SKELETON.rowHeightPx;
+    const eventHeight = Math.min(DAY_GRID_SKELETON.eventHeightPx, rowHeight);
+    const rowCapacity =
+      rowHeight > 0 ? Math.floor(availableHeight / rowHeight) : 0;
+    const count =
+      bounds.height > 0
+        ? Math.min(requestedCount, rowCapacity)
+        : requestedCount;
 
     const placements = Array.from(
       { length: count },
       (_, index): SkeletonPlacement => {
-        const isTextRow = isMonthView && (index > 0 || variant !== 0);
-        const rowOffset = index * DAY_GRID_SKELETON.rowHeightPx;
+        const isTextRow =
+          isMonthView &&
+          (index > 0 ||
+            variant !== 0 ||
+            eventHeight < DAY_GRID_SKELETON.eventHeightPx);
+        const rowOffset = index * rowHeight;
         const titleWidth = skeletonTitleWidth(index, variant);
 
         return {
           kind: isTextRow ? 'text' : 'bar',
           top: top + rowOffset,
-          height: DAY_GRID_SKELETON.eventHeightPx,
+          height: eventHeight,
           titleWidth,
         };
       }
@@ -207,22 +218,26 @@ function EventSkeleton(props: { placement: SkeletonPlacement }) {
       <Show
         when={isTextRow()}
         fallback={
-          <div class="flex size-full flex-col justify-center gap-1.5 rounded-md bg-skeleton px-1.5 py-1">
-            <div
-              class="h-2 shrink-0 rounded-sm bg-skeleton"
+          <div class="flex size-full flex-col justify-center gap-1.5 rounded-md border border-edge-muted px-1.5 py-1">
+            <span
+              class="flex h-2 shrink-0"
               style={{ width: `${props.placement.titleWidth}%` }}
-            />
+            >
+              <Skeleton.Box radius="sm" class="size-full" />
+            </span>
             <Show when={showDetailLine()}>
-              <div class="h-1.5 w-1/2 shrink-0 rounded-sm bg-skeleton" />
+              <Skeleton.Box radius="sm" class="h-1.5 w-1/2" />
             </Show>
           </div>
         }
       >
         <div class="flex size-full items-center px-1.5">
-          <div
-            class="h-2 min-w-0 rounded-sm bg-skeleton/70"
+          <span
+            class="flex h-2 min-w-0"
             style={{ width: `${props.placement.titleWidth}%` }}
-          />
+          >
+            <Skeleton.Box radius="sm" class="size-full" />
+          </span>
         </div>
       </Show>
     </div>
@@ -231,19 +246,22 @@ function EventSkeleton(props: { placement: SkeletonPlacement }) {
 
 export function CalendarLoadingSkeleton(props: {
   element: HTMLElement | undefined;
-  dateInfo: DatesSetArg | undefined;
+  dateInfo: CalendarPageDateInfo | undefined;
   loading: boolean;
   disabled: boolean;
   onBlockingChange?: (blocking: boolean) => void;
 }) {
-  // A phone reveals events the moment they arrive. Holding the skeleton for a
-  // minimum time only adds to a load that was already slow enough to show it.
-  const minimumVisibleMs = isMobile() ? 0 : undefined;
-  const transition = createCalendarLoadingTransition((phase) => {
-    const blocksEventRendering = phase === 'waiting' || phase === 'visible';
+  // Navigation paints the destination immediately, even with cold data. Reuse
+  // the grid-shaped skeleton without waiting or holding back arriving events.
+  const transition = createCalendarLoadingTransition(
+    (phase) => {
+      const blocksEventRendering = phase === 'waiting' || phase === 'visible';
 
-    props.onBlockingChange?.(blocksEventRendering);
-  }, minimumVisibleMs);
+      props.onBlockingChange?.(blocksEventRendering);
+    },
+    0,
+    0
+  );
 
   const [targets, setTargets] = createStore<SkeletonTarget[]>([]);
 
@@ -316,7 +334,7 @@ export function CalendarLoadingSkeleton(props: {
         }
 
         const cells = element.querySelectorAll(
-          '.fc-daygrid-day[data-date]:not(.fc-day-disabled)'
+          '.fc-daygrid-day[data-date]:not(.fc-day-disabled), .phone-month-day[data-date]:not(:disabled)'
         );
 
         for (const cell of cells) {
@@ -351,26 +369,32 @@ export function CalendarLoadingSkeleton(props: {
     )
   );
 
+  // One live region for the whole grid; the placeholders are portaled into
+  // the calendar's cells.
   return (
-    <For each={targets}>
-      {(target) => (
-        <Portal mount={target.element}>
-          <div
-            aria-hidden="true"
-            data-calendar-loading-skeleton={target.kind}
-            data-state={transition.phase()}
-            class="pointer-events-none absolute inset-0 z-1 overflow-hidden transition-opacity duration-180 motion-reduce:transition-none"
-            classList={{
-              'opacity-0': transition.phase() === 'leaving',
-              'opacity-100': transition.phase() === 'visible',
-            }}
-          >
-            <For each={target.placements}>
-              {(placement) => <EventSkeleton placement={placement} />}
-            </For>
-          </div>
-        </Portal>
-      )}
-    </For>
+    <Show when={targets.length > 0}>
+      <Skeleton.Root label="Loading events" delay={0} class="sr-only">
+        <For each={targets}>
+          {(target) => (
+            <Portal mount={target.element}>
+              <div
+                aria-hidden="true"
+                data-calendar-loading-skeleton={target.kind}
+                data-state={transition.phase()}
+                class="pointer-events-none absolute inset-0 z-1 overflow-hidden transition-opacity duration-180 motion-reduce:transition-none"
+                classList={{
+                  'opacity-0': transition.phase() === 'leaving',
+                  'opacity-100': transition.phase() === 'visible',
+                }}
+              >
+                <For each={target.placements}>
+                  {(placement) => <EventSkeleton placement={placement} />}
+                </For>
+              </div>
+            </Portal>
+          )}
+        </For>
+      </Skeleton.Root>
+    </Show>
   );
 }

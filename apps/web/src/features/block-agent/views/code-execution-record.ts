@@ -4,8 +4,8 @@ import type { ToolUsePart } from '../component/parts/shared';
 import {
   codeExecutionInput,
   codeExecutionReceipt,
+  isCallRecord,
   programEnded,
-  programFailures,
   programSteps,
 } from '../state/code-execution';
 import { isToolActive } from '../ui/types';
@@ -31,7 +31,9 @@ export function useCodeExecutionRecord(
   const source = () => codeExecutionInput(part())?.source;
   // A rejected duplicate ID must not display the previous program's results.
   const record = () =>
-    query.isSuccess && query.data.source === source() ? query.data : undefined;
+    query.isSuccess && isCallRecord(part(), query.data.source)
+      ? query.data
+      : undefined;
   const error = () => {
     const detail = part().detail;
     return (
@@ -52,17 +54,6 @@ export function useCodeExecutionRecord(
       calls: record()?.calls.length ?? 0,
       ended: ended(),
     });
-  const failures = () => {
-    const saved = record();
-    return programFailures({
-      statuses: [
-        ...(saved?.activity ?? []).map((operation) => operation.status),
-        ...(saved?.calls ?? []).map((call) => call.status),
-      ],
-      ended: ended(),
-      cancelled: (saved?.status ?? receipt()?.status) === 'cancelled',
-    });
-  };
 
   return {
     receipt,
@@ -74,6 +65,5 @@ export function useCodeExecutionRecord(
     error,
     ended,
     steps,
-    failures,
   };
 }

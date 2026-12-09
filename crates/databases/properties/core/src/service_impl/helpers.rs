@@ -1,0 +1,109 @@
+//! Helper functions for property service implementation.
+
+use properties_types::service::property_definition::PropertyDefinition;
+use properties_types::service::property_value::PropertyValue;
+use properties_types::{DataType, EntityType, PropertyOwner};
+
+use crate::error::PropertiesErr;
+use system_properties_core::CRM_TEAM_STAGE_DEFINITION_NAME;
+use system_properties_core::model::SystemPropertyKey;
+use uuid::Uuid;
+
+/// Extract option IDs from a PropertyValue.
+pub fn extract_option_ids_from_property_value(value: &Option<PropertyValue>) -> Vec<Uuid> {
+    match value {
+        Some(PropertyValue::SelectOption(ids)) => ids.clone(),
+        _ => Vec::new(),
+    }
+}
+
+/// Refuse a value write of a property no caller sets: Time logged is the sum
+/// of the task's time entries, and only time tracking writes it.
+pub fn reject_derived_property(property_id: Uuid) -> Result<(), PropertiesErr> {
+    if property_id == SystemPropertyKey::TIME_LOGGED_UUID {
+        return Err(PropertiesErr::Validation(
+            "Time logged is the sum of the task's time entries; log time on the task instead"
+                .to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Whether `property_id` is a company's own Stage, Owner or Revenue.
+pub fn is_system_company_deal_field(property_id: Uuid) -> bool {
+    SystemPropertyKey::COMPANY_DEAL_FIELD_UUIDS.contains(&property_id)
+}
+
+/// Whether a definition is the team "Deal Stage" customized teams' companies
+/// hold their Stage on: team-owned, single-select text, as the copy into
+/// pipelines reads it. A team's own "Deal Stage" of another type is not it.
+pub fn is_team_deal_stage(
+    owner: &PropertyOwner,
+    display_name: &str,
+    data_type: DataType,
+    is_multi_select: bool,
+) -> bool {
+    matches!(owner, PropertyOwner::Team { .. })
+        && display_name == CRM_TEAM_STAGE_DEFINITION_NAME
+        && data_type == DataType::SelectString
+        && !is_multi_select
+}
+
+/// Whether a definition is one companies held their own deal on: the system
+/// Stage, Owner or Revenue, or the team "Deal Stage" ([`is_team_deal_stage`]).
+/// Used to freeze legacy writes. Read retirement is separate: it requires
+/// a matching copy ledger value on a company, not this name/type predicate.
+pub fn is_company_deal_definition(
+    id: Uuid,
+    owner: &PropertyOwner,
+    display_name: &str,
+    data_type: DataType,
+    is_multi_select: bool,
+) -> bool {
+    is_system_company_deal_field(id)
+        || is_team_deal_stage(owner, display_name, data_type, is_multi_select)
+}
+
+/// Whether `definition` is an [`is_company_deal_definition`] definition.
+pub fn is_company_deal_property(definition: &PropertyDefinition) -> bool {
+    is_company_deal_definition(
+        definition.id,
+        &definition.owner,
+        &definition.display_name,
+        definition.data_type,
+        definition.is_multi_select,
+    )
+}
+
+/// Refuse a value write of an [`is_company_deal_definition`] definition.
+pub fn reject_company_deal_field(definition: &PropertyDefinition) -> Result<(), PropertiesErr> {
+    if is_company_deal_property(definition) {
+        return Err(PropertiesErr::Validation(
+            "A company's deal stage, owner and revenue live on its pipeline entries; edit them there"
+                .to_string(),
+        ));
+    }
+    Ok(())
+}
+
+/// Check if a property can be attached to the given entity type.
+pub fn is_property_applicable_to(property_id: Uuid, entity_type: EntityType) -> bool {
+    // Task-only properties: hierarchy, dependencies, Project and Time logged
+    if property_id == SystemPropertyKey::PARENT_TASK_UUID
+        || property_id == SystemPropertyKey::SUBTASKS_UUID
+        || property_id == SystemPropertyKey::DEPENDS_ON_UUID
+        || property_id == SystemPropertyKey::BLOCKING_UUID
+        || property_id == SystemPropertyKey::PROJECT_UUID
+        || property_id == SystemPropertyKey::TIME_LOGGED_UUID
+    {
+        return entity_type == EntityType::Task;
+    }
+
+    // A company's own Stage, Owner and Revenue: deals live on pipeline
+    // entries now, and nothing else ever held them.
+    if is_system_company_deal_field(property_id) {
+        return false;
+    }
+
+    true
+}

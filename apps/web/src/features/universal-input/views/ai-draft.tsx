@@ -1,4 +1,4 @@
-import { AgentPicker } from '../../agents-view/views/AgentPicker';
+import { AgentModelPicker } from '../../agents-view/views/agent-model-picker';
 import type { InputDisplay } from '../context/capabilities';
 import type { UniversalInputController } from '../primitives/universal-input';
 
@@ -9,14 +9,12 @@ export function AiDraft(props: {
 }) {
   const s = props.state;
   const a = props.actions;
-  const selected = () =>
-    a.roster().find((agent) => agent.id === (s.fields().botId || 'macro'));
   return (
     <div class="flex min-w-0 items-center gap-2">
-      <AgentPicker
+      <AgentModelPicker
         agents={a.roster()}
-        selected={selected()}
-        modelOverride={s.fields().model || undefined}
+        selected={a.aiAgent()}
+        modelOverride={a.aiModel()}
         loading={a.rosterLoading()}
         onSelect={(agent, model) => {
           s.edit('botId', agent.id);

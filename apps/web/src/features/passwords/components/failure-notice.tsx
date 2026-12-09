@@ -23,6 +23,18 @@ export function FailureNotice(props: {
       <Match when={props.failure === 'unreachable'}>
         {alert(t('passwords.unreachable'))}
       </Match>
+      <Match when={props.failure === 'serviceUnavailable'}>
+        {alert(t('passwords.serviceUnavailable'))}
+      </Match>
+      <Match when={props.failure === 'notProvisioned'}>
+        {alert(t('passwords.vaultNotProvisioned'))}
+      </Match>
+      <Match when={props.failure === 'settingUp'}>
+        {alert(t('passwords.vaultSettingUp'))}
+      </Match>
+      <Match when={props.failure === 'vaultFailed'}>
+        {alert(t('passwords.vaultFailed'))}
+      </Match>
       <Match when={props.failure}>{alert(t('passwords.failed'))}</Match>
     </Switch>
   );

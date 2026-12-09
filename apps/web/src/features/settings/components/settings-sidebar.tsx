@@ -1,4 +1,8 @@
-import { SearchBar, ViewSidebar } from '@app/components/view-shell';
+import {
+  SearchBar,
+  useViewShell,
+  ViewSidebar,
+} from '@app/components/view-shell';
 import { t } from '@app/lib/i18n';
 import type { SettingsTab } from '@core/constant/SettingsState';
 import type { SettingsTabGroup } from '@core/constant/settingsTabsConfig';
@@ -19,16 +23,41 @@ export function SettingsSidebar(props: {
   results: SettingsSearchResult[];
   selectedResultId?: string;
   onSelectResult: (result: SettingsSearchResult) => void;
+  /** Off on touch, which searches from the dock as other sidebars do. */
+  searchable: boolean;
   searchQuery: string;
   onSearchQueryChange: (query: string) => void;
   isItemActive: (tab: SettingsTab) => boolean;
   onSelect: (tab: SettingsTab) => void;
   action?: JSX.Element;
 }) {
-  const action = children(() => props.action);
+  const shell = useViewShell();
   let root: HTMLDivElement | undefined;
+  const closeOverlay = () => {
+    if (!shell.aside.isOverlay()) return;
+    const overlay = root?.closest<HTMLElement>('[data-view-shell-aside]');
+    const panel = root?.closest<HTMLElement>('[data-settings-panel]');
+    shell.aside.collapse();
+    // Unmounting or making the overlay inert drops focus to document.body
+    // (immediately under reduced motion, or after the exit animation); move
+    // focus to the panel unless selection focused a target outside the overlay.
+    queueMicrotask(() => {
+      if (!panel?.isConnected) return;
+      const active = document.activeElement;
+      if (
+        !active ||
+        active === document.body ||
+        !panel.contains(active) ||
+        overlay?.contains(active)
+      ) {
+        panel.focus({ preventScroll: true });
+      }
+    });
+  };
+  const action = children(() => props.action);
   return (
     <ViewSidebar.Root
+      reorderId="settings"
       ref={root}
       aria-label={t('settingsNav.settingsNavigation')}
     >
@@ -39,34 +68,42 @@ export function SettingsSidebar(props: {
         </div>
       </ViewSidebar.Header>
 
-      <ViewSidebar.Primary>
-        <SearchBar
-          label={t('settingsNav.searchSettings')}
-          placeholder={t('settingsNav.searchSettings')}
-          autocomplete="off"
-          value={props.searchQuery}
-          onValueChange={props.onSearchQueryChange}
-          size="sm"
-          onEscape={() => props.onSearchQueryChange('')}
-          onKeyDown={(event) => {
-            if (event.key === 'ArrowDown') {
-              const first =
-                root?.querySelector<HTMLButtonElement>('nav button');
-              if (first) {
-                event.preventDefault();
-                first.focus();
+      <Show when={props.searchable}>
+        <ViewSidebar.Primary>
+          <SearchBar
+            label={t('settingsNav.searchSettings')}
+            placeholder={t('settingsNav.searchSettings')}
+            autocomplete="off"
+            value={props.searchQuery}
+            onValueChange={props.onSearchQueryChange}
+            size="sm"
+            onEscape={() => props.onSearchQueryChange('')}
+            onKeyDown={(event) => {
+              if (event.key === 'ArrowDown') {
+                const first =
+                  root?.querySelector<HTMLButtonElement>('nav button');
+                if (first) {
+                  event.preventDefault();
+                  first.focus();
+                }
               }
-            }
-          }}
-        />
-      </ViewSidebar.Primary>
+            }}
+          />
+        </ViewSidebar.Primary>
+      </Show>
 
       <ViewSidebar.Content>
         {/* Search results replace the pills, so they replace the action too. */}
         <Show when={action() && !props.searchQuery.trim()}>
-          <ViewSidebar.Nav aria-label={t('settingsNav.teamActions')}>
-            {action()}
-          </ViewSidebar.Nav>
+          <ViewSidebar.Section
+            id="team-actions"
+            label={t('settingsNav.teamActions')}
+            pinned
+          >
+            <ViewSidebar.Nav aria-label={t('settingsNav.teamActions')}>
+              {action()}
+            </ViewSidebar.Nav>
+          </ViewSidebar.Section>
         </Show>
         <Show
           when={!props.searchQuery.trim()}
@@ -74,7 +111,10 @@ export function SettingsSidebar(props: {
             <SettingsSearchResults
               results={props.results}
               selectedId={props.selectedResultId}
-              onSelect={props.onSelectResult}
+              onSelect={(result) => {
+                closeOverlay();
+                props.onSelectResult(result);
+              }}
             />
           }
         >
@@ -88,30 +128,47 @@ export function SettingsSidebar(props: {
           >
             <For each={props.groups}>
               {(group) => (
-                <section class="flex min-w-0 flex-col gap-0.5">
-                  <h2 class="flex h-7 min-w-0 items-center px-(--sidebar-item-inset) text-xs font-medium text-ink/50">
-                    <span class="truncate">{group.label}</span>
-                  </h2>
+                <ViewSidebar.Section
+                  id={group.id}
+                  label={group.label}
+                  class="flex min-w-0 flex-col gap-0.5"
+                >
+                  <ViewSidebar.SectionHeader>
+                    <h2 class="flex h-7 min-w-0 items-center px-(--sidebar-item-inset) text-xs font-medium text-ink/50">
+                      <span class="truncate">{group.label}</span>
+                    </h2>
+                  </ViewSidebar.SectionHeader>
                   <ViewSidebar.Nav aria-label={group.label}>
                     <For each={group.items}>
-                      {(item) => (
-                        <ViewSidebar.Item
-                          active={props.isItemActive(item.tab)}
-                          class="text-ink"
-                          {...pressHandlers(() => props.onSelect(item.tab))}
-                        >
-                          <ViewSidebar.Icon>
-                            <Dynamic component={item.icon} class="size-4" />
-                          </ViewSidebar.Icon>
-                          <span class="truncate">{item.label}</span>
-                          <Show when={item.tab === 'Harness'}>
-                            <MachinesRequestBadge />
-                          </Show>
-                        </ViewSidebar.Item>
-                      )}
+                      {(item) => {
+                        const press = pressHandlers(() =>
+                          props.onSelect(item.tab)
+                        );
+                        return (
+                          <ViewSidebar.Item
+                            active={props.isItemActive(item.tab)}
+                            class="text-ink"
+                            onMouseDown={press.onMouseDown}
+                            onClick={(event) => {
+                              press.onClick(event);
+                              // Close after release so mousedown does not
+                              // unmount the overlay and let click land behind it.
+                              closeOverlay();
+                            }}
+                          >
+                            <ViewSidebar.Icon>
+                              <Dynamic component={item.icon} class="size-4" />
+                            </ViewSidebar.Icon>
+                            <span class="truncate">{item.label}</span>
+                            <Show when={item.tab === 'Harness'}>
+                              <MachinesRequestBadge />
+                            </Show>
+                          </ViewSidebar.Item>
+                        );
+                      }}
                     </For>
                   </ViewSidebar.Nav>
-                </section>
+                </ViewSidebar.Section>
               )}
             </For>
           </Show>

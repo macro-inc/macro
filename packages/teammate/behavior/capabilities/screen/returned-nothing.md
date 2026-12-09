@@ -1,0 +1,1 @@
+Nothing of yours waited on it. If you have nothing to do on your computer now, end the run without a word: you don't have to act on a hand-back. If you do, look at the screen first: they may have changed what is open.

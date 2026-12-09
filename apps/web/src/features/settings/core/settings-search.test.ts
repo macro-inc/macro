@@ -23,6 +23,60 @@ describe('individual settings search', () => {
     expect(search('working hours')).toEqual([]);
     expect(search('reschedule')).toEqual([]);
   });
+  it('finds and targets every Calendar setting by its English words', () => {
+    const calendarHit = (query: string, title: string) =>
+      search(query).find(
+        (result) => result.tab === 'Calendar' && result.title === title
+      )?.target;
+
+    expect(calendarHit('time zone', 'Your time zone')).toBe('your-time-zone');
+    expect(
+      calendarHit('time zone', 'Ask when this device is in another time zone')
+    ).toBe('ask-when-this-device-is-in-another-time-zone');
+    expect(calendarHit('share', 'Team sharing')).toBe('team-sharing');
+    expect(calendarHit('sharing', 'Team sharing')).toBe('team-sharing');
+    expect(calendarHit('share with teammates', 'Team sharing')).toBe(
+      'team-sharing'
+    );
+    expect(calendarHit('busy', 'Busy calendars')).toBe('connected-calendars');
+    expect(calendarHit('turn off calendar', 'Calendar accounts')).toBe(
+      'calendar-accounts'
+    );
+    expect(calendarHit('countdown', 'Next meeting countdown')).toBe(
+      'next-meeting-countdown'
+    );
+  });
+  it('lists the calendar time zone and team sharing only while their flags are on', () => {
+    const calendarTitles = (
+      query: string,
+      options: { calendarTimeZone?: boolean; calendarTeamSharing?: boolean }
+    ) =>
+      searchSettings(SETTINGS_TAB_GROUPS, query, options)
+        .filter((result) => result.tab === 'Calendar')
+        .map((result) => result.title);
+
+    expect(calendarTitles('time zone', { calendarTimeZone: true })).toContain(
+      'Your time zone'
+    );
+    expect(calendarTitles('time zone', { calendarTimeZone: false })).toEqual(
+      []
+    );
+    expect(
+      calendarTitles('teammates', { calendarTeamSharing: true })
+    ).toContain('Team sharing');
+    expect(calendarTitles('teammates', { calendarTeamSharing: false })).toEqual(
+      []
+    );
+  });
+  it('finds Agents › Defaults only while conversation defaults are on', () => {
+    const defaults = (conversationDefaults: boolean) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'default model', {
+        conversationDefaults,
+      }).find((result) => result.title === 'Defaults');
+
+    expect(defaults(true)).toMatchObject({ tab: 'Agents', target: 'defaults' });
+    expect(defaults(false)).toBeUndefined();
+  });
   it('finds and targets a signature without knowing its page', () => {
     expect(search('signatre')[0]).toMatchObject({
       tab: 'Email',
@@ -69,12 +123,47 @@ describe('individual settings search', () => {
       false
     );
   });
-  it('omits disabled signature controls', () => {
+  it('finds the email row style except on phones', () => {
+    const rowStyle = (options?: { emailRowStyle: boolean }) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'row style', options).some(
+        (result) => result.title === 'Email row style'
+      );
+    expect(rowStyle()).toBe(true);
+    expect(rowStyle({ emailRowStyle: false })).toBe(false);
+  });
+  it('finds the desktop download only where Downloads offers it', () => {
+    const desktopDownload = (options?: { desktopDownload: boolean }) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'download mac', options).some(
+        (result) => result.title === 'Download the desktop app'
+      );
+    expect(desktopDownload()).toBe(true);
+    expect(desktopDownload({ desktopDownload: false })).toBe(false);
+  });
+  it('lists the Agent pings setting only while agent notifications are on', () => {
+    const agentPings = (agentNotifications?: boolean) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'agent pings', {
+        agentNotifications,
+      }).filter((result) => result.title.startsWith('Agent pings'));
+
+    expect(agentPings(true)).toMatchObject([{ tab: 'Notifications' }]);
+    expect(agentPings(false)).toEqual([]);
+    // Other notification settings stay searchable.
     expect(
-      searchSettings(SETTINGS_TAB_GROUPS, 'signature', {
-        emailSignatures: false,
-      }).some((result) => result.title === 'Email signatures')
-    ).toBe(false);
+      searchSettings(SETTINGS_TAB_GROUPS, 'routine runs', {
+        agentNotifications: false,
+      })[0]
+    ).toMatchObject({ tab: 'Notifications' });
+  });
+  it('lists WhatsApp on mobile only while linked WhatsApp is on', () => {
+    const whatsappOnMobile = (whatsappLinked?: boolean) =>
+      searchSettings(SETTINGS_TAB_GROUPS, 'whatsapp mobile', {
+        whatsappLinked,
+      }).filter((result) => result.title === 'WhatsApp on mobile');
+
+    expect(whatsappOnMobile(true)).toMatchObject([
+      { tab: 'Notifications', target: 'whatsapp-on-mobile' },
+    ]);
+    expect(whatsappOnMobile(false)).toEqual([]);
   });
   it('finds the team members page for inviting people', () => {
     for (const query of ['invite', 'members', 'team members', 'teammates']) {
@@ -86,6 +175,12 @@ describe('individual settings search', () => {
     expect(search('pending invites')[0]).toMatchObject({
       tab: 'Team Members',
       target: 'pending-invites',
+    });
+  });
+  it('finds the team join preference when searching for join notifications', () => {
+    expect(search('member joins')[0]).toMatchObject({
+      tab: 'Notifications',
+      target: 'team',
     });
   });
   it('finds team connections on Integrations', () => {
@@ -117,6 +212,7 @@ describe('individual settings search', () => {
     if (!billing) throw new Error('Billing tab missing');
     const groups = [
       {
+        id: 'personal',
         label: '個人',
         items: [{ ...billing, label: '請求', englishLabel: 'Billing' }],
       },

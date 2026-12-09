@@ -1,0 +1,15 @@
+id: tsx-suspense-needs-fallback
+valid:
+  - |
+    <Suspense fallback={<Skeleton.Pane label="Loading" />}>{panel()}</Suspense>
+  - |
+    <Suspense fallback={null}>{panel()}</Suspense>
+  - |
+    <DebugSuspense>{panel()}</DebugSuspense>
+invalid:
+  - |
+    <Suspense>{panel()}</Suspense>
+  - |
+    <Suspense name="panel">{panel()}</Suspense>
+  - |
+    <Suspense />

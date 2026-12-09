@@ -6,6 +6,28 @@ import { MessageOperationRecovery } from './message-operation-recovery';
 
 afterEach(cleanup);
 
+it('requires a deliberate retry after a refused send', async () => {
+  const operation: MessageOperation = {
+    state: 'FAILED',
+    issue: 'SEND_REJECTED',
+    sendRejectionReason: 'PROVIDER_REJECTED',
+    revision: '17',
+  };
+  const resolve = vi.fn(async () => {});
+  render(() => (
+    <MessageOperationRecovery
+      source={{ operation: () => operation, resolve }}
+    />
+  ));
+  expect(resolve).not.toHaveBeenCalled();
+  await fireEvent.click(screen.getByRole('button', { name: 'Retry send' }));
+  expect(resolve).toHaveBeenCalledExactlyOnceWith(
+    operation,
+    'retry_send',
+    false
+  );
+});
+
 it('requires deliberate acknowledgement before retrying an uncertain send', async () => {
   const operation: MessageOperation = {
     state: 'UNCERTAIN',

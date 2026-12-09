@@ -5,6 +5,7 @@ import { unifiedListMarkdownTheme } from '@core/component/LexicalMarkdown/theme'
 import { toast } from '@core/component/Toast/Toast';
 import { UserTooltip } from '@core/component/UserTooltip';
 import { emailToMacroId, getDisplayName } from '@core/user';
+import { fireAndForget } from '@core/util/fireAndForget';
 import {
   highlightTermsInText,
   mergeAdjacentMacroEmTags,
@@ -12,7 +13,8 @@ import {
 import CopyIcon from '@icon/system/regular/copy.svg';
 import { Telemetry } from '@macro-inc/observability';
 import { useInboxEmail } from '@queries/email/inbox-email';
-import { Surface } from '@ui';
+import { CopyFeedback, Surface } from '@ui';
+import { createCopyState } from '@ui/utils/create-copy-state';
 import { createSignal, For, Show } from 'solid-js';
 import type { EmailEntity, EmailThreadParticipants } from '../types/entity';
 import { isSearchEntity } from '../types/search';
@@ -116,7 +118,12 @@ function resolveParticipants(
     if (!participant.email) continue;
     if (isViewerAddress(participant.email, viewerEmail)) continue;
 
-    const macroDisplayName = getMacroDisplayName(participant.email);
+    // A sender's own display name wins, so look up the Macro name only
+    // when there is none.
+    const macroDisplayName =
+      participant.name && !isLikelyEmail(participant.name)
+        ? undefined
+        : getMacroDisplayName(participant.email);
     const displayName = resolveParticipantName(participant, macroDisplayName);
 
     if (seen.has(displayName)) continue;
@@ -152,17 +159,37 @@ function abbreviateParticipants(
   return [abbreviated[0], abbreviated[1]];
 }
 
-async function writeEmailToClipboard(email: string) {
-  await navigator.clipboard.writeText(email);
-  toast.success('Email copied');
-}
-
-function copyEmail(email: string, e: MouseEvent) {
-  e.stopPropagation();
-  writeEmailToClipboard(email).catch((error) => {
+async function copyEmail(email: string) {
+  try {
+    await navigator.clipboard.writeText(email);
+    return true;
+  } catch (error) {
     Telemetry.error(error, { surface: 'email-participants' });
     toast.failure('Failed to copy email');
-  });
+    return false;
+  }
+}
+
+/** A hidden participant's address, which copies on click and checks in place. */
+function HiddenParticipantRow(props: { email: string }) {
+  const { copy, copied } = createCopyState();
+  return (
+    <div
+      class="flex items-center gap-2 px-2 py-1 text-xs hover:bg-hover"
+      onClick={(e) => {
+        e.stopPropagation();
+        fireAndForget(
+          copy(() => copyEmail(props.email)),
+          'email-participants'
+        );
+      }}
+    >
+      <span class="truncate">{props.email}</span>
+      <CopyFeedback copied={copied()}>
+        <CopyIcon class="size-3 shrink-0 opacity-60" />
+      </CopyFeedback>
+    </div>
+  );
 }
 
 function HiddenParticipantsTooltip(props: { hidden: ResolvedParticipant[] }) {
@@ -174,15 +201,7 @@ function HiddenParticipantsTooltip(props: { hidden: ResolvedParticipant[] }) {
       content={
         <Surface depth={3} class="py-1 text-ink">
           <For each={props.hidden}>
-            {(r) => (
-              <div
-                class="flex items-center gap-2 px-2 py-1 text-xs hover:bg-hover"
-                onClick={[copyEmail, r.participant.email]}
-              >
-                <span class="truncate">{r.participant.email}</span>
-                <CopyIcon class="size-3 shrink-0 opacity-60" />
-              </div>
-            )}
+            {(r) => <HiddenParticipantRow email={r.participant.email} />}
           </For>
         </Surface>
       }

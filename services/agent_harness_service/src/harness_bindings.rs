@@ -13,14 +13,23 @@ use std::sync::Arc;
 use std::time::Duration;
 
 use agent_client_protocol::schema::v1::SessionId;
-use agent_harness::domain::model::{DORMANT_AFTER, ListedSessions, RuntimeAccessFacts};
-use agent_harness::domain::ports::{HarnessBindings, HarnessPresence, RuntimeConnectionId};
-use agent_session::domain::model::ReplicaId;
+use agent_session_core::model::ReplicaId;
 use bot_id::BotId;
 use harness_id::HarnessId;
 use macro_user_id::user_id::MacroUserIdStr;
-use sqlx::PgPool;
+use sqlx::pool::PoolConnection;
+use sqlx::postgres::PgPoolOptions;
+use sqlx::{PgPool, Postgres};
 use tracing::Instrument as _;
+use {
+    agent_harness_core::model::DORMANT_AFTER, agent_harness_core::model::ListedSessions,
+    agent_harness_core::model::RuntimeAccessFacts,
+};
+use {
+    agent_harness_core::ports::ConnectionRecorded, agent_harness_core::ports::HarnessBindings,
+    agent_harness_core::ports::HarnessConnection, agent_harness_core::ports::HarnessPresence,
+    agent_harness_core::ports::RuntimeAccepts, agent_harness_core::ports::RuntimeConnectionId,
+};
 
 #[cfg(test)]
 mod test;
@@ -32,6 +41,45 @@ const RUNTIME_CONNECTION_LEASE: Duration = Duration::from_secs(30);
 
 /// How often a replica renews the leases of the connections it holds.
 pub const RUNTIME_CONNECTION_RENEW_EVERY: Duration = Duration::from_secs(10);
+
+/// How long a renewal may take in all, waiting for its connection included.
+/// Half the renewal period, so a stalled renewal ends before the next tick
+/// and that one still lands well inside the lease.
+const RENEWAL_TIMEOUT: Duration = Duration::from_secs(5);
+
+/// A renewal's connection, closed on drop unless the renewal finished with
+/// it. Returning a connection cut off mid-query to the pool pings it first,
+/// with no bound, so a silent socket would hold the renewal pool's only
+/// connection and fail every later renewal. sqlx bounds a close to 5 s.
+struct CloseUnlessFinished {
+    connection: PoolConnection<Postgres>,
+    finished: bool,
+}
+
+impl CloseUnlessFinished {
+    fn new(connection: PoolConnection<Postgres>) -> Self {
+        Self {
+            connection,
+            finished: false,
+        }
+    }
+
+    fn as_mut(&mut self) -> &mut PoolConnection<Postgres> {
+        &mut self.connection
+    }
+
+    fn finish(&mut self) {
+        self.finished = true;
+    }
+}
+
+impl Drop for CloseUnlessFinished {
+    fn drop(&mut self) {
+        if !self.finished {
+            self.connection.close_on_drop();
+        }
+    }
+}
 
 /// [`HarnessBindings`] over the `agent_configs` table.
 #[derive(Clone)]
@@ -48,14 +96,14 @@ impl PgHarnessBindings {
 
 impl HarnessBindings for PgHarnessBindings {
     async fn harness_for(&self, bot: BotId) -> anyhow::Result<Option<HarnessId>> {
-        use bots::domain::ports::HarnessAssignments;
-        use harnesses::domain::ports::HarnessRepo;
+        use bots_core::ports::HarnessAssignments;
+        use harnesses_core::ports::HarnessRepo;
 
-        let assignment = bots::outbound::pg_bots_repo::PgBotsRepo::new(self.pool.clone());
+        let assignment = bots_outbound::pg_bots_repo::PgBotsRepo::new(self.pool.clone());
         let Some(harness) = assignment.harness_for(bot).await? else {
             return Ok(None);
         };
-        let repo = harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(self.pool.clone());
+        let repo = harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(self.pool.clone());
         Ok(repo.get_harness(harness).await?.map(|harness| harness.id))
     }
 
@@ -95,18 +143,18 @@ impl HarnessBindings for PgHarnessBindings {
         harness: HarnessId,
         acp_sessions: &[SessionId],
     ) -> anyhow::Result<ListedSessions> {
-        use agent_session::domain::ports::RuntimeSessionLookup;
-        use bots::domain::ports::HarnessAssignments;
-        use harnesses::domain::ports::HarnessRepo;
+        use agent_session_core::ports::RuntimeSessionLookup;
+        use bots_core::ports::HarnessAssignments;
+        use harnesses_core::ports::HarnessRepo;
 
-        let repo = harnesses::outbound::pg_harness_repo::PgHarnessRepo::new(self.pool.clone());
+        let repo = harnesses_outbound::pg_harness_repo::PgHarnessRepo::new(self.pool.clone());
         if repo.get_harness(harness).await?.is_none() {
             return Ok(ListedSessions::default());
         }
-        let assignments = bots::outbound::pg_bots_repo::PgBotsRepo::new(self.pool.clone());
+        let assignments = bots_outbound::pg_bots_repo::PgBotsRepo::new(self.pool.clone());
         let bots = assignments.bots_on_harness(harness).await?;
         let sessions =
-            agent_session::outbound::runtime_sessions::PgRuntimeSessions(self.pool.clone());
+            agent_session_outbound::runtime_sessions::PgRuntimeSessions(self.pool.clone());
         let dormant_before = chrono::Utc::now() - DORMANT_AFTER;
         let mut listed = ListedSessions::default();
         for session in sessions
@@ -145,13 +193,32 @@ async fn lock_presence(
 /// with the `harnesses` presence timestamps.
 pub struct PgHarnessPresence {
     pool: PgPool,
+    /// One connection only renewals use. A renewal that queues for the shared
+    /// pool behind a burst of other work lets every lease this replica holds
+    /// lapse, and its live harnesses read offline.
+    renewal_pool: PgPool,
     replica: ReplicaId,
 }
 
 impl PgHarnessPresence {
-    /// Wrap a pool, writing as `replica`.
+    /// Wrap a pool, writing as `replica`. Renewals get their own connection
+    /// to the same database.
     pub fn new(pool: PgPool, replica: ReplicaId) -> Self {
-        Self { pool, replica }
+        let statement_timeout = format!("{}ms", RENEWAL_TIMEOUT.as_millis());
+        let renewal_pool = PgPoolOptions::new()
+            .max_connections(1)
+            .acquire_timeout(RENEWAL_TIMEOUT)
+            .connect_lazy_with(
+                pool.connect_options()
+                    .as_ref()
+                    .clone()
+                    .options([("statement_timeout", statement_timeout.as_str())]),
+            );
+        Self {
+            pool,
+            renewal_pool,
+            replica,
+        }
     }
 }
 
@@ -160,7 +227,8 @@ impl HarnessPresence for PgHarnessPresence {
         self: Arc<Self>,
         harness: HarnessId,
         connection: RuntimeConnectionId,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        _accepts: RuntimeAccepts,
+    ) -> Pin<Box<dyn Future<Output = ConnectionRecorded> + Send>> {
         let span = tracing::info_span!(
             "harness.presence.connected",
             %harness,
@@ -209,6 +277,8 @@ impl HarnessPresence for PgHarnessPresence {
                         tracing::error!(error = ?error, %harness, %connection, "failed to record harness attach");
                     }
                 }
+                // Presence itself never binds an agent.
+                ConnectionRecorded::AgentsUnchanged
             }
             .instrument(span),
         )
@@ -284,16 +354,25 @@ impl HarnessPresence for PgHarnessPresence {
 
     fn renew(
         self: Arc<Self>,
-        live: Vec<(HarnessId, RuntimeConnectionId)>,
-    ) -> Pin<Box<dyn Future<Output = ()> + Send>> {
+        live: Vec<HarnessConnection>,
+    ) -> Pin<Box<dyn Future<Output = Vec<HarnessConnection>> + Send>> {
+        let span = tracing::info_span!(
+            "harness.presence.renew",
+            replica = %self.replica,
+            connections = live.len(),
+            renewed = tracing::field::Empty,
+            restored = tracing::field::Empty,
+            error = tracing::field::Empty,
+            otel.status_code = tracing::field::Empty,
+        );
         Box::pin(async move {
             let (harnesses, connections): (Vec<_>, Vec<_>) = live
-                .into_iter()
+                .iter()
                 .map(|(harness, connection)| (harness.as_uuid(), connection.as_uuid()))
                 .unzip();
             // An upsert, so a connection whose attach write failed, or whose
             // lapsed row was reaped while this process stalled, comes back.
-            let renewed = sqlx::query!(
+            let renewal = sqlx::query!(
                 r#"
                 INSERT INTO harness_runtime_connection
                     (harness_id, id, replica_id, lease_expires_at)
@@ -308,25 +387,60 @@ impl HarnessPresence for PgHarnessPresence {
                 &connections,
                 self.replica.as_uuid(),
                 RUNTIME_CONNECTION_LEASE.as_secs_f64(),
-            )
-            .fetch_all(&self.pool)
-            .await;
-            match renewed {
-                Ok(renewed) => {
-                    for row in renewed.into_iter().filter(|row| row.restored) {
-                        tracing::warn!(
-                            telemetry_event = "harness_runtime_lease_restored",
-                            harness = %row.harness_id,
-                            connection = %row.id,
-                            replica = %self.replica,
-                            "a held harness runtime connection had no presence row"
-                        );
-                    }
-                }
-                Err(error) => {
+            );
+            let renewed = async {
+                let mut connection =
+                    CloseUnlessFinished::new(self.renewal_pool.acquire().await?);
+                let rows = renewal.fetch_all(&mut **connection.as_mut()).await?;
+                connection.finish();
+                Ok::<_, sqlx::Error>(rows)
+            };
+            // The pool's own timeouts can't bound a socket that went silent.
+            let renewed = match tokio::time::timeout(RENEWAL_TIMEOUT, renewed).await {
+                Ok(Ok(renewed)) => renewed,
+                Ok(Err(error)) => {
+                    let span = tracing::Span::current();
+                    span.record("error", tracing::field::display(&error));
+                    span.record("otel.status_code", "ERROR");
                     tracing::warn!(error = ?error, replica = %self.replica, "failed to renew harness runtime leases");
+                    return Vec::new();
                 }
+                // If the upsert committed just before the timeout, its restores
+                // are lost and not undone; such a row lapses with its lease.
+                Err(_) => {
+                    let span = tracing::Span::current();
+                    span.record("error", "timed out");
+                    span.record("otel.status_code", "ERROR");
+                    tracing::warn!(
+                        timeout_ms = RENEWAL_TIMEOUT.as_millis(),
+                        replica = %self.replica,
+                        "harness runtime lease renewal timed out"
+                    );
+                    return Vec::new();
+                }
+            };
+            tracing::Span::current().record("renewed", renewed.len());
+            let restored: Vec<_> = renewed
+                .into_iter()
+                .filter(|row| row.restored)
+                .map(|row| (row.harness_id, row.id))
+                .collect();
+            tracing::Span::current().record("restored", restored.len());
+            for (harness, connection) in &restored {
+                tracing::warn!(
+                    telemetry_event = "harness_runtime_lease_restored",
+                    %harness,
+                    %connection,
+                    replica = %self.replica,
+                    "a renewed harness runtime connection had no presence row"
+                );
             }
-        })
+            live.into_iter()
+                .filter(|(harness, connection)| {
+                    restored.contains(&(harness.as_uuid(), connection.as_uuid()))
+                })
+                .collect()
+        }
+        .instrument(span))
     }
 }

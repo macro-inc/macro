@@ -1,7 +1,7 @@
 import { render, screen } from '@solidjs/testing-library';
-import { describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import type { CalendarEventEntity } from '../../types/entity';
-import { CalendarEventWhen } from './calendar';
+import { CalendarEventWhen, formatStampDate } from './calendar';
 
 vi.mock('@core/user', () => ({
   emailToMacroId: (email: string) =>
@@ -65,4 +65,95 @@ describe('CalendarEventWhen organizer', () => {
 
     expect(screen.getByText('someone@example.com')).toBeTruthy();
   });
+});
+
+describe('formatStampDate', () => {
+  const systemTimeZone = process.env.TZ;
+
+  beforeEach(() => {
+    vi.useFakeTimers({
+      now: new Date('2026-12-03T12:00:00Z'),
+      toFake: ['Date'],
+    });
+  });
+
+  afterEach(() => {
+    vi.useRealTimers();
+    if (systemTimeZone === undefined) delete process.env.TZ;
+    else process.env.TZ = systemTimeZone;
+  });
+
+  it.each([
+    {
+      zone: 'America/Los_Angeles',
+      case: 'a timed event late in the evening',
+      time: {
+        kind: 'timed',
+        startsAt: '2026-12-25T07:30:00Z',
+        endsAt: '2026-12-25T08:00:00Z',
+      },
+      shown: 'Dec 24',
+    },
+    {
+      zone: 'America/Los_Angeles',
+      case: 'a timed event just after midnight',
+      time: {
+        kind: 'timed',
+        startsAt: '2026-12-25T08:30:00Z',
+        endsAt: '2026-12-25T09:00:00Z',
+      },
+      shown: 'Dec 25',
+    },
+    {
+      zone: 'America/Los_Angeles',
+      case: 'an all-day event',
+      time: { kind: 'allDay', startDate: '2026-12-24', endDate: '2026-12-25' },
+      shown: 'Dec 24',
+    },
+    {
+      zone: 'America/Los_Angeles',
+      case: 'an all-day event in another year',
+      time: { kind: 'allDay', startDate: '2025-07-04', endDate: '2025-07-05' },
+      shown: '7/4/25',
+    },
+    {
+      zone: 'Asia/Tokyo',
+      case: 'a timed event just after midnight',
+      time: {
+        kind: 'timed',
+        startsAt: '2026-12-24T15:30:00Z',
+        endsAt: '2026-12-24T16:00:00Z',
+      },
+      shown: 'Dec 25',
+    },
+    {
+      zone: 'Asia/Tokyo',
+      case: 'a timed event over several days',
+      time: {
+        kind: 'timed',
+        startsAt: '2026-12-24T13:00:00Z',
+        endsAt: '2026-12-26T13:00:00Z',
+      },
+      shown: 'Dec 24',
+    },
+    {
+      zone: 'Asia/Tokyo',
+      case: 'an all-day event',
+      time: { kind: 'allDay', startDate: '2026-12-24', endDate: '2026-12-25' },
+      shown: 'Dec 24',
+    },
+    {
+      zone: 'Asia/Tokyo',
+      case: 'an all-day event over several days',
+      time: { kind: 'allDay', startDate: '2026-12-24', endDate: '2026-12-28' },
+      shown: 'Dec 24',
+    },
+  ] as const)(
+    'shows the day the calendar shows in $zone for $case',
+    ({ zone, time, shown }) => {
+      process.env.TZ = zone;
+
+      expect(formatStampDate(time)).toBe(shown);
+    }
+  );
 });

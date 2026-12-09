@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        INSERT INTO call_recording_parts (call_id, part_index, started_at)\n        SELECT $1, MAX(part_index) + 1, $2\n          FROM call_recording_parts\n         WHERE call_id = $1\n        ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "4fd22d75d15e5dae02dbe1d1627de581d88eb60338fcdb7251b70effaef13a0e"
+}

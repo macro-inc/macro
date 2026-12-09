@@ -1,6 +1,7 @@
 import {
   addDays,
   addYears,
+  differenceInCalendarDays,
   format,
   getYear,
   isValid,
@@ -218,16 +219,7 @@ function formatDateWithContext(
   showTime = true
 ): string {
   const now = new Date(baseDate);
-  const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-  const dateOnly = new Date(
-    date.getFullYear(),
-    date.getMonth(),
-    date.getDate()
-  );
-
-  const diffDays = Math.floor(
-    (dateOnly.getTime() - today.getTime()) / (1000 * 60 * 60 * 24)
-  );
+  const diffDays = differenceInCalendarDays(date, now);
 
   if (diffDays === 0) {
     return showTime ? `Today, ${format(date, 'h:mm a')}` : 'Today';
@@ -265,6 +257,9 @@ export function useDateSearch(params: {
 
     if (!query) {
       const presets = searchPresets('');
+      // Presets can land on the same moment (Tomorrow and End of week on a
+      // Saturday). Pickers key options by their date and show only one of
+      // them, so keep the first, nearer-sounding one of each.
       return presets
         .map((preset): DateOption => {
           let date = preset.getDate(baseDate);
@@ -285,6 +280,12 @@ export function useDateSearch(params: {
           };
         })
         .filter((option) => option.date > new Date())
+        .filter(
+          (option, index, all) =>
+            all.findIndex(
+              (other) => other.date.getTime() === option.date.getTime()
+            ) === index
+        )
         .slice(0, PRESET_COUNT);
     }
 

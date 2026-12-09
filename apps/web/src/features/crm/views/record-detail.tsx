@@ -1,6 +1,6 @@
 import { ViewBreadcrumbs } from '@app/components/view-shell';
 import { SidePanel } from '@components/app/side-panel';
-import { EntityIcon } from '@core/component/EntityIcon';
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import {
   createParamsState,
   ParamsProvider,
@@ -23,7 +23,7 @@ import {
   Suspense,
   untrack,
 } from 'solid-js';
-import { CrmListSkeleton } from '../components/list-state';
+import { CrmRecordSkeleton } from '../components/record-skeleton';
 import { RecordTabs } from '../components/record-tabs';
 import { useCrmContext } from '../context/crm-context';
 import type { CrmCommentTarget } from '../context/workspace-context';
@@ -32,12 +32,14 @@ import {
   CONTACT_SECTIONS,
   type CompanySection,
   type ContactSection,
+  type CrmMergeSurvivor,
   type CrmRecordRef,
   type CrmRecordSection,
 } from '../core/record';
 import { Company } from './company-detail';
 import { Contact } from './contact-detail';
 import { RecordHeaderActions } from './record-header-actions';
+import { useRecordTabKeys } from './record-tab-keys';
 import { useCompanyQuery, useContactQuery } from './use-crm';
 
 const recordKey = (record: CrmRecordRef) => `${record.type}:${record.id}`;
@@ -68,7 +70,7 @@ function sectionOf<T extends CrmRecordSection>(
  * breadcrumb after the originating view; reopening one already in the trail
  * returns to it.
  */
-export function CrmRecordDetail(props: {
+type CrmRecordDetailProps = {
   /** Opened records, oldest first; the last one is shown. */
   records: readonly CrmRecordRef[];
   section: CrmRecordSection | undefined;
@@ -77,9 +79,13 @@ export function CrmRecordDetail(props: {
   onOpen: (records: readonly CrmRecordRef[]) => void;
   onSectionChange: (section: CrmRecordSection) => void;
   onClose: () => void;
+  /** Shows the company or contact the shown one was merged into, in its place. */
+  onMerged?: (survivor: CrmMergeSurvivor) => void;
   navigation: JSX.Element;
   onOpenPipeline?: (pipelineId: string) => void;
-}) {
+};
+
+export function CrmRecordDetail(props: CrmRecordDetailProps) {
   const trail = () => props.records;
   // Each navigation brings new record objects; only another record remounts.
   const current = createMemo(() => trail()[trail().length - 1]!, undefined, {
@@ -91,6 +97,13 @@ export function CrmRecordDetail(props: {
     sectionOf(COMPANY_SECTIONS, props.section);
   const contactSection = (): ContactSection =>
     sectionOf(CONTACT_SECTIONS, props.section);
+  const recordTabsRef = useRecordTabKeys<CrmRecordSection>({
+    sections: () =>
+      current().type === 'contact' ? CONTACT_SECTIONS : COMPANY_SECTIONS,
+    value: () =>
+      current().type === 'contact' ? contactSection() : companySection(),
+    onChange: (section) => props.onSectionChange(section),
+  });
   const returnTo = (index: number) => {
     if (index === trail().length - 1) return;
     props.onOpen(trail().slice(0, index + 1));
@@ -155,7 +168,8 @@ export function CrmRecordDetail(props: {
                     onClick={item.onSelect}
                     class="gap-1.5"
                   >
-                    <EntityIcon
+                    <CrmRecordIcon
+                      recordId={record.id}
                       targetType={
                         record.type === 'company' ? 'crm_company' : 'contact'
                       }
@@ -174,6 +188,7 @@ export function CrmRecordDetail(props: {
         <div
           ref={container}
           tabindex={-1}
+          data-pane-focus=""
           class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden outline-none"
         >
           <div class="flex h-12 min-w-0 shrink-0 items-center gap-2 px-3 touch:gap-3 touch:border-b touch:border-edge-muted touch:px-4 touch:h-auto touch:min-h-12 touch:pt-[calc(var(--mobile-content-inset-top,var(--safe-top,0px))+0.5rem)] touch:pb-2 mobile:flex-wrap">
@@ -191,6 +206,7 @@ export function CrmRecordDetail(props: {
                     compact={compactTabs()}
                     value={companySection()}
                     onChange={props.onSectionChange}
+                    tabsRef={recordTabsRef}
                   />
                 }
               >
@@ -199,6 +215,7 @@ export function CrmRecordDetail(props: {
                   compact={compactTabs()}
                   value={contactSection()}
                   onChange={props.onSectionChange}
+                  tabsRef={recordTabsRef}
                 />
               </Show>
             </div>
@@ -221,6 +238,10 @@ export function CrmRecordDetail(props: {
                         section={companySection()}
                         headerToggle={false}
                         onOpenPipeline={props.onOpenPipeline}
+                        onShowEmails={() => props.onSectionChange('emails')}
+                        onMerged={(id) =>
+                          props.onMerged?.({ type: 'company', id })
+                        }
                         onOpenContact={(contact) =>
                           open({
                             type: 'contact',
@@ -236,6 +257,10 @@ export function CrmRecordDetail(props: {
                       section={contactSection()}
                       headerToggle={false}
                       onOpenPipeline={props.onOpenPipeline}
+                      onShowEmails={() => props.onSectionChange('emails')}
+                      onMerged={(id) =>
+                        props.onMerged?.({ type: 'contact', id })
+                      }
                       onOpenCompany={(companyId) => {
                         open({ type: 'company', id: companyId, name: '' });
                         return true;
@@ -300,7 +325,9 @@ function RecordContent(props: {
         fallback={error(() => fireAndForget(query.refetch(), 'crm'))}
       >
         <Suspense
-          fallback={<CrmListSkeleton label={`Loading ${props.record.type}`} />}
+          fallback={
+            <CrmRecordSkeleton label={`Loading ${props.record.type}`} />
+          }
         >
           <ParamsProvider state={params}>{props.children}</ParamsProvider>
         </Suspense>

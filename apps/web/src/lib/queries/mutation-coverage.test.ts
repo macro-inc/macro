@@ -22,12 +22,17 @@ const policies = {
     'authoritative: revision-checked deletion and collection revalidation',
   ReorderSavedViews:
     'authoritative: per-viewer order; revalidate the ordered cursor chain',
+  SavedViewAppearanceCacheWrite:
+    'custom: cache-only identity patch; appearance writer owns rollback',
   MarkEmailThreadSeen: 'resolver',
+  MarkEmailThreadSeenWithMessages: 'resolver',
   MarkEmailThreadUnread: 'resolver',
   SetEmailThreadArchived: 'resolver',
+  SetEmailThreadFolderStates: 'resolver',
   SetEmailThreadsArchived: 'resolver',
   UpdateNotifications: 'resolver',
   RenameEntities: 'resolver',
+  SetEntityAppearance: 'resolver',
   UpdateInitiative: 'resolver',
   DeleteEntityProperty: 'resolver',
   SaveEmailDraft: 'custom: draft identity and thread links',
@@ -38,12 +43,31 @@ const policies = {
   SetFavorite: 'custom: favorite list membership',
   ReorderFavorites: 'custom: ordered favorite links',
   SetEntityProperty: 'custom: assignment identity and parent links',
+  SetTaskProperty: 'custom: durable reciprocal task dependency recipes',
   UpdateEntityPropertyOptions: 'custom: ordered option deltas',
+  UpdateSoupEntityPropertyOptions:
+    'authoritative: durable option additions settle with the full parent row',
   CreateCalendarEvent: 'custom: client event identity and occurrences',
+  CreateCrmCompany: 'custom: durable command with a server-assigned record ID',
+  CreateCrmContact: 'custom: durable command with a server-assigned record ID',
+  RenameCrmCompany: 'custom: durable company name change and Soup effects',
+  SetCrmCompanyLogo:
+    'custom: uploaded file or automatic logo with authorized Soup effects',
+  EditCrmCompanyDomain:
+    'custom: durable domain change and company Soup effects',
+  CommitCrmMerge:
+    'custom: durable reviewed merge, source tombstones and survivor',
+  InsertCrmPipelineRows:
+    'custom: bounded import with durable client-minted row IDs',
+  RemoveCrmMailboxRecords:
+    'custom: durable reviewed removal with record tombstones',
+  RestoreCrmTrashRecords:
+    'custom: durable restore whose returned records come back',
   UpdateCalendarEvent: 'custom: event and occurrence edits',
   DeleteCalendarEvent: 'custom: event and occurrence removal',
   RespondToCalendarEvent: 'custom: attendee response',
   InviteCalendarEventGuests: 'custom: added attendees',
+  SetCalendarColor: "custom: the calendar's own color on its record",
   MarkWorkFeedItemsDone:
     'custom: feed rows stay hidden until the server removes them',
   CreateInitiative: 'authoritative: server assigns the project ID',
@@ -51,6 +75,10 @@ const policies = {
     'authoritative: boolean response; membership refresh after success',
   EnsureInitiativeDescriptionSurface:
     'authoritative: server provisions the collaborative description surface',
+  EnsureInitiativeFolder:
+    'authoritative: server provisions the backing Drive folder for a project',
+  SetEntityAccessInheritance:
+    'authoritative: server reconciles parent-access grants and inheritance overrides',
   RenameDatabase:
     'authoritative: database metadata and SQL catalog reload after success',
   TrashDatabase:
@@ -85,7 +113,50 @@ const policies = {
   DeleteEntitiesPermanently:
     'authoritative: irreversible deletion requires server confirmation',
   DuplicateEntities: 'authoritative: server assigns the copy identity',
+  UpdatePropertyOption: 'resolver',
+  DeletePropertyOption: 'resolver',
+  DeletePropertyDefinition: 'resolver',
+  AddPropertyOption:
+    'custom: client option identity and catalog list links; resolves on commit',
+  CreatePropertyDefinition:
+    'authoritative: server orders definitions by collated name; lists refresh after success',
+  EnsureTagSet:
+    'authoritative: server provisions the tag definition; tag sets refresh when it is new',
+  PromoteTag:
+    'authoritative: name conflicts are found by the server; catalog refreshes after success',
+  MergeTag:
+    'authoritative: server retags entities and removes the label; catalog refreshes after success',
   SetEntityFavorite: 'inactive: UI uses SetFavorite',
+  LogTime:
+    'custom: client entry id, the task entry list link, and Time logged on the task',
+  UpdateTimeEntry:
+    'custom: whole-entry edit queued per entry, and Time logged on the task',
+  DeleteTimeEntry: 'custom: entry list removal and Time logged on the task',
+  PlanTime: 'custom: client session identity and task/session list links',
+  UpdatePlannedSession: 'custom: queued session movement and list membership',
+  DeletePlannedSession: 'custom: session removal and task/session list links',
+  LogPlannedSession:
+    'custom: session replacement by a time entry and task total',
+  StartTimer:
+    'authoritative: the server clock starts it and may stop and save another timer',
+  StopTimer:
+    'authoritative: the server clock decides the length, and a long timer needs a choice',
+  SetPasswordItemFavorite: "custom: the viewer's own star on the item",
+  MovePasswordItem: "custom: the item's folder, version-checked",
+  SharePasswordItem: 'custom: sharing counts predicted from the grants sent',
+  DeletePasswordItem: 'custom: item deletion and its vault list link',
+  ClearPasswordItemCredentialUse: "custom: the item's agent pin cleared",
+  CreatePasswordFolder:
+    'custom: client-minted folder id and the vault folder list link',
+  RenamePasswordFolder: "custom: the folder's name",
+  MovePasswordFolder: "custom: the folder's parent",
+  DeletePasswordFolder:
+    'custom: subtree deletions and folder list links; unfiled items read again',
+  DiscardTimer: 'authoritative: the server confirms which timer it removed',
+  StartTimerWithoutSession:
+    'authoritative: StartTimer resent without the replaced session it refused; the server clock starts it',
+  StopTimerWithoutSession:
+    'authoritative: StopTimer resent without the replaced session it refused; the server clock decides the length',
 } satisfies Record<
   string,
   | 'resolver'
@@ -102,11 +173,17 @@ const declinedByResolver = {
 } satisfies Partial<Record<keyof typeof policies, Record<string, unknown>>>;
 
 const mutations = Object.values(
-  import.meta.glob('../service-clients/service-storage/graphql/*.graphql', {
-    query: '?raw',
-    import: 'default',
-    eager: true,
-  })
+  import.meta.glob(
+    [
+      '../service-clients/service-storage/graphql/*.graphql',
+      '../../features/passwords/graphql/*.graphql',
+    ],
+    {
+      query: '?raw',
+      import: 'default',
+      eager: true,
+    }
+  )
 ).flatMap((source) =>
   parse(String(source)).definitions.filter(
     (definition): definition is OperationDefinitionNode =>

@@ -19,7 +19,10 @@ const NOTIFICATION_UPDATES_KEY = createRequest(
  * browser tab is hidden. Cache-dependent subscribers still await ordered writes.
  */
 export function notificationReceiptExchange(
-  onPatch: (patch: GraphqlNotificationPatch, span: Pick<Span, 'error'>) => void
+  onPatch: (
+    patch: GraphqlNotificationPatch,
+    span: Pick<Span, 'error' | 'setAttr'>
+  ) => void
 ): Exchange {
   return ({ forward }) =>
     (operations) =>

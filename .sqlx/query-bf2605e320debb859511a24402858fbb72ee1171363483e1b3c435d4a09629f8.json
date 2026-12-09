@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM agent_mailbox_messages\n            WHERE provider_mailbox_id = $1 AND message_id = $2\n              AND send_key IS DISTINCT FROM $3\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "bf2605e320debb859511a24402858fbb72ee1171363483e1b3c435d4a09629f8"
+}

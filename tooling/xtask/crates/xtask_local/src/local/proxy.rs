@@ -245,6 +245,11 @@ fn cookie_block(instance: &Instance) -> String {
 /// Keep the path (no strip) — gateway tenants are mounted under this prefix.
 const DEV_GATEWAY_ORIGIN: &str = "https://dev-gateway.macro.com";
 
+/// The `/dss` paths `event_stream_service` serves, as the gateway routes them.
+pub(super) const EVENT_STREAM_ROUTES: [&str; 2] = ["/dss/events/*", "/dss/webhook/events/stream"];
+/// The compose service the event stream routes reach.
+const EVENT_STREAM_TARGET: &str = "event_stream_service";
+
 /// Generate the reverse-proxy routes for every inventoried service that exposes
 /// a path prefix. The inventory is the single source, so adding a service's
 /// proxy route is one field there — not a hand-edit here that can drift.
@@ -265,6 +270,15 @@ fn service_routes(mode: Mode) -> String {
             // the single-origin proxy by fanning out to the deployed gateway.
             out.push_str(&dev_gateway_route_block(prefix, svc.is_websocket));
         }
+    }
+    // The event stream service keeps the storage service's `/dss` paths, as
+    // the gateway routes them. Caddy puts these `handle` routes before
+    // `handle_path /dss/*` (checked with `caddy adapt`); the path is kept,
+    // since the service serves its routes under `/dss` too.
+    for path in EVENT_STREAM_ROUTES {
+        out.push_str(&format!(
+            "    handle {path} {{\n        reverse_proxy {EVENT_STREAM_TARGET}:8080\n    }}\n"
+        ));
     }
     for prefix in ["/preview", "/scheduled-action", "/cognition", "/mcp"] {
         if mode == Mode::Local {
@@ -410,6 +424,15 @@ const MAILPIT_ROUTE: &str = r#"    # Mailpit serves itself under /mailpit (MP_WE
 /// Local: /api and /internal go to the service, everything else to the S3 bucket
 /// via LocalStack (mirrors infra/local/nginx/static-file-cdn.conf).
 const STATIC_FILE_LOCAL: &str = r#"    handle_path /local-storage/* {
+        # A link signed for the CDN (received email attachments): there is no
+        # CDN here, and LocalStack reads its `Signature` and `Expires` as an
+        # S3 query signature it then refuses.
+        @cdn_signed query Key-Pair-Id=*
+        uri @cdn_signed query {
+            -Signature
+            -Expires
+            -Key-Pair-Id
+        }
         reverse_proxy localstack:4566
     }
     handle_path /static-file/* {
@@ -449,7 +472,8 @@ const CADDY_TAIL: &str = r#"
 "#;
 
 /// Catch only non-backend paths, including Vite assets and HMR upgrades.
-/// Forward the original Host so Vite enforces the detected machine allowlist.
+/// Forward the original Host so Vite enforces its allowlist: the detected
+/// machine name and Tailscale MagicDNS (`.ts.net`) names.
 const FRONTEND_VITE: &str = r#"    handle {
         # Bare HTTP service prefixes have no handler. Do not send them to
         # Vite, whose backend proxy would send them straight back here.

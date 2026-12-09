@@ -13,6 +13,7 @@ import type {
   GuestPolicy,
   OutOfOfficeProperties,
   TeamCalendarSharing,
+  TimeZoneSettings,
   VisibleCalendar,
 } from '../../../generated/calendar/types.gen';
 import type {
@@ -21,7 +22,7 @@ import type {
   ListTeamCalendarData,
   ListTeamOutOfOfficeData,
 } from '../../../generated/storage/types.gen';
-import { paginate, unwrap } from '../../utils';
+import { type IterationOptions, iterate, paginate, unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Link } from '../email/link';
 import { User } from '../users/user';
@@ -111,7 +112,7 @@ export type CalendarEventRole = 'organizer' | 'guest';
  * refused on every calendar, so tell the user the meeting is already on their
  * calendar and never offer to add it to another one.
  *
- * @routing Use when working with calendar events, availability, scheduling a meeting with people, or booking links; not reminders or recurring automations, which are routines.
+ * @routing Use when working with calendar events, availability, scheduling a meeting with people, or booking links; not reminders or recurring automations, which are routines, nor time set aside to work on a task (`task.planTime`).
  *
  * @agent
  * ## Booking links
@@ -142,6 +143,7 @@ export type CalendarEventRole = 'organizer' | 'guest';
  * - Nothing lands on a calendar, and no invitation goes out, without the user seeing the event. A program cannot call `createEvent`; it is refused.
  * - In an agent session, present the event as a review: `execution.reviews.create({kind: 'calendar', title, drafts})`, each draft with the same fields as `createConfirmed` (`calendarId` in place of `calendar`), then return `reviews: [await review.reference()]`. The user creates it from the card.
  * - For a prompt from a channel or document thread, where no card is seen: write the whole event into your reply (title, date and time with its time zone, duration, guests, location, conference or Macro call, recurrence), ask whether to create it, and stop. Only once the user replies approving that event, call `createConfirmed` with their reply quoted in `userConfirmation`. Being asked to schedule something is a request to draft the event, never the approval.
+ * - "Block 2 to 3 tomorrow for X" or "set aside time for X", with no one to invite and not called a meeting, may be time for one of the user's tasks. Search their tasks for X first (`macro.tasks.search`): with one clear match, plan a session on it (`task.planTime`) instead of drafting an event; with none, draft the event as above; with several matches or only a weak one, ask which task they mean, or whether they want an event.
  */
 export class CalendarNamespace {
   /**
@@ -183,9 +185,37 @@ export class CalendarNamespace {
     ).sharing;
   }
 
+  /**
+   * The time zone the user keeps time in: the default they chose in calendar
+   * settings (`source: 'setting'`), else their primary calendar's
+   * (`'primaryCalendar'`); `timeZone` is absent while neither names one.
+   * `askToUpdate` is whether the app asks when their device is in another
+   * zone. Agents' current time, routine runs and new events use this zone.
+   *
+   * @readonly
+   */
+  async timeZone(): Promise<TimeZoneSettings> {
+    return unwrap(await this.client.calendar.getTimeZone());
+  }
+
+  /**
+   * Store `timeZone` (an IANA name such as `America/New_York`) as the user's
+   * default time zone, or pass `null` to forget it so their primary
+   * calendar's zone answers again. It is Macro's own: no Google or Outlook
+   * calendar, and no event, changes zone.
+   *
+   * @write
+   * @idempotent
+   */
+  async setTimeZone(timeZone: string | null): Promise<TimeZoneSettings> {
+    return unwrap(
+      await this.client.calendar.setTimeZone({ body: { timeZone } }),
+    );
+  }
+
   /** Occurrences on every calendar the user can see: their schedule is only
    * `contributesToAvailability` rows and meetings they attend; call the rest
-   * by `calendarName`. Automatically paginated within the viewport. Each names
+   * by `calendarName`. Automatically paginated within the viewport; `maxItems` caps the total. Each names
    * its calendar (`calendarName`), whether a calendar holding it is on the
    * user's schedule (`contributesToAvailability`), the address of the
    * connected inbox holding that copy of the event (`inbox`) and whether the
@@ -219,33 +249,42 @@ export class CalendarNamespace {
    *
    * @readonly
    */
-  occurrences(options: Omit<ListOccurrencesData['query'], 'cursor'>) {
+  occurrences(
+    options: Omit<ListOccurrencesData['query'], 'cursor'> & IterationOptions,
+  ) {
+    const { maxItems: _maxItems, ...query } = options;
     let calendars: Promise<Map<string, VisibleCalendar>> | undefined;
-    return paginate(async (cursor) => {
-      const page = unwrap(
-        await this.client.storage.listOccurrences({
-          query: { ...options, cursor },
-        }),
-      );
-      calendars ??= visibleCalendars(this.client);
-      const calendarById = await calendars;
-      return {
-        items: page.items.map((item) => {
-          const calendar = item.event.calendarId
-            ? calendarById.get(item.event.calendarId)
-            : undefined;
+    return iterate(
+      'calendar.occurrences',
+      options,
+      { start: true, end: true, startDate: true, endDate: true, limit: true },
+      () =>
+        paginate(async (cursor) => {
+          const page = unwrap(
+            await this.client.storage.listOccurrences({
+              query: { ...query, cursor },
+            }),
+          );
+          calendars ??= visibleCalendars(this.client);
+          const calendarById = await calendars;
           return {
-            event: CalendarEvent.fromRecord(this.client, item.event),
-            occurrence: item.occurrence,
-            calendarName: calendar?.name,
-            contributesToAvailability: onSchedule(item.event, calendarById),
-            inbox: calendar?.emailAddress,
-            role: eventRole(item.event, calendarById),
+            items: page.items.map((item) => {
+              const calendar = item.event.calendarId
+                ? calendarById.get(item.event.calendarId)
+                : undefined;
+              return {
+                event: CalendarEvent.fromRecord(this.client, item.event),
+                occurrence: item.occurrence,
+                calendarName: calendar?.name,
+                contributesToAvailability: onSchedule(item.event, calendarById),
+                inbox: calendar?.emailAddress,
+                role: eventRole(item.event, calendarById),
+              };
+            }),
+            nextCursor: page.nextCursor,
           };
         }),
-        nextCursor: page.nextCursor,
-      };
-    });
+    );
   }
 
   /**

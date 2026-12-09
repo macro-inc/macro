@@ -5,7 +5,7 @@ import type {
   CrmMutation,
   CrmStageInput,
   CrmStagesResult as CrmStagesResponse,
-  DealStages,
+  DefaultStagesSource,
   TeamConfigSource,
 } from '../context/crm-sources';
 import type { DealStage } from '../core/stages';
@@ -14,15 +14,14 @@ function toStageInputs(stages: DealStage[]): CrmStageInput[] {
   return stages.map((stage) => ({ id: stage.id, label: stage.label }));
 }
 export function createStageEditor(input: {
-  dealStages: DealStages;
+  defaultStages: DefaultStagesSource;
   crmPermissions: Pick<CrmCapabilities, 'canEditStages'>;
   teamCrmConfig: Pick<TeamConfigSource, 'isLoading' | 'isError'>;
   replaceMutation: CrmMutation<CrmStageInput[], CrmStagesResponse>;
   resetMutation: CrmMutation<void>;
-  onSuccess(message: string): void;
 }) {
   const {
-    dealStages,
+    defaultStages,
     crmPermissions,
     teamCrmConfig,
     replaceMutation,
@@ -36,8 +35,8 @@ export function createStageEditor(input: {
 
   const canEdit = () => crmPermissions.canEditStages();
   const pending = () => replaceMutation.isPending || resetMutation.isPending;
-  const loading = () => dealStages.isLoading() || teamCrmConfig.isLoading();
-  const failed = () => dealStages.isError() || teamCrmConfig.isError();
+  const loading = () => defaultStages.isLoading() || teamCrmConfig.isLoading();
+  const failed = () => defaultStages.isError() || teamCrmConfig.isError();
   const blocked = () => pending() || loading() || failed();
   const [drafts, setDrafts] = createStore<Record<string, string | undefined>>(
     {}
@@ -48,7 +47,7 @@ export function createStageEditor(input: {
   // instead of remounting the whole list after every save.
   const stableStages = createMemo<DealStage[]>((previous) => {
     const byId = new Map(previous.map((stage) => [stage.id, stage]));
-    return dealStages.stages().map((stage) => {
+    return defaultStages.stages().map((stage) => {
       const existing = byId.get(stage.id);
       return existing?.label === stage.label ? existing : stage;
     });
@@ -75,24 +74,17 @@ export function createStageEditor(input: {
     options?: {
       onSuccess?: (result: CrmStagesResponse) => void;
       onSettled?: () => void;
-      successMessage?: string;
     }
   ) => {
     if (blocked()) return;
     replaceMutation.mutate(stages, {
-      onSuccess: (result) => {
-        if (options?.successMessage) input.onSuccess(options.successMessage);
-        options?.onSuccess?.(result);
-      },
+      onSuccess: (result) => options?.onSuccess?.(result),
       onSettled: () => options?.onSettled?.(),
     });
   };
 
   const handleCustomize = () =>
-    replace(
-      dealStages.stages().map((stage) => ({ label: stage.label })),
-      { successMessage: 'Stages are now customizable' }
-    );
+    replace(defaultStages.stages().map((stage) => ({ label: stage.label })));
 
   const handleRename = (index: number, label: string) => {
     const stages = toStageInputs(orderedStages());
@@ -139,10 +131,7 @@ export function createStageEditor(input: {
   const handleReset = () => {
     if (blocked()) return;
     resetMutation.mutate(undefined, {
-      onSuccess: () => {
-        setShowResetModal(false);
-        input.onSuccess('Stages reset to Macro defaults');
-      },
+      onSuccess: () => setShowResetModal(false),
     });
   };
 

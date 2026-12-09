@@ -7,6 +7,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import FunnelSimple from '@icon/system/regular/funnel-simple.svg';
 import MagnifyingGlass from '@icon/system/regular/magnifying-glass.svg';
 import X from '@icon/system/regular/x.svg';
+import { Skeleton } from '@ui';
 import { createMemo, createSignal, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { EditorMenu } from '../components/editor-menu';
@@ -109,94 +110,105 @@ export function CommentsPanel(props: {
       </div>
       <div class="min-h-0 flex-1 overflow-y-auto">
         <Show
-          when={threads().length > 0}
+          when={!c.store.loading?.()}
           fallback={
-            <p
-              class="px-3 py-4 text-ink-muted"
-              data-testid="fig-comments-empty"
-            >
-              {query()
-                ? 'No matching comments.'
-                : c.filter() === 'resolved'
-                  ? 'No resolved comments.'
-                  : c.store.canComment()
-                    ? 'No comments on the canvas yet. Click it to add one.'
-                    : 'No comments on the canvas yet.'}
-            </p>
+            <Skeleton.List
+              label="Loading comments"
+              variant="message"
+              count={3}
+            />
           }
         >
-          <For each={threads()}>
-            {(thread) => {
-              const first = () => thread.comments[0];
-              const replies = () => thread.replyCount;
-              const people = () =>
-                [
-                  ...new Map(
-                    thread.comments.map((comment) => [
-                      comment.author.id,
-                      comment.author,
-                    ])
-                  ).values(),
-                ].slice(0, 4);
-              const page = () => props.pageName(thread.anchor.pageId);
-              return (
-                <button
-                  type="button"
-                  class="flex w-full flex-col gap-1.5 px-4 py-4 text-left hover:bg-hover"
-                  classList={{ 'bg-hover': c.openThread() === thread.id }}
-                  data-testid="fig-comment-row"
-                  data-thread={thread.id}
-                  data-unread={c.isUnread(thread) ? 'true' : 'false'}
-                  onClick={() =>
-                    fireAndForget(c.reveal(thread), 'fig-comments')
-                  }
-                >
-                  <div class="mb-0.5 flex w-full items-center gap-1">
-                    <For each={people()}>
-                      {(person) => <Avatar person={person} />}
-                    </For>
-                    <Show when={c.isUnread(thread)}>
-                      <span
-                        class="ml-auto size-1.5 rounded-full bg-accent"
-                        aria-label="Unread"
-                      />
+          <Show
+            when={threads().length > 0}
+            fallback={
+              <p
+                class="px-3 py-4 text-ink-muted"
+                data-testid="fig-comments-empty"
+              >
+                {query()
+                  ? 'No matching comments.'
+                  : c.filter() === 'resolved'
+                    ? 'No resolved comments.'
+                    : c.store.canComment()
+                      ? 'No comments on the canvas yet. Click it to add one.'
+                      : 'No comments on the canvas yet.'}
+              </p>
+            }
+          >
+            <For each={threads()}>
+              {(thread) => {
+                const first = () => thread.comments[0];
+                const replies = () => thread.replyCount;
+                const people = () =>
+                  [
+                    ...new Map(
+                      thread.comments.map((comment) => [
+                        comment.author.id,
+                        comment.author,
+                      ])
+                    ).values(),
+                  ].slice(0, 4);
+                const page = () => props.pageName(thread.anchor.pageId);
+                return (
+                  <button
+                    type="button"
+                    class="flex w-full flex-col gap-1.5 px-4 py-4 text-left hover:bg-hover"
+                    classList={{ 'bg-hover': c.openThread() === thread.id }}
+                    data-testid="fig-comment-row"
+                    data-thread={thread.id}
+                    data-unread={c.isUnread(thread) ? 'true' : 'false'}
+                    onClick={() =>
+                      fireAndForget(c.reveal(thread), 'fig-comments')
+                    }
+                  >
+                    <div class="mb-0.5 flex w-full items-center gap-1">
+                      <For each={people()}>
+                        {(person) => <Avatar person={person} />}
+                      </For>
+                      <Show when={c.isUnread(thread)}>
+                        <span
+                          class="ml-auto size-1.5 rounded-full bg-accent"
+                          aria-label="Unread"
+                        />
+                      </Show>
+                    </div>
+                    <Show when={page()}>
+                      {(name) => <span class="text-ink-muted">{name()}</span>}
                     </Show>
-                  </div>
-                  <Show when={page()}>
-                    {(name) => <span class="text-ink-muted">{name()}</span>}
-                  </Show>
-                  <div class="flex w-full min-w-0 items-baseline gap-1.5">
-                    <span class="truncate font-medium">
-                      {first()?.author.name}
-                    </span>
-                    <span class="shrink-0 text-[11px] text-ink-muted">
-                      {relativeTime(
-                        thread.comments.at(-1)?.createdAt ?? 0,
-                        now
-                      )}
-                    </span>
-                  </div>
-                  <Show when={first()?.text}>
-                    {(text) => (
-                      <p class="line-clamp-3 whitespace-pre-wrap break-words text-ink">
-                        {text()}
-                      </p>
-                    )}
-                  </Show>
-                  <div class="flex gap-2 text-[11px]">
-                    <Show when={replies() > 0}>
-                      <span class="text-accent">
-                        {replies()} {replies() === 1 ? 'reply' : 'replies'}
+                    <div class="flex w-full min-w-0 items-baseline gap-1.5">
+                      <span class="truncate font-medium">
+                        {first()?.author.name}
                       </span>
+                      <span class="shrink-0 text-[11px] text-ink-muted">
+                        {relativeTime(
+                          thread.comments.at(-1)?.createdAt ?? 0,
+                          now
+                        )}
+                      </span>
+                    </div>
+                    <Show when={first()?.text}>
+                      {(text) => (
+                        <p class="line-clamp-3 whitespace-pre-wrap break-words text-ink">
+                          {text()}
+                        </p>
+                      )}
                     </Show>
-                    <Show when={thread.resolved}>
-                      <span class="text-ink-muted">Resolved</span>
-                    </Show>
-                  </div>
-                </button>
-              );
-            }}
-          </For>
+                    <div class="flex gap-2 text-[11px]">
+                      <Show when={replies() > 0}>
+                        <span class="text-accent">
+                          {replies()} {replies() === 1 ? 'reply' : 'replies'}
+                        </span>
+                      </Show>
+                      <Show when={thread.resolved}>
+                        <span class="text-ink-muted">Resolved</span>
+                      </Show>
+                    </div>
+                  </button>
+                );
+              }}
+            </For>
+          </Show>
         </Show>
         <Show when={c.store.Discussion}>
           {(discussion) => (

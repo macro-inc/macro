@@ -31,7 +31,16 @@ export default {
   kindComment: 'Comment',
   kindInvite: 'Invite',
   kindAccess: 'Access',
+  kindTeamMemberJoined: 'New team member',
+  memberJoined: '{{member}} joined',
+  memberJoinedTeam: '{{member}} joined {{team}}',
+  unknownTeamMember: 'A new member',
+  joinedByInvitation: 'Accepted an invitation',
+  joinedByDomain: 'Joined automatically by email domain',
+  joinedByInviteLink: 'Used an invite link',
+  joinedAsTeamAgent: 'Added as a team agent',
   kindAgent: 'Agent',
+  kindPing: 'Ping',
   kindTask: 'Task',
   kindPullRequest: 'Pull request',
   kindEvent: 'Event',
@@ -65,7 +74,17 @@ export default {
   clearAll: 'Clear all',
   clearTodayUnread: 'Clear today’s unread',
   clearAllUnread: 'Clear all unread',
+  clearTodayFiltered: 'Clear today’s filtered',
+  clearAllFiltered: 'Clear all filtered',
+  clearTodayFilteredUnread: 'Clear today’s filtered unread',
+  clearAllFilteredUnread: 'Clear all filtered unread',
+  clearFilteredTo: 'Filtered to {{kinds}}',
+  clearFilteredMore: {
+    one: '{{count}} more',
+    other: '{{count}} more',
+  },
   clearByKind: 'Clear by kind',
+  clearUnreadByKind: 'Clear unread by kind',
   cleared: {
     one: 'Cleared {{count}} notification',
     other: 'Cleared {{count}} notifications',
@@ -74,7 +93,6 @@ export default {
     one: 'Cleared {{count}} notification so far; still clearing',
     other: 'Cleared {{count}} notifications so far; still clearing',
   },
-  clearedNothing: 'Nothing to clear',
   clearFailed: 'Couldn’t clear notifications',
 
   // List states
@@ -88,7 +106,9 @@ export default {
     'Mentions, replies, requests, and anything else that needs you will show up here.',
   noneSelectedTitle: 'No notification selected',
   noneSelectedDescription: 'Pick a notification to see it here.',
-  settings: 'Notification settings',
+  settingsItem: 'Notification settings…',
+  displayOptions: 'Display options',
+  condensed: 'Condensed',
 
   // Date dividers, in Home's sections
   dateLastFewMinutes: 'Last few minutes',
@@ -107,6 +127,11 @@ export default {
   filter: 'Filter notifications',
   filters: 'Notification filters',
   resetFilters: 'Reset filters',
+  selectAll: 'Select all',
+  selectNone: 'None',
+  only: 'Only',
+  selectOnly: 'Select only {{category}}',
+  showNotifications: 'Show notifications',
   status: 'Status',
   statusUnread: 'Unread',
   statusAll: 'All',
@@ -120,5 +145,16 @@ export default {
   categoryPullRequests: 'Pull requests',
   categoryCalendar: 'Calendar',
   categoryAccess: 'Access requests',
+  categoryTeam: 'Team',
   categoryAgents: 'Agents',
+
+  // Asking to turn on desktop notifications
+  promptTitle: 'Enable notifications',
+  promptContent:
+    'Get notified about new messages, mentions, comments, and emails.',
+  promptAction: 'Enable',
+  promptNotNow: 'Not now',
+  blocked: 'Allow notification permissions, then try again.',
+  blockedMac:
+    'Open System Settings → Notifications → Macro and turn on Allow notifications.',
 };

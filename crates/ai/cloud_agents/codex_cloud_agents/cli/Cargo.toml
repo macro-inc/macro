@@ -1,0 +1,29 @@
+[package]
+name = "codex_cloud_agents_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+[[bin]]
+name = "codex-cloud-probe"
+path = "src/main.rs"
+
+[dependencies]
+clap = {workspace = true, features = ["derive"]}
+codex_cloud_agents_core = {workspace = true}
+codex_cloud_agents_inbound = {workspace = true}
+codex_cloud_agents_outbound = {workspace = true}
+rootcause = {workspace = true, features = ["compat-anyhow1"]}
+serde = {workspace = true, features = ["derive"]}
+serde_json = {workspace = true}
+tempfile = {workspace = true}
+tokio = {workspace = true, features = ["io-std", "io-util", "macros", "rt-multi-thread", "signal", "sync", "time"]}
+uuid = {workspace = true, features = ["fast-rng", "serde", "v4", "v5", "v7"]}
+zeroize = {workspace = true}
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+
+[dev-dependencies]
+agent-client-protocol = {workspace = true, features = ["unstable_elicitation"]}
+agent_fold_core = {workspace = true}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"]}
+futures = {workspace = true}
+insta = {workspace = true, features = ["json"]}

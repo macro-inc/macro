@@ -2,23 +2,34 @@
 mod test;
 
 use super::*;
+use crate::outbound::inbox_source::inbox_source;
 use crate::util::upload_attachment::{
     UploadAttachmentContext, UploadAttachmentError, upload_attachment,
 };
-use contacts::domain::ports::ContactsIngress;
-use crm::domain::{
-    email_privacy::{EmailContributionMailbox, EmailPrivacyService},
-    model::{CrmError, DepopulateContactOutcome},
-    service::CrmService,
-};
-use macro_event_broker::{EventBrokerError, MacroEvent, MacroEventBroker};
+use email_types::api::refresh::{BackfillStatus, RefreshEmailEvent};
+use email_types::service::{backfill::*, link::Link};
 use macro_user_id::user_id::MacroUserIdStr;
-use models_email::api::refresh::{BackfillStatus, RefreshEmailEvent};
-use models_email::service::{backfill::*, link::Link};
 use std::collections::HashSet;
+use {
+    contacts_core::models::messages::ContactConnection, contacts_core::ports::ContactListIngress,
+    contacts_core::ports::ContactsIngress,
+};
+use {
+    crm_core::email_policy::EmailPolicyGeneration,
+    crm_core::email_policy_work::EmailHistoryAuthority,
+    crm_core::email_policy_work::EmailPolicyHistoryContact,
+    crm_core::email_policy_work::EmailPolicyHistoryPage,
+    crm_core::email_policy_work::EmailPolicyWorkRequest,
+    crm_core::email_policy_work::EmailPolicyWorkService,
+    crm_core::email_privacy::EmailContributionMailbox, crm_core::model::CrmError,
+    crm_core::model::DepopulateContactOutcome, crm_core::service::CrmService,
+};
+use {
+    macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEvent,
+    macro_event_broker_core::MacroEventBroker,
+};
 
 impl BackfillEffects for BackfillWorkerEffects {
-    type Permit = crate::util::redis::backfill_write_slots::BackfillWriteSlot;
     async fn delete_job_progress(&self, job: Uuid) {
         let _ = self.redis_client.delete_backfill_job_progress(job).await;
     }
@@ -57,15 +68,19 @@ impl BackfillEffects for BackfillWorkerEffects {
     }
     async fn connect(
         &self,
-        users: HashSet<MacroUserIdStr<'static>>,
+        link: &Link,
+        recipients: Vec<MacroUserIdStr<'static>>,
     ) -> Result<(), rootcause::Report> {
-        self.contacts_ingress.enqueue_contacts(users).await
-    }
-    async fn acquire_crm(&self, team: Uuid) -> anyhow::Result<Option<Self::Permit>> {
-        self.redis_client
-            .acquire_crm_population_slot(team)
+        // The legacy message pairs the owner with one recipient at a time, so
+        // the recipients are not connected to each other.
+        for recipient in &recipients {
+            self.contacts_ingress
+                .enqueue_contacts(HashSet::from([link.macro_id.clone(), recipient.clone()]))
+                .await?;
+        }
+        self.contacts_ingress
+            .record_inbox_contacts(inbox_source(link), recipients)
             .await
-            .map_err(anyhow::Error::new)
     }
     async fn notify_failed(&self, link: &Link) {
         crate::pubsub::util::cg_refresh_email(
@@ -98,7 +113,71 @@ impl MacroEventBroker for BackfillWorkerEffects {
     }
 }
 
+fn policy_request(payload: &PopulateCrmPolicyPayload) -> EmailPolicyWorkRequest {
+    EmailPolicyWorkRequest {
+        team_id: payload.team_id,
+        user_id: payload.macro_id.to_string(),
+        link_id: payload.link_id,
+        work_id: payload.work_id,
+        generation: EmailPolicyGeneration {
+            consent_incarnation: payload.consent_incarnation,
+            policy_version: payload.policy_version,
+        },
+    }
+}
+
 impl BackfillCrm for BackfillWorkerCrm {
+    async fn populate_contact_without_hints(
+        &self,
+        team: &Uuid,
+        link: &Link,
+        contact: &PopulateCrmContactPayload,
+    ) -> Result<(), CrmError> {
+        self.0
+            .populate_contact_without_hints(
+                team,
+                &link.id,
+                link.email_address.0.as_ref(),
+                &contact.contact_email,
+                contact.contact_name.as_deref(),
+            )
+            .await
+    }
+
+    async fn policy_history_page(
+        &self,
+        payload: &PopulateCrmPolicyPayload,
+    ) -> Result<Option<EmailPolicyHistoryPage>, CrmError> {
+        self.0.history_page(&policy_request(payload)).await
+    }
+    async fn populate_policy_contact(
+        &self,
+        payload: &PopulateCrmPolicyPayload,
+        page: &EmailPolicyHistoryPage,
+        contact: &EmailPolicyHistoryContact,
+    ) -> Result<(), CrmError> {
+        let request = policy_request(payload);
+        self.0
+            .populate_history_contact(
+                request.team_id,
+                request.link_id,
+                &page.mailbox.email_address,
+                &contact.address,
+                contact.name.as_deref(),
+                EmailHistoryAuthority::Policy(request.generation),
+                !page.cursor.received_pass,
+            )
+            .await
+    }
+    async fn finish_policy_history_page(
+        &self,
+        payload: &PopulateCrmPolicyPayload,
+        page: &EmailPolicyHistoryPage,
+    ) -> Result<(), CrmError> {
+        self.0
+            .finish_history_page(&policy_request(payload), page)
+            .await
+    }
     async fn get_team_id_for_user(&self, user: &str) -> Result<Option<Uuid>, CrmError> {
         self.0.get_team_id_for_user(user).await
     }
@@ -107,7 +186,7 @@ impl BackfillCrm for BackfillWorkerCrm {
         team: Uuid,
         user: &str,
     ) -> Result<Option<EmailContributionMailbox>, CrmError> {
-        self.0.contribution_mailbox(team, user).await
+        self.0.legacy_history_mailbox(team, user).await
     }
     async fn populate_contact(
         &self,
@@ -115,6 +194,20 @@ impl BackfillCrm for BackfillWorkerCrm {
         link: &Link,
         p: &PopulateCrmContactPayload,
     ) -> Result<(), CrmError> {
+        if !p.live_mail {
+            return self
+                .0
+                .populate_history_contact(
+                    *team,
+                    link.id,
+                    link.email_address.0.as_ref(),
+                    &p.contact_email,
+                    p.contact_name.as_deref(),
+                    EmailHistoryAuthority::Legacy,
+                    false,
+                )
+                .await;
+        }
         self.0
             .populate_contact(
                 team,
@@ -141,10 +234,10 @@ impl BackfillCrm for BackfillWorkerCrm {
     }
 }
 
-impl email::domain::mailbox::inbox_sync::InboxSyncPreparation for BackfillWorkerEffects {
+impl email_core::mailbox::inbox_sync::InboxSyncPreparation for BackfillWorkerEffects {
     fn prepare_message<'a>(
         &'a self,
-        message: &'a mut models_email::service::message::Message,
+        message: &'a mut email_types::service::message::Message,
     ) -> BoxFuture<'a, ()> {
         Box::pin(crate::util::process_pre_insert::process_message_pre_insert(
             message,
@@ -152,7 +245,7 @@ impl email::domain::mailbox::inbox_sync::InboxSyncPreparation for BackfillWorker
     }
     fn prepare_threads<'a>(
         &'a self,
-        threads: &'a mut Vec<models_email::service::thread::Thread>,
+        threads: &'a mut Vec<email_types::service::thread::Thread>,
     ) -> BoxFuture<'a, ()> {
         Box::pin(crate::util::process_pre_insert::process_threads_pre_insert(
             threads,
@@ -163,7 +256,7 @@ impl email::domain::mailbox::inbox_sync::InboxSyncPreparation for BackfillWorker
         link: Uuid,
         provider: &'a str,
         message: Uuid,
-        parts: &'a [email_api_client::domain::models::CalendarPart],
+        parts: &'a [email_api_client_core::models::CalendarPart],
     ) -> BoxFuture<'a, ()> {
         Box::pin(crate::outbound::invitation_extraction::save_discovered(
             &self.invitation_extractor,
@@ -187,6 +280,9 @@ impl BackfillImportEffects for BackfillWorkerEffects {
             .acquire_backfill_write_slot()
             .await
             .map_err(anyhow::Error::new)
+    }
+    async fn claim_unlisted_labels_report(&self, job: Uuid) -> anyhow::Result<bool> {
+        self.redis_client.claim_unlisted_labels_report(job).await
     }
 }
 
@@ -248,21 +344,19 @@ impl BackfillLifecycleEffects for BackfillWorkerEffects {
     }
     async fn connect_contacts(
         &self,
-        owner: &MacroUserIdStr<'static>,
+        link: &Link,
         contacts: Vec<MacroUserIdStr<'static>>,
     ) -> Result<(), rootcause::Report> {
         self.contacts_ingress
             .enqueue_contact_connections(
                 contacts
-                    .into_iter()
-                    .map(|contact| {
-                        contacts::domain::models::messages::ContactConnection::new(
-                            owner.clone(),
-                            contact,
-                        )
-                    })
+                    .iter()
+                    .map(|contact| ContactConnection::new(link.macro_id.clone(), contact.clone()))
                     .collect(),
             )
+            .await?;
+        self.contacts_ingress
+            .record_inbox_contacts(inbox_source(link), contacts)
             .await
     }
 }

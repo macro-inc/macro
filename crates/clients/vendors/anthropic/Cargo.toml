@@ -1,0 +1,33 @@
+[package]
+edition = "2024"
+name = "anthropic"
+publish = false
+version = "0.2.0"
+
+[features]
+default = ["openai"]
+openai = ["dep:async-openai"]
+
+[dev-dependencies]
+rand = { workspace = true }
+tokio = { workspace = true, features = ["test-util"] }
+
+
+[dependencies]
+genai_telemetry = { workspace = true }
+tokio = { workspace = true, features = ["sync"]}
+async-stream = { workspace = true }
+futures = { workspace = true }
+macro_env_var = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
+tokio-util = { workspace = true, features = ["io"] }
+schemars = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+tokio-stream = { workspace = true }
+async-openai = { workspace = true, optional = true}
+chrono.workspace = true
+lazy_static = {workspace = true}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }

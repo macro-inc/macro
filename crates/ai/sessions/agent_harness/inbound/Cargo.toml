@@ -1,0 +1,44 @@
+[package]
+edition = "2024"
+name = "agent_harness_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent_harness_core = { workspace = true, default-features = false }
+axum = { workspace = true, features = ["ws"] }
+bot_id = { workspace = true }
+chrono = { workspace = true }
+harness_id = { workspace = true }
+macro_uuid = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true, features = ["macros", "process", "rt-multi-thread", "sync", "time"] }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+agent_egress_core = {workspace = true, default-features = false}
+entity_access_core = {workspace = true,  default-features = true}
+entity_access_inbound = {workspace = true,  default-features = true}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+agent_fold_core = {workspace = true, default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
+agent_session_inbound = {workspace = true, features = ["schema"], default-features = true}
+
+[dev-dependencies]
+agent_harness_core = { workspace = true, features = ["test-utils"], default-features = false }
+async-trait = {workspace = true}
+bot_id = { workspace = true, features = ["test-utils"] }
+harness_id = { workspace = true, features = ["test-utils"] }
+macro_user_id = { workspace = true }
+model_user = { workspace = true }
+rootcause = { workspace = true }
+serde_json = {workspace = true}
+tokio-tungstenite = { workspace = true }
+tower = { workspace = true }
+ai_billing_core = {workspace = true, default-features = false}
+jev_classifier_core = {workspace = true, default-features = false}
+agent_fold_core = {workspace = true, features = ["test-utils"]}
+agent_runtime_protocol_core = {workspace = true}
+agent_session_core = {workspace = true, features = ["admission", "schema", "test-utils"]}

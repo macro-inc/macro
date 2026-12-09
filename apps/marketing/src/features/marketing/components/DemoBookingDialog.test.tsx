@@ -1,3 +1,8 @@
+/**
+ * @vitest-environment jsdom
+ * @vitest-environment-options {"url":"https://macro.com/"}
+ */
+import { Route, Router } from '@solidjs/router';
 import {
   cleanup,
   fireEvent,
@@ -5,7 +10,10 @@ import {
   screen,
   waitFor,
 } from '@solidjs/testing-library';
+import type { ParentProps } from 'solid-js';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { RoutePricing } from '../../../app/routes/RoutePricing';
+import { demoHref } from '../../../app/utils/utilCta';
 import { DEMO_BOOKING_URL } from '../core/navigation';
 import { DemoBookingDialog } from './DemoBookingDialog';
 
@@ -25,6 +33,12 @@ function renderSite() {
     </>
   ));
   return screen.getByRole('link', { name: 'Talk to us' });
+}
+
+/** The site router commits a click's history update in a later microtask. */
+async function settleRouter() {
+  await Promise.resolve();
+  await Promise.resolve();
 }
 
 /** Clicks and reports whether the browser would go on to follow the link. */
@@ -58,7 +72,35 @@ function finishLoading(
   fireEvent.load(frame);
 }
 
+class IdleObserver {
+  observe() {}
+  unobserve() {}
+  disconnect() {}
+}
+
+/** Pricing mounts observers the site has and this environment does not. */
+function stubLayoutObservers() {
+  vi.stubGlobal('IntersectionObserver', IdleObserver);
+  vi.stubGlobal('ResizeObserver', IdleObserver);
+}
+
+function Routed(props: ParentProps) {
+  return (
+    <Router
+      root={(root) => (
+        <>
+          {root.children}
+          <DemoBookingDialog />
+        </>
+      )}
+    >
+      {props.children}
+    </Router>
+  );
+}
+
 beforeEach(() => {
+  window.history.replaceState(null, '', '/');
   vi.clearAllMocks();
   vi.spyOn(window, 'open').mockImplementation(() => null);
   vi.spyOn(window, 'scrollTo').mockImplementation(() => {});
@@ -72,6 +114,7 @@ afterEach(() => {
   cleanup();
   document.getElementById('test-animation-default')?.remove();
   vi.restoreAllMocks();
+  vi.unstubAllGlobals();
 });
 
 it('books in a dialog on the page and returns focus to the link when closed', async () => {
@@ -118,6 +161,25 @@ it('leaves new-tab clicks and other links to the browser', () => {
   expect(screen.queryByRole('dialog')).toBeNull();
 });
 
+it('lets both the label and arrow of a direct booking link open the hosted page', () => {
+  renderSite();
+  render(() => (
+    <a
+      href={DEMO_BOOKING_URL}
+      target="_blank"
+      data-booking-direct="true"
+      rel="noopener"
+    >
+      Get migration help <span aria-hidden="true">↗</span>
+    </a>
+  ));
+  expect(
+    followsLink(screen.getByRole('link', { name: 'Get migration help' }))
+  ).toBe(true);
+  expect(followsLink(screen.getByText('↗'))).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+});
+
 it('sends the visitor to the booking page when the frame is refused', async () => {
   renderSite();
   const { frame } = await openDialog();
@@ -146,13 +208,103 @@ it('reports a demo booked in the dialog to Meta, and only from its own frame', a
   expect(analytics.trackMeta).not.toHaveBeenCalled();
 
   booked(frame.contentWindow);
-  expect(analytics.trackMeta).toHaveBeenCalledExactlyOnceWith(
-    'CompleteRegistration',
-    {
-      content_name: 'demo_meeting',
-      content_category: 'cal_booking',
-      value: 100,
-      currency: 'USD',
-    }
+  expect(analytics.trackMeta).toHaveBeenCalledExactlyOnceWith('Lead', {
+    content_name: 'demo_meeting',
+    content_category: 'cal_booking',
+    value: 100,
+    currency: 'USD',
+  });
+});
+
+it('opens Talk to sales on /pricing after a client-side navigation', async () => {
+  stubLayoutObservers();
+  render(() => (
+    <Routed>
+      <Route path="/" component={() => <a href="/pricing">Pricing</a>} />
+      <Route path="/pricing" component={RoutePricing} />
+    </Routed>
+  ));
+
+  fireEvent.click(screen.getByRole('link', { name: 'Pricing' }));
+  const sales = await screen.findAllByRole('link', { name: 'Talk to sales' });
+  expect(window.location.pathname).toBe('/pricing');
+
+  expect(followsLink(sales[0], { metaKey: true })).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  await settleRouter();
+  expect(window.location.pathname).toBe('/pricing');
+
+  const followed = followsLink(sales[1]);
+  expect(followed).toBe(false);
+  expect(
+    await screen.findByRole('dialog', { name: 'Talk to us' })
+  ).toBeTruthy();
+  await settleRouter();
+  expect(window.location.pathname).toBe('/pricing');
+});
+
+it('keeps a booking click a page handler already cancelled', async () => {
+  window.history.replaceState(null, '', '/tour');
+  let scrolled = false;
+  render(() => (
+    <Routed>
+      <Route
+        path="/tour"
+        component={() => (
+          <a
+            href={demoHref()}
+            onClick={(event) => {
+              if (event.defaultPrevented || event.button !== 0) return;
+              if (
+                event.metaKey ||
+                event.ctrlKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return;
+              event.preventDefault();
+              scrolled = true;
+            }}
+          >
+            Book a demo
+          </a>
+        )}
+      />
+    </Routed>
+  ));
+
+  const followed = followsLink(
+    screen.getByRole('link', { name: 'Book a demo' })
   );
+  await settleRouter();
+
+  expect(followed).toBe(false);
+  expect(scrolled).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(window.location.pathname).toBe('/tour');
+});
+
+it('follows a direct booking link instead of opening the dialog or client-navigating', async () => {
+  window.history.replaceState(null, '', '/pricing');
+  render(() => (
+    <Routed>
+      <Route
+        path="/pricing"
+        component={() => (
+          <a href={demoHref()} data-booking-direct="true">
+            Open the booking page
+          </a>
+        )}
+      />
+    </Routed>
+  ));
+
+  const followed = followsLink(
+    screen.getByRole('link', { name: 'Open the booking page' })
+  );
+  await settleRouter();
+
+  expect(followed).toBe(true);
+  expect(screen.queryByRole('dialog')).toBeNull();
+  expect(window.location.pathname).toBe('/pricing');
 });

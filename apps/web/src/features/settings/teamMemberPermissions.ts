@@ -1,4 +1,5 @@
-import { type TeamMember, TeamRole } from '@service-auth/generated/schemas';
+import type { TeamMember } from '@service-auth/generated/schemas/teamMember';
+import { TeamRole } from '@service-auth/generated/schemas/teamRole';
 
 export function isTeamAdminOrOwner(role: TeamRole | undefined): boolean {
   return role === TeamRole.admin || role === TeamRole.owner;

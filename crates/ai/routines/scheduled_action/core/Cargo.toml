@@ -1,0 +1,71 @@
+[package]
+name = "scheduled_action_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+# Test fakes and helpers other crates in the family test with.
+test-utils = ["dep:opentelemetry_sdk", "dep:tracing-subscriber"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+activity_core = { workspace = true  }
+agent_runtime_protocol_core = { workspace = true }
+agent_session_core = { workspace = true, features = ["admission"] }
+ai_billing_core = { workspace = true }
+ai_usage_core = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+bot_id = { workspace = true }
+bots_core = { workspace = true, default-features = true  }
+call_core = { workspace = true  }
+channels_core = { workspace = true }
+chrono = { workspace = true }
+chrono-tz = { workspace = true }
+cron = { workspace = true }
+document_sub_type = { workspace = true, default-features = true }
+documents_core = { workspace = true  }
+email_core = { workspace = true  }
+entity_access_core = { workspace = true  }
+entity_kind = { workspace = true }
+shared_entity_registry = { workspace = true }
+feature_flags_core = { workspace = true }
+futures = { workspace = true }
+genai_telemetry = { workspace = true }
+github_core = { workspace = true, features = ["installation_claims"] }
+glob = { workspace = true }
+http = { workspace = true }
+jev_classifier_core = { workspace = true  }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+messages_core = { workspace = true, features = ["broker"] }
+model_owner = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, optional = true, features = ["trace", "testing"] }
+properties_core = { workspace = true }
+properties_types = { workspace = true }
+rootcause = { workspace = true }
+routine_program = { workspace = true, features = ["schema"] }
+serde = { workspace = true }
+serde_json = { workspace = true }
+shown_text = { workspace = true }
+strum = { workspace = true }
+suggestions_core = { workspace = true }
+system_properties_core = { workspace = true }
+task_date_firings_core = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+tracing-subscriber = { workspace = true, optional = true }
+trigger_context = { workspace = true }
+utoipa = { workspace = true, features = ["axum_extras", "chrono"] }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
+tracing-subscriber = { workspace = true }
+feature_flags_core = { workspace = true, features = ["test-utils"] }

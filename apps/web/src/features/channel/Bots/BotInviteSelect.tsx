@@ -91,7 +91,6 @@ export function BotInviteSelect(props: {
         botId: bot.id,
       });
       setSelectedBot(undefined);
-      toast.success(`${bot.name} invited to channel`);
       if (props.onInvited) props.onInvited();
       else focusInput();
     } catch {

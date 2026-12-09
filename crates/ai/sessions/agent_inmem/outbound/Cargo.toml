@@ -1,0 +1,60 @@
+[package]
+edition = "2024"
+name = "agent_inmem_outbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+agent-client-protocol = { workspace = true }
+agent_inmem_core = { workspace = true, default-features = false }
+agent_loop = { workspace = true }
+ai_toolset = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+attachment = { workspace = true }
+bot_id = { workspace = true }
+bytes = { workspace = true }
+dashmap = { workspace = true }
+entity_kind = { workspace = true }
+futures = { workspace = true }
+http = { workspace = true }
+http-body-util = { workspace = true }
+macro_uuid = { workspace = true }
+mcp_toolset = { workspace = true }
+model_owner = { workspace = true }
+non_empty = { workspace = true }
+rmcp = { workspace = true, features = ["client", "transport-streamable-http-client"] }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+sse-stream = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync", "rt", "time", "macros"] }
+tracing = { workspace = true }
+url = { workspace = true }
+agent_api_keys_core = {workspace = true, default-features = false}
+agent_egress_core = {workspace = true, default-features = false}
+agent_egress_outbound = {workspace = true, default-features = false}
+ai_billing_core = {workspace = true, default-features = false}
+ai_chat_core = {workspace = true, default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
+
+[dev-dependencies]
+agent_session_core = { workspace = true, features = ["test-utils"] }
+cognition_core = { workspace = true }
+jev_classifier_core = { workspace = true }
+jev_classifier_outbound = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+skills_core = { workspace = true, default-features = true }
+agent_inmem_core = { workspace = true, features = ["test-utils"] }
+bot_id = { workspace = true, features = ["test-utils"] }
+futures = { workspace = true }
+macro_db_migrator = { workspace = true }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "time", "test-util"] }
+tokio-util = { workspace = true }
+trigger_context = { workspace = true }
+uuid = { workspace = true }
+agent_fold_core = {workspace = true, default-features = false}

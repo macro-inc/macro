@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    INSERT INTO teammates_admin_audit (id, command_id, phase, outcome)\n                    VALUES ($1, $2, 'finished', $3)\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9df8ccabfd43c5c5d2dd349eeb57949840966b9a899bbbb4deaf0e374a08b10a"
+}

@@ -167,7 +167,9 @@ it('decides the denied document screen from its own request state, not a cached 
       onAccessGranted={onAccessGranted}
     />
   ));
-  expect(view.getByText('Loading access requests…')).toBeTruthy();
+  expect(
+    view.getByRole('status', { name: 'Loading access requests' })
+  ).toBeTruthy();
   expect(view.queryByText('Access requested')).toBeNull();
   expect(onAccessGranted).not.toHaveBeenCalled();
   fake.setState((current) => ({ ...current, accessLevel: null, mine: null }));

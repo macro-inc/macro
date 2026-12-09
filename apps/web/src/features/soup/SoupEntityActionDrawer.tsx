@@ -1,11 +1,17 @@
 import { t } from '@app/lib/i18n';
 import { MobileDrawer } from '@components/app/mobile/MobileDrawer';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { type EntityData, InlineEntity } from '@entity';
 import {
   type NotificationMuteMenuProps,
   NotificationMutePage,
 } from '@notifications/components/NotificationMuteMenu';
-import { CopyButton, cn } from '@ui';
+import {
+  type NotificationSettingsMenuProps,
+  NotificationSettingsPage,
+  NotificationSettingsSummary,
+} from '@notifications/components/NotificationSettingsMenu';
+import { cn, copyFromMenu } from '@ui';
 import { type Component, createSignal, For, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 
@@ -18,6 +24,7 @@ export type SoupEntityDrawerAction = {
   copy?: boolean;
   icon?: Component<JSX.SvgSVGAttributes<SVGSVGElement>>;
   muteMenu?: NotificationMuteMenuProps;
+  notificationSettingsMenu?: NotificationSettingsMenuProps;
 };
 
 export type SoupEntityDrawerActionGroup = {
@@ -29,6 +36,8 @@ type SoupEntityActionDrawerProps = {
   groups: readonly SoupEntityDrawerActionGroup[];
   open: boolean;
   onOpenChange: (open: boolean) => void;
+  /** Host content above the actions, such as a detail's view choices. */
+  leading?: JSX.Element;
   beforeAction?: (
     action: SoupEntityDrawerAction,
     trigger: HTMLButtonElement
@@ -37,13 +46,16 @@ type SoupEntityActionDrawerProps = {
 
 /** Mobile drawer presentation shared by Soup-backed entity lists. */
 export function SoupEntityActionDrawer(props: SoupEntityActionDrawerProps) {
-  const [muteActionId, setMuteActionId] = createSignal<string>();
-  const muteMenu = () =>
+  // The action whose choices replace the list: a mute or settings drill-in.
+  const [pageActionId, setPageActionId] = createSignal<string>();
+  const pageAction = () =>
     props.groups
       .flatMap((group) => group.items)
-      .find((action) => action.id === muteActionId())?.muteMenu;
+      .find((action) => action.id === pageActionId());
+  const muteMenu = () => pageAction()?.muteMenu;
+  const settingsMenu = () => pageAction()?.notificationSettingsMenu;
   const close = () => {
-    setMuteActionId(undefined);
+    setPageActionId(undefined);
     props.onOpenChange(false);
   };
   return (
@@ -52,7 +64,7 @@ export function SoupEntityActionDrawer(props: SoupEntityActionDrawerProps) {
       open={props.open}
       closeOnOutsidePointerStrategy="pointerdown"
       onOpenChange={(open) => {
-        if (!open) setMuteActionId(undefined);
+        if (!open) setPageActionId(undefined);
         props.onOpenChange(open);
       }}
       preventScroll={false}
@@ -75,43 +87,25 @@ export function SoupEntityActionDrawer(props: SoupEntityActionDrawerProps) {
 
           <MobileDrawer.ScrollBody>
             <Show
-              when={muteMenu()}
+              when={pageAction()}
               fallback={
-                <For each={props.groups}>
-                  {(group, groupIndex) => (
-                    <>
-                      <Show when={groupIndex() > 0}>
-                        <div class="mt-3" />
-                      </Show>
-                      <MobileDrawer.Section class="flex flex-col shrink-0">
-                        <For each={group.items}>
-                          {(action) => (
-                            <Show
-                              when={!action.copy}
-                              fallback={
-                                <CopyButton
-                                  as={MobileDrawer.Item}
-                                  disabled={action.disabled}
-                                  onClick={() => action.onClick()}
-                                  icon={
-                                    <Show when={action.icon}>
-                                      {(icon) => (
-                                        <Dynamic
-                                          component={icon()}
-                                          class="size-4 shrink-0"
-                                        />
-                                      )}
-                                    </Show>
-                                  }
-                                >
-                                  {action.label}
-                                </CopyButton>
-                              }
-                            >
+                <>
+                  {props.leading}
+                  <For each={props.groups}>
+                    {(group, groupIndex) => (
+                      <>
+                        <Show when={groupIndex() > 0}>
+                          <div class="mt-3" />
+                        </Show>
+                        <MobileDrawer.Section class="flex flex-col shrink-0">
+                          <For each={group.items}>
+                            {(action) => (
                               <MobileDrawer.Item
                                 type="button"
                                 disabled={
-                                  action.disabled || action.muteMenu?.disabled
+                                  action.disabled ||
+                                  action.muteMenu?.disabled ||
+                                  action.notificationSettingsMenu?.disabled
                                 }
                                 class={cn(
                                   action.destructive
@@ -120,11 +114,23 @@ export function SoupEntityActionDrawer(props: SoupEntityActionDrawerProps) {
                                   action.disabled && 'opacity-50'
                                 )}
                                 onClick={async (event) => {
+                                  if (action.notificationSettingsMenu) {
+                                    setPageActionId(action.id);
+                                    return;
+                                  }
+                                  if (action.copy) {
+                                    fireAndForget(
+                                      copyFromMenu(action.onClick),
+                                      'soup-entity-action-drawer'
+                                    );
+                                    close();
+                                    return;
+                                  }
                                   if (action.muteMenu) {
                                     if (action.muteMenu.muted) {
                                       action.muteMenu.onMute(false);
                                       close();
-                                    } else setMuteActionId(action.id);
+                                    } else setPageActionId(action.id);
                                     return;
                                   }
                                   props.beforeAction?.(
@@ -144,23 +150,46 @@ export function SoupEntityActionDrawer(props: SoupEntityActionDrawerProps) {
                                   )}
                                 </Show>
                                 {action.label}
+                                <Show when={action.notificationSettingsMenu}>
+                                  {(menu) => (
+                                    <NotificationSettingsSummary
+                                      preset={menu().preset}
+                                      subject={menu().subject}
+                                    />
+                                  )}
+                                </Show>
                               </MobileDrawer.Item>
-                            </Show>
-                          )}
-                        </For>
-                      </MobileDrawer.Section>
-                    </>
-                  )}
-                </For>
+                            )}
+                          </For>
+                        </MobileDrawer.Section>
+                      </>
+                    )}
+                  </For>
+                </>
               }
             >
-              {(menu) => (
-                <NotificationMutePage
-                  {...menu()}
-                  onBack={() => setMuteActionId(undefined)}
-                  onActionComplete={close}
-                />
-              )}
+              <Show
+                when={settingsMenu()}
+                fallback={
+                  <Show when={muteMenu()}>
+                    {(menu) => (
+                      <NotificationMutePage
+                        {...menu()}
+                        onBack={() => setPageActionId(undefined)}
+                        onActionComplete={close}
+                      />
+                    )}
+                  </Show>
+                }
+              >
+                {(menu) => (
+                  <NotificationSettingsPage
+                    {...menu()}
+                    onBack={() => setPageActionId(undefined)}
+                    onActionComplete={close}
+                  />
+                )}
+              </Show>
             </Show>
           </MobileDrawer.ScrollBody>
         </MobileDrawer.Content>

@@ -1,3 +1,4 @@
+import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import PlusIcon from '@icon/system/regular/plus.svg';
 import type { CollectionNode } from '@kobalte/core';
 import { Combobox } from '@kobalte/core/combobox';
@@ -6,6 +7,7 @@ import { createSignal, Show } from 'solid-js';
 import { PropertyIcon } from '../../database/components/property-icon';
 import type { PipelineRecordType } from '../core/pipeline';
 import { type RecordOption, recordDetail } from '../core/pipeline-record';
+import { CrmListSkeleton } from './list-state';
 
 /** A search result row: a record to pick, or the search itself as a record to create. */
 type SearchItem =
@@ -85,11 +87,13 @@ export function RecordSearch(props: {
           >
             {(record) => (
               <>
-                <PropertyIcon
-                  type="ENTITY"
-                  entityType={
-                    props.recordType === 'company' ? 'COMPANY' : 'CONTACT'
+                <CrmRecordIcon
+                  targetType={
+                    props.recordType === 'company' ? 'crm_company' : 'contact'
                   }
+                  recordId={record().id}
+                  size="sm"
+                  class="shrink-0"
                 />
                 <Combobox.ItemLabel class="min-w-0 truncate text-ink">
                   {record().name}
@@ -126,11 +130,20 @@ export function RecordSearch(props: {
               <Show
                 when={items().length}
                 fallback={
-                  <div class="px-2 py-3 text-center text-xs text-ink-muted">
-                    {props.loading
-                      ? `Loading ${noun() === 'company' ? 'companies' : 'contacts'}…`
-                      : `Type a name to add a ${noun()}`}
-                  </div>
+                  <Show
+                    when={!props.loading}
+                    fallback={
+                      <CrmListSkeleton
+                        label={`Loading ${noun() === 'company' ? 'companies' : 'contacts'}`}
+                        count={4}
+                        panel
+                      />
+                    }
+                  >
+                    <div class="px-2 py-3 text-center text-xs text-ink-muted">
+                      {`Type a name to add a ${noun()}`}
+                    </div>
+                  </Show>
                 }
               >
                 <Combobox.Listbox class="max-h-64 overflow-y-auto scrollbar-hidden" />

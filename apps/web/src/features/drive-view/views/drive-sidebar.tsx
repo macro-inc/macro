@@ -4,6 +4,7 @@ import {
   SearchBar,
   ViewSidebar,
 } from '@app/components/view-shell';
+import { SIDEBAR_SECTION_DRAG_TYPE } from '@app/components/view-shell/core/section-order';
 import { ConnectorImportSidebar } from '@app/features/connector-import/connector-import';
 import { FavoriteContextMenu } from '@app/features/favorites/FavoriteContextMenu';
 import { FavoriteIcon } from '@app/features/favorites/FavoriteIcon';
@@ -22,6 +23,7 @@ import UploadIcon from '@icon/system/regular/upload-simple.svg';
 import type { Favorite } from '@service-storage/generated/schemas/favorite';
 import { useDragDropContext } from '@thisbeyond/solid-dnd';
 import { Button, cn, Scroll } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createMemo, createSignal, For, Show } from 'solid-js';
 import { DriveNavigation } from '../components/drive-navigation';
 import { FolderTree } from '../components/folder-tree';
@@ -53,7 +55,7 @@ function DriveDatabases(props: { onNavigate?: () => void }) {
             <ViewSidebar.Item
               title={database.name}
               onClick={(event) => {
-                actions.openEntity(database, event);
+                actions.openShortcut(database, event);
                 props.onNavigate?.();
               }}
             >
@@ -67,6 +69,19 @@ function DriveDatabases(props: { onNavigate?: () => void }) {
           )}
         </For>
       </ViewSidebar.Nav>
+      <Show when={sidebar.databasesError()}>
+        <div class="p-3 text-sm text-ink-muted">
+          Some databases couldn’t be loaded.
+          <Button
+            variant="ghost"
+            onClick={() =>
+              fireAndForget(sidebar.retryDatabases(), 'drive-view')
+            }
+          >
+            Try again
+          </Button>
+        </div>
+      </Show>
     </Scroll>
   );
 }
@@ -126,23 +141,33 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
 
   return (
     <>
-      <DriveNavigation
-        locationMenu={DriveLocationMenu}
-        location={state.value().location}
-        onNavigate={(tab) => {
-          state.selectTab(tab);
-          props.onNavigate?.();
-        }}
-      />
+      <ViewSidebar.Section
+        id="views"
+        label={t('viewMenus.driveViews')}
+        headerless
+      >
+        <DriveNavigation
+          locationMenu={DriveLocationMenu}
+          location={state.value().location}
+          onNavigate={(tab) => {
+            state.selectTab(tab);
+            props.onNavigate?.();
+          }}
+        />
+      </ViewSidebar.Section>
       <Show when={sidebar.favorites().length > 0}>
         <CollapsibleSection.Root
+          sectionId="favorites"
+          sectionLabel="Favorites"
           open={state.value().favoritesOpen}
           onOpenChange={state.setFavoritesOpen}
         >
-          <CollapsibleSection.Trigger>
-            <span class="min-w-0 truncate">Favorites</span>
-            <CollapsibleSection.Indicator />
-          </CollapsibleSection.Trigger>
+          <CollapsibleSection.Header>
+            <CollapsibleSection.Trigger>
+              <span class="min-w-0 truncate">Favorites</span>
+              <CollapsibleSection.Indicator />
+            </CollapsibleSection.Trigger>
+          </CollapsibleSection.Header>
           <CollapsibleSection.Content>
             <ViewSidebar.Nav aria-label="Favorite files and folders">
               <For each={sidebar.favorites()}>
@@ -157,21 +182,27 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
           </CollapsibleSection.Content>
         </CollapsibleSection.Root>
       </Show>
-      <Show when={sidebar.databases().length > 0}>
+      <Show when={sidebar.databases().length > 0 || sidebar.databasesError()}>
         <CollapsibleSection.Root
+          sectionId="databases"
+          sectionLabel="Databases"
           open={state.value().databasesOpen}
           onOpenChange={state.setDatabasesOpen}
         >
-          <CollapsibleSection.Trigger>
-            <span class="min-w-0 truncate">Databases</span>
-            <CollapsibleSection.Indicator />
-          </CollapsibleSection.Trigger>
+          <CollapsibleSection.Header>
+            <CollapsibleSection.Trigger>
+              <span class="min-w-0 truncate">Databases</span>
+              <CollapsibleSection.Indicator />
+            </CollapsibleSection.Trigger>
+          </CollapsibleSection.Header>
           <CollapsibleSection.Content>
             <DriveDatabases onNavigate={props.onNavigate} />
           </CollapsibleSection.Content>
         </CollapsibleSection.Root>
       </Show>
       <CollapsibleSection.Root
+        sectionId="folders"
+        sectionLabel="Folders"
         open={state.value().rootOpen}
         onOpenChange={state.setRootOpen}
       >
@@ -229,12 +260,11 @@ export function DriveSidebarContent(props: { onNavigate?: () => void }) {
               <Show
                 when={!sidebar.foldersLoading()}
                 fallback={
-                  <p
-                    role="status"
-                    class="px-3 py-2 text-sm text-ink-extra-muted"
-                  >
-                    Loading folders…
-                  </p>
+                  <Skeleton.List
+                    label={t('drive.loadingFolders')}
+                    variant="nav"
+                    count={4}
+                  />
                 }
               >
                 <Show
@@ -329,11 +359,21 @@ function DriveTutorials() {
 export function DriveSidebar() {
   const [content, setContent] = createSignal<HTMLDivElement>();
   // A long folder tree scrolls under a drag held at its edge.
-  if (useDragDropContext()) {
-    createDragAutoScroll({ getViewport: content, axis: 'both' });
+  const drag = useDragDropContext();
+  if (drag) {
+    const [state] = drag;
+    createDragAutoScroll({
+      getViewport: () => {
+        // The shared section controller already scrolls this viewport for headings.
+        if (state.active.draggable?.data.dragType === SIDEBAR_SECTION_DRAG_TYPE)
+          return;
+        return content();
+      },
+      axis: 'both',
+    });
   }
   return (
-    <ViewSidebar.Root aria-label="Drive navigation">
+    <ViewSidebar.Root reorderId="drive" aria-label="Drive navigation">
       <ViewSidebar.Header>
         <div class="flex min-w-0 items-center gap-1">
           <ViewSidebar.CloseButton />

@@ -1,0 +1,12 @@
+[package]
+edition = "2024"
+name = "rate_limit_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+axum = { workspace = true }
+axum-extra = { workspace = true }
+rate_limit_core = { workspace = true, default-features = false }
+tracing = { workspace = true }

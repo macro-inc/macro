@@ -41,7 +41,10 @@ async fn rejected_rename_succeeds_without_provider_or_persistence_work() {
         .unwrap();
         assert_eq!(
             *admission.calls.lock().unwrap(),
-            vec![(ADMISSION_TEST_USER.into(), ai_usage::AiFeature::ChatRename)]
+            vec![(
+                ADMISSION_TEST_USER.into(),
+                ai_usage_core::AiFeature::ChatRename
+            )]
         );
     }
 }

@@ -1,5 +1,4 @@
 import type { SoupGroupHeaderRow } from '@app/features/soup';
-import { UserIcon } from '@core/component/UserIcon';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
@@ -10,6 +9,8 @@ import { useListLayout } from '@entity/composed/list-entity/shared';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import ProjectIcon from '@icon/system/regular/cube.svg';
 import { PROPERTY_OPTION_IDS, SYSTEM_PROPERTY_IDS } from '@property';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
+import { EntityDisplayName } from '@property/component/EntityDisplayName';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { PropertyEmptyIcon } from '@property/extractors/PropertyEmpty';
 import { usePropertyEntityDisplay } from '@property/hooks/usePropertyEntityDisplay';
@@ -23,7 +24,17 @@ export const EMPTY_GROUP_PROPERTY_IDS: Partial<Record<TaskGroupBy, string>> = {
   project: SYSTEM_PROPERTY_IDS.PROJECT,
   assignee: SYSTEM_PROPERTY_IDS.ASSIGNEES,
   date: SYSTEM_PROPERTY_IDS.DUE_DATE,
+  due_date: SYSTEM_PROPERTY_IDS.DUE_DATE,
+  start_date: SYSTEM_PROPERTY_IDS.START_DATE,
 };
+
+/** The group of tasks without the date a date grouping buckets by. */
+export function isNoDateGroup(groupBy: TaskGroupBy, groupId: string) {
+  return (
+    (groupBy === 'due_date' && groupId === 'no_due_date') ||
+    (groupBy === 'start_date' && groupId === 'no_start_date')
+  );
+}
 
 export const STATUS_GROUP_HEADER_TINTS: Record<string, string> = {
   [PROPERTY_OPTION_IDS.STATUS.NOT_STARTED]:
@@ -150,8 +161,7 @@ export function TaskGroupHeader(props: {
                     <Match
                       when={
                         !props.row.groupId ||
-                        (props.groupBy === 'date' &&
-                          props.row.groupId === 'no_due_date')
+                        isNoDateGroup(props.groupBy, props.row.groupId)
                       }
                     >
                       <PropertyEmptyIcon
@@ -176,7 +186,7 @@ export function TaskGroupHeader(props: {
                       />
                     </Match>
                     <Match when={props.groupBy === 'assignee'}>
-                      <UserIcon
+                      <AssigneeAvatar
                         id={props.row.groupId}
                         size="sm"
                         suppressClick
@@ -188,7 +198,10 @@ export function TaskGroupHeader(props: {
                     </Match>
                   </Switch>
                 </span>
-                <span class="truncate">{label()}</span>
+                <EntityDisplayName
+                  name={label()}
+                  loading={!!unnamedProjectId() && project.isLoading()}
+                />
                 <Show when={props.row.count !== undefined}>
                   <span class="shrink-0 rounded-full bg-ink/10 px-1.5 py-px text-xs font-medium tabular-nums text-ink-extra-muted">
                     {props.row.count}

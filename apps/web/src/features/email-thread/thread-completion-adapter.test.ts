@@ -58,11 +58,6 @@ vi.mock('@queries/notification/user-notifications', () => ({
   bulkMarkNotificationsAsUndone: vi.fn(async () => {}),
   fetchDoneNotificationIdsByEventItemIds: vi.fn(async () => []),
 }));
-vi.mock('@queries/soup/cache', () => ({ getSoupEntityById: vi.fn() }));
-vi.mock('@queries/soup/transform-utils', () => ({
-  isDisplayableSoupItem: () => false,
-  mapApiSoupItemToEntity: vi.fn(),
-}));
 
 import { createThreadCompletionAdapter } from './thread-completion-adapter';
 
@@ -134,11 +129,7 @@ describe('thread-header unarchive eligibility', () => {
     const adapter = setup(thread());
     expect(adapter.markThreadNotDone()).toBe(true);
     expect(mocks.executeNotDone).toHaveBeenCalledWith([entity]);
-    expect(mocks.trackArchive).toHaveBeenCalledWith(
-      'thread',
-      expect.any(Promise),
-      false
-    );
+    expect(mocks.trackArchive).toHaveBeenCalledWith(expect.any(Promise));
     expect(mocks.mutate).not.toHaveBeenCalled();
   });
 });

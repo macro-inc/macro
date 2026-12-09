@@ -1,13 +1,16 @@
 //! Persona eligibility through the owning bot service.
 
 use bot_id::BotId;
-use bots::domain::ports::BotRepo;
-use bots::domain::ports::{AgentDmEligibility, BotError};
-use channels::domain::agent_dm::{AgentDmProfile, AgentDmProfiles, AgentDmRepo};
-use channels::domain::{agent_dm::AgentDmAuthorizer, ports::ChannelMutationErr};
+use bots_core::ports::BotRepo;
 use macro_user_id::user_id::MacroUserIdStr;
 use std::collections::HashMap;
 use uuid::Uuid;
+use {bots_core::ports::AgentDmEligibility, bots_core::ports::BotError};
+use {channels_core::agent_dm::AgentDmAuthorizer, channels_core::ports::ChannelMutationErr};
+use {
+    channels_core::agent_dm::AgentDmProfile, channels_core::agent_dm::AgentDmProfiles,
+    channels_core::agent_dm::AgentDmRepo,
+};
 
 /// Reads historical persona presentation through its owning domain port.
 pub struct AgentDmProfileReader<C, B> {

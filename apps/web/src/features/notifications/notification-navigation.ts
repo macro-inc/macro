@@ -6,12 +6,15 @@ import { requestRuntimeShare } from '@app/features/settings/runtimeSettingsState
 import { analytics } from '@app/lib/analytics';
 import { paneRoute } from '@app/routes/app-route';
 import {
+  channelFallbackNameState,
   getChannelParams,
   navigateToChannelMessage,
 } from '@block-channel/utils/link';
+import { markdownCommentRoute } from '@block-md/markdown-route';
 import { prefetchChannelTarget } from '@channel/queries/prefetch-channel-target';
 import { contentReference } from '@components/app/split-layout/content-reference';
 import type {
+  EntryState,
   SplitContent,
   SplitHandle,
   SplitManager,
@@ -21,9 +24,8 @@ import { getPermissions } from '@core/component/SharePermissions';
 import { toast } from '@core/component/Toast/Toast';
 import { itemToBlockName, resolveBlockAlias } from '@core/constant/allBlocks';
 import {
-  enableCalendarUi,
+  enableAgentTeammates,
   enablePasswords,
-  enableProjects,
   enableWhatsappLinked,
   isFeatureEnabled,
   USE_MACRO_PR_SUMMARY_BLOCK,
@@ -35,7 +37,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { catchToResult } from '@core/util/result';
 import { openExternalUrl } from '@core/util/url';
 import { Telemetry } from '@macro-inc/observability';
-import { cachedUserId } from '@queries/auth/cached-user-id';
 import { getNotificationById } from '@queries/notification/user-notifications';
 import type { PushNotificationNavigation } from '@service-notification/generated/schemas/pushNotificationNavigation';
 import { errAsync, ResultAsync } from 'neverthrow';
@@ -43,6 +44,7 @@ import { match, P } from 'ts-pattern';
 import { shareEntity } from '../access-requests/core/types';
 import { externalChatContent } from '../external-view/hosted-content';
 import { projectRouteId } from '../projects/core/route';
+import { projectHostedContent } from '../projects/project-content';
 import { routineContent } from '../routines/routine-navigation';
 import {
   getDocumentCommentLocation,
@@ -50,12 +52,14 @@ import {
 } from './document-comment-location';
 import { GITHUB_EVENT_TYPES } from './github-event-types';
 import { isChannelNotification } from './notification-helpers';
+import { getNotificationChannelName } from './notification-metadata';
 import type { NotificationSource } from './notification-source';
 import { CHANNEL_EVENT_TYPES } from './notification-source';
 import {
   getMostRecentNotification,
   stackNotifications,
 } from './notification-stacking';
+import { joinedTeamId } from './team-member-joined';
 import type { UnifiedNotification } from './types';
 
 /**
@@ -125,14 +129,32 @@ function openSplitIfNotOpen(
   layoutManager: SplitManager,
   type: BlockName | BlockAlias | 'component',
   id: string,
-  options: OpenOptions & { params?: Record<string, unknown> } = {}
+  options: OpenOptions & {
+    params?: Record<string, unknown>;
+    state?: EntryState;
+  } = {}
 ) {
   const existing = layoutManager.getSplitByContent(type, id);
   if (existing) {
     existing.activate();
     options.onApplied?.();
   } else {
-    openContent(layoutManager, contentReference(type, id), options);
+    let content = contentReference(type, id);
+    if (options.state) content = { ...content, state: options.state };
+    // A touch page takes a markdown document's comment from its route; it has
+    // no handle to send the comment to yet.
+    const commentRoute = isTouchDevice()
+      ? markdownCommentRoute({ type, id, params: options.params })
+      : undefined;
+    if (commentRoute) {
+      openContent(
+        layoutManager,
+        { ...content, entryMetadata: { search: commentRoute } },
+        options
+      );
+      return;
+    }
+    openContent(layoutManager, content, options);
   }
   if (options.params && type !== 'component') {
     goToLocationInSplit(layoutManager, type, id, options.params).catch(
@@ -141,9 +163,178 @@ function openSplitIfNotOpen(
   }
 }
 
+/**
+ * Open a company or contact, scrolled to `commentId` in its Discussion when
+ * one is given. Desktop shows records in Customers, which takes the comment
+ * from its route.
+ */
+function openCrmRecord(
+  layoutManager: SplitManager,
+  record: { type: 'company' | 'contact'; id: string },
+  commentId: string | undefined,
+  options: OpenOptions
+) {
+  if (isTouchDevice()) {
+    openSplitIfNotOpen(layoutManager, record.type, record.id, {
+      ...options,
+      params: commentId ? { [COMMENT_LINK_PARAM]: commentId } : undefined,
+    });
+    return;
+  }
+  let pending = options.onApplied;
+  const reportApplied = () => {
+    const callback = pending;
+    pending = undefined;
+    callback?.();
+  };
+  const result = layoutManager.openWithSplit(
+    crmRecordContent(record, commentId),
+    {
+      activate: true,
+      referredFrom: null,
+      preferNewSplit: options.newSplit,
+      handle: options.sourceHandle,
+      allowDuplicate: true,
+      ...(options.onApplied ? { onApplied: reportApplied } : {}),
+    }
+  );
+  if (result.status === 'opened' || result.status === 'reused') reportApplied();
+}
+
+/** The channel message a ping is about, when it names one. */
+function pingMessage(notification: UnifiedNotification) {
+  const meta = notification.notification_metadata;
+  if (meta.tag !== 'ping' || notification.entity_type !== 'channel') return;
+  const message = meta.content.message;
+  if (!message) return;
+  return {
+    messageId: message.messageId,
+    threadId: message.threadId ?? undefined,
+  };
+}
+
+/** A ping opens the entity its sender linked. */
+function openPingLink(
+  notification: UnifiedNotification,
+  sourceHandle?: SplitHandle,
+  onApplied?: VoidFunction
+): ((layoutManager: SplitManager, newSplit?: boolean) => Promise<void>) | null {
+  const id = notification.entity_id;
+  const message = pingMessage(notification);
+  const channelName = getNotificationChannelName(notification);
+  if (message) {
+    return async (lm: SplitManager, newSplit = false) => {
+      await navigateToChannelMessage(
+        lm.getOrchestrator(),
+        id,
+        message.messageId,
+        message.threadId,
+        {
+          splitManager: lm,
+          preferNewSplit: newSplit,
+          sourceHandle,
+          fallbackName: channelName,
+          ...(onApplied ? { onApplied } : {}),
+        }
+      );
+    };
+  }
+
+  const block = match(notification.entity_type)
+    .with('chat', () => 'chat' as const)
+    .with('channel', () => 'channel' as const)
+    .with('project', () => 'project' as const)
+    .with('email_thread', () => 'email' as const)
+    .with('agent_session', () => 'agent' as const)
+    .with(
+      'document',
+      'initiative',
+      'calendar_event',
+      'crm_company',
+      'crm_contact',
+      () => undefined
+    )
+    .otherwise(() => null);
+  if (block === null) return null;
+
+  return async (lm: SplitManager, newSplit = false) => {
+    const options = { newSplit, sourceHandle, onApplied };
+    if (block) {
+      openSplitIfNotOpen(lm, block, id, {
+        ...options,
+        state: channelFallbackNameState(channelName),
+      });
+      return;
+    }
+
+    if (notification.entity_type === 'initiative') {
+      // The project's Tasks-hosted identity, so the router hands it to a
+      // split already showing the project; the legacy route id matches none.
+      openContent(lm, projectHostedContent(id, 'overview'), options);
+      return;
+    }
+
+    if (notification.entity_type === 'calendar_event') {
+      openCalendarView(
+        { eventId: id },
+        {
+          manager: lm,
+          handle: sourceHandle,
+          openInNewSplit: newSplit,
+          ...(onApplied ? { onApplied } : {}),
+        }
+      );
+      return;
+    }
+
+    if (
+      notification.entity_type === 'crm_company' ||
+      notification.entity_type === 'crm_contact'
+    ) {
+      const type =
+        notification.entity_type === 'crm_contact' ? 'contact' : 'company';
+      openCrmRecord(lm, { type, id }, undefined, options);
+      return;
+    }
+
+    // Tasks, pings and files are all documents; their block comes from the
+    // document itself, or plain document routing when it can't be loaded.
+    const metadata = await catchToResult(async () =>
+      (
+        await import('@queries/storage/document-metadata')
+      ).fetchDocumentMetadata(id)
+    );
+    if (metadata.isErr()) {
+      Telemetry.error(metadata.error, { surface: 'notification-navigation' });
+    }
+    const document = metadata.isOk() ? metadata.value : undefined;
+    openSplitIfNotOpen(
+      lm,
+      itemToBlockName({
+        type: 'document',
+        fileType: document?.fileType ?? undefined,
+        subType:
+          document?.subType && document.subType !== 'initiative_description'
+            ? { type: document.subType }
+            : undefined,
+      }),
+      id,
+      options
+    );
+  };
+}
+
 export function getChannelNotificationParams(
   notification: UnifiedNotification
 ): { messageId?: string; threadId?: string; params?: Record<string, string> } {
+  // A ping about a message points at it as a mention would.
+  const noted = pingMessage(notification);
+  if (noted) {
+    return {
+      ...noted,
+      params: getChannelParams(noted.messageId, noted.threadId),
+    };
+  }
   if (!isChannelNotification(notification)) return {};
 
   const meta = notification.notification_metadata;
@@ -186,12 +377,14 @@ async function openChannelNotification(
 ) {
   const channelId = notification.entity_id;
   const { messageId, threadId } = getChannelNotificationParams(notification);
+  const channelName = getNotificationChannelName(notification);
 
   if (!messageId) {
     openSplitIfNotOpen(layoutManager, 'channel', channelId, {
       newSplit,
       sourceHandle,
       onApplied,
+      state: channelFallbackNameState(channelName),
     });
     return;
   }
@@ -201,6 +394,7 @@ async function openChannelNotification(
     splitManager: layoutManager,
     preferNewSplit: newSplit,
     sourceHandle,
+    fallbackName: channelName,
     ...(onApplied ? { onApplied } : {}),
   });
 }
@@ -292,6 +486,9 @@ function getSupportedHandler(
               newSplit,
               sourceHandle,
               onApplied,
+              state: channelFallbackNameState(
+                getNotificationChannelName(notification)
+              ),
             })
       )
       .with('entity_access_requested', 'entity_access_granted', () => {
@@ -465,6 +662,9 @@ function getSupportedHandler(
               newSplit,
               sourceHandle,
               onApplied,
+              state: channelFallbackNameState(
+                getNotificationChannelName(notification)
+              ),
             })
       )
       // Every agent-session kind opens the session itself: the chip in the
@@ -537,7 +737,6 @@ function getSupportedHandler(
         };
       })
       .with('initiative_discussion', () => {
-        if (!isFeatureEnabled(enableProjects)) return null;
         const meta = notification.notification_metadata;
         if (
           meta.tag !== 'initiative_discussion' ||
@@ -545,14 +744,13 @@ function getSupportedHandler(
         )
           return null;
         return async (lm: SplitManager, newSplit = false) => {
-          openSplitIfNotOpen(
+          openContent(
             lm,
-            'component',
-            projectRouteId({
-              id: notification.entity_id,
-              section: 'overview',
-              discussionId: meta.content.messageId,
-            }),
+            projectHostedContent(
+              notification.entity_id,
+              'overview',
+              meta.content.messageId
+            ),
             { newSplit, sourceHandle, onApplied }
           );
         };
@@ -591,13 +789,6 @@ function getSupportedHandler(
         if (meta.tag !== 'calendar_event_reminder') return null;
 
         return async (lm: SplitManager, newSplit: boolean = false) => {
-          // A reminder delivered before the flag closed still has a live
-          // notification; opening it must not reach a surface the user is no
-          // longer meant to have.
-          if (!isFeatureEnabled(enableCalendarUi)) {
-            onApplied?.();
-            return;
-          }
           const content = meta.content;
           const time = content.startsAt
             ? {
@@ -630,10 +821,6 @@ function getSupportedHandler(
 
         // The request is answered from the shared event's details.
         return async (lm: SplitManager, newSplit: boolean = false) => {
-          if (!isFeatureEnabled(enableCalendarUi)) {
-            onApplied?.();
-            return;
-          }
           openCalendarView(
             { eventId: meta.content.eventId },
             {
@@ -683,44 +870,51 @@ function getSupportedHandler(
       .with('crm_discussion', () => {
         const meta = notification.notification_metadata;
         if (meta.tag !== 'crm_discussion') return null;
-        const blockName =
+        const type =
           notification.entity_type === 'crm_contact' ? 'contact' : 'company';
+        return async (lm: SplitManager, newSplit: boolean = false) =>
+          openCrmRecord(
+            lm,
+            { type, id: notification.entity_id },
+            meta.content.messageId,
+            { newSplit, sourceHandle, onApplied }
+          );
+      })
+      .with('team_member_joined', () => {
+        const teamId = joinedTeamId(notification);
+        if (!teamId) return null;
+        return async (lm: SplitManager, newSplit = false) =>
+          openTeamMembersSettings(
+            lm,
+            { newSplit, sourceHandle, onApplied },
+            teamId
+          );
+      })
+      .with('inbox_reauth_required', () => null)
+      // Opens where the recipient reviews their CRM email sharing rules.
+      .with('crm_email_sharing_changed', () => {
         return async (lm: SplitManager, newSplit: boolean = false) => {
-          // Desktop shows records in Customers, which takes the message from its route.
-          if (!isTouchDevice()) {
-            let pending = onApplied;
-            const reportApplied = () => {
-              const callback = pending;
-              pending = undefined;
-              callback?.();
-            };
-            const result = lm.openWithSplit(
-              crmRecordContent(
-                { type: blockName, id: notification.entity_id },
-                meta.content.messageId
-              ),
-              {
-                activate: true,
-                referredFrom: null,
-                preferNewSplit: newSplit,
-                handle: sourceHandle,
-                allowDuplicate: true,
-                ...(onApplied ? { onApplied: reportApplied } : {}),
-              }
-            );
-            if (result.status === 'opened' || result.status === 'reused')
-              reportApplied();
-            return;
-          }
-          openSplitIfNotOpen(lm, blockName, notification.entity_id, {
+          const content: SplitContent = {
+            type: 'component',
+            id: 'settings',
+            entryMetadata: {
+              route: paneRoute({ id: 'settings', params: { tab: 'crm' } }),
+            },
+          };
+          const result = openContentWithResult(lm, content, {
             newSplit,
-            params: { [COMMENT_LINK_PARAM]: meta.content.messageId },
             sourceHandle,
             onApplied,
           });
+          // Reuse only activates open Settings; move it to the CRM tab.
+          if (result?.status === 'reused')
+            result.split?.replace({
+              next: content,
+              mergeHistory: true,
+              referredFrom: null,
+            });
         };
       })
-      .with('inbox_reauth_required', () => null)
       .with('routine_run_finished', () => {
         return async (lm: SplitManager, newSplit: boolean = false) =>
           openContent(lm, routineContent(notification.entity_id), {
@@ -761,6 +955,13 @@ function getSupportedHandler(
         if (agent) {
           const ready = meta.content.outcome.kind === 'ready';
           return async (lm: SplitManager, newSplit = false) => {
+            // With agent teammates off, the agent's DM status and its row in
+            // Members are hidden: open the computer like any other.
+            if (!isFeatureEnabled(enableAgentTeammates)) {
+              requestComputerSetup(computerId);
+              openRuntimesSettings(lm, { newSplit, sourceHandle, onApplied });
+              return;
+            }
             if (!ready) {
               openTeamMembersSettings(lm, {
                 newSplit,
@@ -769,11 +970,11 @@ function getSupportedHandler(
               });
               return;
             }
-            // Loaded on demand: the DM lookup pulls in the channel list.
-            const { openDirectMessage } = await import(
-              '@core/util/open-direct-message'
+            // Loaded on demand, with the channel queries it needs.
+            const { openTeamAgentDirectMessage } = await import(
+              '@core/util/open-team-agent-direct-message'
             );
-            await openDirectMessage(cachedUserId(), agent.userId, (content) =>
+            await openTeamAgentDirectMessage(agent.userId, (content) =>
               openContent(lm, content, { newSplit, sourceHandle, onApplied })
             );
           };
@@ -783,6 +984,7 @@ function getSupportedHandler(
           openRuntimesSettings(lm, { newSplit, sourceHandle, onApplied });
         };
       })
+      .with('ping', () => openPingLink(notification, sourceHandle, onApplied))
       // Its machine has no page of its own; Settings → Runtimes points it out.
       .with('runtime_access_removed', () => {
         const harnessId = notification.entity_id;
@@ -813,22 +1015,29 @@ export function openRuntimesSettings(
   );
 }
 
-/** Settings → Members, where an agent teammate's row shows its setup. */
+/** Settings → Members for the specified team, or for the viewer's current team. */
 export function openTeamMembersSettings(
   layoutManager: SplitManager,
-  options: OpenOptions
+  options: OpenOptions,
+  teamId?: string
 ) {
-  openContent(
-    layoutManager,
-    {
-      type: 'component',
-      id: 'settings',
-      entryMetadata: {
-        route: paneRoute({ id: 'settings', params: { tab: 'team-members' } }),
-      },
+  const content: SplitContent = {
+    type: 'component',
+    id: 'settings',
+    entryMetadata: {
+      route: paneRoute({
+        id: 'settings',
+        params: { tab: 'team-members', teamId },
+      }),
     },
-    options
-  );
+  };
+  const result = openContentWithResult(layoutManager, content, options);
+  if (result?.status === 'reused')
+    result.split?.replace({
+      next: content,
+      mergeHistory: true,
+      referredFrom: null,
+    });
 }
 
 /**

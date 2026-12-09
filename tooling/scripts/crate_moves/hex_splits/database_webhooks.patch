@@ -1,0 +1,256 @@
+diff --git a/crates/databases/AGENTS.md b/crates/databases/AGENTS.md
+index 51df6d2da60..5d169291cbe 100644
+--- a/crates/databases/AGENTS.md
++++ b/crates/databases/AGENTS.md
+@@ -41,3 +41,3 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | [`database_sql_wasm`](database_sql_wasm/AGENTS.md) | The browser build of `database_sql_engine` (the database SQL engine the web app runs in the browser). |
+-| `database_webhooks` |  |
++| [`database_webhooks`](database_webhooks/AGENTS.md) | Secret webhook URLs that insert validated rows with their creator's current access. |
+ | [`databases`](databases/AGENTS.md) | The core of the Databases feature (also underlies CRM and Forms storage): tables of typed rows whose cells are entity properties, behind a hexagonal service with Axum … |
+diff --git a/crates/databases/database_webhooks/AGENTS.md b/crates/databases/database_webhooks/AGENTS.md
+new file mode 100644
+index 00000000000..b651e00cf85
+--- /dev/null
++++ b/crates/databases/database_webhooks/AGENTS.md
+@@ -0,0 +1,35 @@
++# database_webhooks
++
++## What it is
++
++Incoming database webhooks: a secret URL maps JSON payloads into validated row
++inserts as its creator. The facade preserves `domain`, gated `inbound` and
++`outbound`, and `wiring`, with no default features.
++
++## Start here
++
++- `core/src/service.rs`: creator checks, live edit receipts, payload validation.
++- `core/src/mapping.rs`: column-name payload mapping and row problems.
++- `inbound/src/axum_router.rs`: HTTP, program rejection, and error responses.
++- `outbound/src/wiring.rs`: shared assembly over the host's databases service.
++
++## Boundaries
++
++- Core depends on `databases_core` and `entity_access_core` ports and models.
++- Outbound owns SQLx storage and the databases adapter; inbound owns transport.
++- Creating a secret URL requires the original human-credential checks. Every
++  delivery rechecks the creator's current edit access before inserting rows.
++- Tokens are stored as hashes and shown only once. Preserve token generation,
++  prefixing, payload refusal details, and all-or-nothing inserts.
++
++## Checks
++
++- `cargo test -p database_webhooks_core --all-features`
++- `cargo test -p database_webhooks_inbound --all-features`
++- `cargo test -p database_webhooks_outbound --all-features` with
++  `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.
++- `cargo test -p database_webhooks --all-features`
++
++## Related
++
++- `crates/databases/databases/AGENTS.md`; `docs/development/database.md`
+diff --git a/crates/databases/database_webhooks/CLAUDE.md b/crates/databases/database_webhooks/CLAUDE.md
+new file mode 120000
+index 00000000000..47dc3e3d863
+--- /dev/null
++++ b/crates/databases/database_webhooks/CLAUDE.md
+@@ -0,0 +1 @@
++AGENTS.md
+\ No newline at end of file
+diff --git a/crates/databases/database_webhooks/core/AGENTS.md b/crates/databases/database_webhooks/core/AGENTS.md
+index b023a6581f7..8a053e29259 100644
+--- a/crates/databases/database_webhooks/core/AGENTS.md
++++ b/crates/databases/database_webhooks/core/AGENTS.md
+@@ -11,2 +11,7 @@ Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the do
+ 
++## Scope
++
++- Owns payload mapping, token operations, and live creator-access policy over ports.
++- Compatibility `inbound` and `postgres` features activate no adapters here.
++
+ ## Checks
+@@ -14 +19,2 @@ Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the do
+ - `cargo check -p database_webhooks_core --all-features --tests`
++- `cargo test -p database_webhooks_core --all-features`
+diff --git a/crates/databases/database_webhooks/core/Cargo.toml b/crates/databases/database_webhooks/core/Cargo.toml
+index 84e836f1a48..f6bd26a6a38 100644
+--- a/crates/databases/database_webhooks/core/Cargo.toml
++++ b/crates/databases/database_webhooks/core/Cargo.toml
+@@ -7,4 +7,4 @@ version = "0.1.0"
+ [features]
+-inbound = ["databases/inbound", "entity_access/inbound"]
+-postgres = ["databases/outbound"]
++inbound = []
++postgres = []
+ 
+@@ -13,5 +13,5 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ chrono = { workspace = true, features = ["serde"] }
+-databases = { workspace = true, features = ["ports"] }
++databases_core = { workspace = true, default-features = false, features = ["ports"] }
+ databases_types = { workspace = true }
+-entity_access = { workspace = true, features = ["ports"] }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+ hex = { workspace = true }
+@@ -28,4 +28,2 @@ uuid = { workspace = true }
+ [dev-dependencies]
+-databases = { workspace = true, features = ["postgres"] }
+-entity_access = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+diff --git a/crates/databases/database_webhooks/core/src/models.rs b/crates/databases/database_webhooks/core/src/models.rs
+index 0be34c3044f..c96d6d98977 100644
+--- a/crates/databases/database_webhooks/core/src/models.rs
++++ b/crates/databases/database_webhooks/core/src/models.rs
+@@ -3,3 +3,3 @@
+ use chrono::{DateTime, Utc};
+-use databases::domain::models::DatabaseError;
++use databases_core::models::DatabaseError;
+ use databases_types::{DatabaseId, RowId, TableId};
+diff --git a/crates/databases/database_webhooks/core/src/ports.rs b/crates/databases/database_webhooks/core/src/ports.rs
+index 56acab025e2..58a548d3da0 100644
+--- a/crates/databases/database_webhooks/core/src/ports.rs
++++ b/crates/databases/database_webhooks/core/src/ports.rs
+@@ -2,5 +2,5 @@
+ 
+-use databases::domain::models::{DatabaseError, Viewer};
++use databases_core::models::{DatabaseError, Viewer};
+ use databases_types::{CellWrite, DatabaseId, RowId, TableId};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt};
+ use serde_json::Value;
+diff --git a/crates/databases/database_webhooks/core/src/service.rs b/crates/databases/database_webhooks/core/src/service.rs
+index ae02c21893a..c4f6bbc9c84 100644
+--- a/crates/databases/database_webhooks/core/src/service.rs
++++ b/crates/databases/database_webhooks/core/src/service.rs
+@@ -6,6 +6,6 @@ mod test;
+ 
+-use databases::domain::models::{DatabaseError, Viewer};
+-use databases::domain::ports::CreatorAccess;
++use databases_core::models::{DatabaseError, Viewer};
++use databases_core::ports::CreatorAccess;
+ use databases_types::{DatabaseId, TableId};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission,
+diff --git a/crates/databases/database_webhooks/core/src/service/test.rs b/crates/databases/database_webhooks/core/src/service/test.rs
+index d435ef7c2ff..2b0b0079211 100644
+--- a/crates/databases/database_webhooks/core/src/service/test.rs
++++ b/crates/databases/database_webhooks/core/src/service/test.rs
+@@ -4,5 +4,5 @@ use std::collections::HashMap;
+ 
+-use databases::domain::models::{DatabaseError, OpRefusal};
++use databases_core::models::{DatabaseError, OpRefusal};
+ use databases_types::{CellValue, CellWrite, ColumnId, ColumnKind, DatabaseId, RowId, TableId};
+-use entity_access::domain::models::{EntityAccessReceipt, EntityType};
++use entity_access_core::models::{EntityAccessReceipt, EntityType};
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/databases/database_webhooks/core/src/service/test/fakes.rs b/crates/databases/database_webhooks/core/src/service/test/fakes.rs
+index 26af35760a5..19fe45b8177 100644
+--- a/crates/databases/database_webhooks/core/src/service/test/fakes.rs
++++ b/crates/databases/database_webhooks/core/src/service/test/fakes.rs
+@@ -6,6 +6,6 @@ use std::sync::{Arc, Mutex};
+ use chrono::{TimeZone, Utc};
+-use databases::domain::models::{DatabaseError, Viewer};
+-use databases::domain::ports::CreatorAccess;
++use databases_core::models::{DatabaseError, Viewer};
++use databases_core::ports::CreatorAccess;
+ use databases_types::{CellWrite, DatabaseId, RowId, TableId};
+-use entity_access::domain::models::{EditAccessLevel, EntityAccessReceipt, EntityType};
++use entity_access_core::models::{EditAccessLevel, EntityAccessReceipt, EntityType};
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/databases/database_webhooks/inbound/AGENTS.md b/crates/databases/database_webhooks/inbound/AGENTS.md
+index 6156faac41f..7fc095e0cbb 100644
+--- a/crates/databases/database_webhooks/inbound/AGENTS.md
++++ b/crates/databases/database_webhooks/inbound/AGENTS.md
+@@ -11,2 +11,7 @@ Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the in
+ 
++## Scope
++
++- Owns credential extraction, program rejection, and transport-local error mapping.
++- Database failures delegate to the database adapter's canonical HTTP wrapper.
++
+ ## Checks
+@@ -14 +19,2 @@ Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the in
+ - `cargo check -p database_webhooks_inbound --all-features --tests`
++- `cargo test -p database_webhooks_inbound --all-features`
+diff --git a/crates/databases/database_webhooks/inbound/Cargo.toml b/crates/databases/database_webhooks/inbound/Cargo.toml
+index ce33ac345c5..09658668bc5 100644
+--- a/crates/databases/database_webhooks/inbound/Cargo.toml
++++ b/crates/databases/database_webhooks/inbound/Cargo.toml
+@@ -7,3 +7,3 @@ version = "0.1.0"
+ [features]
+-inbound = ["entity_access/inbound", "database_webhooks_core/inbound"]
++inbound = ["databases/inbound", "entity_access/inbound", "database_webhooks_core/inbound"]
+ 
+@@ -14,2 +14,3 @@ chrono = { workspace = true, features = ["serde"] }
+ database_webhooks_core = { workspace = true, default-features = false, features = ["inbound"] }
++databases = { workspace = true, features = ["inbound"] }
+ databases_types = { workspace = true }
+diff --git a/crates/databases/database_webhooks/inbound/src/axum_router.rs b/crates/databases/database_webhooks/inbound/src/axum_router.rs
+index b3c694c2fab..d0417cbee9a 100644
+--- a/crates/databases/database_webhooks/inbound/src/axum_router.rs
++++ b/crates/databases/database_webhooks/inbound/src/axum_router.rs
+@@ -292,5 +292,10 @@ pub struct InvalidDatabaseWebhookPayloadResponse {
+ 
+-impl IntoResponse for DatabaseWebhookError {
++/// HTTP response mapping for database webhook use-case errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct DatabaseWebhookApiError(#[from] DatabaseWebhookError);
++
++impl IntoResponse for DatabaseWebhookApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let (status, message) = match self {
++        let (status, message) = match self.0 {
+             DatabaseWebhookError::InvalidPayload(problems) => {
+@@ -306,3 +311,6 @@ impl IntoResponse for DatabaseWebhookError {
+             }
+-            DatabaseWebhookError::Database(error) => return error.into_response(),
++            DatabaseWebhookError::Database(error) => {
++                return databases::inbound::axum_router::DatabaseApiError::from(error)
++                    .into_response();
++            }
+             DatabaseWebhookError::NotFound => (StatusCode::NOT_FOUND, "not found".to_string()),
+@@ -349,3 +357,3 @@ pub async fn create_webhook_handler<Service, EntityAccess, Authorization>(
+     Json(request): Json<CreateDatabaseWebhookRequest>,
+-) -> Result<(StatusCode, Json<CreatedDatabaseWebhookResponse>), DatabaseWebhookError>
++) -> Result<(StatusCode, Json<CreatedDatabaseWebhookResponse>), DatabaseWebhookApiError>
+ where
+@@ -380,3 +388,3 @@ pub async fn list_webhooks_handler<Service, EntityAccess, Authorization>(
+     State(state): State<DatabaseWebhooksRouterState<Service, EntityAccess, Authorization>>,
+-) -> Result<Json<ListDatabaseWebhooksResponse>, DatabaseWebhookError>
++) -> Result<Json<ListDatabaseWebhooksResponse>, DatabaseWebhookApiError>
+ where
+@@ -418,3 +426,3 @@ pub async fn delete_webhook_handler<Service, EntityAccess, Authorization>(
+     Path(path): Path<(Uuid, WebhookId)>,
+-) -> Result<StatusCode, DatabaseWebhookError>
++) -> Result<StatusCode, DatabaseWebhookApiError>
+ where
+@@ -456,3 +464,3 @@ pub async fn deliver_handler<Service, EntityAccess, Authorization>(
+     body: Bytes,
+-) -> Result<(StatusCode, Json<DatabaseWebhookDeliveryResponse>), DatabaseWebhookError>
++) -> Result<(StatusCode, Json<DatabaseWebhookDeliveryResponse>), DatabaseWebhookApiError>
+ where
+diff --git a/crates/databases/database_webhooks/outbound/AGENTS.md b/crates/databases/database_webhooks/outbound/AGENTS.md
+index a0b9eb05655..5a16acdb358 100644
+--- a/crates/databases/database_webhooks/outbound/AGENTS.md
++++ b/crates/databases/database_webhooks/outbound/AGENTS.md
+@@ -11,2 +11,7 @@ Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the ou
+ 
++## Scope
++
++- Owns SQLx webhooks storage, tables adapter, and host-supplied service wiring.
++- The real end-to-end test runs here; preserve its recursion limit and fixtures.
++
+ ## Checks
+@@ -14 +19,3 @@ Part of `database_webhooks` (see [the family's AGENTS.md](../AGENTS.md)): the ou
+ - `cargo check -p database_webhooks_outbound --all-features --tests`
++- `cargo test -p database_webhooks_outbound --all-features`
++  with `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.
+diff --git a/crates/databases/database_webhooks/src/lib.rs b/crates/databases/database_webhooks/src/lib.rs
+index 9a085f664b4..7d10f87c54b 100644
+--- a/crates/databases/database_webhooks/src/lib.rs
++++ b/crates/databases/database_webhooks/src/lib.rs
+@@ -21,3 +21,3 @@ pub use database_webhooks_outbound as outbound;
+ 
+-#[cfg(all(feature = "postgres", any(feature = "postgres")))]
++#[cfg(feature = "postgres")]
+ pub use database_webhooks_outbound::wiring;

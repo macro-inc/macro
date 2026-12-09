@@ -6,22 +6,37 @@ use std::sync::Arc;
 use anyhow::Context;
 use axum::Router;
 use config::{Config, Environment};
-use contacts::domain::service::{ContactsDomainService, ContactsOutboxServiceImpl};
-use contacts::inbound::http::{ApiDoc, ContactsRouterState, contacts_router};
-use contacts::inbound::worker::{ContactsWorker, OutboxWorker};
-use contacts::outbound::gateway::ConnectionGatewayNotifier;
-use contacts::outbound::repository::DbContactsRepository;
-use macro_authorization::{
-    InternalAuthConfig, MacroAuthJwtValidator, MacroAuthorizationServiceImpl,
-    MacroAuthorizationState, PgUserApiKeyAuthorizationRepo, PgUserApiKeyAuthorizer,
-};
+use contacts_outbound::gateway::ConnectionGatewayNotifier;
+use contacts_outbound::repository::DbContactsRepository;
 use macro_entrypoint::MacroEntrypoint;
-use macro_service_urls::ConnectionGatewayUrl;
-use rate_limit::{RateLimitServiceImpl, RedisRateLimitAdapter};
+use service_urls::ConnectionGatewayUrl;
 use sqlx::postgres::PgPoolOptions;
 use sqs_worker::SQSWorker;
+use std::time::Duration;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use {contacts_core::list_reads::ContactListReads, contacts_core::list_reads::FlaggedContactReads};
+use {
+    contacts_core::service::ContactsDomainService,
+    contacts_core::service::ContactsOutboxServiceImpl,
+};
+use {
+    contacts_inbound::http::ApiDoc, contacts_inbound::http::ContactsRouterState,
+    contacts_inbound::http::contacts_router,
+};
+use {contacts_inbound::worker::ContactsWorker, contacts_inbound::worker::OutboxWorker};
+use {
+    macro_authorization_core::models::InternalAuthConfig,
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::MacroAuthJwtValidator,
+    macro_authorization_outbound::PgUserApiKeyAuthorizationRepo,
+    macro_authorization_outbound::PgUserApiKeyAuthorizer,
+};
+use {rate_limit_core::RateLimitServiceImpl, rate_limit_outbound::redis::RedisRateLimitAdapter};
+
+/// PostHog's US origin, used when `POSTHOG_HOST` is unset.
+const DEFAULT_POSTHOG_HOST: &str = "https://us.i.posthog.com";
 
 async fn connect_to_database(config: &Config) -> anyhow::Result<sqlx::PgPool> {
     let (min_connections, max_connections): (u32, u32) = match config.environment {
@@ -90,6 +105,29 @@ async fn main() -> anyhow::Result<()> {
         notifier,
     });
 
+    // `GET /contacts` and `GET /contacts/search` read each viewer's directory
+    // from the legacy graph or the list-aware tables, by the per-viewer
+    // `contacts-list-reads` flag. Without a PostHog key, or when a flag read
+    // fails, a viewer reads the legacy graph.
+    let flags = config
+        .posthog_api_key()
+        .map(|key| {
+            feature_flags_outbound::posthog::PostHogFeatureFlags::new(
+                config.posthog_host.value().unwrap_or(DEFAULT_POSTHOG_HOST),
+                key.to_owned(),
+                // Interactive reads fall back to the legacy graph promptly.
+                Duration::from_millis(300),
+                config.environment,
+            )
+        })
+        .transpose()
+        .map_err(|error| anyhow::anyhow!("invalid feature flag configuration: {error:?}"))?;
+    let contact_reads = Arc::new(FlaggedContactReads::new(
+        service.clone(),
+        Arc::new(DbContactsRepository::new(db.clone())),
+        ContactListReads::optional(flags),
+    ));
+
     let worker = ContactsWorker::new(sqs_worker, service.clone());
     tokio::spawn(async move {
         worker.poll().await;
@@ -116,7 +154,7 @@ async fn main() -> anyhow::Result<()> {
             api_key: config.internal_api_key.to_string(),
             default_user_id: None,
         },
-        macro_authorization::NoBotAuthorizer,
+        macro_authorization_core::ports::NoBotAuthorizer,
         PgUserApiKeyAuthorizer::new(PgUserApiKeyAuthorizationRepo::new(db.clone())),
     );
     let authorization_state = MacroAuthorizationState::new(Arc::new(authorization_service));
@@ -133,10 +171,13 @@ async fn main() -> anyhow::Result<()> {
     let cors = macro_cors::cors_layer();
     let port = config.port;
 
-    let correlation = agent_correlation::inbound::CorrelationState::new(db.clone(), jwt_args);
+    let correlation = agent_correlation_inbound::CorrelationState::new(
+        agent_correlation_outbound::PgCorrelationRepository(db.clone()),
+        jwt_args,
+    );
     let app = mount_at_root_and_prefix(
         contacts_router(ContactsRouterState {
-            contacts_service: service,
+            contacts_service: contact_reads,
             rate_limit_service,
             authorization_state,
         })
@@ -150,7 +191,7 @@ async fn main() -> anyhow::Result<()> {
 
     let app = app.layer(axum::middleware::from_fn_with_state(
         correlation,
-        agent_correlation::inbound::propagate,
+        agent_correlation_inbound::propagate,
     ));
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{}", port))
         .await

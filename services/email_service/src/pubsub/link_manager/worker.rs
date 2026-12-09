@@ -6,14 +6,14 @@ use crate::pubsub::worker_lifecycle::run_until_cancelled;
 use crate::util::redis::RedisClient;
 use authentication_service_client::AuthServiceClient;
 use connection_gateway_client::client::ConnectionGatewayClient;
-use contacts::{domain::service::SqsContactsIngress, outbound::ingress::SqsContactsQueue};
+use email_types::email::service::pubsub::{LinkManagerLane, LinkManagerMessage};
 use futures::StreamExt;
 use sqlx::PgPool;
 use sqs_client::SQS;
 use std::convert::Infallible;
 use std::future::Future;
 use std::sync::Arc;
-use std::time::Duration;
+use std::time::{Duration, SystemTime};
 use tokio::time::{Instant, MissedTickBehavior, interval_at};
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
@@ -22,19 +22,19 @@ use tracing::Instrument;
 mod test;
 
 /// Production composition; concrete adapters stay at the worker boundary.
-pub(crate) type LinkManager = email::domain::mailbox::link_manager::LinkManagerService<
+pub(crate) type LinkManager = email_core::mailbox::link_manager::LinkManagerService<
     crate::outbound::message_labels::gmail_ops::PgGmailOps,
     Arc<crate::composition::InboxHealth>,
     Arc<crate::composition::InboxLifecycle>,
     crate::outbound::link_manager::ReauthNotifier,
     PubSubEventBroker,
-    email::domain::mailbox::link_manager::deletion::LinkDeletionService<
+    email_core::mailbox::link_manager::deletion::LinkDeletionService<
         crate::outbound::link_manager::PgLinkDeletion,
         crate::outbound::link_manager::DeletionGmail,
         crate::outbound::link_manager::DeletionAuth,
         CrmServiceType,
-        email::domain::mailbox::link_manager::purge::LinkPurgeService<
-            email::outbound::mailbox_pg::PgMailboxSync,
+        email_core::mailbox::link_manager::purge::LinkPurgeService<
+            email_outbound::mailbox_pg::PgMailboxSync,
         >,
         crate::outbound::link_manager::DeletionRefresh,
         PubSubEventBroker,
@@ -47,41 +47,6 @@ const VISIBILITY_EXTENSION_SECONDS: i32 = 300;
 /// extension, so a failed renewal doesn't expose the message.
 const VISIBILITY_RENEWAL_INTERVAL: Duration = Duration::from_secs(60);
 
-/// method that ingests sqs messages and calls the process function for each
-#[expect(
-    clippy::too_many_arguments,
-    reason = "preserves the worker composition inputs"
-)]
-pub async fn run_worker(
-    worker: sqs_worker::SQSWorker,
-    db: PgPool,
-    email_api: GmailApi,
-    auth_service_client: AuthServiceClient,
-    redis_client: RedisClient,
-    sqs_client: SQS,
-    crm_service: CrmServiceType,
-    connection_gateway_client: ConnectionGatewayClient,
-    notification_ingress_service: Arc<NotificationIngressType>,
-    macro_event_broker: PubSubEventBroker,
-    contacts_ingress: Arc<SqsContactsIngress<SqsContactsQueue>>,
-) {
-    run_worker_with_cancellation(
-        worker,
-        db,
-        email_api,
-        auth_service_client,
-        redis_client,
-        sqs_client,
-        crm_service,
-        connection_gateway_client,
-        notification_ingress_service,
-        macro_event_broker,
-        contacts_ingress,
-        CancellationToken::new(),
-    )
-    .await;
-}
-
 /// Builds the production context after the existing cancellable provider initialization.
 #[expect(
     clippy::too_many_arguments,
@@ -91,6 +56,7 @@ pub(crate) async fn context(
     worker: sqs_worker::SQSWorker,
     db: PgPool,
     email_api: GmailApi,
+    imap_gateway: crate::outbound::email_api::imap::ImapMailboxGateway,
     auth_service_client: AuthServiceClient,
     redis_client: RedisClient,
     sqs_client: SQS,
@@ -98,7 +64,7 @@ pub(crate) async fn context(
     connection_gateway_client: ConnectionGatewayClient,
     notification_ingress_service: Arc<NotificationIngressType>,
     macro_event_broker: PubSubEventBroker,
-    contacts_ingress: Arc<SqsContactsIngress<SqsContactsQueue>>,
+    contacts_ingress: Arc<crate::composition::ContactsProducer>,
     cancellation_token: CancellationToken,
 ) -> Option<LinkManagerContext> {
     let outlook = loop {
@@ -107,11 +73,14 @@ pub(crate) async fn context(
                 .inner
                 .get_multiplexed_async_connection()
                 .await?;
-            Ok::<_, anyhow::Error>(email_api_client::OutlookApiClientRepository::with_gate(
-                Arc::new(crate::outbound::email_api::RedisMicrosoftRequestGate(
-                    connection,
-                )),
-            )?)
+            Ok::<_, anyhow::Error>(
+                email_api_client_outbound::OutlookApiClientRepository::with_gate(Arc::new(
+                    crate::outbound::email_api::RedisMicrosoftRequestGate::new(
+                        connection,
+                        email_api_client_outbound::microsoft_gate::RequestBudget::Live,
+                    ),
+                ))?,
+            )
         }
         .await;
         match result {
@@ -136,6 +105,7 @@ pub(crate) async fn context(
         }
     };
     let inbox_lifecycle = Arc::new(crate::composition::inbox_lifecycle(
+        imap_gateway.engine.clone(),
         outlook,
         db.clone(),
         auth_service_client.clone(),
@@ -143,17 +113,20 @@ pub(crate) async fn context(
         connection_gateway_client.clone(),
     ));
     let inbox_health = Arc::new(crate::composition::inbox_health(
-        db.clone(),
+        crate::outbound::inbox_health::PgInboxHealth {
+            db: db.clone(),
+            redis: redis_client.clone(),
+            queue: sqs_client.clone(),
+        },
+        imap_gateway.clone(),
         email_api.clone(),
         auth_service_client.clone(),
-        redis_client.clone(),
-        sqs_client.clone(),
         macro_event_broker.clone(),
-        contacts_ingress,
+        contacts_ingress.clone(),
     ));
     let ctx = LinkManagerContext {
         sqs_worker: worker.clone(),
-        service: Arc::new(email::domain::mailbox::link_manager::LinkManagerService {
+        service: Arc::new(email_core::mailbox::link_manager::LinkManagerService {
             repository: crate::outbound::message_labels::gmail_ops::PgGmailOps(db.clone()),
             health: inbox_health,
             lifecycle: inbox_lifecycle,
@@ -161,9 +134,12 @@ pub(crate) async fn context(
                 notification_ingress_service,
             ),
             broker: macro_event_broker.clone(),
-            deletion: email::domain::mailbox::link_manager::deletion::LinkDeletionService {
-                purge: email::domain::mailbox::link_manager::purge::LinkPurgeService {
-                    repository: email::outbound::mailbox_pg::PgMailboxSync::new(db.clone()),
+            deletion: email_core::mailbox::link_manager::deletion::LinkDeletionService {
+                purge: email_core::mailbox::link_manager::purge::LinkPurgeService {
+                    repository: email_outbound::mailbox_pg::PgMailboxSync::new(
+                        db.clone(),
+                        email_core::models::UserProvider::Outlook,
+                    ),
                 },
                 repository: crate::outbound::link_manager::PgLinkDeletion(db),
                 gmail: crate::outbound::link_manager::DeletionGmail {
@@ -172,7 +148,10 @@ pub(crate) async fn context(
                 },
                 auth: crate::outbound::link_manager::DeletionAuth(auth_service_client),
                 crm: crm_service,
-                refresh: crate::outbound::link_manager::DeletionRefresh(connection_gateway_client),
+                refresh: crate::outbound::link_manager::DeletionRefresh {
+                    gateway: connection_gateway_client,
+                    contacts: contacts_ingress,
+                },
                 broker: macro_event_broker,
             },
         }),
@@ -180,7 +159,7 @@ pub(crate) async fn context(
     Some(ctx)
 }
 
-/// Ingests SQS messages until cancellation is requested.
+/// Ingests one lane's SQS messages until cancellation is requested.
 ///
 /// A batch already returned by SQS is fully processed before shutdown.
 #[expect(
@@ -188,9 +167,11 @@ pub(crate) async fn context(
     reason = "preserves the worker composition inputs"
 )]
 pub async fn run_worker_with_cancellation(
+    lane: LinkManagerLane,
     worker: sqs_worker::SQSWorker,
     db: PgPool,
     email_api: GmailApi,
+    imap_gateway: crate::outbound::email_api::imap::ImapMailboxGateway,
     auth_service_client: AuthServiceClient,
     redis_client: RedisClient,
     sqs_client: SQS,
@@ -198,13 +179,14 @@ pub async fn run_worker_with_cancellation(
     connection_gateway_client: ConnectionGatewayClient,
     notification_ingress_service: Arc<NotificationIngressType>,
     macro_event_broker: PubSubEventBroker,
-    contacts_ingress: Arc<SqsContactsIngress<SqsContactsQueue>>,
+    contacts_ingress: Arc<crate::composition::ContactsProducer>,
     cancellation_token: CancellationToken,
 ) {
     let Some(ctx) = context(
         worker.clone(),
         db,
         email_api,
+        imap_gateway,
         auth_service_client,
         redis_client,
         sqs_client,
@@ -244,10 +226,8 @@ pub async fn run_worker_with_cancellation(
                                 .then(|message| {
                                     let ctx = ctx.clone();
                                     let worker = &worker;
-                                    let span = tracing::info_span!(
-                                        "email.link_manager.message",
-                                        message_id = message.message_id.as_deref(),
-                                    );
+                                    let (span, decoded) =
+                                        delivery_span(lane, message, SystemTime::now());
                                     async move {
                                         let result = while_renewing_visibility(
                                             || {
@@ -256,7 +236,7 @@ pub async fn run_worker_with_cancellation(
                                                     VISIBILITY_EXTENSION_SECONDS,
                                                 )
                                             },
-                                            process::process_message(ctx, message),
+                                            process::process_message(ctx, message, decoded),
                                         )
                                         .instrument(span)
                                         .await;
@@ -322,6 +302,37 @@ pub async fn run_worker_with_cancellation(
             return;
         }
     }
+}
+
+/// Opens the consume span of one delivery on `lane` and decodes it inside it.
+///
+/// The span records the lane, the message's kind (its `operation`) and how long
+/// it waited in the queue, counted from when SQS first accepted it, so a removal's
+/// wait behind other work reads straight off its span.
+fn delivery_span(
+    lane: LinkManagerLane,
+    message: &aws_sdk_sqs::types::Message,
+    now: SystemTime,
+) -> (tracing::Span, anyhow::Result<LinkManagerMessage>) {
+    let span = tracing::info_span!(
+        "email.link_manager.message",
+        message_id = message.message_id.as_deref(),
+        lane = %lane,
+        kind = tracing::field::Empty,
+        queue_wait_ms = tracing::field::Empty,
+    );
+    // Numeric, so the wait aggregates as a measure.
+    if let Some(wait) = sqs_worker::queue_wait(message, now) {
+        span.record(
+            "queue_wait_ms",
+            i64::try_from(wait.as_millis()).unwrap_or(i64::MAX),
+        );
+    }
+    let decoded = span.in_scope(|| process::extract_message(message));
+    if let Ok(decoded) = &decoded {
+        span.record("kind", <&'static str>::from(decoded));
+    }
+    (span, decoded)
 }
 
 /// Runs `work` while calling `renew` every [`VISIBILITY_RENEWAL_INTERVAL`], so a message

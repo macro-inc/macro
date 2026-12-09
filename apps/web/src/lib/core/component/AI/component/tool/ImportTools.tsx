@@ -94,16 +94,40 @@ export const importNotionPageHandler = createToolRenderer({
 
 /** Progress while the short plan call waits; the persisted review takes over. */
 function WorkspaceScanProgress(props: {
-  source: 'notion' | 'linear' | 'jira';
+  source:
+    | 'notion'
+    | 'linear'
+    | 'jira'
+    | 'hubspot'
+    | 'attio'
+    | 'asana'
+    | 'clickup'
+    | 'google_drive';
 }) {
   const report = useWorkspaceImportReportQuery(() => props.source);
   return (
     <Show when={queryReadyGate(report) ? report.data.scanned : undefined}>
       {(scanned) => (
         <span class="shrink-0 text-ink-muted">
-          {scanned().pages} {props.source === 'notion' ? 'pages' : 'issues'},{' '}
-          {scanned().dataSources}{' '}
-          {props.source === 'notion' ? 'databases' : 'projects'} found
+          {scanned().pages}{' '}
+          {match(props.source)
+            .with('notion', () => 'pages')
+            .with('linear', 'jira', 'clickup', () => 'issues')
+            .with('asana', () => 'tasks')
+            .with('hubspot', 'attio', () => 'records')
+            .with('google_drive', () => 'items')
+            .exhaustive()}
+          <Show
+            when={
+              props.source !== 'hubspot' &&
+              props.source !== 'attio' &&
+              props.source !== 'google_drive'
+            }
+          >
+            , {scanned().dataSources}{' '}
+            {props.source === 'notion' ? 'databases' : 'projects'}
+          </Show>{' '}
+          found
         </span>
       )}
     </Show>
@@ -112,9 +136,26 @@ function WorkspaceScanProgress(props: {
 
 function WorkspaceImportTool(
   ctx: ToolRenderContext<
-    'ImportFromNotion' | 'ImportFromLinear' | 'ImportFromJira'
+    | 'ImportFromNotion'
+    | 'ImportFromLinear'
+    | 'ImportFromJira'
+    | 'ImportFromAsana'
+    | 'ImportFromHubspot'
+    | 'ImportFromAttio'
+    | 'ImportFromClickup'
+    | 'ImportFromGoogleDrive'
   > &
-    RenderContext & { source: 'notion' | 'linear' | 'jira' }
+    RenderContext & {
+      source:
+        | 'notion'
+        | 'linear'
+        | 'jira'
+        | 'hubspot'
+        | 'attio'
+        | 'asana'
+        | 'clickup'
+        | 'google_drive';
+    }
 ) {
   const [isExpanded, setIsExpanded] = createSignal(false);
   const hasResponse = () => ctx.response !== undefined;
@@ -124,6 +165,11 @@ function WorkspaceImportTool(
       .with('notion', () => 'Notion')
       .with('linear', () => 'Linear')
       .with('jira', () => 'Jira')
+      .with('asana', () => 'Asana')
+      .with('hubspot', () => 'HubSpot')
+      .with('attio', () => 'Attio')
+      .with('clickup', () => 'ClickUp')
+      .with('google_drive', () => 'Google Drive')
       .exhaustive();
   const label = () =>
     match(ctx.tool.data.action)
@@ -172,6 +218,27 @@ export const importFromLinearHandler = createToolRenderer({
 export const importFromJiraHandler = createToolRenderer({
   name: 'ImportFromJira',
   render: (ctx) => <WorkspaceImportTool {...ctx} source="jira" />,
+});
+export const importFromAsanaHandler = createToolRenderer({
+  name: 'ImportFromAsana',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="asana" />,
+});
+export const importFromClickupHandler = createToolRenderer({
+  name: 'ImportFromClickup',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="clickup" />,
+});
+export const importFromHubspotHandler = createToolRenderer({
+  name: 'ImportFromHubspot',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="hubspot" />,
+});
+export const importFromAttioHandler = createToolRenderer({
+  name: 'ImportFromAttio',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="attio" />,
+});
+
+export const importFromGoogleDriveHandler = createToolRenderer({
+  name: 'ImportFromGoogleDrive',
+  render: (ctx) => <WorkspaceImportTool {...ctx} source="google_drive" />,
 });
 
 export const deleteImportEntityHandler = createToolRenderer({

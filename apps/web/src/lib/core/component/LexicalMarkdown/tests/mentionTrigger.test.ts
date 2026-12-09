@@ -23,7 +23,6 @@ vi.mock('@service-storage/client', () => ({
   blockNameToItemType: (name: string) => name,
 }));
 vi.mock('@core/constant/featureFlags', () => ({
-  enableSnippets: {},
   isFeatureEnabled: () => true,
 }));
 vi.mock('../context/LexicalWrapperContext', async () => {
@@ -60,12 +59,14 @@ import {
   $getRoot,
   $getSelection,
   $isRangeSelection,
+  $setCompositionKey,
   createEditor,
   type LexicalEditor,
   type TextNode,
 } from 'lexical';
 import { createSignal } from 'solid-js';
 import { actionsPlugin } from '../plugins/actions/actionsPlugin';
+import { agentCommandsPlugin } from '../plugins/agent-commands/agentCommandsPlugin';
 import { emojisPlugin } from '../plugins/emojis/emojisPlugin';
 import {
   INSERT_USER_MENTION_COMMAND,
@@ -369,6 +370,34 @@ describe('@ trigger position', () => {
     ]);
   });
 
+  test('ends a composition in the search when the chosen mention replaces it', () => {
+    const harness = setup(paragraphWithCaret('hello ', 6));
+    harness.type('@jo', true);
+
+    // Android keyboards compose the search term and are still composing when
+    // a person is picked.
+    harness.editor.update(
+      () => {
+        const selection = $getSelection();
+        if ($isRangeSelection(selection)) {
+          $setCompositionKey(selection.anchor.key);
+        }
+      },
+      { discrete: true }
+    );
+    harness.editor.dispatchCommand(REMOVE_INLINE_SEARCH_COMMAND, undefined);
+    harness.editor.read(() => {});
+    harness.editor.dispatchCommand(INSERT_USER_MENTION_COMMAND, {
+      userId: 'user-1',
+      email: 'jo@macro.com',
+      displayName: 'Jo',
+    });
+    harness.editor.read(() => {});
+
+    expect(harness.children()).toEqual(['text:hello ', 'user-mention:@Jo']);
+    expect(harness.editor.isComposing()).toBe(false);
+  });
+
   test('stays a literal @ in the middle of a word', () => {
     const harness = setup(paragraphWithCaret('hello world', 3));
 
@@ -421,6 +450,7 @@ describe('@ trigger position', () => {
 describe.each([
   { name: 'emoji', symbol: ':', plugin: emojisPlugin },
   { name: 'actions', symbol: '/', plugin: actionsPlugin },
+  { name: 'agent commands', symbol: '/', plugin: agentCommandsPlugin },
   { name: 'skills', symbol: '/', plugin: skillsPlugin },
   { name: 'snippets', symbol: ';', plugin: snippetsPlugin },
   { name: 'tags', symbol: '#', plugin: tagsPlugin },

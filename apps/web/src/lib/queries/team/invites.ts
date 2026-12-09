@@ -125,7 +125,6 @@ export function useDeleteTeamInviteMutation(
 
         onSuccess: (_data, { teamId }) => {
           fireAndForget(invalidateTeamInvites(teamId), 'team-invitations');
-          toast.success('Invitation cancelled');
         },
 
         onError: (error, { teamId }, context) => {

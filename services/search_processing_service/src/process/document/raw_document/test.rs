@@ -262,9 +262,9 @@ fn saved_pdf_message(file_type: FileType, version: &str) -> SearchExtractorMessa
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../../crates/macro_db_client/fixtures",
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
     )
 )]
@@ -308,39 +308,80 @@ async fn fake_storage(object: &'static [u8]) -> (String, Requests) {
     use axum::{
         Json,
         body::Bytes,
-        http::{Method, StatusCode, Uri},
+        http::{HeaderMap, Method, StatusCode, Uri},
         response::IntoResponse,
     };
 
     let requests = Requests::default();
     let recorded = requests.clone();
-    let app = axum::Router::new().fallback(move |method: Method, uri: Uri, body: Bytes| {
-        let recorded = recorded.clone();
-        async move {
-            let path = uri.path().to_string();
-            recorded.lock().unwrap().push((
-                format!("{method} {path}"),
-                String::from_utf8_lossy(&body).into_owned(),
-            ));
-            if method == Method::GET {
-                object.into_response()
-            } else if path.ends_with("/_delete_by_query") {
-                Json(serde_json::json!({ "deleted": 1 })).into_response()
-            } else if path.ends_with("/_bulk") {
-                Json(serde_json::json!({
-                    "errors": false,
-                    "items": [{ "index": { "status": 201 } }],
-                }))
-                .into_response()
-            } else {
-                StatusCode::NOT_FOUND.into_response()
+    let app = axum::Router::new().fallback(
+        move |method: Method, uri: Uri, headers: HeaderMap, body: Bytes| {
+            let recorded = recorded.clone();
+            async move {
+                // Any process on the machine can connect to a loopback port, and
+                // a dev host can hand this server a port another tool is polling
+                // for readiness. Only requests from the clients under test count.
+                if !sent_by_test_client(&headers) {
+                    return StatusCode::NOT_FOUND.into_response();
+                }
+                let path = uri.path().to_string();
+                recorded.lock().unwrap().push((
+                    format!("{method} {path}"),
+                    String::from_utf8_lossy(&body).into_owned(),
+                ));
+                if method == Method::GET {
+                    object.into_response()
+                } else if path.ends_with("/_delete_by_query") {
+                    Json(serde_json::json!({ "deleted": 1 })).into_response()
+                } else if path.ends_with("/_bulk") {
+                    Json(serde_json::json!({
+                        "errors": false,
+                        "items": [{ "index": { "status": 201 } }],
+                    }))
+                    .into_response()
+                } else {
+                    StatusCode::NOT_FOUND.into_response()
+                }
             }
-        }
-    });
+        },
+    );
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let endpoint = format!("http://{}", listener.local_addr().unwrap());
     tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
     (endpoint, requests)
+}
+
+/// Whether a request came from the OpenSearch or S3 client a test drives.
+fn sent_by_test_client(headers: &axum::http::HeaderMap) -> bool {
+    headers
+        .get(axum::http::header::USER_AGENT)
+        .and_then(|agent| agent.to_str().ok())
+        .is_some_and(|agent| {
+            agent.starts_with("opensearch-rs/") || agent.starts_with("aws-sdk-rust/")
+        })
+}
+
+#[tokio::test]
+async fn a_request_from_another_process_is_not_recorded() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let (endpoint, requests) = fake_storage(b"object").await;
+    let address = endpoint.trim_start_matches("http://");
+    let mut probe = tokio::net::TcpStream::connect(address).await.unwrap();
+    probe
+        .write_all(
+            format!(
+                "GET / HTTP/1.1\r\nHost: {address}\r\nUser-Agent: Go-http-client/1.1\r\nConnection: close\r\n\r\n"
+            )
+            .as_bytes(),
+        )
+        .await
+        .unwrap();
+    let mut response = String::new();
+    probe.read_to_string(&mut response).await.unwrap();
+
+    assert!(response.starts_with("HTTP/1.1 404"), "{response}");
+    assert_eq!(*requests.lock().unwrap(), Vec::new());
 }
 
 fn fake_s3(endpoint: &str) -> s3_client::S3 {
@@ -363,9 +404,9 @@ fn fake_opensearch(endpoint: &str) -> OpensearchClient {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../../crates/macro_db_client/fixtures",
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
     )
 )]
@@ -377,6 +418,7 @@ async fn a_message_for_a_version_the_pdf_is_not_served_from_changes_nothing(pool
         &pool,
         &fake_s3(&endpoint),
         BUCKET,
+        &no_live_word(),
         &saved_pdf_message(FileType::Pdf, "2"),
     )
     .await
@@ -387,9 +429,9 @@ async fn a_message_for_a_version_the_pdf_is_not_served_from_changes_nothing(pool
 
 #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(
-        path = "../../../../../../crates/macro_db_client/fixtures",
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
         scripts("basic_versioned_document")
     )
 )]
@@ -401,6 +443,7 @@ async fn an_unreadable_pdf_is_indexed_by_name_only(pool: sqlx::PgPool) {
         &pool,
         &fake_s3(&endpoint),
         BUCKET,
+        &no_live_word(),
         &saved_pdf_message(FileType::Pdf, "1"),
     )
     .await
@@ -448,6 +491,7 @@ async fn index_text_file(
         pool,
         &fake_s3(&endpoint),
         BUCKET,
+        &no_live_word(),
         &message,
     )
     .await
@@ -471,7 +515,7 @@ fn indexed_content(bulk: &[serde_json::Value]) -> Vec<&str> {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn html_in_a_legacy_charset_is_indexed_by_its_text(pool: sqlx::PgPool) {
@@ -483,12 +527,13 @@ async fn html_in_a_legacy_charset_is_indexed_by_its_text(pool: sqlx::PgPool) {
     )
     .await;
 
-    assert_eq!(lines.len(), 2, "{lines:?}");
+    assert_eq!(lines.len(), 3, "{lines:?}");
     assert!(
         lines[0].starts_with(&format!("GET /{BUCKET}/")),
         "{lines:?}"
     );
     assert_eq!(lines[1], "POST /documents/_bulk");
+    assert_eq!(lines[2], "POST /documents/_delete_by_query");
     assert_eq!(
         indexed_content(&bulk),
         ["<meta charset=windows-1252><p>Café \u{201c}menu\u{201d}</p>"]
@@ -496,7 +541,7 @@ async fn html_in_a_legacy_charset_is_indexed_by_its_text(pool: sqlx::PgPool) {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn html_with_invalid_utf8_is_indexed_instead_of_failing(pool: sqlx::PgPool) {
@@ -508,7 +553,11 @@ async fn html_with_invalid_utf8_is_indexed_instead_of_failing(pool: sqlx::PgPool
     )
     .await;
 
-    assert_eq!(lines[1..], ["POST /documents/_bulk"], "{lines:?}");
+    assert_eq!(
+        lines[1..],
+        ["POST /documents/_bulk", "POST /documents/_delete_by_query"],
+        "{lines:?}"
+    );
     assert_eq!(
         indexed_content(&bulk),
         ["<html><title>Quarterly report\u{fffd}s summary</title></html>"]
@@ -516,7 +565,7 @@ async fn html_with_invalid_utf8_is_indexed_instead_of_failing(pool: sqlx::PgPool
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn valid_utf8_html_is_indexed_unchanged(pool: sqlx::PgPool) {
@@ -525,12 +574,16 @@ async fn valid_utf8_html_is_indexed_unchanged(pool: sqlx::PgPool) {
     let (lines, bulk) =
         index_text_file(&pool, "html-document", FileType::Html, html.as_bytes()).await;
 
-    assert_eq!(lines[1..], ["POST /documents/_bulk"], "{lines:?}");
+    assert_eq!(
+        lines[1..],
+        ["POST /documents/_bulk", "POST /documents/_delete_by_query"],
+        "{lines:?}"
+    );
     assert_eq!(indexed_content(&bulk), [html]);
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn a_binary_file_named_as_html_is_indexed_by_name_only(pool: sqlx::PgPool) {
@@ -553,7 +606,7 @@ async fn a_binary_file_named_as_html_is_indexed_by_name_only(pool: sqlx::PgPool)
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(path = "../../../../fixtures", scripts("text_documents"))
 )]
 async fn legacy_markdown_with_invalid_utf8_is_indexed(pool: sqlx::PgPool) {
@@ -567,7 +620,7 @@ async fn legacy_markdown_with_invalid_utf8_is_indexed(pool: sqlx::PgPool) {
 
     assert_eq!(
         lines[1..],
-        ["POST /documents/_delete_by_query", "POST /documents/_bulk"],
+        ["POST /documents/_bulk", "POST /documents/_delete_by_query"],
         "{lines:?}"
     );
     assert_eq!(indexed_content(&bulk), ["Caf\u{fffd} notes"]);
@@ -581,7 +634,7 @@ fn indexed_parent(bulk: &[serde_json::Value]) -> &serde_json::Value {
 }
 
 #[sqlx::test(
-    migrations = "../../crates/macro_db_client/migrations",
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
     fixtures(path = "../../../../fixtures", scripts("email_attachment_documents"))
 )]
 async fn a_full_index_marks_only_email_attachments(pool: sqlx::PgPool) {
@@ -599,4 +652,559 @@ async fn test_unreadable_designs_are_read_errors() {
         let read = read_design_text(file_type, b"not a design".to_vec()).await;
         assert!(read.is_err(), "{file_type}");
     }
+}
+
+const LEXICAL_TEST_KEY: &str = "search-processing-test";
+
+/// Stands in for the lexical service: answers every request from the test's
+/// client with `status` and `body`, and counts them.
+async fn fake_lexical(
+    status: axum::http::StatusCode,
+    body: &'static str,
+) -> (lexical_client::LexicalClient, Requests) {
+    use axum::{
+        http::{HeaderMap, Method, Uri},
+        response::IntoResponse,
+    };
+
+    let requests = Requests::default();
+    let recorded = requests.clone();
+    let app = axum::Router::new().fallback(move |method: Method, uri: Uri, headers: HeaderMap| {
+        let recorded = recorded.clone();
+        async move {
+            if headers
+                .get("x-internal-auth-key")
+                .and_then(|key| key.to_str().ok())
+                != Some(LEXICAL_TEST_KEY)
+            {
+                return axum::http::StatusCode::UNAUTHORIZED.into_response();
+            }
+            recorded
+                .lock()
+                .unwrap()
+                .push((format!("{method} {}", uri.path()), String::new()));
+            (status, body).into_response()
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (
+        lexical_client::LexicalClient::new(LEXICAL_TEST_KEY.to_owned(), endpoint),
+        requests,
+    )
+}
+
+fn md_message() -> SearchExtractorMessage {
+    SearchExtractorMessage {
+        user_id: String::new(),
+        document_id: "md-document".to_string(),
+        file_type: FileType::Md,
+        document_version_id: None,
+        index_override: None,
+    }
+}
+
+const STORED_MARKDOWN: &[u8] =
+    b"{\"root\":{\"children\":[{\"$\":{\"id\":\"n1\",\"searchText\":\"older notes\"}}]}}";
+
+#[sqlx::test(
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    fixtures(path = "../../../../fixtures", scripts("text_documents"))
+)]
+async fn a_document_the_parser_fails_on_is_not_indexed_from_stored_content(pool: sqlx::PgPool) {
+    let (endpoint, requests) = fake_storage(STORED_MARKDOWN).await;
+    let (lexical, parses) = fake_lexical(
+        axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+        r#"{"error":true,"message":"Internal server error"}"#,
+    )
+    .await;
+
+    let result = update_search_with_sync_document(
+        &fake_opensearch(&endpoint),
+        &pool,
+        &fake_s3(&endpoint),
+        BUCKET,
+        &lexical,
+        &no_live_word(),
+        &md_message(),
+    )
+    .await;
+
+    assert!(result.is_err(), "a failed parse is an error to retry");
+    assert_eq!(
+        parses
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(line, _)| line.as_str())
+            .collect::<Vec<_>>(),
+        ["GET /search/md-document"]
+    );
+    assert_eq!(
+        *requests.lock().unwrap(),
+        Vec::new(),
+        "neither the stored content nor the index is touched"
+    );
+}
+
+#[sqlx::test(
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    fixtures(path = "../../../../fixtures", scripts("text_documents"))
+)]
+async fn a_document_the_sync_service_does_not_hold_is_indexed_from_stored_content(
+    pool: sqlx::PgPool,
+) {
+    let (endpoint, requests) = fake_storage(STORED_MARKDOWN).await;
+    let (lexical, _) = fake_lexical(
+        axum::http::StatusCode::NOT_FOUND,
+        r#"{"error":true,"message":"Document not found"}"#,
+    )
+    .await;
+
+    update_search_with_sync_document(
+        &fake_opensearch(&endpoint),
+        &pool,
+        &fake_s3(&endpoint),
+        BUCKET,
+        &lexical,
+        &no_live_word(),
+        &md_message(),
+    )
+    .await
+    .expect("the stored content is the document's latest");
+
+    let requests = requests.lock().unwrap().clone();
+    let bulk: Vec<serde_json::Value> = requests
+        .iter()
+        .filter(|(line, _)| line.ends_with("/_bulk"))
+        .flat_map(|(_, body)| body.lines().map(|line| serde_json::from_str(line).unwrap()))
+        .collect();
+    assert_eq!(indexed_content(&bulk), ["older notes"]);
+}
+
+#[sqlx::test(
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    fixtures(path = "../../../../fixtures", scripts("text_documents"))
+)]
+async fn a_404_that_is_not_lexicals_answer_is_not_indexed_from_stored_content(pool: sqlx::PgPool) {
+    let (endpoint, requests) = fake_storage(STORED_MARKDOWN).await;
+    let (lexical, _) = fake_lexical(axum::http::StatusCode::NOT_FOUND, "404 page not found").await;
+
+    let result = update_search_with_sync_document(
+        &fake_opensearch(&endpoint),
+        &pool,
+        &fake_s3(&endpoint),
+        BUCKET,
+        &lexical,
+        &no_live_word(),
+        &md_message(),
+    )
+    .await;
+
+    assert!(
+        result.is_err(),
+        "a route or gateway 404 is an error to retry"
+    );
+    assert_eq!(*requests.lock().unwrap(), Vec::new());
+}
+
+#[sqlx::test(
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    fixtures(path = "../../../../fixtures", scripts("text_documents"))
+)]
+async fn a_rebuild_indexes_a_document_the_parser_fails_on_from_stored_content(pool: sqlx::PgPool) {
+    let (endpoint, requests) = fake_storage(STORED_MARKDOWN).await;
+    let (lexical, _) = fake_lexical(
+        axum::http::StatusCode::INTERNAL_SERVER_ERROR,
+        r#"{"error":true,"message":"Internal server error"}"#,
+    )
+    .await;
+    let message = SearchExtractorMessage {
+        index_override: Some("documents_rebuild".to_string()),
+        ..md_message()
+    };
+
+    update_search_with_sync_document(
+        &fake_opensearch(&endpoint),
+        &pool,
+        &fake_s3(&endpoint),
+        BUCKET,
+        &lexical,
+        &no_live_word(),
+        &message,
+    )
+    .await
+    .expect("a rebuild keeps the document");
+
+    let requests = requests.lock().unwrap().clone();
+    let bulk: Vec<serde_json::Value> = requests
+        .iter()
+        .filter(|(line, _)| line == "POST /documents_rebuild/_bulk")
+        .flat_map(|(_, body)| body.lines().map(|line| serde_json::from_str(line).unwrap()))
+        .collect();
+    assert_eq!(indexed_content(&bulk), ["older notes"], "{requests:?}");
+}
+
+/// The ids a stale-chunk delete keeps, and the document it is limited to.
+fn kept_by_delete(body: &str) -> (String, Vec<String>) {
+    let body: serde_json::Value = serde_json::from_str(body).unwrap();
+    let query = &body["query"]["bool"];
+    let document = query["filter"][0]["term"]["entity_id"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let mut kept: Vec<String> = query["must_not"][0]["ids"]["values"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|id| id.as_str().unwrap().to_owned())
+        .collect();
+    kept.sort();
+    (document, kept)
+}
+
+#[sqlx::test(
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    fixtures(path = "../../../../fixtures", scripts("text_documents"))
+)]
+async fn a_reindexed_text_file_deletes_every_chunk_but_the_one_it_wrote(pool: sqlx::PgPool) {
+    let (endpoint, requests) = fake_storage(b"<p>menu</p>").await;
+    let message = SearchExtractorMessage {
+        user_id: String::new(),
+        document_id: "html-document".to_string(),
+        file_type: FileType::Html,
+        document_version_id: None,
+        index_override: None,
+    };
+
+    update_search_with_raw_document(
+        &fake_opensearch(&endpoint),
+        &pool,
+        &fake_s3(&endpoint),
+        BUCKET,
+        &no_live_word(),
+        &message,
+    )
+    .await
+    .unwrap();
+
+    let requests = requests.lock().unwrap().clone();
+    let written: Vec<String> = requests
+        .iter()
+        .filter(|(line, _)| line == "POST /documents/_bulk")
+        .flat_map(|(_, body)| {
+            body.lines()
+                .map(|line| serde_json::from_str::<serde_json::Value>(line).unwrap())
+        })
+        .filter_map(|line| line["index"]["_id"].as_str().map(str::to_owned))
+        .collect();
+    let delete = requests
+        .iter()
+        .find(|(line, _)| line == "POST /documents/_delete_by_query")
+        .expect("the previous chunks are deleted");
+    let mut written = written;
+    written.sort();
+    assert_eq!(written.len(), 2, "the parent and one chunk: {written:?}");
+    assert_eq!(
+        kept_by_delete(&delete.1),
+        ("html-document".to_owned(), written)
+    );
+}
+
+#[tokio::test]
+async fn a_shorter_pdf_deletes_the_pages_it_no_longer_has() {
+    let (endpoint, requests) = fake_storage(b"").await;
+    let message = SearchExtractorMessage {
+        user_id: String::new(),
+        document_id: "CCC".to_string(),
+        file_type: FileType::Pdf,
+        document_version_id: None,
+        index_override: None,
+    };
+    let pages = ["1", "2"].map(|page| MarkdownParseResult {
+        node_id: page.to_string(),
+        raw_content: format!("page {page}"),
+        content: format!("page {page}"),
+    });
+    let upserts = generate_upserts(
+        parent_only_document_info(Some("pdf")),
+        pages.to_vec(),
+        false,
+    )
+    .unwrap();
+
+    upsert_document(&fake_opensearch(&endpoint), &message, upserts)
+        .await
+        .unwrap();
+
+    let requests = requests.lock().unwrap().clone();
+    assert_eq!(
+        requests
+            .iter()
+            .map(|(line, _)| line.as_str())
+            .collect::<Vec<_>>(),
+        ["POST /documents/_bulk", "POST /documents/_delete_by_query"]
+    );
+    assert_eq!(
+        kept_by_delete(&requests[1].1),
+        (
+            "CCC".to_owned(),
+            vec!["CCC".to_owned(), "CCC:1".to_owned(), "CCC:2".to_owned()]
+        ),
+        "pages past the second, left by a longer version, are deleted"
+    );
+}
+
+/// Document storage when no live Word copy is asked for: any call fails.
+fn no_live_word() -> LiveWordReader {
+    LiveWordReader::new("http://127.0.0.1:9".to_owned(), "test-key".to_owned()).unwrap()
+}
+
+/// Document storage answering the live Word read with `status` and `body`,
+/// recording each request path with the internal key it carried.
+async fn fake_live_word(
+    status: axum::http::StatusCode,
+    body: &'static str,
+) -> (LiveWordReader, Requests) {
+    use axum::{
+        http::{HeaderMap, Uri},
+        response::IntoResponse,
+    };
+
+    let requests = Requests::default();
+    let recorded = requests.clone();
+    let app = axum::Router::new().fallback(move |uri: Uri, headers: HeaderMap| {
+        let recorded = recorded.clone();
+        async move {
+            // Only the reader under test counts (see `sent_by_test_client`).
+            let from_reader = headers
+                .get(axum::http::header::USER_AGENT)
+                .is_some_and(|agent| agent == "search_processing_service");
+            if !from_reader {
+                return axum::http::StatusCode::NOT_FOUND.into_response();
+            }
+            let key = headers
+                .get("x-internal-auth-key")
+                .and_then(|key| key.to_str().ok())
+                .unwrap_or_default()
+                .to_owned();
+            recorded.lock().unwrap().push((uri.path().to_owned(), key));
+            (
+                status,
+                [(axum::http::header::CONTENT_TYPE, "application/json")],
+                body,
+            )
+                .into_response()
+        }
+    });
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let endpoint = format!("http://{}", listener.local_addr().unwrap());
+    tokio::spawn(async move { axum::serve(listener, app).await.unwrap() });
+    (
+        LiveWordReader::new(endpoint, "test-key".to_owned()).unwrap(),
+        requests,
+    )
+}
+
+const LIVE_BLOCKS: &str = r#"{"blocks":[
+    {"id":"1","text":"MUTUAL NON-DISCLOSURE AGREEMENT, edited in Macro"},
+    {"id":"2","text":""},
+    {"id":"7","text":"Each party keeps the other's information confidential."}
+]}"#;
+
+#[test]
+fn a_word_hit_points_at_a_page_or_a_block() {
+    #[cfg(all(feature = "pdf", not(feature = "no_pdf")))]
+    assert_eq!(DocxNodeId::Page(3).to_string(), "3");
+    assert_eq!(DocxNodeId::Block("12".to_owned()).to_string(), "block:12");
+}
+
+#[test]
+fn live_paragraphs_chunk_in_order_from_their_first_block() {
+    let long = "x".repeat(LIVE_WORD_CHUNK_CHARS);
+    let blocks = LiveWordBlocks {
+        blocks: vec![
+            documents_core::word_blocks::LiveWordBlock {
+                id: "1".to_owned(),
+                text: "Title".to_owned(),
+            },
+            documents_core::word_blocks::LiveWordBlock {
+                id: "2".to_owned(),
+                text: " ".to_owned(),
+            },
+            documents_core::word_blocks::LiveWordBlock {
+                id: "3".to_owned(),
+                text: long.clone(),
+            },
+            documents_core::word_blocks::LiveWordBlock {
+                id: "4".to_owned(),
+                text: "After a full chunk".to_owned(),
+            },
+        ],
+    };
+
+    assert_eq!(
+        live_word_chunks(&blocks),
+        vec![
+            (DocxNodeId::Block("1".to_owned()), format!("Title\n{long}")),
+            (
+                DocxNodeId::Block("4".to_owned()),
+                "After a full chunk".to_owned()
+            ),
+        ]
+    );
+}
+
+#[sqlx::test(
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    fixtures(
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
+        scripts("basic_versioned_document")
+    )
+)]
+async fn a_word_room_change_indexes_the_live_paragraphs_by_block(pool: sqlx::PgPool) {
+    let (endpoint, requests) = fake_storage(b"converted pdf, never read").await;
+    let (live_word, reads) = fake_live_word(axum::http::StatusCode::OK, LIVE_BLOCKS).await;
+    let (lexical, _) = fake_lexical(axum::http::StatusCode::NOT_FOUND, "{}").await;
+
+    update_search_with_sync_document(
+        &fake_opensearch(&endpoint),
+        &pool,
+        &fake_s3(&endpoint),
+        BUCKET,
+        &lexical,
+        &live_word,
+        &saved_pdf_message(FileType::Docx, "1"),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        *reads.lock().unwrap(),
+        [(
+            format!("/internal/documents/{SAVED_PDF}/live-word-blocks"),
+            "test-key".to_owned()
+        )]
+    );
+    let requests = requests.lock().unwrap().clone();
+    assert!(
+        !requests.iter().any(|(line, _)| line.starts_with("GET ")),
+        "the converted PDF is not read: {requests:?}"
+    );
+    let bulk: Vec<serde_json::Value> = requests
+        .iter()
+        .filter(|(line, _)| line.ends_with("/_bulk"))
+        .flat_map(|(_, body)| body.lines().map(|line| serde_json::from_str(line).unwrap()))
+        .collect();
+    let chunks: Vec<(&str, &str)> = bulk
+        .iter()
+        .filter_map(|line| Some((line["node_id"].as_str()?, line["content"].as_str()?)))
+        .filter(|(_, content)| !content.is_empty())
+        .collect();
+    assert_eq!(
+        chunks,
+        [(
+            "block:1",
+            "MUTUAL NON-DISCLOSURE AGREEMENT, edited in Macro\nEach party keeps the other's information confidential."
+        )]
+    );
+    assert!(
+        requests
+            .iter()
+            .any(|(line, _)| line.ends_with("/_delete_by_query")),
+        "the page chunks it replaces are deleted"
+    );
+}
+
+#[sqlx::test(
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    fixtures(
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
+        scripts("basic_versioned_document")
+    )
+)]
+async fn a_word_room_change_without_a_live_copy_leaves_the_index_alone(pool: sqlx::PgPool) {
+    let (endpoint, requests) = fake_storage(b"converted pdf").await;
+    let (live_word, reads) = fake_live_word(axum::http::StatusCode::NOT_FOUND, "{}").await;
+    let (lexical, _) = fake_lexical(axum::http::StatusCode::NOT_FOUND, "{}").await;
+
+    update_search_with_sync_document(
+        &fake_opensearch(&endpoint),
+        &pool,
+        &fake_s3(&endpoint),
+        BUCKET,
+        &lexical,
+        &live_word,
+        &saved_pdf_message(FileType::Docx, "1"),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(reads.lock().unwrap().len(), 1);
+    assert_eq!(*requests.lock().unwrap(), Vec::new());
+}
+
+#[sqlx::test(
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    fixtures(
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
+        scripts("basic_versioned_document")
+    )
+)]
+async fn a_late_conversion_of_a_word_document_with_a_live_copy_indexes_the_live_copy(
+    pool: sqlx::PgPool,
+) {
+    let (endpoint, requests) = fake_storage(b"converted pdf, never read").await;
+    let (live_word, _) = fake_live_word(axum::http::StatusCode::OK, LIVE_BLOCKS).await;
+
+    update_search_with_raw_document(
+        &fake_opensearch(&endpoint),
+        &pool,
+        &fake_s3(&endpoint),
+        BUCKET,
+        &live_word,
+        &saved_pdf_message(FileType::Docx, CONVERTED_DOCUMENT_FILE_NAME),
+    )
+    .await
+    .unwrap();
+
+    let requests = requests.lock().unwrap().clone();
+    assert!(!requests.iter().any(|(line, _)| line.starts_with("GET ")));
+    assert!(
+        requests
+            .iter()
+            .any(|(_, body)| body.contains("\"node_id\":\"block:1\"")),
+        "{requests:?}"
+    );
+}
+
+#[sqlx::test(
+    migrations = "../../crates/macro_db/macro_db_client/migrations",
+    fixtures(
+        path = "../../../../../../crates/macro_db/macro_db_client/fixtures",
+        scripts("basic_versioned_document")
+    )
+)]
+async fn a_conversion_of_a_word_document_without_a_live_copy_indexes_its_pdf(pool: sqlx::PgPool) {
+    let (endpoint, requests) = fake_storage(b"not a pdf").await;
+    let (live_word, reads) = fake_live_word(axum::http::StatusCode::NOT_FOUND, "{}").await;
+
+    update_search_with_raw_document(
+        &fake_opensearch(&endpoint),
+        &pool,
+        &fake_s3(&endpoint),
+        BUCKET,
+        &live_word,
+        &saved_pdf_message(FileType::Docx, CONVERTED_DOCUMENT_FILE_NAME),
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(reads.lock().unwrap().len(), 1);
+    let requests = requests.lock().unwrap().clone();
+    assert!(
+        requests.iter().any(|(line, _)| line.starts_with("GET ")),
+        "the converted PDF is read: {requests:?}"
+    );
 }

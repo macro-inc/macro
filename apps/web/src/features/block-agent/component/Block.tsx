@@ -4,9 +4,15 @@ import {
   ChangesSplit,
   ReviewNotesDock,
 } from '@app/features/changes/changes';
+import { useBlockEntityCommands } from '@app/features/next-soup/actions';
+import { ConnectorsOutageBanner } from '@app/features/settings/connections/outage-banner';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import {
+  usePaneContext,
+  useSplitRouter,
+} from '@app/lib/split-router/solid/context';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import { FloatRegionOrInline } from '@components/app/mobile/float-regions/FloatRegion';
+import { FloatRegion } from '@components/app/mobile/float-regions/FloatRegion';
 import { SidePanel, useSidePanel } from '@components/app/side-panel';
 import { SplitPanelContext } from '@components/app/split-layout/context';
 import { useCanAutofocusSplitContent } from '@components/app/split-layout/layoutUtils';
@@ -19,6 +25,7 @@ import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { nativeNetworkStatus } from '@core/mobile/native-network-status';
 import { createMethodRegistration } from '@core/orchestrator';
 import { blockHandleSignal } from '@core/signal/load';
+import { fireAndForget } from '@core/util/fireAndForget';
 import type { NotificationSource } from '@notifications/notification-source';
 import type { AgentSessionResponse } from '@service-agent-harness/generated/schemas';
 import { isSessionArchived } from '@service-agent-harness/session-archive';
@@ -26,7 +33,6 @@ import { useSearchParams } from '@solidjs/router';
 import { EmptyStatePanel } from '@ui';
 import {
   type Accessor,
-  children,
   createEffect,
   createSignal,
   on,
@@ -37,15 +43,18 @@ import {
 import { AgentSessionProvider } from '../agent-session-provider';
 import { useAgentSession } from '../context/AgentSessionContext';
 import { parseAgentMessageTarget } from '../core/search-location';
+import { leaveDeletedAgentSession } from '../leave-deleted-agent-session';
 import { createAgentRouteTarget } from '../primitives/create-agent-route-target';
 import { AgentSessionHeader } from '../views/agent-session-header';
-import { MobileAgentSessionHeader } from '../views/mobile/agent-session-header';
+import { MobileAgentSessionHeader } from '../views/mobile/redesigned-session-header/redesigned-session-header';
 import { AgentComposer } from './AgentComposer';
+import { AgentComposerRegion } from './AgentComposerRegion';
 import { AgentConnections } from './AgentConnections';
 import { AgentPreviewBanner } from './AgentPreviewBanner';
 import { AgentSessionReadMarker } from './AgentSessionReadMarker';
 import { ArchivedSessionFooter } from './ArchivedSessionFooter';
 import { useAgentSessionHeader } from './agent-session-header';
+import { StaleRuntimeCredentialNotice } from './StaleRuntimeCredentialNotice';
 import { AgentSidePanelSections } from './sidepanel/AgentSidePanelSections';
 import { Transcript } from './Transcript';
 
@@ -55,24 +64,40 @@ function AgentBlockHeader(props: {
   title: Accessor<string | undefined>;
 }) {
   const header = useAgentSessionHeader(props);
+  const router = useSplitRouter();
+  const { pane } = usePaneContext();
+  const onDeleted = (id: string) => {
+    fireAndForget(
+      leaveDeletedAgentSession(router, id, pane()),
+      'agent-session'
+    );
+  };
+  useBlockEntityCommands({
+    resolveEntity: header.entity,
+    onDeleted: (entities) => {
+      for (const entity of entities) {
+        if (entity.type === 'agent_session') onDeleted(entity.id);
+      }
+    },
+  });
 
   return (
     <Show
       when={isTouchDevice()}
       fallback={
-        <AgentSessionHeader session={props.session()} header={header} />
+        <AgentSessionHeader
+          session={props.session()}
+          header={header}
+          onDelete={onDeleted}
+        />
       }
     >
-      <MobileAgentSessionHeader session={props.session()} header={header} />
+      <MobileAgentSessionHeader
+        session={props.session()}
+        header={header}
+        onDelete={onDeleted}
+      />
     </Show>
-  );
-}
-
-// Keep the editor mounted while another mobile accessory (Changes) is active.
-function AgentComposerRegion(props: ParentProps) {
-  const content = children(() => props.children);
-  return (
-    <FloatRegionOrInline region="accessory">{content()}</FloatRegionOrInline>
   );
 }
 
@@ -138,6 +163,7 @@ function AgentBlockContent(props: {
     pending,
     retryLoad,
     startupError,
+    retryStartup,
   } = useAgentSession();
   const canAutofocusSplitContent = useCanAutofocusSplitContent();
   const { navigatedFromJK } = useNavigatedFromJK();
@@ -182,6 +208,11 @@ function AgentBlockContent(props: {
               centered
               title="Unable to start this agent"
               description={error()}
+              primaryAction={
+                retryStartup()
+                  ? { label: 'Retry', onClick: () => retryStartup()?.() }
+                  : undefined
+              }
             />
           )}
         </Show>
@@ -211,6 +242,7 @@ function AgentBlockContent(props: {
               title={() => metadata()?.title ?? undefined}
             />
             <AgentPreviewBanner />
+            <ConnectorsOutageBanner dismissible class="mx-4 mt-3 shrink-0" />
             {/* The Changes pane opens beside the transcript; closed, the
                 transcript keeps the whole width. */}
             <ChangesSplit>
@@ -222,8 +254,8 @@ function AgentBlockContent(props: {
                   <Transcript searchTarget={searchTarget()} />
                 </AgentConnections>
               </AgentPanelClearance>
-              {/* Full-frame mobile: composer + queue float in the bottom
-                  accessory region above the dock; desktop stays inline. */}
+              {/* The mobile composer owns the bottom accessory; the session
+                  suppresses app navigation while retaining safe-area padding. */}
               <AgentComposerRegion>
                 {/* Home/chat: re-enable pointer events on the accessory
                     contribution — the float host is pointer-transparent. */}
@@ -248,6 +280,9 @@ function AgentBlockContent(props: {
                     >
                       <ChangesHandoff />
                       <ReviewNotesDock />
+                      <StaleRuntimeCredentialNotice
+                        stale={session()?.runtimeCredentialStale ?? false}
+                      />
                       <AgentComposer
                         autofocus={
                           canAutofocusSplitContent &&
@@ -285,14 +320,17 @@ export default function BlockAgent() {
   return (
     <Show when={blockId}>
       {(id) => (
-        <AgentSessionProvider blockId={id()} onSessionId={adoptSessionId}>
-          <AgentChangesProvider>
-            <AgentBlockContent
-              active={split?.isPanelActive() ?? false}
-              notificationSource={notificationSource}
-            />
-          </AgentChangesProvider>
-        </AgentSessionProvider>
+        <>
+          <FloatRegion region="dock" priority={10} />
+          <AgentSessionProvider blockId={id()} onSessionId={adoptSessionId}>
+            <AgentChangesProvider>
+              <AgentBlockContent
+                active={split?.isPanelActive() ?? false}
+                notificationSource={notificationSource}
+              />
+            </AgentChangesProvider>
+          </AgentSessionProvider>
+        </>
       )}
     </Show>
   );

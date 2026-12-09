@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO agent_mailbox_provisioning (user_id, attempts, retry_after, last_failure)\n            VALUES ($1, 1, now() + make_interval(secs => $3), $2)\n            ON CONFLICT (user_id) DO UPDATE\n            SET attempts = agent_mailbox_provisioning.attempts + 1,\n                last_failure = EXCLUDED.last_failure,\n                retry_after = now() + make_interval(secs => LEAST(\n                    $4,\n                    $3 * power(2, LEAST(agent_mailbox_provisioning.attempts, 12))\n                ))\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Float8",
+        "Float8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "dcb7c72ceaf435737607f201a518374a363fde86b10ff3404c19aa9ad85f250e"
+}

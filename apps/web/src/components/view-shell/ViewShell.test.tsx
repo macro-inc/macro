@@ -1,7 +1,14 @@
+import { SplitHeaderScope } from '@components/app/SplitHeaderScope';
 import {
+  SplitLayoutContext,
   SplitPanelContext,
   type SplitPanelContextType,
 } from '@components/app/split-layout/context';
+import type { SplitManager } from '@components/app/split-layout/layoutManager';
+import {
+  createListReturns,
+  type ListReturns,
+} from '@components/app/split-layout/list-return';
 import { SplitPanel } from '@components/app/split-panel';
 import {
   cleanup,
@@ -10,11 +17,19 @@ import {
   screen,
   within,
 } from '@solidjs/testing-library';
-import { createSignal, type JSX, onMount, Show } from 'solid-js';
+import {
+  createSignal,
+  type JSX,
+  onMount,
+  type ParentProps,
+  Show,
+} from 'solid-js';
 import { Portal } from 'solid-js/web';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { CollectionPanes } from './CollectionPanes';
 import {
   useViewShell,
+  ViewNavigationControls,
   ViewShell,
   type ViewShellRootProps,
   ViewSidebarToggle,
@@ -22,10 +37,25 @@ import {
 import { ViewSidebar } from './ViewSidebar';
 
 const measurement = vi.hoisted(() => ({
+  touch: (): boolean => false,
   width: (): number | undefined => 1200,
 }));
 
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => measurement.touch(),
+}));
+
 vi.mock('@core/hotkey/hotkeys', () => ({ registerHotkey: vi.fn() }));
+
+// The bars' split actions and hosted header overflow are outside these tests.
+vi.mock(
+  '@components/app/split-layout/components/SplitHeaderContextMenu',
+  () => ({ SplitHeaderContextMenu: (props: ParentProps) => props.children })
+);
+vi.mock('../priority-collapse/PriorityCollapseOverflowSensor', () => ({
+  createPriorityCollapseController: () => ({ setRow: () => {}, collapser: {} }),
+  PriorityCollapseOverflowSensor: () => null,
+}));
 
 vi.mock('@solid-primitives/resize-observer', () => ({
   createResizeObserver: () => {},
@@ -44,6 +74,7 @@ vi.mock('./create-frame-width', () => ({
 vi.mock('@ui', async () => ({
   ...(await import('../ui/utils/classname')),
   ...(await import('../ui/utils/press')),
+  Layer: (props: ParentProps) => props.children,
   Button: (props: JSX.ButtonHTMLAttributes<HTMLButtonElement>) => (
     <button
       aria-label={props['aria-label']}
@@ -64,6 +95,7 @@ beforeEach(() => {
     removeItem: (key: string) => values.delete(key),
   });
   measurement.width = () => 1000;
+  measurement.touch = () => false;
 });
 afterEach(() => {
   cleanup();
@@ -166,6 +198,42 @@ function setup(preserveDuringResize: boolean, app = 'tasks') {
 }
 
 describe('ViewShell aside resize preference', () => {
+  it('widens touch navigation while keeping phone overlays and desktop widths unchanged', () => {
+    const [touch, setTouch] = createSignal(true);
+    measurement.touch = touch;
+    const view = setup(false);
+    expect(view.asideWidth()).toBeCloseTo(403);
+    view.setWidth(1000);
+    expect(view.asideWidth()).toBeCloseTo(403);
+    view.setWidth(600);
+    fireEvent.click(view.getByRole('button', { name: 'Show navigation' }));
+    const overlay = view.container.querySelector<HTMLElement>(
+      '[data-view-shell-aside]'
+    )!;
+    expect(Number.parseFloat(overlay.style.width)).toBeCloseTo(256);
+    view.setWidth(1200);
+    expect(view.asideWidth()).toBeCloseTo(403);
+    setTouch(false);
+    expect(view.asideWidth()).toBeCloseTo(256);
+    expect(view.savedWidth()).toBeNull();
+  });
+
+  it('normalizes a wide touch resize so remounting does not compound its scale', async () => {
+    const [touch, setTouch] = createSignal(true);
+    measurement.touch = touch;
+    const view = setup(false);
+    await view.growAside();
+    expect(view.asideWidth()).toBeCloseTo(423);
+    expect(Number(view.savedWidth())).toBeCloseTo(423 / 1.57421875);
+    view.unmount();
+    setTouch(false);
+    const restored = setup(false);
+    expect(restored.asideWidth()).toBeCloseTo(423 / 1.57421875);
+    setTouch(true);
+    expect(restored.asideWidth()).toBeCloseTo(423);
+    expect(Number(restored.savedWidth())).toBeCloseTo(423 / 1.57421875);
+  });
+
   it('keeps a pointer resize from the sidebar minimum stable as the split grows', () => {
     const view = setup(false);
     view.setWidth(800);
@@ -411,30 +479,36 @@ it('restores visibility per app after remount and persists reopening', () => {
   expect(screen.getByRole('button', { name: 'Hide navigation' })).toBeTruthy();
 });
 
-it('opens secondary splits without navigation and leaves the preference alone', () => {
-  function InSplit(props: { app: string; first: boolean }) {
-    return (
-      <SplitPanelContext.Provider
-        value={
-          {
-            handle: { isFirst: () => props.first },
-            isPanelActive: () => false,
-            splitHotkeyScope: props.app,
-          } as unknown as SplitPanelContextType
-        }
-      >
-        <Workspace app={props.app} />
-      </SplitPanelContext.Provider>
-    );
-  }
+function InSplit(props: {
+  app: string;
+  first: boolean;
+  asideList?: ViewShellRootProps['asideList'];
+}) {
+  return (
+    <SplitPanelContext.Provider
+      value={
+        {
+          handle: { isFirst: () => props.first },
+          isPanelActive: () => false,
+          splitHotkeyScope: props.app,
+        } as unknown as SplitPanelContextType
+      }
+    >
+      <Workspace app={props.app} asideList={props.asideList} />
+    </SplitPanelContext.Provider>
+  );
+}
+
+it('opens secondary splits with navigation and leaves the preference alone', () => {
   const split = render(() => <InSplit app="email" first={false} />);
-  fireEvent.click(screen.getByRole('button', { name: 'Show navigation' }));
-  expect(screen.getByRole('button', { name: 'Hide navigation' })).toBeTruthy();
-  split.unmount();
-  const reopened = render(() => <InSplit app="email" first={false} />);
+  expect(asideDocked()).toBe(true);
+  fireEvent.click(screen.getByRole('button', { name: 'Hide navigation' }));
   expect(screen.getByRole('button', { name: 'Show navigation' })).toBeTruthy();
-  reopened.unmount();
-  render(() => <InSplit app="email" first />);
+  split.unmount();
+  const first = render(() => <InSplit app="email" first />);
+  expect(screen.getByRole('button', { name: 'Hide navigation' })).toBeTruthy();
+  first.unmount();
+  render(() => <InSplit app="email" first={false} />);
   expect(screen.getByRole('button', { name: 'Hide navigation' })).toBeTruthy();
 });
 
@@ -447,7 +521,7 @@ it('keeps a secondary split navigation choice when the split changes view', () =
           handle: { isFirst: () => false },
           isPanelActive: () => false,
           splitHotkeyScope: 'split',
-          navigationCollapsed: createSignal(true),
+          navigationCollapsed: createSignal(false),
         } as unknown as SplitPanelContextType
       }
     >
@@ -456,13 +530,13 @@ it('keeps a secondary split navigation choice when the split changes view', () =
       </Show>
     </SplitPanelContext.Provider>
   ));
-  fireEvent.click(screen.getByRole('button', { name: 'Show navigation' }));
+  fireEvent.click(screen.getByRole('button', { name: 'Hide navigation' }));
   setApp('agents');
   expect(screen.getByRole('region', { name: 'agents' })).toBeTruthy();
-  expect(screen.getByRole('button', { name: 'Hide navigation' })).toBeTruthy();
-  fireEvent.click(screen.getByRole('button', { name: 'Hide navigation' }));
-  setApp('home');
   expect(screen.getByRole('button', { name: 'Show navigation' })).toBeTruthy();
+  fireEvent.click(screen.getByRole('button', { name: 'Show navigation' }));
+  setApp('home');
+  expect(screen.getByRole('button', { name: 'Hide navigation' })).toBeTruthy();
 });
 
 it('reopens automatic narrow collapse as a dismissible overlay', () => {
@@ -1183,4 +1257,276 @@ describe('list navigation', () => {
       screen.getByRole('button', { name: 'Show navigation' })
     ).toBeTruthy();
   });
+
+  it('tells the list when it fills the shell', () => {
+    const [width, setWidth] = createSignal(600);
+    measurement.width = width;
+    const [open, setOpen] = createSignal(false);
+    let shell: ReturnType<typeof useViewShell> | undefined;
+    function Probe() {
+      shell = useViewShell();
+      return null;
+    }
+    render(() => (
+      <ViewShell.Root
+        asidePreferenceKey="fills"
+        asideList={{ open: open(), onBack: vi.fn() }}
+      >
+        <Probe />
+      </ViewShell.Root>
+    ));
+    expect(shell?.aside.fillsShell()).toBe(true);
+    setOpen(true);
+    expect(shell?.aside.fillsShell()).toBe(false);
+    setOpen(false);
+    setWidth(1000);
+    expect(shell?.aside.fillsShell()).toBe(false);
+  });
+
+  function ListSplit(props: {
+    asideList: ViewShellRootProps['asideList'];
+    children: JSX.Element;
+    listReturns?: ListReturns;
+  }) {
+    return (
+      <SplitLayoutContext.Provider
+        value={
+          {
+            manager: { listReturns: props.listReturns },
+          } as unknown as { manager: SplitManager }
+        }
+      >
+        <SplitPanelContext.Provider
+          value={
+            {
+              handle: { id: 'split', isFirst: () => true },
+              isPanelActive: () => true,
+              splitHotkeyScope: 'split',
+              layoutRefs: {},
+            } as unknown as SplitPanelContextType
+          }
+        >
+          <ViewShell.Root
+            asidePreferenceKey="notifications"
+            asideList={props.asideList}
+          >
+            <ViewShell.Aside>
+              <h2>List</h2>
+              <ViewSidebarToggle action="collapse" />
+            </ViewShell.Aside>
+            <ViewShell.Main>{props.children}</ViewShell.Main>
+          </ViewShell.Root>
+        </SplitPanelContext.Provider>
+      </SplitLayoutContext.Provider>
+    );
+  }
+
+  it('gives a hosted preview top bar Back when narrow and Show navigation when wide', () => {
+    const [width, setWidth] = createSignal(600);
+    measurement.width = width;
+    const onBack = vi.fn();
+    render(() => (
+      <ListSplit asideList={{ open: true, onBack }}>
+        <SplitHeaderScope.Root>
+          <SplitHeaderScope.TopBar />
+        </SplitHeaderScope.Root>
+      </ListSplit>
+    ));
+
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledOnce();
+
+    setWidth(1000);
+    expect(screen.queryByRole('button', { name: 'Back' })).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Hide navigation' }));
+    expect(
+      screen.getByRole('button', { name: 'Show navigation' })
+    ).toBeTruthy();
+  });
+
+  it('leaves a hosted top bar outside a list aside to its content', () => {
+    measurement.width = () => 1000;
+    render(() => (
+      <ViewShell.Root asidePreferenceKey="home" aside={false}>
+        <ViewShell.Main>
+          <SplitPanelContext.Provider
+            value={
+              {
+                handle: { isFirst: () => true },
+                layoutRefs: {},
+              } as unknown as SplitPanelContextType
+            }
+          >
+            <SplitHeaderScope.Root>
+              <SplitHeaderScope.TopBar />
+            </SplitHeaderScope.Root>
+          </SplitPanelContext.Provider>
+        </ViewShell.Main>
+      </ViewShell.Root>
+    ));
+
+    expect(
+      screen.queryByRole('button', { name: 'Show navigation' })
+    ).toBeNull();
+  });
+
+  it('offers a view nested in Main Back to the list in place of its navigation', () => {
+    measurement.width = () => 600;
+    const onBack = vi.fn();
+    render(() => (
+      <ListSplit asideList={{ open: true, onBack }}>
+        <ViewShell.Root asidePreferenceKey="calendar">
+          <ViewShell.Aside>
+            <h2>Calendars</h2>
+          </ViewShell.Aside>
+          <ViewShell.Main>
+            <ViewShell.TopBar navigation={false}>
+              <ViewNavigationControls />
+            </ViewShell.TopBar>
+          </ViewShell.Main>
+        </ViewShell.Root>
+      </ListSplit>
+    ));
+
+    expect(
+      screen.queryByRole('button', { name: 'Show navigation' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("lets the rail's second press take a narrow item back to its list", () => {
+    const [width, setWidth] = createSignal(600);
+    measurement.width = width;
+    const [open, setOpen] = createSignal(true);
+    const onBack = vi.fn(() => setOpen(false));
+    const listReturns = createListReturns();
+    render(() => (
+      <ListSplit asideList={{ open: open(), onBack }} listReturns={listReturns}>
+        <p>Item</p>
+      </ListSplit>
+    ));
+
+    expect(listReturns.returnToList('split')).toBe(true);
+    expect(onBack).toHaveBeenCalledOnce();
+    // At the list there is nothing to leave.
+    expect(listReturns.returnToList('split')).toBe(false);
+
+    // Wide, the list is beside the item already: the press keeps the item.
+    setOpen(true);
+    setWidth(1000);
+    expect(listReturns.returnToList('split')).toBe(false);
+    expect(onBack).toHaveBeenCalledOnce();
+  });
+
+  it("lets the rail's second press take a collection detail back to its list", () => {
+    const [touch, setTouch] = createSignal(false);
+    measurement.touch = touch;
+    measurement.width = () => 1000;
+    const [hasDetail, setHasDetail] = createSignal(true);
+    const returnToList = vi.fn(() => {
+      setHasDetail(false);
+    });
+    const listReturns = createListReturns();
+    render(() => (
+      <SplitLayoutContext.Provider
+        value={{ manager: { listReturns } as unknown as SplitManager }}
+      >
+        <SplitPanelContext.Provider
+          value={
+            {
+              handle: { id: 'split', isFirst: () => true },
+              isPanelActive: () => true,
+              splitHotkeyScope: 'split',
+              layoutRefs: {},
+            } as unknown as SplitPanelContextType
+          }
+        >
+          <ViewShell.Root asidePreferenceKey="tasks" contentLayout="collection">
+            <CollectionPanes
+              list={<p>Tasks</p>}
+              hasDetail={hasDetail()}
+              returnToList={returnToList}
+            >
+              <p>Task</p>
+            </CollectionPanes>
+          </ViewShell.Root>
+        </SplitPanelContext.Provider>
+      </SplitLayoutContext.Provider>
+    ));
+
+    // Desktop, the detail takes the list's place.
+    expect(listReturns.returnToList('split')).toBe(true);
+    expect(returnToList).toHaveBeenCalledOnce();
+    expect(listReturns.returnToList('split')).toBe(false);
+
+    // Wide touch keeps the list beside the detail: the press keeps it open.
+    setHasDetail(true);
+    setTouch(true);
+    expect(listReturns.returnToList('split')).toBe(false);
+    expect(returnToList).toHaveBeenCalledOnce();
+  });
+
+  it('shows a new split its list on either side of the breakpoint', () => {
+    const [width, setWidth] = createSignal(1000);
+    measurement.width = width;
+    render(() => (
+      <InSplit
+        app="notifications"
+        first={false}
+        asideList={{ open: false, onBack: vi.fn() }}
+      />
+    ));
+
+    // Wide, the list docks beside the empty preview, as in any split.
+    expect(asideDocked()).toBe(true);
+    expect(main().getAttribute('aria-hidden')).not.toBe('true');
+    expect(
+      screen.queryByRole('button', { name: 'Show navigation' })
+    ).toBeNull();
+
+    // Narrow, it fills the split instead of hiding behind a toggle.
+    setWidth(600);
+    expect(list().getAttribute('aria-hidden')).not.toBe('true');
+    expect(main().getAttribute('aria-hidden')).toBe('true');
+    expect(
+      screen.queryByRole('button', { name: 'Show navigation' })
+    ).toBeNull();
+
+    setWidth(1000);
+    expect(asideDocked()).toBe(true);
+    expect(main().getAttribute('aria-hidden')).not.toBe('true');
+  });
+});
+
+it('keeps collection sheet visibility independent of the saved desktop sidebar preference', () => {
+  const [touch, setTouch] = createSignal(true);
+  measurement.touch = touch;
+  let shell: ReturnType<typeof useViewShell> | undefined;
+  function Probe() {
+    shell = useViewShell();
+    return null;
+  }
+  render(() => (
+    <ViewShell.Root
+      contentLayout="collection"
+      asidePreferenceKey="collection-preference"
+    >
+      <Probe />
+    </ViewShell.Root>
+  ));
+  expect(shell?.aside.isSheet()).toBe(true);
+  expect(shell?.aside.isCollapsed()).toBe(true);
+  shell?.aside.expand();
+  expect(shell?.aside.isOverlay()).toBe(true);
+  setTouch(false);
+  expect(shell?.aside.isCollapsed()).toBe(false);
+  shell?.aside.collapse();
+  expect(shell?.aside.isCollapsed()).toBe(true);
+  setTouch(true);
+  expect(shell?.aside.isOverlay()).toBe(false);
+  shell?.aside.expand();
+  expect(shell?.aside.isOverlay()).toBe(true);
+  setTouch(false);
+  expect(shell?.aside.isCollapsed()).toBe(true);
 });

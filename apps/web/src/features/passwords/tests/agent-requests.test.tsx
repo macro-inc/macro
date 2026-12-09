@@ -19,7 +19,7 @@ import type {
   AgentRequestSource,
 } from '../queries/agent-requests';
 import { ItemAgentRequests } from '../views/item-agent-requests';
-import { createFakePasswordSource } from './fake-source';
+import { fakeVault } from './fake-source';
 import { FIXTURE_SCOPE, noImport } from './fixture-scope';
 
 afterEach(cleanup);
@@ -121,6 +121,9 @@ function fakeSource(
       queueMicrotask(listed);
       return typeof page === 'string' ? err(page) : ok(page);
     },
+    async forAgent() {
+      return ok([]);
+    },
     async resolve(itemId, requestId, body) {
       expect(itemId).toBe(ITEM);
       calls.resolves.push({ requestId, body });
@@ -148,7 +151,7 @@ function mount(source: AgentRequestSource) {
       <PasswordsProvider
         value={{
           scope: FIXTURE_SCOPE,
-          source: createFakePasswordSource(),
+          ...fakeVault(),
           recipients: () => [],
           recipientsLoading: () => false,
           recipientsError: () => false,
@@ -394,7 +397,7 @@ it('keeps the item on screen while its agent list loads', async () => {
         <PasswordsProvider
           value={{
             scope: FIXTURE_SCOPE,
-            source: createFakePasswordSource(),
+            ...fakeVault(),
             recipients: () => [],
             recipientsLoading: () => false,
             recipientsError: () => false,

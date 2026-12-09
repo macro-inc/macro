@@ -43,6 +43,9 @@ import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 <button aria-label="Search"><SearchIcon class="size-4" /></button>
 ```
 
+Verify new SVG imports against real asset paths and Vite transforms; wildcard
+module types do not prove an asset exists.
+
 Use 20 px for rail navigation, 16 px for header actions and status glyphs,
 and 14 px for compact secondary controls. Keep the enclosing hit target
 independent of the drawing size. Avoid scaling detailed glyphs below 14 px.
@@ -101,9 +104,23 @@ unchanged.
 Status and Priority option glyphs share a 12 px default, including title property
 pills. Status and Priority selector dropdowns use 16 px icons on desktop and touch,
 including empty-value options. Explicit caller sizing takes precedence: leading task
-status controls use 18 px, leading priority controls use 16 px on desktop and
-20 px on phones, and side-panel values use 16 px. Leading priority glyphs never
+status controls use 16 px, leading priority controls use 16 px on desktop and
+20 px on phones, and task side-panel statuses use 12 px desktop/16 px touch. Leading priority glyphs never
 flex-shrink. Group-header carets use 16 px; hit targets stay unchanged.
+
+Dependency glyphs are `regular/task-blocked-by.svg` and `regular/task-blocking.svg`;
+`fill/task-blocked-badge-fill.svg` supplies the filled mark with a stroke-free path.
+Blocked by uses red only while the authoritative aggregate is blocked; Blocking
+always uses muted ink. `TaskStatusIcon` keeps the real status and knocks out a
+surface-independent ring beneath the mark. Use `badgeSize="md"` / `"sm"` / `"xs"`
+for its 16/12/10 px status slots; `md` is the default. Preserve the corresponding
+8/7/6 px marks, 11/9/8 px badge boxes, and 2 px right/bottom overhang. Fix clipping
+ancestors instead of scaling glyphs or deriving layout dimensions from badge size.
+Compose `TaskDependencyHoverCard` around `TaskStatusIcon` in the caller; the glyph
+owns no hover prop or mode. Size the composed root and keep hover reads disabled
+for unblocked and terminal statuses.
+A preview wrapper can own `resolveTaskStatusColor` and caller color overrides while a
+fill-sized monochrome glyph inherits that color. Apply spacing classes only once.
 
 Prefer one recognizable silhouette and only the detail needed to identify its
 action. Chat variants share one bubble, task variants one checked square,
@@ -141,6 +158,7 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Share | `../share.svg` |
 | Download | `regular/download-simple.svg` |
 | Delete / Trash | `regular/trash-simple.svg` |
+| Discard draft | `regular/x-circle.svg` |
 | Favorite / Unfavorite | `regular/star.svg` |
 | Change icon | `regular/paint-brush.svg` |
 | Add tag | `regular/tag.svg` |
@@ -149,21 +167,35 @@ a separate icon registry. Icons describe the action, not its containing view.
 | Open in new tab / Open externally | `regular/arrow-square-out.svg` |
 | Open in current split | `regular/arrow-right.svg` |
 | Open fullscreen | `regular/arrows-out.svg` |
+| Set status | `regular/task-in-progress.svg` (monochrome) |
+| Set priority | `../wide-priority-high.svg` (monochrome) |
 | Mark done | `regular/check-circle.svg` |
 | Mark not done | `regular/arrow-counter-clockwise.svg` |
 | Mark read | `regular/envelope-open.svg` |
-| Mark unread | `regular/envelope.svg` |
+| Mark unread | `regular/envelope-dot.svg` |
 | Mute notifications | `regular/bell-slash.svg` |
 | Unmute notifications / Remind me | `regular/bell-simple.svg` |
 | Sender to Signal | `regular/wave-sine.svg` |
 | Sender to Noise | `regular/waveform.svg` |
 | Block sender | `regular/prohibit.svg` |
 | Ask Macro / Chat with Agent | `regular/sparkle.svg` |
+| Stop a call's recording | `regular/stop.svg` |
+| Resume a call's recording | `regular/play.svg` |
+
+Mark unread's `envelope-dot` opens the envelope's top-right corner around a
+filled dot, so the action shows the unread state it sets. The dot is part of
+the glyph, in `currentColor` like the envelope; the gap around it is drawn,
+not a colored cutout.
 
 Notification mute icons describe the offered action: use the slashed bell for
 Mute and the unslashed bell for Unmute. Keep mute-duration choices text-only.
-Copy actions replace their action icon with the shared plain green check after
+A copy action in a menu closes the menu like any other action. A copy button
+that stays on screen replaces its icon with the shared plain green check after
 success; this feedback does not change the resting icon.
+
+Use the fixed In Progress and High glyphs for Set status and Set priority menu
+triggers in the inherited menu text color; keep selected values inside the
+pickers on their existing status and priority treatments.
 
 ## Optical review principles
 

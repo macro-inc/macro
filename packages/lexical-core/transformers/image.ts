@@ -1,14 +1,19 @@
+import { $isLinkNode } from '@lexical/link';
 import { $isListItemNode, $isListNode, ListItemNode } from '@lexical/list';
 import type {
   ElementTransformer,
   TextMatchTransformer,
 } from '@lexical/markdown';
+import { $isHeadingNode, $isQuoteNode } from '@lexical/rich-text';
 import {
+  $createTextNode,
   $findMatchingParent,
+  $isParagraphNode,
   type ElementNode,
   type LexicalNode,
 } from 'lexical';
 import { $createImageNode, $isImageNode, ImageNode } from '../nodes/ImageNode';
+import { inlineImageTag } from '../utils/media';
 import {
   replaceElementWithUnknownMention,
   UnknownMentionNode,
@@ -26,7 +31,14 @@ export const I_IMAGE_CONSTRAINED: ElementTransformer = {
 
     const constrainedWidth = node.getConstrainedWidth();
     const constrainedHeight = node.getConstrainedHeight();
-    if (constrainedWidth == null && constrainedHeight == null) {
+    // Only a plain URL image is fully described by `![alt](url)`; an
+    // uploaded one needs its source type and id.
+    if (
+      constrainedWidth == null &&
+      constrainedHeight == null &&
+      node.getSrcType() === 'url' &&
+      !node.getId()
+    ) {
       return null;
     }
 
@@ -99,6 +111,75 @@ export const IMAGE: ElementTransformer = {
     node.replace(imageNode);
   },
 };
+
+/** An `<m-inline-image>` tag, which may share its line with text or sit in a link. */
+const INLINE_IMAGE_TAG =
+  /<m-inline-image>(\{(?:(?!<\/?m-)[^\n])*?\})<\/m-inline-image>/;
+
+/**
+ * An image inside a line of text, a link or a table cell: the
+ * `<m-inline-image>` tag the GitHub Markdown normalizer writes for an image
+ * that does not stand on a line of its own. Its body is the `<m-image>` JSON.
+ * The image node sits inside the paragraph, link or cell, where static
+ * rendering shows it inline.
+ */
+export const INLINE_IMAGE: TextMatchTransformer = {
+  dependencies: [ImageNode],
+  type: 'text-match',
+  importRegExp: INLINE_IMAGE_TAG,
+  regExp: new RegExp(`${INLINE_IMAGE_TAG.source}$`),
+  export: (node) => {
+    if (!$isImageNode(node) || node.getSrcType() !== 'url') return null;
+    if (!$isInlineImageParent(node.getParent())) return null;
+    return inlineImageTag({
+      url: node.getUrl(),
+      alt: node.getAlt() || '',
+      constrainedWidth: node.getConstrainedWidth(),
+      constrainedHeight: node.getConstrainedHeight(),
+    });
+  },
+  replace: (textNode, match) => {
+    try {
+      const data = JSON.parse(match[1] ?? '');
+      if (typeof data.url !== 'string' || !data.url) {
+        throw new Error('Missing url field');
+      }
+      const width = positiveSize(data.width);
+      const height = positiveSize(data.height);
+      textNode.replace(
+        $createImageNode({
+          srcType: 'url',
+          url: data.url,
+          alt: typeof data.alt === 'string' ? data.alt : '',
+          id: '',
+          width: width && height ? width : 0,
+          height: width && height ? height : 0,
+          constrainedWidth: positiveSize(data.constrainedWidth),
+          constrainedHeight: positiveSize(data.constrainedHeight),
+        })
+      );
+    } catch (e) {
+      console.error('Failed to parse m-inline-image:', e);
+      textNode.replace($createTextNode(textNode.getTextContent()));
+    }
+  },
+};
+
+function positiveSize(value: unknown): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0
+    ? value
+    : undefined;
+}
+
+/** Whether an image under `parent` sits among inline content. */
+function $isInlineImageParent(parent: LexicalNode | null): boolean {
+  return (
+    $isParagraphNode(parent) ||
+    $isLinkNode(parent) ||
+    $isHeadingNode(parent) ||
+    $isQuoteNode(parent)
+  );
+}
 
 /**
  * An image line indented under a list belongs to the list item above it, as

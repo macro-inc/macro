@@ -4,9 +4,12 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
 use model_notifications::UserUnsubscribe;
+use shared_types::response::ErrorResponse;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 use crate::api::context::{ApiContext, AuthorizationService};
 
@@ -47,6 +50,7 @@ pub async fn handler(
             item_id: item.entity.entity_id.into_owned(),
             item_type: item.entity.entity_type.to_string(),
             snoozed_until: item.snoozed_until,
+            mentions_only: item.mentions_only,
         })
         .collect();
     Ok((StatusCode::OK, Json(items)).into_response())

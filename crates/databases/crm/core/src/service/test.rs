@@ -1,0 +1,1915 @@
+//! Service-level policy tests for team CRM settings: members may write
+//! the views fields, governance fields require admin/owner. The repo is
+//! a stub so only the service's policy layer is under test.
+
+use super::*;
+use crate::contact_listing::{CrmContactListQuery, CrmContactListScope};
+use crate::email_policy_api::EmailPolicyActor;
+use crate::email_privacy::{
+    EmailBlockScope, EmailContributionMailbox, EmailPrivacyChange, EmailPrivacyRepository,
+    EmailPrivacyService, EmailPrivacySettings,
+};
+use crate::model::CrmPermissionRole;
+use entity_access_core::models::{
+    BotId, BotReceiptScope, Entity, EntityAccessReceipt, EntityPermission, EntityType, TeamRole,
+};
+use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+use serde_json::json;
+use std::sync::{Arc, Mutex};
+
+/// Stub [`CompaniesRepository`]: the two settings methods behave like an
+/// empty store; everything else panics.
+#[derive(Clone, Default)]
+struct StubRepo {
+    privacy_changes: Arc<Mutex<Vec<(uuid::Uuid, String, EmailPrivacyChange)>>>,
+    contact_calls: Arc<Mutex<Vec<ContactListCall>>>,
+    company_searches: Arc<Mutex<Vec<Option<String>>>>,
+    company_hidden_filters: Arc<Mutex<Vec<CrmCompanyHiddenFilter>>>,
+    association_calls: Arc<Mutex<Vec<Option<(uuid::Uuid, bool)>>>>,
+    association: Option<crate::association::CrmRecordAssociation>,
+    created_contact_emails: Arc<Mutex<Vec<String>>>,
+    contact_detail_calls: Arc<Mutex<Vec<(uuid::Uuid, uuid::Uuid, bool)>>>,
+    linkedin_writes: Arc<Mutex<Vec<Option<String>>>>,
+    logo_writes: Arc<Mutex<Vec<Option<uuid::Uuid>>>>,
+    logo_access_denied: Arc<std::sync::atomic::AtomicBool>,
+}
+
+impl EmailPrivacyRepository for StubRepo {
+    async fn email_consent(
+        &self,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<crate::email_privacy::EmailContributionConsent, CrmError> {
+        panic!("unexpected email_consent call")
+    }
+
+    async fn excluded_email_threads(
+        &self,
+        _: uuid::Uuid,
+        _: &str,
+        _: Option<uuid::Uuid>,
+        _: Option<uuid::Uuid>,
+    ) -> Result<crate::email_privacy::ExcludedEmailThreads, CrmError> {
+        panic!("unexpected excluded_email_threads call")
+    }
+
+    async fn contribution_mailbox(
+        &self,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<Option<EmailContributionMailbox>, CrmError> {
+        Ok(None)
+    }
+
+    async fn may_contribute_contact(
+        &self,
+        _: uuid::Uuid,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<bool, CrmError> {
+        Ok(false)
+    }
+
+    async fn email_privacy(
+        &self,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<EmailPrivacySettings, CrmError> {
+        Ok(EmailPrivacySettings {
+            mailbox_link_id: None,
+            enabled: false,
+            mailbox_email: None,
+            team_domains: vec![],
+            personal_domains: vec![],
+            team_domain_warnings: Default::default(),
+            personal_domain_warnings: Default::default(),
+            archived_team_domains: [("archived.example.com".to_owned(), uuid::Uuid::nil())].into(),
+            can_remove_team_domains: false,
+        })
+    }
+
+    async fn change_email_privacy(
+        &self,
+        team: uuid::Uuid,
+        user: &str,
+        _: &crate::email_policy_api::EmailPolicyActor,
+        change: EmailPrivacyChange,
+    ) -> Result<(), CrmError> {
+        self.privacy_changes
+            .lock()
+            .unwrap()
+            .push((team, user.to_owned(), change));
+        Ok(())
+    }
+}
+
+#[derive(Debug, PartialEq)]
+struct ContactListCall {
+    viewer_id: String,
+    team: Option<(uuid::Uuid, bool)>,
+    limit: u16,
+}
+
+impl CompaniesRepository for StubRepo {
+    async fn live_contact_interactions(
+        &self,
+        _: uuid::Uuid,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<Option<crate::email_policy_work::EmailPolicyInteraction>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn current_member_access(&self, _: &str) -> Result<Option<(uuid::Uuid, bool)>, CrmError> {
+        Ok(None)
+    }
+
+    async fn list_contacts_for_soup(
+        &self,
+        scope: CrmContactListScope<'_>,
+        viewer_id: &str,
+        query: &CrmContactListQuery,
+    ) -> Result<Vec<crate::contact_listing::CrmContactForSoup>, CrmError> {
+        let team = match scope {
+            CrmContactListScope::Viewer(viewer) => {
+                assert_eq!(viewer, viewer_id);
+                None
+            }
+            CrmContactListScope::Team {
+                team_id,
+                include_hidden,
+            } => Some((team_id, include_hidden)),
+        };
+        self.contact_calls.lock().unwrap().push(ContactListCall {
+            viewer_id: viewer_id.to_string(),
+            team,
+            limit: query.limit,
+        });
+        Ok(vec![])
+    }
+
+    async fn resolve_activity(
+        &self,
+        scope: CrmContactListScope<'_>,
+    ) -> Result<crate::association::CrmRecordAssociation, CrmError> {
+        self.resolve_association(scope, crate::association::CrmAssociation::Activity)
+            .await
+            .map(Option::unwrap_or_default)
+    }
+
+    async fn preview_companies(
+        &self,
+        _viewer_id: &str,
+        _company_ids: &[uuid::Uuid],
+    ) -> Result<Vec<crate::previews::CrmCompanyPreview>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn preview_contacts(
+        &self,
+        _viewer_id: &str,
+        _contact_ids: &[uuid::Uuid],
+    ) -> Result<Vec<crate::previews::CrmContactPreview>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn activity_property_edges(
+        &self,
+        scope: CrmContactListScope<'_>,
+        _entity_types: &[properties_types::EntityType],
+    ) -> Result<Vec<crate::association::CrmActivityEdge>, CrmError> {
+        self.resolve_activity(scope).await.map(|_| Vec::new())
+    }
+
+    async fn resolve_association(
+        &self,
+        scope: CrmContactListScope<'_>,
+        _record: crate::association::CrmAssociation,
+    ) -> Result<Option<crate::association::CrmRecordAssociation>, CrmError> {
+        self.association_calls.lock().unwrap().push(match scope {
+            CrmContactListScope::Viewer(_) => None,
+            CrmContactListScope::Team {
+                team_id,
+                include_hidden,
+            } => Some((team_id, include_hidden)),
+        });
+        Ok(self.association.clone())
+    }
+
+    async fn populate_contact(
+        &self,
+        _team_id: &uuid::Uuid,
+        _link_id: &uuid::Uuid,
+        _domain: &str,
+        _email: &str,
+        _name: Option<&str>,
+        _first_at: DateTime<Utc>,
+        _last_at: DateTime<Utc>,
+        _is_sent: bool,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn create_company_for_team_with_id(
+        &self,
+        _team_id: &uuid::Uuid,
+        _domain: Option<&str>,
+        _name: &str,
+        _now: DateTime<Utc>,
+        _id: Option<uuid::Uuid>,
+        _import: Option<crate::import_requests::ImportMark>,
+    ) -> Result<CrmCompanyWithContacts, CrmError> {
+        unimplemented!()
+    }
+
+    async fn create_contact_for_company_with_id(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        email: Option<&str>,
+        _name: &str,
+        _now: DateTime<Utc>,
+        _include_hidden: bool,
+        _id: Option<uuid::Uuid>,
+        _import: Option<crate::import_requests::ImportMark>,
+    ) -> Result<CrmContact, CrmError> {
+        self.created_contact_emails
+            .lock()
+            .unwrap()
+            .push(format!("{email:?}"));
+        Err(CrmError::CompanyNotFoundForTeam)
+    }
+
+    async fn reserve_import_request(
+        &self,
+        _request: &crate::import_requests::ImportRequest,
+        _kind: crate::import_requests::ImportRecordKind,
+    ) -> Result<crate::import_requests::ImportReceipt, CrmError> {
+        unimplemented!()
+    }
+
+    async fn read_import_request(
+        &self,
+        _request: &crate::import_requests::ImportRequest,
+        _kind: crate::import_requests::ImportRecordKind,
+    ) -> Result<Option<crate::import_requests::ImportReceipt>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn complete_import_request(
+        &self,
+        _request: &crate::import_requests::ImportRequest,
+        _member: Option<&str>,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn import_record_now(
+        &self,
+        _team_id: &uuid::Uuid,
+        _kind: crate::import_requests::ImportRecordKind,
+        _record_id: &uuid::Uuid,
+    ) -> Result<Option<uuid::Uuid>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn populate_unfiled_contact(
+        &self,
+        _team_id: &uuid::Uuid,
+        _link_id: &uuid::Uuid,
+        _domain: &str,
+        _email: &str,
+        _name: Option<&str>,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn create_contact_for_team_with_id(
+        &self,
+        _team_id: &uuid::Uuid,
+        _email: Option<&str>,
+        _name: &str,
+        _now: DateTime<Utc>,
+        _id: Option<uuid::Uuid>,
+        _import: Option<crate::import_requests::ImportMark>,
+    ) -> Result<CrmContact, CrmError> {
+        unimplemented!()
+    }
+
+    async fn create_contact_for_email_domain_with_id(
+        &self,
+        _team_id: &uuid::Uuid,
+        _email: &str,
+        _name: &str,
+        _now: DateTime<Utc>,
+        _id: Option<uuid::Uuid>,
+        _import: Option<crate::import_requests::ImportMark>,
+    ) -> Result<CrmContact, CrmError> {
+        unimplemented!()
+    }
+
+    async fn list_blocked_domains(
+        &self,
+        _team_id: &uuid::Uuid,
+    ) -> Result<Vec<crate::model::CrmBlockedDomain>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn block_domain(&self, _team_id: &uuid::Uuid, _domain: &str) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn unblock_domain(&self, _team_id: &uuid::Uuid, _domain: &str) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn lookup_domain_metadata(
+        &self,
+        _domain: &str,
+    ) -> Result<Option<crate::model::DomainMetadata>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn upsert_domain_metadata(
+        &self,
+        _domain: &str,
+        _metadata: &crate::model::DomainMetadata,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn insert_pending_domain(&self, _domain: &str) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn claim_pending_domains(
+        &self,
+        _limit: i64,
+        _max_attempts: i16,
+        _attempted_before: DateTime<Utc>,
+    ) -> Result<Vec<String>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn depopulate_contact(
+        &self,
+        _team_id: &uuid::Uuid,
+        _link_id: &uuid::Uuid,
+        _domain: &str,
+        _email: &str,
+    ) -> Result<DepopulateContactOutcome, CrmError> {
+        unimplemented!()
+    }
+
+    async fn has_depopulate_target(
+        &self,
+        _team_id: &uuid::Uuid,
+        _domain: &str,
+        _email: &str,
+    ) -> Result<bool, CrmError> {
+        unimplemented!()
+    }
+
+    async fn link_contact_pairs_with_sources(
+        &self,
+        _pairs: &[(uuid::Uuid, String)],
+    ) -> Result<Vec<(uuid::Uuid, String)>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn depopulate_link_in_team(
+        &self,
+        _team_id: &uuid::Uuid,
+        _link_id: &uuid::Uuid,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn get_team_id_for_user(&self, _macro_id: &str) -> Result<Option<uuid::Uuid>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn set_email_sync(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        _email_sync: bool,
+    ) -> Result<(), CrmError> {
+        Ok(())
+    }
+
+    async fn set_company_hidden(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        _hidden: bool,
+    ) -> Result<(), CrmError> {
+        Ok(())
+    }
+
+    async fn set_company_custom_logo(
+        &self,
+        _: &uuid::Uuid,
+        _: &uuid::Uuid,
+        file_id: Option<uuid::Uuid>,
+        _: &str,
+        _: bool,
+    ) -> Result<(), CrmError> {
+        self.logo_writes.lock().unwrap().push(file_id);
+        Ok(())
+    }
+
+    async fn set_company_custom_name(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        _name: &str,
+        _include_hidden: bool,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn set_contact_name(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _name: &str,
+        _include_hidden: bool,
+    ) -> Result<(), CrmError> {
+        unimplemented!()
+    }
+
+    async fn set_contact_linkedin(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        linkedin_url: Option<&str>,
+        _include_hidden: bool,
+    ) -> Result<(), CrmError> {
+        self.linkedin_writes
+            .lock()
+            .unwrap()
+            .push(linkedin_url.map(str::to_owned));
+        Ok(())
+    }
+
+    async fn update_contact(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _update: &crate::contact_update::ContactFieldUpdate,
+        _include_hidden: bool,
+    ) -> Result<CrmContact, CrmError> {
+        Err(CrmError::ContactNotFoundForTeam)
+    }
+
+    async fn update_company_domains(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        _update: &crate::company_domains::CompanyDomainUpdate,
+        _editor: crate::company_domains::CompanyDomainEditor,
+    ) -> Result<CrmCompanyWithContacts, CrmError> {
+        Err(CrmError::CompanyNotFoundForTeam)
+    }
+
+    async fn set_contact_hidden(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _hidden: bool,
+    ) -> Result<(), CrmError> {
+        Ok(())
+    }
+
+    async fn crm_scope_precheck(
+        &self,
+        _team_id: &uuid::Uuid,
+        _domains: &[String],
+        _addresses: &[String],
+    ) -> Result<CrmScopePrecheck, CrmError> {
+        unimplemented!()
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    async fn list_companies_for_soup(
+        &self,
+        _team_id: &uuid::Uuid,
+        _user_id: &str,
+        _company_ids: &[uuid::Uuid],
+        hidden: CrmCompanyHiddenFilter,
+        search: Option<&str>,
+        _sort: CrmCompanyListSort,
+        _cursor: Option<CrmCompanySoupCursor>,
+        _limit: i64,
+    ) -> Result<Vec<CrmCompanyForSoup>, CrmError> {
+        self.company_searches
+            .lock()
+            .unwrap()
+            .push(search.map(str::to_owned));
+        self.company_hidden_filters.lock().unwrap().push(hidden);
+        Ok(vec![])
+    }
+
+    async fn list_contacts_for_company(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        _include_hidden: bool,
+    ) -> Result<Vec<CrmContact>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn list_company_contacts_page(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        _include_hidden: bool,
+        _query: &CrmCompanyContactsQuery,
+    ) -> Result<CrmCompanyContactsPage, CrmError> {
+        unimplemented!()
+    }
+
+    async fn get_contact_for_team(
+        &self,
+        _team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        _include_hidden: bool,
+    ) -> Result<Option<CrmContact>, CrmError> {
+        let now = chrono::Utc::now();
+        Ok(Some(CrmContact {
+            phones: vec![],
+            id: *contact_id,
+            company_id: None,
+            email: None,
+            name: None,
+            linkedin_url: self
+                .linkedin_writes
+                .lock()
+                .unwrap()
+                .last()
+                .cloned()
+                .flatten(),
+            hidden: false,
+            first_interaction: now,
+            last_interaction: now,
+            created_at: now,
+            updated_at: now,
+            emails: Vec::new(),
+            company_domain_emails: Vec::new(),
+        }))
+    }
+
+    async fn get_contact_detail_for_team(
+        &self,
+        team_id: &uuid::Uuid,
+        contact_id: &uuid::Uuid,
+        include_hidden: bool,
+    ) -> Result<Option<crate::model::CrmContactDetail>, CrmError> {
+        self.contact_detail_calls
+            .lock()
+            .unwrap()
+            .push((*team_id, *contact_id, include_hidden));
+        Ok(None)
+    }
+
+    async fn search_contacts_for_team(
+        &self,
+        _team_id: &uuid::Uuid,
+        _query: &str,
+        _limit: i64,
+        _include_hidden: bool,
+    ) -> Result<Vec<CrmContact>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn get_contact_by_email_for_team(
+        &self,
+        _team_id: &uuid::Uuid,
+        _email: &str,
+        _include_hidden: bool,
+    ) -> Result<Option<CrmContact>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn get_company_by_domain_for_team(
+        &self,
+        _team_id: &uuid::Uuid,
+        _domain: &str,
+        _include_hidden: bool,
+    ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn get_company_for_team(
+        &self,
+        _team_id: &uuid::Uuid,
+        _company_id: &uuid::Uuid,
+        _include_hidden: bool,
+        _include_contacts: bool,
+    ) -> Result<Option<CrmCompanyWithContacts>, CrmError> {
+        unimplemented!()
+    }
+
+    async fn get_team_settings(&self, _team_id: &uuid::Uuid) -> Result<CrmTeamSettings, CrmError> {
+        Ok(CrmTeamSettings::default())
+    }
+
+    async fn update_team_settings(
+        &self,
+        _team_id: &uuid::Uuid,
+        patch: &CrmTeamSettingsPatch,
+    ) -> Result<CrmTeamSettings, CrmError> {
+        // Echo the patch onto defaults so tests can see what got through.
+        let mut settings = CrmTeamSettings::default();
+        if let Some(role) = patch.edit_stages_role {
+            settings.edit_stages_role = role;
+        }
+        if let Some(views) = &patch.team_views {
+            settings.team_views = views.clone();
+        }
+        if let Some(default_id) = &patch.default_team_view_id {
+            settings.default_team_view_id = default_id.clone();
+        }
+        Ok(settings)
+    }
+}
+
+fn service() -> CrmServiceImpl<StubRepo, NoOpCompanyMetadataResolver> {
+    CrmServiceImpl::new(StubRepo::default(), NoOpCompanyMetadataResolver)
+}
+
+#[tokio::test]
+async fn members_can_add_team_blocks_but_only_admins_can_remove_them() {
+    let svc = service();
+    let member = receipt_with_role(TeamRole::Member);
+    let settings = svc
+        .change_email_privacy(
+            &member,
+            &EmailPolicyActor::member(),
+            EmailPrivacyChange::AddDomain {
+                scope: EmailBlockScope::Team,
+                domain: " Acme.example.com ".into(),
+            },
+        )
+        .await
+        .unwrap();
+    assert!(!settings.can_remove_team_domains);
+    let recorded = svc
+        .companies_repository
+        .privacy_changes
+        .lock()
+        .unwrap()
+        .clone();
+    assert_eq!(
+        recorded,
+        vec![(
+            member.team_id(),
+            "macro|user@example.com".into(),
+            EmailPrivacyChange::AddDomain {
+                scope: EmailBlockScope::Team,
+                domain: "acme.example.com".into()
+            }
+        )]
+    );
+    let remove = EmailPrivacyChange::RemoveDomain {
+        scope: EmailBlockScope::Team,
+        domain: "acme.example.com".into(),
+    };
+    assert!(matches!(
+        svc.change_email_privacy(&member, &EmailPolicyActor::member(), remove.clone())
+            .await,
+        Err(CrmError::SettingsAdminRequired)
+    ));
+    assert_eq!(
+        svc.companies_repository
+            .privacy_changes
+            .lock()
+            .unwrap()
+            .len(),
+        1
+    );
+    for role in [TeamRole::Admin, TeamRole::Owner] {
+        assert!(
+            svc.change_email_privacy(
+                &receipt_with_role(role),
+                &EmailPolicyActor::member(),
+                remove.clone()
+            )
+            .await
+            .unwrap()
+            .can_remove_team_domains
+        );
+    }
+}
+
+#[tokio::test]
+async fn only_admins_see_which_team_domains_come_from_archived_companies() {
+    let svc = service();
+    let settings = svc
+        .email_privacy(&receipt_with_role(TeamRole::Member))
+        .await
+        .unwrap();
+    assert!(settings.archived_team_domains.is_empty());
+    for role in [TeamRole::Admin, TeamRole::Owner] {
+        let settings = svc.email_privacy(&receipt_with_role(role)).await.unwrap();
+        assert_eq!(
+            settings.archived_team_domains,
+            [("archived.example.com".to_owned(), uuid::Uuid::nil())].into()
+        );
+    }
+}
+
+#[tokio::test]
+async fn personal_consent_and_exclusions_are_bound_to_the_authenticated_caller() {
+    let svc = service();
+    let member = receipt_with_role(TeamRole::Member);
+    for change in [
+        EmailPrivacyChange::SetConsent {
+            enabled: true,
+            link_id: Some(uuid::Uuid::nil()),
+        },
+        EmailPrivacyChange::SetConsent {
+            enabled: false,
+            link_id: None,
+        },
+        EmailPrivacyChange::RemoveDomain {
+            scope: EmailBlockScope::Personal,
+            domain: "acme.example.com".into(),
+        },
+    ] {
+        svc.change_email_privacy(&member, &EmailPolicyActor::member(), change)
+            .await
+            .unwrap();
+    }
+    let calls = svc.companies_repository.privacy_changes.lock().unwrap();
+    assert_eq!(calls.len(), 3);
+    assert!(
+        calls
+            .iter()
+            .all(|(team, user, _)| *team == member.team_id() && user == "macro|user@example.com")
+    );
+}
+
+#[tokio::test]
+async fn invalid_blocklist_domains_are_rejected_before_persistence() {
+    let svc = service();
+    let member = receipt_with_role(TeamRole::Member);
+    for domain in [
+        "",
+        "*",
+        "acme..com",
+        "-acme.example.com",
+        "acme-.com",
+        "acme_com.test",
+    ] {
+        assert!(
+            svc.change_email_privacy(
+                &member,
+                &EmailPolicyActor::member(),
+                EmailPrivacyChange::AddDomain {
+                    scope: EmailBlockScope::Personal,
+                    domain: domain.into()
+                }
+            )
+            .await
+            .is_err(),
+            "accepted {domain}"
+        );
+    }
+    assert!(
+        svc.companies_repository
+            .privacy_changes
+            .lock()
+            .unwrap()
+            .is_empty()
+    );
+}
+
+#[tokio::test]
+async fn unconsented_ingestion_stops_before_metadata_or_contact_writes() {
+    // All metadata/write methods on this stub panic; only admission returns false.
+    service()
+        .populate_contact(
+            &uuid::Uuid::now_v7(),
+            &uuid::Uuid::now_v7(),
+            "owner@example.com",
+            "person@acme.example.com",
+            None,
+            Utc::now(),
+            Utc::now(),
+            true,
+        )
+        .await
+        .unwrap();
+}
+
+fn receipt_with_role(role: TeamRole) -> CrmTeamReceipt<MemberTeamRole> {
+    let user = MacroUserIdStr::parse_from_str("macro|user@example.com")
+        .unwrap()
+        .into_owned();
+    CrmTeamReceipt::from_team_receipt(
+        EntityAccessReceipt::<MemberTeamRole>::try_new_authenticated_user(
+            user,
+            Entity {
+                entity_id: uuid::Uuid::now_v7().to_string(),
+                entity_type: EntityType::Team,
+            },
+            EntityPermission::TeamRole { role },
+        )
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+fn contact_query(limit: u16) -> CrmContactListQuery {
+    CrmContactListQuery {
+        filter: filter_ast::Expr::Literal(
+            item_filters::ast::crm_contact::CrmContactLiteral::Include,
+        ),
+        sort: CrmCompanyListSort::UpdatedAt,
+        cursor: None,
+        ascending: false,
+        limit,
+    }
+}
+
+fn bot_receipt(
+    team_id: uuid::Uuid,
+    scope: BotReceiptScope,
+    role: TeamRole,
+) -> CrmTeamReceipt<MemberTeamRole> {
+    CrmTeamReceipt::from_team_receipt(
+        EntityAccessReceipt::try_new_bot(
+            BotId::new_from_uuid(uuid::Uuid::from_u128(123)).into_storage_id(),
+            scope,
+            Entity {
+                entity_id: team_id.to_string(),
+                entity_type: EntityType::Team,
+            },
+            EntityPermission::TeamRole { role },
+        )
+        .unwrap(),
+    )
+    .unwrap()
+}
+
+#[tokio::test]
+async fn contact_listing_checks_viewer_and_bounds_page_size() {
+    let service = service();
+    let access = receipt_with_role(TeamRole::Member);
+    let viewer = "macro|user@example.com";
+    for (receipt, limit) in [(None, 0), (Some(&access), u16::MAX)] {
+        service
+            .list_contacts_for_soup(viewer, receipt, contact_query(limit))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        *service.companies_repository.contact_calls.lock().unwrap(),
+        vec![
+            ContactListCall {
+                viewer_id: viewer.into(),
+                team: None,
+                limit: 1
+            },
+            ContactListCall {
+                viewer_id: viewer.into(),
+                team: None,
+                limit: MAX_CONTACT_SEARCH_LIMIT
+            },
+        ]
+    );
+    let error = service
+        .list_contacts_for_soup("macro|other@example.com", Some(&access), contact_query(10))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, CrmError::InvalidRequest(_)));
+    assert_eq!(
+        service
+            .companies_repository
+            .contact_calls
+            .lock()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn contact_listing_restricts_team_bots_and_preserves_hidden_permission() {
+    let service = service();
+    let team_id = uuid::Uuid::from_u128(42);
+    for role in [TeamRole::Member, TeamRole::Admin] {
+        let access = bot_receipt(team_id, BotReceiptScope::Team { team_id }, role);
+        service
+            .list_contacts_for_soup("bot-viewer", Some(&access), contact_query(20))
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        *service.companies_repository.contact_calls.lock().unwrap(),
+        vec![
+            ContactListCall {
+                viewer_id: "bot-viewer".into(),
+                team: Some((team_id, false)),
+                limit: 20
+            },
+            ContactListCall {
+                viewer_id: "bot-viewer".into(),
+                team: Some((team_id, true)),
+                limit: 20
+            },
+        ]
+    );
+    for scope in [
+        BotReceiptScope::Team {
+            team_id: uuid::Uuid::from_u128(43),
+        },
+        BotReceiptScope::Channel {
+            channel_id: uuid::Uuid::from_u128(44),
+        },
+    ] {
+        let access = bot_receipt(team_id, scope, TeamRole::Admin);
+        let error = service
+            .list_contacts_for_soup("bot-viewer", Some(&access), contact_query(20))
+            .await
+            .unwrap_err();
+        assert!(matches!(error, CrmError::InvalidRequest(_)));
+    }
+    assert_eq!(
+        service
+            .companies_repository
+            .contact_calls
+            .lock()
+            .unwrap()
+            .len(),
+        2
+    );
+}
+
+#[tokio::test]
+async fn contact_listing_requires_a_user_bot_to_match_its_acting_user() {
+    let service = service();
+    let viewer = "macro|user@example.com";
+    let access = bot_receipt(
+        uuid::Uuid::from_u128(42),
+        BotReceiptScope::User {
+            acting_user: MacroUserIdStr::parse_from_str(viewer).unwrap().into_owned(),
+        },
+        TeamRole::Member,
+    );
+    service
+        .list_contacts_for_soup(viewer, Some(&access), contact_query(20))
+        .await
+        .unwrap();
+    assert_eq!(
+        *service.companies_repository.contact_calls.lock().unwrap(),
+        vec![ContactListCall {
+            viewer_id: viewer.into(),
+            team: None,
+            limit: 20
+        },]
+    );
+    let error = service
+        .list_contacts_for_soup("macro|other@example.com", Some(&access), contact_query(20))
+        .await
+        .unwrap_err();
+    assert!(matches!(error, CrmError::InvalidRequest(_)));
+    assert_eq!(
+        service
+            .companies_repository
+            .contact_calls
+            .lock()
+            .unwrap()
+            .len(),
+        1
+    );
+}
+
+#[tokio::test]
+async fn association_uses_the_viewer_scope_and_reports_invisible_records() {
+    use crate::association::{CrmAssociation, CrmRecordAssociation};
+    let company = uuid::Uuid::from_u128(7);
+    let contact = uuid::Uuid::from_u128(8);
+    let viewer = "macro|user@example.com";
+    let resolved = CrmRecordAssociation::company(company, vec![contact]);
+    let found = CrmServiceImpl::new(
+        StubRepo {
+            association: Some(resolved.clone()),
+            ..StubRepo::default()
+        },
+        NoOpCompanyMetadataResolver,
+    );
+    assert_eq!(
+        found
+            .resolve_association(viewer, None, CrmAssociation::Company(company))
+            .await
+            .unwrap(),
+        resolved
+    );
+    let team_id = uuid::Uuid::from_u128(42);
+    let bot = bot_receipt(team_id, BotReceiptScope::Team { team_id }, TeamRole::Member);
+    found
+        .resolve_association("bot-viewer", Some(&bot), CrmAssociation::Company(company))
+        .await
+        .unwrap();
+    assert_eq!(
+        *found.companies_repository.association_calls.lock().unwrap(),
+        vec![None, Some((team_id, false))]
+    );
+    let member = receipt_with_role(TeamRole::Member);
+    assert!(matches!(
+        found
+            .resolve_association(
+                "macro|other@example.com",
+                Some(&member),
+                CrmAssociation::Company(company)
+            )
+            .await,
+        Err(CrmError::InvalidRequest(_))
+    ));
+
+    let missing = service();
+    assert!(matches!(
+        missing
+            .resolve_association(viewer, None, CrmAssociation::Company(company))
+            .await,
+        Err(CrmError::CompanyNotFoundForTeam)
+    ));
+    assert!(matches!(
+        missing
+            .resolve_association(viewer, None, CrmAssociation::Contact(contact))
+            .await,
+        Err(CrmError::ContactNotFoundForTeam)
+    ));
+}
+
+#[tokio::test]
+async fn activity_edges_use_the_scope_resolve_association_uses() {
+    use properties_types::EntityType;
+    let found = service();
+    let types = [EntityType::Task];
+    found
+        .activity_property_edges("macro|user@example.com", None, &types)
+        .await
+        .unwrap();
+    let team_id = uuid::Uuid::from_u128(42);
+    let bot = bot_receipt(team_id, BotReceiptScope::Team { team_id }, TeamRole::Member);
+    found
+        .activity_property_edges("bot-viewer", Some(&bot), &types)
+        .await
+        .unwrap();
+    assert_eq!(
+        *found.companies_repository.association_calls.lock().unwrap(),
+        vec![None, Some((team_id, false))]
+    );
+    let member = receipt_with_role(TeamRole::Member);
+    assert!(matches!(
+        found
+            .activity_property_edges("macro|other@example.com", Some(&member), &types)
+            .await,
+        Err(CrmError::InvalidRequest(_))
+    ));
+}
+
+#[tokio::test]
+async fn member_can_update_team_views_and_default() {
+    let access = receipt_with_role(TeamRole::Member);
+    let patch = CrmTeamSettingsPatch {
+        team_views: Some(json!([{ "id": "v1" }])),
+        default_team_view_id: Some(Some("v1".to_string())),
+        ..Default::default()
+    };
+    let settings = service()
+        .update_team_settings(&access, patch)
+        .await
+        .unwrap();
+    assert_eq!(settings.team_views, json!([{ "id": "v1" }]));
+    assert_eq!(settings.default_team_view_id, Some("v1".to_string()));
+}
+
+#[tokio::test]
+async fn member_cannot_update_governance_fields() {
+    let access = receipt_with_role(TeamRole::Member);
+    for patch in [
+        CrmTeamSettingsPatch {
+            edit_stages_role: Some(CrmPermissionRole::Owner),
+            ..Default::default()
+        },
+        CrmTeamSettingsPatch {
+            move_closed_deals_role: Some(CrmPermissionRole::Owner),
+            ..Default::default()
+        },
+        CrmTeamSettingsPatch {
+            delete_records_role: Some(CrmPermissionRole::Owner),
+            ..Default::default()
+        },
+        CrmTeamSettingsPatch {
+            closed_stage_ids: Some(Some(vec![uuid::Uuid::now_v7()])),
+            ..Default::default()
+        },
+        CrmTeamSettingsPatch {
+            exclude_personal_emails: Some(false),
+            ..Default::default()
+        },
+    ] {
+        let err = service()
+            .update_team_settings(&access, patch)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CrmError::SettingsAdminRequired));
+    }
+}
+
+#[tokio::test]
+async fn admin_and_owner_can_update_governance_fields() {
+    for role in [TeamRole::Admin, TeamRole::Owner] {
+        let access = receipt_with_role(role);
+        let patch = CrmTeamSettingsPatch {
+            edit_stages_role: Some(CrmPermissionRole::Owner),
+            ..Default::default()
+        };
+        let settings = service()
+            .update_team_settings(&access, patch)
+            .await
+            .unwrap();
+        assert_eq!(settings.edit_stages_role, CrmPermissionRole::Owner);
+    }
+}
+
+#[tokio::test]
+async fn team_views_must_be_an_array() {
+    let access = receipt_with_role(TeamRole::Admin);
+    let patch = CrmTeamSettingsPatch {
+        team_views: Some(json!({ "not": "an array" })),
+        ..Default::default()
+    };
+    let err = service()
+        .update_team_settings(&access, patch)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::InvalidRequest(_)));
+}
+
+#[tokio::test]
+async fn create_company_rejects_blank_name() {
+    let access = receipt_with_role(TeamRole::Member);
+    for name in ["", "   ", "\t\n"] {
+        let err = service()
+            .create_company(&access, name, Some("acme.example.com"))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CrmError::InvalidRequest(_)), "name {name:?}");
+    }
+}
+
+#[tokio::test]
+async fn create_company_rejects_overlong_name() {
+    let access = receipt_with_role(TeamRole::Member);
+    let name = "x".repeat(201);
+    let err = service()
+        .create_company(&access, &name, Some("acme.example.com"))
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::InvalidRequest(_)));
+}
+
+#[tokio::test]
+async fn create_company_rejects_malformed_domains() {
+    let access = receipt_with_role(TeamRole::Member);
+    for domain in [
+        "acme",
+        ".acme.example.com",
+        "acme..com",
+        "https://acme.example.com",
+        "acme.example.com/about",
+        "user@acme.example.com",
+        "acme.example.com:8080",
+        "acme .com",
+    ] {
+        let err = service()
+            .create_company(&access, "Acme", Some(domain))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, CrmError::InvalidRequest(_)),
+            "domain {domain:?}"
+        );
+    }
+}
+
+#[tokio::test]
+async fn create_company_rejects_generic_email_domains() {
+    let access = receipt_with_role(TeamRole::Member);
+    for domain in ["gmail.com", "Yahoo.com", "outlook.com"] {
+        let err = service()
+            .create_company(&access, "Acme", Some(domain))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, CrmError::InvalidRequest(_)),
+            "domain {domain:?}"
+        );
+    }
+}
+
+fn company_receipt() -> CrmCompanyReceipt<ViewAccessLevel> {
+    CrmCompanyReceipt::dangerously_internal(uuid::Uuid::now_v7(), uuid::Uuid::now_v7())
+}
+
+#[tokio::test]
+async fn set_company_name_rejects_blank_name() {
+    let access = company_receipt();
+    for name in ["", "   ", "\t\n"] {
+        let err = service().set_company_name(&access, name).await.unwrap_err();
+        assert!(matches!(err, CrmError::InvalidRequest(_)), "name {name:?}");
+    }
+}
+
+#[tokio::test]
+async fn set_company_name_rejects_overlong_name() {
+    let access = company_receipt();
+    let name = "x".repeat(201);
+    let err = service()
+        .set_company_name(&access, &name)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::InvalidRequest(_)));
+}
+
+fn contact_receipt() -> CrmContactReceipt<ViewAccessLevel> {
+    CrmContactReceipt::dangerously_internal(uuid::Uuid::now_v7(), uuid::Uuid::now_v7())
+}
+
+#[tokio::test]
+async fn set_contact_name_rejects_blank_name() {
+    let access = contact_receipt();
+    for name in ["", "   ", "\t\n"] {
+        let err = service().set_contact_name(&access, name).await.unwrap_err();
+        assert!(matches!(err, CrmError::InvalidRequest(_)), "name {name:?}");
+    }
+}
+
+#[tokio::test]
+async fn set_contact_name_rejects_overlong_name() {
+    let access = contact_receipt();
+    let name = "x".repeat(201);
+    let err = service()
+        .set_contact_name(&access, &name)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::InvalidRequest(_)));
+}
+
+#[tokio::test]
+async fn set_contact_linkedin_stores_the_profile_link_it_was_given() {
+    let repo = StubRepo::default();
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+    let access = contact_receipt();
+
+    let contact = svc
+        .set_contact_linkedin(&access, Some(" linkedin.com/in/ada-l/?trk=x "))
+        .await
+        .unwrap();
+    assert_eq!(
+        contact.linkedin_url.as_deref(),
+        Some("https://www.linkedin.com/in/ada-l")
+    );
+    let cleared = svc.set_contact_linkedin(&access, None).await.unwrap();
+    assert_eq!(cleared.linkedin_url, None);
+    assert_eq!(
+        *repo.linkedin_writes.lock().unwrap(),
+        vec![Some("https://www.linkedin.com/in/ada-l".to_owned()), None]
+    );
+}
+
+#[tokio::test]
+async fn set_contact_linkedin_refuses_other_links_without_writing() {
+    let repo = StubRepo::default();
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+    let access = contact_receipt();
+    for url in ["", "example.net/in/ada", "linkedin.com/company/acme"] {
+        let err = svc
+            .set_contact_linkedin(&access, Some(url))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CrmError::InvalidRequest(_)), "url {url:?}");
+    }
+    assert!(repo.linkedin_writes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn create_contact_rejects_blank_name() {
+    let access = company_receipt();
+    for name in ["", "   ", "\t\n"] {
+        let err = service()
+            .create_contact(&access, name, Some("jane@example.com"))
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CrmError::InvalidRequest(_)), "name {name:?}");
+    }
+}
+
+#[tokio::test]
+async fn create_contact_normalizes_optional_email() {
+    let repo = StubRepo::default();
+    let service = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver);
+    let access = company_receipt();
+    for email in [
+        Some(" Jane@Example.com "),
+        Some("jane@EXAMPLE.net"),
+        Some("   "),
+        None,
+    ] {
+        let _ = service.create_contact(&access, "Jane", email).await;
+    }
+    assert_eq!(
+        *repo.created_contact_emails.lock().unwrap(),
+        [
+            r#"Some("jane@example.com")"#,
+            r#"Some("jane@example.net")"#,
+            "None",
+            "None",
+        ]
+    );
+}
+
+#[tokio::test]
+async fn create_contact_rejects_malformed_emails() {
+    let access = company_receipt();
+    for email in [
+        "jane",
+        "jane@",
+        "@acme.example.com",
+        "jane@acme",
+        "ja ne@acme.example.com",
+        "jane@ac me.com",
+        "jane@@acme.example.com",
+        "jane@acme.example.com/path",
+    ] {
+        let err = service()
+            .create_contact(&access, "Jane", Some(email))
+            .await
+            .unwrap_err();
+        assert!(
+            matches!(err, CrmError::InvalidRequest(_)),
+            "email {email:?}"
+        );
+    }
+}
+
+fn company_edit_receipt_with_role(role: TeamRole) -> CrmCompanyReceipt<EditAccessLevel> {
+    CrmCompanyReceipt::dangerously_internal_with_role(
+        uuid::Uuid::now_v7(),
+        uuid::Uuid::now_v7(),
+        role,
+    )
+}
+
+fn contact_edit_receipt_with_role(role: TeamRole) -> CrmContactReceipt<EditAccessLevel> {
+    CrmContactReceipt::dangerously_internal_with_role(
+        uuid::Uuid::now_v7(),
+        uuid::Uuid::now_v7(),
+        role,
+    )
+}
+
+#[tokio::test]
+async fn set_email_sync_requires_admin_role() {
+    let err = service()
+        .set_email_sync(&company_edit_receipt_with_role(TeamRole::Member), true)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::AdminRoleRequired));
+
+    for role in [TeamRole::Admin, TeamRole::Owner] {
+        service()
+            .set_email_sync(&company_edit_receipt_with_role(role), true)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn set_company_hidden_requires_admin_role() {
+    for hidden in [true, false] {
+        let err = service()
+            .set_company_hidden(&company_edit_receipt_with_role(TeamRole::Member), hidden)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CrmError::AdminRoleRequired));
+
+        for role in [TeamRole::Admin, TeamRole::Owner] {
+            service()
+                .set_company_hidden(&company_edit_receipt_with_role(role), hidden)
+                .await
+                .unwrap();
+        }
+    }
+}
+
+#[tokio::test]
+async fn malformed_emails_have_no_depopulate_target() {
+    let team_id = uuid::Uuid::now_v7();
+    for email in [
+        "",
+        "jane",
+        "jane@",
+        "@acme.test",
+        "jane@@acme.test",
+        "a@b@c.test",
+    ] {
+        let has_target = service()
+            .has_depopulate_target(&team_id, email)
+            .await
+            .unwrap();
+        assert!(!has_target, "email {email:?}");
+    }
+}
+
+#[tokio::test]
+async fn set_contact_hidden_requires_admin_role() {
+    let err = service()
+        .set_contact_hidden(&contact_edit_receipt_with_role(TeamRole::Member), true)
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::AdminRoleRequired));
+
+    for role in [TeamRole::Admin, TeamRole::Owner] {
+        service()
+            .set_contact_hidden(&contact_edit_receipt_with_role(role), true)
+            .await
+            .unwrap();
+    }
+}
+
+#[tokio::test]
+async fn blocking_a_domain_requires_admin_and_a_bare_domain() {
+    let err = service()
+        .set_domain_blocked(
+            &receipt_with_role(TeamRole::Member),
+            "acme.example.com",
+            true,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::SettingsAdminRequired));
+
+    let admin = receipt_with_role(TeamRole::Admin);
+    for domain in ["", "https://example.com", "jane@example.com", "example"] {
+        let err = service()
+            .set_domain_blocked(&admin, domain, true)
+            .await
+            .unwrap_err();
+        assert!(matches!(err, CrmError::InvalidRequest(_)), "{domain:?}");
+    }
+}
+
+impl crate::auth::CrmMemberAccess for StubRepo {
+    async fn member_has_crm_access(&self, _: uuid::Uuid, _: &str) -> Result<bool, CrmError> {
+        Ok(!self
+            .logo_access_denied
+            .load(std::sync::atomic::Ordering::SeqCst))
+    }
+}
+
+#[tokio::test]
+async fn thread_exclusion_writes_are_disabled_without_an_injected_rollout_gate() {
+    use crate::email_privacy::{EmailPrivacyChange, EmailPrivacyService};
+    let service = service();
+    let receipt = receipt_with_role(TeamRole::Owner);
+    for excluded in [true, false] {
+        assert!(matches!(
+            service
+                .change_email_privacy(
+                    &receipt,
+                    &EmailPolicyActor::member(),
+                    EmailPrivacyChange::SetThreadExclusion {
+                        thread_id: uuid::Uuid::now_v7(),
+                        excluded,
+                    }
+                )
+                .await,
+            Err(CrmError::ThreadExclusionsUnavailable),
+        ));
+    }
+}
+
+#[tokio::test]
+async fn contact_detail_reads_with_the_receipts_team_and_hidden_scope() {
+    let service = service();
+    let team_id = uuid::Uuid::from_u128(42);
+    let contact_id = uuid::Uuid::from_u128(7);
+    for role in [TeamRole::Member, TeamRole::Admin] {
+        let user = MacroUserIdStr::parse_from_str("macro|user@example.com")
+            .unwrap()
+            .into_owned();
+        let receipt = EntityAccessReceipt::<ViewAccessLevel>::try_new_authenticated_user(
+            user,
+            Entity {
+                entity_id: contact_id.to_string(),
+                entity_type: EntityType::CrmContact,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access_core::models::AccessLevel::View,
+            },
+        )
+        .unwrap();
+        let access = CrmContactReceipt::new(receipt, team_id, role);
+        assert!(
+            service
+                .get_contact_for_team(&access)
+                .await
+                .unwrap()
+                .is_none()
+        );
+    }
+    assert_eq!(
+        *service
+            .companies_repository
+            .contact_detail_calls
+            .lock()
+            .unwrap(),
+        vec![(team_id, contact_id, false), (team_id, contact_id, true)]
+    );
+}
+
+#[derive(Debug, Default, Clone, Copy)]
+struct NoOpCompanyMetadataResolver;
+
+impl crate::company_metadata_resolver::CompanyMetadataResolver for NoOpCompanyMetadataResolver {
+    async fn resolve(&self, _domain: &str) -> crate::company_metadata_resolver::DomainResolution {
+        crate::company_metadata_resolver::DomainResolution::Unavailable
+    }
+}
+
+#[tokio::test]
+async fn company_search_matches_a_website_address_by_its_host() {
+    let service = service();
+    let team_id = uuid::Uuid::from_u128(42);
+    let access = bot_receipt(team_id, BotReceiptScope::Team { team_id }, TeamRole::Member);
+    let cases = [
+        (
+            Some("HTTPS://www.Acme.example/pricing?ref=ad#plans"),
+            Some("Acme.example"),
+        ),
+        (Some("http://acme.example"), Some("acme.example")),
+        (Some(" WWW.acme.example "), Some("acme.example")),
+        (Some("acme.example/about"), Some("acme.example")),
+        (Some("acme.example?ref=ad"), Some("acme.example")),
+        (Some("Acme / Partners"), Some("Acme / Partners")),
+        (Some("Who?"), Some("Who?")),
+        (Some("  acme  "), Some("acme")),
+        (Some("https://"), None),
+        (Some("   "), None),
+        (None, None),
+    ];
+    for (typed, _) in cases {
+        service
+            .list_companies_for_soup(
+                &access,
+                "bot-viewer",
+                &[],
+                CrmCompanyHiddenFilter::VisibleOnly,
+                typed,
+                CrmCompanyListSort::UpdatedAt,
+                None,
+                20,
+            )
+            .await
+            .unwrap();
+    }
+    assert_eq!(
+        *service
+            .companies_repository
+            .company_searches
+            .lock()
+            .unwrap(),
+        cases
+            .iter()
+            .map(|(_, matched)| matched.map(str::to_owned))
+            .collect::<Vec<_>>()
+    );
+}
+
+#[derive(Debug)]
+struct LogoImages {
+    exists: bool,
+    owner: &'static str,
+    content_type: &'static str,
+    valid_bytes: bool,
+    revoke_on_copy: Option<Arc<std::sync::atomic::AtomicBool>>,
+}
+
+#[async_trait::async_trait]
+impl crate::company_logo::CompanyLogoImages for LogoImages {
+    async fn file(
+        &self,
+        _: uuid::Uuid,
+    ) -> Result<Option<crate::company_logo::CompanyLogoFile>, CrmError> {
+        if !self.exists {
+            return Ok(None);
+        }
+        Ok(Some(crate::company_logo::CompanyLogoFile {
+            owner_id: self.owner.to_owned(),
+            content_type: self.content_type.to_owned(),
+        }))
+    }
+
+    async fn copy_uploaded_image(
+        &self,
+        _: &str,
+        _: uuid::Uuid,
+        _: &str,
+    ) -> Result<uuid::Uuid, CrmError> {
+        if self.valid_bytes {
+            Ok(uuid::Uuid::from_u128(33))
+        } else {
+            Err(CrmError::InvalidRequest("invalid logo image".into()))
+        }
+    }
+
+    async fn copy_public_image(&self, _: &str, _: &str) -> Result<uuid::Uuid, CrmError> {
+        if let Some(denied) = &self.revoke_on_copy {
+            denied.store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        Ok(uuid::Uuid::from_u128(42))
+    }
+}
+
+#[tokio::test]
+async fn company_logo_requires_owned_valid_raster_image_and_can_reset() {
+    use crate::company_logo::CompanyLogoUpdate;
+    let access = CrmCompanyReceipt::<ViewAccessLevel>::new(
+        EntityAccessReceipt::try_new_authenticated_user(
+            MacroUserIdStr::parse_from_str("macro|user@example.com")
+                .unwrap()
+                .into_owned(),
+            Entity {
+                entity_id: uuid::Uuid::from_u128(1).to_string(),
+                entity_type: EntityType::CrmCompany,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access_core::models::AccessLevel::Edit,
+            },
+        )
+        .unwrap(),
+        uuid::Uuid::from_u128(2),
+        TeamRole::Member,
+    );
+    let repo = StubRepo::default();
+    for (exists, owner, content_type, valid_bytes) in [
+        (false, "macro|user@example.com", "image/png", true),
+        (true, "macro|other@example.com", "image/png", true),
+        (true, "macro|user@example.com", "image/svg+xml", true),
+        (true, "macro|user@example.com", "image/png", false),
+    ] {
+        let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
+            .with_company_logo_images(Arc::new(LogoImages {
+                exists,
+                owner,
+                content_type,
+                valid_bytes,
+                revoke_on_copy: None,
+            }));
+        assert!(matches!(
+            svc.set_company_logo(&access, CompanyLogoUpdate::File(uuid::Uuid::from_u128(3)))
+                .await,
+            Err(CrmError::InvalidRequest(_))
+        ));
+    }
+    assert!(repo.logo_writes.lock().unwrap().is_empty());
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
+        .with_company_logo_images(Arc::new(LogoImages {
+            exists: true,
+            owner: "macro|user@example.com",
+            content_type: "image/png",
+            valid_bytes: true,
+            revoke_on_copy: None,
+        }));
+    svc.set_company_logo(&access, CompanyLogoUpdate::File(uuid::Uuid::from_u128(3)))
+        .await
+        .unwrap();
+    svc.set_company_logo(
+        &access,
+        CompanyLogoUpdate::PublicUrl("https://example.com/logo.png".into()),
+    )
+    .await
+    .unwrap();
+    svc.set_company_logo(&access, CompanyLogoUpdate::Automatic)
+        .await
+        .unwrap();
+    assert_eq!(
+        *repo.logo_writes.lock().unwrap(),
+        [
+            Some(uuid::Uuid::from_u128(33)),
+            Some(uuid::Uuid::from_u128(42)),
+            None
+        ]
+    );
+
+    repo.logo_access_denied
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    assert!(matches!(
+        svc.set_company_logo(&access, CompanyLogoUpdate::Automatic)
+            .await,
+        Err(CrmError::AccessDenied)
+    ));
+    assert_eq!(repo.logo_writes.lock().unwrap().len(), 3);
+}
+
+#[tokio::test]
+async fn company_logo_rechecks_access_after_public_image_import() {
+    let access = CrmCompanyReceipt::<ViewAccessLevel>::new(
+        EntityAccessReceipt::try_new_authenticated_user(
+            MacroUserIdStr::parse_from_str("macro|user@example.com")
+                .unwrap()
+                .into_owned(),
+            Entity {
+                entity_id: uuid::Uuid::from_u128(1).to_string(),
+                entity_type: EntityType::CrmCompany,
+            },
+            EntityPermission::AccessLevel {
+                access_level: entity_access_core::models::AccessLevel::Edit,
+            },
+        )
+        .unwrap(),
+        uuid::Uuid::from_u128(2),
+        TeamRole::Member,
+    );
+    let repo = StubRepo::default();
+    let svc = CrmServiceImpl::new(repo.clone(), NoOpCompanyMetadataResolver)
+        .with_company_logo_images(Arc::new(LogoImages {
+            exists: true,
+            owner: "macro|user@example.com",
+            content_type: "image/png",
+            valid_bytes: true,
+            revoke_on_copy: Some(repo.logo_access_denied.clone()),
+        }));
+    assert!(matches!(
+        svc.set_company_logo(
+            &access,
+            crate::company_logo::CompanyLogoUpdate::PublicUrl(
+                "https://example.com/logo.png".into()
+            )
+        )
+        .await,
+        Err(CrmError::AccessDenied)
+    ));
+    assert!(repo.logo_writes.lock().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn soup_company_hidden_policy_matches_single_company_role_rules() {
+    let svc = service();
+    let company_id = uuid::Uuid::from_u128(99);
+    let member = receipt_with_role(TeamRole::Member);
+    let admin = receipt_with_role(TeamRole::Admin);
+    let owner = receipt_with_role(TeamRole::Owner);
+
+    // Explicit archived listing still rejects plain members with AdminRoleRequired.
+    let err = svc
+        .list_companies_for_soup(
+            &member,
+            "macro|user@example.com",
+            &[company_id],
+            CrmCompanyHiddenFilter::HiddenOnly,
+            None,
+            CrmCompanyListSort::UpdatedAt,
+            None,
+            20,
+        )
+        .await
+        .unwrap_err();
+    assert!(matches!(err, CrmError::AdminRoleRequired));
+
+    // Exact-ID IncludeHidden admits archived rows for admins/owners on bounded
+    // batches (`<= MAX_EXACT_ID_INCLUDE_HIDDEN`), narrows to VisibleOnly for
+    // plain members (no error), and never widens empty-id or oversized lists.
+    let oversized_ids = vec![company_id; crate::companies_repo::MAX_EXACT_ID_INCLUDE_HIDDEN + 1];
+    for (access, ids, requested) in [
+        (
+            &admin,
+            &[company_id][..],
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (
+            &owner,
+            &[company_id][..],
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (
+            &member,
+            &[company_id][..],
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (&admin, &[][..], CrmCompanyHiddenFilter::IncludeHidden),
+        (&owner, &[][..], CrmCompanyHiddenFilter::IncludeHidden),
+        (
+            &admin,
+            oversized_ids.as_slice(),
+            CrmCompanyHiddenFilter::IncludeHidden,
+        ),
+        (&admin, &[][..], CrmCompanyHiddenFilter::HiddenOnly),
+    ] {
+        svc.list_companies_for_soup(
+            access,
+            "macro|user@example.com",
+            ids,
+            requested,
+            None,
+            CrmCompanyListSort::UpdatedAt,
+            None,
+            20,
+        )
+        .await
+        .unwrap();
+    }
+    assert_eq!(
+        *svc.companies_repository
+            .company_hidden_filters
+            .lock()
+            .unwrap(),
+        vec![
+            CrmCompanyHiddenFilter::IncludeHidden,
+            CrmCompanyHiddenFilter::IncludeHidden,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::VisibleOnly,
+            CrmCompanyHiddenFilter::HiddenOnly,
+        ]
+    );
+}
+
+impl crate::contact_phones::ContactPhonesRepository for StubRepo {
+    async fn contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _include_hidden: bool,
+    ) -> Result<Option<Vec<crate::contact_phones::ContactPhone>>, CrmError> {
+        unimplemented!("StubRepo.contact_phones")
+    }
+
+    async fn set_contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _contact_id: &uuid::Uuid,
+        _phones: &[phone_number::PhoneNumber],
+        _include_hidden: bool,
+    ) -> Result<Option<Vec<crate::contact_phones::ContactPhone>>, CrmError> {
+        unimplemented!("StubRepo.set_contact_phones")
+    }
+
+    async fn add_contact_phones(
+        &self,
+        _team_id: &uuid::Uuid,
+        _phones: &[(uuid::Uuid, phone_number::PhoneNumber)],
+        _source: crate::contact_phones::PhoneSource,
+        _include_hidden: bool,
+    ) -> Result<u64, CrmError> {
+        unimplemented!("StubRepo.add_contact_phones")
+    }
+}
+
+#[tokio::test]
+async fn phone_writes_stay_off_until_rollout_and_stop_again_when_disabled() {
+    let rollout = crate::contact_phones::ContactPhonesRollout::default();
+    let svc = service().with_phone_rollout(std::sync::Arc::new(rollout.clone()));
+    let cloned = svc.clone();
+    let team_id = uuid::Uuid::now_v7();
+    let contact = CrmContactReceipt::dangerously_internal(uuid::Uuid::now_v7(), team_id);
+    let team = CrmTeamReceipt::dangerously_internal(team_id);
+    let without_adapter = service();
+    for service in [&svc, &cloned, &without_adapter] {
+        assert!(matches!(
+            service.set_contact_phones(&contact, &[]).await,
+            Err(CrmError::ContactPhonesUnavailable)
+        ));
+        assert!(matches!(
+            service.append_contact_phones(&contact, &[]).await,
+            Err(CrmError::ContactPhonesUnavailable)
+        ));
+        assert!(matches!(
+            service.import_contact_phones(&team, &[]).await,
+            Err(CrmError::ContactPhonesUnavailable)
+        ));
+    }
+    rollout.set(true);
+    // An enabled write reaches validation after the existing contact read.
+    assert!(matches!(
+        cloned
+            .set_contact_phones(&contact, &["invalid".into()])
+            .await,
+        Err(CrmError::InvalidRequest(_))
+    ));
+    rollout.set(false);
+    assert!(matches!(
+        cloned
+            .set_contact_phones(&contact, &["invalid".into()])
+            .await,
+        Err(CrmError::ContactPhonesUnavailable)
+    ));
+}

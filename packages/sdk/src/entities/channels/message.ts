@@ -2,7 +2,13 @@ import type {
   Message as MessageRecord,
   MessageTimelineQuery,
 } from '../../../generated/storage/types.gen';
-import { type RichMessage, type SimpleMention, toBody } from '../../mentions';
+import {
+  type MentionPart,
+  type RichMessage,
+  type SimpleMention,
+  toBody,
+  wrapXml,
+} from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { FavoritableEntity } from '../entity';
@@ -316,11 +322,35 @@ export class Message extends FavoritableEntity<MessageRecord> {
   }
 
   /**
-   * Post a reply in this message's thread.
+   * Post a reply in this message's thread; pass `silent: true` for a routine
+   * update that should notify nobody.
+   *
+   * @param opts.silent - Send no push, email or inbox entry to anyone,
+   *   mentioned people included; the reply still appears in the thread.
    *
    * @write
    */
-  async reply(body: string | RichMessage): Promise<Message> {
-    return this.thread().reply(body);
+  async reply(
+    body: string | RichMessage,
+    opts?: { silent?: boolean },
+  ): Promise<Message> {
+    return this.thread().reply(body, opts);
+  }
+
+  /**
+   * An inline chip linking to this message in its channel.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.channelId,
+        documentName: '',
+        blockName: 'channel',
+        blockParams: { channel_message_id: this.id },
+      }),
+      mention: { entity_type: 'channel', entity_id: this.channelId },
+    };
   }
 }

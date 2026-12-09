@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    WITH batch AS (\n                        SELECT uid, message_id IS NULL AS unreadable\n                        FROM imap_message_locations\n                        WHERE link_id = $1\n                            AND folder_id = $2\n                            AND uid_validity = $3\n                            AND uid > $4\n                            AND vanished_at IS NULL\n                        ORDER BY uid\n                        LIMIT $6\n                    ),\n                    retired AS (\n                        UPDATE imap_message_locations l\n                        SET vanished_at = $5, fresh_since = NULL\n                        FROM batch\n                        WHERE l.link_id = $1\n                            AND l.folder_id = $2\n                            AND l.uid_validity = $3\n                            AND l.uid = batch.uid\n                            AND NOT batch.unreadable\n                        RETURNING 1\n                    ),\n                    deleted AS (\n                        DELETE FROM imap_message_locations l\n                        USING batch\n                        WHERE l.link_id = $1\n                            AND l.folder_id = $2\n                            AND l.uid_validity = $3\n                            AND l.uid = batch.uid\n                            AND batch.unreadable\n                        RETURNING 1\n                    )\n                    SELECT\n                        (SELECT count(*) FROM batch) AS \"seen!\",\n                        (SELECT max(uid) FROM batch) AS \"last\",\n                        (SELECT count(*) FROM retired) AS \"retired!\",\n                        (SELECT count(*) FROM deleted) AS \"deleted!\"\n                    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "seen!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "last",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "retired!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "deleted!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8",
+        "Timestamptz",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "eb69786c2bd3d7b90ad78261a99c8f2657c814afa37858a485e63a7d4bb04963"
+}

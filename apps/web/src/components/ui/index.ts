@@ -20,6 +20,7 @@ export {
   badgeClasses,
   badgeTriggerClasses,
   badgeVariants,
+  CountBadge,
 } from './components/Badge';
 export type {
   ButtonClassOptions,
@@ -149,7 +150,7 @@ export type {
 export { InputGroup, inputGroupVariants } from './components/InputGroup';
 export { InvertUtil } from './components/InvertUtil';
 export { Item, type ItemProps } from './components/Item';
-export { Layer } from './components/Layer';
+export { Layer, LayerScope, MenuLayer } from './components/Layer';
 export { LogoProgress } from './components/LogoProgress';
 export type { NavRowProps } from './components/NavRow';
 export { NavRow } from './components/NavRow';
@@ -177,6 +178,11 @@ export type { RadioGroupProps, RadioGroupSize } from './components/RadioGroup';
 export { RadioGroup } from './components/RadioGroup';
 export { Scroll } from './components/Scroll';
 export type {
+  SecretInputAutocomplete,
+  SecretInputProps,
+} from './components/SecretInput';
+export { SECRET_MASK, SecretInput } from './components/SecretInput';
+export type {
   SelectContentProps,
   SelectIconProps,
   SelectItemIndicatorProps,
@@ -191,6 +197,27 @@ export { Select, selectTriggerClasses } from './components/Select';
 export type { SendButtonProps } from './components/SendButton';
 export { SendButton } from './components/SendButton';
 export { SideNav } from './components/SideNav';
+export type {
+  SkeletonAspect,
+  SkeletonBoxProps,
+  SkeletonCalendarGridProps,
+  SkeletonCircleSize,
+  SkeletonDocPageVariant,
+  SkeletonEditorFrameProps,
+  SkeletonLineProps,
+  SkeletonLineSize,
+  SkeletonListProps,
+  SkeletonListVariant,
+  SkeletonPresetProps,
+  SkeletonRadius,
+  SkeletonRootProps,
+  SkeletonRowProps,
+  SkeletonRowVariant,
+  SkeletonTableProps,
+  SkeletonTextProps,
+  SkeletonWidth,
+} from './components/Skeleton';
+export { Skeleton } from './components/Skeleton';
 export type {
   SliderFillProps,
   SliderRootProps,
@@ -235,6 +262,8 @@ export { Toolbar } from './components/Toolbar';
 export type { TooltipClassOptions } from './components/Tooltip';
 export { Tooltip, tooltipClasses } from './components/Tooltip';
 export { UserMessageBubble } from './components/UserMessageBubble';
+export { RowActionFade } from './RowActionFade';
+export { copyFromMenu } from './utils/announce-copied';
 export { cn } from './utils/classname';
 export type { CtrlJKMenuNavigationOptions } from './utils/menuKeyboardNavigation';
 export {

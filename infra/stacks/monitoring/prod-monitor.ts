@@ -5,8 +5,9 @@ import { alertMessage, RENOTIFY_MINUTES } from './notify';
 
 /**
  * A prod monitor declared in this stack. The rules with a CloudWatch metric
- * also exist in Grafana (infra/stacks/observability/nixos/prod-alerts.nix); keep
- * their thresholds and windows in sync there by hand.
+ * also exist in Grafana (infra/stacks/observability/nixos/grafana-provisioning/prod-alerts.nix); keep
+ * their thresholds and windows in sync there by hand. With `environment: 'dev'`
+ * it is the same monitor over dev's data, named `[DEV]`, that notifies no one.
  */
 export function prodMonitor(
   name: string,
@@ -19,6 +20,8 @@ export function prodMonitor(
     monitorThresholdWindows?: datadog.types.input.MonitorMonitorThresholdWindows;
     /** A critical alert pages on-call through GoAlert. Warnings never page. */
     pages: boolean;
+    /** Defaults to `prod`; a dev monitor stays in Datadog and notifies no one. */
+    environment?: 'prod' | 'dev';
     description: string;
     /** Repository path with a heading anchor, e.g. `docs/runbooks/macrodb.md#memory`. */
     runbook: string;
@@ -28,39 +31,70 @@ export function prodMonitor(
     type?: string;
     /** Attach matching event samples. Needed for Database Monitoring attributes. */
     enableLogsSample?: boolean;
+    /** Evaluate a group only once it has data for the whole window. */
+    requireFullWindow?: boolean;
     /** Overrides for the state-line value text in `alertMessage`. */
     alertDetail?: string;
     warningDetail?: string;
     recoveryDetail?: string;
+    /**
+     * Heartbeats only: alert when the monitor has had no data for this many
+     * minutes. It replaces `onMissingData`, which Datadog treats as a
+     * separate missing-data mode, so the two are never sent together.
+     */
+    noDataTimeframe?: number;
+    /**
+     * Seconds to wait before evaluating, so the newest rollup bucket is
+     * complete: a monitor reads an unfinished bucket as it is.
+     */
+    evaluationDelay?: number;
+    /**
+     * Required by, and only allowed with, a calendar-aligned `current_*`
+     * query: where its cumulative window starts.
+     */
+    evaluationWindow?: datadog.types.input.MonitorSchedulingOptionEvaluationWindow;
   }
 ): datadog.Monitor {
+  const environment = args.environment ?? 'prod';
+  const pages = environment === 'prod' && args.pages;
   return new datadog.Monitor(
     name,
     {
-      name: `[PROD] ${args.title}`,
+      name: `[${environment.toUpperCase()}] ${args.title}`,
       type: args.type ?? 'query alert',
       query: args.query,
       message: alertMessage({
         description: args.description,
         runbook: args.runbook,
         dashboard: args.dashboard,
-        pages: args.pages,
+        pages,
+        environment,
         alertDetail: args.alertDetail,
         warningDetail: args.warningDetail,
         recoveryDetail: args.recoveryDetail,
       }),
-      tags: ['env:prod', `service:${args.service}`],
-      priority: args.pages ? '2' : '3',
+      tags: [`env:${environment}`, `service:${args.service}`],
+      priority: pages ? '2' : '3',
       monitorThresholds: args.monitorThresholds,
       monitorThresholdWindows: args.monitorThresholdWindows,
       renotifyInterval: RENOTIFY_MINUTES,
-      requireFullWindow: false,
-      onMissingData: 'default',
+      requireFullWindow: args.requireFullWindow ?? false,
       includeTags: true,
       notifyAudit: false,
+      ...(args.noDataTimeframe === undefined
+        ? { onMissingData: 'default' }
+        : { notifyNoData: true, noDataTimeframe: args.noDataTimeframe }),
       ...(args.enableLogsSample === undefined
         ? {}
         : { enableLogsSample: args.enableLogsSample }),
+      ...(args.evaluationDelay === undefined
+        ? {}
+        : { evaluationDelay: args.evaluationDelay }),
+      ...(args.evaluationWindow === undefined
+        ? {}
+        : {
+            schedulingOptions: [{ evaluationWindows: [args.evaluationWindow] }],
+          }),
     },
     // The message mentions the GoAlert webhooks, which must exist first.
     { dependsOn: goalertWebhooks }

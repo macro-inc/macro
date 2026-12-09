@@ -1,5 +1,4 @@
 import { taskSourceComposerContext } from '@app/features/task-composer/source-context';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useFlow } from '@app/observability/flow';
 import { globalSplitManager } from '@app/signal/splitLayout';
 import { applyAiOps } from '@block-md/ai-edit/applyAiOps';
@@ -44,10 +43,7 @@ import {
 } from '@core/component/LexicalMarkdown/plugins/popup/popupPlugin';
 import { ScopedPortal } from '@core/component/ScopedPortal';
 import { toast } from '@core/component/Toast/Toast';
-import {
-  ENABLE_MARKDOWN_COMMENTS,
-  enableInlineAiEditing,
-} from '@core/constant/featureFlags';
+import { ENABLE_MARKDOWN_COMMENTS } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
@@ -60,7 +56,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { getScrollParentElement } from '@core/util/scrollParent';
 import CheckIcon from '@icon/system/bold/check-bold.svg?component-solid';
 import SparkleIcon from '@icon/system/bold/sparkle-bold.svg?component-solid';
-import LoadingIcon from '@icon/system/bold/spinner-gap-bold.svg?component-solid';
 import CheckSquareIcon from '@icon/system/regular/check-square.svg?component-solid';
 import GridIcon from '@icon/system/regular/grid-four.svg';
 import LinkIcon from '@icon/system/regular/link.svg?component-solid';
@@ -72,7 +67,7 @@ import {
 import { $getId } from '@macro-inc/lexical-core/plugins/nodeIdPlugin';
 import { Telemetry } from '@macro-inc/observability';
 import { makeResizeObserver } from '@solid-primitives/resize-observer';
-import { Button, SendButton, Toolbar } from '@ui';
+import { Button, SendButton, Spinner, Toolbar } from '@ui';
 import {
   $createTextNode,
   $getSelection,
@@ -205,7 +200,6 @@ export function MarkdownPopup(props: {
     setNativeEditMenuSuppressed(false);
   });
 
-  const inlineAiEditing = useFeatureFlag(enableInlineAiEditing);
   const currentUserId = useUserId();
 
   const [locationCopied, setLocationCopied] = createSignal(false);
@@ -436,8 +430,7 @@ export function MarkdownPopup(props: {
   const shouldShowTableButton = () =>
     Boolean(canEdit() && convertibleListKey());
 
-  const shouldShowEditWithAiButton = () =>
-    inlineAiEditing().enabled && canEdit();
+  const shouldShowEditWithAiButton = () => canEdit();
 
   /** Resolves to the point after the inserted mention, or null if it failed. */
   const insertTaskMention = async (
@@ -700,10 +693,12 @@ export function MarkdownPopup(props: {
                 onClick={handleCreateTask}
                 disabled={isConverting()}
               >
-                <Dynamic
-                  component={isConverting() ? LoadingIcon : CheckSquareIcon}
-                  class="size-4"
-                />
+                <Show
+                  when={isConverting()}
+                  fallback={<CheckSquareIcon class="size-4" />}
+                >
+                  <Spinner size="sm" decorative />
+                </Show>
                 {createTaskLabel()}
               </Toolbar.Button>
             </Show>

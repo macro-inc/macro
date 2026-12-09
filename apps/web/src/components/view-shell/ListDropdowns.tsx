@@ -12,7 +12,14 @@ import ListIcon from '@icon/system/regular/list-bullets.svg';
 import SortIcon from '@icon/system/regular/sort-ascending.svg';
 import GroupIcon from '@icon/system/regular/stack.svg';
 import { Key } from '@solid-primitives/keyed';
-import { Button, ButtonGroup, type ButtonSize, cn, Dropdown } from '@ui';
+import {
+  Button,
+  ButtonGroup,
+  type ButtonSize,
+  CountBadge,
+  cn,
+  Dropdown,
+} from '@ui';
 import {
   type Accessor,
   batch,
@@ -229,6 +236,30 @@ export type ListFilterGroup<
   onOpenChange?: (open: boolean) => void;
 };
 
+/**
+ * A filter group's selection after its menu answers with `ids`: a disabled
+ * option keeps its current state, and an unchanged selection gives
+ * `undefined`, so callers write nothing. Typed entries (`createOption`)
+ * arrive with ids no option lists yet.
+ */
+export function nextGroupSelection<TId extends string>(
+  current: readonly TId[],
+  ids: readonly TId[],
+  options: readonly ListControlOption<TId>[]
+): TId[] | undefined {
+  const optionIds = [
+    ...new Set([...current, ...options.map((option) => option.id), ...ids]),
+  ];
+  const next = optionIds.filter((id) => {
+    if (options.find((option) => option.id === id)?.disabled)
+      return current.includes(id);
+    return ids.includes(id);
+  });
+  const unchanged =
+    next.length === current.length && next.every((id) => current.includes(id));
+  return unchanged ? undefined : next;
+}
+
 export type ListFilterDropdownProps<
   TGroupId extends string,
   TOptionId extends string,
@@ -264,21 +295,6 @@ export type ListFilterDropdownProps<
   contentClass?: string;
   footer?: JSX.Element;
 } & ListDropdownOpenProps;
-
-/**
- * Overlays the number of applied filters on a `ListFilterDropdown` trigger, so
- * a collapsed menu still reveals that the list is filtered. Render it as a
- * sibling of the dropdown inside a `relative` wrapper.
- */
-export function ListFilterCountBadge(props: { count: number }) {
-  return (
-    <Show when={props.count > 0}>
-      <span class="pointer-events-none absolute -top-0.5 right-0 z-10 flex size-4 translate-x-1/2 items-center justify-center rounded-full bg-accent text-xxs font-medium leading-none text-surface">
-        {props.count}
-      </span>
-    </Show>
-  );
-}
 
 function SourcedFilterSubmenu<TId extends string>(props: {
   createSource: SearchableOptionSourceFactory<TId>;
@@ -361,26 +377,14 @@ export function ListFilterDropdown<
     options = group.options
   ) => {
     const current = selectedOptionIds(group);
-    // Typed entries (`createOption`) arrive with ids no option lists yet.
-    const optionIds = [
-      ...new Set([...current, ...options.map((option) => option.id), ...ids]),
-    ];
-    const next = optionIds.filter((id) => {
-      if (options.find((option) => option.id === id)?.disabled)
-        return current.includes(id);
-      return ids.includes(id);
-    });
-    if (
-      next.length === current.length &&
-      next.every((id) => current.includes(id))
-    )
-      return;
+    const next = nextGroupSelection(current, ids, options);
+    if (!next) return;
     if (props.onGroupSelectionChange) {
       props.onGroupSelectionChange(group.id, next);
       return;
     }
     batch(() => {
-      for (const id of optionIds) {
+      for (const id of new Set([...current, ...next])) {
         const selected = next.includes(id);
         if (selected !== current.includes(id))
           props.onSelectionChange(group.id, id, selected);
@@ -403,11 +407,7 @@ export function ListFilterDropdown<
             class={props.class}
           >
             <FilterIcon class="size-4 shrink-0" />
-            <Show when={props.activeCount}>
-              <span class="flex min-w-4 h-4 items-center justify-center rounded-full bg-accent px-1 text-xxs font-medium leading-none text-surface">
-                {props.activeCount}
-              </span>
-            </Show>
+            <CountBadge count={props.activeCount ?? 0} />
           </Dropdown.Trigger>
         }
       >

@@ -15,8 +15,8 @@ export type SmartArtEditOneOfOneeight = {
 List), `hList1` (Horizontal Bullet List), `process1` (Basic
 Process), `chevron1` (Basic Chevron Process), `cycle2` (Basic
 Cycle), `radial1` (Basic Radial), `hierarchy1` (Hierarchy),
-`orgChart1` (Organization Chart), `venn1` (Basic Venn), or
-`pyramid1` (Basic Pyramid); a full id
+`orgChart1` (Organization Chart), `hierarchy4` (Table Hierarchy),
+`venn1` (Basic Venn), or `pyramid1` (Basic Pyramid); a full id
 (`urn:microsoft.com/office/officeart/2005/8/layout/process1`) or
 the display name also works. */
   layout: string;

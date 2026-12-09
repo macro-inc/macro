@@ -2,6 +2,8 @@ import { RadioGroup as KobalteRadioGroup } from '@kobalte/core/radio-group';
 import {
   type ComponentProps,
   createContext,
+  createSignal,
+  onCleanup,
   splitProps,
   useContext,
 } from 'solid-js';
@@ -22,8 +24,25 @@ type ItemIndicatorProps = ComponentProps<
 type ItemLabelProps = ComponentProps<typeof KobalteRadioGroup.ItemLabel>;
 type RadioGroupStyle = { size: RadioGroupSize; variant: RadioGroupVariant };
 
+type RadioTabStopItem = { value: () => string; disabled: () => boolean };
+type RadioTabStops = {
+  isTabStop: (value: string) => boolean;
+  register: (item: RadioTabStopItem) => () => void;
+};
+
 const RadioGroupStyleContext = createContext(
   (): RadioGroupStyle => ({ size: 'md', variant: 'list' })
+);
+// A browser stops Tab once in a radio group, on its checked radio, but focus
+// traps (a dialog's Tab wrap) list every radio as tabbable and would wrap onto
+// an unchecked one. Only the checked radio stays tabbable while it can take
+// focus; a group without one keeps every radio, as the browser does.
+const RadioTabStopsContext = createContext<RadioTabStops>({
+  isTabStop: () => true,
+  register: () => () => {},
+});
+const RadioItemValueContext = createContext<() => string | undefined>(
+  () => undefined
 );
 const radioSizes: Record<
   RadioGroupSize,
@@ -37,16 +56,25 @@ const radioSizes: Record<
 function RadioGroupItem(props: ItemProps) {
   const [local, rest] = splitProps(props, ['class']);
   const style = useContext(RadioGroupStyleContext);
+  const tabStops = useContext(RadioTabStopsContext);
+  onCleanup(
+    tabStops.register({
+      value: () => props.value,
+      disabled: () => props.disabled === true,
+    })
+  );
   return (
-    <KobalteRadioGroup.Item
-      class={cn(
-        'relative inline-flex items-center gap-2 data-disabled:cursor-not-allowed data-disabled:opacity-50',
-        style().variant === 'cards' &&
-          'items-start gap-3 rounded-lg border border-edge-button bg-control p-3 text-ink-muted transition-colors duration-120 motion-reduce:transition-none not-touch:not-data-checked:not-data-disabled:hover:overlay-hover data-checked:overlay-active data-checked:text-ink has-focus-visible:ring-2 has-focus-visible:ring-edge-focus',
-        local.class
-      )}
-      {...rest}
-    />
+    <RadioItemValueContext.Provider value={() => props.value}>
+      <KobalteRadioGroup.Item
+        class={cn(
+          'relative inline-flex items-center gap-2 data-disabled:cursor-not-allowed data-disabled:opacity-50',
+          style().variant === 'cards' &&
+            'items-start gap-3 rounded-lg border border-edge-button bg-control p-3 text-ink-muted transition-colors duration-120 motion-reduce:transition-none not-touch:not-data-checked:not-data-disabled:hover:overlay-hover data-checked:overlay-active data-checked:text-ink has-focus-visible:ring-2 has-focus-visible:ring-edge-focus',
+          local.class
+        )}
+        {...rest}
+      />
+    </RadioItemValueContext.Provider>
   );
 }
 
@@ -68,9 +96,17 @@ function RadioGroupItemIndicator(props: ItemIndicatorProps) {
 function RadioGroupItemControl(props: ItemControlProps) {
   const [local, rest] = splitProps(props, ['class', 'children']);
   const style = useContext(RadioGroupStyleContext);
+  const tabStops = useContext(RadioTabStopsContext);
+  const value = useContext(RadioItemValueContext);
+  const tabIndex = () => {
+    const current = value();
+    return current === undefined || tabStops.isTabStop(current)
+      ? undefined
+      : -1;
+  };
   return (
     <>
-      <KobalteRadioGroup.ItemInput class="peer sr-only" />
+      <KobalteRadioGroup.ItemInput class="peer sr-only" tabIndex={tabIndex()} />
       <KobalteRadioGroup.ItemControl
         class={cn(
           'inline-grid shrink-0 place-items-center rounded-full border border-border-secondary bg-transparent data-checked:border-accent data-checked:bg-accent data-disabled:cursor-not-allowed data-invalid:border-failure',
@@ -116,19 +152,47 @@ function RadioGroupItemLabel(props: ItemLabelProps) {
  */
 export const RadioGroup = Object.assign(
   (props: RadioGroupProps) => {
-    const [local, rest] = splitProps(props, ['class', 'size', 'variant']);
+    const [local, rest] = splitProps(props, [
+      'class',
+      'size',
+      'variant',
+      'onChange',
+    ]);
     const variant = () => local.variant ?? 'list';
+    // Kobalte keeps an uncontrolled group's value to itself.
+    const [chosen, setChosen] = createSignal(rest.defaultValue);
+    const selected = () => (rest.value !== undefined ? rest.value : chosen());
+    const [items, setItems] = createSignal<RadioTabStopItem[]>([]);
+    const tabStops: RadioTabStops = {
+      isTabStop: (value) => {
+        const current = selected();
+        const focusable =
+          rest.disabled !== true &&
+          items().some((item) => item.value() === current && !item.disabled());
+        return !focusable || value === current;
+      },
+      register: (item) => {
+        setItems((list) => [...list, item]);
+        return () => setItems((list) => list.filter((other) => other !== item));
+      },
+    };
     return (
       <RadioGroupStyleContext.Provider
         value={() => ({ size: local.size ?? 'md', variant: variant() })}
       >
-        <KobalteRadioGroup
-          class={cn(
-            variant() === 'cards' ? 'grid gap-2' : 'flex flex-col gap-2',
-            local.class
-          )}
-          {...rest}
-        />
+        <RadioTabStopsContext.Provider value={tabStops}>
+          <KobalteRadioGroup
+            class={cn(
+              variant() === 'cards' ? 'grid gap-2' : 'flex flex-col gap-2',
+              local.class
+            )}
+            onChange={(value) => {
+              setChosen(value);
+              local.onChange?.(value);
+            }}
+            {...rest}
+          />
+        </RadioTabStopsContext.Provider>
       </RadioGroupStyleContext.Provider>
     );
   },

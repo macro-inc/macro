@@ -1,0 +1,184 @@
+diff --git a/crates/entities/entity_registry/AGENTS.md b/crates/entities/entity_registry/AGENTS.md
+index 48636f80f49..c24b3162aa4 100644
+--- a/crates/entities/entity_registry/AGENTS.md
++++ b/crates/entities/entity_registry/AGENTS.md
+@@ -31,4 +31,10 @@ plus the owner-grant policy for what access that owner implies.
+ 
++- The facade preserves root convenience exports and `domain` paths; `axum`
++  and `postgres` still select their adapters, with no default features.
++- Shared write helpers and owning types stay in their existing sibling crates.
++  SQLx owner traits activate in adapters, never through core feature aliases.
++
+ - Depends on: `shared_entity_registry`, `entity_kind`, `model_owner`,
+-  `macro_authorization` (feature `axum`), `bot_id`.
++  `macro_authorization_core` (identity facts), `bot_id`; inbound adds
++  `macro_authorization` (feature `axum`) for extraction.
+ - Used by: `crates/ai/memory`, `crates/ai/agent_tools`, `crates/projects/folder`,
+@@ -47,4 +53,7 @@ plus the owner-grant policy for what access that owner implies.
+ 
+-- `cargo test -p entity_registry` (`SQLX_OFFLINE` unset; requires local
+-  MacroDB — `just setup_macrodb`).
++- `cargo test -p entity_registry_core --all-features` for owner/principal policy.
++- `cargo test -p entity_registry_inbound --all-features` for extraction.
++- `cargo test -p entity_registry_outbound --all-features` with `SQLX_OFFLINE`
++  unset against a verified, dedicated MacroDB instance.
++- `cargo test -p entity_registry --doc` for the facade convenience exports.
+ 
+diff --git a/crates/entities/entity_registry/Cargo.toml b/crates/entities/entity_registry/Cargo.toml
+index add4edc7167..6f6c75420c1 100644
+--- a/crates/entities/entity_registry/Cargo.toml
++++ b/crates/entities/entity_registry/Cargo.toml
+@@ -22 +22,6 @@ entity_registry_outbound = { workspace = true, default-features = false, optiona
+ shared_entity_registry = { workspace = true }
++
++[dev-dependencies]
++entity_kind = { workspace = true }
++model_owner = { workspace = true }
++uuid = { workspace = true }
+diff --git a/crates/entities/entity_registry/core/AGENTS.md b/crates/entities/entity_registry/core/AGENTS.md
+index 0a8e54165be..65594c36f8c 100644
+--- a/crates/entities/entity_registry/core/AGENTS.md
++++ b/crates/entities/entity_registry/core/AGENTS.md
+@@ -11,2 +11,11 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the doma
+ 
++## Scope
++
++- Owns owner-grant expansion, principal choice, and registry read ports.
++- Authentication facts come from `macro_authorization_core::models`; the
++  core never activates credential adapters or extractors.
++- Root convenience exports keep the original nominal shared types.
++- Compatibility feature aliases `axum` and `postgres` activate no adapters
++  or SQLx traits here; the facade and adapters retain those activations.
++
+ ## Checks
+@@ -14 +23,2 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the doma
+ - `cargo check -p entity_registry_core --all-features --tests`
++- `cargo test -p entity_registry_core --all-features`
+diff --git a/crates/entities/entity_registry/core/Cargo.toml b/crates/entities/entity_registry/core/Cargo.toml
+index 85f95759e25..fb842412ee0 100644
+--- a/crates/entities/entity_registry/core/Cargo.toml
++++ b/crates/entities/entity_registry/core/Cargo.toml
+@@ -7,4 +7,4 @@ version = "0.1.0"
+ [features]
+-axum = ["macro_authorization/axum"]
+-postgres = ["model_owner/sqlx"]
++axum = []
++postgres = []
+ 
+@@ -14,4 +14,3 @@ bot_id = { workspace = true }
+ chrono = { workspace = true }
+-entity_kind = { workspace = true }
+-macro_authorization = { workspace = true }
++macro_authorization_core = { workspace = true, default-features = false }
+ model_owner = { workspace = true }
+@@ -23,2 +22,3 @@ uuid = { workspace = true }
+ [dev-dependencies]
++bot_id = { workspace = true, features = ["test-utils"] }
+ harness_id = { workspace = true }
+diff --git a/crates/entities/entity_registry/core/src/creation_principal.rs b/crates/entities/entity_registry/core/src/creation_principal.rs
+index 79c173c6d48..bb8a3f468d6 100644
+--- a/crates/entities/entity_registry/core/src/creation_principal.rs
++++ b/crates/entities/entity_registry/core/src/creation_principal.rs
+@@ -11,3 +11,3 @@ use std::str::ParseBoolError;
+ use bot_id::NonSystemBotId;
+-use macro_authorization::{BotAuthentication, BotScope, MacroAuthorization};
++use macro_authorization_core::models::{BotAuthentication, BotScope, MacroAuthorization};
+ use model_owner::CreationPrincipal;
+diff --git a/crates/entities/entity_registry/core/src/creation_principal/test.rs b/crates/entities/entity_registry/core/src/creation_principal/test.rs
+index 90a0da6ec4d..64bc8dfef06 100644
+--- a/crates/entities/entity_registry/core/src/creation_principal/test.rs
++++ b/crates/entities/entity_registry/core/src/creation_principal/test.rs
+@@ -3,3 +3,3 @@ use bot_id::{BotId, SYSTEM_BOTS};
+ use harness_id::HarnessId;
+-use macro_authorization::{
++use macro_authorization_core::models::{
+     HarnessAuthentication, HarnessAuthorizationOwner, MacroUserAuthentication,
+@@ -19,3 +19,3 @@ fn user() -> MacroUserAuthentication {
+     MacroUserAuthentication {
+-        origin: macro_authorization::CredentialOrigin::Session,
++        origin: macro_authorization_core::models::CredentialOrigin::Session,
+         agent_id: None,
+diff --git a/crates/entities/entity_registry/core/src/lib.rs b/crates/entities/entity_registry/core/src/lib.rs
+index da3541263d4..1cb304cc5e5 100644
+--- a/crates/entities/entity_registry/core/src/lib.rs
++++ b/crates/entities/entity_registry/core/src/lib.rs
+@@ -11,15 +11,3 @@
+ //! [`NewEntityRecord::try_new`] when the caller holds a wide
+-//! [`entity_kind::EntityType`].
+-//!
+-//! ```
+-//! use entity_registry::{NewEntityRecord, Owner, RegisteredEntityType};
+-//! use entity_kind::EntityType;
+-//! use model_owner::OwnerType;
+-//! use uuid::Uuid;
+-//!
+-//! let owner = Owner::parse(OwnerType::User, "macro|hutch@macro.com").unwrap();
+-//! let record = NewEntityRecord::try_new(Uuid::nil(), EntityType::Chat, owner.clone()).unwrap();
+-//! assert_eq!(record.entity_type, RegisteredEntityType::Chat);
+-//! assert!(NewEntityRecord::try_new(Uuid::nil(), EntityType::Initiative, owner).is_err());
+-//! ```
++//! `entity_kind::EntityType`.
+ //!
+@@ -32 +20,12 @@ pub mod ports;
+ pub mod service;
++
++// Keep the registry's existing convenience paths on its owning core as well.
++pub use creation_principal::{CreationPrincipalError, NonUserOwners, resolve_creation_principal};
++pub use models::{EntityRecord, EntityTypeCount};
++pub use owner_grant_policy::OwnerGrantPolicy;
++pub use ports::{BotFacts, EntityRegistryRepository, EntityRegistryService};
++pub use service::EntityRegistryServiceImpl;
++pub use shared_entity_registry::{
++    EntityRegistryError, EntityRegistryResult, InsertOutcome, NewEntityRecord, OwnedPurgeOutcome,
++    Owner, PurgeOwnedEntity, RegisteredEntityType, UnregisteredEntityType, WriteOutcome,
++};
+diff --git a/crates/entities/entity_registry/inbound/AGENTS.md b/crates/entities/entity_registry/inbound/AGENTS.md
+index d4b82820a0b..1119b158f06 100644
+--- a/crates/entities/entity_registry/inbound/AGENTS.md
++++ b/crates/entities/entity_registry/inbound/AGENTS.md
+@@ -11,2 +11,7 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the inbo
+ 
++## Scope
++
++- Owns principal extraction and the original forbidden response mapping.
++- Core resolves owner/principal policy; no constructor or receipt is widened.
++
+ ## Checks
+@@ -14 +19,2 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the inbo
+ - `cargo check -p entity_registry_inbound --all-features --tests`
++- `cargo test -p entity_registry_inbound --all-features`
+diff --git a/crates/entities/entity_registry/outbound/AGENTS.md b/crates/entities/entity_registry/outbound/AGENTS.md
+index 0702e921f24..2d843c09edd 100644
+--- a/crates/entities/entity_registry/outbound/AGENTS.md
++++ b/crates/entities/entity_registry/outbound/AGENTS.md
+@@ -11,2 +11,7 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the outb
+ 
++## Scope
++
++- Owns pool-backed reads and row decoding; owner SQLx traits activate here.
++- Transactional write helpers remain in sibling `entity_registry_db_utils`.
++
+ ## Checks
+@@ -14 +19,3 @@ Part of `entity_registry` (see [the family's AGENTS.md](../AGENTS.md)): the outb
+ - `cargo check -p entity_registry_outbound --all-features --tests`
++- `cargo test -p entity_registry_outbound --all-features` with `SQLX_OFFLINE`
++  unset against a verified, dedicated MacroDB instance.
+diff --git a/crates/entities/entity_registry/src/lib.rs b/crates/entities/entity_registry/src/lib.rs
+index 1c7ddbfe0a4..4a4cceb7789 100644
+--- a/crates/entities/entity_registry/src/lib.rs
++++ b/crates/entities/entity_registry/src/lib.rs
+@@ -7,2 +7,14 @@
+ //! - `entity_registry_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
++//!
++//! ```
++//! use entity_registry::{NewEntityRecord, Owner, RegisteredEntityType};
++//! use entity_kind::EntityType;
++//! use model_owner::OwnerType;
++//! use uuid::Uuid;
++//!
++//! let owner = Owner::parse(OwnerType::User, "macro|hutch@macro.com").unwrap();
++//! let record = NewEntityRecord::try_new(Uuid::nil(), EntityType::Chat, owner.clone()).unwrap();
++//! assert_eq!(record.entity_type, RegisteredEntityType::Chat);
++//! assert!(NewEntityRecord::try_new(Uuid::nil(), EntityType::Initiative, owner).is_err());
++//! ```
+ 

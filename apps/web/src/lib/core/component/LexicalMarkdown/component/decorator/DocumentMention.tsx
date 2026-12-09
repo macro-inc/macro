@@ -1,8 +1,10 @@
+import { useCalendarPreferences } from '@app/features/calendar/utils/preferences';
 import { calendarMentionOpen } from '@app/features/calendar-view/mention-open-target';
+import { calendarMentionTimeLabel } from '@app/features/calendar-view/mention-time-label';
 import { openCalendarEventSplit } from '@app/features/calendar-view/open-calendar-event';
 import { externalChatApi } from '@app/features/external-chat/queries/production-api';
 import { externalChatContent } from '@app/features/external-view/hosted-content';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import {
@@ -28,16 +30,13 @@ import {
   resolveBlockAlias,
   verifyBlockName,
 } from '@core/constant/allBlocks';
-import {
-  ENABLE_BLOCK_IN_BLOCK,
-  enableDatabases,
-} from '@core/constant/featureFlags';
+import { ENABLE_BLOCK_IN_BLOCK } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { canNestBlock } from '@core/orchestrator';
+import { useCurrentDay } from '@core/signal/currentDay';
 import { formatDate } from '@core/util/date';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { parseLocalDate } from '@core/util/local-date';
 import { matches } from '@core/util/match';
 import { openInNewSplitForMention } from '@core/util/openInNewSplit';
 import { ThrownResultError } from '@core/util/result';
@@ -45,6 +44,7 @@ import { useNativeSplitNavigationHandler } from '@core/util/useSplitNavigationHa
 import ArrowsOut from '@icon/system/regular/arrows-out-simple.svg';
 import EyeSlashDuo from '@icon/system/regular/eye-slash.svg';
 import TrashSimple from '@icon/system/regular/trash-simple.svg';
+import WarningIcon from '@icon/system/regular/warning.svg';
 import {
   $convertMentionToCard,
   $isDocumentMentionNode,
@@ -53,6 +53,7 @@ import {
 } from '@macro-inc/lexical-core';
 import { useExternalChatDetailQuery } from '@queries/external-chats';
 import {
+  type AccessiblePreviewItem,
   failedReadAccess,
   type ItemEntity,
   isAccessiblePreviewItem,
@@ -65,7 +66,7 @@ import { useFormDetailQuery } from '@queries/storage/forms';
 import { useSystemSkillsQuery } from '@queries/storage/system-skills';
 import { blockNameToItemType } from '@service-storage/client';
 import { createCallback } from '@solid-primitives/rootless';
-import { Button, Tooltip } from '@ui';
+import { Button, cn, Skeleton, Tooltip } from '@ui';
 import {
   $createTextNode,
   $getNodeByKey,
@@ -73,7 +74,7 @@ import {
   type EditorThemeClasses,
   KEY_ENTER_COMMAND,
 } from 'lexical';
-import type { JSX } from 'solid-js';
+import type { Accessor, JSX } from 'solid-js';
 import {
   createEffect,
   createMemo,
@@ -85,6 +86,7 @@ import {
   Switch,
   useContext,
 } from 'solid-js';
+import { match } from 'ts-pattern';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
 import { useMarkdownHost } from '../../context/MarkdownHostContext';
 import { autoRegister, UPDATE_DOCUMENT_NAME_COMMAND } from '../../plugins';
@@ -93,6 +95,13 @@ import { MentionTooltip } from './MentionTooltip';
 
 // Time threshold for showing fallback state for recently created mentions (1 minute)
 const RECENT_MENTION_THRESHOLD_MS = 1 * 60 * 1000;
+
+type DocumentMentionProps = DocumentMentionDecoratorProps & {
+  /** Dismiss a hosting dialog or sheet after the reference opens a split. */
+  onOpened?: () => void;
+  /** Host-authorized display data; hover previews still load through the shared query. */
+  inlinePreview?: Accessor<AccessiblePreviewItem>;
+};
 
 /**
  * Determine if we should use fallback data for a mention due to stale preview cache.
@@ -108,13 +117,21 @@ function shouldUseFallbackForRecentMention(
   );
 }
 
-function MentionContainer(props: {
+/** A mention's face: an icon and an underlined name, as chips in text show. */
+export function MentionContainer(props: {
   icon: JSX.Element;
   text: JSX.Element;
   collapsed?: boolean;
+  /** Cut the name to one line. An email's name is a whole subject. */
+  singleLine?: boolean;
 }) {
   return (
-    <span class="pointer-events-auto">
+    <span
+      class={cn(
+        'pointer-events-auto',
+        props.singleLine && 'inline-block max-w-full truncate align-bottom'
+      )}
+    >
       <span class="relative top-[0.125em] size-[1em] inline-flex mx-[0.25em]">
         {props.icon}
       </span>
@@ -143,6 +160,7 @@ function SkillSlashText(props: {
   name: string;
   collapsed?: boolean;
   dimmed?: boolean;
+  onOpened?: () => void;
 }) {
   const systemSkills = useSystemSkillsQuery();
   const openSkill = createCallback((e: MouseEvent) => {
@@ -150,12 +168,13 @@ function SkillSlashText(props: {
     // Also keeps the outer mention click handler from opening the skill a
     // second time.
     e.stopPropagation();
-    openDocument(
+    const result = openDocument(
       'skill',
       props.documentId,
       undefined,
       openInNewSplitForMention(e.shiftKey, true)
     );
+    if (result && result.status !== 'unavailable') props.onOpened?.();
   });
   return (
     <span
@@ -179,15 +198,25 @@ function SkillSlashText(props: {
   );
 }
 
-/** Compact start-time label appended to a calendar event mention pill. */
-export function calendarMentionTimeLabel(
-  event: PreviewCalendarEventAccess['event']
-): string | undefined {
-  if (event.time.kind === 'timed') {
-    return formatDate(event.time.startsAt, { showTime: true });
-  }
-  const startDate = parseLocalDate(event.time.startDate);
-  return startDate ? formatDate(startDate) : undefined;
+/** When a calendar event mention starts, after its name, on the person's clock. */
+function CalendarMentionTime(props: {
+  event: PreviewCalendarEventAccess['event'];
+}) {
+  const [calendarPreferences] = useCalendarPreferences();
+  const currentDay = useCurrentDay();
+  return (
+    <Show
+      when={calendarMentionTimeLabel(
+        props.event.time,
+        calendarPreferences.timeFormat,
+        currentDay()
+      )}
+    >
+      {(timeLabel) => (
+        <span class="text-current/50 text-[0.8em]">{` ${timeLabel()}`}</span>
+      )}
+    </Show>
+  );
 }
 
 function MentionAccessories(props: {
@@ -220,6 +249,7 @@ function InlinePreview(props: {
   documentName?: string;
   createdAt?: number;
   isRecentMention: () => boolean;
+  onOpened?: () => void;
 }) {
   const { item, ItemEntityIcon, documentProperties } = props.previewData;
 
@@ -245,7 +275,6 @@ function InlinePreview(props: {
                     <EntityIcon
                       targetType={props.blockName as any}
                       size="fill"
-                      class="animate-pulse"
                     />
                   }
                 >
@@ -260,7 +289,10 @@ function InlinePreview(props: {
                   data-document-name={props.documentName}
                   class="opacity-50"
                 >
-                  <Show when={props.documentName} fallback="Loading...">
+                  <Show
+                    when={props.documentName}
+                    fallback={<MentionNameSkeleton />}
+                  >
                     {(name) => name().replaceAll('\n', ' ').trim()}
                   </Show>
                   <MentionAccessories
@@ -270,6 +302,7 @@ function InlinePreview(props: {
                 </span>
               }
               collapsed={props.collapsed}
+              singleLine={props.blockName === 'email'}
             />
           }
         >
@@ -278,6 +311,7 @@ function InlinePreview(props: {
             name={props.documentName ?? ''}
             collapsed={props.collapsed}
             dimmed
+            onOpened={props.onOpened}
           />
         </Show>
       </Match>
@@ -316,6 +350,7 @@ function InlinePreview(props: {
                 </span>
               }
               collapsed={props.collapsed}
+              singleLine={props.blockName === 'email'}
             />
           }
         >
@@ -323,6 +358,7 @@ function InlinePreview(props: {
             documentId={props.entity.id}
             name={props.documentName ?? ''}
             collapsed={props.collapsed}
+            onOpened={props.onOpened}
           />
         </Show>
       </Match>
@@ -367,15 +403,7 @@ function InlinePreview(props: {
                     </Show>
                     <Show when={matches(item(), isCalendarEventPreviewItem)}>
                       {(calendarItem) => (
-                        <Show
-                          when={calendarMentionTimeLabel(calendarItem().event)}
-                        >
-                          {(timeLabel) => (
-                            <span class="text-current/50 text-[0.8em]">
-                              {` ${timeLabel()}`}
-                            </span>
-                          )}
-                        </Show>
+                        <CalendarMentionTime event={calendarItem().event} />
                       )}
                     </Show>
                     <MentionAccessories
@@ -383,7 +411,7 @@ function InlinePreview(props: {
                       blockParams={props.blockParams}
                     />
                     <Show when={props.blockName === 'task'}>
-                      <Suspense>
+                      <Suspense fallback={null}>
                         <InlineTaskProperties
                           taskId={accessibleItem().id}
                           previewProperties={documentProperties()}
@@ -393,6 +421,7 @@ function InlinePreview(props: {
                   </span>
                 }
                 collapsed={props.collapsed}
+                singleLine={props.blockName === 'email'}
               />
             }
           >
@@ -400,6 +429,7 @@ function InlinePreview(props: {
               documentId={accessibleItem().id}
               name={accessibleItem().name}
               collapsed={props.collapsed}
+              onOpened={props.onOpened}
             />
           </Show>
         )}
@@ -414,7 +444,63 @@ function InlinePreview(props: {
   );
 }
 
-export function DocumentMention(props: DocumentMentionDecoratorProps) {
+/** A placeholder's text, by the kind of item to pick ("Missing document"). */
+export function missingItemText(kind: string): string {
+  return match(kind)
+    .with(
+      'document',
+      'md',
+      'pdf',
+      'canvas',
+      'code',
+      'image',
+      'write',
+      'spreadsheet',
+      'video',
+      () => t('markdownEditor.missingDocument')
+    )
+    .with('channel', () => t('markdownEditor.missingChannel'))
+    .with('project', () => t('markdownEditor.missingFolder'))
+    .with('initiative', () => t('markdownEditor.missingProject'))
+    .with('task', () => t('markdownEditor.missingTask'))
+    .with('email', 'email_thread', () => t('markdownEditor.missingEmail'))
+    .with('chat', () => t('markdownEditor.missingChat'))
+    .with('agent', () => t('markdownEditor.missingConversation'))
+    .with('company', 'crm_company', () => t('markdownEditor.missingCompany'))
+    .with('contact', 'crm_contact', () => t('markdownEditor.missingContact'))
+    .with('database', () => t('markdownEditor.missingDatabase'))
+    .with('call', () => t('markdownEditor.missingCall'))
+    .otherwise(() => t('markdownEditor.missingItem'));
+}
+
+/**
+ * A placeholder where an item has to be picked (`blockName: "missing"`,
+ * its name the item's kind): a routine made from someone's template keeps one
+ * for each of their items the viewer can't open. It reads "Missing document"
+ * in red, never the author's item, and opens nothing.
+ */
+function MissingMention(props: { id: string; kind: string }) {
+  return (
+    <span
+      class="pointer-events-auto rounded-sm text-failure"
+      data-missing-field={props.id}
+      data-document-id={props.id}
+    >
+      <span class="relative top-[0.125em] mx-[0.25em] inline-flex size-[1em]">
+        <WarningIcon />
+      </span>
+      <span class="underline decoration-dashed decoration-[max(1px,0.1em)] underline-offset-[0.125em]">
+        {missingItemText(props.kind)}
+      </span>
+    </span>
+  );
+}
+
+export function DocumentMention(props: DocumentMentionProps) {
+  if (props.blockName === 'missing')
+    return (
+      <MissingMention id={props.documentId} kind={props.documentName ?? ''} />
+    );
   if (props.blockName === 'routine' || props.blockName === 'automation') {
     return <RoutineMention {...props} />;
   }
@@ -612,13 +698,13 @@ function detailUnavailable(detail: {
   return access;
 }
 
-function RoutineMention(props: DocumentMentionDecoratorProps) {
+function RoutineMention(props: DocumentMentionProps) {
   const lexicalWrapper = useContext(LexicalWrapperContext);
   if (lexicalWrapper?.skipPreviewFetch) return <RoutineLink {...props} />;
   return <PreviewedRoutineMention {...props} />;
 }
 
-function PreviewedRoutineMention(props: DocumentMentionDecoratorProps) {
+function PreviewedRoutineMention(props: DocumentMentionProps) {
   const { item } = useItemPreviewData(() => ({
     id: props.documentId,
     type: 'routine',
@@ -676,9 +762,7 @@ function PreviewedRoutineMention(props: DocumentMentionDecoratorProps) {
  * Routine references use their saved label, else the routine's own name;
  * routines have no hover preview.
  */
-function RoutineLink(
-  props: DocumentMentionDecoratorProps & { resolvedName?: string }
-) {
+function RoutineLink(props: DocumentMentionProps & { resolvedName?: string }) {
   const name = () =>
     props.documentName?.replaceAll('\n', ' ').trim() ||
     props.resolvedName?.replaceAll('\n', ' ').trim() ||
@@ -686,12 +770,13 @@ function RoutineLink(
   const open = (event: MouseEvent | KeyboardEvent) => {
     event.preventDefault();
     event.stopPropagation();
-    openDocument(
+    const result = openDocument(
       'routine',
       props.documentId,
       undefined,
       openInNewSplitForMention(event.shiftKey, true)
     );
+    if (result && result.status !== 'unavailable') props.onOpened?.();
   };
   return (
     <Tooltip label={name()} as="span" disabled={!props.collapsed}>
@@ -713,7 +798,7 @@ function RoutineLink(
 }
 
 /** Databases have their own permission-checked metadata, not a document preview. */
-function DatabaseMention(props: DocumentMentionDecoratorProps) {
+function DatabaseMention(props: DocumentMentionProps) {
   const wrapper = useContext(LexicalWrapperContext);
   const [editable, setEditable] = createSignal(
     wrapper?.editor.isEditable() ?? false
@@ -724,10 +809,7 @@ function DatabaseMention(props: DocumentMentionDecoratorProps) {
         setEditable(value);
       })
     );
-  const enabled = useFeatureFlag(enableDatabases);
-  const detail = useDatabaseDetailQuery(() =>
-    enabled().enabled ? props.documentId : undefined
-  );
+  const detail = useDatabaseDetailQuery(() => props.documentId);
   const name = () =>
     detail.isSuccess ? detail.data.database.name : props.documentName;
   const expand = (event: MouseEvent) => {
@@ -758,18 +840,17 @@ function DatabaseMention(props: DocumentMentionDecoratorProps) {
               />
             }
             collapsed={props.collapsed}
-            onOpen={(event) =>
-              openDocument(
+            onOpen={(event) => {
+              const result = openDocument(
                 'database',
                 props.documentId,
                 props.blockParams,
                 openInNewSplitForMention(event.shiftKey, true)
-              )
-            }
+              );
+              if (result && result.status !== 'unavailable') props.onOpened?.();
+            }}
           />
-          <Show
-            when={enabled().enabled && editable() && wrapper?.isInteractable()}
-          >
+          <Show when={editable() && wrapper?.isInteractable()}>
             <Button
               variant="ghost"
               size="icon-xs"
@@ -804,7 +885,7 @@ function DatabaseMention(props: DocumentMentionDecoratorProps) {
  * A form: its icon and name, from its own detail, which respondents can read.
  * Opens for every recipient; the forms flag gates authoring only.
  */
-function FormMention(props: DocumentMentionDecoratorProps) {
+function FormMention(props: DocumentMentionProps) {
   const detail = useFormDetailQuery(() => props.documentId);
   const name = () =>
     detail.isSuccess ? detail.data.form.name : props.documentName;
@@ -826,14 +907,15 @@ function FormMention(props: DocumentMentionDecoratorProps) {
             />
           }
           collapsed={props.collapsed}
-          onOpen={(event) =>
-            openDocument(
+          onOpen={(event) => {
+            const result = openDocument(
               'form',
               props.documentId,
               props.blockParams,
               openInNewSplitForMention(event.shiftKey, true)
-            )
-          }
+            );
+            if (result && result.status !== 'unavailable') props.onOpened?.();
+          }}
         />
       }
     >
@@ -858,7 +940,7 @@ function FormMention(props: DocumentMentionDecoratorProps) {
  * inside External; a viewer the chat isn't shared with sees it as
  * unavailable.
  */
-function ExternalChatMention(props: DocumentMentionDecoratorProps) {
+function ExternalChatMention(props: DocumentMentionProps) {
   const { openWithSplit } = useSplitLayout();
   const userId = useUserId();
   const detail = useExternalChatDetailQuery(
@@ -883,11 +965,15 @@ function ExternalChatMention(props: DocumentMentionDecoratorProps) {
             />
           }
           collapsed={props.collapsed}
-          onOpen={(event) =>
-            openWithSplit(externalChatContent(props.documentId), {
-              preferNewSplit: openInNewSplitForMention(event.shiftKey, true),
-            })
-          }
+          onOpen={(event) => {
+            const result = openWithSplit(
+              externalChatContent(props.documentId),
+              {
+                preferNewSplit: openInNewSplitForMention(event.shiftKey, true),
+              }
+            );
+            if (result && result.status !== 'unavailable') props.onOpened?.();
+          }}
         />
       }
     >
@@ -898,7 +984,7 @@ function ExternalChatMention(props: DocumentMentionDecoratorProps) {
   );
 }
 
-function SkillDocumentMention(props: DocumentMentionDecoratorProps) {
+function SkillDocumentMention(props: DocumentMentionProps) {
   const systemSkills = useSystemSkillsQuery();
   return (
     <Switch>
@@ -925,26 +1011,38 @@ function SkillDocumentMention(props: DocumentMentionDecoratorProps) {
  * in code, not documents, so there is nothing to preview-fetch and nothing to
  * open — the pill never navigates.
  */
-function SystemSkillMention(
-  props: DocumentMentionDecoratorProps & { name: string }
-) {
+function SystemSkillMention(props: DocumentMentionProps & { name: string }) {
   return (
     <SkillSlashText
       documentId={props.documentId}
       name={props.name}
       collapsed={props.collapsed}
+      onOpened={props.onOpened}
     />
   );
 }
 
+/** A mention's name before its preview loads, inline in the text. */
+function MentionNameSkeleton() {
+  return (
+    <Skeleton.Root
+      label={t('documentLoading.preview')}
+      class="inline-flex align-middle"
+    >
+      <Skeleton.Line size="sm" class="w-[8ch]" />
+    </Skeleton.Root>
+  );
+}
+
 /** Lightweight mention display that skips all backend fetches. Uses only the stored name. */
-export function DocumentMentionStatic(props: DocumentMentionDecoratorProps) {
+export function DocumentMentionStatic(props: DocumentMentionProps) {
   if (props.blockName === 'skill') {
     return (
       <SkillSlashText
         documentId={props.documentId}
         name={props.documentName ?? ''}
         collapsed={props.collapsed}
+        onOpened={props.onOpened}
       />
     );
   }
@@ -961,6 +1059,7 @@ export function DocumentMentionStatic(props: DocumentMentionDecoratorProps) {
         </Show>
       }
       collapsed={props.collapsed}
+      singleLine={props.blockName === 'email'}
       text={
         <span
           data-document-mention="true"
@@ -968,7 +1067,9 @@ export function DocumentMentionStatic(props: DocumentMentionDecoratorProps) {
           data-block-name={props.blockName}
           data-document-name={props.documentName}
         >
-          {(props.documentName || 'Loading...').replaceAll('\n', ' ').trim()}
+          <Show when={props.documentName} fallback={<MentionNameSkeleton />}>
+            {(name) => name().replaceAll('\n', ' ').trim()}
+          </Show>
           <MentionAccessories
             blockName={verifyBlockName(props.blockName)}
             blockParams={props.blockParams}
@@ -979,7 +1080,7 @@ export function DocumentMentionStatic(props: DocumentMentionDecoratorProps) {
   );
 }
 
-function DocumentMentionInner(props: DocumentMentionDecoratorProps) {
+function DocumentMentionInner(props: DocumentMentionProps) {
   const currentBlockId = useMaybeBlockId();
   const currentBlockName = useMarkdownHost() ?? useMaybeBlockName();
 
@@ -1031,7 +1132,7 @@ function DocumentMentionInner(props: DocumentMentionDecoratorProps) {
     return baseEntity;
   };
 
-  const previewData = useItemPreviewData(itemEntity);
+  const previewData = useItemPreviewData(itemEntity, props.inlinePreview);
   const { item } = previewData;
 
   const isSelectedAsNode = createMemo(() => {
@@ -1051,7 +1152,15 @@ function DocumentMentionInner(props: DocumentMentionDecoratorProps) {
   });
 
   const [previewCardOpen, setPreviewCardOpen] = createSignal(false);
+  const [previewTrigger, setPreviewTrigger] = createSignal<HTMLElement>();
   const [previewSheetOpen, setPreviewSheetOpen] = createSignal(false);
+
+  // An event's card holds what can be done with the meeting (Ask to join,
+  // Add to calendar, Join), which a keyboard has to reach too.
+  const previewTakesKeyboard =
+    !editor &&
+    !isTouchDevice() &&
+    verifyBlockName(props.blockName) === 'calendar';
 
   const calendarOpen = createMemo(() =>
     verifyBlockName(props.blockName) === 'calendar'
@@ -1091,20 +1200,24 @@ function DocumentMentionInner(props: DocumentMentionDecoratorProps) {
     const target = calendarOpen();
     if (target?.kind === 'calendar') {
       fireAndForget(
-        openCalendarEventSplit({
-          ...target.target,
-          openInNewSplit: openInNewSplitForMention(e?.shiftKey, e != null),
-        }),
+        (async () => {
+          const opened = await openCalendarEventSplit({
+            ...target.target,
+            openInNewSplit: openInNewSplitForMention(e?.shiftKey, e != null),
+          });
+          if (opened) props.onOpened?.();
+        })(),
         'document-mention'
       );
       return;
     }
-    openDocument(
+    const result = openDocument(
       resolvedBlockName(),
       props.documentId,
       props.blockParams,
       openInNewSplitForMention(e?.shiftKey, e != null)
     );
+    if (result && result.status !== 'unavailable') props.onOpened?.();
   });
 
   if (editor) {
@@ -1182,7 +1295,8 @@ function DocumentMentionInner(props: DocumentMentionDecoratorProps) {
   // Native listeners: inside an editable editor (the agent and chat
   // composers) the shell stops click propagation before Solid's delegated
   // handlers run, which left the chip inert there.
-  const navHandlers = useNativeSplitNavigationHandler<HTMLSpanElement>((e) => {
+  const openIfReady = (e: MouseEvent | KeyboardEvent) => {
+    e.preventDefault();
     e.stopPropagation();
     const i = item();
     if (
@@ -1193,10 +1307,13 @@ function DocumentMentionInner(props: DocumentMentionDecoratorProps) {
     ) {
       open(e);
     }
-  });
+  };
+  const navHandlers =
+    useNativeSplitNavigationHandler<HTMLSpanElement>(openIfReady);
 
   // One set of preview props for the hover card and the touch sheet.
   const previewContentProps: DocumentPreviewContentProps = {
+    onOpened: () => props.onOpened?.(),
     get delete() {
       return editor?.isEditable() ? deleteMention : undefined;
     },
@@ -1259,6 +1376,21 @@ function DocumentMentionInner(props: DocumentMentionDecoratorProps) {
         open={previewCardOpen()}
         onOpenChange={setPreviewCardOpen}
         keepOpenOnTriggerPress={showsPreviewOnOpen()}
+        triggerRef={setPreviewTrigger}
+        keyboard={previewTakesKeyboard}
+        triggerOnClick={editor ? undefined : openIfReady}
+        // A modal makes previews outside its content inert.
+        portalMount={
+          previewTrigger()?.closest<HTMLElement>('[role="dialog"]') ?? undefined
+        }
+        triggerOnKeyDown={
+          editor
+            ? undefined
+            : (event) => {
+                if (event.key === 'Enter') openIfReady(event);
+              }
+        }
+        triggerClass={editor ? undefined : 'rounded-xs focus-visible:bg-active'}
         trigger={
           <span class="relative">
             <span
@@ -1283,6 +1415,7 @@ function DocumentMentionInner(props: DocumentMentionDecoratorProps) {
                     documentName={props.documentName}
                     createdAt={props.createdAt}
                     isRecentMention={isRecentMention}
+                    onOpened={props.onOpened}
                   />
                 </Match>
               </Switch>

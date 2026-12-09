@@ -1,5 +1,6 @@
 mod calendar_event_forward;
 mod calendar_invitations;
+pub(crate) mod draft_reply;
 pub(crate) mod read_receipts;
 use anyhow::Context;
 use axum::Router;
@@ -19,6 +20,8 @@ mod email;
 // Misc
 pub(crate) mod context;
 pub(crate) mod gmail;
+mod imap;
+mod imap_settings;
 mod internal;
 mod middleware;
 mod outlook;
@@ -51,12 +54,42 @@ pub(crate) async fn setup_and_serve(state: ApiContext) -> anyhow::Result<()> {
 /// Builds the complete production HTTP surface without opening a listener.
 pub(crate) fn app(state: ApiContext) -> Router {
     let correlation = state.correlation.clone();
-    let traced_api = traced(api_router(state.clone()).with_state(state).layer(
-        axum::middleware::from_fn_with_state(correlation, agent_correlation::inbound::propagate),
-    ));
+    let authorization = state.authorization_state.clone();
+    let traced_api = traced(
+        // Inside compression, so it reads the handler's JSON.
+        hide_sign_in_emails_from_programs(
+            api_router(state.clone()).with_state(state),
+            authorization,
+        )
+        .layer(axum::middleware::from_fn_with_state(
+            correlation,
+            agent_correlation_inbound::propagate,
+        )),
+    );
     let health = health::router();
     mount_at_root_and_prefix(traced_api.merge(health)).merge(swagger_ui())
 }
+
+/// A program reads Macro's own sign-in emails only redacted: one that read
+/// the code could sign in as the user. A person's responses pass unchanged.
+fn hide_sign_in_emails_from_programs<S: Clone + Send + Sync + 'static>(
+    router: Router<S>,
+    authorization: macro_authorization_inbound::MacroAuthorizationState<
+        context::AuthorizationService,
+    >,
+) -> Router<S> {
+    router.layer(axum::middleware::from_fn(move |request, next| {
+        macro_authorization_inbound::rewrite_program_json(
+            authorization.clone(),
+            request,
+            next,
+            email_types::sign_in_email::hide_sign_in_emails,
+        )
+    }))
+}
+
+#[cfg(test)]
+mod sign_in_email_test;
 
 /// Wraps the API in the request id, server span, CORS and compression layers.
 /// The server span is the shared INFO-level `http.request` span that adopts an
@@ -87,6 +120,8 @@ fn swagger_ui() -> Router {
 }
 
 fn api_router(state: ApiContext) -> Router<ApiContext> {
+    let agent_mailboxes = state.agent_mailbox_router_state();
+    let mail_admin = state.mail_admin_router_state();
     Router::new()
         .route(
             "/email/threads/{thread_id}/calendar-invitations",
@@ -104,10 +139,39 @@ fn api_router(state: ApiContext) -> Router<ApiContext> {
             "/email/threads/{thread_id}/read-receipts",
             axum::routing::get(read_receipts::thread),
         )
+        .route(
+            "/email/threads/{thread_id}/draft-reply",
+            axum::routing::post(draft_reply::draft),
+        )
+        .route(
+            "/email/threads/{thread_id}/draft-reply/origins",
+            axum::routing::get(draft_reply::origins),
+        )
+        .route(
+            "/email/draft-reply/settings",
+            axum::routing::get(draft_reply::get_settings).put(draft_reply::put_settings),
+        )
         // Fetched by recipients' mail clients, so it takes no credentials.
         .route("/opens/{token}", axum::routing::get(read_receipts::pixel))
         .nest("/email", email::router(state))
         .nest("/gmail", gmail::router())
         .nest("/outlook", outlook::router())
-        .nest("/internal", internal::router())
+        .nest("/email/links", imap::router())
+        .nest(
+            "/internal",
+            internal::router()
+                .route(
+                    "/threads/{thread_id}/draft-reply",
+                    axum::routing::post(draft_reply::draft_ahead),
+                )
+                .nest(
+                "/agent-mailboxes",
+                agent_mailbox_inbound::axum_router::internal_agent_mailbox_router(agent_mailboxes),
+            ),
+        )
+        // `POST /internal/admin/mail`: the teammates control plane's `mail`
+        // area, forwarded by agent_harness_service.
+        .merge(agent_mailbox_inbound::admin_router::mail_admin_router(
+            mail_admin,
+        ))
 }

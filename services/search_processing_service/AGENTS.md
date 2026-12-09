@@ -1,63 +1,50 @@
 # search_processing_service (sps)
 
-## What it is
-
-Powers Search: a hexagonal service owning the search-event pipeline. Indexes
-calls, agent sessions, documents, emails, and other entities into
-OpenSearch, and exposes backfill HTTP routes for each.
-
-## Start here
-
-- `README.md`: the authoritative guide — architecture diagram, Kafka delivery
-  contract, agent-session indexing/rollout, backfill routes table, and
-  running/monitoring instructions. Read it before changing this service.
-- `src/domain/service.rs` + `src/domain/ports.rs`: the `BackfillService`
-  orchestrator — the single inbound contract for HTTP handlers.
-- `src/inbound/kafka_consumer.rs`: live event decoding, ordering, commit, and
-  retry logic.
-- `src/process/`: indexing logic shared by the SQS and Kafka inbound adapters.
-- `src/api/internal/backfill.rs`: the backfill HTTP handlers (thin
-  pass-throughs to the orchestrator).
-
-## Scope
-
-- Owns: OpenSearch indexing for calls, agent sessions, documents, emails,
-  channels, and other search entities; their Kafka/SQS ingestion and HTTP
-  backfill routes.
-- Not here: OpenSearch client/index mapping primitives → `crates/opensearch_client`;
-  agent-session fold/transcript assembly → `crates/folds/agent_fold`.
+The search-event pipeline that indexes calls, agent sessions, documents,
+emails, channels and more into OpenSearch, plus backfill routes. The
+[README](README.md) is the authoritative guide (Kafka delivery contract, email
+indexing fence, rollout, backfills): read it before changing this.
 
 ## Checks
 
-- From repo root, `SQLX_OFFLINE` unset:
-  `cargo test -p search_processing_service --no-default-features --features processing,service`
-- `cargo test -p agent_fold` and `cargo test -p opensearch_client` for the
-  crates it depends on most.
-- With local OpenSearch on `localhost:9200`:
-  `cargo test -p opensearch_client empty_index_accepts_both_authors -- --ignored`
-  (creates/deletes only a scratch index).
+- `cargo test -p search_processing_service --no-default-features --features processing,service`
+- `cargo test -p agent_fold_core`, `cargo test -p opensearch_client`; with local
+  OpenSearch on port 9200, `empty_index_accepts_both_authors -- --ignored`.
 
 ## Gotchas
 
-- Deployment never creates OpenSearch indices/aliases — provision and verify
-  the alias manually first (README "Agent-session indexing and rollout").
-- Kafka offsets commit on in-memory handoff, not after OpenSearch write —
-  there is a crash-loss window; recovery is the backfill routes, not replay.
-- Full-scan backfills page by UUID, not `modified_at`, and cannot discover
-  already-deleted IDs — target specific IDs for those.
-- Run `POST /internal/backfill/email-attachment-status` on an environment only
-  after the `is_email_attachment` mapping is applied there, and check
-  `_cat/allocation` disk headroom first. It is throttled (`docs_per_second`,
-  default 100), stops on a 429 or cluster block with status `stopped`, and
-  resumes with `after_document_id` set to the job's `cursor`. Each update
-  reindexes the parent, so it also repairs documents written before the
-  mapping existed (README "Email attachment status").
-- `is_email_attachment` is written on every full parent index, from
-  `document_email`, and turned off by `document.email_attachments_released`
-  (one bulk update for the batch's trashed and kept documents). A full index
-  that read the link just before the release and lands after it leaves the
-  parent true until its next full index.
-
-## Related
-
-- Docs: this directory's `README.md` · Rules: `.agents/rules/rust/architecture.md`
+- Deploys never create OpenSearch indices or aliases; provision them first.
+- Offsets commit on in-memory handoff (a crash can lose events; backfills
+  recover). A handler returns its error, never logs and succeeds, or the
+  failure counts as indexed and is never replayed.
+- Workers report each record they start and finish once per delivery; a stop
+  commits back to the first unstarted record. Never rewind to a started one,
+  or a poison record retries on every stop.
+- Each lane (`email`, `live`) is its own group member; a topic added to
+  `DeclaredMacroEvent` joins one lane's `declare_topics!`. A full worker channel
+  stalls its lane: never shard thread events by mailbox.
+- `coalescible_reread_key` takes only kinds whose handler rereads the whole
+  entity; `changes_search_index` drops no-op events before any reread claim.
+- Freshness metric names and closed tag sets (never ids) are the Search
+  dashboard's contract; the scaling metric is the infra stack's.
+- Cached Kafka watermarks survive reassignment; confirm unset positions with fresh fetch progress.
+- A Word document with a live copy (DSS `live-word-blocks`, owner flag
+  `docx-live-export`) is indexed from its paragraphs, `node_id`
+  `block:<id>` (`DocxNodeId`); without one, from its converted PDF by page.
+  The web reads both through `decodeDocxSearchNode`; change them together.
+- Index channel messages and agent prompts through
+  `with_pastes_as_content`, or `<m-paste>` text is lost.
+- Every `emails` write goes through `EmailIndexService` with an `external_gte`
+  version from its lease, reading the primary. A refused write is
+  `refused_stale`, not a failure; the index needs `gc_deletes` 15m.
+- One-thread reindexes page by date and id, never offset.
+- Decide Trash/Junk/deleted from mailbox facts (`excluded_from_search`), never
+  labels: Outlook has no system labels.
+- Inbox removal follows its OpenSearch delete task in the background; never
+  await it on a worker.
+- Full-scan backfills can't find deleted ids; target ids, or use the
+  `deleted-chat-messages` backfill (a dry run unless `"dry_run": false`).
+- Every backfill writer takes a `BackfillGate` permit; never gate the live
+  Kafka path or a function it shares.
+- Run the `email-attachment-status` backfill only after the
+  `is_email_attachment` mapping is applied and disk headroom checked.

@@ -43,9 +43,14 @@ export interface EditPointsOptions {
   onExit?: () => void;
 }
 
-/** Whether a shape's points can be edited: drawn shapes and text boxes. */
+/**
+ * Whether a shape's points can be edited: drawn shapes and text boxes, but
+ * not placeholders (PowerPoint greys Edit Points out for them: a freeform
+ * would no longer follow its layout).
+ */
 export function canEditPoints(shape: ShapeOutline | undefined): boolean {
-  return shape?.kind === 'shape' || shape?.kind === 'text';
+  if (!shape || shape.placeholder !== undefined) return false;
+  return shape.kind === 'shape' || shape.kind === 'text';
 }
 
 export function createEditPoints(options: EditPointsOptions) {

@@ -24,6 +24,7 @@ import { useAgentSession } from '../context/AgentSessionContext';
 export function AgentSessionHeader(props: {
   session: AgentSessionResponse | undefined;
   header: AgentSessionHeaderState;
+  onDelete: (id: string) => void;
 }) {
   const { sessionId, metadata } = useAgentSession();
   const { actions } = props.header;
@@ -32,6 +33,7 @@ export function AgentSessionHeader(props: {
     <>
       <SplitHeaderLeft>
         <StaticSplitLabel
+          weight="normal"
           icon={
             <ProviderIcon
               model={metadata()?.model ?? props.session?.model}
@@ -64,6 +66,7 @@ export function AgentSessionHeader(props: {
       </SplitHeaderRight>
 
       <BlockToolbar
+        onDelete={props.onDelete}
         trailing={
           <Show when={props.header.entity()}>
             <ShareTrigger onClick={props.header.openShare} id={sessionId()} />

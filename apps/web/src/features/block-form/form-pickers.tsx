@@ -13,6 +13,7 @@ import Plus from '@icon/system/regular/plus.svg';
 import X from '@icon/system/regular/x.svg';
 import { useDatabaseTableChanges } from '@queries/storage/databases-sync';
 import { Checkbox, cn, Input } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createSignal, For, Show } from 'solid-js';
 import { match } from 'ts-pattern';
 import type {
@@ -192,7 +193,7 @@ export function FormRelationPicker(props: RelationPickerProps) {
       >
         <Show
           when={!source().loading() || source().rows().length > 0}
-          fallback={<p class="px-1 text-xs text-ink-muted">Loading rows…</p>}
+          fallback={<Skeleton.List label="Loading rows" count={3} />}
         >
           <ul
             class="flex max-h-56 flex-col overflow-y-auto"

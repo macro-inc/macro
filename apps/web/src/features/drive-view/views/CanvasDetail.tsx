@@ -1,6 +1,7 @@
 import { AskMacroButton } from '@app/features/chat/ChatWithAgentButton';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { CanvasDocument } from '@block-canvas/component/CanvasDocument';
+import { useDecksOffered } from '@block-canvas/component/use-decks-offered';
 import { HeaderActionGroup } from '@components/app/HeaderActionGroup';
 import { SidePanel } from '@components/app/side-panel';
 import {
@@ -10,6 +11,7 @@ import {
 } from '@core/component/SharePermissions';
 import { createFileDownload } from '@core/util/createFileDownload';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { invalidateDocumentLoadBundle } from '@queries/storage/documentLoad/documentLoadBundle';
 import { useSearchParams } from '@solidjs/router';
 import { err, ok } from 'neverthrow';
 import type { Accessor, JSX } from 'solid-js';
@@ -72,6 +74,7 @@ export function CanvasDetailDocument(props: {
   children?: (context: CanvasDetailContext) => JSX.Element;
 }) {
   const [searchParams] = useSearchParams();
+  const decksOffered = useDecksOffered();
   const canEdit = () =>
     hasPermissions(
       getPermissions(props.data.userAccessLevel),
@@ -103,6 +106,7 @@ export function CanvasDetailDocument(props: {
         file={props.data.file}
         shared={props.data.shared}
         canEdit={canEdit()}
+        decks={decksOffered()}
         locationParams={searchParams}
       >
         {(content, state) => (
@@ -124,6 +128,7 @@ export function CanvasDetail(props: {
 }) {
   return (
     <FileDetailLoadGate
+      recover={invalidateDocumentLoadBundle}
       documentId={props.documentId}
       entityType="canvas"
       label="canvas"

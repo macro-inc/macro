@@ -7,6 +7,7 @@ import type {
 } from '@service-storage/graphql/generated/graphql';
 import { describe, expect, it, vi } from 'vitest';
 import { ALL_INBOX_ROW_TYPES } from '../core/inbox-filters';
+import { describeInboxCard } from '../primitives/describe-row';
 import { rowEntity } from '../primitives/row-entity';
 import { commentNotification, inboxEntry } from '../tests/wire';
 import {
@@ -14,7 +15,9 @@ import {
   encodeInboxScope,
   toInboxClear,
   toInboxGroup,
+  toRowType,
 } from './decode';
+import { parseInboxClearUpdate } from './inbox-clear-update';
 
 // Row mapping imports allBlocks, which loads every block module; one of them
 // opens a websocket that jsdom rejects after the test ends.
@@ -43,6 +46,7 @@ const threadRowEntry = () =>
       {
         id: 'channel:ch-a#thread:root',
         rowType: 'CHANNEL_THREAD',
+        alsoListedAs: [],
         revision: 'rev',
         latestAt: '2026-02-01T10:09:00Z',
         unseen: true,
@@ -324,6 +328,30 @@ describe('toInboxGroup', () => {
     });
   });
 
+  it('reads the kinds a row is also listed under, skipping ones this build does not know', () => {
+    const [row] =
+      toInboxGroup(
+        inboxEntry({
+          docId: 'doc-a',
+          sortAt: '2026-02-01T10:09:00Z',
+          rows: [
+            {
+              id: 'document:doc-a#top_level',
+              rowType: 'DISCUSSION_MENTION',
+              alsoListedAs: [
+                'DISCUSSION_MESSAGES',
+                'SUGGESTION' as NotificationInboxRowType,
+              ],
+              latestAt: '2026-02-01T10:09:00Z',
+            },
+          ],
+        })
+      )?.rows ?? [];
+
+    expect(row?.type).toBe('discussion_mention');
+    expect(row?.alsoListedAs).toEqual(['discussion_messages']);
+  });
+
   it('drops an entry without a valid place', () => {
     expect(
       toInboxGroup(inboxEntry({ docId: 'doc-a', sortAt: 'never', rows: [] }))
@@ -355,10 +383,35 @@ describe('encodeInboxScope', () => {
     });
   });
 
-  it('reads every row, new types included, when every type is chosen', () => {
-    expect(encodeInboxScope({ rowTypes: ALL_INBOX_ROW_TYPES })).toEqual({
-      rowTypes: [],
-    });
+  it('reads the CRM email sharing row by its own kind, and asks for it as email', () => {
+    expect(toRowType('CRM_EMAIL_SHARING_CHANGED')).toBe(
+      'email_sharing_changed'
+    );
+    // A server without the newer kind would refuse a page or clear naming it.
+    expect(
+      encodeInboxScope({ rowTypes: ['email', 'email_sharing_changed'] })
+    ).toEqual({ rowTypes: ['EMAIL'] });
+    expect(
+      encodeClearScope({
+        rowTypes: ['email_sharing_changed'],
+        unreadOnly: false,
+      })
+    ).toEqual({ rowTypes: ['EMAIL'] });
+  });
+
+  it('reads every row, new types included, only with no category selection', () => {
+    expect(
+      encodeInboxScope({ rowTypes: ALL_INBOX_ROW_TYPES, allKinds: true })
+    ).toEqual({ rowTypes: [] });
+  });
+
+  it('keeps every known kind explicit when every category is selected', () => {
+    const scope = encodeInboxScope({ rowTypes: ALL_INBOX_ROW_TYPES });
+    // Passwords requests add a kind; CRM email sharing is asked for as email.
+    expect(scope.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length);
+    expect(scope.rowTypes).toContain('EMAIL');
+    expect(scope.rowTypes).toContain('PASSWORD_ACCESS_REQUESTED');
+    expect(scope.rowTypes).not.toContain('CRM_EMAIL_SHARING_CHANGED');
   });
 
   it('narrows the inbox to the chosen rows', () => {
@@ -369,7 +422,11 @@ describe('encodeInboxScope', () => {
 
   it('asks the server for unread rows only when the scope is unread', () => {
     expect(
-      encodeInboxScope({ rowTypes: ALL_INBOX_ROW_TYPES, unreadOnly: true })
+      encodeInboxScope({
+        rowTypes: ALL_INBOX_ROW_TYPES,
+        allKinds: true,
+        unreadOnly: true,
+      })
     ).toEqual({ rowTypes: [], unreadOnly: true });
   });
 });
@@ -400,7 +457,8 @@ describe('encodeClearScope', () => {
 
   it('names every kind it takes, never an empty or missing list', () => {
     const every = encodeClearScope({ rowTypes: ALL_INBOX_ROW_TYPES });
-    expect(every.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length + 1);
+    expect(every.rowTypes).toHaveLength(ALL_INBOX_ROW_TYPES.length);
+    expect(every.rowTypes).not.toContain('CRM_EMAIL_SHARING_CHANGED');
     expect(
       encodeClearScope({ rowTypes: ALL_INBOX_ROW_TYPES, unreadOnly: true })
     ).toEqual({ rowTypes: every.rowTypes, unreadOnly: true });
@@ -459,6 +517,7 @@ describe('toInboxGroup for a runtime', () => {
         {
           id: 'harness:0198a4cc-e138-7670-a308-a6b766602712#access_requested:r-1',
           rowType: 'ACCESS_REQUESTED',
+          alsoListedAs: [],
           revision: 'rev',
           latestAt: '2026-02-01T10:09:00Z',
           unseen: true,
@@ -529,6 +588,7 @@ describe('toInboxGroup for a team', () => {
         {
           id: 'team:0198a4cc-e138-7670-a308-a6b766602799#password_access_requested:request-1',
           rowType: 'ACCESS_REQUESTED',
+          alsoListedAs: [],
           revision: 'rev',
           latestAt: '2026-02-01T10:09:00Z',
           unseen: true,
@@ -580,5 +640,96 @@ describe('toInboxGroup for a team', () => {
         ],
       },
     });
+  });
+});
+
+const ID = '0193b1ea-a542-7589-893b-2b4a509c1e76';
+
+describe('parseInboxClearUpdate', () => {
+  it('reads the clear a hint names, as an object or as JSON text', () => {
+    const hint = { clearId: ID, status: 'applying', revision: 2 };
+    expect(parseInboxClearUpdate(hint)).toBe(ID);
+    expect(parseInboxClearUpdate(JSON.stringify(hint))).toBe(ID);
+  });
+
+  it('ignores what is not a hint', () => {
+    expect(parseInboxClearUpdate({ clearId: 'everything' })).toBeUndefined();
+    expect(parseInboxClearUpdate('not json')).toBeUndefined();
+    expect(parseInboxClearUpdate(null)).toBeUndefined();
+  });
+});
+
+it('retains who joined and how when a team join arrives through the inbox feed', () => {
+  const teamId = '019a0000-0000-7000-8000-0000000000aa';
+  const time = '2026-11-25T00:00:00Z';
+  const group = toInboxGroup({
+    groupId: 'team-joined',
+    sortAt: time,
+    entity: {
+      __typename: 'GraphqlSoupTeam',
+      entityType: 'TEAM',
+      id: teamId,
+      teamName: 'Example team',
+      ownerId: 'macro|owner@example.com',
+      displayName: null,
+      cacheProjection: null,
+      frecencyScore: null,
+      isFavorited: false,
+    },
+    rows: [
+      {
+        id: 'team-joined-row',
+        rowType: 'TEAM_MEMBER_JOINED',
+        alsoListedAs: [],
+        threadId: null,
+        latestAt: time,
+        revision: 'revision',
+        unseen: true,
+        count: 1,
+        actor: null,
+        actions: [{ kind: 'OPEN', url: null, targetId: null }],
+        notifications: [
+          {
+            __typename: 'GraphqlNotification',
+            id: 'team-joined-notification',
+            eventType: 'team_member_joined',
+            createdAt: time,
+            updatedAt: time,
+            viewedAt: null,
+            senderId: null,
+            entityId: teamId,
+            entityType: 'TEAM',
+            targetEntityType: 'TEAM',
+            sent: true,
+            state: 'UNSEEN',
+            metadata: {
+              __typename: 'GraphqlTeamMemberJoinedMetadata',
+              teamMemberJoinedTeamId: teamId,
+              teamMemberJoinedTeamName: 'Example team',
+              teamMemberJoinedMemberId: 'macro|member@example.com',
+              teamMemberJoinedMemberName: null,
+              teamMemberJoinedJoinMethod: 'DOMAIN_AUTO_JOIN',
+            },
+          },
+        ],
+      },
+    ],
+  });
+
+  const row = group?.rows[0];
+  if (!row || row.type === 'other')
+    throw new Error('Expected a known team-join inbox row');
+  expect(encodeClearScope({ rowTypes: [row.type] })).toEqual({
+    rowTypes: ['TEAM_MEMBER_JOINED'],
+  });
+  expect(
+    describeInboxCard(row, {
+      senderName: () => undefined,
+      userName: () => undefined,
+    })
+  ).toEqual({
+    who: 'member@example.com joined',
+    what: 'Example team',
+    body: 'Joined automatically by email domain',
   });
 });

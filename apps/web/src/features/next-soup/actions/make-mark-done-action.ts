@@ -9,17 +9,12 @@ import { toast } from '@core/component/Toast/Toast';
 import type { HotkeyGroup } from '@core/hotkey/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
-import ArrowCounterClockwise from '@icon/system/regular/arrow-counter-clockwise.svg?component-solid';
 import type { NotificationSource } from '@notifications';
 import {
   type NotificationEntityRef,
   toNotificationEntityRef,
 } from '@queries/notification/entity-mutations';
-import {
-  type UndoHandle,
-  useMutationUndoContext,
-  useUndoableMutation,
-} from '@queries/undo';
+import { type UndoHandle, useMutationUndoContext } from '@queries/undo';
 import { useMutation } from '@tanstack/solid-query';
 import type {
   EntityActionListState,
@@ -31,6 +26,9 @@ import {
   doneEntityKey,
 } from './graphql-done-operation';
 import type { MarkDoneDelegate, PreparedMarkDone } from './mark-done-delegate';
+import { createMarkedDoneNotice } from './marked-done-notice';
+import { movesOnWithout, stayOnOpenEntity } from './open-entity';
+import { focusRestoredRow } from './restore-row-focus';
 
 // Valid list views where the mark done should be allowed to run
 const VALID_MARK_DONE_LIST_VIEWS: `${ListView}-${string}`[] = [
@@ -84,7 +82,8 @@ type MarkDoneVariables = {
   notificationIds: string[];
   /** Entity-wide targets used only by the initial committed mark-done. */
   notificationEntities: NotificationEntityRef[];
-  restoreFocus?: () => void;
+  /** `undone` settles once the Undo's write has, for rows it brings back. */
+  restoreFocus?: (undone?: Promise<unknown>) => void;
   /** Suppress the "Marked as done" toast, e.g. for send-triggered mark done
    *  where it would replace the send toast. */
   silent?: boolean;
@@ -94,11 +93,14 @@ type MarkDoneVariables = {
   /** Navigates the view back to the marked entity on undo, when marking done
    *  navigated away to the next item. */
   navigateBack?: () => void;
+  /** Undo leaves focus where it is: the done left the list on the entity it
+   *  shows open. */
+  keepFocusOnUndo?: boolean;
 };
 
 type MarkDoneExecuteOpts = Pick<
   MarkDoneVariables,
-  'silent' | 'onUndoHandle' | 'navigateBack'
+  'silent' | 'onUndoHandle' | 'navigateBack' | 'keepFocusOnUndo'
 >;
 
 type MarkDoneExecuteWithSoupOpts = MarkDoneExecuteOpts & {
@@ -108,8 +110,45 @@ type MarkDoneExecuteWithSoupOpts = MarkDoneExecuteOpts & {
 
 type ToastVariables = Pick<
   MarkDoneVariables,
-  'entities' | 'restoreFocus' | 'silent' | 'onUndoHandle' | 'navigateBack'
+  | 'entities'
+  | 'restoreFocus'
+  | 'silent'
+  | 'onUndoHandle'
+  | 'navigateBack'
+  | 'keepFocusOnUndo'
 >;
+
+/** Undo puts the cursor back on the row it was on before the done. */
+function restoreFocusTo(soup: EntityActionListState, rowId: string) {
+  // A grouped row that comes back under another group has a new id.
+  const entityId = soup.items.get(rowId)?.original.id;
+  const listed = () =>
+    soup.items.get(rowId)?.id ??
+    (entityId === undefined ? undefined : soup.items.get(entityId)?.id);
+  return (undone?: Promise<unknown>) =>
+    fireAndForget(
+      focusRestoredRow({
+        listed,
+        cursor: soup.focus.id,
+        focus: soup.focus.set,
+        undone,
+      }),
+      'next-soup'
+    );
+}
+
+/** Undo hands the keyboard back to the list, unless the done kept it open. */
+function refocusListAfterUndo(variables: ToastVariables) {
+  if (variables.keepFocusOnUndo) return;
+  fireAndForget(restoreSoupFocus(variables.entities[0]?.id), 'next-soup');
+}
+
+/** Puts the cursor, the keyboard and the preview back where the done left. */
+function returnAfterUndo(variables: ToastVariables, undone?: Promise<unknown>) {
+  variables.restoreFocus?.(undone);
+  refocusListAfterUndo(variables);
+  variables.navigateBack?.();
+}
 
 type DelegatedMarkDoneVariables = ToastVariables & {
   prepared: PreparedMarkDone;
@@ -117,61 +156,36 @@ type DelegatedMarkDoneVariables = ToastVariables & {
   undo: { current?: () => Promise<void> };
 };
 
-/** Shows rows a delegated done hid; replaced by each redo. */
-type DelegatedMarkDoneContext = { show: () => void };
+type DelegatedMarkDoneContext = {
+  /** Shows rows a delegated done hid; replaced by each redo. */
+  show: () => void;
+  /** Settles once the latest commit lands, which an earlier Undo waits for;
+   *  replaced by each redo. */
+  commit: PendingDoneUndo;
+  committed: boolean;
+  handle?: UndoHandle;
+};
 
-/** The "Marked as done" toast with Undo for a delegated done, and focus
- * restoration on undo. */
-function delegatedDoneUndoLifecycle(
-  handle: UndoHandle,
-  variables: ToastVariables
+/** Reverses a delegated done once its commit lands. Rows hidden before the
+ *  commit show only then, or the list's removal of them would hide them again. */
+async function reverseDelegatedDone(
+  variables: DelegatedMarkDoneVariables,
+  context: DelegatedMarkDoneContext,
+  committed: boolean
 ) {
-  variables.onUndoHandle?.(handle);
-  const firstEntityId = variables.entities[0]?.id;
-  const count = variables.entities.length;
-  const message =
-    count > 1
-      ? t('entityActions.toastMarkedDoneCount', { count })
-      : t('entityActions.toastMarkedDone');
-  let toastId: number | undefined;
+  if (!(await context.commit.result)) return;
+  await variables.undo.current?.();
+  if (!committed) context.show();
+}
 
-  const showToast = () => {
-    if (variables.silent) return;
-    toastId = toast.success(message, {
-      dismissStyle: 'icon',
-      actionLayout: 'inline',
-      actions: [
-        {
-          label: t('entityActions.undo'),
-          icon: ArrowCounterClockwise,
-          onClick: () => {
-            fireAndForget(
-              handle.undo({
-                onError: () =>
-                  toast.failure(t('entityActions.toastUndoFailed')),
-              }),
-              'next-soup'
-            );
-          },
-        },
-      ],
-      duration: 3_000,
-      stack: true,
-      hideOnMobile: true,
-    });
-  };
-
-  showToast();
-
-  return {
-    onUndone: () => {
-      if (toastId !== undefined) toast.dismiss(toastId);
-      variables.restoreFocus?.();
-      fireAndForget(restoreSoupFocus(firstEntityId), 'next-soup');
-      variables.navigateBack?.();
-    },
-    onRedone: showToast,
-  };
+/** The notice's Undo: reverses that done, saying so when it can't. */
+function undoFromNotice(handle: UndoHandle) {
+  fireAndForget(
+    handle.undo({
+      onError: () => toast.failure(t('entityActions.toastUndoFailed')),
+    }),
+    'next-soup'
+  );
 }
 
 /** Says what was saved: rows that stayed open, or only their notifications. */
@@ -217,6 +231,8 @@ function createPendingDoneUndo(): PendingDoneUndo {
 type MarkDoneContext = {
   operation: GraphqlDoneOperation;
   pendingUndo: PendingDoneUndo;
+  /** Settles once the latest redo's write does, which an Undo waits for. */
+  redone?: Promise<unknown>;
   registration?: {
     handle: UndoHandle;
     dismiss: () => void;
@@ -249,17 +265,12 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     variables: MarkDoneVariables,
     context: MarkDoneContext
   ) => {
-    const firstEntityId = variables.entities[0]?.id;
-    let toastId: number | undefined;
     let disposed = false;
-    const dismiss = () => {
-      if (toastId !== undefined) toast.dismiss(toastId);
-    };
+    const notice = createMarkedDoneNotice(() => undoFromNotice(handle));
+    const dismiss = notice.dismiss;
     const restoreFocus = () => {
       dismiss();
-      variables.restoreFocus?.();
-      fireAndForget(restoreSoupFocus(firstEntityId), 'next-soup');
-      variables.navigateBack?.();
+      returnAfterUndo(variables);
     };
     const showToast = () => {
       if (variables.silent || disposed) return;
@@ -267,28 +278,8 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       const failed = context.operation.hasFailures();
       const partial = failed || context.operation.hasNoopRows();
       const message = markDoneToastMessage(total, context.operation);
-      toastId = (partial ? toast.alert : toast.success)(message, {
-        dismissStyle: 'icon',
-        actionLayout: 'inline',
-        actions: [
-          {
-            label: t('entityActions.undo'),
-            icon: ArrowCounterClockwise,
-            onClick: () => {
-              fireAndForget(
-                handle.undo({
-                  onError: () =>
-                    toast.failure(t('entityActions.toastUndoFailed')),
-                }),
-                'next-soup'
-              );
-            },
-          },
-        ],
-        duration: 3_000,
-        stack: true,
-        hideOnMobile: true,
-      });
+      if (partial) notice.alert(message);
+      else notice.show(message);
     };
     const stackHandle = pushUndo({
       label: 'Mark Done',
@@ -298,12 +289,21 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
         // Display and focus reverse now; the write must wait for exact IDs.
         restoreFocus();
         if (!(await context.pendingUndo.result)) return;
+        await context.redone;
         await context.operation.undo();
       },
       redo: async () => {
         context.operation.reapply();
-        await context.operation.redo();
+        const redone = context.operation.redo();
+        context.redone = Promise.allSettled([redone]);
+        try {
+          await redone;
+        } catch (err) {
+          dismiss();
+          throw err;
+        }
       },
+      redoAppliesAtOnce: true,
       onRedone: showToast,
     });
     const handle: UndoHandle = {
@@ -365,41 +365,104 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
     })
   );
 
+  // Announced as the rows hide, like the entity path. An Undo before the
+  // commit lands brings the rows back only once its reversal has landed too:
+  // shown earlier, the list's removal of the committed rows would hide them
+  // again until then.
+  const registerDelegatedUndo = (
+    variables: DelegatedMarkDoneVariables,
+    context: DelegatedMarkDoneContext
+  ) => {
+    const count = variables.entities.length;
+    let disposed = false;
+    const notice = createMarkedDoneNotice(() => undoFromNotice(handle));
+    const dismiss = notice.dismiss;
+    const showToast = () => {
+      if (variables.silent || disposed) return;
+      notice.show(
+        count > 1
+          ? t('entityActions.toastMarkedDoneCount', { count })
+          : t('entityActions.toastMarkedDone')
+      );
+    };
+    const stackHandle = pushUndo({
+      label: 'Mark Done',
+      undo: async () => {
+        dismiss();
+        const committed = context.committed;
+        if (committed) context.show();
+        const undone = reverseDelegatedDone(variables, context, committed);
+        // Before the write lands, so a key pressed meanwhile keeps its row.
+        returnAfterUndo(variables, undone);
+        await undone;
+      },
+      redo: async () => {
+        const show = variables.prepared.hide();
+        const commit = createPendingDoneUndo();
+        context.show = show;
+        context.commit = commit;
+        context.committed = false;
+        try {
+          const { undo } = await variables.prepared.commit();
+          variables.undo.current = undo;
+        } catch (err) {
+          dismiss();
+          show();
+          commit.finish(false);
+          throw err;
+        }
+        context.committed = true;
+        commit.finish(true);
+      },
+      redoAppliesAtOnce: true,
+      onRedone: showToast,
+    });
+    const handle: UndoHandle = {
+      ...stackHandle,
+      dispose: () => {
+        disposed = true;
+        stackHandle.dispose();
+        dismiss();
+      },
+    };
+    context.handle = handle;
+    hotkeyGroup?.addDisposer(handle.dispose);
+    showToast();
+    variables.onUndoHandle?.(handle);
+  };
+
   // Rows of a delegating list complete as that list's items: hidden at
   // once, committed and undone through the delegate.
-  const delegatedMutation = useUndoableMutation<
+  const delegatedMutation = useMutation<
     void,
     Error,
     DelegatedMarkDoneVariables,
     DelegatedMarkDoneContext
   >(() => ({
-    hotkeyGroup,
-    onMutate: (variables) => ({ show: variables.prepared.hide() }),
+    onMutate: (variables) => {
+      const context: DelegatedMarkDoneContext = {
+        show: variables.prepared.hide(),
+        commit: createPendingDoneUndo(),
+        committed: false,
+      };
+      registerDelegatedUndo(variables, context);
+      return context;
+    },
     mutationFn: async (variables) => {
       const { undo } = await variables.prepared.commit();
       variables.undo.current = undo;
     },
+    onSuccess: (_data, _variables, context) => {
+      if (!context) return;
+      context.committed = true;
+      context.commit.finish(true);
+    },
     onError: (_err, _variables, context) => {
+      context?.handle?.dispose();
       context?.show();
+      context?.commit.finish(false);
       toast.failure(t('entityActions.toastMarkDoneFailed'));
     },
-    undoFn: async (variables, context) => {
-      context?.show();
-      await variables.undo.current?.();
-    },
-    redoFn: async (variables, context) => {
-      const show = variables.prepared.hide();
-      if (context) context.show = show;
-      try {
-        const { undo } = await variables.prepared.commit();
-        variables.undo.current = undo;
-      } catch (err) {
-        show();
-        throw err;
-      }
-    },
-    undoLabel: 'Mark Done',
-    onPushed: delegatedDoneUndoLifecycle,
   }));
 
   const canExecute = (entity: EntityData): boolean => {
@@ -434,7 +497,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
 
   const execute = async (
     entities: EntityData[],
-    restoreFocus?: () => void,
+    restoreFocus?: (undone?: Promise<unknown>) => void,
     opts?: MarkDoneExecuteOpts
   ): Promise<void> => {
     // Skip already-done emails so a mixed selection (e.g. done + not-done rows
@@ -458,6 +521,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
         silent: opts?.silent,
         onUndoHandle: opts?.onUndoHandle,
         navigateBack: opts?.navigateBack,
+        keepFocusOnUndo: opts?.keepFocusOnUndo,
       });
       return;
     }
@@ -514,6 +578,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       silent: opts?.silent,
       onUndoHandle: opts?.onUndoHandle,
       navigateBack: opts?.navigateBack,
+      keepFocusOnUndo: opts?.keepFocusOnUndo,
     });
   };
 
@@ -531,6 +596,7 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
 
     const focusedIdBeforeMarkDone = opts?.anchorKey ?? soup.focus.id();
     const markedEntityIds = new Set(targets.map((entity) => entity.id));
+    const movesOnBeforeFold = movesOnWithout(soup, markedEntityIds);
     const adjacentRow = (direction: 1 | -1) => {
       let previousCandidateIndex: number | undefined;
 
@@ -561,15 +627,48 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
       ? (soup.items.get(opts.nextEntityId) ?? fallbackNextRow)
       : fallbackNextRow;
 
+    let folded = false;
     if (soup.collapseEntity.shouldCollapse()) {
       const collapse = soup.collapseEntity.callback();
       if (collapse) {
         await Promise.all(targets.map((entity) => collapse(entity.id)));
+        folded = true;
       }
     }
 
+    // A row opened while the rows fold is the one the list shows. With
+    // nothing open by then (a closed preview, a keyboard move's preview still
+    // due), the list goes on as it was when the done began.
+    const movesOn = soup.openEntity?.()
+      ? movesOnWithout(soup, markedEntityIds)
+      : movesOnBeforeFold;
+
+    // Only a delegating list keeps rows on purpose; elsewhere a row still
+    // listed now is about to leave with the next read.
+    const unfoldKept = () => {
+      if (!folded) return;
+      unfoldKeptRows(
+        soup,
+        targets.filter(
+          (entity) => options.delegate?.()?.canComplete(entity) !== undefined
+        )
+      );
+    };
+
+    if (!movesOn) {
+      // Other rows than the open one went: the open row, its preview and
+      // undo all stay where they are.
+      stayOnOpenEntity(soup, markedEntityIds);
+      try {
+        await execute(targets, undefined, { ...opts, keepFocusOnUndo: true });
+      } finally {
+        unfoldKept();
+      }
+      return;
+    }
+
     const restoreFocus = focusedIdBeforeMarkDone
-      ? () => soup.focus.set(focusedIdBeforeMarkDone)
+      ? restoreFocusTo(soup, focusedIdBeforeMarkDone)
       : undefined;
 
     soup.selection.clear();
@@ -600,8 +699,33 @@ export const makeMarkDoneAction = (options: MakeMarkDoneOptions) => {
             })
         : undefined);
 
-    await execute(targets, restoreFocus, { ...opts, navigateBack });
+    try {
+      await execute(targets, restoreFocus, { ...opts, navigateBack });
+    } finally {
+      unfoldKept();
+    }
   };
 
   return { canExecute, execute, executeWithSoup };
 };
+
+/**
+ * Unfolds the rows a done folded away that the list still shows once the done
+ * settles: own work the feed keeps in place, or rows a failed done restored.
+ * Lists key swipe rows their own way, so `expandEntity` takes entity ids.
+ */
+function unfoldKeptRows(
+  soup: EntityActionListState,
+  entities: readonly EntityData[]
+) {
+  const expand = soup.expandEntity?.callback();
+  if (!expand) return;
+  const listed = new Set<string>();
+  for (let index = 0; index < soup.items.count(); index++) {
+    const row = soup.items.at(index);
+    if (row) listed.add(row.original.id);
+  }
+  for (const entity of entities) {
+    if (listed.has(entity.id)) expand(entity.id);
+  }
+}

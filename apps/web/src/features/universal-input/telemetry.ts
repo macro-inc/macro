@@ -10,6 +10,8 @@ type DraftTrace = {
   intent?: Intent;
   readyRevision: number;
   readyIntent?: Intent;
+  /** The revision whose inference came back with a restored draft. */
+  restoredRevision?: number;
   readyValid: boolean;
   firstType: boolean;
   firstFields: boolean;
@@ -111,6 +113,10 @@ export function createInputTelemetry(
         draft.intent = event.intent;
         draft.span.setAttr('input.length', event.length);
         draft.span.setAttr('input.revision', event.revision);
+        if (event.restoredInference) {
+          draft.restoredRevision = event.revision;
+          draft.span.setAttr('input.restored_inference', true);
+        }
         break;
       case 'queue':
         if (event.observation.action === 'started') {
@@ -190,6 +196,8 @@ export function createInputTelemetry(
           draft.readyValid = event.valid;
           measure(draft, 'universal_input.fields_ready', {
             'input.valid': event.valid,
+            'input.restored_inference':
+              draft.restoredRevision === event.revision,
             'input.fields_ready_ms': performance.now() - draft.changed,
             'input.first_form': !draft.firstFields,
             'input.first_form_ms': performance.now() - draft.started,

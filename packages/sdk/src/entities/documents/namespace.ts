@@ -42,6 +42,9 @@ function toBlob(content: FileContent): Blob {
  * Change the text of an existing Markdown document or task body in place, with `document.edit(instructions)` in code or the `EditDocument` tool where code isn't available. Never recreate the document or upload its Markdown to change its text. PDF, Word and other uploaded files can't be edited this way.
  *
  * When a program already holds the exact new Markdown, as an integration syncing from another system does, read `document.contentWithRevision()` and write with `document.setContent(markdown, {expectedRevision})`: the write lands only if nobody changed the document since the read, and throws `DocumentChangedError` otherwise, so read again and reapply instead of overwriting.
+ *
+ * `document.content()`, `contentWithRevision()` and `initiative.description()` return Macro's lossless Markdown: people, documents, dates and other chips, tables, images and equations are `<m-*>` tags with a JSON body, such as `<m-user-mention>{"userId":"…"}</m-user-mention>` for a person and `<m-table>` for a table. To write text back, take it and its revision from one `contentWithRevision()` read, and copy every tag you are not changing exactly as you read it: an edited tag changes its chip, and a dropped one deletes it.
+ *
  * ## Uploaded Office and design files
  *
  * Edit an uploaded Word file with `readWord()` then `editWord(operations)`, and a PowerPoint deck with `readPresentation()` then `editPresentation(operations)` (or `copyPresentation()` for a new deck): both address paragraphs, slides and shapes by the ids the read reports. Read Figma, Photoshop and Illustrator files with `readDesign()`, `readPhotoshop()` and `readIllustrator()`; they can't be edited. Never rebuild these files from `bytes()`.
@@ -297,6 +300,48 @@ export class DocumentNamespace {
   }
 
   /**
+   * Create an empty PowerPoint deck.
+   *
+   * It is 16:9, with the Office theme, the standard layouts (Title Slide,
+   * Title and Content, Section Header, Two Content, Comparison, Title Only,
+   * Blank and more) and one empty Title Slide. It is saved before this returns: keep it even when
+   * filling it fails. Fill it with `editPresentation` (read its ids with
+   * `readPresentation` first) and check it with `renderPresentation`.
+   *
+   * @example Create a deck and fill its title slide.
+   * ```js
+   * const deck = await macro.documents.createPresentation({ name: 'Q4 review' });
+   * const outline = await deck.readPresentation();
+   * // "Slide 1 (id 256) ... shape 2 ... ctrTitle ... shape 3 ... subTitle"
+   * await deck.editPresentation([
+   *   { op: 'setText', slide: 256, shape: 2, text: 'Q4 review' },
+   *   { op: 'setText', slide: 256, shape: 3, text: 'Results and plans' },
+   *   { op: 'addSlide', layout: 'Title and Content', title: 'Highlights' },
+   * ]);
+   * const { images } = await deck.renderPresentation();
+   * return { data: { deck, outline }, images: images.map(({ image }) => image) };
+   * ```
+   *
+   * @write
+   */
+  async createPresentation(opts: {
+    name: string;
+    project?: Project;
+  }): Promise<Document> {
+    rejectUnknownOptions('documents.createPresentation', opts, {
+      name: true,
+      project: true,
+    });
+
+    const result = unwrap(
+      await this.client.storage.createPresentation({
+        body: { documentName: opts.name, projectId: opts.project?.id },
+      }),
+    );
+    return Document.byId(this.client, result.documentId);
+  }
+
+  /**
    * Read, calculate and edit a document as a native spreadsheet, such as a
    * search result or mention. Its methods refuse a document of another type.
    *
@@ -396,7 +441,7 @@ export class DocumentNamespace {
   }
 
   /**
-   * Search documents by name and content, most relevant first, auto-paginated.
+   * Search documents by name and content, most relevant first, auto-paginated; `maxItems` caps the total.
    *
    * @readonly
    */
@@ -405,13 +450,14 @@ export class DocumentNamespace {
   }
 
   /**
-   * The user's recent documents, most recent first, auto-paginated.
+   * The user's recent documents, most recent first, auto-paginated; `maxItems` caps the total.
    *
    * @readonly
    */
   recent(opts?: {
     pageSize?: number;
     fileType?: string;
+    maxItems?: number;
   }): AsyncGenerator<Document> {
     return Document.recent(this.client, opts);
   }
@@ -427,11 +473,14 @@ export class DocumentNamespace {
   }
 
   /**
-   * The user's trashed documents, most recently trashed first, auto-paginated.
+   * The user's trashed documents, most recently trashed first, auto-paginated; `maxItems` caps the total.
    *
    * @readonly
    */
-  trashed(opts?: { pageSize?: number }): AsyncGenerator<Document> {
+  trashed(opts?: {
+    pageSize?: number;
+    maxItems?: number;
+  }): AsyncGenerator<Document> {
     return Document.trashed(this.client, opts);
   }
 }

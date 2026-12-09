@@ -21,7 +21,6 @@ export function createPanelState(
 ) {
   const [visibleRows, setVisibleRows] = createSignal<AgentActivityRow[]>([]);
   const [held, setHeld] = createSignal(false);
-  const [openKey, setOpenKey] = createSignal<string>();
   const [unseenIds, setUnseenIds] = createSignal<string[]>([]);
   const [pendingChanges, setPendingChanges] = createSignal(false);
   const [unseenKeys, setUnseenKeys] = createSignal<string[]>([]);
@@ -38,10 +37,6 @@ export function createPanelState(
   const apply = () => {
     const before = items;
     const next = foldAgentActivityRows(source.rows());
-    const changed = next.find((item) => {
-      const previous = before.find((old) => old.key === item.key);
-      return previous && previous.latest.id !== item.latest.id;
-    });
     let newKeys: string[] = [];
     if (initialized) {
       newKeys = next
@@ -52,15 +47,8 @@ export function createPanelState(
         .map((item) => item.key);
       setUnseenKeys((current) => [...new Set([...current, ...newKeys])]);
     }
-    const wasInitialized = initialized;
     if (next.length > 0) initialized = true;
     setVisibleRows(source.rows());
-    // A refetch or an older page isn't an update: leave what's open alone.
-    const hasNews = next.some((item) => {
-      const previous = before.find((old) => old.key === item.key);
-      return !previous || previous.latest.id !== item.latest.id;
-    });
-    if (wasInitialized && hasNews) setOpenKey(changed?.key);
     setItems(reconcile(next, { key: 'key' }));
     setArrivals(newKeys);
     setUnseenIds([]);
@@ -99,8 +87,6 @@ export function createPanelState(
 
   return {
     items: () => items,
-    openKey,
-    setOpenKey,
     unseenCount: () => unseenIds().length,
     /** Items whose newest row arrived in the latest update, for its highlight. */
     arrivals,

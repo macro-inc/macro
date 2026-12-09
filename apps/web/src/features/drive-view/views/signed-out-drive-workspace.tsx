@@ -4,8 +4,8 @@ import { SplitPanel } from '@components/app/split-panel';
 import { LoginButton } from '@core/component/TopBar/LoginButton';
 import { EmptyStatePanel } from '@ui';
 import { Show, Suspense } from 'solid-js';
+import { DriveDetailSkeleton } from '../components/file-detail-skeleton';
 import { useDriveDetailNavigation } from '../drive-detail-navigation';
-import { DriveLoading } from './drive-workspace';
 
 export function SignedOutDriveWorkspace() {
   const navigation = useDriveDetailNavigation();
@@ -30,7 +30,7 @@ export function SignedOutDriveWorkspace() {
                   </EmptyStatePanel>
                 }
               >
-                <Suspense fallback={<DriveLoading />}>
+                <Suspense fallback={<DriveDetailSkeleton />}>
                   <SplitRouter.Outlet />
                 </Suspense>
               </Show>

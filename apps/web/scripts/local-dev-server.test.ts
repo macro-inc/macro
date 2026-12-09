@@ -58,7 +58,7 @@ describe('localDevServer', () => {
       });
     }
     expect(config.hmr).toBeUndefined();
-    expect(config.allowedHosts).toEqual(['coworker-dev']);
+    expect(config.allowedHosts).toEqual(['coworker-dev', '.ts.net']);
   });
 
   it('rejects missing or malformed routing metadata instead of proxying everything', () => {

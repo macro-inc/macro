@@ -1,9 +1,11 @@
-import { SearchBar, ViewShell } from '@app/components/view-shell';
+import { SearchBar } from '@app/components/view-shell';
 import {
   ListHeader,
   ListHeaderSearch,
 } from '@app/components/view-shell/ListHeader';
+import { MobileListLayout } from '@app/components/view-shell/MobileListLayout';
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
+import { NEW_TASK_TITLE_SELECTOR } from '@app/features/task-composer/new-task-title-focus';
 import { TasksControls } from '@app/features/tasks-view/components/TasksControls';
 import { useTasksDataSource } from '@app/features/tasks-view/queries/use-tasks-query';
 import { TasksContent } from '@app/features/tasks-view/tasks-content';
@@ -13,13 +15,16 @@ import {
 } from '@app/features/tasks-view/tasks-view-context';
 import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import { triggerFocusNewElement } from '@core/directive/focusInput';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import EmptyStateTasksGraphic from '@design/empty-state-tasks.svg';
-import PlusIcon from '@icon/system/regular/plus.svg';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { TagSetsQueryProvider } from '@property/tags/tag-sets-context';
-import { Button } from '@ui';
 import { type JSX, Show } from 'solid-js';
+import {
+  CRM_SUBVIEW_FLOAT_PRIORITY,
+  CrmMobileCreatePill,
+} from './components/crm-mobile-create-pill';
 import {
   CrmListEmpty,
   CrmListError,
@@ -84,46 +89,36 @@ function ActivityTasksBody(props: {
 }) {
   const { state, setState, source } = useTasksView();
   let listElement: HTMLDivElement | undefined;
-  const controls = () => (
-    <>
-      <TasksControls />
-      <Show
-        when={!isTouchDevice()}
-        fallback={
-          <Button variant="secondary" onClick={() => props.onCreateTask()}>
-            <PlusIcon class="size-4" />
-            New task
-          </Button>
-        }
-      >
-        <ViewCreateButton
-          aria-label="New task"
-          onClick={() => props.onCreateTask()}
-        />
-      </Show>
-    </>
-  );
+  const openCreateTask = () => {
+    // Raise the keyboard within this tap; the composer mounts later.
+    triggerFocusNewElement(NEW_TASK_TITLE_SELECTOR, { touchOnly: true });
+    props.onCreateTask();
+  };
   return (
-    <div class="flex size-full min-h-0 flex-col">
-      <Show
-        when={!isTouchDevice()}
-        fallback={
-          <ViewShell.Header>
-            <div class="flex min-w-0 items-center gap-2 px-4 py-2">
-              {controls()}
-              <SearchBar
-                label={t('crm.searchSalesTasks')}
-                placeholder={t('crm.searchSalesTasks')}
-                value={state.search}
-                onValueChange={(search) => setState('search', search)}
-                class="min-w-0 flex-1"
-              />
-            </div>
-          </ViewShell.Header>
-        }
-      >
+    <MobileListLayout
+      header={
+        isTouchDevice() ? (
+          <div class="flex min-w-0 items-center gap-2 px-4 py-2">
+            <TasksControls />
+            <SearchBar
+              label={t('crm.searchSalesTasks')}
+              placeholder={t('crm.searchSalesTasks')}
+              value={state.search}
+              onValueChange={(search) => setState('search', search)}
+              class="min-w-0 flex-1"
+            />
+          </div>
+        ) : undefined
+      }
+    >
+      <Show when={!isTouchDevice()}>
         <ListHeader title={props.title ?? t('crm.salesTasks')}>
-          {controls()}
+          <TasksControls />
+          <ViewCreateButton
+            aria-label={t('mobile.newTask')}
+            tooltip={t('mobile.newTask')}
+            onClick={() => props.onCreateTask()}
+          />
           <ListHeaderSearch
             label={t('crm.searchSalesTasks')}
             value={state.search}
@@ -155,7 +150,7 @@ function ActivityTasksBody(props: {
                 title="No tasks linked yet"
                 graphic={EmptyStateTasksGraphic}
                 description="Create a task and choose a company or person to keep your follow-ups here."
-                action={{ label: 'New task', onClick: props.onCreateTask }}
+                action={{ label: 'New task', onClick: openCreateTask }}
               />
             )
           }
@@ -168,6 +163,14 @@ function ActivityTasksBody(props: {
           ]}
         />
       </div>
-    </div>
+      <CrmMobileCreatePill
+        priority={CRM_SUBVIEW_FLOAT_PRIORITY}
+        action={{
+          label: t('create.taskLabel'),
+          ariaLabel: t('mobile.newTask'),
+          onClick: openCreateTask,
+        }}
+      />
+    </MobileListLayout>
   );
 }

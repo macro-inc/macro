@@ -1,10 +1,4 @@
-extern crate notification as notification_crate;
-
 use crate::notification::send::push::PushNotificationData;
-use model::{
-    response::{EmptyResponse, ErrorResponse},
-    version::NotificationServiceApiVersion,
-};
 use model_notifications::{
     ChannelInviteMetadata, ChannelMentionMetadata, ChannelMessageReactionMetadata,
     ChannelMessageSendMetadata, ChannelReplyMetadata, CommentedOnDocumentMetadata,
@@ -15,11 +9,15 @@ use model_notifications::{
     InviteToTeamMetadata, ItemSharedMetadata, NewEmailMetadata,
     RepliedToDocumentCommentThreadMetadata, UserUnsubscribe,
 };
+use shared_types::{
+    response::{EmptyResponse, ErrorResponse},
+    version::NotificationServiceApiVersion,
+};
 use utoipa::OpenApi;
 
 use crate::{
     api::{
-        health,
+        health, notification_settings, ping,
         unsubscribe::{self, unsubscribe_item::UnsubscribeItemPathParams},
         user_notification,
     },
@@ -41,16 +39,17 @@ use crate::{
                 user_notification::bulk_get_typed_notifications_by_event_item_ids,
                 user_notification::get_typed_by_event_item_id,
                 user_notification::get_typed_notification_by_id,
-                notification_crate::inbound::http::delete_notification,
-                notification_crate::inbound::http::bulk_delete_notifications,
-                notification_crate::inbound::http::bulk_mark_seen,
-                notification_crate::inbound::http::bulk_mark_done,
-                notification_crate::inbound::http::bulk_mark_undone,
+                ping::send_ping,
+                notification_inbound::http::delete_notification,
+                notification_inbound::http::bulk_delete_notifications,
+                notification_inbound::http::bulk_mark_seen,
+                notification_inbound::http::bulk_mark_done,
+                notification_inbound::http::bulk_mark_undone,
 
                 /// /user_notifications/preferences
-                notification_crate::inbound::http::preferences::get_notification_type_preferences,
-                notification_crate::inbound::http::preferences::disable_notification_type,
-                notification_crate::inbound::http::preferences::enable_notification_type,
+                notification_inbound::http::preferences::get_notification_type_preferences,
+                notification_inbound::http::preferences::disable_notification_type,
+                notification_inbound::http::preferences::enable_notification_type,
 
                 /// /unsubscribe
                 unsubscribe::get_unsubscribes::handler,
@@ -61,6 +60,15 @@ use crate::{
                 unsubscribe::unsubscribe_email::handler,
                 unsubscribe::remove_unsubscribe_all::handler,
                 unsubscribe::unsubscribe_all::handler,
+
+                /// /notification_settings
+                notification_settings::list_channel_settings,
+                notification_settings::update_channel_settings,
+                notification_settings::reset_channel_settings,
+                notification_settings::sections::list_section_settings,
+                notification_settings::sections::update_section_settings,
+                notification_settings::agent_sessions::list_agent_session_settings,
+                notification_settings::agent_sessions::update_agent_session_settings,
         ),
         components(
             schemas(
@@ -68,12 +76,25 @@ use crate::{
                         EmptyResponse,
                         ErrorResponse,
                         CreateNotification,
-                        notification_crate::domain::models::device::DeviceRequest,
+                        notification_core::models::device::DeviceRequest,
                         UnsubscribeItemPathParams,
                         unsubscribe::items::BulkItem,
                         unsubscribe::items::BulkSetItemsRequest,
                         unsubscribe::items::BulkRemoveItemsRequest,
                         UserUnsubscribe,
+                        notification_settings::ChannelNotificationSettingsResponse,
+                        notification_settings::ListChannelNotificationSettingsResponse,
+                        notification_settings::UpdateChannelNotificationSettingsRequest,
+                        notification_core::channel_settings::ChannelNotificationKind,
+                        notification_settings::sections::SectionNotificationSettingsResponse,
+                        notification_settings::sections::ListSectionNotificationSettingsResponse,
+                        notification_settings::sections::UpdateSectionNotificationSettingsRequest,
+                        notification_settings::agent_sessions::AgentSessionNotificationSettingsResponse,
+                        notification_settings::agent_sessions::ListAgentSessionNotificationSettingsResponse,
+                        notification_settings::agent_sessions::UpdateAgentSessionNotificationSettingsRequest,
+                        notification_core::agent_session_settings::AgentSessionNotificationKind,
+                        notification_core::section_settings::ChannelSection,
+                        notification_core::section_settings::SectionMute,
                         DeviceType,
                         PushNotificationData,
                         NewEmailMetadata,
@@ -115,9 +136,9 @@ use crate::{
                         user_notification::GetAllUserNotificationsResponse,
 
                         // WebSocket notification payload
-                        notification_crate::domain::models::queue_message::ConnGatewayNotificationPayload,
-                        notification_crate::inbound::http::BulkGetByEventItemIdsRequest,
-                        notification_crate::inbound::http::preferences::GetNotificationTypePreferencesResponse,
+                        notification_core::models::queue_message::ConnGatewayNotificationPayload,
+                        notification_inbound::http::BulkGetByEventItemIdsRequest,
+                        notification_inbound::http::preferences::GetNotificationTypePreferencesResponse,
                 ),
         ),
         tags(

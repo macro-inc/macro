@@ -14,6 +14,10 @@ import {
 } from '../../packages/shared';
 import { get_coparse_api_vpc } from '../../packages/vpc';
 import { AgentHarnessService } from './agent_harness_service';
+import {
+  ConnectorClient,
+  parseConnectorClientSettings,
+} from './connector_client';
 
 const tags = {
   environment: stack,
@@ -73,6 +77,13 @@ const sessionChangesBucket = createBucket({
 
 export const agentSessionChangesBucketArn = sessionChangesBucket.arn;
 
+// ── Teammate runtime releases ────────────────────────────────────────────────
+// The Nix cache bucket, which CI's Teammate runtime release workflow writes
+// release records and bundles to under `agent-runtime-bundles/`, in every
+// environment. This constant is the one source: the harness's role may read
+// it, and the stack writes it into Doppler as TEAMMATE_RUNTIME_BUCKET below.
+const TEAMMATE_RUNTIME_BUCKET = 'macro-nix-cache';
+
 // ── AI tools infra ───────────────────────────────────────────────────────────
 
 const aiTools = getAiToolsInfra();
@@ -131,10 +142,12 @@ const fusionauthSecretArns = [
   (name) => aws.secretsmanager.getSecretOutput({ name: `${name}-${stack}` }).arn
 );
 
-// Only infrastructure-generated preview addresses are runtime configuration.
+// Runtime configuration the infrastructure owns: preview addresses, and the
+// bucket the harness's role is granted.
 const configurationSecrets = Object.entries({
   PREVIEW_DOMAIN: preview.requireOutput('previewDomain'),
   PREVIEW_SSH_HOST: preview.requireOutput('previewSshHost'),
+  TEAMMATE_RUNTIME_BUCKET,
 }).map(
   ([key, value]) =>
     new doppler.Secret(`harness-${key}-${stack}`, {
@@ -210,6 +223,10 @@ const service = new AgentHarnessService(
       sessionChangesBucket.arn,
       githubPullRequestPatchBucketArn,
     ],
+    teammateRuntimeBucket: TEAMMATE_RUNTIME_BUCKET,
+    operatorExec: config.getBoolean('operator_exec') ?? false,
+    connectorClientJwksKmsKeyArns:
+      config.getObject<string[]>('connector_client_jwks_kms_key_arns') ?? [],
     containerEnvVars: [
       { name: 'DENO_BINARY', value: '/usr/local/bin/deno' },
       {
@@ -252,3 +269,41 @@ new aws.iam.RolePolicyAttachment('harness-connection-table', {
   role: service.role.name,
   policyArn: connection.requireOutput('connectionGatewayTablePolicyArn'),
 });
+
+// ── Connector client ─────────────────────────────────────────────────────────
+// Macro as an OAuth client of the connector service: its signing and grant
+// keys, and PrivateLink to its private API. Only where stack config
+// `connector_client` is set (dev); prod declares nothing until it is.
+const connectorClientSettings = parseConnectorClientSettings(
+  config.getObject('connector_client')
+);
+const connectorClient = connectorClientSettings
+  ? new ConnectorClient(`connector-client-${stack}`, {
+      settings: connectorClientSettings,
+      stack,
+      apiHost: new URL(getServiceUrl(ServiceUrl.CONNECTOR_API_URL)).hostname,
+      vpcId: vpc.vpcId,
+      subnetIds: vpc.privateSubnetIds,
+      harness: {
+        role: service.role,
+        securityGroupId: service.serviceSg.id,
+      },
+      documentStorage: {
+        roleArn: cloudStorageServiceStack.requireOutput(
+          'cloudStorageServiceRoleArn'
+        ),
+        securityGroupId: cloudStorageServiceStack.requireOutput(
+          'cloudStorageServiceSgId'
+        ),
+      },
+      tags,
+    })
+  : undefined;
+
+export const connectorHarnessSigningKeyArn =
+  connectorClient?.harnessSigningKey.arn;
+export const connectorDocumentStorageSigningKeyArn =
+  connectorClient?.documentStorageSigningKey.arn;
+export const connectorGrantKeyArn = connectorClient?.grantKey.arn;
+export const connectorApiEndpointId = connectorClient?.endpoint.id;
+export const connectorApiEndpointState = connectorClient?.endpoint.state;

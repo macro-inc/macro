@@ -1,0 +1,23 @@
+[package]
+name = "image_generation_core"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+ai_billing_core = { workspace = true }
+ai_usage_core = { workspace = true }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+model_owner = { workspace = true }
+rootcause = { workspace = true }
+shared_types = { workspace = true, default-features = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true }
+macro_user_id = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

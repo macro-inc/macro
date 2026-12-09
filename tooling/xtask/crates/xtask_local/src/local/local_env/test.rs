@@ -98,6 +98,7 @@ fn emits_required_keys() {
         // Boot-blocking stubs — service config loaders require these even in a
         // no-doppler stack (see `BootStubEnv`).
         "POSTHOG_API_KEY",
+        "POSTHOG_FEATURE_FLAGS_SECURE_API_KEY",
         "REDIS_HOST",
         "MACRO_DB_URL",
         "INTERNAL_API_KEY",
@@ -125,7 +126,6 @@ fn emits_required_keys() {
         "MACRO_API_TOKEN_PRIVATE_SECRET_KEY",
         "MACRO_API_TOKEN_EXPIRY_SECONDS",
         "GMAIL_GCP_QUEUE",
-        "EMAIL_SERVICE_CLOUDFRONT_DISTRIBUTION_URL",
         "EMAIL_SERVICE_CLOUDFRONT_SIGNER_PRIVATE_KEY",
         "EMAIL_SERVICE_CLOUDFRONT_SIGNER_PUBLIC_KEY_ID",
         "APPLE_BUNDLE_ID",
@@ -133,8 +133,6 @@ fn emits_required_keys() {
         "SNS_FCM_PLATFORM_ARN",
         "MCP_CREDENTIALS_KEY_SECRET_NAME",
         "ANTHROPIC_API_KEY",
-        "SLACK_MCP_CLIENT_ID",
-        "SLACK_MCP_CLIENT_SECRET",
         "OPENAI_DOMAIN_VERIFICATION_TOKEN",
         "GITHUB_SYNC_APP_URL",
         "GITHUB_SYNC_APP_CLIENT_ID",
@@ -147,6 +145,7 @@ fn emits_required_keys() {
         "LIVEKIT_API_SECRET",
         "OPENAI_API_KEY",
         "FIREWORK_API_KEY",
+        "CEREBRAS_API_KEY",
         "GOOGLE_GENERATIVE_AI_API_KEY",
         "COHERE_API_KEY",
         "CAL_WEBHOOK_SECRET_KEY",
@@ -161,6 +160,7 @@ fn emits_required_keys() {
         "REPO_STORAGE_ROOT",
         "MAX_REPO_SIZE_BYTES",
         "PUSHES_PER_MINUTE",
+        "TEAMMATES_OPERATOR_KEY",
     ] {
         assert!(
             env.contains_key(key),
@@ -214,6 +214,22 @@ fn boot_stubs_are_local_only() {
         env.get("OPENSEARCH_USERNAME").map(String::as_str),
         Some("macrouser")
     );
+}
+
+/// authentication_service refuses to start unless every configured Stripe
+/// price id has this shape
+/// (`services/authentication_service/src/config.rs::configured_price_id`).
+#[test]
+fn stripe_price_id_stubs_pass_the_auth_service_check() {
+    for (key, value) in local_env()
+        .iter()
+        .filter(|(key, _)| key.starts_with("STRIPE_") && key.ends_with("PRICE_ID"))
+    {
+        assert!(
+            lazy_regex::regex_is_match!(r"^price_[A-Za-z0-9_]{1,64}$", value),
+            "{key}={value:?} would stop authentication_service at boot"
+        );
+    }
 }
 
 #[test]
@@ -323,6 +339,15 @@ fn emits_in_network_service_url_overrides() {
             "OVERRIDE_AI_EDITING_WORKER_URL",
             "http://ai-editing-worker:8933",
         ),
+        // The bucket the harness presigns bundles in, path-style, as Docker
+        // computers reach LocalStack.
+        (
+            "OVERRIDE_TEAMMATE_RUNTIME_BUCKET_URL",
+            "http://localstack:4566/local-teammate-runtime",
+        ),
+        // The same bucket by name, provisioned with the other buckets and
+        // over whatever Doppler says.
+        ("TEAMMATE_RUNTIME_BUCKET", "local-teammate-runtime"),
     ] {
         assert_eq!(env.get(key).map(String::as_str), Some(expected));
     }
@@ -626,6 +651,13 @@ fn named_instance_separates_browser_and_container_aws_endpoints() {
     assert_eq!(
         env["DOCUMENT_STORAGE_SERVICE_CLOUDFRONT_DISTRIBUTION_URL"],
         format!("{}/local-storage/doc-storage", env["FRONTEND_ORIGIN"])
+    );
+    assert_eq!(
+        env["EMAIL_SERVICE_CLOUDFRONT_DISTRIBUTION_URL"],
+        format!(
+            "{}/local-storage/macro-email-attachments",
+            env["FRONTEND_ORIGIN"]
+        )
     );
 }
 

@@ -224,7 +224,7 @@ describe('CalendarInvitationDay', () => {
     day.state = 'loading';
     const agenda = renderDay();
     expect(within(agenda).getByRole('status').textContent).toBe(
-      'Loading calendar…'
+      'Loading calendar'
     );
     expect(within(agenda).queryByText('This invitation')).toBeNull();
   });

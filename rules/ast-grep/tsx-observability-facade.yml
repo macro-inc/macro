@@ -7,8 +7,7 @@ files:
 ignores:
   - '**/*.test.ts'
   - '**/*.test.tsx'
-  - '**/*.spec.ts'
-  - '**/*.spec.tsx'
+  - '**/{*.spec.ts,*.spec.tsx}'
 rule:
   kind: string
   regex: ^['"](@opentelemetry/[^'"]+|zone\.js[^'"]*|@macro-inc/observability/zone)['"]$

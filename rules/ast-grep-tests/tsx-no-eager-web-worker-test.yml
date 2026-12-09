@@ -1,0 +1,13 @@
+id: tsx-no-eager-web-worker
+valid:
+  - |
+    export function Widget() {
+      const start = () => new Worker(workerUrl, { type: 'module' });
+      return <button onClick={start}>Run</button>;
+    }
+invalid:
+  - |
+    const eager = new Worker(new URL('./w.ts', import.meta.url), { type: 'module' });
+    export function Widget() {
+      return <div>{String(Boolean(eager))}</div>;
+    }

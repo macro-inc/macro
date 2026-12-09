@@ -2,8 +2,6 @@ import { startPendingSession } from '@app/features/block-agent/context/pending-s
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
-import { registerHotkey } from '@core/hotkey/hotkeys';
-import { TOKENS } from '@core/hotkey/tokens';
 import { useWarmAgentSessionQuery } from '@queries/agent-session/warm';
 import '../agents-view/agents-view.css';
 import {
@@ -16,6 +14,7 @@ import {
   NewChatPage,
   type StartConversation,
 } from '../agents-view/views/NewChatPage';
+import { registerHomeComposerEnter } from './home-composer-enter';
 import { useHomeView } from './home-view-context';
 
 /** Home supplies its saved draft and detail pane to the same composer used by Agents. */
@@ -31,17 +30,7 @@ export function HomeAgentComposer(props: { autoFocus?: boolean }) {
     userId
   );
   let focus: (() => void) | undefined;
-  registerHotkey({
-    hotkey: 'enter',
-    scopeId: panel.splitHotkeyScope,
-    description: 'Focus Chat Input',
-    hotkeyToken: TOKENS.block.focus,
-    hide: true,
-    keyDownHandler: () => {
-      focus?.();
-      return true;
-    },
-  });
+  registerHomeComposerEnter(panel.splitHotkeyScope, () => focus?.());
   // The session opens in Home's detail pane rather than Agents; the server
   // lists its row as the viewer's work before the sandbox boots.
   const start = (conversation: StartConversation) => {
@@ -53,8 +42,9 @@ export function HomeAgentComposer(props: { autoFocus?: boolean }) {
     home.openStartedSession(id);
   };
   return (
-    <div class="agents-view-portal min-w-0 [&_.newchat]:p-0">
+    <div class="agents-view-portal agents-scope min-w-0 [&_.newchat]:p-0">
       <NewChatPage
+        homeLayout
         roster={roster.roster()}
         rosterLoading={roster.loading()}
         availabilityLoading={roster.availabilityLoading()}

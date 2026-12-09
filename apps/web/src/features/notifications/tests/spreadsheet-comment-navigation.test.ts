@@ -14,9 +14,11 @@ vi.mock('../notification-stacking', () => ({
   stackNotifications: vi.fn(),
 }));
 
+import { paneRoute } from '@app/routes/app-route';
 import type { SplitManager } from '@components/app/split-layout/layoutManager';
 import { openShareModal } from '@core/component/TopBar/shareModal';
 import { isFeatureEnabled } from '@core/constant/featureFlags';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fetchAccessRequestState } from '@queries/access-requests/requests';
 import { fetchDocumentMetadata } from '@queries/storage/document-metadata';
 import { expect, it, vi } from 'vitest';
@@ -34,12 +36,13 @@ vi.mock('@block-channel/utils/link', () => ({
 }));
 vi.mock('@core/constant/allBlocks', () => ({
   itemToBlockName: (value: { fileType: string }) => value.fileType,
+  isBlockAlias: (type: string) => type === 'task',
   resolveBlockAlias: (type: string) => (type === 'task' ? 'md' : type),
 }));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: vi.fn(() => false),
+}));
 vi.mock('@core/constant/featureFlags', () => ({
-  enableCalendarUi: false,
-  enableProjects: { key: 'enable-projects' },
-  enableReminders: false,
   isFeatureEnabled: vi.fn(),
   USE_MACRO_PR_SUMMARY_BLOCK: true,
 }));
@@ -118,6 +121,7 @@ vi.mock('@macro-inc/observability', async (importOriginal) => {
     ...actual,
     Telemetry: {
       ...actual.Telemetry,
+      error: vi.fn(),
       span: <T>(name: string, operation: (span: ObservedSpan) => Promise<T>) =>
         runSpan(name, undefined, operation),
     },
@@ -257,12 +261,57 @@ it.each([
   }
 );
 
-it('opens a project notification at the exact discussion in a native component view', async () => {
+it('on touch, opens a document comment notification with the comment in the document route', async () => {
+  vi.mocked(isTouchDevice).mockReturnValue(true);
+  const commentId = '019f862a-84b6-7f00-8000-000000000042';
+  const open = vi.fn();
+  const getBlockHandle = vi.fn();
+  const layout = {
+    getSplitByContent: vi.fn(() => undefined as unknown),
+    openWithSplit: open,
+    getOrchestrator: () => ({ getBlockHandle }),
+  };
+  const notification = {
+    entity_id: 'task-doc',
+    notification_metadata: {
+      tag: 'commented_on_document',
+      content: { fileType: 'md', commentId, threadId: commentId },
+    },
+  } as UnifiedNotification;
+  try {
+    const result = await openNotification(
+      notification,
+      layout as unknown as SplitManager
+    );
+    expect(result.isOk()).toBe(true);
+    expect(open).toHaveBeenCalledExactlyOnceWith(
+      {
+        type: 'md',
+        id: 'task-doc',
+        entryMetadata: {
+          search: {
+            'markdown-detail': {
+              documentId: ['task-doc'],
+              commentId: [commentId],
+              seek: [expect.any(String)],
+            },
+          },
+        },
+      },
+      expect.anything()
+    );
+    // The page has no handle to take the comment while it opens.
+    expect(getBlockHandle).not.toHaveBeenCalled();
+  } finally {
+    vi.mocked(isTouchDevice).mockReturnValue(false);
+  }
+});
+
+it('opens a project notification at the exact discussion through the project route the router reuses', async () => {
   vi.mocked(isFeatureEnabled).mockReturnValue(true);
   const projectId = '01992d2f-8444-7000-8000-000000000001';
   const messageId = '01992d2f-8444-7000-8000-000000000002';
   const open = vi.fn();
-  const activate = vi.fn();
   const layout = {
     getSplitByContent: vi.fn(() => undefined as unknown),
     openWithSplit: open,
@@ -275,51 +324,161 @@ it('opens a project notification at the exact discussion in a native component v
       content: { messageId },
     },
   } as UnifiedNotification;
-  const target = {
-    type: 'component',
-    id: `initiative-view~${projectId}~overview~${messageId}`,
-  };
   const result = await openNotification(
     notification,
     layout as unknown as SplitManager,
     true
   );
   expect(result.isOk()).toBe(true);
-  expect(open).toHaveBeenCalledWith(
-    target,
+  expect(open).toHaveBeenCalledExactlyOnceWith(
+    {
+      type: 'initiative',
+      id: projectId,
+      entryMetadata: {
+        route: paneRoute(
+          { id: 'view-tasks', params: {} },
+          { id: 'tasks-project', params: { projectId, section: 'overview' } }
+        ),
+        search: {
+          tasks: { tab: ['projects'] },
+          project: { discussionId: [messageId] },
+        },
+      },
+    },
     expect.objectContaining({ preferNewSplit: true })
   );
-  layout.getSplitByContent.mockReturnValue({ activate });
-  open.mockClear();
-  await openNotification(notification, layout as unknown as SplitManager);
-  expect(activate).toHaveBeenCalledOnce();
-  expect(open).not.toHaveBeenCalled();
 });
 
-it('does not open project notifications when the rollout is disabled', async () => {
-  vi.mocked(isFeatureEnabled).mockReturnValue(false);
-  const open = vi.fn();
+vi.mock('@channel/queries/prefetch-channel-target', () => ({
+  prefetchChannelTarget: vi.fn(async () => {}),
+}));
+
+it('opens a ping linked to a document whose metadata fails to load', async () => {
+  vi.mocked(fetchDocumentMetadata)
+    .mockReset()
+    .mockRejectedValue(new Error('500 Internal Server Error'));
   const activate = vi.fn();
-  const layout = {
-    getSplitByContent: vi.fn(() => ({ activate })),
-    openWithSplit: open,
-  };
+  const layout = { getSplitByContent: vi.fn(() => ({ activate })) };
   const notification = {
-    entity_id: 'project',
-    entity_type: 'initiative',
+    id: 'notification',
+    entity_id: 'task-doc',
+    entity_type: 'document',
+    notification_event_type: 'ping',
     notification_metadata: {
-      tag: 'initiative_discussion',
-      content: { messageId: 'discussion' },
+      tag: 'ping',
+      content: { body: 'Deploy finished' },
     },
   } as UnifiedNotification;
+
   const result = await openNotification(
     notification,
     layout as unknown as SplitManager
   );
-  expect(result.isErr()).toBe(true);
-  expect(open).not.toHaveBeenCalled();
-  expect(activate).not.toHaveBeenCalled();
+
+  expect(result.isOk()).toBe(true);
+  expect(fetchDocumentMetadata).toHaveBeenCalledWith('task-doc');
+  expect(layout.getSplitByContent).toHaveBeenCalledWith(undefined, 'task-doc');
+  expect(activate).toHaveBeenCalledOnce();
 });
-vi.mock('@channel/queries/prefetch-channel-target', () => ({
-  prefetchChannelTarget: vi.fn(async () => {}),
-}));
+
+it('opens a ping about a channel message at that message', async () => {
+  const { navigateToChannelMessage } = await import(
+    '@block-channel/utils/link'
+  );
+  const orchestrator = {};
+  const layout = { getOrchestrator: () => orchestrator };
+  const notification = {
+    id: 'notification',
+    entity_id: 'channel',
+    entity_type: 'channel',
+    notification_event_type: 'ping',
+    notification_metadata: {
+      tag: 'ping',
+      content: {
+        body: 'Needs an answer',
+        message: { messageId: 'reply', threadId: 'root' },
+      },
+    },
+  } as UnifiedNotification;
+
+  const result = await openNotification(
+    notification,
+    layout as unknown as SplitManager
+  );
+
+  expect(result.isOk()).toBe(true);
+  expect(navigateToChannelMessage).toHaveBeenCalledWith(
+    orchestrator,
+    'channel',
+    'reply',
+    'root',
+    expect.objectContaining({ splitManager: layout, preferNewSplit: false })
+  );
+});
+
+it('opens a ping on a project, an event and a contact', async () => {
+  vi.mocked(isFeatureEnabled).mockReturnValue(true);
+  const { openCalendarView } = await import(
+    '@app/features/calendar-view/calendar-navigation'
+  );
+  const open = vi.fn(() => ({ status: 'opened' }));
+  const layout = { getSplitByContent: vi.fn(), openWithSplit: open };
+  const manual = (entity_type: string, entity_id: string) =>
+    ({
+      id: 'notification',
+      entity_id,
+      entity_type,
+      notification_event_type: 'ping',
+      notification_metadata: {
+        tag: 'ping',
+        content: { body: 'Deploy finished' },
+      },
+    }) as UnifiedNotification;
+
+  const project = await openNotification(
+    manual('initiative', '11111111-1111-4111-8111-111111111111'),
+    layout as unknown as SplitManager
+  );
+  expect(project.isOk()).toBe(true);
+  expect(open).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'initiative',
+      id: '11111111-1111-4111-8111-111111111111',
+    }),
+    expect.anything()
+  );
+
+  const event = await openNotification(
+    manual('calendar_event', 'event'),
+    layout as unknown as SplitManager
+  );
+  expect(event.isOk()).toBe(true);
+  expect(openCalendarView).toHaveBeenCalledWith(
+    { eventId: 'event' },
+    expect.objectContaining({ manager: layout, openInNewSplit: false })
+  );
+
+  open.mockClear();
+  const contact = await openNotification(
+    manual('crm_contact', 'contact'),
+    layout as unknown as SplitManager
+  );
+  expect(contact.isOk()).toBe(true);
+  expect(open).toHaveBeenCalledWith(
+    expect.objectContaining({
+      type: 'component',
+      id: 'companies',
+      entryMetadata: expect.objectContaining({
+        route: expect.objectContaining({
+          matches: expect.arrayContaining([
+            {
+              id: 'companies-record',
+              params: { recordType: 'contact', recordId: 'contact' },
+            },
+          ]),
+        }),
+      }),
+    }),
+    expect.objectContaining({ allowDuplicate: true })
+  );
+});

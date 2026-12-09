@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE hosted_runtime_guest_claim SET claimed_at = now() WHERE computer_id = $1 AND generation = $2",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "c2e6e05385e197b887bcfc92a5fd71020ee2fc4aa11dd28f8c6b486fdea30194"
+}

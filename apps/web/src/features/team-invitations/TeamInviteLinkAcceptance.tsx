@@ -1,19 +1,21 @@
-import { LoadingBlock } from '@core/component/LoadingBlock';
+import { usePending } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode } from '@core/util/result';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
-import UsersThreeIcon from '@icon/system/regular/users-three.svg';
 import {
   useJoinTeamByInviteLinkMutation,
   useTeamByInviteLinkQuery,
 } from '@queries/team/invite-link';
+import { useOwnCurrentTeamQuery } from '@queries/team/teams';
 import { useNavigate } from '@solidjs/router';
-import { Button } from '@ui';
-import { Match, Show, Switch } from 'solid-js';
+import { createSignal, Match, Show, Switch } from 'solid-js';
+import { confirmJoiningTeam } from './confirm-join-team';
+import { InviteAction, InviteLoading, InviteMessage } from './invite-card';
 
 /**
  * The page a team's shareable invite link opens, for a signed-in user: names
- * the team and joins it on confirmation.
+ * the team and joins it on confirmation. Someone already on that team (back
+ * on the link after joining) is told so instead of being asked to join again.
  */
 export function TeamInviteLinkAcceptance(props: { token: string }) {
   const navigate = useNavigate();
@@ -21,10 +23,20 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
     () => props.token,
     () => true
   );
+  const membershipQuery = useOwnCurrentTeamQuery();
   // Keep the team on screen through a failed refetch; only a link the server
   // says is gone is "not valid".
   const team = () => (teamQuery.isPending ? undefined : teamQuery.data);
   const teamName = () => team()?.team_name ?? '';
+  // Whether the viewer's own team is the linked one, from the page's own read
+  // (a cached team can predate leaving it). A read that failed, or never ran
+  // (paused offline), means joining decides.
+  const alreadyMember = () => {
+    const linked = team();
+    if (!linked || !membershipQuery.isSuccess) return false;
+    return membershipQuery.data?.team.id === linked.team_id;
+  };
+  usePending('team_invite.link', () => teamQuery.isPending);
 
   const joinMutation = useJoinTeamByInviteLinkMutation({
     onSuccess: (result) => {
@@ -36,17 +48,38 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
       navigate('/', { replace: true });
     },
   });
+  // Asking first reads billing and may open a dialog; a second click in the
+  // meantime opens no second dialog and sends no second join.
+  const [confirming, setConfirming] = createSignal(false);
+  const joining = () => confirming() || joinMutation.isPending;
+  const join = async () => {
+    if (joining()) return;
+    setConfirming(true);
+    try {
+      if (!(await confirmJoiningTeam(teamName()))) return;
+      joinMutation.mutate({ token: props.token });
+    } finally {
+      setConfirming(false);
+    }
+  };
   const linkGone = () =>
     thrownResultErrorHasCode(teamQuery.error, 'NOT_FOUND') ||
     thrownResultErrorHasCode(joinMutation.error, 'NOT_FOUND');
   const joinConflict = () =>
     joinMutation.isError &&
     thrownResultErrorHasCode(joinMutation.error, 'CONFLICT');
+  // An answer that needs no membership: the trace stops timing the read
+  // behind it. While the link loads, both reads hold the view, so it never
+  // settles between them.
+  const answered = () =>
+    linkGone() || joinConflict() || (!teamQuery.isPending && !team());
+  const waitingOnMembership = () => !answered() && membershipQuery.isLoading;
+  usePending('team_invite.membership', waitingOnMembership);
 
   return (
     <Switch>
       <Match when={teamQuery.isPending}>
-        <LoadingBlock />
+        <InviteLoading />
       </Match>
       <Match when={linkGone()}>
         <Outcome
@@ -66,35 +99,37 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
           body="Check your connection and open the link again."
         />
       </Match>
+      <Match when={waitingOnMembership()}>
+        <InviteLoading />
+      </Match>
+      <Match when={alreadyMember()}>
+        <Outcome
+          title={`Already on Team ${teamName()}`}
+          body={`You're already a member of ${teamName()}, so there's nothing more to do here.`}
+        />
+      </Match>
       <Match when={team()}>
-        <div class="flex flex-col items-center gap-6 text-center w-full">
-          <div class="flex flex-col gap-2">
-            <h2 class="flex items-center justify-center gap-2 text-lg font-medium text-ink">
-              <UsersThreeIcon class="size-5" />
-              Join {teamName()}
-            </h2>
-            <p class="text-sm text-ink-muted">
+        <InviteMessage
+          title={`Join ${teamName()}`}
+          body={
+            <>
               You've been invited to join{' '}
               <span class="text-ink">{teamName()}</span> on Macro.
-            </p>
-          </div>
-          <Button
-            variant="secondary"
-            size="md"
-            class="w-full"
-            disabled={joinMutation.isPending}
-            onClick={() => joinMutation.mutate({ token: props.token })}
-          >
-            <Show when={joinMutation.isPending} fallback="Join Team">
-              <SpinnerIcon class="size-4 animate-spin" />
-            </Show>
-          </Button>
+            </>
+          }
+        >
+          <InviteAction
+            label="Join Team"
+            pending={joining()}
+            disabled={joining()}
+            onClick={() => fireAndForget(join(), 'team-invite')}
+          />
           <Show when={joinMutation.isError}>
             <p class="text-sm text-failure-ink" role="alert">
               Couldn't join the team. Try again.
             </p>
           </Show>
-        </div>
+        </InviteMessage>
       </Match>
     </Switch>
   );
@@ -103,17 +138,8 @@ export function TeamInviteLinkAcceptance(props: { token: string }) {
 function Outcome(props: { title: string; body: string }) {
   const navigate = useNavigate();
   return (
-    <div class="w-full flex flex-col items-center gap-4 text-center">
-      <h2 class="text-lg font-medium text-ink">{props.title}</h2>
-      <p class="text-sm text-ink-muted">{props.body}</p>
-      <Button
-        variant="secondary"
-        size="md"
-        class="w-full"
-        onClick={() => navigate('/')}
-      >
-        Go to Home
-      </Button>
-    </div>
+    <InviteMessage title={props.title} body={props.body}>
+      <InviteAction label="Go to Home" onClick={() => navigate('/')} />
+    </InviteMessage>
   );
 }

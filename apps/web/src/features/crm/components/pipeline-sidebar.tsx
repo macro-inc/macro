@@ -4,6 +4,7 @@ import PlusIcon from '@icon/system/regular/plus.svg';
 import TableIcon from '@icon/system/regular/table.svg';
 import { createSignal, For, Show } from 'solid-js';
 import type { Pipeline } from '../core/pipeline';
+import { CrmListSkeleton } from './list-state';
 
 export function PipelineSidebar(props: {
   pipelines: Pipeline[];
@@ -17,11 +18,18 @@ export function PipelineSidebar(props: {
 }) {
   const [open, setOpen] = createSignal(true);
   return (
-    <CollapsibleSection.Root open={open()} onOpenChange={setOpen}>
-      <CollapsibleSection.Trigger>
-        <span>{t('crm.pipelines')}</span>
-        <CollapsibleSection.Indicator />
-      </CollapsibleSection.Trigger>
+    <CollapsibleSection.Root
+      sectionId="pipelines"
+      sectionLabel={t('crm.pipelines')}
+      open={open()}
+      onOpenChange={setOpen}
+    >
+      <CollapsibleSection.Header>
+        <CollapsibleSection.Trigger>
+          <span>{t('crm.pipelines')}</span>
+          <CollapsibleSection.Indicator />
+        </CollapsibleSection.Trigger>
+      </CollapsibleSection.Header>
       <CollapsibleSection.Content>
         <ViewSidebar.Nav aria-label={t('crm.pipelinesNavigation')}>
           <For each={props.pipelines}>
@@ -44,9 +52,11 @@ export function PipelineSidebar(props: {
             )}
           </For>
           <Show when={props.loading}>
-            <p class="px-3 py-2 text-xs text-ink-muted">
-              {t('crm.loadingPipelines')}
-            </p>
+            <CrmListSkeleton
+              label={t('crm.loadingPipelines')}
+              count={2}
+              panel
+            />
           </Show>
           <Show when={props.error}>
             <ViewSidebar.Item onClick={props.onRetry}>

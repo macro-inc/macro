@@ -34,6 +34,13 @@ export const wasRefused = (frame: HTMLIFrameElement) => {
  * Books a demo without leaving the page. Demo links stay ordinary links to the
  * booking page: a plain click on any of them opens this dialog, and everything
  * else (a new-tab click, no script) follows the link.
+ *
+ * The site router claims a plain click on a target-less same-origin link in
+ * the bubble phase, before this dialog is mounted, and client-navigates to
+ * `/app/book/...`, which the site does not serve. `_self` is a document load,
+ * which that handler leaves alone, the same way signup links opt out. The
+ * dialog still opens on the way back up, so a click handler can cancel the
+ * click first (the tour page scrolls to its inline booker).
  */
 export function DemoBookingDialog() {
   const [open, setOpen] = createSignal(false);
@@ -49,15 +56,26 @@ export function DemoBookingDialog() {
   };
 
   onMount(() => {
-    const openFromLink = (event: MouseEvent) => {
-      if (event.defaultPrevented || event.button !== 0) return;
-      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-        return;
+    const bookingLink = (event: MouseEvent) => {
       if (!(event.target instanceof Element)) return;
       const link = event.target.closest('a');
       // Compared without the query: analytics scripts append tracking
       // parameters to a link as it is pressed.
       if (!link || link.origin + link.pathname !== DEMO_BOOKING_URL) return;
+      return link;
+    };
+    // Capture runs before the site router, which is registered on bubble.
+    const keepDocumentNavigation = (event: MouseEvent) => {
+      const link = bookingLink(event);
+      if (!link || link.target) return;
+      link.target = '_self';
+    };
+    const openFromLink = (event: MouseEvent) => {
+      if (event.defaultPrevented || event.button !== 0) return;
+      if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
+        return;
+      const link = bookingLink(event);
+      if (!link || link.hasAttribute('data-booking-direct')) return;
       event.preventDefault();
       opener = link;
       changeOpen(true);
@@ -67,9 +85,11 @@ export function DemoBookingDialog() {
       if (event.origin !== window.location.origin) return;
       if (event.data?.type === BOOKING_MADE) handleDemoBooked();
     };
+    document.addEventListener('click', keepDocumentNavigation, true);
     document.addEventListener('click', openFromLink);
     window.addEventListener('message', reportBooking);
     onCleanup(() => {
+      document.removeEventListener('click', keepDocumentNavigation, true);
       document.removeEventListener('click', openFromLink);
       window.removeEventListener('message', reportBooking);
     });

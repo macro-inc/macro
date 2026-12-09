@@ -1,7 +1,7 @@
 # Agent skills
 
 A skill is a markdown document (sub type `skill`) of instructions an agent
-follows. Built-in system skills (`crates/system_skills`) work the same way but
+follows. Built-in system skills (`crates/ai/code_mode/system_skills`) work the same way but
 have no document, and are never routed. A system skill can instead come with
 an SDK area's guide (`agent_code_mode`'s `attached_skill`): Compose Routines
 follows the routines guide wherever code mode hands that guide out, so a
@@ -12,7 +12,7 @@ routine-tools form.
 
 Every skill has a one-line description saying when to use it ("Use when …;
 not …"), stored in `skill_description` (one row per skill document, at most
-300 characters) and validated by `documents::domain::skill_description`.
+300 characters) and validated by `documents_core::skill_description`.
 
 - Creating a skill requires one: `POST /documents/create_skill`, the
   `CreateSkill` tool, `macro.documents.createSkill({description})` and the
@@ -30,7 +30,7 @@ conversation turn before it runs, in the same join as memory and SDK docs:
 
 ```
 turn ─┬─ memory, SDK docs, auto model ...
-      └─ skills::domain::selection::select_skills
+      └─ skills_core::selection::select_skills
            list ≤256 of the user's skills (soup, access-checked), newest first,
              with descriptions; skip ones this session loaded or the request @mentions
            ceil(n/32) parallel Jev calls (≤8): "Would skill X help? <description>"
@@ -52,6 +52,6 @@ routes again from its next message.
 `agent.skill_selection` records `candidates`, `loaded` and `suggested` skill
 ids, `top_score`, `bytes` and `selection_status`; never names or request text.
 
-`route_evaluation` in `crates/agent_inmem/src/domain/skill_routing/eval.rs`
+`route_evaluation` in `crates/ai/sessions/agent_inmem/core/src/skill_routing/eval.rs`
 (ignored; needs `TYPESAFE_API_KEY`) routes 20 prompts over a fixture skill
 set through the real Jev and prints the hit rate at several thresholds.

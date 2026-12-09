@@ -1,9 +1,12 @@
 import { NO_ASSIGNEE } from '@app/features/next-soup/filters';
 import type { SearchableOption } from '@app/features/next-soup/soup-view/filters-bar/searchable-multi-select';
 import { t } from '@app/lib/i18n';
-import { UserIcon } from '@core/component/UserIcon';
 import { useUserId } from '@core/context/user';
+import { getDisplayName, tryMacroId } from '@core/user';
+import { peopleBeforeAgents } from '@core/user/people-before-agents';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
+import { createRecentOutsideAssignees } from '@property/editors/selectors/recent-outside-assignees';
 import { useAgentAssignees } from '@property/queries/agent-assignees';
 import { useTeamMembers } from '@queries/team/members';
 import { type Accessor, createMemo, createSignal, Show } from 'solid-js';
@@ -20,7 +23,10 @@ export function buildContactLabel(
   return contact.name || contact.id;
 }
 
-/** A team roster with selected outsiders retained until explicitly removed. */
+/**
+ * A team roster, then the people outside the team the viewer assigned, with
+ * selected outsiders retained until explicitly removed.
+ */
 export function useAssigneePicker(
   activeIds: Accessor<string[]>,
   enabled: Accessor<boolean>
@@ -28,48 +34,62 @@ export function useAssigneePicker(
   const team = useTeamMembers(enabled);
   const agents = useAgentAssignees(enabled);
   const userId = useUserId();
+  const recentOutside = createRecentOutsideAssignees(userId);
   const [selectedIdsAtViewEntry, setSelectedIdsAtViewEntry] = createSignal([
     ...activeIds(),
   ]);
   const onOpenChange = (open: boolean) => {
-    if (open) setSelectedIdsAtViewEntry([...activeIds()]);
+    if (!open) return;
+    setSelectedIdsAtViewEntry([...activeIds()]);
+    recentOutside.reload();
   };
 
   const options = createMemo(
     () => {
       const uid = userId();
-      const members = team.users();
-      const agentUsers = agents();
-      const people = [...agentUsers, ...members];
+      const people = [...team.users(), ...agents()];
       const result: SearchableOption[] = [];
       const add = (id: string) => {
         if (result.some((option) => option.id === id)) return;
 
-        const person = people.find((user) => user.id === id);
+        // People outside the roster (recent assignees, or a filter applied
+        // from a task's assignee) are named from the shared name cache, never
+        // shown as an id.
+        const person = people.find((user) => user.id === id) ?? {
+          id,
+          name: getDisplayName(tryMacroId(id)),
+        };
         result.push({
           id,
-          label: buildContactLabel(person ?? { id }, uid),
+          label: buildContactLabel(person, uid),
           icon: () => (
-            <UserIcon id={id} size="sm" suppressClick showTooltip={false} />
+            <AssigneeAvatar
+              id={id}
+              size="sm"
+              suppressClick
+              showTooltip={false}
+            />
           ),
         });
       };
 
-      for (const agent of agentUsers) add(agent.id);
       if (uid) add(uid);
       result.push({
         id: NO_ASSIGNEE,
         label: t('viewMenus.unassigned'),
         icon: () => <CircleDashedIcon class="size-3.5 text-ink-muted" />,
       });
-      for (const member of members) add(member.id);
+      for (const person of people) add(person.id);
+      for (const id of recentOutside.ids()) add(id);
       for (const id of selectedIdsAtViewEntry()) {
         if (id !== NO_ASSIGNEE) add(id);
       }
       for (const id of activeIds()) {
         if (id !== NO_ASSIGNEE) add(id);
       }
-      return result;
+      return peopleBeforeAgents(result, (option) => option.id, {
+        viewerId: uid,
+      });
     },
     undefined,
     {

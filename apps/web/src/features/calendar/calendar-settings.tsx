@@ -1,6 +1,5 @@
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
-import { enableMultiInbox } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { useAddInboxFlow } from '@core/email-link';
 import { calendarConsentScopes } from '@core/email-link/consent';
@@ -12,6 +11,7 @@ import {
 import { useEmailLinksQuery } from '@queries/email/link';
 import { createMemo, createSignal, Suspense } from 'solid-js';
 import { CalendarTeamSettings } from '../calendar-team/calendar-team';
+import { CalendarTimeZoneSettings } from '../calendar-time-zone/time-zone-settings';
 import { SettingsPage } from '../settings/primitives';
 import {
   type ConnectedCalendarAccount,
@@ -22,6 +22,7 @@ import {
   TurnOffCalendarDialog,
   type TurnOffCalendarTarget,
 } from './components/TurnOffCalendarDialog';
+import { useSetCalendarColor } from './hooks/use-calendar-color';
 import { useCalendarSources } from './hooks/use-calendar-sources';
 import { groupCalendarSourcesByAccount } from './utils/calendar-source-groups';
 import { useCalendarPreferences } from './utils/preferences';
@@ -30,11 +31,11 @@ function CalendarSettingsContent() {
   const links = useEmailLinksQuery();
   const { sources, calendarsQuery } = useCalendarSources();
   const userId = useUserId();
-  const multiInbox = useFeatureFlag(enableMultiInbox);
   const startAddInbox = useAddInboxFlow();
   const [preferences, setPreferences] = useCalendarPreferences();
   const availability = useAvailabilityCalendarsQuery(userId);
   const setAvailability = useSetAvailabilityCalendarMutation();
+  const setCalendarColor = useSetCalendarColor();
   const countsAsBusy = createMemo(
     () =>
       new Map(
@@ -86,7 +87,7 @@ function CalendarSettingsContent() {
     try {
       await startAddInbox(options);
     } catch {
-      toast.failure('Could not connect your calendar. Please try again.');
+      toast.failure(t('calendar.settingsConnectFailed'));
     } finally {
       setConnecting(false);
     }
@@ -111,17 +112,14 @@ function CalendarSettingsContent() {
         loading={links.isPending || calendarsQuery.isPending}
         error={links.isError || calendarsQuery.isError}
         connecting={connecting()}
-        canConnect={
-          links.isSuccess &&
-          (!accounts().some((a) => a.canManage) || multiInbox().enabled)
-        }
+        canConnect={links.isSuccess}
         onRetry={() => {
           fireAndForget(links.refetch(), 'calendar-settings');
           fireAndForget(calendarsQuery.refetch(), 'calendar-settings');
         }}
         onConnect={() =>
           fireAndForget(
-            connect({ scopes: 'gmail_and_calendar' }),
+            connect({ scopes: 'gmail_and_calendar', purpose: 'calendar' }),
             'calendar-settings'
           )
         }
@@ -139,11 +137,10 @@ function CalendarSettingsContent() {
           setPreferences('hiddenSourceIds', [...hidden]);
         }}
         accountColor={(id) => preferences.accountColors[id]}
-        sourceColor={(id) => preferences.sourceColors[id]}
         onAccountColor={(id, color) =>
           setPreferences('accountColors', id, color)
         }
-        onSourceColor={(id, color) => setPreferences('sourceColors', id, color)}
+        onSourceColor={setCalendarColor}
         countsAsBusy={(id) => countsAsBusy().get(id)}
         onCountsAsBusyChange={(id, counts) => {
           const user = userId();
@@ -156,7 +153,7 @@ function CalendarSettingsContent() {
             },
             {
               onError: () =>
-                toast.failure('Could not save which calendars make you busy'),
+                toast.failure(t('calendar.busyCalendarsSaveError')),
             }
           );
         }}
@@ -177,7 +174,9 @@ export function CalendarConnectionSettings() {
   return (
     <Suspense
       fallback={
-        <p class="px-6 text-sm text-ink-muted">Loading calendar connections…</p>
+        <p class="px-6 text-sm text-ink-muted">
+          {t('calendar.settingsLoadingConnections')}
+        </p>
       }
     >
       <CalendarSettingsContent />
@@ -188,10 +187,11 @@ export function CalendarConnectionSettings() {
 export function CalendarSettings() {
   return (
     <SettingsPage
-      title="Calendar"
-      description="Manage your connected accounts, calendar visibility, colors, and which calendars make you busy."
+      title={t('settingsNav.tabCalendar')}
+      description={t('calendar.settingsPageDescription')}
     >
       <CalendarConnectionSettings />
+      <CalendarTimeZoneSettings />
       <NextMeetingCountdownSetting />
       <CalendarTeamSettings />
     </SettingsPage>

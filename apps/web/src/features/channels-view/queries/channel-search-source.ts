@@ -17,6 +17,9 @@ export function createChannelSearchSource(options: {
   additionalLocalChannels?: Accessor<readonly ChannelEntity[]>;
   /** Section search also discovers authorized conversations outside membership. */
   includeUnjoined?: Accessor<boolean>;
+  /** The viewer: a word holding `@` finds a channel by another member's
+   * address. */
+  viewerId?: Accessor<string | undefined>;
 }): ChannelsDataSource {
   const enabled = () => options.enabled?.() ?? true;
   const searching = () => options.text().trim().length > 0;
@@ -36,6 +39,7 @@ export function createChannelSearchSource(options: {
     surface: () => 'channels',
     enabled,
     text: options.text,
+    viewerId: options.viewerId,
     localPool: () => [...localChannels().values()].map((data) => ({ data })),
     buildRequest: ({ query, matchType }) => ({
       params: { page_size: 100 },

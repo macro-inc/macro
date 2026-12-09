@@ -7,6 +7,7 @@ export function CallControlsDefaultAndPanelRow(props: {
   onLeave: () => void | Promise<void>;
   onSettingsOpenChange?: (open: boolean) => void;
   compact?: boolean;
+  leading?: JSX.Element;
   children?: JSX.Element;
 }) {
   const call = useCallContext();
@@ -33,6 +34,7 @@ export function CallControlsDefaultAndPanelRow(props: {
       media={call}
       onSettingsOpenChange={props.onSettingsOpenChange}
     >
+      {props.leading}
       <CallMediaControls.Microphone />
       <CallMediaControls.Camera />
       <CallMediaControls.Screen unavailable={screenUnavailable()} />

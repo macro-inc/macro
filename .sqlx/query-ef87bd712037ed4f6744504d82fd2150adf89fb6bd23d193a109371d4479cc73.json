@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT egress_id\n                  FROM call_recording_parts\n                 WHERE call_id = $1\n                 ORDER BY part_index DESC\n                 LIMIT 1\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "egress_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true
+    ]
+  },
+  "hash": "ef87bd712037ed4f6744504d82fd2150adf89fb6bd23d193a109371d4479cc73"
+}

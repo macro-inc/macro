@@ -2,7 +2,7 @@ use anyhow::Context;
 use macro_auth::InternalApiKey;
 pub use macro_env::Environment;
 use macro_env_var::{env_vars, maybe_env_vars};
-use macro_service_urls::LexicalServiceUrl;
+use service_urls::LexicalServiceUrl;
 
 env_vars! {
     pub struct DatabaseUrl;
@@ -130,6 +130,12 @@ pub struct Config {
     /// The number of workers to spawn
     #[macro_config_default(10)]
     pub worker_count: u8,
+
+    /// The most backfill work in flight in one task, across the SQS workers
+    /// and the direct backfills; an SQS worker takes `queue_max_messages`
+    /// of it for each batch it receives.
+    #[macro_config_default(20)]
+    pub backfill_max_in_flight: u32,
 
     /// The URL for the Lexical service
     #[macro_config_default(LexicalServiceUrl::unwrap_new().to_string())]

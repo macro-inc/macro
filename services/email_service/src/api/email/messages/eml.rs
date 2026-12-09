@@ -5,9 +5,12 @@ use axum::{
     http::header,
     response::{IntoResponse, Response},
 };
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
+use shared_types::response::ErrorResponse;
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 const EML_CONTENT_TYPE: &str = "message/rfc822";
 
@@ -41,14 +44,16 @@ impl utoipa::ToSchema for EmlFile {}
             (status = 403, body=ErrorResponse),
             (status = 404, body=ErrorResponse),
             (status = 409, body=ErrorResponse),
+            (status = 413, body=crate::api::email::provider_error::ContentTooLargeResponse),
             (status = 429, body=ErrorResponse),
             (status = 503, body=ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, authorization), fields(eml_bytes = tracing::field::Empty), err)]
+#[tracing::instrument(skip(ctx, authorization, headers), fields(eml_bytes = tracing::field::Empty), err)]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
+    headers: axum::http::HeaderMap,
     Path(id): Path<Uuid>,
 ) -> Result<Response, AttachmentApiError> {
     let source = ctx
@@ -56,6 +61,21 @@ pub async fn handler(
         .download(&authorization.authorization.user.macro_user_id, id)
         .await?;
     tracing::Span::current().record("eml_bytes", source.bytes.len());
+    // The raw message carries the code itself; a program reads Macro's
+    // sign-in emails only redacted, through the JSON message routes.
+    if macro_authorization_inbound::is_program_run(
+        authorization.authorization.user.attribution(),
+        &headers,
+    ) && email_types::sign_in_email::is_macro_sign_in_eml(&source.bytes)
+    {
+        return Ok((
+            axum::http::StatusCode::FORBIDDEN,
+            axum::Json(ErrorResponse {
+                message: email_types::sign_in_email::HIDDEN_SIGN_IN_EMAIL.into(),
+            }),
+        )
+            .into_response());
+    }
     Ok((
         [
             (header::CONTENT_TYPE, EML_CONTENT_TYPE.to_owned()),

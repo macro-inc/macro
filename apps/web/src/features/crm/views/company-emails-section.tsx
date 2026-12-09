@@ -1,7 +1,7 @@
 import EmptyStateEmailGraphic from '@design/empty-state-email.svg';
 import type { CrmCompanyEntity } from '@entity';
 import { Tabs } from '@ui';
-import { createMemo, createSignal } from 'solid-js';
+import { createSignal } from 'solid-js';
 import { CrmListEmpty } from '../components/list-state';
 import {
   RecordSection,
@@ -13,19 +13,23 @@ import type {
   CrmEmailScope as EmailView,
 } from '../context/crm-sources';
 import { RecordItemList } from './record-item-list';
+import { readableMail, useCompanyMail } from './record-mail';
 import { useCompanyEmailsQuery } from './use-crm';
 
 export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
-  const domains = createMemo(
-    () => props.company?.domains.map((domain) => domain.domain) ?? []
-  );
+  const mail = useCompanyMail(() => props.company);
   const [search, setSearch] = createSignal('');
   const crm = useCrmContext();
   const [view, setView] = createSignal<EmailView>('team');
   const [signalView, setSignalView] = createSignal<EmailSignalView>('all');
-  const emailsQuery = useCompanyEmailsQuery(domains, view, signalView);
+  const emailsQuery = readableMail(
+    useCompanyEmailsQuery(mail.domains, view, signalView),
+    mail.block
+  );
 
   const emptyMessage = () => {
+    if (mail.block() === 'archived')
+      return 'Emails are hidden while this company is archived.';
     const kind = signalView() === 'signal' ? 'signal emails' : 'emails';
     if (view() === 'me') return `No ${kind} with this company in your inbox.`;
     if (props.company?.emailSync === false) {
@@ -81,14 +85,18 @@ export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
     >
       <RecordItemList
         source={emailsQuery}
-        search={search()}
+        search={mail.block() ? undefined : search()}
         pending={!props.company}
         onClearSearch={() => setSearch('')}
         emptyContent={
           <CrmListEmpty
             graphic={EmptyStateEmailGraphic}
             title={emptyMessage()}
-            description="Conversations with this company's email domains will appear here."
+            description={
+              mail.block()
+                ? undefined
+                : "Conversations with this company's email domains will appear here."
+            }
             action={
               props.company?.emailSync === false
                 ? undefined

@@ -1,8 +1,8 @@
 //! Basic inbox lookup and delegation facts for the shared inbox catalog.
 
 use super::persistence_error::InboxPersistenceError;
-use email::domain::mailbox::catalog::InboxAccessRepository;
-use models_email::service::link::Link;
+use email_core::mailbox::catalog::InboxAccessRepository;
+use email_types::service::link::Link;
 use uuid::Uuid;
 
 impl InboxAccessRepository for super::inbox_catalog::PgInboxCatalog {

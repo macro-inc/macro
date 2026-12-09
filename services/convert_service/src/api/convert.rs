@@ -8,11 +8,14 @@ use axum::{
     response::{IntoResponse, Response},
     routing::post,
 };
-use macro_authorization::{InternalOnly, MacroAuthorizationExtractor};
-use model::{
+use shared_types::{
     convert::ConvertRequest,
     document::FileType,
     response::{EmptyResponse, ErrorResponse},
+};
+use {
+    macro_authorization_inbound::InternalOnly,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
 };
 
 use crate::{
@@ -155,6 +158,7 @@ pub async fn handler(
             &filter,
             conversion_timeout(&from_file_type, &to_file_type),
         )
+        .await
         .map_err(|e| {
             tracing::error!(error=?e, job_id=%job_id, "conversion failed");
             (

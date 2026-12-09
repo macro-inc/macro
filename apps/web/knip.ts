@@ -11,10 +11,7 @@ const config: KnipConfig = {
     'src/lib/workers/**/*.{js,ts,tsx}',
     // Feature browser harnesses load from their own HTML and Playwright specs.
     'src/features/*/browser-test/*.{ts,tsx}',
-    'src/lib/i18n/browser-test/*.{ts,tsx}',
-    'src/lib/core/component/LexicalMarkdown/component/decorator/browser-test/*.tsx',
-    'src/lib/core/component/LexicalMarkdown/component/menu/MentionsMenu/browser-test/*.{ts,tsx}',
-    'src/lib/core/component/LexicalMarkdown/fuzz/{fixture.tsx,*.browser.e2e.ts}',
+    'tests/{engines,ui}/**/*.{ts,tsx}',
     'src/features/billing-lab/entry.tsx',
     // Native test runners are invoked by scripts, not the application graph.
     'tests/native/{runner,links-runner,notifications-runner}.ts',
@@ -58,7 +55,6 @@ const config: KnipConfig = {
     'json-refs',
     'json-schema-to-typescript',
     'json-schema-to-zod',
-    'typedoc',
     'lightningcss',
     'concurrently',
     '@biomejs/biome',
@@ -67,8 +63,6 @@ const config: KnipConfig = {
     'libheif-js',
     '@tailwindcss/vite',
     'bebop',
-    // TypeScript 7's compiler, run by path from `type-check`.
-    'typescript-native',
   ],
 
   ignoreWorkspaces: ['../../packages/loro-mirror', '../../packages/sdk'],

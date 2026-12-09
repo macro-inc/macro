@@ -1,9 +1,9 @@
 import { canDirectMessagePersona } from '@app/features/agent-dms/core/personas';
 import { useOpenAgentDm } from '@app/features/agent-dms/open-agent-dm';
-import { LoadingSpinner } from '@core/component/LoadingSpinner';
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { ENABLE_AGENT_DMS } from '@core/constant/featureFlags';
-import { useChannelsContext } from '@core/context/channels';
+import { loadedChannel, useChannelDirectory } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretLeftIcon from '@icon/system/regular/caret-left.svg';
@@ -20,9 +20,9 @@ import {
   useIsTeamOwner,
 } from '@queries/team/teams';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, createMemo, createSignal, on, Show } from 'solid-js';
 import { createStore } from 'solid-js/store';
-import { useChatV3AgentsFlag } from '../use-chat-v3-agents-flag';
 import { BotAdvancedSection } from './BotAdvancedSection';
 import { BotAgentSection } from './BotAgentSection';
 import { BotAvatar } from './BotAvatar';
@@ -45,9 +45,8 @@ import { CreateBotTokenDialog } from './CreateBotTokenDialog';
 import { createBotAvatarUpload } from './createBotAvatarUpload';
 
 export function BotDetail(props: { botId: string; onBack: () => void }) {
-  const agentsEnabled = useChatV3AgentsFlag();
   const agentDm = ENABLE_AGENT_DMS ? useOpenAgentDm() : undefined;
-  const channelsContext = useChannelsContext();
+  const channelDirectory = useChannelDirectory();
   const currentUserId = useUserId();
   const currentTeamQuery = useCurrentTeamQuery();
   const isTeamOwner = useIsTeamOwner();
@@ -96,11 +95,12 @@ export function BotDetail(props: { botId: string; onBack: () => void }) {
   );
 
   const assignedChannels = createMemo(() => {
-    const channelsById = channelsContext.channelsById();
     return (botChannelsQuery.data ?? []).map((channel) => ({
       id: channel.channel_id,
       name:
-        channelsById[channel.channel_id]?.name?.trim() ||
+        loadedChannel(
+          channelDirectory.lookup(channel.channel_id)
+        )?.name?.trim() ||
         channel.name?.trim() ||
         'Unnamed channel',
     }));
@@ -176,7 +176,6 @@ export function BotDetail(props: { botId: string; onBack: () => void }) {
         );
       } else {
         setInitialChannelIds([...channelIds()]);
-        toast.success('Bot updated');
       }
     } catch {
       toast.failure('Failed to update bot');
@@ -222,9 +221,11 @@ export function BotDetail(props: { botId: string; onBack: () => void }) {
           <Show
             when={initialized() && botQuery.data}
             fallback={
-              <div class="flex min-h-96 items-center justify-center">
-                <LoadingSpinner class="size-16 p-4" />
-              </div>
+              <Skeleton.Section
+                label={t('common.loading')}
+                count={6}
+                class="min-h-96 gap-3 py-4"
+              />
             }
           >
             {(bot) => (
@@ -330,15 +331,13 @@ export function BotDetail(props: { botId: string; onBack: () => void }) {
                   onNewToken={() => setTokenOpen(true)}
                 />
 
-                <Show when={agentsEnabled()}>
-                  <BotAdvancedSection>
-                    <BotAgentSection
-                      checked={form.hasAgent}
-                      disabled={saving()}
-                      onChange={(checked) => setForm('hasAgent', checked)}
-                    />
-                  </BotAdvancedSection>
-                </Show>
+                <BotAdvancedSection>
+                  <BotAgentSection
+                    checked={form.hasAgent}
+                    disabled={saving()}
+                    onChange={(checked) => setForm('hasAgent', checked)}
+                  />
+                </BotAdvancedSection>
 
                 <BotDetailActions
                   canDelete={canDelete()}

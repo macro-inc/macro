@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO agent_mailbox_expectations (user_id, from_domain, until)\n            VALUES ($1, $2, $3)\n            ON CONFLICT (user_id, from_domain) DO UPDATE\n            SET until = GREATEST(agent_mailbox_expectations.until, EXCLUDED.until)\n            RETURNING until\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "until",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Timestamptz"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "80a9a9446bbeee40e19a3ed7ac779df44c305a1b06906d97086a75f1a6081e90"
+}

@@ -408,6 +408,102 @@
         ]
       }
     },
+    "/agent-defaults": {
+      "get": {
+        "tags": ["agent-sessions"],
+        "summary": "Read where the caller's new conversations start.",
+        "operationId": "get_agent_defaults",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDefaultsBody"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      },
+      "put": {
+        "tags": ["agent-sessions"],
+        "summary": "Replace where the caller's new conversations start, for both modes.",
+        "operationId": "put_agent_defaults",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AgentDefaultsBody"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AgentDefaultsBody"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "text/plain": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
     "/agent-mode-choice": {
       "post": {
         "tags": ["agent-mode-choice"],
@@ -1157,7 +1253,7 @@
     "/agent-sessions/{session_id}/activity": {
       "get": {
         "tags": ["agent-sessions"],
-        "summary": "Read activity using the same visibility capability as the session transcript.",
+        "summary": "Read session-visible activity after filtering CRM rows for the requester.",
         "operationId": "get_agent_session_activity",
         "parameters": [
           {
@@ -3626,161 +3722,6 @@
         }
       }
     },
-    "/agent-sessions/{session_id}/work-registration": {
-      "put": {
-        "tags": ["agent-sessions"],
-        "summary": "Register a session as the caller's work. Requires edit access. Repeating returns the active\nregistration. Registering does not share the session: viewers who cannot open it do not see\nit, so share it too.",
-        "operationId": "register_agent_session_work",
-        "parameters": [
-          {
-            "name": "session_id",
-            "in": "path",
-            "description": "ID of the agent session",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "$ref": "#/components/schemas/WorkRegistrationResponse"
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "403": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "409": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        }
-      },
-      "delete": {
-        "tags": ["agent-sessions"],
-        "summary": "End the caller's own registration of a session. Repeating does nothing. It touches only the\ncaller's own row, so it needs no access to the session: losing access must not strand it.",
-        "operationId": "unregister_agent_session_work",
-        "parameters": [
-          {
-            "name": "session_id",
-            "in": "path",
-            "description": "ID of the agent session",
-            "required": true,
-            "schema": {
-              "type": "string",
-              "format": "uuid"
-            }
-          }
-        ],
-        "responses": {
-          "204": {
-            "description": "The caller has no active registration of the session"
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
-    "/agent-work-registrations": {
-      "get": {
-        "tags": ["agent-sessions"],
-        "summary": "List the caller's active registrations of sessions they can still view, newest first.",
-        "operationId": "list_agent_work_registrations",
-        "responses": {
-          "200": {
-            "description": "",
-            "content": {
-              "application/json": {
-                "schema": {
-                  "type": "array",
-                  "items": {
-                    "$ref": "#/components/schemas/WorkRegistrationResponse"
-                  }
-                }
-              }
-            }
-          },
-          "401": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          },
-          "500": {
-            "description": "",
-            "content": {
-              "text/plain": {
-                "schema": {
-                  "type": "string"
-                }
-              }
-            }
-          }
-        }
-      }
-    },
     "/coding-agents": {
       "get": {
         "tags": ["coding-agents"],
@@ -3809,6 +3750,180 @@
             "bearerAuth": []
           }
         ]
+      }
+    },
+    "/computers/agents/me/events": {
+      "get": {
+        "tags": ["computers"],
+        "summary": "Read this agent teammate's server events after a seq, waiting for one\nwhen there is none yet.",
+        "operationId": "list_teammate_events",
+        "parameters": [
+          {
+            "name": "after",
+            "in": "query",
+            "description": "Read events after this seq; after the last ack when absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          },
+          {
+            "name": "wait",
+            "in": "query",
+            "description": "Seconds to wait for an event when there is none yet; at most 30, 0\nwhen absent.",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int64",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeammateEventPage"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "500": {
+            "description": "Storage failed"
+          }
+        }
+      }
+    },
+    "/computers/agents/me/events/ack": {
+      "post": {
+        "tags": ["computers"],
+        "summary": "Ack this agent teammate's server events up to a seq.",
+        "operationId": "ack_teammate_events",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AckTeammateEventsRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TeammateEventsAcked"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "409": {
+            "description": "The seq was never issued"
+          },
+          "500": {
+            "description": "Storage failed"
+          }
+        }
+      }
+    },
+    "/computers/agents/me/next-wake": {
+      "put": {
+        "tags": ["computers"],
+        "summary": "Tell Macro when this agent teammate next has something scheduled, so its\ncomputer is awake for it.",
+        "operationId": "set_agent_next_wake",
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/NextWakeRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/NextWakeRecorded"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Not signed in"
+          },
+          "503": {
+            "description": "Storage unavailable"
+          }
+        }
+      }
+    },
+    "/computers/{harness_id}/screen/tickets": {
+      "post": {
+        "tags": ["computers"],
+        "summary": "Issue a ticket to watch, or drive, a computer's screen.",
+        "operationId": "create_computer_screen_ticket",
+        "parameters": [
+          {
+            "name": "harness_id",
+            "in": "path",
+            "description": "Harness ID",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ScreenTicketRequest"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ScreenTicket"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": ""
+          },
+          "403": {
+            "description": ""
+          },
+          "404": {
+            "description": ""
+          },
+          "429": {
+            "description": ""
+          }
+        }
       }
     },
     "/harnesses/{harness_id}/claude-mode": {
@@ -3878,25 +3993,84 @@
             }
           },
           "400": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "403": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "404": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "409": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "422": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "503": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "504": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           }
         }
       }
@@ -3939,25 +4113,84 @@
             }
           },
           "400": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "403": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "404": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "409": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
+          },
+          "410": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "422": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "503": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           },
           "504": {
-            "description": ""
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ClaudeSignInError"
+                }
+              }
+            }
           }
         }
       }
@@ -4006,6 +4239,539 @@
           },
           "504": {
             "description": ""
+          }
+        }
+      }
+    },
+    "/team_agents/{agent_user_id}/browser_network/events": {
+      "get": {
+        "tags": ["team-agents"],
+        "summary": "An agent's browser network events, newest first: when it leased a\nresidential IP, moved to another, lost one, or browsed directly for\nwant of one. Requires a team admin or owner of the agent's team.",
+        "operationId": "list_team_agent_browser_network_events",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "beforeAt",
+            "in": "query",
+            "description": "The previous page's `nextCursor.at`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "date-time"
+            }
+          },
+          {
+            "name": "beforeId",
+            "in": "query",
+            "description": "The previous page's `nextCursor.id`.",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "description": "At most this many (default and most: 100).",
+            "required": false,
+            "schema": {
+              "type": "integer",
+              "format": "int32",
+              "minimum": 0
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/BrowserNetworkEvents"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "The connected apps and custom MCP servers the calling teammate has.",
+        "operationId": "list_own_connected_apps",
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedApp"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/tools": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "Find tools across the calling teammate's connected apps by keywords.",
+        "operationId": "search_own_connected_app_tools",
+        "parameters": [
+          {
+            "name": "query",
+            "in": "query",
+            "description": "Keywords matched against tool names and descriptions, e.g. `linear issue`.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedToolSearch"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/{kind}/{key}/calls": {
+      "post": {
+        "tags": ["teammates"],
+        "summary": "Call one tool of the calling teammate's connected app, as the teammate.",
+        "operationId": "call_own_connected_app_tool",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectedAppKind"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The app's slug or custom server key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "requestBody": {
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/CallConnectedTool"
+              }
+            }
+          },
+          "required": true
+        },
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConnectedToolResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "429": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "502": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/me/connected-apps/{kind}/{key}/tools": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "The tools one of the calling teammate's connected apps serves.",
+        "operationId": "list_own_connected_app_tools",
+        "parameters": [
+          {
+            "name": "kind",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "$ref": "#/components/schemas/ConnectedAppKind"
+            }
+          },
+          {
+            "name": "key",
+            "in": "path",
+            "description": "The app's slug or custom server key",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConnectedTool"
+                  }
+                }
+              }
+            }
+          },
+          "401": {
+            "description": ""
+          },
+          "403": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/{agent_user_id}/people": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "Everyone an agent teammate knows, with how it feels about each, worked\nout by its computer now. Only its owner (the person who invited it,\nwhile on its team; else the team's owner) reads it, with their own\ncredential: anyone else, and any program, gets 404. A computer that\nsleeps is not woken: the answer says so. Never cached.",
+        "operationId": "list_teammate_people",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent teammate's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PeopleAnswer"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/teammates/{agent_user_id}/people/{person_key}": {
+      "get": {
+        "tags": ["teammates"],
+        "summary": "One person an agent teammate knows: its feeling over time, the notable\nthings they did (a private one without its note), and its shared words\nabout them; `person` is `null` when it has no record of them. Same\naccess as the list.",
+        "operationId": "get_teammate_person",
+        "parameters": [
+          {
+            "name": "agent_user_id",
+            "in": "path",
+            "description": "The agent teammate's Macro user id.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "person_key",
+            "in": "path",
+            "description": "The person's key, from the list.",
+            "required": true,
+            "schema": {
+              "type": "string"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/PersonAnswer"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ErrorResponse"
+                }
+              }
+            }
           }
         }
       }
@@ -4095,7 +4861,7 @@
     "/voices": {
       "get": {
         "tags": ["voices"],
-        "summary": "The voices an agent teammate can speak with on calls. Team admins only.",
+        "summary": "The voices an agent teammate can speak with on calls. Team admins, and\nagent teammates choosing their own; anyone else is refused (403).",
         "operationId": "get_agent_voices",
         "responses": {
           "200": {
@@ -4147,7 +4913,7 @@
     "/voices/{model}/sample": {
       "get": {
         "tags": ["voices"],
-        "summary": "A catalog voice saying a fixed line, as WAV. Team admins only; the first\nplay of each voice is billed to the admin's team.",
+        "summary": "A catalog voice saying a fixed line, as WAV. Team admins, and agent\nteammates choosing their own; the first play of each voice is billed to\nthe caller's team.",
         "operationId": "get_agent_voice_sample",
         "parameters": [
           {
@@ -4226,6 +4992,20 @@
         "type": "string",
         "description": "Ordered from least to most access top -> bottom",
         "enum": ["view", "comment", "edit", "owner"]
+      },
+      "AckTeammateEventsRequest": {
+        "type": "object",
+        "description": "The last event handled.",
+        "required": ["seq"],
+        "properties": {
+          "seq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every event up to this seq is handled.",
+            "minimum": 0
+          }
+        },
+        "additionalProperties": false
       },
       "ActivityWireRow": {
         "type": "object",
@@ -4702,6 +5482,49 @@
               "$ref": "#/components/schemas/AgentConversationDto"
             },
             "description": "Empty for ordinary channels and other people's conversations."
+          }
+        }
+      },
+      "AgentDefaultBody": {
+        "type": "object",
+        "description": "An agent, which fixes the runtime it runs on, and a model from its catalog.",
+        "required": ["agentId"],
+        "properties": {
+          "agentId": {
+            "type": "string",
+            "description": "`macro` for Macro's own agent, else the bot id of a saved agent."
+          },
+          "model": {
+            "type": ["string", "null"],
+            "description": "A model id from the agent's catalog, or `null` for the agent's own default model."
+          }
+        }
+      },
+      "AgentDefaultsBody": {
+        "type": "object",
+        "description": "Where the caller's new conversations start, per composer mode. `null` is no default.",
+        "properties": {
+          "chat": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentDefaultBody",
+                "description": "The default for new chat conversations."
+              }
+            ]
+          },
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/AgentDefaultBody",
+                "description": "The default for new coding conversations."
+              }
+            ]
           }
         }
       },
@@ -5211,6 +6034,10 @@
             "type": ["string", "null"],
             "description": "The repository the session works with, when one was stated."
           },
+          "runtimeCredentialStale": {
+            "type": "boolean",
+            "description": "The agent the session's runtime is running still holds a Macro\ncredential the session has since replaced: its Macro calls are\nrejected until the runtime relaunches it, which it does before a\nprompt that finds the agent idle. Omitted while false, so existing\npayloads are unchanged."
+          },
           "sandboxSize": {
             "$ref": "#/components/schemas/SandboxSize",
             "description": "Compute tier of the managed sandbox."
@@ -5455,6 +6282,118 @@
       },
       "BotId": {
         "type": "string"
+      },
+      "BrowserNetworkEvent": {
+        "type": "object",
+        "description": "One change of an agent's browser network.",
+        "required": ["id", "at", "kind"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When, by the database's clock."
+          },
+          "country": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/ProxyCountry",
+                "description": "The exit country, for a lease."
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Its id (v7), the cursor's tiebreak."
+          },
+          "kind": {
+            "$ref": "#/components/schemas/BrowserNetworkEventKind",
+            "description": "What."
+          },
+          "reason": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/BrowserNetworkEventReason",
+                "description": "Why, when it says more than the kind."
+              }
+            ]
+          }
+        }
+      },
+      "BrowserNetworkEventKind": {
+        "type": "string",
+        "description": "What happened to an agent's browser network, for its Activity.",
+        "enum": ["leased", "moved", "released", "direct", "resumed"]
+      },
+      "BrowserNetworkEventReason": {
+        "type": "string",
+        "description": "Why an agent's browser network changed.",
+        "enum": [
+          "none_free",
+          "unreachable",
+          "probe_failed",
+          "forwarder_exited",
+          "country",
+          "bad",
+          "lapsed",
+          "stale",
+          "paused_grace"
+        ]
+      },
+      "BrowserNetworkEvents": {
+        "type": "object",
+        "description": "A page of an agent's browser network events, newest first.",
+        "required": ["entries"],
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/BrowserNetworkEvent"
+            },
+            "description": "The events."
+          },
+          "nextCursor": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/EventCursor",
+                "description": "Where the next page starts, when there may be one."
+              }
+            ]
+          }
+        }
+      },
+      "ByChannel": {
+        "type": "object",
+        "description": "How often the agent dealt with someone, by channel.",
+        "required": ["chat", "call", "mail"],
+        "properties": {
+          "call": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Calls.",
+            "minimum": 0
+          },
+          "chat": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Chat messages.",
+            "minimum": 0
+          },
+          "mail": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Mail.",
+            "minimum": 0
+          }
+        }
       },
       "CalendarSuggestions": {
         "type": "object",
@@ -5756,6 +6695,11 @@
         "description": "The source of a changeset's diff, on the wire.",
         "enum": ["github_pull_request"]
       },
+      "Channel": {
+        "type": "string",
+        "description": "Where something was said.",
+        "enum": ["chat", "call", "mail"]
+      },
       "ChannelSearchSuggestions": {
         "type": "object",
         "description": "Message filters remain display names until resolved against the user's directory.",
@@ -5893,6 +6837,28 @@
           }
         }
       },
+      "ClaudeSignInError": {
+        "type": "object",
+        "description": "A failed computer route's body.",
+        "required": ["message"],
+        "properties": {
+          "code": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/SignInRecoveryCode",
+                "description": "Set when the failure has a specific way out."
+              }
+            ]
+          },
+          "message": {
+            "type": "string",
+            "description": "Safe to show, but not to branch on."
+          }
+        }
+      },
       "ClaudeSignInStarted": {
         "type": "object",
         "description": "`POST /harnesses/{harness_id}/claude-sign-in` answer.",
@@ -5976,6 +6942,17 @@
           }
         }
       },
+      "ComputerControl": {
+        "type": "object",
+        "description": "`computer.control_taken` and `computer.control_returned`.",
+        "required": ["driveId"],
+        "properties": {
+          "driveId": {
+            "type": "string",
+            "description": "The drive: one person's control of the computer, from take to return."
+          }
+        }
+      },
       "ConnectMcpServer": {
         "type": "object",
         "description": "Add a custom MCP server to the user's connections.",
@@ -5994,30 +6971,19 @@
       "ConnectMcpServerResponse": {
         "type": "object",
         "description": "Response from [`ConnectMcpServer`].",
-        "required": [
-          "url",
-          "serverName",
-          "alreadyConnected",
-          "authenticated",
-          "enabled",
-          "summary"
-        ],
+        "required": ["url", "serverName", "status", "enabled", "summary"],
         "properties": {
-          "alreadyConnected": {
-            "type": "boolean",
-            "description": "Whether the user already had this server before the call."
-          },
-          "authenticated": {
-            "type": "boolean",
-            "description": "Whether the server holds the user's sign-in."
-          },
           "enabled": {
             "type": "boolean",
-            "description": "Whether the server's tools are turned on."
+            "description": "Whether its tools are turned on."
           },
           "serverName": {
             "type": "string",
-            "description": "The server's display name."
+            "description": "The connector's display name."
+          },
+          "status": {
+            "$ref": "#/components/schemas/ConnectorStatus",
+            "description": "Where the user stands with it."
           },
           "summary": {
             "type": "string",
@@ -6025,7 +6991,7 @@
           },
           "url": {
             "type": "string",
-            "description": "The server's URL."
+            "description": "The server's URL, normalized."
           }
         }
       },
@@ -6129,6 +7095,11 @@
             "description": "Apps whose tools could not be listed."
           }
         }
+      },
+      "ConnectorStatus": {
+        "type": "string",
+        "description": "Where a user stands with an app or server.",
+        "enum": ["connected", "disabled", "needsReauth", "notConnected"]
       },
       "ConnectorTool": {
         "type": "object",
@@ -6535,7 +7506,7 @@
               },
               "connected": {
                 "type": "boolean",
-                "description": "Whether this caller has an enabled connection. For an app that\nconnects through its own MCP server, that connection is checked\nthere, not in Pipedream."
+                "description": "Whether this caller's connection to the app is usable now."
               },
               "operation": {
                 "type": "string",
@@ -6560,6 +7531,25 @@
       "DocumentId": {
         "type": "string",
         "description": "A validated document identifier. Historical document ids need not be UUIDs."
+      },
+      "DocumentSearchSuggestions": {
+        "type": "object",
+        "description": "Document search reads who wrote, owns or shared a document; it has no date filter.",
+        "required": ["author"],
+        "properties": {
+          "author": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Names or supplied addresses of the people who wrote, own or shared the documents."
+          },
+          "query": {
+            "type": ["string", "null"],
+            "description": "Remaining keyword phrase."
+          }
+        },
+        "additionalProperties": false
       },
       "EditQueuedActionRequest": {
         "type": "object",
@@ -6766,6 +7756,35 @@
           }
         }
       },
+      "EventCursor": {
+        "type": "object",
+        "description": "Where a page of events continues: before this event.",
+        "required": ["at", "id"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The last event's time."
+          },
+          "id": {
+            "type": "string",
+            "description": "The last event's id."
+          }
+        }
+      },
+      "EventsOverflowed": {
+        "type": "object",
+        "description": "`events.overflowed`.",
+        "required": ["fromSeq"],
+        "properties": {
+          "fromSeq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "The seq of the first event that was dropped.",
+            "minimum": 0
+          }
+        }
+      },
       "ExecutionActivity": {
         "type": "object",
         "description": "A bounded SDK operation observed during execution; not an authorization or write receipt.",
@@ -6839,7 +7858,7 @@
           },
           "source": {
             "type": "string",
-            "description": "The submitted JavaScript module."
+            "description": "The submitted TypeScript module."
           },
           "status": {
             "$ref": "#/components/schemas/ExecutionStatus",
@@ -6951,6 +7970,55 @@
         ],
         "description": "Validated suggestions for a particular client draft revision."
       },
+      "Feeling": {
+        "type": "object",
+        "description": "How the agent feels about someone, -100 to 100 on each dimension; or,\non an interaction, what its act moves.",
+        "required": ["like", "trust", "respect"],
+        "properties": {
+          "like": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Liking."
+          },
+          "respect": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Respect."
+          },
+          "trust": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Trust."
+          }
+        }
+      },
+      "FeelingPoint": {
+        "type": "object",
+        "description": "The feeling on one day.",
+        "required": ["at", "like", "trust", "respect"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The day's moment it was worked out for."
+          },
+          "like": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Liking."
+          },
+          "respect": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Respect."
+          },
+          "trust": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Trust."
+          }
+        }
+      },
       "FileChangeKindDto": {
         "type": "string",
         "description": "What happened to a file, on the wire.",
@@ -6969,6 +8037,11 @@
             "description": "The commit, when known."
           }
         }
+      },
+      "Importance": {
+        "type": "integer",
+        "description": "How much an act counts.",
+        "enum": [1, 2, 3]
       },
       "InputIntent": {
         "type": "string",
@@ -7138,6 +8211,61 @@
           }
         }
       },
+      "Interaction": {
+        "type": "object",
+        "description": "One notable thing someone did, as the agent recorded it.",
+        "required": [
+          "id",
+          "at",
+          "summary",
+          "act",
+          "importance",
+          "private",
+          "moved"
+        ],
+        "properties": {
+          "act": {
+            "type": "string",
+            "description": "The act, by the teammate's act table's name. The table grows with\nthe teammate runtime, so Macro passes the name through."
+          },
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When."
+          },
+          "channel": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/Channel",
+                "description": "Where; `null` on events recorded before channels were."
+              }
+            ]
+          },
+          "id": {
+            "type": "string",
+            "description": "Opaque; never a message id."
+          },
+          "importance": {
+            "$ref": "#/components/schemas/Importance",
+            "description": "How much it counts."
+          },
+          "moved": {
+            "$ref": "#/components/schemas/Feeling",
+            "description": "What the act moves."
+          },
+          "private": {
+            "type": "boolean",
+            "description": "Said where only the agent and they could see it."
+          },
+          "summary": {
+            "type": "string",
+            "description": "One line; empty once forgotten, and for a private one."
+          }
+        }
+      },
       "Lineage": {
         "oneOf": [
           {
@@ -7273,8 +8401,58 @@
           }
         }
       },
+      "LoggedEvent": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/TeammateEvent",
+            "description": "The kind and its payload."
+          },
+          {
+            "type": "object",
+            "required": ["id", "seq", "occurredAt"],
+            "properties": {
+              "id": {
+                "type": "string",
+                "format": "uuid",
+                "description": "UUIDv7: what the guest dedupes redelivered events by."
+              },
+              "occurredAt": {
+                "type": "string",
+                "format": "date-time",
+                "description": "When it was emitted."
+              },
+              "seq": {
+                "type": "integer",
+                "format": "int64",
+                "description": "Its place in the agent's log; increases in commit order.",
+                "minimum": 0
+              },
+              "traceparent": {
+                "type": ["string", "null"],
+                "description": "The producer's W3C trace context, so handling it joins that trace."
+              }
+            }
+          }
+        ],
+        "description": "One event as the agent's computer reads it."
+      },
       "MacroUserIdStr": {
         "type": "string"
+      },
+      "MailReceived": {
+        "type": "object",
+        "description": "`mail.received`.",
+        "required": ["providerMailboxId", "messageId"],
+        "properties": {
+          "messageId": {
+            "type": "string",
+            "description": "The mail provider's id of the message."
+          },
+          "providerMailboxId": {
+            "type": "string",
+            "description": "The mail provider's id of the agent's mailbox."
+          }
+        }
       },
       "MessageParent": {
         "oneOf": [
@@ -7376,6 +8554,23 @@
         ],
         "description": "The entity whose permissions and lifecycle govern a message."
       },
+      "MessagePosted": {
+        "type": "object",
+        "description": "`message.posted`.",
+        "required": ["channelId", "messageId"],
+        "properties": {
+          "channelId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The channel it was posted in."
+          },
+          "messageId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The message."
+          }
+        }
+      },
       "MessageSuggestions": {
         "type": "object",
         "description": "Editable fields for message inference, before submission and identity resolution.",
@@ -7416,6 +8611,29 @@
         },
         "additionalProperties": false
       },
+      "NextWakeRecorded": {
+        "type": "object",
+        "description": "Whether it was recorded.",
+        "required": ["recorded"],
+        "properties": {
+          "recorded": {
+            "type": "boolean",
+            "description": "False when no Macro computer runs the caller as its agent."
+          }
+        }
+      },
+      "NextWakeRequest": {
+        "type": "object",
+        "description": "When the agent next has something scheduled.",
+        "properties": {
+          "at": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "The earliest scheduled firing, or null when nothing is scheduled."
+          }
+        },
+        "additionalProperties": false
+      },
       "NoteSuggestions": {
         "type": "object",
         "description": "Editable fields for note inference, before submission and identity resolution.",
@@ -7451,6 +8669,81 @@
         },
         "additionalProperties": false
       },
+      "PeopleAnswer": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PeopleList",
+                "description": "Read."
+              },
+              {
+                "type": "object",
+                "required": ["state"],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": ["ready"]
+                  }
+                }
+              }
+            ],
+            "description": "Read."
+          },
+          {
+            "type": "object",
+            "description": "Its computer sleeps; it is not woken for this.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["asleep"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It can't be read now.",
+            "required": ["reason", "state"],
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/UnavailableReason",
+                "description": "Why."
+              },
+              "state": {
+                "type": "string",
+                "enum": ["unavailable"]
+              }
+            }
+          }
+        ],
+        "description": "`GET /teammates/{agent}/people`."
+      },
+      "PeopleList": {
+        "type": "object",
+        "description": "The people an agent knows, as its computer worked them out.",
+        "required": ["asOf", "people", "unreadable"],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The moment the feelings were worked out for."
+          },
+          "people": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/PersonRow"
+            },
+            "description": "Everyone it has a record of."
+          },
+          "unreadable": {
+            "type": "integer",
+            "format": "int32",
+            "description": "Records it couldn't read, skipped.",
+            "minimum": 0
+          }
+        }
+      },
       "PermissionAnswer": {
         "oneOf": [
           {
@@ -7481,6 +8774,198 @@
           }
         ],
         "description": "The decision carried by an [`AgentPermissionAction`]."
+      },
+      "PersonAnswer": {
+        "oneOf": [
+          {
+            "allOf": [
+              {
+                "$ref": "#/components/schemas/PersonCard",
+                "description": "Read."
+              },
+              {
+                "type": "object",
+                "required": ["state"],
+                "properties": {
+                  "state": {
+                    "type": "string",
+                    "enum": ["ready"]
+                  }
+                }
+              }
+            ],
+            "description": "Read."
+          },
+          {
+            "type": "object",
+            "description": "Its computer sleeps; it is not woken for this.",
+            "required": ["state"],
+            "properties": {
+              "state": {
+                "type": "string",
+                "enum": ["asleep"]
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "It can't be read now.",
+            "required": ["reason", "state"],
+            "properties": {
+              "reason": {
+                "$ref": "#/components/schemas/UnavailableReason",
+                "description": "Why."
+              },
+              "state": {
+                "type": "string",
+                "enum": ["unavailable"]
+              }
+            }
+          }
+        ],
+        "description": "`GET /teammates/{agent}/people/{person_key}`."
+      },
+      "PersonCard": {
+        "type": "object",
+        "description": "One person's card, as the agent's computer worked it out.",
+        "required": ["asOf"],
+        "properties": {
+          "asOf": {
+            "type": "string",
+            "format": "date-time",
+            "description": "The moment the feelings were worked out for."
+          },
+          "person": {
+            "oneOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/components/schemas/PersonView",
+                "description": "The person; `null` when the agent has no record of them."
+              }
+            ]
+          }
+        }
+      },
+      "PersonKey": {
+        "type": "string",
+        "description": "A person in the agent's records, opaquely: the first 16 lowercase hex\ncharacters of the SHA-256 of their id. Keeps ids (emails) out of URLs."
+      },
+      "PersonRow": {
+        "type": "object",
+        "description": "One person the agent knows, as the list shows them.",
+        "required": [
+          "key",
+          "userId",
+          "name",
+          "feeling",
+          "stance",
+          "known",
+          "forgotten"
+        ],
+        "properties": {
+          "feeling": {
+            "$ref": "#/components/schemas/Feeling",
+            "description": "How the agent feels about them now."
+          },
+          "forgotten": {
+            "type": "boolean",
+            "description": "Whether they asked to be forgotten."
+          },
+          "key": {
+            "$ref": "#/components/schemas/PersonKey",
+            "description": "Their key, for reading their card."
+          },
+          "known": {
+            "type": "boolean",
+            "description": "Whether anything they did moved the agent (and isn't forgotten)."
+          },
+          "lastContact": {
+            "type": ["string", "null"],
+            "format": "date-time",
+            "description": "When the agent last dealt with them."
+          },
+          "name": {
+            "type": "string",
+            "description": "Their name, as the agent recorded it."
+          },
+          "stance": {
+            "$ref": "#/components/schemas/Stance",
+            "description": "Its stance toward them."
+          },
+          "userId": {
+            "type": "string",
+            "description": "Their id in the agent's records (`macro|…` for Macro users)."
+          }
+        }
+      },
+      "PersonView": {
+        "allOf": [
+          {
+            "$ref": "#/components/schemas/PersonRow",
+            "description": "What the list shows."
+          },
+          {
+            "type": "object",
+            "required": ["interactions", "series"],
+            "properties": {
+              "byChannel": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/ByChannel",
+                    "description": "How often, by channel."
+                  }
+                ]
+              },
+              "firstMet": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When the agent first dealt with them."
+              },
+              "forgottenAt": {
+                "type": ["string", "null"],
+                "format": "date-time",
+                "description": "When they were forgotten."
+              },
+              "interactionCount": {
+                "type": ["integer", "null"],
+                "format": "int32",
+                "description": "How often it dealt with them.",
+                "minimum": 0
+              },
+              "interactions": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/Interaction"
+                },
+                "description": "The notable things they did, newest first."
+              },
+              "reflection": {
+                "oneOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/components/schemas/Reflection",
+                    "description": "The agent's shared words about them; `null` when stale or none."
+                  }
+                ]
+              },
+              "series": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/components/schemas/FeelingPoint"
+                },
+                "description": "The feeling over the last 90 days, a point a day, oldest first."
+              }
+            }
+          }
+        ],
+        "description": "Everything the person view shows of someone."
       },
       "PresentView": {
         "type": "object",
@@ -7516,7 +9001,7 @@
               "type": "string",
               "format": "uuid"
             },
-            "description": "The sessions to preview. Duplicates are collapsed server-side; at most\n[`MAX_PREVIEW_SESSION_IDS`](crate::domain::model::MAX_PREVIEW_SESSION_IDS)\ndistinct ids per request."
+            "description": "The sessions to preview. Duplicates are collapsed server-side; at most\n[`MAX_PREVIEW_SESSION_IDS`](agent_session_core::model::MAX_PREVIEW_SESSION_IDS)\ndistinct ids per request."
           }
         }
       },
@@ -7557,6 +9042,27 @@
             "description": "Where the agent can fetch the file."
           }
         }
+      },
+      "ProxyCountry": {
+        "type": "string",
+        "description": "A country a residential exit can be in: one of the ISO 3166-1 countries\nMacro buys exits in, as its alpha-2 code.",
+        "enum": [
+          "AU",
+          "BR",
+          "CA",
+          "DE",
+          "ES",
+          "FR",
+          "GB",
+          "IE",
+          "IN",
+          "IT",
+          "JP",
+          "MX",
+          "NL",
+          "SG",
+          "US"
+        ]
       },
       "PullRequestLinkSource": {
         "type": "string",
@@ -7844,6 +9350,22 @@
                 "description": "Monthly ordinal weekday, if explicitly supplied."
               }
             ]
+          }
+        }
+      },
+      "Reflection": {
+        "type": "object",
+        "description": "The agent's own words about someone, the shared one only.",
+        "required": ["at", "text"],
+        "properties": {
+          "at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it wrote them."
+          },
+          "text": {
+            "type": "string",
+            "description": "The words."
           }
         }
       },
@@ -8138,7 +9660,7 @@
       },
       "SandboxSize": {
         "type": "string",
-        "description": "Named compute tier for a managed sandbox.\n\nThe API and database store the name. CPU, RAM, and disk live in\n`crates/agent_harness/sandbox_sizes.json`.",
+        "description": "Named compute tier for a managed sandbox.\n\nThe API and database store the name. CPU, RAM, and disk live in\n`crates/ai/sessions/agent_harness/core/sandbox_sizes.json`.",
         "enum": ["small", "default", "large"]
       },
       "SandboxSizeBody": {
@@ -8149,6 +9671,48 @@
           "size": {
             "$ref": "#/components/schemas/SandboxSize",
             "description": "Named compute tier."
+          }
+        }
+      },
+      "ScreenTicket": {
+        "type": "object",
+        "description": "A single-use screen ticket.",
+        "required": ["ticket", "expiresAt", "url"],
+        "properties": {
+          "expiresAt": {
+            "type": "string",
+            "format": "date-time",
+            "description": "When it stops working, a minute after it was issued."
+          },
+          "ticket": {
+            "type": "string",
+            "description": "The ticket, for the socket's `ticket` query parameter. Works once."
+          },
+          "url": {
+            "type": "string",
+            "description": "The socket's path under the agent harness service."
+          }
+        }
+      },
+      "ScreenTicketRequest": {
+        "type": "object",
+        "description": "`POST /computers/{harness_id}/screen/tickets` body.",
+        "required": ["transport", "surface", "mode"],
+        "properties": {
+          "mode": {
+            "type": "string",
+            "description": "`view` (watch) or `drive` (watch, and take over when free).",
+            "example": "view"
+          },
+          "surface": {
+            "type": "string",
+            "description": "What to show: `desktop`.",
+            "example": "desktop"
+          },
+          "transport": {
+            "type": "string",
+            "description": "How the screen reaches the browser.",
+            "example": "vnc"
           }
         }
       },
@@ -8195,8 +9759,8 @@
           {
             "allOf": [
               {
-                "$ref": "#/components/schemas/QuerySearchSuggestions",
-                "description": "Document or file topic."
+                "$ref": "#/components/schemas/DocumentSearchSuggestions",
+                "description": "Document or file topic and authors."
               },
               {
                 "type": "object",
@@ -8209,7 +9773,7 @@
                 }
               }
             ],
-            "description": "Document or file topic."
+            "description": "Document or file topic and authors."
           },
           {
             "allOf": [
@@ -8535,6 +10099,23 @@
           }
         }
       },
+      "SignInRecoveryCode": {
+        "type": "string",
+        "description": "How the user recovers from a failed Claude sign-in. The web dialog\nchooses its way out from this, never from the message.",
+        "enum": [
+          "invalid_code",
+          "malformed_code",
+          "sign_in_expired",
+          "computer_unreachable",
+          "computer_busy",
+          "rollout_disabled"
+        ]
+      },
+      "Stance": {
+        "type": "string",
+        "description": "The agent's stance toward someone, from its feeling.",
+        "enum": ["warm", "neutral", "cold"]
+      },
       "StartFreshAgentConversationRequest": {
         "type": "object",
         "description": "The session the user is choosing to leave behind.",
@@ -8612,6 +10193,128 @@
           }
         },
         "additionalProperties": false
+      },
+      "TeammateEvent": {
+        "oneOf": [
+          {
+            "type": "object",
+            "description": "A message the agent must hear about: in a direct message or a thread\nit is in, or one that mentions it.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["message.posted"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/MessagePosted",
+                "description": "A message the agent must hear about: in a direct message or a thread\nit is in, or one that mentions it."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "Mail arrived in the agent's mailbox.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["mail.received"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/MailReceived",
+                "description": "Mail arrived in the agent's mailbox."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "A person took control of the agent's computer.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["computer.control_taken"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/ComputerControl",
+                "description": "A person took control of the agent's computer."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The person who took control handed the computer back.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["computer.control_returned"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/ComputerControl",
+                "description": "The person who took control handed the computer back."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The agent's payer, out of AI credits when its work was refused, can\nspend again.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["usage.restored"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/UsageRestored",
+                "description": "The agent's payer, out of AI credits when its work was refused, can\nspend again."
+              }
+            }
+          },
+          {
+            "type": "object",
+            "description": "The agent left too many events unacked, so later ones were dropped:\nresync every kind from its source of truth (chat history, mail).\nWritten only by the log itself.",
+            "required": ["payload", "kind"],
+            "properties": {
+              "kind": {
+                "type": "string",
+                "enum": ["events.overflowed"]
+              },
+              "payload": {
+                "$ref": "#/components/schemas/EventsOverflowed",
+                "description": "The agent left too many events unacked, so later ones were dropped:\nresync every kind from its source of truth (chat history, mail).\nWritten only by the log itself."
+              }
+            }
+          }
+        ],
+        "description": "One event in an agent teammate's log, as `{\"kind\": ..., \"payload\": ...}`."
+      },
+      "TeammateEventPage": {
+        "type": "object",
+        "description": "A page of the agent's events.",
+        "required": ["events"],
+        "properties": {
+          "events": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/LoggedEvent"
+            },
+            "description": "At most 100, oldest first; empty when none came within the wait."
+          }
+        }
+      },
+      "TeammateEventsAcked": {
+        "type": "object",
+        "description": "The agent's cursor after the ack.",
+        "required": ["ackedSeq"],
+        "properties": {
+          "ackedSeq": {
+            "type": "integer",
+            "format": "int64",
+            "description": "Every event up to this seq is acked; an older ack never lowers it.",
+            "minimum": 0
+          }
+        }
       },
       "ToolActor": {
         "type": "string",
@@ -8691,7 +10394,7 @@
           },
           {
             "type": "object",
-            "description": "The task joined a project, and inherited the project's agents.",
+            "description": "The task joined a project without an agent of its own, and inherited\nthe project's agent.",
             "required": ["by", "task", "project", "origin"],
             "properties": {
               "by": {
@@ -8834,6 +10537,11 @@
         "description": "Where the opened item goes. Neither replaces what the person is reading.",
         "enum": ["beside-agent", "new"]
       },
+      "UnavailableReason": {
+        "type": "string",
+        "description": "Why the agent's people can't be read now.",
+        "enum": ["noComputer", "agentStopped", "outdated", "unreachable"]
+      },
       "UpdateChannelSharePermission": {
         "type": "object",
         "required": ["operation", "channelId"],
@@ -8905,6 +10613,18 @@
                 "description": "The explicit team access level. Omit to leave unchanged or pass `null` to disable team\nsharing. Only the actual owner may change this setting; `owner` is not an allowed level."
               }
             ]
+          }
+        }
+      },
+      "UsageRestored": {
+        "type": "object",
+        "description": "`usage.restored`.",
+        "required": ["pauseId"],
+        "properties": {
+          "pauseId": {
+            "type": "string",
+            "format": "uuid",
+            "description": "The credit pause that closed."
           }
         }
       },
@@ -8986,32 +10706,6 @@
             "description": "The session id."
           }
         }
-      },
-      "WorkRegistrationResponse": {
-        "type": "object",
-        "description": "One account's active registration of one session as its work.",
-        "required": ["id", "accountId", "agentSessionId", "registeredAt"],
-        "properties": {
-          "accountId": {
-            "type": "string",
-            "description": "The account whose work this is."
-          },
-          "agentSessionId": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The session registered."
-          },
-          "id": {
-            "type": "string",
-            "format": "uuid",
-            "description": "The registration."
-          },
-          "registeredAt": {
-            "type": "string",
-            "format": "date-time",
-            "description": "When the account registered it."
-          }
-        }
       }
     },
     "securitySchemes": {
@@ -9025,6 +10719,10 @@
     {
       "name": "agent-sessions",
       "description": "Agent sessions"
+    },
+    {
+      "name": "teammates",
+      "description": "Agent teammates: their own connected apps, and who they know, for their owners"
     },
     {
       "name": "agent-models",
@@ -9045,6 +10743,10 @@
     {
       "name": "voices",
       "description": "Voices agent teammates speak with on calls"
+    },
+    {
+      "name": "team-agents",
+      "description": "Agent teammates' browser networks: residential proxy leases and their events"
     }
   ]
 }

@@ -1,0 +1,35 @@
+#![deny(missing_docs)]
+//! Team policy, models and ports without direct I/O.
+//!
+//! [`model`] holds team, membership and billing facts. [`team_repo`] and
+//! [`customer_repo`] define storage and billing capabilities. The `ports`
+//! feature enables the team services and domain notice orchestration.
+//! Persistence, provider clients and HTTP composition live in the sibling
+//! adapter packages.
+
+pub mod contacts_enqueuer;
+pub mod crm_enqueuer;
+pub mod crm_member_access;
+pub mod customer_repo;
+pub mod domain_notice;
+pub mod events;
+pub mod invite_rewards;
+pub mod join_announcement;
+pub mod join_notification;
+pub mod model;
+pub mod open_seat_release;
+pub mod owned_entity_cleanup;
+pub mod subscription_terms;
+pub mod team_analytics;
+pub mod team_channels;
+pub mod team_crm_settings_repo;
+pub mod team_repo;
+pub mod team_service;
+
+#[cfg(test)]
+extern crate self as teams_core;
+#[cfg(test)]
+pub(crate) mod sdk_domain;
+
+#[cfg(test)]
+pub(crate) mod sdk_service;

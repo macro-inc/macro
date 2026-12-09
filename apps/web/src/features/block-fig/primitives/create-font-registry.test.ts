@@ -1,9 +1,9 @@
 import type { FigEngine } from '@core/fig-engine/client';
 import type { FontUse } from '@core/fig-engine/types';
+import { parseCatalog } from '@core/fonts/catalog';
 import { createRoot } from 'solid-js';
 import { describe, expect, it } from 'vitest';
 import type { FigFontSource } from '../context/fig-viewer-context';
-import { parseCatalog } from '../core/fonts';
 import { createFontRegistry } from './create-font-registry';
 
 /** An engine that registers fonts by family and reports their status. */

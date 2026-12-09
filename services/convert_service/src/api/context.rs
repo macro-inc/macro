@@ -1,9 +1,11 @@
 use axum::extract::FromRef;
-use macro_authorization::{
-    MacroAuthorizationServiceImpl, MacroAuthorizationState, NoopMacroAuthJwtValidator,
-};
 use s3_client::S3;
 use std::sync::Arc;
+use {
+    macro_authorization_core::service::MacroAuthorizationServiceImpl,
+    macro_authorization_inbound::MacroAuthorizationState,
+    macro_authorization_outbound::NoopMacroAuthJwtValidator,
+};
 
 use crate::config::Config;
 

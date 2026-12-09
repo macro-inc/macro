@@ -19,6 +19,10 @@ import type { NotificationSource } from '../notification-source';
 const mocks = vi.hoisted(() => ({
   markInBackground: vi.fn(async () => {}),
   markThread: vi.fn(),
+  markReadOnOpen: true,
+}));
+vi.mock('@app/preferences/email-read-on-open', () => ({
+  markEmailReadOnOpen: () => mocks.markReadOnOpen,
 }));
 vi.mock('../notification-helpers', () => ({
   markNotificationsForEntityAsReadInBackground: mocks.markInBackground,
@@ -36,6 +40,7 @@ beforeEach(() => {
 afterEach(() => {
   dispose?.();
   dispose = undefined;
+  mocks.markReadOnOpen = true;
   vi.useRealTimers();
 });
 
@@ -57,14 +62,36 @@ describe('background notification read markers', () => {
 
   it('marks email immediately and does not repeat the read while it stays mounted', async () => {
     const view = render(() => (
-      <EmailReadMarker notificationSource={source} threadId="thread" />
+      <EmailReadMarker
+        notificationSource={source}
+        threadId="thread"
+        unread={() => true}
+      />
     ));
     dispose = view.unmount;
     expect(mocks.markThread).toHaveBeenCalledExactlyOnceWith({
       threadId: 'thread',
+      unread: true,
     });
     await vi.advanceTimersByTimeAsync(2_000);
     expect(mocks.markThread).toHaveBeenCalledTimes(1);
+  });
+
+  it('clears the notifications of an email but leaves it unread when marking read on open is off', () => {
+    mocks.markReadOnOpen = false;
+    const view = render(() => (
+      <EmailReadMarker
+        notificationSource={source}
+        threadId="thread"
+        unread={() => false}
+      />
+    ));
+    dispose = view.unmount;
+    expect(mocks.markInBackground).toHaveBeenCalledExactlyOnceWith(source, {
+      type: 'email_thread',
+      id: 'thread',
+    });
+    expect(mocks.markThread).not.toHaveBeenCalled();
   });
 
   it('does not mark a delayed read once the marker unmounts', async () => {
@@ -128,6 +155,7 @@ describe('background notification read markers', () => {
         notificationSource={source}
         threadId="thread"
         debounceTime={10}
+        unread={() => false}
       />
     ));
     dispose = view.unmount;
@@ -138,6 +166,7 @@ describe('background notification read markers', () => {
     });
     expect(mocks.markThread).toHaveBeenCalledExactlyOnceWith({
       threadId: 'thread',
+      unread: false,
     });
     complete();
   });
@@ -195,12 +224,33 @@ describe('read markers in a pane an agent opened', () => {
           notificationSource={source}
           threadId="thread"
           debounceTime={0}
+          unread={() => false}
         />
       ))
     );
     dispose = view.unmount;
     expect(mocks.markThread).not.toHaveBeenCalled();
     expect(mocks.markInBackground).not.toHaveBeenCalled();
+
+    arrivals.release('pane-1' as PaneId);
+
+    expect(mocks.markThread).toHaveBeenCalledOnce();
+  });
+
+  it('keep the read-on-open choice the thread opened with', () => {
+    const arrivals = createAgentArrivals();
+    const view = render(() =>
+      inAgentPane(arrivals, () => (
+        <EmailReadMarker
+          notificationSource={source}
+          threadId="thread"
+          debounceTime={0}
+          unread={() => false}
+        />
+      ))
+    );
+    dispose = view.unmount;
+    mocks.markReadOnOpen = false;
 
     arrivals.release('pane-1' as PaneId);
 

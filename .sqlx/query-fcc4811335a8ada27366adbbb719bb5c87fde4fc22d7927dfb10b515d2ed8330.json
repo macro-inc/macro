@@ -1,0 +1,96 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH matched AS (\n                     SELECT item.id, item.metadata, item.user_id, item.grants, item.deleting, item.revision, item.totp_key_id, item.credential_use,\n                            (lower(item.metadata->>'name') || ' ' || lower(COALESCE(item.metadata->>'url',''))) LIKE $9 ESCAPE '\\' AS contains,\n                            word_similarity($10, lower(item.metadata->>'name') || ' ' || lower(COALESCE(item.metadata->>'url',''))) AS likeness,\n                            similarity($10, lower(item.metadata->>'name') || ' ' || lower(COALESCE(item.metadata->>'url',''))) AS closeness\n                     FROM password_item_entities item\n                     WHERE item.team_id=$1 AND item.deleted_at IS NULL AND NOT item.deleting\n                       AND EXISTS(SELECT 1 FROM team_user membership JOIN \"User\" profile ON profile.id=membership.user_id WHERE membership.team_id=$1 AND membership.user_id=$2 AND NOT profile.\"isAgent\")\n                       AND (item.user_id=$2 OR (NOT $5 AND (item.grants @> $3 OR item.grants @> $4)) OR EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2 AND team_role IN ('owner','admin')))\n                       AND (cardinality($6::text[])=0 OR item.metadata->>'kind'=ANY($6))\n                       AND ($7::text[] IS NULL OR item.metadata->>'folderId'=ANY($7))\n                       AND (NOT $8 OR EXISTS(SELECT 1 FROM password_item_favorites favorite WHERE favorite.team_id=$1 AND favorite.user_id=$2 AND favorite.item_id=item.id))\n                       AND ((lower(item.metadata->>'name') || ' ' || lower(COALESCE(item.metadata->>'url',''))) LIKE $9 ESCAPE '\\' OR $10 <% (lower(item.metadata->>'name') || ' ' || lower(COALESCE(item.metadata->>'url',''))))\n                   )\n                   SELECT id, metadata, user_id, grants, deleting, revision, totp_key_id, credential_use,\n                          contains AS \"contains!\", likeness AS \"likeness!\", closeness AS \"closeness!\"\n                   FROM matched\n                   WHERE $11::bool IS NULL OR (contains, likeness, closeness, id) < ($11, $12::real, $13::real, $14::uuid)\n                   ORDER BY contains DESC, likeness DESC, closeness DESC, id DESC\n                   LIMIT $15",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "metadata",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "grants",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 4,
+        "name": "deleting",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "revision",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 6,
+        "name": "totp_key_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "credential_use",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 8,
+        "name": "contains!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 9,
+        "name": "likeness!",
+        "type_info": "Float4"
+      },
+      {
+        "ordinal": 10,
+        "name": "closeness!",
+        "type_info": "Float4"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Jsonb",
+        "Jsonb",
+        "Bool",
+        "TextArray",
+        "TextArray",
+        "Bool",
+        "Text",
+        "Text",
+        "Bool",
+        "Float4",
+        "Float4",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      true,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "fcc4811335a8ada27366adbbb719bb5c87fde4fc22d7927dfb10b515d2ed8330"
+}

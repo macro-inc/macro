@@ -1,11 +1,12 @@
-import { fireAndForget } from '@core/util/fireAndForget';
+import { DEFAULT_LANGUAGE } from '@app/lib/i18n';
+import { formatDuration } from '@core/util/duration';
 import CalendarBlank from '@icon/system/regular/calendar-blank.svg';
 import CalendarCheck from '@icon/system/regular/calendar-check.svg';
 import Copy from '@icon/system/regular/copy.svg';
 import Power from '@icon/system/regular/power.svg';
 import Question from '@icon/system/regular/question.svg';
 import Warning from '@icon/system/regular/warning.svg';
-import { Button } from '@ui';
+import { CopyButton } from '@ui';
 import {
   type Component,
   createSignal,
@@ -76,6 +77,8 @@ export function EventReview(props: {
   draft: EventType;
   link: string;
   schedule?: AvailabilitySchedule;
+  /** The connected account a personal link books on, when there is a choice. */
+  account?: string;
   members: SchedulingMember[];
   team: boolean;
   active: boolean;
@@ -98,14 +101,17 @@ export function EventReview(props: {
     ]
       .filter(Boolean)
       .join(' · ');
+  /** Resolves to whether the link was copied; the button checks in place. */
   const copyLink = async () => {
-    if (!props.onCopyLink || copying() || props.saving) return;
+    if (!props.onCopyLink || copying() || props.saving) return false;
     setCopyError('');
     setCopying(true);
     try {
       await props.onCopyLink();
+      return true;
     } catch {
       setCopyError('Could not copy booking link. Try again.');
+      return false;
     } finally {
       setCopying(false);
     }
@@ -136,7 +142,7 @@ export function EventReview(props: {
                   {props.link}
                 </span>
                 <Show when={props.onCopyLink}>
-                  <Button
+                  <CopyButton
                     aria-label="Copy booking link"
                     tooltip="Copy booking link"
                     type="button"
@@ -146,10 +152,9 @@ export function EventReview(props: {
                     aria-invalid={copyError() ? true : undefined}
                     aria-describedby={copyError() ? copyErrorId : undefined}
                     class="shrink-0 aria-invalid:ring-2 aria-invalid:ring-failure/40"
-                    onClick={() => fireAndForget(copyLink(), 'scheduling')}
-                  >
-                    <Copy class="size-4" aria-hidden="true" />
-                  </Button>
+                    onClick={copyLink}
+                    icon={<Copy class="size-4" aria-hidden="true" />}
+                  />
                 </Show>
               </div>
               <FieldError id={copyErrorId} message={copyError()} />
@@ -157,7 +162,7 @@ export function EventReview(props: {
           </dl>
           <dl class="mt-1 grid gap-x-8 gap-y-3 sm:grid-cols-2">
             <ReviewValue label="Duration">
-              {describeBookingValue(props.draft.durationMinutes, MINUTE_UNITS)}
+              {formatDuration(props.draft.durationMinutes, DEFAULT_LANGUAGE)}
             </ReviewValue>
             <ReviewValue label="Status">
               {props.active && !props.draft.requiresConfirmation
@@ -177,6 +182,11 @@ export function EventReview(props: {
             <Show when={props.schedule}>
               <ReviewValue label="Time zone">
                 {props.schedule?.timeZone.replaceAll('_', ' ')}
+              </ReviewValue>
+            </Show>
+            <Show when={props.account}>
+              <ReviewValue label="Calendar account">
+                {props.account}
               </ReviewValue>
             </Show>
             <Show

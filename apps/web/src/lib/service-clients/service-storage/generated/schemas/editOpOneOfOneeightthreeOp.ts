@@ -10,5 +10,5 @@ export type EditOpOneOfOneeightthreeOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOneeightthreeOp = {
-  setHeaderFooter: 'setHeaderFooter',
+  setThemeColors: 'setThemeColors',
 } as const;

@@ -1,0 +1,101 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH user_source_ids AS (\n    SELECT cp.channel_id::text AS source_id FROM comms_channel_participants cp\n    WHERE cp.user_id = $1 AND cp.left_at IS NULL\n    UNION ALL SELECT team_id::text FROM team_user WHERE user_id = $1\n    UNION ALL SELECT $1\n)\nSELECT fm.id,\n    -- A form that created its database goes by that database's name.\n    COALESCE(CASE WHEN fm.name_follows_database THEN (SELECT fde.name FROM database_entities fde WHERE fde.database_id = fm.database_id) END, fm.name) AS \"name!\", fm.description, fm.owner_id,\n    fm.appearance AS \"appearance: sqlx::types::Json<entity_kind::EntityAppearance>\",\n    fm.database_id, fm.table_id, fm.status, fm.audience, fm.is_hidden_in_drive,\n    fm.project_id, fm.created_at, fm.updated_at, fm.trashed_at\nFROM forms fm\nWHERE fm.id = ANY($2)\n    AND fm.trashed_at IS NULL\n    AND EXISTS (SELECT 1 FROM entity_access ea\n        WHERE ea.entity_id = fm.id AND ea.entity_type = 'form'\n        AND ea.source_id = ANY(ARRAY(SELECT source_id FROM user_source_ids))\n        -- Per candidate: without it Postgres hashes the viewer's whole\n        -- accessible set.\n        OFFSET 0)\nORDER BY fm.updated_at DESC, fm.id DESC\n",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "name!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "description",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "owner_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "appearance: sqlx::types::Json<entity_kind::EntityAppearance>",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 5,
+        "name": "database_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 6,
+        "name": "table_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 7,
+        "name": "status",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 8,
+        "name": "audience",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 9,
+        "name": "is_hidden_in_drive",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 10,
+        "name": "project_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 11,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "updated_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "trashed_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "UuidArray"
+      ]
+    },
+    "nullable": [
+      false,
+      null,
+      false,
+      false,
+      true,
+      false,
+      false,
+      false,
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "048f9d8ddafb5c8e6dbb64038163c0e2d70dcc86022ba881ac139680e0a5ec5d"
+}

@@ -2,11 +2,11 @@ import type { GanttCreation } from '@app/components/gantt/create-gantt-creation'
 import { Gantt } from '@app/components/gantt/gantt';
 import { deriveGanttRange } from '@app/components/gantt/gantt-date';
 import { STATUS_GROUP_HEADER_TINTS } from '@app/features/tasks-view/components/task-list/TaskGroupHeader';
-import { UserIcon } from '@core/component/UserIcon';
+import { GanttSkeleton } from '@app/features/tasks-view/tasks-skeleton';
 import { fireAndForget } from '@core/util/fireAndForget';
 import CaretRightIcon from '@icon/system/regular/caret-right.svg';
 import CircleDashedIcon from '@icon/system/regular/circle-dashed.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { AssigneeAvatar } from '@property/agent-assignee/AgentPortrait';
 import { PropertyValueIcon } from '@property/component/propertyValue';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import { Button, cn, Layer } from '@ui';
@@ -42,6 +42,8 @@ export function ProjectsGantt(props: {
   groupMoves: Omit<ComponentProps<typeof Gantt.GroupDrag>, 'children'>;
   onOpen: (id: string, metadata?: ProjectListActivation) => void;
   onCreate?: (dates: GanttCreation) => void;
+  /** Bars start at the Start Date and the zoom reaches hours for timed dates. */
+  startDates?: boolean;
   /** Compose the complete project row so host-owned menus cover its label and bar. */
   renderEntity: (
     entity: Accessor<ProjectListEntity>,
@@ -53,7 +55,9 @@ export function ProjectsGantt(props: {
   const range = createMemo(() => {
     const state = collection.state();
     return deriveGanttRange(
-      state.kind === 'ready' ? state.rows.map(projectTimelineDates) : []
+      state.kind === 'ready'
+        ? state.rows.map((row) => projectTimelineDates(row, props.startDates))
+        : []
     );
   });
   const sourceError = () => {
@@ -75,13 +79,7 @@ export function ProjectsGantt(props: {
     <div ref={props.ref} class="flex size-full min-h-0 min-w-0 flex-1 flex-col">
       <Switch>
         <Match when={collection.state().kind === 'loading'}>
-          <div class="grid flex-1 place-items-center text-ink-muted">
-            <SpinnerIcon
-              aria-hidden={false}
-              aria-label="Loading project timeline"
-              class="size-5 animate-spin"
-            />
-          </div>
+          <GanttSkeleton label="Loading project timeline" />
         </Match>
         <Match when={sourceError()}>
           <div
@@ -108,7 +106,7 @@ export function ProjectsGantt(props: {
               Could not refresh projects. Showing the last loaded timeline.
             </p>
           </Show>
-          <Gantt.Root range={range()} labelWidth={0}>
+          <Gantt.Root range={range()} labelWidth={0} hours={props.startDates}>
             <Gantt.SidebarToggle />
             <Gantt.Controls>
               <Gantt.TodayButton />
@@ -135,7 +133,7 @@ export function ProjectsGantt(props: {
                     return (
                       entity && (
                         <Gantt.DropPreview
-                          {...projectTimelineDates(entity)}
+                          {...projectTimelineDates(entity, props.startDates)}
                           title={entity.project.name}
                         />
                       )
@@ -192,7 +190,8 @@ export function ProjectsGantt(props: {
                                           </span>
                                           <Gantt.DateHint
                                             {...projectTimelineDates(
-                                              item().entity
+                                              item().entity,
+                                              props.startDates
                                             )}
                                             class="leading-3"
                                           />
@@ -262,7 +261,7 @@ export function ProjectsGantt(props: {
                                   <Match
                                     when={collection.groupBy() === 'assignee'}
                                   >
-                                    <UserIcon
+                                    <AssigneeAvatar
                                       id={group().groupId}
                                       size="sm"
                                       suppressClick
@@ -302,7 +301,7 @@ export function ProjectsGantt(props: {
                                 <Button
                                   size="sm"
                                   variant="ghost"
-                                  disabled={more().isLoading}
+                                  loading={more().isLoading}
                                   onClick={() =>
                                     fireAndForget(
                                       collection.loadMore(),
@@ -310,12 +309,7 @@ export function ProjectsGantt(props: {
                                     )
                                   }
                                 >
-                                  <Show when={more().isLoading}>
-                                    <SpinnerIcon class="size-3 animate-spin" />
-                                  </Show>
-                                  {more().isLoading
-                                    ? 'Loading projects…'
-                                    : 'Load more projects'}
+                                  Load more projects
                                 </Button>
                               </Gantt.Label>
                             </div>
@@ -323,7 +317,7 @@ export function ProjectsGantt(props: {
                               <Button
                                 size="sm"
                                 variant="ghost"
-                                disabled={more().isLoading}
+                                loading={more().isLoading}
                                 onClick={() =>
                                   fireAndForget(
                                     collection.loadMore(),
@@ -331,12 +325,7 @@ export function ProjectsGantt(props: {
                                   )
                                 }
                               >
-                                <Show when={more().isLoading}>
-                                  <SpinnerIcon class="size-3 animate-spin" />
-                                </Show>
-                                {more().isLoading
-                                  ? 'Loading projects…'
-                                  : 'Load more projects'}
+                                Load more projects
                               </Button>
                             </Gantt.Pagination>
                           </Gantt.Row>

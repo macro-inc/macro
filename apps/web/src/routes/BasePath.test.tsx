@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 
-import { DEFAULT_ROUTE } from '@app/constants/defaultRoute';
+import { DEFAULT_ROUTE, TOUCH_LAUNCH_ROUTE } from '@app/constants/defaultRoute';
 import { setPostLoginRedirect } from '@core/util/postLoginRedirect';
 import { ThrownResultError } from '@core/util/result';
 import { QueryClientProvider } from '@tanstack/solid-query';
@@ -16,6 +16,7 @@ const mocks = vi.hoisted(() => ({
   fetchUserInfo: vi.fn(),
   hasLoginCookie: true,
   nativeMobile: false,
+  touch: false,
   navigate: vi.fn(),
   reloadApp: vi.fn(),
   tauri: false,
@@ -44,11 +45,16 @@ vi.mock('@core/mobile/isNativeMobilePlatform', () => ({
   isNativeMobilePlatform: () => mocks.nativeMobile,
 }));
 
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => mocks.touch,
+}));
+
 vi.mock('@core/util/cookies', () => ({
   hasLoginCookie: () => mocks.hasLoginCookie,
 }));
 
-vi.mock('@core/util/fetchWithToken', () => ({
+vi.mock('@core/util/fetchWithToken', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('@core/util/fetchWithToken')>()),
   confirmSessionExpired: mocks.confirmSessionExpired,
 }));
 
@@ -167,6 +173,7 @@ function flush() {
 beforeEach(() => {
   mocks.hasLoginCookie = true;
   mocks.nativeMobile = false;
+  mocks.touch = false;
   mocks.tauri = false;
   mocks.reloadApp.mockReset();
   mocks.setRouterSearch('');
@@ -330,6 +337,20 @@ describe('BasePathComponent', () => {
     });
   });
 
+  it('opens Notifications instead of Home on a touch device', async () => {
+    mocks.nativeMobile = true;
+    mocks.touch = true;
+    mocks.fetchUserInfo.mockResolvedValue({ authenticated: true });
+
+    renderRoute();
+
+    await vi.waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith(TOUCH_LAUNCH_ROUTE, {
+        replace: true,
+      });
+    });
+  });
+
   it('retains a native destination until authentication succeeds', async () => {
     mocks.nativeMobile = true;
     mocks.hasLoginCookie = false;
@@ -362,6 +383,20 @@ describe('BasePathComponent', () => {
       expect(mocks.navigate).toHaveBeenCalledWith(DEFAULT_ROUTE, {
         replace: true,
       });
+    });
+  });
+
+  it('opens the top item of the sidebar when the person moved one above Home', async () => {
+    localStorage.setItem(
+      'macro:sidebar:prefs',
+      JSON.stringify({ version: 2, hidden: [], order: ['mail', 'home'] })
+    );
+    mocks.fetchUserInfo.mockResolvedValue({ authenticated: true });
+
+    renderRoute();
+
+    await vi.waitFor(() => {
+      expect(mocks.navigate).toHaveBeenCalledWith('/mail', { replace: true });
     });
   });
 

@@ -8,7 +8,7 @@ import GitPullRequestIcon from '@icon/system/regular/git-pull-request.svg';
 import PaperPlaneIcon from '@icon/system/regular/paper-plane-tilt.svg';
 import PhoneIcon from '@icon/system/regular/phone.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
-import { Button, Card, cn } from '@ui';
+import { Button, cn } from '@ui';
 import { For, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
@@ -114,28 +114,14 @@ function TemplateCardButton(props: {
   );
 }
 
-/**
- * A template as a raised card. On a page it sits on the composer surface the
- * routine page uses; in a dialog it is one surface above the dialog's.
- */
-export function StarterTemplateCard(props: {
+function StarterTemplateCard(props: {
   template: RoutineTemplate;
   onUse(): void;
-  on: 'page' | 'dialog';
 }) {
   return (
-    <Show
-      when={props.on === 'page'}
-      fallback={
-        <Card variant="filled" depth={3} class="min-w-0">
-          <TemplateCardButton template={props.template} onUse={props.onUse} />
-        </Card>
-      }
-    >
-      <RoutineSurface>
-        <TemplateCardButton template={props.template} onUse={props.onUse} />
-      </RoutineSurface>
-    </Show>
+    <RoutineSurface>
+      <TemplateCardButton template={props.template} onUse={props.onUse} />
+    </RoutineSurface>
   );
 }
 
@@ -164,12 +150,11 @@ export function RoutineTemplateStrip(props: {
           All templates
         </Button>
       </div>
-      {/* A phone scrolls the cards sideways instead of stacking them. */}
+      {/* Narrow panes scroll the cards sideways. */}
       <div class="grid grid-cols-[repeat(auto-fill,minmax(15rem,1fr))] gap-2.5 @max-[760px]/routines:-mx-3 @max-[760px]/routines:auto-cols-[15rem] @max-[760px]/routines:grid-flow-col @max-[760px]/routines:grid-cols-none @max-[760px]/routines:overflow-x-auto @max-[760px]/routines:px-3 @max-[760px]/routines:pb-1">
         <For each={props.templates}>
           {(template) => (
             <StarterTemplateCard
-              on="page"
               template={template}
               onUse={() => props.onUse(template)}
             />

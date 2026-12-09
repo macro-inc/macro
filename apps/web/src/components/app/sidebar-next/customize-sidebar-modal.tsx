@@ -45,11 +45,7 @@ function CustomizeNavList(props: {
       onDragEnd={props.onDragEnd}
     >
       <DragDropSensors />
-      <SortableProvider
-        ids={props.items
-          .filter((item) => item.id !== 'home')
-          .map((item) => item.id)}
-      >
+      <SortableProvider ids={props.items.map((item) => item.id)}>
         {props.children}
       </SortableProvider>
       <DragOverlay class="z-drag pointer-events-none">
@@ -80,21 +76,17 @@ function CustomizeNavRow(props: {
   onMove: (direction: -1 | 1) => void;
 }) {
   const { setSidebarItemVisible } = useSidebarPrefs();
-  const isHome = () => props.item.id === 'home';
-  const canMoveUp = () => !isHome() && props.index > 1;
-  const canMoveDown = () => !isHome() && props.index < props.count - 1;
+  const canMoveUp = () => props.index > 0;
+  const canMoveDown = () => props.index < props.count - 1;
   const reorderMode = useNavReorderMode();
   const [dndState] = useDragDropContext() ?? [];
 
   const sortable =
-    !isHome() && reorderMode === 'drag'
-      ? createSortable(props.item.id)
-      : undefined;
+    reorderMode === 'drag' ? createSortable(props.item.id) : undefined;
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.key !== 'ArrowUp' && e.key !== 'ArrowDown') return;
     e.preventDefault();
-    if (isHome()) return;
     if (e.key === 'ArrowUp' && canMoveUp()) props.onMove(-1);
     if (e.key === 'ArrowDown' && canMoveDown()) props.onMove(1);
   };
@@ -112,56 +104,48 @@ function CustomizeNavRow(props: {
       )}
     >
       <Show
-        when={!isHome()}
-        fallback={<span class="size-7 shrink-0" aria-hidden="true" />}
-      >
-        <Show
-          when={reorderMode === 'drag' && sortable}
-          fallback={
-            <div class="flex shrink-0 flex-col">
-              <Button
-                aria-label={t('nav.moveItemUp', { label: props.item.label })}
-                tooltip={t('nav.moveItemUp', { label: props.item.label })}
-                variant="ghost"
-                size="icon-sm"
-                class="size-6"
-                disabled={!canMoveUp()}
-                onClick={() => props.onMove(-1)}
-              >
-                <CaretUpIcon class="size-3" />
-              </Button>
-              <Button
-                aria-label={t('nav.moveItemDown', { label: props.item.label })}
-                tooltip={t('nav.moveItemDown', { label: props.item.label })}
-                variant="ghost"
-                size="icon-sm"
-                class="size-6"
-                disabled={!canMoveDown()}
-                onClick={() => props.onMove(1)}
-              >
-                <CaretDownIcon class="size-3" />
-              </Button>
-            </div>
-          }
-        >
-          <Tooltip label={t('nav.dragToReorder')}>
+        when={reorderMode === 'drag' && sortable}
+        fallback={
+          <div class="flex shrink-0 flex-col">
             <Button
-              {...(sortable?.dragActivators ?? {})}
-              aria-label={t('nav.reorderItem', { label: props.item.label })}
+              aria-label={t('nav.moveItemUp', { label: props.item.label })}
+              tooltip={t('nav.moveItemUp', { label: props.item.label })}
               variant="ghost"
-              size="icon-sm"
-              class="size-7 cursor-grab touch-none active:cursor-grabbing"
-              onKeyDown={handleKeyDown}
+              size="icon-xs"
+              disabled={!canMoveUp()}
+              onClick={() => props.onMove(-1)}
             >
-              <DotsSixVerticalIcon class="size-4 text-ink-muted" />
+              <CaretUpIcon class="size-3" />
             </Button>
-          </Tooltip>
-        </Show>
+            <Button
+              aria-label={t('nav.moveItemDown', { label: props.item.label })}
+              tooltip={t('nav.moveItemDown', { label: props.item.label })}
+              variant="ghost"
+              size="icon-xs"
+              disabled={!canMoveDown()}
+              onClick={() => props.onMove(1)}
+            >
+              <CaretDownIcon class="size-3" />
+            </Button>
+          </div>
+        }
+      >
+        <Tooltip label={t('nav.dragToReorder')}>
+          <Button
+            {...(sortable?.dragActivators ?? {})}
+            aria-label={t('nav.reorderItem', { label: props.item.label })}
+            variant="ghost"
+            size="icon-sm"
+            class="cursor-grab touch-none active:cursor-grabbing"
+            onKeyDown={handleKeyDown}
+          >
+            <DotsSixVerticalIcon class="size-4 text-ink-muted" />
+          </Button>
+        </Tooltip>
       </Show>
 
       <Checkbox
         checked={props.checked}
-        disabled={isHome()}
         onChange={(checked) => setSidebarItemVisible(props.item.id, checked)}
         class="min-w-0 flex-1 cursor-default"
       >
@@ -237,9 +221,7 @@ export function CustomizeSidebarModal(props: {
               {(item, index) => (
                 <CustomizeNavRow
                   item={item}
-                  checked={
-                    item.id === 'home' || !props.gates.prefs.hidden.has(item.id)
-                  }
+                  checked={!props.gates.prefs.hidden.has(item.id)}
                   index={index()}
                   count={items().length}
                   onMove={(direction) => moveByDirection(item.id, direction)}

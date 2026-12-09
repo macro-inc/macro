@@ -22,6 +22,10 @@ type RecordingVideoOptions = {
     source: 'playback' | 'seeking' | 'seeked'
   ) => void;
   setVideoRef?: (element: HTMLVideoElement) => void;
+  /** The file loaded far enough to seek, including after its URL changed. */
+  onLoaded?: () => void;
+  /** The file played to its end. */
+  onEnded?: () => void;
 };
 
 /** Coordinate readiness, poster resources and media/input events for one mounted video. */
@@ -181,11 +185,14 @@ export function createRecordingVideo(options: RecordingVideoOptions) {
       onEnded: (event: VideoEvent) => {
         stopTicking();
         options.onTimeUpdate?.(event.currentTarget.duration, 'playback');
+        options.onEnded?.();
       },
       onTimeUpdate: (event: VideoEvent) =>
         options.onTimeUpdate?.(event.currentTarget.currentTime, 'playback'),
-      onLoadedMetadata: (event: VideoEvent) =>
-        options.onTimeUpdate?.(event.currentTarget.currentTime, 'playback'),
+      onLoadedMetadata: (event: VideoEvent) => {
+        options.onLoaded?.();
+        options.onTimeUpdate?.(event.currentTarget.currentTime, 'playback');
+      },
     },
   };
 }

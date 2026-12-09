@@ -16,7 +16,7 @@ import PencilIcon from '@icon/system/regular/pencil-simple.svg';
 import SmileyIcon from '@icon/system/regular/smiley.svg';
 import SparkleIcon from '@icon/system/regular/sparkle.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import { CopyButton } from '@ui';
+import { copyFromMenu } from '@ui';
 import {
   type Component,
   createSignal,
@@ -27,6 +27,12 @@ import {
 } from 'solid-js';
 import { renderIcon } from '../Message/render-icon';
 import { useMessageActionDrawer } from './message-action-drawer-context';
+
+/** Copy actions close the drawer like the rest, with no check or toast. */
+const COPY_ACTION_IDS: ReadonlySet<string> = new Set([
+  'copy-link',
+  'copy-message-text',
+]);
 
 const QUICK_REACTION_EMOJIS = ['❤️', '👍', '👎', '😂', '😡'] as const;
 
@@ -183,13 +189,14 @@ export function ActionDrawer() {
   };
 
   const handleAction = (
-    handler: MessageActionHandler | undefined,
+    action: Pick<ActionItem, 'id' | 'onClick'>,
     event: MouseEvent
   ) => {
     const msg = message();
     if (!msg) return;
+    const run = () => action.onClick?.({ message: msg, event });
     fireAndForget(
-      handler?.({ message: msg, event }),
+      COPY_ACTION_IDS.has(action.id) ? copyFromMenu(run) : run(),
       'channel-message-actions'
     );
     drawerState.close();
@@ -273,52 +280,20 @@ export function ActionDrawer() {
                 <MobileDrawer.Section class="flex flex-col shrink-0">
                   <For each={nonDestructiveActions()}>
                     {(action) => (
-                      <Show
-                        when={
-                          action.id !== 'copy-link' &&
-                          action.id !== 'copy-message-text'
-                        }
-                        fallback={
-                          <CopyButton
-                            as={MobileDrawer.Item}
-                            data-message-action={action.id}
-                            onClick={async (event) => {
-                              const msg = message();
-                              if (!msg || !action.onClick) return false;
-                              return action.onClick({
-                                message: msg,
-                                event,
-                                silent: true,
-                              });
-                            }}
-                            icon={
-                              <span class="size-5 flex items-center justify-center shrink-0">
-                                {renderIcon(action.icon)}
-                              </span>
-                            }
-                          >
-                            {action.label}
-                          </CopyButton>
-                        }
+                      <MobileDrawer.Item
+                        type="button"
+                        data-message-action={action.id}
+                        ref={(el) => {
+                          const getTarget = action.getFocusTarget;
+                          if (getTarget) focusInput(el, () => ({ getTarget }));
+                        }}
+                        onClick={(event) => handleAction(action, event)}
                       >
-                        <MobileDrawer.Item
-                          type="button"
-                          data-message-action={action.id}
-                          ref={(el) => {
-                            const getTarget = action.getFocusTarget;
-                            if (getTarget)
-                              focusInput(el, () => ({ getTarget }));
-                          }}
-                          onClick={(event) =>
-                            handleAction(action.onClick, event)
-                          }
-                        >
-                          <span class="size-5 flex items-center justify-center shrink-0">
-                            {renderIcon(action.icon)}
-                          </span>
-                          {action.label}
-                        </MobileDrawer.Item>
-                      </Show>
+                        <span class="size-5 flex items-center justify-center shrink-0">
+                          {renderIcon(action.icon)}
+                        </span>
+                        {action.label}
+                      </MobileDrawer.Item>
                     )}
                   </For>
                 </MobileDrawer.Section>
@@ -337,7 +312,7 @@ export function ActionDrawer() {
                           const getTarget = action.getFocusTarget;
                           if (getTarget) focusInput(el, () => ({ getTarget }));
                         }}
-                        onClick={(event) => handleAction(action.onClick, event)}
+                        onClick={(event) => handleAction(action, event)}
                       >
                         <span class="size-5 flex items-center justify-center shrink-0">
                           {renderIcon(action.icon)}

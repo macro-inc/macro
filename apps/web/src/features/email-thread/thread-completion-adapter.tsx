@@ -23,11 +23,6 @@ import {
   bulkMarkNotificationsAsUndone,
   fetchDoneNotificationIdsByEventItemIds,
 } from '@queries/notification/user-notifications';
-import { getSoupEntityById } from '@queries/soup/cache';
-import {
-  isDisplayableSoupItem,
-  mapApiSoupItemToEntity,
-} from '@queries/soup/transform-utils';
 import type { Accessor } from 'solid-js';
 import type {
   ArchiveThreadOptions,
@@ -86,6 +81,7 @@ export function createThreadCompletionAdapter(
                   'email-thread'
                 );
               },
+              keepFocus: true,
             },
           ],
           duration: 3_000,
@@ -143,14 +139,9 @@ export function createThreadCompletionAdapter(
     );
   };
 
-  // Resolve a thread's soup representation for the mark-done / mark-not-done
-  // paths: the live list row when it's rendered, else the normalized
-  // soup-cache entity. Shared by markThreadNotDone and archiveThread.
-  const resolveThreadSoupLookup = (threadId: string) => {
-    const selectedRow = soup?.items.get(threadId);
-    const cachedItem = selectedRow ? undefined : getSoupEntityById(threadId);
-    return { selectedRow, cachedItem };
-  };
+  // The live list row for the mark-done / mark-not-done paths, when it's
+  // rendered. Shared by markThreadNotDone and archiveThread.
+  const selectedThreadRow = (threadId: string) => soup?.items.get(threadId);
 
   const markThreadNotDone = () => {
     const thread = threadSource();
@@ -162,25 +153,12 @@ export function createThreadCompletionAdapter(
 
     // Mark-not-done issues the /archived request itself (plus notification
     // and soup-cache restore), so the path below skips archiveMutation and
-    // only mirrors its thread-cache handling via trackExternalThreadArchive.
-    const { selectedRow, cachedItem } = resolveThreadSoupLookup(thread.db_id);
-
-    const entity =
-      selectedRow?.original ??
-      (cachedItem &&
-      isDisplayableSoupItem(cachedItem) &&
-      cachedItem.tag !== 'channelThread' &&
-      cachedItem.tag !== 'calendarEvent'
-        ? mapApiSoupItemToEntity(cachedItem)
-        : undefined);
+    // only mirrors its preview handling via trackExternalThreadArchive.
+    const entity = selectedThreadRow(thread.db_id)?.original;
 
     if (entity && markNotDoneAction.canExecute(entity)) {
       fireAndForget(
-        trackExternalThreadArchive(
-          thread.db_id,
-          markNotDoneAction.execute([entity]),
-          false
-        ),
+        trackExternalThreadArchive(markNotDoneAction.execute([entity])),
         'email-thread'
       );
     } else {
@@ -245,29 +223,23 @@ export function createThreadCompletionAdapter(
     if (!thread.inbox_visible) return false;
 
     // Mark done issues the /archived request itself (with undo support), so
-    // the paths below skip archiveMutation and only mirror its thread-cache
+    // the paths below skip archiveMutation and only mirror its preview
     // handling via trackExternalThreadArchive.
-    const { selectedRow, cachedItem } = resolveThreadSoupLookup(thread.db_id);
+    const selectedRow = selectedThreadRow(thread.db_id);
     const entity =
       selectedRow?.original ??
-      (cachedItem &&
-      isDisplayableSoupItem(cachedItem) &&
-      cachedItem.tag !== 'channelThread' &&
-      cachedItem.tag !== 'calendarEvent'
-        ? mapApiSoupItemToEntity(cachedItem)
-        : buildEntityData({
-            blockName: 'email',
-            id: thread.db_id,
-            name: thread.messages.at(-1)?.subject || 'Email Thread',
-            isRead: thread.is_read,
-            done: !thread.inbox_visible,
-          }));
+      buildEntityData({
+        blockName: 'email',
+        id: thread.db_id,
+        name: thread.messages.at(-1)?.subject || 'Email Thread',
+        isRead: thread.is_read,
+        done: !thread.inbox_visible,
+      });
     if (!entity) return false;
 
     if (opts?.navigate !== false && soup && selectedRow) {
       fireAndForget(
         trackExternalThreadArchive(
-          thread.db_id,
           markAsDoneAction.executeWithSoup(
             [entity],
             soup,
@@ -295,7 +267,6 @@ export function createThreadCompletionAdapter(
     } else {
       fireAndForget(
         trackExternalThreadArchive(
-          thread.db_id,
           markAsDoneAction.execute([entity], undefined, markDoneOpts)
         ),
         'email-thread'

@@ -1,3 +1,4 @@
+import { formatLocale, t } from '@app/lib/i18n';
 import { parseLocalDate } from '@core/util/local-date';
 import { createMemo, For, Show } from 'solid-js';
 import type { CalendarEvent, CalendarTimeFormat } from '../../calendar/types';
@@ -29,9 +30,9 @@ export function TeamEventDetails(props: {
       Number.isNaN(start.getTime()) ||
       Number.isNaN(endDate.getTime())
     )
-      return 'Time unavailable';
+      return t('calendar.teamTimeUnavailable');
     const end = event.allDay ? new Date(endDate.getTime() - 1) : endDate;
-    const format = new Intl.DateTimeFormat(undefined, {
+    const format = new Intl.DateTimeFormat(formatLocale(), {
       dateStyle: 'medium',
       ...(event.allDay
         ? {}
@@ -40,18 +41,21 @@ export function TeamEventDetails(props: {
             hour12: props.timeFormat === '12-hour',
           }),
     });
-    return isTimedPointEvent(event)
-      ? `${format.format(start)} · No duration`
-      : `${format.format(start)} – ${format.format(end)}${event.allDay ? ' · All day' : ''}`;
+    if (isTimedPointEvent(event))
+      return t('calendar.teamNoDuration', { date: format.format(start) });
+    const range = { start: format.format(start), end: format.format(end) };
+    return event.allDay
+      ? t('calendar.teamAllDayRange', range)
+      : t('calendar.teamRange', range);
   };
   return (
     <section
-      aria-label="Shared event details"
+      aria-label={t('calendar.sharedEventDetails')}
       class="flex flex-col gap-3 p-2 text-sm text-ink"
     >
       <h2 class="select-text text-lg font-semibold">{props.event.title}</h2>
       <p class="select-text text-xs text-ink-muted">{schedule()}</p>
-      <p class="text-xs text-ink-muted">Shared in Macro · Read only</p>
+      <p class="text-xs text-ink-muted">{t('calendar.sharedReadOnly')}</p>
       <Show
         when={
           props.event.teamProjection?.contributesToAvailability !== undefined
@@ -59,8 +63,8 @@ export function TeamEventDetails(props: {
       >
         <p class="text-xs text-ink-muted">
           {props.event.teamProjection?.contributesToAvailability
-            ? "Counts toward this teammate's busy time."
-            : 'From a calendar this teammate can access. Does not count toward their busy time.'}
+            ? t('calendar.teamBusy')
+            : t('calendar.teamNotBusy')}
         </p>
       </Show>
       <Show when={props.event.location}>
@@ -73,7 +77,7 @@ export function TeamEventDetails(props: {
             class="self-start text-accent underline"
             onClick={() => props.onOpenLink(url())}
           >
-            Join meeting
+            {t('calendar.joinMeeting')}
           </button>
         )}
       </Show>
@@ -95,17 +99,22 @@ export function TeamEventDetails(props: {
       </Show>
       <Show when={props.event.organizerName || props.event.organizerEmail}>
         <p class="select-text text-xs text-ink-muted">
-          Organizer: {props.event.organizerName || props.event.organizerEmail}
+          {t('calendar.teamOrganizer', {
+            name: props.event.organizerName || props.event.organizerEmail || '',
+          })}
         </p>
       </Show>
       <Show when={props.event.attendees.length > 0}>
         <div class="flex flex-col gap-1 border-t border-edge-muted pt-3 text-xs">
-          <p class="text-ink-muted">Guests</p>
+          <p class="text-ink-muted">{t('calendar.teamGuests')}</p>
           <For each={props.event.attendees}>
             {(attendee) => (
               <p class="select-text">
-                {attendee.displayName || attendee.email}
-                {attendee.isSelf ? ' (you)' : ''}
+                {attendee.isSelf
+                  ? t('calendar.attendeeYou', {
+                      name: attendee.displayName || attendee.email,
+                    })
+                  : attendee.displayName || attendee.email}
               </p>
             )}
           </For>

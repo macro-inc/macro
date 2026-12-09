@@ -22,8 +22,8 @@ describe('modelLabel', () => {
     expect(modelLabel('fireworks/nemotron-lightning-3p5-30b-a3b')).toBe(
       'Nemotron Lightning 3.5 30B A3B'
     );
-    expect(modelLabel('google/gemini-3.8-flash')).toBe('Gemini 3.8 Flash');
-    expect(modelLabel('gemini-3.8-flash')).toBe('Gemini 3.8 Flash');
+    expect(modelLabel('google/gemini-4-hydrogen')).toBe('Gemini 4 Hydrogen');
+    expect(modelLabel('gemini-4-hydrogen')).toBe('Gemini 4 Hydrogen');
   });
 
   it('reads an unknown slug as a name rather than showing it raw', () => {
@@ -74,13 +74,68 @@ describe('modelLabel', () => {
     expect(modelLabel('default', 'Auto', 'Picks a model for you')).toBe('Auto');
   });
 
+  it('names a versionless alias for the release its description gives', () => {
+    // Claude Code's aliases, as it lists them over ACP.
+    expect(
+      modelLabel(
+        'opus[1m]',
+        'Opus (1M context)',
+        'Opus 5 with 1M context · Best for everyday, complex tasks'
+      )
+    ).toBe('Opus 5 (1M context)');
+    expect(modelLabel('haiku', 'Haiku', 'Haiku 4.5 · Fastest')).toBe(
+      'Haiku 4.5'
+    );
+    expect(
+      modelLabel('claude-fable-5[1m]', 'Fable', 'Fable 5 · Most capable')
+    ).toBe('Fable 5');
+    expect(modelLabel('sonnet', undefined, 'Sonnet 5 · Efficient')).toBe(
+      'Sonnet 5'
+    );
+    // A description that names something else, or no release, changes nothing.
+    expect(modelLabel('opus', 'Opus', 'Best for everyday tasks')).toBe('Opus');
+    expect(modelLabel('sonnet', 'Sonnet', 'Haiku 4.5 · Fastest')).toBe(
+      'Sonnet'
+    );
+    expect(modelLabel('claude', 'Claude', 'Claude 4.5 Sonnet · …')).toBe(
+      'Claude'
+    );
+    // A name that already has a version keeps it.
+    expect(
+      modelLabel('claude-opus-4-8', 'Claude Opus 4.8', 'Opus 4.9 · newer')
+    ).toBe('Opus 4.8');
+  });
+
+  it("names a default's release without the listing's details", () => {
+    expect(
+      modelLabel(
+        'default',
+        'Default (recommended)',
+        'Opus 5 with 1M context · Best for everyday, complex tasks'
+      )
+    ).toBe('Opus 5 (default)');
+    expect(
+      modelLabel(
+        'default',
+        'Default (recommended)',
+        'Use the default model (currently Opus 5 (1M context)) · $5/$25 per Mtok'
+      )
+    ).toBe('Opus 5 (1M context) (default)');
+    expect(modelLabel('default', 'Default', 'claude opus 4.8')).toBe(
+      'Opus 4.8 (default)'
+    );
+    expect(modelLabel('default', 'Default', 'Opus with 1M context')).toBe(
+      'Opus (default)'
+    );
+  });
+
   it("reads a catalog option's name and description", () => {
     const options = [
       { id: 'default', name: 'Default (recommended)', description: 'Opus 4.8' },
       { id: 'sonnet', name: 'Sonnet', description: 'Sonnet 4.6' },
     ];
     expect(catalogModelLabel('default', options)).toBe('Opus 4.8 (default)');
-    expect(catalogModelLabel('sonnet', options)).toBe('Sonnet');
+    expect(catalogModelLabel('sonnet', options)).toBe('Sonnet 4.6');
     expect(catalogModelLabel('default', [])).toBe('Default');
   });
 });

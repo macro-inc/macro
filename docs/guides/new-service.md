@@ -13,9 +13,9 @@ and needed a follow-up fix; those misses are called out inline.
 | Building | Copy | Why |
 | --- | --- | --- |
 | HTTP service behind the gateway | `services/calendar_service` + `infra/stacks/calendar-service` | Newest full example: own stack, gateway route, local stack, OpenAPI, web and SDK clients |
-| SQS worker, no port | `services/slack_import_worker` | No router, opt-in locally, deployed inside an existing stack |
+| SQS worker, no port | `services/slack_import_service` | No router, opt-in locally, deployed inside an existing stack |
 | Kafka consumer | `services/agent_trigger_service` | `KafkaConsumerAdapter` with explicit offset commits |
-| Cloudflare Worker | `services/cla-worker` | Wrangler, generated deploy workflow; none of the Rust, ECS, or Doppler steps apply |
+| Cloudflare Worker | `services/cla_service` | Wrangler, generated deploy workflow; none of the Rust, ECS, or Doppler steps apply |
 
 Names: the crate is `snake_case` (`calendar_service`); everything else uses the
 kebab-case name (`calendar-service`) and it must be **identical** across
@@ -25,12 +25,14 @@ cautionary example.
 
 ## 1. The crate
 
-- Create `services/<snake_name>/` and add it to `members` in the root
-  `Cargo.toml`. Third-party dependencies use `{ workspace = true }`; add
-  `workspace-hack = { version = "0.1", path = "../../crates/workspace-hack" }`.
-- Run `just hakari` (`cargo x deps`) and commit the regenerated
-  `crates/workspace-hack` and `.github/workspace-dep-closures.json`. CI and nix both
-  fail without it.
+- Create `services/<snake_name>_service/` (`checks/checks/python/service_dir_names.py`
+  enforces the suffix) and add it to `members` in the root
+  `Cargo.toml`. Workspace crates and third-party dependencies both use
+  `{ workspace = true }`; add
+  `workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }`.
+- Run `just hakari` (`cargo x deps`) and commit what it regenerates: manifests,
+  `crates/workspace_hack` and
+  `.github/workspace-dep-closures.json`. CI and nix both fail without it.
 - The binary is a composition root. Domain logic goes in `crates/<domain>` with
   `inbound/`, `domain/`, and `outbound/` (see the
   [hexagonal architecture skill](../../.agents/skills/cloud-storage-hexagonal-architecture/SKILL.md)).
@@ -72,9 +74,10 @@ Listen on `8080` by default; the Dockerfile sets `PORT=8080`.
   runs locally. *Missed by both calendar and the Slack import worker;* the deploy
   fails at `nix build .#deploy-service-binaries-<name>`. Files you `include_str!`
   must also match the nix `assetFilter`.
-- **`.github/workflows/deploy-service-generic.yml`:** add the name to the dispatch
-  list. It's hand-maintained and was forgotten twice.
-- If you changed a workflow generator, run `cargo x workflows`.
+- **`SERVICES` in `tooling/xtask/crates/xtask_workflows/src/workflows/deploy_service_generic.rs`:**
+  add the name to the dispatch list, then run `cargo x workflows`. It was
+  forgotten twice.
+- If you changed another workflow generator, run `cargo x workflows`.
 
 ## 3. Infrastructure
 
@@ -105,8 +108,8 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
 
 ## 5. Service discovery
 
-- Add a `service_url!` entry to `crates/macro_service_urls/src/lib.rs` with
-  `local`, `dev`, and `prod` values.
+- Add a type for the URL in [`service_urls`](../../crates/platform/config/service_urls/AGENTS.md)
+  with `local`, `dev`, and `prod` defaults. Callers depend on `service_urls`.
 - Add the in-network override in `local_env.rs`:
   `OVERRIDE_<NAME>_URL = http://<compose-alias>:8080`. The `local` default is a host
   port, which inside Docker points back at the caller.
@@ -126,7 +129,7 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
   must be `opt_in` or `modes: &[Mode::Local]`, or `run_dev` steals dev messages.
 - `tooling/xtask/crates/xtask_ports/src/layout.rs`: add the `Port` variant **at
   the end**; offsets come from declaration order.
-- `local/resources.rs` and `crates/macro_queues`: any queue or bucket the service
+- `local/resources.rs` and `crates/platform/events/macro_queues`: any queue or bucket the service
   needs. A worker whose queue doesn't exist locally spins in a tight loop.
 
 ## 7. API clients (HTTP services)
@@ -141,7 +144,7 @@ Follow the [infrastructure guide](../development/infrastructure.md) for the patt
 
 ## 8. Kafka topics (only if you add one)
 
-Add it to the `topics!` list in `crates/macro_event_topics/src/lib.rs` and run
+Add it to the `topics!` list in `crates/platform/events/macro_event_topics/src/lib.rs` and run
 `cargo x kafka-topics`. Never hand-edit `.github/kafka-cluster-topics.json`.
 
 ## Verify locally

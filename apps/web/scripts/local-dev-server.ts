@@ -25,9 +25,14 @@ export function localDevServer(
   return {
     hmr,
     // The launcher calls hostname; localhost and IPs remain Vite defaults.
-    allowedHosts: env.MACRO_LOCAL_HOSTNAME
-      ? [env.MACRO_LOCAL_HOSTNAME.toLowerCase()]
-      : [],
+    // Like devHttps, also admit MagicDNS names, so the stack can be reached
+    // through Tailscale Serve (https://<machine>.<tailnet>.ts.net:<port>).
+    allowedHosts: [
+      ...(env.MACRO_LOCAL_HOSTNAME
+        ? [env.MACRO_LOCAL_HOSTNAME.toLowerCase()]
+        : []),
+      '.ts.net',
+    ],
     proxy: Object.fromEntries(
       routes.map((route) => [
         // Include bare WebSocket paths, but not /authentic or /sync-other.

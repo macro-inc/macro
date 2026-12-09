@@ -2,7 +2,7 @@ import type { GetContactResponses } from '../../../generated/storage/types.gen';
 import type { RichMessage } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
-import { FavoritableEntity } from '../entity';
+import { PropertiedEntity } from '../entity';
 import {
   DiscussionComment,
   type DiscussionParent,
@@ -13,6 +13,7 @@ import {
 import {
   MessageThread,
   type TimelineOptions,
+  type TimelinePage,
   timeline,
 } from '../messages/thread';
 import { Company } from './company';
@@ -20,7 +21,7 @@ import { Company } from './company';
 type ContactDetail = GetContactResponses[200];
 
 /** A CRM contact: a person observed interacting with the team. */
-export class Contact extends FavoritableEntity<ContactDetail> {
+export class Contact extends PropertiedEntity<ContactDetail> {
   /**
    * A shared message thread scoped to this resource.
    *
@@ -39,7 +40,9 @@ export class Contact extends FavoritableEntity<ContactDetail> {
    *
    * @readonly
    */
-  timelinePage(selection?: TimelineOptions<DiscussionComment>) {
+  timelinePage(
+    selection?: TimelineOptions<DiscussionComment>,
+  ): Promise<TimelinePage<DiscussionComment>> {
     return timeline(
       this.client,
       { type: 'crm_contact', entity: this },
@@ -55,6 +58,14 @@ export class Contact extends FavoritableEntity<ContactDetail> {
 
   /** Favorites identify CRM contacts as `crm_contact`. */
   readonly entityType = 'crm_contact';
+
+  /**
+   * The properties service identifies CRM contacts as `CONTACT`. A contact
+   * takes the team's custom properties; a deal's
+   * Stage, Owner and Revenue live on pipeline entries, and the LinkedIn profile
+   * and phone numbers are the contact's own fields ({@link linkedinUrl}, {@link phones}).
+   */
+  protected readonly propertyEntityType = 'CONTACT';
 
   protected async fetch(): Promise<ContactDetail> {
     return unwrap(
@@ -79,6 +90,18 @@ export class Contact extends FavoritableEntity<ContactDetail> {
 
   /** The contact's primary email address; absent for a contact added by name alone. */
   readonly email = this.field('email');
+
+  /**
+   * The contact's LinkedIn profile, as `https://www.linkedin.com/in/<slug>`;
+   * absent when nobody set one.
+   */
+  readonly linkedinUrl = this.mappedField(
+    'linkedinUrl',
+    (url) => url ?? undefined,
+  );
+
+  /** Normalized phone numbers and readable labels. */
+  readonly phones = this.mappedField('phones', (phones) => phones ?? []);
 
   /** Every address the contact is known by: the primary first, then the rest oldest first. */
   readonly emails = this.mappedField('emails', (emails) => emails ?? []);
@@ -166,6 +189,72 @@ export class Contact extends FavoritableEntity<ContactDetail> {
   }
 
   /**
+   * Set the contact's LinkedIn profile link; anything but a profile is refused.
+   *
+   * Accepts the link as pasted (`linkedin.com/in/name`, with or without
+   * `https://` or `www.`) and stores it as `https://www.linkedin.com/in/<slug>`.
+   * A company page, a search result or another site is refused with a 400.
+   *
+   * @write
+   * @idempotent
+   */
+  async setLinkedinUrl(url: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmContactLinkedin({
+        path: { contact_id: this.id },
+        body: { url },
+      }),
+    );
+  }
+
+  /**
+   * Remove the contact's LinkedIn link.
+   *
+   * @destructive
+   * @idempotent
+   */
+  async clearLinkedinUrl(): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.removeCrmContactLinkedin({
+        path: { contact_id: this.id },
+      }),
+    );
+  }
+
+  /** Read phone numbers.
+   * @readonly
+   */
+  async readPhones(): Promise<NonNullable<ContactDetail['phones']>> {
+    const contact = unwrap(
+      await this.client.storage.getCrmContactPhones({
+        path: { contact_id: this.id },
+      }),
+    );
+    return contact.phones ?? [];
+  }
+
+  /** Replace phone numbers; include country codes.
+   * @write
+   * @idempotent
+   */
+  async setPhones(phones: string[]): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmContactPhones({
+        path: { contact_id: this.id },
+        body: { phones },
+      }),
+    );
+  }
+
+  /** Clear phone numbers.
+   * @destructive
+   * @idempotent
+   */
+  async clearPhones(): Promise<void> {
+    await this.setPhones([]);
+  }
+
+  /**
    * Make an address the contact's primary, adding it when the contact does not
    * hold it yet. The previous primary stays on the contact.
    *
@@ -217,8 +306,9 @@ export class Contact extends FavoritableEntity<ContactDetail> {
   }
 
   /**
-   * Link or switch the company of a contact whose primary address is on a
-   * personal provider. Rejected for a contact on its company's domain.
+   * Link a contact without a company, or switch the company of a contact
+   * whose primary address is on a personal provider. Rejected for a contact
+   * on its company's domain.
    *
    * @write
    * @idempotent
@@ -263,15 +353,18 @@ export class Contact extends FavoritableEntity<ContactDetail> {
 
   /**
    * Add a comment. Starts a new thread, or replies to an existing one when
-   * `threadId` (the thread's root comment id) is given.
+   * `threadId` (the thread's root comment id) is given; `silent: true`
+   * notifies nobody.
    *
    * @param body - Plain text, or a rich body composed with {@link msg}.
+   * @param opts.silent - Send no push, email or inbox entry to anyone; the
+   *   comment still appears in the discussion.
    *
    * @write
    */
   async comment(
     body: string | RichMessage,
-    opts?: { threadId?: string },
+    opts?: { threadId?: string; silent?: boolean },
   ): Promise<DiscussionComment> {
     return postDiscussionComment(this.client, this.commentParent, body, opts);
   }

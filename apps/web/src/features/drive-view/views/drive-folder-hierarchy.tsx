@@ -4,10 +4,12 @@ import {
   ViewSidebar,
 } from '@app/components/view-shell';
 import { createFolderDropTargets } from '@app/features/next-soup/actions';
+import { t } from '@app/lib/i18n';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { createEffect, createMemo, createSignal, For, Show } from 'solid-js';
 import { FolderTree } from '../components/folder-tree';
 import { useDriveView } from '../context/drive-context';
@@ -19,8 +21,8 @@ import {
 import { DriveLocationMenu } from '../drive-location-menu';
 
 /**
- * The sidebar tree is unreachable on touch (its toggle is hidden and the
- * narrow aside starts closed). The Folders overview then shows that tree.
+ * When navigation is collapsed on touch, the Folders overview also exposes
+ * the tree in the list pane.
  */
 export function useDriveFolderHierarchyVisible() {
   const { state } = useDriveView();
@@ -130,24 +132,27 @@ export function DriveFolderHierarchy() {
 
   return (
     <div class="flex size-full min-h-0 min-w-0 flex-col">
-      <div class="shrink-0 px-(--mobile-chrome-gutter) pb-2">
-        <SearchBar
-          label="Search folders"
-          placeholder="Search folders"
-          value={folderSearch()}
-          onValueChange={setFolderSearch}
-        />
-      </div>
       <div
         ref={setViewport}
         class="min-h-0 flex-1 overflow-auto overscroll-none px-2 pb-[calc(var(--mobile-content-inset-bottom,0px)+0.75rem)]"
       >
+        <div aria-hidden class="h-(--mobile-content-inset-top)" />
+        <div class="shrink-0 px-(--mobile-chrome-gutter) pb-2">
+          <SearchBar
+            label="Search folders"
+            placeholder="Search folders"
+            value={folderSearch()}
+            onValueChange={setFolderSearch}
+          />
+        </div>
         <Show
           when={!sidebar.foldersLoading()}
           fallback={
-            <p role="status" class="px-3 py-2 text-sm text-ink-extra-muted">
-              Loading folders…
-            </p>
+            <Skeleton.List
+              label={t('drive.loadingFolders')}
+              variant="nav"
+              count={4}
+            />
           }
         >
           <Show

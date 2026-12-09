@@ -1,0 +1,148 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT\n                    folder_id,\n                    uid_validity,\n                    uid_next,\n                    messages,\n                    highest_modseq,\n                    last_full_sync_at,\n                    full_sync_due_at,\n                    scan_after,\n                    scan_uid_next,\n                    scan_messages,\n                    scan_highest_modseq,\n                    scan_kind,\n                    scan_changed_since,\n                    scan_window_end,\n                    rescan_required,\n                    repair_due_at,\n                    unreadable_due_at,\n                    repair_after,\n                    rebuilding,\n                    status_checked_at,\n                    backfill_after,\n                    last_pass_at\n                FROM\n                    imap_folder_state\n                WHERE\n                    link_id = $1\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folder_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "uid_validity",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "uid_next",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "messages",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "highest_modseq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 5,
+        "name": "last_full_sync_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 6,
+        "name": "full_sync_due_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 7,
+        "name": "scan_after",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 8,
+        "name": "scan_uid_next",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 9,
+        "name": "scan_messages",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 10,
+        "name": "scan_highest_modseq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 11,
+        "name": "scan_kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 12,
+        "name": "scan_changed_since",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 13,
+        "name": "scan_window_end",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 14,
+        "name": "rescan_required",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 15,
+        "name": "repair_due_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 16,
+        "name": "unreadable_due_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 17,
+        "name": "repair_after",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 18,
+        "name": "rebuilding",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 19,
+        "name": "status_checked_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 20,
+        "name": "backfill_after",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 21,
+        "name": "last_pass_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "f5d7eaa06c991d3dd153516061cd65d7573a7956e7ceace1c1d0ab720328c648"
+}

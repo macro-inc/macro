@@ -1,0 +1,25 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            UPDATE hosted_runtime_guest_connection AS connection\n            SET lease_expires_at = now() + make_interval(secs => $4), replica_id = $3\n            FROM UNNEST($1::uuid[], $2::uuid[]) AS live(computer_id, connection_id)\n            WHERE connection.computer_id = live.computer_id\n                AND connection.connection_id = live.connection_id\n            RETURNING connection.connection_id\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "connection_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "UuidArray",
+        "Uuid",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "b27129417117e03f30f17efaa61e049c0ce5271bfbc1f0905451afe7f3c139c0"
+}

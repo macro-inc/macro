@@ -1,4 +1,4 @@
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
+import { Spinner } from '@ui/components/Spinner';
 import type { JSX } from 'solid-js';
 import { createSignal, createUniqueId, Show } from 'solid-js';
 import { cn } from '../utils/classname';
@@ -107,7 +107,7 @@ export function DeleteDialog(props: DeleteDialogProps) {
             onClick={deleteItem}
           >
             <Show when={props.pending} fallback={props.deleteLabel ?? 'Delete'}>
-              <SpinnerIcon class="size-4 animate-spin" />
+              <Spinner decorative class="size-4" />
               <span class="sr-only">{props.deleteLabel ?? 'Delete'}</span>
             </Show>
           </Button>

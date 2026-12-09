@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                SELECT EXISTS (\n                    SELECT 1 FROM agent_browser_proxies\n                    WHERE lease_agent_id = $1 AND id = $2 AND generation = $3\n                ) AS \"holds!\"\n                ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "holds!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "f91656bd576ccb2a225b1ff32f6fd651026996c36b44c2b914f8876ca6f57f52"
+}

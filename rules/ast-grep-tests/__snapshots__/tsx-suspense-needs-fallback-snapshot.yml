@@ -1,0 +1,32 @@
+id: tsx-suspense-needs-fallback
+snapshots:
+  "<Suspense />\n":
+    labels:
+    - source: <Suspense />
+      style: primary
+      start: 0
+      end: 12
+    - source: Suspense
+      style: secondary
+      start: 1
+      end: 9
+  "<Suspense name=\"panel\">{panel()}</Suspense>\n":
+    labels:
+    - source: <Suspense name="panel">
+      style: primary
+      start: 0
+      end: 23
+    - source: Suspense
+      style: secondary
+      start: 1
+      end: 9
+  "<Suspense>{panel()}</Suspense>\n":
+    labels:
+    - source: <Suspense>
+      style: primary
+      start: 0
+      end: 10
+    - source: Suspense
+      style: secondary
+      start: 1
+      end: 9

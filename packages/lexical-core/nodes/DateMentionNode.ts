@@ -76,7 +76,8 @@ export class DateMentionNode extends DecoratorNode<
     const node = $createDateMentionNode({
       date: serializedNode.date,
       displayFormat: serializedNode.displayFormat,
-      mentionUuid: serializedNode.mentionUuid,
+      // Loro stores an absent uuid as null.
+      mentionUuid: serializedNode.mentionUuid ?? undefined,
     }).updateFromJSON(serializedNode);
     $applyIdFromSerialized(node, serializedNode);
     return node;
@@ -99,7 +100,7 @@ export class DateMentionNode extends DecoratorNode<
     const self = super.updateFromJSON(serializedNode);
     self.setDate(serializedNode.date);
     self.setDisplayFormat(serializedNode.displayFormat);
-    self.setMentionUuid(serializedNode.mentionUuid);
+    self.setMentionUuid(serializedNode.mentionUuid ?? undefined);
     return self;
   }
 
@@ -253,7 +254,7 @@ const BARE_DATE =
 /**
  * Label for a bare ISO date or timestamp, as written: "Nov 13, 2026" or
  * "Nov 13, 2026, 3:00 PM". Null when it is not a real date and time.
- * `crates/mention_utils` labels bare bodies the same way.
+ * `crates/comms/mention_utils` labels bare bodies the same way.
  */
 function bareDateLabel(body: string): string | null {
   const parts = BARE_DATE.exec(body);

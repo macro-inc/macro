@@ -1,3 +1,4 @@
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { createRoot, createSignal } from 'solid-js';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import type { PreviewItem } from '../types';
@@ -57,6 +58,7 @@ const {
   setPreviewName,
   setPreviewOnCreate,
   useItemIdentity,
+  useItemIdentityQuery,
   useItemPreview,
   useItemRawName,
 } = await import('../preview');
@@ -93,6 +95,20 @@ describe('preview transport facade', () => {
       shouldFallback: () => false,
       refetch: vi.fn(),
     });
+  });
+
+  it('does not label an older create response with the new viewer or generation', async () => {
+    const generation = cacheSessionGeneration.capture();
+    await cacheSessionGeneration.transition(async () => {});
+    getQueryDataMock.mockReturnValue({ id: 'next-viewer' });
+    setPreviewOnCreate({
+      itemId: 'old-document',
+      itemType: 'document',
+      name: 'Old document',
+      generation,
+    });
+    expect(setGraphqlPreviewOnCreateMock).not.toHaveBeenCalled();
+    expect(setQueryDataMock).not.toHaveBeenCalled();
   });
 
   it('uses urql-solid data without building the regular queries', () => {
@@ -163,7 +179,8 @@ describe('preview transport facade', () => {
       expect(name()).toBe('Document');
       expect(createGraphqlItemPreviewQueryMock).toHaveBeenCalledWith(
         expect.any(Function),
-        false
+        false,
+        expect.any(Function)
       );
       dispose();
     });
@@ -191,7 +208,8 @@ describe('preview transport facade', () => {
       });
       expect(createGraphqlItemPreviewQueryMock).toHaveBeenCalledWith(
         expect.any(Function),
-        false
+        false,
+        expect.any(Function)
       );
       setData({
         id: 'doc-1',
@@ -200,6 +218,48 @@ describe('preview transport facade', () => {
         loading: false,
       });
       expect(identity()).toBeUndefined();
+      dispose();
+    });
+  });
+
+  it('retains explicit denial and deletion while live identity titles change', () => {
+    createRoot((dispose) => {
+      const [data, setData] = createSignal<PreviewItem | undefined>();
+      const [fallback, setFallback] = createSignal(false);
+      createGraphqlItemPreviewQueryMock.mockReturnValue({
+        data,
+        shouldFallback: fallback,
+      });
+      const identity = useItemIdentityQuery(() => ({
+        id: 'doc-1',
+        type: 'document',
+      }));
+      expect(identity.data()).toBeUndefined();
+      setData({ id: 'doc-1', type: 'document', loading: true });
+      expect(identity.data()).toEqual({
+        id: 'doc-1',
+        type: 'document',
+        loading: true,
+      });
+      setData(preview);
+      expect(identity.data()).toMatchObject({ name: 'Document' });
+      setData({ ...preview, name: 'Renamed' });
+      expect(identity.data()).toMatchObject({ name: 'Renamed' });
+      setData({ ...preview, name: '' });
+      expect(identity.data()).toMatchObject({ name: '' });
+      for (const access of ['no_access', 'does_not_exist'] as const) {
+        setData({ id: 'doc-1', type: 'document', access, loading: false });
+        expect(identity.data()).toEqual({
+          id: 'doc-1',
+          type: 'document',
+          access,
+          loading: false,
+        });
+      }
+      setData(undefined);
+      expect(identity.data()).toBeUndefined();
+      setFallback(true);
+      expect(identity.data()).toBeUndefined();
       dispose();
     });
   });
@@ -300,6 +360,7 @@ describe('preview transport facade', () => {
     canWriteGraphqlPreviewCacheMock.mockReturnValue(false);
 
     setPreviewOnCreate({
+      generation: cacheSessionGeneration.capture(),
       itemId: 'doc-2',
       itemType: 'document',
       name: 'Created',
@@ -326,6 +387,7 @@ describe('preview transport facade', () => {
       name: 'Renamed',
     });
     setPreviewOnCreate({
+      generation: cacheSessionGeneration.capture(),
       itemId: 'doc-2',
       itemType: 'document',
       name: 'Created',
@@ -350,7 +412,8 @@ describe('preview transport facade', () => {
         fileType: 'md',
         subType: undefined,
       },
-      'user-1'
+      'user-1',
+      cacheSessionGeneration.capture()
     );
     expect(setQueryDataMock).not.toHaveBeenCalled();
   });

@@ -1,0 +1,37 @@
+[package]
+edition = "2024"
+name = "github_pull_requests_core"
+publish = false
+version = "0.1.0"
+
+[features]
+default = ["service"]
+schema = ["dep:utoipa", "git_patch/schema"]
+service = []
+
+[dependencies]
+macro_event_broker_core = { workspace = true, default-features = false }
+macro_event_topics = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+chrono = { workspace = true }
+entity_access_core = {workspace = true, default-features = false}
+foreign_entity_core = { workspace = true, default-features = false }
+git_patch = { workspace = true }
+item_filters = {workspace = true, default-features = false}
+macro_user_id = { workspace = true }
+nom = { workspace = true }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+upstream_error = { workspace = true, default-features = false }
+url = { workspace = true }
+utoipa = { workspace = true, optional = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+filter_ast = { workspace = true }
+pagination_types = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

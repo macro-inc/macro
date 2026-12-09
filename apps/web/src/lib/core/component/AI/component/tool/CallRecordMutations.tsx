@@ -1,13 +1,15 @@
+import { t } from '@app/lib/i18n';
 import { ItemPreview } from '@core/component/ItemPreview';
 import PencilSimple from '@icon/system/regular/pencil-simple.svg';
 import Trash from '@icon/system/regular/trash.svg';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show, Suspense } from 'solid-js';
 import { BaseTool } from './BaseTool';
 import { createToolRenderer } from './ToolRenderer';
 
 function CallPreview(props: { callId: string }) {
   return (
-    <Suspense>
+    <Suspense fallback={<Skeleton.Chip label={t('documentLoading.preview')} />}>
       <ItemPreview
         class="inline-flex align-middle ring-0"
         id={props.callId}

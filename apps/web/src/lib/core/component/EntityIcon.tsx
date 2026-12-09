@@ -15,6 +15,7 @@ import {
   isBlockAlias,
   itemToBlockName,
 } from '@core/constant/allBlocks';
+import { staticFileIdEndpoint } from '@core/constant/servers';
 import type {
   ChannelEntity,
   DocumentEntity,
@@ -98,14 +99,17 @@ import LockSimple from '@icon/system/regular/lock-simple.svg';
 import PaintBrushBroad from '@icon/system/regular/paint-brush-broad.svg';
 import PenNib from '@icon/system/regular/pen-nib.svg';
 import PhoneCall from '@icon/system/regular/phone-call.svg';
+import SlidesIcon from '@icon/system/regular/presentation.svg';
 import Shapes from '@icon/system/regular/shapes.svg';
 import Sparkle from '@icon/system/regular/sparkle.svg';
 import Spreadsheet from '@icon/system/regular/table.svg';
 import Table from '@icon/system/regular/table.svg';
 import Users from '@icon/system/regular/users.svg';
 import UsersThree from '@icon/system/regular/users-three.svg';
+import BookmarkSimple from '@phosphor/bookmark-simple.svg';
 import ChatsCircle from '@phosphor/chats-circle.svg';
 import FigmaLogo from '@phosphor/figma-logo.svg';
+import BookmarkSimpleBold from '@phosphor-icons/core/bold/bookmark-simple-bold.svg';
 import ChatsCircleBold from '@phosphor-icons/core/bold/chats-circle-bold.svg';
 import FigmaLogoBold from '@phosphor-icons/core/bold/figma-logo-bold.svg';
 import type { PreviewItem } from '@queries/preview';
@@ -113,8 +117,9 @@ import type { ChannelType } from '@service-cognition/generated/schemas/channelTy
 import { FileTypeMap } from '@service-storage/fileTypeMap';
 import type { ExternalChatProvider } from '@service-storage/generated/schemas/externalChatProvider';
 import type { FileType } from '@service-storage/generated/schemas/fileType';
+import { proxyResource } from '@service-unfurl/client';
 import { cn } from '@ui';
-import type { Component, JSX } from 'solid-js';
+import { type Component, createSignal, type JSX, Show } from 'solid-js';
 import { Dynamic } from 'solid-js/web';
 import { match } from 'ts-pattern';
 
@@ -147,7 +152,8 @@ export type EntityWithValidIcon =
   | 'html'
   | 'initiative'
   | 'reminder'
-  | 'external_chat';
+  | 'external_chat'
+  | 'saved_view';
 
 const ARCHIVE_EXTENSIONS = new Set(
   Object.values(FileTypeMap)
@@ -156,6 +162,13 @@ const ARCHIVE_EXTENSIONS = new Set(
 );
 
 export const ENTITY_ICON_CONFIGS: Record<EntityWithValidIcon, IconConfig> = {
+  saved_view: {
+    icon: BookmarkSimple,
+    boldIcon: BookmarkSimpleBold,
+    foreground: 'text-current',
+    background: 'bg-ink/20',
+    prettyName: 'Saved view',
+  },
   // A chat glyph until the provider is known; see `providerIcon`.
   external_chat: {
     icon: ChatsCircle,
@@ -486,6 +499,13 @@ export const ENTITY_ICON_CONFIGS: Record<EntityWithValidIcon, IconConfig> = {
     background: 'bg-snippet/20',
     prettyName: 'Snippet',
   },
+  slides: {
+    icon: SlidesIcon,
+    boldIcon: SlidesIcon,
+    foreground: 'text-pink',
+    background: 'bg-pink/20',
+    prettyName: 'Deck',
+  },
   skill: {
     icon: Blueprint,
     boldIcon: BlueprintBold,
@@ -558,6 +578,10 @@ function validateEntity(entity: string): EntityWithValidIcon {
 }
 
 export type EntityIconProps = {
+  /** Resolved company logo, supplied by the authorized entity projection. */
+  iconUrl?: string | null;
+  /** Custom image from the authorized company projection. */
+  customLogoFileId?: string | null;
   /** Shared per-entity presentation overrides; category icons omit this. */
   appearance?: EntityAppearance | null;
   /**
@@ -608,10 +632,20 @@ export function EntityIcon(props: EntityIconProps) {
   const config = () => getIconConfig(getName(), props.weight, props.provider);
   const sizeClass = () => ICON_SIZE_CLASSES[props.size ?? 'xs'];
   const isMonochrome = () => props.theme === 'monochrome';
+  const companyLogo = () => {
+    if (props.targetType === 'crm_company' && props.customLogoFileId) {
+      return staticFileIdEndpoint(props.customLogoFileId);
+    }
+    const url = props.iconUrl;
+    if (props.targetType !== 'crm_company' || !url) return;
+    if (!url.startsWith('https://') && !url.startsWith('http://')) return;
+    return proxyResource(url);
+  };
 
   return (
     <div
       class={cn(
+        'relative',
         sizeClass(),
         isMonochrome() ? 'text-current' : config().foreground,
         props.useBackground && config().background,
@@ -624,9 +658,39 @@ export function EntityIcon(props: EntityIconProps) {
       }}
     >
       {/* size-full: Safari needs a CSS size, not the SVG's % attributes. */}
-      <AppearanceGlyph appearance={props.appearance}>
-        <Dynamic component={config().icon} class="size-full" />
-      </AppearanceGlyph>
+      <Show
+        when={companyLogo()}
+        keyed
+        fallback={
+          <AppearanceGlyph appearance={props.appearance}>
+            <Dynamic component={config().icon} class="size-full" />
+          </AppearanceGlyph>
+        }
+      >
+        {(src) => {
+          const [state, setState] = createSignal<
+            'loading' | 'loaded' | 'failed'
+          >('loading');
+          return (
+            <>
+              <Show when={state() !== 'loaded'}>
+                <Dynamic component={config().icon} class="size-full" />
+              </Show>
+              <Show when={state() !== 'failed'}>
+                <img
+                  src={src}
+                  crossorigin="anonymous"
+                  alt=""
+                  class="absolute inset-0 size-full object-contain"
+                  classList={{ 'opacity-0': state() !== 'loaded' }}
+                  onLoad={() => setState('loaded')}
+                  onError={() => setState('failed')}
+                />
+              </Show>
+            </>
+          );
+        }}
+      </Show>
     </div>
   );
 }
@@ -693,7 +757,7 @@ function providerIcon(
   };
 }
 
-type EntityIconData = Pick<EntityData, 'type'> & {
+type EntityIconData = { type: EntityData['type'] | 'saved_view' } & {
   channelType?: ChannelEntity['channelType'];
   fileType?: DocumentEntity['fileType'] | null;
   subType?: DocumentEntity['subType'];
@@ -701,6 +765,7 @@ type EntityIconData = Pick<EntityData, 'type'> & {
   hasIcsAttachment?: EmailEntity['hasIcsAttachment'];
   foreignSource?: ForeignEntity['foreignSource'];
   metadata?: ForeignEntity['metadata'];
+  initiativeId?: string | null;
 };
 
 /** The shared entity-to-icon mapping used by lists, previews, and drag images. */
@@ -730,7 +795,9 @@ export function getEntityIconType(entity: EntityIconData): EntityWithValidIcon {
     .with({ type: 'chat' }, () => 'chat')
     .with({ type: 'agent_session' }, () => 'agent')
     .with({ type: 'initiative' }, () => 'initiative')
-    .with({ type: 'project' }, () => 'project')
+    .with({ type: 'project' }, (e) =>
+      e.initiativeId ? 'initiative' : 'project'
+    )
     .with({ type: 'calendar_event' }, () => 'calendar')
     .with({ type: 'call' }, () => 'call')
     .with({ type: 'routine' }, () => 'routine')
@@ -749,6 +816,7 @@ export function getEntityIconType(entity: EntityIconData): EntityWithValidIcon {
     .with({ type: 'crm_contact' }, () => 'contact')
     .with({ type: 'database' }, () => 'database')
     .with({ type: 'form' }, () => 'form')
+    .with({ type: 'saved_view' }, () => 'saved_view')
     .with({ type: 'harness' }, () => 'default')
     .with({ type: 'team' }, () => 'default')
     .exhaustive(() => 'default');

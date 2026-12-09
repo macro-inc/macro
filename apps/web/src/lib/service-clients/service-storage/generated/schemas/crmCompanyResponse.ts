@@ -5,7 +5,9 @@
  * OpenAPI spec version: 0.1.0
  */
 
+import type { CrmCompanyResponseCustomLogoFileId } from './crmCompanyResponseCustomLogoFileId';
 import type { CrmCompanyResponseDescription } from './crmCompanyResponseDescription';
+import type { CrmCompanyResponseIconUrl } from './crmCompanyResponseIconUrl';
 import type { CrmCompanyResponseName } from './crmCompanyResponseName';
 import type { CrmContactResponse } from './crmContactResponse';
 import type { CrmDomainResponse } from './crmDomainResponse';
@@ -24,11 +26,15 @@ out for non-admin viewers. Empty when the request set
   contacts: CrmContactResponse[];
   /** Earliest known interaction with this company. */
   createdAt: string;
+  /** Custom static image id, absent for an automatic logo. */
+  customLogoFileId?: CrmCompanyResponseCustomLogoFileId;
   /** Display description from the primary domain's directory entry. */
   description?: CrmCompanyResponseDescription;
   /** All domains associated with this company, ordered by creation
 time ascending (primary first). */
   domains: CrmDomainResponse[];
+  /** Whether a team domain exclusion or legacy company veto blocks its mail. */
+  emailBlocked?: boolean;
   /** Whether email sync is enabled for this company. */
   emailSync: boolean;
   /** Whether the company is hidden from CRM listings for the
@@ -36,6 +42,8 @@ requesting team. Non-admin viewers never see `hidden = true`
 rows (the endpoint 404s for them); admin/owner callers see
 hidden companies so they can render the right toggle state. */
   hidden: boolean;
+  /** Effective company logo URL. */
+  iconUrl?: CrmCompanyResponseIconUrl;
   /** The id of the company. */
   id: string;
   /** Display name from the primary domain's directory entry, or

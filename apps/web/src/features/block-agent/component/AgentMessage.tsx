@@ -9,6 +9,12 @@
  * transcript that let each message decide showed every one of them working.
  */
 
+import {
+  createCodeLinkDescriber,
+  createCodeLinkOpener,
+  linkChangedCode,
+} from '@app/features/changes/code-links';
+import { useOptionalChanges } from '@app/features/changes/context/changes-controller';
 import { AgentReplyLinks } from '@components/app/split-layout/split-router/agent-reply-links';
 import { useSessionActivity } from '@core/agent-session/session-activity';
 import { useUserId } from '@core/context/user';
@@ -36,7 +42,7 @@ import { useOptionalAgentSession } from '../context/AgentSessionContext';
 import { useOpenPromptOrigin } from '../open-prompt-origin';
 import { isCodeModeSupportCall } from '../state/code-mode-support';
 import { isControlMessage } from '../state/control-message';
-import { isNotificationMessage } from '../state/notification-message';
+import { notificationMessageParts } from '../state/notification-message';
 import { agentContextText, promptOrigin } from '../state/prompt-origin';
 import { sectionSteps } from '../state/section-steps';
 import { thoughtIsStreaming } from '../state/thought-streaming';
@@ -85,6 +91,7 @@ function AgentMessagePart(props: {
   inFlight: boolean;
 }): JSX.Element {
   const session = useOptionalAgentSession();
+  const changes = useOptionalChanges();
   // Match accessors keep a part's renderer mounted when a streamed snapshot
   // replaces the object, preserving disclosures while updating their contents.
   return (
@@ -95,7 +102,7 @@ function AgentMessagePart(props: {
             text={
               props.message.author.kind === 'user'
                 ? stripAgentContext(part().text)
-                : part().text
+                : linkChangedCode(changes, part().text)
             }
             inFlight={props.inFlight}
             hideIncompleteXml={props.message.author.kind === 'agent'}
@@ -213,19 +220,10 @@ function ToolGroupPart(props: {
     );
   const programSteps = (program: ReturnType<typeof programs>[number]) =>
     program.steps() || receiptRows(program.id).length;
-  const programFailures = (program: ReturnType<typeof programs>[number]) =>
-    program.steps() > 0
-      ? program.failures()
-      : receiptRows(program.id).filter((row) => row.status === 'failed').length;
   const count = () =>
     programs().reduce(
       (total, program) => total + programSteps(program),
       shownCalls().length
-    );
-  const failed = () =>
-    programs().reduce(
-      (total, program) => total + programFailures(program),
-      shownCalls().filter((part) => part.status === 'failed').length
     );
   const activity = useSessionActivity(() => props.message.agentSessionId);
   const steps = () =>
@@ -273,7 +271,6 @@ function ToolGroupPart(props: {
     <Show when={props.live || count() > 0} fallback={renderParts()}>
       <ToolGroup
         count={count()}
-        failed={failed()}
         live={props.live}
         steps={props.live ? steps() : undefined}
         summary={props.live ? activity() : undefined}
@@ -452,26 +449,42 @@ export function Message(props: {
   inFlight: boolean;
 }) {
   const inFlight = () => props.inFlight;
-  const segments = createMemo(() => segmentParts(props.message.parts));
-  const liveRun = createMemo(() =>
-    inFlight() ? liveToolSegment(props.message.parts, segments()) : -1
+  // A prompt Cursor wrote shows what it reports, never its own markup.
+  const notification = createMemo(() =>
+    notificationMessageParts(props.message)
   );
-  const failure = () =>
-    props.message.stop?.kind === 'failed' ? props.message.stop : undefined;
+  const message = createMemo(() => {
+    const parts = notification();
+    return parts ? { ...props.message, parts } : props.message;
+  });
+  const segments = createMemo(() => segmentParts(message().parts));
+  const changes = useOptionalChanges();
+  const liveRun = createMemo(() =>
+    inFlight() ? liveToolSegment(message().parts, segments()) : -1
+  );
+  const failure = () => {
+    const stop = message().stop;
+    return stop?.kind === 'failed' ? stop : undefined;
+  };
 
   return (
     // A control and an event notification are both user-authored by the
     // fold's account and neither is a prompt: they take the full-width
-    // treatment, where the notification renders as its own card.
+    // treatment, where a notification renders as its own card and a task
+    // report as its row.
     <Show
       when={
-        props.message.author.kind === 'user' &&
-        !isControlMessage(props.message) &&
-        !isNotificationMessage(props.message)
+        message().author.kind === 'user' &&
+        !isControlMessage(message()) &&
+        !notification()
       }
       fallback={
-        // An agent's links to Macro open in the app, as its mention chips do.
-        <AgentReplyLinks>
+        // An agent's links to Macro open in the app, as its mention chips do,
+        // and its links to changed code open the Changes pane.
+        <AgentReplyLinks
+          openOther={changes ? createCodeLinkOpener(changes) : undefined}
+          describeOther={changes ? createCodeLinkDescriber(changes) : undefined}
+        >
           <div class="flex flex-col gap-1 min-w-0">
             {/* Segments are positional, and a run at the tail grows as calls
               stream in — so rows are keyed by index, not by segment value,
@@ -481,11 +494,11 @@ export function Message(props: {
                 <Show
                   when={segment().kind === 'tools'}
                   fallback={
-                    <Show when={props.message.parts[segment().start]}>
+                    <Show when={message().parts[segment().start]}>
                       {(part) => (
                         <AgentMessagePart
                           part={part()}
-                          message={props.message}
+                          message={message()}
                           index={segment().start}
                           inFlight={inFlight()}
                         />
@@ -494,7 +507,7 @@ export function Message(props: {
                   }
                 >
                   <ToolGroupPart
-                    message={props.message}
+                    message={message()}
                     start={segment().start}
                     end={segment().end}
                     inFlight={inFlight()}
@@ -507,11 +520,10 @@ export function Message(props: {
               naming the work, so the wait reads as work rather than a stall. */}
             <Show
               when={
-                inFlight() &&
-                showsWorkingLine(props.message, segments(), liveRun())
+                inFlight() && showsWorkingLine(message(), segments(), liveRun())
               }
             >
-              <WorkingLine label={workingLabel(props.message)} />
+              <WorkingLine label={workingLabel(message())} />
             </Show>
             {/* A turn the runtime errored is something that happened to the
               session, like a model change or a stop — so it reads as one,
@@ -540,14 +552,14 @@ export function Message(props: {
                 </Show>
               )}
             </Show>
-            <Show when={!inFlight() && replySentAt(props.message)}>
+            <Show when={!inFlight() && replySentAt(message())}>
               {(sentAt) => <ReplyFooter sentAt={sentAt()} />}
             </Show>
           </div>
         </AgentReplyLinks>
       }
     >
-      <UserMessage message={props.message} />
+      <UserMessage message={message()} />
     </Show>
   );
 }

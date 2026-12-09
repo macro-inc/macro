@@ -14,7 +14,9 @@ export type InboxRowType =
   | 'calendar_join_request'
   | 'access_requested'
   | 'access_granted'
-  | 'access_removed';
+  | 'access_removed'
+  | 'email_sharing_changed'
+  | 'team_member_joined';
 
 /** Who a row is from, per its newest notification. */
 export type InboxActor =
@@ -50,6 +52,11 @@ export type InboxRow<Content> = {
   id: string;
   /** `other` for a kind this build doesn't know, shown as a generic row. */
   type: InboxRowType | 'other';
+  /**
+   * Other kinds the server lists the row under, because what it shows is
+   * that too: a thread whose reply mentions you is a mention as well.
+   */
+  alsoListedAs: readonly InboxRowType[];
   /** What a done of this row acknowledges. */
   revision: string;
   /** When the row's newest notification was created, epoch milliseconds. */
@@ -76,8 +83,10 @@ export type InboxCardKind =
   | 'email'
   | 'comment'
   | 'invite'
+  | 'team_member_joined'
   | 'access'
   | 'agent'
+  | 'ping'
   | 'task'
   | 'pull_request'
   | 'event'
@@ -184,6 +193,18 @@ export function unmarkRows(
 ): RowMarks {
   const next = new Map(marks);
   for (const rowId of rowIds) next.delete(rowId);
+  return next;
+}
+
+/** Lift marks that still hold the revision each row was marked at. */
+export function unmarkRevisions(
+  marks: RowMarks,
+  rows: readonly Pick<InboxRow<unknown>, 'id' | 'revision'>[]
+): RowMarks {
+  const next = new Map(marks);
+  for (const row of rows) {
+    if (next.get(row.id) === row.revision) next.delete(row.id);
+  }
   return next;
 }
 

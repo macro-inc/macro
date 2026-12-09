@@ -1,0 +1,46 @@
+id: tsx-no-generated-barrel-values
+snapshots:
+  ? |
+    import { ChannelSortTimestamp } from '@service-search/generated/models';
+  : labels:
+    - source: import { ChannelSortTimestamp } from '@service-search/generated/models';
+      style: primary
+      start: 0
+      end: 72
+    - source: '''@service-search/generated/models'''
+      style: secondary
+      start: 37
+      end: 71
+  ? |
+    import { EntityType } from '@service-storage/generated/schemas';
+  : labels:
+    - source: import { EntityType } from '@service-storage/generated/schemas';
+      style: primary
+      start: 0
+      end: 64
+    - source: '''@service-storage/generated/schemas'''
+      style: secondary
+      start: 27
+      end: 63
+  ? |
+    import { PlanTier } from './generated/schemas';
+  : labels:
+    - source: import { PlanTier } from './generated/schemas';
+      style: primary
+      start: 0
+      end: 47
+    - source: '''./generated/schemas'''
+      style: secondary
+      start: 25
+      end: 46
+  ? |
+    import { type AgentActivityPage, EntityType } from '@service-agent-harness/generated/schemas';
+  : labels:
+    - source: import { type AgentActivityPage, EntityType } from '@service-agent-harness/generated/schemas';
+      style: primary
+      start: 0
+      end: 94
+    - source: '''@service-agent-harness/generated/schemas'''
+      style: secondary
+      start: 51
+      end: 93

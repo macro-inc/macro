@@ -5,8 +5,12 @@ import type {
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { EntityData } from '@entity';
 import type { CacheHost } from '@graphql-cache/host/types';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { setDoneOverride } from '@notifications/notification-source';
-import { createLiveAttentionFeed } from '@queries/attention-feed/live-attention-feed';
+import {
+  createLiveAttentionFeed,
+  createPageWrites,
+} from '@queries/attention-feed/live-attention-feed';
 import {
   WorkFeedDocument,
   type WorkFeedPatchFieldsFragment,
@@ -68,7 +72,11 @@ function notificationIds(entry: WorkFeedEntry): string[] {
  * items, hiding them until their removal arrives, with undo.
  */
 export function createWorkFeed(options: WorkFeedOptions) {
-  const query = createWorkFeedQuery(options);
+  const pageWrites = createPageWrites();
+  const query = createWorkFeedQuery({
+    ...options,
+    onResult: pageWrites.observe,
+  });
   const [done, setDone] = createSignal<WorkFeedDone>(new Map());
   const loaded = () => query.data?.entries ?? [];
 
@@ -78,6 +86,7 @@ export function createWorkFeed(options: WorkFeedOptions) {
     enabled: options.enabled,
     shape: workFeedShape,
     query,
+    pageWrites,
     pages: {
       cachedQuery: workFeedCachedQuery,
       variables: (cursor) =>
@@ -170,11 +179,12 @@ export function createWorkFeed(options: WorkFeedOptions) {
         fireAndForget(options.revalidateNotifications?.(client), 'home');
         return {
           undo: async () => {
+            const generation = cacheSessionGeneration.capture();
             const patches: WorkFeedPatchFieldsFragment[] =
               await undoWorkFeedItemsDone(client, undoToken, scope);
             fireAndForget(options.revalidateNotifications?.(client), 'home');
             // The restored places land now rather than with the stream.
-            live.applyPatches(patches);
+            live.applyPatches(patches, generation);
           },
         };
       },

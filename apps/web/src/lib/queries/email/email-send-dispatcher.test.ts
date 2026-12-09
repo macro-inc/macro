@@ -1,4 +1,5 @@
 import 'fake-indexeddb/auto';
+import type { OwnerLocks } from '@graphql-cache/exchange/mutation-queue-owner';
 import type { EmailSendAttemptFieldsFragment } from '@service-storage/graphql/generated/graphql';
 import { CombinedError } from '@urql/core';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -191,6 +192,34 @@ describe('independent email dispatch', () => {
     });
   });
 
+  it('tells of a delivery once, when a status check finds the send sent', async () => {
+    const storage = await setup();
+    await storage.journal.putSend(storage.session, intent(), true);
+    const delivered = { ...accepted, status: 'SENT' as const };
+    const sent = vi.fn();
+    const runner = run({
+      ...storage,
+      submit: vi.fn(async () => accepted),
+      status: vi.fn(async () => delivered),
+      cancel: vi.fn(),
+      report: vi.fn(),
+      sent,
+    });
+    await runner.wake();
+    expect(sent).not.toHaveBeenCalled();
+
+    vi.advanceTimersByTime(5_000);
+    await runner.wake();
+    expect(sent).toHaveBeenCalledExactlyOnceWith(
+      expect.objectContaining({ uuid: 'attempt' }),
+      delivered
+    );
+
+    vi.advanceTimersByTime(5_000);
+    await runner.wake();
+    expect(sent).toHaveBeenCalledOnce();
+  });
+
   it('retries after the API returns while navigator.onLine still reads offline', async () => {
     // Native webviews can report offline while the API is reachable, and
     // then never fire `online`.
@@ -226,6 +255,39 @@ describe('independent email dispatch', () => {
     });
   });
 
+  it.each([
+    [
+      'the request never reaches the API',
+      new CombinedError({ networkError: new TypeError('Failed to fetch') }),
+      'Waiting for a connection.',
+    ],
+    [
+      'the API answers with a server error',
+      new CombinedError({
+        networkError: new Error('Service Unavailable'),
+        response: new Response(null, { status: 503 }),
+      }),
+      'Waiting to confirm server acceptance.',
+    ],
+  ])('says what a retried send waits for when %s', async (_, error, label) => {
+    const storage = await setup();
+    await storage.journal.putSend(storage.session, intent(), true);
+    const runner = run({
+      ...storage,
+      submit: async () => {
+        throw error;
+      },
+      status: vi.fn(async () => null),
+      cancel: vi.fn(),
+      report: vi.fn(),
+    });
+    await runner.wake();
+    expect((await storage.journal.sends(storage.session))[0]).toMatchObject({
+      submissionStarted: true,
+      dispatch: { failures: 1, error: label },
+    });
+  });
+
   it('recovers a lost acceptance response after restart without a second submission', async () => {
     const storage = await setup();
     await storage.journal.putSend(storage.session, intent(), true);
@@ -256,6 +318,274 @@ describe('independent email dispatch', () => {
     expect((await storage.journal.sends(storage.session))[0].phase).toBe(
       'committed'
     );
+  });
+
+  describe('a claim whose page is gone', () => {
+    // Exclusive Web Locks shared by every page of the origin. Browsers grant
+    // even a free lock asynchronously. `pageGone` drops the owner lock a page
+    // held, as the browser does when the page unloads.
+    function originLocks() {
+      const held = new Set<string>();
+      const waiting = new Map<string, Array<() => void>>();
+      const dropped = new Map<string, () => void>();
+      const locks: OwnerLocks = {
+        async request(name, callback) {
+          await Promise.resolve();
+          if (held.has(name)) {
+            await new Promise<void>((grant) => {
+              waiting.set(name, [...(waiting.get(name) ?? []), grant]);
+            });
+          }
+          held.add(name);
+          try {
+            return await Promise.race([
+              callback({ name, mode: 'exclusive' }),
+              new Promise((drop) => dropped.set(name, () => drop(undefined))),
+            ]);
+          } finally {
+            dropped.delete(name);
+            held.delete(name);
+            const [next, ...rest] = waiting.get(name) ?? [];
+            waiting.set(name, rest);
+            next?.();
+          }
+        },
+      };
+      return {
+        locks,
+        pageGone: (owner: string) =>
+          dropped.get(`email-send-owner:${owner}`)?.(),
+      };
+    }
+    function page() {
+      const target = new EventTarget();
+      return {
+        target,
+        hide: () => target.dispatchEvent(new Event('pagehide')),
+        restore: () =>
+          target.dispatchEvent(
+            Object.assign(new Event('pageshow'), { persisted: true })
+          ),
+      };
+    }
+    // Fake time passes in steps, with real turns of the event loop between
+    // them for the journal's IndexedDB callbacks.
+    async function elapse(ms: number) {
+      for (let passed = 0; passed < ms; passed += 50) {
+        await vi.advanceTimersByTimeAsync(50);
+        for (let turn = 0; turn < 5; turn++)
+          await new Promise((resolve) => setImmediate(resolve));
+      }
+    }
+    const live = { leaseTakeover: false, liveOwner: true };
+    const takeover = { leaseTakeover: true, liveOwner: true };
+    // The first page claims the send and stays with its request in flight.
+    async function claimedByAPage(origin: ReturnType<typeof originLocks>) {
+      const storage = await setup();
+      await storage.journal.putSend(storage.session, intent(), true);
+      const started = Promise.withResolvers<void>();
+      const lifecycle = page();
+      const runner = run({
+        ...storage,
+        locks: origin.locks,
+        page: lifecycle.target,
+        submit: async () => {
+          started.resolve();
+          return await new Promise<never>(() => {});
+        },
+        cancel: vi.fn(),
+        status: vi.fn(),
+        report: vi.fn(),
+      });
+      await started.promise;
+      const [claimed] = await storage.journal.sends(storage.session);
+      const owner = claimed.dispatch?.owner ?? '';
+      expect(owner).toMatch(/^email-send-live:/);
+      return { storage, owner, lifecycle, runner };
+    }
+    function nextPage(
+      storage: Awaited<ReturnType<typeof setup>>,
+      locks: OwnerLocks
+    ) {
+      const status = vi.fn(async () => null);
+      const submit = vi.fn(async () => accepted);
+      const runner = run({
+        ...storage,
+        locks,
+        page: page().target,
+        submit,
+        status,
+        cancel: vi.fn(),
+        report: vi.fn(),
+      });
+      return { runner, status, submit };
+    }
+    async function expectRetriedAtOnce(
+      storage: Awaited<ReturnType<typeof setup>>,
+      next: ReturnType<typeof nextPage>
+    ) {
+      await vi.waitFor(() =>
+        expect(next.submit).toHaveBeenCalledWith(
+          expect.anything(),
+          expect.anything(),
+          takeover
+        )
+      );
+      expect(next.status).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        takeover
+      );
+      expect(next.status.mock.invocationCallOrder[0]).toBeLessThan(
+        next.submit.mock.invocationCallOrder[0]
+      );
+      await vi.waitFor(async () => {
+        const [row] = await storage.journal.sends(storage.session);
+        expect(row.phase).toBe('committed');
+        expect(row.dispatch?.generation).toBe(2);
+      });
+    }
+
+    it('retries it at once, checking status before resubmitting', async () => {
+      const origin = originLocks();
+      const first = await claimedByAPage(origin);
+      origin.pageGone(first.owner);
+      await expectRetriedAtOnce(
+        first.storage,
+        nextPage(first.storage, origin.locks)
+      );
+    });
+
+    it('retries it at once once that page is hidden', async () => {
+      const origin = originLocks();
+      const first = await claimedByAPage(origin);
+      first.lifecycle.hide();
+      await expectRetriedAtOnce(
+        first.storage,
+        nextPage(first.storage, origin.locks)
+      );
+    });
+
+    it('retries it at once after the account switches in the same page', async () => {
+      const origin = originLocks();
+      const first = await claimedByAPage(origin);
+      first.runner.dispose();
+      await expectRetriedAtOnce(
+        first.storage,
+        nextPage(first.storage, origin.locks)
+      );
+    });
+
+    it('waits out the lease of a page that still runs', async () => {
+      const origin = originLocks();
+      const first = await claimedByAPage(origin);
+      const next = nextPage(first.storage, origin.locks);
+      await elapse(5_000);
+      expect(next.status).not.toHaveBeenCalled();
+      expect(next.submit).not.toHaveBeenCalled();
+      vi.setSystemTime(Date.now() + 60_001);
+      await next.runner.wake();
+      expect(next.submit).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        live
+      );
+    });
+
+    it('waits out the lease of a claim made without an owner lock', async () => {
+      const storage = await setup();
+      await storage.journal.putSend(storage.session, intent(), true);
+      // An older build claims without Web Locks.
+      await storage.journal.claimSend(
+        storage.session,
+        'attempt',
+        'older-build',
+        Date.now()
+      );
+      const next = nextPage(storage, originLocks().locks);
+      await elapse(5_000);
+      expect(next.status).not.toHaveBeenCalled();
+      vi.setSystemTime(Date.now() + 60_001);
+      await next.runner.wake();
+      expect(next.status).toHaveBeenCalledWith(
+        expect.anything(),
+        expect.anything(),
+        live
+      );
+      expect(next.submit).toHaveBeenCalledTimes(1);
+    });
+
+    it('waits out the lease when the browser cannot say whether that page is gone', async () => {
+      const origin = originLocks();
+      const first = await claimedByAPage(origin);
+      origin.pageGone(first.owner);
+      const blind: OwnerLocks = {
+        async request(name, callback) {
+          if (name === `email-send-owner:${first.owner}`)
+            throw new Error('Locks unavailable');
+          return await origin.locks.request(name, callback);
+        },
+      };
+      const next = nextPage(first.storage, blind);
+      await elapse(5_000);
+      expect(next.status).not.toHaveBeenCalled();
+      expect(next.submit).not.toHaveBeenCalled();
+    });
+
+    it('hands back unsent a claim made before its page was hidden, and claims again once restored', async () => {
+      const storage = await setup();
+      await storage.journal.putSend(
+        storage.session,
+        { ...intent(), submissionStarted: true },
+        true
+      );
+      const lifecycle = page();
+      const checking = Promise.withResolvers<void>();
+      const answer = Promise.withResolvers<null>();
+      const status = vi
+        .fn<() => Promise<null>>()
+        .mockImplementationOnce(async () => {
+          checking.resolve();
+          return await answer.promise;
+        })
+        .mockResolvedValue(null);
+      const submit = vi.fn(async (_intent: EmailSendIntent) => accepted);
+      const origin = originLocks();
+      const restoredGrant = Promise.withResolvers<void>();
+      const locks: OwnerLocks = {
+        async request(name, callback) {
+          if (name.endsWith(':1')) await restoredGrant.promise;
+          return await origin.locks.request(name, callback);
+        },
+      };
+      run({
+        ...storage,
+        locks,
+        page: lifecycle.target,
+        submit,
+        status,
+        cancel: vi.fn(),
+        report: vi.fn(),
+      });
+      await checking.promise;
+      // Past the wait a new page gives its lock: a restore waits again.
+      await vi.advanceTimersByTimeAsync(1_500);
+      lifecycle.hide();
+      answer.resolve(null);
+      await vi.waitFor(async () => {
+        const [row] = await storage.journal.sends(storage.session);
+        expect(row.dispatch?.leaseUntil).toBe(0);
+      });
+      await elapse(2_000);
+      expect(submit).not.toHaveBeenCalled();
+      lifecycle.restore();
+      await elapse(500);
+      expect(submit).not.toHaveBeenCalled();
+      restoredGrant.resolve();
+      await vi.waitFor(() => expect(submit).toHaveBeenCalledTimes(1));
+      const [[sent]] = submit.mock.calls;
+      expect(sent.dispatch?.owner).toMatch(/^email-send-live:.*:1$/);
+    });
   });
 
   it('cancels before the submission claim without sending any HTTP', async () => {

@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM whatsapp_profile_picture",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "5a7ff311d15ef4ae4d5107710278124c5a6b3bb72fd16c75c21cc56de9d64234"
+}

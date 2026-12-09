@@ -1,14 +1,22 @@
 import { ViewShell } from '@app/components/view-shell';
+import { getPreferredCalendarPeriodView } from '@app/features/calendar/calendar-preferences';
+import { CalendarGridSkeleton } from '@app/features/calendar/components/CalendarGridSkeleton';
 import {
-  CALENDAR_PAGE_IDS,
   type CalendarPageId,
-  CalendarPagerContextProvider,
+  type CalendarPagerContextValue,
+  CalendarPagerValueProvider,
   useCalendarPager,
 } from '@app/features/calendar/components/CalendarPagerContext';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
-import { RangeUnavailableBanner } from '@app/features/calendar/components/RangeUnavailableBanner';
+import { StagedCalendarPages } from '@app/features/calendar/components/StagedCalendarPages';
+import { useCalendarComposerHost } from '@app/features/calendar/context/calendar-composer-host-context';
+import { useCalendarNavigation } from '@app/features/calendar/context/calendar-navigation-context';
+import { createComposerPreviewNavigation } from '@app/features/calendar/core/composer-preview';
+import type { ComposerRecovery } from '@app/features/calendar/core/composer-session';
+import { CALENDAR_GRID_FULL_HEADER_WIDTH } from '@app/features/calendar/primitives/create-calendar-composer-pinning';
+import type { CalendarPeriodView } from '@app/features/calendar/types';
 import { ViewTour } from '@app/features/tours/ViewTour';
-import { createRenderQueue } from '@app/lib/utils/create-render-queue';
+import { t } from '@app/lib/i18n';
 import { createSizeBreakpoints } from '@app/util/create-size-breakpoints';
 import {
   useSplitDisplayName,
@@ -18,12 +26,13 @@ import { SplitPanel } from '@components/app/split-panel';
 import { isMobile } from '@core/mobile/isMobile';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Layer } from '@ui';
-import { Pager, PagerSwipeGestures } from '@ui/components/Pager';
+import { SnapPager } from '@ui/components/SnapPager/SnapPager';
 import { tourTarget } from '@ui/components/Tour';
 import {
+  type Accessor,
   createEffect,
+  createMemo,
   createSignal,
-  For,
   type JSX,
   Match,
   on,
@@ -32,16 +41,33 @@ import {
   Suspense,
   Switch,
 } from 'solid-js';
+import {
+  CALENDAR_VIEWPORT_KEY,
+  type CalendarViewportContext,
+  CalendarViewportProvider,
+  type CalendarViewportSnapshot,
+  CalendarViewportSnapshotSchema,
+} from '../context/calendar-viewport-context';
 import { CALENDAR_TOUR, calendarTour } from '../tour';
+import { AgendaContent } from '../views/agenda/AgendaContent';
+import { AgendaSetup } from '../views/agenda/AgendaSetup';
+import { CalendarPagePreloads } from '../views/CalendarPagePreloads';
+import { CalendarWorkspaceNavigation } from '../views/CalendarWorkspaceNavigation';
+import { CalendarComposerDock } from '../views/composer/CalendarComposerDock';
+import { CalendarComposerHost } from '../views/composer/CalendarComposerHost';
+import { MobileCalendarGridAxis } from '../views/mobile/calendar-grid-axis';
+import { SelectedCalendarEvent } from '../views/SelectedCalendarEvent';
+import { CalendarGridColumn } from './CalendarGridColumn';
 import { CalendarSidebar } from './CalendarSidebar';
 import { Header } from './Header';
 import { Page } from './Page';
-import { SelectedEventDetails } from './SelectedEventDetails';
 import { SetupStatus } from './SetupStatus';
-import { SyncStatus } from './SyncStatus';
 
-const CALENDAR_SWIPE_EDGE_INSET = 40;
-const NEIGHBOR_MOUNT_DEADLINE_MS = 600;
+function periodDayCount(period: CalendarPeriodView) {
+  if (period === 'timeGridDay') return 1;
+  if (period === 'timeGridThreeDay') return 3;
+  return 7;
+}
 
 /** One period's grid, starting beside what the active page shows by then. */
 function CalendarPeriodPage(props: {
@@ -53,7 +79,13 @@ function CalendarPeriodPage(props: {
   const initialDate = calendarPager.initialDateFor(props.id);
 
   return (
-    <Suspense>
+    <Suspense
+      fallback={
+        <CalendarGridSkeleton
+          dayCount={periodDayCount(getPreferredCalendarPeriodView())}
+        />
+      }
+    >
       <Page
         id={props.id}
         initialDate={initialDate}
@@ -66,57 +98,52 @@ function CalendarPeriodPage(props: {
 function CalendarPages() {
   const calendarView = useCalendarView();
   const calendarPager = useCalendarPager();
-  // Opening the calendar paints the visible period alone. Its neighbors only
-  // matter once someone swipes, so they mount on later tasks.
-  const mountQueue = createRenderQueue();
-  const [mountedPages, setMountedPages] = createSignal<
-    readonly CalendarPageId[]
-  >([calendarPager.activePageId()]);
-
-  const mountNeighbors = () => {
-    const neighbors = CALENDAR_PAGE_IDS.filter(
-      (id) => !mountedPages().includes(id)
-    );
-
-    for (const id of neighbors) {
-      mountQueue.enqueue(id, () => setMountedPages((pages) => [...pages, id]));
-    }
-  };
-
-  // Neighbors wait for the visible period's events, so mounting them never
-  // holds up what is on screen; a slow load releases them after a moment.
-  createEffect(() => {
-    const visiblePeriodLoaded =
-      calendarPager.activeData()?.isLoading() === false;
-
-    if (!visiblePeriodLoaded) {
-      const deadline = setTimeout(mountNeighbors, NEIGHBOR_MOUNT_DEADLINE_MS);
-      onCleanup(() => clearTimeout(deadline));
-      return;
-    }
-
-    // After the frame that paints those events.
-    const frame = requestAnimationFrame(mountNeighbors);
-    onCleanup(() => cancelAnimationFrame(frame));
-  });
+  const fixedTimeAxis = () =>
+    isMobile() && calendarPager.periodView() !== 'dayGridMonth';
 
   const [viewport, setViewport] = createSignal<HTMLDivElement>();
   const viewportSize = createElementSize(viewport);
   const breakpoints = createSizeBreakpoints(
     () => viewportSize.width ?? undefined,
     {
-      fullDayHeaders: { min: 520 },
+      fullDayHeaders: { min: CALENDAR_GRID_FULL_HEADER_WIDTH },
     }
   );
   const useNarrowDayHeaders = () =>
     viewportSize.width !== null && !breakpoints.fullDayHeaders();
+  const pageIsInert = (id: CalendarPageId) => {
+    if (!calendarPager.isActive(id)) return true;
+    if (isMobile() && calendarPager.periodView() === 'dayGridMonth')
+      return false;
+    return calendarPager.pager.phase() !== 'idle';
+  };
   let resizeFrame: number | undefined;
+  let previousPosition = calendarPager.pager.position();
+  let animation: Animation | undefined;
+  createEffect(() => {
+    const position = calendarPager.pager.position();
+    const nativeScrolling = calendarPager.pager.nativeScrolling();
+    const direction = Math.sign(position - previousPosition);
+    previousPosition = position;
+    animation?.cancel();
+    animation = undefined;
+    const element = viewport();
+    if (!direction || nativeScrolling || !element?.animate) return;
+    if (window.matchMedia?.('(prefers-reduced-motion: reduce)').matches) return;
+    animation = element.animate(
+      [
+        { transform: `translateX(${direction * 2}%)`, opacity: 0.75 },
+        { transform: 'translateX(0)', opacity: 1 },
+      ],
+      { duration: 140, easing: 'ease-out' }
+    );
+  });
 
   createEffect(
     on(
-      () => viewportSize.width,
-      (width) => {
-        if (width === null) return;
+      () => [viewportSize.width, viewportSize.height] as const,
+      ([width, height]) => {
+        if (width === null || height === null) return;
         if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
         resizeFrame = requestAnimationFrame(() => {
           resizeFrame = undefined;
@@ -127,83 +154,132 @@ function CalendarPages() {
   );
 
   onCleanup(() => {
+    animation?.cancel();
     if (resizeFrame !== undefined) cancelAnimationFrame(resizeFrame);
   });
 
   return (
-    <Layer depth={2}>
-      <div class="flex min-w-0 min-h-0 flex-1 flex-col">
-        <SyncStatus
-          syncing={calendarPager.activeData()?.isSyncing() ?? false}
-        />
-        <RangeUnavailableBanner
-          class={isMobile() ? 'order-last' : undefined}
-          fullWidth={isMobile()}
-        />
-        <div
-          ref={setViewport}
-          class="relative flex min-w-0 min-h-0 flex-1 overflow-hidden"
-          role="region"
-          aria-label="Calendar periods"
+    <CalendarGridColumn
+      syncing={calendarPager.activeData()?.isSyncing() ?? false}
+      data={calendarPager.activeData()}
+    >
+      <CalendarPagePreloads />
+      <div
+        ref={setViewport}
+        class="relative flex min-w-0 min-h-0 flex-1 overflow-hidden"
+        role="region"
+        aria-label={t('calendar.periods')}
+      >
+        <Show when={fixedTimeAxis()}>
+          <MobileCalendarGridAxis
+            root={() => calendarPager.activePage()?.element()}
+            viewport={viewport}
+            paused={() => calendarPager.pager.phase() !== 'idle'}
+          />
+        </Show>
+        <SnapPager.Viewport
+          class="size-full min-w-0 min-h-0"
+          style={{
+            width: fixedTimeAxis()
+              ? 'calc(100% - var(--calendar-phone-axis-width))'
+              : undefined,
+            'margin-left': fixedTimeAxis()
+              ? 'var(--calendar-phone-axis-width)'
+              : undefined,
+          }}
         >
-          <Pager.Viewport class="size-full min-w-0 min-h-0">
-            <For each={CALENDAR_PAGE_IDS}>
-              {(pageId) => (
-                <Pager.Page id={pageId}>
-                  <Show when={mountedPages().includes(pageId)}>
-                    <CalendarPeriodPage
-                      id={pageId}
-                      useNarrowDayHeaders={useNarrowDayHeaders()}
-                    />
-                  </Show>
-                </Pager.Page>
-              )}
-            </For>
-          </Pager.Viewport>
-          <Show when={viewport()}>
-            {(boundary) => (
-              <SelectedEventDetails
-                boundary={boundary()}
-                anchor={calendarView.selectedEventAnchor}
-                event={calendarView.selectedEvent}
-                timeFormat={() => calendarView.displaySettings.timeFormat}
-                onClose={calendarView.closeEventDetails}
+          <StagedCalendarPages inert={pageIsInert}>
+            {(id) => (
+              <CalendarPeriodPage
+                id={id}
+                useNarrowDayHeaders={useNarrowDayHeaders()}
               />
             )}
-          </Show>
-          <Show when={isMobile()}>
-            <PagerSwipeGestures
-              edgeInset={CALENDAR_SWIPE_EDGE_INSET}
-              canStart={(event) =>
-                !(
-                  event.target instanceof Element &&
-                  event.target.closest(
-                    'button, input, select, textarea, [role="button"], .fc-event'
-                  )
-                )
-              }
+          </StagedCalendarPages>
+        </SnapPager.Viewport>
+        <Show when={viewport()}>
+          {(boundary) => (
+            <SelectedCalendarEvent
+              boundary={boundary()}
+              anchor={calendarView.selectedEventAnchor}
+              event={calendarView.selectedEvent}
+              selection={calendarView.selectedEventKey}
+              timeFormat={() => calendarView.displaySettings.timeFormat}
+              onClose={calendarView.closeEventDetails}
             />
-          </Show>
-          <SetupStatus />
-        </div>
+          )}
+        </Show>
+        <SetupStatus data={calendarPager.activeData()} />
+      </div>
+    </CalendarGridColumn>
+  );
+}
+
+function CalendarPageContent(props: {
+  gridPager: Accessor<CalendarPagerContextValue | undefined>;
+}) {
+  const calendar = useCalendarView();
+  return (
+    <Layer offset={1}>
+      <div
+        ref={tourTarget(CALENDAR_TOUR.grid)}
+        class="calendar-view-content flex min-w-0 min-h-0 flex-1 flex-col not-touch:m-3 not-touch:overflow-hidden not-touch:rounded-xl not-touch:bg-surface"
+        classList={{
+          'phone-month-content':
+            isMobile() &&
+            props.gridPager() !== undefined &&
+            calendar.displaySettings.periodView === 'dayGridMonth',
+        }}
+      >
+        <Show
+          when={props.gridPager()}
+          fallback={
+            <div class="relative flex min-h-0 min-w-0 flex-1 flex-col">
+              <AgendaContent />
+              <AgendaSetup />
+            </div>
+          }
+        >
+          {(pager) => (
+            <CalendarPagerValueProvider value={pager()}>
+              <SnapPager.Root controller={pager().pager}>
+                <CalendarPages />
+              </SnapPager.Root>
+            </CalendarPagerValueProvider>
+          )}
+        </Show>
       </div>
     </Layer>
   );
 }
 
-function CalendarPageContent() {
-  return (
-    <div
-      ref={tourTarget(CALENDAR_TOUR.grid)}
-      class="calendar-view-content flex min-w-0 min-h-0 flex-1 flex-col"
-    >
-      <CalendarPages />
-    </div>
-  );
-}
-
-function WorkspaceContent(props: { headerLeading?: JSX.Element }) {
+function WorkspaceContent(props: {
+  headerLeading?: JSX.Element;
+  gridPager: Accessor<CalendarPagerContextValue | undefined>;
+  claimPreviewNavigation: ReturnType<typeof createComposerPreviewNavigation>;
+}) {
   const panel = useSplitPanelOrThrow();
+  const composerHost = useCalendarComposerHost();
+  const composerPinned = () => composerHost?.leftPanelPinned() ?? false;
+  const navigation = useCalendarNavigation();
+  const rangeReady = createMemo(() => Boolean(navigation.displayRange()));
+  createEffect(
+    on(
+      () =>
+        [
+          composerHost?.previewOwner(),
+          composerHost?.preview()?.start,
+          rangeReady(),
+        ] as const,
+      ([owner, start, ready]) => {
+        if (!owner || !start || !ready) return;
+        const range = navigation.displayRange();
+        if (!range || !props.claimPreviewNavigation(owner, start)) return;
+        const date = new Date(start.length === 10 ? `${start}T00:00` : start);
+        if (date < range.start || date >= range.end) navigation.gotoDate(date);
+      }
+    )
+  );
 
   // An inline preview keeps its host's name.
   useSplitDisplayName(() => (panel.isInlinePreview ? undefined : 'Calendar'));
@@ -214,32 +290,40 @@ function WorkspaceContent(props: { headerLeading?: JSX.Element }) {
         <div class="flex size-full min-h-0 min-w-0 flex-col">
           <Header presentation="preview" leading={props.headerLeading} />
           <main class="flex min-h-0 flex-1">
-            <CalendarPageContent />
+            <CalendarComposerDock />
+            <CalendarPageContent gridPager={props.gridPager} />
           </main>
         </div>
       </Match>
       <Match when={!panel.isInlinePreview}>
         <SplitPanel.Root>
           <SplitPanel.Body>
-            <ViewShell.Root
-              asidePreferenceKey="calendar"
-              resizable
-              aside={isMobile() ? false : { preserveDuringResize: false }}
-              main={{ preferredWidth: 640 }}
-            >
-              <Show when={!isMobile()}>
+            <div class="flex size-full min-h-0 min-w-0">
+              <CalendarComposerDock />
+              <ViewShell.Root
+                contentLayout="collection"
+                asidePreferenceKey="calendar"
+                resizable
+                aside={
+                  !isMobile() && composerPinned()
+                    ? false
+                    : { preserveDuringResize: false }
+                }
+                main={{ preferredWidth: 640 }}
+                class="min-w-0 flex-1 !w-auto"
+              >
                 <ViewShell.Aside>
                   <CalendarSidebar />
                 </ViewShell.Aside>
-              </Show>
-              <ViewShell.Main>
-                <Header presentation="workspace" />
-                <ViewTour tour={calendarTour} />
-                <ViewShell.Content class="flex min-h-0 flex-1">
-                  <CalendarPageContent />
-                </ViewShell.Content>
-              </ViewShell.Main>
-            </ViewShell.Root>
+                <ViewShell.Main class="relative">
+                  <Header presentation="workspace" />
+                  <ViewTour tour={calendarTour} />
+                  <ViewShell.Content class="flex min-h-0 flex-1">
+                    <CalendarPageContent gridPager={props.gridPager} />
+                  </ViewShell.Content>
+                </ViewShell.Main>
+              </ViewShell.Root>
+            </div>
           </SplitPanel.Body>
         </SplitPanel.Root>
       </Match>
@@ -247,28 +331,66 @@ function WorkspaceContent(props: { headerLeading?: JSX.Element }) {
   );
 }
 
-function CalendarPagerWorkspace(props: { headerLeading?: JSX.Element }) {
-  const calendarPager = useCalendarPager();
-
-  return (
-    <Pager.Root controller={calendarPager.pager}>
-      <WorkspaceContent headerLeading={props.headerLeading} />
-    </Pager.Root>
-  );
-}
-
-export function Workspace(props: { headerLeading?: JSX.Element }) {
+export function Workspace(props: {
+  headerLeading?: JSX.Element;
+  recovery?: ComposerRecovery;
+}) {
   const calendarView = useCalendarView();
+  const panel = useSplitPanelOrThrow();
+  const stored = CalendarViewportSnapshotSchema.safeParse(
+    panel.handle.currentEntryState()?.[CALENDAR_VIEWPORT_KEY]
+  );
+  const initial =
+    !panel.isInlinePreview && stored.success ? stored.data : undefined;
+  let carriedDate = initial ? new Date(initial.date) : new Date();
+  let capture = (): CalendarViewportSnapshot => ({
+    date: carriedDate.getTime(),
+  });
+  let restoring = true;
+  const viewport: CalendarViewportContext = {
+    get initial() {
+      return restoring ? initial : undefined;
+    },
+    register(read) {
+      restoring = false;
+      capture = read;
+      return () => {
+        if (capture === read) capture = () => ({ date: carriedDate.getTime() });
+      };
+    },
+  };
+  if (!panel.isInlinePreview) {
+    onCleanup(
+      panel.handle.registerEntryStateCaptor(CALENDAR_VIEWPORT_KEY, () =>
+        capture()
+      )
+    );
+  }
+  const claimPreviewNavigation = createComposerPreviewNavigation();
 
   return (
-    <CalendarPagerContextProvider
-      initialView={calendarView.displaySettings.periodView}
-      showWeekends={() => calendarView.displaySettings.showWeekends}
-      weekStartsOn={() => calendarView.displaySettings.weekStartsOn}
-      onNavigate={calendarView.closeEventDetails}
-      onViewChange={calendarView.setPeriodView}
-    >
-      <CalendarPagerWorkspace headerLeading={props.headerLeading} />
-    </CalendarPagerContextProvider>
+    <CalendarViewportProvider value={viewport}>
+      <CalendarComposerHost recovery={props.recovery}>
+        <CalendarWorkspaceNavigation
+          periodView={() => calendarView.displaySettings.periodView}
+          initialDate={carriedDate}
+          onDateCarry={(next) => {
+            carriedDate = next;
+          }}
+          showWeekends={() => calendarView.displaySettings.showWeekends}
+          weekStartsOn={() => calendarView.displaySettings.weekStartsOn}
+          onNavigate={calendarView.closeEventDetails}
+          onViewChange={calendarView.setPeriodView}
+        >
+          {(active) => (
+            <WorkspaceContent
+              headerLeading={props.headerLeading}
+              gridPager={active.gridPager}
+              claimPreviewNavigation={claimPreviewNavigation}
+            />
+          )}
+        </CalendarWorkspaceNavigation>
+      </CalendarComposerHost>
+    </CalendarViewportProvider>
   );
 }

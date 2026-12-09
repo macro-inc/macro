@@ -24,6 +24,9 @@ const CONTAINER_PADDING = 0;
 // minimum distance between adjacent threads
 export const MIN_THREAD_GAP = 10;
 
+/** Height of a touch layout's comment thread drawer, in percent of the window. */
+export const THREAD_DRAWER_HEIGHT = 50;
+
 // the throttle time for layout updates.
 const LAYOUT_THROTTLE = 60;
 

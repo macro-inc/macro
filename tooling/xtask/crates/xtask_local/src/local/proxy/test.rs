@@ -127,6 +127,23 @@ fn dev_fans_local_only_prefixes_to_the_gateway() {
     assert!(!caddy.contains("reverse_proxy agent_harness_service:8080"));
 }
 
+/// The live event streams keep their `/dss` paths and reach the event stream
+/// service in both modes, ahead of the storage service's `/dss/*`.
+#[test]
+fn event_stream_paths_reach_the_event_stream_service() {
+    for mode in [Mode::Local, Mode::Dev] {
+        let caddy = caddyfile(&test_instance(), mode, false);
+        for path in EVENT_STREAM_ROUTES {
+            assert!(
+                caddy.contains(&format!(
+                    "handle {path} {{\n        reverse_proxy event_stream_service:8080\n    }}"
+                )),
+                "{mode:?} Caddyfile is missing the event stream route {path}"
+            );
+        }
+    }
+}
+
 /// WebSocket services use the bare-prefix `@matcher` + explicit strip; HTTP
 /// services use `handle_path`.
 #[test]
@@ -174,6 +191,8 @@ fn static_file_block_is_mode_specific() {
     assert!(caddyfile(&test_instance(), Mode::Dev, false).contains("handle_path /static-file/*"));
     assert!(!caddyfile(&test_instance(), Mode::Dev, false).contains("/static-file-storage"));
     assert!(local.contains("handle_path /local-storage/*"));
+    // A CDN-signed link reaches LocalStack without the CDN's parameters.
+    assert!(local.contains("uri @cdn_signed query"));
     assert!(
         !caddyfile(&test_instance(), Mode::Dev, false).contains("handle_path /local-storage/*")
     );

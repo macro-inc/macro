@@ -10,13 +10,14 @@ use std::{
     time::{Duration, Instant},
 };
 
-use agent::structured_output::{DynamicSchema, dynamic_structured_completion};
-use agent::{Message, PredefinedModel};
-use agent_code_mode::domain::symbol_reference;
-use agent_egress::outbound::macro_mcp::MacroApiTokenSigner;
-use code_execution::domain::{
-    CheckError, ExecuteRequest, Outcome, ProgramChecker, ProgramExecutor, RunEnvironment,
-    SdkEndpoints, SourceFile, Unattended, operations, sdk_declaration_files, sdk_declarations,
+use agent_code_mode_core::symbol_reference;
+use agent_egress_outbound::macro_mcp::MacroApiTokenSigner;
+use agent_loop::structured_output::{DynamicSchema, dynamic_structured_completion};
+use agent_loop::{Message, PredefinedModel};
+use code_execution_core::{
+    CheckError, ExecuteRequest, Outcome, ProgramChecker, ProgramExecutor, ProgramImports,
+    RunEnvironment, SdkEndpoints, SourceFile, Unattended, operations, sdk_declaration_files,
+    sdk_declarations,
 };
 use macro_user_id::user_id::MacroUserIdStr;
 use macro_uuid::Uuid;
@@ -24,14 +25,16 @@ use routine_program::{
     CallRecord, CallStatus, CodeIdentity, CodeStep, MAX_OUTPUT_BYTES, RoutineProgram, STEP_CONTEXT,
     SdkFingerprint, code_version,
 };
-use scheduled_action::domain::ports::{
-    CodeOutcome, CodeRun, CodeUnavailable, RoutineCode, StepProblems,
-};
 use serde::Deserialize;
 use serde_json::{Map, Value, json};
 use tokio::sync::Semaphore;
 use tokio_util::sync::CancellationToken;
 use tracing::Instrument;
+use {
+    scheduled_action_core::ports::CodeOutcome, scheduled_action_core::ports::CodeRun,
+    scheduled_action_core::ports::CodeUnavailable, scheduled_action_core::ports::RoutineCode,
+    scheduled_action_core::ports::StepProblems,
+};
 
 #[cfg(test)]
 mod test;
@@ -70,12 +73,16 @@ const REWRITE_INSTRUCTIONS: &str = "You maintain TypeScript that a Macro routine
 /// Mints the short-lived token a routine's code acts as its owner with.
 pub trait RoutineCredentials: Send + Sync + 'static {
     /// A token for `owner` that outlives one step's deadline, its writes
-    /// attributed as `acts_as` says, for a run of `routine_id`.
+    /// attributed as `acts_as` says, for a run of `routine_id`, signing
+    /// `run` so the AI the step spends is the run's. A dry run's token can
+    /// only read: every service that accepts it refuses a write.
     fn mint(
         &self,
         owner: &MacroUserIdStr<'static>,
         acts_as: CodeIdentity,
         routine_id: Uuid,
+        dry_run: bool,
+        run: Option<ai_usage_core::RoutineUsage>,
     ) -> impl std::future::Future<Output = anyhow::Result<String>> + Send;
 }
 
@@ -85,45 +92,88 @@ impl RoutineCredentials for MacroApiTokenSigner {
         owner: &MacroUserIdStr<'static>,
         acts_as: CodeIdentity,
         routine_id: Uuid,
+        dry_run: bool,
+        run: Option<ai_usage_core::RoutineUsage>,
     ) -> anyhow::Result<String> {
-        // The owner's access either way. As the agent, writes are attributed
-        // to Macro acting for them, as an agent step's are; as the owner,
-        // they look like the owner's own. The routine id signed into every
-        // token marks the events its writes produce, so they never start a
-        // routine, this one included.
-        let agent_id = match acts_as {
-            CodeIdentity::Agent => Some(bot_id::MACRO_NEW_BOT_ID.as_uuid()),
-            CodeIdentity::Owner => None,
-        };
+        let (agent_id, scope) = routine_claims(acts_as, dry_run);
+        let run = run.and_then(|usage| {
+            Some(macro_auth::macro_api_token::RoutineRun {
+                routine_id: usage.routine_id,
+                run_id: usage.run_id?,
+                root_id: usage.root_id,
+                step: usage.step,
+            })
+        });
         Ok(self
-            .mint_for_routine(owner, TOKEN_LIFETIME_SECONDS, agent_id, routine_id)
+            .mint_for_routine(
+                owner,
+                TOKEN_LIFETIME_SECONDS,
+                agent_id,
+                routine_id,
+                run,
+                scope,
+            )
             .await?)
     }
+}
+
+/// The routine run the request being handled acts for, as its credential
+/// signs it, for recording the AI it spends.
+pub(crate) fn current_run() -> Option<ai_usage_core::RoutineUsage> {
+    agent_attribution::context::current_routine_run().map(|run| ai_usage_core::RoutineUsage {
+        routine_id: run.routine_id,
+        root_id: run.root_id,
+        run_id: Some(run.run_id),
+        step: run.step,
+    })
+}
+
+/// The agent and scope a routine step's token signs. The owner's access
+/// either way: as the agent, writes are attributed to Macro acting for them,
+/// as an agent step's are; as the owner, they look like the owner's own. A
+/// dry run is held back in its process too, but code written to get past
+/// that must still not write, so its token signs `dry_run`, which every
+/// service that accepts it enforces.
+pub(crate) fn routine_claims(
+    acts_as: CodeIdentity,
+    dry_run: bool,
+) -> (Option<Uuid>, Option<agent_attribution::scope::SessionScope>) {
+    let agent_id = match acts_as {
+        CodeIdentity::Agent => Some(bot_id::MACRO_NEW_BOT_ID.as_uuid()),
+        CodeIdentity::Owner => None,
+    };
+    (
+        agent_id,
+        dry_run.then_some(agent_attribution::scope::SessionScope::DryRun),
+    )
 }
 
 /// Looks up the time zone a routine's owner works in. `async_trait` keeps it
 /// object-safe, so the adapter holds it as `Arc<dyn OwnerTimeZones>`.
 #[async_trait::async_trait]
 pub trait OwnerTimeZones: Send + Sync + 'static {
-    /// The IANA zone of `owner`'s primary calendar, when they have one.
+    /// `owner`'s IANA zone: their calendar settings' default, else their
+    /// primary calendar's, when either names one.
     async fn time_zone(&self, owner: &MacroUserIdStr<'static>) -> Option<String>;
 }
 
-/// Owners' zones from their primary calendars.
+/// Owners' zones from the calendar's resolver: their setting, else their
+/// primary calendar's.
 pub struct CalendarTimeZones<Calendars>(pub Arc<Calendars>);
 
 #[async_trait::async_trait]
 impl<Calendars> OwnerTimeZones for CalendarTimeZones<Calendars>
 where
-    Calendars: calendar_events::domain::ports::CalendarOccurrenceService,
+    Calendars: calendar_events_core::ports::CalendarOccurrenceService,
 {
     async fn time_zone(&self, owner: &MacroUserIdStr<'static>) -> Option<String> {
         self.0
-            .primary_time_zone(owner.as_ref())
+            .time_zone(owner.as_ref())
             .await
             .inspect_err(|error| tracing::warn!(?error, "owner's calendar zone unavailable"))
             .ok()
             .flatten()
+            .map(|zone| zone.time_zone.name().to_owned())
     }
 }
 
@@ -133,14 +183,16 @@ pub struct SdkRoutineCode<Credentials = MacroApiTokenSigner> {
     checker: Arc<dyn ProgramChecker>,
     credentials: Credentials,
     endpoints: SdkEndpoints,
-    recorder: Arc<dyn ai_usage::UsageRecorder>,
+    recorder: Arc<dyn ai_usage_core::UsageRecorder>,
     /// Chooses the SDK entities relevant to a task, as code mode does.
-    cognition: Option<Arc<dyn cognition::domain::Cognition>>,
+    cognition: Option<Arc<dyn cognition_core::Cognition>>,
     time_zones: Arc<dyn OwnerTimeZones>,
     /// One permit per program the executor runs at once: a step waits here,
     /// before its credential is minted, rather than queueing in the executor,
     /// so its credential and time limit start when it runs.
     slots: Arc<Semaphore>,
+    /// How each step's requests reach the SDK hosts, by its owner's flag.
+    egress: crate::code_mode::EgressRollout,
 }
 
 impl<Credentials> SdkRoutineCode<Credentials> {
@@ -152,8 +204,8 @@ impl<Credentials> SdkRoutineCode<Credentials> {
         checker: Arc<dyn ProgramChecker>,
         credentials: Credentials,
         endpoints: SdkEndpoints,
-        recorder: Arc<dyn ai_usage::UsageRecorder>,
-        cognition: Option<Arc<dyn cognition::domain::Cognition>>,
+        recorder: Arc<dyn ai_usage_core::UsageRecorder>,
+        cognition: Option<Arc<dyn cognition_core::Cognition>>,
         time_zones: Arc<dyn OwnerTimeZones>,
     ) -> Self {
         Self {
@@ -165,7 +217,15 @@ impl<Credentials> SdkRoutineCode<Credentials> {
             cognition,
             time_zones,
             slots: Arc::new(Semaphore::new(Semaphore::MAX_PERMITS)),
+            egress: crate::code_mode::EgressRollout::new(None),
         }
+    }
+
+    /// Send each step's requests as its owner's egress flag says; without
+    /// this, every step goes directly.
+    pub fn with_egress(mut self, egress: crate::code_mode::EgressRollout) -> Self {
+        self.egress = egress;
+        self
     }
 
     /// Run at most `slots` programs at once, the executor's running limit;
@@ -196,11 +256,16 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                 source: file.source.clone(),
             })
             .collect();
-        let diagnostics = match self.checker.check_files(&sources, STEP_CONTEXT).await {
+        let diagnostics = match self
+            .checker
+            .check_files(&sources, STEP_CONTEXT, ProgramImports::Sdk)
+            .await
+        {
             Ok(diagnostics) => diagnostics,
             Err(CheckError::InvalidSource) => {
                 return Ok(vec![StepProblems {
-                    index: 0,
+                    sub_routine: files[0].sub_routine.clone(),
+                    index: files[0].index,
                     title: files[0].title.clone(),
                     problems: vec![
                         "A code step is empty or larger than the 64 KiB limit.".to_owned(),
@@ -222,16 +287,20 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                 .as_deref()
                 .and_then(|name| files.iter().find(|file| file.name == name))
                 .unwrap_or(&files[0]);
-            match failing.iter_mut().find(|step| step.index == file.index) {
+            match failing
+                .iter_mut()
+                .find(|step| step.sub_routine == file.sub_routine && step.index == file.index)
+            {
                 Some(step) => step.problems.push(diagnostic.message),
                 None => failing.push(StepProblems {
+                    sub_routine: file.sub_routine.clone(),
                     index: file.index,
                     title: file.title.clone(),
                     problems: vec![diagnostic.message],
                 }),
             }
         }
-        failing.sort_by_key(|step| step.index);
+        failing.sort_by(|a, b| (&a.sub_routine, a.index).cmp(&(&b.sub_routine, b.index)));
         Ok(failing)
     }
 
@@ -271,7 +340,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         };
         let token = match self
             .credentials
-            .mint(owner, run.acts_as, run.routine_id)
+            .mint(owner, run.acts_as, run.routine_id, run.dry_run, run.run)
             .await
         {
             Ok(token) => token,
@@ -304,6 +373,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
                 arguments,
                 dry_run: run.dry_run,
             }),
+            egress: self.egress.egress(owner).await,
         };
         let (progress, mut updates) = tokio::sync::mpsc::channel(512);
         let started = Instant::now();
@@ -352,7 +422,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         user: &MacroUserIdStr<'static>,
         task: &str,
     ) -> Result<String, CodeUnavailable> {
-        let documentation = agent_code_mode::domain::documentation_for_task(
+        let documentation = agent_code_mode_core::documentation_for_task(
             user,
             task,
             self.cognition.as_ref(),
@@ -373,7 +443,7 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
             .join("\n\n");
         if reference.is_empty() {
             // Without a ranking, the catalog still names every entity.
-            reference = agent_code_mode::domain::sdk_documentation()
+            reference = agent_code_mode_core::sdk_documentation()
                 .iter()
                 .map(|entity| format!("{}: {}", entity.name, entity.description))
                 .collect::<Vec<_>>()
@@ -404,8 +474,9 @@ impl<Credentials: RoutineCredentials> RoutineCode for SdkRoutineCode<Credentials
         step: &CodeStep,
         steps: &str,
         problems: &[String],
+        run: Option<ai_usage_core::RoutineUsage>,
     ) -> Result<String, String> {
-        self.rewrite_source(owner, step, steps, problems)
+        self.rewrite_source(owner, step, steps, problems, run)
             .await
             .map_err(|_| "the model couldn't rewrite it".to_owned())
     }
@@ -420,6 +491,7 @@ impl<Credentials> SdkRoutineCode<Credentials> {
         step: &CodeStep,
         steps: &str,
         problems: &[String],
+        run: Option<ai_usage_core::RoutineUsage>,
     ) -> anyhow::Result<String> {
         let declarations = declarations_for(problems);
         let prompt = format!(
@@ -446,7 +518,10 @@ impl<Credentials> SdkRoutineCode<Credentials> {
                 }),
             },
             self.recorder.as_ref(),
-            ai_usage::UsageContext::new(ai_usage::AiFeature::Automation, owner.clone()),
+            // Macro rewrites the code because its SDK changed, so the owner
+            // isn't billed; it is still the routine's, and the run's.
+            ai_usage_core::UsageContext::new(ai_usage_core::AiFeature::RoutineCodeUpgrade, owner.clone())
+                .with_routine(run),
         )
         .await?;
         value
@@ -538,7 +613,7 @@ fn symbol_references(symbols: &[String], shown: &str, budget: usize) -> String {
 fn entity_index(class: &str) -> Option<&'static str> {
     static INDEXES: LazyLock<HashMap<String, String>> = LazyLock::new(|| {
         let mut indexes = HashMap::new();
-        for entity in agent_code_mode::domain::sdk_documentation() {
+        for entity in agent_code_mode_core::sdk_documentation() {
             let Some(index) = entity.index.as_deref() else {
                 continue;
             };
@@ -569,7 +644,7 @@ fn drafter_index(index: &str) -> String {
 
 /// Every SDK area, one line each: its name and when to use it.
 fn sdk_areas() -> String {
-    agent_code_mode::domain::sdk_documentation()
+    agent_code_mode_core::sdk_documentation()
         .iter()
         .filter(|entity| entity.index.is_some())
         .map(|entity| format!("- `{}`: {}", entity.name, entity.description))
@@ -623,7 +698,7 @@ struct AreaReference {
 
 /// Each SDK area's reference by its name, built once.
 static AREAS: LazyLock<HashMap<&'static str, AreaReference>> = LazyLock::new(|| {
-    agent_code_mode::domain::sdk_documentation()
+    agent_code_mode_core::sdk_documentation()
         .iter()
         .filter_map(|entity| {
             let index = entity.index.as_deref()?;
@@ -677,20 +752,17 @@ fn area(name: &str, index: &str, guide: Option<&str>) -> AreaReference {
     AreaReference { text, imports }
 }
 
-/// The declaration files of the area `name`, whose index this is: those in
-/// its namespace class's directory, such as `src/entities/tasks/` for
-/// `TaskNamespace`.
+/// Declaration files for every namespace in an area's index. Related namespaces
+/// can share one documentation topic, so taking only the first loses its siblings.
 fn area_declarations(name: &str, index: &str) -> Vec<(&'static str, &'static str)> {
-    let Some(namespace) = index.lines().find_map(|line| {
+    let namespaces = index.lines().filter_map(|line| {
         line.strip_prefix("### ")?
             .split_whitespace()
             .next()
             .filter(|class| class.ends_with("Namespace"))
-    }) else {
-        return Vec::new();
-    };
+    });
     // Most areas live in their name's directory, `agentSessions` in
-    // `agent-sessions`; searching every file is the fallback.
+    // `agent-sessions`; locate sibling namespaces by declaration when needed.
     let kebab: String = name
         .chars()
         .flat_map(|c| {
@@ -700,16 +772,22 @@ fn area_declarations(name: &str, index: &str) -> Vec<(&'static str, &'static str
         })
         .collect();
     let guessed = sdk_declaration_files(&format!("{ENTITY_DECLARATIONS}{kebab}/"));
-    let declared = format!("class {namespace} ");
-    if guessed.iter().any(|(_, text)| text.contains(&declared)) {
-        return guessed;
+    let mut files = std::collections::BTreeMap::new();
+    for namespace in namespaces {
+        let declared = format!("class {namespace} ");
+        if guessed.iter().any(|(_, text)| text.contains(&declared)) {
+            files.extend(guessed.iter().copied());
+            continue;
+        }
+        if let Some(directory) = sdk_declarations(&[namespace], usize::MAX)
+            .into_iter()
+            .filter(|(path, _)| path.starts_with(ENTITY_DECLARATIONS))
+            .find_map(|(path, _)| path.rsplit_once('/').map(|(directory, _)| directory))
+        {
+            files.extend(sdk_declaration_files(&format!("{directory}/")));
+        }
     }
-    sdk_declarations(&[namespace], usize::MAX)
-        .into_iter()
-        .filter(|(path, _)| path.starts_with(ENTITY_DECLARATIONS))
-        .find_map(|(path, _)| path.rsplit_once('/'))
-        .map(|(directory, _)| sdk_declaration_files(&format!("{directory}/")))
-        .unwrap_or_default()
+    files.into_iter().collect()
 }
 
 /// The names an `import` line takes from the SDK's generated clients, such

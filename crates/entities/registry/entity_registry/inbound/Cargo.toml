@@ -1,0 +1,14 @@
+[package]
+edition = "2024"
+name = "entity_registry_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../../workspace_hack" }
+axum = { workspace = true }
+entity_registry_core = { workspace = true, default-features = false  }
+model_owner = { workspace = true }
+tracing = { workspace = true }
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}

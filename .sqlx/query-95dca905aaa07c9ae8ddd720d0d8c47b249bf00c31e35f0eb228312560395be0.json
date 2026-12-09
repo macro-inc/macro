@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    UPDATE agent_browser_proxies\n                    SET status = 'healthy', consecutive_failures = 0, last_checked_at = $2,\n                        generation = generation + 1\n                    WHERE id = $1\n                    ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Timestamptz"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "95dca905aaa07c9ae8ddd720d0d8c47b249bf00c31e35f0eb228312560395be0"
+}

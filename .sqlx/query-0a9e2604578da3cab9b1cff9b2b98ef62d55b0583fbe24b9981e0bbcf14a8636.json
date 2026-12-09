@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT set_config('statement_timeout', '5s', true) AS \"statement_timeout\",\n                   set_config('plan_cache_mode', $1, true) AS \"plan_cache_mode\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "statement_timeout",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "plan_cache_mode",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "0a9e2604578da3cab9b1cff9b2b98ef62d55b0583fbe24b9981e0bbcf14a8636"
+}

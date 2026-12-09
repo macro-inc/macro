@@ -17,14 +17,21 @@ export function mountReplyComposer(
   callbacks: Pick<
     ReplyComposerOptions,
     | 'draft'
+    | 'initialSavedDraftId'
+    | 'retriedLoad'
+    | 'localDraft'
     | 'preloadedHtml'
     | 'sideEffectOnSend'
     | 'onMarkDone'
     | 'setShowReply'
-  > = {},
+  > &
+    Partial<Pick<ReplyComposerOptions, 'focusAfterReplyRequest'>> = {},
   thread: {
     inboxVisible?: boolean;
     replyRequest?: EmailReplySession['replyRequest'];
+    replyTargetId?: EmailReplySession['replyTargetId'];
+    exitToThread?: EmailReplySession['exitToThread'];
+    container?: () => HTMLDivElement | undefined;
   } = {}
 ) {
   return createRoot((dispose) => {
@@ -46,7 +53,8 @@ export function mountReplyComposer(
       {
         ...callbacks,
         ...composeContext,
-        focusAfterReplyRequest: () => true,
+        focusAfterReplyRequest:
+          callbacks.focusAfterReplyRequest ?? (() => true),
         sourceEntityId: 'thread',
         replyingTo,
         session: {
@@ -56,10 +64,11 @@ export function mountReplyComposer(
             inbox_visible: thread.inboxVisible ?? false,
           }),
           recipientOptions: () => [],
+          replyTargetId: thread.replyTargetId,
           ownsThreadInbox: () => true,
           isPersonalReply: () => false,
           onDraftRemoved() {},
-          exitToThread: () => false,
+          exitToThread: thread.exitToThread ?? (() => false),
           replyRequest: thread.replyRequest ?? {
             replyType: () => undefined,
             clear() {},
@@ -67,7 +76,10 @@ export function mountReplyComposer(
         },
       },
       () => editor,
-      { container: () => undefined, footer: () => undefined },
+      {
+        container: thread.container ?? (() => undefined),
+        footer: () => undefined,
+      },
       () => form
     );
     state.handleEditorConnect();

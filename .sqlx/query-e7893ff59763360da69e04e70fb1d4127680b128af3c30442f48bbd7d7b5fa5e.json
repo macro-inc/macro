@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crm_removed_records WHERE removal_id = $1 AND record_id = ANY($2)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "UuidArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "e7893ff59763360da69e04e70fb1d4127680b128af3c30442f48bbd7d7b5fa5e"
+}

@@ -1,0 +1,67 @@
+[package]
+edition = "2024"
+name = "email_focus_worker"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "email_focus_worker"
+path = "src/main.rs"
+
+[[bin]]
+name = "email_focus_worker_doppler_config"
+path = "src/doppler_config.rs"
+
+[dependencies]
+aws-sdk-cloudwatch = { workspace = true }
+chrono = { workspace = true }
+connection_gateway_client = { workspace = true }
+doppler-config = { workspace = true }
+futures = { workspace = true }
+kafka_util = { workspace = true }
+macro_auth = { workspace = true }
+macro_aws_config = { workspace = true }
+macro_config = { workspace = true }
+macro_entrypoint = { workspace = true }
+macro_env = { workspace = true }
+macro_env_var = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+email_types = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+rdkafka = { workspace = true }
+reqwest = { workspace = true }
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+strum = { workspace = true }
+sqlx = { workspace = true }
+tokio = { workspace = true, features = ["signal", "sync", "time"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+tracing-opentelemetry = { workspace = true }
+uuid = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
+activity_core = {workspace = true,  default-features = false}
+activity_outbound = {workspace = true,  default-features = false}
+ai_usage_core = {workspace = true, default-features = false}
+ai_usage_outbound = {workspace = true, default-features = false}
+calendar_events_core = {workspace = true, features = ["postgres"], default-features = false}
+calendar_events_outbound = {workspace = true, features = ["postgres"], default-features = false}
+email_core = {workspace = true,  default-features = false}
+email_outbound = {workspace = true,  default-features = false}
+feature_flags_core = {workspace = true, default-features = false}
+feature_flags_outbound = {workspace = true, default-features = false}
+jev_classifier_core = {workspace = true,  default-features = false}
+jev_classifier_outbound = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+macro_event_broker_inbound = { workspace = true }
+memory_core = {workspace = true, default-features = false}
+memory_outbound = {workspace = true, default-features = false}
+universal_input_core = {workspace = true, default-features = false}
+service_urls = {workspace = true}
+
+[dev-dependencies]
+feature_flags_core = { workspace = true, features = ["test-utils"] }
+macro_db_migrator = { workspace = true }
+wiremock = { workspace = true }

@@ -15,6 +15,8 @@ vi.mock('@service-storage/client', () => ({ DEFAULT_ITEM_TYPE: 'document' }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getGraphqlSoupClient: () => fixture.client,
   getGraphqlSoupCacheHost: () => undefined,
+}));
+vi.mock('@queries/soup/graphql/record-fields', () => ({
   mapGraphqlProperties: (properties: unknown[]) => properties,
 }));
 vi.mock('@app/lib/graphql-cache', () => ({
@@ -67,6 +69,7 @@ describe('GraphQL preview hover reactivity', () => {
       fileType: 'md',
       subType: { __typename: 'GraphqlTaskSubType', isCompleted: false },
       properties: [],
+      taskDependencies: null,
       viewerPermission: {
         __typename: 'GraphqlAccessLevelPermission',
         accessLevel: 'EDIT',

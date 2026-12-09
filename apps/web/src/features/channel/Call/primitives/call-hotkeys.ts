@@ -23,6 +23,7 @@ export function createCallHotkeys(
     | 'activeCallId'
     | 'room'
     | 'isAudioMuted'
+    | 'hasRecordingConsent'
     | 'toggleAudio'
     | 'toggleVideo'
     | 'cancelMediaPermissionRecovery'
@@ -116,6 +117,9 @@ export function createCallHotkeys(
             if (hold || restoring) return true;
             const id = call.activeCallId();
             if (!id || !call.isAudioMuted()) return false;
+            // Before Join, the recording notice is answering for the
+            // microphone: holding Space publishes nothing.
+            if (!call.hasRecordingConsent()) return true;
             const room = call.room();
             const ready = call.toggleAudio();
             hold = { id, room, ready };

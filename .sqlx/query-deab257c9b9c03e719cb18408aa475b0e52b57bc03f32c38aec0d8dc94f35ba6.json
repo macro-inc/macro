@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT consumer::text AS \"consumer!\", count(*) AS \"count!\"\n            FROM stripe_event_cursor\n            WHERE state = 'dead' AND consumer::text = ANY($1::text[])\n            GROUP BY consumer\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "consumer!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "count!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "deab257c9b9c03e719cb18408aa475b0e52b57bc03f32c38aec0d8dc94f35ba6"
+}

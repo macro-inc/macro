@@ -1,8 +1,5 @@
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
-import {
-  enableRoutineCodeSteps,
-  enableRoutineSuggestions,
-} from '@core/constant/featureFlags';
+import { enableRoutineSuggestions } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { throwOnErr } from '@core/util/result';
 import { queryClient } from '@queries/client';
@@ -44,9 +41,7 @@ function routineSuggestionsQueryOptions(enabled: boolean) {
 export function useRoutineSuggestionsEnabled(): () => boolean {
   const userId = useUserId();
   const suggestions = useFeatureFlag(enableRoutineSuggestions);
-  const codeSteps = useFeatureFlag(enableRoutineCodeSteps);
-  return () =>
-    userId() !== undefined && suggestions().enabled && codeSteps().enabled;
+  return () => userId() !== undefined && suggestions().enabled;
 }
 
 export type RoutineSuggestionsSource = {
@@ -63,9 +58,13 @@ export type RoutineSuggestionsSource = {
  * The user's suggestions on every surface, read once and filtered by each
  * sidebar, so dismissing one removes it everywhere at once.
  */
-export function useRoutineSuggestions(): RoutineSuggestionsSource {
+export function useRoutineSuggestions(
+  active: () => boolean = () => true
+): RoutineSuggestionsSource {
   const enabled = useRoutineSuggestionsEnabled();
-  const query = useQuery(() => routineSuggestionsQueryOptions(enabled()));
+  const query = useQuery(() =>
+    routineSuggestionsQueryOptions(enabled() && active())
+  );
   // FE-48: read data only once settled, and keep it through refetch errors.
   const current = () => (query.isPending ? undefined : query.data);
   return {

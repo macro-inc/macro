@@ -1,0 +1,22 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT o.draft_id\n        FROM email_draft_reply_origins o\n        JOIN email_messages m ON m.id = o.draft_id\n        WHERE o.replying_to_id = $1\n          AND (m.is_sent OR NOT (\n              COALESCE((m.mailbox_state->>'provider_missing')::boolean, false)\n              OR EXISTS (\n                  SELECT 1 FROM email_mailbox_drafts d\n                  WHERE d.message_id = m.id AND d.delete_requested\n              )\n          ))\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "draft_id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "f2cf1891b59caf639aab5c54d499e423a37c967b91f2dec55e3e57f1e22540d5"
+}

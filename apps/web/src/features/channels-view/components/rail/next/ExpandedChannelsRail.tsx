@@ -35,6 +35,7 @@ import {
   CHANNEL_SECTION_ROW_HEIGHT,
 } from '../../../constants';
 import { canLabelChannel } from '../../../core/channel-label-eligibility';
+import { ChannelsLiveCallsSidebar } from '../../../live-calls-sidebar';
 import { CHANNELS_TOUR } from '../../../tour';
 import type { ChannelSectionKey, ChannelsGroup } from '../../../types';
 import { ConversationsCreateMenu } from '../../ConversationsCreateMenu';
@@ -45,7 +46,7 @@ import {
   rowKeyForSection,
   useChannelsRail,
 } from '../ChannelsRailContext';
-import { RailListError, RailListLoadingMore } from '../ChannelsRailSection';
+import { RailListError, RailListSkeleton } from '../ChannelsRailSection';
 import {
   type ChannelRailSectionRows,
   groupChannelRailSections,
@@ -53,6 +54,7 @@ import {
 import { ChannelFavoriteRow } from './ChannelFavoriteRow';
 import { ChannelLabelEmptyState, ChannelLabelRow } from './ChannelLabelRows';
 import {
+  CHANNEL_RAIL_OVERSCAN,
   ChannelRailVirtualizer,
   type ChannelRailVirtualizerHandle,
   scrollChannelRailTargetIntoView,
@@ -69,6 +71,7 @@ import {
 } from './ChannelSectionMenu';
 import { ResizableRailSection } from './ResizableRailSection';
 import { ExpandedSearchResults } from './SectionSearchResults';
+import { createSectionRowsScroll } from './section-rows-scroll';
 import { useFavoriteReorder } from './useFavoriteReorder';
 import { useSectionReorder } from './useSectionReorder';
 
@@ -137,9 +140,10 @@ function ExpandedHeader(props: { search: ChannelRailSearch }) {
           />
         </div>
       </ViewSidebar.Primary>
+      {/* With the aside's gap-3: 1rem under New, 1.5rem above the list. */}
       <SidebarRoutineSuggestions
         surface="chat"
-        class="mx-(--sidebar-gutter) mt-(--sidebar-gutter)"
+        class="px-(--sidebar-gutter) pt-(--sidebar-content-inset) pb-3"
       />
       <Show when={rail.labelsFailed()}>
         <div
@@ -222,7 +226,7 @@ function SectionStatus(props: { group: ChannelsGroup }) {
     <div>
       <Switch>
         <Match when={source().isLoading() || source().isLoadingMore()}>
-          <RailListLoadingMore variant="channel" />
+          <RailListSkeleton variant="channel" />
         </Match>
         <Match when={source().error()}>
           <RailListError retry={source().refresh} compact />
@@ -275,14 +279,25 @@ function BrowseRow(props: {
           when={props.row.kind === 'reference-status' ? props.row : undefined}
         >
           {(row) => (
-            <Show
-              when={row().state === 'loading'}
-              fallback={
+            <Switch>
+              <Match when={row().state === 'loading'}>
+                <RailListSkeleton variant="channel" />
+              </Match>
+              <Match when={row().state === 'error'}>
                 <RailListError retry={rail.retryReferencedChannels} compact />
-              }
-            >
-              <RailListLoadingMore variant="channel" />
-            </Show>
+              </Match>
+              <Match when={row().state === 'more'}>
+                <Button
+                  variant="ghost"
+                  size="sm"
+                  onClick={() =>
+                    rail.discoverMoreReferencedChannels(row().section)
+                  }
+                >
+                  {t('channelSections.loadMore')}
+                </Button>
+              </Match>
+            </Switch>
           )}
         </Match>
         <Match when={props.row.kind === 'label' ? props.row : undefined}>
@@ -325,6 +340,8 @@ function BrowseSection(props: {
   maxHeight: number;
   resizingEnabled: boolean;
   outerScrollRoot: HTMLDivElement | undefined;
+  /** The outer scroll viewport's height, which moves its bottom edge. */
+  viewportHeight: number;
   layoutVersion: number;
   sectionStart: number;
   sectionOrder: readonly ChannelSectionKey[];
@@ -343,14 +360,11 @@ function BrowseSection(props: {
     createSignal<ChannelRailVirtualizerHandle>();
   const size = createElementSize(scrollRoot);
   const [resizing, setResizing] = createSignal(false);
-  const [startMargin, setStartMargin] = createSignal(0);
   const outerScroll = () =>
     !props.resizingEnabled ||
     (props.maxHeight === Number.POSITIVE_INFINITY &&
       rail.sectionPreferences(props.sectionKey).height === undefined &&
       !resizing());
-  const rowsScrollRoot = () =>
-    outerScroll() ? props.outerScrollRoot : scrollRoot();
   const droppable = createDroppable(
     `${props.sectionReorder.scope}:${props.sectionKey}`,
     {
@@ -367,37 +381,17 @@ function BrowseSection(props: {
     props.onReady();
   });
 
-  createEffect(
-    on(
-      [
-        scrollRoot,
-        outerScroll,
-        () => props.layoutVersion,
-        () => props.sectionStart,
-        () => props.sectionOrder,
-        () => size.height,
-      ],
-      () => {
-        if (!outerScroll()) return;
-
-        const frame = requestAnimationFrame(() => {
-          let element: HTMLElement | undefined = scrollRoot();
-          let offset = 0;
-
-          while (element && element !== props.outerScrollRoot) {
-            offset += element.offsetTop;
-            element =
-              element.offsetParent instanceof HTMLElement
-                ? element.offsetParent
-                : undefined;
-          }
-
-          setStartMargin(offset);
-        });
-        onCleanup(() => cancelAnimationFrame(frame));
-      }
-    )
-  );
+  const rowsScroll = createSectionRowsScroll({
+    viewport: scrollRoot,
+    railRoot: () => props.outerScrollRoot,
+    railScroll: outerScroll,
+    moved: () => [
+      props.layoutVersion,
+      props.sectionStart,
+      props.sectionOrder,
+      size.height,
+    ],
+  });
 
   // Stable row IDs preserve in-flight pointer gestures during live updates.
   const rowsById = createMemo(
@@ -461,21 +455,38 @@ function BrowseSection(props: {
       return [];
     });
   });
-  const loadVisibleSections = () => {
+  // Only the rows on screen have their channels fetched by ID.
+  onCleanup(() => {
+    rail.reportSectionRange(props.sectionKey, undefined);
+    rail.reportSectionOnScreen(props.sectionKey, false);
+  });
+  const sectionOnScreen = () => {
+    const root = handle.root;
+    const outer = props.outerScrollRoot;
+    if (!root || !outer) return false;
+    const bounds = root.getBoundingClientRect();
+    const visible = outer.getBoundingClientRect();
+    return bounds.bottom > visible.top && bounds.top < visible.bottom;
+  };
+  const onScreenRange = () => {
     const current = virtualizer();
-
-    if (!open() || !current) {
-      return;
-    }
-
     const viewport = scrollRoot();
     const outer = props.outerScrollRoot;
-    if (!viewport || !outer) return;
+    if (!open() || !current || !viewport || !outer) return;
     const bounds = viewport.getBoundingClientRect();
     const visible = outer.getBoundingClientRect();
     if (bounds.bottom <= visible.top || bounds.top >= visible.bottom) return;
-
-    const range = current.visibleRange();
+    return current.visibleRange();
+  };
+  const loadVisibleSections = () => {
+    const range = onScreenRange();
+    rail.reportSectionRange(
+      props.sectionKey,
+      range && {
+        start: Math.max(0, range.startIndex - CHANNEL_RAIL_OVERSCAN),
+        end: range.endIndex + 1 + CHANNEL_RAIL_OVERSCAN,
+      }
+    );
     if (!range) return;
 
     const first = Math.max(0, range.startIndex - 3);
@@ -501,13 +512,19 @@ function BrowseSection(props: {
         virtualizer,
         () => size.height,
         () => props.scrollVersion,
+        // Sections above growing move this one on or off screen unscrolled.
+        () => props.sectionStart,
+        () => props.layoutVersion,
+        // A taller rail shows sections below its old bottom unscrolled.
+        () => props.viewportHeight,
       ],
       () => {
-        if (!open()) {
-          return;
-        }
+        if (!open()) rail.reportSectionRange(props.sectionKey, undefined);
 
-        const frame = requestAnimationFrame(loadVisibleSections);
+        const frame = requestAnimationFrame(() => {
+          rail.reportSectionOnScreen(props.sectionKey, sectionOnScreen());
+          if (open()) loadVisibleSections();
+        });
         onCleanup(() => cancelAnimationFrame(frame));
       }
     )
@@ -578,8 +595,8 @@ function BrowseSection(props: {
             props.onReady();
           }}
           keys={rowIds()}
-          scrollRoot={rowsScrollRoot()}
-          scrollMargin={outerScroll() ? startMargin() : 0}
+          scrollRoot={rowsScroll.root()}
+          scrollMargin={rowsScroll.margin()}
           scrollPadding={CHANNEL_SECTION_ROW_HEIGHT * 2}
           estimateSize={CHANNEL_SECTION_ROW_HEIGHT}
           keepMounted={keepRows()}
@@ -875,6 +892,7 @@ function ExpandedBrowse() {
                     maxHeight={maximumHeight(key)}
                     resizingEnabled={resizeFlag().enabled}
                     outerScrollRoot={scrollRoot()}
+                    viewportHeight={scrollSize.height ?? 0}
                     layoutVersion={stackSize.height ?? 0}
                     sectionStart={start()}
                     sectionOrder={keys()}
@@ -903,6 +921,7 @@ export function ExpandedChannelsRail(props: { search: ChannelRailSearch }) {
   return (
     <>
       <ExpandedHeader search={props.search} />
+      <ChannelsLiveCallsSidebar />
       <div
         ref={(element) => {
           rail.registerRootRef(element);

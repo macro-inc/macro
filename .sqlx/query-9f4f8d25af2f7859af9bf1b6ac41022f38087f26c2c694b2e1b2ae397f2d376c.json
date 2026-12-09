@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                INSERT INTO imap_verification_limits (scope_hash, window_start, attempts)\n                    VALUES ($1, date_bin ('15 minutes', now(), '2000-01-01'::timestamptz), 1)\n                ON CONFLICT (scope_hash, window_start)\n                    DO UPDATE SET\n                        attempts = imap_verification_limits.attempts + 1\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "9f4f8d25af2f7859af9bf1b6ac41022f38087f26c2c694b2e1b2ae397f2d376c"
+}

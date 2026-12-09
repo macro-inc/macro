@@ -1,4 +1,5 @@
 import { useFlow, usePending } from '@app/observability/flow';
+import { createCompanyLogoCompletions } from '../state/company-logo-completions';
 /**
  * The Solid face of {@link AgentSession}: the shared session for whatever id
  * the block currently shows, as a reconciled ordered store of folded messages
@@ -15,6 +16,7 @@ import {
   type AgentSessionRecord,
   type IssueResult,
 } from '@core/agent-session/AgentSession';
+import { createdRecently } from '@core/agent-session/recently-created';
 import {
   forgetRecentlyViewed,
   isRecentlyViewed,
@@ -127,7 +129,7 @@ export function createAgentSession(
   //
   // `resource.latest` falls back to a *suspending* read until the resource has
   // resolved once, and suspending hands the block's
-  // `<Suspense fallback={<LoadingBlock />}>` a promise: Solid swaps in the
+  // loading Suspense a promise: Solid swaps in the
   // fallback, which detaches the whole block subtree and re-attaches it when
   // the fetch lands. A cold open has nothing on screen to lose and wants that
   // skeleton. This block does: it opened on a placeholder minutes before the
@@ -197,12 +199,36 @@ export function createAgentSession(
     }
   };
 
+  const observeCompanyLogos = createCompanyLogoCompletions((call) => {
+    fireAndForget(
+      import('@core/component/AI/component/tool/handler').then(
+        ({ triggerToolCall }) =>
+          triggerToolCall({
+            tool_id: call.id,
+            name: 'SetCompanyLogo',
+            json: { companyId: call.companyId },
+            chat_id: call.sessionId,
+            message_id: call.messageId,
+            part_index: call.partIndex,
+            type: 'response',
+          })
+      ),
+      'company-logo-completion'
+    );
+  });
+
   const applyEvents = (events: FoldedStreamEvent[]) =>
     batch(() => {
       for (const event of events) {
-        if (event.kind === 'replace') replace(event.messages);
-        else if (event.kind === 'metadata') setMetadata(event.metadata);
-        else upsert(event.message);
+        if (event.kind === 'replace') {
+          const id = sessionId();
+          if (id) observeCompanyLogos.snapshot(id, event.messages);
+          replace(event.messages);
+        } else if (event.kind === 'metadata') setMetadata(event.metadata);
+        else {
+          observeCompanyLogos.message(event.message);
+          upsert(event.message);
+        }
       }
     });
 
@@ -211,6 +237,7 @@ export function createAgentSession(
   const live = createMemo(() => {
     const id = sessionId();
     if (!id) return undefined;
+    if (createdRecently(id)) observeCompanyLogos.beginLive(id);
     const session = loadSpan.run(() => AgentSession.acquire(id));
     const unsubscribe = session.subscribe(applyEvents);
     onCleanup(() => {
@@ -249,6 +276,7 @@ export function createAgentSession(
     batch(() => {
       setBot(record.bot);
       setMetadata(snapshot.metadata);
+      observeCompanyLogos.snapshot(session.id, snapshot.messages);
       replace(snapshot.messages);
     });
     session.rendered(kind, snapshot.messages);

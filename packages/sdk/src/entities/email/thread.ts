@@ -1,12 +1,14 @@
 import type {
   ApiContactInfo,
   ApiDraftContactInfo,
+  ApiThreadPreviewCursorInner,
   CalendarInvitation,
   GetThreadResponses,
   MailboxOperation,
   UpdateThreadStateRequest,
 } from '../../../generated/email/types.gen';
 import type { EmailFollowupCommand } from '../../../generated/storage/types.gen';
+import { documentCard, type MentionPart, wrapXml } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import type { Calendar } from '../calendar/calendar';
@@ -237,6 +239,23 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
     return new EmailThread(client, id);
   }
 
+  /**
+   * A handle seeded from an inbox preview with the thread columns it carries.
+   * Its subject is the latest message's and its times are inbox sort times,
+   * so `subject()` and the timestamps still read the thread.
+   */
+  static fromPreview(
+    client: MacroClient,
+    preview: ApiThreadPreviewCursorInner,
+  ): EmailThread {
+    return new EmailThread(client, preview.id).withListed({
+      is_read: preview.isRead,
+      inbox_visible: preview.inboxVisible,
+      link_id: preview.linkId,
+      provider_id: preview.providerId,
+    });
+  }
+
   /** When the thread was created. */
   readonly createdAt = this.field('created_at');
 
@@ -303,7 +322,8 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
   }
 
   /**
-   * The messages in this thread, pre-seeded from the list endpoint.
+   * The thread's messages, newest first. Returns the newest 5 unless `limit`
+   * (at most 100) says otherwise.
    *
    * @readonly
    */
@@ -504,10 +524,42 @@ export class EmailThread extends PropertiedEntity<ThreadDetail> {
     );
   }
 
-  /** Search email threads by subject and content, most relevant first, auto-paginated. */
+  /** Search email threads by subject and content, most relevant first, auto-paginated; `maxItems` caps the total. */
   static search = entitySearch({
     filters: { email_filters: {} },
     type: 'email',
     make: (client, hit) => new EmailThread(client, hit.thread_id),
   });
+
+  /**
+   * A chip for it. It carries no mention: posting an email thread never
+   * shares it with a channel.
+   *
+   * @readonly
+   */
+  toMention(): MentionPart {
+    return {
+      tag: wrapXml('m-document-mention', {
+        documentId: this.id,
+        documentName: '',
+        blockName: 'email',
+        blockParams: {},
+      }),
+    };
+  }
+
+  /**
+   * A card for it. It shows the subject, people and latest message, live for
+   * each viewer with their own access, and never shares the thread with a
+   * channel.
+   *
+   * @readonly
+   */
+  toCard(): MentionPart {
+    return documentCard({
+      documentId: this.id,
+      documentName: '',
+      blockName: 'email',
+    });
+  }
 }

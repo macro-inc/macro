@@ -1,12 +1,14 @@
 import { QueryClient } from '@tanstack/solid-query';
+import { NIL } from 'uuid';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { mountEmailMutation } from './tests/mutation';
 
 const mocks = vi.hoisted(() => ({
   cacheEnabled: true,
+  client: undefined as unknown,
+  getCacheHost: vi.fn(),
   getLabels: vi.fn(),
   graphqlMutation: vi.fn(),
-  refresh: vi.fn(),
 }));
 vi.mock('@service-email/client', () => ({
   emailClient: { getUserLabels: mocks.getLabels },
@@ -17,10 +19,6 @@ vi.mock('../client', () => ({
   },
 }));
 vi.mock('../soup/cache', () => ({ refetchSoupEntity: vi.fn() }));
-vi.mock('../soup/graphql/active-queries', async (importOriginal) => ({
-  ...(await importOriginal<typeof import('../soup/graphql/active-queries')>()),
-  refreshActiveGraphqlSoupQueries: mocks.refresh,
-}));
 vi.mock('../soup/normalized-cache', () => ({ invalidateAllSoup: vi.fn() }));
 vi.mock('../undo', () => ({ useUndoableMutation: vi.fn() }));
 vi.mock('./graphql/thread', () => ({
@@ -32,22 +30,26 @@ vi.mock('@app/lib/analytics/analytics-context', () => ({
   useAnalytics: () => ({ track: vi.fn() }),
 }));
 vi.mock('@core/component/Toast/Toast', () => ({ toast: { failure: vi.fn() } }));
-vi.mock('@macro-inc/observability', () => ({ Telemetry: { error: vi.fn() } }));
 vi.mock('@service-storage/graphql-soup', () => ({
-  getGraphqlSoupClient: () => ({ mutation: mocks.graphqlMutation }),
+  getGraphqlCacheHost: mocks.getCacheHost,
+  getGraphqlSoupClient: () =>
+    mocks.client ?? { mutation: mocks.graphqlMutation },
   graphqlCacheEnabled: () => mocks.cacheEnabled,
 }));
 
 import { predictOptimisticMutation } from '@graphql-cache/exchange/optimistic-resolvers';
+import type { MutationSettlement } from '@graphql-cache/protocol';
 import {
   MarkEmailThreadSeenDocument,
+  MarkEmailThreadSeenWithMessagesDocument,
   MarkEmailThreadUnreadDocument,
   SoupDocument,
 } from '@service-storage/graphql/generated/graphql';
 import { soupOptimisticResolvers } from '../optimistic-resolvers';
 import { registerGraphqlSoupRevalidations } from '../soup/graphql/active-queries';
-import { soupKeys } from '../soup/keys';
+import { createRevalidatingClient } from '../soup/graphql/revalidating-client.test-helpers';
 import { emailKeys } from './keys';
+import { markEmailThreadSeen, markEmailThreadUnread } from './read-state';
 import {
   trackExternalThreadArchive,
   useMarkThreadAsSeenMutation,
@@ -72,7 +74,7 @@ function hasReadPatch(value: unknown, isRead: boolean): boolean {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.cacheEnabled = true;
-  mocks.refresh.mockResolvedValue(undefined);
+  mocks.client = undefined;
   client = new QueryClient({ defaultOptions: { mutations: { retry: false } } });
   client.setQueryData(emailKeys.labels.queryKey, {
     labels: [
@@ -84,49 +86,106 @@ afterEach(() => client.clear());
 
 describe('external archive disposition', () => {
   it.each(['queued', 'committed', 'failed'] as const)(
-    'retains the optimistic thread until a %s archive can be reconciled',
+    'reads previews again only once a %s archive can be reconciled',
     async (disposition) => {
-      const key = emailKeys.threadMessages('thread').queryKey;
-      client.setQueryData(key, {
-        pages: [{ inbox_visible: true }],
-        pageParams: [0],
-      });
       const invalidate = vi.spyOn(client, 'invalidateQueries');
       await trackExternalThreadArchive(
-        'thread',
         disposition === 'failed'
           ? Promise.reject(new Error('archive failed'))
           : Promise.resolve(disposition)
       );
-      expect(
-        client.getQueryData<{ pages: { inbox_visible: boolean }[] }>(key)
-          ?.pages[0].inbox_visible
-      ).toBe(disposition === 'failed');
       expect(invalidate).toHaveBeenCalledTimes(
-        disposition === 'queued' ? 0 : 2
+        disposition === 'queued' ? 0 : 1
       );
     }
   );
 });
 
 describe('email read state with GraphQL Soup', () => {
+  // The cache keeps message read flags from the thread's earlier reads, so a
+  // revisit would open mail the mark read as unread.
+  it.each([
+    ['an unread', true, MarkEmailThreadSeenWithMessagesDocument],
+    ['a read', false, MarkEmailThreadSeenDocument],
+  ] as const)(
+    "marking %s thread read asks for its messages' read flags only then",
+    async (_case, unread, expected) => {
+      mocks.graphqlMutation.mockReturnValue({
+        toPromise: async () => ({
+          data: {
+            markEmailThreadSeen: { id: 'thread', isRead: true, messages: [] },
+          },
+        }),
+      });
+
+      await markEmailThreadSeen({ threadId: 'thread', unread });
+
+      const [document, variables] = mocks.graphqlMutation.mock.calls[0];
+      expect(document).toBe(expected);
+      const predicted = predictOptimisticMutation(
+        soupOptimisticResolvers,
+        document,
+        variables
+      )?.response;
+      expect(hasReadPatch(predicted, true)).toBe(true);
+      // The thread a row is opening still shows its unread mail as unread.
+      expect(JSON.stringify(predicted)).not.toContain(
+        'GraphqlSoupEmailMessage'
+      );
+    }
+  );
+
+  it('retains a queued refusal that arrives before the admission result', async () => {
+    let reportSettlement!: (settlement: MutationSettlement) => void;
+    const stop = vi.fn();
+    const stopGeneration = vi.fn();
+    mocks.getCacheHost.mockReturnValue({
+      onMutationSettled: (listener: typeof reportSettlement) => {
+        reportSettlement = listener;
+        return stop;
+      },
+      onCacheGenerationChanged: () => stopGeneration,
+    });
+    mocks.graphqlMutation.mockImplementation((_document, _params, context) => ({
+      toPromise: async () => {
+        reportSettlement({
+          transactionId: 'other',
+          mutationUuid: 'another-write',
+          status: 'committed',
+        });
+        reportSettlement({
+          transactionId: 'unread',
+          mutationUuid: context.optimisticMutation.uuid,
+          status: 'permanently-failed',
+          error: 'refused by the mailbox',
+        });
+        return {
+          extensions: {
+            normalizedCacheMutationDisposition: {
+              kind: 'queued',
+              transactionId: 'unread',
+            },
+          },
+        };
+      },
+    }));
+
+    const result = await markEmailThreadUnread({ threadId: 'thread' }, true);
+
+    if (result.kind !== 'queued') throw new Error('expected a queued write');
+    await expect(result.settlement).resolves.toBe('permanently-failed');
+    expect(stop).toHaveBeenCalledOnce();
+    expect(stopGeneration).toHaveBeenCalledOnce();
+  });
+
   it.each([true, false])(
     'propagates isRead=%s before the request settles',
     async (read) => {
-      const folderKeys = ['spam', 'trash'].map(
-        (emailView) =>
-          soupKeys.astItems({
-            params: {},
-            body: { emailView },
-            transport: 'rest',
-          }).queryKey
-      );
-      const allKey = soupKeys.astItems({
-        params: {},
-        body: { emailView: 'all' },
-      }).queryKey;
-      for (const key of [...folderKeys, allKey])
-        client.setQueryData(key, { pages: [] });
+      // Spam and Trash are server pages the cache cannot keep current.
+      const folder = { input: { initial: { emailView: 'SPAM' } } };
+      const unregisterFolder = registerGraphqlSoupRevalidations(() => [
+        { document: SoupDocument, variables: folder },
+      ]);
       let finish!: () => void;
       const network = new Promise<void>((resolve) => {
         finish = resolve;
@@ -143,10 +202,16 @@ describe('email read state with GraphQL Soup', () => {
         },
       });
       const mutation = mountEmailMutation(
-        read ? useMarkThreadAsSeenMutation : useMarkThreadAsUnreadMutation,
+        () =>
+          read
+            ? useMarkThreadAsSeenMutation()
+            : useMarkThreadAsUnreadMutation(),
         client
       );
-      const result = mutation.mutateAsync({ threadId: 'thread' });
+      const result = mutation.mutateAsync({
+        threadId: 'thread',
+        unread: false,
+      });
       try {
         await vi.waitFor(() =>
           expect(mocks.graphqlMutation).toHaveBeenCalledOnce()
@@ -170,16 +235,16 @@ describe('email read state with GraphQL Soup', () => {
           ),
           'A legacy Soup patch does not update GraphqlSoupEmailThread.isRead'
         ).toBe(true);
-        expect(mocks.refresh).not.toHaveBeenCalled();
       } finally {
         finish();
         await result;
+        unregisterFolder();
       }
-      // Shared-cache lists stay local; isolated folder previews need a new read.
-      expect(mocks.refresh).not.toHaveBeenCalled();
-      for (const key of folderKeys)
-        expect(client.getQueryState(key)?.isInvalidated).toBe(true);
-      expect(client.getQueryState(allKey)?.isInvalidated).toBe(false);
+      // Shared-cache lists stay local; the folder pages are read again with
+      // the write, not by a separate refetch.
+      expect(
+        mocks.graphqlMutation.mock.calls[0][2].optimisticMutation.revalidations
+      ).toEqual([{ document: SoupDocument, variables: folder }]);
     }
   );
 
@@ -235,30 +300,92 @@ describe('email read state with GraphQL Soup', () => {
         ).toBe(true);
         expect(mutation.isPending).toBe(true);
         expect(mocks.getLabels).not.toHaveBeenCalled();
-        expect(mocks.refresh).not.toHaveBeenCalled();
       } finally {
         finish();
         await result;
       }
-      expect(mocks.refresh).not.toHaveBeenCalled();
     }
   );
 
   it.each([useMarkThreadAsSeenMutation, useMarkThreadAsUnreadMutation])(
-    'refreshes lists only without the normalized cache',
+    'reads a mounted list once after the write without the normalized cache',
     async (useMutation) => {
       mocks.cacheEnabled = false;
+      const server = createRevalidatingClient(() => ({
+        markEmailThreadSeen: {
+          __typename: 'GraphqlSoupEmailThread',
+          id: 'thread',
+          isRead: true,
+        },
+        markEmailThreadUnread: {
+          __typename: 'GraphqlSoupEmailThread',
+          id: 'thread',
+          isRead: false,
+        },
+      }));
+      mocks.client = server.client;
+      const list = await server.mount(SoupDocument, {
+        input: { initial: { limit: 50 } },
+      });
+      try {
+        const mutation = mountEmailMutation(() => useMutation(), client);
+        await mutation.mutateAsync({ threadId: 'thread', unread: false });
+        // The client's exchange read the list before the write settled;
+        // nothing reads it a second time.
+        expect(server.reads('Soup')).toBe(2);
+      } finally {
+        list.unsubscribe();
+      }
+    }
+  );
+
+  it.each([useMarkThreadAsSeenMutation, useMarkThreadAsUnreadMutation])(
+    'reads no list that rules email out after a read-state write',
+    async (useMutation) => {
+      const inbox = { input: { initial: { emailView: 'INBOX', limit: 50 } } };
+      // Project recents rule email out; a read state cannot change them.
+      const projectFilters = {
+        emailFilter: { tree: { literal: { threadId: NIL } } },
+        initiativeFilter: { literal: { id: 'project' } },
+      };
+      const unregisterInbox = registerGraphqlSoupRevalidations(
+        () => [{ document: SoupDocument, variables: inbox }],
+        undefined,
+        () => false,
+        () => inbox.input.initial
+      );
+      const unregisterProjects = registerGraphqlSoupRevalidations(
+        () => [
+          {
+            document: SoupDocument,
+            variables: { input: { initial: { filters: projectFilters } } },
+          },
+        ],
+        undefined,
+        () => false,
+        () => projectFilters
+      );
       mocks.graphqlMutation.mockReturnValue({
         toPromise: async () => ({
-          data: {
-            markEmailThreadSeen: { id: 'thread', isRead: true },
-            markEmailThreadUnread: { id: 'thread', isRead: false },
+          extensions: {
+            normalizedCacheMutationDisposition: {
+              kind: 'queued',
+              transactionId: 'tx',
+            },
           },
         }),
       });
-      const mutation = mountEmailMutation(useMutation, client);
-      await mutation.mutateAsync({ threadId: 'thread' });
-      expect(mocks.refresh).toHaveBeenCalledOnce();
+      try {
+        const mutation = mountEmailMutation(() => useMutation(), client);
+        await mutation.mutateAsync({ threadId: 'thread', unread: false });
+        expect(
+          mocks.graphqlMutation.mock.calls[0][2].optimisticMutation
+            .revalidations
+        ).toEqual([{ document: SoupDocument, variables: inbox }]);
+      } finally {
+        unregisterInbox();
+        unregisterProjects();
+      }
     }
   );
 
@@ -286,15 +413,14 @@ describe('email read state with GraphQL Soup', () => {
         }),
       });
       try {
-        const mutation = mountEmailMutation(useMutation, client);
-        await mutation.mutateAsync({ threadId: 'thread' });
+        const mutation = mountEmailMutation(() => useMutation(), client);
+        await mutation.mutateAsync({ threadId: 'thread', unread: false });
         // Replay commits the record, which the maintained list reads; only
         // the list the cache cannot keep current is read again.
         expect(
           mocks.graphqlMutation.mock.calls[0][2].optimisticMutation
             .revalidations
         ).toEqual([{ document: SoupDocument, variables: grouped }]);
-        expect(mocks.refresh).not.toHaveBeenCalled();
       } finally {
         unregisterMaintained();
         unregisterGrouped();

@@ -9,6 +9,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { featuredTemplates } from '../core/routine-templates';
 import type { RoutineRow } from '../core/types';
 import { TEST_CATALOG } from '../tests/catalog';
+import type { RoutineRowMenuActions } from './routine-row-menu';
 import { type RoutinesDiscover, RoutinesList } from './routines-list';
 
 vi.mock('@service-connection/websocket', () => ({
@@ -31,7 +32,15 @@ vi.stubGlobal(
   }
 );
 
-afterEach(cleanup);
+const device = vi.hoisted(() => ({ touch: false }));
+vi.mock('@core/mobile/isTouchDevice', () => ({
+  isTouchDevice: () => device.touch,
+}));
+
+afterEach(() => {
+  cleanup();
+  device.touch = false;
+});
 const rows: RoutineRow[] = [
   {
     id: 'mine',
@@ -107,6 +116,23 @@ describe('routines list', () => {
       screen.queryByRole('group', { name: 'Routine ownership' })
     ).toBeNull();
   });
+  it('finds a later trigger even when the row shows only the first', () => {
+    const props = setup({
+      rows: [
+        {
+          ...rows[0]!,
+          when: 'Weekdays at 9:00 AM +1',
+          whenDetails: 'Weekdays at 9:00 AM\nNew task created',
+        },
+      ],
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Search routines' }));
+    fireEvent.input(screen.getByRole('searchbox'), {
+      target: { value: 'New task created' },
+    });
+    fireEvent.click(screen.getByRole('button', { name: 'Morning briefing' }));
+    expect(props.onOpen).toHaveBeenCalledWith('mine');
+  });
   it('toggles the enabled property without opening the routine', () => {
     const props = setup();
     const on = screen.getByRole('switch', {
@@ -133,37 +159,43 @@ describe('routines list', () => {
     expect(props.onToggle).not.toHaveBeenCalled();
     expect(props.onOpen).not.toHaveBeenCalled();
   });
-  it('groups routines by what starts them and shows how each last ran', () => {
-    setup();
-    const groups = screen
-      .getAllByRole('row')
-      .filter((row) =>
-        /When something happens|On a schedule/.test(row.textContent ?? '')
-      );
-    expect(groups.map((row) => row.textContent)).toEqual([
-      'When something happens1',
-      'On a schedule1',
-    ]);
-    // How AI takes part reads as a chip before what the routine does.
-    expect(screen.getAllByText('Ask AI').length).toBe(2);
-    expect(
-      screen.getByText('Label invoices · Archive newsletters')
-    ).toBeTruthy();
-    const table = screen.getByRole('table', { name: 'Routines' });
-    expect(table.textContent).toContain(
-      'Monday · Failed: No label named "Receipts" in this thread\'s inbox.'
+  it('opens and toggles routines from their cards on touch', () => {
+    device.touch = true;
+    const props = setup();
+    const scheduled = within(
+      screen.getByRole('region', { name: 'On a schedule' })
     );
-    expect(table.textContent).toContain('9:00 AM · Asked AI');
+    fireEvent.click(
+      scheduled.getByRole('switch', { name: 'Enabled for Morning briefing' })
+    );
+    expect(props.onToggle).toHaveBeenCalledWith(rows[0]);
+    expect(props.onOpen).not.toHaveBeenCalled();
+    const activity = within(
+      screen.getByRole('region', { name: 'When something happens' })
+    );
+    fireEvent.click(activity.getByRole('button', { name: 'Revenue signals' }));
+    expect(props.onOpen).toHaveBeenCalledWith('revenue');
   });
-  it('shows only routines that are on under On', () => {
+  it('filters your routines to those that are on and clears the filter', () => {
     setup();
-    fireEvent.click(screen.getByRole('radio', { name: /^On/ }));
+    const filter = screen.getByRole('switch', {
+      name: 'On only',
+      checked: false,
+    });
+    fireEvent.click(filter);
     expect(
       screen.getByRole('button', { name: 'Morning briefing' })
     ).toBeTruthy();
     expect(
       screen.queryByRole('button', { name: 'Revenue signals' })
     ).toBeNull();
+    expect(screen.getByRole('switch', { name: 'On only', checked: true })).toBe(
+      filter
+    );
+    fireEvent.click(filter);
+    expect(
+      screen.getByRole('button', { name: 'Revenue signals' })
+    ).toBeTruthy();
   });
   it('starts a routine from a template card above the list', () => {
     const onTemplate = vi.fn();
@@ -201,16 +233,47 @@ describe('routines list', () => {
     expect(screen.queryByRole('region', { name: 'Templates' })).toBeNull();
   });
 
+  it('keeps a draft being written while a search or Discover hides it', () => {
+    setup({
+      composer: <input aria-label="Describe a routine" />,
+      discover: {
+        row: () => null,
+        page: () => <p>Discover page</p>,
+        unseen: () => false,
+      },
+    });
+    const field = screen.getByRole('textbox', {
+      name: 'Describe a routine',
+    }) as HTMLInputElement;
+    fireEvent.input(field, { target: { value: 'Sum up my inbox' } });
+    fireEvent.click(screen.getByRole('button', { name: 'Search routines' }));
+    fireEvent.input(screen.getByRole('searchbox'), {
+      target: { value: 'invoice' },
+    });
+    expect(
+      screen.queryByRole('textbox', { name: 'Describe a routine' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('button', { name: 'Close search' }));
+    fireEvent.click(screen.getByRole('radio', { name: 'Discover' }));
+    expect(
+      screen.queryByRole('textbox', { name: 'Describe a routine' })
+    ).toBeNull();
+    fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
+    expect(screen.getByRole('textbox', { name: 'Describe a routine' })).toBe(
+      field
+    );
+    expect(field.value).toBe('Sum up my inbox');
+  });
+
   it('opens a blank routine without a templates section', () => {
     const props = setup();
-    fireEvent.click(screen.getByRole('button', { name: 'Create Routine' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Create routine' }));
     expect(props.onCreate).toHaveBeenCalledOnce();
     expect(screen.queryByText(/templates/i)).toBeNull();
   });
 
   describe('with suggestions', () => {
     function withDiscover(unseen = true) {
-      const onSeen = vi.fn();
       const discover: RoutinesDiscover = {
         row: (openDiscover) => (
           <section aria-label="Suggested for you">
@@ -221,14 +284,12 @@ describe('routines list', () => {
         ),
         page: (search) => <p>Discover page, search “{search()}”</p>,
         unseen: () => unseen,
-        onSeen,
       };
-      const props = setup({
+      return setup({
         discover,
         templates: featuredTemplates(TEST_CATALOG, true),
         onTemplate: vi.fn(),
       });
-      return { props, onSeen };
     }
 
     it('shows one row of them above the list instead of the templates', () => {
@@ -237,23 +298,22 @@ describe('routines list', () => {
         screen.getByRole('region', { name: 'Suggested for you' })
       ).toBeTruthy();
       expect(screen.queryByRole('region', { name: 'Templates' })).toBeNull();
-      expect(screen.getByRole('table', { name: 'Routines' })).toBeTruthy();
-      // Only on All, and never over a search.
-      fireEvent.click(screen.getByRole('radio', { name: /^On/ }));
+      expect(screen.getByRole('region', { name: 'Routines' })).toBeTruthy();
+      // The status filter only applies to saved routines.
+      fireEvent.click(screen.getByRole('switch', { name: 'On only' }));
       expect(
         screen.queryByRole('region', { name: 'Suggested for you' })
-      ).toBeNull();
+      ).toBeTruthy();
     });
 
-    it('opens Discover from its tab or the row, in place of the list, marking it seen', () => {
-      const { onSeen } = withDiscover();
+    it('opens Discover from its tab or the row, in place of the list', () => {
+      withDiscover();
       fireEvent.click(screen.getByRole('button', { name: '10 more' }));
       expect(
         screen.getByRole('radio', { name: 'Discover', checked: true })
       ).toBeTruthy();
       expect(screen.getByText('Discover page, search “”')).toBeTruthy();
-      expect(screen.queryByRole('table', { name: 'Routines' })).toBeNull();
-      expect(onSeen).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('region', { name: 'Routines' })).toBeNull();
       // The list's search narrows Discover too.
       fireEvent.click(screen.getByRole('button', { name: 'Search routines' }));
       fireEvent.input(screen.getByRole('searchbox'), {
@@ -261,8 +321,7 @@ describe('routines list', () => {
       });
       expect(screen.getByText('Discover page, search “inbox”')).toBeTruthy();
       fireEvent.click(screen.getByRole('radio', { name: /^All/ }));
-      expect(onSeen).toHaveBeenCalledTimes(2);
-      expect(screen.getByRole('table', { name: 'Routines' })).toBeTruthy();
+      expect(screen.getByRole('region', { name: 'Routines' })).toBeTruthy();
     });
 
     it('keeps the templates where suggestions are off', () => {
@@ -274,4 +333,136 @@ describe('routines list', () => {
       expect(screen.queryByRole('radio', { name: 'Discover' })).toBeNull();
     });
   });
+
+  describe('as cards', () => {
+    const card = (name: string) =>
+      screen.getByRole('button', { name }).closest('li') as HTMLElement;
+
+    it('lays routines out in a section per kind of trigger, each compact card saying how it last ran', () => {
+      setup();
+      expect(screen.queryByRole('table')).toBeNull();
+      const routines = within(
+        screen.getByRole('region', { name: 'Your routines' })
+      );
+      expect(
+        routines
+          .getAllByRole('heading', { level: 3 })
+          .map((heading) => heading.textContent)
+      ).toEqual(['When something happens', 'On a schedule']);
+      expect(card('Morning briefing').textContent).toContain(
+        'Weekdays at 9:00 AMRan 9:00 AM'
+      );
+      // A compact card: its name and one line on its state, no description.
+      expect(card('Morning briefing').textContent).not.toContain(
+        'Sum up my day'
+      );
+      expect(card('Revenue signals').textContent).toContain(
+        'New email receivedOff'
+      );
+    });
+
+    it('shows a failed run in one line, and opens the routine from its card', () => {
+      const props = setup({
+        rows: [{ ...rows[1]!, enabled: true, status: 'Active' }],
+      });
+      expect(card('Revenue signals').textContent).toContain('Failed Monday');
+      fireEvent.click(screen.getByRole('button', { name: 'Revenue signals' }));
+      expect(props.onOpen).toHaveBeenCalledWith('revenue');
+    });
+
+    it('stops a run in progress from its card', () => {
+      const onStop = vi.fn();
+      const running = { ...rows[0]!, status: 'Running' as const };
+      setup({ rows: [running], menu: menuActions({ onStop }) });
+      expect(card('Morning briefing').textContent).toContain('Running now');
+      fireEvent.click(
+        screen.getByRole('button', { name: 'Stop the run of Morning briefing' })
+      );
+      expect(onStop).toHaveBeenCalledWith(running);
+    });
+
+    it('offers Stop only to the routine’s owner', () => {
+      const running = {
+        ...rows[0]!,
+        status: 'Running' as const,
+        editable: false,
+      };
+      setup({ rows: [running], menu: menuActions() });
+      expect(card('Morning briefing').textContent).toContain('Running now');
+      expect(
+        screen.queryByRole('button', {
+          name: 'Stop the run of Morning briefing',
+        })
+      ).toBeNull();
+    });
+
+    it('says it is stopping until the run ends', () => {
+      const running = { ...rows[0]!, status: 'Running' as const };
+      setup({
+        rows: [running],
+        menu: menuActions({ stopPending: () => true }),
+      });
+      expect(card('Morning briefing').textContent).toContain('Stopping…');
+      expect(
+        (
+          screen.getByRole('button', {
+            name: 'Stop the run of Morning briefing',
+          }) as HTMLButtonElement
+        ).disabled
+      ).toBe(true);
+    });
+
+    it('counts what a routine’s runs created', () => {
+      setup({ rows: [{ ...rows[0]!, children: [{ ...rows[1]! }] }] });
+      expect(card('Morning briefing').textContent).toContain('1 sub-routine');
+    });
+
+    it('starts someone with no routines from a new one or Discover', () => {
+      const discover: RoutinesDiscover = {
+        row: (open) => (
+          <button type="button" onClick={open}>
+            suggestions
+          </button>
+        ),
+        page: () => <p>Discover page</p>,
+        unseen: () => false,
+      };
+      const props = setup({ rows: [], discover });
+      expect(
+        screen.getByRole('heading', { name: 'Nothing is running yet' })
+      ).toBeTruthy();
+      fireEvent.click(screen.getByRole('button', { name: 'New routine' }));
+      expect(props.onCreate).toHaveBeenCalledOnce();
+      fireEvent.click(screen.getByRole('button', { name: 'Browse Discover' }));
+      expect(screen.getByText('Discover page')).toBeTruthy();
+    });
+  });
 });
+
+function menuActions(
+  overrides: Partial<RoutineRowMenuActions> = {}
+): RoutineRowMenuActions {
+  return {
+    onOpenInNewSplit: vi.fn(),
+    canOpenInNewSplit: () => true,
+    onOpenInNewTab: vi.fn(),
+    onRun: vi.fn(),
+    runPending: () => false,
+    onStop: vi.fn(),
+    stopPending: () => false,
+    onDuplicate: vi.fn(),
+    onKeep: vi.fn(),
+    onCopyLink: vi.fn(),
+    onCopyId: vi.fn(),
+    onShare: vi.fn(),
+    onDelete: vi.fn(),
+    entity: (row) => ({
+      id: row.id,
+      type: 'routine',
+      name: row.name,
+      ownerId: 'me',
+      status: { kind: 'unscheduled' },
+    }),
+    ...overrides,
+  };
+}

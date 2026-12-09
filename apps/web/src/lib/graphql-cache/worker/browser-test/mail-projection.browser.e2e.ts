@@ -21,8 +21,9 @@ test('server-confirmed invitations survive missing cache metadata and confirmed 
         `00000000-0000-0000-0000-${String(n).padStart(12, '0')}`;
       const key = (n: number) => `GraphqlSoupEmailThread:${id(n)}`;
       const query = `query MailUpdate { user { id soup(input:{initial:{limit:100,emailView:INBOX}}) { items { __typename id ... on GraphqlSoupEmailThread { inboxVisible isRead } } } } }`;
-      const write = (n: number, inboxVisible: boolean) =>
+      const write = async (n: number, inboxVisible: boolean) =>
         host.writeQuery({
+          generation: (await host.authority!.current()).generation,
           query,
           identity: 'offline-mail-viewer',
           data: {
@@ -137,6 +138,61 @@ test('delivered reminders immediately lead cached Signal, including sent-only th
   );
 });
 
+test('pushed attachments move threads between attachment kind lists offline and after reopening', async ({
+  page,
+  context,
+}) => {
+  const scope = `attachment-lists-${Date.now()}`;
+  const ready = () =>
+    expect(page.locator('#result')).toHaveAttribute('data-status', 'ready', {
+      timeout: 60_000,
+    });
+  const attachment = page.getByRole('combobox', {
+    name: 'Attachment',
+    exact: true,
+  });
+  const rows = page.locator('#rows li');
+  const listed = async (kind: string, emails: number[]) => {
+    await attachment.selectOption(kind);
+    await expect(rows).toHaveCount(emails.length);
+    for (const email of emails)
+      await expect(
+        rows.filter({ hasText: new RegExp(`^Email ${email} — `) })
+      ).toHaveCount(1);
+  };
+  await page.goto(`/mail-projection.html?scope=${scope}`);
+  await ready();
+  await context.setOffline(true);
+  try {
+    await listed('PDF', []);
+    await page.getByRole('button', { name: 'Deliver attachments' }).click();
+    await listed('PDF', [10, 22]);
+    await listed('IMAGE', [14]);
+    await listed('DOCUMENT', [22]);
+    await page
+      .getByRole('button', { name: 'Deliver attachment changes' })
+      .click();
+    await listed('PDF', [14, 22]);
+    await listed('IMAGE', [14]);
+  } finally {
+    await context.setOffline(false);
+  }
+  // Reopening the cache, and the seed written again without attachments,
+  // keep the lists.
+  await page.goto(`/mail-projection.html?scope=${scope}`);
+  await ready();
+  await context.setOffline(true);
+  try {
+    await listed('PDF', [14, 22]);
+    await listed('IMAGE', [14]);
+    await listed('DOCUMENT', [22]);
+    await attachment.selectOption('all');
+    await expect(rows).toHaveCount(10);
+  } finally {
+    await context.setOffline(false);
+  }
+});
+
 test('invalid identity binding preserves the server response and completes the mutation', async ({
   page,
 }) => {
@@ -164,6 +220,7 @@ test('invalid identity binding preserves the server response and completes the m
         const nowMs = Date.now();
         const enqueued = await host.enqueueOptimisticMutation(
           {
+            generation: (await host.authority!.current()).generation,
             uuid: crypto.randomUUID(),
             query,
             data: {
@@ -191,6 +248,7 @@ test('invalid identity binding preserves the server response and completes the m
             generation: enqueued.initialClaim.mutation.leaseGeneration,
           },
           {
+            generation: (await host.authority!.current()).generation,
             query,
             data: {
               saved: {
@@ -522,7 +580,12 @@ test('retained mail applies optimistic flags, rollback and committed actions wit
         };
         const nowMs = Date.now();
         const queued = await host.enqueueOptimisticMutation(
-          { uuid: crypto.randomUUID(), query, data },
+          {
+            generation: (await host.authority!.current()).generation,
+            uuid: crypto.randomUUID(),
+            query,
+            data,
+          },
           { owner: 'test', nowMs, leaseExpiresAtMs: nowMs + 60_000 }
         );
         if (queued.initialClaim.kind !== 'claimed')
@@ -540,6 +603,7 @@ test('retained mail applies optimistic flags, rollback and committed actions wit
           );
         else
           await host.commitOptimisticWrite(queued.transactionId, token, {
+            generation: (await host.authority!.current()).generation,
             query,
             data,
           });
@@ -547,6 +611,7 @@ test('retained mail applies optimistic flags, rollback and committed actions wit
       };
       try {
         await host.writeQuery({
+          generation: (await host.authority!.current()).generation,
           query:
             'query Partial { user { id soup(input:{initial:{limit:1,emailView:INBOX}}) { items { __typename id ... on GraphqlSoupEmailThread { inboxVisible isRead } } } } }',
           identity: 'offline-mail-viewer',

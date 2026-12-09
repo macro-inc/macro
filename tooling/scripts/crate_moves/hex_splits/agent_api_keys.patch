@@ -1,0 +1,75 @@
+diff --git a/crates/agents/agent_api_keys/AGENTS.md b/crates/agents/agent_api_keys/AGENTS.md
+index 53f85f4f153..4bbcf1852d1 100644
+--- a/crates/agents/agent_api_keys/AGENTS.md
++++ b/crates/agents/agent_api_keys/AGENTS.md
+@@ -33,7 +33,8 @@ of the agent runs on it instead of Macro's allowance. See the crate doc in
+ 
+ ## Checks
+ 
+-- `cargo test -p agent_api_keys` (`SQLX_OFFLINE` unset).
++- `cargo test -p agent_api_keys_core --lib` (`SQLX_OFFLINE` unset).
++- `cargo test -p agent_api_keys_outbound --lib` (`SQLX_OFFLINE` unset; verified owned test database required).
+ 
+ ## Gotchas
+ 
+diff --git a/crates/agents/agent_api_keys/core/AGENTS.md b/crates/agents/agent_api_keys/core/AGENTS.md
+index 2cd98099f8f..fce4142fd54 100644
+--- a/crates/agents/agent_api_keys/core/AGENTS.md
++++ b/crates/agents/agent_api_keys/core/AGENTS.md
+@@ -2,13 +2,21 @@
+ 
+ ## What it is
+ 
+-Part of `agent_api_keys` (see [the family's AGENTS.md](../AGENTS.md)): the domain: models, ports and services. No I/O.
++Agent-owned model keys: provider/key models, repository/cipher/plan ports,
++and the policy for storing a key and selecting it for each turn. The facade
++re-exports this crate as `agent_api_keys::domain`.
++
++## Start here
++
++- `src/models.rs`: provider prefix validation, authorized agent and key types.
++- `src/ports.rs`: `AgentKeys`, `AgentKeyRepo`, `AgentKeyCipher` and `KeyPlans`.
++- `src/service.rs`: save and per-turn provider/owner/paid-plan policy.
+ 
+ ## Boundaries
+ 
+-- Depends on: nothing in the family.
+-- Used by: the facade and the other layers of the family; crates that need only the models and ports.
++- No SQL, KMS client or transport implementation; adapters implement the ports.
++- Used by the outbound crate, facade and callers needing the pure key contract.
+ 
+ ## Checks
+ 
+-- `cargo check -p agent_api_keys_core --all-features --tests`
++- `cargo test -p agent_api_keys_core --lib` (`SQLX_OFFLINE` unset).
+diff --git a/crates/agents/agent_api_keys/outbound/AGENTS.md b/crates/agents/agent_api_keys/outbound/AGENTS.md
+index c4d62c5171f..86f7991ec7a 100644
+--- a/crates/agents/agent_api_keys/outbound/AGENTS.md
++++ b/crates/agents/agent_api_keys/outbound/AGENTS.md
+@@ -2,13 +2,22 @@
+ 
+ ## What it is
+ 
+-Part of `agent_api_keys` (see [the family's AGENTS.md](../AGENTS.md)): the outbound adapters behind the core's ports: storage, queues and external clients.
++The Postgres, KMS and billing-plan adapters implementing
++`agent_api_keys_core` ports. The facade re-exports this crate as
++`agent_api_keys::outbound`.
++
++## Start here
++
++- `src/pg.rs`: stored keys joined to the current bot/configuration.
++- `src/kms.rs`: encryption/decryption through the cursor-key cipher seam.
++- `src/plans.rs`: billing entitlements returned through `KeyPlans`.
+ 
+ ## Boundaries
+ 
+-- Depends on: `agent_api_keys_core`.
+-- Used by: the `agent_api_keys` facade and composition roots.
++- Depends inward on `agent_api_keys_core`; key eligibility stays in its service.
++- Composition roots construct these adapters; pure core callers do not.
+ 
+ ## Checks
+ 
+-- `cargo check -p agent_api_keys_outbound --all-features --tests`
++- `cargo check -p agent_api_keys_outbound --all-features`.
++- `cargo test -p agent_api_keys_outbound --lib` (`SQLX_OFFLINE` unset; verified owned test database required).

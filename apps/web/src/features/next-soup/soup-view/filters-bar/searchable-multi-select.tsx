@@ -6,7 +6,7 @@ import type { CollectionNode } from '@kobalte/core';
 import { Combobox, useComboboxContext } from '@kobalte/core/combobox';
 import { makeEventListener } from '@solid-primitives/event-listener';
 import { makeResizeObserver } from '@solid-primitives/resize-observer';
-import { cn, Layer } from '@ui';
+import { cn, Layer, Skeleton, type SkeletonWidth } from '@ui';
 import { MultiSelectItemContent } from '@ui/components/MultiSelectItemContent';
 import {
   applyMultiSelectSelection,
@@ -17,6 +17,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   type JSX,
   on,
   onCleanup,
@@ -54,6 +55,8 @@ const LISTBOX_CLASS = 'max-h-[240px] overflow-y-auto scrollbar-hidden';
 type SearchableMultiSelectProps = {
   source?: SearchableOptionSource;
   options: Accessor<SearchableOption[]>;
+  /** `options` are still loading: show option rows, not the empty state. */
+  optionsLoading?: Accessor<boolean>;
   activeIds: Accessor<string[]>;
   onChange: (ids: string[]) => void;
   placeholder?: string;
@@ -76,6 +79,11 @@ type SearchableMultiSelectProps = {
   action?: SearchableSelectAction;
   open?: Accessor<boolean>;
   onOpenChange?: (open: boolean) => void;
+  /**
+   * The trigger in `children` takes keyboard focus itself, so the hidden
+   * input that otherwise stands in for it leaves the tab order.
+   */
+  triggerTakesFocus?: boolean;
   children: JSX.Element;
   footer?: JSX.Element;
 };
@@ -237,6 +245,8 @@ const SearchableMultiSelectItem = (itemProps: {
 };
 
 const VirtualizedListbox = (props: {
+  /** A query-driven source pages in as the end of the list comes into view. */
+  source?: SearchableOptionSource;
   resetScrollRef?: (reset: (() => void) | undefined) => void;
   class?: string;
   onOnly?: (id: string) => void;
@@ -274,9 +284,23 @@ const VirtualizedListbox = (props: {
     );
     if (idx !== -1) handle.scrollToIndex(idx, { align: 'nearest' });
   };
+  // Read the next page when the end of the list is in view: on scroll, when
+  // the list is measured, and whenever a page lands still short of the end,
+  // an empty one included. One page is in flight at a time, and a failed page
+  // waits for Retry.
+  const loadNearEnd = () => {
+    const source = props.source;
+    if (!active || !source) return;
+    if (source.loading() || source.error() || !source.hasNext()) return;
+    const remaining = handle
+      ? handle.scrollSize - handle.scrollOffset - handle.viewportSize
+      : 0;
+    if (remaining <= ITEM_HEIGHT * 3) source.next();
+  };
   const { observe } = makeResizeObserver(() => {
     // Let the virtualizer's own observer publish its viewport measurement.
     queueMicrotask(() => {
+      loadNearEnd();
       if (!active || !pendingFocus) return;
       const key = combobox.listState().selectionManager().focusedKey();
       if (key) scrollToItem(key);
@@ -291,6 +315,16 @@ const VirtualizedListbox = (props: {
       {(items) => {
         visibleItems = items;
         const rows = createMemo(() => [...items()]);
+        createEffect(
+          on(
+            [
+              () => rows().length,
+              () => props.source?.loading(),
+              () => props.source?.hasNext(),
+            ],
+            loadNearEnd
+          )
+        );
         return (
           <Virtualizer
             ref={(h) => {
@@ -298,6 +332,7 @@ const VirtualizedListbox = (props: {
             }}
             data={rows()}
             itemSize={ITEM_HEIGHT}
+            onScroll={loadNearEnd}
           >
             {(item) => (
               <SearchableMultiSelectItem
@@ -359,7 +394,8 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
   const visibleIds = createMemo(
     () => new Set(props.source?.visibleIds() ?? [])
   );
-  const sourceAction = () => props.source?.error() || props.source?.hasNext();
+  // A query-driven source pages on scroll; only a failed page needs a row.
+  const sourceAction = () => props.source?.error();
   let resetScroll: (() => void) | undefined;
   let previousWindow: string | undefined;
   createEffect(
@@ -396,9 +432,7 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
         ...sortedOptions(),
         {
           id: ACTION_ID,
-          label: props.source?.error()
-            ? t('viewMenus.retryOptions')
-            : t('viewMenus.nextOptions'),
+          label: t('viewMenus.retryOptions'),
           disabled: props.source?.loading(),
         },
       ];
@@ -416,7 +450,7 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
   const localMatches = useHasMatches(displayOptions, searchQuery);
   const hasMatches = () =>
     props.source
-      ? visibleIds().size > 0 || sourceAction()
+      ? visibleIds().size > 0 || sourceAction() || props.source.hasNext()
       : !!props.action || localMatches();
 
   const onSourceInput: JSX.EventHandler<HTMLInputElement, InputEvent> = (
@@ -437,9 +471,7 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
 
   const handleChange = (selected: SearchableOption[]) => {
     if (props.source && selected.some((o) => o.id === ACTION_ID)) {
-      if (props.source.error())
-        fireAndForget(props.source.retry(), 'filter-options');
-      else props.source.next();
+      fireAndForget(props.source.retry(), 'filter-options');
       return;
     }
     const action = props.action;
@@ -518,6 +550,7 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
           value={props.source?.search() ?? searchQuery()}
           onInput={onSourceInput}
           class="sr-only"
+          tabIndex={props.triggerTakesFocus ? -1 : undefined}
         />
       </Combobox.Control>
 
@@ -553,16 +586,24 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
               <Show
                 when={hasMatches()}
                 fallback={
-                  <div class="py-3 px-2 text-center text-xs text-ink-muted">
-                    <Show when={!props.source}>
-                      {searchQuery().trim()
-                        ? `No options match "${searchQuery()}"`
-                        : 'No options available'}
-                    </Show>
-                  </div>
+                  <Show
+                    when={!props.optionsLoading?.()}
+                    fallback={<OptionRowsSkeleton />}
+                  >
+                    <div class="py-3 px-2 text-center text-xs text-ink-muted">
+                      <Show when={!props.source}>
+                        {searchQuery().trim()
+                          ? t('viewMenus.noOptionsMatch', {
+                              query: searchQuery(),
+                            })
+                          : t('viewMenus.noOptionsAvailable')}
+                      </Show>
+                    </div>
+                  </Show>
                 }
               >
                 <VirtualizedListbox
+                  source={props.source}
                   class={props.listboxClass}
                   resetScrollRef={(reset) => {
                     resetScroll = reset;
@@ -581,15 +622,35 @@ export const SearchableMultiSelect = (props: SearchableMultiSelectProps) => {
   );
 };
 
-/** Shared status for bounded menu and drawer windows; an empty page may continue. */
+const OPTION_WIDTHS: readonly SkeletonWidth[] = ['3/5', '2/5', '1/2', '2/3'];
+
+/** Option rows at the listbox's row height while the first options load. */
+function OptionRowsSkeleton() {
+  return (
+    <Skeleton.Root label={t('common.loadingOptions')} class="flex flex-col">
+      <For each={OPTION_WIDTHS}>
+        {(width) => (
+          <div class="flex h-9 items-center gap-2 px-2">
+            <Skeleton.Box radius="sm" class="size-4" />
+            <Skeleton.Line width={width} />
+          </div>
+        )}
+      </For>
+    </Skeleton.Root>
+  );
+}
+
+/** Shared status for growing menu and drawer lists; an empty page continues. */
 export function SearchableSourceStatus(props: {
   source: SearchableOptionSource;
 }) {
   return (
     <div class="px-2 text-xs text-ink-muted">
-      <Show when={props.source.loading()}>
-        <div role="status" class="py-2">
-          {t('common.loadingOptions')}
+      <Show
+        when={props.source.loading() && props.source.visibleIds().length === 0}
+      >
+        <div class="-mx-2">
+          <OptionRowsSkeleton />
         </div>
       </Show>
       <Show when={props.source.error()}>
@@ -606,11 +667,12 @@ export function SearchableSourceStatus(props: {
         when={
           !props.source.loading() &&
           !props.source.error() &&
+          !props.source.hasNext() &&
           props.source.visibleIds().length === 0
         }
       >
         <div role="status" class="py-2">
-          {t('common.noOptionsInWindow')}
+          {t('common.noMatchingOptions')}
         </div>
       </Show>
     </div>
@@ -659,13 +721,29 @@ export const SearchableMultiSelectInline = (
   );
 
   const activeOptions = useActiveOptions(props.options, props.activeIds);
+  // Kobalte resets the input when its controlled selection changes. Its
+  // selection is keyed by ID, independent of refreshed labels or option order.
+  const selection = createMemo(activeOptions, undefined, {
+    equals: (previous, next) => {
+      if (previous === next) return true;
+      if (!props.createOption || previous.length !== next.length) return false;
+      const selected = new Set(previous.map(({ id }) => id));
+      return next.every(({ id }) => selected.has(id));
+    },
+  });
   const visibleIds = createMemo(
     () => new Set(props.source?.visibleIds() ?? [])
   );
-  const hasAction = () => props.source?.hasNext() || props.source?.error();
+  // A query-driven source pages on scroll; only a failed page needs a row.
+  const hasAction = () => props.source?.error();
   const onInputChange = (value: string) => {
     setSearchQuery(value);
     props.source?.setSearch(value);
+  };
+  const onSourceInput: JSX.EventHandler<HTMLInputElement, InputEvent> = (
+    event
+  ) => {
+    if (props.source) onInputChange(event.currentTarget.value);
   };
   // Inline variant is freshly mounted each time the parent submenu opens,
   // so we don't need an explicit "menu opened" trigger — the memo's first
@@ -696,9 +774,7 @@ export const SearchableMultiSelectInline = (
           ...options,
           {
             id: ACTION_ID,
-            label: props.source?.error()
-              ? t('viewMenus.retryOptions')
-              : t('viewMenus.nextOptions'),
+            label: t('viewMenus.retryOptions'),
             disabled: props.source?.loading(),
           },
         ]
@@ -707,13 +783,13 @@ export const SearchableMultiSelectInline = (
   let listbox: HTMLDivElement | undefined;
   const localHasMatches = useHasMatches(displayOptions, searchQuery);
   const hasMatches = () =>
-    props.source ? visibleIds().size > 0 || hasAction() : localHasMatches();
+    props.source
+      ? visibleIds().size > 0 || hasAction() || props.source.hasNext()
+      : localHasMatches();
 
   const handleChange = (selected: SearchableOption[]) => {
     if (props.source && selected.some((option) => option.id === ACTION_ID)) {
-      if (props.source.error())
-        fireAndForget(props.source.retry(), 'filter-options');
-      else props.source.next();
+      fireAndForget(props.source.retry(), 'filter-options');
       return;
     }
     const id =
@@ -787,9 +863,13 @@ export const SearchableMultiSelectInline = (
           ? (option) => option.id === ACTION_ID || visibleIds().has(option.id)
           : undefined
       }
-      value={activeOptions()}
+      value={selection()}
       onChange={handleChange}
-      onInputChange={onInputChange}
+      onInputChange={(value) => {
+        // Kobalte also clears its input when selected option objects refresh.
+        // Only native edits change a query-driven source.
+        if (!props.source) onInputChange(value);
+      }}
       optionValue="id"
       optionTextValue="label"
       optionLabel="label"
@@ -804,6 +884,8 @@ export const SearchableMultiSelectInline = (
       >
         <SearchIcon class="size-3.5 text-ink-muted shrink-0" />
         <PickerSearchInput
+          value={props.source?.search()}
+          onInput={onSourceInput}
           onReady={(element) => {
             props.inputRef?.(element);
           }}
@@ -826,12 +908,13 @@ export const SearchableMultiSelectInline = (
           fallback={
             <div class="py-3 px-2 text-center text-xs text-ink-muted">
               <Show when={!props.source}>
-                No options match "{searchQuery()}"
+                {t('viewMenus.noOptionsMatch', { query: searchQuery() })}
               </Show>
             </div>
           }
         >
           <VirtualizedListbox
+            source={props.source}
             resetScrollRef={(reset) => {
               resetScroll = reset;
             }}

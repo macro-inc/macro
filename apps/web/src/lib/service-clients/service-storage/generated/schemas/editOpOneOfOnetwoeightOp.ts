@@ -10,5 +10,5 @@ export type EditOpOneOfOnetwoeightOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfOnetwoeightOp = {
-  setAnimations: 'setAnimations',
+  setSlideLayout: 'setSlideLayout',
 } as const;

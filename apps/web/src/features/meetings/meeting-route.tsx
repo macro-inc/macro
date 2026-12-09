@@ -4,11 +4,16 @@ import { getMeetingUrl } from '@channel/Call/call-link';
 import {
   type CallDiscussionAccess,
   CallDiscussionContent,
+  type CallPanelState,
 } from '@channel/Call/discussion/CallDiscussionContent';
 import {
   type CallDiscussion,
   callDiscussionOf,
 } from '@channel/Call/discussion/call-discussion';
+import {
+  isNativeIosCallKitEnabled,
+  watchNativeCallEnded,
+} from '@channel/Call/use-callkit';
 import { UserIcon } from '@core/component/UserIcon';
 import { useAuthor, useIsAuthenticated, useUserId } from '@core/context/user';
 import { readBackgroundImage } from '@core/media/read-background-image';
@@ -30,7 +35,13 @@ import { preloadMeetingRuntime } from './browser/meeting-runtime';
 import type { MeetingParticipantsState } from './components/meeting-participants';
 import type { MeetingPageState } from './context/meeting-session';
 import { useMeetingSessionLifecycle } from './context/meeting-session-lifecycle';
+import {
+  meetingConnectMetadata,
+  meetingMayAskConsent,
+  meetingMediaPath,
+} from './core/meeting-media-path';
 import { MeetingPage } from './views/meeting-page';
+import { NativeMeetingCall } from './views/native-meeting-call';
 
 const MeetingDiscussionHost = lazyNamed(
   () => import('./views/meeting-discussion-host'),
@@ -96,6 +107,11 @@ export function MeetingRouteContent(props: {
     }
     return callDiscussionOf(record, callId);
   };
+  /** Present only when the call's discussion is authorized through its channel. */
+  const discussionChannelName = () =>
+    discussion()?.kind === 'channel_thread' && record.isSuccess
+      ? (record.data.channelName ?? undefined)
+      : undefined;
   const discussionAccess = (
     session: { token: string; participantId: string } | undefined
   ): CallDiscussionAccess =>
@@ -103,6 +119,35 @@ export function MeetingRouteContent(props: {
       ? { kind: 'guest', session }
       : { kind: 'member' };
   const [outsideCount, setOutsideCount] = createSignal(0);
+  const renderDiscussion = (
+    panel: CallPanelState,
+    session: { token: string; participantId: string } | undefined
+  ) => (
+    <CallDiscussionContent
+      discussion={discussion}
+      access={discussionAccess(session)}
+      panel={panel}
+      onViewChannel={(channelId) =>
+        navigate(
+          buildSimpleEntityUrl({
+            type: 'channel',
+            id: channelId,
+          })
+        )
+      }
+      onOutsideCountChange={setOutsideCount}
+      host={(panel) => <MeetingDiscussionHost>{panel()}</MeetingDiscussionHost>}
+    />
+  );
+  // Known once a join answers, before the call connects or its page shows.
+  const [mayAskConsent, setMayAskConsent] = createSignal(false);
+  const mediaPath = () =>
+    meetingMediaPath({
+      member: authenticated() === true,
+      channelId: meeting.isSuccess ? meeting.data.channelId : null,
+      nativeIosCalls: isNativeIosCallKitEnabled(),
+      mayAskConsent: mayAskConsent(),
+    });
 
   const source = (): MeetingPageState => {
     if (meeting.isError) return { kind: 'unavailable' };
@@ -151,59 +196,61 @@ export function MeetingRouteContent(props: {
         shareToken: () => props.shareToken,
         isInCall: call.isInCall,
         activeCallId: call.activeCallId,
-        join: (displayName) =>
-          join.mutateAsync({ shareToken: props.shareToken, displayName }),
+        join: async (displayName) => {
+          const credentials = await join.mutateAsync({
+            shareToken: props.shareToken,
+            displayName,
+          });
+          setMayAskConsent(meetingMayAskConsent(credentials));
+          return credentials;
+        },
         release: leaveMeeting,
         connect: (credentials, preferences) =>
           call.meetingSession.connectWithToken(credentials, {
             ...preferences,
-            useBrowserSession: true,
+            ...meetingConnectMetadata(mediaPath(), {
+              callId: credentials.callId,
+              title: meeting.isSuccess ? meeting.data.title : '',
+            }),
           }),
         disconnect: call.meetingSession.disconnect,
+        mediaPath,
+        watchNativeCallEnded: (onEnded) =>
+          mediaPath() === 'native' ? watchNativeCallEnded(onEnded) : () => {},
       }}
       renderCall={(onLeave, name, credentials, copyButton) => (
-        <CallOverlay
-          onLeave={onLeave}
-          localName={name()}
-          accessMode={authenticated() === true ? 'member' : 'guest'}
-          footerLeading={copyButton}
-          showChat={
-            authenticated() === true ||
-            (authenticated() === false && !!credentials())
+        <Show
+          when={mediaPath() === 'browser'}
+          fallback={
+            <NativeMeetingCall
+              onLeave={onLeave}
+              discussion={(panel) => renderDiscussion(panel, credentials())}
+            />
           }
-          showTeamSharing={canShareWithTeam()}
-          sharedWithTeam={
-            record.isSuccess ? record.data.shareWithTeam : undefined
-          }
-          discussion={{
-            label: () =>
-              discussion()?.kind === 'channel_thread' && record.isSuccess
-                ? (record.data.channelName ?? undefined)
-                : undefined,
-            opensByDefault: () =>
-              !isMobile() && discussion()?.kind === 'channel_thread',
-            hasUpdates: () => outsideCount() > 0,
-            render: (panel) => (
-              <CallDiscussionContent
-                discussion={discussion}
-                access={discussionAccess(credentials())}
-                panel={panel}
-                onViewChannel={(channelId) =>
-                  navigate(
-                    buildSimpleEntityUrl({
-                      type: 'channel',
-                      id: channelId,
-                    })
-                  )
-                }
-                onOutsideCountChange={setOutsideCount}
-                host={(panel) => (
-                  <MeetingDiscussionHost>{panel()}</MeetingDiscussionHost>
-                )}
-              />
-            ),
-          }}
-        />
+        >
+          <CallOverlay
+            onLeave={onLeave}
+            localName={name()}
+            accessMode={authenticated() === true ? 'member' : 'guest'}
+            footerLeading={copyButton}
+            showChat={
+              authenticated() === true ||
+              (authenticated() === false && !!credentials())
+            }
+            showTeamSharing={canShareWithTeam()}
+            sharingChannelName={discussionChannelName()}
+            sharedWithTeam={
+              record.isSuccess ? record.data.shareWithTeam : undefined
+            }
+            discussion={{
+              label: discussionChannelName,
+              opensByDefault: () =>
+                !isMobile() && discussion()?.kind === 'channel_thread',
+              hasUpdates: () => outsideCount() > 0,
+              render: (panel) => renderDiscussion(panel, credentials()),
+            }}
+          />
+        </Show>
       )}
     />
   );

@@ -1,4 +1,4 @@
-import { throwOnErr } from '@core/util/result';
+import { ThrownResultError, throwOnErr } from '@core/util/result';
 import { storageServiceClient } from '../client';
 import { fetchPresigned } from './fetchPresigned';
 
@@ -15,9 +15,13 @@ export async function downloadExportedDocument({
     storageServiceClient.exportDocument({ documentId })
   );
   const bytes = await fetchPresigned(exported.presigned_url, 'arrayBuffer');
+  // Keep the codes so callers can tell a dropped connection from a refusal.
   if (bytes.isErr())
-    throw new Error(
-      `Unable to download the exported document: ${bytes.error[0]?.message}`
+    throw new ThrownResultError(
+      bytes.error.map((error) => ({
+        ...error,
+        message: `Unable to download the exported document: ${error.message}`,
+      }))
     );
   return new Uint8Array(bytes.value);
 }

@@ -67,6 +67,13 @@ function desktopCaptureConstraints(sourceId: string): MediaStreamConstraints {
         chromeMediaSource: 'desktop',
         chromeMediaSourceId: sourceId,
         maxFrameRate: 30,
+        // A Retina or 5K display captures at its native size, which costs
+        // the sharer's CPU to encode at 30 fps. Chromium scales the capture
+        // down within these bounds, keeping its aspect ratio; text at 2560
+        // stays sharp. Capping the long side, not a landscape box, keeps
+        // portrait displays and tall windows at full height.
+        maxWidth: 2560,
+        maxHeight: 2560,
       },
     },
   };

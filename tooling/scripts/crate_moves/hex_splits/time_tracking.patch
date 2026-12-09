@@ -1,0 +1,1447 @@
+diff --git a/crates/projects/time_tracking/Cargo.toml b/crates/projects/time_tracking/Cargo.toml
+index 1d2f2dc2a13..31e291ac154 100644
+--- a/crates/projects/time_tracking/Cargo.toml
++++ b/crates/projects/time_tracking/Cargo.toml
+@@ -23,3 +23,7 @@ macro_event_broker = { workspace = true }
+ time_tracking_core = { workspace = true, default-features = false }
+ time_tracking_inbound = { workspace = true, default-features = false, optional = true }
+ time_tracking_outbound = { workspace = true, default-features = false, optional = true }
++
++[package.metadata.cargo-shear]
++# Preserve the original facade dependency activation; the layer crates use the core crates.
++ignored = ["activity", "entity_access", "macro_event_broker"]
+diff --git a/crates/projects/time_tracking/core/Cargo.toml b/crates/projects/time_tracking/core/Cargo.toml
+index 50eeb809838..65facd01d9b 100644
+--- a/crates/projects/time_tracking/core/Cargo.toml
++++ b/crates/projects/time_tracking/core/Cargo.toml
+@@ -6,33 +6,29 @@ version = "0.1.0"
+ 
+ [features]
+ inbound = ["dep:utoipa"]
+-outbound = ["dep:sqlx"]
++outbound = []
++test-utils = []
+ toolset = ["inbound", "dep:schemars"]
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-activity = { workspace = true }
++activity_core = { workspace = true, default-features = false }
+ async-trait = { workspace = true }
+ chrono = { workspace = true, features = ["serde"] }
+ chrono-tz = { workspace = true }
+ csv = { workspace = true }
+-entity_access = { workspace = true, features = ["ports"] }
+-macro_event_broker = { workspace = true }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
++macro_event_broker_core = { workspace = true, default-features = false }
+ macro_event_topics = { workspace = true }
+ macro_user_id = { workspace = true }
+ rootcause = { workspace = true }
+ schemars = { workspace = true, optional = true }
+ serde = { workspace = true }
+-sqlx = { workspace = true, optional = true }
+ thiserror = { workspace = true }
+ tracing = { workspace = true }
+ utoipa = { workspace = true, optional = true }
+ uuid = { workspace = true, features = ["serde", "v7"] }
+ 
+ [dev-dependencies]
+-anyhow = { workspace = true }
+-macro_authorization = { workspace = true, features = ["axum"] }
+-macro_db_migrator = { workspace = true }
+-model_user = { workspace = true }
+ serde_json = { workspace = true }
+ tokio = { workspace = true, features = ["macros", "rt-multi-thread", "sync"] }
+diff --git a/crates/projects/time_tracking/core/src/activity.rs b/crates/projects/time_tracking/core/src/activity.rs
+index a0d6698def4..0b62ec3c108 100644
+--- a/crates/projects/time_tracking/core/src/activity.rs
++++ b/crates/projects/time_tracking/core/src/activity.rs
+@@ -6,8 +6,8 @@
+ #[cfg(test)]
+ mod test;
+ 
+-use activity::domain::models::{TimeLog, TimeLogSource};
+-use activity::{
++use activity_core::models::{TimeLog, TimeLogSource};
++use activity_core::{
+     Action, Activity, ActivitySource, Actor, DomainActivity, EntityType, Ingest, event_time,
+ };
+ use uuid::Uuid;
+diff --git a/crates/projects/time_tracking/core/src/activity/test.rs b/crates/projects/time_tracking/core/src/activity/test.rs
+index 0be6e646e94..a08da2aa352 100644
+--- a/crates/projects/time_tracking/core/src/activity/test.rs
++++ b/crates/projects/time_tracking/core/src/activity/test.rs
+@@ -1,5 +1,5 @@
+-use activity::domain::models::{TimeLog, TimeLogSource};
+-use activity::{Action, Ingest, activity_id};
++use activity_core::models::{TimeLog, TimeLogSource};
++use activity_core::{Action, Ingest, activity_id};
+ use chrono::NaiveDate;
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+ use uuid::Uuid;
+diff --git a/crates/projects/time_tracking/core/src/events.rs b/crates/projects/time_tracking/core/src/events.rs
+index 4645c4b16cc..c657e604a7a 100644
+--- a/crates/projects/time_tracking/core/src/events.rs
++++ b/crates/projects/time_tracking/core/src/events.rs
+@@ -4,7 +4,7 @@
+ //! carries the task's new Time logged. A note is never published.
+ 
+ use chrono::NaiveDate;
+-use macro_event_broker::{Event, MacroEvent, TopicEvent};
++use macro_event_broker_core::{Event, MacroEvent, TopicEvent};
+ use macro_event_topics::MacroTimeEntriesTopic;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/projects/time_tracking/core/src/lib.rs b/crates/projects/time_tracking/core/src/lib.rs
+index 873f191449b..e45c01c0490 100644
+--- a/crates/projects/time_tracking/core/src/lib.rs
++++ b/crates/projects/time_tracking/core/src/lib.rs
+@@ -30,5 +30,8 @@ pub mod report;
+ pub mod report_service;
+ pub mod service;
+ 
+-#[cfg(test)]
+-mod test_support;
++/// Hand-written doubles of the domain's ports, for the family's tests.
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++#[allow(missing_docs)]
++pub mod test_support;
+diff --git a/crates/projects/time_tracking/core/src/models.rs b/crates/projects/time_tracking/core/src/models.rs
+index 7589a45dcf8..16411327c5a 100644
+--- a/crates/projects/time_tracking/core/src/models.rs
++++ b/crates/projects/time_tracking/core/src/models.rs
+@@ -59,11 +59,6 @@ pub fn may_change_entry(entry: &TimeEntry, caller: &MacroUserIdStr<'_>) -> bool
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
+ #[cfg_attr(feature = "inbound", derive(utoipa::ToSchema))]
+ #[cfg_attr(feature = "toolset", derive(schemars::JsonSchema))]
+-#[cfg_attr(feature = "outbound", derive(sqlx::Type))]
+-#[cfg_attr(
+-    feature = "outbound",
+-    sqlx(type_name = "time_entry_source", rename_all = "lowercase")
+-)]
+ #[serde(rename_all = "camelCase")]
+ pub enum TimeEntrySource {
+     /// Typed by a person.
+diff --git a/crates/projects/time_tracking/core/src/report.rs b/crates/projects/time_tracking/core/src/report.rs
+index 8ef8abab915..1d772354790 100644
+--- a/crates/projects/time_tracking/core/src/report.rs
++++ b/crates/projects/time_tracking/core/src/report.rs
+@@ -12,7 +12,7 @@ mod test;
+ use std::{cmp::Ordering, collections::HashMap};
+ 
+ use chrono::NaiveDate;
+-use entity_access::domain::models::{EntityAccessReceipt, ViewAccessLevel};
++use entity_access_core::models::{EntityAccessReceipt, ViewAccessLevel};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+ 
+diff --git a/crates/projects/time_tracking/core/src/report_service.rs b/crates/projects/time_tracking/core/src/report_service.rs
+index e6d710a670d..3e88b8d7e44 100644
+--- a/crates/projects/time_tracking/core/src/report_service.rs
++++ b/crates/projects/time_tracking/core/src/report_service.rs
+@@ -15,7 +15,7 @@ mod test;
+ 
+ use std::sync::Arc;
+ 
+-use entity_access::domain::{models::EntityType, ports::EntityAccessService};
++use entity_access_core::{models::EntityType, ports::EntityAccessService};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use tracing::{Level, field::Empty};
+ use uuid::Uuid;
+diff --git a/crates/projects/time_tracking/core/src/report_service/test.rs b/crates/projects/time_tracking/core/src/report_service/test.rs
+index 88e5503c7ac..f763e350cab 100644
+--- a/crates/projects/time_tracking/core/src/report_service/test.rs
++++ b/crates/projects/time_tracking/core/src/report_service/test.rs
+@@ -4,28 +4,17 @@ use std::{
+ };
+ 
+ use chrono::NaiveDate;
+-use entity_access::domain::models::{AccessLevel, Entity, EntityAccessReceipt, EntityPermission};
+-use macro_db_migrator::MACRO_DB_MIGRATIONS;
+-use sqlx::PgPool;
++use entity_access_core::models::{AccessLevel, Entity, EntityAccessReceipt, EntityPermission};
+ 
+ use super::*;
+ use crate::test_support::{FakeAccess, user};
+ use crate::{
+     ports::ReportFilter,
+-    report::{ExportEntry, ReportTask, SummarySum, TimeGroupKey, TimeGrouping},
++    report::{ExportEntry, ReportTask, SummarySum, TimeGrouping},
+ };
+-use time_tracking_outbound::pg_report_repo::PgTimeReportRepository;
+ 
+-const AUTHOR: &str = "macro|author@example.com";
+-const EDITOR: &str = "macro|editor@example.com";
+ const VIEWER: &str = "macro|viewer@example.com";
+-const QUIET: &str = "macro|quiet@example.com";
+-const OUTSIDER: &str = "macro|outsider@example.com";
+-const FORMER: &str = "macro|former@example.com";
+ const BRIEF: &str = "00000000-0000-0000-0000-0000000000a1";
+-const REVIEW: &str = "00000000-0000-0000-0000-0000000000a2";
+-const HIDDEN: &str = "00000000-0000-0000-0000-0000000000a3";
+-const TRASHED: &str = "00000000-0000-0000-0000-0000000000c1";
+ const PROJECT: &str = "01a1fa5b-0000-7000-8000-000000000001";
+ 
+ /// A project's tasks as a fixed list.
+@@ -56,25 +45,6 @@ fn by_person() -> TimeBreakdown {
+     TimeBreakdown::new(TimeGrouping::Person, Some(TimeGrouping::Task)).unwrap()
+ }
+ 
+-fn person(id: &str) -> TimeGroupKey {
+-    TimeGroupKey::Person { user_id: user(id) }
+-}
+-
+-fn task(id: &str) -> TimeGroupKey {
+-    TimeGroupKey::Task {
+-        task_id: id.to_string(),
+-    }
+-}
+-
+-/// The viewer sees every task but the hidden one.
+-fn viewer_access() -> FakeAccess {
+-    [BRIEF, REVIEW, TRASHED]
+-        .into_iter()
+-        .fold(FakeAccess::default(), |access, task| {
+-            access.grant(VIEWER, task, AccessLevel::View)
+-        })
+-}
+-
+ fn project_receipt(viewer: &str, entity_type: EntityType) -> TimeScope {
+     TimeScope::Project(
+         EntityAccessReceipt::try_new_authenticated_user(
+@@ -91,279 +61,6 @@ fn project_receipt(viewer: &str, entity_type: EntityType) -> TimeScope {
+     )
+ }
+ 
+-fn project_tasks() -> FakeProjects {
+-    FakeProjects([BRIEF, REVIEW, HIDDEN, TRASHED].map(str::to_owned).to_vec())
+-}
+-
+-type PgService = TimeReportServiceImpl<PgTimeReportRepository, FakeAccess, FakeProjects>;
+-
+-fn service(pool: PgPool, access: FakeAccess, projects: FakeProjects) -> PgService {
+-    TimeReportServiceImpl::new(
+-        PgTimeReportRepository::new(pool.clone(), pool),
+-        Arc::new(access),
+-        projects,
+-    )
+-}
+-
+-fn minutes_by_key(totals: &[(TimeGroupKey, u32)], key: &TimeGroupKey) -> Option<u32> {
+-    totals
+-        .iter()
+-        .find(|(found, _)| found == key)
+-        .map(|(_, minutes)| *minutes)
+-}
+-
+-fn group_minutes(summary: &TimeSummary) -> Vec<(TimeGroupKey, u32)> {
+-    summary
+-        .groups
+-        .iter()
+-        .map(|group| (group.key.clone(), group.minutes))
+-        .collect()
+-}
+-
+-#[sqlx::test(
+-    migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../fixtures", scripts("time_reports"))
+-)]
+-async fn team_time_leaves_out_tasks_the_viewer_cannot_see(pool: PgPool) -> anyhow::Result<()> {
+-    let access = viewer_access();
+-    let reports = service(pool, access.clone(), FakeProjects::default());
+-
+-    let summary = reports
+-        .summary(&user(VIEWER), TimeScope::Team, november(), by_person())
+-        .await?;
+-
+-    // The editor's 90 minutes on the hidden task are in neither their row
+-    // nor the total; the outsider and former member are not on the team.
+-    let groups = group_minutes(&summary);
+-    assert_eq!(minutes_by_key(&groups, &person(EDITOR)), Some(165));
+-    assert_eq!(minutes_by_key(&groups, &person(AUTHOR)), Some(90));
+-    assert_eq!(minutes_by_key(&groups, &person(VIEWER)), Some(15));
+-    assert_eq!(minutes_by_key(&groups, &person(QUIET)), Some(0));
+-    assert_eq!(minutes_by_key(&groups, &person(OUTSIDER)), None);
+-    assert_eq!(minutes_by_key(&groups, &person(FORMER)), None);
+-    assert_eq!(summary.total_minutes, 270);
+-    assert_eq!(summary.task_count, 2);
+-    assert_eq!(summary.scope_task_count, None);
+-    assert!(summary.complete);
+-    let editor = summary
+-        .groups
+-        .iter()
+-        .find(|group| group.key == person(EDITOR))
+-        .unwrap();
+-    assert!(editor.rows.iter().all(|row| row.key != task(HIDDEN)));
+-
+-    // One access check, for every task the team logged time on.
+-    assert_eq!(
+-        access.bulk_checks(),
+-        [vec![
+-            BRIEF.to_string(),
+-            REVIEW.to_string(),
+-            HIDDEN.to_string(),
+-            TRASHED.to_string(),
+-        ]]
+-    );
+-    Ok(())
+-}
+-
+-#[sqlx::test(
+-    migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../fixtures", scripts("time_reports"))
+-)]
+-async fn my_time_is_only_mine(pool: PgPool) -> anyhow::Result<()> {
+-    let reports = service(pool, viewer_access(), FakeProjects::default());
+-
+-    let summary = reports
+-        .summary(
+-            &user(VIEWER),
+-            TimeScope::Mine,
+-            november(),
+-            TimeBreakdown::new(TimeGrouping::Task, Some(TimeGrouping::Day))?,
+-        )
+-        .await?;
+-
+-    assert_eq!(summary.total_minutes, 15);
+-    assert_eq!(group_minutes(&summary), [(task(REVIEW), 15)]);
+-    assert_eq!(summary.groups[0].rows.len(), 1);
+-    assert_eq!(summary.then_totals.len(), 1);
+-    Ok(())
+-}
+-
+-#[sqlx::test(
+-    migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../fixtures", scripts("time_reports"))
+-)]
+-async fn a_projects_time_counts_everyone_on_its_visible_live_tasks(
+-    pool: PgPool,
+-) -> anyhow::Result<()> {
+-    let access = viewer_access();
+-    let reports = service(pool, access.clone(), project_tasks());
+-
+-    let summary = reports
+-        .summary(
+-            &user(VIEWER),
+-            project_receipt(VIEWER, EntityType::Initiative),
+-            november(),
+-            by_person(),
+-        )
+-        .await?;
+-
+-    // People who left the team or never joined it count; the hidden and the
+-    // trashed task do not.
+-    let groups = group_minutes(&summary);
+-    assert_eq!(minutes_by_key(&groups, &person(OUTSIDER)), Some(10));
+-    assert_eq!(minutes_by_key(&groups, &person(FORMER)), Some(20));
+-    assert_eq!(minutes_by_key(&groups, &person(EDITOR)), Some(165));
+-    assert_eq!(minutes_by_key(&groups, &person(QUIET)), None);
+-    assert_eq!(summary.total_minutes, 300);
+-    assert_eq!(summary.task_count, 2);
+-    assert_eq!(summary.scope_task_count, Some(2));
+-    assert_eq!(summary.groups[0].key, person(EDITOR));
+-    assert_eq!(access.bulk_checks().len(), 1);
+-    Ok(())
+-}
+-
+-#[sqlx::test(
+-    migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../fixtures", scripts("time_reports"))
+-)]
+-async fn a_project_report_needs_the_callers_own_project_receipt(
+-    pool: PgPool,
+-) -> anyhow::Result<()> {
+-    let reports = service(pool, viewer_access(), project_tasks());
+-
+-    for scope in [
+-        project_receipt(EDITOR, EntityType::Initiative),
+-        project_receipt(VIEWER, EntityType::Document),
+-    ] {
+-        let refused = reports
+-            .summary(&user(VIEWER), scope, november(), by_person())
+-            .await;
+-        assert!(matches!(
+-            refused,
+-            Err(TimeTrackingError::NotFound("project"))
+-        ));
+-    }
+-    Ok(())
+-}
+-
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn a_project_past_the_task_cap_is_read_to_the_cap_and_marked_incomplete(
+-    pool: PgPool,
+-) -> anyhow::Result<()> {
+-    let ids: Vec<String> = (0..=u32::from(MAX_SCOPE_TASKS))
+-        .map(|index| format!("task-{index:05}"))
+-        .collect();
+-    let access = FakeAccess::default();
+-    let reports = service(pool, access.clone(), FakeProjects(ids.clone()));
+-
+-    let summary = reports
+-        .summary(
+-            &user(VIEWER),
+-            project_receipt(VIEWER, EntityType::Initiative),
+-            november(),
+-            by_person(),
+-        )
+-        .await?;
+-
+-    assert!(!summary.complete);
+-    let checks = access.bulk_checks();
+-    assert_eq!(checks.len(), 1);
+-    assert_eq!(checks[0].len(), usize::from(MAX_SCOPE_TASKS));
+-    assert_eq!(checks[0], ids[..usize::from(MAX_SCOPE_TASKS)]);
+-    Ok(())
+-}
+-
+-#[sqlx::test(
+-    migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../fixtures", scripts("time_reports"))
+-)]
+-async fn time_on_more_tasks_than_the_cap_is_read_to_the_cap_and_marked_incomplete(
+-    pool: PgPool,
+-) -> anyhow::Result<()> {
+-    sqlx::query!(
+-        r#"
+-        WITH tasks AS (
+-            SELECT 'cap-' || lpad(g::text, 5, '0') AS id FROM generate_series(0, $1::int) g
+-        ), documents AS (
+-            INSERT INTO "Document" (id, name, "fileType", owner)
+-            SELECT id, 'Capped', 'md', 'macro|viewer@example.com' FROM tasks
+-        ), sub_types AS (
+-            INSERT INTO document_sub_type (document_id, sub_type) SELECT id, 'task' FROM tasks
+-        )
+-        INSERT INTO time_entry (id, task_id, user_id, entry_date, minutes, source)
+-        SELECT gen_random_uuid(), id, 'macro|viewer@example.com', '2026-11-10', 5, 'manual'
+-        FROM tasks
+-        "#,
+-        i32::from(MAX_SCOPE_TASKS),
+-    )
+-    .execute(&pool)
+-    .await?;
+-    let access = FakeAccess::default();
+-    let reports = service(pool, access.clone(), FakeProjects::default());
+-
+-    let summary = reports
+-        .summary(
+-            &user(VIEWER),
+-            TimeScope::Mine,
+-            november(),
+-            TimeBreakdown::new(TimeGrouping::Day, None)?,
+-        )
+-        .await?;
+-
+-    assert!(!summary.complete);
+-    assert_eq!(access.bulk_checks()[0].len(), usize::from(MAX_SCOPE_TASKS));
+-    Ok(())
+-}
+-
+-#[sqlx::test(
+-    migrator = "MACRO_DB_MIGRATIONS",
+-    fixtures(path = "../../../fixtures", scripts("time_reports"))
+-)]
+-async fn an_export_lists_the_visible_entries_of_the_scope(pool: PgPool) -> anyhow::Result<()> {
+-    let reports = service(pool, viewer_access(), project_tasks());
+-
+-    let export = reports
+-        .export(
+-            &user(VIEWER),
+-            project_receipt(VIEWER, EntityType::Initiative),
+-            november(),
+-        )
+-        .await?;
+-
+-    assert_eq!(export.rows, 7);
+-    assert!(export.complete);
+-    let lines: Vec<&str> = export.csv.lines().collect();
+-    assert_eq!(lines[0], "Date,Person,Task,Minutes,Hours,Note,Source");
+-    assert_eq!(
+-        lines[1],
+-        "2026-11-02,author@example.com,Write the brief,60,1.00,Outline,typed"
+-    );
+-    assert!(export.csv.contains("'=Review the brief"));
+-    assert!(export.csv.contains("'-edits"));
+-    assert!(!export.csv.contains("Hidden task"));
+-    assert!(!export.csv.contains("Old task"));
+-    Ok(())
+-}
+-
+-#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+-async fn a_scope_with_nothing_visible_reads_no_entries(pool: PgPool) -> anyhow::Result<()> {
+-    let reports = service(pool, FakeAccess::default(), project_tasks());
+-
+-    let summary = reports
+-        .summary(
+-            &user(VIEWER),
+-            project_receipt(VIEWER, EntityType::Initiative),
+-            november(),
+-            by_person(),
+-        )
+-        .await?;
+-
+-    assert_eq!(summary.total_minutes, 0);
+-    assert_eq!(summary.scope_task_count, Some(0));
+-    assert!(summary.groups.is_empty());
+-    Ok(())
+-}
+-
+ /// Records which copy each read asked for; holds no time.
+ #[derive(Clone, Default)]
+ struct RecordingReports(Arc<Mutex<Vec<ReportRead>>>);
+diff --git a/crates/projects/time_tracking/core/src/service.rs b/crates/projects/time_tracking/core/src/service.rs
+index 7fc1dba8c4e..b4990525692 100644
+--- a/crates/projects/time_tracking/core/src/service.rs
++++ b/crates/projects/time_tracking/core/src/service.rs
+@@ -12,7 +12,7 @@ mod test;
+ 
+ use std::sync::Arc;
+ 
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{AccessError, EditAccessLevel, EntityAccessReceipt, EntityType, ViewAccessLevel},
+     ports::EntityAccessService,
+ };
+@@ -163,7 +163,7 @@ fn repository<E: RepositoryError>(error: E) -> TimeTrackingError {
+     internal(error)
+ }
+ 
+-fn authenticated<T: entity_access::domain::models::RequiredPermission>(
++fn authenticated<T: entity_access_core::models::RequiredPermission>(
+     receipt: &EntityAccessReceipt<T>,
+ ) -> Result<&MacroUserIdStr<'static>, TimeTrackingError> {
+     receipt
+diff --git a/crates/projects/time_tracking/core/src/service/test.rs b/crates/projects/time_tracking/core/src/service/test.rs
+index 791bd48f50a..3cc120949c0 100644
+--- a/crates/projects/time_tracking/core/src/service/test.rs
++++ b/crates/projects/time_tracking/core/src/service/test.rs
+@@ -1,5 +1,5 @@
+ use chrono::{NaiveDate, TimeDelta};
+-use entity_access::domain::models::{AccessLevel, Entity, EntityPermission};
++use entity_access_core::models::{AccessLevel, Entity, EntityPermission};
+ 
+ use super::*;
+ use crate::test_support::{
+diff --git a/crates/projects/time_tracking/core/src/test_support.rs b/crates/projects/time_tracking/core/src/test_support.rs
+index 3cd869db38b..e0b70c54445 100644
+--- a/crates/projects/time_tracking/core/src/test_support.rs
++++ b/crates/projects/time_tracking/core/src/test_support.rs
+@@ -8,7 +8,7 @@ use std::{
+ };
+ 
+ use chrono::{DateTime, TimeZone, Utc};
+-use entity_access::domain::{
++use entity_access_core::{
+     models::{
+         AccessError, AccessLevel, BotAccessScope, BotId, CallChannelInfo, Entity,
+         EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission, TeamRole,
+@@ -31,18 +31,18 @@ use crate::{
+     },
+ };
+ 
+-pub(crate) const AUTHOR: &str = "macro|author@example.com";
+-pub(crate) const EDITOR: &str = "macro|editor@example.com";
+-pub(crate) const VIEWER: &str = "macro|viewer@example.com";
+-pub(crate) const OUTSIDER: &str = "macro|outsider@example.com";
+-pub(crate) const TASK: &str = "00000000-0000-0000-0000-0000000000a1";
+-pub(crate) const OTHER_TASK: &str = "00000000-0000-0000-0000-0000000000a2";
++pub const AUTHOR: &str = "macro|author@example.com";
++pub const EDITOR: &str = "macro|editor@example.com";
++pub const VIEWER: &str = "macro|viewer@example.com";
++pub const OUTSIDER: &str = "macro|outsider@example.com";
++pub const TASK: &str = "00000000-0000-0000-0000-0000000000a1";
++pub const OTHER_TASK: &str = "00000000-0000-0000-0000-0000000000a2";
+ 
+-pub(crate) fn user(id: &str) -> MacroUserIdStr<'static> {
++pub fn user(id: &str) -> MacroUserIdStr<'static> {
+     MacroUserIdStr::parse_from_str(id).unwrap().into_owned()
+ }
+ 
+-pub(crate) fn noon() -> DateTime<Utc> {
++pub fn noon() -> DateTime<Utc> {
+     Utc.with_ymd_and_hms(2026, 11, 20, 12, 0, 0)
+         .single()
+         .unwrap()
+@@ -59,10 +59,10 @@ struct RepoState {
+ 
+ /// An in-memory repository that keeps each task's total as the sum of its entries.
+ #[derive(Clone, Default)]
+-pub(crate) struct FakeRepo(Arc<Mutex<RepoState>>);
++pub struct FakeRepo(Arc<Mutex<RepoState>>);
+ 
+ impl FakeRepo {
+-    pub(crate) fn with_live_tasks(tasks: &[&str]) -> Self {
++    pub fn with_live_tasks(tasks: &[&str]) -> Self {
+         let repo = Self::default();
+         repo.0
+             .lock()
+@@ -72,11 +72,11 @@ impl FakeRepo {
+         repo
+     }
+ 
+-    pub(crate) fn trash(&self, task_id: &str) {
++    pub fn trash(&self, task_id: &str) {
+         self.0.lock().unwrap().live_tasks.remove(task_id);
+     }
+ 
+-    pub(crate) fn put_timer(&self, user_id: &str, timer: RunningTimer) {
++    pub fn put_timer(&self, user_id: &str, timer: RunningTimer) {
+         self.0
+             .lock()
+             .unwrap()
+@@ -85,24 +85,24 @@ impl FakeRepo {
+     }
+ 
+     /// Another device sets the entry's minutes just before the next update.
+-    pub(crate) fn edit_elsewhere_before_next_update(&self, minutes: u16) {
++    pub fn edit_elsewhere_before_next_update(&self, minutes: u16) {
+         self.0.lock().unwrap().edit_before_next_update = Some(minutes);
+     }
+ 
+     /// The next `count` starts find the person's timer changed.
+-    pub(crate) fn change_timer_before_next_starts(&self, count: u8) {
++    pub fn change_timer_before_next_starts(&self, count: u8) {
+         self.0.lock().unwrap().timer_changes_before_start = count;
+     }
+ 
+-    pub(crate) fn stored_timer(&self, user_id: &str) -> Option<RunningTimer> {
++    pub fn stored_timer(&self, user_id: &str) -> Option<RunningTimer> {
+         self.0.lock().unwrap().timers.get(user_id).cloned()
+     }
+ 
+-    pub(crate) fn entry_count(&self) -> usize {
++    pub fn entry_count(&self) -> usize {
+         self.0.lock().unwrap().entries.len()
+     }
+ 
+-    pub(crate) fn total(&self, task_id: &str) -> u32 {
++    pub fn total(&self, task_id: &str) -> u32 {
+         total_of(&self.0.lock().unwrap(), task_id)
+     }
+ }
+@@ -317,13 +317,13 @@ impl TimeTrackingRepository for FakeRepo {
+ /// Access levels per (user, task); anything else is not found. Records the
+ /// documents of each bulk view check.
+ #[derive(Clone, Default)]
+-pub(crate) struct FakeAccess {
++pub struct FakeAccess {
+     grants: Arc<Mutex<HashMap<(String, String), AccessLevel>>>,
+     bulk_checks: Arc<Mutex<Vec<Vec<String>>>>,
+ }
+ 
+ impl FakeAccess {
+-    pub(crate) fn grant(self, user_id: &str, task_id: &str, level: AccessLevel) -> Self {
++    pub fn grant(self, user_id: &str, task_id: &str, level: AccessLevel) -> Self {
+         self.grants
+             .lock()
+             .unwrap()
+@@ -332,7 +332,7 @@ impl FakeAccess {
+     }
+ 
+     /// Author and editor edit both tasks, the viewer views them, the outsider has nothing.
+-    pub(crate) fn team() -> Self {
++    pub fn team() -> Self {
+         let mut access = Self::default();
+         for task in [TASK, OTHER_TASK] {
+             access = access
+@@ -344,7 +344,7 @@ impl FakeAccess {
+     }
+ 
+     /// The documents of each bulk view check, in call order.
+-    pub(crate) fn bulk_checks(&self) -> Vec<Vec<String>> {
++    pub fn bulk_checks(&self) -> Vec<Vec<String>> {
+         self.bulk_checks.lock().unwrap().clone()
+     }
+ }
+@@ -487,7 +487,7 @@ impl EntityAccessService for FakeAccess {
+ }
+ 
+ /// A fixed rollout answer.
+-pub(crate) struct FixedRollout(pub(crate) bool);
++pub struct FixedRollout(pub bool);
+ 
+ #[async_trait::async_trait]
+ impl TimeTrackingRollout for FixedRollout {
+@@ -498,17 +498,17 @@ impl TimeTrackingRollout for FixedRollout {
+ 
+ /// Every published event, in order.
+ #[derive(Clone, Default)]
+-pub(crate) struct RecordingPublisher(Arc<Mutex<Vec<(String, TimeEntryTopicEvent)>>>);
++pub struct RecordingPublisher(Arc<Mutex<Vec<(String, TimeEntryTopicEvent)>>>);
+ 
+ impl RecordingPublisher {
+-    pub(crate) fn published(&self) -> Vec<(String, TimeEntryTopicEvent)> {
++    pub fn published(&self) -> Vec<(String, TimeEntryTopicEvent)> {
+         self.0.lock().unwrap().clone()
+     }
+ }
+ 
+ impl TimeEntryEventPublisher for RecordingPublisher {
+     fn publish(&self, event: TimeEntryMacroEvent) {
+-        use macro_event_broker::MacroEvent;
++        use macro_event_broker_core::MacroEvent;
+         self.0
+             .lock()
+             .unwrap()
+@@ -518,10 +518,10 @@ impl TimeEntryEventPublisher for RecordingPublisher {
+ 
+ /// Every session update sent, in order, with the person it went to.
+ #[derive(Clone, Default)]
+-pub(crate) struct RecordingUpdates(Arc<Mutex<Vec<(String, TimeTrackingChange)>>>);
++pub struct RecordingUpdates(Arc<Mutex<Vec<(String, TimeTrackingChange)>>>);
+ 
+ impl RecordingUpdates {
+-    pub(crate) fn sent(&self) -> Vec<(String, TimeTrackingChange)> {
++    pub fn sent(&self) -> Vec<(String, TimeTrackingChange)> {
+         self.0.lock().unwrap().clone()
+     }
+ }
+@@ -537,14 +537,14 @@ impl TimeTrackingUpdates for RecordingUpdates {
+ 
+ /// A clock the test moves.
+ #[derive(Clone)]
+-pub(crate) struct TestClock(Arc<Mutex<DateTime<Utc>>>);
++pub struct TestClock(Arc<Mutex<DateTime<Utc>>>);
+ 
+ impl TestClock {
+-    pub(crate) fn at(now: DateTime<Utc>) -> Self {
++    pub fn at(now: DateTime<Utc>) -> Self {
+         Self(Arc::new(Mutex::new(now)))
+     }
+ 
+-    pub(crate) fn advance(&self, by: chrono::TimeDelta) {
++    pub fn advance(&self, by: chrono::TimeDelta) {
+         let mut now = self.0.lock().unwrap();
+         *now += by;
+     }
+@@ -555,56 +555,3 @@ impl Clock for TestClock {
+         *self.0.lock().unwrap()
+     }
+ }
+-
+-/// A bearer token is the user id it stands for.
+-#[cfg(feature = "inbound")]
+-#[derive(Clone)]
+-pub(crate) struct BearerIsUser;
+-
+-#[cfg(feature = "inbound")]
+-impl macro_authorization::MacroAuthorizationService for BearerIsUser {
+-    async fn authorize(
+-        &self,
+-        jwt: &str,
+-    ) -> Result<
+-        model_user::UserContext,
+-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+-    > {
+-        if !jwt.starts_with("macro|") {
+-            return Err(rootcause::Report::new(
+-                macro_authorization::MacroAuthorizationError::InvalidCredentials,
+-            ));
+-        }
+-        Ok(model_user::UserContext {
+-            user_id: jwt.to_string(),
+-            fusion_user_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb".to_string(),
+-            permissions: None,
+-            organization_id: None,
+-        })
+-    }
+-
+-    async fn authorize_identity(
+-        &self,
+-        jwt: &str,
+-    ) -> Result<
+-        macro_authorization::ValidatedCredential,
+-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+-    > {
+-        self.authorize(jwt)
+-            .await
+-            .map(macro_authorization::ValidatedCredential::session)
+-    }
+-
+-    async fn authorize_internal(
+-        &self,
+-        _provided_key: &str,
+-        _claims: macro_authorization::InternalIdentityClaims,
+-    ) -> Result<
+-        Option<model_user::UserContext>,
+-        rootcause::Report<macro_authorization::MacroAuthorizationError>,
+-    > {
+-        Err(rootcause::Report::new(
+-            macro_authorization::MacroAuthorizationError::InvalidCredentials,
+-        ))
+-    }
+-}
+diff --git a/crates/projects/time_tracking/inbound/Cargo.toml b/crates/projects/time_tracking/inbound/Cargo.toml
+index acea04e46b6..86700f337a0 100644
+--- a/crates/projects/time_tracking/inbound/Cargo.toml
++++ b/crates/projects/time_tracking/inbound/Cargo.toml
+@@ -30,6 +30,9 @@ utoipa = { workspace = true }
+ uuid = { workspace = true, features = ["serde", "v7"] }
+ 
+ [dev-dependencies]
++model_user = { workspace = true }
++rootcause = { workspace = true }
++time_tracking_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ http-body-util = { workspace = true }
+ macro_user_id = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crates/projects/time_tracking/inbound/src/axum_router/test.rs b/crates/projects/time_tracking/inbound/src/axum_router/test.rs
+index b5da6ceea06..d9f356cbe9d 100644
+--- a/crates/projects/time_tracking/inbound/src/axum_router/test.rs
++++ b/crates/projects/time_tracking/inbound/src/axum_router/test.rs
+@@ -8,9 +8,10 @@ use serde_json::{Value, json};
+ use tower::ServiceExt;
+ 
+ use super::*;
++use crate::test_support::BearerIsUser;
+ use time_tracking_core::service::TimeTrackingServiceImpl;
+ use time_tracking_core::test_support::{
+-    AUTHOR, BearerIsUser, EDITOR, FakeAccess, FakeRepo, FixedRollout, OUTSIDER, RecordingPublisher,
++    AUTHOR, EDITOR, FakeAccess, FakeRepo, FixedRollout, OUTSIDER, RecordingPublisher,
+     RecordingUpdates, TASK, TestClock, VIEWER, noon,
+ };
+ 
+diff --git a/crates/projects/time_tracking/inbound/src/lib.rs b/crates/projects/time_tracking/inbound/src/lib.rs
+index 308eed4c893..7f42531c52f 100644
+--- a/crates/projects/time_tracking/inbound/src/lib.rs
++++ b/crates/projects/time_tracking/inbound/src/lib.rs
+@@ -5,6 +5,8 @@
+ 
+ pub mod axum_router;
+ pub mod report_router;
++#[cfg(test)]
++mod test_support;
+ 
+ #[cfg(feature = "toolset")]
+ pub mod toolset;
+diff --git a/crates/projects/time_tracking/inbound/src/report_router/test.rs b/crates/projects/time_tracking/inbound/src/report_router/test.rs
+index 0bc3b4267e8..0f21b9c00f3 100644
+--- a/crates/projects/time_tracking/inbound/src/report_router/test.rs
++++ b/crates/projects/time_tracking/inbound/src/report_router/test.rs
+@@ -11,7 +11,8 @@ use serde_json::Value;
+ use tower::ServiceExt;
+ 
+ use super::*;
+-use time_tracking_core::test_support::{BearerIsUser, FakeAccess, VIEWER};
++use crate::test_support::BearerIsUser;
++use time_tracking_core::test_support::{FakeAccess, VIEWER};
+ 
+ const PROJECT: &str = "01a1fa5b-0000-7000-8000-000000000001";
+ 
+diff --git a/crates/projects/time_tracking/inbound/src/test_support.rs b/crates/projects/time_tracking/inbound/src/test_support.rs
+new file mode 100644
+index 00000000000..6463951c043
+--- /dev/null
++++ b/crates/projects/time_tracking/inbound/src/test_support.rs
+@@ -0,0 +1,52 @@
++//! Test doubles for the inbound adapters.
++
++/// A bearer token is the user id it stands for.
++#[derive(Clone)]
++pub(crate) struct BearerIsUser;
++
++impl macro_authorization::MacroAuthorizationService for BearerIsUser {
++    async fn authorize(
++        &self,
++        jwt: &str,
++    ) -> Result<
++        model_user::UserContext,
++        rootcause::Report<macro_authorization::MacroAuthorizationError>,
++    > {
++        if !jwt.starts_with("macro|") {
++            return Err(rootcause::Report::new(
++                macro_authorization::MacroAuthorizationError::InvalidCredentials,
++            ));
++        }
++        Ok(model_user::UserContext {
++            user_id: jwt.to_string(),
++            fusion_user_id: "bbbbbbbb-bbbb-bbbb-bbbb-bbbbbbbbbbbb".to_string(),
++            permissions: None,
++            organization_id: None,
++        })
++    }
++
++    async fn authorize_identity(
++        &self,
++        jwt: &str,
++    ) -> Result<
++        macro_authorization::ValidatedCredential,
++        rootcause::Report<macro_authorization::MacroAuthorizationError>,
++    > {
++        self.authorize(jwt)
++            .await
++            .map(macro_authorization::ValidatedCredential::session)
++    }
++
++    async fn authorize_internal(
++        &self,
++        _provided_key: &str,
++        _claims: macro_authorization::InternalIdentityClaims,
++    ) -> Result<
++        Option<model_user::UserContext>,
++        rootcause::Report<macro_authorization::MacroAuthorizationError>,
++    > {
++        Err(rootcause::Report::new(
++            macro_authorization::MacroAuthorizationError::InvalidCredentials,
++        ))
++    }
++}
+diff --git a/crates/projects/time_tracking/outbound/Cargo.toml b/crates/projects/time_tracking/outbound/Cargo.toml
+index 951625f2b08..3a41e411d5a 100644
+--- a/crates/projects/time_tracking/outbound/Cargo.toml
++++ b/crates/projects/time_tracking/outbound/Cargo.toml
+@@ -26,6 +26,8 @@ tracing = { workspace = true }
+ uuid = { workspace = true, features = ["serde", "v7"] }
+ 
+ [dev-dependencies]
++entity_access_core = { workspace = true, default-features = false }
++time_tracking_core = { workspace = true, default-features = false, features = ["test-utils"] }
+ anyhow = { workspace = true }
+ macro_db_migrator = { workspace = true }
+ serde_json = { workspace = true }
+diff --git a/crates/projects/time_tracking/outbound/src/lib.rs b/crates/projects/time_tracking/outbound/src/lib.rs
+index 68c3e08b6b3..77d0e39cad3 100644
+--- a/crates/projects/time_tracking/outbound/src/lib.rs
++++ b/crates/projects/time_tracking/outbound/src/lib.rs
+@@ -10,3 +10,4 @@ pub mod pg_report_repo;
+ pub mod pg_time_repo;
+ pub mod project_tasks;
+ pub mod rollout;
++mod source;
+diff --git a/crates/projects/time_tracking/outbound/src/pg_report_repo.rs b/crates/projects/time_tracking/outbound/src/pg_report_repo.rs
+index e8b91a709da..05ac67cde0e 100644
+--- a/crates/projects/time_tracking/outbound/src/pg_report_repo.rs
++++ b/crates/projects/time_tracking/outbound/src/pg_report_repo.rs
+@@ -8,6 +8,8 @@
+ //! [`ReportRead::Latest`] reads the primary; [`ReportRead::MayLag`] reads the
+ //! replica, which can be seconds behind.
+ 
++#[cfg(test)]
++mod service_test;
+ #[cfg(test)]
+ mod test;
+ 
+@@ -15,8 +17,8 @@ use chrono::NaiveDate;
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+ use sqlx::{PgPool, Postgres, Transaction};
+ 
++use crate::source::TimeEntrySource;
+ use time_tracking_core::{
+-    models::TimeEntrySource,
+     ports::{ReportFilter, ReportRead, TimeReportRepository},
+     report::{
+         ExportEntry, ReportTask, SummarySum, TimeBreakdown, TimeGroupKey, TimeGrouping, TimePeriod,
+@@ -186,7 +188,7 @@ impl TryFrom<ExportRow> for ExportEntry {
+             minutes: u16::try_from(row.minutes)
+                 .map_err(|_| PgTimeReportError::InvalidRow(format!("minutes {}", row.minutes)))?,
+             note: row.note,
+-            source: row.source,
++            source: row.source.into(),
+         })
+     }
+ }
+@@ -314,7 +316,7 @@ impl TimeReportRepository for PgTimeReportRepository {
+             None => {
+                 sqlx::query_file_as!(
+                     SumRow,
+-                    "src/outbound/pg_report_repo/summary_of_tasks.sql",
++                    "src/pg_report_repo/summary_of_tasks.sql",
+                     filter.task_ids,
+                     filter.period.from(),
+                     filter.period.to(),
+@@ -327,7 +329,7 @@ impl TimeReportRepository for PgTimeReportRepository {
+             Some(people) => {
+                 sqlx::query_file_as!(
+                     SumRow,
+-                    "src/outbound/pg_report_repo/summary_of_people.sql",
++                    "src/pg_report_repo/summary_of_people.sql",
+                     filter.task_ids,
+                     filter.period.from(),
+                     filter.period.to(),
+diff --git a/crates/projects/time_tracking/outbound/src/pg_report_repo/service_test.rs b/crates/projects/time_tracking/outbound/src/pg_report_repo/service_test.rs
+new file mode 100644
+index 00000000000..fcaf4a1f1bb
+--- /dev/null
++++ b/crates/projects/time_tracking/outbound/src/pg_report_repo/service_test.rs
+@@ -0,0 +1,372 @@
++//! The report service over the Postgres report repository.
++
++use std::{convert::Infallible, sync::Arc};
++
++use chrono::NaiveDate;
++use entity_access_core::models::{
++    AccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType,
++};
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
++use sqlx::PgPool;
++
++use time_tracking_core::{
++    models::TimeTrackingError,
++    ports::ProjectTasks,
++    report::{
++        MAX_SCOPE_TASKS, TimeBreakdown, TimeGroupKey, TimeGrouping, TimePeriod, TimeScope,
++        TimeSummary,
++    },
++    report_service::{TimeReportService, TimeReportServiceImpl},
++    test_support::{FakeAccess, user},
++};
++use uuid::Uuid;
++
++use crate::pg_report_repo::PgTimeReportRepository;
++
++const AUTHOR: &str = "macro|author@example.com";
++const EDITOR: &str = "macro|editor@example.com";
++const VIEWER: &str = "macro|viewer@example.com";
++const QUIET: &str = "macro|quiet@example.com";
++const OUTSIDER: &str = "macro|outsider@example.com";
++const FORMER: &str = "macro|former@example.com";
++const BRIEF: &str = "00000000-0000-0000-0000-0000000000a1";
++const REVIEW: &str = "00000000-0000-0000-0000-0000000000a2";
++const HIDDEN: &str = "00000000-0000-0000-0000-0000000000a3";
++const TRASHED: &str = "00000000-0000-0000-0000-0000000000c1";
++const PROJECT: &str = "01a1fa5b-0000-7000-8000-000000000001";
++
++/// A project's tasks as a fixed list.
++#[derive(Clone, Default)]
++struct FakeProjects(Vec<String>);
++
++impl ProjectTasks for FakeProjects {
++    type Err = Infallible;
++
++    async fn project_task_ids(
++        &self,
++        _project_id: Uuid,
++        limit: u16,
++    ) -> Result<Vec<String>, Self::Err> {
++        Ok(self.0.iter().take(usize::from(limit)).cloned().collect())
++    }
++}
++
++fn day(date: u32) -> NaiveDate {
++    NaiveDate::from_ymd_opt(2026, 11, date).unwrap()
++}
++
++fn november() -> TimePeriod {
++    TimePeriod::new(day(1), day(30)).unwrap()
++}
++
++fn by_person() -> TimeBreakdown {
++    TimeBreakdown::new(TimeGrouping::Person, Some(TimeGrouping::Task)).unwrap()
++}
++
++fn person(id: &str) -> TimeGroupKey {
++    TimeGroupKey::Person { user_id: user(id) }
++}
++
++fn task(id: &str) -> TimeGroupKey {
++    TimeGroupKey::Task {
++        task_id: id.to_string(),
++    }
++}
++
++/// The viewer sees every task but the hidden one.
++fn viewer_access() -> FakeAccess {
++    [BRIEF, REVIEW, TRASHED]
++        .into_iter()
++        .fold(FakeAccess::default(), |access, task| {
++            access.grant(VIEWER, task, AccessLevel::View)
++        })
++}
++
++fn project_receipt(viewer: &str, entity_type: EntityType) -> TimeScope {
++    TimeScope::Project(
++        EntityAccessReceipt::try_new_authenticated_user(
++            user(viewer),
++            Entity {
++                entity_id: PROJECT.to_string(),
++                entity_type,
++            },
++            EntityPermission::AccessLevel {
++                access_level: AccessLevel::View,
++            },
++        )
++        .unwrap(),
++    )
++}
++
++fn project_tasks() -> FakeProjects {
++    FakeProjects([BRIEF, REVIEW, HIDDEN, TRASHED].map(str::to_owned).to_vec())
++}
++
++type PgService = TimeReportServiceImpl<PgTimeReportRepository, FakeAccess, FakeProjects>;
++
++fn service(pool: PgPool, access: FakeAccess, projects: FakeProjects) -> PgService {
++    TimeReportServiceImpl::new(
++        PgTimeReportRepository::new(pool.clone(), pool),
++        Arc::new(access),
++        projects,
++    )
++}
++
++fn minutes_by_key(totals: &[(TimeGroupKey, u32)], key: &TimeGroupKey) -> Option<u32> {
++    totals
++        .iter()
++        .find(|(found, _)| found == key)
++        .map(|(_, minutes)| *minutes)
++}
++
++fn group_minutes(summary: &TimeSummary) -> Vec<(TimeGroupKey, u32)> {
++    summary
++        .groups
++        .iter()
++        .map(|group| (group.key.clone(), group.minutes))
++        .collect()
++}
++
++#[sqlx::test(
++    migrator = "MACRO_DB_MIGRATIONS",
++    fixtures(path = "../../../fixtures", scripts("time_reports"))
++)]
++async fn team_time_leaves_out_tasks_the_viewer_cannot_see(pool: PgPool) -> anyhow::Result<()> {
++    let access = viewer_access();
++    let reports = service(pool, access.clone(), FakeProjects::default());
++
++    let summary = reports
++        .summary(&user(VIEWER), TimeScope::Team, november(), by_person())
++        .await?;
++
++    // The editor's 90 minutes on the hidden task are in neither their row
++    // nor the total; the outsider and former member are not on the team.
++    let groups = group_minutes(&summary);
++    assert_eq!(minutes_by_key(&groups, &person(EDITOR)), Some(165));
++    assert_eq!(minutes_by_key(&groups, &person(AUTHOR)), Some(90));
++    assert_eq!(minutes_by_key(&groups, &person(VIEWER)), Some(15));
++    assert_eq!(minutes_by_key(&groups, &person(QUIET)), Some(0));
++    assert_eq!(minutes_by_key(&groups, &person(OUTSIDER)), None);
++    assert_eq!(minutes_by_key(&groups, &person(FORMER)), None);
++    assert_eq!(summary.total_minutes, 270);
++    assert_eq!(summary.task_count, 2);
++    assert_eq!(summary.scope_task_count, None);
++    assert!(summary.complete);
++    let editor = summary
++        .groups
++        .iter()
++        .find(|group| group.key == person(EDITOR))
++        .unwrap();
++    assert!(editor.rows.iter().all(|row| row.key != task(HIDDEN)));
++
++    // One access check, for every task the team logged time on.
++    assert_eq!(
++        access.bulk_checks(),
++        [vec![
++            BRIEF.to_string(),
++            REVIEW.to_string(),
++            HIDDEN.to_string(),
++            TRASHED.to_string(),
++        ]]
++    );
++    Ok(())
++}
++
++#[sqlx::test(
++    migrator = "MACRO_DB_MIGRATIONS",
++    fixtures(path = "../../../fixtures", scripts("time_reports"))
++)]
++async fn my_time_is_only_mine(pool: PgPool) -> anyhow::Result<()> {
++    let reports = service(pool, viewer_access(), FakeProjects::default());
++
++    let summary = reports
++        .summary(
++            &user(VIEWER),
++            TimeScope::Mine,
++            november(),
++            TimeBreakdown::new(TimeGrouping::Task, Some(TimeGrouping::Day))?,
++        )
++        .await?;
++
++    assert_eq!(summary.total_minutes, 15);
++    assert_eq!(group_minutes(&summary), [(task(REVIEW), 15)]);
++    assert_eq!(summary.groups[0].rows.len(), 1);
++    assert_eq!(summary.then_totals.len(), 1);
++    Ok(())
++}
++
++#[sqlx::test(
++    migrator = "MACRO_DB_MIGRATIONS",
++    fixtures(path = "../../../fixtures", scripts("time_reports"))
++)]
++async fn a_projects_time_counts_everyone_on_its_visible_live_tasks(
++    pool: PgPool,
++) -> anyhow::Result<()> {
++    let access = viewer_access();
++    let reports = service(pool, access.clone(), project_tasks());
++
++    let summary = reports
++        .summary(
++            &user(VIEWER),
++            project_receipt(VIEWER, EntityType::Initiative),
++            november(),
++            by_person(),
++        )
++        .await?;
++
++    // People who left the team or never joined it count; the hidden and the
++    // trashed task do not.
++    let groups = group_minutes(&summary);
++    assert_eq!(minutes_by_key(&groups, &person(OUTSIDER)), Some(10));
++    assert_eq!(minutes_by_key(&groups, &person(FORMER)), Some(20));
++    assert_eq!(minutes_by_key(&groups, &person(EDITOR)), Some(165));
++    assert_eq!(minutes_by_key(&groups, &person(QUIET)), None);
++    assert_eq!(summary.total_minutes, 300);
++    assert_eq!(summary.task_count, 2);
++    assert_eq!(summary.scope_task_count, Some(2));
++    assert_eq!(summary.groups[0].key, person(EDITOR));
++    assert_eq!(access.bulk_checks().len(), 1);
++    Ok(())
++}
++
++#[sqlx::test(
++    migrator = "MACRO_DB_MIGRATIONS",
++    fixtures(path = "../../../fixtures", scripts("time_reports"))
++)]
++async fn a_project_report_needs_the_callers_own_project_receipt(
++    pool: PgPool,
++) -> anyhow::Result<()> {
++    let reports = service(pool, viewer_access(), project_tasks());
++
++    for scope in [
++        project_receipt(EDITOR, EntityType::Initiative),
++        project_receipt(VIEWER, EntityType::Document),
++    ] {
++        let refused = reports
++            .summary(&user(VIEWER), scope, november(), by_person())
++            .await;
++        assert!(matches!(
++            refused,
++            Err(TimeTrackingError::NotFound("project"))
++        ));
++    }
++    Ok(())
++}
++
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn a_project_past_the_task_cap_is_read_to_the_cap_and_marked_incomplete(
++    pool: PgPool,
++) -> anyhow::Result<()> {
++    let ids: Vec<String> = (0..=u32::from(MAX_SCOPE_TASKS))
++        .map(|index| format!("task-{index:05}"))
++        .collect();
++    let access = FakeAccess::default();
++    let reports = service(pool, access.clone(), FakeProjects(ids.clone()));
++
++    let summary = reports
++        .summary(
++            &user(VIEWER),
++            project_receipt(VIEWER, EntityType::Initiative),
++            november(),
++            by_person(),
++        )
++        .await?;
++
++    assert!(!summary.complete);
++    let checks = access.bulk_checks();
++    assert_eq!(checks.len(), 1);
++    assert_eq!(checks[0].len(), usize::from(MAX_SCOPE_TASKS));
++    assert_eq!(checks[0], ids[..usize::from(MAX_SCOPE_TASKS)]);
++    Ok(())
++}
++
++#[sqlx::test(
++    migrator = "MACRO_DB_MIGRATIONS",
++    fixtures(path = "../../../fixtures", scripts("time_reports"))
++)]
++async fn time_on_more_tasks_than_the_cap_is_read_to_the_cap_and_marked_incomplete(
++    pool: PgPool,
++) -> anyhow::Result<()> {
++    sqlx::query!(
++        r#"
++        WITH tasks AS (
++            SELECT 'cap-' || lpad(g::text, 5, '0') AS id FROM generate_series(0, $1::int) g
++        ), documents AS (
++            INSERT INTO "Document" (id, name, "fileType", owner)
++            SELECT id, 'Capped', 'md', 'macro|viewer@example.com' FROM tasks
++        ), sub_types AS (
++            INSERT INTO document_sub_type (document_id, sub_type) SELECT id, 'task' FROM tasks
++        )
++        INSERT INTO time_entry (id, task_id, user_id, entry_date, minutes, source)
++        SELECT gen_random_uuid(), id, 'macro|viewer@example.com', '2026-11-10', 5, 'manual'
++        FROM tasks
++        "#,
++        i32::from(MAX_SCOPE_TASKS),
++    )
++    .execute(&pool)
++    .await?;
++    let access = FakeAccess::default();
++    let reports = service(pool, access.clone(), FakeProjects::default());
++
++    let summary = reports
++        .summary(
++            &user(VIEWER),
++            TimeScope::Mine,
++            november(),
++            TimeBreakdown::new(TimeGrouping::Day, None)?,
++        )
++        .await?;
++
++    assert!(!summary.complete);
++    assert_eq!(access.bulk_checks()[0].len(), usize::from(MAX_SCOPE_TASKS));
++    Ok(())
++}
++
++#[sqlx::test(
++    migrator = "MACRO_DB_MIGRATIONS",
++    fixtures(path = "../../../fixtures", scripts("time_reports"))
++)]
++async fn an_export_lists_the_visible_entries_of_the_scope(pool: PgPool) -> anyhow::Result<()> {
++    let reports = service(pool, viewer_access(), project_tasks());
++
++    let export = reports
++        .export(
++            &user(VIEWER),
++            project_receipt(VIEWER, EntityType::Initiative),
++            november(),
++        )
++        .await?;
++
++    assert_eq!(export.rows, 7);
++    assert!(export.complete);
++    let lines: Vec<&str> = export.csv.lines().collect();
++    assert_eq!(lines[0], "Date,Person,Task,Minutes,Hours,Note,Source");
++    assert_eq!(
++        lines[1],
++        "2026-11-02,author@example.com,Write the brief,60,1.00,Outline,typed"
++    );
++    assert!(export.csv.contains("'=Review the brief"));
++    assert!(export.csv.contains("'-edits"));
++    assert!(!export.csv.contains("Hidden task"));
++    assert!(!export.csv.contains("Old task"));
++    Ok(())
++}
++
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
++async fn a_scope_with_nothing_visible_reads_no_entries(pool: PgPool) -> anyhow::Result<()> {
++    let reports = service(pool, FakeAccess::default(), project_tasks());
++
++    let summary = reports
++        .summary(
++            &user(VIEWER),
++            project_receipt(VIEWER, EntityType::Initiative),
++            november(),
++            by_person(),
++        )
++        .await?;
++
++    assert_eq!(summary.total_minutes, 0);
++    assert_eq!(summary.scope_task_count, Some(0));
++    assert!(summary.groups.is_empty());
++    Ok(())
++}
+diff --git a/crates/projects/time_tracking/outbound/src/pg_report_repo/test.rs b/crates/projects/time_tracking/outbound/src/pg_report_repo/test.rs
+index 9b4e251062f..ec843316676 100644
+--- a/crates/projects/time_tracking/outbound/src/pg_report_repo/test.rs
++++ b/crates/projects/time_tracking/outbound/src/pg_report_repo/test.rs
+@@ -1,6 +1,7 @@
+ use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ 
+ use super::*;
++use time_tracking_core::models::TimeEntrySource;
+ 
+ const AUTHOR: &str = "macro|author@example.com";
+ const EDITOR: &str = "macro|editor@example.com";
+diff --git a/crates/projects/time_tracking/outbound/src/pg_time_repo.rs b/crates/projects/time_tracking/outbound/src/pg_time_repo.rs
+index a095ca7b597..224677f45e4 100644
+--- a/crates/projects/time_tracking/outbound/src/pg_time_repo.rs
++++ b/crates/projects/time_tracking/outbound/src/pg_time_repo.rs
+@@ -22,10 +22,11 @@ use sqlx::{PgPool, Postgres, Transaction};
+ use system_properties::time_logged;
+ use uuid::Uuid;
+ 
++use crate::source::TimeEntrySource;
+ use time_tracking_core::{
+     models::{
+         EntryValues, LoggedTime, NewEntryRow, RunningTimer, TimeEntry, TimeEntryCursor,
+-        TimeEntrySource,
++        TimeEntrySource as DomainTimeEntrySource,
+     },
+     ports::{
+         DeleteEntryOutcome, InsertEntryOutcome, RepositoryError, StartTimerOutcome,
+@@ -202,7 +203,7 @@ impl TryFrom<EntryRow> for TimeEntry {
+             note: row.note,
+             started_at: row.started_at,
+             ended_at: row.ended_at,
+-            source: row.source,
++            source: row.source.into(),
+             created_at: row.created_at,
+             updated_at: row.updated_at,
+         })
+@@ -295,7 +296,7 @@ async fn insert_row(
+         values.note,
+         values.span.map(|span| span.started_at),
+         values.span.map(|span| span.ended_at),
+-        row.source as TimeEntrySource,
++        TimeEntrySource::from(row.source) as TimeEntrySource,
+     )
+     .fetch_optional(&mut **tx)
+     .await?
+@@ -321,7 +322,7 @@ impl PgTimeTrackingRepository {
+                     Some(entry)
+                         if entry.user_id == row.user_id
+                             && entry.task_id == row.task_id
+-                            && entry.source == TimeEntrySource::Timer =>
++                            && entry.source == DomainTimeEntrySource::Timer =>
+                     {
+                         entry
+                     }
+diff --git a/crates/projects/time_tracking/outbound/src/pg_time_repo/test.rs b/crates/projects/time_tracking/outbound/src/pg_time_repo/test.rs
+index f11c2f91abe..477d7be663a 100644
+--- a/crates/projects/time_tracking/outbound/src/pg_time_repo/test.rs
++++ b/crates/projects/time_tracking/outbound/src/pg_time_repo/test.rs
+@@ -6,6 +6,7 @@ use tokio::sync::oneshot;
+ 
+ use super::*;
+ use time_tracking_core::models::EntrySpan;
++use time_tracking_core::models::TimeEntrySource;
+ 
+ const AUTHOR: &str = "macro|author@example.com";
+ const EDITOR: &str = "macro|editor@example.com";
+diff --git a/crates/projects/time_tracking/outbound/src/source.rs b/crates/projects/time_tracking/outbound/src/source.rs
+new file mode 100644
+index 00000000000..09ec5c4e90f
+--- /dev/null
++++ b/crates/projects/time_tracking/outbound/src/source.rs
+@@ -0,0 +1,33 @@
++//! The Postgres `time_entry_source` enum, mirroring the domain's
++//! [`time_tracking_core::models::TimeEntrySource`] so the core carries no
++//! SQLx derive. Queries name it `TimeEntrySource`, so it keeps that name.
++
++use time_tracking_core::models::TimeEntrySource as DomainTimeEntrySource;
++
++/// How a time entry was made, as stored.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, sqlx::Type)]
++#[sqlx(type_name = "time_entry_source", rename_all = "lowercase")]
++pub(crate) enum TimeEntrySource {
++    /// Typed by a person.
++    Manual,
++    /// Saved when a timer stopped.
++    Timer,
++}
++
++impl From<TimeEntrySource> for DomainTimeEntrySource {
++    fn from(source: TimeEntrySource) -> Self {
++        match source {
++            TimeEntrySource::Manual => Self::Manual,
++            TimeEntrySource::Timer => Self::Timer,
++        }
++    }
++}
++
++impl From<DomainTimeEntrySource> for TimeEntrySource {
++    fn from(source: DomainTimeEntrySource) -> Self {
++        match source {
++            DomainTimeEntrySource::Manual => Self::Manual,
++            DomainTimeEntrySource::Timer => Self::Timer,
++        }
++    }
++}

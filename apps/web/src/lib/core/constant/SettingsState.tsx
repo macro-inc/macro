@@ -1,18 +1,28 @@
-import { DEFAULT_ROUTE } from '@app/constants/defaultRoute';
 import { useMobileSettings } from '@app/features/settings/context/mobile-settings';
 import { routeParams, type SplitLocation } from '@app/lib/split-router';
 import { paneRootMatch, paneRoute } from '@app/routes/app-route';
 import { globalSplitManager } from '@app/signal/splitLayout';
+import { defaultPage } from '@components/app/sidebar-next/default-page';
 import { useSplitLayout } from '@components/app/split-layout/layout';
+import type { SplitContent } from '@components/app/split-layout/layoutManager';
+import { hotkeyScopeTree, setActiveScope } from '@core/hotkey/state';
 import { isMobile } from '@core/mobile/isMobile';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import { activeTabId, setActiveTabId } from '@core/signal/settingsTab';
+import {
+  activeTabId,
+  type SettingsTarget,
+  setActiveTabId,
+  setSettingsTarget,
+  settingsTarget,
+} from '@core/signal/settingsTab';
 import { useNavigate } from '@solidjs/router';
 import { createMemo, onCleanup } from 'solid-js';
 import { settingsTabToSlug } from './settingsTabsConfig';
 
 export type SettingsTab =
   | 'Calendar'
+  | 'Calls'
+  | 'Tasks'
   | 'Account'
   | 'API Keys'
   | 'Account Managers'
@@ -26,8 +36,8 @@ export type SettingsTab =
   | 'AI Memory'
   | 'Inbox'
   | 'Shortcuts'
-  | 'Mobile App'
-  | 'Desktop App'
+  | 'Downloads'
+  | 'Native App'
   | 'Agent'
   | 'Agents'
   | 'Routines'
@@ -41,6 +51,9 @@ export type SettingsTab =
   | 'Email'
   | 'GitHub'
   | 'Admin';
+
+const isSettingsContent = (content: SplitContent) =>
+  content.type === 'component' && content.id === 'settings';
 
 export const useSettingsState = () => {
   const mobileSettings = useMobileSettings();
@@ -58,11 +71,9 @@ export const useSettingsState = () => {
 
     if (!splitManager) return undefined;
 
-    return splitManager.splits().find((split) => {
-      const content = split.content;
-
-      return content.type === 'component' && content.id === 'settings';
-    });
+    return splitManager
+      .splits()
+      .find((split) => isSettingsContent(split.content));
   };
 
   const splitOpen = createMemo(() => getSettingsSplit() !== undefined);
@@ -112,8 +123,17 @@ export const useSettingsState = () => {
       const settingsPanel = document.querySelector<HTMLElement>(
         `[data-split-id="${settingsSplit.id}"] [data-settings-panel]`
       );
+      if (!settingsPanel) return;
 
-      settingsPanel?.focus({ preventScroll: true });
+      if (settingsTarget()) {
+        const scopeId = settingsPanel.getAttribute('data-hotkey-scope');
+        if (scopeId && hotkeyScopeTree.has(scopeId)) {
+          setActiveScope(scopeId);
+        }
+        return;
+      }
+
+      settingsPanel.focus({ preventScroll: true });
     }, 10);
   };
 
@@ -121,7 +141,9 @@ export const useSettingsState = () => {
   // Desktop treats settings like any other sidebar view: an already-open
   // settings split is retargeted and brought forward, otherwise settings opens
   // in the active split, defaulting to Account.
-  const openSettings = (tab?: SettingsTab) => {
+  const openSettings = (tab?: SettingsTab, target?: SettingsTarget) => {
+    clearTimeout(focusTimer);
+    setSettingsTarget(target ? { ...target } : undefined);
     if (isMobile()) {
       mobileSettings.openSettings(tab);
 
@@ -153,6 +175,7 @@ export const useSettingsState = () => {
     tab: SettingsTab,
     navigateTab?: (tab: SettingsTab) => void
   ) => {
+    setSettingsTarget(undefined);
     if (isMobile()) {
       mobileSettings.selectPage(tab);
 
@@ -170,6 +193,7 @@ export const useSettingsState = () => {
 
   // Opt-in: open settings in a new split beside the current one.
   const openSettingsInSplit = (activeTabId?: SettingsTab) => {
+    setSettingsTarget(undefined);
     if (isMobile()) {
       openSettings(activeTabId);
 
@@ -192,8 +216,10 @@ export const useSettingsState = () => {
   };
 
   // A settings split shared with others is dismissed; a sole one steps back to
-  // whatever the user had open before, like any other view.
+  // whatever the user had open before settings. Each settings page visited is
+  // its own history entry, so skip them all rather than going back one page.
   const closeSettings = () => {
+    setSettingsTarget(undefined);
     if (isMobile()) {
       mobileSettings.close();
       return;
@@ -209,12 +235,9 @@ export const useSettingsState = () => {
     }
 
     const handle = manager.getSplit(settingsSplit.id);
-    if (handle?.canGoBack()) {
-      handle.goBack();
-      return;
-    }
+    if (handle?.goBackTo((content) => !isSettingsContent(content))) return;
 
-    navigate(DEFAULT_ROUTE, { replace: true });
+    navigate(defaultPage().href, { replace: true });
   };
 
   // Focus-aware toggle: bring settings to the user rather than destroying it,
@@ -246,7 +269,7 @@ export const useSettingsState = () => {
     const manager = globalSplitManager();
     const split = getSettingsSplit();
     if (!manager || !split || manager.splits().length === 1) {
-      navigate(DEFAULT_ROUTE, { replace: true });
+      navigate(defaultPage().href, { replace: true });
       return;
     }
     manager.removeSplit(split.id);

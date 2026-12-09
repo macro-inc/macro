@@ -143,6 +143,16 @@ const wwwRedirectCode = fs
   .readFileSync('./wwwRedirect/handler.js', 'utf-8')
   .replace('__COOKIE_PREFIX__', stack === 'prod' ? '' : 'dev-')
   .replace(
+    '__DOWNLOAD_REDIRECTS__',
+    fs.readFileSync(
+      path.resolve(
+        __dirname,
+        '../../../apps/marketing/seo/download-redirects.json'
+      ),
+      'utf-8'
+    )
+  )
+  .replace(
     '__PAGE_REDIRECTS__',
     JSON.stringify(
       compactEdgeRedirects(
@@ -499,6 +509,10 @@ if (stack === 'prod') {
         'MS=ms97745247',
         // Macro Connect's Google OAuth app.
         'google-site-verification=v0VjgBSJnZ-Xl6zjn4QFZibcfAsjWJejEOrmuM93a1Y',
+        // Macro Connect's Zoom Marketplace apps (Macro Connect, Macro Connect Admin).
+        'zoom-domain-verification=ZOOM_verify_9287f6dd3e984304ac9eefb95d52bec2',
+        // Macro Connect's HubSpot developer account: verified domain for its apps.
+        'hubspot-developer-verification=NTQwYmU1NDAtZTdmZC00OWJiLTgxNDAtMDk3OTMxNWNlOTll',
       ],
     },
     { retainOnDelete: true }

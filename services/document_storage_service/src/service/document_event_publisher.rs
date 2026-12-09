@@ -1,8 +1,8 @@
 #[cfg(test)]
 mod test;
 
-use documents_hex::domain::events::{DocumentMacroEvent, DocumentPurgedMetadata};
-use macro_event_broker::{EventBrokerError, MacroEventBroker};
+use {documents_core::events::DocumentMacroEvent, documents_core::events::DocumentPurgedMetadata};
+use {macro_event_broker_core::EventBrokerError, macro_event_broker_core::MacroEventBroker};
 
 /// Schedules a document-purged event for asynchronous broker delivery.
 #[tracing::instrument(skip(event_broker), err)]

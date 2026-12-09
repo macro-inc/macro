@@ -1,0 +1,14 @@
+[package]
+edition = "2024"
+name = "font_db"
+publish = false
+version = "0.1.0"
+
+# Runs in the browser inside the document engines' wasm modules, so it stays
+# wasm-safe: no workspace-hack (see .config/hakari.toml).
+[dependencies]
+brotli-decompressor = { workspace = true }
+miniz_oxide = { workspace = true }
+
+[dev-dependencies]
+skrifa = { workspace = true }

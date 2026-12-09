@@ -1,12 +1,15 @@
+import { t } from '@app/lib/i18n';
 import { UserIcon } from '@core/component/UserIcon';
 import { type IUser, idToEmail, recipientEntityMapper } from '@core/user';
 import XIcon from '@icon/system/regular/x.svg';
 import { PropertyEntitySelector } from '@property/editors/selectors/PropertyEntitySelector';
 import { Button } from '@ui';
 import { type Accessor, createMemo, For, type JSX, Show } from 'solid-js';
+import { BusyIndicator } from '../BusyIndicator';
 import {
   type EventEditorGuestOption,
   guestEmail,
+  initialGuestOptions,
   type SelectedEventEditorGuest,
 } from './event-form-model';
 
@@ -86,6 +89,12 @@ export function EventGuestPicker(props: {
   onClose: () => void;
   /** Fill a sized container, such as a sheet, rather than a popover's height. */
   fillHeight?: boolean;
+  /** The people pickers' phone sheet layout: a filled search over the list. */
+  sheet?: boolean;
+  /** Marks a listed person busy during the event. */
+  busy?: (id: string) => boolean;
+  /** Called for each listed person while their row is on screen. */
+  onRowShown?: (id: string) => void;
 }) {
   const known = () => [...(props.excluded ?? []), ...props.selected];
   const users = createMemo((): IUser[] => {
@@ -102,13 +111,17 @@ export function EventGuestPicker(props: {
 
   return (
     <PropertyEntitySelector
+      presentation={props.sheet ? 'sheet' : undefined}
       config={{
         isMultiSelect: true,
-        placeholder: 'Add guests...',
+        placeholder: t('calendar.guestSearchPlaceholder'),
+        emptyMessage: t('calendar.noGuestMatches'),
         specificEntityType: 'USER',
         additionalUsers: users,
         excludedIds,
         allowCustomEmail: true,
+        // Every row shows the app's menu checkbox, as the filter menus do.
+        visibleCheckboxes: true,
         fillHeight: props.fillHeight,
       }}
       selectedOptions={() => new Set(props.selected.map(guestKey))}
@@ -131,6 +144,29 @@ export function EventGuestPicker(props: {
         );
       }}
       onClose={props.onClose}
+      onPasteText={(text) => {
+        // A pasted list adds every address in it; a single one is a search.
+        if (!/[,;\s]/.test(text.trim())) return false;
+        const listed = new Set(known().map(guestKey));
+        const added = initialGuestOptions(text, props.options()).filter(
+          (guest) => !listed.has(guestKey(guest))
+        );
+        if (added.length === 0) return false;
+        props.onChange([...props.selected, ...added]);
+        return true;
+      }}
+      rowAccessory={
+        props.busy &&
+        ((entity) => {
+          props.onRowShown?.(entity.id);
+          return (
+            <BusyIndicator
+              busy={props.busy?.(entity.id) === true}
+              reserveSpace
+            />
+          );
+        })
+      }
     />
   );
 }
@@ -163,7 +199,7 @@ export function AddOnlyGuestsEditor(props: {
       <div class="flex min-h-0 flex-col overflow-y-auto p-1.5">
         <Show when={props.added.length > 0}>
           <ul
-            aria-label={props.addedLabel ?? 'New guests'}
+            aria-label={props.addedLabel ?? t('calendar.detailsNewGuests')}
             class="flex flex-col"
           >
             <For each={props.added}>
@@ -172,8 +208,12 @@ export function AddOnlyGuestsEditor(props: {
                   <EventGuestRow guest={guest}>
                     {props.addedControls?.(guest)}
                     <Button
-                      aria-label={`Remove ${guestDisplayName(guest)}`}
-                      tooltip={`Remove ${guestDisplayName(guest)}`}
+                      aria-label={t('calendar.detailsRemoveGuest', {
+                        name: guestDisplayName(guest),
+                      })}
+                      tooltip={t('calendar.detailsRemoveGuest', {
+                        name: guestDisplayName(guest),
+                      })}
                       variant="ghost"
                       size="icon-sm"
                       class="shrink-0 text-ink-muted"
@@ -192,8 +232,13 @@ export function AddOnlyGuestsEditor(props: {
           </ul>
         </Show>
         <Show when={props.current.length > 0}>
-          <p class="px-2 pt-2 pb-1 text-xs text-ink-muted">Invited</p>
-          <ul aria-label="Invited guests" class="flex flex-col">
+          <p class="px-2 pt-2 pb-1 text-xs text-ink-muted">
+            {t('calendar.detailsInvited')}
+          </p>
+          <ul
+            aria-label={t('calendar.detailsInvitedGuests')}
+            class="flex flex-col"
+          >
             <For each={props.current}>
               {(guest) => (
                 <li>

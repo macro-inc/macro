@@ -1,10 +1,8 @@
 /**
  * GraphQL transport for entity-property option selections (the tag picker).
  *
- * The REST twin's optimism writes the normy-normalized Soup cache, which the
- * GraphQL transport never populates, so a selection committed there would only
- * surface on a full reload. Here the optimism is a normalized-cache write of
- * the same property records Soup rows and the properties query already read.
+ * The optimism is a normalized-cache write of the same property records Soup
+ * rows and the properties query already read.
  */
 
 import {
@@ -66,7 +64,8 @@ function getPropertyDefinitionId(
  */
 function propertyLinkRevalidations(
   entityType: EntityType | PropertyTargetEntityType,
-  entityId: string
+  entityId: string,
+  hasParentLinks: boolean
 ): QueryRevalidation[] {
   if (!getGraphqlCacheHost()) return [];
   const input = buildEntityPropertiesInput(entityType, entityId);
@@ -75,7 +74,7 @@ function propertyLinkRevalidations(
         {
           document: EntityPropertiesDocument,
           variables: { input },
-          onlyOnLinkFailure: true,
+          onlyOnLinkFailure: hasParentLinks,
         },
       ]
     : [];
@@ -126,17 +125,16 @@ export async function updateGraphqlEntityPropertyOptions(
   });
   // A cached assignment may have been removed/recreated elsewhere. Resolve
   // every parent link from the committed response, even for an existing ID.
-  const updates = optimisticProperties.flatMap((property) =>
-    buildPropertyAssignmentLinks(
-      entityType,
-      input.entityId,
-      property.id,
-      property.propertyDefinitionId
-    )
+  const updates = await buildPropertyAssignmentLinks(
+    entityType,
+    input.entityId,
+    optimisticProperties,
+    getGraphqlCacheHost()
   );
   const revalidations = propertyLinkRevalidations(
     input.entityType,
-    input.entityId
+    input.entityId,
+    updates.length > 0
   );
 
   const result = await executeOptimisticMutation(
@@ -151,13 +149,17 @@ export async function updateGraphqlEntityPropertyOptions(
     UpdateEntityPropertyOptionsMutation,
     UpdateEntityPropertyOptionsMutationVariables
   >(result);
-  if (disposition?.kind === 'queued') return requested;
+  if (
+    disposition?.kind === 'queued' ||
+    (disposition?.kind === 'committed' && !disposition.data)
+  )
+    return requested;
   if (disposition?.kind === 'permanently-failed') throw disposition.error;
   if (result.error) throw result.error;
 
   const properties =
     disposition?.kind === 'committed'
-      ? disposition.data.updateEntityPropertyOptions
+      ? disposition.data?.updateEntityPropertyOptions
       : result.data?.updateEntityPropertyOptions;
   if (!properties) {
     throw new Error('updateEntityPropertyOptions returned no data');

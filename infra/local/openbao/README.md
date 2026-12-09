@@ -24,15 +24,59 @@ items only; this convenience is never suitable for hosted dev or production.
 Hosted environments require an approved KMS auto-unseal, storage, backup, recovery,
 TLS, provisioning identity, and durable audit design.
 
-Environment generation creates a dedicated RSA signing key and verification key
-under `infra/local/generated/<instance>/passwords-jwt.{private,public}.pem`.
-It injects `OPENBAO_ADDRESS`, `PASSWORDS_JWT_SIGNING_KEY`, and
-`PASSWORDS_JWT_ISSUER` into the local service environment. Private keys and generated
-environment files are ignored by git. Applications receive no OpenBao root token.
+LocalStack provisioning creates the asymmetric P-256 KMS key
+`alias/macro-local-passwords-jwt` that the document storage service signs its
+ES256 JWTs with, and writes its public half to
+`infra/local/generated/<instance>/passwords-jwt.public.pem`. The local service
+environment gets `OPENBAO_ADDRESS`, `PASSWORDS_JWT_KMS_KEY_ID` (that alias), and
+`PASSWORDS_JWT_ISSUER`; no private key leaves LocalStack. Tearing LocalStack
+down replaces the key, so rerun the bootstrap below for each team afterwards.
+Generated environment files are ignored by git. Applications receive no OpenBao root token.
 
-After the local stack starts, copy the bootstrap credentials into the ignored
-instance directory without printing them. Substitute the instance's actual
-container name and allocated OpenBao host port below:
+## Retained-volume RSA-to-ES256 upgrade
+
+Keep the existing OpenBao and Postgres volumes. Replace any retained RSA
+`passwords-jwt.public.pem` with the LocalStack P-256 public key before
+provisioning the vault. Run these commands at the repository root for the
+running instance:
+
+```sh
+instance=macro  # Substitute the name for a named instance.
+pem="infra/local/generated/$instance/passwords-jwt.public.pem"
+rm -f -- "$pem"
+cargo x localstack-provision --instance "$instance"
+openssl pkey -pubin -in "$pem" -text -noout  # Check for prime256v1 (P-256).
+just passwords_provision --instance "$instance"
+```
+
+Do this before exercising Passwords with the updated DSS. It switches existing
+team mounts, lifecycle auth, and the scoped provisioner to ES256 while preserving
+values, version history, and TOTP seeds. Run this explicitly after an update-only
+rebuild because `just stack update` does not bootstrap the vault.
+
+## Team vaults
+
+Creating a team does not create its vault namespace. The document storage
+service's provisioner sets it up on the team's first write, once the scoped
+provisioner identity exists: `just run_local` and `just stack up` bootstrap it
+with the service's Passwords public key, and provision every existing team,
+during stack startup through `bring_up` (only when the stack has a team).
+`just stack update` does neither. If the stack had no team at startup, create
+one and run this once (it also sets up that team directly):
+
+```sh
+just passwords_provision                   # default instance
+just passwords_provision --instance <name>
+```
+
+It copies the bootstrap credentials into the ignored instance directory
+(`infra/local/generated/<instance>/openbao-bootstrap.json`, mode `0600`, never
+printed) and runs `bootstrap.py` once with a `--team-id` per team. It is safe to
+repeat: provisioning never deletes or replaces values.
+
+To do the same by hand, copy the bootstrap credentials without printing them.
+Substitute the instance's actual container name and allocated OpenBao host port
+below; repeat `--team-id` for several teams:
 
 ```sh
 docker cp <instance-openbao-container>:/openbao/file/bootstrap.json \
@@ -43,12 +87,11 @@ python3 infra/local/openbao/bootstrap.py \
   --address http://127.0.0.1:8200 \
   --team-id <team-uuid> \
   --jwt-public-key infra/local/generated/<instance>/passwords-jwt.public.pem \
-  --jwt-issuer macro-local-passwords
+  --jwt-alg ES256 --jwt-issuer macro-local-passwords
 ```
 
 The provisioning logic lives in `infra/openbao/openbao_provisioning.py`, shared with the
-hosted dev entrypoint (`infra/openbao/README.md`). Provision each new Macro team
-explicitly. The bootstrap refuses remote origins
+hosted dev entrypoint (`infra/openbao/README.md`). The bootstrap refuses remote origins
 and redirects. It may be repeated: it preserves existing values and versions,
 validates mount types, and reapplies policy/auth configuration.
 It does not create teams or change Postgres.
@@ -73,7 +116,7 @@ initializing and provisioning the persistent vault. Postgres metadata cannot
 recover secret values. Keep Postgres and every other stack volume intact.
 
 Each `team-<uuid>` namespace contains `passwords` (KV v2, CAS required, 100 versions),
-`totp`, and JWT auth at `macro`. Role `passwords-service` accepts only RS256 JWTs
+`totp`, and JWT auth at `macro`. Role `passwords-service` accepts only JWTs in the `--jwt-alg` algorithms (ES256 for the stack's LocalStack key)
 from the configured issuer with `sub=macro-passwords-service`, `aud=macro-passwords`,
 and a matching `team_id`. It issues 60-second tokens with only `passwords-service`
 policy and no default policy. The values policy grants KV data create/read/update,
@@ -126,13 +169,18 @@ Upstream references: [namespaces](https://openbao.org/docs/concepts/namespaces/)
 
 The local bootstrap also provisions JWT auth at `macro-lifecycle` in the parent
 namespace. Role `team-<team-id>` binds lifecycle subject/audience and that team
-claim, with read/delete limited to `sys/namespaces/team-<team-id>` and a 60-second
-maximum TTL. It has no default policy. Services sign short-lived JWTs; the local
+claim (`user_claim=team_id`). The shared templated `passwords-lifecycle` policy
+limits its token to read/delete on `sys/namespaces/team-<team_id claim>`, with a
+60-second maximum TTL and no default policy. `bootstrap.py` sets up these
+root-level pieces with `bootstrap_root` before the teams; pass
+`--provisioner-public-key`, `--provisioner-issuer` and `--provisioner-alg ES256`
+(the service's Passwords public key, issuer and algorithm) to also create the scoped provisioner
+identity (`infra/openbao/README.md`). Services sign short-lived JWTs; the local
 bootstrap token remains local and is never used at runtime. Hosted environments
 require equivalent role provisioning before enabling namespace cleanup.
 
 To include Rust checks, set `PASSWORDS_TEST_OPENBAO_RUST_BIN` to a compiled
-passwords unit-test executable and set `DATABASE_URL` to an explicit disposable
+passwords_outbound unit-test executable and set `DATABASE_URL` to an explicit disposable
 metadata database when running the lifecycle regression. It runs all ignored Rust provider and import regressions serially against the
 same disposable server, including namespace deletion acknowledgement and delayed
 TOTP retirement with real metadata.

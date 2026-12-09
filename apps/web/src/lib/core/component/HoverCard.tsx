@@ -1,3 +1,4 @@
+import { createHoverCardKeyboard } from '@core/component/hover-card-keyboard';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import {
   type HoverCardRootProps,
@@ -39,6 +40,15 @@ export function useHoldParentHoverCardOpen(active: Accessor<boolean>) {
     parentContext.setCount((count) => count + 1);
     onCleanup(() => parentContext.setCount((count) => count - 1));
   });
+}
+
+/**
+ * Returns a closer for the nearest parent hover card, for content that hands
+ * off to a surface drawn below the card, such as a dialog; a no-op outside one.
+ */
+export function useCloseParentHoverCard(): () => void {
+  const parentContext = useContext(HoverCardPortalNestedPreviewOpenContext);
+  return () => parentContext?.entry.close();
 }
 
 /** Returns whether the calling component is rendered inside a hover card. */
@@ -98,6 +108,8 @@ export type HoverCardComponentProps = {
   triggerAriaLabel?: string;
   /** Click action for a button trigger that also opens a hover preview. */
   triggerOnClick?: JSX.EventHandler<HTMLElement, MouseEvent>;
+  /** Keyboard action for a standalone interactive trigger. */
+  triggerOnKeyDown?: JSX.EventHandler<HTMLElement, KeyboardEvent>;
   /** Class applied to the underlying trigger element. */
   triggerClass?: string;
   /** Receives the underlying Kobalte trigger element. */
@@ -127,6 +139,12 @@ export type HoverCardComponentProps = {
   keepOpenOnTriggerPress?: boolean;
   /** Dismiss on outside scrolling (default: true). Disable for stationary triggers. */
   closeOnScroll?: boolean;
+  /**
+   * Let the keyboard reach the card's controls from a trigger that opens it
+   * on focus (`createHoverCardKeyboard`), for a card holding actions. Read
+   * once, when the card mounts.
+   */
+  keyboard?: boolean;
   /**
    * Let pointer events reach whatever the card overlays. Use for a purely
    * informational card that covers interactive content: without it the card
@@ -172,6 +190,16 @@ export function HoverCard(props: HoverCardComponentProps) {
   const [nestedOpenCount, setNestedOpenCount] = createSignal(0);
   const [isHoverCardOpen, setIsHoverCardOpen] = createSignal(false);
   const [contentEl, setContentEl] = createSignal<HTMLElement>();
+  const [triggerEl, setTriggerEl] = createSignal<HTMLElement>();
+
+  const keyboard = props.keyboard
+    ? createHoverCardKeyboard({
+        trigger: triggerEl,
+        content: contentEl,
+        open: isHoverCardOpen,
+        close: () => handleOpenChange(false),
+      })
+    : undefined;
 
   let entry: HoverCardEntry;
 
@@ -186,6 +214,7 @@ export function HoverCard(props: HoverCardComponentProps) {
   };
 
   const closeSelf = () => {
+    keyboard?.returnFocusOnClose();
     unregister();
     setIsHoverCardOpen(false);
     props.onOpenChange?.(false);
@@ -246,7 +275,10 @@ export function HoverCard(props: HoverCardComponentProps) {
     if (props.open !== undefined) {
       const open = props.open && !isDisabled();
       const accepted = open ? register() : false;
-      if (!open) unregister();
+      if (!open) {
+        keyboard?.returnFocusOnClose();
+        unregister();
+      }
       setIsHoverCardOpen(accepted);
       if (open && !accepted) props.onOpenChange?.(false);
     }
@@ -305,12 +337,20 @@ export function HoverCard(props: HoverCardComponentProps) {
       return;
     }
 
+    // A controlled caller can defer opening until its content is available.
+    if (props.open !== undefined) {
+      props.onOpenChange?.(open);
+      return;
+    }
     if (open && !register()) {
       setIsHoverCardOpen(false);
       props.onOpenChange?.(false);
       return;
     }
-    if (!open) unregister();
+    if (!open) {
+      keyboard?.returnFocusOnClose();
+      unregister();
+    }
 
     setIsHoverCardOpen(open);
     props.onOpenChange?.(open);
@@ -391,6 +431,7 @@ export function HoverCard(props: HoverCardComponentProps) {
       <KobalteHoverCard.Trigger
         ref={(element) => {
           entry.trigger = element;
+          setTriggerEl(element);
           props.triggerRef?.(element);
         }}
         as={props.triggerAs ?? 'span'}
@@ -399,8 +440,12 @@ export function HoverCard(props: HoverCardComponentProps) {
           ? { type: 'button', role: 'button' }
           : {})}
         onClick={props.triggerOnClick}
+        on:keydown={props.triggerOnKeyDown}
         class={props.triggerClass}
-        disabled={isDisabled()}
+        // Touch disables the preview, but standalone keyboard actions stay usable.
+        disabled={
+          props.disabled || (isTouchDevice() && !props.triggerOnKeyDown)
+        }
         tabIndex={props.triggerTabIndex}
       >
         {props.trigger}

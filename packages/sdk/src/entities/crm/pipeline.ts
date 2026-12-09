@@ -7,11 +7,19 @@ import type {
   DatabaseView as DatabaseViewRecord,
   EditPipelineRequest,
   OpBatch,
+  PipelineSortField,
   StorageRow,
   StorageRowsQuery,
   TableDetail,
 } from '../../../generated/storage/types.gen';
-import { Lazy, MacroNotFoundError, paginate, unwrap } from '../../utils';
+import {
+  type IterationOptions,
+  iterate,
+  Lazy,
+  MacroNotFoundError,
+  paginate,
+  unwrap,
+} from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { Document } from '../documents/document';
 import { MacroEntity } from '../entity';
@@ -239,7 +247,7 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Read the backing table through the pipeline's authorization boundary.
+   * Read the authorized pipeline table.
    *
    * @readonly
    */
@@ -274,55 +282,69 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Rows in pipeline order, automatically paginated.
+   * Rows in pipeline order, automatically paginated; `maxItems` caps the total.
    *
    * @readonly
    */
-  rows(): AsyncGenerator<PipelineRow> {
-    return paginate(async (after) => {
-      const page = unwrap(
-        await this.client.storage.getCrmPipelineRows({
-          path: { id: this.id },
-          query: { after },
-        }),
-      );
-      return {
-        items: page.rows.map((r) => PipelineRow.from(this.client, this, r)),
-        nextCursor: page.next,
-      };
-    });
+  rows(opts?: IterationOptions): AsyncGenerator<PipelineRow> {
+    return iterate('pipeline.rows', opts, {}, () =>
+      paginate(async (after) => {
+        const page = unwrap(
+          await this.client.storage.getCrmPipelineRows({
+            path: { id: this.id },
+            query: { after },
+          }),
+        );
+        return {
+          items: page.rows.map((r) => PipelineRow.from(this.client, this, r)),
+          nextCursor: page.next,
+        };
+      }),
+    );
   }
 
   /**
-   * Query pipeline rows, optionally restricting the query to typed row handles.
+   * Query pipeline rows; `maxItems` caps the total.
    *
    * @readonly
    */
   queryRows(
-    options: { query?: StorageRowsQuery['query']; rows?: PipelineRow[] } = {},
+    options: {
+      query?: StorageRowsQuery['query'];
+      rows?: PipelineRow[];
+      maxItems?: number;
+    } = {},
   ): AsyncGenerator<PipelineRow> {
     if (options.rows?.some((r) => r.pipeline.id !== this.id))
       throw new Error('Rows belong to another pipeline');
-    return paginate(async (after) => {
-      const page = unwrap(
-        await this.client.storage.queryCrmPipelineRows({
-          path: { id: this.id },
-          body: {
-            after,
-            query: options.query,
-            rowIds: options.rows?.map((r) => r.id),
-          },
+    return iterate(
+      'pipeline.queryRows',
+      options,
+      { query: true, rows: true },
+      () =>
+        paginate(async (after) => {
+          const page = unwrap(
+            await this.client.storage.queryCrmPipelineRows({
+              path: { id: this.id },
+              body: {
+                after,
+                query: options.query,
+                rowIds: options.rows?.map((r) => r.id),
+              },
+            }),
+          );
+          return {
+            items: page.rows.map((r) => PipelineRow.from(this.client, this, r)),
+            nextCursor: page.next,
+          };
         }),
-      );
-      return {
-        items: page.rows.map((r) => PipelineRow.from(this.client, this, r)),
-        nextCursor: page.next,
-      };
-    });
+    );
   }
 
   /**
-   * Add companies or contacts as entries (deals), filling fields by name: a
+   * Add companies or contacts as entries, filling fields by name.
+   *
+   * Values include a
    * stage by its label, a person as `'me'` or an email. A generic pipeline's
    * entries name no record, only fields. A record already in the pipeline is
    * not added again unless `allowDuplicates` (a separate second deal); its
@@ -363,7 +385,9 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Set fields of entries by name, all or nothing: a stage by its label, a
+   * Set entry fields by name, all or nothing.
+   *
+   * Values include a stage by its label, a
    * person as `'me'` or an email, `null` to empty. Name an entry, or a company
    * or contact with exactly one entry here. Pass `baseVersion` (from
    * {@link CrmPipeline.find}) to refuse the change if the pipeline changed
@@ -417,6 +441,8 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
+   * Delete entries by entry, company or contact.
+   *
    * Delete entries: each entry given, and every entry of each company or
    * contact given. The companies and contacts stay in the CRM. Returns the
    * deleted entries as they were.
@@ -453,10 +479,12 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Read entries by field name and label: `where` filters (`{ Stage: 'Demo' }`,
-   * a list for any of several, `null` for empty), only some companies or
-   * contacts, or a search of their names, domains and emails; sorted by a
-   * field. Also answers per-stage counts and number totals (such as Revenue)
+   * Read entries by field name and label.
+   *
+   * `where` filters by field values (`{ Stage: 'Demo' }`, a list for any of
+   * several, `null` for empty). Restrict to some companies or contacts, or
+   * search their names, domains and emails; sort by a field.
+   * Also answers per-stage counts and number totals (such as Revenue)
    * over every match, and the pipeline's fields and version. A monetary field
    * (one whose field summary names a `currencyField`) has one total per
    * `currency`; amounts in different currencies are never converted or added.
@@ -511,16 +539,18 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Rename or share the pipeline and change its fields and options by name,
-   * in one change: add fields (text, number, checkbox, date, link, select,
-   * multi_select, person or people), rename or delete fields, and add,
+   * Edit pipeline sharing, fields and options together.
+   *
+   * Rename or share the pipeline; change fields and options by name: add
+   * fields (text, number, checkbox, date, link, select, multi_select, person or
+   * people), rename or delete fields, and add,
    * relabel or delete options (new Stage options become the last stages).
    * Returns the fields and version afterwards.
    *
    * @destructive
    */
   async edit(
-    changes: EditPipelineRequest,
+    changes: Omit<EditPipelineRequest, 'viewSort'>,
   ): Promise<{ fields: PipelineField[]; version: number }> {
     const edited = await this.mutate((client) =>
       client.storage.editCrmPipeline({ path: { id: this.id }, body: changes }),
@@ -530,8 +560,37 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Add a CSV's rows as entries: CSV text, or a CSV document. Columns match
-   * fields by name; Company and Domain (or Contact and Email) name each row's
+   * Sort a saved view by existing field names for everyone using it; All records is browser-local.
+   *
+   * Find the view through `(await pipeline.table()).views()`. Replaces its
+   * complete sort (`[]` clears it), preserving its filters and layout. A
+   * concurrent edit is refused; reread before retrying. Reopen the named view
+   * in the app, or read its detail afterwards, to confirm the saved order.
+   *
+   * @destructive
+   * @mcp-exclude Takes a view handle built from a pipeline table listing.
+   */
+  async setViewSort(
+    view: PipelineView,
+    sort: PipelineSortField[],
+  ): Promise<void> {
+    if (view.table.pipeline.id !== this.id)
+      throw new Error('View belongs to another pipeline');
+    await this.mutate((client) =>
+      client.storage.editCrmPipeline({
+        path: { id: this.id },
+        body: { viewSort: { viewId: view.id, sort } },
+      }),
+    );
+    this.tableDetail.clear();
+    view.table.pipeline.tableDetail.clear();
+  }
+
+  /**
+   * Import CSV entries into a company or contact pipeline; generic pipelines are refused.
+   *
+   * Accepts CSV text or a CSV document. Columns match fields by name;
+   * Company and Domain (or Contact and Email) name each row's
    * record, created when the team lacks it. Records already here are not
    * added again, and select options the CSV needs are added.
    *
@@ -551,9 +610,12 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
   }
 
   /**
-   * Every entry as CSV text: Company and Domain (or Contact and Email), then
-   * one column per field, people as emails; {@link CrmPipeline.importCsv}
-   * reads the same layout. `complete` is false past 5000 entries.
+   * Export up to 5000 entries as CSV; check `complete` before treating it as a full export.
+   *
+   * Company and contact pipelines export Company and Domain (or Contact and
+   * Email), then one column per field, with people as emails. Generic
+   * pipelines export only their fields. {@link CrmPipeline.importCsv} accepts
+   * the company or contact layout; generic pipelines refuse CSV imports.
    *
    * @readonly
    */
@@ -568,7 +630,10 @@ export class CrmPipeline extends MacroEntity<AccessiblePipeline> {
     );
   }
 
-  /** Save every entry as a CSV file in the caller's Macro files, laid out as {@link CrmPipeline.exportCsv} returns it.
+  /**
+   * Save up to 5000 entries as a CSV file; check `complete` before treating it as a full export.
+   *
+   * Saved in the caller's Macro files, laid out as {@link CrmPipeline.exportCsv} returns it.
    *
    * @write
    */
@@ -719,12 +784,12 @@ export class PipelineTable extends MacroEntity<TableDetail> {
   }
 
   /**
-   * Rows from the authorized pipeline surface.
+   * Rows from the authorized pipeline surface; `maxItems` caps the total.
    *
    * @readonly
    */
-  rows(): AsyncGenerator<PipelineRow> {
-    return this.pipeline.rows();
+  rows(opts?: IterationOptions): AsyncGenerator<PipelineRow> {
+    return this.pipeline.rows(opts);
   }
 }
 

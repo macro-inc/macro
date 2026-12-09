@@ -3,10 +3,15 @@
  * the markdown features that are supported by our LexicalEngine.
  */
 
+import {
+  isEntityMessageCard,
+  messageCardRoute,
+} from '@app/features/agent-cards/core/message-card-route';
+import { displayImageUrl } from '@core/util/imageProxy';
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import type { CodeNode } from '@lexical/code';
 import { PrismTokenizer } from '@lexical/code';
-import { $isAutoLinkNode, type LinkNode } from '@lexical/link';
+import { $isAutoLinkNode, $isLinkNode, type LinkNode } from '@lexical/link';
 import { $getListDepth, type ListItemNode, type ListNode } from '@lexical/list';
 import type { HeadingNode, QuoteNode } from '@lexical/rich-text';
 import type { TableCellNode, TableNode, TableRowNode } from '@lexical/table';
@@ -37,6 +42,7 @@ import {
   type MagicChipNode,
   normalizedLanguage,
   type PasteNode,
+  PROMPT_LANGUAGE,
   type PullRequestMentionNode,
   type ReplyTargetNode,
   type SnapshotNode,
@@ -48,7 +54,7 @@ import {
   type VideoNode,
   type WatermarkNode,
 } from '@macro-inc/lexical-core';
-import { cn } from '@ui';
+import { Card, cn } from '@ui';
 import {
   $getRoot,
   createEditor,
@@ -70,6 +76,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  For,
   onCleanup,
   Show,
   useContext,
@@ -77,6 +84,7 @@ import {
 import { Dynamic } from 'solid-js/web';
 import { replaceCitations } from '../../citationsUtils';
 import { MarkdownHostContext } from '../../context/MarkdownHostContext';
+import { MarkdownImageSourceContext } from '../../context/MarkdownImageSourceContext';
 import '../../styles.css';
 import type { BlockName } from '@core/block';
 import {
@@ -86,9 +94,16 @@ import {
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { MarkNode } from '@lexical/mark';
 import type { SearchMatchNode } from '@macro-inc/lexical-core/nodes/SearchMatchNode';
+import { isAllowedLinkUrl } from '@macro-inc/lexical-core/utils/link-url';
 import { theme as baseTheme, createTheme } from '../../theme';
 import { forceSingleLine, setEditorStateFromMarkdown } from '../../utils';
+import { splitMarkdownSections } from '../../utils/markdown-sections';
+import { windowToFirstSearchMatch } from '../../utils/search-match-window';
 import { StaticCodeBoxAccessory } from '../accessory/CodeBoxAccessory';
+import {
+  PromptBlockLabel,
+  PromptBlockRun,
+} from '../accessory/PromptBlockHeader';
 import { AccountManagerRequest as AccountManagerRequestDecorator } from '../decorator/AccountManagerRequest';
 import { AgentActivity as AgentActivityDecorator } from '../decorator/AgentActivity';
 import { AgentContext as AgentContextDecorator } from '../decorator/AgentContext';
@@ -666,7 +681,7 @@ const MagicChip: TypedRenderableEntity<MagicChipNode> = {
   guard: (node: LexicalNode): node is MagicChipNode =>
     node.__type === 'magic-chip',
   render: (props) => (
-    <div class="min-w-0 max-w-full overflow-x-hidden">
+    <div class="flow-root min-w-0 max-w-full">
       <MagicChipDecorator {...props.node.exportComponentProps()} />
     </div>
   ),
@@ -700,9 +715,95 @@ const UnknownMention: TypedRenderableEntity<UnknownMentionNode> = {
   ),
 };
 
+/** Element types an image sits among inline content in. */
+const INLINE_IMAGE_PARENTS = new Set([
+  'paragraph',
+  'heading',
+  'quote',
+  'link',
+  'autolink',
+]);
+/** Element types that hold text directly, beside block images too. */
+const TEXT_HOLDING_PARENTS = new Set(['listitem', 'details-summary']);
+/** A table cell's widest, as its `max-w-87.5` class sets it. */
+const TABLE_CELL_MAX_WIDTH_PX = 350;
+
+/** Whether an image renders in its line rather than as a block. */
+function isInlineImage(node: ImageNode): boolean {
+  const parentType = node.getParent()?.getType();
+  if (parentType === undefined) return false;
+  if (INLINE_IMAGE_PARENTS.has(parentType)) return true;
+  // A list item or summary holds its text directly. Text after an image there
+  // makes it mid-sentence; an image that ends the item is a block under it,
+  // as list item images import and as editors place them.
+  if (!TEXT_HOLDING_PARENTS.has(parentType)) return false;
+  return node.getNextSibling()?.isInline() === true;
+}
+
+/** The link an image is inside, when the Link renderer draws it as one. */
+function isRenderedLink(node: LexicalNode): boolean {
+  if (!$isLinkNode(node)) return false;
+  if ($isAutoLinkNode(node) && node.getIsUnlinked()) return false;
+  return isAllowedLinkUrl(node.getURL());
+}
+
 const Image: TypedRenderableEntity<ImageNode> = {
   guard: (node: LexicalNode): node is ImageNode => node.__type === 'image',
-  render: (props) => ImageDecorator(props.node.exportComponentProps()),
+  render: (props) => {
+    const image = props.node.exportComponentProps();
+    // An image GitHub Markdown puts among text, in a link or in a table cell
+    // renders in the line; inside a link, a click follows the link. In a
+    // cell it is capped to the cell's widest, since a table sized to its
+    // content would otherwise grow to the image.
+    const inline = isInlineImage(props.node);
+    const linked = props.node.getParents().some(isRenderedLink);
+    const maxWidth = props.node
+      .getParents()
+      .some((parent) => parent.getType() === 'tablecell')
+      ? TABLE_CELL_MAX_WIDTH_PX
+      : undefined;
+    const imageSource = useContext(MarkdownImageSourceContext);
+    if (!imageSource || image.srcType !== 'url') {
+      return ImageDecorator({ ...image, inline, linked, maxWidth });
+    }
+    // If the surface's own source cannot serve it, the image proxy tries
+    // next, then the image stays the link a reader can still follow. Each is
+    // built only when needed. In a link it falls back to its alt text, which
+    // the link still holds.
+    const label = image.alt || image.url;
+    const linkTo = () => (
+      <LinkWithPreview
+        url={image.url}
+        class={props.theme.link}
+        title={image.url}
+      >
+        {label}
+      </LinkWithPreview>
+    );
+    const fallback = (): (() => JSX.Element) | undefined => {
+      if (linked) return () => <span>{label}</span>;
+      if (!isAllowedLinkUrl(image.url)) return undefined;
+      if (inline) return linkTo;
+      return () => <p class={props.theme.paragraph}>{linkTo()}</p>;
+    };
+    const link = fallback();
+    const source = imageSource(image.url);
+    const proxyUrl = displayImageUrl(image.url);
+    const shown = { ...image, inline, linked, maxWidth, openOnClick: true };
+    return ImageDecorator({
+      ...shown,
+      source,
+      errorFallback:
+        source.src === proxyUrl
+          ? link
+          : () =>
+              ImageDecorator({
+                ...shown,
+                source: { src: proxyUrl, credentials: false },
+                errorFallback: link,
+              }),
+    });
+  },
 };
 
 const Video: TypedRenderableEntity<VideoNode> = {
@@ -874,6 +975,28 @@ const Code: TypedRenderableElement<CodeNode> = {
   },
 };
 
+/** Whether ```prompt blocks render as runnable prompt cards; email shows them as code. */
+const PromptBlocksContext = createContext(true);
+
+function StaticPromptBlock(props: { text: string }) {
+  return (
+    <Card
+      variant="raised"
+      depth={2}
+      class="my-2 overflow-hidden font-sans"
+      data-prompt-block
+    >
+      <div class="flex h-11 min-w-0 items-center justify-between gap-2 pr-2 pl-1.5">
+        <PromptBlockLabel />
+        <PromptBlockRun prompt={() => props.text} />
+      </div>
+      <div class="max-h-80 overflow-y-auto whitespace-pre-wrap wrap-anywhere px-3 pb-3 text-sm leading-6 text-ink">
+        {props.text}
+      </div>
+    </Card>
+  );
+}
+
 function StaticCodeContainer(props: {
   language: string;
   text: string;
@@ -881,6 +1004,10 @@ function StaticCodeContainer(props: {
   tokens: any;
   nodes: any;
 }) {
+  const promptBlocks = useContext(PromptBlocksContext);
+  if (promptBlocks && props.language === PROMPT_LANGUAGE) {
+    return <StaticPromptBlock text={props.text} />;
+  }
   const [isPreviewMode, setIsPreviewMode] = createSignal(false);
 
   const showPreview = () => {
@@ -933,6 +1060,8 @@ const Link: TypedRenderableElement<LinkNode> = {
   render: (props) => {
     if ($isAutoLinkNode(props.node) && props.node.getIsUnlinked())
       return props.children;
+    // Saved Lexical JSON can hold any URL; one a link may not open stays text.
+    if (!isAllowedLinkUrl(props.node.__url)) return props.children;
     return (
       <LinkWithPreview
         url={props.node.__url}
@@ -976,7 +1105,11 @@ const DocumentCard: TypedRenderableEntity<DocumentCardNode> = {
     // A form's card is its body (RFC 03), for every recipient: the forms
     // flag gates authoring only, and the service decides who may respond.
     const isForm = props.node.getBlockName() === 'form';
-    if (ENABLE_STATIC_DOCUMENT_CARDS || isForm) {
+    // An entity card an agent posts to a channel or DM is always a card.
+    const isMessageEntityCard =
+      useContext(MarkdownHostContext) === 'channel' &&
+      isEntityMessageCard(messageCardRoute(props.node.exportComponentProps()));
+    if (ENABLE_STATIC_DOCUMENT_CARDS || isForm || isMessageEntityCard) {
       return DocumentCardDecorator({
         ...props.node.exportComponentProps(),
         key: props.node.getKey(),
@@ -1180,11 +1313,14 @@ function Document(
     rootRef?: (ref: HTMLDivElement) => void;
     singleLine?: boolean;
     inert?: boolean;
+    promptBlocks?: boolean;
+    /** The whole text a screen reader reads when the rendered tree is a trimmed copy. */
+    accessibleText?: string;
   } & StaticRenderOptions
 ): JSX.Element {
   // Read while the parsed editor state is active, before rendering decorators.
   const accessibleText = props.inert
-    ? props.rootNode.getTextContent()
+    ? (props.accessibleText ?? props.rootNode.getTextContent())
     : undefined;
   return (
     <>
@@ -1200,11 +1336,13 @@ function Document(
         ref={props.rootRef}
         inert={props.inert}
       >
-        <MapRender
-          children={props.rootNode.getChildren()}
-          theme={props.theme}
-          lazy={props.lazy}
-        />
+        <PromptBlocksContext.Provider value={props.promptBlocks ?? true}>
+          <MapRender
+            children={props.rootNode.getChildren()}
+            theme={props.theme}
+            lazy={props.lazy}
+          />
+        </PromptBlocksContext.Provider>
       </div>
     </>
   );
@@ -1236,6 +1374,12 @@ export function StaticLexical(props: { serializedState: string }) {
 
 export function StaticMarkdown(props: {
   markdown: string;
+  /**
+   * Render in sections so appending text re-renders only the end; for
+   * markdown that streams. Read once. Supports `theme`, `target` and `lazy`
+   * only.
+   */
+  sections?: boolean;
   parentEditor?: LexicalEditor;
   theme?: EditorThemeClasses;
   setEditorRef?: (editor: LexicalEditor) => void;
@@ -1250,10 +1394,25 @@ export function StaticMarkdown(props: {
   rootRef?: (ref: HTMLDivElement) => void;
   target?: 'internal' | 'external' | 'both';
   singleLine?: boolean;
+  /** Half the row's width in characters: start the row near the first search
+   * match when the match is further in than the row has room for. */
+  matchWindowChars?: number;
   lazy?: boolean;
   /** Disable preview interactions while exposing a plain-text equivalent to assistive technology. */
   inert?: boolean;
+  /** Render prompt blocks as runnable cards (default); email bodies show them as code. */
+  promptBlocks?: boolean;
 }) {
+  if (props.sections) {
+    return (
+      <SectionedStaticMarkdown
+        markdown={props.markdown}
+        theme={props.theme}
+        target={props.target}
+        lazy={props.lazy}
+      />
+    );
+  }
   let {
     editor: contextEditor,
     theme: parentTheme,
@@ -1339,19 +1498,134 @@ export function StaticMarkdown(props: {
     fireAndForget(renderCitations(), 'static-markdown');
   });
 
+  const shownState = createMemo(() => {
+    const state = editorState();
+    const chars = props.matchWindowChars;
+    if (!state || chars === undefined) return state;
+    return windowToFirstSearchMatch(currentEditor(), state, chars);
+  });
+
   const domTree = createMemo(() => {
-    return editorState()?.read(() => {
+    const shown = shownState();
+    const parsed = editorState();
+    const accessibleText =
+      props.inert && shown !== parsed
+        ? parsed?.read(() => $getRoot().getTextContent())
+        : undefined;
+    return shown?.read(() => {
       return Document({
         rootNode: $getRoot(),
         theme: mergedTheme(),
         lazy: lazy(),
         rootRef: props.rootRef,
         inert: props.inert,
+        promptBlocks: props.promptBlocks,
+        accessibleText,
       });
     });
   });
 
   return <>{domTree()}</>;
+}
+
+/**
+ * {@link StaticMarkdown} with `sections`: the markdown is parsed and rendered
+ * in sections ({@link splitMarkdownSections}) keyed by their source, all
+ * inside one root, so text that grows at its end, such as an agent's streamed
+ * reply, re-parses and re-renders only its last section. Rendered whole, every
+ * run of a long streamed reply rebuilt its entire DOM and re-highlighted every
+ * code block: a few hundred milliseconds of main thread per run that blocked
+ * typing anywhere in the app. Renders the same DOM as the whole document.
+ */
+function SectionedStaticMarkdown(props: {
+  markdown: string;
+  theme?: EditorThemeClasses;
+  target?: 'internal' | 'external' | 'both';
+  lazy?: boolean;
+}) {
+  const {
+    editor: contextEditor,
+    theme: parentTheme,
+    lazy: parentLazy,
+  } = useContext(context);
+  const mergedTheme = createMemo(() =>
+    props.theme ? createTheme(props.theme, parentTheme()) : parentTheme()
+  );
+  const editor = createMemo(
+    () => contextEditor ?? newStaticRenderingEditor({ theme: mergedTheme() })
+  );
+  const sections = createMemo(() => splitMarkdownSections(props.markdown));
+
+  return (
+    <div
+      class={cn(
+        'markdown-content',
+        mergedTheme().root,
+        'wrap-break-word max-w-full'
+      )}
+    >
+      <PromptBlocksContext.Provider value={true}>
+        <For each={sections()}>
+          {(section) => (
+            <MarkdownSection
+              markdown={section}
+              editor={editor()}
+              theme={mergedTheme()}
+              target={props.target}
+              lazy={props.lazy ?? parentLazy()}
+            />
+          )}
+        </For>
+      </PromptBlocksContext.Provider>
+    </div>
+  );
+}
+
+/** One section's top-level blocks, parsed once and kept while it is unchanged. */
+function MarkdownSection(props: {
+  markdown: string;
+  editor: LexicalEditor;
+  theme: EditorThemeClasses;
+  target?: 'internal' | 'external' | 'both';
+  lazy: boolean;
+}) {
+  const parse = (markdown: string) => {
+    setEditorStateFromMarkdown(props.editor, markdown, props.target);
+    return props.editor.getEditorState();
+  };
+  const [state, setState] = createSignal(parse(props.markdown));
+
+  // Citations resolve as they do in StaticMarkdown, for this section alone.
+  createEffect(() => {
+    const markdown = props.markdown;
+    if (!markdown.includes('[[')) return;
+    let current = true;
+    onCleanup(() => {
+      current = false;
+    });
+    const renderCitations = async () => {
+      try {
+        const content = await replaceCitations(markdown);
+        if (!current || content === markdown) return;
+        setState(parse(content));
+      } catch (error) {
+        console.error('Failed to resolve markdown citations', error);
+      }
+    };
+    fireAndForget(renderCitations(), 'static-markdown');
+  });
+
+  return (
+    <>
+      {state().read(() =>
+        MapRender({
+          children: $getRoot().getChildren(),
+          theme: props.theme,
+          lazy: props.lazy,
+        })
+      )}
+    </>
+  );
 }
 
 export function StaticMarkdownContext(props: {

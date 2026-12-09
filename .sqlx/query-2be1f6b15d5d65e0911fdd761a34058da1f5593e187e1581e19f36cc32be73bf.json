@@ -1,0 +1,38 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                    WITH batch AS (\n                        SELECT uid\n                        FROM imap_message_locations\n                        WHERE link_id = $1\n                            AND folder_id = $2\n                            AND uid_validity = $3\n                            AND uid > $4\n                        ORDER BY uid\n                        LIMIT $5\n                    ),\n                    deleted AS (\n                        DELETE FROM imap_message_locations l\n                        USING batch\n                        WHERE l.link_id = $1\n                            AND l.folder_id = $2\n                            AND l.uid_validity = $3\n                            AND l.uid = batch.uid\n                        RETURNING 1\n                    )\n                    SELECT\n                        (SELECT count(*) FROM batch) AS \"seen!\",\n                        (SELECT max(uid) FROM batch) AS \"last\",\n                        (SELECT count(*) FROM deleted) AS \"deleted!\"\n                    ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "seen!",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "last",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "deleted!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2be1f6b15d5d65e0911fdd761a34058da1f5593e187e1581e19f36cc32be73bf"
+}

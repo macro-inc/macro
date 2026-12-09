@@ -1,3 +1,4 @@
+import { markdownToSearchText } from '@macro-inc/lexical-core/utils/parsers';
 import { z } from 'zod';
 import { searchFiltersSchema } from '../../next-soup/core/search-filters';
 import { formatRecipientTerms } from './recipients';
@@ -41,6 +42,10 @@ export const fieldsSchema = z.object({
   bcc: z.string().default(''),
   query: z.string().default(''),
   searchFilters: z.string().default(''),
+  /** What the tokens of an edited Search for stand for, by id. */
+  searchBindings: z.string().default(''),
+  /** The operators of an edited Search for that still hold its search. */
+  searchHeld: z.string().default(''),
   start: z.string().default(''),
   start_assumption: z.string().default(''),
   end: z.string().default(''),
@@ -117,6 +122,21 @@ export const draftSchema = z.object({
       calendar: [],
       message: [],
     }),
+  /**
+   * What inference found for the draft as it stands, so a draft brought back
+   * shows it as it was instead of inferring it again. Any change drops it.
+   */
+  inferred: z
+    .object({
+      scores: scoresSchema.optional(),
+      extracted: z
+        .object({
+          intent: intentSchema,
+          suggested: z.array(z.enum(fieldsSchema.keyof().options)),
+        })
+        .optional(),
+    })
+    .optional(),
 });
 export type Draft = z.infer<typeof draftSchema>;
 export function emptyDraft(): Draft {
@@ -131,7 +151,19 @@ export function applySuggestions(
   const next = { ...fields };
   for (const key of Object.keys(suggestions) as (keyof Suggestions)[]) {
     if (edited.includes(key)) continue;
-    const value = suggestions[key];
+    const suggested = suggestions[key];
+    const value =
+      key === 'body'
+        ? suggested
+        : plainText(
+            // Search for holds words, so a link or mention the editor wrote
+            // as markup (a typed address is an `<m-link>`) is its text, in
+            // the source shown while extraction runs and in what the model
+            // copies from it.
+            key === 'query' && typeof suggested === 'string'
+              ? markdownToSearchText(suggested)
+              : suggested
+          );
     if (key === 'recurrence') next[key] = value ? JSON.stringify(value) : '';
     else if (key === 'properties' || key === 'searchFilters')
       next[key] = JSON.stringify(value ?? []);
@@ -141,10 +173,39 @@ export function applySuggestions(
       key === 'bcc' ||
       key === 'guests'
     )
-      next[key] = formatRecipientTerms(suggestions[key] ?? []);
+      next[key] = formatRecipientTerms(plainText(suggestions[key] ?? []));
     else next[key] = typeof value === 'string' ? value : '';
   }
   return next;
+}
+
+// A code span, closed by a backtick run as long as the one that opened it, or
+// a Markdown escape. Matches run left to right, so an escaped backtick is taken
+// by its escape before it can open a span, while an escaped backslash leaves
+// the backtick after it free to open one.
+const CODE_SPAN_OR_ESCAPE =
+  /(?<!`)(`+)[\s\S]*?(?<!`)\1(?!`)|\\([!-/:-@[-`{-~])/g;
+
+/**
+ * Command K's editor writes its text as Markdown, which escapes punctuation
+ * (`in\_progress`), and the model copies the escapes into what it extracts.
+ * Every field but a body is plain text, the names in search filters and
+ * recipient lists included, so it shows the text as typed. Markdown never
+ * escapes inside a code span, so a backslash there stays.
+ */
+function plainText<T>(value: T): T {
+  if (typeof value === 'string')
+    return value.replace(
+      CODE_SPAN_OR_ESCAPE,
+      (match, run: string | undefined, escaped: string | undefined) =>
+        run ? match : (escaped ?? match)
+    ) as T;
+  if (Array.isArray(value)) return value.map(plainText) as T;
+  if (value && typeof value === 'object')
+    return Object.fromEntries(
+      Object.entries(value).map(([key, item]) => [key, plainText(item)])
+    ) as T;
+  return value;
 }
 
 /** A changed thought invalidates model-owned fields, including inactive types. */
@@ -166,12 +227,17 @@ export type Submission = {
   fields: InputFields;
   id: string;
 };
-export type SubmissionResult = { message: string; open?: () => void };
+export type SubmissionResult = {
+  message: string;
+  open?: () => void;
+  /** What `open` shows takes the keyboard, which can be in another split. */
+  takesKeyboard?: boolean;
+};
 
 export function missingFields(input: Submission): string | undefined {
   const f = input.fields;
   if (!input.text.trim()) return 'Type something to begin';
-  if (['note', 'task', 'calendar'].includes(input.intent) && !f.title.trim())
+  if (['note', 'task'].includes(input.intent) && !f.title.trim())
     return 'Add a title';
   if (['email', 'message'].includes(input.intent)) {
     const addresses =
@@ -180,16 +246,4 @@ export function missingFields(input: Submission): string | undefined {
     if (!f.body.trim()) return 'Add the outgoing message';
   }
   if (input.intent === 'email' && !f.subject.trim()) return 'Add a subject';
-  if (input.intent === 'calendar') {
-    const start = new Date(f.start).getTime();
-    const end = new Date(f.end).getTime();
-    if (
-      !f.start ||
-      !f.end ||
-      !Number.isFinite(start) ||
-      !Number.isFinite(end) ||
-      end <= start
-    )
-      return 'Choose a valid start and end time';
-  }
 }

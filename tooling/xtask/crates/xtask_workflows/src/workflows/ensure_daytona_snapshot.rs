@@ -6,16 +6,17 @@
 //! cache is the freshness check). GHCR is the published copy for `main`
 //! (`:latest`) and for verifying the image on PRs (`:$SHA` only).
 
+use gh_workflow::expr::typed::{Str, github};
 use gh_workflow::{
-    Concurrency, Event, Expression, Job, Level, Permissions, PullRequest, PullRequestType, Push,
-    Step, Workflow, WorkflowDispatch,
+    Concurrency, Event, Job, Level, Permissions, PullRequest, PullRequestType, Push, Step,
+    Workflow, WorkflowDispatch,
 };
 
 use crate::workflows::{runners, steps, vars};
 
 const SANDBOX_SIZES_JSON: &str = include_str!(concat!(
     env!("CARGO_MANIFEST_DIR"),
-    "/../../../../crates/agent_harness/sandbox_sizes.json"
+    "/../../../../crates/ai/sessions/agent_harness/core/sandbox_sizes.json"
 ));
 
 fn snapshot_quota() -> (String, String, String) {
@@ -54,9 +55,9 @@ fn image_source_pull_request() -> PullRequest {
 
 fn image_source_paths() -> [xtask_paths::RepoGlob<'static>; 6] {
     [
-        xtask_paths::repo_glob!("crates/agent_harness/container/**"),
-        xtask_paths::repo_glob!("crates/agent_harness/justfile"),
-        xtask_paths::repo_glob!("crates/agent_harness/sandbox_sizes.json"),
+        xtask_paths::repo_glob!("crates/ai/sessions/agent_harness/container/**"),
+        xtask_paths::repo_glob!("crates/ai/sessions/agent_harness/justfile"),
+        xtask_paths::repo_glob!("crates/ai/sessions/agent_harness/core/sandbox_sizes.json"),
         xtask_paths::repo_glob!("nix/cloud-storage.nix"),
         xtask_paths::repo_glob!(
             "tooling/xtask/crates/xtask_workflows/src/workflows/ensure_daytona_snapshot.rs"
@@ -78,7 +79,7 @@ pub fn ensure_daytona_snapshot() -> Workflow {
             .pull_request(image_source_pull_request())
             .workflow_dispatch(WorkflowDispatch::default()))
         .concurrency(
-            Concurrency::new(Expression::new("${{ github.workflow }}-${{ github.ref }}"))
+            Concurrency::new(format!("{}-{}", github().workflow(), github().git_ref()))
                 .cancel_in_progress(false),
         )
         .add_job("ensure-snapshot", ensure_snapshot())
@@ -91,7 +92,7 @@ fn ensure_snapshot() -> Job {
         .name("Ensure macro-agent-harness snapshot")
         .runs_on(runners::Runner::Small.to_string())
         // PRs only need the GHCR publish; Daytona snapshot create is main-only.
-        .cond(Expression::new("github.event_name != 'pull_request'"))
+        .cond(github().event_name().ne("pull_request"))
         .add_step(steps::checkout(false, false))
         .add_step(steps::mount_nix_cache_volume())
         .add_step(steps::setup_nix())
@@ -106,7 +107,7 @@ fn ensure_snapshot() -> Job {
                     fi
                     daytona login --api-key "$DAYTONA_API_KEY"
                     echo "ensuring Daytona snapshot at --cpu ${DAYTONA_SNAPSHOT_CPU} --memory ${DAYTONA_SNAPSHOT_MEMORY} --disk ${DAYTONA_SNAPSHOT_DISK}"
-                    just --justfile crates/agent_harness/justfile ensure-daytona
+                    just --justfile crates/ai/sessions/agent_harness/justfile ensure-daytona
                 "#})
                 .shell("bash")
                 .add_env(("DAYTONA_API_KEY", vars::DAYTONA_API_KEY))
@@ -128,10 +129,11 @@ fn publish_image() -> Job {
         .name("Publish sandbox image to GHCR")
         .runs_on(runners::Runner::Mid.to_string())
         .timeout_minutes(90u32)
-        .cond(Expression::new(
-            "github.event_name != 'pull_request' || \
-             github.event.pull_request.head.repo.full_name == github.repository",
-        ))
+        .cond(
+            github().event_name().ne("pull_request").or(github()
+                .event::<Str>("pull_request.head.repo.full_name")
+                .eq(github().repository())),
+        )
         .add_step(steps::checkout(false, false))
         .add_step(steps::setup_namespace_buildx())
         .add_step(
@@ -141,8 +143,8 @@ fn publish_image() -> Job {
                     echo "$GITHUB_TOKEN" | docker login ghcr.io -u "$GITHUB_ACTOR" --password-stdin
                 "#})
                 .shell("bash")
-                .add_env(("GITHUB_TOKEN", "${{ secrets.GITHUB_TOKEN }}"))
-                .add_env(("GITHUB_ACTOR", "${{ github.actor }}")),
+                .add_env(("GITHUB_TOKEN", vars::GITHUB_TOKEN))
+                .add_env(("GITHUB_ACTOR", github().actor())),
         )
         .add_step(
             Step::new("Build and push sandbox image")
@@ -157,7 +159,7 @@ docker buildx build \
   --platform linux/amd64 \
   "${{tags[@]}}" \
   --push \
-  crates/agent_harness/container
+  crates/ai/sessions/agent_harness/container
 "#
                 ))
                 .shell("bash"),

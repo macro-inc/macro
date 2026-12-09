@@ -1,0 +1,44 @@
+[package]
+edition = "2024"
+name = "databases_inbound"
+publish = false
+version = "0.1.0"
+
+[features]
+ai_tools = ["dep:ai_toolset", "dep:anyhow", "dep:async-trait", "dep:schemars", "databases_types/schema", "databases_core/ai_tools"]
+entity_mutation = ["databases_core/entity_mutation"]
+gateway = ["dep:anyhow"]
+postgres = ["dep:anyhow"]
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+ai_toolset = { workspace = true, optional = true }
+anyhow = { workspace = true, optional = true }
+async-trait = { workspace = true, optional = true }
+axum = {workspace = true}
+bot_id = { workspace = true }
+database_sql_engine = { workspace = true }
+databases_core = { workspace = true, default-features = false  }
+databases_types = { workspace = true }
+entity_kind = { workspace = true }
+macro_user_id = { workspace = true }
+model_error_response = {workspace = true}
+permissions_types = { workspace = true }
+properties_types = { workspace = true }
+schemars = { workspace = true, optional = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+utoipa = { workspace = true }
+entity_access_core = {workspace = true,  default-features = false}
+entity_access_inbound = {workspace = true, default-features = false}
+macro_authorization_core = {workspace = true, default-features = false}
+macro_authorization_inbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+chrono = { workspace = true, features = ["serde"] }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tower = { workspace = true }
+uuid = { workspace = true }

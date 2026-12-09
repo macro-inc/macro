@@ -1,0 +1,78 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                            SELECT DISTINCT ON (message_id)\n                                folder_id,\n                                uid_validity,\n                                uid,\n                                message_id,\n                                fingerprint,\n                                flags,\n                                modseq,\n                                gmail_labels,\n                                fresh_since,\n                                vanished_at\n                            FROM\n                                imap_message_locations\n                            WHERE\n                                link_id = $1\n                                AND folder_id = $2\n                                AND message_id > $3\n                                AND vanished_at IS NULL\n                                -- A replaced incarnation is no longer membership.\n                                AND NOT EXISTS (\n                                    SELECT 1\n                                    FROM imap_folder_state fs\n                                    WHERE fs.link_id = $1\n                                        AND fs.folder_id = $2\n                                        AND fs.uid_validity <> 0\n                                        AND fs.uid_validity <> imap_message_locations.uid_validity)\n                                -- Nor is one queued for retirement (a removed folder or\n                                -- a rebuilt feed).\n                                AND NOT EXISTS (\n                                    SELECT 1\n                                    FROM imap_location_retirements r\n                                    WHERE r.link_id = $1\n                                        AND r.folder_id = $2\n                                        AND r.uid_validity = imap_message_locations.uid_validity)\n                            ORDER BY\n                                message_id,\n                                uid_validity,\n                                uid\n                            LIMIT 501\n                            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "folder_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "uid_validity",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 2,
+        "name": "uid",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "message_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 4,
+        "name": "fingerprint",
+        "type_info": "Bytea"
+      },
+      {
+        "ordinal": 5,
+        "name": "flags",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 6,
+        "name": "modseq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "gmail_labels",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 8,
+        "name": "fresh_since",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 9,
+        "name": "vanished_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      true,
+      true,
+      false,
+      true,
+      true,
+      true,
+      true
+    ]
+  },
+  "hash": "2e8c506f75238fe53f85a12491a4f9d5f3b7e91b213ad7b3ff69b78c23412288"
+}

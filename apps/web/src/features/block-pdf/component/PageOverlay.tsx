@@ -395,7 +395,7 @@ export function PageOverlay(props: IPageOverlayProps) {
   const shareLinkProps = () => ({
     share: () => {
       fireAndForget(
-        copyLink(createShareUrl(LocationType.Annotation), { silent: true }),
+        copyLink(createShareUrl(LocationType.Annotation)),
         'pdf-page-overlay'
       );
     },

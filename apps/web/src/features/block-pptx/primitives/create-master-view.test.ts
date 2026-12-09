@@ -25,6 +25,7 @@ function deck(title: string): DeckOutline {
       id,
       index,
       layout: 'Title Only',
+      background: { kind: 'none', own: false },
       layoutId: TITLE_ONLY,
       hidden: false,
       title,
@@ -72,6 +73,7 @@ function fakeEngine() {
     id,
     index: 99,
     layout: id === MASTER ? 'Office Theme' : 'Title Only',
+    background: { kind: 'none', own: false },
     hidden: false,
     title: `${title} ${id}`,
     shapes: [],
@@ -137,7 +139,8 @@ describe('Slide Master view session', () => {
     return createRoot((dispose) => {
       const session = createPresentationSession({
         engine,
-        persist: async () => {},
+        persist: async () => ({ saved: 2 }),
+        storedVersion: 1,
         canEdit: () => true,
         notifyError: () => {},
         autosaveDelay: 0,

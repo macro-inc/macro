@@ -3,13 +3,16 @@ use axum::Json;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::response::{IntoResponse, Response};
-use email::domain::mailbox::contacts::list::InboxContactsError;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
-use models_email::email::service::address::ContactInfoWithInteraction;
+use email_core::mailbox::contacts::list::InboxContactsError;
+use email_types::email::service::address::ContactInfoWithInteraction;
+use shared_types::response::ErrorResponse;
 use sqlx::types::Uuid;
 use std::collections::HashMap;
 use utoipa::ToSchema;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 // The response returned from the list links endpoint
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]
@@ -30,7 +33,7 @@ pub struct ListContactsResponse {
             (status = 500, body=ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, authorization), fields(user_id=authorization.authorization.user.user_context.user_id, fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id))]
+#[tracing::instrument(skip(ctx, authorization), fields(fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id))]
 pub async fn list_contacts_handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,

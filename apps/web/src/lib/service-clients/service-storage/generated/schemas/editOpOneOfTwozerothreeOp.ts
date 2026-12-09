@@ -10,5 +10,5 @@ export type EditOpOneOfTwozerothreeOp =
 
 // eslint-disable-next-line @typescript-eslint/no-redeclare
 export const EditOpOneOfTwozerothreeOp = {
-  setGuides: 'setGuides',
+  addSection: 'addSection',
 } as const;

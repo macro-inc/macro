@@ -1,3 +1,4 @@
+import { proxyResource } from '@service-unfurl/client';
 import {
   afterEach,
   beforeEach,
@@ -9,6 +10,7 @@ import {
 } from 'vitest';
 import {
   buildSimpleEntityUrl,
+  getAllowedHttpUrl,
   openExternalUrl,
   registerExternalUrlInterceptor,
 } from './url';
@@ -29,6 +31,29 @@ it('copies routine links using the canonical route', () => {
   expect(
     new URL(buildSimpleEntityUrl({ type: 'routine', id: 'routine-1' })).pathname
   ).toBe('/app/routines/routine-1');
+});
+
+it('keeps only absolute policy-approved HTTP destinations', () => {
+  expect(getAllowedHttpUrl('https://example.com/check')).toBe(
+    'https://example.com/check'
+  );
+  expect(getAllowedHttpUrl('http://example.com/check')).toBe(
+    'http://example.com/check'
+  );
+  for (const value of [
+    undefined,
+    null,
+    '',
+    '/check',
+    '//example.com/check',
+    'javascript:alert(1)',
+    'data:text/plain,check',
+    'file:///tmp/check',
+    'mailto:user@example.com',
+    'https://',
+  ]) {
+    expect(getAllowedHttpUrl(value)).toBeUndefined();
+  }
 });
 
 describe('openExternalUrl', () => {
@@ -109,6 +134,20 @@ describe('openExternalUrl', () => {
     );
   });
 
+  it('opens explicit external actions without an in-app interceptor', () => {
+    register(() => true);
+    openExternalUrl('https://macro.com/meet/abcdefghijklmnop', {
+      skipInterceptors: true,
+    });
+    expect(openSpy).toHaveBeenCalledWith(
+      'https://macro.com/meet/abcdefghijklmnop',
+      '_blank',
+      'noopener,noreferrer'
+    );
+    openSpy.mockClear();
+    openExternalUrl('javascript:alert(1)', { skipInterceptors: true });
+    expect(openSpy).not.toHaveBeenCalled();
+  });
   it('hands the URL to the native policy on desktop without touching the page', async () => {
     platform.tauri = true;
     invoke.mockResolvedValue(true);
@@ -165,6 +204,44 @@ describe('openExternalUrl', () => {
     );
   });
 
+  it.each([
+    'javascript:alert(1)',
+    ' JavaScript:alert(1)',
+    '\u0001javascript:alert(1)',
+    'java\tscript:alert(1)',
+    'vbscript:msgbox(1)',
+    'data:text/html,<script>alert(1)</script>',
+    'blob:https://example.com/0b7d2c52',
+    'file:///etc/passwd',
+  ])('refuses to open %j on any platform', (url) => {
+    const interceptor = vi.fn(() => false);
+    register(interceptor);
+
+    for (const [tauri, mobile] of [
+      [false, undefined],
+      [true, undefined],
+      [true, 'ios'],
+    ] as const) {
+      platform.tauri = tauri;
+      platform.mobile = mobile;
+      openExternalUrl(url);
+    }
+
+    expect(interceptor).not.toHaveBeenCalled();
+    expect(invoke).not.toHaveBeenCalled();
+    expect(openSpy).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    'tel:100',
+    'x-apple.systempreferences:com.apple.preference.security?Privacy_Camera',
+    '/app/md/2b6a1f0e',
+  ])('still opens %j', (url) => {
+    openExternalUrl(url);
+
+    expect(openSpy).toHaveBeenCalledWith(url, '_blank', 'noopener,noreferrer');
+  });
+
   it('navigates in place on mobile, where only navigation reaches native', () => {
     platform.tauri = true;
     platform.mobile = 'ios';
@@ -174,4 +251,13 @@ describe('openExternalUrl', () => {
     expect(openSpy).toHaveBeenCalledWith('https://example.com', '_self');
     expect(invoke).not.toHaveBeenCalled();
   });
+});
+
+it('preserves the complete image URL inside the unfurl proxy parameter', () => {
+  const image =
+    'https://cdn.example/logo.png?size=32&signature=fixture+value#icon';
+  const proxied = new URL(proxyResource(image));
+  expect(proxied.searchParams.get('url')).toBe(image);
+  expect([...proxied.searchParams.keys()]).toEqual(['url']);
+  expect(proxied.hash).toBe('');
 });

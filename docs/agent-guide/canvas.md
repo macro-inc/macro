@@ -2,6 +2,74 @@
 
 An editable canvas with nothing on it shows the Canvas `TutorialPill` (from `features/video-tutorials`) in the middle of the board, once that video is in its catalog. It goes away when the first item is added or a drawing tool is picked, and read-only and embedded canvases never show it.
 
+## Touch navigation
+
+On a phone or tablet, two fingers pan and pinch-zoom the canvas in every tool,
+and a two-finger flick glides. Check each tool: start a marquee, a shape, a
+pencil stroke, an arrow, an erase or a text box with one finger, then land a
+second. The canvas must zoom around the fingers, and nothing the first finger
+started may remain: no new item, no changed selection, no undo step, no text
+box. Lift one finger and move the other: nothing happens until both are up.
+One-finger behavior is unchanged.
+
+## Touch layout
+
+On a phone or tablet the canvas has no floating toolbar or always-open
+inspector. Its controls sit above the dock: the zoom level (a sheet with fit,
+zoom levels, grid and snapping), undo and redo, the drawing tools, and, with
+something selected, **Style**, **Duplicate**, **Delete** and **More**. The
+page's **New** button is hidden while a canvas is open. On an upright phone
+Rectangle/Ellipse and Arrow/Line/Connector each share a button: tap it again
+while it is selected to choose another. **Style** opens the inspector in a
+bottom sheet on a phone and toggles the side panel on a tablet. In the phone
+sheet Fill and Stroke each list their palette and canvas colours as a row of
+swatches, so a colour can be tried with the shape still in view; the swatch
+beside the hex field still opens the full picker. **More**, or a
+long press on the canvas with Select or Hand, opens the sheet of clipboard,
+group, arrange, select-all and delete actions; the long press selects what is
+under the finger first, and lifting the finger leaves the sheet open without
+pressing the row under it. Pressed on an item that is part of a group, the sheet
+also offers **Select inside group**, which selects that item alone (what
+Cmd/Ctrl-click does with a mouse). **Attach** opens a sheet with Media, Upload media,
+Reference and Artifact: Media and Reference open a
+searchable picker in a second
+sheet, and Upload media opens the device's photo library or file picker and
+places what is chosen at the middle of the view. Check that nothing sits under
+the dock or the home indicator, that every button answers a real tap, and that
+closing a sheet leaves the selection as it was.
+
+Text made low on the screen is panned up clear of the keyboard as it appears,
+and a long line keeps its end in view; the page itself never scrolls and the
+header stays put. The keyboard's Done button on a phone, or its hide key on a
+tablet, commits the text and leaves it selected with the Select tool (with
+Keep tool after drawing on, the Text tool stays and nothing is selected).
+
+**Zoom to fit** in the zoom sheet shows the whole scene between the header and
+the bottom chrome, 24px clear of both and of the screen's sides, and left of the
+inspector panel when it is open. The same sheet has **Keep tool after
+drawing**: switch it on, choose Rectangle once, and each further drag draws
+another rectangle instead of selecting the last one. After a pen (an Apple
+Pencil, say) has pressed the canvas, drawing is the pen's: one finger under a
+drawing tool or the eraser pans instead, and the sheet gains **Draw with pen
+only**, which gives drawing back to fingers when switched off. Select, Hand and
+Text stay a finger's throughout. A simulator has no pen; check this on a tablet
+with one. Turn the device: a canvas nobody has moved since
+the fit is fitted again, and one that was moved keeps what was in the middle of
+the view in the middle.
+
+Handles are drawn small but a finger takes them from further away: a drag that
+starts within 16px of a corner or of the rotation knob, or within 12px outside
+an edge, resizes or rotates; a drag from the middle of the shape moves it, a
+thin shape (a line of text, a divider) included. A tap
+in those places changes nothing: beside the shape it selects what is there or
+clears the selection. A selected connector's ends are taken from 16px away too,
+by any pointer in the touch view: a drag moves the end by as much as the pointer
+moves, and a tap leaves it and its attachment as they were. A tap on empty canvas within 10px of an unfilled shape's
+stroke selects it, but a shape under the finger always wins. A press on another
+shape is for that shape even right beside the selection. On touch there are no
+corner-radius handles; use Corner radius in the inspector. The handles' wider
+reach is for fingers only: a mouse on the same canvas hits what is drawn.
+
 ## Canvas colors
 
 To check the default canvas color, create a rectangle and a text box without
@@ -29,7 +97,7 @@ for multiple selections, groups, videos, and non-image shapes.
 
 ## Artifacts
 
-Artifacts are behind the `enable-canvas-artifacts` flag. **Insert** offers
+**Insert** offers
 **Artifact**, which places a node with starter HTML. The Canvas inspector edits its
 title and HTML. The document runs in a sandboxed frame; **Interact** or a
 double-click passes pointer input to it, and **Done** or a click elsewhere returns
@@ -41,6 +109,32 @@ HTML uses them with `<macro-style name="…">` and `<macro-component name="…">
 before and after clicking inside the frame. For an agent, `ReadCanvas` returns
 `artifactGuide` when the flag is on for the user, and artifact SDK operations in
 `ApplyCanvasEdits` fail without changing anything when it is off.
+
+**New deck** (Command K, the create menu, Drive's New, the list New buttons and a
+project's menu) creates a canvas opened as a deck: on desktop it opens on Slides
+with a 16:9 title slide, and **Add slide**'s menu adds a slide in one of seven
+layouts in the deck's style. A viewer sees the slides read-only, with a switch
+to the board. On touch a deck opens as its canvas. Decks are behind the
+`enable-slides` PostHog flag (on in development-mode builds, PR previews
+included; production builds follow PostHog, where only the internal cohort has
+it): off, there is no **New deck**, no
+Slides tab, every canvas opens on its board, and importing a deck is refused
+while a design canvas still imports.
+
+On desktop the editor's top bar has **Canvas** and **Slides** tabs (radios); a
+canvas that holds slides opens on Slides. **Import** in either takes a Claude
+project folder or zip: a deck (`deck.json`) adds slides and opens Slides, a design
+canvas (`canvas.json`) adds artboards to the canvas, with its titles as bold text
+and its sticky notes as coloured rectangles holding their text. One **Undo**
+removes an import.
+A second deck keeps its own style. In Slides, the filmstrip, the
+pager (`slides-pager`), arrow keys, **Add slide**, **Duplicate slide**,
+**Delete slide**, **Speaker notes** and **Present** act on the current slide;
+clicking an element on the stage picks it, and the right panel's Text, Size,
+Layout and Appearance fields change it (each change is one undo step). On the
+canvas, **Edit** on a hovered artboard opens it in a dialog with the same panel;
+Delete there removes the artboard's picked element, never the canvas's selection; undo there is the canvas's one shared history, so with nothing changed in the dialog it undoes the last canvas change. Zoomed far out on a canvas of more than 24 artifacts, artboards draw as tiles and run no script; zoom in, or select one
+and fit it, before checking what an artboard renders.
 
 ## Multiplayer canvas
 
@@ -96,6 +190,10 @@ default. Check wrapped paragraphs, long unbroken strings, standalone text and
 ellipses after relabeling, font changes and narrowing width. Explicit fixed-size
 containment may scale text; an explicit overflow error commits no partial batch.
 The renderer regressions inspect actual text DOM bounds, including phone viewports.
+With a text item or labelled shape selected, the inspector's Typography group
+has **Align text left**, **Align text center** and **Align text right**
+(`aria-pressed` on the current one); the Position group's **Align left** and the
+like move objects, not text.
 
 Create a fresh Canvas manually and through CreateDocument (`canvas`, empty
 fileContent). ReadCanvas and EditCanvas must work immediately before any editor

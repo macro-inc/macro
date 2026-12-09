@@ -1,0 +1,25 @@
+[package]
+edition = "2024"
+name = "referral_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+entity_kind = { workspace = true }
+invite_email = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+notification_core = { workspace = true, default-features = false }
+rate_limit_core = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+thiserror = { workspace = true }
+tracing = { workspace = true }
+url = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+mockall = { workspace = true }
+serde = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }

@@ -2,12 +2,13 @@ import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { ThrownResultError } from '@core/util/result';
 import ArrowLeftIcon from '@icon/system/regular/arrow-left.svg';
+import KeyIcon from '@icon/system/regular/key.svg';
 import {
   useCursorApiKeyStatusQuery,
   useDisconnectCursorApiKey,
   useSaveCursorApiKey,
 } from '@queries/auth/cursor-api-key';
-import { ApiKeyInput, Button, confirmDialog } from '@ui';
+import { Button, confirmDialog, SecretInput } from '@ui';
 import { createSignal, Show } from 'solid-js';
 import cursorApiKeysScreenshot from './assets/cursor-api-keys.png';
 import { CursorDefaultModel } from './components/cursor-default-model';
@@ -16,6 +17,7 @@ import {
   SetupLink,
   SetupStep,
 } from './components/runtime-setup-steps';
+import { SettingsSelectSkeleton } from './components/settings-skeletons';
 import {
   CURSOR_KEY_FORMAT_ERROR,
   CURSOR_KEY_PREFIX,
@@ -77,7 +79,6 @@ export function CursorConnectPage(props: { onClose: () => void }) {
     if (!confirmed || disconnect.isPending) return;
     try {
       await disconnect.mutateAsync();
-      toast.success('Cursor disconnected');
     } catch (error) {
       toast.failure(failureMessage(error, 'Failed to disconnect Cursor'));
     }
@@ -130,11 +131,17 @@ export function CursorConnectPage(props: { onClose: () => void }) {
                 <Show
                   when={loaded()}
                   fallback={
-                    <p class="text-xs">
-                      {status.isError
-                        ? 'Could not load your Cursor connection. Try refreshing this page.'
-                        : 'Loading…'}
-                    </p>
+                    <Show
+                      when={status.isError}
+                      fallback={
+                        <SettingsSelectSkeleton label="Loading Cursor connection" />
+                      }
+                    >
+                      <p class="text-xs">
+                        Could not load your Cursor connection. Try refreshing
+                        this page.
+                      </p>
+                    </Show>
                   }
                 >
                   <Show
@@ -147,12 +154,14 @@ export function CursorConnectPage(props: { onClose: () => void }) {
                         >
                           API key
                         </label>
-                        <ApiKeyInput
+                        <SecretInput
                           ref={focusOnMount}
                           id="cursor-api-key"
                           aria-describedby="cursor-api-key-help"
                           size="lg"
-                          prefix={CURSOR_KEY_PREFIX}
+                          autocomplete="new-password"
+                          icon={<KeyIcon />}
+                          placeholder={`${CURSOR_KEY_PREFIX}…`}
                           value={apiKey()}
                           disabled={saveKey.isPending}
                           onValueChange={setApiKey}

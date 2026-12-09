@@ -3,9 +3,12 @@ export {
   browserInterfaceLanguage,
   formatLocale,
   inEnglish,
+  inEnglishWhen,
   interfaceLanguage,
   interfaceLanguageReady,
+  ownInterfaceLanguage,
   setInterfaceLanguage,
+  showInEnglish,
   t,
 } from './i18n';
 export {

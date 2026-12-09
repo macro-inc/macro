@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE agent_runtime_update SET cleared_at = now() WHERE id = $1 AND cleared_at IS NULL",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "7511a21a4ff299b3a778aa51197997d62733765d8666fc9e1cec50d54271cbdb"
+}

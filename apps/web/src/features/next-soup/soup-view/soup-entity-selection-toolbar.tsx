@@ -1,4 +1,5 @@
 import { CommandState } from '@app/features/command/state';
+import { CrmMergeSelectionButton } from '@app/features/crm/crm-merge';
 import { EntitySelectionToolbarModal } from '@app/features/entity/EntitySelectionToolbarModal';
 import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import type { EntityData } from '@entity';
@@ -7,6 +8,8 @@ interface SoupEntitySelectionToolbarProps {
   selected: EntityData[];
   onClose: VoidFunction;
   onClear: VoidFunction;
+  list: () => HTMLElement | undefined;
+  bottomInset?: number;
 }
 
 export const SoupEntitySelectionToolbar = (
@@ -18,6 +21,8 @@ export const SoupEntitySelectionToolbar = (
     <EntitySelectionToolbarModal
       multiSelectEntities={props.selected}
       onClose={props.onClose}
+      list={props.list}
+      bottomInset={props.bottomInset}
       onAction={() => {
         const selected = props.selected;
         const hasSelection = selected.length > 0;
@@ -32,6 +37,11 @@ export const SoupEntitySelectionToolbar = (
         // selection modification commands with a preview of the selected entities
         CommandState.openForEntityAction(selected);
       }}
-    />
+    >
+      <CrmMergeSelectionButton
+        selected={props.selected}
+        onMerged={props.onClear}
+      />
+    </EntitySelectionToolbarModal>
   );
 };

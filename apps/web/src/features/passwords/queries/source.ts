@@ -1,24 +1,17 @@
 import { SERVER_HOSTS } from '@core/constant/servers';
 import { fetchWithToken } from '@core/util/fetchWithToken';
-import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import { statusError } from '@core/util/safeFetch';
 import { sleep } from '@core/util/sleep';
 import { Telemetry } from '@macro-inc/observability';
 import type { PasswordActivity as ActivityDto } from '@service-storage/generated/schemas/passwordActivity';
-import type { PasswordCreateFolderBody } from '@service-storage/generated/schemas/passwordCreateFolderBody';
 import { PasswordErrorCode } from '@service-storage/generated/schemas/passwordErrorCode';
-import type { PasswordFolder as FolderDto } from '@service-storage/generated/schemas/passwordFolder';
-import type { PasswordFolderBody } from '@service-storage/generated/schemas/passwordFolderBody';
 import type { PasswordGrant as GrantDto } from '@service-storage/generated/schemas/passwordGrant';
 import type { PasswordImportBatch } from '@service-storage/generated/schemas/passwordImportBatch';
 import type { PasswordImportBatchResult } from '@service-storage/generated/schemas/passwordImportBatchResult';
 import type { PasswordItemMetadata } from '@service-storage/generated/schemas/passwordItemMetadata';
 import type { PasswordMatchNames } from '@service-storage/generated/schemas/passwordMatchNames';
-import type { PasswordMoveFolderBody } from '@service-storage/generated/schemas/passwordMoveFolderBody';
-import type { PasswordPatchItem } from '@service-storage/generated/schemas/passwordPatchItem';
 import type { PasswordRevealBody } from '@service-storage/generated/schemas/passwordRevealBody';
 import type { PasswordRevealed } from '@service-storage/generated/schemas/passwordRevealed';
-import type { PasswordShareBody } from '@service-storage/generated/schemas/passwordShareBody';
 import type { PasswordTotpBody } from '@service-storage/generated/schemas/passwordTotpBody';
 import type { PasswordTotpCode } from '@service-storage/generated/schemas/passwordTotpCode';
 import type { PasswordUsername } from '@service-storage/generated/schemas/passwordUsername';
@@ -32,11 +25,7 @@ import type {
   PasswordResult,
   PasswordSource,
 } from '../context/passwords-context';
-import type {
-  PasswordFolder,
-  PasswordGrant,
-  PasswordItem,
-} from '../core/types';
+import type { PasswordGrant, PasswordItem } from '../core/types';
 
 function metadata(item: PasswordItemMetadata): PasswordItem {
   return {
@@ -44,22 +33,8 @@ function metadata(item: PasswordItemMetadata): PasswordItem {
     url: item.url ?? null,
     folderId: item.folderId ?? null,
     lastUsedAt: item.lastUsedAt ?? null,
+    credentialUse: item.credentialUse ?? null,
   };
-}
-
-/** List and folder reads: an unreachable gateway reads as offline. */
-const readError = async (response: Response) =>
-  gatewayError(response.status) ?? statusError(response.status);
-
-/** A read that finished after the viewer's account or session changed. */
-class PasswordScopeChangedError extends Error {
-  constructor() {
-    super('Passwords viewer changed');
-  }
-}
-
-function folder(dto: FolderDto): PasswordFolder {
-  return { id: dto.id, name: dto.name, parentId: dto.parentId ?? null };
 }
 
 /**
@@ -73,22 +48,55 @@ export function busyDelay(retries: number): number {
   return BUSY_BACKOFF_MS * 2 ** retries * (0.5 + Math.random());
 }
 
+/**
+ * The team's first save sets its vault up. If that takes longer than the
+ * server waits, the save answers `vault_setting_up` and the server finishes
+ * in the background: resend the same request (same operation id) a few times,
+ * waiting between 7 and 21 seconds in all.
+ */
+export const SETTING_UP_RETRIES = 3;
+const SETTING_UP_BACKOFF_MS = 2000;
+/** Jittered exponential wait before setting-up retry number `retries`. */
+export function settingUpDelay(retries: number): number {
+  return SETTING_UP_BACKOFF_MS * 2 ** retries * (0.5 + Math.random());
+}
+
 function failure(codes: readonly string[]): PasswordFailure {
   if (codes.includes(PasswordErrorCode.folder_missing)) return 'folderMissing';
+  if (codes.includes(PasswordErrorCode.vault_not_provisioned))
+    return 'notProvisioned';
+  if (codes.includes(PasswordErrorCode.vault_setting_up)) return 'settingUp';
+  if (
+    codes.includes(PasswordErrorCode.vault_setup_failed) ||
+    codes.includes(PasswordErrorCode.vault_needs_recovery)
+  )
+    return 'vaultFailed';
   if (codes.includes('NETWORK_ERROR')) return 'unreachable';
+  if (
+    codes.includes(PasswordErrorCode.vault_unavailable) ||
+    codes.includes(SERVICE_UNAVAILABLE)
+  )
+    return 'serviceUnavailable';
   return 'failed';
 }
 
-/** A gateway that could not reach the service: no answer, as offline. */
+/** A gateway that could not reach the service (502, 504): no answer, as offline. */
 function gatewayError(status: number) {
-  return [502, 503, 504].includes(status)
+  return [502, 504].includes(status)
     ? { code: 'NETWORK_ERROR' as const, message: 'Unreachable' }
     : undefined;
 }
 
-/** A thrown list or folder read that got no answer from Macro. */
-export function isUnreachable(error: unknown): boolean {
-  return thrownResultErrorHasCode(error, 'NETWORK_ERROR');
+/**
+ * A 503 the app could read came from the service, not the gateway: the
+ * gateway's own 503 carries no CORS headers, so the browser rejects it and
+ * the fetch fails as no answer.
+ */
+const SERVICE_UNAVAILABLE = 'SERVICE_UNAVAILABLE';
+function unavailableError(status: number) {
+  return status === 503
+    ? ({ code: SERVICE_UNAVAILABLE, message: 'Service unavailable' } as const)
+    : undefined;
 }
 
 /** The viewer changed: the request was dropped and must not be retried. */
@@ -102,12 +110,25 @@ const SCOPE_CHANGED = 'SCOPE_CHANGED';
 function importFailure(codes: readonly string[]): ImportRequestFailure {
   const has = (code: string) => codes.includes(code);
   if (has('NETWORK_ERROR')) return { retryable: true, reason: 'unreachable' };
-  if (has(PasswordErrorCode.vault_busy))
+  if (
+    has(PasswordErrorCode.vault_busy) ||
+    has(PasswordErrorCode.vault_setting_up)
+  )
     return { retryable: true, reason: 'busy' };
-  if (has('SERVER_ERROR') || has(PasswordErrorCode.vault_unavailable))
+  if (
+    has('SERVER_ERROR') ||
+    has(SERVICE_UNAVAILABLE) ||
+    has(PasswordErrorCode.vault_unavailable)
+  )
     return { retryable: true, reason: 'server_error' };
   if (has(SCOPE_CHANGED))
     return { retryable: false, reason: 'account_changed' };
+  if (
+    has(PasswordErrorCode.vault_not_provisioned) ||
+    has(PasswordErrorCode.vault_setup_failed) ||
+    has(PasswordErrorCode.vault_needs_recovery)
+  )
+    return { retryable: false, reason: 'not_provisioned' };
   if (has(PasswordErrorCode.invalid_request))
     return { retryable: false, reason: 'invalid' };
   return { retryable: false, reason: 'refused' };
@@ -136,7 +157,11 @@ export function createPasswordSource(
   ): PasswordResult<T> {
     return (await requestCodes<T>(path, method, body)).mapErr(failure);
   }
-  /** `request`, keeping the error codes: `NETWORK_ERROR` (no answer, or a gateway's 502-504), `SERVER_ERROR` (other 5xx), or the vault's. */
+  /**
+   * `request`, keeping the error codes: `NETWORK_ERROR` (no answer, or a
+   * gateway's 502 or 504), the vault's code, `SERVICE_UNAVAILABLE` (a 503
+   * without one), or `SERVER_ERROR` (other 5xx).
+   */
   async function requestCodes<T extends object>(
     path: string,
     method: string,
@@ -144,46 +169,45 @@ export function createPasswordSource(
   ): Promise<Result<T, string[]>> {
     const payload = body ? JSON.stringify(body) : undefined;
     return Telemetry.span('passwords.request', async (span) => {
-      for (let retries = 0; ; retries++) {
+      let retries = 0;
+      let settingUpRetries = 0;
+      for (;;) {
         // Never send or finish a request for a viewer that has since changed.
         if (!isCurrent()) return err([SCOPE_CHANGED]);
         span.setAttr('retry.count', retries);
-        const response = await fetchWithToken<T, PasswordErrorCode>(
-          `${root}${path}`,
-          {
-            method,
-            headers: {
-              'Content-Type': 'application/json',
-              'X-Macro-Passwords': '1',
-            },
-            body: payload,
-            signal: scope.signal,
-            retry: { maxTries: 1 },
-            trace: { parentSpan: span },
-            errorResponseHandler: async (response) => {
-              const gateway = gatewayError(response.status);
-              if (gateway) return gateway;
-              if (response.status >= 500)
-                return { code: 'SERVER_ERROR', message: 'Server error' };
-              const fallback = statusError(response.status);
-              if (response.status !== 403 && response.status !== 409)
-                return fallback;
-              const failure: unknown = await response
-                .json()
-                .catch(() => undefined);
-              if (
-                !failure ||
-                typeof failure !== 'object' ||
-                !('code' in failure)
-              )
-                return fallback;
-              const code = Object.values(PasswordErrorCode).find(
-                (code) => code === failure.code
-              );
-              return code ? { code, message: code } : fallback;
-            },
-          }
-        );
+        const response = await fetchWithToken<
+          T,
+          PasswordErrorCode | typeof SERVICE_UNAVAILABLE
+        >(`${root}${path}`, {
+          method,
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Macro-Passwords': '1',
+          },
+          body: payload,
+          signal: scope.signal,
+          retry: { maxTries: 1 },
+          trace: { parentSpan: span },
+          errorResponseHandler: async (response) => {
+            const gateway = gatewayError(response.status);
+            if (gateway) return gateway;
+            const fallback =
+              unavailableError(response.status) ??
+              (response.status >= 500
+                ? ({ code: 'SERVER_ERROR', message: 'Server error' } as const)
+                : statusError(response.status));
+            if (![403, 409, 503].includes(response.status)) return fallback;
+            const failure: unknown = await response
+              .json()
+              .catch(() => undefined);
+            if (!failure || typeof failure !== 'object' || !('code' in failure))
+              return fallback;
+            const code = Object.values(PasswordErrorCode).find(
+              (code) => code === failure.code
+            );
+            return code ? { code, message: code } : fallback;
+          },
+        });
         // A response for a viewer that has since changed is dropped, busy or not.
         if (!isCurrent()) return err([SCOPE_CHANGED]);
         if (
@@ -193,10 +217,27 @@ export function createPasswordSource(
             (error) => error.code === PasswordErrorCode.vault_busy
           )
         ) {
-          await sleep(busyDelay(retries));
+          await sleep(busyDelay(retries++));
           continue;
         }
-        return response.mapErr((errors) => errors.map((error) => error.code));
+        if (
+          response.isErr() &&
+          settingUpRetries < SETTING_UP_RETRIES &&
+          response.error.some(
+            (error) => error.code === PasswordErrorCode.vault_setting_up
+          )
+        ) {
+          span.setAttr('passwords.setting_up.retries', settingUpRetries + 1);
+          await sleep(settingUpDelay(settingUpRetries++));
+          continue;
+        }
+        const codes = response.mapErr((errors) =>
+          errors.map((error) => error.code)
+        );
+        // Fixed codes only, never request values.
+        if (codes.isErr())
+          span.setAttr('passwords.error_code', codes.error.join(','));
+        return codes;
       }
     });
   }
@@ -239,17 +280,6 @@ export function createPasswordSource(
     });
   }
   return {
-    async list() {
-      if (!isCurrent()) throw new PasswordScopeChangedError();
-      const items = await throwOnErr(() =>
-        fetchWithToken<PasswordItemMetadata[]>(`${root}/items`, {
-          signal: scope.signal,
-          errorResponseHandler: readError,
-        })
-      );
-      if (!isCurrent()) throw new PasswordScopeChangedError();
-      return items.map(metadata);
-    },
     async matchNames(names) {
       // Spanned by the caller's `passwords.import.duplicates`; names never reach attributes.
       return (
@@ -257,17 +287,6 @@ export function createPasswordSource(
           names,
         } satisfies PasswordMatchNames)
       ).map((items) => items.map(metadata));
-    },
-    async folders() {
-      if (!isCurrent()) throw new PasswordScopeChangedError();
-      const folders = await throwOnErr(() =>
-        fetchWithToken<FolderDto[]>(`${root}/folders`, {
-          signal: scope.signal,
-          errorResponseHandler: readError,
-        })
-      );
-      if (!isCurrent()) throw new PasswordScopeChangedError();
-      return folders.map(folder);
     },
     async save(id, version, draft, operationId) {
       return (
@@ -290,18 +309,6 @@ export function createPasswordSource(
         )
       ).map(metadata);
     },
-    async move(item, folderId) {
-      return (
-        await request<PasswordItemMetadata>(`/items/${item.id}`, 'PATCH', {
-          name: item.name,
-          kind: item.kind,
-          url: item.url,
-          folderId,
-          favorite: item.favorite,
-          expectedVersion: item.version,
-        } satisfies PasswordPatchItem)
-      ).map(metadata);
-    },
     async grants(id) {
       return (await request<GrantDto[]>(`/items/${id}/share`, 'GET')).map(
         (grants) =>
@@ -312,11 +319,6 @@ export function createPasswordSource(
               { kind: grant.kind, id: grant.id, permission: grant.permission },
             ];
           })
-      );
-    },
-    async remove(id) {
-      return (await action('passwords.delete', `/items/${id}`, 'DELETE')).map(
-        () => undefined
       );
     },
     username(id) {
@@ -360,52 +362,6 @@ export function createPasswordSource(
     },
     activity(id) {
       return request<ActivityDto[]>(`/items/${id}/activity`, 'GET');
-    },
-    async share(id, grants) {
-      return (
-        await action('passwords.share', `/items/${id}/share`, 'PUT', {
-          grants,
-        } satisfies PasswordShareBody)
-      ).map(() => undefined);
-    },
-    async createFolder(name, parentId) {
-      return Telemetry.span('passwords.folder.create', async (span) => {
-        const result = await request<FolderDto>('/folders', 'POST', {
-          name,
-          parentId,
-        } satisfies PasswordCreateFolderBody);
-        if (result.isErr()) {
-          span.setAttr('passwords.outcome', result.error);
-          // Record only the failure category, never the folder name.
-          span.error('passwords.folder.create failed');
-        }
-        return result.map(folder);
-      });
-    },
-    async renameFolder(id, name) {
-      return (
-        await action<FolderDto>(
-          'passwords.folder.rename',
-          `/folders/${id}`,
-          'PUT',
-          { name } satisfies PasswordFolderBody
-        )
-      ).map(folder);
-    },
-    async moveFolder(id, parentId) {
-      return (
-        await action<FolderDto>(
-          'passwords.folder.move',
-          `/folders/${id}/parent`,
-          'PUT',
-          { parentId } satisfies PasswordMoveFolderBody
-        )
-      ).map(folder);
-    },
-    async deleteFolder(id) {
-      return (
-        await action('passwords.folder.delete', `/folders/${id}`, 'DELETE')
-      ).map(() => undefined);
     },
     async setTotp(id, key) {
       return (

@@ -16,7 +16,8 @@ use std::{
 };
 
 use analytics_client::{AnalyticsClient, BackgroundSender, ProductEventProperties};
-use entity_access::{domain::ports::AccessRepository, outbound::PgAccessRepository};
+use entity_access_core::ports::AccessRepository;
+use entity_access_outbound::PgAccessRepository;
 use lru::LruCache;
 use macro_env::Environment;
 use macro_user_id::user_id::MacroUserIdStr;
@@ -94,6 +95,15 @@ pub enum ToolCallOutcome {
 }
 
 impl ToolCallOutcome {
+    /// Stable lowercase label for spans.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Success => "success",
+            Self::InvalidRequest => "invalid_request",
+            Self::ToolError => "tool_error",
+        }
+    }
+
     /// PostHog's `$mcp_error_type` bucket. Tool errors carry no reliable
     /// cause, so they leave the bucket unset rather than guess one.
     fn error_type(self) -> Option<&'static str> {

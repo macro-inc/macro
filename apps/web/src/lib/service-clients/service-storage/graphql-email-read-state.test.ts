@@ -2,6 +2,7 @@ import { type Client, CombinedError } from '@urql/core';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import {
   MarkEmailThreadSeenDocument,
+  MarkEmailThreadSeenWithMessagesDocument,
   MarkEmailThreadUnreadDocument,
 } from './graphql/generated/graphql';
 import {
@@ -16,7 +17,8 @@ beforeEach(() => {
   mutation.mockReset().mockImplementation((document) => ({
     toPromise: async () => ({
       data:
-        document === MarkEmailThreadSeenDocument
+        document === MarkEmailThreadSeenDocument ||
+        document === MarkEmailThreadSeenWithMessagesDocument
           ? { markEmailThreadSeen: { id: 'thread', isRead: true } }
           : { markEmailThreadUnread: { id: 'thread', isRead: false } },
     }),
@@ -38,6 +40,32 @@ describe('GraphQL email read-state mutations', () => {
         (call) => call[2].optimisticMutation.revalidations.length === 0
       )
     ).toBe(true);
+  });
+
+  it('queues read flags for unread cards even when the thread flag is read', async () => {
+    await markGraphqlEmailThreadSeen(client, 'thread', [], false, ['message']);
+    expect(mutation).toHaveBeenCalledWith(
+      MarkEmailThreadSeenWithMessagesDocument,
+      { input: { threadId: 'thread' } },
+      expect.objectContaining({
+        normalizedCacheOptimistic: expect.objectContaining({
+          optimisticResponse: {
+            markEmailThreadSeen: {
+              __typename: 'GraphqlSoupEmailThread',
+              id: 'thread',
+              isRead: true,
+              messages: [
+                {
+                  __typename: 'GraphqlSoupEmailMessage',
+                  id: 'message',
+                  isRead: true,
+                },
+              ],
+            },
+          },
+        }),
+      })
+    );
   });
 
   it.each(['seen', 'unread'] as const)(
@@ -100,3 +128,21 @@ describe('GraphQL email read-state mutations', () => {
     );
   });
 });
+
+it.each(['seen', 'unread'] as const)(
+  'keeps the %s acknowledgement when permission retirement removes content',
+  async (action) => {
+    mutation.mockReturnValue({
+      toPromise: async () => ({
+        extensions: {
+          normalizedCacheMutationDisposition: { kind: 'committed' },
+        },
+      }),
+    });
+    await expect(
+      action === 'seen'
+        ? markGraphqlEmailThreadSeen(client, 'thread')
+        : markGraphqlEmailThreadUnread(client, 'thread')
+    ).resolves.toBe('committed');
+  }
+);

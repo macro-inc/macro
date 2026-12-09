@@ -1,23 +1,19 @@
 import { toast } from '@core/component/Toast/Toast';
+import { fireAndForget } from '@core/util/fireAndForget';
 import FloppyDiskIcon from '@icon/system/regular/floppy-disk.svg';
 import LinkIcon from '@icon/system/regular/link.svg';
 import PushPinIcon from '@icon/system/regular/push-pin.svg';
-import SlidersIcon from '@icon/system/regular/sliders-horizontal.svg';
 import StackIcon from '@icon/system/regular/stack.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
-import { Button, ButtonGroup, cn, Dropdown, Tabs, Tooltip } from '@ui';
+import { Button, ButtonGroup, cn, copyFromMenu, Dropdown, Tabs } from '@ui';
 import { createSignal, For, type JSX, Show } from 'solid-js';
 import { unwrap } from 'solid-js/store';
+import { CrmListSkeleton } from '../components/list-state';
 import { useCrmContext } from '../context/crm-context';
 import { useCrmWorkspace } from '../context/workspace-context';
-import {
-  CRM_LIST_COLUMN_LABELS,
-  type CrmListColumnId,
-} from '../core/display-options';
 import type { CrmViewConfig } from '../core/saved-view';
 import { useApplyCrmView } from './apply-view';
 import {
-  useCrmDisplayOptions,
   useCrmPermissions,
   usePersonalCrmViews,
   useTeamCrmViews,
@@ -26,7 +22,7 @@ import {
 
 /**
  * Saved-view row: the name applies the view; trailing hover actions pin it
- * as the default, copy its share link, or delete it. The pin stays visible
+ * as the default, copy its share link (closing the menu), or delete it. The pin stays visible
  * on the current default.
  */
 const SavedViewRow = (props: {
@@ -50,50 +46,44 @@ const SavedViewRow = (props: {
     </Show>
     <Show when={props.onSetDefault}>
       {(onSetDefault) => (
-        <Tooltip label={props.isDefault ? 'Remove default' : 'Set as default'}>
-          <Button
-            aria-label={props.isDefault ? 'Remove default' : 'Set as default'}
-            tooltip={props.isDefault ? 'Remove default' : 'Set as default'}
-            variant="ghost"
-            size="icon-sm"
-            class={cn(
-              'size-6 shrink-0 p-1 text-ink-muted',
-              !props.isDefault &&
-                'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
-            )}
-            onClick={() => onSetDefault()()}
-          >
-            <PushPinIcon class="size-3.5" />
-          </Button>
-        </Tooltip>
+        <Button
+          aria-label={props.isDefault ? 'Remove default' : 'Set as default'}
+          tooltip={props.isDefault ? 'Remove default' : 'Set as default'}
+          variant="ghost"
+          size="icon-sm"
+          class={cn(
+            'size-6 shrink-0 p-1 text-ink-muted',
+            !props.isDefault &&
+              'opacity-0 group-hover:opacity-100 focus-visible:opacity-100'
+          )}
+          onClick={() => onSetDefault()()}
+        >
+          <PushPinIcon class="size-3.5" />
+        </Button>
       )}
     </Show>
-    <Tooltip label="Copy link">
-      <Button
-        aria-label="Copy link"
-        tooltip="Copy link"
-        variant="ghost"
-        size="icon-sm"
-        class="size-6 shrink-0 p-1 text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-        onClick={props.onCopyLink}
-      >
-        <LinkIcon class="size-3.5" />
-      </Button>
-    </Tooltip>
+    <Button
+      aria-label="Copy link"
+      tooltip="Copy link"
+      variant="ghost"
+      size="icon-sm"
+      class="size-6 shrink-0 p-1 text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+      onClick={props.onCopyLink}
+    >
+      <LinkIcon class="size-3.5" />
+    </Button>
     <Show when={props.onDelete}>
       {(onDelete) => (
-        <Tooltip label="Delete view">
-          <Button
-            aria-label="Delete view"
-            tooltip="Delete view"
-            variant="ghost"
-            size="icon-sm"
-            class="size-6 shrink-0 p-1 text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
-            onClick={() => onDelete()()}
-          >
-            <TrashIcon class="size-3.5" />
-          </Button>
-        </Tooltip>
+        <Button
+          aria-label="Delete view"
+          tooltip="Delete view"
+          variant="ghost"
+          size="icon-sm"
+          class="size-6 shrink-0 p-1 text-ink-muted opacity-0 group-hover:opacity-100 focus-visible:opacity-100"
+          onClick={() => onDelete()()}
+        >
+          <TrashIcon class="size-3.5" />
+        </Button>
       )}
     </Show>
   </div>
@@ -105,22 +95,15 @@ const EmptyViewsHint = (props: { children: JSX.Element }) => (
 
 /**
  * Saved-views dropdown for the Customers view: personal and team-shared
- * snapshots of the full view state (filters, search, grouping, sort,
- * list/board mode, stage/owner sub-filters, tab), plus share links that
- * encode the same state into the URL (see `queries/saved-view-codec.ts`).
+ * snapshots of the full view state (filters, search, sort, tab), plus share
+ * links that encode the same state into the URL (see
+ * `queries/saved-view-codec.ts`).
  */
 export function CompanyViewsMenu(
   props: { hideLabel?: boolean; grouped?: boolean } = {}
 ) {
   const copyShareLink = useCrmContext().copyViewLink;
-  const {
-    soup,
-    queryFilters,
-    searchText,
-    stageFilter,
-    ownerFilter,
-    activeTab,
-  } = useCrmWorkspace();
+  const { soup, queryFilters, searchText, activeTab } = useCrmWorkspace();
   const personal = usePersonalCrmViews();
   const team = useTeamCrmViews();
   const { canEditCrm } = useCrmPermissions();
@@ -142,10 +125,7 @@ export function CompanyViewsMenu(
       or: [...soup.predicates.orIds()],
     },
     searchText: searchText(),
-    groupBy: soup.grouping.activeGroupId() ?? null,
     sort: soup.sort.active().map((s) => s.id),
-    stageFilter: [...stageFilter()],
-    ownerFilter: [...ownerFilter()],
     activeTab: activeTab(),
   });
 
@@ -153,6 +133,14 @@ export function CompanyViewsMenu(
 
   const applyView = (config: CrmViewConfig) => {
     applyCrmView(config);
+    setOpen(false);
+  };
+
+  const copyViewLink = (config: CrmViewConfig) => {
+    fireAndForget(
+      copyFromMenu(() => copyShareLink(config)),
+      'crm-views'
+    );
     setOpen(false);
   };
 
@@ -168,6 +156,7 @@ export function CompanyViewsMenu(
     setSaveFormOpen(false);
     setSaveName('');
     setOpen(false);
+    // The menu that lists the new view closes with the save.
     toast.success('View saved');
   };
 
@@ -207,14 +196,23 @@ export function CompanyViewsMenu(
           <Dropdown.GroupLabel>My views</Dropdown.GroupLabel>
           <For
             each={personal.views()}
-            fallback={<EmptyViewsHint>No saved views</EmptyViewsHint>}
+            fallback={
+              <Show
+                when={!personal.isLoading()}
+                fallback={
+                  <CrmListSkeleton label="Loading views" count={2} panel />
+                }
+              >
+                <EmptyViewsHint>No saved views</EmptyViewsHint>
+              </Show>
+            }
           >
             {(view) => (
               <SavedViewRow
                 name={view.name}
                 isDefault={view.config.isDefault === true}
                 onApply={() => applyView(view.config)}
-                onCopyLink={() => copyShareLink(view.config)}
+                onCopyLink={() => copyViewLink(view.config)}
                 onSetDefault={() =>
                   personal.setDefault.mutate({
                     id: view.config.isDefault ? undefined : view.id,
@@ -230,14 +228,23 @@ export function CompanyViewsMenu(
           <Dropdown.GroupLabel>Team views</Dropdown.GroupLabel>
           <For
             each={team.views()}
-            fallback={<EmptyViewsHint>No team views</EmptyViewsHint>}
+            fallback={
+              <Show
+                when={!team.isLoading()}
+                fallback={
+                  <CrmListSkeleton label="Loading views" count={2} panel />
+                }
+              >
+                <EmptyViewsHint>No team views</EmptyViewsHint>
+              </Show>
+            }
           >
             {(view) => (
               <SavedViewRow
                 name={view.name}
                 isDefault={view.id === team.defaultViewId()}
                 onApply={() => applyView(view.config as CrmViewConfig)}
-                onCopyLink={() => copyShareLink(view.config as CrmViewConfig)}
+                onCopyLink={() => copyViewLink(view.config as CrmViewConfig)}
                 onSetDefault={
                   canEditCrm()
                     ? () =>
@@ -312,54 +319,10 @@ export function CompanyViewsMenu(
           </Show>
           <Dropdown.CopyItem
             icon={<LinkIcon class="size-4" />}
-            onCopy={() => copyShareLink(captureCurrentView(), { silent: true })}
+            onCopy={() => copyShareLink(captureCurrentView())}
           >
             <span class="flex-1 truncate">Copy link to current view</span>
           </Dropdown.CopyItem>
-        </Dropdown.Group>
-      </Dropdown.Content>
-    </Dropdown>
-  );
-}
-
-/**
- * Personal display options for the Customers view: which property columns
- * show in the list. Device-level (preference-backed) — deliberately not
- * captured by saved views. Archive visibility is a separate scoped filter.
- */
-export function CompanyDisplayMenu(props: { grouped?: boolean } = {}) {
-  const { options, toggleListColumn } = useCrmDisplayOptions();
-
-  return (
-    <Dropdown>
-      <Tooltip label="Display options">
-        <Dropdown.Trigger
-          aria-label="Display options"
-          tooltip="Display options"
-          as={props.grouped ? ButtonGroup.Button : Button}
-          variant="ghost"
-          size="icon-md"
-        >
-          <SlidersIcon class="size-4 touch:size-6 shrink-0 pointer-events-none" />
-        </Dropdown.Trigger>
-      </Tooltip>
-
-      <Dropdown.Content class="w-56">
-        <Dropdown.Group>
-          <Dropdown.GroupLabel>List columns</Dropdown.GroupLabel>
-          <For each={Object.keys(CRM_LIST_COLUMN_LABELS) as CrmListColumnId[]}>
-            {(column) => (
-              <Dropdown.CheckboxItem
-                checked={options().listColumns[column]}
-                onChange={() => toggleListColumn(column)}
-                closeOnSelect={false}
-              >
-                <span class="flex-1 truncate">
-                  {CRM_LIST_COLUMN_LABELS[column]}
-                </span>
-              </Dropdown.CheckboxItem>
-            )}
-          </For>
         </Dropdown.Group>
       </Dropdown.Content>
     </Dropdown>

@@ -136,6 +136,8 @@ describe('links in text', () => {
     underline: !!link,
     strike: false,
     size: 18,
+    baseline: 0,
+    spacing: 0,
     font: 'Calibri',
     link,
     linkTip: link ? 'Tip' : undefined,

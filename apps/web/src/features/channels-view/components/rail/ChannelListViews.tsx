@@ -29,8 +29,7 @@ import {
 import {
   CollapsibleSection,
   RailListError,
-  RailListLoading,
-  RailListLoadingMore,
+  RailListSkeleton,
 } from './ChannelsRailSection';
 import {
   useChannelRailItemState,
@@ -61,6 +60,7 @@ export function RecentConversationCard(props: { channel: ChannelEntity }) {
         unread={item().unread}
         mentions={item().mentions}
         muted={item().muted}
+        mentionsOnly={item().mentionsOnly}
         callStatus={item().callStatus}
         incomingCallId={item().incomingCallId}
         selected={item().selected}
@@ -94,7 +94,11 @@ export function ExpandedRecents() {
           scope().items.length === 0
         }
       >
-        <RailListLoading />
+        <RailListSkeleton
+          variant="recent"
+          label="Loading conversations"
+          count={6}
+        />
       </Match>
       <Match
         when={
@@ -126,7 +130,7 @@ export function ExpandedRecents() {
             {(channel) => <RecentConversationCard channel={channel} />}
           </Virtualizer>
           <Show when={scope().source.isLoadingMore()}>
-            <RailListLoadingMore variant="recent" />
+            <RailListSkeleton variant="recent" />
           </Show>
           <Show
             when={scope().source.error() && !scope().source.isLoadingMore()}
@@ -197,7 +201,11 @@ export function ExpandedThreads() {
             <Match
               when={scope().source.isLoading() && scope().items.length === 0}
             >
-              <RailListLoading />
+              <RailListSkeleton
+                variant="channel"
+                label="Loading conversations"
+                count={6}
+              />
             </Match>
             <Match when={scope().source.error() && scope().items.length === 0}>
               <RailListError retry={scope().source.refresh} />
@@ -219,7 +227,7 @@ export function ExpandedThreads() {
                 )}
               </Virtualizer>
               <Show when={scope().source.isLoadingMore()}>
-                <RailListLoadingMore variant="channel" />
+                <RailListSkeleton variant="channel" />
               </Show>
               <Show
                 when={scope().source.error() && !scope().source.isLoadingMore()}

@@ -12,6 +12,7 @@
 //! `serde_yaml`'s native tagged-value support — still structured data, no string
 //! munging.
 
+use std::io::Write as _;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -26,7 +27,10 @@ use super::build::{BinariesDir, runtime_image_tag};
 use super::computers::{Computers, Fleet};
 use super::instance::{Instance, Port};
 use super::inventory::{OPENBAO_IMAGE, RustService, services_for_mode};
-use super::{Mode, google_emulator, microsoft_emulator, repo_root};
+use super::{
+    Mode, agent_mailbox_fake_vendor, capsolver_emulator, google_emulator, microsoft_emulator,
+    model_emulator, repo_root,
+};
 
 #[cfg(test)]
 mod test;
@@ -74,6 +78,8 @@ pub fn tls_certs_dir() -> PathBuf {
 /// of ours, so they have no modes in the inventory.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Sidecars {
+    /// Run real IMAP/submission and deterministic mail rollout flags for this local instance.
+    pub imap_lab: bool,
     /// Forwards real Gmail watch notifications to the email service. On when
     /// the env carries the forwarder's service-account key.
     pub gmail_forwarder: bool,
@@ -83,17 +89,34 @@ pub struct Sidecars {
     /// The Outlook emulator, in place of Microsoft. On when the stack runs
     /// its own FusionAuth and the env names no real Microsoft client.
     pub outlook_emulator: bool,
+    /// The model emulator, in place of Gemini. On when the stack is
+    /// self-contained and the env names no real Gemini key.
+    pub model_emulator: bool,
+    /// The CapSolver emulator, in place of CapSolver. On when the stack is
+    /// self-contained and the env names no real CapSolver key.
+    pub capsolver_emulator: bool,
+    /// The fake deadsimple.email API, in place of the provider. On when the
+    /// stack is self-contained and the env names no real provider key.
+    pub agent_mailbox_fake_vendor: bool,
+    /// The connector service, built from the macro-inc/connect checkout the
+    /// env names (`MACRO_LOCAL_CONNECTOR`).
+    pub connector: bool,
 }
 
 impl Sidecars {
     pub fn from_env(mode: Mode, env: &std::collections::BTreeMap<String, String>) -> Self {
         Sidecars {
+            imap_lab: mode == Mode::Local && env.get("IMAP_LAB").is_some_and(|v| v == "true"),
             gmail_forwarder: mode.spec().runs_local_infra
                 && env
                     .get("GMAIL_FORWARDER_SA_KEY")
                     .is_some_and(|key| !key.trim().is_empty()),
             gmail_emulator: google_emulator::stands_in(mode, env),
             outlook_emulator: microsoft_emulator::stands_in(mode, env),
+            model_emulator: model_emulator::stands_in(mode, env),
+            capsolver_emulator: capsolver_emulator::stands_in(mode, env),
+            agent_mailbox_fake_vendor: agent_mailbox_fake_vendor::stands_in(mode, env),
+            connector: super::connector::checkout(mode, env).is_some(),
         }
     }
 }
@@ -110,17 +133,71 @@ pub fn generate(
     computers: &Computers,
 ) -> Result<PathBuf> {
     super::tls::issue(instance)?;
+    // Both Compose modes boot services with ENVIRONMENT=local and use
+    // local RPC identities for calls within the stack.
+    let internal_rpc = super::internal_rpc::issue(instance)?;
     let mut services: IndexMap<String, Option<dct::Service>> = IndexMap::new();
     let mounts = binaries.compose_mounts();
+    let runtime_libraries = binaries.runtime_library_path();
     let runtime_image = runtime_image_tag(super::arch::detect()?)?;
+
+    let imap_lab_ca = if sidecars.imap_lab {
+        Some(
+            std::fs::read_to_string(repo_root().join("docker/imap-lab/generated/ca.pem"))
+                .context("prepare the local IMAP lab with bash docker/imap-lab/prepare.sh")?,
+        )
+    } else {
+        None
+    };
 
     // 1. Rust services → runtime image + mounted binaries.
     for svc in services_for_mode(mode) {
         let mut environment = vec![("PORT", "8080")];
-        if sidecars.outlook_emulator
+        if let Some(libraries) = &runtime_libraries {
+            environment.push(("LD_LIBRARY_PATH", libraries.as_str()));
+        }
+        if sidecars.imap_lab
+            && matches!(
+                svc.compose_name,
+                "authentication-service"
+                    | "email_service"
+                    | "email_pubsub_workers"
+                    | "document_storage_service"
+                    | "agent_harness_service"
+            )
+        {
+            environment.extend([
+                ("POSTHOG_HOST", "http://imap-lab-flags:8080"),
+                ("POSTHOG_API_KEY", "local-posthog-project-key"),
+            ]);
+            // The engine runs inside both email processes.
+            if matches!(svc.compose_name, "email_service" | "email_pubsub_workers")
+                && let Some(ca) = imap_lab_ca.as_deref()
+            {
+                environment.extend([
+                    ("IMAP_TEST_TRUST_ROOT_PEM", ca),
+                    ("IMAP_TEST_ENDPOINT_MAP", r#"{"maillab.example.net:993":"imap-lab-dovecot:31993","maillab.example.net:143":"imap-lab-dovecot:31143","maillab.example.net:465":"imap-lab-dovecot:31465","maillab.example.net:587":"imap-lab-dovecot:31587"}"#),
+                ]);
+            }
+        } else if sidecars.outlook_emulator
             && svc.compose_name == microsoft_emulator::AUTHENTICATION_SERVICE
         {
             environment.extend(microsoft_emulator::authentication_service_env());
+        }
+        // Each service's own internal-RPC leaf: per container, so it wins
+        // over the shared env file (Doppler and the boot stubs).
+        if let Some(credentials) = super::internal_rpc::RpcService::of_container(svc.compose_name)
+            .and_then(|service| internal_rpc.get(&service))
+        {
+            environment.extend(credentials.env());
+        }
+        let pubsub_workers_env = microsoft_emulator::pubsub_workers_env(instance);
+        if sidecars.outlook_emulator && svc.compose_name == microsoft_emulator::PUBSUB_WORKERS {
+            environment.extend(
+                pubsub_workers_env
+                    .iter()
+                    .map(|(name, value)| (*name, value.as_str())),
+            );
         }
         let mut s = dct::Service {
             image: Some(runtime_image.clone()),
@@ -152,6 +229,9 @@ pub fn generate(
         add_local_infra(&mut services, instance, static_frontend)?;
         add_sdk_webhook_relay(&mut services, instance)?;
     }
+    if sidecars.imap_lab {
+        add_imap_lab(&mut services);
+    }
     // Live Gmail sync: forward watch notifications from the instance's own
     // Pub/Sub subscription to the email service's webhook. Per-instance
     // subscriptions (created by the forwarder on startup) let concurrent
@@ -181,6 +261,7 @@ pub fn generate(
     if sidecars.outlook_emulator {
         let mut volumes = mounts.clone();
         volumes.push(microsoft_emulator::seed_volume());
+        volumes.push(microsoft_emulator::authority_volume());
         services.insert(
             microsoft_emulator::SERVICE.to_string(),
             Some(dct::Service {
@@ -195,6 +276,55 @@ pub fn generate(
                     ("services", &[microsoft_emulator::network_alias()]),
                     ("auth", &[microsoft_emulator::network_alias()]),
                 ]),
+                ..Default::default()
+            }),
+        );
+    }
+    if sidecars.connector {
+        for (name, service) in
+            super::connector::services(instance, |alias| net_aliases(&[("services", &[alias])]))?
+        {
+            services.insert(name, Some(service));
+        }
+    }
+    if sidecars.model_emulator {
+        services.insert(
+            model_emulator::SERVICE.to_string(),
+            Some(dct::Service {
+                image: Some(runtime_image.clone()),
+                volumes: mounts.iter().cloned().map(dct::Volumes::Simple).collect(),
+                command: Some(dct::Command::Args(model_emulator::command())),
+                ports: dct::Ports::Short(vec![model_emulator::published_port(instance)]),
+                networks: net_aliases(&[("services", &[model_emulator::network_alias()])]),
+                ..Default::default()
+            }),
+        );
+    }
+    if sidecars.capsolver_emulator {
+        services.insert(
+            capsolver_emulator::SERVICE.to_string(),
+            Some(dct::Service {
+                image: Some(runtime_image.clone()),
+                volumes: mounts.iter().cloned().map(dct::Volumes::Simple).collect(),
+                command: Some(dct::Command::Args(capsolver_emulator::command())),
+                ports: dct::Ports::Short(vec![capsolver_emulator::published_port(instance)]),
+                networks: net_aliases(&[("services", &[capsolver_emulator::network_alias()])]),
+                ..Default::default()
+            }),
+        );
+    }
+    if sidecars.agent_mailbox_fake_vendor {
+        services.insert(
+            agent_mailbox_fake_vendor::SERVICE.to_string(),
+            Some(dct::Service {
+                image: Some(runtime_image.clone()),
+                volumes: mounts.iter().cloned().map(dct::Volumes::Simple).collect(),
+                command: Some(dct::Command::Args(agent_mailbox_fake_vendor::command())),
+                ports: dct::Ports::Short(vec![agent_mailbox_fake_vendor::published_port(instance)]),
+                networks: net_aliases(&[(
+                    "services",
+                    &[agent_mailbox_fake_vendor::network_alias()],
+                )]),
                 ..Default::default()
             }),
         );
@@ -244,17 +374,20 @@ pub fn generate(
     }
 
     let yaml = serde_yaml::to_string(&value).context("rendering override yaml")?;
-    let path = instance
-        .ensure_artifact_dir()?
-        .join("docker-compose.override.yml");
-    std::fs::write(
-        &path,
-        format!(
-            "# GENERATED by `cargo x` (local::gen_compose) — do not edit.\nname: {}\n{yaml}",
-            instance.project_name()
-        ),
+    let artifact_dir = instance.ensure_artifact_dir()?;
+    let path = artifact_dir.join("docker-compose.override.yml");
+    // The override contains local RPC private keys. Replace it atomically
+    // with a file that is private from creation, even on subsequent writes.
+    let mut file = tempfile::NamedTempFile::new_in(&artifact_dir)
+        .context("creating private Compose override")?;
+    write!(
+        file,
+        "# GENERATED by `cargo x` (local::gen_compose) — do not edit.\nname: {}\n{yaml}",
+        instance.project_name()
     )
     .with_context(|| format!("writing {}", path.display()))?;
+    file.persist(&path)
+        .with_context(|| format!("replacing {}", path.display()))?;
     Ok(path)
 }
 
@@ -312,7 +445,6 @@ fn add_computers(
                 .volumes
                 .push(dct::Volumes::Simple(format!("{0}:{0}", dir.display())));
         }
-        Fleet::Incus => {}
     }
     Ok(())
 }
@@ -434,12 +566,8 @@ fn add_proxy_service(
         )));
     }
     let mut ports = vec![format!("{proxy_port}:{proxy_port}")];
-    // Incus reverse tunnels dial the host loopback; Docker computers use the
-    // proxy's services-network name and need no host DNS or guest CA changes.
+    // Docker computers reach the gateway by the proxy's services-network name.
     let computer_gateway_port = instance.port(Port::ComputerGateway);
-    ports.push(format!(
-        "127.0.0.1:{computer_gateway_port}:{computer_gateway_port}"
-    ));
     if previews {
         ports.push(format!("{}:8443", instance.port(Port::PreviewHttps)));
         volumes.push(dct::Volumes::Simple(format!(
@@ -803,6 +931,66 @@ fn override_in_place(service: &mut serde_yaml::Mapping, field: &str) {
     }
 }
 
+/// Test-only listeners on the instance's networks. The browser uses the real
+/// public email API, and Dovecot delivers submission to the instance's Mailpit.
+fn add_imap_lab(services: &mut IndexMap<String, Option<dct::Service>>) {
+    let dir = repo_root().join("docker/imap-lab");
+    // Dovecot owns submission authentication. The app's normal Mailpit advertises
+    // AUTH for FusionAuth and rejects Dovecot's RFC 4954 MAIL FROM AUTH parameter.
+    services.insert(
+        "imap-lab-mailpit".into(),
+        Some(dct::Service {
+            image: Some(MAILPIT_IMAGE.into()),
+            ports: dct::Ports::Short(vec!["127.0.0.1::8025".to_owned()]),
+            networks: net_aliases(&[("services", &["imap-lab-mailpit"])]),
+            ..Default::default()
+        }),
+    );
+    services.insert(
+        "imap-lab-dovecot".into(),
+        Some(dct::Service {
+            image: Some("dovecot/dovecot:2.4.4".into()),
+            ports: dct::Ports::Short(vec!["127.0.0.1::31993".to_owned()]),
+            environment: kv(&[("USER_PASSWORD", "pass")]),
+            volumes: vec![
+                dct::Volumes::Simple(format!(
+                    "{}:/etc/dovecot/conf.d/zz-macro-lab.conf:ro",
+                    dir.join("dovecot.conf").display()
+                )),
+                dct::Volumes::Simple(format!(
+                    "{}:/etc/dovecot/conf.d/zzz-macro-browser-relay.conf:ro",
+                    dir.join("browser-relay.conf").display()
+                )),
+                dct::Volumes::Simple(format!(
+                    "{}:/etc/dovecot/lab-tls/server.pem:ro",
+                    dir.join("generated/server.pem").display()
+                )),
+                dct::Volumes::Simple(format!(
+                    "{}:/etc/dovecot/lab-tls/server.key:ro",
+                    dir.join("generated/server.key").display()
+                )),
+            ],
+            networks: net_aliases(&[("services", &["imap-lab-dovecot"])]),
+            ..Default::default()
+        }),
+    );
+    services.insert(
+        "imap-lab-flags".into(),
+        Some(dct::Service {
+            image: Some(CADDY_IMAGE.into()),
+            volumes: vec![dct::Volumes::Simple(format!(
+                "{}:/etc/caddy/Caddyfile:ro",
+                dir.join("flags.Caddyfile").display()
+            ))],
+            networks: net_aliases(&[
+                ("services", &["imap-lab-flags"]),
+                ("auth", &["imap-lab-flags"]),
+            ]),
+            ..Default::default()
+        }),
+    );
+}
+
 fn kv(pairs: &[(&str, &str)]) -> dct::Environment {
     dct::Environment::KvPair(
         pairs
@@ -893,7 +1081,7 @@ fn sync_service_inputs() -> Result<Vec<String>> {
         "rust-toolchain.toml",
         ".cargo",
         "vendor",
-        "services/sync-service",
+        "services/sync_service",
     ]
     .iter()
     .map(|path| path.to_string())
@@ -921,7 +1109,7 @@ fn lexical_service_inputs() -> Result<Vec<String>> {
         "apps/web/patches",
         "packages",
         "vendor/ironcalc/pkg",
-        "services/lexical-service",
+        "services/lexical_service",
     ]
     .iter()
     .map(|path| path.to_string())

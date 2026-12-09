@@ -61,6 +61,29 @@ type Args = {
   projectionQueueArn: pulumi.Input<string>;
   /** S3 buckets the service needs access to. */
   bucketArns: (pulumi.Output<string> | string)[];
+  /**
+   * The bucket of teammate runtime releases (`TEAMMATE_RUNTIME_BUCKET`): the
+   * service reads its release records and presigns bundle downloads under
+   * `agent-runtime-bundles/`, presigns image file downloads under
+   * `firecracker-images/`, and touches nothing else in it.
+   */
+  teammateRuntimeBucket: string;
+  /**
+   * Whether operators can open a shell in a task with ECS Exec (`aws ecs
+   * execute-command`): the service's `enableExecuteCommand` and the task
+   * role's Session Manager channels. Stack config `operator_exec`.
+   */
+  operatorExec: boolean;
+  /**
+   * The KMS keys (ARNs) whose public halves the service publishes as the
+   * connector service's client keys at `/connectors/jwks.json`
+   * (`CONNECTOR_CLIENT_JWKS_KMS_KEY_IDS` in Doppler names the same keys):
+   * every key allowed to sign as Macro's client, including any being rotated
+   * in or out. The task role may read their public halves
+   * (`kms:GetPublicKey`) and nothing else; each key's own policy must allow
+   * the role too. Stack config `connector_client_jwks_kms_key_arns`.
+   */
+  connectorClientJwksKmsKeyArns: string[];
 };
 
 /**
@@ -103,6 +126,7 @@ export class AgentHarnessService extends pulumi.ComponentResource {
       secretKeyArns,
       queueArns,
       bucketArns,
+      teammateRuntimeBucket,
     } = args;
 
     this.domain = getServiceUrl(ServiceUrl.AGENT_HARNESS_SERVICE_URL);
@@ -233,6 +257,71 @@ export class AgentHarnessService extends pulumi.ComponentResource {
           )
         : undefined;
 
+    // The release rollout pass lists and reads the release records, and
+    // guests download bundles through URLs it presigns with this role, so
+    // those need GetObject too. Listing is limited to the runtime's prefix,
+    // so the shared bucket's other keys stay hidden; S3 then answers a
+    // missing record with 403, and the catalog confirms it is missing with a
+    // listing of its exact key.
+    const teammateRuntimeBucketArn = `arn:aws:s3:::${teammateRuntimeBucket}`;
+    const teammateRuntimePolicy = new aws.iam.Policy(
+      `${BASE_NAME}-teammate-runtime-policy`,
+      {
+        name: `${BASE_NAME}-teammate-runtime-policy-${stack}`,
+        policy: {
+          Version: '2012-10-17',
+          Statement: [
+            {
+              Effect: 'Allow',
+              Action: ['s3:GetObject'],
+              // Image files are only presigned for hosts to download.
+              Resource: [
+                `${teammateRuntimeBucketArn}/agent-runtime-bundles/*`,
+                `${teammateRuntimeBucketArn}/firecracker-images/*`,
+              ],
+            },
+            {
+              Effect: 'Allow',
+              Action: ['s3:ListBucket'],
+              Resource: [teammateRuntimeBucketArn],
+              Condition: {
+                StringLike: { 's3:prefix': ['agent-runtime-bundles/*'] },
+              },
+            },
+          ],
+        },
+        tags,
+      },
+      { parent: this }
+    );
+
+    // ECS Exec's channels, which the task's SSM agent opens as the task role.
+    const operatorExecPolicy = args.operatorExec
+      ? new aws.iam.Policy(
+          `${BASE_NAME}-operator-exec-policy`,
+          {
+            name: `${BASE_NAME}-operator-exec-policy-${stack}`,
+            policy: {
+              Version: '2012-10-17',
+              Statement: [
+                {
+                  Effect: 'Allow',
+                  Action: [
+                    'ssmmessages:CreateControlChannel',
+                    'ssmmessages:CreateDataChannel',
+                    'ssmmessages:OpenControlChannel',
+                    'ssmmessages:OpenDataChannel',
+                  ],
+                  Resource: '*',
+                },
+              ],
+            },
+            tags,
+          },
+          { parent: this }
+        )
+      : undefined;
+
     this.role = new aws.iam.Role(
       `${BASE_NAME}-role`,
       {
@@ -253,7 +342,9 @@ export class AgentHarnessService extends pulumi.ComponentResource {
           secretsManagerPolicy.arn,
           queuePolicy.arn,
           efsPolicy.arn,
+          teammateRuntimePolicy.arn,
           ...(s3Policy ? [s3Policy.arn] : []),
+          ...(operatorExecPolicy ? [operatorExecPolicy.arn] : []),
         ],
         tags,
       },
@@ -313,6 +404,9 @@ export class AgentHarnessService extends pulumi.ComponentResource {
     );
 
     const mcpOauthKms = this.createMcpOauthKmsKey(tags);
+    const connectorClientJwks = this.allowConnectorClientJwks(
+      args.connectorClientJwksKmsKeyArns
+    );
 
     const image = new EcrImage(
       `${BASE_NAME}-ecr-image-${stack}`,
@@ -471,6 +565,7 @@ export class AgentHarnessService extends pulumi.ComponentResource {
         deploymentMaximumPercent: 200,
         // Keep dev and production replicated, including during rolling updates.
         desiredCount: 2,
+        enableExecuteCommand: args.operatorExec,
         // ALB checks /health every 10s and fails the target after two
         // misses (~20s). HTTP does not listen until after DB, AWS config,
         // and JWT secrets, so a 0s grace period trips the circuit breaker
@@ -601,6 +696,7 @@ export class AgentHarnessService extends pulumi.ComponentResource {
           ...repoStorage.mountTargets,
           ...args.configurationSecrets,
           ...mcpOauthKms,
+          ...connectorClientJwks,
           gatewayTargetGroup.listener_rule,
           ...publicHostRules,
           ...sharedApiRules,
@@ -709,6 +805,37 @@ export class AgentHarnessService extends pulumi.ComponentResource {
       { parent: this }
     );
     return [rolePolicy, dopplerKeyId];
+  }
+
+  /**
+   * Let the task role read the public halves of the connector client keys
+   * the service publishes, so it can build `/connectors/jwks.json` at
+   * startup (it refuses to start when a listed key can't be read). Nothing
+   * when none are listed.
+   */
+  private allowConnectorClientJwks(keyArns: string[]) {
+    if (keyArns.length === 0) {
+      return [];
+    }
+    return [
+      new aws.iam.RolePolicy(
+        `${BASE_NAME}-connector-client-jwks-policy`,
+        {
+          role: this.role.id,
+          policy: {
+            Version: '2012-10-17',
+            Statement: [
+              {
+                Action: ['kms:GetPublicKey'],
+                Resource: keyArns,
+                Effect: 'Allow',
+              },
+            ],
+          },
+        },
+        { parent: this }
+      ),
+    ];
   }
 
   private initializeSecurityGroups({

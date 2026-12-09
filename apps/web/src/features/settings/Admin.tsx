@@ -1,5 +1,3 @@
-import { useSoupFilterPersistence } from '@app/features/next-soup/use-soup-filter-persistence';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import {
   clearAllDebugSettings,
   DEBUG_SETTINGS,
@@ -8,9 +6,9 @@ import {
   getDebugSetting,
   setDebugSetting,
 } from '@app/lib/debugSettings';
-import { enableSoupFilterPersistence } from '@core/constant/featureFlags';
 import { Button, ToggleSwitch } from '@ui';
-import { For, Show } from 'solid-js';
+import { For } from 'solid-js';
+import { CacheSyncDebug } from './components/cache-sync-debug';
 import { SettingsCard, SettingsPage, SettingsRow } from './primitives';
 
 function DebugSettingRow(props: { setting: DebugSettingDef }) {
@@ -32,14 +30,11 @@ function DebugSettingRow(props: { setting: DebugSettingDef }) {
 
 export function Admin() {
   const hasActiveSettings = () => Object.keys(debugSettings()).length > 0;
-  const soupFilterPersistenceFlag = useFeatureFlag(enableSoupFilterPersistence);
-  const [shouldPersistSoupFilters, setShouldPersistSoupFilters] =
-    useSoupFilterPersistence();
 
   return (
     <SettingsPage
       title="Debug"
-      description="Local toggles for debugging — only visible to Macro staff."
+      description="Local toggles and diagnostics for debugging — only visible to Macro staff."
       actions={
         <Button
           variant="secondary"
@@ -51,26 +46,13 @@ export function Admin() {
         </Button>
       }
     >
-      <Show when={soupFilterPersistenceFlag().enabled}>
-        <SettingsCard>
-          <SettingsRow
-            label="Persist list filters"
-            description="Keep soup filters and the last selected tab across reloads on this device."
-          >
-            <ToggleSwitch
-              size="md"
-              checked={shouldPersistSoupFilters()}
-              onChange={setShouldPersistSoupFilters}
-            />
-          </SettingsRow>
-        </SettingsCard>
-      </Show>
-
       <SettingsCard>
         <For each={DEBUG_SETTINGS}>
           {(setting) => <DebugSettingRow setting={setting} />}
         </For>
       </SettingsCard>
+
+      <CacheSyncDebug />
     </SettingsPage>
   );
 }

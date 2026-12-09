@@ -1,0 +1,14 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM imap_location_retirements r\n            USING imap_folder_state fs\n            WHERE r.link_id = $1\n                AND NOT r.rebuild\n                AND fs.link_id = r.link_id\n                AND fs.folder_id = r.folder_id\n                AND fs.uid_validity = r.uid_validity\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "19d2d2a8a7e2fbe02dba5f988fe1eb8c5b2ae44124b00ebd2ee66ad3542cbbfb"
+}

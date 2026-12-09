@@ -1,9 +1,9 @@
 use crate::api::context::{ApiContext, AuthorizationService};
-use ::notification::inbound::http::NotificationRouterState;
+use ::notification_inbound::http::NotificationRouterState;
 use anyhow::Context;
 use axum::Router;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
-use model::version::{ServiceNameState, VersionedApiServiceName, validate_api_version};
+use shared_types::version::{ServiceNameState, VersionedApiServiceName, validate_api_version};
 use std::time::Duration;
 use tower::ServiceBuilder;
 use tower_http::compression::CompressionLayer;
@@ -15,23 +15,26 @@ pub mod context;
 
 // Routes
 mod health;
+pub(crate) mod notification_settings;
+pub(crate) mod ping;
 mod unsubscribe;
 pub(crate) mod user_notification;
 
 pub(crate) mod swagger;
 
-pub async fn setup_and_serve<S: ::notification::domain::service::NotificationReader>(
+pub async fn setup_and_serve<S: ::notification_core::service::NotificationReader>(
     state: ApiContext,
     ingress_state: NotificationRouterState<S, AuthorizationService>,
+    ping_state: ping::PingState,
 ) -> anyhow::Result<()> {
     let port = state.config.port;
     let correlation = state.correlation.clone();
     let env = state.config.environment;
-    let app = api_router(state.clone(), ingress_state)
+    let app = api_router(state.clone(), ingress_state, ping_state)
         .with_state(state)
         .layer(axum::middleware::from_fn_with_state(
             correlation,
-            agent_correlation::inbound::propagate,
+            agent_correlation_inbound::propagate,
         ))
         .merge(health::router())
         .layer(
@@ -73,9 +76,10 @@ fn swagger_ui() -> Router {
         ))
 }
 
-fn api_router<S: ::notification::domain::service::NotificationReader>(
+fn api_router<S: ::notification_core::service::NotificationReader>(
     _state: ApiContext,
     ingress_state: NotificationRouterState<S, AuthorizationService>,
+    ping_state: ping::PingState,
 ) -> Router<ApiContext> {
     let middleware = {
         ServiceBuilder::new().layer(axum::middleware::from_fn(
@@ -86,11 +90,15 @@ fn api_router<S: ::notification::domain::service::NotificationReader>(
     let internal_router = Router::new()
         .nest(
             "/device",
-            ::notification::inbound::http::device::device_router::<S, AuthorizationService>(),
+            ::notification_inbound::http::device::device_router::<S, AuthorizationService>(),
         )
-        .nest("/user_notifications", user_notification::router())
+        .nest(
+            "/user_notifications",
+            user_notification::router().merge(ping::router(ping_state)),
+        )
         .with_state(ingress_state)
         .nest("/unsubscribe", unsubscribe::router())
+        .nest("/notification_settings", notification_settings::router())
         .layer(middleware);
     Router::new()
         .nest("/{version}", internal_router.clone())
@@ -125,7 +133,7 @@ mod tests {
                 continue;
             };
             assert!(
-                model::version::NotificationServiceApiVersion::from_str(version).is_ok(),
+                shared_types::version::NotificationServiceApiVersion::from_str(version).is_ok(),
                 "{path} is documented under {version}, which the service doesn't serve"
             );
         }

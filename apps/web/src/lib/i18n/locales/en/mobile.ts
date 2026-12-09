@@ -18,7 +18,11 @@ export default {
   newDocument: 'New document',
   newTask: 'New task',
   newCompany: 'New company',
+  newContact: 'New contact',
+  newNote: 'New note',
+  newCall: 'New call',
   company: 'Company',
+  entry: 'Entry',
   event: 'Event',
   call: 'Call',
   more: 'More',
@@ -33,6 +37,17 @@ export default {
 
   // Picker sheet
   done: 'Done',
+
+  // Adding existing tasks to a project
+  addExistingTasks: 'Add existing tasks',
+  addTasks: 'Add tasks',
+  searchTasks: 'Search tasks…',
+  loadingTasks: 'Loading tasks…',
+  addTasksPartialFailure: {
+    one: '{{count}} task could not be added. {{reason}}',
+    other: '{{count}} tasks could not be added. {{reason}}',
+  },
+  addTasksFailed: 'Could not add tasks. Try again.',
 
   // App update waiting for Wi-Fi
   updateOffWifiTitle: 'Update available',

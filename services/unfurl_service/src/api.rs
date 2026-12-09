@@ -1,12 +1,12 @@
 use crate::api::context::ApiContext;
-use ::unfurl::{
-    domain::{ports::UnfurlFetcher, service::UnfurlServiceImpl},
-    inbound::axum_router::UnfurlRouterState,
-};
 use anyhow::Context;
 use axum::Router;
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use {
+    ::unfurl_core::ports::UnfurlFetcher, ::unfurl_core::service::UnfurlServiceImpl,
+    ::unfurl_inbound::axum_router::UnfurlRouterState,
+};
 
 pub mod context;
 mod health;
@@ -77,7 +77,7 @@ mod tests {
     use super::*;
     use crate::http_safety::SsrfSafeHttpClient;
     use crate::unfurl::{GetUnfurlResponse, GetUnfurlResponseList};
-    use ::unfurl::outbound::ReqwestUnfurlFetcher;
+    use ::unfurl_outbound::ReqwestUnfurlFetcher;
     use axum::{
         body::Body,
         http::{Request, StatusCode},
@@ -157,6 +157,33 @@ mod tests {
         .await;
         assert_eq!(prefixed_status, StatusCode::OK);
         assert_eq!(prefixed_body, "healthy");
+    }
+
+    #[tokio::test]
+    async fn test_proxy_responses_carry_the_image_proxy_headers() {
+        for uri in [
+            "/proxy?url=http://127.0.0.1/favicon.ico",
+            "/unfurl/proxy?url=http://127.0.0.1/favicon.ico",
+        ] {
+            let api = app_router(test_state(), test_unfurl_state());
+
+            let response = api
+                .oneshot(Request::builder().uri(uri).body(Body::empty()).unwrap())
+                .await
+                .unwrap();
+
+            assert_eq!(response.status(), StatusCode::FORBIDDEN, "{uri}");
+            assert_eq!(
+                response.headers()["x-content-type-options"],
+                "nosniff",
+                "{uri}"
+            );
+            assert_eq!(
+                response.headers()["content-security-policy"],
+                "default-src 'none'; style-src 'unsafe-inline'; sandbox",
+                "{uri}"
+            );
+        }
     }
 
     #[tokio::test]

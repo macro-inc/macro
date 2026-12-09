@@ -4,7 +4,6 @@ import { Show, Suspense } from 'solid-js';
 import { SoupViewList } from '../../next-soup/soup-view/soup-view';
 import { CrmListError, CrmListSkeleton } from '../components/list-state';
 import { useCrmWorkspace } from '../context/workspace-context';
-import { CompanyGroupHeader } from './company-group-header';
 import { ResponsiveCompanyListHeader } from './company-list-header';
 import { CompanyListEntity } from './company-row';
 import { ResponsiveContactListHeader } from './contact-list-header';
@@ -42,7 +41,6 @@ export function Companies() {
                     )}
                     onOpenEntity={options.onOpenEntity}
                     rowEntry={{ component: CompanyListEntity, family: 'row' }}
-                    groupHeader={CompanyGroupHeader}
                     listStart={<TutorialRow tutorial="crm" />}
                     listHeader={
                       <Show when={!isTouchDevice()}>

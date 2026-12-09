@@ -1,8 +1,10 @@
+import { plural } from '@core/util/string';
 import type { EntityData, Notification, WithNotification } from '@entity';
 import {
   getSortedKeyProperties,
   soupPropertyToProperty,
 } from '@entity/extractors-property/property-helpers';
+import { withoutReplyQuotes } from '@notifications/notification-metadata';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { match } from 'ts-pattern';
 
@@ -105,8 +107,9 @@ export function itemContent(
 ): string | undefined {
   const meta = notification?.notification_metadata;
 
+  // A message that names a document, which may quote others first.
   if (meta?.tag === 'document_mention') {
-    return meta.content.messageContent;
+    return withoutReplyQuotes(meta.content.messageContent);
   }
 
   // The action line says who asked to join; the channel's latest message
@@ -118,9 +121,15 @@ export function itemContent(
     return;
   }
 
+  // What the sender wrote, not the linked channel's latest message.
+  if (meta?.tag === 'ping') return meta.content.body;
+
+  // A reply's quote of the message it answers is drawn above it in the
+  // conversation; a preview shows only the reply's own words.
   const channel = channelMessageContent(entity);
-  if (channel) return channel;
-  return notification ? notificationContent(notification) : undefined;
+  if (channel) return withoutReplyQuotes(channel);
+  const text = notification ? notificationContent(notification) : undefined;
+  return text === undefined ? undefined : withoutReplyQuotes(text);
 }
 
 export function getGithubLocationLabel(
@@ -183,4 +192,65 @@ export function getInboxTaskProperties(entity: EntityData) {
 export function getFirstName(value: string) {
   const name = value.includes('@') ? value.split('@')[0] : value;
   return name.split(/[\s._-]+/).filter(Boolean)[0] ?? name;
+}
+
+/** Fallback shown in place of message text when a message is just attachments. */
+export const attachmentSummary = (count: number): string | undefined =>
+  count <= 0
+    ? undefined
+    : `sent ${count === 1 ? 'an' : count} ${plural('attachment', count)}`;
+
+/**
+ * A reply's line on its thread card: its own words, without the quotes it
+ * opens with, or what it sent when it has none. The thread preview gives the
+ * exact count when it includes the reply; otherwise the notification says
+ * whether it had attachments. One stored before notifications said, and empty
+ * before its quotes were dropped, had one, since an empty message needs an
+ * attachment. A reply of only quotes has none.
+ */
+export function replyCardContent(reply: {
+  messageContent: string;
+  hasAttachments?: boolean;
+  previewAttachments?: number;
+}): { content: string; isAttachmentSummary: boolean } {
+  const content = withoutReplyQuotes(reply.messageContent);
+  if (content.trim()) return { content, isAttachmentSummary: false };
+  const count =
+    reply.previewAttachments ??
+    (reply.hasAttachments || !reply.messageContent.trim() ? 1 : 0);
+  const summary = attachmentSummary(count);
+  return { content: summary ?? '', isAttachmentSummary: !!summary };
+}
+
+/** Whether the notification says that message `messageId` sent attachments;
+ * `undefined` when it is about another message or doesn't say. */
+export function notifiedAttachments(
+  messageId: string,
+  notification?: Notification
+): boolean | undefined {
+  const meta = notification?.notification_metadata;
+  if (
+    meta?.tag !== 'channel_message_send' &&
+    meta?.tag !== 'channel_mention' &&
+    meta?.tag !== 'channel_message_reply' &&
+    meta?.tag !== 'document_mention'
+  ) {
+    return;
+  }
+  if (meta.content.messageId !== messageId) return;
+  return meta.content.hasAttachments;
+}
+
+/**
+ * Whether a channel card shows "sent an attachment" in place of the words it
+ * has none of. The notification about the message says so; one stored before
+ * notifications said reads as none, so a message with no text at all, not
+ * even a quote, still had one.
+ */
+export function sentOnlyAttachments(
+  shown: string | undefined,
+  message: { content: string; hasAttachments?: boolean } | undefined
+): boolean {
+  if (shown?.trim() || !message) return false;
+  return !!message.hasAttachments || !message.content.trim();
 }

@@ -60,6 +60,7 @@ query ItemPreviews($input: SoupInput!) {
 fragment ItemPreviewDetailsFields on GraphqlSoupEntity {
 	...ItemPreviewFields
 	... on GraphqlSoupDocument {
+        taskDependencies { ...TaskDependencyStateFields }
 		properties {
 			...SoupPropertyFields
 		}
@@ -108,7 +109,18 @@ fragment ItemPreviewFields on GraphqlSoupEntity {
 	}
 	... on GraphqlSoupCrmCompany {
 		companyName: name
+		iconUrl
+		customLogoFileId
 		domains
 	}
     ... on GraphqlSoupInitiative { appearance }
+}
+
+# Cached company titles remain readable before the logo projection is hydrated.
+fragment ItemPreviewCompanyCachedIdentity on GraphqlSoupCrmCompany {
+  __typename
+  id
+  displayName
+  companyName: name
+  domains
 }

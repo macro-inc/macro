@@ -1,5 +1,6 @@
 import type { CalendarEvent } from '@app/features/calendar/types';
 import { eventDisplayTitle } from '@app/features/calendar/utils/event-forward-summary';
+import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { downloadFile } from '@filesystem/download';
 import { fetchCalendarEventIcs } from '@queries/calendar/ics';
@@ -10,7 +11,7 @@ export async function downloadCalendarEventIcs(
 ) {
   const file = await fetchCalendarEventIcs(event.eventId);
   if (file.isErr()) {
-    toast.failure('Failed to download event');
+    toast.failure(t('calendar.downloadEventFailed'));
     return;
   }
   await downloadFile(file.value, `${eventDisplayTitle(event)}.ics`);

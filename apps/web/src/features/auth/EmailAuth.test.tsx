@@ -6,7 +6,7 @@ import {
   waitFor,
 } from '@solidjs/testing-library';
 import { errAsync, okAsync, ResultAsync } from 'neverthrow';
-import type { JSX } from 'solid-js';
+import { createSignal, type JSX } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -29,12 +29,15 @@ const mocks = vi.hoisted(() => ({
 vi.mock('@solidjs/router', () => ({
   useNavigate: () => mocks.navigate,
   useSearchParams: () => [mocks.searchParams],
+  useResolvedPath: (path: () => string) => path,
+  useMatch: (path: () => string) => () => ({ path: path(), params: {} }),
 }));
-vi.mock('@app/features/inbox/AddInboxDialog', () => ({
-  openAddInboxDialog: mocks.openAddInbox,
+vi.mock('@app/features/inbox/AddInboxFlow', () => ({
+  openAddInboxFlow: mocks.openAddInbox,
 }));
 vi.mock('@queries/auth/outlook-link', () => ({
-  fetchEmailConnectionProviders: mocks.fetchProviders,
+  useEmailConnectionProviders: (enabled: () => boolean) => () =>
+    enabled() ? mocks.fetchProviders() : undefined,
 }));
 vi.mock('@core/email-link', () => ({
   useEmailLinks: () => ({
@@ -63,6 +66,7 @@ vi.mock('@core/constant/SettingsState', () => ({
 vi.mock('@core/email-link/return-layout', () => ({
   readInboxLinkReturn: mocks.restore,
   consumeInboxLinkReturn: mocks.restore,
+  markInboxLinkHandled: vi.fn(),
 }));
 vi.mock('@core/mobile/isMobile', () => ({ isMobile: () => false }));
 vi.mock('@core/mobile/isNativeMobilePlatform', () => ({
@@ -120,7 +124,7 @@ beforeEach(() => {
   mocks.linkId = 'oauth-link';
   mocks.tutorialComplete = true;
   mocks.searchParams = { link_id: mocks.linkId };
-  mocks.fetchProviders.mockResolvedValue({
+  mocks.fetchProviders.mockReturnValue({
     gmail: true,
     outlook: true,
     outlook_admin_consent_url:
@@ -249,6 +253,17 @@ describe('inbox consent callback', () => {
     );
   });
 
+  it('leaves the callback while the inbox is still being removed', async () => {
+    mocks.init.mockReturnValue(errAsync({ tag: 'InboxBeingRemoved' }));
+    render(() => <EmailLinkCallback />);
+    await waitFor(() => expect(mocks.failure).toHaveBeenCalledOnce());
+    expect(mocks.navigate).toHaveBeenCalledOnce();
+    expect(mocks.track).toHaveBeenCalledExactlyOnceWith(
+      'email_link_callback_result',
+      { outcome: 'inbox_being_removed' }
+    );
+  });
+
   it('still holds the callback for a shared-inbox confirmation', async () => {
     mocks.init.mockReturnValueOnce(
       errAsync({
@@ -297,6 +312,23 @@ describe('consent that ended without a grant', () => {
     expect(mocks.restore).toHaveBeenCalledWith('oauth-link');
   });
 
+  it('enables approval when the callback account becomes available after the dialog opens', async () => {
+    const [url, restore] = createSignal<string>();
+    mocks.fetchProviders.mockImplementation(() => ({
+      outlook_admin_consent_url: url(),
+    }));
+    mocks.searchParams = {
+      email_link_error: 'admin_consent_required',
+      provider: 'outlook',
+    };
+    render(() => <EmailLinkCallback />);
+    expect(await screen.findByText('Admin approval required')).toBeTruthy();
+    expect(screen.getByRole('status').textContent).toBe('loading');
+    restore('restored-approval');
+    await screen.findByText('restored-approval');
+    expect(mocks.init).not.toHaveBeenCalled();
+  });
+
   it('reopens the connect dialog for a different account', async () => {
     mocks.searchParams = {
       link_id: 'oauth-link',
@@ -312,7 +344,7 @@ describe('consent that ended without a grant', () => {
   });
 
   it('leaves the copy action unavailable when the approval link cannot load', async () => {
-    mocks.fetchProviders.mockRejectedValue(new Error('offline'));
+    mocks.fetchProviders.mockReturnValue(undefined);
     mocks.searchParams = {
       link_id: 'oauth-link',
       email_link_error: 'admin_consent_required',
@@ -399,9 +431,31 @@ describe('consent that ended without a grant', () => {
     };
     render(() => <EmailLinkCallback />);
     await waitFor(() => expect(mocks.failure).toHaveBeenCalledOnce());
+    expect(mocks.track).toHaveBeenCalledExactlyOnceWith(
+      'email_link_callback_result',
+      { outcome: 'failed' }
+    );
     expect(mocks.navigate).toHaveBeenCalledWith('/calendar/week', {
       replace: true,
     });
+  });
+
+  it('says which Microsoft account holds an address connected through another one', async () => {
+    mocks.searchParams = {
+      link_id: 'oauth-link',
+      email_link_error: 'identity_conflict',
+      provider: 'outlook',
+    };
+    render(() => <EmailLinkCallback />);
+    await waitFor(() =>
+      expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(
+        'This address is connected through a different Microsoft account'
+      )
+    );
+    expect(mocks.navigate).toHaveBeenCalledWith('/calendar/week', {
+      replace: true,
+    });
+    expect(mocks.init).not.toHaveBeenCalled();
   });
 
   it('invites an administrator who just approved the tenant to connect again', async () => {
@@ -441,4 +495,31 @@ describe('consent that ended without a grant', () => {
       })
     );
   });
+});
+
+describe('a conflict that is not a shared inbox', () => {
+  it.each([
+    [
+      'IdentityConflict',
+      'identity_conflict',
+      'This address is connected through a different Microsoft account',
+    ],
+    ['Changed', 'changed', 'Something changed, try again'],
+  ] as const)(
+    'says why for %s and never offers to share',
+    async (tag, outcome, message) => {
+      mocks.init.mockReturnValue(errAsync({ tag }));
+      render(() => <EmailLinkCallback />);
+      await waitFor(() =>
+        expect(mocks.failure).toHaveBeenCalledExactlyOnceWith(message)
+      );
+      expect(mocks.navigate).toHaveBeenCalledOnce();
+      expect(screen.queryByRole('button', { name: 'Share inbox' })).toBeNull();
+      expect(mocks.init).toHaveBeenCalledOnce();
+      expect(mocks.track).toHaveBeenCalledExactlyOnceWith(
+        'email_link_callback_result',
+        { outcome }
+      );
+    }
+  );
 });

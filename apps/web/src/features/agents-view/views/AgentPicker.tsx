@@ -18,6 +18,7 @@ import type {
 } from '../../block-agent/state/session-config';
 import { AgentIcon } from '../components/AgentGlyph';
 import { AgentPickerIdentity } from '../components/AgentPickerIdentity';
+import { MenuRowsSkeleton } from '../components/menu-rows-skeleton';
 import { agentPickerGroups } from '../core/agent-picker-groups';
 import { MACRO_PERSONA_ID, type RosterAgent } from '../core/roster';
 import { createComposerModels } from '../queries/composer-models';
@@ -219,9 +220,11 @@ function DesktopAgentPicker(props: AgentPickerProps) {
               </p>
             </Show>
             <Show when={props.loading}>
-              <div role="status" class="px-3 py-2 text-xs text-ink-muted">
-                Loading agents…
-              </div>
+              <MenuRowsSkeleton
+                label="Loading agents"
+                leading="avatar"
+                class="px-1"
+              />
             </Show>
             <Dropdown.Group class="items-end px-1.5 pt-1 pb-0">
               <Dropdown.Item

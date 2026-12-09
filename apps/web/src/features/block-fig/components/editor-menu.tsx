@@ -3,6 +3,8 @@
 import CaretRight from '@icon/system/regular/caret-right.svg';
 import Check from '@icon/system/regular/check.svg';
 import { DropdownMenu } from '@kobalte/core/dropdown-menu';
+import { MenuLayer } from '@ui';
+import { MenuStack } from '@ui/utils/menuStack';
 import { For, type JSX, Show } from 'solid-js';
 
 export interface EditorMenuItem {
@@ -52,6 +54,7 @@ export function EditorMenu(props: {
   testId?: string;
   children: JSX.Element;
   items: EditorMenuEntry[];
+  depth?: Parameters<typeof MenuLayer>[0]['depth'];
   above?: boolean;
 }) {
   return (
@@ -67,52 +70,66 @@ export function EditorMenu(props: {
       >
         {props.children}
       </DropdownMenu.Trigger>
-      <DropdownMenu.Portal>
-        <DropdownMenu.Content
-          class="menu-surface fig-editor-theme z-modal min-w-52 p-1 text-xs outline-none"
-          classList={{
-            // A submenu trigger must not live in a scroll container: Kobalte's
-            // trigger focus helper loops on that ancestor with overflow-hidden pages.
-            'max-h-[min(70vh,32rem)] overflow-y-auto': !props.items.some(
-              (item) => item !== 'divider' && 'items' in item
-            ),
-          }}
-          onKeyDown={(e) => e.stopPropagation()}
-          onPointerDown={(e) => e.stopPropagation()}
-          onPointerUp={(e) => e.stopPropagation()}
-          onPointerMove={(e) => e.stopPropagation()}
-        >
-          <For each={props.items}>
-            {(item) =>
-              item !== 'divider' && 'items' in item ? (
-                <DropdownMenu.Sub gutter={4}>
-                  <DropdownMenu.SubTrigger
-                    data-testid={item.testId}
-                    class="flex h-6 items-center justify-between gap-6 rounded-md pr-2 pl-8 outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-contrast data-[expanded]:bg-hover"
-                  >
-                    {item.label}
-                    <CaretRight class="size-3.5" />
-                  </DropdownMenu.SubTrigger>
-                  <DropdownMenu.Portal>
-                    <DropdownMenu.SubContent
-                      class="menu-surface fig-editor-theme z-modal max-h-[min(70vh,32rem)] min-w-52 overflow-y-auto p-1 text-xs outline-none"
-                      onKeyDown={(e) => e.stopPropagation()}
-                      onPointerDown={(e) => e.stopPropagation()}
-                      onPointerUp={(e) => e.stopPropagation()}
-                    >
-                      <For each={item.items}>
-                        {(entry) => <MenuItem item={entry} />}
-                      </For>
-                    </DropdownMenu.SubContent>
-                  </DropdownMenu.Portal>
-                </DropdownMenu.Sub>
-              ) : (
-                <MenuItem item={item} />
-              )
-            }
-          </For>
-        </DropdownMenu.Content>
-      </DropdownMenu.Portal>
+      <MenuStack>
+        {(stack) => (
+          <DropdownMenu.Portal mount={stack.parentMount()}>
+            <MenuLayer depth={props.depth}>
+              <DropdownMenu.Content<'div'>
+                ref={stack.setElement}
+                class="menu-surface fig-editor-theme z-modal min-w-52 p-1 text-xs outline-none"
+                classList={{
+                  // A submenu trigger must not live in a scroll container: Kobalte's
+                  // trigger focus helper loops on that ancestor with overflow-hidden pages.
+                  'max-h-[min(70vh,32rem)] overflow-y-auto': !props.items.some(
+                    (item) => item !== 'divider' && 'items' in item
+                  ),
+                }}
+                onKeyDown={(e) => e.stopPropagation()}
+                onPointerDown={(e) => e.stopPropagation()}
+                onPointerUp={(e) => e.stopPropagation()}
+                onPointerMove={(e) => e.stopPropagation()}
+              >
+                <For each={props.items}>
+                  {(item) =>
+                    item !== 'divider' && 'items' in item ? (
+                      <DropdownMenu.Sub gutter={4}>
+                        <DropdownMenu.SubTrigger
+                          data-testid={item.testId}
+                          class="flex h-6 items-center justify-between gap-6 rounded-md pr-2 pl-8 outline-none data-[highlighted]:bg-accent data-[highlighted]:text-accent-contrast data-[expanded]:bg-hover"
+                        >
+                          {item.label}
+                          <CaretRight class="size-3.5" />
+                        </DropdownMenu.SubTrigger>
+                        <MenuStack>
+                          {(stack) => (
+                            <DropdownMenu.Portal mount={stack.parentMount()}>
+                              <MenuLayer>
+                                <DropdownMenu.SubContent<'div'>
+                                  ref={stack.setElement}
+                                  class="menu-surface fig-editor-theme z-modal max-h-[min(70vh,32rem)] min-w-52 overflow-y-auto p-1 text-xs outline-none"
+                                  onKeyDown={(e) => e.stopPropagation()}
+                                  onPointerDown={(e) => e.stopPropagation()}
+                                  onPointerUp={(e) => e.stopPropagation()}
+                                >
+                                  <For each={item.items}>
+                                    {(entry) => <MenuItem item={entry} />}
+                                  </For>
+                                </DropdownMenu.SubContent>
+                              </MenuLayer>
+                            </DropdownMenu.Portal>
+                          )}
+                        </MenuStack>
+                      </DropdownMenu.Sub>
+                    ) : (
+                      <MenuItem item={item} />
+                    )
+                  }
+                </For>
+              </DropdownMenu.Content>
+            </MenuLayer>
+          </DropdownMenu.Portal>
+        )}
+      </MenuStack>
     </DropdownMenu>
   );
 }

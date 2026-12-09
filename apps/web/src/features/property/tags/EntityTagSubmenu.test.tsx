@@ -21,6 +21,10 @@ const mocks = vi.hoisted(() => ({
   ensure: vi.fn(),
   apply: vi.fn(),
   openWithSplit: vi.fn(),
+  session: 1,
+}));
+vi.mock('@queries/auth/account-scope', () => ({
+  queryAccountSession: () => mocks.session,
 }));
 vi.mock('./useDocTags', () => ({ useDocTags: mocks.source }));
 vi.mock('@queries/team/teams', () => ({
@@ -80,6 +84,7 @@ const scrollIntoView = Object.getOwnPropertyDescriptor(
 );
 let style: HTMLStyleElement;
 beforeEach(() => {
+  mocks.session = 1;
   mocks.save.mockReset().mockResolvedValue(undefined);
   mocks.add.mockReset().mockResolvedValue({ id: 'created-tag' });
   mocks.ensure.mockReset().mockResolvedValue({
@@ -324,6 +329,8 @@ it('goes back through creation steps without losing the name or chosen color', a
     expect(mocks.apply).toHaveBeenCalledWith('user', 'created-tag')
   );
   expect(mocks.add).toHaveBeenCalledWith({
+    // The add is fenced by the login session the creation began in.
+    session: expect.any(Number),
     propertyDefinitionId: 'tags',
     body: {
       type: 'select_string',
@@ -332,15 +339,41 @@ it('goes back through creation steps without losing the name or chosen color', a
   });
 });
 
-it('dismisses the parent menu when navigating to tagged items', async () => {
+it('does not apply a tag created under a login that has since left', async () => {
+  const created = Promise.withResolvers<{ id: string }>();
+  const adding = Promise.withResolvers<void>();
+  mocks.add.mockImplementation(() => {
+    adding.resolve();
+    return created.promise;
+  });
+  setup();
+  const search = await openTags();
+  fireEvent.input(search, { target: { value: 'New tag' } });
+  fireEvent.click(screen.getByText('Create new tag "New tag"'));
+  fireEvent.click(screen.getByText('Green', { exact: true }));
+  fireEvent.click(screen.getByText('Personal', { exact: true }));
+  await adding.promise;
+  expect(mocks.add).toHaveBeenCalledWith(
+    expect.objectContaining({ session: 1 })
+  );
+  expect(mocks.ensure).toHaveBeenCalledWith({ scope: 'user', session: 1 });
+  mocks.session = 2;
+  created.resolve({ id: 'created-tag' });
+  // The picker's continuation was queued on the add first, so it has run.
+  await created.promise;
+  expect(mocks.apply).not.toHaveBeenCalled();
+});
+
+it('saves staged tags and dismisses the parent menu when navigating to tagged items', async () => {
   const { complete } = setup();
   await openTags();
+  fireEvent.click(screen.getByRole('checkbox', { name: 'Urgent' }));
   fireEvent.click(
     screen.getByRole('button', { name: 'View all items with tag Urgent' })
   );
 
   await waitFor(() => expect(mocks.openWithSplit).toHaveBeenCalledOnce());
-  expect(mocks.save).toHaveBeenCalledOnce();
+  expect(mocks.save).toHaveBeenCalledExactlyOnceWith(new Set(['urgent']));
   expect(complete).toHaveBeenCalledOnce();
   expect(screen.queryByRole('menu')).toBeNull();
 });
@@ -349,8 +382,9 @@ it('keeps tag editing alive after the parent menu unmounts', async () => {
   const { closeParent } = setup();
   await openTags();
   fireEvent.click(await screen.findByRole('button', { name: 'Edit Urgent' }));
-  await waitFor(() => expect(mocks.save).toHaveBeenCalledOnce());
   await screen.findByRole('dialog');
+  // Nothing was staged, so nothing was written.
+  expect(mocks.save).not.toHaveBeenCalled();
   expect(screen.queryByRole('menuitem', { name: 'Add tag' })).toBeNull();
   closeParent();
   expect(screen.getByPlaceholderText('Tag name')).toHaveProperty(

@@ -169,7 +169,6 @@ export function AutoReloadDialog(props: {
         </div>
         <Button
           aria-label="Close Auto-Reload"
-          tooltip="Close Auto-Reload"
           class="absolute right-4 top-4"
           size="icon-sm"
           variant="ghost"

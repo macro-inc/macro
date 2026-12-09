@@ -24,7 +24,7 @@ export function RoutineDraftsHost(props: ParentProps) {
   return (
     <DraftsOnScreenContext.Provider value={createDraftsOnScreen()}>
       <Show when={background().enabled && authenticated() === true}>
-        <Suspense>
+        <Suspense fallback={null}>
           <RoutineDraftsWatcher />
         </Suspense>
       </Show>

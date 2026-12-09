@@ -64,8 +64,6 @@ compensated whenever it starts above the viewport, like a first measurement, so
 the first message starting in view keeps its position. This covers rows measured
 at the old width that remount later as the reader scrolls up, and sizes restored
 from a scroll snapshot, whose width is unknown.
-The backend-free browser regression narrows and widens the production list and reopens it at another width:
-`bunx playwright test --config src/features/channel/Channel/browser-test/playwright.config.ts`.
 The offset observer distinguishes instant programmatic scrolls from user scrolling,
 including scroll events dispatched while our own `scrollTo` runs, so our own
 corrections neither start nor prolong gesture compensation.
@@ -113,8 +111,7 @@ wrap, but only from what is known at mount; reserve the space for anything fetch
 or keep it to one line. A request-to-join row wraps its sentence from the
 requester's name stored on the event (older events show the email), as mentions do,
 and keeps its answer line at the buttons' height (36px on touch) in every state,
-including while the request loads. Its backend-free desktop/phone regression is
-`bunx playwright test --config src/features/channel/browser-test/playwright.config.ts`.
+including while the request loads.
 
 Message IDs also key Solid's rendered components, preserving editors and expanded
 threads across pagination. `Key` owns each row's virtual-item accessor; a shared

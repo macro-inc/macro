@@ -7,17 +7,25 @@ use super::context::{ApiContext, AuthorizationService};
 use axum::{
     Json,
     extract::{Path, State},
-    http::StatusCode,
+    http::{HeaderMap, StatusCode},
     response::{IntoResponse, Response},
 };
-use email::domain::{
-    event_forward::{EventForwardError, EventForwardRequest, forward_event},
-    models::ContactInfo,
-};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
 use serde::{Deserialize, Serialize};
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    email_core::event_forward::EventForwardError, email_core::event_forward::EventForwardRequest,
+    email_core::event_forward::forward_event, email_core::models::ContactInfo,
+};
+use {
+    email_inbound::axum::send_router::PROGRAM_SEND_REFUSAL,
+    email_inbound::axum::send_router::refuse_program_send,
+};
+use {
+    macro_authorization_core::models::CredentialAttribution,
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// Who a forwarded invitation goes to, and what its email says.
 #[derive(Debug, Deserialize, ToSchema)]
@@ -66,6 +74,9 @@ pub(crate) enum ForwardCalendarEventErrorCode {
     InboxUnavailable,
     /// The email could not be sent; trying again may work.
     SendFailed,
+    /// An agent's program asked to forward; it must go through a review or
+    /// a confirmed send, as the send route requires.
+    ConfirmationRequired,
 }
 
 /// A refused or failed forward.
@@ -84,6 +95,7 @@ impl IntoResponse for ForwardCalendarEventError {
             ForwardCalendarEventErrorCode::InvalidRecipients => StatusCode::BAD_REQUEST,
             ForwardCalendarEventErrorCode::InboxUnavailable => StatusCode::FORBIDDEN,
             ForwardCalendarEventErrorCode::SendFailed => StatusCode::BAD_GATEWAY,
+            ForwardCalendarEventErrorCode::ConfirmationRequired => StatusCode::FORBIDDEN,
         };
         (status, Json(self)).into_response()
     }
@@ -116,6 +128,19 @@ impl From<EventForwardError> for ForwardCalendarEventError {
     }
 }
 
+/// Refuse a forward from an agent's program, by the send route's rule
+/// ([`refuse_program_send`]): the route takes no confirmation, so every
+/// program is refused, while a person in the app and an owner routine send.
+fn refuse_program_forward(
+    attribution: CredentialAttribution,
+    headers: &HeaderMap,
+) -> Result<(), ForwardCalendarEventError> {
+    refuse_program_send(attribution, headers, None).map_err(|_| ForwardCalendarEventError {
+        code: ForwardCalendarEventErrorCode::ConfirmationRequired,
+        message: PROGRAM_SEND_REFUSAL.to_owned(),
+    })
+}
+
 /// Email one of the viewer's events to people the organizer's guest list
 /// does not name, from the inbox that holds the viewer's copy, with the
 /// usual undo delay, carrying the copy's join link. When the copy is Google's
@@ -135,7 +160,7 @@ impl From<EventForwardError> for ForwardCalendarEventError {
         (status = 202, description = "The email is queued to send", body = ForwardCalendarEventResponse),
         (status = 400, description = "No, too many, or invalid recipients", body = ForwardCalendarEventError),
         (status = 401, description = "Authentication required"),
-        (status = 403, description = "The inbox holding the copy cannot send for the viewer", body = ForwardCalendarEventError),
+        (status = 403, description = "The inbox holding the copy cannot send for the viewer, or an agent's program asked to forward", body = ForwardCalendarEventError),
         (status = 404, description = "No such event on one of the viewer's own inboxes", body = ForwardCalendarEventError),
         (status = 502, description = "The email could not be sent", body = ForwardCalendarEventError),
     ))]
@@ -143,8 +168,10 @@ pub(crate) async fn handler(
     State(state): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
     Path(event_id): Path<Uuid>,
+    headers: HeaderMap,
     Json(request): Json<ForwardCalendarEventRequest>,
 ) -> Result<(StatusCode, Json<ForwardCalendarEventResponse>), ForwardCalendarEventError> {
+    refuse_program_forward(authorization.authorization.user.attribution(), &headers)?;
     let actor = authorization.authorization.user.macro_user_id.clone();
     let email = state.email_service.service();
     let sent = forward_event(

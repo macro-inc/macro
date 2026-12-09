@@ -1,6 +1,7 @@
 import type { SearchableOptionSourceFactory } from '@app/features/next-soup/soup-view/filters-bar/option-source';
 import { SearchableSourceStatus } from '@app/features/next-soup/soup-view/filters-bar/searchable-multi-select';
 import { t } from '@app/lib/i18n';
+import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import {
   MobileDrawer,
   scrollToFocusedInput,
@@ -13,7 +14,7 @@ import SlidersHorizontalIcon from '@icon/system/regular/sliders-horizontal.svg?c
 import XIcon from '@icon/system/regular/x.svg';
 import { Accordion, useAccordionContext } from '@kobalte/core/accordion';
 import { createElementSize } from '@solid-primitives/resize-observer';
-import { Button, cn, inputClasses } from '@ui';
+import { Button, CountBadge, cn, inputClasses } from '@ui';
 import {
   type Accessor,
   children,
@@ -32,10 +33,18 @@ const ScrollContext = createContext<Accessor<HTMLElement | undefined>>();
 type MobileFilterDrawerProps = {
   children: JSX.Element;
   activeCount: number;
+  /** Semantic filtering can be active even when the visible count is zero. */
+  hasActiveFilters?: boolean;
   onClear: () => void;
+  clearLabel?: string;
   triggerLabel?: string;
   label?: string;
   class?: string;
+  /**
+   * The trigger sits in an in-flow header row, sized and framed like the
+   * row's other icon buttons, rather than floating as an island.
+   */
+  inline?: boolean;
   open?: boolean;
   onOpenChange?: (open: boolean) => void;
   onContentPresentChange?: (present: boolean) => void;
@@ -70,19 +79,13 @@ function Root(props: MobileFilterDrawerProps) {
         ref={setTrigger}
         as={Button}
         aria-label={props.triggerLabel ?? 'Open filters'}
-        variant="ghost"
-        size="icon-md"
-        class={cn(
-          'island bg-chrome pointer-events-auto relative z-10 size-10 shrink-0 rounded-full',
-          props.class
-        )}
+        variant={props.inline ? 'secondary' : 'ghost'}
+        finish={props.inline ? undefined : 'island'}
+        size={props.activeCount > 0 ? 'md' : 'icon-md'}
+        class={cn('pointer-events-auto relative z-10 shrink-0', props.class)}
       >
         <SlidersHorizontalIcon class="size-6 shrink-0" />
-        <Show when={props.activeCount > 0}>
-          <span class="pointer-events-none absolute -top-0.5 right-0 z-10 flex size-4 translate-x-1/2 items-center justify-center rounded-full bg-accent text-xxs font-medium leading-none text-surface">
-            {props.activeCount}
-          </span>
-        </Show>
+        <CountBadge count={props.activeCount} />
       </MobileDrawer.Trigger>
       <MobileDrawer.Portal>
         <MobileDrawer.Overlay />
@@ -129,7 +132,9 @@ function Root(props: MobileFilterDrawerProps) {
           </div>
           <Footer
             activeCount={props.activeCount}
+            hasActiveFilters={props.hasActiveFilters}
             onClear={props.onClear}
+            clearLabel={props.clearLabel}
             footer={props.footer}
             footerEnd={props.footerEnd}
           />
@@ -142,30 +147,32 @@ function Root(props: MobileFilterDrawerProps) {
 function Footer(
   props: Pick<
     MobileFilterDrawerProps,
-    'activeCount' | 'onClear' | 'footer' | 'footerEnd'
+    | 'activeCount'
+    | 'hasActiveFilters'
+    | 'onClear'
+    | 'clearLabel'
+    | 'footer'
+    | 'footerEnd'
   >
 ) {
+  const active = () => props.hasActiveFilters ?? props.activeCount > 0;
   const footer = children(() => props.footer);
   const end = children(() => props.footerEnd?.());
   return (
     <Show
-      when={
-        props.activeCount > 0 ||
-        footer.toArray().length > 0 ||
-        end.toArray().length > 0
-      }
+      when={active() || footer.toArray().length > 0 || end.toArray().length > 0}
     >
       <div class="shrink-0 px-6 pt-3 pb-2">
         <div class="flex flex-wrap items-center gap-2">
           {footer()}
-          <Show when={props.activeCount > 0}>
+          <Show when={active()}>
             <Button
               variant="ghost"
               size="sm"
               class="min-h-10 px-4 text-failure-ink not-touch:not-disabled:hover:text-failure-ink"
               onClick={() => props.onClear()}
             >
-              Clear all
+              {props.clearLabel ?? 'Clear all'}
             </Button>
           </Show>
           <div class="ml-auto flex flex-wrap items-center justify-end gap-2">
@@ -216,11 +223,10 @@ function Section(props: {
         >
           <span class="font-medium">{props.label}</span>
           <div class="flex items-center gap-2">
-            <Show when={props.activeCount > 0}>
-              <span class="group-data-expanded:hidden flex size-4 items-center justify-center rounded-full bg-accent text-xxs font-medium leading-none text-surface">
-                {props.activeCount}
-              </span>
-            </Show>
+            <CountBadge
+              count={props.activeCount}
+              class="group-data-expanded:hidden"
+            />
             <CaretDownIcon class="size-4 text-ink-muted transition-transform duration-200 group-data-expanded:rotate-180" />
           </div>
         </Accordion.Trigger>
@@ -233,13 +239,16 @@ function Section(props: {
 function Option(props: {
   children: JSX.Element;
   icon?: JSX.Element;
+  /** A separate action beside the checkbox, within its selection surface. */
+  action?: JSX.Element;
   checked: boolean;
   disabled?: boolean;
   onChange: (checked: boolean) => void;
   selectionMode?: 'single' | 'multiple';
   class?: string;
 }) {
-  return (
+  const action = children(() => props.action);
+  const item = () => (
     <MobileDrawer.Item
       role={props.selectionMode === 'single' ? 'radio' : 'checkbox'}
       aria-checked={props.checked}
@@ -247,12 +256,14 @@ function Option(props: {
       // rule keyed on `role` restyles every element with a role inserted
       // anywhere, such as each row a scrolling database grid mounts.
       data-checked-checkbox={
-        props.selectionMode !== 'single' && props.checked ? '' : undefined
+        props.selectionMode !== 'single' && props.checked && !action()
+          ? ''
+          : undefined
       }
       disabled={props.disabled}
       class={cn(
         '[&[data-checked-checkbox]:has(+[data-checked-checkbox])]:rounded-b-none [&[data-checked-checkbox]+[data-checked-checkbox]]:rounded-t-none',
-        props.class
+        action() ? 'min-w-0 flex-1 aria-checked:bg-transparent' : props.class
       )}
       onClick={() => props.onChange(!props.checked)}
     >
@@ -273,6 +284,25 @@ function Option(props: {
         </Show>
       </span>
     </MobileDrawer.Item>
+  );
+  return (
+    <Show when={action()} fallback={item()}>
+      {(action) => (
+        <div
+          data-checked-checkbox={
+            props.selectionMode !== 'single' && props.checked ? '' : undefined
+          }
+          class={cn(
+            'flex items-center gap-1 rounded-[20px] [&[data-checked-checkbox]:has(+[data-checked-checkbox])]:rounded-b-none [&[data-checked-checkbox]+[data-checked-checkbox]]:rounded-t-none',
+            props.checked && 'bg-ink/8',
+            props.class
+          )}
+        >
+          {item()}
+          {action()}
+        </div>
+      )}
+    </Show>
   );
 }
 
@@ -300,6 +330,16 @@ function SourceOptions<TId extends string>(props: {
   const visible = createMemo(() => {
     const ids = new Set(source.visibleIds());
     return source.options().filter((option) => ids.has(option.id));
+  });
+  // Further pages load as the end of the options scrolls into view. The
+  // sentinel opts out of scroll anchoring, which would otherwise hold it in
+  // view as pages land above it.
+  const [sentinel, setSentinel] = createSignal<HTMLDivElement>();
+  useInfiniteScrollSentinel({
+    sentinel,
+    hasNextPage: () => source.hasNext() && !source.error(),
+    isFetchingNextPage: source.loading,
+    fetchNextPage: source.next,
   });
   return (
     <>
@@ -330,12 +370,7 @@ function SourceOptions<TId extends string>(props: {
         when={source.error()}
         fallback={
           <Show when={source.hasNext()}>
-            <MobileDrawer.Item
-              disabled={source.loading()}
-              onClick={source.next}
-            >
-              {t('viewMenus.nextOptions')}
-            </MobileDrawer.Item>
+            <div ref={setSentinel} class="h-px [overflow-anchor:none]" />
           </Show>
         }
       >

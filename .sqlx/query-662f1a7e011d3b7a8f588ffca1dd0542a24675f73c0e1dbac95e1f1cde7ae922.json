@@ -1,0 +1,17 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            INSERT INTO email_draft_reply_settings\n                (user_id, click_model, ahead_enabled, ahead_model)\n            VALUES ($1, $2, $3, $4)\n            ON CONFLICT (user_id) DO UPDATE SET\n                click_model = EXCLUDED.click_model,\n                ahead_enabled = EXCLUDED.ahead_enabled,\n                ahead_model = EXCLUDED.ahead_model,\n                updated_at = NOW()\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Text",
+        "Bool",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "662f1a7e011d3b7a8f588ffca1dd0542a24675f73c0e1dbac95e1f1cde7ae922"
+}

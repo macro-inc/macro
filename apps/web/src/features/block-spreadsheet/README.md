@@ -758,13 +758,13 @@ Native iOS handle drags/swipes and physical-device behavior remain separate chec
 
 ### Sync worker integration
 
-`services/sync-service/tests/spreadsheet.test.ts` runs the compiled Rust worker
+`services/sync_service/tests/spreadsheet.test.ts` runs the compiled Rust worker
 in Miniflare with distinct user tokens and real WebSockets. It covers concurrent
 cells/format/layout, conflicting values, offline reconnect, reopening, independent
 document copies, edit/view permission transitions on reconnect, and process
 restart with persisted storage. It uses isolated temporary data, not hosted files.
 
-From `services/sync-service`, after installing its locked npm dependencies:
+From `services/sync_service`, after installing its locked npm dependencies:
 
 ```sh
 worker-build --profile sync-service-release
@@ -778,15 +778,11 @@ a WebSocket when it connects; immediate permission revocation of an already-open
 connection is not implemented by this spreadsheet feature. Test fresh-token
 reconnection separately from that release-blocking security requirement.
 
-## Internal rollout and merge checklist
+## Merge checklist
 
-The `enable-spreadsheets` PostHog flag gates creation menus, keyboard creation,
-project creation, native block loading/editor mounting, and the development demo.
-PostHog controls it in every environment; there is no development default. The
-`VITE_ENABLE_SPREADSHEETS` override uses the app's standard flag mechanism.
-Target this flag to the Macro team in PostHog. There is no hard-coded email-domain
-restriction: existing document permissions and typed AI access receipts enforce
-access to each workbook independently of feature rollout targeting.
+Spreadsheets are available to everyone; there is no feature flag. Existing
+document permissions and typed AI access receipts enforce access to each
+workbook.
 
 Deploy the spreadsheet-enabled document service, sync Worker, AI editing Worker,
 and frontend together to dev. The AI Worker deployment watches
@@ -795,5 +791,4 @@ leave its bundle behind. After deploy, verify real staff login, creation, reopen
 sharing with another staff user, two-user edits/cursors, and Ask Macro against a
 closed workbook. The isolated local tests cover the production editor/session and
 sync Worker, but do not exercise hosted authentication/token refresh or document
-publication/search. Keep public rollout disabled until those checks and the
-existing live-permission-revocation limitation above are resolved. Keep the PostHog flag targeted to the Macro team for the internal pilot.
+publication/search.

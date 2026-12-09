@@ -1,4 +1,5 @@
 import { TutorialRow } from '@app/features/video-tutorials';
+import { useAnalytics } from '@app/lib/analytics/analytics-context';
 import { usePending } from '@app/observability/flow';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { markRowNotificationsSeenOnOpen } from '@notifications/mark-row-seen';
@@ -10,12 +11,14 @@ import {
   useListInteractions,
 } from '@app/components/list';
 import { StickyVirtualizer } from '@app/components/list/StickyVirtualizer';
+import { ViewShellListActiveContext } from '@app/components/view-shell/view-shell-context';
 import { CommandState } from '@app/features/command/state';
 import {
   resolveEntityActionViewContext,
   toEntityActionListState,
   useEntityActionHotkeys,
 } from '@app/features/next-soup/actions';
+import { SoupListSkeleton } from '@app/features/next-soup/soup-view/soup-list-skeleton';
 import { EmailRowSchedule } from '@app/features/reminders/views/email-row-schedule';
 import {
   createSoupEntityActions,
@@ -27,18 +30,20 @@ import { DEBUG_SETTING_KEYS, useDebugSetting } from '@app/lib/debugSettings';
 import { t } from '@app/lib/i18n';
 import { makePersistedState } from '@app/lib/persistence';
 import { PullToRefresh } from '@components/app/mobile/PullToRefresh';
+import { holdRowPress } from '@components/app/mobile/rowPress';
 import { SwipableRowProvider } from '@components/app/mobile/SwipableRow';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
 import { createSplitAutofocus } from '@components/app/split-layout/utils/createSplitAutofocus';
 import { toast } from '@core/component/Toast/Toast';
+import { useAddInboxFlow } from '@core/email-link';
 import { TOKENS } from '@core/hotkey/tokens';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { createScrollTopFade } from '@core/util/createScrollTopFade';
-import { debounce } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
   type EntityData,
   EntitySelectionToolbar,
+  isEmailEntity,
   ListEntity,
   ListLayoutProvider,
   type WithNotification,
@@ -46,7 +51,6 @@ import {
 import BellIcon from '@icon/system/regular/bell-simple.svg';
 import CaretDownIcon from '@icon/system/regular/caret-down.svg';
 import CheckIcon from '@icon/system/regular/check.svg';
-import SpinnerIcon from '@icon/system/regular/spinner.svg';
 import { useRestoreEmailFolderMutation } from '@queries/email/folders';
 import { createElementSize } from '@solid-primitives/resize-observer';
 import { Button, cn } from '@ui';
@@ -63,16 +67,14 @@ import {
   Show,
   Suspense,
   Switch,
+  useContext,
 } from 'solid-js';
 import type { CacheSnapshot } from 'virtua';
 import type { VirtualizerHandle } from 'virtua/solid';
 import { canMarkNotDone } from '../../next-soup/actions/can-mark-not-done';
-import {
-  persistSoupNavigationTouchHighlight,
-  soupNavigationTouchHighlight,
-} from '../../next-soup/soup-view/soup-navigation-touch-highlight';
 import { openEntityInSplitFromUnifiedList } from '../../next-soup/utils';
 import { canSearchEmailTab, isExcludedEmailFolder } from '../constants';
+import { emailListHandlesKeyEvent } from '../email-list-activation';
 import {
   type EmailListActivationMetadata,
   useEmailView,
@@ -82,12 +84,16 @@ import {
   DEFAULT_EMAIL_LIST_STATE,
   type EmailListStateSnapshot,
 } from '../persistence';
+import { createEmailOpenThread } from '../primitives/create-email-open-thread';
+import { createEmailRowLabels } from '../primitives/create-email-row-labels';
 import { createSearchScrollReset } from '../primitives/create-search-scroll-reset';
+import { emailRowStyle } from '../primitives/email-row-style';
 import { createEmailFolderRestore } from '../primitives/folder-restore';
 import { createEmailRowActionState } from '../primitives/row-action-state';
 import { createScrollAnchor } from '../primitives/scroll-anchor';
 import type { EmailDataSourceItem } from '../queries/use-email-query';
 import type { EmailListPane } from '../reader-pane';
+import { formatEmailSearch } from '../search/email-search-scope';
 import { EMAIL_TOUR } from '../tour';
 import { useEmailListHotkeys } from '../use-email-list-hotkeys';
 import { EmailDateGroupHeader } from './EmailDateGroupHeader';
@@ -99,6 +105,7 @@ import {
   EmailFocusScore,
 } from './EmailFocusBadges';
 import { EmailRowActions, EmailStarAction } from './EmailRowActions';
+import { EmailSearchLocation } from './EmailSearchLocation';
 
 type EmailActionRow = {
   entity: WithNotification<EntityData>;
@@ -128,6 +135,8 @@ const savedLayouts = new Map<
 >();
 const MAX_SAVED_LAYOUTS = 20;
 
+type EmailThreadRow = Extract<EmailDataSourceItem, { kind: 'entity' }>;
+
 const isGroupHeaderRow = (row: EmailDataSourceItem) =>
   row.kind === 'group-header';
 
@@ -137,10 +146,34 @@ export function EmailList(props: EmailListProps) {
     source,
     list,
     registerListActivationHandler,
+    registerListFocus,
     openThread,
+    closeThread,
+    recordListOpen,
+    requestThreadFocus,
     selectedThread,
     filterByTag,
+    searchHasText,
+    parsedSearch,
   } = useEmailView();
+  // Query loading can replace the empty state without ending the connect flow.
+  const connectInbox = useAddInboxFlow();
+  const emailRowLabels = createEmailRowLabels();
+  const rowLabelsFor = (entity: EntityData) =>
+    isEmailEntity(entity) ? emailRowLabels(entity) : undefined;
+  const analytics = useAnalytics();
+  // Results of a search that reaches beyond the inbox say which are archived.
+  const searchReachesArchived = () => {
+    const search = parsedSearch();
+    if (!canSearchEmailTab(state.tab) || !search.query) return false;
+
+    // The inbox views hold no archived mail, and in Archived it all is.
+    const scope = search.scope;
+    return (
+      scope === undefined ||
+      !['inbox', 'focus', 'signal', 'noise', 'archived'].includes(scope)
+    );
+  };
   usePending('email.list.items', () => source.isLoading());
   // The wait is still a wait when the previous rows stay on screen for it.
   const showsPreviousRows = () => source.showsPreviousRows?.() ?? false;
@@ -156,8 +189,8 @@ export function EmailList(props: EmailListProps) {
     } = {}
   ) {
     markRowNotificationsSeenOnOpen(entity, notificationSource);
-    const finishTouchHighlight = options.event
-      ? persistSoupNavigationTouchHighlight(options.event)
+    const releaseRowPress = options.event
+      ? holdRowPress(options.event)
       : undefined;
 
     fireAndForget(
@@ -165,9 +198,22 @@ export function EmailList(props: EmailListProps) {
         splitHandle: panel.handle,
         referredFrom: 'mail',
         openInNewSplit: options.openInNewSplit,
-      }).finally(() => finishTouchHighlight?.()),
+      }).finally(() => releaseRowPress?.()),
       'open-entity-in-split'
     );
+  }
+
+  // Its place among the listed threads, day headers left out.
+  function trackFocusThreadOpen(row: EmailThreadRow) {
+    if (state.tab !== 'focus') return;
+    // Activating the thread the pane already shows opens nothing new.
+    if (selectedThread()?.id === row.entity.id) return;
+    const threads = source.items().filter((item) => item.kind === 'entity');
+    analytics.track('email_focus_thread_opened', {
+      position: threads.findIndex((thread) => thread.id === row.id),
+      rows: threads.length,
+      sort: state.focusSort,
+    });
   }
 
   function onActivate({
@@ -186,23 +232,27 @@ export function EmailList(props: EmailListProps) {
 
     if (sourceRow?.kind !== 'entity') return;
 
+    // The row opens now, not the one a keyboard move left the pane to follow.
+    paneThread.cancelFollow();
+    trackFocusThreadOpen(sourceRow);
+
     const newSplit =
       metadata?.newSplit === true || metadata?.event?.shiftKey === true;
+    const inPlace = !newSplit && metadata?.event?.altKey !== true;
 
     if (
-      !newSplit &&
-      metadata?.event?.altKey !== true &&
+      inPlace &&
       openThread(
         { id: sourceRow.entity.id, fallbackName: sourceRow.entity.name },
-        { event: metadata?.event }
+        // Opening a row in the pane hands it the keyboard, so r, e and the
+        // message arrows act on the thread just opened.
+        { event: metadata?.event, takeKeyboard: props.pane !== undefined }
       )
     ) {
-      // Opening a row in the pane hands it the keyboard, so r, e and the
-      // message arrows act on the thread just opened.
-      props.pane?.focusReader(sourceRow.entity.id);
       return;
     }
 
+    if (!inPlace) recordListOpen(sourceRow.entity.id);
     openEntity(sourceRow.entity, {
       event: metadata?.event,
       openInNewSplit: newSplit,
@@ -303,12 +353,24 @@ export function EmailList(props: EmailListProps) {
 
   // With a reading pane, the open thread follows the keyboard cursor. Held
   // keys settle first; following replaces history rather than adding to it.
-  const followInPane = debounce((entity: EntityData | undefined) => {
-    if (!props.pane || entity?.type !== 'email') return;
-    props.pane.focusReader(undefined);
-    openThread({ id: entity.id, fallbackName: entity.name }, { replace: true });
-  }, 60);
-  onCleanup(() => followInPane.clear());
+  const paneThread = createEmailOpenThread({
+    shownThreadId: () => (props.pane ? selectedThread()?.id : undefined),
+    rowIdOf: (threadId) => swipeRowsByEntityId().get(threadId)?.rowId,
+    list,
+    focusList: () => grid()?.focus({ preventScroll: true }),
+    closePane: () => {
+      closeThread();
+      grid()?.focus({ preventScroll: true });
+    },
+    openInPane: (entity) => {
+      if (!props.pane || entity.type !== 'email') return;
+      requestThreadFocus(undefined);
+      openThread(
+        { id: entity.id, fallbackName: entity.name },
+        { replace: true, keepActive: true }
+      );
+    },
+  });
   // The row the cursor was on before its latest move, read when an action
   // moves the cursor: the pane follows only if it showed that row.
   let previousCursorId: string | undefined;
@@ -321,12 +383,18 @@ export function EmailList(props: EmailListProps) {
     )
   );
   // While the reader has the keyboard the list's keys stand down.
+  const listActive = useContext(ViewShellListActiveContext);
   const listHasKeyboard = () =>
-    panel.isPanelActive() && !(props.pane?.readerHasKeyboard() ?? false);
+    listActive() &&
+    panel.isPanelActive() &&
+    !(props.pane?.readerHasKeyboard() ?? false);
 
   const [collapseEntity, setCollapseEntity] =
     createSignal<(entityId: string) => Promise<void>>();
 
+  const restoreListFocus = () => grid()?.focus();
+  registerListFocus(restoreListFocus);
+  onCleanup(() => setGrid(undefined));
   const actionState = toEntityActionListState({
     controller: list,
     getEntity: (row) => (row.kind === 'entity' ? row.entity : undefined),
@@ -340,16 +408,40 @@ export function EmailList(props: EmailListProps) {
       },
     },
     onFocus: (target) => {
+      // Mark done moved past the open thread: the pane follows. An action
+      // on another row (under the pointer) leaves the pane where it is.
+      paneThread.actionMovedCursor(target?.entity, previousCursorId);
       if (target) {
         virtualizer()?.scrollToIndex(target.index, { align: 'nearest' });
-        // Mark done moved past the open thread: the pane follows. An action
-        // on another row (under the pointer) leaves the pane where it is.
-        if (previousCursorId === selectedThread()?.id) {
-          followInPane(target.entity);
-        }
       }
 
       grid()?.focus();
+    },
+    onEmailTrash: paneThread.trashed,
+    restoreRowFocus: (rowId) => {
+      paneThread.restoreRowFocus(rowId);
+      // Restored rows and scroll anchoring settle before focus is revealed.
+      requestAnimationFrame(() => {
+        const handle = virtualizer();
+        if (!disposed && list.focus.key() === rowId && handle) {
+          revealFocusedRow(handle);
+        }
+      });
+    },
+    openEntity: paneThread.openEntity,
+    restoreFocus: restoreListFocus,
+    focusScope: () => {
+      if (!listActive() || !panel.isPanelActive() || !grid()?.isConnected)
+        return;
+      const search = canSearchEmailTab(state.tab) ? parsedSearch() : undefined;
+      return JSON.stringify([
+        listScope(),
+        state.facets,
+        state.conditions,
+        search?.query,
+        search?.scope,
+        search?.unsearched,
+      ]);
     },
   });
 
@@ -361,7 +453,7 @@ export function EmailList(props: EmailListProps) {
     navigation: {
       onNavigate: (event) => {
         const row = event.result?.item;
-        if (row?.kind === 'entity') followInPane(row.entity);
+        if (row?.kind === 'entity') paneThread.followInPane(row.entity);
         if (event.kind !== 'move' || event.direction !== 1) return;
         if (source.isLoadingMore() || source.error() || !source.hasMore())
           return;
@@ -376,11 +468,7 @@ export function EmailList(props: EmailListProps) {
       },
     },
     activation: {
-      shouldHandleKeyEvent: (event) =>
-        !(
-          event?.target instanceof Element &&
-          event.target.closest('button[data-reminder-action]')
-        ),
+      shouldHandleKeyEvent: emailListHandlesKeyEvent,
       createMetadata: (intent) => ({ newSplit: intent === 'alternate' }),
       alternateDescription: 'Open in new split',
     },
@@ -391,7 +479,7 @@ export function EmailList(props: EmailListProps) {
     list: actionState,
     selectedEntities,
     focusedEntity,
-    restoreFocus: () => grid()?.focus(),
+    restoreFocus: restoreListFocus,
     viewContext: entityActionViewContext,
     splitHandle: panel.handle,
     condition: listHasKeyboard,
@@ -514,6 +602,10 @@ export function EmailList(props: EmailListProps) {
           )
         }
         onCommands={() => {
+          // The menu lists the row's actions only while this list's split is
+          // the active one, and a press activates its split only after a
+          // delay, too late when another split was active.
+          panel.handle.activate();
           focusActionRow(props.row);
           CommandState.openForEntityAction([props.row.entity]);
         }}
@@ -570,9 +662,7 @@ export function EmailList(props: EmailListProps) {
 
   const hasEmailRows = () => rows().some((row) => row.kind === 'entity');
   // The tutorial introduces the inbox; search results are not the inbox.
-  const showsTutorial = () =>
-    state.tab === 'important' &&
-    !(canSearchEmailTab(state.tab) && state.search.trim());
+  const showsTutorial = () => state.tab === 'important' && !searchHasText();
 
   function showsEmptyViewport() {
     return (
@@ -637,7 +727,7 @@ export function EmailList(props: EmailListProps) {
     setPersistedListState((current) => ({ ...current, scrollOffset: 0 }));
   });
   createSearchScrollReset({
-    query: () => state.search,
+    query: () => formatEmailSearch(parsedSearch().scope, parsedSearch().query),
     showsPreviousRows,
     reset: () =>
       setPersistedListState((current) => ({ ...current, scrollOffset: 0 })),
@@ -684,7 +774,7 @@ export function EmailList(props: EmailListProps) {
 
   const listTarget = tourTarget(EMAIL_TOUR.list);
   return (
-    <MaybeSoupEntityActionDrawerManager>
+    <MaybeSoupEntityActionDrawerManager keepOnWideTouch>
       <div
         ref={(element: HTMLDivElement) => {
           setGrid(element);
@@ -755,12 +845,8 @@ export function EmailList(props: EmailListProps) {
                   !isPullRefreshing()
                 }
               >
-                <div class="grid min-h-0 flex-1 place-items-center text-ink-muted touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
-                  <SpinnerIcon
-                    aria-hidden={false}
-                    aria-label="Loading email"
-                    class="size-5 animate-spin"
-                  />
+                <div class="min-h-0 flex-1 overflow-hidden touch:pt-(--mobile-content-inset-top) touch:pb-(--mobile-content-inset-bottom)">
+                  <SoupListSkeleton label="Loading email" />
                 </div>
               </Match>
 
@@ -796,16 +882,13 @@ export function EmailList(props: EmailListProps) {
                   <Show when={showsTutorial()}>
                     <TutorialRow tutorial="mail" />
                   </Show>
-                  <EmailEmptyState />
+                  <EmailEmptyState onConnect={connectInbox} />
                 </div>
               </Match>
 
               <Match when={true}>
                 <div
-                  ref={(element) => {
-                    setViewport(element);
-                    soupNavigationTouchHighlight(element);
-                  }}
+                  ref={setViewport}
                   aria-busy={showsPreviousRows()}
                   classList={{ 'opacity-50': showsPreviousRows() }}
                   class="scrollbar-hidden min-h-0 flex-1 overflow-y-auto overscroll-none transition-opacity"
@@ -822,7 +905,9 @@ export function EmailList(props: EmailListProps) {
                   </div>
                   {/* A row subtree that suspends (the project crumb's preview query, say)
                       detaches only itself, not the list and its scroll position. */}
-                  <Suspense>
+                  <Suspense
+                    fallback={<SoupListSkeleton label="Loading email" />}
+                  >
                     <StickyVirtualizer
                       ref={registerVirtualizer}
                       cache={initialCache}
@@ -846,7 +931,7 @@ export function EmailList(props: EmailListProps) {
                         checkNearEnd();
                       }}
                     >
-                      {(row) => (
+                      {(row, index) => (
                         <Switch>
                           <Match
                             when={row.kind === 'group-header' ? row : undefined}
@@ -881,11 +966,22 @@ export function EmailList(props: EmailListProps) {
                                   <div role="gridcell">
                                     <ListEntity
                                       entity={entityRow().entity}
+                                      rowStyle={emailRowStyle()}
+                                      isFirstInGroup={
+                                        rows()[index() - 1]?.kind !== 'entity'
+                                      }
                                       onFilterByTag={filterByTag}
+                                      labels={rowLabelsFor(entityRow().entity)}
                                       meta={
-                                        <EmailFocusReason
-                                          entity={entityRow().entity}
-                                        />
+                                        <>
+                                          <EmailSearchLocation
+                                            entity={entityRow().entity}
+                                            reachesArchived={searchReachesArchived()}
+                                          />
+                                          <EmailFocusReason
+                                            entity={entityRow().entity}
+                                          />
+                                        </>
                                       }
                                       metaEnd={
                                         <EmailFocusScore
@@ -1056,20 +1152,11 @@ export function EmailList(props: EmailListProps) {
                                   <Button
                                     variant="secondary"
                                     size="xs"
-                                    disabled={loadMore().isLoading}
+                                    loading={loadMore().isLoading}
                                     class="bg-surface"
                                   >
-                                    <Show
-                                      when={!loadMore().isLoading}
-                                      fallback={
-                                        <SpinnerIcon class="size-3 animate-spin" />
-                                      }
-                                    >
-                                      <CaretDownIcon class="size-2.5" />
-                                    </Show>
-                                    {loadMore().isLoading
-                                      ? 'Loading...'
-                                      : (loadMore().label ?? 'Load More')}
+                                    <CaretDownIcon class="size-2.5" />
+                                    {loadMore().label ?? 'Load More'}
                                   </Button>
                                 </div>
                               </div>
@@ -1095,6 +1182,7 @@ export function EmailList(props: EmailListProps) {
           <EntitySelectionToolbar
             selected={selectedEntities()}
             onClear={listInteractions.selection.clear}
+            list={grid}
             analyticsSource="email_view_selection_toolbar"
           >
             <Show when={isExcludedEmailFolder(state.tab)}>

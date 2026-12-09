@@ -3,6 +3,7 @@ import type { RichMessage } from '../../mentions';
 import { unwrap } from '../../utils';
 import type { MacroClient } from '../../utils/client';
 import { PropertiedEntity } from '../entity';
+import { StaticImage } from '../images/image';
 import {
   DiscussionComment,
   type DiscussionParent,
@@ -13,6 +14,7 @@ import {
 import {
   MessageThread,
   type TimelineOptions,
+  type TimelinePage,
   timeline,
 } from '../messages/thread';
 import { entitySearch } from '../search/options';
@@ -41,7 +43,9 @@ export class Company extends PropertiedEntity<CompanyDetail> {
    *
    * @readonly
    */
-  timelinePage(selection?: TimelineOptions<DiscussionComment>) {
+  timelinePage(
+    selection?: TimelineOptions<DiscussionComment>,
+  ): Promise<TimelinePage<DiscussionComment>> {
     return timeline(
       this.client,
       { type: 'crm_company', entity: this },
@@ -58,7 +62,12 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   /** Favorites identify CRM companies as `crm_company`. */
   readonly entityType = 'crm_company';
 
-  /** The properties service identifies CRM companies as `COMPANY`. */
+  /**
+   * The properties service identifies CRM companies as `COMPANY`. A company
+   * takes the team's custom properties; a deal's Stage, Owner and Revenue
+   * live on pipeline entries. Uncopied legacy values remain readable but
+   * frozen; archived values are copied only when the company is restored.
+   */
   protected readonly propertyEntityType = 'COMPANY';
 
   protected async fetch(): Promise<CompanyDetail> {
@@ -69,12 +78,12 @@ export class Company extends PropertiedEntity<CompanyDetail> {
     );
   }
 
-  /** A handle to a CRM company by id. Details load on first access. */
+  /** Company handle by id. Details load on first access. */
   static byId(client: MacroClient, id: string): Company {
     return new Company(client, id);
   }
 
-  /** Build a company from an API record (pre-seeded, no fetch). */
+  /** Company from an API record (pre-seeded, no fetch). */
   static from(client: MacroClient, data: CompanyDetail): Company {
     return new Company(client, data.id, data);
   }
@@ -84,6 +93,14 @@ export class Company extends PropertiedEntity<CompanyDetail> {
 
   /** The company's display description, if any. */
   readonly description = this.field('description');
+
+  /** Effective logo URL, if available. */
+  readonly logoUrl = this.field('iconUrl');
+
+  /** Uploaded override; undefined for automatic. */
+  readonly customLogo = this.mappedField('customLogoFileId', (id) =>
+    id ? StaticImage.byId(this.client, id) : undefined,
+  );
 
   /** Whether the company is hidden from CRM listings. */
   readonly hidden = this.field('hidden');
@@ -103,7 +120,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   readonly updatedAt = this.field('updatedAt');
 
   /**
-   * The company's primary domain (e.g. `acme.com`), if any.
+   * Primary domain, if any.
    *
    * @readonly
    */
@@ -113,7 +130,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * All domains associated with the company, primary first.
+   * Domains, primary first.
    *
    * @readonly
    */
@@ -123,7 +140,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * The contacts attached to this company (hidden ones filtered for non-admins).
+   * Contacts (hidden omitted for non-admins).
    *
    * @readonly
    */
@@ -136,7 +153,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
     return records.map((r) => Contact.from(this.client, r));
   }
 
-  /** Search CRM companies by name/domain, most relevant first, auto-paginated. */
+  /** Search CRM companies by name/domain, most relevant first, auto-paginated; `maxItems` caps the total. */
   static search = entitySearch({
     filters: { crm_company_filters: {} },
     type: 'company',
@@ -145,8 +162,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   });
 
   /**
-   * Hide the company from CRM listings: disables email sync and soft-hides
-   * its contacts. Reversible with {@link unhide}.
+   * Hide company, email sync, and contacts. Reversible with {@link unhide}.
    *
    * @write
    * @idempotent
@@ -156,7 +172,9 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * Un-hide the company, restoring it and its contacts to CRM listings.
+   * Restore company and contacts.
+   * Email sync resumes unless a company domain is blocked for the team;
+   * earlier mail is gathered using existing personal email-sharing consent.
    *
    * @write
    * @idempotent
@@ -175,7 +193,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * Enable or disable team-wide email sync for this company. Rejects with 409
+   * Toggle email sync. Rejects with 409
    * when enabling on a hidden company — {@link unhide} first.
    *
    * @write
@@ -191,7 +209,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * Rename the company for the caller's current team.
+   * Rename company for current team.
    *
    * @write
    * @idempotent
@@ -206,9 +224,95 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * Create a contact under this company. The email is optional and need not
-   * match the company's domains, so personal addresses work too; omitting it
-   * adds the contact by name alone.
+   * Set logo from a PNG/JPEG/GIF/WebP (<= 2 MiB) you uploaded via `macro.images.upload()`.
+   *
+   * Replaces the automatic domain logo for the whole team.
+   * @write
+   */
+  async setLogo(image: StaticImage): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmCompanyLogo({
+        path: { company_id: this.id },
+        body: { source: 'file', fileId: image.id },
+      }),
+    );
+  }
+
+  /**
+   * Import a public PNG/JPEG/GIF/WebP logo (<= 2 MiB).
+   *
+   * Copies the image into Macro; available in MCP and code mode without local file access.
+   * @write
+   * @openworld
+   */
+  async setLogoFromUrl(url: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmCompanyLogo({
+        path: { company_id: this.id },
+        body: { source: 'public_url', url },
+      }),
+    );
+  }
+
+  /** Use the domain logo.
+   * @write
+   * @idempotent
+   */
+  async resetLogo(): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.setCrmCompanyLogo({
+        path: { company_id: this.id },
+        body: { source: 'automatic' },
+      }),
+    );
+  }
+
+  /**
+   * Add a domain.
+   *
+   * Mail and new contacts from it are then filed under this company instead of
+   * a separate one (a school's `.edu` and `.com`, say). The company keeps its
+   * name and primary domain; contacts already filed elsewhere stay where they
+   * are. Rejects a personal email provider (400) and a domain another company
+   * of the team tracks (409, naming that company when the caller can see it).
+   *
+   * @write
+   * @idempotent
+   */
+  async addDomain(domain: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.addCrmCompanyDomain({
+        path: { company_id: this.id },
+        body: { domain },
+      }),
+    );
+  }
+
+  /**
+   * Remove a domain.
+   *
+   * Contacts and mail stay; later mail from the domain is filed as it was
+   * before it was added. The domain the company is named after stays until the
+   * company is {@link rename}d, and only a team admin can remove a domain while
+   * email sync is off.
+   *
+   * @destructive
+   * @idempotent
+   */
+  async removeDomain(domain: string): Promise<void> {
+    await this.mutate((c) =>
+      c.storage.removeCrmCompanyDomain({
+        path: { company_id: this.id },
+        body: { domain },
+      }),
+    );
+  }
+
+  /**
+   * Create a contact.
+   *
+   * The email is optional and need not match the company's domains, so personal
+   * addresses work too; omitting it adds the contact by name alone.
    *
    * @write
    */
@@ -231,7 +335,7 @@ export class Company extends PropertiedEntity<CompanyDetail> {
   }
 
   /**
-   * The comment threads on this company, newest thread first.
+   * Comment threads, newest first.
    *
    * @readonly
    */
@@ -241,21 +345,24 @@ export class Company extends PropertiedEntity<CompanyDetail> {
 
   /**
    * Add a comment. Starts a new thread, or replies to an existing one when
-   * `threadId` (the thread's root comment id) is given.
+   * `threadId` (the thread's root comment id) is given; `silent: true`
+   * notifies nobody.
    *
    * @param body - Plain text, or a rich body composed with {@link msg}.
+   * @param opts.silent - Send no push, email or inbox entry to anyone; the
+   *   comment still appears in the discussion.
    *
    * @write
    */
   async comment(
     body: string | RichMessage,
-    opts?: { threadId?: string },
+    opts?: { threadId?: string; silent?: boolean },
   ): Promise<DiscussionComment> {
     return postDiscussionComment(this.client, this.commentParent, body, opts);
   }
 
   /**
-   * A handle to one of this company's comments by id.
+   * Comment handle by id.
    *
    * @readonly
    */

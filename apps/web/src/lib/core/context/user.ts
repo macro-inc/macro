@@ -45,7 +45,7 @@ export function deriveIsAuthenticated(
   return false;
 }
 
-export const [UserContextProvider, useUserContext] =
+export const [UserContextProvider, useUserContext, useOptionalUserContext] =
   createAssertedContextProvider('UserContext', (): UserContextValue => {
     const query = useUserInfoQuery({ enabled: shouldQueryUserInfo });
 

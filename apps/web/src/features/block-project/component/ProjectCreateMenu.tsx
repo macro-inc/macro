@@ -1,12 +1,12 @@
 import { ViewCreateButton } from '@app/components/view-shell/ViewCreateButton';
 import { createAiDocument } from '@app/features/block-ai/queries/create-ai';
 import { createFigDocument } from '@app/features/block-fig/queries/create-fig';
+import { createPresentationDocument } from '@app/features/block-pptx/queries/create-presentation';
 import { createPsdDocument } from '@app/features/block-psd/queries/create-psd';
-import { useSpreadsheetAccess } from '@app/features/block-spreadsheet/primitives/use-spreadsheet-access';
 import { createSpreadsheetDocument } from '@app/features/block-spreadsheet/queries/create-spreadsheet';
 import { openChatWithAgent } from '@app/features/chat/ChatWithAgentButton';
 import { t } from '@app/lib/i18n';
-import type { BlockTool } from '@components/app/ResponsiveBlockToolbar';
+import type { BlockTool } from '@components/app/block-tool';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { BlockAlias, BlockName } from '@core/block';
 import { EntityIcon } from '@core/component/EntityIcon';
@@ -14,7 +14,10 @@ import { toast } from '@core/component/Toast/Toast';
 import {
   enableAiEditor,
   enableFigViewer,
+  enablePptxCreate,
+  enablePptxEditor,
   enablePsdEditor,
+  enableSlides,
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
 import { pressedKeys } from '@core/hotkey/state';
@@ -171,6 +174,30 @@ const BLOCK_CREATE_SPECS: CreateSpec[] = [
   },
   {
     get label() {
+      return t('create.slidesLabel');
+    },
+    blockName: 'slides' as BlockAlias,
+    hotkeyToken: TOKENS.create.slides,
+    icon: () => (
+      <div class="size-4 shrink-0">
+        <EntityIcon targetType="slides" size="shrinkFill" theme="monochrome" />
+      </div>
+    ),
+    loading: true,
+    createFn: async (projectId) => {
+      const result = await createCanvasFile({
+        title: t('create.slidesDefaultName'),
+        projectId,
+      });
+      if ('error' in result) {
+        console.error(result.error);
+        throw new Error(t('create.couldNotCreateDeck'));
+      }
+      return result.documentId;
+    },
+  },
+  {
+    get label() {
       return t('create.photoshopLabel');
     },
     blockName: 'psd' as BlockName,
@@ -220,6 +247,28 @@ const BLOCK_CREATE_SPECS: CreateSpec[] = [
     createFn: async (projectId) => {
       const id = await createAiDocument({ projectId, source: 'project' });
       if (!id) throw new Error(t('create.failedToCreateIllustratorFile'));
+      return id;
+    },
+  },
+  {
+    get label() {
+      return t('create.presentationLabel');
+    },
+    blockName: 'pptx' as BlockName,
+    hotkeyToken: TOKENS.create.presentation,
+    icon: () => (
+      <div class="size-4 shrink-0">
+        <EntityIcon targetType="pptx" size="shrinkFill" theme="monochrome" />
+      </div>
+    ),
+    loading: true,
+    createFn: async (projectId) => {
+      const id = await createPresentationDocument({
+        title: t('create.presentationDefaultName'),
+        projectId,
+        source: 'project',
+      });
+      if (!id) throw new Error(t('create.couldNotCreatePresentation'));
       return id;
     },
   },
@@ -340,12 +389,15 @@ function ProjectCreateDialog(props: {
 }) {
   const { replaceSplit, insertSplit } = useSplitLayout();
   const createBlock = makeCreateBlock({ replaceSplit, insertSplit });
-  const spreadsheetAccess = useSpreadsheetAccess();
   const offered = (spec: CreateSpec) => {
-    if (spec.blockName === 'spreadsheet') return spreadsheetAccess();
     if (spec.blockName === 'psd') return isFeatureEnabled(enablePsdEditor);
     if (spec.blockName === 'fig') return isFeatureEnabled(enableFigViewer);
     if (spec.blockName === 'ai') return isFeatureEnabled(enableAiEditor);
+    if (spec.blockName === 'pptx')
+      return (
+        isFeatureEnabled(enablePptxCreate) && isFeatureEnabled(enablePptxEditor)
+      );
+    if (spec.blockName === 'slides') return isFeatureEnabled(enableSlides);
     return true;
   };
 
@@ -398,12 +450,15 @@ function MenuItem(props: MenuItemProps) {
 function MenuContent(props: { projectId: string; name: string }) {
   const { replaceSplit, insertSplit } = useSplitLayout();
   const createBlock = makeCreateBlock({ replaceSplit, insertSplit });
-  const spreadsheetAccess = useSpreadsheetAccess();
   const offered = (spec: CreateSpec) => {
-    if (spec.blockName === 'spreadsheet') return spreadsheetAccess();
     if (spec.blockName === 'psd') return isFeatureEnabled(enablePsdEditor);
     if (spec.blockName === 'fig') return isFeatureEnabled(enableFigViewer);
     if (spec.blockName === 'ai') return isFeatureEnabled(enableAiEditor);
+    if (spec.blockName === 'pptx')
+      return (
+        isFeatureEnabled(enablePptxCreate) && isFeatureEnabled(enablePptxEditor)
+      );
+    if (spec.blockName === 'slides') return isFeatureEnabled(enableSlides);
     return true;
   };
 

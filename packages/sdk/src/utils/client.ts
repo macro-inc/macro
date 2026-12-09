@@ -1,3 +1,4 @@
+import { context, propagation } from '@opentelemetry/api';
 import { match, P } from 'ts-pattern';
 import { Sdk as AgentHarnessSdk } from '../../generated/agent-harness/sdk.gen';
 import { Sdk as AuthSdk } from '../../generated/auth/sdk.gen';
@@ -9,6 +10,7 @@ import { Sdk as NotificationSdk } from '../../generated/notification/sdk.gen';
 import { Sdk as PropertiesSdk } from '../../generated/properties/sdk.gen';
 import { Sdk as ScheduledActionSdk } from '../../generated/scheduled-action/sdk.gen';
 import { Sdk as SearchSdk } from '../../generated/search/sdk.gen';
+import { Sdk as StaticFilesSdk } from '../../generated/static-files/sdk.gen';
 import { createClient } from '../../generated/storage/client';
 import { Sdk as StorageSdk } from '../../generated/storage/sdk.gen';
 import type { Bot } from '../../generated/storage/types.gen';
@@ -24,9 +26,9 @@ import {
 } from '../config';
 import { BotsNamespace } from '../entities/bots/namespace';
 import { User } from '../entities/users/user';
-import { MacroEvents } from '../events/receiver';
 import { type LocalPortmap, resolveLocalPortmap } from '../local-portmap';
 import { observeSdk } from './activity';
+import { withSearchLimit } from './concurrency';
 
 const USER_API_KEY_HEADER = 'x-macro-user-api-key';
 
@@ -123,11 +125,17 @@ export class MacroClient {
 
   readonly storage: StorageSdk;
 
+  readonly staticFiles: StaticFilesSdk;
+
   readonly webAppUrl: string;
 
   readonly wsVerify?: string;
 
-  readonly events: MacroEvents;
+  /**
+   * Secret that verifies persisted webhook deliveries
+   * (`opts.webhookSecret` or `MACRO_WEBHOOK_SECRET`).
+   */
+  readonly webhookSecret?: string;
 
   /** Resolved authentication config (distinct from `auth`, the auth-service SDK). */
   readonly authConfig: MacroAuth;
@@ -140,6 +148,8 @@ export class MacroClient {
   readonly localPortmap?: LocalPortmap;
 
   private readonly requestedAs?: string;
+
+  private readonly traceContext: boolean;
 
   private selfBotRecord?: Promise<Bot>;
 
@@ -160,6 +170,7 @@ export class MacroClient {
       WEB_APP_URLS[env];
     this.authConfig = resolveAuth(opts);
     this.requestedAs = opts.requestedAs;
+    this.traceContext = opts.traceContext === true;
     if (this.requestedAs && this.authConfig.type !== 'bot') {
       throw new Error(
         'requestedAs() requires bot auth — a user token always acts as its own user',
@@ -231,14 +242,21 @@ export class MacroClient {
       'properties',
       opts.onRequest,
     );
-    this.search = observeSdk(
-      new SearchSdk({ client: this.makeClient(hosts.search) }),
-      'search',
-      opts.onRequest,
+    this.search = withSearchLimit(
+      observeSdk(
+        new SearchSdk({ client: this.makeClient(hosts.search) }),
+        'search',
+        opts.onRequest,
+      ),
     );
     this.storage = observeSdk(
       new StorageSdk({ client: this.makeClient(hosts.storage) }),
       'storage',
+      opts.onRequest,
+    );
+    this.staticFiles = observeSdk(
+      new StaticFilesSdk({ client: this.makeClient(hosts['static-files']) }),
+      'static-files',
       opts.onRequest,
     );
 
@@ -246,13 +264,23 @@ export class MacroClient {
       typeof process !== 'undefined'
         ? process.env.MACRO_WEBHOOK_SECRET
         : undefined;
-    const webhookSecret = opts.webhookSecret ?? envWebhookSecret;
-    this.events = new MacroEvents(this, webhookSecret);
+    this.webhookSecret = opts.webhookSecret ?? envWebhookSecret;
   }
 
   /** Whether requests have a user identity accepted by acting-user endpoints. */
   hasActingUser(): boolean {
     return this.authConfig.type === 'user' || this.requestedAs !== undefined;
+  }
+
+  /**
+   * The person requests act for: the signed-in user (a hosted teammate is
+   * one), the user a bot acts for via `requestedAs`, or `undefined` for a
+   * bot acting for its team. Never the bot itself.
+   */
+  async actingUser(): Promise<User | undefined> {
+    if (this.authConfig.type === 'bot')
+      return this.requestedAs ? User.byId(this, this.requestedAs) : undefined;
+    return User.me(this);
   }
 
   /**
@@ -284,6 +312,23 @@ export class MacroClient {
     return this.selfPrincipal;
   }
 
+  /**
+   * GET a URL on one of Macro's hosts as the caller, with the credential and
+   * trace context every SDK request carries: for a file the generated
+   * clients don't serve, such as a static image's bytes.
+   */
+  async fetchAs(url: string, signal?: AbortSignal): Promise<Response> {
+    const headers = new Headers();
+    for (const [name, value] of await requestAuthHeaders(
+      this.authConfig,
+      this.requestedAs,
+    )) {
+      headers.set(name, value);
+    }
+    if (this.traceContext) injectTraceContext(headers);
+    return fetch(url, { headers, signal });
+  }
+
   private makeClient(baseUrl: string) {
     const c = createClient({ baseUrl });
     c.interceptors.request.use(async (request) => {
@@ -296,10 +341,27 @@ export class MacroClient {
       for (const [name, value] of headers) {
         request.headers.set(name, value);
       }
+      if (this.traceContext) injectTraceContext(request.headers);
       return request;
     });
     return c;
   }
+}
+
+/** The only headers `traceContext` sends: W3C trace context, never baggage. */
+const traceContextHeaders = new Set(['traceparent', 'tracestate']);
+
+/**
+ * Writes the active trace context into `headers`: only `traceparent` and
+ * `tracestate`, whatever else the registered propagator writes (a baggage
+ * propagator's `baggage` included); nothing without a propagator or span.
+ */
+export function injectTraceContext(headers: Headers): void {
+  propagation.inject(context.active(), headers, {
+    set: (carrier, key, value) => {
+      if (traceContextHeaders.has(key.toLowerCase())) carrier.set(key, value);
+    },
+  });
 }
 
 /**

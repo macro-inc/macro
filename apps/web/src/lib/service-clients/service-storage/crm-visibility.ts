@@ -1,20 +1,67 @@
+import { captureQueryAuthorization } from '@app/lib/urql-solid/authorization';
+import { TRACE_PARENT_CONTEXT_KEY } from '@app/lib/urql-solid/trace-parent-exchange';
 import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
-import { Telemetry } from '@macro-inc/observability';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { Telemetry, type TraceContext } from '@macro-inc/observability';
+import { buildGraphqlEntitySoupInput } from '@queries/soup/graphql/entity-input';
 import { stringifyDocument } from '@urql/core';
 import {
+  CrmRecordPipelineEntriesDocument,
   CrmVisibilityCacheWriteDocument,
   type CrmVisibilityCacheWriteSubscription,
+  EntityPropertiesDocument,
 } from './graphql/generated/graphql';
 import { getGraphqlSoupCacheHost, getGraphqlSoupClient } from './graphql-soup';
 
 /** Capture the session before REST dispatch; a late response cannot enter a new session. */
 export function prepareCrmVisibilityWrite() {
+  const canCache = captureQueryAuthorization();
   const client = getGraphqlSoupClient();
   const host = getGraphqlSoupCacheHost();
+  const generation = cacheSessionGeneration.capture();
   const isCurrent = () =>
-    client === getGraphqlSoupClient() && host === getGraphqlSoupCacheHost();
+    canCache() &&
+    client === getGraphqlSoupClient() &&
+    host === getGraphqlSoupCacheHost();
   return {
     isCurrent,
+    /** The record panels are separate readers from the active Soup list registry. */
+    async refreshCompanyDeals(companyId: string, trace?: TraceContext) {
+      if (!isCurrent()) return;
+      const input = buildGraphqlEntitySoupInput('COMPANY', companyId);
+      if (!input) return;
+      const context = {
+        requestPolicy: 'network-only' as const,
+        allowOfflineFallback: false,
+        externalCacheWriteTypes: ['GraphqlSoupCrmCompany'],
+        [TRACE_PARENT_CONTEXT_KEY]: trace,
+      };
+      const read = () =>
+        Promise.all([
+          client
+            .query(
+              EntityPropertiesDocument,
+              {
+                input: { entityType: 'CRM_COMPANY', entityId: companyId },
+              },
+              context
+            )
+            .toPromise(),
+          client
+            .query(CrmRecordPipelineEntriesDocument, { input }, context)
+            .toPromise(),
+        ]);
+      // urql can join a pre-write request even with network-only. Drain it,
+      // then send again after settlement, without tearing down mounted readers.
+      await read();
+      if (!isCurrent()) return;
+      const results = await read();
+      for (const result of results) {
+        if (result.error) throw result.error;
+        if (!result.data)
+          throw new Error('Restored company query returned no data');
+      }
+    },
     async commit(change: {
       companyId?: string;
       contactIds: string[];
@@ -47,6 +94,7 @@ export function prepareCrmVisibilityWrite() {
         });
       try {
         await host.writeQuery({
+          generation,
           query: stringifyDocument(CrmVisibilityCacheWriteDocument),
           operationName: 'CrmVisibilityCacheWrite',
           data: {
@@ -63,7 +111,8 @@ export function prepareCrmVisibilityWrite() {
                 item.__typename === 'SoupUpdated' && 'id' in item.item
                   ? [`${item.item.__typename}:${item.item.id}`]
                   : []
-              )
+              ),
+              generation
             );
           } catch (error) {
             Telemetry.error(error);

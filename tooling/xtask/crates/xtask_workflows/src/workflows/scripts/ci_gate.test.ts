@@ -13,7 +13,9 @@ import {
   GATE_JOB,
   gateOutcome,
   isOpenRequest,
+  KEPT_PASS,
   PR_CI_PATH,
+  repeatOfPass,
   START_JOB,
 } from './ci_gate.ts';
 
@@ -146,21 +148,34 @@ describe('isOpenRequest', () => {
 });
 
 describe('ciSourceChanges', () => {
-  const base = { '.github': 'aaa', 'tooling/xtask/crates/xtask_workflows': 'bbb' };
+  const base = {
+    '.github': 'aaa',
+    'tooling/xtask/crates/xtask_workflows': 'bbb',
+    'tooling/xtask/crates/gh_workflow': 'ccc',
+  };
 
   test('a fork that left the CI sources alone changes nothing', () => {
     assert.deepEqual(ciSourceChanges({ ...base }, base), []);
   });
 
   test('names each source whose tree differs', () => {
-    assert.deepEqual(ciSourceChanges({ ...base, '.github': 'ccc' }, base), ['.github']);
+    assert.deepEqual(ciSourceChanges({ ...base, '.github': 'eee' }, base), ['.github']);
     assert.deepEqual(
-      ciSourceChanges({ '.github': 'ccc', 'tooling/xtask/crates/xtask_workflows': 'ddd' }, base),
-      ['.github', 'tooling/xtask/crates/xtask_workflows'],
+      ciSourceChanges(
+        { ...base, '.github': 'eee', 'tooling/xtask/crates/gh_workflow': 'fff' },
+        base,
+      ),
+      ['.github', 'tooling/xtask/crates/gh_workflow'],
     );
   });
 
   test('a source missing on either side counts as changed', () => {
+    // A fork that branched before a source existed fails closed until it
+    // merges main.
+    const { 'tooling/xtask/crates/gh_workflow': _, ...beforeVendoring } = base;
+    assert.deepEqual(ciSourceChanges(beforeVendoring, base), [
+      'tooling/xtask/crates/gh_workflow',
+    ]);
     assert.deepEqual(ciSourceChanges({ ...base, '.github': null }, base), ['.github']);
     assert.deepEqual(
       ciSourceChanges(base, { ...base, 'tooling/xtask/crates/xtask_workflows': null }),
@@ -205,5 +220,45 @@ describe('labelBlocker', () => {
   test('both explanations fit a commit status', () => {
     assert.ok(STALE_MERGE.length <= 140);
     assert.ok(CONFLICTS.length <= 140);
+  });
+});
+
+describe('repeatOfPass', () => {
+  const passed = { state: 'success', description: 'Passed on 0123456' };
+
+  test('a request on a head that already passed runs nothing', () => {
+    assert.equal(repeatOfPass(passed, HEAD, 'wolf/feature', '1'), true);
+  });
+
+  test('a head without a pass runs', () => {
+    assert.equal(repeatOfPass(undefined, HEAD, 'wolf/feature', '1'), false);
+    assert.equal(
+      repeatOfPass({ state: 'failure', description: 'Failed: web-app' }, HEAD, 'wolf/feature', '1'),
+      false,
+    );
+    assert.equal(
+      repeatOfPass({ state: 'pending', description: 'Running on 0123456' }, HEAD, 'wolf/feature', '1'),
+      false,
+    );
+  });
+
+  test('a pass of another commit does not count', () => {
+    assert.equal(
+      repeatOfPass({ state: 'success', description: 'Passed on fedcba9' }, HEAD, 'wolf/feature', '1'),
+      false,
+    );
+  });
+
+  test('a merge train branch always runs', () => {
+    assert.equal(repeatOfPass(passed, HEAD, 'train/42', '1'), false);
+  });
+
+  test('a re-run of the run always runs', () => {
+    assert.equal(repeatOfPass(passed, HEAD, 'wolf/feature', '2'), false);
+  });
+
+  test('the request after a kept pass runs, so adding the label twice forces a run', () => {
+    const kept = { state: 'success', description: `Passed on 0123456; ${KEPT_PASS}` };
+    assert.equal(repeatOfPass(kept, HEAD, 'wolf/feature', '1'), false);
   });
 });

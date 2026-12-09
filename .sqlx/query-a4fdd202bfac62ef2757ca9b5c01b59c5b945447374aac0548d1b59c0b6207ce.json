@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            DELETE FROM imap_state_entries\n            WHERE link_id = $1\n                AND kind IN ('attachment', 'upload')\n                AND message_id = ANY ($2)\n            ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "TextArray"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "a4fdd202bfac62ef2757ca9b5c01b59c5b945447374aac0548d1b59c0b6207ce"
+}

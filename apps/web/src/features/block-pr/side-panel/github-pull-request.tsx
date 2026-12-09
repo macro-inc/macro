@@ -2,7 +2,6 @@ import { SidePanel } from '@components/app/side-panel/SidePanel';
 import ArrowSquareOut from '@icon/system/regular/arrow-square-out.svg';
 import CheckCircle from '@icon/system/regular/check-circle.svg';
 import Circle from '@icon/system/regular/circle.svg';
-import CircleNotch from '@icon/system/regular/circle-notch.svg';
 import GitMerge from '@icon/system/regular/git-merge.svg';
 import GitPullRequest from '@icon/system/regular/git-pull-request.svg';
 import MinusCircle from '@icon/system/regular/minus-circle.svg';
@@ -12,7 +11,10 @@ import type {
   GithubPullRequestCheckRun,
 } from '@service-storage/generated/schemas';
 import { cn, Layer } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Spinner } from '@ui/components/Spinner';
 import { For, Match, Show, Switch } from 'solid-js';
+import { checkOutcome, orderChecks, summarizeChecks } from '../data/checks';
 
 type GithubPullRequestWithPanelDetails = GithubPullRequest & {
   authorLogin?: string | null;
@@ -47,10 +49,6 @@ function githubAvatarUrl(login: string): string {
   return `https://github.com/${githubDisplayLogin(login)}.png?size=48`;
 }
 
-function checksPassedCount(checks: GithubPullRequestCheckRun[]): number {
-  return checks.filter((check) => check.conclusion === 'success').length;
-}
-
 function checkDuration(check: GithubPullRequestCheckRun): string | null {
   if (!check.startedAt || !check.completedAt) return null;
   const ms = Date.parse(check.completedAt) - Date.parse(check.startedAt);
@@ -65,24 +63,18 @@ function GithubPullRequestCheckStatusIcon(props: {
 }) {
   return (
     <Switch fallback={<Circle class="size-3.5 text-ink-placeholder" />}>
-      <Match when={props.check.status !== 'completed'}>
-        <CircleNotch class="size-3.5 text-ink-placeholder animate-spin" />
+      <Match when={checkOutcome(props.check) === 'pending'}>
+        <Spinner decorative class="size-3.5 text-ink-placeholder" />
       </Match>
-      <Match when={props.check.conclusion === 'success'}>
+      <Match when={checkOutcome(props.check) === 'passed'}>
         <CheckCircle class="size-3.5 text-success" />
       </Match>
-      <Match
-        when={
-          props.check.conclusion === 'failure' ||
-          props.check.conclusion === 'timed_out'
-        }
-      >
+      <Match when={checkOutcome(props.check) === 'failed'}>
         <XCircle class="size-3.5 text-failure" />
       </Match>
       <Match
         when={
           props.check.conclusion === 'skipped' ||
-          props.check.conclusion === 'cancelled' ||
           props.check.conclusion === 'neutral'
         }
       >
@@ -138,7 +130,10 @@ export function GithubPullRequestDetailsContent(props: {
   enrichment?: GithubPullRequestWithPanelDetails;
 }) {
   return (
-    <Show when={props.enrichment} fallback={<SidePanel.Loading />}>
+    <Show
+      when={props.enrichment}
+      fallback={<Skeleton.Section label="Loading details" count={4} />}
+    >
       {(enrichment) => (
         <SidePanel.Grid>
           <GithubPullRequestDetailsRows enrichment={enrichment()} />
@@ -158,10 +153,13 @@ export function GithubPullRequestDetailsRows(props: {
           <Show
             when={props.enrichment.authorLogin}
             fallback={
-              <>
-                <span class="skeleton-shimmer size-3.5 rounded-full bg-skeleton" />
-                <span class="skeleton-shimmer h-3 w-16 rounded-full bg-skeleton" />
-              </>
+              <Skeleton.Root
+                label="Loading author"
+                class="flex items-center gap-1"
+              >
+                <Skeleton.Box radius="full" class="size-3.5" />
+                <Skeleton.Line size="xs" width={64} />
+              </Skeleton.Root>
             }
           >
             {(authorLogin) => (
@@ -223,16 +221,23 @@ export function GithubPullRequestChecksContent(props: {
   enrichment?: GithubPullRequestWithPanelDetails;
 }) {
   const checks = () => props.enrichment?.checks ?? [];
+  const summary = () => summarizeChecks(checks());
   return (
     <Show
       when={checks().length > 0}
       fallback={<div class="text-ink-placeholder">No checks</div>}
     >
       <div class="flex flex-col gap-1 text-xs">
-        <div class="text-xs text-ink-muted">
-          {checksPassedCount(checks())} passed
+        <div class="flex flex-wrap gap-x-2 text-xs text-ink-muted">
+          <Show when={summary().failed}>
+            {(count) => <span class="text-failure">{count()} failed</span>}
+          </Show>
+          <Show when={summary().pending}>
+            {(count) => <span>{count()} pending</span>}
+          </Show>
+          <span>{summary().passed} passed</span>
         </div>
-        <For each={checks()}>
+        <For each={orderChecks(checks())}>
           {(check) => (
             <div class="flex items-center gap-2 min-w-0 h-6">
               <GithubPullRequestCheckStatusIcon check={check} />

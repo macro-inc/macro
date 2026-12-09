@@ -3,8 +3,16 @@ import type {
   SearchCachePage,
   SearchDocumentWire,
 } from '@graphql-cache/index';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { Telemetry } from '@macro-inc/observability';
+import { SpanStatusCode, trace } from '@opentelemetry/api';
+import {
+  BasicTracerProvider,
+  InMemorySpanExporter,
+  SimpleSpanProcessor,
+} from '@opentelemetry/sdk-trace-base';
 import { createRoot, createSignal } from 'solid-js';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import {
   createProjectedList,
   MAX_BROWSE_PAGES_PER_LOAD,
@@ -13,12 +21,38 @@ import {
 } from './projected-list';
 import { type Bucket, exclude } from './types';
 
+const exporter = new InMemorySpanExporter();
+trace.setGlobalTracerProvider(
+  new BasicTracerProvider({
+    spanProcessors: [new SimpleSpanProcessor(exporter)],
+  })
+);
+beforeAll(() =>
+  Telemetry.init({
+    serviceName: 'test',
+    environment: 'test',
+    enabled: async () => true,
+  })
+);
+
 const cleanups: (() => void)[] = [];
 afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
   vi.restoreAllMocks();
   vi.useRealTimers();
+  exporter.reset();
 });
+
+function searchSpanAttributes() {
+  return exporter
+    .getFinishedSpans()
+    .filter((span) => span.name === 'quick_access.search')
+    .map((span) => ({
+      status: span.status.code,
+      kind: span.attributes['search.failure_kind'],
+      phase: span.attributes['search.failure_phase'],
+    }));
+}
 
 function root<T>(fn: () => T): T {
   return createRoot((dispose) => {
@@ -58,6 +92,77 @@ function deferred<T>() {
 }
 
 describe('Quick Access local projection', () => {
+  it('retains visible results while refreshing after a same-access baseline correction', async () => {
+    const refresh = Promise.withResolvers<SearchCachePage>();
+    const started = Promise.withResolvers<void>();
+    const [revision, setRevision] = createSignal(0);
+    const search = vi
+      .fn()
+      .mockResolvedValueOnce(page(['kept']))
+      .mockImplementationOnce(() => {
+        started.resolve();
+        return refresh.promise;
+      });
+    const list = root(() =>
+      createProjectedList({
+        host: { search },
+        buckets: ['note'],
+        revision,
+        materialize,
+      })
+    );
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:kept' }])
+    );
+    cacheSessionGeneration.initialize('corrected-owner-generation');
+    setRevision(1);
+    await started.promise;
+    expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:kept' }]);
+    refresh.resolve(page(['updated']));
+    await vi.waitFor(() => expect(list.isLoading()).toBe(false));
+    expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:updated' }]);
+  });
+
+  it('drops email-only results and a delayed materialization when access is revoked', async () => {
+    const delayed = deferred<{ id: string }[]>();
+    const [revision, setRevision] = createSignal(0);
+    const project = vi
+      .fn()
+      .mockResolvedValueOnce([{ id: 'old mail' }])
+      .mockImplementationOnce(() => delayed.promise)
+      .mockResolvedValue([]);
+    const list = root(() =>
+      createProjectedList({
+        host: {
+          search: async () => ({
+            documents: [document('mail', 'email')],
+            nextCursor: null,
+          }),
+        },
+        buckets: ['email'],
+        revision,
+        materialize: project,
+      })
+    );
+    await vi.waitFor(() => expect(list.items()).toEqual([{ id: 'old mail' }]));
+    setRevision(1);
+    await vi.waitFor(() => expect(project).toHaveBeenCalledTimes(2));
+    const retirement = deferred<void>();
+    const transition = cacheSessionGeneration.transition(
+      () => retirement.promise
+    );
+    try {
+      await vi.waitFor(() => expect(list.items()).toEqual([]));
+      delayed.resolve([{ id: 'stale delayed mail' }]);
+      await Promise.resolve();
+      expect(list.items()).toEqual([]);
+    } finally {
+      retirement.resolve();
+      await transition;
+    }
+    await vi.waitFor(() => expect(project).toHaveBeenCalledTimes(3));
+    expect(list.items()).toEqual([]);
+  });
   it('ranks the row reads of a typed search with it, and leaves browsing reads alone', async () => {
     const readRecordsByKeys = vi.fn(async () => ({
       revision: 0 as never,
@@ -92,7 +197,8 @@ describe('Quick Access local projection', () => {
     await vi.waitFor(() => expect(list.isLoading()).toBe(false));
     expect(project).toHaveBeenCalledExactlyOnceWith(
       [expect.objectContaining({ recordKey: 'GraphqlSoupDocument:first' })],
-      'fir'
+      'fir',
+      expect.any(AbortSignal)
     );
   });
 
@@ -294,7 +400,8 @@ describe('Quick Access local projection', () => {
         host: {
           search,
           onCacheGenerationChanged: (listener) => {
-            engineReplaced = () => listener({ storage: 'preserved' });
+            engineReplaced = () =>
+              listener({ storage: 'preserved', queue: 'preserved' });
             return () => {};
           },
         },
@@ -336,7 +443,8 @@ describe('Quick Access local projection', () => {
         host: {
           search,
           onCacheGenerationChanged: (listener) => {
-            engineReplaced = () => listener({ storage: 'preserved' });
+            engineReplaced = () =>
+              listener({ storage: 'preserved', queue: 'preserved' });
             return () => {};
           },
         },
@@ -356,6 +464,40 @@ describe('Quick Access local projection', () => {
     expect(list.isSearching()).toBe(false);
   });
 
+  it('asks again for a first answer that ended before any owner was ready', async () => {
+    const timedOut = new Error('cache search timeout');
+    let ownerReady = () => {};
+    const search = vi
+      .fn<(args: SearchCacheArgs) => Promise<SearchCachePage>>()
+      .mockRejectedValueOnce(timedOut)
+      .mockResolvedValueOnce(page(['seamus']));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const list = root(() =>
+      createProjectedList({
+        host: {
+          search,
+          onOwnerReady: (listener) => {
+            ownerReady = listener;
+            return () => {};
+          },
+        },
+        buckets: ['note'],
+        revision: () => 0,
+        searchTerm: () => 'sea',
+        materialize,
+      })
+    );
+    await vi.waitFor(() => expect(list.error()).toBe(timedOut));
+
+    ownerReady();
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:seamus' }])
+    );
+    ownerReady();
+    await Promise.resolve();
+    expect(search).toHaveBeenCalledTimes(2);
+  });
+
   it('stops reporting a refused search as pending after the limit, and still replays it when the engine arrives', async () => {
     vi.useFakeTimers();
     const refused = Object.assign(new Error('cache reads unavailable'), {
@@ -372,7 +514,8 @@ describe('Quick Access local projection', () => {
         host: {
           search,
           onCacheGenerationChanged: (listener) => {
-            engineReplaced = () => listener({ storage: 'preserved' });
+            engineReplaced = () =>
+              listener({ storage: 'preserved', queue: 'preserved' });
             return () => {};
           },
         },
@@ -412,6 +555,155 @@ describe('Quick Access local projection', () => {
     expect(list.isSearching()).toBe(true);
     await vi.advanceTimersByTimeAsync(1);
     expect(list.isSearching()).toBe(false);
+  });
+
+  it('lists the rows a page has before the ones a slower read adds, then lists them in rank order', async () => {
+    const [revision, setRevision] = createSignal(0);
+    const late = deferred<{ id: string }[]>();
+    const search = vi.fn(async () => page(['a', 'b', 'c']));
+    const project = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [{ id: 'a' }, { id: 'c' }],
+        complete: late.promise,
+      })
+      .mockResolvedValue([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+    const list = root(() =>
+      createProjectedList({
+        host: { search },
+        buckets: ['note', 'email'],
+        revision,
+        searchTerm: () => 'sea',
+        materialize: project,
+      })
+    );
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'a' }, { id: 'c' }])
+    );
+    expect(list.isSearching()).toBe(false);
+    // A cache change waits for the page's late rows, then replays.
+    setRevision(1);
+    expect(search).toHaveBeenCalledOnce();
+
+    late.resolve([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
+    );
+    await vi.waitFor(() => expect(list.isLoading()).toBe(false));
+    expect(search).toHaveBeenCalledTimes(2);
+    expect(
+      exporter
+        .getFinishedSpans()
+        .filter((span) => span.name === 'quick_access.complete_rows')
+        .map(({ attributes }) => [
+          attributes['search.completion_count'],
+          attributes['search.result_count'],
+          attributes['search.page_count'],
+        ])
+    ).toEqual([[1, 3, undefined]]);
+  });
+
+  it('keeps a shown row its pending late read may list again through a replay and a new query, until that read answers', async () => {
+    const [revision, setRevision] = createSignal(0);
+    const [term, setTerm] = createSignal('sea');
+    const first = deferred<{ id: string; v?: number }[]>();
+    const replay = deferred<{ id: string; v?: number }[]>();
+    const typed = deferred<{ id: string; v?: number }[]>();
+    const search = vi.fn(async () => page(['a', 'b', 'c']));
+    // Each answer lists a and c at once; only the late read says whether b
+    // joins them.
+    const project = vi
+      .fn()
+      .mockResolvedValueOnce({
+        rows: [{ id: 'a' }, { id: 'c' }],
+        complete: first.promise,
+        pendingIds: ['b'],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'a', v: 2 }, { id: 'c' }],
+        complete: replay.promise,
+        pendingIds: ['b'],
+      })
+      .mockResolvedValueOnce({
+        rows: [{ id: 'a', v: 3 }, { id: 'c' }],
+        complete: typed.promise,
+        pendingIds: ['b'],
+      });
+    const list = root(() =>
+      createProjectedList({
+        host: { search },
+        buckets: ['note', 'email'],
+        revision,
+        searchTerm: term,
+        filterPreviousItems: (items) => items,
+        materialize: project,
+      })
+    );
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'a' }, { id: 'c' }])
+    );
+    first.resolve([{ id: 'a' }, { id: 'b' }, { id: 'c' }]);
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'a' }, { id: 'b' }, { id: 'c' }])
+    );
+    await vi.waitFor(() => expect(list.isLoading()).toBe(false));
+
+    // A cache change replays the search; its own rows arrive before its
+    // late read, and b stays where it was meanwhile.
+    setRevision(1);
+    await vi.waitFor(() => expect(list.items()[0]).toEqual({ id: 'a', v: 2 }));
+    expect(list.items()).toEqual([{ id: 'a', v: 2 }, { id: 'b' }, { id: 'c' }]);
+    replay.resolve([{ id: 'a', v: 2 }, { id: 'b' }, { id: 'c' }]);
+    await vi.waitFor(() => expect(list.isLoading()).toBe(false));
+    expect(list.items()).toEqual([{ id: 'a', v: 2 }, { id: 'b' }, { id: 'c' }]);
+
+    // So does a new query, which starts from the rows still matching it.
+    setTerm('sear');
+    await vi.waitFor(() => expect(list.items()[0]).toEqual({ id: 'a', v: 3 }));
+    expect(list.items()).toEqual([{ id: 'a', v: 3 }, { id: 'b' }, { id: 'c' }]);
+    // This late read leaves b out, so b goes.
+    typed.resolve([{ id: 'a', v: 3 }, { id: 'c' }]);
+    await vi.waitFor(() => expect(list.isLoading()).toBe(false));
+    expect(list.items()).toEqual([{ id: 'a', v: 3 }, { id: 'c' }]);
+  });
+
+  it("drops a superseded query's late rows and tells its row loader it was superseded", async () => {
+    const [query, setQuery] = createSignal('sea');
+    const late = deferred<{ id: string }[]>();
+    const signals: AbortSignal[] = [];
+    const list = root(() =>
+      createProjectedList({
+        host: {
+          search: async ({ query }: SearchCacheArgs) => page([query ?? '']),
+        },
+        buckets: ['note', 'email'],
+        revision: () => 0,
+        searchTerm: query,
+        materialize: async (documents, _query, signal) => {
+          signals.push(signal);
+          const rows = documents.map((document) => ({
+            id: document.recordKey,
+          }));
+          return signals.length === 1 ? { rows, complete: late.promise } : rows;
+        },
+      })
+    );
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:sea' }])
+    );
+    setQuery('seam');
+    await vi.waitFor(() =>
+      expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:seam' }])
+    );
+    expect(signals.map((signal) => signal.aborted)).toEqual([true, false]);
+    // Only the new query's search has ended; the superseded one waits on its
+    // late read.
+    expect(searchSpanAttributes()).toHaveLength(1);
+
+    late.resolve([{ id: 'shared' }, { id: 'GraphqlSoupDocument:sea' }]);
+    // Its search ends once it has handled that answer.
+    await vi.waitFor(() => expect(searchSpanAttributes()).toHaveLength(2));
+    expect(list.items()).toEqual([{ id: 'GraphqlSoupDocument:seam' }]);
   });
 
   it('tells the host to release a search once another query supersedes it', async () => {
@@ -456,7 +748,8 @@ describe('Quick Access local projection', () => {
         host: {
           search,
           onCacheGenerationChanged: (listener) => {
-            engineReplaced = () => listener({ storage: 'preserved' });
+            engineReplaced = () =>
+              listener({ storage: 'preserved', queue: 'preserved' });
             return () => {};
           },
         },
@@ -1089,5 +1382,44 @@ describe('Quick Access local projection', () => {
     expect(list.isLoading()).toBe(false);
     expect(list.hasMore()).toBe(false);
     cleanups.splice(0).forEach((cleanup) => cleanup());
+  });
+
+  it('records why and where a search failed on its span, without the message', async () => {
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    const [revision, setRevision] = createSignal(0);
+    const search = vi
+      .fn<(args: SearchCacheArgs) => Promise<SearchCachePage>>()
+      .mockRejectedValueOnce(new Error('cache worker timeout: search'))
+      .mockResolvedValue(page(['seamus']));
+    const refused = Object.assign(
+      new Error('cache reads unavailable after owner handoff timeout'),
+      { errorCode: 'owner-handoff-blocked' }
+    );
+    const list = root(() =>
+      createProjectedList({
+        host: { search },
+        buckets: ['note'],
+        revision,
+        materialize: vi.fn().mockRejectedValueOnce(refused),
+      })
+    );
+    await vi.waitFor(() => expect(searchSpanAttributes()).toHaveLength(1));
+    setRevision(1);
+    await vi.waitFor(() => expect(searchSpanAttributes()).toHaveLength(2));
+
+    expect(searchSpanAttributes()).toEqual([
+      { status: SpanStatusCode.ERROR, kind: 'timeout', phase: 'search_page' },
+      {
+        status: SpanStatusCode.ERROR,
+        kind: 'owner-handoff-blocked',
+        phase: 'materialize',
+      },
+    ]);
+    expect(list.error()).toBe(refused);
+    expect(
+      exporter
+        .getFinishedSpans()
+        .find((span) => span.name === 'quick_access.search')?.status.message
+    ).toBe('Quick Access cache search failed');
   });
 });

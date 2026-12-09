@@ -1,29 +1,45 @@
+import { t } from '@app/lib/i18n';
+import { match } from 'ts-pattern';
 import { eventGuestEmails } from '../components/composer/event-form-model';
 import type { CalendarEvent } from '../types';
 
-/** Shown where a guest would add guests when the organizer does not allow it. */
-export const GUEST_INVITES_RESTRICTED = 'Only the organizer can invite guests.';
+/**
+ * Why a guest cannot add guests, shown where they would: the organizer does
+ * not allow it (`organizer-only`), or allows inviting but hides the guest
+ * list (`hidden-list`); the server refuses with the same words.
+ */
+export type GuestInviteRestriction = 'organizer-only' | 'hidden-list';
 
 /**
- * Shown where a guest would add guests when the organizer allows inviting
- * but hides the guest list; the server refuses with the same words.
+ * The restriction's explanation. Where the guest may forward the invitation
+ * instead, it goes on to say so: forwarded people get the event by email and
+ * stay off the guest list, as Google says of its own forward. The server
+ * decides whether that is an invitation they answer to an organizer outside
+ * Google or a file they add to their calendar, so this says only what both
+ * share.
  */
-export const GUEST_LIST_HIDDEN =
-  'Guests cannot be added while the organizer hides the guest list.';
-
-/**
- * Follows why a guest cannot add guests, where they may forward the
- * invitation instead: forwarded people get the event by email and stay off
- * the guest list, as Google says of its own forward. The server decides
- * whether that is an invitation they answer to an organizer outside Google
- * or a file they add to their calendar, so this says only what both share.
- */
-export const FORWARD_INVITATION_INSTEAD =
-  "You can forward the invitation instead. The people you send it to get the event by email but won't be on the guest list.";
+export function guestInviteRestrictionMessage(
+  restriction: GuestInviteRestriction,
+  canForward: boolean
+): string {
+  return match(restriction)
+    .with('organizer-only', () =>
+      canForward
+        ? t('calendar.guestInvitesRestrictedForward')
+        : t('calendar.guestInvitesRestricted')
+    )
+    .with('hidden-list', () =>
+      canForward
+        ? t('calendar.guestInvitesHiddenListForward')
+        : t('calendar.guestInvitesHiddenList')
+    )
+    .exhaustive();
+}
 
 /** Shown where a guest would change the event when the organizer does not allow it. */
-export const GUEST_EDITS_RESTRICTED =
-  'Only the organizer can change this event.';
+export function guestEditsRestrictedMessage() {
+  return t('calendar.guestEditsRestricted');
+}
 
 /**
  * Whether the viewer is a guest the organizer does not let modify the event,
@@ -142,12 +158,12 @@ export function guestListHidden(event: CalendarEvent): boolean {
  */
 export function guestInvitesRestrictedReason(
   event: CalendarEvent
-): string | undefined {
+): GuestInviteRestriction | undefined {
   if (!guestInvitesRestricted(event)) return undefined;
   const policy = event.guestPolicy;
   return guestListHidden(event) && (policy.canInviteOthers || policy.canModify)
-    ? GUEST_LIST_HIDDEN
-    : GUEST_INVITES_RESTRICTED;
+    ? 'hidden-list'
+    : 'organizer-only';
 }
 
 /**

@@ -2,7 +2,6 @@ import { displaySubject } from '@app/features/email-compose/core/subject-text';
 import { createEmailThreadSource } from '@app/features/email-thread/queries/thread-source';
 import { useBlockEntityCommands } from '@app/features/next-soup/actions';
 import { usePending } from '@app/observability/flow';
-import { ContentLoading } from '@components/app/ContentLoading';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import { useBlockId } from '@core/block';
 import { DocumentBlockContainer } from '@core/component/DocumentBlockContainer';
@@ -15,6 +14,7 @@ import { representativeThreadMessage } from '@queries/email/thread-subject';
 import { createMemo, Show, Suspense } from 'solid-js';
 import { EmailBlockAdapter } from '../EmailBlockAdapter';
 import { EmailThreadLoadGate } from './EmailThreadLoadGate';
+import { EmailThreadSkeleton } from './email-thread-skeleton';
 
 export default function BlockEmail() {
   const blockId = useBlockId();
@@ -24,7 +24,19 @@ export default function BlockEmail() {
   const threadQuery = useThreadQuery(threadId, () => ({
     enabled: !!threadId(),
   }));
-  usePending('email.thread', () => threadQuery.isLoading);
+  const phaseAttributes = { 'email.thread_id': threadId() };
+  usePending(
+    'email.thread.identity',
+    () => threadQuery.isResolvingIdentity,
+    phaseAttributes
+  );
+  // The thread phase covers the lookup too, so the view's flow stays open
+  // from the lookup's answer to the thread request it starts.
+  usePending(
+    'email.thread',
+    () => threadQuery.isResolvingIdentity || threadQuery.isLoading,
+    phaseAttributes
+  );
   const source = createEmailThreadSource(threadId, threadQuery);
   const threadData = source.thread;
 
@@ -74,8 +86,11 @@ export default function BlockEmail() {
   };
 
   return (
-    <Suspense fallback={<ContentLoading />}>
-      <DocumentBlockContainer title={title() ?? 'Email'}>
+    <Suspense fallback={<EmailThreadSkeleton />}>
+      <DocumentBlockContainer
+        loadingFallback={<EmailThreadSkeleton />}
+        title={title() ?? 'Email'}
+      >
         <div class="size-full" tabIndex={-1}>
           <EmailThreadLoadGate
             result={threadLoadResult}
@@ -86,7 +101,7 @@ export default function BlockEmail() {
           >
             <Show when={threadId()}>
               {(id) => (
-                <Suspense fallback={<ContentLoading />}>
+                <Suspense fallback={<EmailThreadSkeleton />}>
                   <EmailBlockAdapter
                     title={title()}
                     threadId={id}

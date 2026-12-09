@@ -38,4 +38,11 @@ export const BlockRegistry = [
 ] as const;
 
 /** Aliases for block types that share a concrete block implementation. */
-export const BlockAliasRegistry = ['csv', 'task', 'snippet', 'skill'] as const;
+export const BlockAliasRegistry = [
+  'csv',
+  'task',
+  'snippet',
+  'skill',
+  // A slide deck: a canvas opened as its slides.
+  'slides',
+] as const;

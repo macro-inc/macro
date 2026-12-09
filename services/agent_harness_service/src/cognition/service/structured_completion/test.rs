@@ -1,10 +1,10 @@
 use super::*;
-use ai_usage::{UsageAmount, UsageEvent};
 use serde_json::json;
 use std::sync::{
     Mutex,
     atomic::{AtomicUsize, Ordering},
 };
+use {ai_usage_core::UsageAmount, ai_usage_core::UsageEvent};
 
 fn owner() -> MacroUserIdStr<'static> {
     MacroUserIdStr::try_from("macro|one-shot@example.com".to_owned()).unwrap()
@@ -28,8 +28,8 @@ async fn canceled_callers_keep_one_admitted_completion_and_its_accounting_alive(
     let calls = Arc::new(AtomicUsize::new(0));
     let usage = UsageContext::new(AiFeature::DynamicCompletionsApi, owner());
     let metering = MeteringContext::new(
-        ai_usage::financial::FinancialMode::Legacy,
-        ai_usage::financial::FinancialCapability::Unavailable,
+        ai_usage_core::financial::FinancialMode::Legacy,
+        ai_usage_core::financial::FinancialCapability::Unavailable,
         usage.clone(),
         vec![],
     );
@@ -112,8 +112,8 @@ async fn stalled_completions_are_bounded_and_release_capacity() {
 async fn real_completion_entrypoint_retains_activated_financial_scope() {
     let service = ToolFreeCompletionService::new(Arc::new(Recorder::default()));
     let metering = MeteringContext::new(
-        ai_usage::financial::FinancialMode::Activated,
-        ai_usage::financial::FinancialCapability::Unavailable,
+        ai_usage_core::financial::FinancialMode::Activated,
+        ai_usage_core::financial::FinancialCapability::Unavailable,
         UsageContext::new(AiFeature::DynamicCompletionsApi, owner()),
         vec![],
     );

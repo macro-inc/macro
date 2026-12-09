@@ -14,26 +14,13 @@ import {
 } from '@app/features/soup/entity-notifications';
 import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
-import {
-  enableCalendarUi,
-  enableInboxNotifiedSort,
-  enableSnippets,
-  enableSupportedSoupForeignEntities,
-  isFeatureEnabled,
-} from '@core/constant/featureFlags';
+import { enableInboxNotifiedSort } from '@core/constant/featureFlags';
 import { useUserId } from '@core/context/user';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
-import {
-  type EntityData,
-  isSnippetEntity,
-  type WithNotification,
-} from '@entity';
+import type { EntityData, WithNotification } from '@entity';
 import { unreadFilterFn } from '@entity/utils/filter';
 import type { UnifiedNotification } from '@notifications/types';
-import {
-  type SoupApiItemFilter,
-  useSoupAstItemsQuery,
-} from '@queries/soup/items';
+import { type SoupEntityFilter, useSoupItemsQuery } from '@queries/soup/items';
 import { startOfDay, subWeeks } from 'date-fns';
 import {
   type Accessor,
@@ -56,11 +43,12 @@ import {
   type HomeAdmission,
 } from './home-admission';
 import { homeClock, homeTimestamp } from './home-date-buckets';
-import { soupItemMatchesHomeTab } from './home-item-filter';
+import { entityMatchesHomeTab } from './home-item-filter';
 import { searchListedHomeEntities } from './home-listed-search';
 import { getHomePagination } from './home-pagination';
 import {
-  buildHomeQuery,
+  buildHomeSoupInput,
+  HOME_RECENTS_INPUT,
   type HomeQueryCapabilities,
   type HomeViewContext,
 } from './home-query';
@@ -82,17 +70,6 @@ export type HomeDataSourceInput = Pick<
   HomeViewState,
   'tab' | 'search' | 'groupBy' | 'facets'
 >;
-
-function matchesCapabilities(
-  entity: EntityData,
-  capabilities: HomeQueryCapabilities
-): boolean {
-  if (entity.type === 'calendar_event') return capabilities.calendar;
-  if (entity.type === 'foreign') return capabilities.foreignEntities;
-  if (isSnippetEntity(entity)) return capabilities.snippets;
-
-  return true;
-}
 
 function matchesTab(
   entity: EntityData,
@@ -125,11 +102,14 @@ function matchesTab(
     .exhaustive(() => false);
 }
 
-// Cached query meta outlives the view; build the gate at module scope over the
-// plain tab value so it cannot retain this hook's scope.
-function homeTabInsertFilter(tab: HomeTab): SoupApiItemFilter {
-  return (item) => soupItemMatchesHomeTab(item, tab);
-}
+// Cached query meta outlives the view; build the gates at module scope over
+// the plain tab value so they cannot retain this hook's scope. One per tab:
+// the query's options rerun on every change, and a new gate each time makes
+// the list check its inserted rows again.
+const HOME_TAB_INSERT_FILTERS: Record<HomeTab, SoupEntityFilter> = {
+  signal: (entity) => entityMatchesHomeTab(entity, 'signal'),
+  noise: (entity) => entityMatchesHomeTab(entity, 'noise'),
+};
 
 /** Shared feed membership for the Home list and its sidebar unread indicator. */
 export function useHomeEntitiesQuery(
@@ -139,16 +119,12 @@ export function useHomeEntitiesQuery(
   const notificationSource = useGlobalNotificationSource();
   const userId = useUserId();
 
-  const foreignEntities = useFeatureFlag(enableSupportedSoupForeignEntities);
   const notifiedSort = useFeatureFlag(enableInboxNotifiedSort);
 
   const facetContext = (): HomeFacetContext => ({ notificationSource });
 
   const capabilities = (): HomeQueryCapabilities => ({
-    calendar: isFeatureEnabled(enableCalendarUi),
-    foreignEntities: foreignEntities().enabled,
     notifiedSort: notifiedSort().enabled,
-    snippets: isFeatureEnabled(enableSnippets),
   });
 
   const viewContext = createMemo(
@@ -161,23 +137,23 @@ export function useHomeEntitiesQuery(
     })
   );
 
-  const queryArgs = createMemo(() => buildHomeQuery(viewContext()));
+  const input = createMemo(() => buildHomeSoupInput(viewContext()).initial);
 
   const requested = () => options.enabled?.() ?? true;
   // Signal's channel threads are the viewer's own, so wait for the viewer
   // like the Channels thread queries instead of fetching a page to discard.
   const awaitingViewer = () => requested() && !userId();
 
-  const query = useSoupAstItemsQuery(queryArgs, () => {
-    // Capture the tab alongside the query args so the insert gate stays bound
+  const query = useSoupItemsQuery(input, () => {
+    // Capture the tab alongside the query input so the insert gate stays bound
     // to the query it was registered on: after a tab switch the previous
     // tab's cached query keeps gating cache inserts by its own membership.
     const tab = viewContext().tab;
     return {
       enabled: requested() && Boolean(userId()),
-      showSupportedForeignEntities: foreignEntities().enabled,
+      showSupportedForeignEntities: true,
       meta: {
-        insertFilter: homeTabInsertFilter(tab),
+        insertFilter: HOME_TAB_INSERT_FILTERS[tab],
       },
     };
   });
@@ -188,18 +164,15 @@ export function useHomeEntitiesQuery(
     });
   const filterEntities = (entities: EntityData[]) => {
     const context = viewContext();
-    return entities
-      .filter((entity) => matchesCapabilities(entity, context.capabilities))
-      .filter((entity) =>
-        matchesTab(entity, context.tab, () => scopedNotifications(entity))
-      );
+    return entities.filter((entity) =>
+      matchesTab(entity, context.tab, () => scopedNotifications(entity))
+    );
   };
 
   /** Badge presence: stop at the first match without transforming the page. */
   const hasUnreadEntity = (entities: readonly EntityData[]): boolean => {
     const context = viewContext();
     return entities.some((entity) => {
-      if (!matchesCapabilities(entity, context.capabilities)) return false;
       // Cache only within this visit. Membership and unread checks share the
       // same scoped snapshot, but later calls still observe optimistic changes.
       let snapshot: UnifiedNotification[] | undefined;
@@ -304,18 +277,9 @@ function useSoupHomeDataSource(
     options.enabled() && state.tab === 'signal' && !isTouchDevice();
 
   // Activity's hydrated own-touch projection includes sent mail and chats even
-  // when they have no outstanding notifications. Its endpoint rejects email
-  // and channel filter trees, so Home applies its facets after merging.
-  const recentQuery = useSoupAstItemsQuery(
-    () => ({
-      params: {
-        expand: true,
-        limit: 100,
-        sort_method: 'touched_by_me',
-        sort_direction: 'desc',
-      },
-      body: {},
-    }),
+  // when they have no outstanding notifications.
+  const recentQuery = useSoupItemsQuery(
+    () => HOME_RECENTS_INPUT,
     () => ({ enabled: mergeRecents() })
   );
   const recentEntities = () =>
@@ -324,19 +288,17 @@ function useSoupHomeDataSource(
       : [];
   const transformHomeEntities = (entities: EntityData[], recents = entities) =>
     mergeRecents()
-      ? mergeHomeEntities(
-          filterEntities(entities),
-          recents.filter((entity) =>
-            matchesCapabilities(entity, viewContext().capabilities)
-          ),
-          viewContext()
-        ).map((entity) => ({
-          ...attachNotifications(entity),
-          notificationDisplayCutoff: entity.sortTs,
-        }))
+      ? mergeHomeEntities(filterEntities(entities), recents, viewContext()).map(
+          (entity) => ({
+            ...attachNotifications(entity),
+            notificationDisplayCutoff: entity.sortTs,
+          })
+        )
       : transformEntities(entities);
 
-  const { entityPool } = useSearchContext();
+  const entityPool = useSearchContext().entityPool(() =>
+    Boolean(state.search.trim())
+  );
   const localPool = createMemo(() => {
     if (!state.search.trim()) return [];
     const pool = entityPool();

@@ -1,0 +1,717 @@
+diff --git a/crates/agents/agent_preview/core/Cargo.toml b/crates/agents/agent_preview/core/Cargo.toml
+index 3102dd4bcad..c8eae053c56 100644
+--- a/crates/agents/agent_preview/core/Cargo.toml
++++ b/crates/agents/agent_preview/core/Cargo.toml
+@@ -4,30 +4,28 @@ version = "0.1.0"
+ edition = "2024"
+ publish = false
+ 
++[features]
++test-utils = ["dep:tempfile"]
++
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ agent_session_id = { workspace = true }
+ async-trait = { workspace = true }
+ base64 = { workspace = true }
+-entity_access = { workspace = true, features = ["ports", "inbound"] }
++entity_access_core = { workspace = true, features = ["ports", "inbound"] }
+ macro_user_id = { workspace = true }
+ rand = { workspace = true }
+ russh = { version = "0.65.1", default-features = false, features = ["ring"] }
+ serde = { workspace = true }
+ sha2 = { workspace = true }
++tempfile = { version = "3", optional = true }
+ thiserror = { workspace = true }
+-tokio = { workspace = true, features = ["net", "io-util", "sync", "time", "process"] }
++tokio = { workspace = true, features = ["io-util", "sync", "time"] }
+ tokio-util = { workspace = true, features = ["rt"] }
+ tracing = { workspace = true }
+ url = { workspace = true }
+ uuid = { workspace = true, features = ["v7", "serde"] }
+ 
+ [dev-dependencies]
+-axum = { workspace = true, features = ["ws", "form"] }
+-bytes = { workspace = true }
+-futures-util = "0.3"
+-http-body-util = { workspace = true }
+ tempfile = "3"
+-tokio = { workspace = true, features = ["test-util"] }
+-tokio-tungstenite = { workspace = true }
+-tower = { workspace = true }
++tokio = { workspace = true, features = ["net", "test-util"] }
+diff --git a/crates/agents/agent_preview/core/src/lib.rs b/crates/agents/agent_preview/core/src/lib.rs
+index f77e7da8207..660f5394213 100644
+--- a/crates/agents/agent_preview/core/src/lib.rs
++++ b/crates/agents/agent_preview/core/src/lib.rs
+@@ -13,5 +13,7 @@ pub use service::*;
+ /// Shared metadata and fenced ownership ports.
+ pub mod storage;
+ 
+-#[cfg(test)]
+-mod testing;
++#[cfg(any(test, feature = "test-utils"))]
++#[doc(hidden)]
++#[allow(missing_docs)]
++pub mod testing;
+diff --git a/crates/agents/agent_preview/core/src/service.rs b/crates/agents/agent_preview/core/src/service.rs
+index 32226f40398..45aa30fa826 100644
+--- a/crates/agents/agent_preview/core/src/service.rs
++++ b/crates/agents/agent_preview/core/src/service.rs
+@@ -4,7 +4,7 @@ use super::{
+ };
+ use agent_session_id::AgentSessionId;
+ use base64::{Engine, engine::general_purpose::URL_SAFE_NO_PAD};
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     EditAccessLevel, EntityAccessReceipt, EntityType, RequiredPermission, ViewAccessLevel,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -242,6 +242,27 @@ pub struct PreviewService {
+ }
+ use super::storage::{CredentialKind, StoredCredential, StoredPreview};
+ impl PreviewService {
++    /// This replica's id, for adapter tests in other crates.
++    #[cfg(any(test, feature = "test-utils"))]
++    #[doc(hidden)]
++    pub fn replica_for_test(&self) -> uuid::Uuid {
++        self.replica
++    }
++
++    /// The slots that bound forwarded requests, for adapter tests in other crates.
++    #[cfg(any(test, feature = "test-utils"))]
++    #[doc(hidden)]
++    pub fn peer_slots_for_test(&self) -> Arc<Semaphore> {
++        self.peer_slots.clone()
++    }
++
++    /// The slots that bound forwarded upgrades, for adapter tests in other crates.
++    #[cfg(any(test, feature = "test-utils"))]
++    #[doc(hidden)]
++    pub fn peer_upgrades_for_test(&self) -> Arc<Semaphore> {
++        self.peer_upgrades.clone()
++    }
++
+     /// Compose a replica with shared ownership and credential persistence.
+     pub fn new(
+         settings: Settings,
+diff --git a/crates/agents/agent_preview/core/src/service/test.rs b/crates/agents/agent_preview/core/src/service/test.rs
+index e7cf43fc7f8..0e8f935f547 100644
+--- a/crates/agents/agent_preview/core/src/service/test.rs
++++ b/crates/agents/agent_preview/core/src/service/test.rs
+@@ -1,6 +1,6 @@
+ use super::*;
+ use crate::testing::*;
+-use entity_access::domain::models::AccessLevel;
++use entity_access_core::models::AccessLevel;
+ 
+ #[tokio::test]
+ async fn ssh_credentials_have_a_safe_username_prefix_without_losing_entropy() {
+@@ -225,196 +225,6 @@ fn local_stack_accepts_https_handoff_and_loopback_http_with_docker_ssh_fallback(
+     assert!(settings.validate().is_err());
+ }
+ 
+-#[tokio::test]
+-async fn forwarding_admission_precedes_dial_and_holds_slots_through_body() {
+-    use crate::ports::{PeerConnector, Stream};
+-    use agent_preview_inbound::http;
+-    use axum::{Router, body::Body, routing::get};
+-    use http_body_util::BodyExt;
+-    use std::sync::atomic::{AtomicUsize, Ordering};
+-    use tower::ServiceExt;
+-    struct CountedPeer(Arc<AtomicUsize>);
+-    #[async_trait::async_trait]
+-    impl PeerConnector for CountedPeer {
+-        async fn connect(&self, address: std::net::SocketAddr) -> Result<Stream, PreviewError> {
+-            self.0.fetch_add(1, Ordering::SeqCst);
+-            Ok(Box::new(
+-                tokio::net::TcpStream::connect(address).await.unwrap(),
+-            ))
+-        }
+-    }
+-    let (owner, authority, _) = fixture(2222);
+-    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+-    let address = listener.local_addr().unwrap();
+-    owner.heartbeat(address).await.unwrap();
+-    // The fixture's initial heartbeat pins its address; emulate a replica
+-    // starting with its real listener rather than changing the registered address.
+-    authority
+-        .1
+-        .0
+-        .lock()
+-        .unwrap()
+-        .replicas
+-        .get_mut(&owner.replica)
+-        .unwrap()
+-        .0 = address;
+-    let calls = Arc::new(AtomicUsize::new(0));
+-    let follower = PreviewService::new(
+-        owner.settings().clone(),
+-        authority.clone(),
+-        Arc::new(TestEvents),
+-        authority.1.clone(),
+-        uuid::Uuid::now_v7(),
+-        Arc::new(CountedPeer(calls.clone())),
+-    )
+-    .unwrap();
+-    let release = Arc::new(tokio::sync::Notify::new());
+-    let body_release = release.clone();
+-    let upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+-    let upstream_addr = upstream.local_addr().unwrap();
+-    let upstream_task = tokio::spawn(
+-        axum::serve(
+-            upstream,
+-            Router::new()
+-                .route(
+-                    "/",
+-                    get(move || {
+-                        let release = body_release.clone();
+-                        async move {
+-                            Body::from_stream(futures_util::stream::once(async move {
+-                                release.notified().await;
+-                                Ok::<_, std::io::Error>(bytes::Bytes::from_static(b"streamed"))
+-                            }))
+-                        }
+-                    }),
+-                )
+-                .route(
+-                    "/socket",
+-                    get(|ws: axum::extract::ws::WebSocketUpgrade| async {
+-                        ws.on_upgrade(|mut socket| async move {
+-                            while let Some(Ok(message)) = socket.recv().await {
+-                                if socket.send(message).await.is_err() {
+-                                    break;
+-                                }
+-                            }
+-                        })
+-                    }),
+-                ),
+-        )
+-        .into_future(),
+-    );
+-    let share = follower.share(identity(), 3000).await.unwrap();
+-    let lease = owner.authenticate_ssh(&share.token).await.unwrap();
+-    owner
+-        .register(&lease, "127.0.0.1", 1, Arc::new(TcpTunnel(upstream_addr)))
+-        .unwrap();
+-    owner.ready(&lease).await;
+-    let launch = follower.launch(receipt(AccessLevel::View)).await.unwrap();
+-    let cookie = owner
+-        .redeem(&share.preview.id, &launch.ticket)
+-        .await
+-        .unwrap();
+-    let server = tokio::spawn(axum::serve(listener, http::router(owner.clone())).into_future());
+-    let app = http::router(follower.clone());
+-    let request = || {
+-        axum::http::Request::builder()
+-            .uri("/")
+-            .header("host", format!("{}.preview.test", share.preview.id))
+-            .header("cookie", format!("__Host-macro-preview={cookie}"))
+-            .body(Body::empty())
+-            .unwrap()
+-    };
+-    let held = follower
+-        .peer_slots
+-        .clone()
+-        .acquire_many_owned(1024)
+-        .await
+-        .unwrap();
+-    assert_eq!(
+-        app.clone().oneshot(request()).await.unwrap().status(),
+-        axum::http::StatusCode::TOO_MANY_REQUESTS
+-    );
+-    assert_eq!(calls.load(Ordering::SeqCst), 0);
+-    drop(held);
+-    let mut oversized = request();
+-    oversized
+-        .headers_mut()
+-        .insert("content-length", "16777217".parse().unwrap());
+-    assert_eq!(
+-        app.clone().oneshot(oversized).await.unwrap().status(),
+-        axum::http::StatusCode::BAD_REQUEST
+-    );
+-    assert_eq!(calls.load(Ordering::SeqCst), 0);
+-    let response = app.oneshot(request()).await.unwrap();
+-    assert_eq!(response.status(), axum::http::StatusCode::OK);
+-    assert_eq!(follower.peer_slots.available_permits(), 1023);
+-    release.notify_one();
+-    assert_eq!(
+-        response.into_body().collect().await.unwrap().to_bytes(),
+-        "streamed"
+-    );
+-    let all = tokio::time::timeout(
+-        Duration::from_secs(3),
+-        follower.peer_slots.clone().acquire_many_owned(1024),
+-    )
+-    .await
+-    .unwrap()
+-    .unwrap();
+-    drop(all);
+-    use futures_util::{SinkExt, StreamExt};
+-    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
+-    let edge = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+-    let edge_address = edge.local_addr().unwrap();
+-    let edge_task = tokio::spawn(axum::serve(edge, http::router(follower.clone())).into_future());
+-    let host = format!("{}.preview.test", share.preview.id);
+-    let mut upgrade = format!("ws://{host}/socket").into_client_request().unwrap();
+-    upgrade
+-        .headers_mut()
+-        .insert("origin", format!("https://{host}").parse().unwrap());
+-    upgrade.headers_mut().insert(
+-        "cookie",
+-        format!("__Host-macro-preview={cookie}").parse().unwrap(),
+-    );
+-    let (mut ws, _) = tokio_tungstenite::client_async(
+-        upgrade,
+-        tokio::net::TcpStream::connect(edge_address).await.unwrap(),
+-    )
+-    .await
+-    .unwrap();
+-    ws.send(tokio_tungstenite::tungstenite::Message::Text(
+-        "held upgrade".into(),
+-    ))
+-    .await
+-    .unwrap();
+-    assert_eq!(
+-        ws.next().await.unwrap().unwrap().into_text().unwrap(),
+-        "held upgrade"
+-    );
+-    assert_eq!(follower.peer_slots.available_permits(), 1023);
+-    assert_eq!(follower.peer_upgrades.available_permits(), 127);
+-    ws.close(None).await.unwrap();
+-    drop(ws);
+-    let requests = tokio::time::timeout(
+-        Duration::from_secs(3),
+-        follower.peer_slots.clone().acquire_many_owned(1024),
+-    )
+-    .await
+-    .unwrap()
+-    .unwrap();
+-    let upgrades = tokio::time::timeout(
+-        Duration::from_secs(3),
+-        follower.peer_upgrades.clone().acquire_many_owned(128),
+-    )
+-    .await
+-    .unwrap()
+-    .unwrap();
+-    drop(requests);
+-    drop(upgrades);
+-    edge_task.abort();
+-    server.abort();
+-    upstream_task.abort();
+-}
+-
+ #[tokio::test]
+ async fn disconnect_retries_fenced_cleanup_after_repository_failure() {
+     let (service, authority, _) = fixture(2222);
+diff --git a/crates/agents/agent_preview/core/src/testing.rs b/crates/agents/agent_preview/core/src/testing.rs
+index 6c394ed4683..8231bba8d7a 100644
+--- a/crates/agents/agent_preview/core/src/testing.rs
++++ b/crates/agents/agent_preview/core/src/testing.rs
+@@ -2,7 +2,7 @@ pub mod repository;
+ use crate::{ports::*, *};
+ use agent_session_id::AgentSessionId;
+ use async_trait::async_trait;
+-use entity_access::domain::models::{
++use entity_access_core::models::{
+     AccessLevel, Entity, EntityAccessReceipt, EntityPermission, EntityType, RequiredPermission,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+@@ -93,7 +93,7 @@ pub fn fixture_with(
+             .success()
+     );
+     let key =
+-        agent_preview_inbound::ssh::host_key(&std::fs::read_to_string(path).unwrap()).unwrap();
++        russh::keys::PrivateKey::from_openssh(&std::fs::read_to_string(path).unwrap()).unwrap();
+     let store = Arc::new(repository::MemoryRepository::default());
+     let authority = Arc::new(TestAuthority(AtomicBool::new(true), store.clone()));
+     let mut settings = Settings {
+@@ -103,7 +103,14 @@ pub fn fixture_with(
+         ssh_proxy_host: None,
+         ssh_host: "localhost".into(),
+         ssh_port,
+-        host_key: agent_preview_inbound::ssh::public_key(&key).unwrap(),
++        host_key: key
++            .public_key()
++            .to_openssh()
++            .unwrap()
++            .split_whitespace()
++            .take(2)
++            .collect::<Vec<_>>()
++            .join(" "),
+         app_origin: "https://macro.test".into(),
+     };
+     adjust(&mut settings);
+@@ -118,12 +125,22 @@ pub fn fixture_with(
+         Arc::new(TestEvents),
+         store,
+         replica,
+-        Arc::new(agent_preview_outbound::peer::TcpPeerConnector),
++        Arc::new(UnreachablePeers),
+     )
+     .unwrap();
+     (service, authority, key)
+ }
++/// Peers no fixture replica can reach: the fixture registers none that listens.
++pub struct UnreachablePeers;
++#[async_trait]
++impl PeerConnector for UnreachablePeers {
++    async fn connect(&self, _: std::net::SocketAddr) -> Result<Stream, PreviewError> {
++        Err(PreviewError::Unavailable)
++    }
++}
++#[cfg(test)]
+ pub struct TcpTunnel(pub std::net::SocketAddr);
++#[cfg(test)]
+ #[async_trait]
+ impl Tunnel for TcpTunnel {
+     async fn open(&self) -> Result<Stream, PreviewError> {
+diff --git a/crates/agents/agent_preview/inbound/Cargo.toml b/crates/agents/agent_preview/inbound/Cargo.toml
+index 830f30e6984..3d106a3bb1a 100644
+--- a/crates/agents/agent_preview/inbound/Cargo.toml
++++ b/crates/agents/agent_preview/inbound/Cargo.toml
+@@ -28,6 +28,8 @@ tracing = { workspace = true }
+ url = { workspace = true }
+ 
+ [dev-dependencies]
++uuid = { workspace = true, features = ["v7"] }
++agent_preview_core = { workspace = true, features = ["test-utils"] }
+ agent_preview_outbound = { workspace = true, default-features = false }
+ bytes = { workspace = true }
+ futures-util = "0.3"
+diff --git a/crates/agents/agent_preview/inbound/src/control.rs b/crates/agents/agent_preview/inbound/src/control.rs
+index bc2f7d68f73..630f3c2c9ad 100644
+--- a/crates/agents/agent_preview/inbound/src/control.rs
++++ b/crates/agents/agent_preview/inbound/src/control.rs
+@@ -1,4 +1,5 @@
+-use agent_preview_core::{Launch, Preview, PreviewError, PreviewService};
++use crate::http::Refusal;
++use agent_preview_core::{Launch, Preview, PreviewService};
+ use axum::{
+     Json, Router,
+     extract::{FromRef, State},
+@@ -79,27 +80,29 @@ pub fn router<Access: EntityAccessService, Auth: MacroAuthorizationService>(
+ async fn read<Access: EntityAccessService, Auth: MacroAuthorizationService>(
+     State(state): State<ControlState<Access, Auth>>,
+     receipt: AgentSessionAccessLevelExtractor<ViewAccessLevel, Access, Auth>,
+-) -> Result<Json<PreviewSnapshot>, PreviewError> {
++) -> Result<Json<PreviewSnapshot>, Refusal> {
+     state
+         .service
+         .get(receipt.entity_access_receipt)
+         .await
+         .map(|preview| Json(PreviewSnapshot { preview }))
++        .map_err(Refusal)
+ }
+ async fn open<Access: EntityAccessService, Auth: MacroAuthorizationService>(
+     State(state): State<ControlState<Access, Auth>>,
+     receipt: AgentSessionAccessLevelExtractor<ViewAccessLevel, Access, Auth>,
+-) -> Result<Json<Launch>, PreviewError> {
++) -> Result<Json<Launch>, Refusal> {
+     state
+         .service
+         .launch(receipt.entity_access_receipt)
+         .await
+         .map(Json)
++        .map_err(Refusal)
+ }
+ async fn stop<Access: EntityAccessService, Auth: MacroAuthorizationService>(
+     State(state): State<ControlState<Access, Auth>>,
+     receipt: AgentSessionAccessLevelExtractor<EditAccessLevel, Access, Auth>,
+-) -> Result<StatusCode, PreviewError> {
++) -> Result<StatusCode, Refusal> {
+     state.service.stop(receipt.entity_access_receipt).await?;
+     Ok(StatusCode::NO_CONTENT)
+ }
+diff --git a/crates/agents/agent_preview/inbound/src/http.rs b/crates/agents/agent_preview/inbound/src/http.rs
+index 3768ae426f5..b6915d0a758 100644
+--- a/crates/agents/agent_preview/inbound/src/http.rs
++++ b/crates/agents/agent_preview/inbound/src/http.rs
+@@ -14,14 +14,24 @@ use std::{sync::Arc, time::Duration};
+ const COOKIE: &str = "__Host-macro-preview";
+ const AUTH_PATH: &str = "/.macro-preview/auth";
+ 
+-impl IntoResponse for PreviewError {
++/// A [`PreviewError`] as the response a route answers with.
++pub(crate) struct Refusal(pub(crate) PreviewError);
++
++impl From<PreviewError> for Refusal {
++    fn from(error: PreviewError) -> Self {
++        Self(error)
++    }
++}
++
++impl IntoResponse for Refusal {
+     fn into_response(self) -> Response {
+-        let status = match self {
+-            Self::Invalid => StatusCode::BAD_REQUEST,
+-            Self::Denied => StatusCode::FORBIDDEN,
+-            Self::Offline => StatusCode::GONE,
+-            Self::Limited => StatusCode::TOO_MANY_REQUESTS,
+-            Self::Unavailable => StatusCode::BAD_GATEWAY,
++        let Self(error) = self;
++        let status = match error {
++            PreviewError::Invalid => StatusCode::BAD_REQUEST,
++            PreviewError::Denied => StatusCode::FORBIDDEN,
++            PreviewError::Offline => StatusCode::GONE,
++            PreviewError::Limited => StatusCode::TOO_MANY_REQUESTS,
++            PreviewError::Unavailable => StatusCode::BAD_GATEWAY,
+         };
+         (
+             status,
+@@ -29,7 +39,7 @@ impl IntoResponse for PreviewError {
+                 (header::CACHE_CONTROL, "no-store"),
+                 (header::REFERRER_POLICY, "no-referrer"),
+             ],
+-            self.to_string(),
++            error.to_string(),
+         )
+             .into_response()
+     }
+@@ -47,7 +57,10 @@ pub fn router(service: PreviewService) -> Router {
+ async fn handle(
+     State(service): State<PreviewService>,
+     request: Request,
+-) -> Result<Response, PreviewError> {
++) -> Result<Response, Refusal> {
++    Ok(serve(service, request).await?)
++}
++async fn serve(service: PreviewService, request: Request) -> Result<Response, PreviewError> {
+     let host = request
+         .headers()
+         .get(header::HOST)
+diff --git a/crates/agents/agent_preview/inbound/src/http/test.rs b/crates/agents/agent_preview/inbound/src/http/test.rs
+index 8f595960006..49273736435 100644
+--- a/crates/agents/agent_preview/inbound/src/http/test.rs
++++ b/crates/agents/agent_preview/inbound/src/http/test.rs
+@@ -6,6 +6,22 @@ use futures_util::StreamExt;
+ use http_body_util::BodyExt;
+ use tower::ServiceExt;
+ 
++/// A tunnel to a local listener.
++struct TcpTunnel(std::net::SocketAddr);
++#[async_trait::async_trait]
++impl agent_preview_core::ports::Tunnel for TcpTunnel {
++    async fn open(
++        &self,
++    ) -> Result<agent_preview_core::ports::Stream, agent_preview_core::PreviewError> {
++        Ok(Box::new(
++            tokio::net::TcpStream::connect(self.0)
++                .await
++                .map_err(|_| agent_preview_core::PreviewError::Unavailable)?,
++        ))
++    }
++    async fn close(&self) {}
++}
++
+ #[test]
+ fn proxy_preserves_app_cookies_but_never_forwards_gateway_credentials() {
+     let mut headers = HeaderMap::new();
+@@ -241,3 +257,195 @@ async fn non_upgraded_stream_holds_permit_and_rechecks_viewer_permission() {
+     assert_eq!(lease.requests.available_permits(), idle);
+     upstream.abort();
+ }
++
++#[tokio::test]
++async fn forwarding_admission_precedes_dial_and_holds_slots_through_body() {
++    use crate::http;
++    use agent_preview_core::ports::{PeerConnector, Stream};
++    use agent_preview_core::{PreviewError, PreviewService};
++    use axum::{Router, body::Body, routing::get};
++    use http_body_util::BodyExt;
++    use std::sync::Arc;
++    use std::sync::atomic::{AtomicUsize, Ordering};
++    use std::time::Duration;
++    use tower::ServiceExt;
++    struct CountedPeer(Arc<AtomicUsize>);
++    #[async_trait::async_trait]
++    impl PeerConnector for CountedPeer {
++        async fn connect(&self, address: std::net::SocketAddr) -> Result<Stream, PreviewError> {
++            self.0.fetch_add(1, Ordering::SeqCst);
++            Ok(Box::new(
++                tokio::net::TcpStream::connect(address).await.unwrap(),
++            ))
++        }
++    }
++    let (owner, authority, _) = fixture(2222);
++    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++    let address = listener.local_addr().unwrap();
++    owner.heartbeat(address).await.unwrap();
++    // The fixture's initial heartbeat pins its address; emulate a replica
++    // starting with its real listener rather than changing the registered address.
++    authority
++        .1
++        .0
++        .lock()
++        .unwrap()
++        .replicas
++        .get_mut(&owner.replica_for_test())
++        .unwrap()
++        .0 = address;
++    let calls = Arc::new(AtomicUsize::new(0));
++    let follower = PreviewService::new(
++        owner.settings().clone(),
++        authority.clone(),
++        Arc::new(TestEvents),
++        authority.1.clone(),
++        uuid::Uuid::now_v7(),
++        Arc::new(CountedPeer(calls.clone())),
++    )
++    .unwrap();
++    let release = Arc::new(tokio::sync::Notify::new());
++    let body_release = release.clone();
++    let upstream = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++    let upstream_addr = upstream.local_addr().unwrap();
++    let upstream_task = tokio::spawn(
++        axum::serve(
++            upstream,
++            Router::new()
++                .route(
++                    "/",
++                    get(move || {
++                        let release = body_release.clone();
++                        async move {
++                            Body::from_stream(futures_util::stream::once(async move {
++                                release.notified().await;
++                                Ok::<_, std::io::Error>(bytes::Bytes::from_static(b"streamed"))
++                            }))
++                        }
++                    }),
++                )
++                .route(
++                    "/socket",
++                    get(|ws: axum::extract::ws::WebSocketUpgrade| async {
++                        ws.on_upgrade(|mut socket| async move {
++                            while let Some(Ok(message)) = socket.recv().await {
++                                if socket.send(message).await.is_err() {
++                                    break;
++                                }
++                            }
++                        })
++                    }),
++                ),
++        )
++        .into_future(),
++    );
++    let share = follower.share(identity(), 3000).await.unwrap();
++    let lease = owner.authenticate_ssh(&share.token).await.unwrap();
++    owner
++        .register(&lease, "127.0.0.1", 1, Arc::new(TcpTunnel(upstream_addr)))
++        .unwrap();
++    owner.ready(&lease).await;
++    let launch = follower.launch(receipt(AccessLevel::View)).await.unwrap();
++    let cookie = owner
++        .redeem(&share.preview.id, &launch.ticket)
++        .await
++        .unwrap();
++    let server = tokio::spawn(axum::serve(listener, http::router(owner.clone())).into_future());
++    let app = http::router(follower.clone());
++    let request = || {
++        axum::http::Request::builder()
++            .uri("/")
++            .header("host", format!("{}.preview.test", share.preview.id))
++            .header("cookie", format!("__Host-macro-preview={cookie}"))
++            .body(Body::empty())
++            .unwrap()
++    };
++    let held = follower
++        .peer_slots_for_test()
++        .acquire_many_owned(1024)
++        .await
++        .unwrap();
++    assert_eq!(
++        app.clone().oneshot(request()).await.unwrap().status(),
++        axum::http::StatusCode::TOO_MANY_REQUESTS
++    );
++    assert_eq!(calls.load(Ordering::SeqCst), 0);
++    drop(held);
++    let mut oversized = request();
++    oversized
++        .headers_mut()
++        .insert("content-length", "16777217".parse().unwrap());
++    assert_eq!(
++        app.clone().oneshot(oversized).await.unwrap().status(),
++        axum::http::StatusCode::BAD_REQUEST
++    );
++    assert_eq!(calls.load(Ordering::SeqCst), 0);
++    let response = app.oneshot(request()).await.unwrap();
++    assert_eq!(response.status(), axum::http::StatusCode::OK);
++    assert_eq!(follower.peer_slots_for_test().available_permits(), 1023);
++    release.notify_one();
++    assert_eq!(
++        response.into_body().collect().await.unwrap().to_bytes(),
++        "streamed"
++    );
++    let all = tokio::time::timeout(
++        Duration::from_secs(3),
++        follower.peer_slots_for_test().acquire_many_owned(1024),
++    )
++    .await
++    .unwrap()
++    .unwrap();
++    drop(all);
++    use futures_util::{SinkExt, StreamExt};
++    use tokio_tungstenite::tungstenite::client::IntoClientRequest;
++    let edge = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
++    let edge_address = edge.local_addr().unwrap();
++    let edge_task = tokio::spawn(axum::serve(edge, http::router(follower.clone())).into_future());
++    let host = format!("{}.preview.test", share.preview.id);
++    let mut upgrade = format!("ws://{host}/socket").into_client_request().unwrap();
++    upgrade
++        .headers_mut()
++        .insert("origin", format!("https://{host}").parse().unwrap());
++    upgrade.headers_mut().insert(
++        "cookie",
++        format!("__Host-macro-preview={cookie}").parse().unwrap(),
++    );
++    let (mut ws, _) = tokio_tungstenite::client_async(
++        upgrade,
++        tokio::net::TcpStream::connect(edge_address).await.unwrap(),
++    )
++    .await
++    .unwrap();
++    ws.send(tokio_tungstenite::tungstenite::Message::Text(
++        "held upgrade".into(),
++    ))
++    .await
++    .unwrap();
++    assert_eq!(
++        ws.next().await.unwrap().unwrap().into_text().unwrap(),
++        "held upgrade"
++    );
++    assert_eq!(follower.peer_slots_for_test().available_permits(), 1023);
++    assert_eq!(follower.peer_upgrades_for_test().available_permits(), 127);
++    ws.close(None).await.unwrap();
++    drop(ws);
++    let requests = tokio::time::timeout(
++        Duration::from_secs(3),
++        follower.peer_slots_for_test().acquire_many_owned(1024),
++    )
++    .await
++    .unwrap()
++    .unwrap();
++    let upgrades = tokio::time::timeout(
++        Duration::from_secs(3),
++        follower.peer_upgrades_for_test().acquire_many_owned(128),
++    )
++    .await
++    .unwrap()
++    .unwrap();
++    drop(requests);
++    drop(upgrades);
++    edge_task.abort();
++    server.abort();
++    upstream_task.abort();
++}
+diff --git a/crates/agents/agent_preview/outbound/Cargo.toml b/crates/agents/agent_preview/outbound/Cargo.toml
+index db8485c2131..dc06e97ea02 100644
+--- a/crates/agents/agent_preview/outbound/Cargo.toml
++++ b/crates/agents/agent_preview/outbound/Cargo.toml
+@@ -20,6 +20,7 @@ url = { workspace = true }
+ uuid = { workspace = true, features = ["v7", "serde"] }
+ 
+ [dev-dependencies]
++agent_preview_core = { workspace = true, features = ["test-utils"] }
+ agent_preview_inbound = { workspace = true, default-features = false }
+ axum = { workspace = true, features = ["ws", "form"] }
+ entity_access = { workspace = true, features = ["ports", "inbound"] }

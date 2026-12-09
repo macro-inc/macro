@@ -45,3 +45,18 @@ fn publish_runs_when_any_platform_succeeds() {
         assert!(if_line.contains(&format!("needs.{}.result == ''success''", job_id(target))));
     }
 }
+
+#[test]
+fn every_release_carries_the_installers() {
+    let yaml = rendered_yaml();
+    let publish = yaml
+        .split("\n  publish-daemon:\n")
+        .nth(1)
+        .expect("publish-daemon job");
+    assert!(
+        publish.contains(INSTALLERS_JOB),
+        "publish waits for the installers"
+    );
+    assert!(yaml.contains("artifacts/macrod-install.sh"));
+    assert!(yaml.contains("artifacts/macrod-install.ps1"));
+}

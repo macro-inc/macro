@@ -1,8 +1,9 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import ArrowClockwiseIcon from '@icon/system/regular/arrow-clockwise.svg';
 import WarningIcon from '@icon/system/regular/warning-circle.svg';
 import { Button } from '@ui/components/Button';
-import { For } from 'solid-js';
+import { Skeleton } from '@ui/components/Skeleton';
+import { Show } from 'solid-js';
+import type { DatabaseViewState } from '../core/view-state';
 
 /** Records that could not be shown, with a way to ask again. */
 export function DatabaseLoadFailure(props: {
@@ -26,43 +27,33 @@ export function DatabaseLoadFailure(props: {
   );
 }
 
-export function TableSkeleton() {
+/** A table view's records before they arrive: the header row and a grid. */
+export function TableSkeleton(props: { toolbar?: boolean }) {
   return (
-    <div
-      class="flex-1 p-5"
-      role="status"
-      aria-label="Loading records"
-      aria-busy="true"
-    >
-      <div class="mb-4 flex gap-1.5">
-        <ListSkeleton.Bar class="h-8 w-28" />
-        <ListSkeleton.Bar class="h-8 w-20" />
-      </div>
-      <For each={[0, 1, 2, 3, 4, 5]}>
-        {() => <ListSkeleton.Bar class="mb-2 h-9 w-full rounded-lg" />}
-      </For>
-    </div>
+    <Skeleton.Table
+      label="Loading records"
+      toolbar={props.toolbar ?? false}
+      class="flex-1"
+    />
   );
 }
 
+/** A board view's lanes before its cards arrive. */
 export function BoardSkeleton() {
+  return <Skeleton.Board label="Loading board" class="flex-1" />;
+}
+
+/** The records area in the shape of the view that will draw it. */
+export function RecordsSkeleton(props: {
+  layout: DatabaseViewState['layout']['kind'];
+  toolbar?: boolean;
+}) {
   return (
-    <div
-      class="flex flex-1 gap-3 overflow-hidden p-5"
-      role="status"
-      aria-label="Loading board"
-      aria-busy="true"
+    <Show
+      when={props.layout === 'board'}
+      fallback={<TableSkeleton toolbar={props.toolbar} />}
     >
-      <For each={[0, 1, 2]}>
-        {() => (
-          <div class="flex w-70 shrink-0 flex-col gap-2">
-            <ListSkeleton.Bar class="h-6 w-24" />
-            <For each={[0, 1, 2]}>
-              {() => <ListSkeleton.Bar class="h-20 w-full rounded-xl" />}
-            </For>
-          </div>
-        )}
-      </For>
-    </div>
+      <BoardSkeleton />
+    </Show>
   );
 }

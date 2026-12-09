@@ -1,0 +1,28 @@
+[package]
+edition = "2024"
+name = "notification_inbox_core"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+attention_feed_core = { workspace = true }
+chrono = { workspace = true }
+entity_kind = { workspace = true }
+filter_ast = { workspace = true }
+item_filters = { workspace = true, default-features = true }
+macro_user_id = { workspace = true }
+model_notifications = { workspace = true }
+notification_core = { workspace = true, default-features = false }
+rootcause = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["time"] }
+tokio-util = { workspace = true }
+tracing = { workspace = true }
+uuid = { workspace = true }
+
+[dev-dependencies]
+attention_feed_core = { workspace = true, features = ["test-utils"] }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread", "test-util"] }

@@ -14,6 +14,7 @@ import type {
 import { createOwnedSlots } from '@components/app/split-layout/utils/createOwnedSlots';
 import { useHotkeyDOMScope } from '@core/hotkey/hotkeys';
 import { createBlockInstance } from '@core/orchestrator';
+import { Skeleton } from '@ui';
 import {
   createEffect,
   createSignal,
@@ -176,7 +177,9 @@ function CanvasBlockEmbedContent(props: CanvasEmbedViewProps) {
         <SplitPanelContext.Provider value={panel}>
           <Suspense
             fallback={
-              <div class="p-4 text-base text-ink-muted">Loading editor…</div>
+              <Skeleton.Root label="Loading editor" class="p-4">
+                <Skeleton.Text lines={4} size="base" />
+              </Skeleton.Root>
             }
           >
             <Dynamic component={instance.element} />

@@ -1,0 +1,1944 @@
+diff --git a/crates/billing/AGENTS.md b/crates/billing/AGENTS.md
+index 05aa6a8aef0..1c43fb03035 100644
+--- a/crates/billing/AGENTS.md
++++ b/crates/billing/AGENTS.md
+@@ -12,7 +12,7 @@ lists what this group may depend on. `cargo x deps` reports edges that break it.
+ | Crate | What it is |
+ | --- | --- |
+ | [`ai_admission`](ai_admission/AGENTS.md) | AI billing: the admission port (`AiAdmissionService`) that gates user-owned AI work, its public errors (`AiAdmissionError`, `DenyReason`) and their HTTP contract. |
+-| [`ai_billing`](ai_billing/AGENTS.md) | Part of billing: meters and charges for AI usage across the product — plan allowances, prepaid credits, and post-paid overage for AI usage, priced at provider cost (plus … |
++| [`ai_billing`](ai_billing/AGENTS.md) | AI billing facade; [core](ai_billing/core/AGENTS.md), [inbound](ai_billing/inbound/AGENTS.md), [outbound](ai_billing/outbound/AGENTS.md). |
+ | [`ai_billing/core`](ai_billing/core/AGENTS.md) (package `ai_billing_core`) | Part of `ai_billing`: the domain: models, ports and services. No I/O. |
+ | [`ai_billing/inbound`](ai_billing/inbound/AGENTS.md) (package `ai_billing_inbound`) | Part of `ai_billing`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core. |
+ | [`ai_billing/outbound`](ai_billing/outbound/AGENTS.md) (package `ai_billing_outbound`) | Part of `ai_billing`: the outbound adapters behind the core's ports: storage, queues and external clients. |
+diff --git a/crates/billing/ai_billing/AGENTS.md b/crates/billing/ai_billing/AGENTS.md
+index b243b4c6017..56f832f7bd4 100644
+--- a/crates/billing/ai_billing/AGENTS.md
++++ b/crates/billing/ai_billing/AGENTS.md
+@@ -51,7 +51,9 @@ provider cost (plus markup for overage).
+ 
+ ## Checks
+ 
+-- `cargo test -p ai_billing` (`SQLX_OFFLINE` unset).
++- Run `cargo test -p <package> --all-features` separately for `ai_billing`,
++  `ai_billing_core`, `ai_billing_inbound`, and `ai_billing_outbound`.
++  Keep `SQLX_OFFLINE` unset and use dedicated local MacroDB for adapters.
+ 
+ ## Gotchas
+ 
+diff --git a/crates/billing/ai_billing/Cargo.toml b/crates/billing/ai_billing/Cargo.toml
+index b417b074a4a..1f8139daa79 100644
+--- a/crates/billing/ai_billing/Cargo.toml
++++ b/crates/billing/ai_billing/Cargo.toml
+@@ -16,7 +16,6 @@ ai_usage = { workspace = true }
+ authentication_service_client = { workspace = true }
+ roles_and_permissions = { workspace = true, features = ["ports"] }
+ rootcause = { workspace = true }
+-serde = { workspace = true }
+ sqlx = { workspace = true }
+ thiserror = { workspace = true }
+ 
+diff --git a/crates/billing/ai_billing/core/Cargo.toml b/crates/billing/ai_billing/core/Cargo.toml
+index ece7580b35f..5989e709b85 100644
+--- a/crates/billing/ai_billing/core/Cargo.toml
++++ b/crates/billing/ai_billing/core/Cargo.toml
+@@ -5,17 +5,17 @@ publish = false
+ version = "0.1.0"
+ 
+ [features]
+-pg-admission = ["roles_and_permissions/outbound"]
++pg-admission = []
+ 
+ [dependencies]
+ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+-ai_admission = { workspace = true, default-features = false, features = ["http"] }
+-ai_usage = { workspace = true }
++ai_admission = { workspace = true, default-features = false }
++ai_usage_core = { workspace = true, default-features = false }
+ anyhow = { workspace = true }
+ chrono = { workspace = true }
+ macro_user_id = { workspace = true, features = ["schema"] }
+ macro_uuid = { workspace = true }
+-roles_and_permissions = { workspace = true, features = ["ports"] }
++roles_and_permissions_core = { workspace = true, default-features = false, features = ["ports"] }
+ serde = { workspace = true }
+ strum = { workspace = true }
+ thiserror = { workspace = true }
+@@ -23,6 +23,5 @@ tracing = { workspace = true }
+ utoipa = { workspace = true }
+ 
+ [dev-dependencies]
+-roles_and_permissions = { workspace = true, features = ["outbound"] }
+ serde_json = { workspace = true }
+ tokio = { workspace = true }
+diff --git a/crates/billing/ai_billing/core/src/admission.rs b/crates/billing/ai_billing/core/src/admission.rs
+index 4afe9e861d3..2adc9d073c7 100644
+--- a/crates/billing/ai_billing/core/src/admission.rs
++++ b/crates/billing/ai_billing/core/src/admission.rs
+@@ -1,7 +1,7 @@
+ //! Shared, snapshot-based admission for user-owned AI work. This is not a reservation.
+ 
+ use super::{AllowanceDecision, BillingService};
+-use ai_usage::{AiFeature, AiUsageEnforcement};
++use ai_usage_core::{AiFeature, AiUsageEnforcement};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use std::sync::Arc;
+ 
+diff --git a/crates/billing/ai_billing/core/src/admission/test.rs b/crates/billing/ai_billing/core/src/admission/test.rs
+index 2f580249605..e1c2dfd7f09 100644
+--- a/crates/billing/ai_billing/core/src/admission/test.rs
++++ b/crates/billing/ai_billing/core/src/admission/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+ use crate::DenyReason;
+ use crate::{Result as BillingResult, UsageSnapshot};
+-use ai_usage::domain::ports::SYSTEM_USER_ID;
++use ai_usage_core::ports::SYSTEM_USER_ID;
+ use chrono::{DateTime, Utc};
+ use std::sync::atomic::{AtomicUsize, Ordering};
+ 
+diff --git a/crates/billing/ai_billing/core/src/financial.rs b/crates/billing/ai_billing/core/src/financial.rs
+index c8a0ec2211e..56e31c1a646 100644
+--- a/crates/billing/ai_billing/core/src/financial.rs
++++ b/crates/billing/ai_billing/core/src/financial.rs
+@@ -2,9 +2,9 @@
+ //! only its acknowledged authorization permits execution. Repository transactions run
+ //! the pure policy transitions under the same payer lock as legacy settlement.
+ 
+-use ai_usage::domain::financial::*;
+-use ai_usage::domain::financial_service::validate_final_record;
+-use ai_usage::domain::ports::{FinancialFuture, InvocationFunding};
++use ai_usage_core::financial::*;
++use ai_usage_core::financial_service::validate_final_record;
++use ai_usage_core::ports::{FinancialFuture, InvocationFunding};
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ 
+@@ -135,7 +135,7 @@ pub fn funding_error(error: PolicyError) -> FinancialError {
+     }
+ }
+ 
+-/// Owning-domain facade injected into `ai_usage::FinancialUsageService`.
++/// Owning-domain facade injected into `ai_usage_core::FinancialUsageService`.
+ /// The journal pins intent before calling authorize and retries its durable handoff
+ /// after finalize. Funding writes are idempotent on invocation ID, including a lost
+ /// acknowledgement; no adapter imports another domain's outbound implementation.
+diff --git a/crates/billing/ai_billing/core/src/ledger/test.rs b/crates/billing/ai_billing/core/src/ledger/test.rs
+index 9353679b404..0153ffd80e4 100644
+--- a/crates/billing/ai_billing/core/src/ledger/test.rs
++++ b/crates/billing/ai_billing/core/src/ledger/test.rs
+@@ -723,7 +723,7 @@ fn billing_period_adopted_starts_at_the_stored_end_and_contains_now() {
+ 
+ #[test]
+ fn plan_tier_from_roles_prefers_max() {
+-    use roles_and_permissions::domain::model::RoleId;
++    use roles_and_permissions_core::model::RoleId;
+     use std::collections::HashSet;
+ 
+     let mut roles = HashSet::from([RoleId::ProfessionalSubscriber, RoleId::SubOpus]);
+diff --git a/crates/billing/ai_billing/core/src/lib.rs b/crates/billing/ai_billing/core/src/lib.rs
+index d1efafc1f59..e52acb8a866 100644
+--- a/crates/billing/ai_billing/core/src/lib.rs
++++ b/crates/billing/ai_billing/core/src/lib.rs
+@@ -19,26 +19,26 @@
+ //! ```
+ //!
+ //! None of the numbers live in code. All are mandatory Doppler values that
+-//! every host loads at startup ([`config`]) into one [`AiPricing`] and injects
+-//! into each billing component it composes ([`domain::pricing`]). Change them
++//! every host loads at startup (`ai_billing::config`) into one [`AiPricing`] and injects
++//! into each billing component it composes ([`pricing`]). Change them
+ //! in Doppler and redeploy. Usage and allowances are **cost cents**; credits,
+ //! charges, caps and packs are **customer cents**. The conversions on
+ //! [`AiPricing`] are the only place the two units meet.
+ //!
+ //! # Layout
+ //!
+-//! - [`domain`] — plan catalog, the configured pricing, the settlement ledger
++//! - `ai_billing_core` — plan catalog, the configured pricing, the settlement ledger
+ //!   (pure), ports, the service, and the reconciliation sweep that settles
+ //!   whoever nobody asked to settle.
+-//! - [`outbound`] — Postgres repos over `ai_usage` and the billing tables, the
++//! - `ai_billing_outbound` — Postgres repos over `ai_usage` and the billing tables, the
+ //!   Stripe gateway, the roles + teams entitlement resolver, the sweep's
+ //!   candidate finder, and the recorder wrapper that triggers settlement after
+ //!   usage lands.
+-//! - [`inbound`] — the axum router (summary, overage settings, credit
++//! - `ai_billing_inbound` — the axum router (summary, overage settings, credit
+ //!   checkout, internal settle) and the scheduled sweep worker.
+-//! - [`composition`] — how a host that does not own Stripe composes admission
++//! - `ai_billing::composition` — how a host that does not own Stripe composes admission
+ //!   and the settling recorder.
+-//! - [`config`] — startup configuration: the mandatory pricing values and the
++//! - `ai_billing::config` — startup configuration: the mandatory pricing values and the
+ //!   `ENABLE_AI_USAGE_BILLING` loader, the default-off policy that gates
+ //!   settlement in every environment.
+ //!
+@@ -101,3 +101,9 @@ pub use pricing::{
+ pub use service::{BillingServiceImpl, RECONCILED_CLOSED_PERIODS, SeatPlanTransition};
+ pub use sweep::{RECONCILIATION_LOOKBACK, SettlementSweep, SweepReport};
+ pub use team_seats::{BillingTeam, TeamSeat, TeamSeats};
++
++#[cfg(test)]
++extern crate self as ai_billing_core;
++#[cfg(test)]
++#[path = "../../tests/support/service_fakes.rs"]
++mod service_fakes;
+diff --git a/crates/billing/ai_billing/core/src/models.rs b/crates/billing/ai_billing/core/src/models.rs
+index e8abf3074de..8defc6f58f3 100644
+--- a/crates/billing/ai_billing/core/src/models.rs
++++ b/crates/billing/ai_billing/core/src/models.rs
+@@ -1,11 +1,11 @@
+ //! Plans, billing periods, settings, and the API-facing snapshot.
+ 
+ use super::pricing::AiPricing;
+-pub use ai_usage::NON_BILLABLE_AI_FEATURES;
++pub use ai_usage_core::NON_BILLABLE_AI_FEATURES;
+ use chrono::{DateTime, Datelike, Months, TimeZone, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+-use roles_and_permissions::domain::model::RoleId;
++use roles_and_permissions_core::model::RoleId;
+ use serde::{Deserialize, Serialize};
+ use std::collections::HashSet;
+ use thiserror::Error;
+@@ -14,7 +14,7 @@ use utoipa::ToSchema;
+ /// Whether usage past a payer's allowance is settled: prepaid credits consumed
+ /// and automatic credit reloads collected through Stripe. Hosts load it from
+ /// `ENABLE_AI_USAGE_BILLING` at startup. It is independent of quota admission
+-/// ([`AiUsageEnforcement`](ai_usage::AiUsageEnforcement)) and of the deployment
++/// ([`AiUsageEnforcement`](ai_usage_core::AiUsageEnforcement)) and of the deployment
+ /// environment.
+ #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+ pub enum AiUsageBilling {
+@@ -25,6 +25,21 @@ pub enum AiUsageBilling {
+     Enabled,
+ }
+ 
++// Deserialize the owned startup policy from the same strict boolean.
++// Environment loading remains in the facade startup configuration.
++impl<'de> serde::Deserialize<'de> for AiUsageBilling {
++    fn deserialize<D: serde::Deserializer<'de>>(
++        deserializer: D,
++    ) -> std::result::Result<Self, D::Error> {
++        let enabled = bool::deserialize(deserializer)?;
++        Ok(if enabled {
++            Self::Enabled
++        } else {
++            Self::Disabled
++        })
++    }
++}
++
+ impl AiUsageBilling {
+     /// Whether settlement is enabled.
+     pub const fn is_enabled(self) -> bool {
+diff --git a/crates/billing/ai_billing/core/src/period.rs b/crates/billing/ai_billing/core/src/period.rs
+index 6f7c3e4c0c0..44f2539c34a 100644
+--- a/crates/billing/ai_billing/core/src/period.rs
++++ b/crates/billing/ai_billing/core/src/period.rs
+@@ -2,7 +2,7 @@
+ //! operations stay outside this use case; neither roles nor calendar anchors can
+ //! authorize an allowance reset.
+ 
+-use ai_usage::domain::financial::{FinancialError, FinancialResult};
++use ai_usage_core::financial::{FinancialError, FinancialResult};
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use serde::{Deserialize, Serialize};
+diff --git a/crates/billing/ai_billing/core/src/policy.rs b/crates/billing/ai_billing/core/src/policy.rs
+index 9ff9bc5a9a2..309dbf85c8e 100644
+--- a/crates/billing/ai_billing/core/src/policy.rs
++++ b/crates/billing/ai_billing/core/src/policy.rs
+@@ -15,8 +15,8 @@
+ //! purchases or opt-in changes cannot re-fund history. Unavoidable unfunded excess is
+ //! Macro-absorbed, not debt. This module does not activate policy or change subscriptions.
+ 
+-use ai_usage::AiFeature;
+-use ai_usage::domain::financial::{
++use ai_usage_core::AiFeature;
++use ai_usage_core::financial::{
+     CentParts, CustomerMoney, FinancialError, FundingAuthorizationId, InvocationId, PublicUsage,
+ };
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/billing/ai_billing/core/src/ports.rs b/crates/billing/ai_billing/core/src/ports.rs
+index c7c4e965703..63c292c558a 100644
+--- a/crates/billing/ai_billing/core/src/ports.rs
++++ b/crates/billing/ai_billing/core/src/ports.rs
+@@ -10,11 +10,11 @@ use super::models::{
+     SeatUsage, SubscriptionScope, UsageSnapshot,
+ };
+ use super::policy::UsageAllocation;
+-use ai_usage::domain::financial::{
++use ai_usage_core::financial::{
+     BeginInvocation, FundingAuthorization, InvocationId, InvocationRecord, PendingInvocations,
+     RateSnapshot,
+ };
+-use ai_usage::domain::ports::FinancialFuture;
++use ai_usage_core::ports::FinancialFuture;
+ use chrono::{DateTime, Utc};
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+@@ -320,7 +320,7 @@ pub trait BillingRepo: Send + Sync + 'static {
+     /// pending overage charge. `chargeable_customer_cents` is the period's
+     /// cumulative usage beyond each seat's own allowance, already converted to
+     /// customer cents at the overage markup
+-    /// ([`extra_customer_cents`](super::pricing::extra_customer_cents)). The
++    /// ([`extra_customer_cents`](super::pricing::AiPricing::extra_customer_cents)). The
+     /// overage policy is read inside the lock, with `charge_threshold_cents` and
+     /// `period_ended` taken from `policy`.
+     ///
+@@ -639,7 +639,7 @@ impl SettlementTrigger for NoOpSettlementTrigger {
+ ///
+ /// Admission and aggregate settlement here retain legacy semantics. Activated
+ /// public-allowance traffic must instead use the awaited financial funding port
+-/// (`ai_usage::domain::ports::InvocationFunding`) backed by the reservation and
++/// (`ai_usage_core::ports::InvocationFunding`) backed by the reservation and
+ /// allocation rules in [`super::policy`]. It must never also enter legacy settlement.
+ pub trait BillingService: Send + Sync + 'static {
+     /// Apply a verified transition. Only a new highest plan in the billing
+diff --git a/crates/billing/ai_billing/core/src/pricing.rs b/crates/billing/ai_billing/core/src/pricing.rs
+index ff4a7694b21..26fd6a9aaf7 100644
+--- a/crates/billing/ai_billing/core/src/pricing.rs
++++ b/crates/billing/ai_billing/core/src/pricing.rs
+@@ -11,7 +11,7 @@
+ //! `AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS`, `AI_USAGE_INCLUDED_ALLOWANCE_CENTS`
+ //! (Premium), `AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS` and
+ //! `AI_USAGE_OVERAGE_MARKUP_PERCENT` from Doppler at startup (see
+-//! [`crate::config`]) and injects one [`AiPricing`] into each billing component
++//! `ai_billing::config`) and injects one [`AiPricing`] into each billing component
+ //! it composes. Change the values in Doppler and redeploy to change pricing.
+ //! The exact-money public-allowance policy in [`super::policy`] derives its
+ //! figures from the same values, so the ledger and that policy can never
+@@ -21,8 +21,32 @@
+ mod test;
+ 
+ use super::models::PlanTier;
++use serde::de::Error as _;
+ use thiserror::Error;
+ 
++/// Doppler key for the overage markup.
++pub const AI_USAGE_OVERAGE_MARKUP_PERCENT: &str = "AI_USAGE_OVERAGE_MARKUP_PERCENT";
++
++// The pricing newtypes deserialize from the raw Doppler number. MacroConfig
++// parses the string value as an integer; anything malformed or out of range
++// fails config loading, and so startup. The same allowance type backs every
++// plan's key, so the message names the kind of value rather than one key.
++impl<'de> serde::Deserialize<'de> for IncludedAllowanceCents {
++    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
++        let cents = i64::deserialize(deserializer)?;
++        Self::new(cents).map_err(|error| D::Error::custom(format!("AI usage allowance: {error}")))
++    }
++}
++
++impl<'de> serde::Deserialize<'de> for OverageMarkupPercent {
++    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
++        let percent = i64::deserialize(deserializer)?;
++        Self::new(percent).map_err(|error| {
++            D::Error::custom(format!("{AI_USAGE_OVERAGE_MARKUP_PERCENT}: {error}"))
++        })
++    }
++}
++
+ /// Why a pricing value was refused.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq, Error)]
+ pub enum PricingError {
+diff --git a/crates/billing/ai_billing/core/src/pricing/test.rs b/crates/billing/ai_billing/core/src/pricing/test.rs
+index b19332faf64..d4e75a8f97f 100644
+--- a/crates/billing/ai_billing/core/src/pricing/test.rs
++++ b/crates/billing/ai_billing/core/src/pricing/test.rs
+@@ -133,7 +133,7 @@ fn covered_cost_is_the_exact_inverse_of_the_markup() {
+ #[test]
+ fn pricing_feeds_the_exact_money_policy() {
+     use crate::policy::included_public_usage;
+-    use ai_usage::domain::financial::{CustomerMoney, PublicUsage};
++    use ai_usage_core::financial::{CustomerMoney, PublicUsage};
+ 
+     let pricing = AiPricing::testing();
+     let public_units_per_cent = CustomerMoney::UNITS_PER_CENT / 100;
+diff --git a/crates/billing/ai_billing/core/src/service.rs b/crates/billing/ai_billing/core/src/service.rs
+index d270b245521..50dd106e295 100644
+--- a/crates/billing/ai_billing/core/src/service.rs
++++ b/crates/billing/ai_billing/core/src/service.rs
+@@ -20,7 +20,7 @@ use super::ports::{
+     InvoicePayment, InvoiceVoid, PaymentGateway, PendingReload, PurchaseReservation, UsageReader,
+ };
+ use super::pricing::AiPricing;
+-use ai_usage::AiUsageEnforcement;
++use ai_usage_core::AiUsageEnforcement;
+ use chrono::{DateTime, Utc};
+ use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
+ use macro_uuid::Uuid;
+diff --git a/crates/billing/ai_billing/core/src/service/test.rs b/crates/billing/ai_billing/core/src/service/test.rs
+index 5530e168ff0..0d5fcdbcc2e 100644
+--- a/crates/billing/ai_billing/core/src/service/test.rs
++++ b/crates/billing/ai_billing/core/src/service/test.rs
+@@ -6,86 +6,16 @@ use crate::models::{
+     PeriodAllowance, PeriodLedger, PlanTier, SeatGeneration,
+ };
+ use crate::ports::{
+-    CreditReloadRequest, OverageChargeRequest, PendingCharge, PendingReload, PurchaseReservation,
+-    ResolvedReload, SettlementOutcome,
++    PendingCharge, PendingReload, PurchaseReservation, ResolvedReload, SettlementOutcome,
++};
++use crate::service_fakes::{
++    FakeEntitlements, FakePayments, PayOutcome, PeriodReply, VoidOutcome, user,
+ };
+ use chrono::TimeZone;
+-use macro_user_id::cowlike::CowLike;
+ use macro_uuid::Uuid;
+ use std::collections::HashMap;
+ use std::sync::{Arc, Mutex};
+ 
+-fn user(email: &str) -> MacroUserIdStr<'static> {
+-    MacroUserIdStr::try_from(format!("macro|{email}")).unwrap()
+-}
+-
+-#[derive(Clone, Default)]
+-struct FakeEntitlements {
+-    by_user: Arc<Mutex<HashMap<String, Entitlement>>>,
+-    customers: Arc<Mutex<HashMap<String, String>>>,
+-    payers: Arc<Mutex<HashMap<Uuid, MacroUserIdStr<'static>>>>,
+-    fail_entitlement: Arc<Mutex<bool>>,
+-}
+-
+-impl FakeEntitlements {
+-    fn with(self, ent: Entitlement) -> Self {
+-        self.set(ent);
+-        self
+-    }
+-    fn set(&self, ent: Entitlement) {
+-        let mut by_user = self.by_user.lock().unwrap();
+-        for (index, user) in ent.billed_users.iter().enumerate() {
+-            let mut resolved = ent.clone();
+-            resolved.tier = ent.seat_tiers.get(index).copied().unwrap_or(ent.tier);
+-            resolved.scope = match &ent.scope {
+-                PayerScope::TeamOwner { team_id } | PayerScope::TeamMember { team_id } => {
+-                    if user.as_ref() == ent.payer.as_ref() {
+-                        PayerScope::TeamOwner { team_id: *team_id }
+-                    } else {
+-                        PayerScope::TeamMember { team_id: *team_id }
+-                    }
+-                }
+-                PayerScope::Personal => PayerScope::Personal,
+-            };
+-            by_user.insert(user.to_string(), resolved);
+-        }
+-    }
+-    fn with_customer(self, u: &MacroUserIdStr<'_>, customer: &str) -> Self {
+-        self.customers
+-            .lock()
+-            .unwrap()
+-            .insert(u.to_string(), customer.to_string());
+-        self
+-    }
+-    fn payer_for_team(self, team_id: Uuid, payer: MacroUserIdStr<'static>) -> Self {
+-        self.payers.lock().unwrap().insert(team_id, payer);
+-        self
+-    }
+-}
+-
+-impl EntitlementSource for FakeEntitlements {
+-    async fn entitlement(&self, user: &MacroUserIdStr<'_>) -> Result<Entitlement> {
+-        if *self.fail_entitlement.lock().unwrap() {
+-            return Err(BillingError::Entitlement(anyhow::anyhow!(
+-                "roles unavailable"
+-            )));
+-        }
+-        Ok(self
+-            .by_user
+-            .lock()
+-            .unwrap()
+-            .get(user.as_ref())
+-            .cloned()
+-            .unwrap_or_else(|| Entitlement::personal(user.clone().into_owned(), PlanTier::Free)))
+-    }
+-    async fn stripe_customer_id(&self, user: &MacroUserIdStr<'_>) -> Result<Option<String>> {
+-        Ok(self.customers.lock().unwrap().get(user.as_ref()).cloned())
+-    }
+-    async fn team_payer(&self, team_id: Uuid) -> Result<Option<MacroUserIdStr<'static>>> {
+-        Ok(self.payers.lock().unwrap().get(&team_id).cloned())
+-    }
+-}
+-
+ #[derive(Clone, Default)]
+ struct FakeUsage {
+     cents: Arc<Mutex<i64>>,
+@@ -793,169 +723,6 @@ impl BillingRepo for FakeRepo {
+     }
+ }
+ 
+-/// How the fake provider answers the next payment attempts.
+-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+-enum PayOutcome {
+-    #[default]
+-    Paid,
+-    /// Card declined: the invoice stays open for Stripe's retries.
+-    Declined,
+-    /// The card needs 3-D Secure: the invoice stays open.
+-    AuthenticationRequired,
+-    /// The invoice was voided in Stripe.
+-    Uncollectible,
+-    /// The provider could not be reached.
+-    Error,
+-}
+-
+-#[derive(Debug, Clone, Copy, Default)]
+-enum PeriodReply {
+-    #[default]
+-    Missing,
+-    Found(BillingPeriod),
+-    Failed,
+-}
+-
+-#[derive(Clone, Default)]
+-struct FakePayments {
+-    fail_open: Arc<Mutex<bool>>,
+-    pay_outcome: Arc<Mutex<PayOutcome>>,
+-    checkouts: Arc<Mutex<Vec<CreditCheckoutRequest>>>,
+-    opened: Arc<Mutex<Vec<OverageChargeRequest>>>,
+-    opened_reloads: Arc<Mutex<Vec<CreditReloadRequest>>>,
+-    payments: Arc<Mutex<Vec<(Uuid, String)>>>,
+-    period_reply: Arc<Mutex<PeriodReply>>,
+-    period_requests: Arc<Mutex<Vec<(String, SubscriptionScope)>>>,
+-    no_card: Arc<Mutex<bool>>,
+-    voided: Arc<Mutex<Vec<String>>>,
+-    /// Outcomes for the next payment attempts, before `pay_outcome` applies.
+-    pay_queue: Arc<Mutex<std::collections::VecDeque<PayOutcome>>>,
+-    void_outcome: Arc<Mutex<VoidOutcome>>,
+-}
+-
+-/// How the fake provider answers a request to void an invoice.
+-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+-enum VoidOutcome {
+-    #[default]
+-    Voided,
+-    /// Stripe collected the invoice before it could be voided.
+-    AlreadyPaid,
+-    /// The provider could not be reached.
+-    Error,
+-}
+-
+-impl FakePayments {
+-    fn queue_pay(&self, outcomes: &[PayOutcome]) {
+-        self.pay_queue.lock().unwrap().extend(outcomes);
+-    }
+-    fn set_void(&self, outcome: VoidOutcome) {
+-        *self.void_outcome.lock().unwrap() = outcome;
+-    }
+-    fn restore_card(&self) {
+-        *self.no_card.lock().unwrap() = false;
+-    }
+-    fn voided(&self) -> Vec<String> {
+-        self.voided.lock().unwrap().clone()
+-    }
+-    fn remove_card(&self) {
+-        *self.no_card.lock().unwrap() = true;
+-    }
+-    fn set_pay(&self, outcome: PayOutcome) {
+-        *self.pay_outcome.lock().unwrap() = outcome;
+-    }
+-    fn set_period(&self, reply: PeriodReply) {
+-        *self.period_reply.lock().unwrap() = reply;
+-    }
+-    fn period_requests(&self) -> Vec<(String, SubscriptionScope)> {
+-        self.period_requests.lock().unwrap().clone()
+-    }
+-    fn opened(&self) -> Vec<OverageChargeRequest> {
+-        self.opened.lock().unwrap().clone()
+-    }
+-    fn opened_reloads(&self) -> Vec<CreditReloadRequest> {
+-        self.opened_reloads.lock().unwrap().clone()
+-    }
+-    fn payments(&self) -> Vec<(Uuid, String)> {
+-        self.payments.lock().unwrap().clone()
+-    }
+-}
+-
+-impl PaymentGateway for FakePayments {
+-    async fn create_credit_checkout(&self, request: CreditCheckoutRequest) -> Result<String> {
+-        self.checkouts.lock().unwrap().push(request);
+-        Ok("https://checkout.stripe.test/session".to_string())
+-    }
+-    async fn open_overage_invoice(&self, request: OverageChargeRequest) -> Result<String> {
+-        if *self.fail_open.lock().unwrap() {
+-            return Err(BillingError::Payment(anyhow::anyhow!("stripe unavailable")));
+-        }
+-        let invoice = format!("in_{}", request.charge_id);
+-        self.opened.lock().unwrap().push(request);
+-        Ok(invoice)
+-    }
+-    async fn open_credit_reload_invoice(&self, request: CreditReloadRequest) -> Result<String> {
+-        if *self.fail_open.lock().unwrap() {
+-            return Err(BillingError::Payment(anyhow::anyhow!("stripe unavailable")));
+-        }
+-        let invoice = format!("in_{}", request.reload_id);
+-        self.opened_reloads.lock().unwrap().push(request);
+-        Ok(invoice)
+-    }
+-    async fn pay_overage_invoice(
+-        &self,
+-        charge_id: Uuid,
+-        invoice_id: &str,
+-        _scope: SubscriptionScope,
+-    ) -> Result<InvoicePayment> {
+-        self.payments
+-            .lock()
+-            .unwrap()
+-            .push((charge_id, invoice_id.to_string()));
+-        let queued = self.pay_queue.lock().unwrap().pop_front();
+-        match queued.unwrap_or(*self.pay_outcome.lock().unwrap()) {
+-            PayOutcome::Paid => Ok(InvoicePayment::Paid),
+-            PayOutcome::Declined => Ok(InvoicePayment::Declined),
+-            PayOutcome::AuthenticationRequired => Ok(InvoicePayment::AuthenticationRequired),
+-            PayOutcome::Uncollectible => Ok(InvoicePayment::Uncollectible),
+-            PayOutcome::Error => Err(BillingError::Payment(anyhow::anyhow!("card declined"))),
+-        }
+-    }
+-    async fn void_credit_invoice(&self, invoice_id: &str) -> Result<InvoiceVoid> {
+-        match *self.void_outcome.lock().unwrap() {
+-            VoidOutcome::Voided => {
+-                self.voided.lock().unwrap().push(invoice_id.to_string());
+-                Ok(InvoiceVoid::Voided)
+-            }
+-            VoidOutcome::AlreadyPaid => Ok(InvoiceVoid::Paid),
+-            VoidOutcome::Error => Err(BillingError::Payment(anyhow::anyhow!("stripe unavailable"))),
+-        }
+-    }
+-    async fn has_payment_method(
+-        &self,
+-        _customer_id: &str,
+-        _scope: SubscriptionScope,
+-    ) -> Result<bool> {
+-        Ok(!*self.no_card.lock().unwrap())
+-    }
+-    async fn subscription_period(
+-        &self,
+-        customer_id: &str,
+-        scope: SubscriptionScope,
+-    ) -> Result<Option<BillingPeriod>> {
+-        self.period_requests
+-            .lock()
+-            .unwrap()
+-            .push((customer_id.to_string(), scope));
+-        match *self.period_reply.lock().unwrap() {
+-            PeriodReply::Missing => Ok(None),
+-            PeriodReply::Found(period) => Ok(Some(period)),
+-            PeriodReply::Failed => {
+-                Err(BillingError::Payment(anyhow::anyhow!("stripe unavailable")))
+-            }
+-        }
+-    }
+-}
+-
+ #[derive(Default)]
+ struct FakePeriodSync(Mutex<Vec<SubscriptionPeriod>>);
+ 
+@@ -3581,114 +3348,4 @@ fn prior_overage_remains_covered_separately_from_the_reset_max_allowance() {
+     assert_eq!(chargeable_cost_cents(&seats, &usage), 700);
+ }
+ 
+-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
+-async fn all_plan_upgrades_reset_the_real_snapshot_and_gate(pool: sqlx::PgPool) {
+-    for (from, to) in [
+-        (PlanTier::Free, PlanTier::Premium),
+-        (PlanTier::Free, PlanTier::Max),
+-        (PlanTier::Premium, PlanTier::Max),
+-    ] {
+-        assert_upgrade_resets_snapshot_and_gate(pool.clone(), from, to).await;
+-    }
+-}
+-
+-async fn assert_upgrade_resets_snapshot_and_gate(pool: sqlx::PgPool, from: PlanTier, to: PlanTier) {
+-    use crate::plan_change::PlanChange;
+-    use ai_billing_outbound::{PgBillingRepo, PgUsageReader};
+-    use ai_usage::outbound::PgUsageRepo;
+-    use ai_usage::{
+-        AiFeature, CompletionUsage, ModelPricing, Price, Usage, UsageAmount, UsageRepo,
+-    };
+-    let payer = user(&format!("upgrade-{from:?}-{to:?}@x.com"));
+-    let ents = FakeEntitlements::default().with(Entitlement::personal(payer.clone(), from));
+-    let pricing = AiPricing::testing();
+-    let svc = BillingServiceImpl::new(
+-        ents.clone(),
+-        PgUsageReader::new(pool.clone()),
+-        PgBillingRepo::new(pool.clone(), pricing),
+-        FakePayments::default(),
+-        pricing,
+-    )
+-    .with_enforcement(AiUsageEnforcement::Enabled);
+-    // PostgreSQL stores timestamps at microsecond precision.
+-    let now = DateTime::from_timestamp_micros(Utc::now().timestamp_micros()).unwrap();
+-    let period = BillingPeriod {
+-        start: now - chrono::Duration::days(1),
+-        end: now + chrono::Duration::days(29),
+-    };
+-    svc.sync_period(&payer, period.start, period.end, None)
+-        .await
+-        .unwrap();
+-    let usage_repo = PgUsageRepo::new(pool.clone());
+-    let mut usage = CompletionUsage {
+-        feature: AiFeature::Chat,
+-        user: payer.clone(),
+-        entity: None,
+-        agent_api_key_id: None,
+-        agent_session_id: None,
+-        cost: Usage {
+-            amount: UsageAmount::Tokens {
+-                input: 1_000_000,
+-                output: 0,
+-                cache_read: 0,
+-                cache_write: 0,
+-            },
+-            model: "upgrade-test".into(),
+-            price: Some(Price {
+-                pricing: ModelPricing::Tokens {
+-                    input: 20.0,
+-                    output: 0.0,
+-                    cache_read: None,
+-                    cache_write: None,
+-                },
+-                total: 20.0,
+-            }),
+-            created_at: now - chrono::Duration::seconds(1),
+-        },
+-    };
+-    usage_repo.insert_usage(&usage, true).await.unwrap();
+-    // Usage writes use the database clock, so place this fixture explicitly.
+-    sqlx::query!("UPDATE ai_usage SET created_at = $2 WHERE id = (SELECT id FROM ai_usage WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1)", payer.as_ref(), usage.cost.created_at)
+-        .execute(&pool).await.unwrap();
+-    assert_eq!(svc.snapshot(&payer).await.unwrap().used_cents, 2_000);
+-    assert!(matches!(
+-        svc.check_allowance(&payer).await.unwrap(),
+-        AllowanceDecision::Deny(_)
+-    ));
+-    ents.set(Entitlement::personal(payer.clone(), to));
+-    let change = PlanChange {
+-        from,
+-        to,
+-        at: now,
+-        period,
+-    };
+-    BillingService::change_plan(&svc, &payer, change)
+-        .await
+-        .unwrap();
+-    let snapshot = svc.snapshot(&payer).await.unwrap();
+-    assert_eq!(snapshot.used_cents, 0);
+-    assert_eq!(
+-        snapshot.included_cents,
+-        to.included_ai_cents_per_seat(pricing)
+-    );
+-    assert_eq!(
+-        (snapshot.period_start, snapshot.period_end),
+-        (period.start, period.end)
+-    );
+-    assert!(matches!(
+-        svc.check_allowance(&payer).await.unwrap(),
+-        AllowanceDecision::Allow
+-    ));
+-    usage.cost.created_at = now;
+-    usage.cost.price.as_mut().unwrap().total = 2.0;
+-    usage_repo.insert_usage(&usage, true).await.unwrap();
+-    // Usage writes use the database clock, so place this fixture explicitly.
+-    sqlx::query!("UPDATE ai_usage SET created_at = $2 WHERE id = (SELECT id FROM ai_usage WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1)", payer.as_ref(), usage.cost.created_at)
+-        .execute(&pool).await.unwrap();
+-    BillingService::change_plan(&svc, &payer, change)
+-        .await
+-        .unwrap();
+-    assert_eq!(svc.snapshot(&payer).await.unwrap().used_cents, 200);
+-}
+-
+ fn purchase_team(monthly_limit: Option<i64>) -> (Service, FakeRepo, FakePayments) {
+diff --git a/crates/billing/ai_billing/inbound/src/axum_router/test.rs b/crates/billing/ai_billing/inbound/src/axum_router/test.rs
+index e950e7b1cc6..e1c6955ff1b 100644
+--- a/crates/billing/ai_billing/inbound/src/axum_router/test.rs
++++ b/crates/billing/ai_billing/inbound/src/axum_router/test.rs
+@@ -4,7 +4,7 @@ use super::{
+ };
+ use ai_billing_core::{
+     AUTO_RELOAD_DEFAULT_MINIMUM_CENTS, AUTO_RELOAD_DEFAULT_TARGET_CENTS,
+-    AUTO_RELOAD_TARGET_MAX_CENTS, AiPricing, AutoReloadThresholds, PlanTier, SubscriptionScope,
++    AUTO_RELOAD_TARGET_MAX_CENTS, AutoReloadThresholds, PlanTier, SubscriptionScope,
+ };
+ use axum::extract::{Query, State};
+ use macro_uuid::Uuid;
+@@ -57,7 +57,7 @@ fn return_urls_must_be_https_on_the_calling_origin() {
+ 
+ #[tokio::test]
+ async fn plan_catalog_lists_every_tier_and_marks_the_purchasable_ones() {
+-    let pricing = AiPricing::testing();
++    let pricing = crate::pricing_fixture::pricing();
+     let catalog = get_plans_handler(State(pricing)).await.0;
+     let summary = catalog
+         .plans
+diff --git a/crates/billing/ai_billing/inbound/src/lib.rs b/crates/billing/ai_billing/inbound/src/lib.rs
+index ff083c1275d..705828e855e 100644
+--- a/crates/billing/ai_billing/inbound/src/lib.rs
++++ b/crates/billing/ai_billing/inbound/src/lib.rs
+@@ -11,3 +11,7 @@ pub use axum_router::{AiBillingRouterState, ai_billing_router};
+ pub use sweep_worker::{
+     SETTLEMENT_SWEEP_INITIAL_DELAY, SETTLEMENT_SWEEP_INTERVAL, run_settlement_sweep,
+ };
++
++#[cfg(test)]
++#[path = "../../tests/support/pricing.rs"]
++mod pricing_fixture;
+diff --git a/crates/billing/ai_billing/outbound/src/lib.rs b/crates/billing/ai_billing/outbound/src/lib.rs
+index e1ecd4b836f..7e075e8c9dd 100644
+--- a/crates/billing/ai_billing/outbound/src/lib.rs
++++ b/crates/billing/ai_billing/outbound/src/lib.rs
+@@ -26,3 +26,17 @@ pub use pg_settlement_candidates::PgSettlementCandidates;
+ pub use pg_usage_reader::PgUsageReader;
+ pub use settling_recorder::SettlingUsageRecorder;
+ pub use stripe_gateway::{NoOpPaymentGateway, StripePaymentGateway};
++
++#[cfg(test)]
++#[path = "../../tests/support/service_fakes.rs"]
++#[expect(
++    dead_code,
++    reason = "Shared core fixtures expose modes used by the domain suites"
++)]
++mod service_fakes;
++#[cfg(test)]
++mod test;
++
++#[cfg(test)]
++#[path = "../../tests/support/pricing.rs"]
++mod pricing_fixture;
+diff --git a/crates/billing/ai_billing/outbound/src/pg_billing_repo/test.rs b/crates/billing/ai_billing/outbound/src/pg_billing_repo/test.rs
+index 58420fa48c6..ebe3dc82a21 100644
+--- a/crates/billing/ai_billing/outbound/src/pg_billing_repo/test.rs
++++ b/crates/billing/ai_billing/outbound/src/pg_billing_repo/test.rs
+@@ -9,7 +9,7 @@ fn payer() -> MacroUserIdStr<'static> {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn legacy_anchor_accepts_end_corrections_but_not_stale_or_overlapping_starts(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let start = DateTime::from_timestamp(1_800_000_000, 0).unwrap();
+     let end = start + chrono::Duration::days(30);
+     repo.set_period(&payer(), start, end).await.unwrap();
+@@ -71,7 +71,7 @@ async fn charge_rows(pool: &PgPool) -> i64 {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn settings_default_and_roundtrip(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     assert_eq!(
+         repo.settings(&payer()).await.unwrap(),
+         BillingSettings::default()
+@@ -120,7 +120,7 @@ async fn settings_default_and_roundtrip(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn credit_purchases_are_idempotent_on_stripe_reference(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     assert!(
+         repo.record_credit_purchase(&payer(), 2_500, "cs_a")
+             .await
+@@ -142,7 +142,7 @@ async fn credit_purchases_are_idempotent_on_stripe_reference(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn settlement_consumes_credits_then_reserves_overage(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let period_start = Utc::now() - chrono::Duration::days(10);
+     repo.record_credit_purchase(&payer(), 500, "cs_1")
+         .await
+@@ -205,7 +205,7 @@ async fn settlement_consumes_credits_then_reserves_overage(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn invoice_webhooks_apply_out_of_order_without_unpaying(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let period_start = Utc::now() - chrono::Duration::days(10);
+     repo.update_overage(&payer(), true, 10_000).await.unwrap();
+     let pending = repo
+@@ -270,7 +270,7 @@ async fn invoice_webhooks_apply_out_of_order_without_unpaying(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn settlement_retries_a_failed_charge_instead_of_reserving_a_new_one(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let period_start = Utc::now() - chrono::Duration::days(10);
+     repo.update_overage(&payer(), true, 10_000).await.unwrap();
+ 
+@@ -315,7 +315,7 @@ async fn settlement_retries_a_failed_charge_instead_of_reserving_a_new_one(pool:
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn credits_can_replace_a_failed_charge_that_was_never_invoiced(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let period_start = Utc::now() - chrono::Duration::days(10);
+     repo.update_overage(&payer(), true, 10_000).await.unwrap();
+ 
+@@ -352,7 +352,7 @@ async fn credits_can_replace_a_failed_charge_that_was_never_invoiced(pool: PgPoo
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn credits_do_not_replace_a_failed_charge_with_a_collectible_invoice(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let period_start = Utc::now() - chrono::Duration::days(10);
+     repo.update_overage(&payer(), true, 10_000).await.unwrap();
+ 
+@@ -401,7 +401,7 @@ async fn credits_do_not_replace_a_failed_charge_with_a_collectible_invoice(pool:
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn settlement_collects_a_reservation_whose_collector_died(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let period_start = Utc::now() - chrono::Duration::days(10);
+     repo.update_overage(&payer(), true, 10_000).await.unwrap();
+ 
+@@ -440,7 +440,7 @@ async fn settlement_collects_a_reservation_whose_collector_died(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn settlement_uses_stored_overage_policy_and_flushes_at_period_end(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let period_start = Utc::now() - chrono::Duration::days(40);
+     repo.update_overage(&payer(), true, 600).await.unwrap();
+ 
+@@ -470,7 +470,7 @@ async fn settlement_uses_stored_overage_policy_and_flushes_at_period_end(pool: P
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn frozen_period_starts_lists_the_payers_periods_in_the_window(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let payer = payer();
+     let other = MacroUserIdStr::try_from("macro|other@example.com".to_string()).unwrap();
+     let now = Utc::now()
+@@ -536,7 +536,7 @@ async fn frozen_period_starts_lists_the_payers_periods_in_the_window(pool: PgPoo
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn period_allowance_roundtrips_and_upserts_per_period(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let payer = payer();
+     let now = Utc::now()
+         .duration_trunc(chrono::Duration::microseconds(1))
+@@ -667,7 +667,7 @@ async fn reload_rows(pool: &PgPool) -> i64 {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn auto_reload_defaults_when_no_account_row_exists(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let settings = repo.settings(&payer()).await.unwrap();
+     assert_eq!(
+         settings.auto_reload,
+@@ -695,7 +695,7 @@ async fn auto_reload_defaults_when_no_account_row_exists(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn update_auto_reload_persists_thresholds_and_clears_both_suspensions(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     repo.suspend_overage(&payer()).await.unwrap();
+     repo.suspend_auto_reload(&payer()).await.unwrap();
+     let suspended = repo.settings(&payer()).await.unwrap();
+@@ -740,7 +740,7 @@ async fn update_auto_reload_persists_thresholds_and_clears_both_suspensions(pool
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn reserve_credit_reload_requires_opt_in_and_unsuspended_reloads(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let period_start = now - chrono::Duration::days(10);
+     repo.record_credit_purchase(&payer(), 500, "cs_1")
+@@ -786,7 +786,7 @@ async fn reserve_credit_reload_requires_opt_in_and_unsuspended_reloads(pool: PgP
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn reserve_credit_reload_subtracts_usage_the_settlement_will_consume(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let period_start = now - chrono::Duration::days(10);
+     enable_auto_reload(&repo, &thresholds(None)).await;
+@@ -824,7 +824,7 @@ async fn reserve_credit_reload_subtracts_usage_the_settlement_will_consume(pool:
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn reserve_credit_reload_honors_the_monthly_limit_including_pending_rows(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let period_start = now - chrono::Duration::days(10);
+     enable_auto_reload(&repo, &thresholds(Some(12_000))).await;
+@@ -913,7 +913,7 @@ async fn reserve_credit_reload_honors_the_monthly_limit_including_pending_rows(p
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn reserve_credit_reload_waits_for_a_pending_reload_but_recovers_an_orphan(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let period_start = now - chrono::Duration::days(10);
+     enable_auto_reload(&repo, &thresholds(None)).await;
+@@ -969,7 +969,7 @@ async fn reserve_credit_reload_waits_for_a_pending_reload_but_recovers_an_orphan
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn reserve_credit_reload_retries_a_failed_reload_on_its_open_invoice(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let period_start = now - chrono::Duration::days(10);
+     enable_auto_reload(&repo, &thresholds(Some(12_000))).await;
+@@ -1040,7 +1040,7 @@ async fn reserve_credit_reload_retries_a_failed_reload_on_its_open_invoice(pool:
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn credit_reloads_are_idempotent_on_the_invoice(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     assert!(
+         repo.record_credit_reload(&payer(), 9_500, "in_1", CreditReloadKind::Automatic)
+             .await
+@@ -1067,7 +1067,7 @@ async fn credit_reloads_are_idempotent_on_the_invoice(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn reload_invoice_webhooks_resolve_once_and_never_unpay(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let period_start = now - chrono::Duration::days(10);
+     enable_auto_reload(&repo, &thresholds(None)).await;
+@@ -1127,7 +1127,7 @@ async fn reload_invoice_webhooks_resolve_once_and_never_unpay(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn reload_invoice_credit_write_failure_leaves_paid_webhook_retryable(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     enable_auto_reload(&repo, &thresholds(None)).await;
+     let reserved = repo
+@@ -1185,7 +1185,7 @@ async fn reload_invoice_credit_write_failure_leaves_paid_webhook_retryable(pool:
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn reload_invoice_webhook_deduplicates_credits_booked_by_collector(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     enable_auto_reload(&repo, &thresholds(None)).await;
+     let reserved = repo
+@@ -1223,7 +1223,7 @@ async fn reload_invoice_webhook_deduplicates_credits_booked_by_collector(pool: P
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn suspend_auto_reload_keeps_the_first_timestamp(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     repo.suspend_auto_reload(&payer()).await.unwrap();
+     let first = repo
+         .settings(&payer())
+@@ -1285,7 +1285,7 @@ async fn seat_generation(pool: &PgPool, payer: &str) -> Option<i64> {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn release_open_seat_removes_the_middle_pair_and_leaves_the_closed_row(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let payer = payer();
+     let now = Utc::now();
+     let open_start = (now - chrono::Duration::days(1))
+@@ -1402,7 +1402,7 @@ async fn release_open_seat_removes_the_middle_pair_and_leaves_the_closed_row(poo
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn store_open_allowance_does_not_write_a_stale_generation(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let open = BillingPeriod {
+         start: (now - chrono::Duration::days(1))
+@@ -1481,7 +1481,7 @@ async fn store_open_allowance_does_not_write_a_stale_generation(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn release_open_seat_without_an_allowance_row_bumps_generation(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let open = BillingPeriod {
+         start: (now - chrono::Duration::days(1))
+@@ -1528,7 +1528,7 @@ async fn release_open_seat_without_an_allowance_row_bumps_generation(pool: PgPoo
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn rows_frozen_before_the_cost_column_read_as_the_current_allowance(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let payer = payer();
+     let member = MacroUserIdStr::try_from("macro|member@example.com".to_string()).unwrap();
+     let users = vec![payer.as_ref().to_string(), member.as_ref().to_string()];
+@@ -1581,11 +1581,11 @@ async fn rows_frozen_before_the_cost_column_read_as_the_current_allowance(pool:
+             vec![
+                 SeatAllowance {
+                     user: payer.clone(),
+-                    included_cents: AiPricing::testing().included_allowance_cents(),
++                    included_cents: crate::pricing_fixture::pricing().included_allowance_cents(),
+                 },
+                 SeatAllowance {
+                     user: member.clone(),
+-                    included_cents: AiPricing::testing().included_allowance_cents(),
++                    included_cents: crate::pricing_fixture::pricing().included_allowance_cents(),
+                 },
+             ]
+         );
+@@ -1610,7 +1610,7 @@ async fn rows_frozen_before_the_cost_column_read_as_the_current_allowance(pool:
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn credit_only_settlement_never_reserves_or_retries_direct_charges(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let period_start = Utc::now() - chrono::Duration::days(10);
+     repo.update_overage(&payer(), true, 10_000).await.unwrap();
+     let mut credit_only = policy(false);
+@@ -1656,7 +1656,7 @@ async fn credit_only_settlement_never_reserves_or_retries_direct_charges(pool: P
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn credit_purchases_respect_the_monthly_limit_and_retry_declined_invoices(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let member = MacroUserIdStr::try_from("macro|member@example.com".to_string()).unwrap();
+ 
+@@ -1723,7 +1723,7 @@ async fn credit_purchases_respect_the_monthly_limit_and_retry_declined_invoices(
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn automatic_reloads_ignore_open_purchases(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let period_start = now - chrono::Duration::days(10);
+     let PurchaseReservation::New(purchase) = repo
+@@ -1757,7 +1757,7 @@ async fn automatic_reloads_ignore_open_purchases(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn voided_purchases_are_neither_retried_nor_counted(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let member = MacroUserIdStr::try_from("macro|member@example.com".to_string()).unwrap();
+ 
+@@ -1831,7 +1831,7 @@ async fn voided_purchases_are_neither_retried_nor_counted(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn a_paid_purchase_cannot_be_voided(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let PurchaseReservation::New(paid) = repo
+         .reserve_credit_purchase(&payer(), &payer(), 2_500, None, now)
+@@ -1859,7 +1859,7 @@ async fn a_paid_purchase_cannot_be_voided(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn a_paid_invoice_is_matched_to_its_orphaned_row_by_reload_id(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let PurchaseReservation::New(orphan) = repo
+         .reserve_credit_purchase(&payer(), &payer(), 2_500, None, now)
+@@ -1911,7 +1911,7 @@ async fn a_paid_invoice_is_matched_to_its_orphaned_row_by_reload_id(pool: PgPool
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn a_stale_orphaned_purchase_stops_counting_against_the_limit(pool: PgPool) {
+-    let repo = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let now = Utc::now();
+     let PurchaseReservation::New(orphan) = repo
+         .reserve_credit_purchase(&payer(), &payer(), 2_500, None, now)
+diff --git a/crates/billing/ai_billing/outbound/src/pg_funding_repo/test.rs b/crates/billing/ai_billing/outbound/src/pg_funding_repo/test.rs
+index d25a32b0c24..aba1506c57a 100644
+--- a/crates/billing/ai_billing/outbound/src/pg_funding_repo/test.rs
++++ b/crates/billing/ai_billing/outbound/src/pg_funding_repo/test.rs
+@@ -56,8 +56,8 @@ fn next_renewal(mut observation: SeatPeriodObservation) -> SeatPeriodObservation
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn verified_renewal_freezes_history_and_preserves_shared_money(pool: PgPool) {
+-    let repo = PgFundingRepo::new(pool.clone(), AiPricing::testing());
+-    let billing = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgFundingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
++    let billing = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let (rollout, baseline) = rollout_observation();
+     billing
+         .update_overage(&user("payer"), true, 5000)
+@@ -141,8 +141,8 @@ async fn verified_renewal_freezes_history_and_preserves_shared_money(pool: PgPoo
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn cancellation_departure_and_rejoin_cannot_replenish_allowance(pool: PgPool) {
+-    let repo = PgFundingRepo::new(pool.clone(), AiPricing::testing());
+-    let billing = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgFundingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
++    let billing = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let (rollout, baseline) = rollout_observation();
+     repo.observe(&rollout, baseline.clone(), true)
+         .await
+@@ -195,8 +195,8 @@ async fn cancellation_departure_and_rejoin_cannot_replenish_allowance(pool: PgPo
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn activation_exceptions_are_durable_and_mixed_policy_seats_stay_separate(pool: PgPool) {
+-    let repo = PgFundingRepo::new(pool.clone(), AiPricing::testing());
+-    let billing = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let repo = PgFundingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
++    let billing = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     let (rollout, baseline) = rollout_observation();
+     let mut delayed = baseline.clone();
+     delayed.subscription.event_id = "evt_pre_rollout".parse().unwrap();
+@@ -261,7 +261,7 @@ async fn activation_exceptions_are_durable_and_mixed_policy_seats_stay_separate(
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn late_seat_uses_existing_item_proof_but_cannot_renew_it(pool: PgPool) {
+-    let repo = PgFundingRepo::new(pool, AiPricing::testing());
++    let repo = PgFundingRepo::new(pool, crate::pricing_fixture::pricing());
+     let (rollout, baseline) = rollout_observation();
+     repo.observe(&rollout, baseline.clone(), true)
+         .await
+@@ -297,8 +297,8 @@ async fn late_seat_uses_existing_item_proof_but_cannot_renew_it(pool: PgPool) {
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn delayed_renewal_does_not_convert_a_legacy_period_already_in_use(pool: PgPool) {
+-    let repo = PgFundingRepo::new(pool.clone(), AiPricing::testing());
+-    let billing = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgFundingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
++    let billing = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let (rollout, baseline) = rollout_observation();
+     repo.observe(&rollout, baseline.clone(), true)
+         .await
+@@ -432,8 +432,8 @@ async fn setup(
+     enabled: bool,
+     cap: i64,
+ ) -> (PgFundingRepo, PgBillingRepo) {
+-    let funding = PgFundingRepo::new(pool.clone(), AiPricing::testing());
+-    let billing = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let funding = PgFundingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
++    let billing = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     funding.record_period(period()).await.unwrap();
+     billing
+         .update_overage(&user("payer"), enabled, cap)
+@@ -720,7 +720,7 @@ async fn bounded_reconciliation_resumes_after_restart(pool: PgPool) {
+         repo.finalize(completed(admission, 1)).await.unwrap();
+     }
+     assert!(repo.allocation(last).await.unwrap().is_none());
+-    let restarted = PgFundingRepo::new(pool, AiPricing::testing());
++    let restarted = PgFundingRepo::new(pool, crate::pricing_fixture::pricing());
+     let pending = restarted
+         .pending(PendingInvocations {
+             after: None,
+@@ -1087,8 +1087,8 @@ async fn domain_facade_rejects_exemption_and_exclusion_on_billable_funding(pool:
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn max_upgrade_stops_using_the_old_pro_funding_policy_but_preserves_history(pool: PgPool) {
+-    let repo = PgFundingRepo::new(pool.clone(), AiPricing::testing());
+-    let billing = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgFundingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
++    let billing = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let (rollout, baseline) = rollout_observation();
+     repo.observe(&rollout, baseline.clone(), true)
+         .await
+@@ -1131,8 +1131,8 @@ async fn max_upgrade_stops_using_the_old_pro_funding_policy_but_preserves_histor
+ 
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn free_to_pro_upgrade_preserves_the_new_public_funding_policy(pool: PgPool) {
+-    let repo = PgFundingRepo::new(pool.clone(), AiPricing::testing());
+-    let billing = PgBillingRepo::new(pool, AiPricing::testing());
++    let repo = PgFundingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
++    let billing = PgBillingRepo::new(pool, crate::pricing_fixture::pricing());
+     let (rollout, baseline) = rollout_observation();
+     repo.observe(&rollout, baseline.clone(), true)
+         .await
+@@ -1218,7 +1218,7 @@ impl UpgradeFixture for crate::PgBillingRepo {
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn funding_pool_acquire_preserves_sqlx_source(pool: sqlx::PgPool) {
+     pool.close().await;
+-    let error = PgFundingRepo::new(pool, AiPricing::testing())
++    let error = PgFundingRepo::new(pool, crate::pricing_fixture::pricing())
+         .period(user("closed-pool"), Utc::now())
+         .await
+         .unwrap_err();
+diff --git a/crates/billing/ai_billing/outbound/src/pg_usage_reader.rs b/crates/billing/ai_billing/outbound/src/pg_usage_reader.rs
+index 187d7370a37..69aa230a97f 100644
+--- a/crates/billing/ai_billing/outbound/src/pg_usage_reader.rs
++++ b/crates/billing/ai_billing/outbound/src/pg_usage_reader.rs
+@@ -51,7 +51,7 @@ impl UsageReader for PgUsageReader {
+         // One statement gives history and usage the same database snapshot,
+         // even when a webhook records another transition during this read.
+         let rows = sqlx::query_file!(
+-            "src/outbound/pg_usage_reader/usage.sql",
++            "src/pg_usage_reader/usage.sql",
+             &ids,
+             period.start,
+             period.end,
+diff --git a/crates/billing/ai_billing/outbound/src/pg_usage_reader/test.rs b/crates/billing/ai_billing/outbound/src/pg_usage_reader/test.rs
+index 594dc28d2c2..d29e51545b9 100644
+--- a/crates/billing/ai_billing/outbound/src/pg_usage_reader/test.rs
++++ b/crates/billing/ai_billing/outbound/src/pg_usage_reader/test.rs
+@@ -396,7 +396,6 @@ async fn unpriced_cache_tokens_fall_back_to_the_opus_5_cache_rates(pool: PgPool)
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn upgrade_resets_only_the_seat_and_replays_preserve_new_usage(pool: PgPool) {
+     use crate::PgBillingRepo;
+-    use ai_billing_core::AiPricing;
+     let first = MacroUserIdStr::try_from("macro|upgraded@example.com").unwrap();
+     let second = MacroUserIdStr::try_from("macro|teammate@example.com").unwrap();
+     let period = current_period();
+@@ -406,7 +405,7 @@ async fn upgrade_resets_only_the_seat_and_replays_preserve_new_usage(pool: PgPoo
+         usage.cost.created_at = at - Duration::seconds(1);
+         insert_upgrade_usage(&pool, &usage).await;
+     }
+-    let billing = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let billing = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     billing
+         .reset_usage(
+             &first,
+@@ -508,14 +507,13 @@ async fn upgrade_resets_only_the_seat_and_replays_preserve_new_usage(pool: PgPoo
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn reset_preserves_prior_overage_without_reusing_spent_credits(pool: PgPool) {
+     use crate::PgBillingRepo;
+-    use ai_billing_core::AiPricing;
+     let user = MacroUserIdStr::try_from("macro|overage@example.com").unwrap();
+     let period = current_period();
+     let at = Utc::now();
+     let mut usage = completion(user.clone(), AiFeature::Chat, 22.0);
+     usage.cost.created_at = at - Duration::seconds(1);
+     insert_upgrade_usage(&pool, &usage).await;
+-    let billing = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let billing = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     billing
+         .reset_usage(
+             &user,
+@@ -547,14 +545,13 @@ async fn reset_preserves_prior_overage_without_reusing_spent_credits(pool: PgPoo
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn free_upgrade_discards_usage_without_creating_billable_overage(pool: PgPool) {
+     use crate::PgBillingRepo;
+-    use ai_billing_core::AiPricing;
+     let user = MacroUserIdStr::try_from("macro|free-upgrade@example.com").unwrap();
+     let period = current_period();
+     let at = Utc::now();
+     let mut usage = completion(user.clone(), AiFeature::Chat, 22.0);
+     usage.cost.created_at = at - Duration::seconds(1);
+     insert_upgrade_usage(&pool, &usage).await;
+-    PgBillingRepo::new(pool.clone(), AiPricing::testing())
++    PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing())
+         .reset_usage(
+             &user,
+             period.start,
+@@ -586,11 +583,11 @@ async fn free_upgrade_discards_usage_without_creating_billable_overage(pool: PgP
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn sequential_free_pro_max_upgrades_do_not_double_bill_public_funded_usage(pool: PgPool) {
+     use crate::PgBillingRepo;
+-    use ai_billing_core::{AiPricing, PlanTier};
++    use ai_billing_core::PlanTier;
+     let user = MacroUserIdStr::try_from("macro|sequential-upgrade@example.com").unwrap();
+     let period = current_period();
+     let at = Utc::now();
+-    let billing = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let billing = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     sqlx::query!(
+         "INSERT INTO ai_billing_account (user_id) VALUES ($1)",
+         user.as_ref()
+@@ -638,7 +635,7 @@ async fn sequential_free_pro_max_upgrades_do_not_double_bill_public_funded_usage
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn batched_usage_preserves_each_change_at_a_shared_boundary(pool: PgPool) {
+     use crate::PgBillingRepo;
+-    use ai_billing_core::{AiPricing, BillingRepo, PlanTier};
++    use ai_billing_core::{BillingRepo, PlanTier};
+ 
+     let upgraded = MacroUserIdStr::try_from("macro|batched-upgrade@example.com").unwrap();
+     let unchanged = MacroUserIdStr::try_from("macro|batched-unchanged@example.com").unwrap();
+@@ -646,7 +643,7 @@ async fn batched_usage_preserves_each_change_at_a_shared_boundary(pool: PgPool)
+     let outside = MacroUserIdStr::try_from("macro|batched-outside@example.com").unwrap();
+     let period = current_period();
+     let at = period.start + Duration::seconds(10);
+-    let billing = PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let billing = PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+ 
+     // Insert in reverse order: both transitions must survive the shared boundary,
+     // and neither may turn the earlier Free usage into paid overage.
+@@ -765,14 +762,14 @@ impl UpgradeFixture for crate::PgBillingRepo {
+ #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn delayed_plan_cycle_retains_max_consumption_without_creating_downgrade_debt(pool: PgPool) {
+     use ai_billing_core::plan_change::{PlanChange, RecordedPlanChange};
+-    use ai_billing_core::{AiPricing, BillingRepo, PlanTier};
++    use ai_billing_core::{BillingRepo, PlanTier};
+     let user = MacroUserIdStr::try_from("macro|cycle@example.com").unwrap();
+     let period = current_period();
+     let at = Utc::now();
+     let mut usage = completion(user.clone(), AiFeature::Chat, 80.0);
+     usage.cost.created_at = at - Duration::seconds(1);
+     insert_upgrade_usage(&pool, &usage).await;
+-    let billing = crate::PgBillingRepo::new(pool.clone(), AiPricing::testing());
++    let billing = crate::PgBillingRepo::new(pool.clone(), crate::pricing_fixture::pricing());
+     // The later event arrives first; readers use occurrence order, not insertion order.
+     for (from, to, stamp, old, new) in [
+         (
+diff --git a/crates/billing/ai_billing/outbound/src/settling_recorder/test.rs b/crates/billing/ai_billing/outbound/src/settling_recorder/test.rs
+index 44af505f360..1736b8499e5 100644
+--- a/crates/billing/ai_billing/outbound/src/settling_recorder/test.rs
++++ b/crates/billing/ai_billing/outbound/src/settling_recorder/test.rs
+@@ -1,7 +1,7 @@
+ use super::*;
+ use ai_billing_core::{
+-    AiPricing, AllowanceDecision, AutoReloadThresholds, BillingPeriod, BillingSettings,
+-    Entitlement, PlanTier, Result, UsageSnapshot, ledger::build_snapshot,
++    AllowanceDecision, AutoReloadThresholds, BillingPeriod, BillingSettings, Entitlement, PlanTier,
++    Result, UsageSnapshot, ledger::build_snapshot,
+ };
+ use ai_usage::domain::{Result as UsageResult, UsageError};
+ use ai_usage::{
+@@ -199,7 +199,7 @@ async fn record_with_policy(
+             Default::default(),
+             0,
+             0,
+-            AiPricing::testing(),
++            crate::pricing_fixture::pricing(),
+         ),
+     });
+     let trigger = FakeTrigger::default();
+diff --git a/crates/billing/ai_billing/outbound/src/test.rs b/crates/billing/ai_billing/outbound/src/test.rs
+new file mode 100644
+index 00000000000..f9608f34699
+--- /dev/null
++++ b/crates/billing/ai_billing/outbound/src/test.rs
+@@ -0,0 +1,115 @@
++//! The existing plan-upgrade regression against real billing/usage persistence.
++use crate::service_fakes::{FakeEntitlements, FakePayments, user};
++use ai_billing_core::{models::*, ports::*, service::BillingServiceImpl};
++use ai_usage::AiUsageEnforcement;
++use chrono::{DateTime, Utc};
++
++#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
++async fn all_plan_upgrades_reset_the_real_snapshot_and_gate(pool: sqlx::PgPool) {
++    for (from, to) in [
++        (PlanTier::Free, PlanTier::Premium),
++        (PlanTier::Free, PlanTier::Max),
++        (PlanTier::Premium, PlanTier::Max),
++    ] {
++        assert_upgrade_resets_snapshot_and_gate(pool.clone(), from, to).await;
++    }
++}
++
++async fn assert_upgrade_resets_snapshot_and_gate(pool: sqlx::PgPool, from: PlanTier, to: PlanTier) {
++    use crate::{PgBillingRepo, PgUsageReader};
++    use ai_billing_core::plan_change::PlanChange;
++    use ai_usage::outbound::PgUsageRepo;
++    use ai_usage::{
++        AiFeature, CompletionUsage, ModelPricing, Price, Usage, UsageAmount, UsageRepo,
++    };
++    let payer = user(&format!("upgrade-{from:?}-{to:?}@x.com"));
++    let ents = FakeEntitlements::default().with(Entitlement::personal(payer.clone(), from));
++    let pricing = crate::pricing_fixture::pricing();
++    let svc = BillingServiceImpl::new(
++        ents.clone(),
++        PgUsageReader::new(pool.clone()),
++        PgBillingRepo::new(pool.clone(), pricing),
++        FakePayments::default(),
++        pricing,
++    )
++    .with_enforcement(AiUsageEnforcement::Enabled);
++    // PostgreSQL stores timestamps at microsecond precision.
++    let now = DateTime::from_timestamp_micros(Utc::now().timestamp_micros()).unwrap();
++    let period = BillingPeriod {
++        start: now - chrono::Duration::days(1),
++        end: now + chrono::Duration::days(29),
++    };
++    svc.sync_period(&payer, period.start, period.end, None)
++        .await
++        .unwrap();
++    let usage_repo = PgUsageRepo::new(pool.clone());
++    let mut usage = CompletionUsage {
++        feature: AiFeature::Chat,
++        user: payer.clone(),
++        entity: None,
++        agent_api_key_id: None,
++        agent_session_id: None,
++        cost: Usage {
++            amount: UsageAmount::Tokens {
++                input: 1_000_000,
++                output: 0,
++                cache_read: 0,
++                cache_write: 0,
++            },
++            model: "upgrade-test".into(),
++            price: Some(Price {
++                pricing: ModelPricing::Tokens {
++                    input: 20.0,
++                    output: 0.0,
++                    cache_read: None,
++                    cache_write: None,
++                },
++                total: 20.0,
++            }),
++            created_at: now - chrono::Duration::seconds(1),
++        },
++    };
++    usage_repo.insert_usage(&usage, true).await.unwrap();
++    // Usage writes use the database clock, so place this fixture explicitly.
++    sqlx::query!("UPDATE ai_usage SET created_at = $2 WHERE id = (SELECT id FROM ai_usage WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1)", payer.as_ref(), usage.cost.created_at)
++        .execute(&pool).await.unwrap();
++    assert_eq!(svc.snapshot(&payer).await.unwrap().used_cents, 2_000);
++    assert!(matches!(
++        svc.check_allowance(&payer).await.unwrap(),
++        AllowanceDecision::Deny(_)
++    ));
++    ents.set(Entitlement::personal(payer.clone(), to));
++    let change = PlanChange {
++        from,
++        to,
++        at: now,
++        period,
++    };
++    BillingService::change_plan(&svc, &payer, change)
++        .await
++        .unwrap();
++    let snapshot = svc.snapshot(&payer).await.unwrap();
++    assert_eq!(snapshot.used_cents, 0);
++    assert_eq!(
++        snapshot.included_cents,
++        to.included_ai_cents_per_seat(pricing)
++    );
++    assert_eq!(
++        (snapshot.period_start, snapshot.period_end),
++        (period.start, period.end)
++    );
++    assert!(matches!(
++        svc.check_allowance(&payer).await.unwrap(),
++        AllowanceDecision::Allow
++    ));
++    usage.cost.created_at = now;
++    usage.cost.price.as_mut().unwrap().total = 2.0;
++    usage_repo.insert_usage(&usage, true).await.unwrap();
++    // Usage writes use the database clock, so place this fixture explicitly.
++    sqlx::query!("UPDATE ai_usage SET created_at = $2 WHERE id = (SELECT id FROM ai_usage WHERE user_id = $1 ORDER BY created_at DESC, id DESC LIMIT 1)", payer.as_ref(), usage.cost.created_at)
++        .execute(&pool).await.unwrap();
++    BillingService::change_plan(&svc, &payer, change)
++        .await
++        .unwrap();
++    assert_eq!(svc.snapshot(&payer).await.unwrap().used_cents, 200);
++}
+diff --git a/crates/billing/ai_billing/src/composition/test.rs b/crates/billing/ai_billing/src/composition/test.rs
+index 277d6860fad..a0b2538c0f4 100644
+--- a/crates/billing/ai_billing/src/composition/test.rs
++++ b/crates/billing/ai_billing/src/composition/test.rs
+@@ -1,6 +1,7 @@
+ use super::*;
+ use crate::domain::{BillingTeam, TeamSeat};
+ use crate::{AiAdmissionError, AiFeature};
++use macro_db_migrator::MACRO_DB_MIGRATIONS;
+ use macro_user_id::user_id::MacroUserIdStr;
+ use macro_uuid::Uuid;
+ use std::convert::Infallible;
+@@ -55,7 +56,7 @@ impl TeamSeats for NoTeams {
+     }
+ }
+ 
+-#[sqlx::test(migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS")]
++#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+ async fn configured_recorders_preserve_analytics_and_count_only_enabled_billable_usage(
+     pool: PgPool,
+ ) {
+@@ -138,7 +139,7 @@ async fn configured_composition_skips_billing_only_for_disabled_or_exempt_work()
+         pool.clone(),
+         NoTeams,
+         AiUsageEnforcement::Disabled,
+-        AiPricing::testing(),
++        crate::pricing_fixture::pricing(),
+     );
+     assert_eq!(disabled.admit(&user, AiFeature::Chat).await, Ok(()));
+ 
+@@ -146,7 +147,7 @@ async fn configured_composition_skips_billing_only_for_disabled_or_exempt_work()
+         pool.clone(),
+         NoTeams,
+         AiUsageEnforcement::Enabled,
+-        AiPricing::testing(),
++        crate::pricing_fixture::pricing(),
+     );
+     for feature in ai_usage::NON_BILLABLE_AI_FEATURES {
+         assert_eq!(enabled.admit(&user, feature).await, Ok(()));
+diff --git a/crates/billing/ai_billing/src/config.rs b/crates/billing/ai_billing/src/config.rs
+index 370578ca98f..d62bb7f6667 100644
+--- a/crates/billing/ai_billing/src/config.rs
++++ b/crates/billing/ai_billing/src/config.rs
+@@ -20,7 +20,6 @@ use crate::domain::{
+     AiPricing, AiUsageBilling, IncludedAllowanceCents, OverageMarkupPercent, PlanAllowances,
+ };
+ use rootcause::prelude::ResultExt as _;
+-use serde::de::Error as _;
+ 
+ #[cfg(test)]
+ mod test;
+@@ -31,8 +30,7 @@ pub const AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS: &str = "AI_USAGE_FREE_INCLUDED
+ pub const AI_USAGE_INCLUDED_ALLOWANCE_CENTS: &str = "AI_USAGE_INCLUDED_ALLOWANCE_CENTS";
+ /// Doppler key for the Max allowance.
+ pub const AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS: &str = "AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS";
+-/// Doppler key for the overage markup.
+-pub const AI_USAGE_OVERAGE_MARKUP_PERCENT: &str = "AI_USAGE_OVERAGE_MARKUP_PERCENT";
++pub use ai_billing_core::pricing::AI_USAGE_OVERAGE_MARKUP_PERCENT;
+ 
+ /// The raw allowance values a host read itself, one per plan.
+ #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+@@ -45,39 +43,6 @@ pub struct RawPlanAllowances<'a> {
+     pub max: &'a str,
+ }
+ 
+-// Keep configuration deserialization outside the domain policy. MacroConfig
+-// parses the raw Doppler/environment value as a strict boolean.
+-impl<'de> serde::Deserialize<'de> for AiUsageBilling {
+-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+-        let enabled = bool::deserialize(deserializer)?;
+-        Ok(if enabled {
+-            Self::Enabled
+-        } else {
+-            Self::Disabled
+-        })
+-    }
+-}
+-
+-// The pricing newtypes deserialize from the raw Doppler number. MacroConfig
+-// parses the string value as an integer; anything malformed or out of range
+-// fails config loading, and so startup. The same allowance type backs every
+-// plan's key, so the message names the kind of value rather than one key.
+-impl<'de> serde::Deserialize<'de> for IncludedAllowanceCents {
+-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+-        let cents = i64::deserialize(deserializer)?;
+-        Self::new(cents).map_err(|error| D::Error::custom(format!("AI usage allowance: {error}")))
+-    }
+-}
+-
+-impl<'de> serde::Deserialize<'de> for OverageMarkupPercent {
+-    fn deserialize<D: serde::Deserializer<'de>>(deserializer: D) -> Result<Self, D::Error> {
+-        let percent = i64::deserialize(deserializer)?;
+-        Self::new(percent).map_err(|error| {
+-            D::Error::custom(format!("{AI_USAGE_OVERAGE_MARKUP_PERCENT}: {error}"))
+-        })
+-    }
+-}
+-
+ fn parse_allowance(
+     key: &'static str,
+     raw: &str,
+diff --git a/crates/billing/ai_billing/src/lib.rs b/crates/billing/ai_billing/src/lib.rs
+index 33d1491d21f..b069c319691 100644
+--- a/crates/billing/ai_billing/src/lib.rs
++++ b/crates/billing/ai_billing/src/lib.rs
+@@ -6,6 +6,55 @@
+ //! - `ai_billing_inbound`: the inbound adapters: HTTP routes, AI tools, workers and listeners that drive the core.
+ //! - `ai_billing_outbound`: the outbound adapters behind the core's ports: storage, queues and external clients.
+ 
++//!
++//! AI billing — plan allowances, prepaid credits, and post-paid overage.
++//!
++//! # The pricing model
++//!
++//! Every seat includes a monthly AI allowance measured **at cost**: the
++//! provider's public price for what was consumed. Each plan has its own
++//! allowance. Paid usage past the allowance is covered, in order, by prepaid
++//! credits (bought in one-off Stripe Checkout payments) and then by opt-in
++//! overage, billed to the payer's Stripe customer in chunks. Both are priced
++//! at cost plus a small markup. The free plan is a hard cap: once its
++//! allowance is used, only an upgrade (or the next calendar month) helps.
++//!
++//! ```text
++//! free cap  = AI_USAGE_FREE_INCLUDED_ALLOWANCE_CENTS  (provider cost per user per month)
++//! premium   = AI_USAGE_INCLUDED_ALLOWANCE_CENTS       (provider cost per seat per period)
++//! max       = AI_USAGE_MAX_INCLUDED_ALLOWANCE_CENTS   (provider cost per seat per period)
++//! extra     = cost x (100 + AI_USAGE_OVERAGE_MARKUP_PERCENT) / 100
++//! ```
++//!
++//! None of the numbers live in code. All are mandatory Doppler values that
++//! every host loads at startup ([`config`]) into one [`AiPricing`] and injects
++//! into each billing component it composes ([`domain::pricing`]). Change them
++//! in Doppler and redeploy. Usage and allowances are **cost cents**; credits,
++//! charges, caps and packs are **customer cents**. The conversions on
++//! [`AiPricing`] are the only place the two units meet.
++//!
++//! # Layout
++//!
++//! - [`domain`] — plan catalog, the configured pricing, the settlement ledger
++//!   (pure), ports, the service, and the reconciliation sweep that settles
++//!   whoever nobody asked to settle.
++//! - [`outbound`] — Postgres repos over `ai_usage` and the billing tables, the
++//!   Stripe gateway, the roles + teams entitlement resolver, the sweep's
++//!   candidate finder, and the recorder wrapper that triggers settlement after
++//!   usage lands.
++//! - [`inbound`] — the axum router (summary, overage settings, credit
++//!   checkout, internal settle) and the scheduled sweep worker.
++//! - [`composition`] — how a host that does not own Stripe composes admission
++//!   and the settling recorder.
++//! - [`config`] — startup configuration: the mandatory pricing values and the
++//!   `ENABLE_AI_USAGE_BILLING` loader, the default-off policy that gates
++//!   settlement in every environment.
++//!
++//! The *payer* is the account that owns credits, overage settings, and the
++//! Stripe customer: the personal subscriber, or the team owner for members
++//! whose paid access comes through a team subscription. Each team seat uses
++//! only its own plan allowance; credits and overage are shared by the payer.
++
+ pub mod composition;
+ 
+ pub mod config;
+@@ -29,3 +78,7 @@ pub use domain::{
+     Entitlement, IncludedAllowanceCents, OverageMarkupPercent, PayerScope, PlanAllowances,
+     PlanTier, PricingError, UsageSnapshot, cost_cents,
+ };
++
++#[cfg(test)]
++#[path = "../tests/support/pricing.rs"]
++mod pricing_fixture;
+diff --git a/crates/billing/ai_billing/tests/support/pricing.rs b/crates/billing/ai_billing/tests/support/pricing.rs
+new file mode 100644
+index 00000000000..d0b76fea62f
+--- /dev/null
++++ b/crates/billing/ai_billing/tests/support/pricing.rs
+@@ -0,0 +1,14 @@
++//! Test pricing for adapter and composition suites using the public constructors.
++
++use ai_billing_core::{AiPricing, IncludedAllowanceCents, OverageMarkupPercent, PlanAllowances};
++
++pub(crate) fn pricing() -> AiPricing {
++    AiPricing::new(
++        PlanAllowances {
++            free: IncludedAllowanceCents::new(500).unwrap(),
++            premium: IncludedAllowanceCents::new(2_000).unwrap(),
++            max: IncludedAllowanceCents::new(10_000).unwrap(),
++        },
++        OverageMarkupPercent::new(5).unwrap(),
++    )
++}
+diff --git a/crates/billing/ai_billing/tests/support/service_fakes.rs b/crates/billing/ai_billing/tests/support/service_fakes.rs
+new file mode 100644
+index 00000000000..fc1cb42140c
+--- /dev/null
++++ b/crates/billing/ai_billing/tests/support/service_fakes.rs
+@@ -0,0 +1,242 @@
++//! Existing pure service fixtures shared by core and adapter tests.
++use ai_billing_core::{models::*, ports::*};
++use macro_user_id::{cowlike::CowLike, user_id::MacroUserIdStr};
++use macro_uuid::Uuid;
++use std::{
++    collections::HashMap,
++    sync::{Arc, Mutex},
++};
++
++pub(crate) fn user(email: &str) -> MacroUserIdStr<'static> {
++    MacroUserIdStr::try_from(format!("macro|{email}")).unwrap()
++}
++
++#[derive(Clone, Default)]
++pub(crate) struct FakeEntitlements {
++    pub(crate) by_user: Arc<Mutex<HashMap<String, Entitlement>>>,
++    pub(crate) customers: Arc<Mutex<HashMap<String, String>>>,
++    pub(crate) payers: Arc<Mutex<HashMap<Uuid, MacroUserIdStr<'static>>>>,
++    pub(crate) fail_entitlement: Arc<Mutex<bool>>,
++}
++
++impl FakeEntitlements {
++    pub(crate) fn with(self, ent: Entitlement) -> Self {
++        self.set(ent);
++        self
++    }
++    pub(crate) fn set(&self, ent: Entitlement) {
++        let mut by_user = self.by_user.lock().unwrap();
++        for (index, user) in ent.billed_users.iter().enumerate() {
++            let mut resolved = ent.clone();
++            resolved.tier = ent.seat_tiers.get(index).copied().unwrap_or(ent.tier);
++            resolved.scope = match &ent.scope {
++                PayerScope::TeamOwner { team_id } | PayerScope::TeamMember { team_id } => {
++                    if user.as_ref() == ent.payer.as_ref() {
++                        PayerScope::TeamOwner { team_id: *team_id }
++                    } else {
++                        PayerScope::TeamMember { team_id: *team_id }
++                    }
++                }
++                PayerScope::Personal => PayerScope::Personal,
++            };
++            by_user.insert(user.to_string(), resolved);
++        }
++    }
++    pub(crate) fn with_customer(self, u: &MacroUserIdStr<'_>, customer: &str) -> Self {
++        self.customers
++            .lock()
++            .unwrap()
++            .insert(u.to_string(), customer.to_string());
++        self
++    }
++    pub(crate) fn payer_for_team(self, team_id: Uuid, payer: MacroUserIdStr<'static>) -> Self {
++        self.payers.lock().unwrap().insert(team_id, payer);
++        self
++    }
++}
++
++impl EntitlementSource for FakeEntitlements {
++    async fn entitlement(&self, user: &MacroUserIdStr<'_>) -> Result<Entitlement> {
++        if *self.fail_entitlement.lock().unwrap() {
++            return Err(BillingError::Entitlement(anyhow::anyhow!(
++                "roles unavailable"
++            )));
++        }
++        Ok(self
++            .by_user
++            .lock()
++            .unwrap()
++            .get(user.as_ref())
++            .cloned()
++            .unwrap_or_else(|| Entitlement::personal(user.clone().into_owned(), PlanTier::Free)))
++    }
++    async fn stripe_customer_id(&self, user: &MacroUserIdStr<'_>) -> Result<Option<String>> {
++        Ok(self.customers.lock().unwrap().get(user.as_ref()).cloned())
++    }
++    async fn team_payer(&self, team_id: Uuid) -> Result<Option<MacroUserIdStr<'static>>> {
++        Ok(self.payers.lock().unwrap().get(&team_id).cloned())
++    }
++}
++
++/// How the fake provider answers the next payment attempts.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
++pub(crate) enum PayOutcome {
++    #[default]
++    Paid,
++    /// Card declined: the invoice stays open for Stripe's retries.
++    Declined,
++    /// The card needs 3-D Secure: the invoice stays open.
++    AuthenticationRequired,
++    /// The invoice was voided in Stripe.
++    Uncollectible,
++    /// The provider could not be reached.
++    Error,
++}
++
++#[derive(Debug, Clone, Copy, Default)]
++pub(crate) enum PeriodReply {
++    #[default]
++    Missing,
++    Found(BillingPeriod),
++    Failed,
++}
++
++#[derive(Clone, Default)]
++pub(crate) struct FakePayments {
++    pub(crate) fail_open: Arc<Mutex<bool>>,
++    pub(crate) pay_outcome: Arc<Mutex<PayOutcome>>,
++    pub(crate) checkouts: Arc<Mutex<Vec<CreditCheckoutRequest>>>,
++    pub(crate) opened: Arc<Mutex<Vec<OverageChargeRequest>>>,
++    pub(crate) opened_reloads: Arc<Mutex<Vec<CreditReloadRequest>>>,
++    pub(crate) payments: Arc<Mutex<Vec<(Uuid, String)>>>,
++    pub(crate) period_reply: Arc<Mutex<PeriodReply>>,
++    pub(crate) period_requests: Arc<Mutex<Vec<(String, SubscriptionScope)>>>,
++    pub(crate) no_card: Arc<Mutex<bool>>,
++    pub(crate) voided: Arc<Mutex<Vec<String>>>,
++    /// Outcomes for the next payment attempts, before `pay_outcome` applies.
++    pub(crate) pay_queue: Arc<Mutex<std::collections::VecDeque<PayOutcome>>>,
++    pub(crate) void_outcome: Arc<Mutex<VoidOutcome>>,
++}
++
++/// How the fake provider answers a request to void an invoice.
++#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
++pub(crate) enum VoidOutcome {
++    #[default]
++    Voided,
++    /// Stripe collected the invoice before it could be voided.
++    AlreadyPaid,
++    /// The provider could not be reached.
++    Error,
++}
++
++impl FakePayments {
++    pub(crate) fn queue_pay(&self, outcomes: &[PayOutcome]) {
++        self.pay_queue.lock().unwrap().extend(outcomes);
++    }
++    pub(crate) fn set_void(&self, outcome: VoidOutcome) {
++        *self.void_outcome.lock().unwrap() = outcome;
++    }
++    pub(crate) fn restore_card(&self) {
++        *self.no_card.lock().unwrap() = false;
++    }
++    pub(crate) fn voided(&self) -> Vec<String> {
++        self.voided.lock().unwrap().clone()
++    }
++    pub(crate) fn remove_card(&self) {
++        *self.no_card.lock().unwrap() = true;
++    }
++    pub(crate) fn set_pay(&self, outcome: PayOutcome) {
++        *self.pay_outcome.lock().unwrap() = outcome;
++    }
++    pub(crate) fn set_period(&self, reply: PeriodReply) {
++        *self.period_reply.lock().unwrap() = reply;
++    }
++    pub(crate) fn period_requests(&self) -> Vec<(String, SubscriptionScope)> {
++        self.period_requests.lock().unwrap().clone()
++    }
++    pub(crate) fn opened(&self) -> Vec<OverageChargeRequest> {
++        self.opened.lock().unwrap().clone()
++    }
++    pub(crate) fn opened_reloads(&self) -> Vec<CreditReloadRequest> {
++        self.opened_reloads.lock().unwrap().clone()
++    }
++    pub(crate) fn payments(&self) -> Vec<(Uuid, String)> {
++        self.payments.lock().unwrap().clone()
++    }
++}
++
++impl PaymentGateway for FakePayments {
++    async fn create_credit_checkout(&self, request: CreditCheckoutRequest) -> Result<String> {
++        self.checkouts.lock().unwrap().push(request);
++        Ok("https://checkout.stripe.test/session".to_string())
++    }
++    async fn open_overage_invoice(&self, request: OverageChargeRequest) -> Result<String> {
++        if *self.fail_open.lock().unwrap() {
++            return Err(BillingError::Payment(anyhow::anyhow!("stripe unavailable")));
++        }
++        let invoice = format!("in_{}", request.charge_id);
++        self.opened.lock().unwrap().push(request);
++        Ok(invoice)
++    }
++    async fn open_credit_reload_invoice(&self, request: CreditReloadRequest) -> Result<String> {
++        if *self.fail_open.lock().unwrap() {
++            return Err(BillingError::Payment(anyhow::anyhow!("stripe unavailable")));
++        }
++        let invoice = format!("in_{}", request.reload_id);
++        self.opened_reloads.lock().unwrap().push(request);
++        Ok(invoice)
++    }
++    async fn pay_overage_invoice(
++        &self,
++        charge_id: Uuid,
++        invoice_id: &str,
++        _scope: SubscriptionScope,
++    ) -> Result<InvoicePayment> {
++        self.payments
++            .lock()
++            .unwrap()
++            .push((charge_id, invoice_id.to_string()));
++        let queued = self.pay_queue.lock().unwrap().pop_front();
++        match queued.unwrap_or(*self.pay_outcome.lock().unwrap()) {
++            PayOutcome::Paid => Ok(InvoicePayment::Paid),
++            PayOutcome::Declined => Ok(InvoicePayment::Declined),
++            PayOutcome::AuthenticationRequired => Ok(InvoicePayment::AuthenticationRequired),
++            PayOutcome::Uncollectible => Ok(InvoicePayment::Uncollectible),
++            PayOutcome::Error => Err(BillingError::Payment(anyhow::anyhow!("card declined"))),
++        }
++    }
++    async fn void_credit_invoice(&self, invoice_id: &str) -> Result<InvoiceVoid> {
++        match *self.void_outcome.lock().unwrap() {
++            VoidOutcome::Voided => {
++                self.voided.lock().unwrap().push(invoice_id.to_string());
++                Ok(InvoiceVoid::Voided)
++            }
++            VoidOutcome::AlreadyPaid => Ok(InvoiceVoid::Paid),
++            VoidOutcome::Error => Err(BillingError::Payment(anyhow::anyhow!("stripe unavailable"))),
++        }
++    }
++    async fn has_payment_method(
++        &self,
++        _customer_id: &str,
++        _scope: SubscriptionScope,
++    ) -> Result<bool> {
++        Ok(!*self.no_card.lock().unwrap())
++    }
++    async fn subscription_period(
++        &self,
++        customer_id: &str,
++        scope: SubscriptionScope,
++    ) -> Result<Option<BillingPeriod>> {
++        self.period_requests
++            .lock()
++            .unwrap()
++            .push((customer_id.to_string(), scope));
++        match *self.period_reply.lock().unwrap() {
++            PeriodReply::Missing => Ok(None),
++            PeriodReply::Found(period) => Ok(Some(period)),
++            PeriodReply::Failed => {
++                Err(BillingError::Payment(anyhow::anyhow!("stripe unavailable")))
++            }
++        }
++    }
++}

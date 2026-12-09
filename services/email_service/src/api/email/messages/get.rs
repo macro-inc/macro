@@ -5,12 +5,15 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Json, Response},
 };
-use email::domain::message_reads::MessageReadError;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
+use email_core::message_reads::MessageReadError;
+use shared_types::response::ErrorResponse;
 use sqlx::types::Uuid;
 use strum_macros::AsRefStr;
 use thiserror::Error;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(Debug, Error, AsRefStr)]
 pub enum GetMessageError {
@@ -59,14 +62,14 @@ pub struct PathParams {
         ("id" = Uuid, Path, description = "Message ID."),
     ),
     responses(
-            (status = 200, body=models_email::service::message::ParsedMessage),
+            (status = 200, body=email_types::service::message::ParsedMessage),
             (status = 400, body=ErrorResponse),
             (status = 401, body=ErrorResponse),
             (status = 404, body=ErrorResponse),
             (status = 500, body=ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, authorization), fields(user_id=authorization.authorization.user.user_context.user_id, fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id))]
+#[tracing::instrument(skip(ctx, authorization), fields(fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id))]
 pub async fn handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
@@ -94,14 +97,14 @@ pub async fn handler(
     path = "/email/messages/batch",
     operation_id = "get_messages_batch",
     responses(
-            (status = 200, body=Vec<models_email::service::message::ParsedMessage>),
+            (status = 200, body=Vec<email_types::service::message::ParsedMessage>),
             (status = 400, body=ErrorResponse),
             (status = 401, body=ErrorResponse),
             (status = 404, body=ErrorResponse),
             (status = 500, body=ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, authorization), fields(user_id=authorization.authorization.user.user_context.user_id, fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id))]
+#[tracing::instrument(skip(ctx, authorization), fields(fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id))]
 pub async fn batch_handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,

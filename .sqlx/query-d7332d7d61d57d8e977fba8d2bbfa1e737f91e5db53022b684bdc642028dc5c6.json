@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n                UPDATE import_entity_written SET kind = 'stale_copy_kept', fingerprint = NULL\n                WHERE import_id = $1 AND kind = 'stale_copy' AND object = $2\n                ",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "d7332d7d61d57d8e977fba8d2bbfa1e737f91e5db53022b684bdc642028dc5c6"
+}

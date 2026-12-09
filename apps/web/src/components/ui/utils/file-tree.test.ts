@@ -1,4 +1,7 @@
-import { describe, expect, it } from 'vitest';
+import { createComponent, createSignal } from 'solid-js';
+import { render } from 'solid-js/web';
+import { describe, expect, it, vi } from 'vitest';
+import { FileTree } from '../components/FileTree';
 import { buildFileTree, visibleNodes } from './file-tree';
 
 const tree = (paths: string[]) => buildFileTree(paths, (path) => path);
@@ -78,5 +81,88 @@ describe('visibleNodes', () => {
       '2:c/z.ts:c',
       '1:a.ts:-',
     ]);
+  });
+});
+
+describe('whole-row directory toggles', () => {
+  it('preserves controlled collapse and keyboard navigation without a secondary disclosure', () => {
+    vi.stubGlobal(
+      'ResizeObserver',
+      class {
+        observe() {}
+        unobserve() {}
+        disconnect() {}
+      }
+    );
+    const [closed, setClosed] = createSignal<string[]>([]);
+    const container = document.createElement('div');
+    document.body.append(container);
+    const dispose = render(
+      () =>
+        createComponent(FileTree.Root<string>, {
+          items: ['src/a.ts', 'src/b.ts'],
+          path: (path) => path,
+          'aria-label': 'Files',
+          showDirectoryDisclosure: false,
+          get closedPaths() {
+            return closed();
+          },
+          onClosedPathsChange: setClosed,
+          children: () => createComponent(FileTree.Name, {}),
+        }),
+      container
+    );
+    try {
+      const directory = container.querySelector('[data-file-tree-path="src"]');
+      const row = directory?.querySelector('button');
+      if (!(row instanceof HTMLButtonElement))
+        throw new Error('Missing directory row');
+      expect(
+        directory?.firstElementChild?.querySelectorAll('button')
+      ).toHaveLength(1);
+      expect(row.getAttribute('aria-expanded')).toBe('true');
+      const indicator = row.lastElementChild;
+      if (!(indicator instanceof HTMLElement))
+        throw new Error('Missing directory indicator');
+      expect(indicator.getAttribute('aria-hidden')).toBe('true');
+      expect(row.classList.contains('group/directory-row')).toBe(true);
+      expect(indicator.classList.contains('opacity-0')).toBe(true);
+      expect(
+        indicator.classList.contains(
+          'not-touch:group-hover/directory-row:opacity-100'
+        )
+      ).toBe(true);
+      expect(
+        indicator.classList.contains(
+          'group-focus-visible/directory-row:opacity-100'
+        )
+      ).toBe(true);
+      expect(indicator.classList.contains('touch:opacity-100')).toBe(true);
+      expect(indicator.classList.contains('hidden')).toBe(false);
+      indicator.dispatchEvent(new MouseEvent('click', { bubbles: true }));
+      expect(closed()).toEqual(['src']);
+      expect(row.getAttribute('aria-expanded')).toBe('false');
+      row.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
+      );
+      expect(closed()).toEqual([]);
+      expect(row.getAttribute('aria-expanded')).toBe('true');
+      row.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowRight', bubbles: true })
+      );
+      expect(
+        document.activeElement
+          ?.closest('[data-file-tree-path]')
+          ?.getAttribute('data-file-tree-path')
+      ).toBe('src/a.ts');
+      row.dispatchEvent(
+        new KeyboardEvent('keydown', { key: 'ArrowLeft', bubbles: true })
+      );
+      expect(closed()).toEqual(['src']);
+    } finally {
+      dispose();
+      container.remove();
+      vi.unstubAllGlobals();
+    }
   });
 });

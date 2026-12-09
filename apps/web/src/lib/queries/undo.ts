@@ -28,6 +28,7 @@ import { createAssertedContextProvider } from '@core/context/createContext';
 import type { HotkeyGroup } from '@core/hotkey/types';
 import { type MutationOptions, useMutation } from '@tanstack/solid-query';
 import { createSignal } from 'solid-js';
+import { QueryAccountChangedError } from './auth/account-scope';
 
 type UndoHandler<TVariables, TContext> = (
   variables: TVariables,
@@ -42,8 +43,15 @@ type UndoEntry = {
   /** Fires after `undo` resolves, regardless of whether it was triggered by
    *  `handle.undo()` or the global `ctx.undo()` LIFO call. */
   onUndone?: () => void;
-  /** Fires after `redo` resolves. */
+  /** Fires after `redo` resolves, or as it starts with `redoAppliesAtOnce`. */
   onRedone?: () => void;
+  /**
+   * The redo shows its effect as it starts, before its write lands: the entry
+   * returns to the undo stack and `onRedone` fires then, so an Undo can take
+   * it at once (its `undo` waits for the write). A failed redo leaves the undo
+   * stack for the redo stack again.
+   */
+  redoAppliesAtOnce?: boolean;
 };
 
 type UndoEntryInput = Omit<UndoEntry, 'id'>;
@@ -110,6 +118,7 @@ export const [MutationUndoProvider, useMutationUndoContext] =
           callbacks?.onSuccess?.();
         } catch (err) {
           if (disposed.has(entry) || generation !== startedGeneration) return;
+          if (err instanceof QueryAccountChangedError) return;
           // Restore at original position so a non-top undo that fails doesn't
           // reorder the stack.
           setUndoStack((prev) => {
@@ -137,17 +146,29 @@ export const [MutationUndoProvider, useMutationUndoContext] =
           disposed.has(entry) ||
           generation !== startedGeneration ||
           redoGeneration !== startedRedoGeneration;
+        let applied = false;
         try {
-          if (entry.redo) {
-            await entry.redo();
+          const redone = entry.redo?.();
+          if (entry.redoAppliesAtOnce) {
+            setUndoStack((prev) => [...prev, entry]);
+            applied = true;
+            entry.onRedone?.();
           }
+          await redone;
           if (isRetired()) return;
-          setUndoStack((prev) => [...prev, entry]);
-          entry.onRedone?.();
+          if (!applied) {
+            setUndoStack((prev) => [...prev, entry]);
+            entry.onRedone?.();
+          }
           callbacks?.onSuccess?.();
         } catch (err) {
+          // An Undo that took the entry meanwhile moves it to the redo stack
+          // itself once it settles.
+          const undoing = applied && !undoStack().includes(entry);
+          if (applied) setUndoStack((prev) => prev.filter((e) => e !== entry));
           if (isRetired()) return;
-          setRedoStack((prev) => [...prev, entry]);
+          if (err instanceof QueryAccountChangedError) return;
+          if (!undoing) setRedoStack((prev) => [...prev, entry]);
           callbacks?.onError?.(
             err instanceof Error ? err : new Error(String(err))
           );

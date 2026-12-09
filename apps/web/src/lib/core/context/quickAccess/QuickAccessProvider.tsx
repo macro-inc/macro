@@ -1,6 +1,5 @@
-import { DebugSuspense } from '@channel/DebugSuspense';
 import { useIsAuthenticated, useUserId } from '@core/context/user';
-import { createMemo, type FlowComponent, on } from 'solid-js';
+import { createMemo, type FlowComponent, on, Suspense } from 'solid-js';
 import { QuickAccessContextProvider } from './context';
 import { createQuickAccessValue } from './QuickAccessSource';
 import type {
@@ -43,6 +42,9 @@ const QuickAccessProviderValue: FlowComponent = (props) => {
       loadMore: async () => {
         await sourceList()?.loadMore();
       },
+      retry: async () => {
+        await sourceList()?.retry?.();
+      },
     };
   }) as QuickAccessContextValue['useList'];
 
@@ -64,7 +66,8 @@ const QuickAccessProviderValue: FlowComponent = (props) => {
 };
 
 export const QuickAccessProvider: FlowComponent = (props) => (
-  <DebugSuspense name="QuickAccess.root">
+  // An invisible backstop: it wraps the router, so it must never draw.
+  <Suspense fallback={null}>
     <QuickAccessProviderValue>{props.children}</QuickAccessProviderValue>
-  </DebugSuspense>
+  </Suspense>
 );

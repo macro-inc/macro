@@ -30,6 +30,10 @@ type PreviewItemAccess = {
   loading: false;
   rawName: string;
   name: string;
+  /** Resolved company logo; absent for other entity kinds. */
+  iconUrl?: string | null;
+  /** Custom image from the authorized company projection. */
+  customLogoFileId?: string | null;
   fileType?: FileType;
   subType?: SubType;
   channelType?: never;
@@ -53,6 +57,8 @@ type PreviewProjectAccess = {
 export type PreviewDocumentMetadata = {
   properties: Property[];
   canEdit: boolean;
+  /** Authoritative aggregate from the task dependency edge, absent on lightweight seeds. */
+  isBlocked?: boolean;
 };
 
 /** Undefined properties mean the rich preview is pending, not a REST fallback. */

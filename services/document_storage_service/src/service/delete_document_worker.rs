@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use documents_hex::outbound::editing_worker_client::ReqwestEditingWorkerClient;
+use documents_outbound::editing_worker_client::ReqwestEditingWorkerClient;
 use macro_sha_count_client::Redis;
 use sync_service_client::SyncServiceClient;
 

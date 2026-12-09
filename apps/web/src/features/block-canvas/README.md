@@ -1,7 +1,8 @@
 # block-canvas — drawing, rich text, media and document cards
 
 Canvas Next is the default editor for saved canvases, drive details, and embeds.
-No rollout flag or local override is required.
+The canvas needs no rollout flag or local override; decks (the Slides view,
+**New deck** and deck imports) are behind `enable-slides`, described below.
 
 Both the Drive detail and block hosts use `queries/document.ts` to authorize and
 select shared content before fetching a legacy file seed. Native canvases never
@@ -13,7 +14,7 @@ bounded SDK commands as a peer in that same Loro room. Results show acknowledged
 operation counts and expandable outcomes. Unrelated concurrent edits survive.
 Text remains a whole-string register; new media/document references and deletion
 of embedded items stay in the authorized UI flow. See the worker
-[Canvas flow](../../../../../services/ai-editing-worker/AI_EDITING.md#canvas).
+[Canvas flow](../../../../../services/ai_editing_service/AI_EDITING.md#canvas).
 
 The frontend treats unversioned JSON (and explicit version 1) as legacy Canvas.
 It converts supported records on load to `{ version: 2, document, legacy? }`.
@@ -27,8 +28,11 @@ Unknown versions and invalid scenes fail closed without writing data.
 Migration preserves IDs, groups, stacking order, positions, shape labels,
 Markdown text, connector bindings/styles, media references and flips, and all
 legacy entity references. Pencil samples are retained and use the new brush.
-Unsupported links, connector labels, invalid records, and interleaved group layers
-show a migration error without writing data. The legacy editor has been removed.
+Legacy groups were membership only, so other items could paint between a
+group's members (a grouped connector painted by its targets' own order); each
+group then takes the place of its topmost member, and a migration note records
+the restacking. Unsupported links, connector labels, and invalid records show a
+migration error without writing data. The legacy editor has been removed.
 There is no version 2-to-legacy downgrade. Document-level read-only mode mounts a
 selection/navigation surface without editing, paste/drop, or embedded editing handlers.
 Markdown embeds explicitly pass `isEmbedded` to the editor and use this same
@@ -58,12 +62,17 @@ for the remaining editor and collaboration work.
 
 ## Artifacts
 
-Behind `enable-canvas-artifacts`, an `artifact` node runs a self-contained HTML
+An `artifact` node runs a self-contained HTML
 document in `views/artifact-frame.tsx`. The frame's sandbox is `allow-scripts`
 only, so the document has an opaque origin with no access to Macro's cookies,
 storage or DOM. Never add `allow-same-origin`. `core/artifact-document.ts` writes
 a content security policy ahead of the artifact's own markup, which blocks network
-requests, nested frames and form posts. Images and fonts must be inline.
+requests, nested frames and form posts, with two exceptions: web fonts from the
+Google Fonts catalog (stylesheets from `fonts.googleapis.com`, files from
+`fonts.gstatic.com`), and images under the static file service's `/file/` path,
+which the host names through `ArtifactLibraryContext.images`. Everything else must
+be inline. Both exceptions are GET requests an artifact can aim with what it holds,
+so they are more ways out for that, never ways in to Macro's data.
 
 A policy cannot follow a navigation, and a sandbox does not stop a frame navigating
 itself. Each composed document therefore announces its load to the host with a token, from
@@ -88,6 +97,146 @@ downloaded canvas loses its library.
 AI can create and edit artifacts and the library for users with the flag. See
 [Canvas architecture](../../../../../docs/architecture/canvas.md#artifacts).
 
+### Slides, design components and Claude projects
+
+`artifactKind` sorts a source into one of three kinds, each composed its own way:
+
+- **slide** (`core/slide-document.ts`): one `<section>` laid out at the deck's
+  size (1920×1080, or 1440×1080 for 4:3) under the format's base CSS and its
+  deck's library style: `deck`, or the name in the section's `data-deck-style`
+  when a second deck brought its own. `core/artifact-runtime/slide-runtime.js` reveals
+  `.fragment`s a step at a time, draws `<x-icon>` and `<x-connector>`, and
+  holds speaker notes in `<aside>`, which never shows.
+- **component** (`core/design-component.ts`): a `.dc.html` design component with
+  `<x-dc>`, `<helmet>`, `{{holes}}`, `<dc-import>` of other boards by name, and a
+  `DCLogic` class whose `renderVals()` fills the holes from its props. An import
+  resolves through `ArtifactLibraryContext.component`, the canvas's artifact
+  whose `dc-file` name matches. A link to another artboard stays put: the frame
+  cannot load it.
+- **page**: any other HTML, with the `<macro-style>`/`<macro-component>` library.
+
+Every kind keeps a `<meta http-equiv="refresh">` in place but inert, so editing
+still finds its siblings by position.
+
+**Import** (`views/claude-import-button.tsx`, `primitives/create-artifact-import.ts`)
+reads a Claude project folder or its zip: `deck.json` with `slides/*.html` becomes
+a row of slide artifacts plus the deck's style (only Google Fonts imports
+kept), and `canvas.json` with `*.dc.html` boards becomes artboards at their
+positions. Its notes come as a design canvas draws them (`core/design-notes.ts`):
+a `title*` note is bold text in its named size (`s`–`xxl`, or pixels; 72 by
+default) and colour, set smaller when it runs past `maxW`; a note without a
+kind is a sticky note, a rectangle in its paper colour with its text as a
+left-aligned label at its width; hand-drawn notes are left out. A deck whose style differs from one the canvas
+already holds, or that its slides name, gets the next free name (`deck-2`, …),
+written on each of its slides. The artifacts and the style commit as one history step, so one undo
+removes the import. Uploaded images (`/_blob/<id>`) are stored
+with the static file service and rewritten to `macro-static:<id>`, which composing
+turns into this environment's address. Files and archive entries are capped at
+25 MB each and 200 MB in all, one that does not fit what is left being skipped;
+an archive entry counts at the larger of its stored and declared sizes, and again
+at what came out. An artifact over the canvas's 256,000-character source limit is
+left out and named in an alert. `core/artifact-import.ts` is pure and unit-tested.
+
+**Slides** (`views/slides-view.tsx`, desktop only; touch keeps the canvas) is a
+second view of the same canvas, chosen by the Canvas/Slides tabs: a canvas that
+holds slides opens on it. The `slides` block alias (`definition.ts`, **New deck**
+in the create menus) is a canvas opened as a deck (`deck` on the editor): it
+opens on Slides, an empty deck gets a 16:9 title slide, Add slide offers the
+layouts in `core/slide-layouts.ts`, and a desktop viewer gets
+`views/read-only-deck-view.tsx`. It shows the slide artifacts in `presentOrder` with a
+filmstrip, a stage (`views/artifact-stage.tsx`), speaker notes, transitions, and
+add, duplicate, delete and present; every change is a canvas edit, so undo and
+collaboration are the canvas's own. The stage is not keyed by item: an edit
+replaces the item, and a remount would reload the frame. Artboards on the canvas
+mount as frames only when wider than 120 screen pixels (or active); smaller ones
+draw a tile, so a board of a hundred artifacts stays light. A canvas of 24
+artifacts or fewer runs them all however small (`primitives/create-few-artifacts.ts`),
+as a design canvas does.
+
+Decks are behind the `enable-slides` flag (`useDecksOffered`, passed to
+`CanvasDocument` as `decks`). Off, **New deck** leaves every create menu, the
+Canvas/Slides tabs go, a canvas (the `slides` alias included) opens on its board
+for editors and viewers, and Import refuses a deck (`deck-not-offered`); design
+canvases still import. A canvas that would open on its slides renders nothing
+until PostHog answers (the `canvas.decks_flag` phase of its load), and a deck
+picked before then waits for the answer. Hosts other than the block pass the
+flag themselves.
+
+**Editing inside an artifact** (`primitives/create-artifact-editing.ts`): with an
+edit token, `core/artifact-runtime/edit-bridge.js` runs before the artifact's
+scripts and removes itself from the page first, so their code cannot read the
+token. It picks, retypes and moves only on clicks, keys and pointer moves the
+person made, and takes commands only from the host window: an artifact can
+dispatch events and messages itself. It picks the element under the
+pointer, retypes text, and applies styles live. Each change is then written to the
+source by element path (`core/artifact-source-edit.ts`), as one undoable step, and
+the frame keeps what it shows instead of reloading. Any other change to the
+source, an undo of its own edit included, or a refused edit loads the frame again
+(`inPlace` and `reloads`). On the canvas and the stage a slide is composed
+still, with every fragment shown and nothing animating, so what is picked is what
+the slide ends on. Messages without the token are ignored, text a
+component's logic writes cannot be retyped, event-handler attributes are refused,
+and a page built from library components is not editable. A slide's or page's
+scripts can add or move elements, so a frame composed for editing marks every
+element below the slide or the body with its place in the source
+(`stampSourcePaths`, `data-macro-at`): the bridge reports that place for what
+was picked wherever it now sits. A mark belongs to the element the parser made
+with it: the bridge, which runs before the artifact's scripts, takes each
+element as the parser inserts it, until the document is parsed, and the first
+seen with a mark holds it. An element a script added has no mark, and a copy
+of one, even one a script put in its original's place, shares the mark without
+holding it: each stands for the nearest element around it that holds its own,
+so Delete, a style or a duplicate picked through the copy acts on that element,
+never on the copy's original. Markup a script writes again (`innerHTML +=`, a
+re-render) is edited the same way, through the element around it.
+Text holding such an element cannot be retyped (that would write the script's
+work into the source), and the mark never reaches the source. A script can
+also change an element's words, before or while the person types. Retyped text is written only when what the
+element showed before the typing is what its source holds there, each style
+compared by the declarations it makes (`showsSourceContent`), and when
+nothing but the person's typing, pastes and formatting changed it meanwhile
+(the bridge's `scriptWatch`, which takes the changes of each trusted input
+event). Text naming an uploaded image fails that test too, since the frame
+shows the image's address in place of its id. A slide's fragments are revealed
+again on every load, so the classes that reveal them are neither compared nor
+written. Typed markup that the parser reads back otherwise (a block typed into
+a paragraph closes it) is written, and the frame loads it again. The host
+picks again what it holds picked once a page has loaded, for a page that
+loaded again and forgot it; once the person has picked on that page, the
+bridge keeps their pick, and their typing, instead. On a page an edit, retyped text included, still stops when the source no
+longer holds an element of the picked tag at that place. An image replacement
+that ends after an upload (`start`, `target` and `setAttributeAt`) goes only
+into the image held when it was asked for: the same tag, the same elements
+around it on the way to it, and the same attributes but its style, its
+description and the one being written. Of two replacements for one image, the
+one asked for last goes in, whichever upload ends first. An image the source
+does not hold, such as one a script drew, cannot be replaced. `components/element-properties.tsx` and
+`components/text-format-toolbar.tsx` are the properties panel and the floating
+text toolbar. An artboard's Edit dialog (`views/artifact-editor.tsx`) has its own
+detached hotkey scope, so undo, Delete and duplicate act on its element, never on
+the canvas behind it. `InspectorSelect` writes only a value that differs from the one
+shown and keeps its options' identity while their contents hold (FE-58).
+
+The fixture's `?decks=off` turns decks off and `?decks=pending` leaves the flag
+unanswered until `window.slidesFixture.offerDecks` sets it.
+`browser-test/slides.browser.e2e.ts` imports a generated 24-slide deck and a
+120-board design (`browser-test/claude-projects.ts`) into `slides.html` and drives
+navigation, element restyling and undo, the hidden edit token, a second deck in
+its own style undone in one step, notes, slide add/copy/delete, a copied 4:3
+slide keeping its size and the rules that name its id, Opacity, Radius and Border
+resets over the deck stylesheet's values, presenting with fragments, component
+logic and imports on the canvas, and Delete inside the Edit dialog. Its slide
+pictures open `slides.html?hold`, where each upload waits until the test
+releases it: a picture the slide's script drew in front of its own picks the
+slide, a heading the script added to is picked but not retyped, a note it
+copied picks the slide while its original is retyped, even when the page
+finishes loading during the typing, a copy it put in a note's place offers
+nothing to delete, words typed into a note whose words the
+script rewrote, or into a note the script changes as it takes the keyboard,
+are refused, the later of
+two replacements stays whichever ends first, and a
+replacement for a picture deleted while it uploads goes into no other picture.
+
 **Present** on a node opens `views/artifact-presentation.tsx`, full screen where the
 browser allows and otherwise covering the window. It steps through artifacts only,
 in `presentOrder`, stopping at each end; new artifacts go last, and the inspector
@@ -97,19 +246,128 @@ that forwards these keys unless the artifact handled them or the user is typing.
 The host treats those messages only as navigation. Touch devices use the on-screen
 buttons.
 
+## Desktop and touch views
+
+`canvas-next.tsx` is the entry: it owns the editor, state, clipboard and hotkeys,
+and holds the view's device switch. The pane's header is switched beside it, in
+`component/Block.tsx`, between `views/canvas-header.tsx` and
+`views/mobile/canvas-header.tsx`. `views/canvas-view.tsx` and
+`views/canvas-read-only-view.tsx` are the desktop compositions,
+`views/mobile/` the phone and tablet ones, and `views/shared/` the parts both
+render: `CanvasViewParts` (the root that wires the viewport, the scene, the
+insert menu, the presentation and the empty state), `CanvasInspectorSections`,
+`CanvasReadOnlyParts`, and `CANVAS_TOOLS`, which names and draws each tool
+while every view lists the tools it offers. A canvas embedded in a document
+keeps its controls inside the embed: the desktop read-only view on desktop, and
+on touch `views/mobile/canvas-embedded-view.tsx`, which lets the document
+scroll. There one finger or a pen over the canvas scrolls the document and the
+plain wheel does too (`yieldToPage` on the surface: `touch-action: pan-x pan-y`,
+and presses other than a mouse's ignored), while two fingers, a trackpad pinch
+and Ctrl/Cmd-wheel still move the canvas. **Interact** gives the canvas every
+gesture, with the Hand tool, until **Done** or a press elsewhere in the
+document. Zoom to fit and Done then sit at the bottom of the screen, above the
+dock, because the embed's own corner may be out of reach.
+
+On touch the canvas's controls are islands in the app's bottom chrome, in the
+`accessory` float region above the dock, so the dock, the home indicator and
+the keyboard never cover them, and the page's New button gives way while a
+canvas is open. Zoom and undo/redo sit on the left, the drawing tools in the
+middle, and, while something is selected, Style, Duplicate, Delete and More on
+the right. They share one row wherever it fits (tablets, a phone on its side);
+an upright phone stacks the tools under the rest. Where there is no room to list
+every tool, Rectangle and Ellipse fold into one button and Arrow, Line and
+Connector into another: a tap picks the group's last tool, and a tap while it is
+picked opens the others. A read-only canvas offers zoom, Select and Hand. The
+chrome steps aside while the keyboard is up. A press on it first commits text
+being edited and leaves an embed, as a press on the canvas does, because the
+float region renders it outside the canvas's own root. On a page without the
+app's bottom chrome (a public link opened signed out) there is no float region,
+and the same islands sit at the bottom of the canvas instead.
+
+The zoom button opens a sheet with what the desktop zoom menu holds: fit, zoom
+to selection, zoom levels, the dot grid and snapping. It also holds **Keep tool
+after drawing** (`toolLocked` in the canvas state): a drawing tool normally hands
+back to Select after one shape, line or text, which costs a finger a trip to the
+toolbar for every further one; kept, it stays and nothing is selected. The lock
+acts only while a drawing tool is chosen (`keepsTool`): under Select, a text
+edited or a connector's end dragged stays selected. More, and a long press on
+the canvas with Select or Hand, open a sheet with every context-menu action:
+clipboard, duplicate, select all, group, layer order and delete. Copy closes the
+sheet, as copy actions do in other menus. A long press
+first selects what is under the finger, as a right-click does, and cancels
+whatever the press had started; `longPress` on the graphics input reports it,
+half a second in, if the finger has drifted no more than 10px. The sheet opens
+under the finger, and a browser clicks whatever is under a finger as it lifts,
+so the graphics input swallows that lift's click: letting go presses no row.
+When the press
+landed on an item inside the group it selected, the sheet adds Select inside
+group, which selects that item alone: a finger has no Cmd/Ctrl-click.
+
+On a phone Style opens the inspector in a sheet over the lower half of the
+screen. Its scrim is clear, so the shape stays visible and a change shows as it
+is made, and a tap on the canvas closes it with the selection kept. The colour
+picker is a popover that would cover the shape, so in the sheet each colour
+field also lists its swatches in a row (`swatchRow` on `InspectorColorField`),
+the palette and then the canvas's own colours. Wider touch
+screens keep the inspector as a floating panel on the right, between the split
+header and the bottom chrome; Style collapses it, remembered for the browser
+session.
+
 ## Controls
 
 The floating top toolbar uses the shared `Toolbar` and Phosphor icons for drawing
 and inserting media, document cards, and embeds. Tooltips show each tool's shortcut.
 Zoom, reset-to-100%, fit, undo, and redo live at the bottom-left. Adjacent controls
 toggle floating properties and layers panels.
-Fit Scene and menu/keyboard zoom use the full canvas viewport without subtracting
-floating panels. Fit Scene centers all scene geometry and
+On desktop, Fit Scene and menu/keyboard zoom use the full canvas viewport without
+subtracting floating panels. Fit Scene centers all scene geometry and
 zooms in or out to leave 100 screen pixels per side on the first axis to fill.
+The touch views fit into the part of the canvas their chrome leaves clear, with
+24px around the content: `MobileCanvasChrome` lays a frame between the header and
+the bottom chrome (and left of the side panel when it is open) and hands it to
+`frameWithin` (`views/shared/canvas-framing.ts`). Sheet zoom levels zoom about the
+middle of that frame. The view follows the frame: until the person has moved the
+canvas, the last fit is redone when the frame changes (the chrome is measured
+after the first paint, and a rotation changes everything); once they have, a
+rotation keeps what was in the middle in the middle, and chrome that grows or
+shrinks, or a keyboard that makes the view shorter, moves nothing. A fit of an
+empty canvas is not kept up, and neither is any fit once a press lands on the
+canvas or text is being typed.
 Camera zoom limits still apply; padding decreases for small embedded viewports.
-Ctrl/Meta-wheel zoom is pointer-anchored, with a continuous 0.002 exponential rate
-per normalized wheel pixel and an exponent cap of 0.2 per event (about 22% zoom-in).
+Ctrl/Meta-wheel zoom is pointer-anchored, with a continuous 0.01 exponential rate
+per normalized wheel pixel and an exponent cap of 0.6 per event (about 82% zoom-in).
 Plain wheel input pans at its existing speed.
+On a touchscreen two fingers navigate in every tool, editable or read-only: their
+midpoint pans, their spread zooms around it, and a flick glides to a stop. One
+finger still belongs to the tool. A second finger landing drops whatever the first
+started (marquee, move, resize, shape, stroke, connector, erase, text box) with no
+history entry and restores the selection from before it; a finger left behind does
+nothing until every finger has lifted. Touches inside an embed being interacted
+with, or inside text being edited, stay with that editor. A pen or mouse that is
+already pressed keeps its gesture, and fingers landing meanwhile do not
+navigate. Beside a pen they are a resting palm, so no tool hears of them
+either, until they lift. A pen that lands among fingers takes the surface from
+them: what one finger had started is dropped the same way, navigation stops
+where it is, and the fingers do nothing more, and reach no tool, until they
+have lifted and landed again. A two-finger flick glides only when the fingers
+were travelling together as they lifted: a pinch, whose midpoint also drifts,
+does not, and neither does a gesture the system cancelled.
+Each finger reports its own moves, so the camera is moved once per animation
+frame, to where both fingers are by then, rather than once per event.
+`attachTouchNavigation` in `packages/graphics/src/browser` owns this for every
+`GraphicsSurface`; the glide and the pinch math are `@macro-inc/graphics/pan-zoom`,
+which the lightbox and opened images also use for their momentum.
+
+In the touch view the first press of a pen gives the drawing to the pen
+(`drawsWith` in the canvas state, for as long as the canvas is open). From then
+on one finger pans under any tool but Select, Hand and Text, as two fingers do,
+and the tool never sees it (`fingerPans` on the graphics input). It pans only
+once it has moved 10px from where it landed, so a hand that merely settles
+moves nothing, and it glides on a flick. Once a pen has been seen the zoom
+sheet offers **Draw with pen only**, which hands drawing back to fingers when
+switched off; later pen presses do not switch it on again. The desktop view
+passes no `fingerPans` and has no pen mode.
+
 The Canvas panel's zoom menu offers **No grid snapping** (the default grid mode for each session),
 **Snap to px** (1 canvas px at every zoom), and **Auto snapping** (the smallest
 currently visible dot-grid interval, including faint dots). Auto follows zoom;
@@ -211,6 +469,8 @@ Connection, Typography; unavailable sections are omitted without reordering the
 others. Position and Layout remain visible but disabled for fully bound connectors.
 Compact fields share a two-column grid, opacity and corner radius share Appearance,
 and label typography appears only for existing labels or during label editing.
+Typography's Align sets every block of the text or label left, centre or right
+as one undo step (`withRichTextAlign`); its buttons are named "Align text …".
 The inspector supports mixed values, fill/stroke palettes, width, opacity and
 rectangle radius. Width/height edits and scrubs resize geometry through the canvas
 shape definitions, preserving label proportions and remeasuring wrapping. Text
@@ -264,13 +524,42 @@ scale into its samples instead, preserving nominal brush width.
 Picking accepts painted stroke pixels or the existing 3-screen-pixel minimum
 outline tolerance; a thick stroke does not gain another 3px outside its paint.
 
+A finger gets larger targets than a cursor, decided by the pointer type of each
+press, while the handles are drawn the same size. A touch within 16px of a
+corner or the rotation knob, or 12px outside an edge, takes that handle even
+though nothing is drawn under it (`touchHandleAt` in the graphics core). A corner
+claims only the outer quarter of each side that meets at it, so a short side (one
+line of text) keeps its middle for its edge handle. Inside the frame the reach
+shrinks with it (a quarter of the shorter side for a corner, a sixth and at most
+8px for an edge), so the middle of a small shape still moves it; where the reach
+finds no handle a finger takes none, even on the strip drawn along the edge of a
+thin shape. Outside the frame the reach ends at another item's paint: a press
+there selects or drags that item. Inside the frame a press is the selection's,
+whatever is painted there, as it is for a cursor. A finger
+resizes or rotates once it has moved 3px; one that only taps near a handle
+changes nothing, and outside the frame it selects what it tapped or clears the
+selection. A touch that lands on nothing picks a stroke from 10px away rather
+than 3; paint under the finger always wins over a stroke that is merely near.
+The touch view also sets `touchHandles` on the surface, which holds for every
+pointer there: the rotation knob stands 32px off the frame instead of 16, a
+connector's endpoints are taken from 16px, and the corner-radius handles, which
+sit inside each corner, are left to the inspector's Corner radius field. An
+endpoint's reach holds over other items' paint, unlike a handle's: an end usually
+sits on the shape it is attached to, and only a selected connector has ends to
+take. An end taken from a distance (by a finger or pen, or by any pointer on
+that wider target) keeps its distance from the pointer and moves once the
+pointer has moved 3px, so a tap leaves the end, and what it is bound to, alone.
+A cursor that presses the end itself places it under the cursor, as on desktop.
+
 ## Ownership
 
 - `core/`: seed/defaults only. Editing algorithms and typed commands live in graphics.
 - `primitives/`: Solid state, mixed values, creation defaults and UI actions.
 - `components/`: inspector and layer list with explicit props.
-- `views/`: editor surface and controls composed around a supplied editor/state.
-- `canvas-next.tsx`: shared Loro editor (or read-only JSON before sharing), hotkeys and clipboard.
+- `views/`: editor surface and controls composed around a supplied editor/state,
+  split into desktop, `mobile/` and `shared/` (see Desktop and touch views).
+- `canvas-next.tsx`: shared Loro editor (or read-only JSON before sharing), hotkeys,
+  clipboard, and the device switch between the desktop and touch views.
 - `queries/canvas-session.ts`: shared runtime, initialization, recovery, permissions and teardown.
 - `primitives/create-canvas-presence.ts`: ephemeral cursor/selection/gesture publication.
 - `clipboard.ts` / `hotkeys.ts`: host adapters. No browser/app dependency in the core.
@@ -306,9 +595,27 @@ budget. Mixed-content performance and general spatial indexing remain later work
 ## Rich text checkpoint
 
 T chooses text. Click for auto width, or drag horizontally to choose a wrapping
-width. Double-click an existing text shape, or select it and press Enter, to edit.
+width. The text tool acts when the press is released, on new text and on existing
+text or labels alike, so a cancelled press (a second finger landing to pinch)
+opens no editor. A pen or mouse press outranks a touch: a palm that lands beside
+the pen cannot take the press, and a pen takes it from a palm already resting.
+Double-click an existing text shape, or select it and press Enter, to edit.
 Double-click empty canvas also creates text. Escape, Cmd/Ctrl+Enter, or a click
 outside commits the edit. Empty drafts disappear without an undo entry.
+On touch the on-screen keyboard going away also commits it, returns to Select and
+selects the text: a phone's Done button takes the focus from the text to nowhere
+(`focusout` without a `relatedTarget`), and a tablet's hide key leaves the focus
+in place, so there `onKeyboardClosed` watches the app's keyboard state and the
+visual viewport growing back. While text is typed the touch views keep it inside
+the frame and the visual viewport (`keepInFrame` in `views/shared/canvas-framing.ts`):
+the canvas pans as the keyboard comes up and as the text grows, and the page
+itself is put back if the browser scrolled it to reveal the caret, so the
+header stays on screen. Text that fits is kept whole; text larger than the
+frame follows its caret and is otherwise left where the person put it. The
+keyboard closing because the focus moved to one of the editor's own menus, or
+the window losing focus, does not commit. On every device a scroll the browser gives the canvas
+surface (a caret typed past its edge) is turned into the same pan and undone, so
+presses keep landing where they are aimed.
 
 The editing toolbar supports bold, italic, underline, strike, code, highlight,
 links, headings, quotes, and nested bulleted/numbered lists.
@@ -418,8 +725,7 @@ documents retain stable uploaded references;
 uploads use the existing static file service. Pasted and dropped files show local
 blob previews at their insertion positions while uploads finish. These previews
 are not editable scene items; failures, reset, and unmount release their URLs.
-Image nodes reserve their full bounds with the shared `skeleton-shimmer` and
-`bg-skeleton` classes until the browser loads the image, including in read-only
+Image nodes reserve their full bounds with a `Skeleton` box until the browser loads the image, including in read-only
 canvases. Existing workspace file selection
 does not create a new file.
 
@@ -435,8 +741,8 @@ its actual width; resizing no longer scales a 320px snapshot. Titles, menus and
 task controls remain interactive; dragging the card background moves it. Select
 the card and use Open document. Workspace drops and pasted Macro links also insert
 document cards. Preview loading/errors stay inside the card's
-Suspense/ErrorBoundary. Loading shows a pulsing icon dot and two title skeleton
-lines, shared with DocumentPreview. Signed URLs, query results, media players,
+Suspense/ErrorBoundary. Loading shows DocumentPreview's skeleton: an icon and two
+title lines. Signed URLs, query results, media players,
 preview contents, and upload state are never stored in core. SVG-to-editable-shape
 conversion is not part of this checkpoint; SVG files can be inserted as images.
 
@@ -457,6 +763,13 @@ activates the highlighted slice instead of dismissing the menu. The center remai
 navigate; Enter selects and Escape closes. Scrolled results
 keep the same inset as the menu padding. The media picker includes a dashed drop
 area and Add files button for local images/videos.
+On touch the Attach button opens a sheet of the same choices, and Media and
+Reference open the picker in a second sheet with finger-sized rows; Media has an
+Upload media row where a desktop has the drop area.
+Uploading asks the device through `pickCanvasMedia`: the photo library in the iOS
+app (`pickPhotoLibraryMediaOrFiles`), a file picker everywhere else. The menu
+closes as the picker opens, and the picker's input stays in the document until it
+answers, so the files arrive although the menu that asked is gone.
 Insertion keeps the world position captured when the menu opened, even under
 pan/zoom. New embed insertion and preview-to-embed conversion are unavailable.
 Existing embeds can be converted to previews in the inspector. Double-click an
@@ -499,8 +812,6 @@ selection, and group movement. Scene hierarchy, paint order, and picking bounds
 are indexed on immutable snapshots; edits and undo replace those indexes.
 Selection outlines share a camera transform so panning does not rewrite every
 outline. Mutable scene builders continue to bypass caches.
-
-On touch layouts, keep the floating zoom/inspector below the split header so the details button and document-title file menu remain reachable.
 
 
 ## AI snapshot rendering and measured fitting

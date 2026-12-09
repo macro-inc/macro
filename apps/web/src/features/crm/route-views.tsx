@@ -1,13 +1,14 @@
+import { globalSplitManager } from '@app/signal/splitLayout';
 import { useSplitPanel } from '@components/app/split-layout/layoutUtils';
 import {
-  RedirectSplit,
   usePageViewTracking,
   withAuth,
 } from '@components/app/split-layout/split-router/app-route-shell';
 import { useViewRestoration } from '@components/app/split-layout/view-restoration';
-import { enableCrm, isFeatureEnabled } from '@core/constant/featureFlags';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
+import { debounce } from '@core/util/debounce';
 import { useLocation } from '@solidjs/router';
-import { createEffect, createMemo, on } from 'solid-js';
+import { createEffect, createMemo, on, onCleanup } from 'solid-js';
 import { pipelineTab } from './core/navigation';
 import { Crm } from './crm';
 import { crmViewPipelineId } from './crm-route';
@@ -18,12 +19,31 @@ import {
 import { createCrmRoute } from './route-adapter';
 
 export const CompaniesRouteView = withAuth(() => {
-  if (!isFeatureEnabled(enableCrm))
-    return <RedirectSplit to={{ type: 'component', id: 'home' }} />;
   useViewRestoration();
   usePageViewTracking('companies');
   const panel = useSplitPanel();
-  const route = createCrmRoute(() => panel?.handle.captureEntryState());
+  const returnFocusAfterOpen = debounce(
+    () => globalSplitManager()?.returnFocus(),
+    0
+  );
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+    returnFocusAfterOpen.clear();
+  });
+  const focusShown = () => {
+    if (disposed || isTouchDevice()) return;
+    returnFocusAfterOpen();
+  };
+  const route = createCrmRoute(
+    panel
+      ? {
+          captureEntryState: panel.handle.captureEntryState,
+          activate: panel.handle.activate,
+          focusShown,
+        }
+      : undefined
+  );
   const crmView = new URLSearchParams(window.location.search).get(
     CRM_VIEW_URL_PARAM
   );

@@ -175,7 +175,7 @@ async fn a_slow_sweep_is_followed_by_a_full_interval() {
 fn docs_router() -> Router {
     mount_router(Router::new().route(
         "/health",
-        axum::routing::get(scheduled_action::inbound::axum_router::health),
+        axum::routing::get(scheduled_action_inbound::axum_router::health),
     ))
 }
 
@@ -230,25 +230,47 @@ async fn health_is_served_at_gateway_prefix() {
 /// documentation call; a renamed symbol would leave the session guessing.
 #[test]
 fn the_suggestions_brief_names_only_real_sdk_symbols() {
-    let missing: Vec<_> = suggestions::domain::prompt::SYMBOLS
+    let missing: Vec<_> = suggestions_core::prompt::SYMBOLS
         .iter()
-        .filter(|symbol| agent_code_mode::domain::symbol_reference(symbol).is_none())
+        .filter(|symbol| agent_code_mode_core::symbol_reference(symbol).is_none())
         .collect();
     assert!(missing.is_empty(), "unknown SDK symbols: {missing:?}");
-    let reference = agent_code_mode::domain::index_digest(
-        suggestions::domain::prompt::SYMBOLS,
-        suggestions::domain::prompt::FIELDS_OF,
+    let reference = agent_code_mode_core::index_digest(
+        suggestions_core::prompt::SYMBOLS,
+        suggestions_core::prompt::FIELDS_OF,
     );
-    for symbol in suggestions::domain::prompt::SYMBOLS {
+    for symbol in suggestions_core::prompt::SYMBOLS {
         assert!(
             reference.contains(&format!("- `{symbol}`:")),
             "{symbol} isn't in the reference"
         );
     }
-    for class in suggestions::domain::prompt::FIELDS_OF {
+    for class in suggestions_core::prompt::FIELDS_OF {
         assert!(
             reference.contains(&format!("### {class}\nFields:")),
             "{class}'s fields aren't in the reference"
         );
     }
+}
+
+/// A live check's error reaches `routine.unusable_knobs`'s span, so a stored
+/// owner that doesn't parse, which carries the raw principal, stays out of it
+/// however the lookup wraps it; other errors keep their detail.
+#[test]
+fn live_check_errors_leave_out_a_stored_owner() {
+    let principal = "someone-stored-wrongly";
+    let decode = || {
+        let Err(error) = model_owner::Owner::from_principal_str(principal) else {
+            panic!("{principal} parsed");
+        };
+        sqlx::Error::Decode(Box::new(error))
+    };
+    let chat = ai_chat_core::models::ChatErr::Unknown(anyhow::Error::from(decode()));
+    for report in [live_check_error(&decode()), live_check_error(&chat)] {
+        let text = format!("{report:?} {report}");
+        assert!(!text.contains("someone"), "{text}");
+        assert!(text.contains("stored owner doesn't parse"), "{text}");
+    }
+    let timeout = live_check_error(&sqlx::Error::PoolTimedOut);
+    assert!(format!("{timeout}").contains("PoolTimedOut"), "{timeout}");
 }

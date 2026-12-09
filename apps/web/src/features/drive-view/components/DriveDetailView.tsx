@@ -1,31 +1,41 @@
 import {
   EntityDetail,
   entityDetailBlockType,
+  entityDetailHostsSplitHeader,
+  entityDetailOpensMarkdown,
 } from '@app/components/entity-detail/EntityDetail';
 import { EntityDetailBreadcrumbItem } from '@app/components/entity-detail/EntityDetailBreadcrumbItem';
-import { EntityDetailBreadcrumbSkeleton } from '@app/components/entity-detail/EntityDetailBreadcrumbSkeleton';
+import { EntityDetailFrame } from '@app/components/entity-detail/EntityDetailFrame';
 import {
   type EntityDetailNavigationEntry,
   type EntityDetailTarget,
   entityDetailTarget,
 } from '@app/components/entity-detail/entity-detail-target';
 import { ViewBreadcrumbs, ViewShell } from '@app/components/view-shell';
+import { useSplitRouter } from '@app/lib/split-router';
 import { MarkdownDetailBreadcrumbItem } from '@block-md/component/MarkdownDetailBreadcrumbItem';
+import { parkedDocumentPages } from '@block-md/leave-deleted-markdown-block';
 import type { MarkdownDocumentKind } from '@block-md/types';
 import { SidePanel } from '@components/app/side-panel';
+import { paneOf } from '@components/app/split-layout/layoutManager';
 import { useSplitPanelOrThrow } from '@components/app/split-layout/layoutUtils';
+import {
+  leaveDeletedEntry,
+  showsDocument,
+} from '@components/app/split-layout/leave-deleted-entry';
 import { ShareTrigger } from '@core/component/TopBar/ShareButton';
 import { useDocumentShareModal } from '@core/component/TopBar/shareModal';
-import { ErrorBoundary, For, Match, Show, Switch } from 'solid-js';
+import { UnavailableFileMenu } from '@core/component/views/shared/unavailable-file-menu';
+import { fireAndForget } from '@core/util/fireAndForget';
+import { Skeleton } from '@ui/components/Skeleton';
+import { For, Match, Show, Switch } from 'solid-js';
 import { useOptionalDriveView } from '../context/drive-context';
 import { driveLocationBreadcrumbs } from '../core/breadcrumbs';
 import { useDriveDetailNavigation } from '../drive-detail-navigation';
 import { FileDetailBreadcrumbItem } from '../views/FileDetailBreadcrumbItem';
-import {
-  MarkdownDetail,
-  MarkdownDetailBodyState,
-} from '../views/MarkdownDetail';
+import { DetailErrorBoundary, MarkdownDetail } from '../views/MarkdownDetail';
 import { DriveBreadcrumbsOutlet } from './DriveBreadcrumbs';
+import { FileDetailUnavailableHeader } from './FileDetail';
 
 function DriveDetailAncestorBreadcrumbs(props: { orderOffset: number }) {
   const navigationStack = useDriveDetailNavigation();
@@ -44,6 +54,20 @@ function DriveDetailAncestorBreadcrumbs(props: { orderOffset: number }) {
 }
 
 type DocumentDetailTarget = Extract<EntityDetailTarget, { type: 'document' }>;
+
+function useLeaveDeletedDocument() {
+  const router = useSplitRouter();
+  const panel = useSplitPanelOrThrow();
+  const navigationStack = useDriveDetailNavigation();
+  const leave = async (documentId: string) => {
+    await router.settled();
+    return leaveDeletedEntry(router, showsDocument(router.routes, documentId), [
+      { pane: paneOf(panel.handle.id), openList: navigationStack.pop },
+      ...parkedDocumentPages(router, documentId),
+    ]);
+  };
+  return (documentId: string) => fireAndForget(leave(documentId), 'drive-view');
+}
 
 function markdownKind(target: DocumentDetailTarget): MarkdownDocumentKind {
   const kind = target.subType?.type;
@@ -85,11 +109,13 @@ function DriveDetailTopBar() {
 
   return (
     <ViewShell.TopBar class="touch:flex">
-      <DriveBreadcrumbsOutlet
-        aria-label="File location"
-        fallback={<EntityDetailBreadcrumbSkeleton />}
-      />
-      <div class="ml-auto flex shrink-0 items-center gap-1">
+      <ViewShell.TopBarTitle>
+        <DriveBreadcrumbsOutlet
+          aria-label="File location"
+          fallback={<Skeleton.Breadcrumb label="Loading location" />}
+        />
+      </ViewShell.TopBarTitle>
+      <ViewShell.TopBarActions>
         <SidePanel.HeaderActionsOutlet />
         <Show when={activeDetail()}>
           {(detail) => (
@@ -102,7 +128,7 @@ function DriveDetailTopBar() {
           )}
         </Show>
         <SidePanel.Toggle />
-      </div>
+      </ViewShell.TopBarActions>
     </ViewShell.TopBar>
   );
 }
@@ -112,17 +138,24 @@ function StackEntityDetail(props: {
   order: number;
 }) {
   const navigationStack = useDriveDetailNavigation();
+  const leaveDeleted = useLeaveDeletedDocument();
+  const onDeleted = () => leaveDeleted(props.entry.data.id);
   const markdownTarget = () => {
     const target = props.entry.data;
-    const blockType = entityDetailBlockType(target);
-    return target.type === 'document' &&
-      (blockType === 'md' ||
-        blockType === 'task' ||
-        blockType === 'snippet' ||
-        blockType === 'skill')
+    return target.type === 'document' && entityDetailOpensMarkdown(target)
       ? target
       : undefined;
   };
+
+  const duplicate = (target: DocumentDetailTarget, id: string, name: string) =>
+    navigationStack.navigate(
+      entityDetailTarget.document({
+        id,
+        fileType: 'md',
+        subType: target.subType,
+        fallbackName: name,
+      })
+    );
 
   return (
     <Switch>
@@ -134,6 +167,8 @@ function StackEntityDetail(props: {
               documentId={target().id}
               kind={kind()}
               fallbackName={target().fallbackName}
+              onDuplicate={(id, name) => duplicate(target(), id, name)}
+              onDelete={onDeleted}
             >
               {(context) => (
                 <MarkdownDetailBreadcrumbItem
@@ -146,17 +181,8 @@ function StackEntityDetail(props: {
                   ownerId={context.data.metadata.owner}
                   projectId={context.data.metadata.projectId ?? undefined}
                   appearance={context.data.metadata.appearance}
-                  onClose={navigationStack.pop}
-                  onDuplicate={(id, name) =>
-                    navigationStack.navigate(
-                      entityDetailTarget.document({
-                        id,
-                        fileType: 'md',
-                        subType: target().subType,
-                        fallbackName: name,
-                      })
-                    )
-                  }
+                  onClose={onDeleted}
+                  onDuplicate={(id, name) => duplicate(target(), id, name)}
                 />
               )}
             </MarkdownDetail>
@@ -166,8 +192,21 @@ function StackEntityDetail(props: {
       <Match when={true}>
         <EntityDetail
           target={props.entry.data}
+          onClose={onDeleted}
+          onDuplicate={(id, name) => {
+            const target = props.entry.data;
+            if (target.type !== 'document') return;
+            navigationStack.navigate(
+              entityDetailTarget.document({
+                id,
+                fileType: target.fileType,
+                subType: target.subType,
+                fallbackName: name,
+              })
+            );
+          }}
           previewHeaderLeading={
-            <Show when={hasBlockHeader(props.entry.data)}>
+            <Show when={hasBlockHeader(props.entry.data) && props.order > 0}>
               <DriveBreadcrumbsOutlet
                 aria-label="File location"
                 class="max-w-[min(40vw,24rem)] overflow-hidden"
@@ -190,7 +229,7 @@ function StackEntityDetail(props: {
                 blockType={entityDetailBlockType(props.entry.data)!}
                 operations={context.operations}
                 fallbackName={props.entry.data.fallbackName}
-                onClose={navigationStack.pop}
+                onClose={onDeleted}
                 onDuplicate={(id, name) => {
                   const target = props.entry.data;
                   if (target.type !== 'document') return;
@@ -212,54 +251,88 @@ function StackEntityDetail(props: {
   );
 }
 
+/** The breadcrumb of a file that can't be shown: its name and its menu. */
+export function DriveUnavailableBreadcrumb(props: {
+  entry: EntityDetailNavigationEntry;
+  order: number;
+  onDelete: () => void;
+}) {
+  return (
+    // Only the entry's own file view, not one nested in a block.
+    <Show
+      when={
+        entityDetailHostsSplitHeader(props.entry.data) &&
+        entityDetailBlockType(props.entry.data)
+      }
+    >
+      {(entityKind) => (
+        <EntityDetailBreadcrumbItem
+          entry={props.entry}
+          order={props.order}
+          setsSplitDisplayName
+          fileMenu={
+            <UnavailableFileMenu
+              documentId={props.entry.data.id}
+              entityKind={entityKind()}
+              onDelete={props.onDelete}
+            />
+          }
+        />
+      )}
+    </Show>
+  );
+}
+
 export function DriveDetailView() {
   const drive = useOptionalDriveView();
+  const navigationStack = useDriveDetailNavigation();
+  const leaveDeleted = useLeaveDeletedDocument();
   const breadcrumbOrderOffset = () =>
-    drive
+    drive && navigationStack.showsLocation()
       ? driveLocationBreadcrumbs(
           drive.state.value().location,
           drive.sidebar.folders()
         ).length
       : 0;
-  const navigationStack = useDriveDetailNavigation();
+  const activeOrder = () =>
+    breadcrumbOrderOffset() + navigationStack.entries().length - 1;
   const activeHasBlockHeader = () => {
     const target = navigationStack.active()?.data;
     return target !== undefined && hasBlockHeader(target);
   };
-
   return (
     <>
       <DriveDetailAncestorBreadcrumbs orderOffset={breadcrumbOrderOffset()} />
       <SidePanel.Root floating>
-        <div class="flex size-full min-h-0 min-w-0 flex-col overflow-hidden">
-          <Show when={!activeHasBlockHeader()}>
-            <DriveDetailTopBar />
-          </Show>
-          <div class="relative min-h-0 min-w-0 flex-1">
-            <Show when={navigationStack.active()}>
-              {(entry) => (
-                <ErrorBoundary
-                  fallback={(error, reset) => (
-                    <MarkdownDetailBodyState
-                      error={error}
-                      actionLabel="Reset"
-                      onAction={reset}
+        <EntityDetailFrame
+          target={navigationStack.active()?.data}
+          topBar={
+            <Show when={!activeHasBlockHeader()}>
+              <DriveDetailTopBar />
+            </Show>
+          }
+        >
+          <Show when={navigationStack.active()}>
+            {(entry) => (
+              <DetailErrorBoundary
+                entityType={entry().data.type}
+                entityId={entry().data.id}
+              >
+                <FileDetailUnavailableHeader
+                  value={() => (
+                    <DriveUnavailableBreadcrumb
+                      entry={entry()}
+                      order={activeOrder()}
+                      onDelete={() => leaveDeleted(entry().data.id)}
                     />
                   )}
                 >
-                  <StackEntityDetail
-                    entry={entry()}
-                    order={
-                      breadcrumbOrderOffset() +
-                      navigationStack.entries().length -
-                      1
-                    }
-                  />
-                </ErrorBoundary>
-              )}
-            </Show>
-          </div>
-        </div>
+                  <StackEntityDetail entry={entry()} order={activeOrder()} />
+                </FileDetailUnavailableHeader>
+              </DetailErrorBoundary>
+            )}
+          </Show>
+        </EntityDetailFrame>
       </SidePanel.Root>
     </>
   );

@@ -49,6 +49,25 @@ export function calendarMacroCallUrl(event: CalendarCallContent) {
   return undefined;
 }
 
+/** Only generated invitation paragraphs identify a call owned by the composer. */
+export function calendarGeneratedMacroCallUrl(event: CalendarCallContent) {
+  const description = event.description ?? '';
+  const paragraphs =
+    description.match(/<(p|div)\b[^>]*>(?:(?!<(?:p|div)\b)[\s\S])*?<\/\1>/gi) ??
+    description.split(/\r?\n/);
+  for (const paragraph of paragraphs) {
+    const url = calendarMacroCallUrl({ description: paragraph });
+    if (!url) continue;
+    const text = paragraph
+      .replace(/<[^>]+>/g, '')
+      .replace(/&amp;/g, '&')
+      .trim();
+    const textUrl = text.match(/^Join Macro call:\s*(\S+)$/i)?.[1];
+    if (textUrl && macroCallUrl(textUrl) === url) return url;
+  }
+  return undefined;
+}
+
 /** Remove only the paragraph generated for this meeting, preserving user text. */
 export function removeCalendarMacroCall(
   content: Pick<CalendarCallContent, 'description' | 'location'>,

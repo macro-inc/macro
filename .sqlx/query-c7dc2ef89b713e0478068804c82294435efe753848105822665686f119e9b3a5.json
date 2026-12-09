@@ -1,0 +1,33 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT uid, unreadable_reason\n            FROM imap_message_locations\n            WHERE link_id = $1\n                AND folder_id = $2\n                AND uid_validity = $3\n                AND uid > $4\n                AND vanished_at IS NULL\n                AND (unreadable_reason IS NOT NULL OR needs_refresh)\n                AND (needs_refresh OR unreadable_reason = 'pending' OR $6)\n            ORDER BY uid\n            LIMIT $5\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "uid",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "unreadable_reason",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Int8",
+        "Int8",
+        "Bool"
+      ]
+    },
+    "nullable": [
+      false,
+      true
+    ]
+  },
+  "hash": "c7dc2ef89b713e0478068804c82294435efe753848105822665686f119e9b3a5"
+}

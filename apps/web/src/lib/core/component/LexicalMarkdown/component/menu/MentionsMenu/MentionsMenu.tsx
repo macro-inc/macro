@@ -11,7 +11,6 @@ import { SUPPORTED_CHAT_ATTACHMENT_BLOCKS } from '@core/component/AI/constant/fi
 import { type PortalScope, ScopedPortal } from '@core/component/ScopedPortal';
 import {
   disableCrmContactSearch,
-  enableCrm,
   enableWhatsappLinked,
   isFeatureEnabled,
 } from '@core/constant/featureFlags';
@@ -40,7 +39,7 @@ import type { HistoryItem as Item } from '@queries/history/history';
 import { Key } from '@solid-primitives/keyed';
 import { createLazyMemo } from '@solid-primitives/memo';
 import { createVirtualizer } from '@tanstack/solid-virtual';
-import { Button, Surface } from '@ui';
+import { Surface } from '@ui';
 import type { LexicalEditor } from 'lexical';
 import {
   type Accessor,
@@ -68,6 +67,8 @@ import type {
 } from '../../../utils/mentionsUtils';
 import { useMenuKeyboardNavigation } from '../useMenuKeyboardNavigation';
 import { ItemBin } from './components/ItemBin';
+import { MentionLoadingRows } from './components/MentionLoadingRows';
+import { MentionRetryRow } from './components/MentionRetryRow';
 import { MentionsMenuItem } from './components/MentionsMenuItem';
 import { createMentionPageLoader } from './hooks/createMentionPageLoader';
 import { useBookingLinkMention } from './hooks/useBookingLinkMention';
@@ -77,7 +78,7 @@ import {
   useEntityMention,
   useEntityMentionFromList,
 } from './hooks/useEntityMention';
-import { useUsersMention } from './hooks/useUsersMention';
+import { type MentionPeople, useUsersMention } from './hooks/useUsersMention';
 import type { BucketConfig, MentionBucketId } from './MentionsMenuController';
 import { useMentionsMenuController } from './MentionsMenuController';
 import { rankMentions } from './utils/mention-ranking';
@@ -104,7 +105,7 @@ const DEFAULT_DOCUMENT_BUCKETS: EntityBucket[] = [
 type MentionsMenuProps = {
   menu: MenuOperations;
   /** Undefined delegates to personal search; an empty list stays scoped empty. */
-  users?: Accessor<IUser[] | undefined>;
+  users?: Accessor<MentionPeople | undefined>;
   transformUsers?: (users: readonly IUser[]) => IUser[];
   /** pass in custom entity items to replace quickAccess data (e.g. sandbox data for onboarding) */
   entities?: Accessor<EntityItem[]>;
@@ -134,6 +135,8 @@ type MentionsMenuProps = {
   includeGroups?: boolean;
   /** Disable CRM references for fields that only store Macro user identities. */
   includeContacts?: boolean;
+  /** Offer CRM contacts only after a typed search and skip company lookup. */
+  searchContactsOnly?: boolean;
   /** Repeated cell editing opens immediately instead of animating each picker. */
   animate?: boolean;
 } & (
@@ -143,7 +146,7 @@ type MentionsMenuProps = {
 
 export function MentionsMenu(props: MentionsMenuProps) {
   return (
-    <Suspense>
+    <Suspense fallback={null}>
       <MentionsMenuInner {...props} />
     </Suspense>
   );
@@ -211,14 +214,13 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       })
     : undefined;
 
-  const customCompanies =
-    isFeatureEnabled(enableCrm) && props.entities
-      ? useEntityMentionFromList({
-          items: props.entities,
-          buckets: ['crm_company'],
-          searchTerm,
-        })
-      : undefined;
+  const customCompanies = props.entities
+    ? useEntityMentionFromList({
+        items: props.entities,
+        buckets: ['crm_company'],
+        searchTerm,
+      })
+    : undefined;
 
   const docsMention =
     customDocs ??
@@ -238,46 +240,44 @@ function MentionsMenuInner(props: MentionsMenuProps) {
     });
   const channels = channelsMention.entities;
 
-  // CRM companies only surface in mentions when the feature is enabled —
-  // the mention hook isn't even wired up otherwise.
-  const companyMention = isFeatureEnabled(enableCrm)
-    ? (customCompanies ??
-      useEntityMention({
-        buckets: ['crm_company'],
-        searchTerm: activeSearchTerm,
-        enabled: props.menu.isOpen,
-      }))
-    : undefined;
+  const companiesEnabled = () => !props.searchContactsOnly;
+  const companyMention =
+    customCompanies ??
+    useEntityMention({
+      buckets: ['crm_company'],
+      searchTerm: activeSearchTerm,
+      enabled: () => props.menu.isOpen() && companiesEnabled(),
+    });
   const sourceEnabled = (source: MentionBucketId) =>
     !props.sources || props.sources.includes(source);
   const contactSearchDisabled = useFeatureFlag(disableCrmContactSearch);
   const contactsEnabled = () =>
     props.includeContacts !== false &&
     sourceEnabled('crm') &&
-    !contactSearchDisabled().enabled;
-  const contactMention = isFeatureEnabled(enableCrm)
-    ? props.entities
-      ? {
-          ...useEntityMentionFromList({
-            items: props.entities,
-            buckets: ['crm_contact'],
-            searchTerm,
-          }),
-          users: () => [],
-          windowKey: () => undefined,
-        }
-      : useCrmContactMentionSource(
-          activeSearchTerm,
-          () => props.menu.isOpen() && contactsEnabled(),
-          () => false
-        )
-    : undefined;
+    !contactSearchDisabled().enabled &&
+    (!props.searchContactsOnly ||
+      (searchTerm().trim() !== '' && searchTerm() === props.menu.searchTerm()));
+  const contactMention = props.entities
+    ? {
+        ...useEntityMentionFromList({
+          items: props.entities,
+          buckets: ['crm_contact'],
+          searchTerm,
+        }),
+        users: () => [],
+        windowKey: () => undefined,
+      }
+    : useCrmContactMentionSource(
+        activeSearchTerm,
+        () => props.menu.isOpen() && contactsEnabled(),
+        () => false
+      );
 
   const crmItems = createLazyMemo(() =>
     rankMentions(
       deduplicateContactItems([
-        ...(companyMention?.entities() ?? []),
-        ...(contactsEnabled() ? (contactMention?.entities() ?? []) : []),
+        ...(companiesEnabled() ? (companyMention.entities() ?? []) : []),
+        ...(contactsEnabled() ? (contactMention.entities() ?? []) : []),
       ]),
       searchTerm(),
       true
@@ -287,15 +287,15 @@ function MentionsMenuInner(props: MentionsMenuProps) {
     entities: crmItems,
     totalCount: () => crmItems().length,
     hasMore: () =>
-      (companyMention?.hasMore() ?? false) ||
-      (contactsEnabled() && (contactMention?.hasMore() ?? false)),
+      (companiesEnabled() && (companyMention.hasMore() ?? false)) ||
+      (contactsEnabled() && (contactMention.hasMore() ?? false)),
     isLoadingMore: () =>
-      (companyMention?.isLoadingMore() ?? false) ||
-      (contactsEnabled() && (contactMention?.isLoadingMore() ?? false)),
+      (companiesEnabled() && (companyMention.isLoadingMore() ?? false)) ||
+      (contactsEnabled() && (contactMention.isLoadingMore() ?? false)),
     loadMore: async () => {
       await Promise.all([
-        companyMention?.loadMore(),
-        contactsEnabled() && contactMention?.loadMore(),
+        companiesEnabled() && companyMention.loadMore(),
+        contactsEnabled() && contactMention.loadMore(),
       ]);
     },
   };
@@ -319,6 +319,8 @@ function MentionsMenuInner(props: MentionsMenuProps) {
         enabled: () =>
           props.menu.isOpen() &&
           (!props.sources || props.sources.includes('emails')),
+        recentWhenShort: () =>
+          props.sources?.length === 1 && props.sources[0] === 'emails',
       });
 
   // A WhatsApp chat mentioned in a channel is shared with its members; only
@@ -447,11 +449,35 @@ function MentionsMenuInner(props: MentionsMenuProps) {
     (sourceEnabled('users') && userMention.isLoading()) ||
     (sourceEnabled('emails') && isLoadingMoreEmails()) ||
     (contactsEnabled() &&
-      !!contactMention &&
       'isLoading' in contactMention &&
       contactMention.isLoading());
+  const waitingForPeople = () =>
+    sourceEnabled('users') && userMention.waitingForPeople();
+  // A conversation mentions only its own people: a name none of them has
+  // says so, rather than leaving People missing beside, say, that person's
+  // DM in Channels.
+  const peopleNote = () =>
+    userMention.noMemberMatches() ? t('common.onlyParticipants') : undefined;
+  const retryPeople = () =>
+    fireAndForget(userMention.retryPeople(), 'mentions-menu');
+  // People keeps its place while its first answer loads, so the sections
+  // listed below it don't move when people land. A menu whose other sections
+  // can't list anything for the query (Booking Links answer only an empty
+  // one) has nothing to push down and says it is searching instead.
+  const listsOtherSources = () =>
+    !props.sources ||
+    props.sources.some(
+      (source) =>
+        source !== 'users' &&
+        (source !== 'bookingLinks' || searchTerm().trim() === '')
+    );
+  const peopleHolding = () =>
+    userMention.holdsRows() || (waitingForPeople() && listsOtherSources());
   const mobileAllItems = createLazyMemo((): MentionItem[] => {
     const users = sourceEnabled('users') ? mentionUsers() : [];
+    // Phones pin people above every other row and rank the rest around them,
+    // so the list waits for its people instead of moving when they land.
+    if (waitingForPeople()) return users;
     const combined: MentionItem[] = [
       ...(sourceEnabled('bookingLinks') ? bookingLinks() : []),
       ...users,
@@ -480,6 +506,11 @@ function MentionsMenuInner(props: MentionsMenuProps) {
           label: 'All',
           windowKey: peopleWindowKey,
           getData: mobileAllItems,
+          // Everything below the people waits with them.
+          holding: waitingForPeople,
+          failed: () => sourceEnabled('users') && userMention.peopleFailed(),
+          retry: retryPeople,
+          note: () => (sourceEnabled('users') ? peopleNote() : undefined),
           getFullCount: () =>
             (sourceEnabled('bookingLinks') ? bookingLinks().length : 0) +
             (sourceEnabled('users') ? mentionUsers().length : 0) +
@@ -492,12 +523,14 @@ function MentionsMenuInner(props: MentionsMenuProps) {
             (sourceEnabled('emails') ? totalEmailCount() : 0) +
             (sourceEnabled('calendarEvents') ? calendarEvents().length : 0) +
             (sourceEnabled('dates') ? (dates()?.length ?? 0) : 0),
+          // Its hidden rows are not paged in while it waits.
           hasMore: () =>
-            (sourceEnabled('users') && userMention.hasMore()) ||
-            (sourceEnabled('documents') && docsMention.hasMore()) ||
-            (sourceEnabled('channels') && channelsMention.hasMore()) ||
-            (sourceEnabled('crm') && crmMention.hasMore()) ||
-            (sourceEnabled('emails') && hasMoreEmails()),
+            !waitingForPeople() &&
+            ((sourceEnabled('users') && userMention.hasMore()) ||
+              (sourceEnabled('documents') && docsMention.hasMore()) ||
+              (sourceEnabled('channels') && channelsMention.hasMore()) ||
+              (sourceEnabled('crm') && crmMention.hasMore()) ||
+              (sourceEnabled('emails') && hasMoreEmails())),
           isLoadingMore: () =>
             (sourceEnabled('users') && userMention.isLoadingMore()) ||
             (sourceEnabled('documents') && docsMention.isLoadingMore()) ||
@@ -517,13 +550,10 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       ];
     }
 
+    // Booking links arrive from the network after the menu opens; listed below
+    // People they never push down the row Macro leads with. Phones pin People
+    // rows above the rest of their one ranked list instead.
     const buckets: BucketConfig[] = [
-      {
-        id: 'bookingLinks',
-        label: 'Booking Links',
-        getData: bookingLinks,
-        getFullCount: () => bookingLinks().length,
-      },
       {
         id: 'users',
         windowKey: peopleWindowKey,
@@ -536,6 +566,16 @@ function MentionsMenuInner(props: MentionsMenuProps) {
         hasMore: userMention.hasMore,
         isLoadingMore: userMention.isLoadingMore,
         loadMore: userMention.loadMore,
+        holding: peopleHolding,
+        failed: userMention.peopleFailed,
+        retry: retryPeople,
+        note: peopleNote,
+      },
+      {
+        id: 'bookingLinks',
+        label: 'Booking Links',
+        getData: bookingLinks,
+        getFullCount: () => bookingLinks().length,
       },
       {
         id: 'documents',
@@ -575,7 +615,9 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       },
       {
         id: 'crm',
-        label: t('common.contactsAndCompanies'),
+        label: companiesEnabled()
+          ? t('common.contactsAndCompanies')
+          : t('crm.pipelineTrackContacts'),
         getData: crmMention.entities,
         getFullCount: crmMention.totalCount,
         hasMore: crmMention.hasMore,
@@ -620,7 +662,12 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       : buckets;
 
     return filtered.filter(
-      (bucket) => bucket.getFullCount() > 0 || bucket.hasMore?.()
+      (bucket) =>
+        bucket.getFullCount() > 0 ||
+        bucket.hasMore?.() ||
+        bucket.holding?.() ||
+        bucket.failed?.() ||
+        bucket.note?.() !== undefined
     );
   });
 
@@ -655,6 +702,13 @@ function MentionsMenuInner(props: MentionsMenuProps) {
     // Set the index itself: the list is often still empty at this moment.
     on(activeSearchTerm, () => controller.setSelectedIndex(0), { defer: true })
   );
+  // While People keeps rows for people still loading, the highlighted row is
+  // held by identity, so the people landing above it don't change what Enter
+  // picks.
+  createEffect(() => {
+    if (controller.loadingRows('users') > 0 && controller.selectedItem())
+      selectionAnchor.hold();
+  });
 
   const [escapeSpaceState, setEscapeSpaceState] = createSignal<
     'start' | 'single' | null
@@ -687,7 +741,6 @@ function MentionsMenuInner(props: MentionsMenuProps) {
    */
   const isOffline = (item: MentionItem) =>
     item.kind === 'user' && item.data.offline === true;
-
   const itemAction = async (item: MentionItem) => {
     if (isOffline(item)) return;
     analytics.track('mentions_menu_use', { itemType: item.kind });
@@ -841,6 +894,13 @@ function MentionsMenuInner(props: MentionsMenuProps) {
     const mode = controller.viewAllMode();
     return mode ? controller.getBucket(mode) : undefined;
   };
+  const viewAllHolding = () => activeViewAllBucket()?.holding?.() ?? false;
+  const viewAllFailed = () => activeViewAllBucket()?.failed?.() ?? false;
+  const viewAllEmpty = () =>
+    controller.combinedItems().length === 0 &&
+    !viewAllHolding() &&
+    !viewAllFailed() &&
+    activeViewAllBucket()?.note?.() === undefined;
 
   const visibleBuckets = createMemo(() => {
     const currentBins = controller.bins();
@@ -849,7 +909,12 @@ function MentionsMenuInner(props: MentionsMenuProps) {
 
     return bucketConfigs()
       .filter(
-        (config) => (currentBins[config.id] || 0) > 0 || config.hasMore?.()
+        (config) =>
+          (currentBins[config.id] || 0) > 0 ||
+          config.hasMore?.() ||
+          controller.loadingRows(config.id) > 0 ||
+          config.failed?.() ||
+          config.note?.() !== undefined
       )
       .map((config) => {
         const bucketLimit = currentBins[config.id] || 0;
@@ -887,6 +952,14 @@ function MentionsMenuInner(props: MentionsMenuProps) {
       MAX_CONTENT_HEIGHT,
       Math.max(0, h - PANEL_DECORATION_HEIGHT)
     );
+  };
+
+  // A list holding rows back fills the rest of its height with loading rows:
+  // a menu above the caret would otherwise grow upward as they land.
+  const viewAllLoadingHeight = () => {
+    if (!viewAllHolding()) return 0;
+    const listed = controller.combinedItems().length * VIRTUAL_ITEM_HEIGHT;
+    return Math.max(0, (contentMaxHeight() ?? MAX_CONTENT_HEIGHT) - listed);
   };
 
   const floatWithElementProps = () =>
@@ -964,6 +1037,9 @@ function MentionsMenuInner(props: MentionsMenuProps) {
                               bucket().config.id
                             }
                           >
+                            <Show when={bucket().config.note?.()}>
+                              {(note) => <MentionNote text={note()} />}
+                            </Show>
                             <Key each={bucket().bucketItems} by="id">
                               {(item, i) => (
                                 <MentionsMenuItem
@@ -980,6 +1056,23 @@ function MentionsMenuInner(props: MentionsMenuProps) {
                                 />
                               )}
                             </Key>
+                            <Show
+                              when={controller.loadingRows(bucket().config.id)}
+                            >
+                              {(count) => (
+                                <MentionLoadingRows
+                                  count={count()}
+                                  label={t('common.loadingPeople')}
+                                  blank={!userMention.showsLoading()}
+                                />
+                              )}
+                            </Show>
+                            <Show when={bucket().config.failed?.()}>
+                              <MentionRetryRow
+                                message={t('common.peopleUnavailable')}
+                                onRetry={() => bucket().config.retry?.()}
+                              />
+                            </Show>
                           </ItemBin>
                         </>
                       )}
@@ -1015,7 +1108,10 @@ function MentionsMenuInner(props: MentionsMenuProps) {
                   </div>
                 </div>
               </Show>
-              <Show when={controller.combinedItems().length === 0}>
+              <Show when={activeViewAllBucket()?.note?.()}>
+                {(note) => <MentionNote text={note()} />}
+              </Show>
+              <Show when={viewAllEmpty()}>
                 <div class="px-2 text-ink-extra-muted">{emptyLabel()}</div>
               </Show>
               <VirtualizedItemList
@@ -1038,11 +1134,41 @@ function MentionsMenuInner(props: MentionsMenuProps) {
                   );
                 }}
               />
+              <Show when={viewAllLoadingHeight()}>
+                {(height) => (
+                  <div
+                    class="overflow-hidden"
+                    style={{ height: `${height()}px` }}
+                  >
+                    <MentionLoadingRows
+                      count={Math.ceil(height() / VIRTUAL_ITEM_HEIGHT)}
+                      label={t('common.loading')}
+                      rowClass="h-9 sm:h-9"
+                      blank={!userMention.showsLoading()}
+                    />
+                  </div>
+                )}
+              </Show>
+              <Show when={viewAllFailed()}>
+                <MentionRetryRow
+                  message={t('common.peopleUnavailable')}
+                  onRetry={() => activeViewAllBucket()?.retry?.()}
+                />
+              </Show>
             </Show>
           </Surface>
         </div>
       </ScopedPortal>
     </Show>
+  );
+}
+
+/** A line about a category's rows, such as who it can list. */
+function MentionNote(props: { text: string }) {
+  return (
+    <div role="note" class="mx-1.5 p-1.5 text-xs text-ink-muted">
+      {props.text}
+    </div>
   );
 }
 
@@ -1095,17 +1221,32 @@ function VirtualizedItemList(props: {
     }
   });
 
+  // Read the next page when the end of the list is in view: on scroll, and
+  // whenever a page lands still short of the end. A window with only group
+  // headings (no matching people yet) keeps reading until one matches or the
+  // directory ends.
+  const loadNearEnd = () => {
+    if (!scrollContainerRef || !props.hasMore || props.isLoadingMore) return;
+    const target = scrollContainerRef;
+    const remaining =
+      target.scrollHeight - target.scrollTop - target.clientHeight;
+    if (remaining <= VIRTUAL_ITEM_HEIGHT * 5) props.onEndReached();
+  };
+  createEffect(
+    on(
+      [
+        () => props.items.length,
+        () => props.hasMore,
+        () => props.isLoadingMore,
+      ],
+      loadNearEnd
+    )
+  );
+
   return (
     <div
       ref={scrollContainerRef}
-      onScroll={(event) => {
-        if (!props.items.length || !props.hasMore || props.isLoadingMore)
-          return;
-        const target = event.currentTarget;
-        const remaining =
-          target.scrollHeight - target.scrollTop - target.clientHeight;
-        if (remaining <= VIRTUAL_ITEM_HEIGHT * 5) props.onEndReached();
-      }}
+      onScroll={loadNearEnd}
       class="overflow-y-auto scrollbar-hidden"
       style={{
         'max-height':
@@ -1153,20 +1294,6 @@ function VirtualizedItemList(props: {
           }}
         </For>
       </div>
-      <Show
-        when={
-          props.items.every((item) => item.kind === 'group') && props.hasMore
-        }
-      >
-        <div
-          on:pointerdown={(event) => event.preventDefault()}
-          on:mousedown={(event) => event.preventDefault()}
-        >
-          <Button disabled={props.isLoadingMore} onClick={props.onEndReached}>
-            {t('viewMenus.nextOptions')}
-          </Button>
-        </div>
-      </Show>
     </div>
   );
 }

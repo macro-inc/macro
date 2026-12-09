@@ -1,0 +1,49 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            WITH busy AS MATERIALIZED (\n                -- Mailboxes whose import reads already hold every import slot.\n                -- Reads `email_message_reconciliation_import_leased`; keep the\n                -- predicate the index's.\n                SELECT r.link_id FROM email_message_reconciliation r\n                WHERE r.is_import AND r.lease_id IS NOT NULL AND r.lease_until > now()\n                GROUP BY r.link_id HAVING count(*) >= $3\n            ), new_imports AS MATERIALIZED (\n                -- Imports that started within the new-import window. Reads\n                -- `email_sync_streams_running_imports`; keep the predicate the\n                -- index's.\n                SELECT c.link_id, c.generation FROM email_sync_streams c\n                JOIN email_links l ON l.id = c.link_id AND l.sync_generation = c.generation\n                WHERE $2 AND c.kind = 'folder_catalog' AND c.import_completed_at IS NULL\n                    AND c.import_started_at > now() - make_interval(secs => $4)\n                    AND l.provider = $1::text::email_user_provider_enum\n                    AND c.link_id <> ALL(ARRAY(SELECT link_id FROM busy))\n            ), due AS MATERIALIZED (\n                -- A serial Append fills the live branch first, then each new\n                -- import's longest-due row, then the import line. The outer\n                -- LIMIT stops before locking more than 64 rows across them.\n                -- A row both lines hold keeps its better tier.\n                SELECT DISTINCT ON (link_id, generation, provider_id) * FROM (\n                SELECT * FROM (\n                    SELECT * FROM (\n                     SELECT q.link_id, q.generation, q.provider_id, 0 AS tier\n                     FROM email_message_reconciliation q\n                     WHERE q.provider = $1::text::email_user_provider_enum\n                         AND NOT q.is_import AND q.parked_at IS NULL\n                         AND GREATEST(q.available_at,\n                             COALESCE(q.lease_until, '-infinity'::timestamptz)) <= now()\n                     ORDER BY GREATEST(q.available_at,\n                             COALESCE(q.lease_until, '-infinity'::timestamptz)),\n                         q.link_id, q.generation, q.provider_id\n                     LIMIT 64 FOR UPDATE OF q SKIP LOCKED\n                    ) live_rows\n                    UNION ALL\n                    SELECT h.link_id, h.generation, h.provider_id, 1 AS tier\n                    FROM new_imports n CROSS JOIN LATERAL (\n                     SELECT q.link_id, q.generation, q.provider_id\n                     FROM email_message_reconciliation q\n                     WHERE q.link_id = n.link_id AND q.generation = n.generation\n                         AND q.provider = $1::text::email_user_provider_enum\n                         AND q.is_import AND q.parked_at IS NULL\n                         AND GREATEST(q.available_at,\n                             COALESCE(q.lease_until, '-infinity'::timestamptz)) <= now()\n                     ORDER BY GREATEST(q.available_at,\n                             COALESCE(q.lease_until, '-infinity'::timestamptz)),\n                         q.provider_id\n                     LIMIT 1 FOR UPDATE OF q SKIP LOCKED\n                    ) h\n                    UNION ALL\n                    SELECT * FROM (\n                     SELECT q.link_id, q.generation, q.provider_id, 2 AS tier\n                     FROM email_message_reconciliation q\n                     WHERE $2 AND q.provider = $1::text::email_user_provider_enum\n                         AND q.is_import AND q.parked_at IS NULL\n                         AND q.link_id <> ALL(ARRAY(SELECT link_id FROM busy))\n                         AND GREATEST(q.available_at,\n                             COALESCE(q.lease_until, '-infinity'::timestamptz)) <= now()\n                     ORDER BY GREATEST(q.available_at,\n                             COALESCE(q.lease_until, '-infinity'::timestamptz)),\n                         q.link_id, q.generation, q.provider_id\n                     LIMIT 64 FOR UPDATE OF q SKIP LOCKED\n                    ) import_rows\n                ) ordered_work\n                LIMIT 64\n                ) window_rows\n                ORDER BY link_id, generation, provider_id, tier\n            ), inactive AS MATERIALIZED (\n                SELECT DISTINCT ON (l.id) l.*\n                FROM due d\n                CROSS JOIN LATERAL (\n                    SELECT l.id, l.sync_generation, l.is_sync_active,\n                        l.needs_reauth, l.mailbox_unavailable_at\n                    FROM email_links l\n                    WHERE l.id = d.link_id AND (\n                        NOT l.is_sync_active OR l.needs_reauth\n                        OR l.mailbox_unavailable_at IS NOT NULL\n                        OR l.sync_generation <> d.generation)\n                    FOR SHARE OF l SKIP LOCKED\n                ) l\n                ORDER BY l.id\n            ), maintained AS (\n                UPDATE email_message_reconciliation q\n                SET provider = l.provider,\n                    parked_at = CASE WHEN i.id IS NOT NULL AND (\n                        NOT i.is_sync_active OR i.needs_reauth\n                        OR i.mailbox_unavailable_at IS NOT NULL\n                        OR i.sync_generation <> q.generation)\n                        THEN now() ELSE q.parked_at END\n                FROM due d JOIN email_links l ON l.id = d.link_id\n                LEFT JOIN inactive i ON i.id = l.id\n                WHERE (q.link_id, q.generation, q.provider_id) =\n                      (d.link_id, d.generation, d.provider_id)\n                    AND (q.provider IS DISTINCT FROM l.provider OR (\n                        i.id IS NOT NULL AND (NOT i.is_sync_active OR i.needs_reauth\n                        OR i.mailbox_unavailable_at IS NOT NULL\n                        OR i.sync_generation <> q.generation)))\n                RETURNING q.link_id\n            )\n            SELECT\n                ARRAY(SELECT link_id FROM due ORDER BY link_id,generation,provider_id)\n                    AS \"link_ids!\",\n                ARRAY(SELECT generation FROM due ORDER BY link_id,generation,provider_id)\n                    AS \"generations!\",\n                ARRAY(SELECT provider_id FROM due ORDER BY link_id,generation,provider_id)\n                    AS \"provider_ids!\",\n                ARRAY(SELECT tier FROM due ORDER BY link_id,generation,provider_id)\n                    AS \"tiers!\",\n                (SELECT count(*) FROM maintained) AS \"maintained!\"\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_ids!",
+        "type_info": "UuidArray"
+      },
+      {
+        "ordinal": 1,
+        "name": "generations!",
+        "type_info": "Int8Array"
+      },
+      {
+        "ordinal": 2,
+        "name": "provider_ids!",
+        "type_info": "TextArray"
+      },
+      {
+        "ordinal": 3,
+        "name": "tiers!",
+        "type_info": "Int4Array"
+      },
+      {
+        "ordinal": 4,
+        "name": "maintained!",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Bool",
+        "Int8",
+        "Float8"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "4062cce6e426eaf26d66b71108f680542bec36538424b8c7b64c05aa748a320a"
+}

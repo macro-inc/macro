@@ -1,0 +1,28 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT next_seq, acked_seq FROM teammate_event_head\n            WHERE agent_user_id = $1\n            FOR UPDATE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "next_seq",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "acked_seq",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "bedc4f42538739af77929102096c38c5c345447dfe3fd127a248888c1895af65"
+}

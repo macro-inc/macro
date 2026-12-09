@@ -1,0 +1,255 @@
+diff --git a/crates/entities/access_requests/AGENTS.md b/crates/entities/access_requests/AGENTS.md
+index a4138e5a8b2..7b3437ecc8e 100644
+--- a/crates/entities/access_requests/AGENTS.md
++++ b/crates/entities/access_requests/AGENTS.md
+@@ -16,2 +16,6 @@ the durable notification/realtime dispatcher.
+ 
++- The facade preserves `domain`, `inbound`, and `outbound` without feature
++  gates. Core uses the actual `entity_access_core` ports; persistence and
++  SQLx error conversion live in outbound, and HTTP errors map in inbound.
++
+ - Authorization and workflow policy stay in the domain service. The database
+@@ -30,3 +34,7 @@ the durable notification/realtime dispatcher.
+ 
+-- `cargo test -p access_requests` with `SQLX_OFFLINE` unset and a live test database.
++- `cargo test -p access_requests_core` for workflow policy.
++- `cargo test -p access_requests_inbound` for transport code.
++- `cargo test -p access_requests_outbound` for the store adapter.
++- `cargo test -p access_requests` runs the facade workflow integration tests
++  with `SQLX_OFFLINE` unset against a verified, dedicated MacroDB instance.
+ - Regenerate root SQLx metadata after changing queries; see the database guide.
+diff --git a/crates/entities/access_requests/core/AGENTS.md b/crates/entities/access_requests/core/AGENTS.md
+index 103d991b030..0723d730ac5 100644
+--- a/crates/entities/access_requests/core/AGENTS.md
++++ b/crates/entities/access_requests/core/AGENTS.md
+@@ -11,2 +11,7 @@ Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the doma
+ 
++## Scope
++
++- Owns reviewer authority, cooldowns, grant transitions, and delivery contracts.
++- All modules are ungated; access ports retain their owning nominal types.
++
+ ## Checks
+@@ -14 +19,2 @@ Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the doma
+ - `cargo check -p access_requests_core --all-features --tests`
++- `cargo test -p access_requests_core`
+diff --git a/crates/entities/access_requests/core/Cargo.toml b/crates/entities/access_requests/core/Cargo.toml
+index 06852314996..9cf3361eca3 100644
+--- a/crates/entities/access_requests/core/Cargo.toml
++++ b/crates/entities/access_requests/core/Cargo.toml
+@@ -9,3 +9,3 @@ workspace-hack = { version = "0.1", path = "../../../workspace-hack" }
+ chrono = { workspace = true }
+-entity_access = { workspace = true, default-features = true }
++entity_access_core = { workspace = true, default-features = false, features = ["ports"] }
+ entity_kind = { workspace = true }
+diff --git a/crates/entities/access_requests/core/src/service.rs b/crates/entities/access_requests/core/src/service.rs
+index 8269f246f45..33911772ab4 100644
+--- a/crates/entities/access_requests/core/src/service.rs
++++ b/crates/entities/access_requests/core/src/service.rs
+@@ -3,3 +3,3 @@ use super::{models::*, ports::*};
+ use chrono::Duration;
+-use entity_access::domain::{models::ViewAccessLevel, ports::EntityAccessService};
++use entity_access_core::{models::ViewAccessLevel, ports::EntityAccessService};
+ use macro_user_id::user_id::MacroUserIdStr;
+diff --git a/crates/entities/access_requests/inbound/AGENTS.md b/crates/entities/access_requests/inbound/AGENTS.md
+index 7282d1e58fe..262b3734534 100644
+--- a/crates/entities/access_requests/inbound/AGENTS.md
++++ b/crates/entities/access_requests/inbound/AGENTS.md
+@@ -11,2 +11,8 @@ Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the inbo
+ 
++## Scope
++
++- Owns HTTP identity extraction, response mapping, and durable delivery driver.
++- Preserve retry-after responses and event delivery/cancellation ordering;
++  workflow policy remains in the core service.
++
+ ## Checks
+@@ -14 +20,2 @@ Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the inbo
+ - `cargo check -p access_requests_inbound --all-features --tests`
++- `cargo test -p access_requests_inbound`
+diff --git a/crates/entities/access_requests/inbound/src/axum_router.rs b/crates/entities/access_requests/inbound/src/axum_router.rs
+index baeb2d5fc74..6bf30add836 100644
+--- a/crates/entities/access_requests/inbound/src/axum_router.rs
++++ b/crates/entities/access_requests/inbound/src/axum_router.rs
+@@ -125,11 +125,17 @@ pub struct Revision {
+ }
+-impl IntoResponse for RequestError {
++/// HTTP response mapping for access request workflow errors.
++#[derive(Debug, thiserror::Error)]
++#[error(transparent)]
++pub struct AccessRequestApiError(#[from] RequestError);
++
++impl IntoResponse for AccessRequestApiError {
+     fn into_response(self) -> axum::response::Response {
+-        let status = match &self {
+-            Self::Forbidden => StatusCode::FORBIDDEN,
+-            Self::NotFound => StatusCode::NOT_FOUND,
+-            Self::InvalidLevel => StatusCode::BAD_REQUEST,
+-            Self::Conflict => StatusCode::CONFLICT,
+-            Self::Cooldown(_) => StatusCode::TOO_MANY_REQUESTS,
+-            Self::Internal(error) => {
++        let error = self.0;
++        let status = match &error {
++            RequestError::Forbidden => StatusCode::FORBIDDEN,
++            RequestError::NotFound => StatusCode::NOT_FOUND,
++            RequestError::InvalidLevel => StatusCode::BAD_REQUEST,
++            RequestError::Conflict => StatusCode::CONFLICT,
++            RequestError::Cooldown(_) => StatusCode::TOO_MANY_REQUESTS,
++            RequestError::Internal(error) => {
+                 tracing::error!(error=?error, "access request failed");
+@@ -138,4 +144,4 @@ impl IntoResponse for RequestError {
+         };
+-        let retry_after = match &self {
+-            Self::Cooldown(until) => Some(*until),
++        let retry_after = match &error {
++            RequestError::Cooldown(until) => Some(*until),
+             _ => None,
+@@ -144,3 +150,3 @@ impl IntoResponse for RequestError {
+             status,
+-            Json(serde_json::json!({"message": self.to_string(), "retryAfter": retry_after})),
++            Json(serde_json::json!({"message": error.to_string(), "retryAfter": retry_after})),
+         )
+@@ -160,3 +166,3 @@ pub async fn state_handler<R, A, C, Auth>(
+     Query(page): Query<Page>,
+-) -> Result<Json<AccessRequestState>, RequestError>
++) -> Result<Json<AccessRequestState>, AccessRequestApiError>
+ where
+@@ -186,3 +192,3 @@ pub async fn submit_handler<R, A, C, Auth>(
+     Json(body): Json<RequestAccess>,
+-) -> Result<Json<AccessRequest>, RequestError>
++) -> Result<Json<AccessRequest>, AccessRequestApiError>
+ where
+@@ -216,3 +222,3 @@ pub async fn cancel_handler<R, A, C, Auth>(
+     Query(revision): Query<Revision>,
+-) -> Result<Json<()>, RequestError>
++) -> Result<Json<()>, AccessRequestApiError>
+ where
+@@ -246,3 +252,3 @@ pub async fn resolve_handler<R, A, C, Auth>(
+     Json(body): Json<ResolveRequest>,
+-) -> Result<Json<AccessRequest>, RequestError>
++) -> Result<Json<AccessRequest>, AccessRequestApiError>
+ where
+@@ -276,3 +282,3 @@ pub async fn direct_handler<R, A, C, Auth>(
+     Path(path): Path<TargetPath>,
+-) -> Result<Json<Vec<DirectAccess>>, RequestError>
++) -> Result<Json<Vec<DirectAccess>>, AccessRequestApiError>
+ where
+@@ -302,3 +308,3 @@ pub async fn set_direct_handler<R, A, C, Auth>(
+     Json(body): Json<SetDirectAccess>,
+-) -> Result<Json<()>, RequestError>
++) -> Result<Json<()>, AccessRequestApiError>
+ where
+@@ -332,3 +338,3 @@ pub async fn remove_direct_handler<R, A, C, Auth>(
+     Path(path): Path<TargetPath>,
+-) -> Result<Json<()>, RequestError>
++) -> Result<Json<()>, AccessRequestApiError>
+ where
+diff --git a/crates/entities/access_requests/outbound/AGENTS.md b/crates/entities/access_requests/outbound/AGENTS.md
+index 082c5367a08..b5b10948dfc 100644
+--- a/crates/entities/access_requests/outbound/AGENTS.md
++++ b/crates/entities/access_requests/outbound/AGENTS.md
+@@ -11,2 +11,8 @@ Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the outb
+ 
++## Scope
++
++- Owns serialized transactions, event leases, trace context, and SQLx conversion.
++- Preserve guard ordering and atomic state/event writes.
++- The facade owns `tests/workflow.rs` and its fixtures.
++
+ ## Checks
+@@ -14 +20,4 @@ Part of `access_requests` (see [the family's AGENTS.md](../AGENTS.md)): the outb
+ - `cargo check -p access_requests_outbound --all-features --tests`
++- `cargo test -p access_requests_outbound`
++- `cargo test -p access_requests` with `SQLX_OFFLINE` unset against a verified,
++  dedicated MacroDB instance for the workflow integration suite.
+diff --git a/crates/entities/access_requests/outbound/src/postgres.rs b/crates/entities/access_requests/outbound/src/postgres.rs
+index 46978b45d73..73ee2d1d33a 100644
+--- a/crates/entities/access_requests/outbound/src/postgres.rs
++++ b/crates/entities/access_requests/outbound/src/postgres.rs
+@@ -10,6 +10,5 @@ use uuid::Uuid;
+ 
+-impl From<sqlx::Error> for RequestError {
+-    fn from(value: sqlx::Error) -> Self {
+-        Self::Internal(value.into())
+-    }
++// Keep storage error conversion in this adapter.
++fn map_sqlx_error(value: sqlx::Error) -> RequestError {
++    RequestError::Internal(value.into())
+ }
+@@ -80,3 +79,3 @@ impl RequestRepository for PgRequestRepository {
+     async fn begin(&self, entity: ShareEntity) -> Result<Self::Transaction, RequestError> {
+-        let mut tx = self.pool.begin().await?;
++        let mut tx = self.pool.begin().await.map_err(map_sqlx_error)?;
+         // Folder grant propagation and topology changes must read the same
+@@ -84,3 +83,5 @@ impl RequestRepository for PgRequestRepository {
+         if entity.entity_type == ShareEntityType::Project {
+-            entity_access_db_utils::team_share::acquire_guard(&mut tx).await?;
++            entity_access_db_utils::team_share::acquire_guard(&mut tx)
++                .await
++                .map_err(map_sqlx_error)?;
+         }
+@@ -94,3 +95,4 @@ impl RequestRepository for PgRequestRepository {
+         .execute(tx.as_mut())
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         let facts = entity_access_db_utils::direct_share::facts(&mut tx, &entity.entity_id, kind)
+@@ -111,3 +113,4 @@ impl RequestRepository for PgRequestRepository {
+         .fetch_all(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         Ok(rows.into_iter().map(|r| r.0).collect())
+@@ -120,3 +123,4 @@ impl RequestRepository for PgRequestRepository {
+         .execute(&self.pool)
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         Ok(())
+@@ -133,3 +137,3 @@ impl PgRequestTransaction {
+             FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND ($3::text IS NULL OR requester_id = $3) AND ($4::uuid IS NULL OR id = $4) LIMIT 1"#,
+-            kind.as_ref(), self.entity.entity_id, user, id).fetch_optional(self.tx.as_mut()).await?;
++            kind.as_ref(), self.entity.entity_id, user, id).fetch_optional(self.tx.as_mut()).await.map_err(map_sqlx_error)?;
+         row.map(TryInto::try_into).transpose()
+@@ -156,6 +160,6 @@ impl RequestTransaction for PgRequestTransaction {
+         let kind = entity_kind::EntityType::from(self.entity.entity_type);
+-        let total = sqlx::query_scalar!("SELECT count(*) AS \"count!\" FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND status = 'pending'", kind.as_ref(), self.entity.entity_id).fetch_one(self.tx.as_mut()).await?;
++        let total = sqlx::query_scalar!("SELECT count(*) AS \"count!\" FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND status = 'pending'", kind.as_ref(), self.entity.entity_id).fetch_one(self.tx.as_mut()).await.map_err(map_sqlx_error)?;
+         let rows = sqlx::query_as!(StoredRequest, r#"SELECT id, requester_id, requested_level AS "requested_level: AccessLevel", status, revision, created_at, updated_at, resolved_at, granted_level AS "granted_level: AccessLevel", retry_after, requested_by_agent
+             FROM entity_access_request WHERE entity_type = $1 AND entity_id = $2 AND status = 'pending' ORDER BY created_at, id LIMIT $3 OFFSET $4"#,
+-            kind.as_ref(), self.entity.entity_id, i64::from(limit), i64::from(offset)).fetch_all(self.tx.as_mut()).await?;
++            kind.as_ref(), self.entity.entity_id, i64::from(limit), i64::from(offset)).fetch_all(self.tx.as_mut()).await.map_err(map_sqlx_error)?;
+         Ok((
+@@ -178,3 +182,3 @@ impl RequestTransaction for PgRequestTransaction {
+             ON CONFLICT(id) DO UPDATE SET requested_level = EXCLUDED.requested_level, status = EXCLUDED.status, revision = EXCLUDED.revision, created_at = EXCLUDED.created_at, updated_at = EXCLUDED.updated_at, resolved_at = EXCLUDED.resolved_at, granted_level = EXCLUDED.granted_level, retry_after = EXCLUDED.retry_after, requested_by_agent = EXCLUDED.requested_by_agent"#,
+-            r.id, kind.as_ref(), self.entity.entity_id, r.requester_id.as_ref(), r.requested_level as _, status, r.revision, r.created_at, r.updated_at, r.resolved_at, r.granted_level as _, r.retry_after, r.requested_by_agent).execute(self.tx.as_mut()).await?;
++            r.id, kind.as_ref(), self.entity.entity_id, r.requester_id.as_ref(), r.requested_level as _, status, r.revision, r.created_at, r.updated_at, r.resolved_at, r.granted_level as _, r.retry_after, r.requested_by_agent).execute(self.tx.as_mut()).await.map_err(map_sqlx_error)?;
+         Ok(())
+@@ -196,3 +200,4 @@ impl RequestTransaction for PgRequestTransaction {
+         .fetch_one(self.tx.as_mut())
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         Ok(shared)
+@@ -255,3 +260,4 @@ impl RequestTransaction for PgRequestTransaction {
+         .fetch_all(self.tx.as_mut())
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         Ok(rows
+@@ -278,3 +284,3 @@ impl RequestTransaction for PgRequestTransaction {
+             let previous = sqlx::query_scalar!(r#"SELECT payload AS "payload!: Json<RequestEvent>" FROM entity_access_request_event WHERE request_id = $1 AND (payload->'request'->>'revision')::int = $2 LIMIT 1"#, id, previous_revision)
+-                .fetch_optional(self.tx.as_mut()).await?;
++                .fetch_optional(self.tx.as_mut()).await.map_err(map_sqlx_error)?;
+             event.superseded = previous
+@@ -295,3 +301,4 @@ impl RequestTransaction for PgRequestTransaction {
+         .execute(self.tx.as_mut())
+-        .await?;
++        .await
++        .map_err(map_sqlx_error)?;
+         Ok(())
+@@ -299,3 +306,3 @@ impl RequestTransaction for PgRequestTransaction {
+     async fn commit(self) -> Result<(), RequestError> {
+-        self.tx.commit().await.map_err(Into::into)
++        self.tx.commit().await.map_err(map_sqlx_error)
+     }

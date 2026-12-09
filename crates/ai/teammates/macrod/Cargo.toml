@@ -1,0 +1,112 @@
+[package]
+edition = "2024"
+name = "macrod"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "macrod"
+path = "src/main.rs"
+
+[dependencies]
+pairing_id = { workspace = true }
+claude_fold = { workspace = true }
+codex_fold = { workspace = true }
+# Direct crate imports are the whole typegen story: the protocol envelope,
+# the trigger event vocabulary, and the delivery signature all come from the
+# owning crates, compiler-checked.
+agent-client-protocol = { workspace = true }
+arboard = { workspace = true }
+base64 = { workspace = true }
+bot_id = { workspace = true }
+trigger_context = { workspace = true }
+chrono = { workspace = true }
+clap = { workspace = true }
+crossterm = { workspace = true }
+eventsource-stream = { workspace = true }
+futures = { workspace = true }
+harness_id = { workspace = true }
+hex = { workspace = true }
+firecracker_host_api = { workspace = true }
+genai_telemetry = { workspace = true }
+lazy-regex = { workspace = true }
+macro_env_var = { workspace = true }
+service_urls = { workspace = true }
+macro_tower_layers = { workspace = true }
+macro_user_id = { workspace = true }
+macro_uuid = { workspace = true }
+opentelemetry = { workspace = true, features = ["trace"] }
+opentelemetry_sdk = { workspace = true, features = ["trace", "rt-tokio"] }
+# OTLP/HTTP for a computer's telemetry intake; rustls, as the guest has no OpenSSL.
+opentelemetry-otlp = { workspace = true, features = ["http-proto", "reqwest-blocking-client", "reqwest-rustls"] }
+tracing-opentelemetry = { workspace = true }
+ratatui = { workspace = true }
+nom = { workspace = true }
+rand = { workspace = true }
+reqwest = { workspace = true, features = ["stream"] }
+rootcause = { workspace = true }
+# The gateway dial is `wss` on every deployment but a local stack, and
+# tokio-tungstenite's rustls feature selects no crypto provider.
+rustls = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+shell-words = { workspace = true }
+strum = { workspace = true }
+tempfile = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["io-util", "macros", "net", "process", "rt-multi-thread", "signal", "time"] }
+tokio-retry = { workspace = true }
+tokio-util = { workspace = true, features = ["compat", "rt"] }
+tokio-tungstenite = { workspace = true }
+toml = { workspace = true }
+toml_edit = { workspace = true }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
+tui-input = { workspace = true }
+uuid = { workspace = true }
+webbrowser = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+zeroize = { workspace = true, features = ["serde"] }
+messages_core = {workspace = true, features = ["broker"], default-features = false}
+agent_trigger_core = {workspace = true, default-features = false}
+harnesses_core = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false}
+agent_fold_core = {workspace = true, default-features = false}
+agent_runtime_protocol_core = {workspace = true, features = ["transport"], default-features = true}
+agent_runtime_protocol_outbound = {workspace = true, default-features = true}
+agent_session_core = {workspace = true, features = ["admission", "schema"], default-features = true}
+agent_session_inbound = {workspace = true, features = ["schema"], default-features = true}
+hosted_runtimes_core = {workspace = true, default-features = false}
+
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
+# Release archives: tar.gz everywhere but Windows, which gets a zip.
+[target.'cfg(not(windows))'.dependencies]
+flate2 = { workspace = true }
+tar = { workspace = true }
+
+# mimalloc is the musl release's allocator (see `src/main.rs`).
+[target.'cfg(target_env = "musl")'.dependencies]
+mimalloc = { workspace = true }
+
+[target.'cfg(windows)'.dependencies]
+windows-sys = { workspace = true, features = [
+  "Win32_Foundation",
+  "Win32_Security",
+  "Win32_System_Console",
+  "Win32_System_JobObjects",
+] }
+zip = { workspace = true }
+
+[dev-dependencies]
+bot_id = { workspace = true, features = ["test-utils"] }
+# Wire-compatibility test only: the daemon itself must not link the stream's adapters.
+event_stream_core = { workspace = true }
+channel_sender = { workspace = true }
+chrono = { workspace = true }
+harness_id = { workspace = true, features = ["test-utils"] }
+tokio = { workspace = true, features = ["io-util", "net", "test-util"] }
+wiremock = { workspace = true }
+channels_core = {workspace = true, default-features = false}

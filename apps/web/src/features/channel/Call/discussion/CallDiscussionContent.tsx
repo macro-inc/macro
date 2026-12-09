@@ -1,12 +1,7 @@
+import { lazy } from '@core/util/lazy';
 import { lazyNamed } from '@core/util/lazyNamed';
-import {
-  type Accessor,
-  type JSX,
-  lazy,
-  Match,
-  Suspense,
-  Switch,
-} from 'solid-js';
+import { Skeleton } from '@ui';
+import { type Accessor, type JSX, Match, Suspense, Switch } from 'solid-js';
 import type { CallDiscussion } from './call-discussion';
 
 const CallChat = lazy(() => import('../chat/CallChat'));
@@ -55,7 +50,11 @@ export function CallDiscussionContent(props: {
   };
 
   return (
-    <Suspense>
+    <Suspense
+      fallback={
+        <Skeleton.List label="Loading discussion" variant="message" count={3} />
+      }
+    >
       <Switch>
         <Match when={props.access.kind === 'member' && channelThread()}>
           {(thread) => {

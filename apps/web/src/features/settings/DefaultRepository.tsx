@@ -7,6 +7,7 @@ import { createReachableRepositories } from '@app/features/agents-view/queries/r
 import { useSettingsState } from '@core/constant/SettingsState';
 import { useUserId } from '@core/context/user';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { Show } from 'solid-js';
 import { SettingsSelect } from './components/settings-select';
 import { SettingsRow } from './primitives';
@@ -56,9 +57,9 @@ export function DefaultRepository() {
           onChange={(id) => preferred.select(id === 'auto' ? undefined : id)}
         />
         <Show when={reachable.loading()}>
-          <p class="mt-2 text-xs text-ink-muted" role="status">
-            Loading repositories…
-          </p>
+          <Skeleton.Root label="Loading repositories" class="mt-2">
+            <Skeleton.Line size="xs" width="1/3" />
+          </Skeleton.Root>
         </Show>
         <Show when={reachable.error()}>
           <p class="mt-2 text-xs text-ink-muted" role="status">

@@ -4,7 +4,11 @@ import type {
 } from '@tanstack/solid-query';
 
 /** A query surface built on a TanStack query, such as a feature contract. */
-type QueryLike = { readonly isPending: boolean; readonly data: unknown };
+type QueryLike = {
+  readonly isPending: boolean;
+  readonly isLoadingError?: boolean;
+  readonly data: unknown;
+};
 
 export function queryReadyGate<T>(
   query: UseQueryResult<T> | UseInfiniteQueryResult<T>
@@ -17,5 +21,8 @@ export function queryReadyGate<Q extends QueryLike>(
 export function queryReadyGate(query: QueryLike): boolean {
   // Disabled and paused queries are pending without being loading. Reading
   // their data still suspends, so check the broader initial-pending state.
-  return !query.isPending && query.data !== undefined;
+  // A query whose first load failed is no longer pending, but reading its data
+  // enlists the caller's Suspense boundary, which then shows its fallback on
+  // every later change of its options.
+  return !query.isPending && !query.isLoadingError && query.data !== undefined;
 }

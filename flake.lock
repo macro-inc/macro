@@ -124,6 +124,27 @@
         "type": "github"
       }
     },
+    "home-manager": {
+      "inputs": {
+        "nixpkgs": [
+          "nixpkgs"
+        ]
+      },
+      "locked": {
+        "lastModified": 1784489491,
+        "narHash": "sha256-j9maqjx1T8+ljAVntAdSI5hSGCm77QNZz64JF1rJNu0=",
+        "owner": "nix-community",
+        "repo": "home-manager",
+        "rev": "3139deb8cafbe73b39b24451255b2fdd3426077e",
+        "type": "github"
+      },
+      "original": {
+        "owner": "nix-community",
+        "repo": "home-manager",
+        "rev": "3139deb8cafbe73b39b24451255b2fdd3426077e",
+        "type": "github"
+      }
+    },
     "import-tree": {
       "locked": {
         "lastModified": 1784254960,
@@ -179,6 +200,7 @@
         "flake-parts": "flake-parts",
         "flake-utils": "flake-utils",
         "herdr": "herdr",
+        "home-manager": "home-manager",
         "import-tree": "import-tree",
         "nixpkgs": "nixpkgs",
         "tauri-cef": "tauri-cef"
@@ -219,17 +241,17 @@
     "tauri-cef": {
       "flake": false,
       "locked": {
-        "lastModified": 1793371729,
-        "narHash": "sha256-nRfbjAGUWsbN5CBhFgfARFMEWquvCHvgsTH9a8BqA1g=",
+        "lastModified": 1795634342,
+        "narHash": "sha256-G8uqe8QDJKD2II3bgYE/g8JGXUzRxegCBt0Slp6Ma7Q=",
         "owner": "macro-inc",
         "repo": "tauri",
-        "rev": "4b8a46f15c0a54a5c06a1486cd5432d444c17bd8",
+        "rev": "9284281840e2bb7ed5959403cf16ac3609b5095c",
         "type": "github"
       },
       "original": {
         "owner": "macro-inc",
         "repo": "tauri",
-        "rev": "4b8a46f15c0a54a5c06a1486cd5432d444c17bd8",
+        "rev": "9284281840e2bb7ed5959403cf16ac3609b5095c",
         "type": "github"
       }
     }

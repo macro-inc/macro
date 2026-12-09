@@ -1,0 +1,27 @@
+[package]
+name = "databases_cli"
+edition = "2024"
+version = "0.1.0"
+publish = false
+
+[dependencies]
+anyhow = {workspace = true}
+aws-sdk-secretsmanager = {workspace = true}
+clap = {workspace = true, features = ["derive"]}
+databases_core = {workspace = true}
+databases_outbound = {workspace = true, features = ["backfill_binary", "postgres"]}
+macro_aws_config = {workspace = true}
+macro_env = {workspace = true}
+serde = {workspace = true}
+serde_json = {workspace = true}
+sqlx = {workspace = true, features = ["chrono", "postgres", "runtime-tokio-rustls", "uuid"]}
+tokio = {workspace = true, features = ["macros", "rt", "rt-multi-thread"]}
+tracing = {workspace = true}
+tracing-subscriber = {workspace = true}
+url = {workspace = true}
+urlencoding = {workspace = true}
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+
+[dev-dependencies]
+base64 = {workspace = true}
+sha2 = {workspace = true}

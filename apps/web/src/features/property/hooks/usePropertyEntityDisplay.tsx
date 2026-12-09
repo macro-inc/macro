@@ -1,5 +1,4 @@
 import { supportsEntityAppearance } from '@app/features/entity-appearance/core/appearance';
-import { useFeatureFlag } from '@app/lib/analytics/posthog';
 import { URL_PARAMS as CHANNEL_PARAMS } from '@block-channel/constants';
 import {
   EntityIcon as CoreEntityIcon,
@@ -7,7 +6,6 @@ import {
 } from '@core/component/EntityIcon';
 import { UserIcon } from '@core/component/UserIcon';
 import { fileTypeToBlockName } from '@core/constant/allBlocks';
-import { enableProjects } from '@core/constant/featureFlags';
 import { useChannelName } from '@core/context/channels';
 import { useUserId } from '@core/context/user';
 import { isAccessiblePreviewItem, useItemPreview } from '@queries/preview';
@@ -16,6 +14,8 @@ import { createLazyMemo } from '@solid-primitives/memo';
 import { type Accessor, createMemo, type JSX, untrack } from 'solid-js';
 import { match } from 'ts-pattern';
 import { useProjectIdentityQuery } from '../../projects/queries/project-identity';
+import { AgentPortrait } from '../agent-assignee/AgentPortrait';
+import { isAgentAssigneeId } from '../agent-assignee/agent-assignee';
 import { entityTypeToItemType } from '../utils';
 import { usePropertyUserDisplay } from './usePropertyUserDisplay';
 
@@ -40,7 +40,10 @@ const isPreviewable = (
 };
 
 type PropertyEntityDisplayResult = {
-  /** Resolved display name for the entity */
+  /**
+   * Resolved display name for the entity; empty (or `loadingName`) while
+   * `isLoading`, so callers draw a `Skeleton.Line` instead of text.
+   */
   name: Accessor<string>;
   /** Native project identity, available only after an authorized read. */
   nativeProjectId: Accessor<string | undefined>;
@@ -83,12 +86,8 @@ export function usePropertyEntityDisplay(
   // emission replaces. Only a real change may rebuild or re-run the reads below.
   const entityId = createMemo(entityIdSource);
   const entityType = createMemo(entityTypeSource);
-  const projectsFlag = createMemo(() =>
-    entityType() === 'INITIATIVE' ? useFeatureFlag(enableProjects) : undefined
-  );
-  // Until Projects is enabled, a project stays the generic "Project" label.
   const projectSource = createMemo(() => {
-    if (!projectsFlag()?.().enabled) return;
+    if (entityType() !== 'INITIATIVE') return;
     return untrack(() => {
       const userId = useUserId();
       return useProjectIdentityQuery(entityId, userId);
@@ -141,7 +140,7 @@ export function usePropertyEntityDisplay(
     return !previewItem || previewItem.loading;
   });
 
-  const loadingName = () => options?.loadingName?.() || 'Loading...';
+  const loadingName = () => options?.loadingName?.() ?? '';
 
   const name = createMemo(() =>
     match(entityType())
@@ -183,9 +182,17 @@ export function usePropertyEntityDisplay(
           );
         }
       )
-      .with('USER', () => (
-        <UserIcon id={entityId()} size="sm" photoUrl={user.photoUrl()} />
-      ))
+      .with('USER', () =>
+        isAgentAssigneeId(entityId()) ? (
+          <AgentPortrait
+            id={entityId()}
+            name={user.knownName()}
+            photoUrl={user.photoUrl()}
+          />
+        ) : (
+          <UserIcon id={entityId()} size="sm" photoUrl={user.photoUrl()} />
+        )
+      )
       .with('CHANNEL', () => (
         <CoreEntityIcon targetType="channel" size={options?.iconSize ?? 'xs'} />
       ))
@@ -223,6 +230,22 @@ export function usePropertyEntityDisplay(
       .with('COMPANY', () => (
         <CoreEntityIcon
           targetType="crm_company"
+          iconUrl={(() => {
+            const item = preview();
+            return item &&
+              isAccessiblePreviewItem(item) &&
+              item.type === 'crm_company'
+              ? item.iconUrl
+              : undefined;
+          })()}
+          customLogoFileId={(() => {
+            const item = preview();
+            return item &&
+              isAccessiblePreviewItem(item) &&
+              item.type === 'crm_company'
+              ? item.customLogoFileId
+              : undefined;
+          })()}
           size={options?.iconSize ?? 'xs'}
         />
       ))

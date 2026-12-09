@@ -5,36 +5,57 @@
 
 use std::time::Duration;
 
-use agent_changes::domain::service::AgentChanges;
-use agent_changes::inbound::axum_router::{AgentChangesRouterState, agent_changes_router};
-use agent_egress::domain::service::EgressService;
-use agent_egress::inbound::axum_router::{EgressRouterState, egress_router};
-use agent_harness::domain::model_load::AgentModelsService;
-use agent_harness::inbound::model_load::{AgentModelsRouterState, agent_models_router};
-use agent_harness::inbound::repositories::{
-    AgentRepositoriesRouterState, agent_repositories_router,
-};
-use agent_harness::inbound::runtime_gateway::{RuntimeGatewayState, runtime_gateway_router};
-use agent_session::domain::ports::{
-    AgentSessionNotificationRecipient, BotDirectory, ExternalSessionRequester, SessionOpener,
-};
-use agent_session::domain::service::AgentSessionService;
-use agent_session::inbound::axum_router::{
-    AgentSessionControlState, AgentSessionRouterState, CreateSessionState,
-    agent_coding_preferences_router, agent_sandbox_size_router, agent_session_control_router,
-    agent_session_create_router, agent_session_read_router,
-};
+use agent_changes_core::service::AgentChanges;
+use agent_egress_core::service::EgressService;
+use agent_harness_core::model_load::AgentModelsService;
+use agent_session_core::service::AgentSessionService;
 use anyhow::Context;
 use axum::Router;
 use axum::extract::State;
 use axum::http::StatusCode;
 use axum::routing::get;
-use entity_access::domain::ports::EntityAccessService;
-use macro_authorization::MacroAuthorizationService;
+use entity_access_core::ports::EntityAccessService;
+use macro_authorization_core::ports::MacroAuthorizationService;
 use macro_tower_layers::MacroRequestIdAndTracingLayer;
 use tower_http::{CompressionLevel, compression::CompressionLayer};
 use utoipa::OpenApi;
 use utoipa_swagger_ui::SwaggerUi;
+use {
+    agent_changes_inbound::axum_router::AgentChangesRouterState,
+    agent_changes_inbound::axum_router::agent_changes_router,
+};
+use {
+    agent_egress_inbound::axum_router::EgressRouterState,
+    agent_egress_inbound::axum_router::egress_router,
+};
+use {
+    agent_harness_inbound::model_load::AgentModelsRouterState,
+    agent_harness_inbound::model_load::agent_models_router,
+};
+use {
+    agent_harness_inbound::repositories::AgentRepositoriesRouterState,
+    agent_harness_inbound::repositories::agent_repositories_router,
+};
+use {
+    agent_harness_inbound::runtime_gateway::RuntimeGatewayState,
+    agent_harness_inbound::runtime_gateway::runtime_gateway_router,
+};
+use {
+    agent_session_core::ports::AgentSessionNotificationRecipient,
+    agent_session_core::ports::BotDirectory, agent_session_core::ports::ExternalSessionRequester,
+    agent_session_core::ports::SessionOpener,
+};
+use {
+    agent_session_inbound::axum_router::AgentSessionControlState,
+    agent_session_inbound::axum_router::AgentSessionRouterState,
+    agent_session_inbound::axum_router::CreateSessionState,
+    agent_session_inbound::axum_router::agent_coding_preferences_router,
+    agent_session_inbound::axum_router::agent_defaults::agent_defaults_router,
+    agent_session_inbound::axum_router::agent_sandbox_size_router,
+    agent_session_inbound::axum_router::agent_session_control_router,
+    agent_session_inbound::axum_router::agent_session_create_router,
+    agent_session_inbound::axum_router::agent_session_read_router,
+};
 
 pub mod swagger;
 
@@ -42,11 +63,11 @@ pub mod swagger;
 mod test;
 
 /// Path prefixes the shared gateway ALB forwards unmodified.
-const GATEWAY_PATH_PREFIX: &str = "/agent-harness";
+pub(crate) const GATEWAY_PATH_PREFIX: &str = "/agent-harness";
 const EGRESS_GATEWAY_PATH_PREFIX: &str = "/agent-harness-egress";
 
 // Keep root mounts for direct health checks, local ingress, and cutover.
-fn mount_at_root_and_prefix(inner: Router, prefix: &str) -> Router {
+pub(crate) fn mount_at_root_and_prefix(inner: Router, prefix: &str) -> Router {
     Router::new().merge(inner.clone()).nest(prefix, inner)
 }
 
@@ -70,31 +91,35 @@ pub struct ApiStates<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes
     models: AgentModelsRouterState<Models, Auth>,
     repositories: AgentRepositoriesRouterState<Auth>,
     public_mcp: Router,
-    correlation: Option<agent_correlation::inbound::CorrelationState>,
+    correlation: Option<agent_correlation_inbound::CorrelationState>,
     listening: Option<tokio::sync::watch::Sender<bool>>,
     cognition: Router,
     universal_input: Router,
+    email_reply: Router,
     scheduling: Router,
     preview: Router,
     agent_git: Router,
     sharing: Router,
-    routine_sessions: Router,
     coding_agents: Router,
     claude_access: Router,
     capabilities: Router,
     voices: Router,
+    browser_network: Router,
+    runtime_operations: Router,
+    guests: Router,
     mode_choice: Router,
     conversations: Router,
     pull_requests: Router,
     session_tasks: Router,
     updates: Router,
     auto_archive: Router,
-    work_registrations: Router,
     tool_approvals: Router,
     app_connections: Router,
+    teammates: Router,
     code_executions: Router,
     activity: Router,
     notifications: Router,
+    operational_telemetry: Router,
     changes: AgentChangesRouterState<Changes, Access, Auth>,
 }
 
@@ -104,9 +129,14 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Validate and propagate signed invocation attribution across every mounted API.
     pub fn with_agent_correlation(
         mut self,
-        state: agent_correlation::inbound::CorrelationState,
+        state: agent_correlation_inbound::CorrelationState,
     ) -> Self {
         self.correlation = Some(state);
+        self
+    }
+
+    pub(crate) fn with_operational_telemetry(mut self, router: Router) -> Self {
+        self.operational_telemetry = router;
         self
     }
 
@@ -132,27 +162,31 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
             listening: None,
             cognition: Router::new(),
             universal_input: Router::new(),
+            email_reply: Router::new(),
             scheduling: Router::new(),
             preview: Router::new(),
             agent_git: Router::new(),
             sharing: Router::new(),
-            routine_sessions: Router::new(),
             coding_agents: Router::new(),
             claude_access: Router::new(),
             capabilities: Router::new(),
             voices: Router::new(),
+            browser_network: Router::new(),
+            runtime_operations: Router::new(),
+            guests: Router::new(),
             mode_choice: Router::new(),
             conversations: Router::new(),
             pull_requests: Router::new(),
             session_tasks: Router::new(),
             updates: Router::new(),
             auto_archive: Router::new(),
-            work_registrations: Router::new(),
             tool_approvals: Router::new(),
             app_connections: Router::new(),
+            teammates: Router::new(),
             code_executions: Router::new(),
             activity: Router::new(),
             notifications: Router::new(),
+            operational_telemetry: Router::new(),
             changes,
         }
     }
@@ -187,6 +221,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
         self
     }
 
+    /// Attach the internal router that writes Mail's reply drafts.
+    pub fn with_email_reply(mut self, router: Router) -> Self {
+        self.email_reply = router;
+        self
+    }
+
     /// Attach routine APIs with their existing scheduling middleware.
     pub fn with_scheduling(mut self, router: Router) -> Self {
         self.scheduling = router;
@@ -202,6 +242,26 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the team admin's agent voice catalog and samples.
     pub fn with_voices(mut self, router: Router) -> Self {
         self.voices = router;
+        self
+    }
+
+    /// Attach the agent browser proxy pool's `/team_agents` routes.
+    pub fn with_browser_network(mut self, router: Router) -> Self {
+        self.browser_network = router;
+        self
+    }
+
+    /// Attach the operator's teammate runtime routes
+    /// (`/internal/release-channels*`, `/internal/runtime-updates*`).
+    pub fn with_runtime_operations(mut self, router: Router) -> Self {
+        self.runtime_operations = router;
+        self
+    }
+
+    /// Attach agent computers' guest daemon routes
+    /// (`/computers/{id}/guest/claim`, `/computers/guest/ws`).
+    pub fn with_guests(mut self, router: Router) -> Self {
+        self.guests = router;
         self
     }
 
@@ -239,12 +299,6 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
 
     pub fn with_code_executions(mut self, router: Router) -> Self {
         self.code_executions = router;
-        self
-    }
-
-    /// Attach internal-only routine routes with their independent domain service.
-    pub fn with_routine_sessions(mut self, router: Router) -> Self {
-        self.routine_sessions = router;
         self
     }
 
@@ -290,12 +344,6 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
         self
     }
 
-    /// Attach the routes registering sessions as the caller's work.
-    pub fn with_work_registrations(mut self, router: Router) -> Self {
-        self.work_registrations = router;
-        self
-    }
-
     /// Attach the routes answering tool calls held for the owner's approval.
     pub fn with_tool_approvals(mut self, router: Router) -> Self {
         self.tool_approvals = router;
@@ -305,6 +353,12 @@ impl<T, R, Opener, Bots, Requests, Access, Auth, Models, Changes>
     /// Attach the route continuing a session once its owner connects an app.
     pub fn with_app_connections(mut self, router: Router) -> Self {
         self.app_connections = router;
+        self
+    }
+
+    /// Attach an agent teammate's own connected-app routes.
+    pub fn with_teammates(mut self, router: Router) -> Self {
+        self.teammates = router;
         self
     }
 }
@@ -404,7 +458,7 @@ where
 
     let app = app.layer(axum::middleware::from_fn_with_state(
         correlation,
-        agent_correlation::inbound::propagate,
+        agent_correlation_inbound::propagate,
     ));
 
     let listener = tokio::net::TcpListener::bind(format!("0.0.0.0:{port}"))
@@ -437,7 +491,7 @@ where
     Changes: AgentChanges,
 {
     let tool_actions =
-        agent_session::inbound::axum_router::tool_actions::agent_session_tool_actions_router(
+        agent_session_inbound::axum_router::tool_actions::agent_session_tool_actions_router(
             states.control.clone(),
         );
     let agent_sessions = agent_session_read_router(states.read.clone())
@@ -457,20 +511,25 @@ where
         .nest("/agent-sessions", agent_sessions)
         .merge(tool_actions)
         .merge(agent_sandbox_size_router(states.read.clone()))
-        .merge(agent_coding_preferences_router(states.read))
+        .merge(agent_coding_preferences_router(states.read.clone()))
+        .merge(agent_defaults_router(states.read))
         .merge(states.auto_archive)
-        .merge(states.work_registrations)
         .merge(agent_models_router(states.models))
         .merge(agent_repositories_router(states.repositories))
-        .merge(states.routine_sessions)
         .merge(states.coding_agents)
         .merge(states.claude_access)
         .merge(states.capabilities)
         .merge(states.voices)
+        .merge(states.browser_network)
+        .merge(states.runtime_operations)
+        .merge(states.guests)
         .merge(states.mode_choice)
         .merge(states.conversations)
+        .merge(states.teammates)
         .nest("/universal_input", states.universal_input)
+        .nest("/email_reply", states.email_reply)
         .nest("/runtime", runtime_gateway_router(states.gateway))
+        .merge(states.operational_telemetry)
 }
 
 async fn health(State(ready): State<tokio::sync::watch::Receiver<bool>>) -> StatusCode {

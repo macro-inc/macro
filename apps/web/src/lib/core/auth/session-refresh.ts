@@ -44,6 +44,21 @@ let pendingRefresh: { startedAt: number; expire: () => void } | null = null;
 // re-latch refreshUnavailable nor clear a newer tokenPromise on completion.
 let refreshGeneration = 0;
 
+// Set while signing out. A refresh rewrites the session's cookies, so one
+// finishing after the server cleared them would put the signed-out account's
+// back on the device.
+let signingOut = false;
+
+// Every refresh request not yet settled, including those a reset detached
+// from tokenPromise: any of them can still set cookies, so a sign-out waits
+// for all of them.
+const refreshesInFlight = new Set<Promise<TokenResult>>();
+
+function signingOutResult(): TokenResult {
+  // Transient, so no caller treats it as an expired session or latches it.
+  return err([{ code: 'NETWORK_ERROR', message: 'Signing out' }]);
+}
+
 function clearRefreshLatch() {
   refreshUnavailable = null;
 }
@@ -200,11 +215,15 @@ async function requestRefresh(
 }
 
 async function refreshSession(generation: number): Promise<TokenResult> {
+  let refresh: Promise<TokenResult> | undefined;
   try {
-    return await Telemetry.span('auth.refresh', (span) =>
+    refresh = Telemetry.span('auth.refresh', (span) =>
       requestRefresh(span, generation)
     );
+    refreshesInFlight.add(refresh);
+    return await refresh;
   } finally {
+    if (refresh) refreshesInFlight.delete(refresh);
     // The span's operation is async, so even a setup failure lands here after
     // fetchToken has assigned tokenPromise and cannot leave it poisoned.
     if (generation === refreshGeneration) tokenPromise = null;
@@ -217,6 +236,7 @@ async function refreshSession(generation: number): Promise<TokenResult> {
  * A shared refresh settles within REFRESH_TIMEOUT_MS.
  */
 export async function ensureFreshSession(): Promise<TokenResult> {
+  if (signingOut) return signingOutResult();
   if (tokenPromise) return tokenPromise;
   const age = refreshedAt === undefined ? undefined : Date.now() - refreshedAt;
   if (age !== undefined && age >= 0 && age < RECENT_SESSION_REFRESH_MS) {
@@ -234,6 +254,7 @@ export async function fetchToken(
   signal?: AbortSignal | null
 ): Promise<TokenResult> {
   if (signal?.aborted) return refreshAbortedResult(signal);
+  if (signingOut) return signingOutResult();
   if (refreshUnavailable != null) {
     if (Date.now() - refreshUnavailableAt < REFRESH_UNAVAILABLE_TTL_MS) {
       return refreshUnavailable;
@@ -275,4 +296,31 @@ export function unsetTokenPromise() {
   refreshGeneration++;
   tokenPromise = null;
   refreshUnavailable = null;
+}
+
+/**
+ * Stops session refreshes for a sign-out and settles once every refresh
+ * already under way has (each within REFRESH_TIMEOUT_MS), including one a
+ * login's reset detached from the shared promise. Every later refresh fails as
+ * transient until `resumeSessionRefresh`; the page leaves or reloads after a
+ * sign-out, so only a sign-out that fails resumes them.
+ */
+export async function suspendSessionRefresh(): Promise<void> {
+  signingOut = true;
+  await Promise.allSettled(refreshesInFlight);
+}
+
+export function resumeSessionRefresh(): void {
+  signingOut = false;
+}
+
+/**
+ * One refresh for the sign-out itself, while others stay suspended: the old
+ * auth service only signs out a request whose access token is valid.
+ */
+export async function refreshSessionForSignOut(): Promise<TokenResult> {
+  const generation = ++refreshGeneration;
+  refreshedAt = undefined;
+  tokenPromise = null;
+  return refreshSession(generation);
 }

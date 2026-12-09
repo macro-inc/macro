@@ -1,12 +1,13 @@
 use connection_gateway_client::client::ConnectionGatewayClient;
-use email::domain::events::EmailMacroEvent;
-use macro_event_broker::MacroEventBroker;
+use email_core::events::EmailMacroEvent;
 /// shared utils across different pubsub workers
-use models_email::api::refresh::RefreshEmailEvent;
+use email_types::api::refresh::RefreshEmailEvent;
+use macro_event_broker_core::MacroEventBroker;
+use std::time::Duration;
 
 #[cfg(test)]
 mod test;
-use models_email::email::service::pubsub::{DetailedError, FailureReason, ProcessingError};
+use email_types::email::service::pubsub::{DetailedError, FailureReason, ProcessingError};
 
 #[tracing::instrument(skip(tx, result), level = "debug")]
 pub async fn complete_transaction_with_processing_error<T>(
@@ -66,69 +67,90 @@ pub async fn cg_refresh_email(
     }
 }
 
-/// Signal every viewer of a connected inbox's calendars — the link owner
-/// plus its delegated users — that the calendar projection changed. Best
-/// effort: an inactive or unreachable viewer only misses a refresh nudge.
-#[tracing::instrument(skip(client, db, owner_macro_id), level = "debug")]
-pub async fn cg_refresh_calendar(
-    client: &ConnectionGatewayClient,
-    db: &sqlx::PgPool,
-    owner_macro_id: &str,
-    link_id: uuid::Uuid,
-    team_ooo_changed: bool,
-) {
-    if !cfg!(feature = "connection_gateway") {
-        return;
-    }
-    let payload = serde_json::to_value(
-        calendar_events::domain::models::RefreshCalendarEvent::Synced {
-            link_id,
-            team_ooo_changed,
-        },
-    )
-    .unwrap_or_default();
-    let mut recipients = vec![owner_macro_id.to_string()];
-    match sqlx::query_scalar!(
-        "SELECT primary_macro_id FROM macro_user_links WHERE link_id = $1",
-        link_id,
-    )
-    .fetch_all(db)
-    .await
-    {
-        Ok(delegates) => recipients.extend(delegates),
-        Err(error) => {
-            tracing::warn!(error=?error, %link_id, "failed to resolve calendar refresh delegates");
+/// The SQLSTATE of the first database failure in a worker error's chain, from
+/// a `sqlx` error or a mailbox database failure, for the failure span's
+/// `db.response.status_code`.
+pub(crate) fn sqlstate(error: &anyhow::Error) -> Option<String> {
+    use {email_core::mailbox::DatabaseFailure, email_core::mailbox::MailboxError};
+
+    error.chain().find_map(|cause| {
+        if let Some(error) = cause.downcast_ref::<sqlx::Error>() {
+            return error
+                .as_database_error()?
+                .code()
+                .map(|code| code.into_owned());
         }
-    }
-    recipients.sort();
-    recipients.dedup();
-    for macro_id in recipients {
-        let _ = client
-            .refresh_calendar(&macro_id, payload.clone())
-            .await
-            .inspect_err(|e| tracing::error!(error = %e, %link_id, "Failed to refresh calendar"));
+        match cause.downcast_ref::<MailboxError>()? {
+            MailboxError::Database(DatabaseFailure::Sqlstate(code))
+            | MailboxError::Unstorable(code) => Some(code.clone()),
+            _ => None,
+        }
+    })
+}
+
+/// How often a running operation pushes its message's visibility out again.
+const VISIBILITY_HEARTBEAT: Duration = Duration::from_secs(20);
+/// The backfill and CRM population queues' visibility timeout, restored by
+/// every heartbeat.
+const VISIBILITY_TIMEOUT_SECONDS: i32 = 60;
+/// Longest wait for one heartbeat's answer. The SQS client sets no timeout of
+/// its own, and a heartbeat that never answers must not hold the next one.
+const HEARTBEAT_REQUEST_TIMEOUT: Duration = Duration::from_secs(10);
+
+/// Runs `work` while keeping its message hidden from other workers.
+///
+/// A whole thread, or any operation slowed by a struggling database, can
+/// outlast the queue's visibility timeout. Delivered again while the first
+/// copy still runs, the second copy would find the thread written and count
+/// it, and the first would count it again through its metadata step,
+/// completing the job early. A CRM population's message also holds its
+/// mailbox's turn on the population queue. A failed heartbeat only logs: the
+/// message then reappears as it would have without one.
+pub(crate) async fn keep_invisible<F: Future>(
+    message: &aws_sdk_sqs::types::Message,
+    sqs_worker: &sqs_worker::SQSWorker,
+    work: F,
+) -> F::Output {
+    let Some(receipt_handle) = message.receipt_handle() else {
+        return work.await;
+    };
+    run_hidden(work, || {
+        sqs_worker.change_message_visibility(receipt_handle, VISIBILITY_TIMEOUT_SECONDS)
+    })
+    .await
+}
+
+/// Runs `work` beside a heartbeat that hides its message again through
+/// `extend`, so a slow heartbeat never holds the work up.
+async fn run_hidden<F, E, R>(work: F, extend: E) -> F::Output
+where
+    F: Future,
+    E: FnMut() -> R,
+    R: Future<Output = anyhow::Result<()>>,
+{
+    tokio::select! {
+        output = work => output,
+        never = heartbeats(extend) => match never {},
     }
 }
 
-/// Tell one requester their request to join `event_id` was answered. It names
-/// the event, whose id they hold, and not the sharer's inbox.
-#[tracing::instrument(skip(client, requester_id), level = "debug")]
-pub async fn cg_refresh_join_request(
-    client: &ConnectionGatewayClient,
-    requester_id: &str,
-    event_id: uuid::Uuid,
-) {
-    if !cfg!(feature = "connection_gateway") {
-        return;
+async fn heartbeats<E, R>(mut extend: E) -> std::convert::Infallible
+where
+    E: FnMut() -> R,
+    R: Future<Output = anyhow::Result<()>>,
+{
+    let mut ticks = tokio::time::interval_at(
+        tokio::time::Instant::now() + VISIBILITY_HEARTBEAT,
+        VISIBILITY_HEARTBEAT,
+    );
+    loop {
+        ticks.tick().await;
+        match tokio::time::timeout(HEARTBEAT_REQUEST_TIMEOUT, extend()).await {
+            Ok(Ok(())) => {}
+            Ok(Err(error)) => {
+                tracing::warn!(error = ?error, "failed to keep a running queue operation hidden");
+            }
+            Err(_) => tracing::warn!("timed out keeping a running queue operation hidden"),
+        }
     }
-    let payload = serde_json::to_value(
-        calendar_events::domain::models::RefreshCalendarEvent::JoinRequestAnswered { event_id },
-    )
-    .unwrap_or_default();
-    let _ = client
-        .refresh_calendar(requester_id, payload)
-        .await
-        .inspect_err(
-            |e| tracing::error!(%event_id, "Failed to refresh the requester's calendar: {e}"),
-        );
 }

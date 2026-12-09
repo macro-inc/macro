@@ -4,14 +4,15 @@ use crate::pubsub::backfill::process;
 use crate::pubsub::worker_lifecycle::run_until_cancelled;
 use crate::util::redis::RedisClient;
 use connection_gateway_client::client::ConnectionGatewayClient;
-use contacts::domain::service::SqsContactsIngress;
-use contacts::outbound::ingress::SqsContactsQueue;
 use document_storage_service_client::DocumentStorageServiceClient;
 use futures::StreamExt;
 use static_file_service_client::StaticFileServiceClient;
 use std::sync::Arc;
-use system_properties::{PgSystemPropertiesRepository, SystemPropertiesServiceImpl};
 use tokio_util::sync::CancellationToken;
+use {
+    system_properties_core::service::SystemPropertiesServiceImpl,
+    system_properties_outbound::pgpool::PgSystemPropertiesRepository,
+};
 
 /// Listener capabilities, assembled once from the existing worker inputs.
 #[derive(Clone)]
@@ -26,7 +27,7 @@ pub async fn run_worker(
     db: sqlx::Pool<sqlx::Postgres>,
     worker: sqs_worker::SQSWorker,
     sqs_client: sqs_client::SQS,
-    contacts_ingress: Arc<SqsContactsIngress<SqsContactsQueue>>,
+    contacts_ingress: Arc<crate::composition::ContactsProducer>,
     email_api: GmailApi,
     redis_client: RedisClient,
     notification_ingress_service: Arc<NotificationIngressType>,
@@ -67,7 +68,7 @@ pub(crate) fn context(
     db: sqlx::Pool<sqlx::Postgres>,
     worker: &sqs_worker::SQSWorker,
     sqs_client: sqs_client::SQS,
-    contacts_ingress: Arc<SqsContactsIngress<SqsContactsQueue>>,
+    contacts_ingress: Arc<crate::composition::ContactsProducer>,
     email_api: GmailApi,
     redis_client: RedisClient,
     _notification_ingress_service: Arc<NotificationIngressType>,
@@ -80,6 +81,8 @@ pub(crate) fn context(
     _notifications_enabled: bool,
 ) -> BackfillContext {
     use crate::outbound::backfill_jobs::worker::*;
+    let crm_population =
+        crate::outbound::crm_population::requests(redis_client.clone(), sqs_client.clone());
     let effects = BackfillWorkerEffects {
         invitation_extractor: crate::composition::workers::invitation_extractor(
             db.clone(),
@@ -98,12 +101,12 @@ pub(crate) fn context(
     };
     BackfillContext {
         sqs_worker: worker.clone(),
-        service: Arc::new(email::domain::backfill_jobs::worker::BackfillService {
+        service: Arc::new(email_core::backfill_jobs::worker::BackfillService {
             repository: PgBackfillWorker {
                 jobs: crate::outbound::backfill_jobs::PgBackfillJobs(db),
             },
             gmail: GmailBackfill(email_api),
-            queue: BackfillSqs(sqs_client),
+            queue: BackfillSqs(sqs_client, crm_population),
             effects,
             crm: BackfillWorkerCrm(crm_service),
             contacts_sync: cfg!(feature = "contacts_sync"),
@@ -120,7 +123,7 @@ pub async fn run_worker_with_cancellation(
     db: sqlx::Pool<sqlx::Postgres>,
     worker: sqs_worker::SQSWorker,
     sqs_client: sqs_client::SQS,
-    contacts_ingress: Arc<SqsContactsIngress<SqsContactsQueue>>,
+    contacts_ingress: Arc<crate::composition::ContactsProducer>,
     email_api: GmailApi,
     redis_client: RedisClient,
     notification_ingress_service: Arc<NotificationIngressType>,

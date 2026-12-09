@@ -8,35 +8,37 @@
 use crate::api::context::{AuthorizationService, EntityAccessService, NotificationIngressType};
 use async_trait::async_trait;
 use connection_gateway_client::client::ConnectionGatewayClient;
-use entity_access::domain::ports::EntityAccessService as _;
-use external_chat::{
-    domain::{
-        effects::EffectsService,
-        media::MediaService,
-        models::ExternalChatError,
-        ports::{
-            AudienceRepository, ChatEffect, ChatPublisher, ExternalChatResult, FileImport,
-            FileStore, Origin, SendRateLimiter,
-        },
-        service::ExternalChatService,
-    },
-    inbound::router::ExternalChatRouterState,
-    outbound::pg::PgExternalChatRepository,
-    signals::{self, Change, ChangeSignal, trace_context},
-};
+use entity_access_core::ports::EntityAccessService as _;
+use entity_kind::EntityType;
 use macro_user_id::user_id::MacroUserIdStr;
-use model_entity::EntityType;
-use notification::domain::{models::SendNotificationRequestBuilder, service::NotificationIngress};
 use sqlx::PgPool;
 use static_file_service_client::StaticFileServiceClient;
 use std::{collections::HashSet, sync::Arc, time::Duration};
 use tokio_util::{sync::CancellationToken, task::TaskTracker};
 use tracing::Instrument as _;
 use uuid::Uuid;
-use whatsapp_linked::{
-    domain::{pictures::PictureImports, provider::WhatsAppProvider, service::WhatsAppService},
-    inbound::router::WhatsAppRouterState,
-    outbound::pg::PgWhatsAppRepository,
+use {
+    external_chat_core::effects::EffectsService, external_chat_core::media::MediaService,
+    external_chat_core::models::ExternalChatError, external_chat_core::ports::AudienceRepository,
+    external_chat_core::ports::ChatEffect, external_chat_core::ports::ChatPublisher,
+    external_chat_core::ports::ExternalChatResult, external_chat_core::ports::FileImport,
+    external_chat_core::ports::FileStore, external_chat_core::ports::Origin,
+    external_chat_core::ports::SendRateLimiter, external_chat_core::service::ExternalChatService,
+    external_chat_inbound::router::ExternalChatRouterState,
+    external_chat_outbound::pg::PgExternalChatRepository, external_chat_outbound::signals,
+    external_chat_outbound::signals::Change, external_chat_outbound::signals::ChangeSignal,
+    external_chat_outbound::signals::trace_context,
+};
+use {
+    notification_core::models::SendNotificationRequestBuilder,
+    notification_core::service::NotificationIngress,
+};
+use {
+    whatsapp_linked_core::pictures::PictureImports,
+    whatsapp_linked_core::provider::WhatsAppProvider,
+    whatsapp_linked_core::service::WhatsAppService,
+    whatsapp_linked_inbound::router::WhatsAppRouterState,
+    whatsapp_linked_outbound::pg::PgWhatsAppRepository,
 };
 
 /// Router states mounted at `/external-chats` and `/whatsapp`.
@@ -54,7 +56,7 @@ pub(crate) struct Dependencies {
     pub pool: PgPool,
     pub redis: redis::Client,
     pub access: Arc<EntityAccessService>,
-    pub authorization: macro_authorization::MacroAuthorizationState<AuthorizationService>,
+    pub authorization: macro_authorization_inbound::MacroAuthorizationState<AuthorizationService>,
     pub notifications: Arc<NotificationIngressType>,
     pub connection_gateway: Arc<ConnectionGatewayClient>,
     pub tracker: TaskTracker,
@@ -88,8 +90,8 @@ pub(crate) fn build(dependencies: Dependencies) -> State {
     let service = ExternalChatService::new(
         Arc::new(WhatsAppProvider::new(whatsapp_repository)),
         repository.clone(),
-        Arc::new(SendRequestLimiter(rate_limit::RateLimitServiceImpl {
-            repo: rate_limit::RedisRateLimitAdapter { redis },
+        Arc::new(SendRequestLimiter(rate_limit_core::RateLimitServiceImpl {
+            repo: rate_limit_outbound::redis::RedisRateLimitAdapter { redis },
         })),
     );
     tracker.spawn(push_changes(
@@ -142,7 +144,7 @@ async fn publish(
         &[
             signals::CHAT_EFFECTS,
             signals::MEDIA_READY,
-            whatsapp_linked::signals::PICTURE_STAGED,
+            whatsapp_linked_core::signals::PICTURE_STAGED,
         ],
         &cancellation,
     )
@@ -530,17 +532,17 @@ impl FileStore for StaticFiles {
 struct SendRequestLimiter<R>(R);
 
 #[async_trait]
-impl<R: rate_limit::RateLimitService> SendRateLimiter for SendRequestLimiter<R> {
+impl<R: rate_limit_core::RateLimitService> SendRateLimiter for SendRequestLimiter<R> {
     #[tracing::instrument(name = "external_chat.send_rate_limit", skip_all, err)]
     async fn check(&self, user: &MacroUserIdStr<'_>) -> ExternalChatResult<()> {
-        let key = rate_limit::RateLimitKey::builder(&"whatsapp-linked-send")
+        let key = rate_limit_core::RateLimitKey::builder(&"whatsapp-linked-send")
             .append(&user.as_ref())
             .finish();
         let result = self
             .0
             .check_rate_limit(
                 key,
-                rate_limit::RateLimitConfig::new(1, Duration::from_secs(1)),
+                rate_limit_core::RateLimitConfig::new(1, Duration::from_secs(1)),
             )
             .await
             .map_err(|error| error.context(ExternalChatError::Unavailable))?;

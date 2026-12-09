@@ -1,12 +1,19 @@
 # Also used as a typed entrypoint for optimistic property-list links.
 # soupEntity reads the primary, so a just-created or just-edited entity is not
 # hidden behind a lagging replica.
+# A task's dependency readers share this read: its state and the states of its
+# visible blockers and readable dependents come in the same response.
 query EntityProperties($input: SoupEntityInput!) {
   user {
     id
     soupEntity(input: $input) {
       __typename
       id
+      ... on GraphqlSoupDocument {
+        taskDependencies { ...TaskDependencyStateFields completionPolicyEnabled }
+        blockerTasks { ...TaskDependencyStateFields }
+        dependentTasks { ...TaskDependencyStateFields }
+      }
       properties {
         ...SoupPropertyFields
       }
@@ -23,6 +30,9 @@ query GroupEntityProperties($input: GroupedSoupInput!) {
         items {
           __typename
           id
+          ... on GraphqlSoupDocument {
+            taskDependencies { ...TaskDependencyStateFields }
+          }
           properties {
             ...SoupPropertyFields
           }

@@ -248,9 +248,11 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
     ] {
         sqlx::query!("INSERT INTO email_links(id,macro_id,fusionauth_user_id,email_address,provider) VALUES($1,$2,$3,$4,$5::text::email_user_provider_enum)",Uuid::now_v7(),owner.1.as_ref(),owner.0.to_string(),address,provider).execute(&db).await.unwrap();
     }
-    let admission = email::domain::inbox_entitlement::InboxConnectionService(
-        email::outbound::EmailPgRepo::new(db.clone()),
-    );
+    let admission =
+        email_core::inbox_entitlement::InboxConnectionService(email_outbound::EmailPgRepo::new(
+            db.clone(),
+            std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+        ));
     let gmail =
         sqlx::query_scalar!("SELECT id FROM email_links WHERE email_address='gmail@example.com'")
             .fetch_one(&db)
@@ -261,7 +263,7 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
             .permits_connection(
                 owner.1.clone(),
                 false,
-                email::domain::models::UserProvider::Gmail,
+                email_core::models::UserProvider::Gmail,
                 Some(gmail)
             )
             .await
@@ -272,7 +274,7 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
             .permits_connection(
                 owner.1.clone(),
                 false,
-                email::domain::models::UserProvider::Outlook,
+                email_core::models::UserProvider::Outlook,
                 Some(gmail)
             )
             .await
@@ -283,7 +285,7 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
             .permits_connection(
                 owner.1.clone(),
                 false,
-                email::domain::models::UserProvider::Gmail,
+                email_core::models::UserProvider::Gmail,
                 Some(Uuid::now_v7())
             )
             .await
@@ -296,7 +298,7 @@ async fn gmail_reservation_counts_outlook_and_allows_only_verified_reconnect(db:
     ));
     assert!(matches!(
         lock_gmail_connection(&mut tx, owner.1.as_ref(), "outlook@example.com").await,
-        Err(InitializationError::PaymentRequired)
+        Err(InitializationError::IdentityConflict)
     ));
     lock_gmail_connection(&mut tx, owner.1.as_ref(), "GMAIL@example.com")
         .await
@@ -332,8 +334,8 @@ async fn admission_pause_rejects_new_mailbox_but_preserves_reconnect(db: PgPool)
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn reconnect_resumes_organization_commands_under_the_new_grant(db: PgPool) {
-    use email::domain::{
-        mailbox::commands::MailboxCommandRepository,
+    use email_core::{
+        mailbox::{SyncClaim, commands::MailboxCommandRepository},
         models::mailbox_action::{MailboxAction, MailboxActionTarget, PendingMailboxState},
         ports::EmailRepo,
     };
@@ -375,7 +377,10 @@ async fn reconnect_resumes_organization_commands_under_the_new_grant(db: PgPool)
         },
     };
     let target = |is_read| target_for(message, "outlook-message", is_read);
-    let repo = email::outbound::EmailPgRepo::new(db.clone());
+    let repo = email_outbound::EmailPgRepo::new(
+        db.clone(),
+        std::sync::Arc::new(entity_access_outbound::PgAccessRepository::new(db.clone())),
+    );
     let retrying = repo
         .enqueue_mailbox_action(
             link,
@@ -394,8 +399,13 @@ async fn reconnect_resumes_organization_commands_under_the_new_grant(db: PgPool)
         )
         .await
         .unwrap();
-    let sync = email::outbound::mailbox_pg::PgMailboxSync::new(db.clone());
-    let lease = sync.claim_command(Uuid::now_v7()).await.unwrap().unwrap();
+    let sync = email_outbound::mailbox_pg::PgMailboxSync::new(
+        db.clone(),
+        email_core::models::UserProvider::Outlook,
+    );
+    let SyncClaim::Acquired(lease) = sync.claim_command(Uuid::now_v7()).await.unwrap() else {
+        panic!("expected the queued command to be claimed");
+    };
     assert_eq!(lease.id, retrying);
     // An authorization failure releases the lease for a later retry.
     sync.release_command(&lease, 300).await.unwrap();
@@ -459,7 +469,9 @@ async fn reconnect_resumes_organization_commands_under_the_new_grant(db: PgPool)
     );
     let mut resumed = Vec::new();
     for _ in 0..2 {
-        let lease = sync.claim_command(Uuid::now_v7()).await.unwrap().unwrap();
+        let SyncClaim::Acquired(lease) = sync.claim_command(Uuid::now_v7()).await.unwrap() else {
+            panic!("expected the resumed command to be claimed");
+        };
         resumed.push((lease.id, lease.mailbox.sync_generation));
     }
     resumed.sort();
@@ -496,11 +508,48 @@ async fn reconnect_deletes_the_superseded_generations_sync_work(db: PgPool) {
     .execute(&db)
     .await
     .unwrap();
+    // The old grant's subscription upkeep had been failing.
+    sqlx::query!(
+        "UPDATE email_mailbox_watch_work SET failures = 7, next_run_at = now() + interval '12 hours' WHERE link_id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    // And discovery had found no mailbox for the account.
+    sqlx::query!(
+        "UPDATE email_links SET mailbox_unavailable_at = now() WHERE id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
 
     MailboxInitializationService::new(PgMailboxInitialization(db.clone()), Grants(grant(owner.0)))
         .initialize(attempt(&db, owner.clone()).await)
         .await
         .unwrap();
+
+    let upkeep = sqlx::query!(
+        r#"SELECT failures, next_run_at <= now() AS "due!" FROM email_mailbox_watch_work WHERE link_id = $1"#,
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        (upkeep.failures, upkeep.due),
+        (0, true),
+        "a reconnect retries the subscription at once, with its failures forgotten"
+    );
+    let marked = sqlx::query_scalar!(
+        r#"SELECT mailbox_unavailable_at IS NOT NULL AS "marked!" FROM email_links WHERE id = $1"#,
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(!marked, "a reconnect syncs the account's mailbox again");
 
     let streams = sqlx::query!(
         "SELECT generation,kind FROM email_sync_streams WHERE link_id = $1 ORDER BY kind",
@@ -556,4 +605,382 @@ async fn concurrent_gmail_and_outlook_connections_share_one_remaining_free_slot(
     assert!(matches!(failure, InitializationError::PaymentRequired));
     let count=sqlx::query_scalar!("SELECT count(*) FROM email_links l WHERE l.macro_id=$1 OR EXISTS(SELECT 1 FROM macro_user_links a WHERE a.link_id=l.id AND a.primary_macro_id=$1)",owner.1.as_ref()).fetch_one(&db).await.unwrap();
     assert_eq!(count, Some(2));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn the_addresss_own_account_takes_over_the_inbox_another_account_added(db: PgPool) {
+    let first = actor(&db, "first@example.com").await;
+    let link = MailboxInitializationService::new(
+        PgMailboxInitialization(db.clone()),
+        Grants(grant(first.0)),
+    )
+    .initialize(attempt(&db, first.clone()).await)
+    .await
+    .unwrap();
+    // The address gets its own account only after another account added it.
+    let mailbox = actor(&db, "mailbox@example.com").await;
+    let service = MailboxInitializationService::new(
+        PgMailboxInitialization(db.clone()),
+        Grants(grant(mailbox.0)),
+    );
+    assert_eq!(
+        service
+            .initialize(attempt(&db, mailbox.clone()).await)
+            .await
+            .unwrap(),
+        link
+    );
+    let row = sqlx::query!(
+        "SELECT macro_id,fusionauth_user_id,is_primary,sync_generation FROM email_links WHERE id = $1",
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(row.macro_id, mailbox.1.as_ref());
+    assert_eq!(row.fusionauth_user_id, mailbox.0.to_string());
+    assert!(row.is_primary);
+    assert_eq!(row.sync_generation, 2);
+    let edges = sqlx::query!(
+        "SELECT primary_macro_id,child_macro_id FROM macro_user_links WHERE link_id = $1",
+        link
+    )
+    .fetch_all(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        edges
+            .iter()
+            .map(|edge| (edge.primary_macro_id.as_str(), edge.child_macro_id.as_str()))
+            .collect::<Vec<_>>(),
+        vec![(first.1.as_ref(), mailbox.1.as_ref())],
+        "the account that added the inbox keeps it"
+    );
+    assert_eq!(
+        sqlx::query_scalar!("SELECT count(*) FROM promoted_shared_mailboxes")
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        Some(0)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_inbox_left_by_a_deleted_account_connects_without_sharing(db: PgPool) {
+    let first = actor(&db, "first@example.com").await;
+    let link = MailboxInitializationService::new(
+        PgMailboxInitialization(db.clone()),
+        Grants(grant(first.0)),
+    )
+    .initialize(attempt(&db, first.clone()).await)
+    .await
+    .unwrap();
+    // Account deletion removes the profile at once and its inboxes later.
+    sqlx::query!(r#"DELETE FROM "User" WHERE id = $1"#, first.1.as_ref())
+        .execute(&db)
+        .await
+        .unwrap();
+    let second = actor(&db, "second@example.com").await;
+    let service = MailboxInitializationService::new(
+        PgMailboxInitialization(db.clone()),
+        Grants(grant(second.0)),
+    );
+    assert_eq!(
+        service
+            .initialize(attempt(&db, second.clone()).await)
+            .await
+            .unwrap(),
+        link
+    );
+    assert_eq!(
+        sqlx::query_scalar!("SELECT macro_id FROM email_links WHERE id = $1", link)
+            .fetch_one(&db)
+            .await
+            .unwrap(),
+        second.1.as_ref()
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_promotion_whose_owner_account_disappears_is_retried_not_failed(db: PgPool) {
+    let first = actor(&db, "first@example.com").await;
+    let link = MailboxInitializationService::new(
+        PgMailboxInitialization(db.clone()),
+        Grants(grant(first.0)),
+    )
+    .initialize(attempt(&db, first.clone()).await)
+    .await
+    .unwrap();
+    let second = actor(&db, "second@example.com").await;
+    let mut request = attempt(&db, second.clone()).await;
+    request.force_share = true;
+    let grants = grant(second.0);
+    let repo = PgMailboxInitialization(db.clone());
+    let before = repo.inspect(&request, &grants).await.unwrap();
+    sqlx::query!(r#"DELETE FROM "User" WHERE id = $1"#, first.1.as_ref())
+        .execute(&db)
+        .await
+        .unwrap();
+    assert!(matches!(
+        repo.commit(&request, &grants, &before, InitializationDecision::Promote)
+            .await,
+        Err(InitializationError::Changed)
+    ));
+    let service = MailboxInitializationService::new(repo, Grants(grants));
+    assert_eq!(service.initialize(request).await.unwrap(), link);
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn an_inbox_being_removed_asks_to_wait_for_its_removal(db: PgPool) {
+    let owner = actor(&db, "owner@example.com").await;
+    let service = MailboxInitializationService::new(
+        PgMailboxInitialization(db.clone()),
+        Grants(grant(owner.0)),
+    );
+    let link = service
+        .initialize(attempt(&db, owner.clone()).await)
+        .await
+        .unwrap();
+    sqlx::query!(
+        "UPDATE email_links SET disconnect_requested_at = now() WHERE id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    assert!(matches!(
+        service.initialize(attempt(&db, owner.clone()).await).await,
+        Err(InitializationError::InboxBeingRemoved)
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_reconnect_with_the_same_grant_makes_the_work_a_missing_mailbox_held_due(db: PgPool) {
+    let owner = actor(&db, "unlicensed@example.com").await;
+    let same = grant(owner.0);
+    let link = MailboxInitializationService::new(
+        PgMailboxInitialization(db.clone()),
+        Grants(same.clone()),
+    )
+    .initialize(attempt(&db, owner.clone()).await)
+    .await
+    .unwrap();
+    // Discovery found no mailbox: the link is marked, its next probe is
+    // hours away, and the work the mark held was backed off before it.
+    sqlx::query!(
+        "UPDATE email_links SET mailbox_unavailable_at = now() - interval '1 day' WHERE id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE email_sync_streams SET next_run_at = now() + interval '12 hours' WHERE link_id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "UPDATE email_mailbox_watch_work SET next_run_at = now() + interval '12 hours', failures = 4 WHERE link_id = $1",
+        link
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    MailboxInitializationService::new(PgMailboxInitialization(db.clone()), Grants(same))
+        .initialize(attempt(&db, owner.clone()).await)
+        .await
+        .unwrap();
+
+    let state = sqlx::query!(
+        r#"SELECT l.sync_generation, l.mailbox_unavailable_at IS NULL AS "cleared!",
+            bool_and(s.next_run_at <= now()) AS "streams_due!"
+        FROM email_links l JOIN email_sync_streams s ON s.link_id = l.id
+        WHERE l.id = $1 GROUP BY l.id"#,
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(
+        state.sync_generation, 1,
+        "the same grant starts no new generation"
+    );
+    assert!(state.cleared);
+    assert!(state.streams_due, "discovery and the rest run at once");
+    let upkeep = sqlx::query!(
+        r#"SELECT failures, next_run_at <= now() AS "due!" FROM email_mailbox_watch_work WHERE link_id = $1"#,
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!((upkeep.failures, upkeep.due), (0, true));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn a_reconnect_behind_a_population_is_busy_and_keeps_its_attempt(db: PgPool) {
+    let actor = actor(&db, "owner@example.com").await;
+    let service = MailboxInitializationService::new(
+        PgMailboxInitialization(db.clone()),
+        Grants(grant(actor.0)),
+    );
+    let link = service
+        .initialize(attempt(&db, actor.clone()).await)
+        .await
+        .unwrap();
+    let again = attempt(&db, actor.clone()).await;
+
+    // A CRM contact population holds the link this way for its whole transaction.
+    let mut population = db.begin().await.unwrap();
+    sqlx::query!("SELECT id FROM email_links WHERE id = $1 FOR SHARE", link)
+        .fetch_one(&mut *population)
+        .await
+        .unwrap();
+    let blocked = tokio::time::timeout(
+        std::time::Duration::from_secs(10),
+        service.initialize(again.clone()),
+    )
+    .await
+    .expect("the reconnect waited past its lock timeout");
+    assert!(
+        matches!(blocked, Err(InitializationError::Contended)),
+        "{blocked:?}"
+    );
+    // The attempt survives, so the same connection can be retried.
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT count(*) FROM in_progress_user_link WHERE id = $1",
+            again.attempt
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap(),
+        Some(1)
+    );
+    population.rollback().await.unwrap();
+
+    assert_eq!(service.initialize(again).await.unwrap(), link);
+}
+
+async fn imap_link(db: &PgPool, owner: &MacroUserIdStr<'_>, email: &str) -> Uuid {
+    let id = macro_uuid::generate_uuid_v7();
+    sqlx::query!(
+        "INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider) VALUES ($1,$2,'fusion',$3,'IMAP')",
+        id,
+        owner.as_ref(),
+        email
+    )
+    .execute(db)
+    .await
+    .unwrap();
+    id
+}
+
+async fn gmail_admission(
+    db: &PgPool,
+    actor: &MacroUserIdStr<'_>,
+    email: &str,
+) -> Result<(), InitializationError> {
+    let mut tx = db.begin().await.unwrap();
+    lock_gmail_connection(&mut tx, actor.as_ref(), email).await
+}
+
+async fn outlook_admission(
+    db: &PgPool,
+    request: &InitializeMailbox,
+    email: &str,
+) -> Result<(), InitializationError> {
+    let mut tx = db.begin().await.unwrap();
+    let grant = VerifiedMailboxGrant {
+        email: email.into(),
+        ..grant(request.actor_fusion_id)
+    };
+    snapshot(&mut tx, request, &grant).await.map(|_| ())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn another_users_imap_link_neither_blocks_nor_reveals_gmail_or_outlook(db: PgPool) {
+    let connecting = actor(&db, "actor@example.com").await;
+    let squatter = actor(&db, "squatter@example.com").await;
+    let request = attempt(&db, connecting.clone()).await;
+    imap_link(&db, &squatter.1, "Claimed@Example.com").await;
+
+    gmail_admission(&db, &connecting.1, "claimed@example.com")
+        .await
+        .unwrap();
+    outlook_admission(&db, &request, "claimed@example.com")
+        .await
+        .unwrap();
+    // The claim stays its owner's: it still blocks the squatter's own connect.
+    assert!(matches!(
+        gmail_admission(&db, &squatter.1, "claimed@example.com").await,
+        Err(InitializationError::IdentityConflict)
+    ));
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn gmail_and_outlook_still_refuse_every_other_cross_provider_address(db: PgPool) {
+    let connecting = actor(&db, "actor@example.com").await;
+    let delegator = actor(&db, "delegator@example.com").await;
+    let own = actor(&db, "own@example.com").await;
+    let request = attempt(&db, connecting.clone()).await;
+
+    // The actor's own IMAP link.
+    imap_link(&db, &connecting.1, "mine@example.com").await;
+    // Another user's IMAP link the actor can read through an edge.
+    let shared = imap_link(&db, &delegator.1, "shared@example.com").await;
+    sqlx::query!(
+        "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id) VALUES ($1,$2,$3)",
+        connecting.1.as_ref(),
+        delegator.1.as_ref(),
+        shared
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    // The address's own account holds an IMAP link at it, where Gmail and
+    // Outlook would put the new link.
+    imap_link(&db, &own.1, "own@example.com").await;
+    // Another user's Outlook and Gmail links.
+    sqlx::query!(
+        "INSERT INTO email_links (id,macro_id,fusionauth_user_id,email_address,provider) VALUES ($1,$2,'fusion','outlook@example.com','OUTLOOK'), ($3,$2,'fusion','gmail@example.com','GMAIL')",
+        macro_uuid::generate_uuid_v7(),
+        delegator.1.as_ref(),
+        macro_uuid::generate_uuid_v7(),
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    for email in [
+        "MINE@example.com",
+        "shared@example.com",
+        "own@example.com",
+        "outlook@example.com",
+    ] {
+        assert!(
+            matches!(
+                gmail_admission(&db, &connecting.1, email).await,
+                Err(InitializationError::IdentityConflict)
+            ),
+            "gmail {email}"
+        );
+    }
+    for email in [
+        "MINE@example.com",
+        "shared@example.com",
+        "own@example.com",
+        "gmail@example.com",
+    ] {
+        assert!(
+            matches!(
+                outlook_admission(&db, &request, email).await,
+                Err(InitializationError::IdentityConflict)
+            ),
+            "outlook {email}"
+        );
+    }
 }

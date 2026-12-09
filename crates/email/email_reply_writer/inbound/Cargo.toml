@@ -1,0 +1,18 @@
+[package]
+edition = "2024"
+name = "email_reply_writer_inbound"
+publish = false
+version = "0.1.0"
+
+[dependencies]
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+axum = { workspace = true }
+# Feature only: the AiAdmissionError IntoResponse impl the error_response mapping uses.
+ai_admission = { workspace = true, features = ["http"] }
+email_reply_writer_core = { workspace = true }
+macro_authorization_core = { workspace = true, default-features = false }
+macro_authorization_inbound = { workspace = true, default-features = false }
+serde = { workspace = true }
+
+[package.metadata.cargo-shear]
+ignored = ["ai_admission"]

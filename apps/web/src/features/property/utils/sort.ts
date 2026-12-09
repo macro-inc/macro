@@ -1,11 +1,25 @@
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
 import { parseISO } from 'date-fns';
 import type { PropertyOption } from '../types';
+import { wholeDayMidnightIn } from './stored-day';
 
-/** Epoch microseconds, retaining RFC3339 precision beyond JavaScript's milliseconds. */
+/**
+ * Epoch microseconds, retaining RFC3339 precision beyond JavaScript's
+ * milliseconds. Given a Soup input's `timeZone`, a date without a time held
+ * at 00:00 UTC is its day's midnight there, as the server reads it.
+ */
 export function propertyDateSortKey(
-  value: string | Date | null | undefined
+  value: string | Date | null | undefined,
+  wholeDay?: { hasTime?: boolean; timeZone?: string | null }
 ): number | undefined {
+  if (typeof value === 'string' && wholeDay) {
+    const midnight = wholeDayMidnightIn(
+      value,
+      wholeDay.hasTime,
+      wholeDay.timeZone
+    );
+    if (midnight !== undefined) return midnight * 1000;
+  }
   if (typeof value !== 'string') {
     const milliseconds = value?.getTime();
     return milliseconds !== undefined && Number.isFinite(milliseconds)
@@ -24,17 +38,25 @@ export function propertyDateSortKey(
   return milliseconds * 1000 + microseconds;
 }
 
-/** The numeric property key used by Soup; mismatched value variants are missing. */
+/**
+ * The numeric property key used by Soup; mismatched value variants are
+ * missing. With the `timeZone` a Soup input sent, a whole day held at 00:00
+ * UTC sorts as its midnight there, as the server sorts it.
+ */
 export function propertySortKey(
   property: SoupProperty | undefined,
-  options: readonly PropertyOption[] = []
+  options: readonly PropertyOption[] = [],
+  timeZone?: string
 ): number | undefined {
   const value = property?.value;
   if (!value || !property) return;
   switch (property.definition.data_type) {
     case 'DATE':
       return value.type === 'Date'
-        ? propertyDateSortKey(value.value)
+        ? propertyDateSortKey(value.value, {
+            hasTime: value.has_time,
+            timeZone,
+          })
         : undefined;
     case 'NUMBER':
       return value.type === 'Number' && Number.isFinite(value.value)

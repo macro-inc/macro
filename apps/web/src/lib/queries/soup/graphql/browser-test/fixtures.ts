@@ -100,10 +100,11 @@ export function response(ids: readonly number[]): SoupQuery {
           isPrimary: true,
           needsReauth: false,
           draftIsSignal: false,
+          senderName: null,
           settings: { signature: null, signatureOnRepliesForwards: false },
         },
       ],
-      soup: { nextCursor: null, items: ids.map(thread) },
+      soup: { nextCursor: null, items: ids.map(thread), stamps: [] },
     },
   };
 }

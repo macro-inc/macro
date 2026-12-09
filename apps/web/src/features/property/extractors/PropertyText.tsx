@@ -2,13 +2,15 @@ import { isBotPrincipalId } from '@core/constant/macroAgent';
 import type { EntityReference } from '@service-properties/generated/schemas/entityReference';
 import { cn } from '@ui';
 import { type JSX, Show, useContext } from 'solid-js';
+import { EntityDisplayName } from '../component/EntityDisplayName';
 import { PropertyRootContext } from '../core/context';
 import { usePropertyEntityDisplay } from '../hooks/usePropertyEntityDisplay';
 import { usePropertyUserDisplay } from '../hooks/usePropertyUserDisplay';
+import { useStartDateEnabled } from '../hooks/useStartDateEnabled';
 import type { Property } from '../types';
 import {
   formatBoolean,
-  formatDate,
+  formatDateValue,
   formatNumber,
   formatPropertyValue,
   formatTimeRange,
@@ -39,6 +41,8 @@ type Props = {
   resolveSingleEntity?: boolean;
   /** Omit the resolved entity icon when the caller renders it separately. */
   hideIcon?: boolean;
+  /** Render the user's full display name instead of first name alone. */
+  fullUserName?: boolean;
 };
 
 /**
@@ -101,7 +105,7 @@ function EntityPropertyText(props: {
   hideIcon?: boolean;
 }) {
   const root = useContext(PropertyRootContext);
-  const { name, icon } = usePropertyEntityDisplay(
+  const { name, icon, isLoading } = usePropertyEntityDisplay(
     () => props.entityId,
     () => props.entityType,
     { loadingName: () => root?.pickedEntityName(props.entityId) }
@@ -116,7 +120,7 @@ function EntityPropertyText(props: {
           {icon()}
         </span>
       </Show>
-      <span class="truncate">{name()}</span>
+      <EntityDisplayName name={name()} loading={isLoading()} />
     </span>
   );
 }
@@ -140,6 +144,7 @@ function PropertyTextValue(props: Props & { userId?: string }) {
           id={id}
           fallback={props.fallback}
           class={props.class}
+          fullName={props.fullUserName}
         />
       )}
     </Show>
@@ -147,7 +152,8 @@ function PropertyTextValue(props: Props & { userId?: string }) {
 }
 
 function PrimitivePropertyText(props: Props) {
-  const text = () => props.text ?? extractText(props.property);
+  const timedDates = useStartDateEnabled();
+  const text = () => props.text ?? extractText(props.property, timedDates());
   const empty = () => !text();
 
   return (
@@ -161,8 +167,10 @@ function UserPropertyText(props: {
   id: string;
   fallback?: JSX.Element;
   class?: string;
+  fullName?: boolean;
 }) {
-  const { shortName: text } = usePropertyUserDisplay(() => props.id);
+  const display = usePropertyUserDisplay(() => props.id);
+  const text = () => (props.fullName ? display.name() : display.shortName());
 
   return (
     <Show when={text()} fallback={props.fallback ?? null}>
@@ -171,7 +179,7 @@ function UserPropertyText(props: {
   );
 }
 
-function extractText(property: Property): string {
+function extractText(property: Property, timedDates: boolean): string {
   if (!hasValue(property)) return '';
 
   if (isStringProperty(property)) return property.value ?? '';
@@ -180,7 +188,9 @@ function extractText(property: Property): string {
   if (isBooleanProperty(property))
     return property.value === null ? '' : formatBoolean(property.value);
   if (isDateProperty(property))
-    return property.value === null ? '' : formatDate(property.value);
+    return property.value === null
+      ? ''
+      : formatDateValue(property.value, property.hasTime, timedDates);
   if (isDateRangeProperty(property))
     return property.value === null ? '' : formatTimeRange(property.value);
 

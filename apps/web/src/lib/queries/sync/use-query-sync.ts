@@ -34,7 +34,7 @@ import {
   handleChannelPictureChanged,
   invalidateChannelPictures,
 } from '@queries/channel/picture';
-import { requestContactRefresh } from '@queries/contacts/refresh';
+import { handleContactsInvalidation } from '@queries/contacts/refresh';
 import { handleRefreshEmail } from '@queries/email/sync';
 import { invalidateFavorites } from '@queries/favorites/favorites';
 import {
@@ -59,6 +59,10 @@ import { handleRefreshCalendar } from '../calendar/sync';
 // provider is guaranteed to mount alongside the other sync handlers.
 import '@app/features/routines/queries/draft-jobs-sync';
 import '@app/features/routines/queries/sync';
+import {
+  handleSchedulingCalendarRefresh,
+  invalidateSchedulingBookings,
+} from '@app/features/scheduling/queries/calendar-sync';
 import { handleUserPictureChanged } from '@core/signal/profilePicture';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
@@ -103,6 +107,10 @@ export function useQuerySync(userId: Accessor<string | undefined>): void {
   onCleanup(() =>
     ws.removeEventListener(WebsocketEvent.Open, invalidateCurrentSystemStatus)
   );
+  ws.addEventListener(WebsocketEvent.Open, invalidateSchedulingBookings);
+  onCleanup(() =>
+    ws.removeEventListener(WebsocketEvent.Open, invalidateSchedulingBookings)
+  );
 
   createConnectionWebsocketEffect((data) => {
     match(data)
@@ -122,7 +130,10 @@ export function useQuerySync(userId: Accessor<string | undefined>): void {
         );
       })
       .with({ type: 'contacts_invalidation' }, () => {
-        requestContactRefresh();
+        handleContactsInvalidation(
+          parseWebsocketPayload(data.type, data.data),
+          data.trace
+        );
       })
       .with({ type: 'timeline_activity' }, () => {
         withParsedWebsocketPayload(
@@ -229,13 +240,16 @@ export function useQuerySync(userId: Accessor<string | undefined>): void {
         withParsedWebsocketPayload(data.type, data.data, handleRefreshEmail);
       })
       .with({ type: 'refresh_calendar' }, () => {
-        withParsedWebsocketPayload(data.type, data.data, handleRefreshCalendar);
+        withParsedWebsocketPayload(data.type, data.data, (payload) => {
+          handleRefreshCalendar(payload);
+          handleSchedulingCalendarRefresh(payload);
+        });
       })
       // Signup seeding is fire-and-forget, so refresh Soup and the provisioned
       // properties and favorites when it finishes.
       .with({ type: 'starter_docs_initialized' }, () => {
         fireAndForget(invalidateFavorites(), 'websocket-query-sync');
-        invalidateAllProperties();
+        fireAndForget(invalidateAllProperties(), 'websocket-query-sync');
         invalidateAllSoup();
       })
       .with({ type: SYSTEM_STATUS_MESSAGE_TYPE }, () => {

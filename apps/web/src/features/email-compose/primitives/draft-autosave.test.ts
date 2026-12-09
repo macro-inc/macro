@@ -280,3 +280,30 @@ it('does not enqueue a save after a disk failure and lets the next local save re
   expect(autosave.localSaveState()).toBe('saved');
   expect(persist).toHaveBeenCalledOnce();
 });
+
+it('sends an edit the debounce still holds at once when the composer is about to close', async () => {
+  vi.useFakeTimers();
+  const persist = vi.fn(async (_snapshot: string) => {});
+  let body = 'first';
+  const autosave = createRoot((dispose) => {
+    disposers.push(dispose);
+    return createDraftAutosave({
+      capture: () => body,
+      saveLocalSnapshot: async () => {},
+      persist,
+      paused: () => false,
+    });
+  });
+  autosave.flushPending();
+  await autosave.settled();
+  expect(persist).not.toHaveBeenCalled();
+
+  body = 'written';
+  autosave.schedule();
+  autosave.flushPending();
+  await autosave.settled();
+  expect(persist).toHaveBeenCalledExactlyOnceWith('written');
+  await vi.advanceTimersByTimeAsync(500);
+  await autosave.settled();
+  expect(persist).toHaveBeenCalledOnce();
+});

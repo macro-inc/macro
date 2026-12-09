@@ -1,0 +1,254 @@
+import { createRoot, createSignal } from 'solid-js';
+import { describe, expect, it } from 'vitest';
+import { createSoupState } from '../next-soup/create-soup-state';
+import { createQueryStore } from '../next-soup/filters/filter-store/query-store';
+import { getViewPreset } from '../next-soup/sidebar/soup-filter-presets';
+import type { CrmRoute } from './context/workspace-context';
+import { pipelineTab } from './core/navigation';
+import type { CrmRecordRef } from './core/record';
+import { createApplyCrmView } from './primitives/apply-view';
+import {
+  type CrmWorkspaceSoupContext,
+  createCrmWorkspaceWithDeps,
+} from './workspace-adapter';
+
+function createWorkspaceHarness(initialTab = 'active') {
+  const [tab, setTabSignal] = createSignal(initialTab);
+  const [records, setRecords] = createSignal<readonly CrmRecordRef[]>([]);
+  const tabHistory: Array<{ tab: string; replace?: boolean }> = [];
+  const route: CrmRoute = {
+    tab,
+    setTab(next, options) {
+      tabHistory.push({ tab: next, replace: options?.replace });
+      setTabSignal(next);
+    },
+    records,
+    section: () => undefined,
+    commentTarget: () => undefined,
+    open(trail) {
+      setRecords(trail);
+    },
+    openMerged() {},
+    setSection() {},
+    item: () => undefined,
+    openItem: () => false,
+    closeItem() {},
+    close() {
+      setRecords([]);
+    },
+  };
+
+  let dispose!: () => void;
+  let underlyingContext!: CrmWorkspaceSoupContext;
+  const result = createRoot((d) => {
+    dispose = d;
+    const soup = createSoupState();
+    const [sortPref, setSortPref] = createSignal<string[]>([]);
+    const workspace = createCrmWorkspaceWithDeps(
+      {
+        userId: () => 'user-1',
+        isTeamAdmin: () => () => false,
+        createTeamSource: () => ({
+          isPending: false,
+          isLoading: false,
+          isSuccess: true,
+          isError: false,
+          data: {
+            team: {
+              id: 'team-1',
+              crm_enabled: true,
+            },
+            members: [],
+          },
+          refetch: async () => undefined,
+        }),
+      },
+      route,
+      undefined,
+      {
+        soup,
+        panel: {
+          splitHotkeyScope: 'split-0',
+          isPanelActive: () => true,
+          panelRef: () => null,
+          handle: {
+            currentEntryState: () => undefined,
+            setDisplayName: () => {},
+            captureEntryState: () => {},
+          },
+        },
+        persistFilters: () => false,
+        createSoupView: ({ soup: viewSoup }) => {
+          const queryFilters = createQueryStore();
+          const [activeTab, setActiveTab] = createSignal<string | undefined>(
+            undefined
+          );
+          const [searchText, setSearchText] = createSignal('');
+          const context: CrmWorkspaceSoupContext = {
+            soup: viewSoup,
+            source: {
+              error: () => null,
+              data: () => [],
+              isLoading: () => false,
+              isFetching: () => false,
+              hasNextPage: () => false,
+              fetchNextPage: async () => {},
+            },
+            queryFilters,
+            searchText,
+            setSearchText,
+            activeTab,
+            setActiveTab,
+            initialize: (options) => {
+              if (options?.initialQuery) {
+                queryFilters.replace(options.initialQuery);
+              }
+              if (options?.initialClientFilters) {
+                viewSoup.predicates.set(options.initialClientFilters);
+              }
+            },
+          };
+          underlyingContext = context;
+          return { context, rows: () => [] };
+        },
+        sortPref: [sortPref, setSortPref],
+        openTeamSettings: () => {},
+        openCompany: () => {},
+      }
+    );
+    return workspace;
+  });
+
+  return {
+    workspace: result,
+    underlyingContext,
+    route,
+    setTabSignal,
+    tabHistory,
+    dispose,
+  };
+}
+
+describe('createCrmWorkspace tab switching', () => {
+  it('switches between Companies, People, and pipelines after a fresh load', () => {
+    const { workspace, route, tabHistory, dispose } =
+      createWorkspaceHarness('active');
+    try {
+      expect(workspace.context.activeTab()).toBe('active');
+      expect(route.tab()).toBe('active');
+
+      const apply = createApplyCrmView({
+        setActiveTab: workspace.context.setActiveTab,
+        replaceFilters: (filters) =>
+          workspace.context.queryFilters.replace(filters ?? null),
+        replacePredicates: workspace.context.soup.predicates.set,
+        setSearchText: workspace.context.setSearchText,
+        setSort: (ids) =>
+          workspace.context.soup.sort.setAll(
+            ids as Parameters<typeof workspace.context.soup.sort.setAll>[0]
+          ),
+      });
+
+      // Sidebar switch: Companies -> People
+      const peoplePreset = getViewPreset('companies', 'people');
+      apply(
+        {
+          kind: 'crm',
+          activeTab: 'people',
+          filters: peoplePreset?.filters,
+          clientFilters: peoplePreset?.clientFilters,
+        },
+        { keepSort: true }
+      );
+      expect(workspace.context.activeTab()).toBe('people');
+      expect(route.tab()).toBe('people');
+
+      // Sidebar switch: People -> Pipeline A -> Pipeline B -> Companies
+      const salesPipeline = pipelineTab('sales');
+      const partnersPipeline = pipelineTab('partners');
+      workspace.context.setActiveTab(salesPipeline);
+      expect(workspace.context.activeTab()).toBe(salesPipeline);
+      expect(route.tab()).toBe(salesPipeline);
+
+      workspace.context.setActiveTab(partnersPipeline);
+      expect(workspace.context.activeTab()).toBe(partnersPipeline);
+      expect(route.tab()).toBe(partnersPipeline);
+
+      workspace.context.setActiveTab('active');
+      expect(workspace.context.activeTab()).toBe('active');
+      expect(route.tab()).toBe('active');
+
+      expect(tabHistory).toEqual([
+        { tab: 'people', replace: false },
+        { tab: salesPipeline, replace: false },
+        { tab: partnersPipeline, replace: false },
+        { tab: 'active', replace: false },
+      ]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('keeps SoupViewStateProvider context separate from the underlying setter', () => {
+    const { workspace, underlyingContext, route, tabHistory, dispose } =
+      createWorkspaceHarness('active');
+    try {
+      expect(workspace.state.context).not.toBe(underlyingContext);
+      expect(workspace.state.context.setActiveTab).not.toBe(
+        underlyingContext.setActiveTab
+      );
+
+      // Switching via the SoupViewStateProvider context also syncs the route without recursing.
+      workspace.state.context.setActiveTab('people');
+      expect(workspace.context.activeTab()).toBe('people');
+      expect(route.tab()).toBe('people');
+
+      workspace.withReplaceHistory(() => {
+        workspace.state.context.setActiveTab(pipelineTab('deals'));
+      });
+      expect(workspace.context.activeTab()).toBe(pipelineTab('deals'));
+      expect(route.tab()).toBe(pipelineTab('deals'));
+
+      workspace.context.setActiveTab((prev) =>
+        prev === pipelineTab('deals') ? 'active' : 'people'
+      );
+      expect(workspace.context.activeTab()).toBe('active');
+      expect(route.tab()).toBe('active');
+      expect(tabHistory).toEqual([
+        { tab: 'people', replace: false },
+        { tab: pipelineTab('deals'), replace: true },
+        { tab: 'active', replace: false },
+      ]);
+    } finally {
+      dispose();
+    }
+  });
+
+  it('syncs route-driven tab transitions without recursing', () => {
+    const { workspace, setTabSignal, tabHistory, dispose } =
+      createWorkspaceHarness('active');
+    try {
+      // Navigating from Companies to a newly created contact updates route.tab to "people".
+      setTabSignal('people');
+      expect(workspace.context.activeTab()).toBe('people');
+      expect(
+        workspace.context.queryFilters.state.include.crmContactHidden
+      ).toBe(false);
+
+      // Navigating to a pipeline route and back to Companies (e.g. creating a company from People).
+      setTabSignal(pipelineTab('sales'));
+      expect(workspace.context.activeTab()).toBe(pipelineTab('sales'));
+
+      setTabSignal('active');
+      expect(workspace.context.activeTab()).toBe('active');
+      expect(
+        workspace.context.queryFilters.state.include.crmCompanyHidden
+      ).toBe(false);
+
+      // Route-driven sync updates Soup locally without pushing route.setTab back (which closes records).
+      expect(tabHistory).toEqual([]);
+    } finally {
+      dispose();
+    }
+  });
+});

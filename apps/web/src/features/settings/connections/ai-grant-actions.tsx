@@ -9,6 +9,10 @@ import type { CapabilityStatus } from './model';
 
 export function AiGrantActions(props: {
   status: CapabilityStatus;
+  /** Whether a connection is held, which a `not-connected` one may be. */
+  held?: boolean;
+  /** A connected app that needs more access: offer to grant it. */
+  needsMoreAccess?: boolean;
   onConnect: () => void;
   onReconnect: () => void;
   onEnable: () => void;
@@ -45,7 +49,7 @@ export function AiGrantActions(props: {
                 loading={props.connectBusy}
               />
             }
-            items={[]}
+            items={props.held ? [disconnectItem()] : []}
           />
         ))
         .with('action-required', () => (
@@ -62,6 +66,15 @@ export function AiGrantActions(props: {
         ))
         .with('connected', () => (
           <ConnectionRowActions
+            primary={
+              props.needsMoreAccess ? (
+                <ConnectAction
+                  label="Grant access"
+                  onClick={props.onReconnect}
+                  disabled={props.authPending || props.connectBusy}
+                />
+              ) : undefined
+            }
             items={[
               {
                 label: 'Disable',

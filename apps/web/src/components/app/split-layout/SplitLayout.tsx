@@ -1,4 +1,5 @@
 import { CreateContextProvider } from '@app/features/command/context/create-context';
+import { t } from '@app/lib/i18n';
 import { useSplitRouter } from '@app/lib/split-router';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
 import { globalTabManager } from '@app/signal/tabLayout';
@@ -8,6 +9,7 @@ import { useIsAuthenticated, useUserId } from '@core/context/user';
 import { isNativeMobilePlatform } from '@core/mobile/isNativeMobilePlatform';
 import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { tabTitleSignal } from '@core/signal/tabTitle';
+import { Skeleton } from '@ui/components/Skeleton';
 import {
   createEffect,
   createMemo,
@@ -111,9 +113,11 @@ export function SplitLayout() {
   // Drop refs for departed splits by reconciling against the live list:
   // batched mutations can remove several splits in one flush (e.g. closing
   // a Preview Pair), and the events signal only surfaces the last event.
-  // Parked splits stay mounted, so they keep their refs.
+  // Parked splits stay mounted, so they keep their refs until discarded.
   createEffect(() => {
     splits();
+    // Discarding a parked split changes only the retained panes.
+    router.retainedPanes();
     for (const id of panelRefs.keys()) {
       if (!splitManager.splitState(id)) panelRefs.delete(id);
     }
@@ -174,7 +178,9 @@ export function SplitLayout() {
                 {(handle) => (
                   <Show when={splitManager.splitState(id)}>
                     {(split) => (
-                      <Suspense>
+                      <Suspense
+                        fallback={<Skeleton.Pane label={t('common.loading')} />}
+                      >
                         <SplitPanel
                           split={split()}
                           handle={handle()}

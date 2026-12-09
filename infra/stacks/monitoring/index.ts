@@ -18,29 +18,44 @@ import './synthetics';
 
 // Declared here first.
 import './goalert';
+import './monitors/agent-browser-proxies';
+import './monitors/agent-model-call-traces';
 import { agentSessionsDashboard } from './monitors/agent-sessions';
 import './monitors/ai-editing';
 import './monitors/ai-providers';
 import './monitors/calls';
 import './monitors/computer-capacity';
 import './monitors/computers';
+import './monitors/event-streams';
+import './monitors/firecracker';
 import './monitors/graphql-soup';
 import './monitors/harness-presence';
 import './monitors/harness-runtimes';
+import './monitors/imap-credentials';
+import './monitors/imap-host-catchup';
+import './monitors/imap-mailbox-backlog';
 import './monitors/macrodb';
 import './monitors/oauth';
+import './monitors/openbao';
 import './monitors/outlook-sync';
 import './monitors/queues';
 import './monitors/redis';
 import './monitors/regressions';
+import './monitors/rpc-certificates';
 import './monitors/routine-suggestions';
+import './monitors/soup-sync-stream';
 import './monitors/storage-pool';
 import './monitors/stripe-inbox';
+import { teammateSkillsDashboard } from './monitors/teammate-skills';
+import './monitors/teammate-traces';
 import './monitors/whatsapp-session';
 import { notificationRetentionDashboard } from './monitors/notification-retention';
+import { searchFreshnessDashboard } from './monitors/search-freshness';
 import { webPerformanceDashboard } from './dashboards/web-performance';
 
 export const notificationRetentionDashboardUrl =
   notificationRetentionDashboard.url;
 export const webPerformanceDashboardUrl = webPerformanceDashboard.url;
+export const searchFreshnessDashboardUrl = searchFreshnessDashboard.url;
 export const agentSessionsDashboardUrl = agentSessionsDashboard.url;
+export const teammateSkillsDashboardUrl = teammateSkillsDashboard.url;

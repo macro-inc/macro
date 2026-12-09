@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   activeContent: (): { type: 'component'; id: string } | undefined => undefined,
   activePane: (): PaneId | undefined => undefined,
   navigate: vi.fn(),
+  returnToList: vi.fn((_splitId: string) => false),
   goToLeaderActive: (): boolean => false,
 }));
 
@@ -38,6 +39,7 @@ vi.mock('@app/signal/splitLayout', () => ({
       content: mocks.activeContent,
     }),
     returnFocus: vi.fn(),
+    listReturns: { returnToList: mocks.returnToList },
   }),
 }));
 vi.mock('@components/app/app-sidebar/go-to-leader', () => ({
@@ -194,6 +196,8 @@ function press(label: string) {
 afterEach(() => {
   cleanup();
   mocks.navigate.mockReset();
+  mocks.returnToList.mockReset();
+  mocks.returnToList.mockImplementation(() => false);
   mocks.goToLeaderActive = () => false;
 });
 
@@ -295,7 +299,32 @@ describe('ListNav', () => {
     expectSelection('Home');
   });
 
-  it('preserves a selected nested detail and its search on an idle repeat', () => {
+  it('asks the shown workspace to leave its open item for its list', () => {
+    const { router } = setup('/home/detail/document?s0.home.tab=signal');
+    const pane = router.panes()[0]!;
+    mocks.returnToList.mockImplementation(() => true);
+
+    press('Home');
+
+    expect(mocks.navigate).not.toHaveBeenCalled();
+    expect(mocks.returnToList).toHaveBeenCalledExactlyOnceWith(pane);
+    expectSelection('Home');
+  });
+
+  it('does not ask another workspace for its list, or on a Shift press', async () => {
+    const { router } = setup('/home/detail/document');
+
+    fireEvent.mouseDown(screen.getByRole('button', { name: 'Home' }), {
+      button: 0,
+      shiftKey: true,
+    });
+    press('Agents');
+    await router.settled();
+
+    expect(mocks.returnToList).not.toHaveBeenCalled();
+  });
+
+  it('preserves a selected nested detail and its search when the view keeps its list beside it', () => {
     const { router, history } = setup(
       '/home/detail/document?s0.home.tab=signal'
     );
@@ -305,6 +334,7 @@ describe('ListNav', () => {
 
     press('Home');
 
+    expect(mocks.returnToList).toHaveBeenCalledExactlyOnceWith(pane);
     expect(mocks.navigate).not.toHaveBeenCalled();
     expect(router.entry(pane)).toBe(entry);
     expect(router.history(pane)).toEqual(before);
@@ -377,6 +407,8 @@ describe('ListNav', () => {
     allowLeave(true);
     await router.settled();
 
+    // The press only cancels: the shown detail stays.
+    expect(mocks.returnToList).not.toHaveBeenCalled();
     expect(history.read().path).toBe('/home/detail/document');
     expect(history.read().search).toBe('?s0.home.tab=signal');
     expectSelection('Home');

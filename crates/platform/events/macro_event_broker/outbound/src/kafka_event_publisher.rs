@@ -1,0 +1,39 @@
+//! Kafka adapter for the [`EventPublisher`] port.
+//!
+//! The environment-aware Kafka producer transport lives in `kafka_util`; this
+//! adapter maps that transport onto the macro event broker's domain port.
+
+use kafka_util::{KafkaEventProducer, KafkaProducerError};
+use macro_event_topics::Topic;
+
+use macro_event_broker_core::models::EventBrokerError;
+use macro_event_broker_core::ports::EventPublisher;
+
+/// Kafka-backed implementation of [`EventPublisher`].
+#[derive(Clone)]
+pub struct KafkaEventPublisher {
+    producer: KafkaEventProducer,
+}
+
+impl KafkaEventPublisher {
+    /// Builds an environment-aware Kafka event publisher.
+    pub fn new(brokers: &str) -> Result<Self, KafkaProducerError> {
+        Ok(Self {
+            producer: KafkaEventProducer::from_env(brokers)?,
+        })
+    }
+}
+
+impl EventPublisher for KafkaEventPublisher {
+    async fn publish<T: Topic>(
+        &self,
+        key: &str,
+        event_type: Option<&str>,
+        payload: &[u8],
+    ) -> Result<(), EventBrokerError> {
+        self.producer
+            .send(T::TOPIC_STR, key, event_type, payload)
+            .await
+            .map_err(|error| EventBrokerError::Publish(error.to_string()))
+    }
+}

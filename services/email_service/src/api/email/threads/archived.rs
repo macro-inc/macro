@@ -5,11 +5,15 @@ use axum::{
     http::StatusCode,
     response::{IntoResponse, Response},
 };
-use email::domain::{models::EmailErr, ports::EmailService};
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::{EmptyResponse, ErrorResponse};
+use email_thread_id::EmailThreadId;
+use shared_types::response::{EmptyResponse, ErrorResponse};
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {email_core::models::EmailErr, email_core::ports::EmailService};
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 #[derive(Debug)]
 pub struct ArchiveThreadError(EmailErr);
@@ -18,7 +22,7 @@ impl IntoResponse for ArchiveThreadError {
         let status = match &self.0 {
             EmailErr::ThreadNotFound | EmailErr::ThreadEmpty => StatusCode::NOT_FOUND,
             EmailErr::Unauthorized => StatusCode::FORBIDDEN,
-            EmailErr::ThreadHasNoInboundMessages => StatusCode::CONFLICT,
+            EmailErr::ThreadHasNoInboundMessages | EmailErr::Contended => StatusCode::CONFLICT,
             EmailErr::TooManyThreads(_) => StatusCode::BAD_REQUEST,
             _ => StatusCode::INTERNAL_SERVER_ERROR,
         };
@@ -55,7 +59,7 @@ pub struct ArchiveThreadRequest {
             (status = 500, body=ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, authorization, body), fields(user_id=authorization.authorization.user.user_context.user_id, fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id), err(Debug))]
+#[tracing::instrument(skip(ctx, authorization, body), fields(fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id), err(Debug))]
 pub async fn archived_handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
@@ -66,7 +70,7 @@ pub async fn archived_handler(
         .service()
         .set_thread_archived(
             authorization.authorization.user.macro_user_id.clone(),
-            thread_id,
+            EmailThreadId::from_uuid(thread_id),
             body.value,
         )
         .await
@@ -103,7 +107,7 @@ pub struct ArchiveThreadsResponse {
             (status = 500, body=ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, authorization, body), fields(user_id=authorization.authorization.user.user_context.user_id, thread_count=body.thread_ids.len()), err(Debug))]
+#[tracing::instrument(skip(ctx, authorization, body), fields(fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id, thread_count=body.thread_ids.len()), err(Debug))]
 pub async fn archived_batch_handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,

@@ -1,0 +1,36 @@
+[package]
+edition = "2024"
+name = "teammate_dm_backfill"
+publish = false
+version = "0.1.0"
+
+[[bin]]
+name = "backfill_teammate_dms"
+path = "src/main.rs"
+
+[dependencies]
+anyhow = { workspace = true }
+aws-sdk-secretsmanager = { workspace = true }
+channels_core = { workspace = true }
+channels_outbound = { workspace = true, default-features = true }
+clap = { workspace = true }
+macro_aws_config = { workspace = true }
+macro_env = { workspace = true }
+macro_user_id = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sqlx = { workspace = true }
+stripe_provider = { workspace = true }
+strum = { workspace = true }
+teams_core = { workspace = true }
+teams_outbound = { workspace = true }
+tokio = { workspace = true, features = ["macros", "rt-multi-thread"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter"] }
+url = { workspace = true }
+urlencoding = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
+
+[dev-dependencies]
+base64 = { workspace = true }
+sha2 = { workspace = true }

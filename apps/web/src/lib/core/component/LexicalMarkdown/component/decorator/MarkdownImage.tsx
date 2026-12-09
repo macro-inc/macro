@@ -1,3 +1,5 @@
+import { t } from '@app/lib/i18n';
+import { DialogClosesOnNavigation } from '@components/app/mobile/close-on-navigation';
 import { internalDrag } from '@core/directive/internalDragState';
 
 false && internalDrag;
@@ -6,17 +8,19 @@ import { Lightbox } from '@core/component/Lightbox';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { displayImageUrl, isImageProxyUrl } from '@core/util/imageProxy';
+import { createNativeImageSrc } from '@core/util/nativeImageSrc';
+import { platformFetch } from '@core/util/platformFetch';
 import ImageIcon from '@icon/system/regular/image-broken.svg';
-import LoadingSpinner from '@icon/system/regular/spinner.svg';
 import { Dialog } from '@kobalte/core/dialog';
 import { mergeRegister } from '@lexical/utils';
 import {
   $isImageNode,
+  BACKGROUND_UPDATE_TAGS,
   type ImageDecoratorProps,
 } from '@macro-inc/lexical-core';
 import { calculateEffectiveDimensions } from '@macro-inc/lexical-core/utils/media';
 import { debounce } from '@solid-primitives/scheduled';
-import { cn, Layer } from '@ui';
+import { cn, Layer, Skeleton, Spinner } from '@ui';
 import {
   $createNodeSelection,
   $getNodeByKey,
@@ -27,6 +31,7 @@ import {
   createEffect,
   createMemo,
   createSignal,
+  type JSX,
   on,
   onCleanup,
   onMount,
@@ -34,6 +39,7 @@ import {
   useContext,
 } from 'solid-js';
 import { LexicalWrapperContext } from '../../context/LexicalWrapperContext';
+import type { MarkdownImageSource } from '../../context/MarkdownImageSourceContext';
 import { DRAG_DATA_FORMAT } from '../../plugins/draggable-block/draggableBlockPlugin';
 import {
   $upgradeDSSMediaUrl,
@@ -59,15 +65,25 @@ const ImageErrors = {
 } as const;
 type ImageError = keyof typeof ImageErrors;
 
-function Spinner() {
-  return (
-    <div class="animate-spin size-5">
-      <LoadingSpinner class="size-5" />
-    </div>
-  );
-}
-
-export function MarkdownImage(props: ImageDecoratorProps) {
+export function MarkdownImage(
+  props: ImageDecoratorProps & {
+    /** Where to load a `url` image from instead of {@link displayImageUrl}. */
+    source?: MarkdownImageSource;
+    /** Builds what is shown in place of the image when it fails to load. */
+    errorFallback?: () => JSX.Element;
+    /**
+     * Sits among text, in a link or in a table cell: shown in the line at its
+     * own width, capped to the line's, instead of as a centered block.
+     */
+    inline?: boolean;
+    /** Inside a link: a click follows the link, so the image adds no actions. */
+    linked?: boolean;
+    /** A click opens the viewer, for read-only surfaces. */
+    openOnClick?: boolean;
+    /** The widest an inline image is shown, in pixels, such as a table cell's. */
+    maxWidth?: number;
+  }
+) {
   let imageRef!: HTMLImageElement;
   let containerRef!: HTMLDivElement;
 
@@ -86,6 +102,23 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   const [imageUrl, setImageUrl] = createSignal('');
   const [state, setState] = createSignal<ImageState>('loading');
   const [imageError, setImageError] = createSignal<ImageError | undefined>();
+  // What the <img> shows: `imageUrl` itself, or in the native apps a blob of a
+  // proxied image fetched with the native session.
+  const shownUrl = createNativeImageSrc(imageUrl, {
+    onError: () => setState('error'),
+  });
+
+  // A surface's source that authenticates by session cookie, as shown: a
+  // native blob URL needs no credentials.
+  const sourceCredentialed = () =>
+    props.source?.credentials === true && shownUrl() === props.source.src;
+  const crossOrigin = () =>
+    isImageProxyUrl(shownUrl()) || sourceCredentialed()
+      ? 'use-credentials'
+      : 'anonymous';
+  // The viewer's copy and download fetch such a source with its cookie too.
+  const fetchSourceBlob = async () =>
+    (await platformFetch(shownUrl(), { credentials: 'include' })).blob();
 
   const [scale, setScale] = createSignal(props.scale);
 
@@ -108,7 +141,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     if (props.srcType === 'url') {
       // Public CORS-enabled media loads directly; other external hosts use
       // the proxy after GitHub blob links are rewritten to the raw file host.
-      setImageUrl(displayImageUrl(props.url));
+      setImageUrl(props.source?.src ?? displayImageUrl(props.url));
       return;
     }
     fireAndForget(
@@ -141,7 +174,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
             () => {
               $upgradeDSSMediaUrl(props.key, url, 'image');
             },
-            { discrete: true, tag: 'historic' }
+            { discrete: true, tag: BACKGROUND_UPDATE_TAGS }
           );
         }
       }),
@@ -193,7 +226,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
   };
 
   const onImageError = () => {
-    if (imageUrl()) {
+    if (shownUrl()) {
       // only set error if we looked for a real url
       setState('error');
     }
@@ -261,7 +294,10 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       if (node && $isImageNode(node)) node.setScale(value, false);
     });
   }, 60);
-  createEffect(on(scale, persistScale));
+  // Only a resize saves the scale. Saving on mount would write in every
+  // editor showing the picture, including one that lost focus to another
+  // split, and that write moves focus back into the document.
+  createEffect(on(scale, persistScale, { defer: true }));
   createEffect(() => {
     if (!interactable()) {
       persistScale.clear();
@@ -277,33 +313,67 @@ export function MarkdownImage(props: ImageDecoratorProps) {
     setImageHover(state);
   }, 300);
 
-  return (
+  // A block fills the width up to its own; an inline image takes its own
+  // width, which a table sized to its content needs, and the line caps it.
+  const boxSize = () => {
+    const width = effectiveDims()[0];
+    if (props.inline) {
+      const shown = width * scale();
+      return {
+        width: width
+          ? `${props.maxWidth ? Math.min(shown, props.maxWidth) : shown}px`
+          : undefined,
+        'max-width': '100%',
+      };
+    }
+    return {
+      width: width ? '100%' : undefined,
+      'max-width': `${width ? width * scale() : 640}px`,
+    };
+  };
+
+  const image = () => (
     <Dialog open={viewerOpen()} onOpenChange={setViewerOpen}>
+      <DialogClosesOnNavigation />
       <div
         ref={containerRef}
         class={cn(
-          'relative max-w-full my-4 grid place-items-center',
+          'relative max-w-full place-items-center',
+          props.inline ? 'inline-grid align-middle' : 'my-4 grid',
+          props.openOnClick &&
+            !props.linked &&
+            state() === 'ok' &&
+            'cursor-zoom-in',
           isSelectedAsNode() && 'ring-3 ring-edge-muted',
           state() === 'error' && 'pattern-edge-muted pattern-diagonal-8',
           state() === 'error' && !effectiveDims()[0] && 'min-h-44',
           // If there are no constrained dimensions, center the image
-          !props.constrainedWidth && !props.constrainedHeight && 'mx-auto',
+          !props.inline &&
+            !props.constrainedWidth &&
+            !props.constrainedHeight &&
+            'mx-auto',
           // Under a list item, sit at the item's text like Notion
-          'in-[li]:mx-0 in-[li]:my-2'
+          !props.inline && 'in-[li]:mx-0 in-[li]:my-2'
         )}
         style={{
-          width: effectiveDims()[0] ? '100%' : undefined,
-          'max-width': `${effectiveDims()[0] ? effectiveDims()[0] * scale() : 640}px`,
+          ...boxSize(),
           'aspect-ratio':
             effectiveDims()[0] && effectiveDims()[1]
               ? `${effectiveDims()[0] / effectiveDims()[1]}`
               : 'auto',
         }}
         onClick={(e: MouseEvent) => {
+          // The enclosing link handles the click.
+          if (props.linked) return;
           e.preventDefault();
+          if (props.openOnClick) {
+            viewFull();
+            return;
+          }
           clickImageHandler();
         }}
         onDblClick={(e: MouseEvent) => {
+          if (props.linked) return;
           e.preventDefault();
           viewFull();
         }}
@@ -336,9 +406,7 @@ export function MarkdownImage(props: ImageDecoratorProps) {
           />
         </Show>
         <img
-          crossorigin={
-            isImageProxyUrl(imageUrl()) ? 'use-credentials' : 'anonymous'
-          }
+          crossorigin={crossOrigin()}
           class={cn(
             'h-full object-contain',
             effectiveDims()[0] > 0 && 'absolute inset-0 size-full',
@@ -354,9 +422,16 @@ export function MarkdownImage(props: ImageDecoratorProps) {
             // copied from its URL.
             if (interactable() && editor()?.isEditable())
               e.dataTransfer?.setData(DRAG_DATA_FORMAT, props.key);
+            // A native app shows a blob URL that dies with this image; carry
+            // the image's own URL out instead.
+            if (shownUrl().startsWith('blob:') && props.srcType === 'url') {
+              e.dataTransfer?.setData('text/uri-list', props.url);
+              e.dataTransfer?.setData('text/plain', props.url);
+            }
           }}
           ref={imageRef}
-          src={imageUrl()}
+          alt={props.alt}
+          src={shownUrl()}
           style={{
             width: effectiveDims()[0] ? '100%' : 'auto',
           }}
@@ -376,21 +451,25 @@ export function MarkdownImage(props: ImageDecoratorProps) {
               <MediaLoadingPlaceholder kind="image" label={props.alt} />
             }
           >
-            <div class="absolute top-0 left-0 size-full flex flex-col justify-center items-center gap-2 text-ink-extra-muted bg-hover/50">
-              <Spinner />
-            </div>
+            <Skeleton.Root
+              label={t('documentLoading.image')}
+              class="absolute top-0 left-0 size-full"
+            >
+              <Skeleton.Box class="size-full" />
+            </Skeleton.Root>
           </Show>
         </Show>
 
         <Show when={uploading() && state() !== 'error'}>
           <div class="absolute flex gap-2 top-2 left-2 justify-center items-center p-2">
-            <Spinner />
+            <Spinner size="sm" decorative />
             Saving Image...
           </div>
         </Show>
 
         <Show
           when={
+            !props.linked &&
             (isSelectedAsNode() || imageHover()) &&
             (state() === 'ok' || state() === 'error')
           }
@@ -416,14 +495,22 @@ export function MarkdownImage(props: ImageDecoratorProps) {
       <Dialog.Portal>
         <Dialog.Overlay class="fixed inset-0 z-modal scrim-glass" />
         <Lightbox
-          src={imageUrl}
-          crossOrigin={
-            isImageProxyUrl(imageUrl()) ? 'use-credentials' : 'anonymous'
-          }
+          src={shownUrl}
+          crossOrigin={crossOrigin()}
+          getBlob={sourceCredentialed() ? fetchSourceBlob : undefined}
           imageId={() => props.id}
           navigationHidden
         />
       </Dialog.Portal>
     </Dialog>
+  );
+
+  return (
+    <Show
+      when={!(props.errorFallback && state() === 'error')}
+      fallback={props.errorFallback?.()}
+    >
+      {image()}
+    </Show>
   );
 }

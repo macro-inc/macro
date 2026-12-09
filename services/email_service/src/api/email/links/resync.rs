@@ -2,11 +2,14 @@ use crate::api::context::{ApiContext, AuthorizationService};
 use crate::api::email::links::access::InboxActionError;
 use axum::extract::{Path, State};
 use axum::response::{IntoResponse, Json, Response};
-use email::domain::mailbox::lifecycle::InboxActor;
-use macro_authorization::{MacroAuthorizationExtractor, UserOrInternal};
-use model::response::ErrorResponse;
+use email_core::mailbox::lifecycle::InboxActor;
+use shared_types::response::ErrorResponse;
 use utoipa::ToSchema;
 use uuid::Uuid;
+use {
+    macro_authorization_inbound::MacroAuthorizationExtractor,
+    macro_authorization_inbound::UserOrInternal,
+};
 
 /// The response returned from the resync endpoint.
 #[derive(Debug, serde::Serialize, serde::Deserialize, ToSchema)]
@@ -16,6 +19,9 @@ pub struct ResyncResponse {
     pub backfill_job_id: Uuid,
     /// True when a backfill was already running and this call was a no-op.
     pub already_in_progress: bool,
+    /// Provider pacing remains in force even when the owner requests a resync.
+    #[serde(default)]
+    pub provider_retry_at: Option<chrono::DateTime<chrono::Utc>>,
 }
 
 /// Re-syncs a linked inbox by enqueuing a fresh backfill.
@@ -38,7 +44,7 @@ pub struct ResyncResponse {
             (status = 500, body=ErrorResponse),
     )
 )]
-#[tracing::instrument(skip(ctx, authorization), fields(user_id=authorization.authorization.user.user_context.user_id, fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id), err)]
+#[tracing::instrument(skip(ctx, authorization), fields(fusionauth_user_id=authorization.authorization.user.user_context.fusion_user_id), err)]
 pub async fn resync_link_handler(
     State(ctx): State<ApiContext>,
     authorization: MacroAuthorizationExtractor<AuthorizationService, UserOrInternal>,
@@ -57,6 +63,7 @@ pub async fn resync_link_handler(
     Ok(Json(ResyncResponse {
         backfill_job_id: result.run_id,
         already_in_progress: result.already_in_progress,
+        provider_retry_at: result.provider_retry_at,
     })
     .into_response())
 }

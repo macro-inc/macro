@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n        SELECT d.database_id AS \"id!\", ea.access_level AS \"access_level!: AccessLevel\"\n        FROM database_entities d\n        JOIN entity_access ea ON ea.entity_id = d.database_id\n        WHERE d.database_id = ANY($1)\n        AND ea.entity_type = 'database'\n        AND ea.source_id = ANY($2)\n\n        UNION ALL\n\n        SELECT f.database_id, 'edit'::\"AccessLevel\"\n        FROM forms f\n        JOIN database_entities d ON d.database_id = f.database_id\n        JOIN entity_access ea ON ea.entity_id = f.id AND ea.entity_type = 'form'\n        WHERE f.database_id = ANY($1)\n        AND f.trashed_at IS NULL\n        AND ea.source_id = ANY($2)\n        AND ea.access_level IN ('edit', 'owner')\n\n        UNION ALL\n\n        SELECT f.database_id, 'view'::\"AccessLevel\"\n        FROM forms f\n        JOIN database_entities d ON d.database_id = f.database_id\n        JOIN entity_access ea ON ea.entity_id = f.id AND ea.entity_type = 'form'\n        WHERE f.database_id = ANY($1)\n        AND f.trashed_at IS NULL\n        AND f.responses_visible\n        AND ea.source_id = ANY($2)\n        AND ea.access_level = 'view'\n        ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "access_level!: AccessLevel",
+        "type_info": {
+          "Custom": {
+            "name": "\"AccessLevel\"",
+            "kind": {
+              "Enum": [
+                "view",
+                "comment",
+                "edit",
+                "owner"
+              ]
+            }
+          }
+        }
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "UuidArray",
+        "TextArray"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "eb953d9a94850926dbb6d041f9adf11e59d9e26101ed2ee7f7208bef80e4e73b"
+}

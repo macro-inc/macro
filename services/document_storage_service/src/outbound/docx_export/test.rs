@@ -113,3 +113,46 @@ async fn failed_part_download_does_not_publish_a_partial_archive() {
         .is_err()
     );
 }
+
+#[tokio::test]
+async fn a_kept_original_is_found_under_its_document() {
+    let owner = Owner::from_principal_str("macro|someone@example.com").unwrap();
+    let expected = s3_key::build_original_docx_key(&owner, "document-id");
+    let mut s3 = S3::default();
+    s3.expect_exists()
+        .withf({
+            let expected = expected.clone();
+            move |key| key == expected
+        })
+        .times(1)
+        .returning(|_| Ok(true));
+
+    assert_eq!(
+        kept_original_key(&s3, &owner, "document-id").await.unwrap(),
+        Some(expected)
+    );
+}
+
+#[tokio::test]
+async fn a_document_without_a_kept_original_has_none() {
+    let owner = Owner::from_principal_str("macro|someone@example.com").unwrap();
+    let mut s3 = S3::default();
+    s3.expect_exists().times(1).returning(|_| Ok(false));
+
+    assert_eq!(
+        kept_original_key(&s3, &owner, "document-id").await.unwrap(),
+        None
+    );
+}
+
+#[test]
+fn a_live_export_is_a_temporary_file_named_by_its_room_version() {
+    let key = live_export_key("document-id", "9@3|2@4");
+
+    assert!(key.starts_with("temp_files/document-id-live-"));
+    assert!(key.ends_with(".docx"));
+    assert!(s3_key::DocumentKey::from_s3_key(&key).unwrap().is_temp());
+    assert_eq!(key, live_export_key("document-id", "9@3|2@4"));
+    assert_ne!(key, live_export_key("document-id", "10@3|2@4"));
+    assert_ne!(key, live_export_key("other-id", "9@3|2@4"));
+}

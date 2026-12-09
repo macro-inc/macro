@@ -7,7 +7,6 @@ import type { LexicalEditor } from 'lexical';
 import type { JSX } from 'solid-js';
 import type { RosterAgent } from '../../agents-view/core/roster';
 import type { SearchTypeValue } from '../../next-soup/core/search-filters';
-
 import type {
   Draft,
   InputFields,
@@ -18,6 +17,7 @@ import type {
   Suggestions,
 } from '../core/input';
 import type { Recipient, RecipientLookup } from '../core/recipients';
+import type { SearchDraftText } from '../core/search';
 import type { InputObservation } from './telemetry';
 
 export type MessageRecipient = RecipientSelectorProps<
@@ -41,12 +41,23 @@ export interface InputDisplay {
   ): { recipients: Recipient[]; unresolved: string[] };
   calendars(): { id: string; name: string; emailAddress: string }[];
   selectedCalendar(fields: InputFields): { id: string } | undefined;
+  /** The zone a drafted event's clock times are in: the person's own. */
+  eventTimeZone(): string;
   inboxes(): { id: string; email_address: string }[];
   selectedInbox(fields: InputFields): { id: string } | undefined;
+  /**
+   * The draft's whole search as Search for shows it: its extracted filters
+   * written as operators before its words, until the field is edited.
+   */
+  search(fields: InputFields): SearchDraftText;
   connectGoogle(): Promise<void>;
   connectingGoogle(): boolean;
   roster(): RosterAgent[];
   rosterLoading(): boolean;
+  /** The AI draft's agent: the one picked, else the saved chat default, else Macro. */
+  aiAgent(): RosterAgent | undefined;
+  /** The AI draft's model when one is picked or saved with the default. */
+  aiModel(): string | undefined;
   connectAgent(agent: RosterAgent): void;
   createAgent(): void;
   attachmentCount(): number;

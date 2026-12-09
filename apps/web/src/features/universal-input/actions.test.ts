@@ -1,5 +1,6 @@
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
 import type { PropertyApiValues } from '@property/types';
+import { composeDraftInput } from '@queries/email/graphql/compose';
 import type { PropertyDefinition } from '@service-properties/generated/schemas/propertyDefinition';
 import {
   $createParagraphNode,
@@ -15,6 +16,7 @@ import { fieldsSchema, type Submission } from './core/input';
 
 const mocks = vi.hoisted(() => ({
   attachments: [] as object[],
+  catalog: [] as { id: string; name: string }[],
   replace: vi.fn(),
   session: vi.fn(),
   history: vi.fn(),
@@ -26,13 +28,18 @@ const mocks = vi.hoisted(() => ({
   definitionsWait: vi.fn<() => Promise<void>>(),
   accountCurrent: true,
   referencesUnavailable: false,
+  chatDefault: undefined as { agentId: string; model?: string } | undefined,
+  defaultsSettled: true,
+  rosterLoading: false,
   saveEmail: vi.fn(),
+  deleteEmail: vi.fn(),
   sendEmail: vi.fn(),
   connectGoogle: vi.fn(),
   event: vi.fn(),
   dm: vi.fn(),
   group: vi.fn(),
   message: vi.fn(),
+  timeZone: 'UTC',
 }));
 vi.mock('@service-storage/websocket', () => ({
   storageWS: { reconnectIfDisconnected: vi.fn() },
@@ -49,7 +56,10 @@ vi.mock('@app/signal/splitLayout', () => ({
 }));
 vi.mock('@components/app/split-layout/layout', () => ({
   useSplitLayout: () => ({
-    openWithSplit: (content: unknown) => mocks.replace({ next: content }),
+    openWithSplit: (content: unknown) => {
+      mocks.replace({ next: content });
+      return { status: 'opened' };
+    },
   }),
 }));
 vi.mock('@app/lib/analytics/posthog', () => ({
@@ -57,11 +67,12 @@ vi.mock('@app/lib/analytics/posthog', () => ({
 }));
 vi.mock('@core/constant/featureFlags', async (importOriginal) => ({
   ...(await importOriginal<typeof import('@core/constant/featureFlags')>()),
-  enableProjects: {},
 }));
 vi.mock('@property/tags', () => ({ useLocalDocTags: vi.fn() }));
 vi.mock('@queries/properties/definitions', () => ({}));
-vi.mock('@queries/properties/tags', () => ({}));
+vi.mock('@queries/properties/tags', () => ({
+  useTagsQuery: () => ({ isSuccess: false }),
+}));
 vi.mock('@queries/properties/entity', () => ({
   fetchEntityProperties: vi.fn(),
 }));
@@ -84,13 +95,27 @@ vi.mock('@app/features/block-agent/context/pending-session', () => ({
 }));
 vi.mock('@app/features/agents-view/queries/agent-roster-source', () => ({
   createAgentRosterSource: () => ({
-    roster: () => [{ id: 'macro', kind: 'agent', name: 'Macro' }],
+    roster: () => [
+      { id: 'macro', kind: 'agent', name: 'Macro' },
+      { id: 'writer', botId: 'writer', kind: 'agent', name: 'Writer' },
+    ],
+    loading: () => mocks.rosterLoading,
+  }),
+}));
+vi.mock('@app/features/agents-view/queries/conversation-defaults', () => ({
+  createConversationDefaults: () => ({
+    enabled: () => true,
+    loaded: () => mocks.defaultsSettled,
+    settled: () => mocks.defaultsSettled,
+    defaults: () => ({ chat: mocks.chatDefault }),
+    save: async () => true,
   }),
 }));
 vi.mock('@app/features/agents-view/queries/composer-models', () => ({
   createComposerModels: () => ({
-    models: () => [],
+    models: () => mocks.catalog,
     currentModel: () => undefined,
+    available: () => false,
     pending: () => false,
   }),
 }));
@@ -111,19 +136,30 @@ vi.mock('@core/context/quickAccess', () => ({
   useQuickAccess: () => ({
     useList: () => ({
       items: () => [
-        { id: 'team-channel', data: { name: 'engineering' } },
-        { id: 'julia-dm', data: { name: 'Julia direct message' } },
+        {
+          id: 'team-channel',
+          bucket: 'channel',
+          data: { name: 'engineering' },
+        },
+        {
+          id: 'julia-dm',
+          bucket: 'dm',
+          data: { name: 'Julia direct message' },
+        },
       ],
     }),
   }),
 }));
-vi.mock('@core/context/channels', () => ({
-  useChannelsContext: () => ({
-    channels: () => [
-      { id: 'team-channel', name: 'engineering', participants: [{}, {}, {}] },
-    ],
-  }),
-}));
+vi.mock('@core/context/channels', async () => {
+  const { directoryChannel, directoryParticipant } = await import(
+    '@queries/channel/tests/directory-channel'
+  );
+  const channel = directoryChannel('team-channel', {
+    name: 'engineering',
+    participants: ['a', 'b', 'c'].map((id) => directoryParticipant(id)),
+  });
+  return { useChannelDirectory: () => ({ channels: () => [channel] }) };
+});
 vi.mock('@queries/contacts/use-references', () => ({
   useContactReferences: () => ({
     lookup: (label: string) =>
@@ -171,11 +207,14 @@ vi.mock('@core/util/create', () => ({
 vi.mock('@app/features/email-compose/compose-adapter', () => ({
   createEmailComposeContext: () => ({
     accounts: {
-      inboxes: () => [{ id: 'inbox', email_address: 'me@example.com' }],
+      inboxes: () => [
+        { id: 'inbox', email_address: 'me@example.com' },
+        { id: 'work', email_address: 'me@work.example.com' },
+      ],
       primaryId: () => 'inbox',
       loading: () => false,
     },
-    drafts: { saveDraft: mocks.saveEmail },
+    drafts: { saveDraft: mocks.saveEmail, deleteDraft: mocks.deleteEmail },
     delivery: { sendMessage: mocks.sendEmail },
   }),
 }));
@@ -238,25 +277,36 @@ function input(intent: Submission['intent'], values = {}): Submission {
     }),
   };
 }
-async function execute(snapshot: Submission) {
+const UUID_V7 =
+  /^[\da-f]{8}-[\da-f]{4}-7[\da-f]{3}-[89ab][\da-f]{3}-[\da-f]{12}$/;
+async function withActions<T>(
+  snapshot: Submission,
+  run: (actions: ReturnType<typeof createInputActions>) => Promise<T>
+) {
   return await createRoot(async (dispose) => {
     try {
-      return await createInputActions(
+      const actions = createInputActions(
         () => snapshot.fields,
         'macro|me@example.com',
         {
           navigate: (next) => mocks.replace({ next }),
           intent: () => snapshot.intent,
+          eventTimeZone: () => mocks.timeZone,
         }
-      ).submit(snapshot);
+      );
+      return await run(actions);
     } finally {
       dispose();
     }
   });
 }
+async function execute(snapshot: Submission) {
+  return await withActions(snapshot, (actions) => actions.submit(snapshot));
+}
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.attachments = [];
+  mocks.catalog = [];
   mocks.note.mockResolvedValue({ documentId: 'note' });
   mocks.task.mockResolvedValue({ documentId: 'task' });
   mocks.taskSnapshot.mockResolvedValue({ documentId: 'task' });
@@ -265,6 +315,10 @@ beforeEach(() => {
   mocks.definitionsWait.mockResolvedValue(undefined);
   mocks.accountCurrent = true;
   mocks.referencesUnavailable = false;
+  mocks.chatDefault = undefined;
+  mocks.defaultsSettled = true;
+  mocks.rosterLoading = false;
+  mocks.timeZone = Intl.DateTimeFormat().resolvedOptions().timeZone;
   mocks.session.mockReturnValue('session');
   mocks.saveEmail.mockResolvedValue({
     draftId: 'draft',
@@ -284,7 +338,11 @@ describe('destination adapters', () => {
         await createInputActions(
           () => input('email').fields,
           'macro|me@example.com',
-          { navigate: (next) => mocks.replace({ next }), intent: () => 'email' }
+          {
+            navigate: (next) => mocks.replace({ next }),
+            intent: () => 'email',
+            eventTimeZone: () => mocks.timeZone,
+          }
         ).connectGoogle();
         expect(mocks.connectGoogle).toHaveBeenCalledWith({
           scopes: 'gmail_and_calendar',
@@ -294,6 +352,72 @@ describe('destination adapters', () => {
         dispose();
       }
     });
+  });
+  it('starts an AI draft with no agent picked on the saved chat default', async () => {
+    mocks.chatDefault = { agentId: 'writer', model: 'writer-model' };
+    await execute(input('ai'));
+    expect(mocks.session).toHaveBeenCalledWith(
+      expect.objectContaining({
+        botId: 'writer',
+        modelOverride: 'writer-model',
+      })
+    );
+  });
+  it('starts a saved chat default channel on its newest model', async () => {
+    mocks.chatDefault = { agentId: 'writer', model: 'channel:opus' };
+    mocks.catalog = [
+      { id: 'claude-opus-4-8', name: 'Claude Opus 4.8' },
+      { id: 'claude-opus-5', name: 'Claude Opus 5' },
+    ];
+    await execute(input('ai'));
+    expect(mocks.session).toHaveBeenCalledWith(
+      expect.objectContaining({
+        botId: 'writer',
+        modelOverride: 'claude-opus-5',
+        modelChannel: 'opus',
+      })
+    );
+  });
+  it('waits for the saved chat default before starting a draft with no agent', async () => {
+    mocks.defaultsSettled = false;
+    const snapshot = input('ai');
+    await withActions(snapshot, async (actions) => {
+      expect(actions.validate(snapshot)).toBe('Loading models');
+    });
+    mocks.defaultsSettled = true;
+    mocks.chatDefault = { agentId: 'writer' };
+    mocks.rosterLoading = true;
+    await withActions(snapshot, async (actions) => {
+      expect(actions.validate(snapshot)).toBe('Loading models');
+    });
+    expect(mocks.session).not.toHaveBeenCalled();
+  });
+  it('starts the agent an AI draft picked over the saved chat default', async () => {
+    mocks.chatDefault = { agentId: 'writer', model: 'writer-model' };
+    await execute(input('ai', { botId: 'macro' }));
+    expect(mocks.session).toHaveBeenCalledWith(
+      expect.objectContaining({ botId: undefined, modelOverride: undefined })
+    );
+  });
+  it('starts a channel on the newest model in the agent list', async () => {
+    mocks.catalog = [
+      { id: 'claude-opus-4-8', name: 'Claude Opus 4.8' },
+      { id: 'claude-opus-5', name: 'Claude Opus 5' },
+    ];
+    await execute(input('ai', { model: 'channel:opus' }));
+    expect(mocks.session).toHaveBeenCalledWith(
+      expect.objectContaining({
+        modelOverride: 'claude-opus-5',
+        modelChannel: 'opus',
+      })
+    );
+  });
+  it('refuses a channel the agent list cannot resolve', async () => {
+    const snapshot = input('ai', { model: 'channel:opus' });
+    await withActions(snapshot, async (actions) => {
+      expect(actions.validate(snapshot)).toBe('Could not load models');
+    });
+    expect(mocks.session).not.toHaveBeenCalled();
   });
   it('starts an agent session for AI', async () => {
     const result = await execute(input('ai'));
@@ -312,6 +436,7 @@ describe('destination adapters', () => {
       input('search', { query: 'quarterly budget' })
     );
     expect(mocks.replace).not.toHaveBeenCalled();
+    expect(result.takesKeyboard).toBe(true);
     result.open?.();
     expect(mocks.replace).toHaveBeenCalledWith({
       next: expect.objectContaining({
@@ -334,12 +459,7 @@ describe('destination adapters', () => {
     expect(mocks.replace).toHaveBeenCalledWith({
       next: expect.objectContaining({
         params: expect.objectContaining({
-          initialFilters: expect.objectContaining({
-            include: expect.objectContaining({
-              emailLinkId: ['inbox'],
-              emailImportance: false,
-            }),
-          }),
+          initialQuery: 'type:email inbox:me@example.com in:noise budget',
         }),
       }),
     });
@@ -355,7 +475,28 @@ describe('destination adapters', () => {
       )
     ).rejects.toThrow();
   });
-  it('opens global search with resolved sender and DM filters rather than dropping them', async () => {
+  it('opens global search on a channel by its name', async () => {
+    const searchFilters = JSON.stringify({
+      type: 'channels',
+      channels: { in: ['team-channel'], from: [] },
+    });
+    const result = await execute(
+      input('search', { query: 'budget', searchFilters })
+    );
+    result.open?.();
+    expect(mocks.replace).toHaveBeenCalledWith({
+      next: expect.objectContaining({
+        id: 'search',
+        params: expect.objectContaining({
+          initialQuery: 'type:channel in:#engineering budget',
+          initialBindings: [
+            { token: 'in:#engineering', channelIds: ['team-channel'] },
+          ],
+        }),
+      }),
+    });
+  });
+  it('opens global search on a DM by its name, bound to its id', async () => {
     const searchFilters = JSON.stringify({
       type: 'channels',
       channels: { in: ['julia-dm'], from: ['John'] },
@@ -368,30 +509,37 @@ describe('destination adapters', () => {
       next: expect.objectContaining({
         id: 'search',
         params: expect.objectContaining({
-          initialQuery: 'budget',
-          initialFilters: expect.objectContaining({
-            include: expect.objectContaining({
-              channelSenderId: ['macro|john@example.com'],
-              channelId: ['julia-dm'],
-            }),
-          }),
+          initialQuery:
+            'type:channel in:#"Julia direct message" from:john@example.com budget',
+          initialBindings: [
+            {
+              token: 'in:#"Julia direct message"',
+              channelIds: ['julia-dm'],
+            },
+          ],
         }),
       }),
     });
   });
-  it('requires keywords for sender-only message search instead of falling back to unfiltered channels', async () => {
-    await expect(
-      execute(
-        input('search', {
-          query: '',
-          searchFilters: JSON.stringify({
-            type: 'channels',
-            channels: { in: [], from: ['John'] },
-          }),
-        })
-      )
-    ).rejects.toThrow('Add search text to search by sender or speaker');
-    expect(mocks.replace).not.toHaveBeenCalled();
+  it('opens a sender-only message search, which the service lists with no word', async () => {
+    const result = await execute(
+      input('search', {
+        query: '',
+        searchFilters: JSON.stringify({
+          type: 'channels',
+          channels: { in: [], from: ['John'] },
+        }),
+      })
+    );
+    result.open?.();
+    expect(mocks.replace).toHaveBeenCalledWith({
+      next: expect.objectContaining({
+        id: 'search',
+        params: expect.objectContaining({
+          initialQuery: 'type:channel from:john@example.com',
+        }),
+      }),
+    });
   });
   it('saves the visible event description through the existing calendar API', async () => {
     await execute(input('calendar', { body: 'Discuss the launch plan' }));
@@ -495,6 +643,135 @@ describe('destination adapters', () => {
       })
     );
   });
+  it('saves a new email under a draft handle the save accepts', async () => {
+    await execute(input('email'));
+    const { draft, clientHandles, inboxId } = mocks.saveEmail.mock.calls[0][0];
+    // A minted id is a client handle; `db_id` holds only server ids.
+    expect(clientHandles.draftId).toMatch(UUID_V7);
+    expect(draft.db_id).toBeUndefined();
+    // The real save maps the handle; it refuses a draft without one.
+    expect(composeDraftInput(draft, inboxId, clientHandles).draftId).toBe(
+      clientHandles.draftId
+    );
+  });
+  it('sends the draft under the ids its save returned', async () => {
+    await execute(input('email'));
+    const { message, clientHandles } = mocks.sendEmail.mock.calls[0][0];
+    expect(message).toMatchObject({ db_id: 'draft', thread_db_id: 'thread' });
+    expect(clientHandles).toBeUndefined();
+  });
+  it('saves a new draft under a draft handle the save accepts', async () => {
+    const submission = input('email');
+    await withActions(submission, (actions) =>
+      actions.saveEmailDraft(submission)
+    );
+    const { draft, clientHandles, inboxId } = mocks.saveEmail.mock.calls[0][0];
+    expect(clientHandles.draftId).toMatch(UUID_V7);
+    expect(draft.db_id).toBeUndefined();
+    expect(composeDraftInput(draft, inboxId, clientHandles).draftId).toBe(
+      clientHandles.draftId
+    );
+  });
+  it('retries a failed save under the same draft handle', async () => {
+    mocks.saveEmail.mockRejectedValueOnce(new Error('offline'));
+    const submission = input('email');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow('offline');
+      await actions.submit(submission);
+    });
+    const [first, second] = mocks.saveEmail.mock.calls.map(
+      ([call]) => call.clientHandles?.draftId
+    );
+    expect(first).toMatch(UUID_V7);
+    expect(second).toBe(first);
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
+  });
+  it('retries a failed send by sending the draft it saved', async () => {
+    mocks.sendEmail.mockRejectedValueOnce(new Error('refused'));
+    const submission = input('email');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow('refused');
+      submission.fields.body = 'Hello John, see you at one';
+      await actions.submit(submission);
+    });
+    // Saving a confirmed draft again would queue a working copy the send
+    // then refuses; the send carries the whole message instead.
+    expect(mocks.saveEmail).toHaveBeenCalledTimes(1);
+    const [first, retry] = mocks.sendEmail.mock.calls.map(([call]) => call);
+    for (const send of [first, retry])
+      expect(send.message).toMatchObject({
+        db_id: 'draft',
+        thread_db_id: 'thread',
+      });
+    expect(retry.message.body_macro).toBe('Hello John, see you at one');
+  });
+  it('saves into the draft a failed send saved', async () => {
+    mocks.sendEmail.mockRejectedValueOnce(new Error('refused'));
+    const submission = input('email');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow('refused');
+      await actions.saveEmailDraft(submission);
+    });
+    const save = mocks.saveEmail.mock.calls[1][0];
+    expect(save.draft).toMatchObject({
+      db_id: 'draft',
+      thread_db_id: 'thread',
+    });
+    expect(save.clientHandles).toBeUndefined();
+  });
+  it('moves a failed send to another inbox by deleting its draft', async () => {
+    mocks.sendEmail.mockRejectedValueOnce(new Error('refused'));
+    const submission = input('email');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow('refused');
+      // A draft stays in its inbox: the retry from another one saves anew.
+      submission.fields.inboxId = 'work';
+      await actions.submit(submission);
+    });
+    expect(mocks.deleteEmail).toHaveBeenCalledWith({
+      draftId: 'draft',
+      threadId: 'thread',
+      inboxId: 'inbox',
+    });
+    const retry = mocks.saveEmail.mock.calls[1][0];
+    expect(retry.inboxId).toBe('work');
+    expect(retry.draft.db_id).toBeUndefined();
+    expect(retry.clientHandles.draftId).toMatch(UUID_V7);
+    expect(retry.clientHandles.draftId).not.toBe(
+      mocks.saveEmail.mock.calls[0][0].clientHandles.draftId
+    );
+    expect(mocks.sendEmail.mock.calls[1][0].inboxId).toBe('work');
+  });
+  it('keeps the draft when deleting it from its inbox fails', async () => {
+    mocks.sendEmail.mockRejectedValueOnce(new Error('refused'));
+    mocks.deleteEmail.mockRejectedValueOnce(new Error('not deleted'));
+    const submission = input('email');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow('refused');
+      submission.fields.inboxId = 'work';
+      await expect(actions.submit(submission)).rejects.toThrow('not deleted');
+      submission.fields.inboxId = 'inbox';
+      await actions.submit(submission);
+    });
+    expect(mocks.saveEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(2);
+    expect(mocks.sendEmail.mock.calls[1][0].message).toMatchObject({
+      db_id: 'draft',
+      thread_db_id: 'thread',
+    });
+  });
+  it('saves a later submission as a new draft', async () => {
+    const submission = input('email');
+    await withActions(submission, async (actions) => {
+      await actions.submit(submission);
+      await actions.submit({ ...submission, id: 'next-id' });
+    });
+    const [first, second] = mocks.saveEmail.mock.calls.map(
+      ([call]) => call.clientHandles?.draftId
+    );
+    expect(second).toMatch(UUID_V7);
+    expect(second).not.toBe(first);
+  });
   it('explicitly saves an unfinished email through the shared draft adapter without delivery', async () => {
     await createRoot(async (dispose) => {
       try {
@@ -509,6 +786,7 @@ describe('destination adapters', () => {
           {
             navigate: (next) => mocks.replace({ next }),
             intent: () => submission.intent,
+            eventTimeZone: () => mocks.timeZone,
           }
         );
         expect(mocks.saveEmail).not.toHaveBeenCalled();
@@ -570,6 +848,7 @@ describe('destination adapters', () => {
           {
             navigate: (next) => mocks.replace({ next }),
             intent: () => submission.intent,
+            eventTimeZone: () => mocks.timeZone,
           }
         );
         actions.captureEmailEditor(editor);
@@ -603,6 +882,51 @@ describe('destination adapters', () => {
       })
     );
   });
+  it('creates a weekly event at its clock time in the account’s zone, not the device’s', async () => {
+    mocks.timeZone = 'America/New_York';
+    await execute(
+      input('calendar', {
+        start: '2026-12-07T10:00',
+        end: '2026-12-07T10:30',
+        recurrence: JSON.stringify({
+          frequency: 'WEEKLY',
+          interval: 1,
+          byDay: ['MO'],
+          ends: { kind: 'never' },
+        }),
+      })
+    );
+    expect(mocks.event).toHaveBeenCalledWith(
+      expect.objectContaining({
+        time: {
+          kind: 'timed',
+          startsAt: '2026-12-07T15:00:00.000Z',
+          endsAt: '2026-12-07T15:30:00.000Z',
+          timeZone: 'America/New_York',
+        },
+        recurrenceLines: ['RRULE:FREQ=WEEKLY;BYDAY=MO'],
+      })
+    );
+  });
+  it('asks for an event title, a start, and an end after the start before creating it', async () => {
+    const untitled = input('calendar', { title: ' ' });
+    const unscheduled = input('calendar', { start: '' });
+    const backwards = input('calendar', { end: '2026-10-10T14:00' });
+    const problems = await withActions(untitled, async (actions) =>
+      [untitled, unscheduled, backwards].map(actions.validate)
+    );
+    expect(problems).toEqual([
+      'Add a title',
+      'Enter a start date.',
+      'End time must be after the start time.',
+    ]);
+  });
+  it('acknowledges an event whose committed identity is unavailable without an open action', async () => {
+    mocks.event.mockResolvedValueOnce(undefined);
+    const result = await execute(input('calendar'));
+    expect(result).toEqual({ message: 'Event created', open: undefined });
+    expect(mocks.event).toHaveBeenCalledOnce();
+  });
   it('resolves a DM only at submission and keeps the message retry ID', async () => {
     await execute(input('message'));
     expect(mocks.dm).toHaveBeenCalledWith({
@@ -626,6 +950,7 @@ describe('destination adapters', () => {
           {
             navigate: (next) => mocks.replace({ next }),
             intent: () => snapshot.intent,
+            eventTimeZone: () => mocks.timeZone,
           }
         );
         actions.captureMessageMentions(() => [
@@ -738,6 +1063,22 @@ describe('destination adapters', () => {
       'Query account changed'
     );
     expect(mocks.sendEmail).not.toHaveBeenCalled();
+  });
+  it('does not save a moved draft after the account changes during its delete', async () => {
+    mocks.sendEmail.mockRejectedValueOnce(new Error('refused'));
+    mocks.deleteEmail.mockImplementationOnce(async () => {
+      mocks.accountCurrent = false;
+    });
+    const submission = input('email');
+    await withActions(submission, async (actions) => {
+      await expect(actions.submit(submission)).rejects.toThrow('refused');
+      submission.fields.inboxId = 'work';
+      await expect(actions.submit(submission)).rejects.toThrow(
+        'Query account changed'
+      );
+    });
+    expect(mocks.saveEmail).toHaveBeenCalledTimes(1);
+    expect(mocks.sendEmail).toHaveBeenCalledTimes(1);
   });
   it('does not send a message after account replacement during DM creation', async () => {
     mocks.dm.mockImplementationOnce(async () => {

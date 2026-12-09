@@ -57,7 +57,6 @@ export function createComposeContext(): EmailComposeContext & {
       isTouch: () => false,
       isMobile: () => false,
       scheduleEnabled: true,
-      signaturesEnabled: () => false,
     },
     editorFiles: {
       readDroppedFiles: vi.fn(),
@@ -70,6 +69,7 @@ export function createComposeContext(): EmailComposeContext & {
         success: vi.fn(),
         failure: vi.fn(),
         alert: vi.fn(),
+        loading: vi.fn(),
         dismiss: vi.fn(),
       },
       blockingNotice: vi.fn(async () => {}),

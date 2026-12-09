@@ -13,21 +13,14 @@ import {
   useBlockDocumentName,
 } from '@core/util/currentBlockDocumentName';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { lazy } from '@core/util/lazy';
 import { downloadFile } from '@filesystem/download';
 import { waitForDocumentContentReady } from '@queries/storage/document-location';
 import { fetchDocumentMetadata } from '@queries/storage/document-metadata';
 import { createCallback } from '@solid-primitives/rootless';
-import {
-  createSignal,
-  lazy,
-  onCleanup,
-  onMount,
-  Show,
-  Suspense,
-} from 'solid-js';
+import { createSignal, onCleanup, onMount, Show, Suspense } from 'solid-js';
 import { SpreadsheetSkeleton } from '../../block-spreadsheet/components/SpreadsheetSkeleton';
 import { isUploadedWorkbook } from '../../block-spreadsheet/core/uploaded-workbook';
-import { useSpreadsheetAccess } from '../../block-spreadsheet/primitives/use-spreadsheet-access';
 import {
   legacyOfficeUpgradeTarget,
   pollForLegacyUpgrade,
@@ -38,6 +31,7 @@ import { useGetFileBlob } from '../signal/blockData';
 import { MobileUnknownHeader } from '../views/mobile/unknown-header';
 import { UnknownHeader } from '../views/unknown-header';
 import { UnknownFilePreview } from './UnknownFilePreview';
+import { UnknownSkeleton } from './UnknownSkeleton';
 
 const UploadedWorkbook = lazy(
   () => import('../../block-spreadsheet/views/UploadedWorkbook')
@@ -45,7 +39,7 @@ const UploadedWorkbook = lazy(
 
 export default function BlockUnknown() {
   return (
-    <DocumentBlockContainer>
+    <DocumentBlockContainer loadingFallback={<UnknownSkeleton />}>
       <div class="size-full select-none overscroll-none overflow-hidden flex flex-col relative">
         <BlockUnknownContent />
       </div>
@@ -54,9 +48,8 @@ export default function BlockUnknown() {
 }
 
 function BlockUnknownContent() {
-  const enabled = useSpreadsheetAccess();
   const spreadsheet = () =>
-    enabled() && isUploadedWorkbook(blockMetadataSignal.get()?.fileType);
+    isUploadedWorkbook(blockMetadataSignal.get()?.fileType);
   const fileName = useBlockDocumentName();
   const downloadName = useBlockDocumentDownloadName();
   const blockId = useBlockId();

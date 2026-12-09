@@ -18,7 +18,6 @@ const fold = vi.hoisted(() => ({
 }));
 const flags = vi.hoisted(() => ({
   firstPromptOnCreate: true,
-  agentNavigation: false,
 }));
 const harness = vi.hoisted(() => ({
   create: vi.fn(),
@@ -36,7 +35,6 @@ vi.mock('@core/constant/featureFlags', async (importOriginal) => {
       if (flag === actual.enableFirstPromptOnCreate) {
         return flags.firstPromptOnCreate;
       }
-      if (flag === actual.enableAgentNavigation) return flags.agentNavigation;
       return actual.isFeatureEnabled(flag);
     },
   };
@@ -57,9 +55,10 @@ vi.mock('@core/agent-session/recently-viewed', () => ({
   isRecentlyViewed: () => false,
   retainRecentlyViewed: () => {},
 }));
-vi.mock('@queries/soup/normalized-cache', () => ({
-  refetchSoupEntity: vi.fn(async () => {}),
+const listSync = vi.hoisted(() => ({
+  refreshCreatedAgentSession: vi.fn(async () => {}),
 }));
+vi.mock('@queries/agent-session/list-sync', () => listSync);
 vi.mock('@queries/agent-session/queue-sync', () => ({
   subscribeSocketSessionStarted: () => () => {},
 }));
@@ -157,7 +156,6 @@ beforeEach(() => {
   vi.useFakeTimers();
   vi.clearAllMocks();
   flags.firstPromptOnCreate = true;
-  flags.agentNavigation = false;
   fold.pushSession.mockResolvedValue([]);
   fold.readSession.mockResolvedValue({
     messages: [],
@@ -369,6 +367,46 @@ describe('pending navigation ownership', () => {
     expect(harness.get).not.toHaveBeenCalled();
     expect(fold.closeSession).not.toHaveBeenCalled();
   });
+
+  it('retries a failed create with the same session and first prompt', async () => {
+    harness.create.mockResolvedValueOnce(
+      err([{ code: 'NETWORK_ERROR', message: 'Network error occurred' }])
+    );
+    const onFailure = vi.fn();
+    const onDelivered = vi.fn();
+    const id = startPendingSession({
+      prompt: 'Hello',
+      onFailure,
+      onDelivered,
+    });
+    await settle();
+    const destination = mount(id);
+    expect(destination.getByText('Network error occurred')).toBeDefined();
+    expect(onFailure).toHaveBeenCalledOnce();
+
+    pendingSession(id)?.retry()?.();
+    await settle();
+
+    expect(harness.create).toHaveBeenCalledTimes(2);
+    const [first, second] = harness.create.mock.calls.map(
+      ([request]) => request
+    );
+    expect(second).toEqual(first);
+    expect(second).toMatchObject({ id, prompt: 'Hello' });
+    expect(onDelivered).toHaveBeenCalledOnce();
+    expect(destination.getByText('New session')).toBeDefined();
+    expect(pendingSession(id)).toBeUndefined();
+  });
+
+  it('offers no retry once the session exists and its first prompt failed', async () => {
+    harness.control.mockResolvedValue(
+      err([{ code: 'HTTP_ERROR', message: 'Runtime is disconnected.' }])
+    );
+    const id = startPendingSession({ botId: 'persona', prompt: 'Hello' });
+    await settle();
+    expect(pendingSession(id)?.error()).toBe('Runtime is disconnected.');
+    expect(pendingSession(id)?.retry()).toBeUndefined();
+  });
 });
 
 it('retains submitting context until the first prompt is accepted', async () => {
@@ -422,6 +460,13 @@ it('restores submitting context when speed configuration fails', async () => {
   expect(harness.control).not.toHaveBeenCalled();
 });
 
+it('refuses a model release channel the backend cannot resolve', () => {
+  expect(() =>
+    startPendingSession({ prompt: 'Hello', modelOverride: 'channel:astra' })
+  ).toThrow();
+  expect(harness.create).not.toHaveBeenCalled();
+});
+
 describe('first prompt on the create', () => {
   it("sends the default persona's first prompt with the create and traces it from there", async () => {
     const id = startPendingSession({ prompt: 'Hello', userId: 'me' });
@@ -432,6 +477,7 @@ describe('first prompt on the create', () => {
       id,
       prompt: 'Hello',
       promptActionId: expect.any(String),
+      promptClientId: expect.any(String),
     });
     const actionId: string = request.promptActionId;
     expect(harness.control).not.toHaveBeenCalled();
@@ -510,8 +556,7 @@ describe('first prompt on the create', () => {
     expect(fold.closeSession).toHaveBeenCalledExactlyOnceWith(id);
   });
 
-  it('names the tab the first prompt was typed in while agent navigation is on', async () => {
-    flags.agentNavigation = true;
+  it('names the tab the first prompt was typed in', async () => {
     startPendingSession({ prompt: 'Open the plan', userId: 'me' });
     await settle();
 
@@ -524,7 +569,6 @@ describe('first prompt on the create', () => {
   it.each(MOBILE_DEVICES)(
     'names no tab for a first prompt typed on $on',
     async (mobile) => {
-      flags.agentNavigation = true;
       holdMobile(device, mobile);
       startPendingSession({ prompt: 'Open the plan', userId: 'me' });
       await settle();
@@ -534,6 +578,15 @@ describe('first prompt on the create', () => {
       expect(request).not.toHaveProperty('promptClientId');
     }
   );
+
+  it('shows the created session through its row read, not a refetch of every list', async () => {
+    const id = startPendingSession({ prompt: 'Hello' });
+    await settle();
+
+    expect(listSync.refreshCreatedAgentSession).toHaveBeenCalledExactlyOnceWith(
+      id
+    );
+  });
 
   it("keeps an effort's first prompt for after the session is configured", async () => {
     const id = startPendingSession({

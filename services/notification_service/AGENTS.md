@@ -1,62 +1,43 @@
 # notification_service
 
-## What it is
-
-Serves Notifications across the product: a deployable service that composes
-the `notification` domain crate into a running process. Exposes an HTTP API
-for reading/unsubscribing from notifications, plus the Kafka-driven egress
-worker that sends email/mobile-push/websocket notifications.
-
-## Start here
-
-- `src/main.rs`: composition root — wires `NotificationEgressService`,
-  `NotificationWorker`, `NotificationEventsListener`, and the outbound adapters
-  (`EmailAdapter`, `MobilePushAdapter`, `WebSocketGatewayAdapter`,
-  `Kafka*RealtimePublisher`, `RedisRateLimitAdapter`) from `crates/notification`.
-- `src/api.rs` + `src/api/context.rs`: HTTP routes — `user_notification.rs`
-  (list/read), `unsubscribe.rs` (single and atomic bulk item mute/snooze), `health.rs`.
-- `src/model/notification.rs`: service-local request/response shapes.
-- Push payload schemas come from `notification::domain::models::apple`; keep the
-  frontend push validators generated from those same OpenAPI components.
-- `README.md`: local DB setup (`sqlx database setup` from
-  `crates/notification_db_client`).
-
-## Scope
-
-- Owns: process wiring (config, adapters, HTTP routes) for notifications; the
-  domain logic (digesting, egress rules, send decisions) lives in
-  `crates/notification` and `crates/notification_db_client`.
-- Not here: notification domain logic itself → `crates/notification`.
+Notifications' deployable service: composes the `notification` domain crate into a process
+with an HTTP API (listing, reading, muting, settings, pings) and the Kafka-driven egress
+worker that sends email, mobile push and websocket notifications. Digesting, egress rules
+and send decisions belong to `crates/notifications/notification` and `crates/notifications/notification_db_client`;
+the retention Lambda is `services/notification_retention_service`. Runbooks:
+[retention](../../docs/runbooks/notification-retention.md),
+[state migration](../../docs/runbooks/notification-state-migration.md).
 
 ## Recipes
 
-- Add a notification HTTP route: `src/api/user_notification.rs` (or a new
-  module) → `src/api.rs` → `src/api/swagger.rs`.
-- Add a new egress channel: implement the port in `crates/notification`
-  (`outbound/`) → wire the adapter in `src/main.rs`.
+- Add a route: a module under `src/api/` → `src/api.rs` → `src/api/swagger.rs`.
+- Add a notification kind: [guide](../../docs/guides/add-notification-kind.md).
 
 ## Checks
 
-- `cargo test -p notification_service` (`SQLX_OFFLINE` unset; needs local
-  MacroDB — `just run_dbs -d`, then `sqlx database setup` from
-  `crates/notification_db_client`).
+- `cargo test -p notification_service` (needs a local MacroDB: `just run_dbs -d`, then
+  `sqlx database setup` from `crates/notifications/notification_db_client`).
 
 ## Gotchas
 
-- PostgreSQL delete forwarding emits `notification.delete.publish` spans and
-  logs publication failures. The retention Lambda is a separate binary/role;
-  see `services/notification_retention_handler` and its rollout runbook.
-
-- Don't log notification payloads on tracing spans (#7892) — they can carry
-  sensitive content; log ids/types instead.
-- `SES_CONFIGURATION_SET` is optional. When set, every notification email is
-  sent through that SES configuration set and tagged `notification_type`, so
-  its event destination reports delivery, bounce, open and click per type. Set
-  it only once the configuration set exists in that account and region and
-  the stack's SES policy (which allows `configuration-set/*`) is deployed.
-
-## Related
-
-- Skill: `new-service`
-
-- The HTTP boundary validates optional signed agent correlation without changing existing authorization.
+- Pings (`src/ping.rs`, `POST /user_notifications/send`) live here, not in
+  `crates/notifications/notification`, because `model_notifications` depends on that crate.
+- A ping checks the sender can see the link, then per recipient that they can see it, that
+  their inbox would list it (`FeedVisibility`) and the hourly caps
+  (`src/ping/outbound/allowance.rs`); failures are skipped and reported. Ids derive from
+  sender, entity, recipients, text and a ten-minute window, so the ingress drops repeats.
+- The feed check reads the primary database (a replica misses fresh shares) and needs the
+  real CRM service (the no-op lists no companies or contacts).
+- Recipients are checked 8 at a time per send and 16 per process so large sends queue
+  instead of draining the primary pool; `benchmark_recipient_checks` reprints the
+  per-recipient cost.
+- A kind that becomes linkable needs entities in `fixtures/ping_links.sql` or
+  `src/ping/test/delivered.rs` fails (`NOT_IN_FIXTURE` lists exceptions).
+- Pings are flag-gated per sender (`enable-agent-notifications`, read first): without
+  `POSTHOG_API_KEY` they are off (403), and an unreadable flag is 503, never a send. Local
+  stacks have them on.
+- Never put notification payloads on spans; record ids and types.
+- Set `SES_CONFIGURATION_SET` (prd Doppler: `notification-email-prod`) only once the
+  notification-service stack that creates the set and its SES policy is deployed.
+- Keep frontend push validators generated from the OpenAPI components of
+  `notification_core::models::apple`.

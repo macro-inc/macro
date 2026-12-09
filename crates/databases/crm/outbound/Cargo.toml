@@ -1,0 +1,84 @@
+[package]
+edition = "2024"
+name = "crm_outbound"
+publish = false
+version = "0.1.0"
+
+[features]
+logo_images = ["dep:image", "dep:tokio","dep:bytes", "dep:reqwest", "dep:static_file_service_client", "dep:macro_tower_layers", "dep:upstream_error"]
+test-utils = ["dep:tokio"]
+ai_tools = ["crm_inbound/ai_tools"]
+merge = ["dep:activity_core", "dep:activity_outbound", "dep:macro_event_broker_core", "dep:favorites_outbound", "dep:entity_kind", "dep:model_notifications", "dep:notification_core", "dep:notification_outbound", "dep:saved_views_outbound", "favorites_outbound/postgres", "notification_outbound/default"]
+call_link = ["dep:call_core", "dep:macro_event_broker_core", "crm_core/call_link"]
+default = ["ai_tools", "call_link", "lookup", "crm_core/default"]
+lookup = []
+search = ["crm_core/search"]
+# The CRM Trash's expiry, for the deleted-item poller. Pulls only sqlx.
+
+[dependencies]
+image = { workspace = true, optional = true }
+bytes = { workspace = true, optional = true }
+reqwest = { workspace = true, optional = true }
+static_file_service_client = { workspace = true, optional = true }
+macro_tower_layers = { workspace = true, optional = true }
+upstream_error = { workspace = true, default-features = false, features = ["reqwest"], optional = true }
+service_urls = { workspace = true }
+phone_number = { workspace = true }
+workspace-hack = { version = "0.1", path = "../../../workspace_hack" }
+anyhow = { workspace = true }
+async-trait = { workspace = true }
+chrono = { workspace = true }
+crm_core = { workspace = true, default-features = false  }
+databases_types = { workspace = true }
+entity_access_db_utils = {workspace = true}
+entity_kind = { workspace = true, optional = true }
+filter_ast = { workspace = true }
+futures = { workspace = true }
+item_filters = { workspace = true }
+macro_user_id = { workspace = true }
+model_notifications = { workspace = true, optional = true }
+opentelemetry = {workspace = true, features = ["trace"]}
+permissions_types = { workspace = true }
+properties_types = { workspace = true }
+readonly_pool = {workspace = true}
+rootcause = { workspace = true }
+serde_json = { workspace = true }
+sha2 = { workspace = true }
+sqlx = { workspace = true }
+thiserror = { workspace = true }
+tokio = { workspace = true, features = ["sync"], optional = true }
+tracing = { workspace = true }
+tracing-opentelemetry = {workspace = true}
+uuid = { workspace = true }
+activity_core = {workspace = true,  default-features = false, optional = true}
+activity_outbound = {workspace = true,  default-features = false, optional = true}
+call_core = {workspace = true,  default-features = false, optional = true}
+entity_access_core = {workspace = true,  default-features = false}
+favorites_outbound = {workspace = true, default-features = false, optional = true}
+feature_flags_core = {workspace = true, default-features = false}
+macro_event_broker_core = {workspace = true, default-features = false, optional = true}
+messages_core = {workspace = true, default-features = false}
+messages_outbound = {workspace = true, default-features = false}
+notification_core = {workspace = true, default-features = false, optional = true}
+notification_outbound = {workspace = true, default-features = true, optional = true, features = ["default"]}
+properties_core = {workspace = true, default-features = false}
+properties_outbound = {workspace = true, default-features = false}
+saved_views_outbound = {workspace = true, default-features = false, optional = true}
+system_properties_core = {workspace = true, default-features = false}
+system_properties_outbound = {workspace = true, default-features = false}
+unfurl_core = {workspace = true, default-features = false}
+databases_core = {workspace = true,  default-features = false}
+databases_outbound = {workspace = true, default-features = false}
+
+[dev-dependencies]
+wiremock = { workspace = true }
+databases_outbound = { workspace = true, features = ["postgres", "gateway"] }
+feature_flags_core = { workspace = true, features = ["test-utils"] }
+ai_toolset = { workspace = true }
+crm_inbound = { workspace = true, default-features = false }
+entity_access_outbound = { workspace = true, default-features = true }
+macro_db_migrator = { workspace = true }
+macro_user_id = { workspace = true }
+rootcause = { workspace = true }
+tokio = { workspace = true, features = ["macros"] }
+serde = { workspace = true }

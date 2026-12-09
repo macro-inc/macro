@@ -3,18 +3,25 @@ import type { PreviewViewStandardLabel } from '@service-email/generated/schemas'
 
 export const emailKeys = createQueryKeys('email', {
   all: null,
+  draftReplySettings: (userId: string | undefined) => ({ queryKey: [userId] }),
+  draftReplyOrigins: (threadId: string) => ({ queryKey: [threadId] }),
   settingsOperations: (linkId: string) => ({ queryKey: [linkId] }),
+  imapSettings: (userId: string | undefined, linkId: string) => ({
+    queryKey: [userId, linkId],
+  }),
   threadOperations: (threadId: string) => ({ queryKey: [threadId] }),
   messageOperation: (messageId: string) => ({ queryKey: [messageId] }),
   labels: null,
   links: (userId: string | undefined) => ({ queryKey: [userId] }),
+  inboxSuggestion: (
+    userId: string | undefined,
+    session: number | undefined
+  ) => ({ queryKey: [userId, session] }),
+  userLabels: (userId: string | undefined) => ({ queryKey: [userId] }),
   linksHealthProbe: (userId: string | undefined) => ({ queryKey: [userId] }),
   threads: null,
   thread: (threadId: string) => ({
     queryKey: [threadId],
-  }),
-  threadMessages: (threadId: string) => ({
-    queryKey: ['messages', threadId],
   }),
   threadReadReceipts: (threadId: string) => ({
     queryKey: ['read-receipts', threadId],

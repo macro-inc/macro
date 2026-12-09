@@ -1,8 +1,8 @@
-import { ListSkeleton } from '@app/components/view-shell/ListSkeleton';
 import { TraceFlow, usePending } from '@app/observability/flow';
 import { fireAndForget } from '@core/util/fireAndForget';
 import ArrowsClockwiseIcon from '@icon/system/regular/arrows-clockwise.svg';
 import { Button } from '@ui';
+import { Skeleton } from '@ui/components/Skeleton';
 import { For, Match, Show, Switch } from 'solid-js';
 import { ContinueButton, SkipButton } from '../components/controls';
 import {
@@ -20,18 +20,17 @@ import {
 
 function SuggestionSkeleton(props: { rows: number; label: string }) {
   return (
-    <ListSkeleton.Root label={props.label}>
+    <Skeleton.Root label={props.label}>
       {Array.from({ length: props.rows }, () => (
-        <div class="flex items-start gap-3 p-3">
-          <div class="skeleton-shimmer size-8 shrink-0 rounded-lg bg-skeleton" />
-          <div class="flex min-w-0 flex-1 flex-col gap-2 pt-1">
-            <ListSkeleton.Bar class="h-3 w-2/5" />
-            <ListSkeleton.Bar class="w-4/5" />
-            <ListSkeleton.Bar class="w-1/3" />
-          </div>
-        </div>
+        <span class="flex items-start gap-3 p-3">
+          <Skeleton.Box radius="lg" class="size-8" />
+          <span class="flex min-w-0 flex-1 flex-col">
+            <Skeleton.Line size="sm" width="2/5" />
+            <Skeleton.Text lines={2} size="xs" widths={['4/5', '1/3']} />
+          </span>
+        </span>
       ))}
-    </ListSkeleton.Root>
+    </Skeleton.Root>
   );
 }
 

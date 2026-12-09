@@ -1,21 +1,21 @@
 import { t } from '@app/lib/i18n';
-import { UserIcon } from '@core/component/UserIcon';
+import { useInfiniteScrollSentinel } from '@app/lib/primitives/infinite-scroll-sentinel';
 import { isBotPrincipalId } from '@core/constant/macroAgent';
 import { useEmail, useUserId } from '@core/context/user';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { emailToId, useAugmentUserWithDmActivity } from '@core/user';
+import {
+  capPeople,
+  rankAgentsAfterPeople,
+} from '@core/user/people-before-agents';
 import type { IUser } from '@core/user/types';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { createFreshSearch } from '@core/util/freshSort';
 import { preserveOrderedWindow } from '@core/util/ordered-window';
+import { createSelectionAnchor } from '@core/util/selection-anchor';
 import { useKeyPressed } from '@core/util/useKeyPressed';
 import { useSelectedFirst } from '@core/util/useSelectedFirst';
-import {
-  createEmailsInfiniteQuery,
-  type EmailEntity,
-  Entity,
-  type EntityData,
-} from '@entity';
-import CheckIcon from '@icon/system/regular/check.svg';
+import { createEmailsInfiniteQuery, type EmailEntity } from '@entity';
 import SearchIcon from '@icon/system/regular/magnifying-glass.svg';
 import { useSearchInputFocus } from '@property/utils';
 import { usePinnedContactUsers } from '@queries/contacts/use-directory';
@@ -25,34 +25,63 @@ import {
 } from '@queries/soup/search';
 import type { EntityType } from '@service-properties/generated/schemas/entityType';
 import { debounce } from '@solid-primitives/scheduled';
-import { Button, cn } from '@ui';
+import { Button, cn, inputClasses } from '@ui';
 import * as EmailValidator from 'email-validator';
 import {
+  type Accessor,
   createEffect,
   createMemo,
   createSignal,
-  For,
   type JSX,
-  Match,
   on,
   Show,
-  Switch,
 } from 'solid-js';
+import { Virtualizer, type VirtualizerHandle } from 'virtua/solid';
+import { PickerRowsSkeleton } from '../picker-skeleton';
 import {
+  addressedPeople,
+  completeAddress,
+  createAddressLookup,
+  type TypedAddress,
+} from './address-lookup';
+import { assigneeSections } from './assignee-options';
+import {
+  createCompanySearchRows,
+  createContactSearchRows,
+} from './crm-search-rows';
+import {
+  createEntityCreationOffer,
+  EntityCreationRow,
+} from './EntityCreationRow';
+import { createEntityHighlightIntent } from './entity-highlight-intent';
+import {
+  allowsEntityType,
   type CombinedEntity,
+  canChooseBlockingTask,
+  canChooseDependencyTask,
   createEntitySearchConfig,
+  createRosterSearch,
   getEntitySearchText,
   getEntityTimestampedItem,
   getEntityType,
+  getEntityTypePluralLabel,
+  getMaxLocalResults,
   isChannelEntity,
   quickAccessItemToEntity,
   sortEntitiesWithSelfFirst,
   threadMapper,
   useQuickAccessEntities,
   userToEntity,
+  withServerContacts,
 } from './entityUtils';
-import { OptionCheckBox } from './OptionCheckBox';
-import type { EntitySelectorConfig } from './types';
+import {
+  type AddressRow,
+  AgentSectionRows,
+  getEntityName,
+  PropertyAddressRow,
+  PropertyEntityRow,
+} from './PropertyEntityRow';
+import type { CreatedEntity, EntitySelectorConfig } from './types';
 
 type EntityInputProps = {
   config: EntitySelectorConfig;
@@ -66,82 +95,43 @@ type EntityInputProps = {
   onClose?: () => void;
   /** Escape in the search; `onClose` when absent, as a popover saves on close. */
   onCancel?: () => void;
+  /** Standalone sheet spacing; leaves the popover presentation unchanged. */
+  presentation?: 'sheet';
+  /** Disable when the containing surface focuses the search on open. */
+  autoFocus?: boolean;
   /** Override empty-result content; null hides the default message. */
   emptyState?: JSX.Element;
+  /** A status mark after a row's name, such as a calendar guest's busy mark. */
+  rowAccessory?: (entity: CombinedEntity) => JSX.Element;
+  /** Takes pasted text before the search does, such as a list of addresses;
+   * true when it used the text. */
+  onPasteText?: (text: string) => boolean;
+  /** Reports a row explicitly highlighted by pointer or keyboard, not the default row. */
+  onHighlightedEntity?: (entity: CombinedEntity | undefined) => void;
 };
-
-function getEntityTypePluralLabel(
-  entityType: EntityType | EntityType[] | null | undefined
-): string {
-  if (!entityType || Array.isArray(entityType)) return 'entities';
-  switch (entityType) {
-    case 'USER':
-      return 'users';
-    case 'DOCUMENT':
-      return 'documents';
-    case 'CHANNEL':
-      return 'channels';
-    case 'PROJECT':
-      return 'projects';
-    case 'CHAT':
-      return 'chats';
-    case 'COMPANY':
-      return 'companies';
-    case 'CONTACT':
-      return 'contacts';
-    case 'THREAD':
-      return 'emails';
-    case 'TASK':
-      return 'tasks';
-    default:
-      return 'entities';
-  }
-}
-
-type UserEntityParts = {
-  name: string;
-  email?: string;
-};
-
-function getUserEntityParts(entity: CombinedEntity): UserEntityParts | null {
-  if (entity.kind !== 'user') return null;
-
-  const { name, email } = entity.data;
-  if (!name || name === email) return { name: email };
-  return { name, email };
-}
-
-/** Gets display name for a CombinedEntity */
-function getEntityName(entity: CombinedEntity): string {
-  if (entity.kind === 'user') {
-    return entity.data.name || entity.data.email;
-  }
-
-  const data = entity.data;
-  if (data.type === 'email') {
-    return data.name ?? 'No Subject';
-  }
-  return data.name ?? '';
-}
 
 const MAX_LIST_HEIGHT = 192;
-const MAX_VISIBLE_ENTITIES_NO_SEARCH = 50;
-const MAX_SEARCH_RESULTS = 20;
+/** The people list's height when an Agents section follows it. */
+const MAX_PEOPLE_HEIGHT = 144;
 
-function getMaxLocalResults(
-  hasExplicitUserPool: boolean,
-  hasSearchTerm: boolean,
-  availableResultCount: number
-): number {
-  // Query-backed lists already bound each loaded page. Only explicit user
-  // rosters, which have no pagination, retain the local display caps.
-  if (!hasExplicitUserPool) return availableResultCount;
-  return hasSearchTerm ? MAX_SEARCH_RESULTS : MAX_VISIBLE_ENTITIES_NO_SEARCH;
+/** A section's heading in an Assignees list: People or Agents. */
+function SectionHeading(props: { children: JSX.Element }) {
+  return (
+    <div class="shrink-0 px-2 pt-2 pb-1 text-xs font-medium text-ink-muted">
+      {props.children}
+    </div>
+  );
 }
+const ROW_HEIGHT = 36;
+const TOUCH_ROW_HEIGHT = 48;
 
 export function PropertyEntitySelector(props: EntityInputProps) {
-  const [inputValue, setRawInputValue] = createSignal('');
-  const [searchTerm, setSearchTerm] = createSignal('');
+  const [inputValue, setRawInputValue] = createSignal(
+    props.config.initialSearch ?? ''
+  );
+  const [searchTerm, setSearchTerm] = createSignal(
+    props.config.initialSearch?.toLowerCase() ?? ''
+  );
   // Personal reads debounce themselves. Their UI must stop offering the old
   // query immediately, particularly when Enter selects a custom address.
   const search = () =>
@@ -151,12 +141,15 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const [selectedIndex, setSelectedIndex] = createSignal(0);
   const openedSelectedIds = [...props.selectedOptions()];
   const setInputValue = (value: string) => {
+    // Typing replaces the highlighted result; the initial highlight is not preview intent.
+    highlightIntent.clear();
     setSelectedIndex(0);
     setRawInputValue(value);
   };
   const keyboardMode = useKeyPressed(100);
 
   let scrollContainerRef: HTMLDivElement | undefined;
+  let list: VirtualizerHandle | undefined;
 
   // Debounce search term updates (60ms like MentionsMenu)
   const debouncedSetSearchTerm = debounce(
@@ -188,15 +181,39 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     () =>
       props.config.specificEntityType !== 'THREAD' &&
       !(props.config.specificEntityType === 'USER' && props.config.users),
-    () => props.config.excludedIds?.() ?? new Set<string>()
+    () => props.config.excludedIds?.() ?? new Set<string>(),
+    undefined,
+    () => !!(props.config.requireTaskEdit || props.config.filterClosedTasks)
   );
-  const quickAccessItems = quickAccess.items;
   const isQuickAccessLoading = quickAccess.isLoading;
 
-  // Fetch emails for browsing (only when THREAD type or generic ENTITY)
+  const contacts = createContactSearchRows(
+    () => props.config.specificEntityType,
+    search,
+    (id) =>
+      !!props.config.excludedIds?.().has(id) ||
+      (props.config.selfFilter?.entityType === 'CONTACT' &&
+        props.config.selfFilter.blockId === id)
+  );
+  const quickAccessItems = createMemo(() =>
+    contacts.enabled()
+      ? withServerContacts(
+          quickAccess.items(),
+          contacts.source.entities(),
+          contacts.isExcluded
+        )
+      : quickAccess.items()
+  );
+
+  const companies = createCompanySearchRows(
+    () => props.config.specificEntityType,
+    search
+  );
+
+  // Fetch emails for browsing whenever threads are allowed: THREAD alone,
+  // among several kinds, or any kind.
   const needsEmailSearch = () =>
-    props.config.specificEntityType === 'THREAD' ||
-    !props.config.specificEntityType;
+    allowsEntityType(props.config.specificEntityType, 'THREAD');
 
   const emailsQuery = createEmailsInfiniteQuery(() => ({ view: 'all' }), {
     disabled: () => !needsEmailSearch(),
@@ -233,16 +250,28 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     needsEmailSearch() && validateSearchServiceText(search().trim());
   const hasMore = () =>
     quickAccess.hasMore() ||
+    (contacts.enabled() && contacts.source.hasMore()) ||
+    (companies.enabled() && companies.source.hasMore()) ||
     (needsEmailSearch() &&
       (emailsQuery.hasNextPage ||
         (emailSearchEnabled() && emailSearchQuery.hasNextPage)));
   const isLoadingMore = () =>
     quickAccess.isLoadingMore() ||
+    (contacts.enabled() && contacts.source.isLoadingMore()) ||
+    (companies.enabled() && companies.source.isLoadingMore()) ||
     (needsEmailSearch() &&
       (emailsQuery.isFetchingNextPage || emailSearchQuery.isFetchingNextPage));
   const paginationError = () => {
     const quickAccessError = quickAccess.error();
     if (quickAccessError) return quickAccessError;
+    const contactError = contacts.enabled()
+      ? contacts.source.error()
+      : undefined;
+    if (contactError) return contactError;
+    const companyError = companies.enabled()
+      ? companies.source.error()
+      : undefined;
+    if (companyError) return companyError;
     if (!needsEmailSearch()) return undefined;
     if (emailsQuery.error) return emailsQuery.error;
     return emailSearchEnabled() ? emailSearchQuery.error : undefined;
@@ -251,6 +280,20 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     const requests: Promise<unknown>[] = [];
     if (quickAccess.hasMore() && !quickAccess.isLoadingMore()) {
       requests.push(quickAccess.loadMore());
+    }
+    if (
+      contacts.enabled() &&
+      contacts.source.hasMore() &&
+      !contacts.source.isLoadingMore()
+    ) {
+      requests.push(contacts.source.loadMore());
+    }
+    if (
+      companies.enabled() &&
+      companies.source.hasMore() &&
+      !companies.source.isLoadingMore()
+    ) {
+      requests.push(companies.source.loadMore());
     }
     if (needsEmailSearch()) {
       if (emailsQuery.hasNextPage && !emailsQuery.isFetchingNextPage) {
@@ -267,18 +310,6 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     await Promise.all(requests);
   };
 
-  const isLoadingEntities = createMemo(() => {
-    if (props.config.users) return false;
-    if (needsEmailSearch()) {
-      return (
-        emailsQuery.isLoading ||
-        emailsQuery.isPending ||
-        emailSearchQuery.isFetching
-      );
-    }
-    return isQuickAccessLoading();
-  });
-
   // An explicit user pool replaces Quick Access options.
   const scopedUserEntities = createMemo(() => {
     if (props.config.specificEntityType !== 'USER' || !props.config.users) {
@@ -293,8 +324,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
   const pinnedUsers = usePinnedContactUsers(
     props.selectedOptions,
     () =>
-      (!props.config.specificEntityType ||
-        props.config.specificEntityType === 'USER') &&
+      allowsEntityType(props.config.specificEntityType, 'USER') &&
       !props.config.users
   );
 
@@ -344,9 +374,14 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       }
     }
 
-    // For generic entity type, also include emails
-    if (!specificEntityType) {
-      converted.push(...emails().map(threadMapper));
+    // Where threads are one of the allowed kinds, add the email browse list.
+    if (allowsEntityType(specificEntityType, 'THREAD')) {
+      const listed = new Set(converted.map((entity) => entity.id));
+      converted.push(
+        ...emails()
+          .map(threadMapper)
+          .filter((entity) => !listed.has(entity.id))
+      );
     }
 
     return converted;
@@ -371,6 +406,22 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return userToEntity({ id: emailToId(email), email, name: email });
   };
 
+  // Only a picker built for it looks addresses up.
+  const typedAddress: Accessor<TypedAddress | undefined> = props.config
+    .addressLookup
+    ? createAddressLookup({
+        enabled: () => true,
+        text: inputValue,
+        listed: (address) =>
+          entities().some(
+            (entity) =>
+              entity.kind === 'user' &&
+              entity.data.email.toLowerCase() === address
+          ),
+      })
+    : () => undefined;
+
+  const rosterSearch = createRosterSearch(currentUserDomain, currentUserId);
   const entitySearch = createFreshSearch<CombinedEntity>({
     config: createEntitySearchConfig(currentUserDomain, currentUserId),
     getName: getEntitySearchText,
@@ -390,7 +441,7 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     const maxLocalResults = getMaxLocalResults(
       props.config.specificEntityType === 'USER' && !!props.config.users,
       !!term,
-      allEntities.length + serverEmails().length
+      allEntities.length + serverEmails().length + companies.entities().length
     );
 
     // Filter out the current entity when selecting same entity type
@@ -401,17 +452,20 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           !(getEntityType(e) === currentEntityType && e.id === blockId)
       : () => true;
 
-    const address = inputValue().trim();
-    if (props.config.allowCustomEmail && EmailValidator.validate(address)) {
+    const address = completeAddress(inputValue());
+    if (
+      address &&
+      (props.config.allowCustomEmail || props.config.addressLookup)
+    ) {
       // A complete address is an identity, not a display-name alias. It must
-      // never redirect a calendar invitation to another person's mailbox.
-      return allEntities
-        .filter(excludeFilter)
-        .filter(
-          (entity) =>
-            entity.kind === 'user' &&
-            entity.data.email.toLowerCase() === address.toLowerCase()
-        );
+      // never redirect a calendar invitation to another person's mailbox, nor
+      // assign someone else. Someone the picker doesn't list joins it once
+      // their account is found.
+      return addressedPeople(
+        allEntities.filter(excludeFilter),
+        address,
+        typedAddress()
+      );
     }
 
     if (props.config.specificEntityType === 'USER' && !props.config.users) {
@@ -442,22 +496,42 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     // Get visible entities based on search
     // Sort self to top BEFORE slicing to ensure self appears even if not in top 50 by default
     let localResults: CombinedEntity[];
-    if (term) {
+    if (term && props.config.users) {
+      localResults = capPeople(
+        rankAgentsAfterPeople(
+          rosterSearch(allEntities.filter(excludeFilter), term),
+          (entity) => entity.id
+        ),
+        (entity) => entity.id,
+        maxLocalResults
+      );
+    } else if (term) {
       localResults = entitySearch(allEntities, term)
         .slice(0, maxLocalResults)
         .map((result) => result.item)
         .filter(excludeFilter);
     } else {
-      localResults = sortEntitiesWithSelfFirst(
+      const ordered = sortEntitiesWithSelfFirst(
         allEntities.filter(excludeFilter),
         userId
-      ).slice(0, maxLocalResults);
+      );
+      localResults = props.config.users
+        ? capPeople(
+            ordered,
+            (entity) => entity.id,
+            maxLocalResults,
+            props.config.outsideTeam
+          )
+        : ordered.slice(0, maxLocalResults);
     }
 
-    // For THREAD or generic entity: merge local + server results
-    if (needsEmailSearch() && term) {
+    // Server matches (email threads, companies) follow the local results.
+    const serverMatches = term
+      ? [...(needsEmailSearch() ? serverEmails() : []), ...companies.entities()]
+      : [];
+    if (serverMatches.length > 0 || (needsEmailSearch() && term)) {
       const localIds = new Set(localResults.map((e) => e.id));
-      const serverResults = serverEmails()
+      const serverResults = serverMatches
         .filter((entity) => !excludedIds?.has(entity.id))
         .filter((e) => !localIds.has(e.id))
         .filter(excludeFilter);
@@ -471,20 +545,88 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     return preserveOrderedWindow(localResults, personal, (entity) => entity.id);
   });
 
-  // Sort entities with selected items first when not searching. Self is
-  // already pinned to the top within `filteredEntities`; this layers
-  // selected-first on top of that ordering.
+  const isLoadingEntities = createMemo(() => {
+    if (typedAddress()?.t === 'pending') return true;
+    if (props.config.users) return false;
+    if (needsEmailSearch()) {
+      return (
+        emailsQuery.isLoading ||
+        emailsQuery.isPending ||
+        emailSearchQuery.isFetching ||
+        contacts.pending() ||
+        companies.pending()
+      );
+    }
+    return isQuickAccessLoading() || contacts.pending() || companies.pending();
+  });
+
+  // Selected rows stay first without dropping retained, inaccessible references.
+  const canChoose = (entity: CombinedEntity) => {
+    const selected = props.selectedOptions().has(entity.id);
+    if (
+      props.config.requireTaskEdit &&
+      !canChooseBlockingTask(entity, selected)
+    )
+      return false;
+    return (
+      !props.config.filterClosedTasks ||
+      canChooseDependencyTask(
+        entity,
+        selected,
+        props.config.statusCategories?.()
+      )
+    );
+  };
+  const selectableEntities = createMemo(() =>
+    filteredEntities().filter(canChoose)
+  );
+  const selectablePool = createMemo(() => entities().filter(canChoose));
   const sortedEntities = useSelectedFirst({
-    items: filteredEntities,
-    allItems: entities,
+    items: selectableEntities,
+    allItems: selectablePool,
     selectedIds: () => openedSelectedIds,
     searchQuery: search,
     getId: (e: CombinedEntity) => e.id,
   });
 
+  // An Assignees picker with an Agents section lists its agents there, after
+  // the people, whatever the people's order puts first.
+  const agentSection = () => props.config.agents;
+  const listRows = createMemo(() => {
+    const section = agentSection();
+    if (!section) return sortedEntities();
+    // An agents-only menu lists no people, also when its search matches one.
+    if (section.only) return [];
+    return sortedEntities().filter((entity) => !isBotPrincipalId(entity.id));
+  });
+  const agentRows = createMemo(() =>
+    agentSection()
+      ? sortedEntities().filter((entity) => isBotPrincipalId(entity.id))
+      : []
+  );
+  // Setting up an agent is offered while browsing, not as a search result.
+  const createAgent = () => (search() ? undefined : agentSection()?.create?.());
+  const showsPeopleHeading = () => !!agentSection() && listRows().length > 0;
+  // With Agents after it, the people list is shorter in a popover, and in a
+  // sheet a short one keeps its own height so Agents sits right below it.
+  const peopleMaxHeight = () => {
+    if (fills()) return undefined;
+    return `${agentSection() ? MAX_PEOPLE_HEIGHT : MAX_LIST_HEIGHT}px`;
+  };
+  const peopleListFill = () => {
+    if (!fills()) return undefined;
+    return agentSection() ? 'min-h-0' : 'min-h-0 flex-1';
+  };
+  // Rows run: people, agents, Create an agent, the typed address, the create
+  // offer.
+  const agentStart = () => listRows().length;
+  const createAgentIndex = () => agentStart() + agentRows().length;
+  const addressIndex = () => createAgentIndex() + (createAgent() ? 1 : 0);
+  const entityRows = createMemo(() => [...listRows(), ...agentRows()]);
+
   const toggleEntity = (entity: CombinedEntity, custom = false) => {
     const entityType = getEntityType(entity);
-    if (!entityType) return;
+    if (!entityType || !canChoose(entity)) return;
     const newSelected = new Set(props.selectedOptions());
     const isCurrentlySelected = newSelected.has(entity.id);
 
@@ -509,14 +651,17 @@ export function PropertyEntitySelector(props: EntityInputProps) {
         custom
       );
     }
-    props.setSelectedOptions(newSelected, [
-      {
-        id: entity.id,
-        entity_type: entityType,
-        name: getEntityName(entity),
-      },
-    ]);
+    applySelection(newSelected, {
+      id: entity.id,
+      entity_type: entityType,
+      name: getEntityName(entity),
+    });
+  };
 
+  // A single pick closes the picker; a multiple one clears the search for
+  // the next.
+  function applySelection(selected: Set<string>, picked: CreatedEntity) {
+    props.setSelectedOptions(selected, [picked]);
     if (!props.config.isMultiSelect && props.onClose) {
       props.onClose();
     } else if (props.config.isMultiSelect && searchInputRef) {
@@ -524,20 +669,110 @@ export function PropertyEntitySelector(props: EntityInputProps) {
       setSearchTerm('');
       setTimeout(() => searchInputRef.focus(), 0);
     }
+  }
+
+  // The row after the listed people for a typed address: a calendar guest
+  // to add, or someone without a Macro account to invite instead.
+  const addressRow = createMemo((): AddressRow | undefined => {
+    const email = customEmail();
+    if (email) {
+      return {
+        email,
+        label: t('viewMenus.addAddress', { email }),
+        checkbox: true,
+        choose: () => {
+          const entity = customEmailEntity();
+          if (entity) toggleEntity(entity, true);
+        },
+      };
+    }
+
+    const typed = typedAddress();
+    const invite = props.config.addressLookup?.invite;
+    if (typed?.t !== 'no-account' || !invite) return undefined;
+    return {
+      email: typed.address,
+      label: t('viewMenus.inviteAddress', { email: typed.address }),
+      checkbox: false,
+      // Leaves the picker as Escape does: a popover saves its picks, a
+      // sheet drops them, since only Done applies a sheet's picks.
+      choose: () => {
+        (props.onCancel ?? props.onClose)?.();
+        invite(typed.address);
+      },
+    };
+  });
+  const addressMessage = () => {
+    const typed = typedAddress();
+    if (typed?.t === 'failed') {
+      return t('viewMenus.addressLookupFailed', { email: typed.address });
+    }
+    if (typed?.t === 'no-account') {
+      return t('viewMenus.addressWithoutAccountDescription', {
+        email: typed.address,
+      });
+    }
+    return undefined;
   };
 
-  const resultCount = () => sortedEntities().length + (customEmail() ? 1 : 0);
-
-  createEffect(() => {
-    search();
-    resultCount();
-    setSelectedIndex(0);
+  const listedCount = () => addressIndex() + (addressRow() ? 1 : 0);
+  const creation = createEntityCreationOffer({
+    creation: () => props.config.creation,
+    rowIndex: listedCount,
+    setSelectedIndex,
+    query: inputValue,
+    // Settled once the search has answered; cache refreshes of an answered
+    // search keep the offer, so Enter's row never shifts under the user.
+    settled: () =>
+      search() === inputValue().toLowerCase() &&
+      !quickAccess.isSearching() &&
+      !contacts.pending() &&
+      !companies.pending(),
+    listedNames: () => entities().map(getEntityName),
+    onCreated: (created) => {
+      const selected = props.config.isMultiSelect
+        ? new Set(props.selectedOptions())
+        : new Set<string>();
+      applySelection(selected.add(created.id), created);
+    },
+    onOpenComposer: () => props.onClose?.(),
   });
+
+  const resultCount = () => listedCount() + (creation.offer() ? 1 : 0);
+
+  // Hold the row the user moved to by identity while pages are added around
+  // it; a new search releases it.
+  const highlight = createSelectionAnchor({
+    items: entityRows,
+    key: (entity) => entity.id,
+    scope: search,
+    selectedIndex,
+    setSelectedIndex,
+  });
+  const highlightIntent = createEntityHighlightIntent({
+    entities: sortedEntities,
+    onHighlightedEntity: () => props.onHighlightedEntity,
+  });
+  // A new search moves the highlight and the list to the top; a further page
+  // listed below keeps both where the user put them.
+  createEffect(
+    on(
+      search,
+      () => {
+        setSelectedIndex(0);
+        highlightIntent.clear();
+        creation.hold(false);
+        if (scrollContainerRef) scrollContainerRef.scrollTop = 0;
+      },
+      { defer: true }
+    )
+  );
   let previousWindow: string | undefined;
   createEffect(
     on(quickAccess.windowKey, (key) => {
       if (!key) return;
       if (previousWindow && key !== previousWindow) {
+        highlightIntent.clear();
         setSelectedIndex(0);
         if (scrollContainerRef) scrollContainerRef.scrollTop = 0;
       }
@@ -545,16 +780,92 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     })
   );
   const loadNext = () => fireAndForget(loadNextPages(), 'property-picker');
+  // Read each failed source again: a failed later email page is the next one
+  // still to fetch, and a failed first page is read from the start.
+  const retryEmailPages = (query: {
+    data?: unknown[];
+    error: unknown;
+    fetchNextPage: () => Promise<unknown>;
+    refetch: () => Promise<unknown>;
+  }) => {
+    if (!query.error) return undefined;
+    return query.data?.length ? query.fetchNextPage() : query.refetch();
+  };
+  const retryPages = () =>
+    fireAndForget(
+      Promise.all([
+        quickAccess.error() ? quickAccess.retry() : undefined,
+        contacts.enabled() && contacts.source.error()
+          ? contacts.source.retry()
+          : undefined,
+        companies.enabled() && companies.source.error()
+          ? companies.source.retry()
+          : undefined,
+        needsEmailSearch() ? retryEmailPages(emailsQuery) : undefined,
+        emailSearchEnabled() ? retryEmailPages(emailSearchQuery) : undefined,
+      ]),
+      'property-picker'
+    );
+  // Further pages load as the end of the list scrolls into view. With no rows
+  // listed, the sentinel sits below the empty list and keeps reading pages
+  // until one matches or the sources end. A failed page waits for Retry. The
+  // sentinel opts out of scroll anchoring: as the anchor, it would be held in
+  // view while each page lands above it, and every page would load the next.
+  const [sentinel, setSentinel] = createSignal<HTMLDivElement>();
+  useInfiniteScrollSentinel({
+    sentinel,
+    hasNextPage: () => hasMore() && !paginationError(),
+    isFetchingNextPage: isLoadingMore,
+    fetchNextPage: loadNext,
+  });
 
-  // Scroll the selected row into view during keyboard navigation
+  // Scroll the selected row into view during keyboard navigation; agent rows
+  // scroll themselves.
   createEffect(() => {
     const index = selectedIndex();
-    if (!keyboardMode() || !scrollContainerRef) return;
-    const row = scrollContainerRef.querySelector<HTMLDivElement>(
-      `[data-entity-index="${index}"]`
-    );
-    row?.scrollIntoView({ block: 'nearest' });
+    if (keyboardMode() && index < listRows().length)
+      list?.scrollToIndex(index, { align: 'nearest' });
   });
+
+  // Leaves the picker as Escape does: a popover saves its picks, a sheet
+  // drops them.
+  const leave = () => (props.onCancel ?? props.onClose)?.();
+  const chooseCreateAgent = () => {
+    const create = createAgent();
+    if (!create) return;
+    leave();
+    create.open();
+  };
+
+  // An Assignees menu opened from the agent pill starts at the first agent. A
+  // sheet shows its Agents section without a highlight, which would read as
+  // a pick under a finger.
+  let startedAtAgents = false;
+  createEffect(() => {
+    if (startedAtAgents || !agentSection()?.startAtAgents) return;
+    if (props.config.fillHeight) return;
+    if (agentRows().length > 0) {
+      startedAtAgents = true;
+      setSelectedIndex(agentStart());
+      highlight.hold();
+    } else if (createAgent()) {
+      startedAtAgents = true;
+      setSelectedIndex(createAgentIndex());
+    }
+  });
+
+  const chooseRow = (index: number) => {
+    if (index < entityRows().length) {
+      const entity = entityRows()[index];
+      if (entity) toggleEntity(entity);
+    } else if (index < addressIndex()) {
+      chooseCreateAgent();
+    } else if (index < listedCount()) {
+      addressRow()?.choose();
+    } else {
+      fireAndForget(creation.choose(), 'property-picker');
+    }
+  };
 
   const handleKeyDown = (e: KeyboardEvent) => {
     if (e.defaultPrevented || e.isComposing || e.keyCode === 229) return;
@@ -576,228 +887,226 @@ export function PropertyEntitySelector(props: EntityInputProps) {
     if (e.key === 'ArrowDown' || (e.ctrlKey && e.key === 'j')) {
       e.preventDefault();
       setSelectedIndex((prev) => (Math.min(prev, total - 1) + 1) % total);
+      highlight.hold();
+      highlightIntent.keyboard(entityRows()[selectedIndex()]?.id);
     } else if (e.key === 'ArrowUp' || (e.ctrlKey && e.key === 'k')) {
       e.preventDefault();
       setSelectedIndex(
         (prev) => (Math.min(prev, total - 1) - 1 + total) % total
       );
-    } else if (e.key === 'Enter') {
+      highlight.hold();
+      highlightIntent.keyboard(entityRows()[selectedIndex()]?.id);
+    } else if (
+      e.key === 'Enter' ||
+      // A comma after a typed address adds it, as in an address field.
+      (e.key === ',' &&
+        props.config.allowCustomEmail &&
+        completeAddress(inputValue()))
+    ) {
       e.preventDefault();
-      const idx = Math.min(selectedIndex(), total - 1);
-      if (idx < sortedEntities().length) {
-        const entity = sortedEntities()[idx];
-        if (entity) toggleEntity(entity);
-      } else {
-        const entity = customEmailEntity();
-        if (entity) toggleEntity(entity, true);
-      }
+      chooseRow(Math.min(selectedIndex(), total - 1));
     }
+    creation.hold(selectedIndex() === listedCount());
     if (e.defaultPrevented) e.stopPropagation();
   };
 
-  useSearchInputFocus(() => searchInputRef);
+  useSearchInputFocus(
+    () => searchInputRef,
+    () => props.autoFocus !== false
+  );
 
   const fills = () => props.config.fillHeight === true;
+  const inSheet = () => props.presentation === 'sheet';
   const keepSearchFocus = (event: Event) => event.preventDefault();
 
   const selectedEntityCountAtOpen = createMemo(() => {
     if (!props.config.isMultiSelect || searchTerm()) return 0;
 
-    return sortedEntities().filter((entity) =>
-      openedSelectedIds.includes(entity.id)
-    ).length;
+    return listRows().filter((entity) => openedSelectedIds.includes(entity.id))
+      .length;
   });
   const shouldShowSelectedDivider = (index: number) => {
     const selectedCount = selectedEntityCountAtOpen();
     if (selectedCount === 0) return false;
-    if (selectedCount === sortedEntities().length) return false;
+    if (selectedCount === listRows().length) return false;
 
     return index === selectedCount;
   };
+  const sections = createMemo(() => {
+    const isOutside = props.config.outsideTeam;
+    if (!isOutside || search()) return { outside: -1, agents: -1 };
+    return assigneeSections(
+      listRows().map((entity) => entity.id),
+      selectedEntityCountAtOpen(),
+      isOutside
+    );
+  });
 
   return (
     <div class={cn(fills() && 'flex min-h-0 flex-1 flex-col')}>
       <div class="relative shrink-0">
-        <div class="flex w-full items-center py-2 gap-2 px-2 border-b border-edge-muted">
-          <SearchIcon class="size-4 text-ink-muted" />
+        <div
+          class={cn(
+            'flex w-full items-center gap-2',
+            inSheet() ? 'px-4 pb-4' : 'py-2 px-2 border-b border-edge-divider'
+          )}
+        >
+          <Show when={!inSheet()}>
+            <SearchIcon class="size-4 text-ink-muted" />
+          </Show>
           <input
-            class="w-full caret-accent"
+            class={
+              inSheet()
+                ? inputClasses({ class: 'min-h-11' })
+                : 'w-full caret-accent'
+            }
+            aria-label={props.config.placeholder}
             ref={searchInputRef}
             type="text"
             value={inputValue()}
             onInput={(e) => setInputValue(e.currentTarget.value)}
+            onPaste={(e) => {
+              const text = e.clipboardData?.getData('text') ?? '';
+              if (!props.onPasteText?.(text)) return;
+              e.preventDefault();
+              setInputValue('');
+            }}
             // Handle picker navigation before the enclosing dropdown consumes it.
             onKeyDown={handleKeyDown}
             placeholder={props.config.placeholder}
           />
         </div>
       </div>
-      <Show when={resultCount() > 0}>
+      <Show when={listedCount() > 0}>
         {/* Picking a row keeps focus in the search field: a tap that moved
           it would drop the phone keyboard until the refocus below. iOS
           devices still send mousedown after a cancelled pointerdown. */}
         <div
-          class={cn('p-1.5', fills() && 'flex min-h-0 flex-1 flex-col')}
+          class={cn(
+            inSheet() ? 'px-4' : 'p-1.5',
+            fills() && 'flex min-h-0 flex-1 flex-col'
+          )}
           onPointerDown={keepSearchFocus}
           onMouseDown={keepSearchFocus}
         >
-          <Show when={sortedEntities().length > 0}>
+          <Show when={showsPeopleHeading()}>
+            <SectionHeading>{t('agentAssignee.people')}</SectionHeading>
+          </Show>
+          <Show when={listRows().length > 0}>
             <div
               ref={scrollContainerRef}
-              style={{
-                'max-height': fills() ? undefined : `${MAX_LIST_HEIGHT}px`,
+              style={{ 'max-height': peopleMaxHeight() }}
+              onMouseOut={(event) => {
+                const row = (event.target as Element).closest(
+                  '[data-entity-index]'
+                );
+                if (!row || !event.currentTarget.contains(row)) return;
+                if (
+                  event.relatedTarget instanceof Node &&
+                  row.contains(event.relatedTarget)
+                )
+                  return;
+                highlightIntent.pointerLeave(
+                  listRows()[Number(row.getAttribute('data-entity-index'))]?.id
+                );
               }}
               class={cn(
-                'overflow-y-auto overflow-x-hidden scrollbar-hidden',
-                fills() && 'min-h-0 flex-1'
+                'overflow-y-auto overflow-x-hidden touch:overscroll-none scrollbar-hidden',
+                peopleListFill()
               )}
             >
-              <For each={sortedEntities()}>
-                {(entity, index) => {
-                  const isSelected = () =>
-                    props.selectedOptions().has(entity.id);
-                  const isKeyboardSelected = () => index() === selectedIndex();
-
-                  return (
-                    <>
-                      <Show when={shouldShowSelectedDivider(index())}>
-                        <div class="my-1 border-t border-edge-muted" />
-                      </Show>
-                      <div
-                        data-entity-index={index()}
-                        class="group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
-                        classList={{
-                          'bg-hover': isKeyboardSelected(),
-                        }}
-                        onClick={() => toggleEntity(entity)}
-                        onKeyDown={(e) =>
-                          e.key === 'Enter' && toggleEntity(entity)
-                        }
-                        onMouseEnter={() => {
-                          if (!keyboardMode()) {
-                            setSelectedIndex(index());
-                          }
-                        }}
-                      >
-                        <Show when={props.config.isMultiSelect}>
-                          <div class="shrink-0 flex">
-                            <OptionCheckBox
-                              checked={isSelected()}
-                              multiselect
-                              visible={props.config.visibleCheckboxes}
-                            />
-                          </div>
-                        </Show>
-                        <div class="flex items-center gap-2 flex-1 min-w-0">
-                          <div class="size-4 shrink-0 flex items-center">
-                            <Show
-                              when={entity.kind === 'entity'}
-                              fallback={
-                                <UserIcon
-                                  id={entity.id}
-                                  name={
-                                    entity.kind === 'user'
-                                      ? entity.data.name
-                                      : undefined
-                                  }
-                                  size="sm"
-                                  isDeleted={false}
-                                  suppressClick={true}
-                                  photoUrl={
-                                    entity.kind === 'user'
-                                      ? entity.data.photoUrl
-                                      : undefined
-                                  }
-                                />
-                              }
-                            >
-                              <Entity.Icon entity={entity.data as EntityData} />
-                            </Show>
-                          </div>
-                          <span class="truncate min-w-0 max-w-full">
-                            <Show
-                              when={entity.kind === 'entity'}
-                              fallback={
-                                <Show
-                                  when={getUserEntityParts(entity)}
-                                  fallback={getEntityName(entity)}
-                                >
-                                  {(parts) => (
-                                    <>
-                                      {parts().name}
-                                      <Show when={parts().email}>
-                                        {/* An en space is the 0.5em gap; unlike a margin, Safari's truncated-text tooltip keeps it. */}
-                                        {' '}
-                                        <span class="opacity-50">
-                                          {parts().email}
-                                        </span>
-                                      </Show>
-                                    </>
-                                  )}
-                                </Show>
-                              }
-                            >
-                              <Entity.Title
-                                entity={entity.data as EntityData}
-                              />
-                            </Show>
-                          </span>
-                          <Show when={isBotPrincipalId(entity.id)}>
-                            <span class="shrink-0 text-xs text-ink-muted">
-                              Agent
-                            </span>
-                          </Show>
-                        </div>
-                        <Show
-                          when={!props.config.isMultiSelect && isSelected()}
-                        >
-                          <CheckIcon class="size-3.5 shrink-0 text-accent" />
-                        </Show>
-                      </div>
-                    </>
-                  );
+              <Virtualizer
+                ref={(handle) => {
+                  list = handle;
                 }}
-              </For>
+                data={listRows()}
+                itemSize={isTouchDevice() ? TOUCH_ROW_HEIGHT : ROW_HEIGHT}
+              >
+                {(entity, index) => (
+                  <PropertyEntityRow
+                    entity={entity}
+                    index={index()}
+                    selected={props.selectedOptions().has(entity.id)}
+                    highlighted={index() === selectedIndex()}
+                    keyboardMode={keyboardMode()}
+                    divider={
+                      (!inSheet() && shouldShowSelectedDivider(index())) ||
+                      sections().agents === index()
+                    }
+                    heading={
+                      sections().outside === index()
+                        ? t('viewMenus.outsideYourTeam')
+                        : undefined
+                    }
+                    multiselect={props.config.isMultiSelect}
+                    visibleCheckboxes={props.config.visibleCheckboxes}
+                    inSheet={inSheet()}
+                    accessory={props.rowAccessory?.(entity)}
+                    dependencyTask={
+                      (props.config.filterClosedTasks ||
+                        props.config.requireTaskEdit) &&
+                      entity.kind === 'entity' &&
+                      entity.data.type === 'document' &&
+                      entity.data.subType?.type === 'task'
+                    }
+                    onToggle={() => toggleEntity(entity)}
+                    onMouseEnter={() => {
+                      if (!keyboardMode()) {
+                        setSelectedIndex(index());
+                        highlight.hold();
+                        creation.hold(false);
+                        highlightIntent.pointer(entity.id);
+                      }
+                    }}
+                  />
+                )}
+              </Virtualizer>
+              <Show when={hasMore()}>
+                <div ref={setSentinel} class="h-px [overflow-anchor:none]" />
+              </Show>
             </div>
           </Show>
-          <Show when={customEmail()}>
-            {(email) => {
-              const rowIndex = () => sortedEntities().length;
-              const entity = () => customEmailEntity();
-              return (
-                <div
-                  class="group rounded-lg w-full flex items-center justify-between gap-1.5 p-1.5 px-2 text-left text-ink font-normal cursor-default min-w-0 touch:min-h-12"
-                  classList={{
-                    'bg-hover': rowIndex() === selectedIndex(),
-                  }}
-                  onClick={() => {
-                    const next = entity();
-                    if (next) toggleEntity(next, true);
-                  }}
-                  onMouseEnter={() => {
-                    if (!keyboardMode()) setSelectedIndex(rowIndex());
-                  }}
-                >
-                  <Show when={props.config.isMultiSelect}>
-                    <div class="shrink-0">
-                      <OptionCheckBox checked={false} multiselect />
-                    </div>
-                  </Show>
-                  <div class="flex items-center gap-2 flex-1 min-w-0">
-                    <div class="size-4 shrink-0 flex items-center">
-                      <UserIcon
-                        id={emailToId(email())}
-                        name={email()}
-                        size="sm"
-                        isDeleted={false}
-                        suppressClick={true}
-                      />
-                    </div>
-                    <span class="truncate min-w-0">Add {email()}</span>
-                  </div>
-                </div>
-              );
-            }}
+          <Show when={agentSection()}>
+            {(section) => (
+              <AgentSectionRows
+                rows={agentRows()}
+                start={agentStart()}
+                separated={listRows().length > 0}
+                fills={fills()}
+                hint={section().hint}
+                selected={(id) => props.selectedOptions().has(id)}
+                highlighted={selectedIndex()}
+                keyboardMode={keyboardMode()}
+                multiselect={props.config.isMultiSelect}
+                visibleCheckboxes={props.config.visibleCheckboxes}
+                inSheet={inSheet()}
+                create={createAgent()}
+                createIndex={createAgentIndex()}
+                onToggle={toggleEntity}
+                onHover={(index) => {
+                  if (keyboardMode()) return;
+                  setSelectedIndex(index);
+                  if (index < entityRows().length) highlight.hold();
+                  else highlight.release();
+                  creation.hold(false);
+                }}
+                onCreate={chooseCreateAgent}
+              />
+            )}
+          </Show>
+          <Show when={addressRow()}>
+            {(row) => (
+              <PropertyAddressRow
+                row={row()}
+                multiselect={props.config.isMultiSelect}
+                visibleCheckboxes={props.config.visibleCheckboxes}
+                highlighted={addressIndex() === selectedIndex()}
+                onMouseEnter={() => {
+                  highlightIntent.clear();
+                  if (!keyboardMode()) setSelectedIndex(addressIndex());
+                }}
+              />
+            )}
           </Show>
         </div>
       </Show>
@@ -807,33 +1116,54 @@ export function PropertyEntitySelector(props: EntityInputProps) {
           {t('common.optionsUnavailable')}
         </div>
       </Show>
-      <Show when={resultCount() === 0 && !paginationError()}>
+      <Show when={listedCount() === 0 && !paginationError()}>
         {props.emptyState !== undefined ? (
           props.emptyState
         ) : (
-          <div class="text-center py-4 text-ink-muted text-sm">
-            <Show
-              when={!isLoadingEntities()}
-              fallback={<span>Loading...</span>}
-            >
-              {props.config.emptyMessage ??
+          <Show
+            when={!isLoadingEntities() && !hasMore()}
+            fallback={<PickerRowsSkeleton label={t('common.loadingOptions')} />}
+          >
+            <div class="text-center py-4 text-ink-muted text-sm">
+              {addressMessage() ??
+                props.config.emptyMessage ??
                 `No ${getEntityTypePluralLabel(props.config.specificEntityType)} found`}
-            </Show>
-          </div>
+            </div>
+          </Show>
         )}
       </Show>
-      <Show when={hasMore()}>
+      <Show when={sortedEntities().length === 0 && hasMore()}>
+        <div ref={setSentinel} class="h-px [overflow-anchor:none]" />
+      </Show>
+      <Show when={isLoadingMore()}>
+        <PickerRowsSkeleton label={t('common.loadingOptions')} count={2} />
+      </Show>
+      <Show when={paginationError()}>
         <Button
           variant="ghost"
           class="w-full"
           disabled={isLoadingMore()}
           onPointerDown={(event) => event.preventDefault()}
-          onClick={loadNext}
+          onClick={retryPages}
         >
-          <Switch fallback={t('viewMenus.nextOptions')}>
-            <Match when={isLoadingMore()}>{t('common.loadingOptions')}</Match>
-          </Switch>
+          {t('viewMenus.retryOptions')}
         </Button>
+      </Show>
+      <Show when={creation.offer()}>
+        <EntityCreationRow
+          label={creation.label()}
+          pending={creation.pending()}
+          highlighted={listedCount() === selectedIndex()}
+          inSheet={inSheet()}
+          onChoose={() => fireAndForget(creation.choose(), 'property-picker')}
+          onMouseEnter={() => {
+            if (keyboardMode()) return;
+            highlightIntent.clear();
+            setSelectedIndex(listedCount());
+            highlight.release();
+            creation.hold(true);
+          }}
+        />
       </Show>
     </div>
   );

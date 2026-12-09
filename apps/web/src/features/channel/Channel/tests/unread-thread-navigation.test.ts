@@ -173,6 +173,27 @@ describe('channel unread notification navigation', () => {
     expect(unreadNotificationChip(threads, positions, visible)).toBeUndefined();
   });
 
+  it('points down at nothing once scrolled to the latest, and still points up', () => {
+    const below = unreadThreads([reply('c', 'new', 14)]);
+    expect(
+      unreadNotificationChip(
+        below,
+        positions,
+        visible,
+        new Map([['c', 'below']]),
+        true
+      )
+    ).toBeUndefined();
+    expect(
+      unreadNotificationChip(below, positions, visible, new Map(), true)
+    ).toBeUndefined();
+    const above = unreadThreads([reply('b', 'old', 13)]);
+    expect(
+      unreadNotificationChip(above, positions, visible, new Map(), true)
+        ?.direction
+    ).toBe('above');
+  });
+
   it('counts unloaded offscreen threads without resolving every parent', () => {
     const threads = unreadThreads([
       reply('a', 'old', 14),
