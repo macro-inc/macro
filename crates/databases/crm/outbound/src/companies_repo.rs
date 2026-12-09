@@ -1401,6 +1401,31 @@ impl CompaniesRepositoryImpl {
         Ok(())
     }
 
+    /// Validates the acting member's live team/CRM access (and archive role
+    /// when `archive_denial` is `Some`) under a `FOR SHARE` lock on `team_user`
+    /// before returning an error that would otherwise reveal record conflicts
+    /// under an archived target.
+    async fn check_contact_write_access(
+        &self,
+        tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
+        team_id: uuid::Uuid,
+        actor: Option<&str>,
+        recheck_member_access: bool,
+        import: Option<&ImportMark>,
+        archive_denial: Option<CrmError>,
+    ) -> Result<(), CrmError> {
+        if let Some(import) = import {
+            if let Some(member) = &import.member {
+                self.lock_import_member(tx, member, &import.request, archive_denial)
+                    .await?;
+            }
+        } else if recheck_member_access {
+            self.recheck_member_crm_access(tx, team_id, actor, archive_denial)
+                .await?;
+        }
+        Ok(())
+    }
+
     /// Inserts a `manually_created` contact for the team. With
     /// `file_by_domain`, the contact goes under the company for its email
     /// domain when [`Self::company_for_manual_contact`] names one.
@@ -1477,7 +1502,7 @@ impl CompaniesRepositoryImpl {
                         return Err(CrmError::ContactNotFoundForTeam);
                     };
                     let _ = contact;
-                    Self::mark_import(&mut tx, import).await?;
+                    self.mark_import(&mut tx, import, None).await?;
                     if recheck_member_access {
                         self.recheck_member_crm_access(&mut tx, *team_id, actor, None)
                             .await?;
@@ -1566,7 +1591,7 @@ impl CompaniesRepositoryImpl {
                 .await?
                 .ok_or(CrmError::ContactNotFoundForTeam)?;
 
-            Self::mark_import(&mut tx, import).await?;
+            self.mark_import(&mut tx, import, None).await?;
             if recheck_member_access {
                 self.recheck_member_crm_access(&mut tx, *team_id, actor, None)
                     .await?;
@@ -2236,7 +2261,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                         Self::read_company_in_tx(&mut tx, team_id, &id, false, true, actor)
                             .await?
                             .ok_or(CrmError::CompanyNotFoundForTeam)?;
-                    Self::mark_import(&mut tx, import).await?;
+                    self.mark_import(&mut tx, import, None).await?;
                     if recheck_member_access {
                         self.recheck_member_crm_access(&mut tx, *team_id, actor, None)
                             .await?;
@@ -2299,7 +2324,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                         ))
                     })?;
 
-            Self::mark_import(&mut tx, import).await?;
+            self.mark_import(&mut tx, import, None).await?;
             if recheck_member_access {
                 self.recheck_member_crm_access(&mut tx, *team_id, actor, None)
                     .await?;
@@ -2395,16 +2420,17 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 && let Some(contact) =
                     Self::read_replay_contact(&mut tx, team_id, &id, include_hidden, actor).await?
             {
+                let archive_denial = if company.hidden {
+                    Some(CrmError::CompanyNotFoundForTeam)
+                } else if contact.hidden {
+                    Some(CrmError::ContactNotFoundForTeam)
+                } else {
+                    None
+                };
                 if contact.company_id == Some(*company_id) {
-                    Self::mark_import(&mut tx, import).await?;
-                    if recheck_member_access {
-                        let archive_denial = if company.hidden {
-                            Some(CrmError::CompanyNotFoundForTeam)
-                        } else if contact.hidden {
-                            Some(CrmError::ContactNotFoundForTeam)
-                        } else {
-                            None
-                        };
+                    if import.is_some() {
+                        self.mark_import(&mut tx, import, archive_denial).await?;
+                    } else if recheck_member_access {
                         self.recheck_member_crm_access(&mut tx, *team_id, actor, archive_denial)
                             .await?;
                     }
@@ -2413,21 +2439,19 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
                     return Ok(contact);
                 }
+                self.check_contact_write_access(
+                    &mut tx,
+                    *team_id,
+                    actor,
+                    recheck_member_access,
+                    import.as_ref(),
+                    archive_denial,
+                )
+                .await?;
                 return Err(CrmError::ContactAlreadyExistsForCompany);
             }
 
-            // Refuse fresh inserts under an archived private parent even when
-            // the owner is a team admin (`include_hidden = true`).
-            if company.hidden && company.is_private {
-                return Err(CrmError::CompanyHidden);
-            }
-
-            if let Some(email) = normalized_email.as_deref() {
-                if let Some((_, domain)) = email.split_once('@') {
-                    Self::refuse_private_company_domain(&mut tx, team_id, domain, actor).await?;
-                }
-                Self::refuse_private_contact_email(&mut tx, team_id, email, actor).await?;
-            }
+            let archive_denial = company.hidden.then_some(CrmError::CompanyNotFoundForTeam);
 
             // New contacts inherit the company's `hidden` (matches
             // populate). `manually_created = TRUE` shields the row from the
@@ -2435,40 +2459,75 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             // construction. No interaction history yet: both endpoints
             // seed from `now`; later populates merge via LEAST/GREATEST
             // and keep the manual name (first non-NULL wins).
-            let row = sqlx::query!(
-                r#"
-                INSERT INTO crm_contacts
-                    (company_id, email, name, first_interaction, last_interaction, hidden, manually_created, team_id, id, created_by)
-                VALUES ($1, $2, $3, $4, $4, $5, TRUE, $6, COALESCE($7, gen_random_uuid()), $8)
-                ON CONFLICT (company_id, email) DO NOTHING
-                RETURNING id
-                "#,
-                company_id,
-                normalized_email,
-                name,
-                now,
-                company.hidden,
-                team_id,
-                id,
-                actor,
-            )
-            .fetch_optional(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            let inserted: Result<uuid::Uuid, CrmError> = async {
+                // Refuse fresh inserts under an archived private parent even
+                // when the owner is a team admin (`include_hidden = true`).
+                if company.hidden && company.is_private {
+                    return Err(CrmError::CompanyHidden);
+                }
 
-            let Some(row) = row else {
-                return Err(CrmError::ContactAlreadyExistsForCompany);
+                if let Some(email) = normalized_email.as_deref() {
+                    if let Some((_, domain)) = email.split_once('@') {
+                        Self::refuse_private_company_domain(&mut tx, team_id, domain, actor)
+                            .await?;
+                    }
+                    Self::refuse_private_contact_email(&mut tx, team_id, email, actor).await?;
+                }
+
+                let row = sqlx::query!(
+                    r#"
+                    INSERT INTO crm_contacts
+                        (company_id, email, name, first_interaction, last_interaction, hidden, manually_created, team_id, id, created_by)
+                    VALUES ($1, $2, $3, $4, $4, $5, TRUE, $6, COALESCE($7, gen_random_uuid()), $8)
+                    ON CONFLICT (company_id, email) DO NOTHING
+                    RETURNING id
+                    "#,
+                    company_id,
+                    normalized_email,
+                    name,
+                    now,
+                    company.hidden,
+                    team_id,
+                    id,
+                    actor,
+                )
+                .fetch_optional(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+                row.map(|row| row.id)
+                    .ok_or(CrmError::ContactAlreadyExistsForCompany)
+            }
+            .await;
+
+            let contact_id = match inserted {
+                Ok(contact_id) => contact_id,
+                Err(CrmError::StorageLayerError(err)) => {
+                    return Err(CrmError::StorageLayerError(err));
+                }
+                Err(conflict) => {
+                    self.check_contact_write_access(
+                        &mut tx,
+                        *team_id,
+                        actor,
+                        recheck_member_access,
+                        import.as_ref(),
+                        archive_denial,
+                    )
+                    .await?;
+                    return Err(conflict);
+                }
             };
 
             // Read back through the shared query: the address rows are written
             // by a trigger, after the insert's own RETURNING is computed.
-            let contact = Self::read_contact(&mut *tx, team_id, &row.id, true)
+            let contact = Self::read_contact(&mut *tx, team_id, &contact_id, true)
                 .await?
                 .ok_or(CrmError::ContactNotFoundForTeam)?;
 
-            Self::mark_import(&mut tx, import).await?;
-            if recheck_member_access {
-                let archive_denial = company.hidden.then_some(CrmError::CompanyNotFoundForTeam);
+            if import.is_some() {
+                self.mark_import(&mut tx, import, archive_denial).await?;
+            } else if recheck_member_access {
                 self.recheck_member_crm_access(&mut tx, *team_id, actor, archive_denial)
                     .await?;
             }

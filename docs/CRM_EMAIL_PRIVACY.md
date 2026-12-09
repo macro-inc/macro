@@ -502,6 +502,16 @@ company and contact rule targets, omit threads vetoed by private participants
 from current and proposed counts, and count a private-record veto as `denied`
 only when the previewing mailbox owner owns the private record causing it.
 
+Sharing-rules previews keep their counts accurate rather than inflating proposed
+totals to disguise threads withheld by another member's private participant. A
+thread that matches a draft sharing rule without entering the preview count can
+therefore hint that another member keeps one of its participants private. That
+narrow signal is accepted by design: natural-key lookups, prechecks, and error
+responses remain uniform elsewhere, saving the rule and observing which threads
+contribute to the team CRM exposes essentially the same aggregate behavior, and
+neither the UI nor customer documentation displays any notice about private
+participant omissions.
+
 This is a staged foundation, not an available privacy control. The server's
 authoring boundary always refuses changes, even with `enable-crm-private-records`
 enabled; no transport mutation or storage mutation port is exposed. The remote

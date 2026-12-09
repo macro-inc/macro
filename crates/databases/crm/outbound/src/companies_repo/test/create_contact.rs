@@ -2183,3 +2183,421 @@ async fn company_scoped_create_rechecks_archive_privilege_under_member_lock(
     assert_eq!(active_replayed.id, active_contact_id);
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn marked_import_rechecks_archive_privilege_under_member_lock(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::import_requests::{ImportMark, ImportRecordKind, ImportRequest};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let admin = "macro|import-admin@example.com";
+    seed_team(&pool, team, owner).await?;
+    insert_user(&pool, admin).await?;
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'owner', TRUE), ($1, $3, 'admin', TRUE)")
+        .bind(team)
+        .bind(owner)
+        .bind(admin)
+        .execute(&pool)
+        .await?;
+
+    let active_team =
+        insert_company(&pool, team, true, &["active-import-role.example.com"]).await?;
+    let archived_team =
+        insert_company(&pool, team, true, &["archived-import-role.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET hidden = TRUE WHERE id = $1")
+        .bind(archived_team)
+        .execute(&pool)
+        .await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let now = Utc::now();
+
+    // 1. Live demotion from `admin` to `member` (keeping `crm_access = TRUE`)
+    // before `mark_import` locks `team_user` must reject an `ImportMark` write
+    // targeting `archived_team` (`recheck_member_access = false`) and leave
+    // neither the contact nor a `made` receipt.
+    let archived_req = ImportRequest {
+        team_id: team,
+        id: Uuid::now_v7(),
+    };
+    let archived_res = repo
+        .reserve_import_request(&archived_req, ImportRecordKind::Contact)
+        .await?;
+    let archived_mark = ImportMark {
+        request: archived_req,
+        record_id: archived_res.record_id,
+        completed: true,
+        member: Some(admin.to_owned()),
+    };
+
+    let mut demote_tx = pool.begin().await?;
+    sqlx::query("SELECT 1 FROM team_user WHERE team_id = $1 AND user_id = $2 FOR UPDATE")
+        .bind(team)
+        .bind(admin)
+        .execute(&mut *demote_tx)
+        .await?;
+    sqlx::query("UPDATE team_user SET team_role = 'member' WHERE team_id = $1 AND user_id = $2")
+        .bind(team)
+        .bind(admin)
+        .execute(&mut *demote_tx)
+        .await?;
+
+    let member_lock_notify = Arc::new(tokio::sync::Notify::new());
+    let gated_repo = CompaniesRepositoryImpl::new(pool.clone())
+        .with_before_member_lock(member_lock_notify.clone());
+    let demoted_import = tokio::spawn(async move {
+        gated_repo
+            .create_contact_for_company_with_id(
+                ContactCompanyTarget {
+                    team_id: team,
+                    company_id: archived_team,
+                    include_hidden: true,
+                },
+                Some("demoted-import@archived-import-role.example.com"),
+                "Demoted Import",
+                now,
+                ManualCreateOptions {
+                    id: Some(archived_res.record_id),
+                    import: Some(archived_mark),
+                    actor: Some(admin),
+                    recheck_member_access: false,
+                },
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(5), member_lock_notify.notified())
+        .await
+        .expect("marked import writer must reach member lock within watchdog");
+    demote_tx.commit().await?;
+
+    assert!(
+        matches!(demoted_import.await?, Err(CrmError::CompanyNotFoundForTeam)),
+        "demoted member must not commit a marked import under an archived company"
+    );
+    let leaked: i64 =
+        sqlx::query_scalar("SELECT COUNT(*) FROM crm_contacts WHERE id = $1 OR company_id = $2")
+            .bind(archived_res.record_id)
+            .bind(archived_team)
+            .fetch_one(&pool)
+            .await?;
+    assert_eq!(leaked, 0);
+    let receipt_after = repo
+        .read_import_request(&archived_req, ImportRecordKind::Contact)
+        .await?
+        .expect("reserved receipt row must still exist");
+    assert!(
+        !receipt_after.made,
+        "rolled-back marked import must not stamp the receipt made"
+    );
+
+    // 2. Ordinary CRM access remains sufficient for an active company on the
+    // marked-import path even with a stale `include_hidden = true` receipt.
+    let active_req = ImportRequest {
+        team_id: team,
+        id: Uuid::now_v7(),
+    };
+    let active_res = repo
+        .reserve_import_request(&active_req, ImportRecordKind::Contact)
+        .await?;
+    let active_imported = repo
+        .create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: active_team,
+                include_hidden: true,
+            },
+            Some("member-import@active-import-role.example.com"),
+            "Active Import",
+            now,
+            ManualCreateOptions {
+                id: Some(active_res.record_id),
+                import: Some(ImportMark {
+                    request: active_req,
+                    record_id: active_res.record_id,
+                    completed: true,
+                    member: Some(admin.to_owned()),
+                }),
+                actor: Some(admin),
+                recheck_member_access: false,
+            },
+        )
+        .await?;
+    assert_eq!(active_imported.id, active_res.record_id);
+    assert!(
+        repo.read_import_request(&active_req, ImportRecordKind::Contact)
+            .await?
+            .expect("active import receipt")
+            .made
+    );
+
+    // 3. Losing CRM access preserves `AccessDenied` ahead of archive denial,
+    // and leaving the team preserves `ImportTeamChanged`.
+    sqlx::query("UPDATE team_user SET crm_access = FALSE WHERE team_id = $1 AND user_id = $2")
+        .bind(team)
+        .bind(admin)
+        .execute(&pool)
+        .await?;
+    let denied_req = ImportRequest {
+        team_id: team,
+        id: Uuid::now_v7(),
+    };
+    let denied_res = repo
+        .reserve_import_request(&denied_req, ImportRecordKind::Contact)
+        .await?;
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: archived_team,
+                include_hidden: true,
+            },
+            Some("no-crm@archived-import-role.example.com"),
+            "No Crm Import",
+            now,
+            ManualCreateOptions {
+                id: Some(denied_res.record_id),
+                import: Some(ImportMark {
+                    request: denied_req,
+                    record_id: denied_res.record_id,
+                    completed: true,
+                    member: Some(admin.to_owned()),
+                }),
+                actor: Some(admin),
+                recheck_member_access: false,
+            },
+        )
+        .await,
+        Err(CrmError::AccessDenied)
+    ));
+
+    sqlx::query("DELETE FROM team_user WHERE team_id = $1 AND user_id = $2")
+        .bind(team)
+        .bind(admin)
+        .execute(&pool)
+        .await?;
+    let gone_req = ImportRequest {
+        team_id: team,
+        id: Uuid::now_v7(),
+    };
+    let gone_res = repo
+        .reserve_import_request(&gone_req, ImportRecordKind::Contact)
+        .await?;
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: archived_team,
+                include_hidden: true,
+            },
+            Some("left-team@archived-import-role.example.com"),
+            "Left Team Import",
+            now,
+            ManualCreateOptions {
+                id: Some(gone_res.record_id),
+                import: Some(ImportMark {
+                    request: gone_req,
+                    record_id: gone_res.record_id,
+                    completed: true,
+                    member: Some(admin.to_owned()),
+                }),
+                actor: Some(admin),
+                recheck_member_access: false,
+            },
+        )
+        .await,
+        Err(CrmError::ImportTeamChanged)
+    ));
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn duplicate_email_under_archived_company_checks_archive_role_before_conflict(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use crm_core::import_requests::{ImportMark, ImportRecordKind, ImportRequest};
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let admin = "macro|dup-admin@example.com";
+    seed_team(&pool, team, owner).await?;
+    insert_user(&pool, admin).await?;
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'owner', TRUE), ($1, $3, 'admin', TRUE)")
+        .bind(team)
+        .bind(owner)
+        .bind(admin)
+        .execute(&pool)
+        .await?;
+
+    let active_team = insert_company(&pool, team, true, &["active-dup-role.example.com"]).await?;
+    let other_contact_id =
+        insert_contact(&pool, active_team, "other@active-dup-role.example.com").await?;
+    let archived_team =
+        insert_company(&pool, team, true, &["archived-dup-role.example.com"]).await?;
+    insert_contact(
+        &pool,
+        archived_team,
+        "existing@archived-dup-role.example.com",
+    )
+    .await?;
+    sqlx::query("UPDATE crm_companies SET hidden = TRUE WHERE id = $1")
+        .bind(archived_team)
+        .execute(&pool)
+        .await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let now = Utc::now();
+
+    // 1. Callers who still hold archive access continue to receive the 409
+    // duplicate-email conflict (`ContactAlreadyExistsForCompany`).
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: archived_team,
+                include_hidden: true,
+            },
+            Some("existing@archived-dup-role.example.com"),
+            "Still Admin Duplicate",
+            now,
+            ManualCreateOptions {
+                actor: Some(admin),
+                recheck_member_access: true,
+                ..Default::default()
+            },
+        )
+        .await,
+        Err(CrmError::ContactAlreadyExistsForCompany)
+    ));
+
+    // 2. If `admin` is demoted to `member` (keeping `crm_access = TRUE`) after
+    // authorization, submitting the existing email under `archived_team` must
+    // check the current role under `team_user` first and return
+    // `CompanyNotFoundForTeam` rather than leaking `ContactAlreadyExistsForCompany`.
+    let mut demote_tx = pool.begin().await?;
+    sqlx::query("SELECT 1 FROM team_user WHERE team_id = $1 AND user_id = $2 FOR UPDATE")
+        .bind(team)
+        .bind(admin)
+        .execute(&mut *demote_tx)
+        .await?;
+    sqlx::query("UPDATE team_user SET team_role = 'member' WHERE team_id = $1 AND user_id = $2")
+        .bind(team)
+        .bind(admin)
+        .execute(&mut *demote_tx)
+        .await?;
+
+    let member_lock_notify = Arc::new(tokio::sync::Notify::new());
+    let gated_repo = CompaniesRepositoryImpl::new(pool.clone())
+        .with_before_member_lock(member_lock_notify.clone());
+    let demoted_dup = tokio::spawn(async move {
+        gated_repo
+            .create_contact_for_company_with_id(
+                ContactCompanyTarget {
+                    team_id: team,
+                    company_id: archived_team,
+                    include_hidden: true,
+                },
+                Some("existing@archived-dup-role.example.com"),
+                "Demoted Duplicate",
+                now,
+                ManualCreateOptions {
+                    actor: Some(admin),
+                    recheck_member_access: true,
+                    ..Default::default()
+                },
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(5), member_lock_notify.notified())
+        .await
+        .expect("duplicate-email writer must check member lock before returning conflict");
+    demote_tx.commit().await?;
+
+    assert!(
+        matches!(demoted_dup.await?, Err(CrmError::CompanyNotFoundForTeam)),
+        "demoted member must receive CompanyNotFoundForTeam instead of duplicate-email conflict"
+    );
+
+    // 3. The marked-import duplicate-email path and cross-company replay ID
+    // conflict path also refuse with `CompanyNotFoundForTeam` for the demoted
+    // member, while `owner` (retaining archive access) still gets 409.
+    let dup_req = ImportRequest {
+        team_id: team,
+        id: Uuid::now_v7(),
+    };
+    let dup_res = repo
+        .reserve_import_request(&dup_req, ImportRecordKind::Contact)
+        .await?;
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: archived_team,
+                include_hidden: true,
+            },
+            Some("existing@archived-dup-role.example.com"),
+            "Demoted Marked Duplicate",
+            now,
+            ManualCreateOptions {
+                id: Some(dup_res.record_id),
+                import: Some(ImportMark {
+                    request: dup_req,
+                    record_id: dup_res.record_id,
+                    completed: true,
+                    member: Some(admin.to_owned()),
+                }),
+                actor: Some(admin),
+                recheck_member_access: false,
+            },
+        )
+        .await,
+        Err(CrmError::CompanyNotFoundForTeam)
+    ));
+
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: archived_team,
+                include_hidden: true,
+            },
+            Some("fresh@archived-dup-role.example.com"),
+            "Cross Company Replay Demoted",
+            now,
+            ManualCreateOptions {
+                id: Some(other_contact_id),
+                actor: Some(admin),
+                recheck_member_access: true,
+                ..Default::default()
+            },
+        )
+        .await,
+        Err(CrmError::CompanyNotFoundForTeam)
+    ));
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: archived_team,
+                include_hidden: true,
+            },
+            Some("fresh@archived-dup-role.example.com"),
+            "Cross Company Replay Owner",
+            now,
+            ManualCreateOptions {
+                id: Some(other_contact_id),
+                actor: Some(owner),
+                recheck_member_access: true,
+                ..Default::default()
+            },
+        )
+        .await,
+        Err(CrmError::ContactAlreadyExistsForCompany)
+    ));
+    Ok(())
+}

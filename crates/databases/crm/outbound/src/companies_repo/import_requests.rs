@@ -2,14 +2,19 @@
 //! [`crate::import_requests`]).
 
 use super::*;
-use crate::import_requests::{complete_contact, lock_member, mark, read, read_for_update, reserve};
+use crate::import_requests::{
+    complete_contact, lock_member_roles, mark, read, read_for_update, reserve,
+};
 
 impl CompaniesRepositoryImpl {
-    /// Check `import`'s member and stamp its receipt in the transaction that
-    /// makes its record, just before that commits.
+    /// Check `import`'s member (including archive privilege when
+    /// `archive_denial` is `Some`) and stamp its receipt in the transaction
+    /// that makes its record, just before that commits.
     pub(super) async fn mark_import(
+        &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         import: Option<ImportMark>,
+        archive_denial: Option<CrmError>,
     ) -> Result<(), CrmError> {
         let Some(import) = import else {
             return Ok(());
@@ -19,7 +24,8 @@ impl CompaniesRepositoryImpl {
         // stays so until the commit. Only this lock and the stamp after it
         // are bounded by the five-second lock_timeout set here.
         if let Some(member) = &import.member {
-            Self::lock_import_member(tx, member, &import.request).await?;
+            self.lock_import_member(tx, member, &import.request, archive_denial)
+                .await?;
         }
         // Under the member check's lock_timeout too: a receipt held past it
         // by another write of the request is Contended.
@@ -33,24 +39,40 @@ impl CompaniesRepositoryImpl {
     }
 
     /// Classify the import's member from one read of their membership,
-    /// share-locked until `tx` ends so a removal or CRM-access change waits
-    /// for it. A member change holding the row past the five-second
-    /// lock_timeout set here returns Contended for a retry, instead of
-    /// queueing the domain behind it; the timeout also bounds the statements
-    /// after it.
-    async fn lock_import_member(
+    /// share-locked until `tx` ends so a removal, role demotion, or CRM-access
+    /// change waits for it. A member change holding the row past the
+    /// five-second lock_timeout set here returns Contended for a retry,
+    /// instead of queueing the domain behind it; the timeout also bounds the
+    /// statements after it.
+    pub(super) async fn lock_import_member(
+        &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         member: &str,
         request: &ImportRequest,
+        archive_denial: Option<CrmError>,
     ) -> Result<(), CrmError> {
         sqlx::query!("SET LOCAL lock_timeout = '5s'")
             .execute(&mut **tx)
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let teams = lock_member(&mut **tx, member)
+        #[cfg(test)]
+        if let Some(notify) = &self.before_member_lock {
+            notify.notify_one();
+        }
+        let teams = lock_member_roles(&mut **tx, member)
             .await
             .map_err(|e| import_lock_contended(CrmError::StorageLayerError(e.into())))?;
-        crm_core::auth::import_membership(teams.first().copied(), request.team_id)
+        let first = teams.first();
+        crm_core::auth::import_membership(
+            first.map(|m| (m.team_id, m.crm_allowed)),
+            request.team_id,
+        )?;
+        if let Some(denial) = archive_denial
+            && first.is_none_or(|m| !m.archive_allowed)
+        {
+            return Err(denial);
+        }
+        Ok(())
     }
 
     /// Under the record's id lock, before any check a create could refuse
@@ -144,7 +166,8 @@ impl CompaniesRepositoryImpl {
                 CrmError::InvalidRequest("This import request has no contact to finish.".into())
             })?;
         if let Some(member) = member {
-            Self::lock_import_member(&mut tx, member, request).await?;
+            self.lock_import_member(&mut tx, member, request, None)
+                .await?;
         }
         if complete_contact(&mut *tx, request, receipt.record_id)
             .await
