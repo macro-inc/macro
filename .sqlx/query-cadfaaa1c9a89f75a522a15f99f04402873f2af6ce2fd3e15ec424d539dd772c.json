@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "\n            SELECT (crm_access OR team_role <> 'member') AS \"crm_allowed!\",\n                   (team_role <> 'member') AS \"archive_allowed!\"\n            FROM team_user\n            WHERE team_id = $1 AND user_id = $2\n            FOR SHARE\n            ",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "crm_allowed!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 1,
+        "name": "archive_allowed!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null,
+      null
+    ]
+  },
+  "hash": "cadfaaa1c9a89f75a522a15f99f04402873f2af6ce2fd3e15ec424d539dd772c"
+}

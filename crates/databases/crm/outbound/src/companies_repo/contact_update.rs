@@ -61,7 +61,10 @@ impl CompaniesRepositoryImpl {
             // The team row before reading the contact: a team deleted meanwhile
             // is gone here (`CrmDisabledForTeam`), never a missing contact, and a
             // deletion after this waits for the update.
-            if !Self::team_exists(&mut tx, team_id).await? {
+            if !Self::team_exists(&mut tx, team_id)
+                .await
+                .map_err(lock_wait_as_contended)?
+            {
                 return Err(CrmError::CrmDisabledForTeam);
             }
             let before = Self::read_contact(&mut *tx, team_id, contact_id, true)

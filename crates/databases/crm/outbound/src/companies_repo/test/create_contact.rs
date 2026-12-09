@@ -1910,5 +1910,276 @@ async fn contact_updates_bound_lock_waits_to_contended_and_recheck_moved_private
         matches!(canceled, Err(CrmError::Contended)),
         "57014 lock wait cancellation must map to Contended, got {canceled:?}"
     );
+
+    // Verify `team_exists` `FOR KEY SHARE` wait under a short session
+    // `statement_timeout` (preserved by `set_default_statement_timeout`) also
+    // maps `57014` to `CrmError::Contended` instead of a 500 `StorageLayerError`.
+    let mut team_holder = pool.begin().await?;
+    sqlx::query("SELECT 1 FROM team WHERE id = $1 FOR UPDATE")
+        .bind(team)
+        .execute(&mut *team_holder)
+        .await?;
+    let short_opts = pool
+        .connect_options()
+        .as_ref()
+        .clone()
+        .options([("statement_timeout", "100ms")]);
+    let short_pool = sqlx::postgres::PgPoolOptions::new()
+        .max_connections(1)
+        .connect_with(short_opts)
+        .await?;
+    let short_repo = CompaniesRepositoryImpl::new(short_pool.clone());
+    let team_wait_canceled = short_repo
+        .update_contact_for_viewer(
+            &team,
+            &shared_contact.id,
+            &ContactFieldUpdate::Email("team-wait@noop-move.example.com".into()),
+            false,
+            Some(owner),
+        )
+        .await;
+    short_pool.close().await;
+    team_holder.rollback().await?;
+    assert!(
+        matches!(team_wait_canceled, Err(CrmError::Contended)),
+        "team_exists lock wait hitting short statement_timeout must map to Contended, got {team_wait_canceled:?}"
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_scoped_create_rechecks_archive_privilege_under_member_lock(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    use std::sync::Arc;
+    use std::time::Duration;
+
+    let team = Uuid::now_v7();
+    let owner = "macro|owner@example.com";
+    let admin = "macro|demotable-admin@example.com";
+    seed_team(&pool, team, owner).await?;
+    insert_user(&pool, admin).await?;
+    sqlx::query("INSERT INTO team_user (team_id, user_id, team_role, crm_access) VALUES ($1, $2, 'owner', TRUE), ($1, $3, 'admin', TRUE)")
+        .bind(team)
+        .bind(owner)
+        .bind(admin)
+        .execute(&pool)
+        .await?;
+
+    let active_team = insert_company(&pool, team, true, &["active-role.example.com"]).await?;
+    let archived_team = insert_company(&pool, team, true, &["archived-role.example.com"]).await?;
+    sqlx::query("UPDATE crm_companies SET hidden = TRUE WHERE id = $1")
+        .bind(archived_team)
+        .execute(&pool)
+        .await?;
+
+    let repo = CompaniesRepositoryImpl::new(pool.clone());
+    let now = Utc::now();
+
+    // 1. While still an admin, both fresh creation and replay under the archived
+    // Team company succeed when `recheck_member_access` is enabled.
+    let prior_archived_id = Uuid::now_v7();
+    let created_as_admin = repo
+        .create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: archived_team,
+                include_hidden: true,
+            },
+            Some("before-demotion@archived-role.example.com"),
+            "Before Demotion",
+            now,
+            ManualCreateOptions {
+                id: Some(prior_archived_id),
+                actor: Some(admin),
+                recheck_member_access: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert!(created_as_admin.hidden);
+    let replayed_as_admin = repo
+        .create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: archived_team,
+                include_hidden: true,
+            },
+            Some("before-demotion@archived-role.example.com"),
+            "Before Demotion",
+            now,
+            ManualCreateOptions {
+                id: Some(prior_archived_id),
+                actor: Some(admin),
+                recheck_member_access: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(replayed_as_admin.id, prior_archived_id);
+
+    // Also seed an archived contact under `active_team` so replay archive
+    // checks cover hidden contacts under active parents too.
+    let archived_child_id = Uuid::now_v7();
+    repo.create_contact_for_company_with_id(
+        ContactCompanyTarget {
+            team_id: team,
+            company_id: active_team,
+            include_hidden: true,
+        },
+        Some("archived-child@active-role.example.com"),
+        "Archived Child",
+        now,
+        ManualCreateOptions {
+            id: Some(archived_child_id),
+            actor: Some(admin),
+            recheck_member_access: true,
+            ..Default::default()
+        },
+    )
+    .await?;
+    sqlx::query("UPDATE crm_contacts SET hidden = TRUE WHERE id = $1")
+        .bind(archived_child_id)
+        .execute(&pool)
+        .await?;
+
+    // 2. Concurrent demotion from `admin` to `member` (keeping `crm_access = TRUE`)
+    // after the receipt supplied `include_hidden = true` rolls back the archived
+    // insert with `CompanyNotFoundForTeam`.
+    let mut demote_tx = pool.begin().await?;
+    sqlx::query("SELECT 1 FROM team_user WHERE team_id = $1 AND user_id = $2 FOR UPDATE")
+        .bind(team)
+        .bind(admin)
+        .execute(&mut *demote_tx)
+        .await?;
+    sqlx::query("UPDATE team_user SET team_role = 'member' WHERE team_id = $1 AND user_id = $2")
+        .bind(team)
+        .bind(admin)
+        .execute(&mut *demote_tx)
+        .await?;
+
+    let member_lock_notify = Arc::new(tokio::sync::Notify::new());
+    let gated_repo = CompaniesRepositoryImpl::new(pool.clone())
+        .with_before_member_lock(member_lock_notify.clone());
+    let demoted_insert = tokio::spawn(async move {
+        gated_repo
+            .create_contact_for_company_with_id(
+                ContactCompanyTarget {
+                    team_id: team,
+                    company_id: archived_team,
+                    include_hidden: true,
+                },
+                Some("after-demotion@archived-role.example.com"),
+                "After Demotion",
+                now,
+                ManualCreateOptions {
+                    actor: Some(admin),
+                    recheck_member_access: true,
+                    ..Default::default()
+                },
+            )
+            .await
+    });
+    tokio::time::timeout(Duration::from_secs(5), member_lock_notify.notified())
+        .await
+        .expect("demoted admin writer must reach member lock within watchdog");
+    demote_tx.commit().await?;
+
+    assert!(
+        matches!(demoted_insert.await?, Err(CrmError::CompanyNotFoundForTeam)),
+        "demoted member must not commit a contact under an archived company"
+    );
+    let leaked: i64 = sqlx::query_scalar(
+        "SELECT COUNT(*) FROM crm_contacts WHERE company_id = $1 AND LOWER(email) = 'after-demotion@archived-role.example.com'",
+    )
+    .bind(archived_team)
+    .fetch_one(&pool)
+    .await?;
+    assert_eq!(leaked, 0);
+
+    // Replays targeting archived companies or archived contacts with a stale
+    // `include_hidden = true` receipt are also refused after demotion.
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: archived_team,
+                include_hidden: true,
+            },
+            Some("before-demotion@archived-role.example.com"),
+            "Before Demotion",
+            now,
+            ManualCreateOptions {
+                id: Some(prior_archived_id),
+                actor: Some(admin),
+                recheck_member_access: true,
+                ..Default::default()
+            },
+        )
+        .await,
+        Err(CrmError::CompanyNotFoundForTeam)
+    ));
+    assert!(matches!(
+        repo.create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: active_team,
+                include_hidden: true,
+            },
+            Some("archived-child@active-role.example.com"),
+            "Archived Child",
+            now,
+            ManualCreateOptions {
+                id: Some(archived_child_id),
+                actor: Some(admin),
+                recheck_member_access: true,
+                ..Default::default()
+            },
+        )
+        .await,
+        Err(CrmError::ContactNotFoundForTeam)
+    ));
+
+    // 3. Ordinary CRM access remains sufficient for active companies and active
+    // replays even when the stale receipt carried `include_hidden = true`.
+    let active_contact_id = Uuid::now_v7();
+    let active_created = repo
+        .create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: active_team,
+                include_hidden: true,
+            },
+            Some("active-member@active-role.example.com"),
+            "Active Member Contact",
+            now,
+            ManualCreateOptions {
+                id: Some(active_contact_id),
+                actor: Some(admin),
+                recheck_member_access: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(active_created.id, active_contact_id);
+    let active_replayed = repo
+        .create_contact_for_company_with_id(
+            ContactCompanyTarget {
+                team_id: team,
+                company_id: active_team,
+                include_hidden: true,
+            },
+            Some("active-member@active-role.example.com"),
+            "Active Member Contact",
+            now,
+            ManualCreateOptions {
+                id: Some(active_contact_id),
+                actor: Some(admin),
+                recheck_member_access: true,
+                ..Default::default()
+            },
+        )
+        .await?;
+    assert_eq!(active_replayed.id, active_contact_id);
     Ok(())
 }

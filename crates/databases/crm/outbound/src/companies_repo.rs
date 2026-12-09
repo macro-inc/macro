@@ -106,6 +106,8 @@ pub struct CompaniesRepositoryImpl {
     #[cfg(test)]
     before_restore_private_lock: Option<std::sync::Arc<ContactWriteGate>>,
     #[cfg(test)]
+    before_plan_restore: Option<std::sync::Arc<ContactWriteGate>>,
+    #[cfg(test)]
     before_replay_contact_pin: Option<std::sync::Arc<ContactWriteGate>>,
 }
 
@@ -129,6 +131,8 @@ impl CompaniesRepositoryImpl {
             after_contact_update_first_read: None,
             #[cfg(test)]
             before_restore_private_lock: None,
+            #[cfg(test)]
+            before_plan_restore: None,
             #[cfg(test)]
             before_replay_contact_pin: None,
         }
@@ -158,6 +162,15 @@ impl CompaniesRepositoryImpl {
         gate: std::sync::Arc<ContactWriteGate>,
     ) -> Self {
         self.before_restore_private_lock = Some(gate);
+        self
+    }
+
+    #[cfg(test)]
+    pub(crate) fn with_before_plan_restore(
+        mut self,
+        gate: std::sync::Arc<ContactWriteGate>,
+    ) -> Self {
+        self.before_plan_restore = Some(gate);
         self
     }
 
@@ -1341,14 +1354,17 @@ impl CompaniesRepositoryImpl {
         }))
     }
 
-    /// Revalidates `actor`'s live CRM access inside `tx`, holding a `FOR SHARE`
-    /// lock on `team_user` until commit so a concurrent CRM access revocation
-    /// or membership removal waits or rolls back the transaction.
+    /// Revalidates `actor`'s live CRM access (and, when `archive_denial` is
+    /// `Some`, their current admin or owner archive privilege) inside `tx`,
+    /// holding a `FOR SHARE` lock on `team_user` until commit so a concurrent
+    /// CRM access revocation, role demotion, or membership removal waits or
+    /// rolls back the transaction.
     async fn recheck_member_crm_access(
         &self,
         tx: &mut sqlx::Transaction<'_, sqlx::Postgres>,
         team_id: uuid::Uuid,
         actor: Option<&str>,
+        archive_denial: Option<CrmError>,
     ) -> Result<(), CrmError> {
         let Some(actor) = actor else {
             return Ok(());
@@ -1357,14 +1373,30 @@ impl CompaniesRepositoryImpl {
         if let Some(notify) = &self.before_member_lock {
             notify.notify_one();
         }
-        let teams = crate::import_requests::lock_member(&mut **tx, actor)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        if !teams
-            .into_iter()
-            .any(|(member_team, allowed)| member_team == team_id && allowed)
-        {
+        let membership = sqlx::query!(
+            r#"
+            SELECT (crm_access OR team_role <> 'member') AS "crm_allowed!",
+                   (team_role <> 'member') AS "archive_allowed!"
+            FROM team_user
+            WHERE team_id = $1 AND user_id = $2
+            FOR SHARE
+            "#,
+            team_id,
+            actor,
+        )
+        .fetch_optional(&mut **tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let Some(membership) = membership else {
             return Err(CrmError::AccessDenied);
+        };
+        if !membership.crm_allowed {
+            return Err(CrmError::AccessDenied);
+        }
+        if let Some(denial) = archive_denial
+            && !membership.archive_allowed
+        {
+            return Err(denial);
         }
         Ok(())
     }
@@ -1447,7 +1479,7 @@ impl CompaniesRepositoryImpl {
                     let _ = contact;
                     Self::mark_import(&mut tx, import).await?;
                     if recheck_member_access {
-                        self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                        self.recheck_member_crm_access(&mut tx, *team_id, actor, None)
                             .await?;
                     }
                     tx.commit()
@@ -1536,7 +1568,7 @@ impl CompaniesRepositoryImpl {
 
             Self::mark_import(&mut tx, import).await?;
             if recheck_member_access {
-                self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                self.recheck_member_crm_access(&mut tx, *team_id, actor, None)
                     .await?;
             }
             tx.commit()
@@ -2095,7 +2127,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             // Revalidate the acting member's CRM access after all privacy,
             // domain, and record locks and hold the share lock until commit so
             // a concurrent access revocation or membership removal waits.
-            self.recheck_member_crm_access(&mut tx, *team_id, new.actor)
+            self.recheck_member_crm_access(&mut tx, *team_id, new.actor, None)
                 .await?;
 
             tx.commit()
@@ -2206,7 +2238,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                             .ok_or(CrmError::CompanyNotFoundForTeam)?;
                     Self::mark_import(&mut tx, import).await?;
                     if recheck_member_access {
-                        self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                        self.recheck_member_crm_access(&mut tx, *team_id, actor, None)
                             .await?;
                     }
                     tx.commit()
@@ -2269,7 +2301,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
             Self::mark_import(&mut tx, import).await?;
             if recheck_member_access {
-                self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                self.recheck_member_crm_access(&mut tx, *team_id, actor, None)
                     .await?;
             }
             tx.commit()
@@ -2366,7 +2398,14 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                 if contact.company_id == Some(*company_id) {
                     Self::mark_import(&mut tx, import).await?;
                     if recheck_member_access {
-                        self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                        let archive_denial = if company.hidden {
+                            Some(CrmError::CompanyNotFoundForTeam)
+                        } else if contact.hidden {
+                            Some(CrmError::ContactNotFoundForTeam)
+                        } else {
+                            None
+                        };
+                        self.recheck_member_crm_access(&mut tx, *team_id, actor, archive_denial)
                             .await?;
                     }
                     tx.commit()
@@ -2429,7 +2468,8 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
 
             Self::mark_import(&mut tx, import).await?;
             if recheck_member_access {
-                self.recheck_member_crm_access(&mut tx, *team_id, actor)
+                let archive_denial = company.hidden.then_some(CrmError::CompanyNotFoundForTeam);
+                self.recheck_member_crm_access(&mut tx, *team_id, actor, archive_denial)
                     .await?;
             }
             tx.commit()

@@ -1109,6 +1109,11 @@ impl MailboxRemovalRepository for CompaniesRepositoryImpl {
                 .await
                 .map_err(super::lock_timeout_as_contended)?;
         }
+        #[cfg(test)]
+        if let Some(gate) = &self.before_plan_restore {
+            gate.entered.notify_one();
+            gate.resume.notified().await;
+        }
         let plan = Self::plan_restore(&mut tx, scope.team_id, removal_id, records).await?;
         if plan.restores_private_records {
             // Defensive assertion: `removal_involves_private_records` already

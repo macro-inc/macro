@@ -223,11 +223,12 @@ impl CompaniesRepositoryImpl {
     /// today, and future private creation or Team-to-Private visibility flips)
     /// MUST acquire exclusive [`Self::lock_email_privacy`] (`crm-email:{team}`)
     /// first and then exclusive [`Self::lock_private_records`]
-    /// (`crm-private-records:{team}`): presence-gated callers such as
-    /// `contact_update` and mail population hold `crm-email:{team}` when
-    /// probing `team_has_private_records`, relying on that lock to keep a
-    /// `false` probe valid through commit. Team Trash restores, mailbox
-    /// teardowns, merges, and email-policy edits never take
+    /// (`crm-private-records:{team}`): callers that hold `crm-email:{team}`
+    /// across both `team_has_private_records` and transaction commit (such as
+    /// `contact_update` and locked population writes) rely on that lock to keep
+    /// a `false` probe valid through commit, while unlocked preflight reads
+    /// revalidate under `crm-email:{team}` before writing. Team Trash restores,
+    /// mailbox teardowns, merges, and email-policy edits never take
     /// `crm-private-records:{team}` when no private records are involved, so
     /// creations never queue behind `crm-email:{team}` holders when private
     /// records are off.

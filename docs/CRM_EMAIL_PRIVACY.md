@@ -484,9 +484,13 @@ server error if a private-record lock wait exceeds five seconds. Every writer
 that introduces private records onto a team (Trash restores containing private
 snapshots today, and future private creation or Team-to-Private transitions)
 must acquire exclusive `crm-email:{team}` before exclusive
-`crm-private-records:{team}` so presence-gated readers and contact updates can
-rely on `crm-email:{team}` to keep a `false` team-presence probe stable until
-commit. CSV imports
+`crm-private-records:{team}` so readers and contact updates that hold
+`crm-email:{team}` across both the `team_has_private_records` probe and
+transaction commit can rely on a `false` probe remaining valid until commit.
+Unlocked preflight reads (such as `population_interactions` before population
+takes `crm-email:{team}`) do not receive that cross-statement guarantee;
+population revalidates under shared `crm-email:{team}` before committing
+records. CSV imports
 resolve only the requested domains in batched, ownership-filtered lookups rather
 than preloading the whole team's domain map; contact imports match already-visible
 contacts by email first, while new creations hitting invalid, private-domain,

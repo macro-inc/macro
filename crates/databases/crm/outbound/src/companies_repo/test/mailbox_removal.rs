@@ -1517,8 +1517,10 @@ async fn private_restore_locks_private_records_before_planning_and_maps_contenti
     .unwrap();
 
     let gate = Arc::new(ContactWriteGate::default());
-    let gated_repo =
-        CompaniesRepositoryImpl::new(pool.clone()).with_before_restore_private_lock(gate.clone());
+    let plan_gate = Arc::new(ContactWriteGate::default());
+    let gated_repo = CompaniesRepositoryImpl::new(pool.clone())
+        .with_before_restore_private_lock(gate.clone())
+        .with_before_plan_restore(plan_gate.clone());
     let restore_task = tokio::spawn(async move {
         gated_repo
             .restore(
@@ -1551,6 +1553,25 @@ async fn private_restore_locks_private_records_before_planning_and_maps_contenti
     // KIM commits her Team contact before restore acquires `crm-private-records:{team}`.
     kim_create_tx.commit().await.unwrap();
     gate.resume.notify_one();
+
+    // Pause immediately before `plan_restore` and prove `crm-private-records:{team}`
+    // is ALREADY held exclusively before conflict planning starts.
+    tokio::time::timeout(Duration::from_secs(5), plan_gate.entered.notified())
+        .await
+        .expect("restore should acquire private-records lock before plan_restore");
+    let mut private_probe_tx = pool.begin().await.unwrap();
+    let private_lock_free: bool =
+        sqlx::query_scalar("SELECT pg_try_advisory_xact_lock_shared(hashtextextended($1, 0))")
+            .bind(format!("crm-private-records:{TEAM}"))
+            .fetch_one(&mut *private_probe_tx)
+            .await
+            .unwrap();
+    private_probe_tx.rollback().await.unwrap();
+    assert!(
+        !private_lock_free,
+        "restore must hold exclusive crm-private-records:{{team}} before plan_restore runs"
+    );
+    plan_gate.resume.notify_one();
 
     let outcome = restore_task.await.unwrap().unwrap();
     assert!(outcome.restored_contacts.is_empty(), "{outcome:?}");
