@@ -23,7 +23,7 @@ export function CompanyEmailsSection(props: { company?: CrmCompanyEntity }) {
   const [view, setView] = createSignal<EmailView>('team');
   const [signalView, setSignalView] = createSignal<EmailSignalView>('all');
   const emailsQuery = readableMail(
-    useCompanyEmailsQuery(mail.domains, view, signalView),
+    useCompanyEmailsQuery(mail.scope, view, signalView),
     mail.block
   );
 

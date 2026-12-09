@@ -4,16 +4,22 @@ export type CrmRecordTarget = { type: 'company' | 'contact'; id: string };
 export type CrmTaskRecord =
   | { type: 'company'; id: string }
   | { type: 'contact'; id: string; companyId?: string | null };
-/** A CRM record whose associated files, tasks and calls a record tab lists. */
-export type CrmRecordScope =
-  | { type: 'company'; id: string; domains: string[] }
-  | {
-      type: 'contact';
-      id: string;
-      /** Every address of the contact, primary first. */
-      emails: string[];
-      companyId?: string | null;
-    };
+/** A company record whose associated items and mail a record tab lists. */
+export type CompanyRecordScope = {
+  type: 'company';
+  id: string;
+  domains: string[];
+};
+/** A contact record whose associated items and mail a record tab lists. */
+export type ContactRecordScope = {
+  type: 'contact';
+  id: string;
+  /** Every address of the contact, primary first. */
+  emails: string[];
+  companyId?: string | null;
+};
+/** A CRM record whose associated emails, files, tasks and calls a record tab lists. */
+export type CrmRecordScope = CompanyRecordScope | ContactRecordScope;
 
 /**
  * Whether two scopes describe the same record. Record views keep their

@@ -1,5 +1,6 @@
 import type { useSoupItemsQuery } from '@queries/soup/items';
 import type { Accessor } from 'solid-js';
+import type { CompanyRecordScope } from '../core/record';
 import {
   type CrmEmailListState,
   crmEmailListSoupInput,
@@ -9,19 +10,20 @@ import {
 
 export type { EmailSignalView, EmailView } from './email-filter';
 
-/** The company's mail: its domains as the CRM scope. */
+/** The company's mail: its domains as the CRM scope, plus property-linked threads. */
 export const companyEmailsSoupInput = (
-  domains: string[],
+  scope: CompanyRecordScope | undefined,
   state: CrmEmailListState
-) => crmEmailListSoupInput({ domains }, state);
+) => crmEmailListSoupInput(scope, state);
 
 /**
- * Email threads the team has exchanged with a company, read over GraphQL
- * Soup. See `crmEmailListSoupInput` for the Team, Me and Signal views.
+ * Email threads exchanged with a company or linked to it through the Companies
+ * or Contacts property, read over GraphQL Soup. See `crmEmailListSoupInput` for
+ * the Team, Me and Signal views.
  */
 export function useCompanyEmailsQuery(
   createQuery: typeof useSoupItemsQuery,
-  domains: Accessor<string[]>,
+  scope: Accessor<CompanyRecordScope | undefined>,
   view: Accessor<EmailView>,
   signalView: Accessor<EmailSignalView>,
   primaryLinkId: Accessor<string | undefined>,
@@ -29,14 +31,14 @@ export function useCompanyEmailsQuery(
 ) {
   return createQuery(
     () =>
-      companyEmailsSoupInput(domains(), {
+      companyEmailsSoupInput(scope(), {
         view: view(),
         signalView: signalView(),
         primaryLinkId: primaryLinkId(),
         pageSize,
       }),
     () => ({
-      enabled: domains().length > 0 && (view() !== 'me' || !!primaryLinkId()),
+      enabled: !!scope() && (view() !== 'me' || !!primaryLinkId()),
     })
   );
 }

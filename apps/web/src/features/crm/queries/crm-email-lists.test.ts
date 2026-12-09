@@ -1,3 +1,4 @@
+import { inputHasCrmAssociation } from '@queries/soup/crm-association';
 import {
   type CrmScopedEmail,
   crmScopedEmail,
@@ -9,13 +10,25 @@ import {
   firstPageRecord,
   recordedFirstPage,
 } from '@queries/soup/graphql/first-page-golden';
+import type { useSoupItemsQuery } from '@queries/soup/items';
 import fc from 'fast-check';
-import { describe, expect, it } from 'vitest';
+import { createRoot, createSignal } from 'solid-js';
+import { describe, expect, it, vi } from 'vitest';
 import { buildCrmActivitySoupInput } from './activity-options';
-import { companyEmailsSoupInput } from './company-emails';
-import { contactEmailsSoupInput } from './contact-emails';
+import {
+  companyEmailsSoupInput,
+  useCompanyEmailsQuery,
+} from './company-emails';
+import {
+  contactEmailsSoupInput,
+  useContactEmailsQuery,
+} from './contact-emails';
 import { crmEmailListCases } from './crm-input-cases.fixtures';
-import type { CrmEmailListState } from './email-filter';
+import type {
+  CrmEmailListState,
+  EmailSignalView,
+  EmailView,
+} from './email-filter';
 import {
   noRecordItemsSoupInput,
   recordCallsSoupInput,
@@ -27,11 +40,23 @@ const RUNS = Number(process.env.SOUP_FILTER_RUNS ?? 300);
 const SEED = Number(process.env.SOUP_FILTER_SEED ?? 20_261_129);
 
 const LINK_ID = '00000000-0000-4000-8000-0000000000a1';
+const COMPANY_ID = '00000000-0000-4000-8000-0000000000c1';
+const CONTACT_ID = '00000000-0000-4000-8000-0000000000c2';
 
 const domains = (count: number) =>
   Array.from({ length: count }, (_, i) => `Team-${i}.Example.com`);
 const addresses = (count: number) =>
   Array.from({ length: count }, (_, i) => `Person.${i}@Example.com`);
+const companyScope = (values: string[]) => ({
+  type: 'company' as const,
+  id: COMPANY_ID,
+  domains: values,
+});
+const contactScope = (values: string[]) => ({
+  type: 'contact' as const,
+  id: CONTACT_ID,
+  emails: values,
+});
 
 const states: fc.Arbitrary<CrmEmailListState> = fc.record({
   view: fc.constantFrom('team' as const, 'me' as const),
@@ -107,18 +132,18 @@ describe('CRM email list inputs', () => {
   it('sends the first page and input key each mail list sent before', () => {
     const cases = Object.entries(crmEmailListCases());
     expect(cases.length).toBe(48);
-    for (const [name, { kind, values, state }] of cases)
+    for (const [name, { scope, state }] of cases)
       expect(
         firstPageRecord(
-          kind === 'company'
-            ? companyEmailsSoupInput(values, state)
-            : contactEmailsSoupInput(values, state)
+          scope.type === 'company'
+            ? companyEmailsSoupInput(scope, state)
+            : contactEmailsSoupInput(scope, state)
         ),
         name
       ).toEqual(recordedFirstPage(name));
   });
 
-  it('sends the CRM scope with its tree for any list and view', () => {
+  it('sends the CRM scope with its tree and record association for any list and view', () => {
     fc.assert(
       fc.property(
         fc.constantFrom('company' as const, 'contact' as const),
@@ -127,41 +152,119 @@ describe('CRM email list inputs', () => {
         (kind, values, state) => {
           const input =
             kind === 'company'
-              ? companyEmailsSoupInput(values, state)
-              : contactEmailsSoupInput(values, state);
+              ? companyEmailsSoupInput(companyScope(values), state)
+              : contactEmailsSoupInput(contactScope(values), state);
           expect(expectScopeCarriesTree(input)).toBe(values.length ? 1 : 0);
+          expect(input.filters?.crmAssociation).toEqual(
+            kind === 'company'
+              ? { company: COMPANY_ID }
+              : { contact: CONTACT_ID }
+          );
+          expect(inputHasCrmAssociation({ initial: input })).toBe(true);
         }
       ),
       { numRuns: RUNS, seed: SEED }
     );
   });
 
+  it('reads property-linked threads without domains or addresses while keeping Me and Signal', () => {
+    const teamAll = companyEmailsSoupInput(companyScope([]), {
+      view: 'team',
+      signalView: 'all',
+      primaryLinkId: LINK_ID,
+    });
+    expect(teamAll.filters?.crmAssociation).toEqual({ company: COMPANY_ID });
+    expect(teamAll.filters?.emailFilter).toBeUndefined();
+
+    const meSignal = contactEmailsSoupInput(contactScope([]), {
+      view: 'me',
+      signalView: 'signal',
+      primaryLinkId: LINK_ID,
+    });
+    expect(meSignal.filters?.crmAssociation).toEqual({ contact: CONTACT_ID });
+    expect(meSignal.filters?.emailFilter).toEqual({
+      tree: {
+        and: {
+          left: { literal: { importance: true } },
+          right: { literal: { owner: LINK_ID } },
+        },
+      },
+    });
+  });
+
   it.each(['company', 'contact'] as const)(
-    'a %s list with no values matches nothing in every view',
+    'a %s list without a loaded record scope matches nothing in every view',
     (kind) => {
       for (const state of ALL_STATES) {
         const input =
           kind === 'company'
-            ? companyEmailsSoupInput([], state)
-            : contactEmailsSoupInput([], state);
+            ? companyEmailsSoupInput(undefined, state)
+            : contactEmailsSoupInput(undefined, state);
         expect(input.filters).toEqual(noRecordItemsSoupInput().filters);
       }
     }
   );
 
+  it('enables record email queries even without domains or addresses, and gates Me on primary inbox', () => {
+    createRoot((dispose) => {
+      const [company, setCompany] = createSignal<
+        ReturnType<typeof companyScope> | undefined
+      >();
+      const [contact] = createSignal<
+        ReturnType<typeof contactScope> | undefined
+      >(contactScope([]));
+      const [view, setView] = createSignal<EmailView>('team');
+      const [signal] = createSignal<EmailSignalView>('all');
+      const [linkId, setLinkId] = createSignal<string | undefined>();
+      const createQuery = vi.fn<typeof useSoupItemsQuery>(
+        () => ({}) as ReturnType<typeof useSoupItemsQuery>
+      );
+
+      useCompanyEmailsQuery(createQuery, company, view, signal, linkId);
+      useContactEmailsQuery(createQuery, contact, view, signal, linkId);
+
+      const [, companyOptions] = createQuery.mock.calls[0];
+      const [, contactOptions] = createQuery.mock.calls[1];
+
+      expect(companyOptions?.()).toEqual({ enabled: false });
+      expect(contactOptions?.()).toEqual({ enabled: true });
+
+      setCompany(companyScope([]));
+      expect(companyOptions?.()).toEqual({ enabled: true });
+
+      setView('me');
+      expect(companyOptions?.()).toEqual({ enabled: false });
+      expect(contactOptions?.()).toEqual({ enabled: false });
+
+      setLinkId(LINK_ID);
+      expect(companyOptions?.()).toEqual({ enabled: true });
+      expect(contactOptions?.()).toEqual({ enabled: true });
+      dispose();
+    });
+  });
+
   it.each(['company', 'contact'] as const)(
     "a %s's recent emails read the Emails list's mail, five threads a page",
     (kind) => {
-      const build =
-        kind === 'company' ? companyEmailsSoupInput : contactEmailsSoupInput;
-      const values = kind === 'company' ? domains(2) : addresses(2);
       const state: CrmEmailListState = {
         view: 'team',
         signalView: 'all',
         primaryLinkId: LINK_ID,
       };
-      const list = build(values, state);
-      const preview = build(values, { ...state, pageSize: 5 });
+      const list =
+        kind === 'company'
+          ? companyEmailsSoupInput(companyScope(domains(2)), state)
+          : contactEmailsSoupInput(contactScope(addresses(2)), state);
+      const preview =
+        kind === 'company'
+          ? companyEmailsSoupInput(companyScope(domains(2)), {
+              ...state,
+              pageSize: 5,
+            })
+          : contactEmailsSoupInput(contactScope(addresses(2)), {
+              ...state,
+              pageSize: 5,
+            });
       expect(list.limit).toBe(100);
       expect(preview).toEqual({ ...list, limit: 5 });
     }
@@ -170,7 +273,10 @@ describe('CRM email list inputs', () => {
   it.each([250, 500])(
     'regroups a scope of %i addresses within the depth limit',
     (count) => {
-      const input = contactEmailsSoupInput(addresses(count), ALL_STATES[0]);
+      const input = contactEmailsSoupInput(
+        contactScope(addresses(count)),
+        ALL_STATES[0]
+      );
       expect(jsonDepth(input.filters?.emailFilter?.tree)).toBeLessThanOrEqual(
         62
       );
@@ -260,16 +366,29 @@ describe('every CRM Soup input builder', () => {
   };
   const BUILDERS: [string, () => unknown, number][] = [
     ...ALL_STATES.flatMap((state): [string, () => unknown, number][] => [
-      ['company emails', () => companyEmailsSoupInput(domains(2), state), 1],
-      ['contact emails', () => contactEmailsSoupInput(addresses(2), state), 1],
+      [
+        'company emails',
+        () => companyEmailsSoupInput(companyScope(domains(2)), state),
+        1,
+      ],
+      [
+        'contact emails',
+        () => contactEmailsSoupInput(contactScope(addresses(2)), state),
+        1,
+      ],
       [
         'company emails, no domains',
-        () => companyEmailsSoupInput([], state),
+        () => companyEmailsSoupInput(companyScope([]), state),
         0,
       ],
       [
         'contact emails, no addresses',
-        () => contactEmailsSoupInput([], state),
+        () => contactEmailsSoupInput(contactScope([]), state),
+        0,
+      ],
+      [
+        'company emails, disabled',
+        () => companyEmailsSoupInput(undefined, state),
         0,
       ],
     ]),

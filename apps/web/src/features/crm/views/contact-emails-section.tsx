@@ -25,7 +25,7 @@ export function ContactEmailsSection(props: { contact?: CrmContactResponse }) {
   const [view, setView] = createSignal<EmailView>('team');
   const [signalView, setSignalView] = createSignal<EmailSignalView>('all');
   const emailsQuery = readableMail(
-    useContactEmailsQuery(mail.addresses, view, signalView),
+    useContactEmailsQuery(mail.scope, view, signalView),
     mail.block
   );
 

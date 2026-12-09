@@ -77,7 +77,7 @@ export function ContactRecentEmails(props: {
   const mail = useContactMail(() => props.contact);
   const source = readableMail(
     useContactEmailsQuery(
-      mail.addresses,
+      mail.scope,
       () => 'team',
       () => 'all',
       PREVIEW_COUNT
@@ -105,7 +105,7 @@ export function CompanyRecentEmails(props: {
   const mail = useCompanyMail(() => props.company);
   const source = readableMail(
     useCompanyEmailsQuery(
-      mail.domains,
+      mail.scope,
       () => 'team',
       () => 'all',
       PREVIEW_COUNT

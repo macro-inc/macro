@@ -37,8 +37,9 @@ const EMAIL_LIST_STATES: Record<string, CrmEmailListState> = Object.fromEntries(
 );
 
 export type CrmEmailListCase = {
-  kind: 'company' | 'contact';
-  values: string[];
+  scope:
+    | { type: 'company'; id: string; domains: string[] }
+    | { type: 'contact'; id: string; emails: string[]; companyId?: string };
   state: CrmEmailListState;
 };
 
@@ -48,14 +49,21 @@ export function crmEmailListCases(): Record<string, CrmEmailListCase> {
   for (const [stateName, state] of Object.entries(EMAIL_LIST_STATES)) {
     for (const count of nonEmpty(COMPANY_SIZES))
       cases[`crm.company-emails.${count}.${stateName}`] = {
-        kind: 'company',
-        values: domains(count),
+        scope: {
+          type: 'company',
+          id: uuid(2),
+          domains: domains(count),
+        },
         state,
       };
     for (const count of nonEmpty(CONTACT_SIZES))
       cases[`crm.contact-emails.${count}.${stateName}`] = {
-        kind: 'contact',
-        values: addresses(count),
+        scope: {
+          type: 'contact',
+          id: uuid(3),
+          emails: addresses(count),
+          companyId: uuid(2),
+        },
         state,
       };
   }

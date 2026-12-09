@@ -340,22 +340,22 @@ export function createAppCrmContext(): CrmContext {
       const flag = useFeatureFlag(enableCrmLists);
       return () => flag().enabled;
     },
-    createCompanyEmails: (domains, scope, signal, pageSize) =>
+    createCompanyEmails: (record, scope, signal, pageSize) =>
       withRowNotifications(
         useCompanyEmailsQuery(
           useSoupItemsQuery,
-          domains,
+          record,
           scope,
           signal,
           usePrimaryEmailLinkId(),
           pageSize
         )
       ),
-    createContactEmails: (emails, scope, signal, pageSize) =>
+    createContactEmails: (record, scope, signal, pageSize) =>
       withRowNotifications(
         useContactEmailsQuery(
           useSoupItemsQuery,
-          emails,
+          record,
           scope,
           signal,
           usePrimaryEmailLinkId(),
