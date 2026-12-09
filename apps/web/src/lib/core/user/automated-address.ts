@@ -1,10 +1,21 @@
-/** Suggest people, not automated mailboxes. Explicitly typed addresses stay valid. */
-export function isAutomatedAddress(email: string): boolean {
-  const local = email.split('@')[0];
+function isAutomatedMailboxName(name: string): boolean {
   return (
     /^(?:notifications|mailer-daemon|postmaster|bounce)(?:[+._-]|$)/i.test(
-      local
-    ) || /(?:no[._-]?reply|do[._-]?not[._-]?reply)/i.test(local)
+      name
+    ) || /(?:no[._-]?reply|do[._-]?not[._-]?reply)/i.test(name)
+  );
+}
+
+/** Suggest people, not automated mailboxes. Explicitly typed addresses stay valid. */
+export function isAutomatedAddress(email: string): boolean {
+  const at = email.indexOf('@');
+  const local = at < 0 ? email : email.slice(0, at);
+  const domain = at < 0 ? '' : email.slice(at + 1);
+  // A subdomain label counts like a local part (`noreply.example.com`); the
+  // last two labels never do, so a company named like a marker keeps its people.
+  return (
+    isAutomatedMailboxName(local) ||
+    domain.split('.').slice(0, -2).some(isAutomatedMailboxName)
   );
 }
 

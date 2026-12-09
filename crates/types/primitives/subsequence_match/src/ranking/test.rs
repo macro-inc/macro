@@ -49,13 +49,15 @@ fn recipient_tiers_match_the_browser_contract() {
 fn automated_marker_fast_rejection_preserves_all_forms_and_prefixes() {
     for separator in ["", ".", "_", "-"] {
         for suffix in ["", ".tag"] {
-            assert!(is_automated_recipient_local_part(&format!(
-                "team.no{separator}reply{suffix}"
-            )));
+            assert!(is_automated_recipient(
+                &format!("team.no{separator}reply{suffix}"),
+                "example.com"
+            ));
             for second in ["", ".", "_", "-"] {
-                assert!(is_automated_recipient_local_part(&format!(
-                    "team.do{separator}not{second}reply{suffix}"
-                )));
+                assert!(is_automated_recipient(
+                    &format!("team.do{separator}not{second}reply{suffix}"),
+                    "example.com"
+                ));
             }
         }
     }
@@ -66,7 +68,7 @@ fn automated_marker_fast_rejection_preserves_all_forms_and_prefixes() {
         "postmaster",
         "bounce-tag",
     ] {
-        assert!(is_automated_recipient_local_part(local), "{local}");
+        assert!(is_automated_recipient(local, "example.com"), "{local}");
     }
     for local in [
         "person000125",
@@ -77,7 +79,7 @@ fn automated_marker_fast_rejection_preserves_all_forms_and_prefixes() {
         "postmasterperson",
         "notificationsperson",
     ] {
-        assert!(!is_automated_recipient_local_part(local), "{local}");
+        assert!(!is_automated_recipient(local, "example.com"), "{local}");
     }
 }
 
@@ -87,9 +89,11 @@ fn automated_mailboxes_match_browser_fixtures() {
         .lines()
         .skip(1)
     {
-        let (local, automated) = line.split_once('\t').unwrap();
+        let (address, automated) = line.split_once('\t').unwrap();
+        let address = address.to_lowercase();
+        let (local, domain) = address.split_once('@').unwrap();
         assert_eq!(
-            is_automated_recipient_local_part(&local.to_lowercase()),
+            is_automated_recipient(local, domain),
             automated.parse::<bool>().unwrap(),
             "{line}"
         );

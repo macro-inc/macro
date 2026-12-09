@@ -268,6 +268,11 @@ async fn recipient_scores_aggregate_accessible_inboxes_and_filter_automated_addr
                 last_sent_ms: 9_000,
             },
             RawEmailRecipientScore {
+                email: "review@noreply.example.com".to_owned(),
+                frecency_ms: 8_500,
+                last_sent_ms: 8_500,
+            },
+            RawEmailRecipientScore {
                 email: "not-an-email".to_owned(),
                 frecency_ms: 8_000,
                 last_sent_ms: 8_000,

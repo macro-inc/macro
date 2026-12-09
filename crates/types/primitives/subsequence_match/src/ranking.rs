@@ -124,9 +124,20 @@ pub fn recipient_match_rank_normalized(text: &str, email: Option<&str>, query: &
     }
 }
 
-/// Whether an already-lowercased recipient local part denotes an automated
-/// mailbox. The caller parses the address; explicit typed addresses remain valid.
-pub fn is_automated_recipient_local_part(local: &str) -> bool {
+/// Whether an already-lowercased recipient address denotes an automated
+/// mailbox, by its local part or by a subdomain label held to the same rule
+/// (`noreply.example.com`). The last two domain labels never count, so a
+/// company named like a marker keeps its people. The caller parses the
+/// address; explicit typed addresses remain valid.
+pub fn is_automated_recipient(local: &str, domain: &str) -> bool {
+    is_automated_mailbox_name(local)
+        || domain
+            .rsplitn(3, '.')
+            .nth(2)
+            .is_some_and(|subdomain| subdomain.split('.').any(is_automated_mailbox_name))
+}
+
+fn is_automated_mailbox_name(local: &str) -> bool {
     const PREFIXES: [&str; 4] = ["notifications", "mailer-daemon", "postmaster", "bounce"];
     const MARKERS: [&str; 20] = [
         "noreply",

@@ -12,7 +12,7 @@ use macro_user_id::{cowlike::CowLike, email::ReadEmailParts, user_id::MacroUserI
 use serde::{Deserialize, Serialize};
 use sha2::{Digest, Sha256};
 use std::collections::HashSet;
-use subsequence_match::{normalize_text, ranking::is_automated_recipient_local_part};
+use subsequence_match::{normalize_text, ranking::is_automated_recipient};
 use uuid::Uuid;
 
 /// Bound query planning as well as raw text.
@@ -556,7 +556,10 @@ impl<'a> NameSearchRead<'a> {
         }
         if self.excludes_automated()
             && !matches!(&self.query, NameSearch::Identity(id) if id.as_ref() == user.as_ref())
-            && is_automated_recipient_local_part(user.email_part().local_part())
+            && is_automated_recipient(
+                user.email_part().local_part(),
+                user.email_part().domain_part(),
+            )
         {
             return None;
         }

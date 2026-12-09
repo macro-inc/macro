@@ -180,21 +180,24 @@ fn eligibility_preserves_self_pin_automated_addresses_and_foreign_keys() {
     };
     assert_eq!(people.len(), 2);
     assert_eq!(people[0].user_id.as_ref(), request.scope.identity);
-    for (query, expected) in [("notice", 0), ("notifications@example.com", 1)] {
+    for (address, query, expected) in [
+        ("notifications@example.com", "notice", 0),
+        ("notifications@example.com", "notifications@example.com", 1),
+        ("review@noreply.example.com", "notice", 0),
+        (
+            "review@noreply.example.com",
+            "review@noreply.example.com",
+            1,
+        ),
+    ] {
         let request = super::test::request(query, PeopleMode::Recipient, 2);
-        let row = person(
-            &request,
-            "macro|notifications@example.com",
-            "Notice",
-            0,
-            None,
-        );
+        let row = person(&request, &format!("macro|{address}"), "Notice", 0, None);
         let mut read = NameSearchRead::new(&request, Uuid::from_u128(2), VERSION).unwrap();
         read.push(&row.0, &row.1, None);
         let PeopleSearchResult::Page { people, .. } = read.finish().unwrap() else {
             panic!("page");
         };
-        assert_eq!(people.len(), expected);
+        assert_eq!(people.len(), expected, "{address} {query}");
     }
 }
 #[test]

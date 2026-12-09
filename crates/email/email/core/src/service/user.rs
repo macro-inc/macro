@@ -8,7 +8,7 @@ use crate::{
     ports::{EmailUserRepo, EmailUserService},
 };
 use macro_user_id::{email::ReadEmailParts, user_id::MacroUserIdStr};
-use subsequence_match::ranking::is_automated_recipient_local_part;
+use subsequence_match::ranking::is_automated_recipient;
 
 use super::EmailServiceImpl;
 
@@ -145,7 +145,8 @@ where
             let Ok(user_id) = MacroUserIdStr::try_from_email(&row.email) else {
                 continue;
             };
-            if is_automated_recipient_local_part(user_id.email_part().local_part()) {
+            let email = user_id.email_part();
+            if is_automated_recipient(email.local_part(), email.domain_part()) {
                 continue;
             }
             if !seen_users.insert(user_id.clone()) {

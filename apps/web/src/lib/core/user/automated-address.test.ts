@@ -4,10 +4,8 @@ import { isAutomatedAddress, isSuggestedAddress } from './automated-address';
 
 it('matches native automated mailbox eligibility without hiding ordinary addresses', () => {
   for (const line of fixtures.trimEnd().split('\n').slice(1)) {
-    const [local, automated] = line.split('\t');
-    expect(isAutomatedAddress(`${local}@example.com`), local).toBe(
-      automated === 'true'
-    );
+    const [address, automated] = line.split('\t');
+    expect(isAutomatedAddress(address), address).toBe(automated === 'true');
   }
 });
 
@@ -21,6 +19,10 @@ it('hides automated addresses until their full address is typed and leaves peopl
     false
   );
   expect(isSuggestedAddress('notifications@example.com', 'notif')).toBe(false);
+  expect(isSuggestedAddress('review@noreply.example.com', '')).toBe(false);
+  expect(isSuggestedAddress('review@noreply.example.com', 'review')).toBe(
+    false
+  );
 
   expect(isSuggestedAddress('noreply@example.com', 'noreply@example.com')).toBe(
     true
@@ -30,5 +32,11 @@ it('hides automated addresses until their full address is typed and leaves peopl
   ).toBe(true);
   expect(
     isSuggestedAddress('noreply@example.com', 'MACRO|noreply@example.com')
+  ).toBe(true);
+  expect(
+    isSuggestedAddress(
+      'review@noreply.example.com',
+      'review@noreply.example.com'
+    )
   ).toBe(true);
 });
