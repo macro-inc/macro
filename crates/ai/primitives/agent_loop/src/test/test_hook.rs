@@ -48,6 +48,7 @@ fn inputs(
         stream_tool_calls: false,
         result_limit: None,
         gemini_replay: None,
+        round_model: None,
     }
 }
 
@@ -635,4 +636,82 @@ async fn a_bridge_without_streaming_still_preserves_anthropic_provider_ids() {
         matches!(&parts[1], StreamPart::ToolResponse(ToolResponse::Json { id, .. }) if id == "toolu_call")
     );
     assert_eq!(parts.len(), 2);
+}
+
+#[tokio::test]
+async fn an_accepted_round_reports_its_replayable_reasoning() {
+    let (register, _registered) = recording_register();
+    let mut inputs = inputs(Arc::new(Mutex::new(Vec::new())), register, None);
+    inputs.round_model = Some("openai/gpt-6.2-sol".to_owned());
+    let (bridge, mut rx) =
+        StreamBridge::channel(inputs, Arc::new(vec![]), CancellationToken::new());
+    let mut signed = rig_core::message::Reasoning::new("");
+    signed.id = Some("rs_1".to_owned());
+    signed.content = vec![
+        rig_core::message::ReasoningContent::Summary("summary".to_owned()),
+        rig_core::message::ReasoningContent::Encrypted("enc".to_owned()),
+    ];
+    // Assembled from deltas alone: nothing a provider accepts back.
+    let bare = rig_core::message::Reasoning::new("thought").with_id("rs_2".to_owned());
+    let content = rig_core::OneOrMany::many(vec![
+        rig_core::message::AssistantContent::Reasoning(signed.clone()),
+        rig_core::message::AssistantContent::Reasoning(bare),
+        rig_core::message::AssistantContent::text("answer"),
+    ])
+    .unwrap();
+
+    bridge.handle_model_turn_finished(&content);
+
+    let Ok(StreamPart::ModelRound(round)) = rx.try_recv().unwrap() else {
+        panic!("expected the round");
+    };
+    assert_eq!(round.model, "openai/gpt-6.2-sol");
+    assert_eq!(round.reasoning, vec![signed]);
+}
+
+#[tokio::test]
+async fn an_accepted_round_keeps_anthropic_signed_and_redacted_thinking() {
+    let (register, _registered) = recording_register();
+    let mut inputs = inputs(Arc::new(Mutex::new(Vec::new())), register, None);
+    inputs.round_model = Some("anthropic/claude-sonnet-5-5".to_owned());
+    let (bridge, mut rx) =
+        StreamBridge::channel(inputs, Arc::new(vec![]), CancellationToken::new());
+    let mut signed = rig_core::message::Reasoning::new("");
+    signed.content = vec![rig_core::message::ReasoningContent::Text {
+        text: "thinking".to_owned(),
+        signature: Some("sig_1".to_owned()),
+    }];
+    let mut redacted = rig_core::message::Reasoning::new("");
+    redacted.content = vec![rig_core::message::ReasoningContent::Redacted {
+        data: "opaque".to_owned(),
+    }];
+    let unsigned = rig_core::message::Reasoning::new("unsigned thought");
+    let content = rig_core::OneOrMany::many(vec![
+        rig_core::message::AssistantContent::Reasoning(signed.clone()),
+        rig_core::message::AssistantContent::Reasoning(redacted.clone()),
+        rig_core::message::AssistantContent::Reasoning(unsigned),
+        rig_core::message::AssistantContent::text("answer"),
+    ])
+    .unwrap();
+
+    bridge.handle_model_turn_finished(&content);
+
+    let Ok(StreamPart::ModelRound(round)) = rx.try_recv().unwrap() else {
+        panic!("expected the round");
+    };
+    assert_eq!(round.model, "anthropic/claude-sonnet-5-5");
+    assert_eq!(round.reasoning, vec![signed, redacted]);
+}
+
+#[tokio::test]
+async fn a_bridge_without_a_round_model_reports_no_rounds() {
+    let (bridge, mut rx) = bare_bridge();
+    let content = rig_core::OneOrMany::one(rig_core::message::AssistantContent::text("answer"));
+
+    bridge.handle_model_turn_finished(&content);
+
+    assert!(
+        std::iter::from_fn(|| rx.try_recv().ok())
+            .all(|part| !matches!(part, Ok(StreamPart::ModelRound(_))))
+    );
 }

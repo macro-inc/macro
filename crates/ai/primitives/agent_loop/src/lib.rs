@@ -4,6 +4,7 @@
 
 mod accumulator;
 mod agent_loop;
+mod assistant_rounds;
 mod completion;
 mod connected_toolsets;
 mod convert;
@@ -26,11 +27,15 @@ pub mod types;
 
 pub use accumulator::StreamAccumulator;
 pub use agent_loop::{AgentLoop, Session};
+pub use assistant_rounds::{AssistantRounds, ModelRound};
 pub use completion::{
     complete, complete_about_image, complete_with_history, complete_with_history_and_params,
     complete_without_truncation,
 };
-pub use convert::{merge_consecutive_parts, to_rig_messages, to_rig_messages_limited};
+pub use connected_toolsets::render as render_connected_integrations;
+pub use convert::{
+    merge_consecutive_parts, to_rig_messages, to_rig_messages_limited, to_rig_messages_replaying,
+};
 pub use error::AgentError;
 pub use hook::{FinishedUserTool, PendingUserTool, UserToolFinisher};
 pub use model::gemini::{GEMINI_4_CARBON, GEMINI_4_NEON, Gemini4Client, requires_gemini_4_client};

@@ -142,6 +142,10 @@ struct TurnInput {
     instructions: Option<String>,
     /// The history as a Gemini model replays it, when one may serve the turn.
     gemini: Option<GeminiTurn>,
+    /// Earlier turns' model rounds, by their message in `messages`.
+    rounds: Vec<(usize, agent_loop::AssistantRounds)>,
+    /// Current conversation prefix generation (bumped on clear and compaction).
+    history_generation: u64,
 }
 
 /// Everything one agent task serves its session from.
@@ -303,6 +307,13 @@ impl AgentState {
 
     fn set_model(&self, model: String) {
         if let Some(mut state) = self.store.get_mut(&self.session_id) {
+            if state.model != model {
+                // Switching models invalidates prior-model reasoning replay so
+                // an A -> B -> A switch never replays pre-switch rounds.
+                state
+                    .history
+                    .retain(|entry| !matches!(entry, HistoryEntry::Rounds(_)));
+            }
             if !ReasoningEffort::supported(&model).contains(&state.reasoning_effort) {
                 state.reasoning_effort = ReasoningEffort::default();
             }
@@ -407,6 +418,8 @@ impl AgentState {
                 identity: None,
                 instructions: None,
                 gemini: None,
+                rounds: Vec::new(),
+                history_generation: 0,
             },
             |state| {
                 // Auto chooses its model per turn, possibly a Gemini one.
@@ -421,6 +434,8 @@ impl AgentState {
                     identity: state.identity.clone(),
                     instructions: state.instructions.clone(),
                     gemini,
+                    rounds: crate::session::rounds_for_turn(&state.history),
+                    history_generation: state.history_generation,
                 }
             },
         )
@@ -434,8 +449,37 @@ impl AgentState {
         prompt: UserPrompt,
         parts: Vec<AssistantMessagePart>,
         gemini_replay: Option<agent_loop::GeminiReplay>,
+        rounds: Option<agent_loop::AssistantRounds>,
+        expected_generation: Option<u64>,
     ) {
         if let Some(mut state) = self.store.get_mut(&self.session_id) {
+            // Fence pre-compaction rounds when background compaction advanced
+            // the session's prefix generation mid-turn; visible parts still commit.
+            let rounds = rounds.filter(|_| {
+                expected_generation.is_none_or(|expected| state.history_generation == expected)
+            });
+            match &rounds {
+                Some(current) => {
+                    // Drop prior rounds written by a different model so per-turn
+                    // Auto routing (A -> B -> A) never replays pre-switch rounds.
+                    state.history.retain(|entry| {
+                        !matches!(
+                            entry,
+                            HistoryEntry::Rounds(prev) if !prev.is_for_model(current.model())
+                        )
+                    });
+                }
+                None if !parts.is_empty() => {
+                    // A turn answered without rounds (e.g. Auto routing to
+                    // Gemini, /ask, or a failed/cancelled turn with partial
+                    // output) clears prior rounds so a later return to an
+                    // earlier model never replays across it.
+                    state
+                        .history
+                        .retain(|entry| !matches!(entry, HistoryEntry::Rounds(_)));
+                }
+                None => {}
+            }
             state
                 .history
                 .push(HistoryEntry::User { prompt, request_id });
@@ -444,6 +488,7 @@ impl AgentState {
                 state
                     .history
                     .extend(gemini_replay.map(HistoryEntry::GeminiReplay));
+                state.history.extend(rounds.map(HistoryEntry::Rounds));
             }
         }
     }
@@ -1126,6 +1171,8 @@ async fn run_turn(
         identity,
         instructions,
         gemini,
+        rounds,
+        history_generation,
     } = state.turn_input(&prompt);
     // The Gemini 4 plan check above was for the model the session had then.
     if agent_loop::requires_gemini_4_client(&model) && model != session_model {
@@ -1179,6 +1226,8 @@ async fn run_turn(
     let requester = user_input_requester(state, connection, acp_session_id.clone(), &awaiting);
     let mut parts = state.engine.run_turn(TurnRequest {
         gemini,
+        rounds,
+        history_generation,
         purpose: TurnPurpose::Conversation,
         delivery: state.delivery,
         session_id: state.session_id,
@@ -1219,7 +1268,8 @@ async fn run_turn(
                     StreamPart::ToolCallArgs { .. }
                     | StreamPart::ToolCallDropped { .. }
                     | StreamPart::ToolResponse(_)
-                    | StreamPart::Usage(_) => false,
+                    | StreamPart::Usage(_)
+                    | StreamPart::ModelRound(_) => false,
                 };
                 if !first_part_seen && is_output {
                     first_part_seen = true;
@@ -1280,6 +1330,7 @@ async fn run_turn(
         }
     }
 
+    let rounds = accumulator.rounds();
     let mut turn_parts = accumulator.into_parts();
     // A call the turn ended while the model was still writing never ran and
     // is not in the history; its open row closes all the same.
@@ -1339,8 +1390,17 @@ async fn run_turn(
         Ok(StopReason::EndTurn)
     };
     output.record(&span, &result);
-    let replay = replay.filter(|_| matches!(result, Ok(StopReason::EndTurn)));
-    state.push_turn(request_id, prompt, turn_parts, replay);
+    let ended = matches!(result, Ok(StopReason::EndTurn));
+    let replay = replay.filter(|_| ended);
+    let rounds = rounds.filter(|_| ended);
+    state.push_turn(
+        request_id,
+        prompt,
+        turn_parts,
+        replay,
+        rounds,
+        Some(history_generation),
+    );
     result
 }
 
@@ -1481,7 +1541,8 @@ impl TurnOutput {
             | StreamPart::ToolCallDropped { .. }
             | StreamPart::Thinking(_)
             | StreamPart::ToolResponse(ToolResponse::Json { .. })
-            | StreamPart::Usage(_) => {}
+            | StreamPart::Usage(_)
+            | StreamPart::ModelRound(_) => {}
         }
     }
 
@@ -1544,6 +1605,8 @@ async fn run_ask(
             prompt,
             vec![AssistantMessagePart::Text { text }],
             None,
+            None,
+            None,
         );
         return StopReason::EndTurn;
     }
@@ -1567,6 +1630,8 @@ async fn run_ask(
         request_id,
         prompt,
         vec![AssistantMessagePart::Text { text }],
+        None,
+        None,
         None,
     );
 
@@ -1707,7 +1772,7 @@ fn update_for_part(
                 .raw_output(serde_json::json!({ "error": description })),
         ))),
         // Recorded by the loop's usage recorder; nothing to render.
-        StreamPart::Usage(_) => None,
+        StreamPart::Usage(_) | StreamPart::ModelRound(_) => None,
     }
 }
 

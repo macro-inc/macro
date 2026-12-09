@@ -1,3 +1,4 @@
+use crate::assistant_rounds::AssistantRounds;
 use crate::convert::merge_consecutive_parts;
 use crate::stream::{StreamPart, ToolResponse};
 use crate::types::AssistantMessagePart;
@@ -14,6 +15,10 @@ use crate::types::AssistantMessagePart;
 #[derive(Debug, Default, Clone)]
 pub struct StreamAccumulator {
     parts: Vec<AssistantMessagePart>,
+    /// The rounds reported so far, by the tool calls before each.
+    rounds: Option<AssistantRounds>,
+    /// Tool calls accumulated so far.
+    calls: usize,
 }
 
 impl StreamAccumulator {
@@ -31,7 +36,19 @@ impl StreamAccumulator {
     /// written. The returned reference is the unmerged part, so
     /// a consumer can forward it as an individual streamed chunk.
     pub fn push(&mut self, part: StreamPart) -> Option<&AssistantMessagePart> {
+        if let StreamPart::ModelRound(round) = part {
+            self.rounds
+                .get_or_insert_with(|| AssistantRounds::new(round.model))
+                .push(self.calls, round.reasoning);
+            return None;
+        }
         let part = stream_part_to_message_part(part)?;
+        if matches!(
+            part,
+            AssistantMessagePart::ToolCall { .. } | AssistantMessagePart::McpToolCall { .. }
+        ) {
+            self.calls += 1;
+        }
         self.parts.push(part);
         self.parts.last()
     }
@@ -45,6 +62,13 @@ impl StreamAccumulator {
     /// Return the merged parts without consuming the accumulator.
     pub fn parts(&self) -> Vec<AssistantMessagePart> {
         merge_consecutive_parts(self.parts.clone())
+    }
+
+    /// The model rounds the turn reported, for replaying the turn as the
+    /// provider read it (see [`crate::to_rig_messages_replaying`]); `None`
+    /// when it reported none, as on a Gemini turn.
+    pub fn rounds(&self) -> Option<AssistantRounds> {
+        self.rounds.clone()
     }
 
     /// Whether nothing has been accumulated yet.
@@ -101,6 +125,7 @@ fn stream_part_to_message_part(part: StreamPart) -> Option<AssistantMessagePart>
         | StreamPart::Usage(_)
         | StreamPart::ToolCallStarted(_)
         | StreamPart::ToolCallArgs { .. }
-        | StreamPart::ToolCallDropped { .. } => None,
+        | StreamPart::ToolCallDropped { .. }
+        | StreamPart::ModelRound(_) => None,
     }
 }

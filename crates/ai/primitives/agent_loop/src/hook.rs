@@ -162,6 +162,10 @@ pub struct BridgeInputs {
     pub stream_tool_calls: bool,
     /// Holds back a Gemini tool call whose response lost its signatures.
     pub gemini_replay: Option<crate::GeminiReplaySession>,
+    /// The model each accepted round is reported for as a
+    /// [`StreamPart::ModelRound`]; `None` reports none (Gemini replays
+    /// through [`crate::GeminiReplay`] instead).
+    pub round_model: Option<String>,
 }
 
 /// A call announced from its first argument delta and not yet finished.
@@ -248,6 +252,8 @@ pub struct StreamBridge {
     /// history repeats it and the provider's prompt cache still matches.
     provider_ids: Arc<Mutex<HashMap<String, String>>>,
     gemini_replay: Option<crate::GeminiReplaySession>,
+    /// See [`BridgeInputs::round_model`].
+    round_model: Option<String>,
     /// Holds back reply text that may be a tool call written as text.
     text_calls: Arc<Mutex<TextCallGuard>>,
     /// Retries spent this run on tool calls written as text; capped at
@@ -280,6 +286,7 @@ impl StreamBridge {
             stream_tool_calls,
             result_limit,
             gemini_replay,
+            round_model,
         } = inputs;
         let (tx, rx) = mpsc::unbounded_channel();
         (
@@ -297,6 +304,7 @@ impl StreamBridge {
                 cancel,
                 provider_ids: Arc::default(),
                 gemini_replay,
+                round_model,
                 text_calls: Arc::default(),
                 text_call_retries: Arc::default(),
             },
@@ -389,6 +397,15 @@ impl StreamBridge {
             guard.flush()
         };
         drop(guard);
+        // Its reasoning goes with the round, ahead of the tool calls that
+        // follow it; a later turn replays it to the same model.
+        if let Some(model) = &self.round_model {
+            let _ = self
+                .tx
+                .send(Ok(StreamPart::ModelRound(crate::ModelRound::new(
+                    model, content,
+                ))));
+        }
         self.send_text(held);
         ModelTurnAction::Continue
     }

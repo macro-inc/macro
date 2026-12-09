@@ -34,6 +34,7 @@ fn limited_bridge(
             stream_tool_calls: false,
             result_limit: Some(limit.clone()),
             gemini_replay: None,
+            round_model: None,
         },
         Arc::new(vec![]),
         CancellationToken::new(),

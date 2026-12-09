@@ -72,6 +72,10 @@ impl<S: AttachmentService> TurnEngine for StaticFileAttachmentTurnEngine<S> {
         self.inner.supported_models()
     }
 
+    fn release_session(&self, session_id: agent_session_core::model::AgentSessionId) {
+        self.inner.release_session(session_id);
+    }
+
     fn run_turn(&self, mut request: TurnRequest) -> mpsc::Receiver<Result<StreamPart, AgentError>> {
         let (parts, receiver) = mpsc::channel(256);
         let resolver = Arc::clone(&self.resolver);

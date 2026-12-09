@@ -697,3 +697,189 @@ fn a_replayed_result_that_showed_transient_images_says_they_are_not_kept() {
         ]
     );
 }
+
+fn encrypted(id: &str) -> rig_core::message::Reasoning {
+    let mut reasoning = rig_core::message::Reasoning::new("");
+    reasoning.id = Some(id.to_owned());
+    reasoning.content = vec![
+        rig_core::message::ReasoningContent::Summary(format!("summary {id}")),
+        rig_core::message::ReasoningContent::Encrypted(format!("enc-{id}")),
+    ];
+    reasoning
+}
+
+fn call(id: &str) -> AssistantMessagePart {
+    AssistantMessagePart::ToolCall {
+        name: "Search".to_owned(),
+        json: json!({"q": id}),
+        id: id.to_owned(),
+    }
+}
+
+fn result(id: &str) -> AssistantMessagePart {
+    AssistantMessagePart::ToolCallResponseJson {
+        name: "Search".to_owned(),
+        json: json!({"ok": id}),
+        id: id.to_owned(),
+    }
+}
+
+fn text(text: &str) -> AssistantMessagePart {
+    AssistantMessagePart::Text {
+        text: text.to_owned(),
+    }
+}
+
+/// The shape of a converted conversation: one line per message, naming its
+/// items in order.
+fn shape(messages: &[Message]) -> Vec<String> {
+    messages
+        .iter()
+        .map(|message| match message {
+            Message::User { content } => content
+                .iter()
+                .map(|item| match item {
+                    UserContent::ToolResult(result) => format!("result:{}", result.id),
+                    UserContent::Text(text) => format!("user:{}", text.text),
+                    _ => "user-other".to_owned(),
+                })
+                .collect::<Vec<_>>()
+                .join(" "),
+            Message::Assistant { content, .. } => content
+                .iter()
+                .map(|item| match item {
+                    AssistantContent::Reasoning(reasoning) => {
+                        format!("reasoning:{}", reasoning.id.clone().unwrap_or_default())
+                    }
+                    AssistantContent::Text(text) => format!("text:{}", text.text),
+                    AssistantContent::ToolCall(call) => format!("call:{}", call.id),
+                    _ => "assistant-other".to_owned(),
+                })
+                .collect::<Vec<_>>()
+                .join(" "),
+            _ => "system".to_owned(),
+        })
+        .collect()
+}
+
+/// A turn of three rounds: text and a call, a tool-only round, then the
+/// closing text, each with its reasoning.
+fn three_round_turn() -> (ChatMessage, crate::AssistantRounds) {
+    let msg = assistant_parts(vec![
+        text("looking"),
+        call("a"),
+        result("a"),
+        call("b"),
+        result("b"),
+        text("done"),
+    ]);
+    let mut rounds = crate::AssistantRounds::new("openai/gpt-6.2-sol".to_owned());
+    rounds.push(0, vec![encrypted("rs_1")]);
+    rounds.push(1, vec![encrypted("rs_2")]);
+    rounds.push(2, vec![encrypted("rs_3")]);
+    (msg, rounds)
+}
+
+#[test]
+fn a_replayed_turn_keeps_its_rounds_and_their_reasoning() {
+    let (msg, rounds) = three_round_turn();
+    let messages = to_rig_messages_replaying(
+        &[user_msg("go"), msg],
+        &crate::ToolResultLimit::default(),
+        "openai/gpt-6.2-sol",
+        &[(1, rounds)],
+    );
+
+    assert_eq!(
+        shape(&messages),
+        vec![
+            "user:go",
+            "reasoning:rs_1 text:looking call:fc_a",
+            "result:fc_a",
+            "reasoning:rs_2 call:fc_b",
+            "result:fc_b",
+            "reasoning:rs_3 text:done",
+        ]
+    );
+    let Message::Assistant { content, .. } = &messages[1] else {
+        panic!("expected the first round");
+    };
+    let AssistantContent::Reasoning(reasoning) = content.first() else {
+        panic!("expected reasoning first");
+    };
+    assert_eq!(reasoning, encrypted("rs_1"));
+}
+
+#[test]
+fn another_model_reads_the_turn_without_its_reasoning() {
+    let (msg, rounds) = three_round_turn();
+    let messages = to_rig_messages_replaying(
+        &[user_msg("go"), msg],
+        &crate::ToolResultLimit::default(),
+        "anthropic/claude-sonnet-5-5",
+        &[(1, rounds)],
+    );
+
+    assert_eq!(
+        shape(&messages),
+        vec![
+            "user:go",
+            "text:looking call:fc_a call:fc_b",
+            "result:fc_a result:fc_b",
+            "text:done",
+        ]
+    );
+}
+
+#[test]
+fn parallel_calls_of_one_round_stay_in_one_message() {
+    let msg = assistant_parts(vec![
+        call("a"),
+        result("a"),
+        call("b"),
+        result("b"),
+        text("done"),
+    ]);
+    let mut rounds = crate::AssistantRounds::new("openai/gpt-6.2-sol".to_owned());
+    rounds.push(0, vec![encrypted("rs_1")]);
+    rounds.push(2, Vec::new());
+    let messages = to_rig_messages_replaying(
+        &[msg],
+        &crate::ToolResultLimit::default(),
+        "openai/gpt-6.2-sol",
+        &[(0, rounds)],
+    );
+
+    assert_eq!(
+        shape(&messages),
+        vec![
+            "reasoning:rs_1 call:fc_a call:fc_b",
+            "result:fc_a result:fc_b",
+            "text:done",
+        ]
+    );
+}
+
+#[test]
+fn a_string_result_replays_as_the_string_the_model_read() {
+    let msg = assistant_parts(vec![
+        call("a"),
+        AssistantMessagePart::ToolCallResponseJson {
+            name: "Search".to_owned(),
+            json: json!("found a"),
+            id: "a".to_owned(),
+        },
+    ]);
+    let messages = to_rig_messages(&[msg]);
+
+    let Message::User { content } = &messages[1] else {
+        panic!("expected the tool result");
+    };
+    let UserContent::ToolResult(result) = content.first() else {
+        panic!("expected a tool result");
+    };
+    let ToolResultContent::Text(text) = result.content.first() else {
+        panic!("expected text");
+    };
+    assert_eq!(text.text, "found a");
+}

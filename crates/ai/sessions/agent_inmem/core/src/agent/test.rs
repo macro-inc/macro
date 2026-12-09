@@ -3743,3 +3743,315 @@ async fn turns_redial_a_session_whose_connect_lacks_code_mode_tools() {
     assert_eq!(asked.len(), 3);
     assert!(asked.iter().all(|servers| servers == &["linear", "notion"]));
 }
+
+#[tokio::test]
+async fn model_rounds_stay_out_of_updates_and_reach_the_next_turn() {
+    let engine = Arc::new(ScriptedEngine::new(vec![
+        StreamPart::ModelRound(agent_loop::ModelRound {
+            model: "openai/gpt-6.2-sol".to_owned(),
+            reasoning: Vec::new(),
+        }),
+        StreamPart::Content("done".into()),
+    ]));
+
+    let (notifications, _config_options, next_rounds) = with_admission(
+        Arc::clone(&engine),
+        Arc::new(DisabledAiAdmissionService),
+        async |connection, session, state| {
+            let response = connection
+                .send_request(text_prompt(&session, "first"))
+                .block_task()
+                .await
+                .expect("the prompt should complete");
+            assert_eq!(response.stop_reason, StopReason::EndTurn);
+            state.turn_input(&UserPrompt::text("second")).rounds
+        },
+    )
+    .await;
+
+    let kinds: Vec<&'static str> = notifications
+        .iter()
+        .map(|notification| match &notification.update {
+            SessionUpdate::AgentMessageChunk(_) => "message",
+            SessionUpdate::AvailableCommandsUpdate(_) => "commands",
+            _ => "other",
+        })
+        .collect();
+    assert_eq!(kinds, vec!["commands", "message"]);
+    assert_eq!(next_rounds.len(), 1);
+    assert_eq!(next_rounds[0].0, 1);
+    assert_eq!(next_rounds[0].1.model(), "openai/gpt-6.2-sol");
+}
+
+#[tokio::test]
+async fn switching_models_drops_earlier_rounds_even_when_returning_to_the_first_model() {
+    let engine = Arc::new(ScriptedEngine::new(vec![
+        StreamPart::ModelRound(agent_loop::ModelRound {
+            model: "anthropic/claude-sonnet-5-5".to_owned(),
+            reasoning: Vec::new(),
+        }),
+        StreamPart::Content("done".into()),
+    ]));
+
+    let (_notifications, _config_options, (before_switch, after_return)) = with_admission(
+        Arc::clone(&engine),
+        Arc::new(DisabledAiAdmissionService),
+        async |connection, session, state| {
+            let response = connection
+                .send_request(text_prompt(&session, "first"))
+                .block_task()
+                .await
+                .expect("turn 1 should complete");
+            assert_eq!(response.stop_reason, StopReason::EndTurn);
+            let before_switch = state.turn_input(&UserPrompt::text("next")).rounds.len();
+
+            // Switching A -> B -> A must drop A's pre-switch rounds.
+            state.set_model("other-model".to_owned());
+            state.set_model("anthropic/claude-sonnet-5-5".to_owned());
+            let after_return = state.turn_input(&UserPrompt::text("next")).rounds.len();
+            (before_switch, after_return)
+        },
+    )
+    .await;
+
+    assert_eq!(before_switch, 1);
+    assert_eq!(after_return, 0);
+}
+
+#[tokio::test]
+async fn compaction_drops_tail_rounds_and_advances_history_generation() {
+    let mut engine = CondensingEngine::new();
+    engine.turns = ScriptedEngine::new(vec![
+        StreamPart::ModelRound(agent_loop::ModelRound {
+            model: "other-model".to_owned(),
+            reasoning: Vec::new(),
+        }),
+        StreamPart::Content("ok".into()),
+    ]);
+    let engine = Arc::new(engine);
+
+    let recorded = with_summaries(Arc::clone(&engine), async |connection, session, state| {
+        use_model(&state, "other-model");
+        let gen_before = state
+            .turn_input(&UserPrompt::text("start"))
+            .history_generation;
+        for _ in 0..7 {
+            prompt(&connection, &session, &big(36_000)).await;
+        }
+        summary_settled(&state).await;
+
+        let after_compaction = state.turn_input(&UserPrompt::text("next"));
+        let retained_has_rounds = !after_compaction.rounds.is_empty();
+        let gen_after_compaction = after_compaction.history_generation;
+
+        state.bind_acp_session(SessionId::new("fresh-acp-session"), false);
+        let gen_after_clear = state
+            .turn_input(&UserPrompt::text("next"))
+            .history_generation;
+
+        (
+            gen_before,
+            retained_has_rounds,
+            gen_after_compaction,
+            gen_after_clear,
+        )
+    })
+    .await;
+
+    let (gen_before, retained_has_rounds, gen_after_compaction, gen_after_clear) = recorded.out;
+    assert!(!retained_has_rounds);
+    assert_eq!(gen_after_compaction, gen_before + 1);
+    assert_eq!(gen_after_clear, gen_after_compaction + 1);
+}
+
+#[tokio::test]
+async fn auto_routing_across_models_drops_pre_switch_rounds() {
+    struct AutoSequenceEngine {
+        scripts: std::sync::Mutex<std::collections::VecDeque<Vec<StreamPart>>>,
+    }
+
+    impl TurnEngine for AutoSequenceEngine {
+        fn supported_models(&self) -> &[&str] {
+            crate::testing::TEST_MODELS
+        }
+
+        fn run_turn(
+            &self,
+            _request: TurnRequest,
+        ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent_loop::AgentError>> {
+            let script = self
+                .scripts
+                .lock()
+                .expect("scripts lock")
+                .pop_front()
+                .unwrap_or_default();
+            let (parts, receiver) = tokio::sync::mpsc::channel(script.len().max(1));
+            tokio::spawn(async move {
+                for part in script {
+                    if parts.send(Ok(part)).await.is_err() {
+                        break;
+                    }
+                }
+            });
+            receiver
+        }
+    }
+
+    let round = |model: &str| {
+        StreamPart::ModelRound(agent_loop::ModelRound {
+            model: model.to_owned(),
+            reasoning: Vec::new(),
+        })
+    };
+    // Auto keeps state.model == "auto" while resolving A -> B -> A -> Gemini.
+    let engine = Arc::new(AutoSequenceEngine {
+        scripts: std::sync::Mutex::new(std::collections::VecDeque::from([
+            vec![
+                round("openai/gpt-6.2-sol"),
+                StreamPart::Content("one".into()),
+            ],
+            vec![
+                round("anthropic/claude-opus-4-6"),
+                StreamPart::Content("two".into()),
+            ],
+            vec![
+                round("openai/gpt-6.2-sol"),
+                StreamPart::Content("three".into()),
+            ],
+            // Gemini emits no ModelRound.
+            vec![StreamPart::Content("four".into())],
+        ])),
+    });
+
+    let (_notifications, _config_options, snapshots) = with_admission(
+        Arc::clone(&engine),
+        Arc::new(DisabledAiAdmissionService),
+        async |connection, session, state| {
+            use_model(&state, crate::models::AUTO_MODEL);
+            let snapshot = |state: &AgentState| -> Vec<(usize, String)> {
+                state
+                    .turn_input(&UserPrompt::text("probe"))
+                    .rounds
+                    .into_iter()
+                    .map(|(at, rounds)| (at, rounds.model().to_owned()))
+                    .collect()
+            };
+
+            prompt(&connection, &session, "t1").await;
+            let after_t1 = snapshot(&state);
+            prompt(&connection, &session, "t2").await;
+            let after_t2 = snapshot(&state);
+            prompt(&connection, &session, "t3").await;
+            let after_t3 = snapshot(&state);
+            prompt(&connection, &session, "t4").await;
+            let after_t4 = snapshot(&state);
+            (after_t1, after_t2, after_t3, after_t4)
+        },
+    )
+    .await;
+
+    let (after_t1, after_t2, after_t3, after_t4) = snapshots;
+    assert_eq!(after_t1, vec![(1, "openai/gpt-6.2-sol".to_owned())]);
+    // Switching to B dropped A's turn-1 rounds.
+    assert_eq!(after_t2, vec![(3, "anthropic/claude-opus-4-6".to_owned())]);
+    // Returning to A dropped B's rounds and kept only A's new turn-3 rounds.
+    assert_eq!(after_t3, vec![(5, "openai/gpt-6.2-sol".to_owned())]);
+    // A Gemini turn (no rounds) cleared A's rounds so a later return to A never replays them.
+    assert!(after_t4.is_empty());
+}
+
+#[tokio::test]
+async fn a_turn_finishing_after_history_generation_advances_skips_storing_stale_rounds() {
+    struct GatedEngine {
+        started: Arc<tokio::sync::Notify>,
+        release: Arc<tokio::sync::Notify>,
+    }
+
+    impl TurnEngine for GatedEngine {
+        fn supported_models(&self) -> &[&str] {
+            crate::testing::TEST_MODELS
+        }
+
+        fn run_turn(
+            &self,
+            _request: TurnRequest,
+        ) -> tokio::sync::mpsc::Receiver<Result<StreamPart, agent_loop::AgentError>> {
+            let started = Arc::clone(&self.started);
+            let release = Arc::clone(&self.release);
+            let (parts, receiver) = tokio::sync::mpsc::channel(4);
+            tokio::spawn(async move {
+                started.notify_one();
+                release.notified().await;
+                let _ = parts
+                    .send(Ok(StreamPart::ModelRound(agent_loop::ModelRound {
+                        model: "anthropic/claude-sonnet-5-5".to_owned(),
+                        reasoning: Vec::new(),
+                    })))
+                    .await;
+                let _ = parts
+                    .send(Ok(StreamPart::Content("mid-compaction reply".into())))
+                    .await;
+            });
+            receiver
+        }
+    }
+
+    let started = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    let engine = Arc::new(GatedEngine {
+        started: Arc::clone(&started),
+        release: Arc::clone(&release),
+    });
+
+    let (_notifications, _config_options, (visible_reply_committed, next_rounds)) = with_admission(
+        Arc::clone(&engine),
+        Arc::new(DisabledAiAdmissionService),
+        async |connection, session, state| {
+            let started = Arc::clone(&started);
+            let release = Arc::clone(&release);
+            let state_for_compaction = Arc::clone(&state);
+            let advance = tokio::spawn(async move {
+                started.notified().await;
+                // Simulate background compaction committing mid-turn.
+                if let Some(mut entry) = state_for_compaction
+                    .store
+                    .get_mut(&state_for_compaction.session_id)
+                {
+                    entry.history_generation = entry.history_generation.wrapping_add(1);
+                }
+                release.notify_one();
+            });
+
+            let response = connection
+                .send_request(text_prompt(&session, "during compaction"))
+                .block_task()
+                .await
+                .expect("the prompt should complete");
+            assert_eq!(response.stop_reason, StopReason::EndTurn);
+            advance.await.expect("compaction task should finish");
+
+            let visible_reply_committed = state
+                .store
+                .get(&state.session_id)
+                .expect("session exists")
+                .history
+                .iter()
+                .any(|entry| {
+                    matches!(
+                        entry,
+                        HistoryEntry::Assistant(parts)
+                            if parts.iter().any(|part| matches!(
+                                part,
+                                AssistantMessagePart::Text { text } if text == "mid-compaction reply"
+                            ))
+                    )
+                });
+            let next_rounds = state.turn_input(&UserPrompt::text("after")).rounds;
+            (visible_reply_committed, next_rounds)
+        },
+    )
+    .await;
+
+    assert!(visible_reply_committed);
+    assert!(next_rounds.is_empty());
+}
