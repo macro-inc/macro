@@ -24,6 +24,7 @@ TSDoc is agent-facing. Endpoint wrappers: `add-sdk-endpoint` and
   `bun run generate && bunx vitest run -u` in `../sdk-mcp`.
 
 ## Gotchas
+- Database `read()` runs SELECTs only.
 - Task dependency methods send authored handle deltas, never read-and-replace lists;
   removals need blocked-task Edit, new blockers View, changed dependents Edit.
 - Invoke the generator CLI once; imported config arrays multiply jobs on merge.

@@ -7,7 +7,9 @@ Family guide: [`entity_access`](../AGENTS.md).
 
 - `src/pg_access_repo.rs`: `PgAccessRepository`. Form Edit/Owner grants Edit
   on the backing database; form View grants database View only when that form
-  shares its responses.
+  shares its responses. Artifact grants derive backing-database access while the
+  artifact is live: Edit/Owner as Edit, View/Comment as View. Link shares add
+  no grant. Keep database, row, and Soup lookups in sync.
 - `src/pg_access_repo/queries/`: one module per entity kind.
 - `src/pg_explain_access_repo.rs`: `PgExplainAccessRepository` behind feature
   `explain_binary`, used by [`entity_access_cli`](../cli/AGENTS.md).

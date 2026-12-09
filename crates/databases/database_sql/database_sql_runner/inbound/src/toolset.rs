@@ -157,6 +157,7 @@ fn sql_error(error: SqlError) -> ToolCallError {
         SqlError::ChartColumnNotReturned { .. } | SqlError::ChartValueNotNumeric { .. } => format!(
             "{error}. Name chart columns as the SELECT names its results, with AS for an aggregate."
         ),
+        SqlError::NotARead => format!("{error}. Run writes with QueryDatabase."),
         SqlError::SavedQueryNotSelect => format!(
             "{error}. Save the SELECT that answers the question; make changes with QueryDatabase."
         ),

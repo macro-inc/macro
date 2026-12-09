@@ -282,10 +282,10 @@ scopes start from them:
 | Can view | `artifact_view` | `dry_run` | Reads only. |
 | Can use, Can edit, Owner | `artifact_use` | `no_send` | Changes too, except what reaches someone else, and except permanent deletes. |
 
-The lists behind those scopes name requests, not SDK methods, and tests
-hold them to the SDK's catalog, so a new SDK call cannot be left
-unclassified. This is why the rules do not rest on the SDK's own read,
-write and send marks. See [One credential](#one-credential).
+The lists behind those scopes name requests. Tests compare read-only scope
+coverage with the SDK catalog and audit calls identified as sends or deletes.
+New writes outside those checks need a scope review. See
+[One credential](#one-credential).
 
 ### What it can touch
 
@@ -626,16 +626,14 @@ or a shared read. `agent_session_tool_standing_approval` is the precedent.
 ### Running a shared read
 
 A shared read is a saved query (`database_queries`). Rows there are
-immutable and have no sharing of their own. Today nothing runs a saved
-query by id on the server: the browser fetches the SQL and runs it with the
-viewer's access. And the SQL service reads every database its caller can
-open, with the named database only winning unqualified table names.
+immutable and have no sharing of their own. The database SQL service can
+run a saved query by id as a given person, with a View-only catalog for the
+saved query's own database. The ordinary SQL path reads every database
+the caller can open, with the named database used for unqualified tables.
 
-The database SQL service gains a method to run a saved query by id as a
-given person. Build the catalog from every database covered by the live
-approval, so the query can join approved databases. Cap access at View
-(`ViewOnlyAccess` exists for this). That is a database feature, usable
-outside artifacts.
+The shared-read phase extends the saved-query catalog to every database
+covered by the live approval, so the query can join approved databases.
+The catalog keeps the View cap.
 
 The result is the same for every viewer, so it is stored in
 `artifact_shared_results` and refreshed on a schedule, on demand, or when
@@ -672,12 +670,12 @@ follows the form:
 | Can edit | Edit | Derived access |
 
 - **Derived access** is not a table. For forms it is one arm of a SQL
-  `UNION`, repeated in the seven queries that answer "what can this person
+  `UNION`, shared by the queries that answer "what can this person
   do with this database": the database access queries in
-  `crates/entity_access`, the row access queries, and Soup's row reads. The
-  artifact arm joins `artifacts.database_id` to the grants on the artifact
-  document and stops when the artifact is trashed. A link grants nothing
-  here, so a visitor never reads the database.
+  `crates/entities/access/entity_access`, the row access queries, and Soup's
+  row reads. The artifact arm joins `artifacts.database_id` to the grants
+  on the artifact document and stops when the artifact is trashed. A link
+  grants nothing here, so a visitor never reads the database.
 - **Row changes at "Can use"** go to the artifact, which accepts the same
   batch of operations a database does, refuses every operation that is not
   a row insert, update or delete, and applies the rest with an internal
@@ -956,7 +954,7 @@ Each step is useful by itself and ships behind the artifacts feature flag.
 4. **Its own database.** The `artifacts` table, derived access, row changes
    at "Can use", and a channel post granting "Can use". Delivers internal
    tools.
-5. **Shared reads.** Running a saved query by id, grants, stored results,
+5. **Shared reads.** Connect saved-query execution to grants, stored results,
    the owner's approval and the Access tab.
 6. **Public links,** once the requirements under [Outside the
    organization](#outside-the-organization) are met.
@@ -971,16 +969,14 @@ Known gaps in the code:
   so a page could carry data out through it, and so can a background run
   today (`POST /unfurl/bulk` is a read in every scope). Either the frame
   refuses it for pages or the service learns to refuse scoped credentials.
-- The database SQL route runs reads and writes behind one request, so a
-  reads-only scope refuses it. A page at "Can view" needs a read-only form
-  of it.
+- The runtime must use `POST /databases/query/read` for a page at
+  "Can view". The generic SQL route also accepts writes.
 - Starting an agent session is refused by both scopes. The exception that
   lets a page start one has to say what the session may do.
 - Reviews belong to an agent session and cover email, calendar events and
   imports. A review a page starts has no session to belong to.
-- Saved queries cannot be run by id on the server, and database SQL reaches
-  every database its caller can open. See [Running a shared
-  read](#running-a-shared-read).
+- Shared reads need to pass the databases covered by a live approval to the
+  saved-query catalog. See [Running a shared read](#running-a-shared-read).
 - The frame's network policy does not cover every way a page can reach
   out. WebRTC is outside it.
 - Databases have no level that changes rows but not structure, so row

@@ -10,6 +10,7 @@ mod ops;
 mod project_creation;
 mod reads;
 mod references;
+mod row_ops;
 mod saved_queries;
 mod sharing;
 mod storage;
@@ -816,14 +817,18 @@ where
         self.convert_values(receipt, table_id, column_id, to).await
     }
 
-    #[tracing::instrument(skip(self, receipt, viewer, batch), fields(ops = batch.ops.len()), err)]
+    #[tracing::instrument(skip_all, fields(ops = batch.ops.len(), error_kind = tracing::field::Empty))]
     async fn apply_ops(
         &self,
         receipt: EntityAccessReceipt<EditAccessLevel>,
         viewer: Viewer,
         batch: OpBatch,
     ) -> Result<Vec<databases_types::OpResult>, DatabaseError> {
-        self.apply_database_ops(receipt, viewer, batch).await
+        self.apply_database_ops(receipt, viewer, batch)
+            .await
+            .inspect_err(|error| {
+                tracing::Span::current().record("error_kind", error.kind());
+            })
     }
 
     #[tracing::instrument(skip(self, receipt, viewer, batch), err)]

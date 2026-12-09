@@ -428,6 +428,14 @@ fn a_page_that_can_view_reads_as_a_dry_run_does() {
     assert!(!SessionScope::ArtifactView.allows_sharing());
 }
 
+#[test]
+fn read_only_scopes_can_query_through_the_read_route() {
+    for scope in [SessionScope::DryRun, SessionScope::ArtifactView] {
+        assert!(scope.allows("POST", "/dss/v1/databases/query/read"));
+        assert!(!scope.allows("POST", "/dss/v1/databases/query"));
+    }
+}
+
 /// A page at "Can use" changes what a run that sends nothing may, and may
 /// move things to the trash, but is refused every send and every delete that
 /// can't be undone, under any service prefix and API version.

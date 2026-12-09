@@ -810,6 +810,7 @@ impl Modify for StableTags {
         project_inbound::axum_router::appearance::set_initiative_appearance,
         // databases
         database_sql_runner_inbound::axum_router::query_databases_handler,
+        database_sql_runner_inbound::axum_router::read_databases_handler,
         databases_inbound::axum_router::list_databases_handler,
         databases_inbound::starter_router::ensure_starter_handler,
         databases_inbound::axum_router::create_database_handler,

@@ -22,6 +22,10 @@ The domain: models, ports and services. No I/O. Family guide: [`databases`](../A
 
 ## Scope
 
+`DatabaseRowWrites::apply_row_ops` takes an internal Edit receipt from a host that
+authorizes through its own entity. It rejects the whole batch unless every op is
+a row insert, update or delete.
+
 - Owns models, typed operation planning, journal/undo policy, and access ports.
 - Event contracts come from `macro_event_broker_core`.
 - `cell_has_value` is the shared pure required-column predicate.
