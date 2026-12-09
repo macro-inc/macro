@@ -43,6 +43,9 @@ pub enum ImagesCommandLine {
         /// Who publishes it (a workflow run's URL, or your name).
         #[arg(long)]
         by: Actor,
+        /// Skip the typed confirmation.
+        #[arg(long)]
+        yes: bool,
     },
     /// Wait until a published image is staged on every admitting host, so
     /// it may be set desired; fails if it is not published or the wait
@@ -189,7 +192,9 @@ pub async fn run(command: ImagesCommandLine, context: Context) -> Outcome {
             version,
             manifest,
             by,
+            yes,
         } => {
+            confirm::confirmed(context.env, yes, "Publish this image", version.as_str())?;
             let outcome = images(&control_plane, publish(version, &manifest, by)?).await?;
             context.print(&outcome, human)
         }
@@ -212,6 +217,7 @@ pub async fn run(command: ImagesCommandLine, context: Context) -> Outcome {
             by,
             yes,
         } => {
+            confirm::require_terminal(yes)?;
             let expected = match expected {
                 Some(Expected(expected)) => expected,
                 None => match images(&control_plane, ImagesCommand::Status {}).await? {
@@ -226,6 +232,7 @@ pub async fn run(command: ImagesCommandLine, context: Context) -> Outcome {
                 .as_ref()
                 .map_or_else(|| "unset".to_owned(), ToString::to_string);
             confirm::confirmed(
+                context.env,
                 yes,
                 &format!("Move every {family} computer from {from} to {version}"),
                 version.as_str(),
