@@ -289,13 +289,10 @@ impl<R: PipelineRepo> StorageRowProjection for CompanyActivity<'_, R> {
             return Ok(HashMap::new());
         }
         let mut seen = std::collections::HashSet::with_capacity(referenced.len());
-        let mut distinct = Vec::new();
+        let mut distinct = Vec::with_capacity(referenced.len());
         for &(_, id) in &referenced {
             if seen.insert(id) {
                 distinct.push(id);
-                if distinct.len() >= super::MAX_SORT_RANK_RECORDS {
-                    break;
-                }
             }
         }
         let by_record = self

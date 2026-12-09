@@ -1523,3 +1523,173 @@ async fn contact_column_sorts_by_name_then_email_and_sorts_unreadable_last(pool:
         ]
     );
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn company_column_sorts_every_record_beyond_five_thousand_distinct_entries(pool: PgPool) {
+    let (s, _, a, team, _) = fixture(&pool).await;
+    let p = create(&s, team, PipelineRecordType::Company).await;
+
+    let mut company_ids = Vec::with_capacity(5_005);
+    let mut company_names = Vec::with_capacity(5_005);
+    for index in 1..=5_000 {
+        company_ids.push(Uuid::now_v7());
+        company_names.push(format!("Zeta {index:04}"));
+    }
+    for index in 1..=5 {
+        company_ids.push(Uuid::now_v7());
+        company_names.push(format!("Alpha {index:04}"));
+    }
+
+    sqlx::query!(
+        "INSERT INTO crm_companies (id, team_id, custom_name, first_interaction, last_interaction)
+         SELECT id, $1, name, now(), now()
+         FROM UNNEST($2::uuid[], $3::text[]) AS seeded(id, name)",
+        team,
+        &company_ids,
+        &company_names,
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+
+    let to_cells = |ids: &[Uuid]| -> Vec<Vec<CellWrite>> {
+        ids.iter()
+            .map(|company_id| {
+                vec![CellWrite {
+                    column: p.primary_column_id,
+                    value: CellValue::Entities(vec![EntityRef {
+                        entity_type: EntityKind::Company,
+                        entity_id: company_id.to_string(),
+                    }]),
+                }]
+            })
+            .collect()
+    };
+    let zeta_results = write(
+        &s,
+        &a,
+        &p,
+        vec![DatabaseOp::Rows {
+            table: p.table_id,
+            change: RowsChange::Insert {
+                rows: to_cells(&company_ids[..5_000]),
+                ids: None,
+            },
+        }],
+    )
+    .await
+    .unwrap();
+    let zeta_rows: Vec<RowId> = match &zeta_results[0] {
+        OpResult::Rows {
+            change: RowsResult::Inserted { rows },
+            ..
+        } => rows.clone(),
+        other => panic!("expected inserted rows, got {other:?}"),
+    };
+    // Ensure Alpha row UUIDv7 timestamps sort strictly after all 5,000 Zeta rows
+    // in `storage_row_page`'s `ORDER BY id` scan.
+    tokio::time::sleep(std::time::Duration::from_millis(2)).await;
+    let alpha_results = write(
+        &s,
+        &a,
+        &p,
+        vec![DatabaseOp::Rows {
+            table: p.table_id,
+            change: RowsChange::Insert {
+                rows: to_cells(&company_ids[5_000..]),
+                ids: None,
+            },
+        }],
+    )
+    .await
+    .unwrap();
+    let alpha_rows: Vec<RowId> = match &alpha_results[0] {
+        OpResult::Rows {
+            change: RowsResult::Inserted { rows },
+            ..
+        } => rows.clone(),
+        other => panic!("expected inserted rows, got {other:?}"),
+    };
+    assert_eq!(zeta_rows.len(), 5_000);
+    assert_eq!(alpha_rows.len(), 5);
+    assert!(
+        alpha_rows[0] > *zeta_rows.iter().max().unwrap(),
+        "alpha rows must scan after the first 5,000 rows"
+    );
+
+    let asc_query = json!({"sort":[{"column":p.primary_column_id,"direction":"ascending"}]});
+    let asc_first_page = query(&s, &a, &p, json!({"query": asc_query})).await;
+    assert_eq!(asc_first_page.rows.len(), 500);
+    let expected_first_page: Vec<RowId> = alpha_rows
+        .iter()
+        .chain(zeta_rows[..495].iter())
+        .copied()
+        .collect();
+    assert_eq!(
+        asc_first_page
+            .rows
+            .iter()
+            .map(|row| row.row_id)
+            .collect::<Vec<_>>(),
+        expected_first_page
+    );
+
+    let asc_tail = query(
+        &s,
+        &a,
+        &p,
+        json!({"after": zeta_rows[4_994], "query": asc_query}),
+    )
+    .await;
+    assert_eq!(
+        asc_tail
+            .rows
+            .iter()
+            .map(|row| row.row_id)
+            .collect::<Vec<_>>(),
+        zeta_rows[4_995..].to_vec()
+    );
+    assert_eq!(asc_tail.next, None);
+
+    let desc_query = json!({"sort":[{"column":p.primary_column_id,"direction":"descending"}]});
+    let desc_first_page = query(&s, &a, &p, json!({"query": desc_query})).await;
+    assert_eq!(desc_first_page.rows.len(), 500);
+    let expected_desc_first: Vec<RowId> = zeta_rows[4_500..].iter().rev().copied().collect();
+    assert_eq!(
+        desc_first_page
+            .rows
+            .iter()
+            .map(|row| row.row_id)
+            .collect::<Vec<_>>(),
+        expected_desc_first
+    );
+
+    let desc_tail = query(
+        &s,
+        &a,
+        &p,
+        json!({"after": zeta_rows[0], "query": desc_query}),
+    )
+    .await;
+    let expected_desc_tail: Vec<RowId> = alpha_rows.iter().rev().copied().collect();
+    assert_eq!(
+        desc_tail
+            .rows
+            .iter()
+            .map(|row| row.row_id)
+            .collect::<Vec<_>>(),
+        expected_desc_tail
+    );
+    assert_eq!(desc_tail.next, None);
+
+    let ranks = s
+        .record_sort_ranks(
+            access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+            &company_ids,
+        )
+        .await
+        .unwrap();
+    assert_eq!(ranks.len(), 5_005);
+    assert_eq!(ranks.get(&company_ids[5_000]), Some(&1));
+    assert_eq!(ranks.get(&company_ids[4_999]), Some(&5_005));
+}

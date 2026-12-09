@@ -413,9 +413,6 @@ impl PipelineError {
     }
 }
 
-/// Most distinct records ranked in one pipeline record-column sort query.
-pub const MAX_SORT_RANK_RECORDS: usize = super::pipeline_workflows::MAX_SCANNED_ROWS;
-
 /// Persistence contract. Transactions and grant writes belong to the adapter.
 pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
     /// Adapter error.
@@ -809,8 +806,8 @@ pub trait PipelineService: Send + Sync + 'static {
         rows: &[&StorageRow],
     ) -> impl Future<Output = Result<Vec<PipelineRecord>, PipelineError>> + Send;
     /// Ascending 1-based display-name ranks for readable named records among
-    /// `records` (at most [`MAX_SORT_RANK_RECORDS`]), using
-    /// [`Self::record_previews`]'s visibility and ICU case-insensitive collation.
+    /// `records`, using [`Self::record_previews`]'s visibility and ICU
+    /// case-insensitive collation.
     fn record_sort_ranks(
         &self,
         _receipt: EntityAccessReceipt<ViewAccessLevel>,
@@ -2240,9 +2237,8 @@ where
             return Ok(HashMap::new());
         }
         let viewer = actor(&receipt)?;
-        let capped = &records[..records.len().min(MAX_SORT_RANK_RECORDS)];
         self.repo
-            .record_sort_ranks(record_type, viewer.as_ref(), capped)
+            .record_sort_ranks(record_type, viewer.as_ref(), records)
             .await
             .map_err(storage)
     }

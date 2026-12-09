@@ -591,9 +591,6 @@ where
         viewer: &str,
         records: &[Uuid],
     ) -> Result<std::collections::HashMap<Uuid, u64>, Self::Error> {
-        let records = &records[..records
-            .len()
-            .min(crm_core::pipelines::MAX_SORT_RANK_RECORDS)];
         if records.is_empty() {
             return Ok(std::collections::HashMap::new());
         }
