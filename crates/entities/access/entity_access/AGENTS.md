@@ -7,7 +7,7 @@ Grant writes: `entity_access_management`; raw queries: `entity_access_db_utils`.
 - New kind: `AccessRepository::get_<entity>_access` →
   `core/src/service.rs` → `outbound/src/pg_access_repo.rs`. If its users are exactly
   its `entity_access` grants, list it in `GRANT_AUDIENCE_KINDS` for bulk lookups.
-- Debug: `cargo run -p entity_access_outbound --bin explain_access --features explain_binary`.
+- Debug: `cargo run -p entity_access_cli --bin explain_access` ([`cli`](cli/AGENTS.md)).
 
 ## Checks
 
