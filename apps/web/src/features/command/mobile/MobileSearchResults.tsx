@@ -33,6 +33,8 @@ import { StaticMarkdownContext } from '@core/component/LexicalMarkdown/component
 import { toast } from '@core/component/Toast/Toast';
 import type { Bucket, QuickAccessItem } from '@core/context/quickAccess';
 import { useIsAuthenticated, useUserId } from '@core/context/user';
+import { deepEqual } from '@core/util/compareUtils';
+import { debouncedDependent } from '@core/util/debounce';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { useOpenDirectMessage } from '@core/util/open-direct-message';
 import { isTransientRequestError } from '@core/util/request-error';
@@ -145,6 +147,13 @@ export function channelNameSearch(search: NameSearch): NameSearch {
   return name === undefined ? search : { query: name, category: 'channels' };
 }
 
+/** How long typing pauses before the name results follow the field. Ranking
+ * and listing them, and the cache and contact reads they start, cost more
+ * than a keystroke can carry on a phone, so the field echoes each key first.
+ * Longer than the gap between keys in steady typing, so that typing skips the
+ * search instead of running it after every key. */
+export const NAME_SEARCH_DEBOUNCE_MS = 250;
+
 const NAME_ROW_WIDTHS: readonly SkeletonWidth[] = [
   '3/5',
   '2/5',
@@ -173,6 +182,9 @@ function MobileSearchRowsSkeleton(props: { label: string }) {
 function MobileNameResults(props: {
   session: MobileSearchSession;
   accountId: string;
+  /** What the field asks for now; the search below follows it once typing
+   * pauses. */
+  shown: Accessor<NameSearch>;
   query: Accessor<string>;
   category: Accessor<EntitySearchCategory>;
   leaveOut: Accessor<readonly Bucket[] | undefined>;
@@ -328,8 +340,8 @@ function MobileNameResults(props: {
       <Show
         when={
           state.query().trim() &&
-          props.query().trim() &&
-          category() !== 'projects'
+          props.shown().query.trim() &&
+          props.shown().category !== 'projects'
         }
       >
         <div
@@ -339,7 +351,7 @@ function MobileNameResults(props: {
         >
           <CommandMenuListItem
             class="min-h-11"
-            onClick={() => state.searchFullText(category())}
+            onClick={() => state.searchFullText(props.shown().category)}
           >
             <span class="truncate">
               {t('commandMenu.searchFullTextFor', {
@@ -717,13 +729,32 @@ export function MobileSearchResults() {
                         (last: NameSearch) => names() || last,
                         untrack(search)
                       );
+                      // The search follows typed words once typing pauses;
+                      // a change that keeps the words (a category pill, a
+                      // finished `type:`) or clears them applies at once.
+                      const settledQuery = debouncedDependent(
+                        () => current().query,
+                        NAME_SEARCH_DEBOUNCE_MS
+                      );
+                      const searched = createMemo(
+                        (last: NameSearch) => {
+                          const now = current();
+                          return now.query === settledQuery() ||
+                            !now.query.trim()
+                            ? now
+                            : last;
+                        },
+                        untrack(current),
+                        { equals: deepEqual }
+                      );
                       return (
                         <MobileNameResults
                           session={session}
                           accountId={id}
-                          query={() => current().query}
-                          category={() => current().category}
-                          leaveOut={() => current().leaveOut}
+                          shown={current}
+                          query={() => searched().query}
+                          category={() => searched().category}
+                          leaveOut={() => searched().leaveOut}
                         />
                       );
                     }}
