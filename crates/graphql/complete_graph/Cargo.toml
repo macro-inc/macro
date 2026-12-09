@@ -91,6 +91,11 @@ serde = { workspace = true }
 uuid = { workspace = true }
 time_tracking_core = {workspace = true, default-features = false}
 crm_core = {workspace = true,  default-features = false}
+call_core = { workspace = true }
+channels_core = { workspace = true, features = ["list"] }
+foreign_entity_core = { workspace = true }
+frecency_core = { workspace = true }
+github_pull_requests_core = { workspace = true }
 database_sql_runner_core = {workspace = true, default-features = false}
 attention_feed_core = {workspace = true,  default-features = false}
 attention_feed_inbound = {workspace = true,  default-features = false}
