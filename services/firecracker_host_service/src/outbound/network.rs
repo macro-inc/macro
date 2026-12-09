@@ -9,10 +9,12 @@
 //! drops guest traffic to the host, to other guests, to private and
 //! link-local ranges (GCP metadata included; MMDS is answered by Firecracker
 //! inside the netns), to the tailnet except the configured control plane,
-//! IPv6 and SMTP, and admits the API port only from the configured sources.
-//! Every rule matches the agent's own interfaces or port: the host's own
-//! traffic (its DNS through the metadata server, Incus's dnsmasq) is never
-//! filtered here.
+//! IPv6 and SMTP, clamps forwarded TCP MSS to the route MTU in both
+//! directions on guest veths so 1500-byte guest interfaces work over
+//! lower-MTU uplinks and tunnels, and admits the API port only from the
+//! configured sources. Every rule matches the agent's own interfaces or
+//! port: the host's own traffic (its DNS through the metadata server,
+//! Incus's dnsmasq) is never filtered here.
 
 use std::net::Ipv4Addr;
 use std::path::Path;
@@ -222,6 +224,15 @@ table inet {prefix} {{
     # Errors only (path MTU discovery): guests get no echo from the host.
     meta l4proto icmp icmp type {{ destination-unreachable, time-exceeded }} accept
     counter drop
+  }}
+
+  chain forward_mss {{
+    type filter hook forward priority mangle; policy accept;
+    # Guests have a 1500-byte MTU; clamp SYN and SYN-ACK MSS to the path's
+    # route MTU so large packets do not stall behind lower-MTU uplinks or
+    # tunnels when ICMP Fragmentation Needed is blocked upstream.
+    iifname "{veths}" tcp flags syn / syn,rst tcp option maxseg size set rt mtu
+    oifname "{veths}" tcp flags syn / syn,rst tcp option maxseg size set rt mtu
   }}
 
   chain forward {{
