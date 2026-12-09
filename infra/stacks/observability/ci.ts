@@ -25,7 +25,7 @@ export function createCiTelemetryRole(secretArn: string) {
               StringEquals: {
                 'token.actions.githubusercontent.com:aud': 'sts.amazonaws.com',
                 'token.actions.githubusercontent.com:sub':
-                  'repo:macro-inc/macro:ref:refs/heads/main',
+                  'repo:macro-inc/macro-internal:ref:refs/heads/main',
               },
             },
           },

@@ -32,7 +32,7 @@ Push first, then ask for the run:
 
 ```sh
 gh pr create --title "..." --body-file body.md --label run-ci         # a new PR
-gh api repos/macro-inc/macro/issues/<pr>/labels -f "labels[]=run-ci"  # after a push
+gh api repos/macro-inc/macro-internal/issues/<pr>/labels -f "labels[]=run-ci"  # after a push
 ```
 
 `gh pr edit <pr> --add-label run-ci` does the same on a recent gh; older
@@ -49,7 +49,7 @@ releases fail on a Projects (classic) error before adding the label.
   base retargeting while a PR belongs to a native stack. If the gate stays
   unrequested, report the CI blocker instead of unstacking or rewriting history.
 - A non-native stacked PR whose label starts no run can temporarily target `main`
-  (`gh api -X PATCH repos/macro-inc/macro/pulls/<pr> -f base=main`). Wait until
+  (`gh api -X PATCH repos/macro-inc/macro-internal/pulls/<pr> -f base=main`). Wait until
   its base is `main` and it is `MERGEABLE`, then remove and re-add `run-ci`.
   Restore its parent base after the gate finishes. Do not merge it while it
   targets `main`, because that diff includes the parent layer.

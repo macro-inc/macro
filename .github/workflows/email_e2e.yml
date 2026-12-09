@@ -33,7 +33,7 @@ on:
 jobs:
   email-e2e:
     name: Email end-to-end (${{ matrix.partition }}/3)
-    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=sccache-ci
+    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=rust-ci
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
@@ -953,7 +953,7 @@ jobs:
           NODE_SCRIPT
   email-e2e-search:
     name: Email end-to-end (search)
-    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=sccache-ci
+    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=rust-ci
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'
@@ -1949,7 +1949,7 @@ jobs:
   email-e2e-known-bugs:
     if: github.event_name == 'schedule' || inputs.known_bugs == true
     name: Email end-to-end (known bugs)
-    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=sccache-ci
+    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=rust-ci
     env:
       CARGO_PROFILE_DEV_DEBUG: '0'
       CARGO_PROFILE_TEST_DEBUG: '0'

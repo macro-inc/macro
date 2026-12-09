@@ -44,8 +44,15 @@ fn check_job() -> Job {
         .cond(ios().or(label().eq("android-update")))
         .runs_on(runners::Runner::TinyNoCache.to_string())
         .timeout_minutes(10u32)
-        // Write: the job comments on the PR and removes the label.
-        .permissions(Permissions::default().pull_requests(Level::Write))
+        // Write: the job comments on the PR and removes the label. Read: it
+        // lists the release runs and reads the version file at the head, which
+        // a private repository answers only with these.
+        .permissions(
+            Permissions::default()
+                .pull_requests(Level::Write)
+                .actions(Level::Read)
+                .contents(Level::Read),
+        )
         .add_env(("GH_TOKEN", github().token()))
         .add_env(("GH_REPO", github().repository()))
         .add_env(("PR_NUMBER", github().event::<Str>("pull_request.number")))

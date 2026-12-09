@@ -105,7 +105,12 @@ jobs:
           # (a reused, complete workspace needs no unshallowing).
           unshallow=()
           [ "$(git rev-parse --is-shallow-repository)" = true ] && unshallow=(--unshallow)
-          git fetch --quiet --filter=tree:0 "${unshallow[@]}" origin main
+          # The checkout keeps no credential, and a private repository refuses a fetch
+          # without one.
+          auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+          git -c "http.https://github.com/.extraheader=" \
+            -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" \
+            fetch --quiet --filter=tree:0 "${unshallow[@]}" origin main
           git cat-file -e "$SOURCE_SHA^{commit}" 2>/dev/null || fail "source_sha $SOURCE_SHA is not a commit here"
           git merge-base --is-ancestor "$SOURCE_SHA" origin/main || fail "source_sha $SOURCE_SHA is not on main"
           git merge-base --is-ancestor "$TRACE_WIRING" "$SOURCE_SHA" \

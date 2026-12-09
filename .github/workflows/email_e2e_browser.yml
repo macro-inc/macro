@@ -34,7 +34,7 @@ on:
 jobs:
   email-e2e-browser:
     name: Email end-to-end (browser) (${{ matrix.shard }}/3)
-    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=sccache-ci
+    runs-on: namespace-profile-linux-large-build;overrides.cache-tag=rust-ci
     env:
       EMAIL_E2E_SHARD: ${{ matrix.shard }}/3
       CARGO_PROFILE_DEV_DEBUG: '0'
@@ -962,7 +962,7 @@ jobs:
       - email-e2e-browser
     if: '!cancelled()'
     name: Email end-to-end (browser) coverage
-    runs-on: namespace-profile-linux-small;overrides.cache-tag=sccache-ci
+    runs-on: namespace-profile-linux-small;overrides.cache-tag=rust-ci
     timeout-minutes: 15
     steps:
       - name: Checkout

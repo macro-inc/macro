@@ -94,7 +94,7 @@ boundary needs Namespace's restriction of cache updates to `main`.
 A run by hand on a branch (`gh workflow run main_tests.yml --ref <branch>`)
 tests everything on that branch and posts nothing; use it before merging a
 change you expect to break the suites, as you would run them locally. It
-uses the pull requests' caches (`sccache-ci`, `web-ci`), not `main`'s.
+uses the pull requests' caches (`rust-ci`, `web-ci`), not `main`'s.
 
 ### When main tests fail
 

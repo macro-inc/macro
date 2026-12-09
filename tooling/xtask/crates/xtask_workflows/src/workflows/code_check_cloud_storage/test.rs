@@ -235,6 +235,31 @@ fn missing_merge_base_deepens_before_falling_back() {
     assert!(deepen < fallback);
 }
 
+/// A private repository refuses a fetch without a credential, and the
+/// checkout keeps none: a pull request's changed-files step sends the job's
+/// token when it fetches the base branch.
+#[test]
+fn a_pull_request_fetches_its_base_branch_with_the_job_token() {
+    let program = format!(
+        "git init -q\ngit remote add origin \"$TEST_URL\"\n{}",
+        include_str!("../scripts/compute_changed_files.sh")
+    );
+    assert_eq!(
+        steps::test::authorization_sent(&program, &[("GITHUB_BASE_REF", "main")]),
+        [steps::test::TEST_TOKEN_AUTHORIZATION]
+    );
+    for job in [path_check(), doppler_config()] {
+        let job = serde_json::to_value(job).unwrap();
+        let changed = job["steps"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|step| step["name"] == "compute changed files")
+            .expect("changed files step");
+        assert_eq!(changed["env"]["GH_TOKEN"], "${{ github.token }}");
+    }
+}
+
 #[test]
 fn tests_build_dependencies_without_debug_info() {
     let script = include_str!("../scripts/run_tests.sh");

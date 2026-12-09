@@ -422,10 +422,6 @@ printf '%s\n' "$@" | awk '$0 ~ ENVIRON["NATIVE_TREE_EXCLUDE"]'
 /// irrelevant to this transport test.
 #[test]
 fn native_fetches_send_one_authorization_header() {
-    use std::io::{BufRead, BufReader, Write};
-    use std::net::TcpListener;
-    use std::process::Command;
-
     for (source, fetch, persisted, build_environment) in [
         (
             include_str!("../scripts/ios_native_tree.sh"),
@@ -464,40 +460,10 @@ fn native_fetches_send_one_authorization_header() {
             true,
         ),
     ] {
-        let repo = tempfile::tempdir().expect("temporary checkout");
-        let listener = TcpListener::bind("127.0.0.1:0").expect("local HTTP endpoint");
-        let url = format!(
-            "http://{}/",
-            listener.local_addr().expect("endpoint address")
-        );
-        let script = source.replace("https://github.com/", &url);
-        let (sender, receiver) = std::sync::mpsc::channel();
-        std::thread::spawn(move || {
-            let (mut socket, _) = listener.accept().expect("Git HTTP request");
-            socket
-                .set_read_timeout(Some(std::time::Duration::from_secs(10)))
-                .expect("request timeout");
-            let mut headers = Vec::new();
-            for line in BufReader::new(&socket).lines() {
-                let line = line.expect("HTTP request line");
-                if line.is_empty() {
-                    break;
-                }
-                if line.to_ascii_lowercase().starts_with("authorization:") {
-                    headers.push(line);
-                }
-            }
-            socket
-                .write_all(
-                    b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
-                )
-                .expect("reject request after capturing headers");
-            sender.send(headers).expect("send captured headers");
-        });
-        let output = Command::new("bash")
-            .arg("-c")
-            .arg(format!(
-                r#"set -euo pipefail
+        // Keep fixture setup outside the build environment; restore its
+        // library path at the fetch boundary, as the release head guard sees it.
+        let program = format!(
+            r#"set -euo pipefail
 build_library_path=${{LD_LIBRARY_PATH-}}
 unset LD_LIBRARY_PATH
 git init -q
@@ -505,35 +471,22 @@ git remote add origin "$TEST_URL"
 if [[ "$TEST_PERSISTED" == true ]]; then
   git config "http.${{TEST_URL}}.extraheader" "AUTHORIZATION: basic checkout-token"
 fi
-{script}
+{source}
 if [[ "$TEST_BUILD_ENVIRONMENT" == true ]]; then
   export LD_LIBRARY_PATH="$build_library_path"
 fi
 {fetch} HEAD
 "#
-            ))
-            .current_dir(repo.path())
-            // Keep fixture setup outside the build environment; restore its
-            // library path at the fetch boundary, as the release head guard sees it.
-            .env_remove("BASH_ENV")
-            .env("TEST_BUILD_ENVIRONMENT", build_environment.to_string())
-            .env("TEST_URL", &url)
-            .env("TEST_PERSISTED", persisted.to_string())
-            .env("GH_TOKEN", "test-token")
-            .env("GIT_CONFIG_GLOBAL", "/dev/null")
-            .env("GIT_CONFIG_NOSYSTEM", "1")
-            .env("NO_PROXY", "127.0.0.1")
-            .output()
-            .expect("run native tree fetch");
-        assert!(!output.status.success(), "fixture rejects the fetch");
+        );
         assert_eq!(
-            receiver
-                .recv_timeout(std::time::Duration::from_secs(10))
-                .unwrap_or_else(|error| panic!(
-                    "Git must send an HTTP request: {error}; stderr: {}",
-                    String::from_utf8_lossy(&output.stderr)
-                )),
-            ["AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46dGVzdC10b2tlbg=="],
+            steps::test::authorization_sent(
+                &program,
+                &[
+                    ("TEST_BUILD_ENVIRONMENT", &build_environment.to_string()),
+                    ("TEST_PERSISTED", &persisted.to_string()),
+                ],
+            ),
+            [steps::test::TEST_TOKEN_AUTHORIZATION],
             "fetch helper: {fetch}; persisted credentials: {persisted}; build environment: {build_environment}"
         );
     }

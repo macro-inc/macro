@@ -191,7 +191,7 @@ pub(crate) fn path_check_against(base: Option<Expr<Str>>) -> Job {
     };
     let changed_files = match &base {
         Some(base) => compute_changed_files().add_env(("MAIN_TESTS_BASE", base.clone())),
-        None => compute_changed_files(),
+        None => compute_changed_files().add_env(("GH_TOKEN", github().token())),
     };
     // `Main Tests` builds the selector from the tested tree rather than take a
     // build or cargo metadata from the remote cache pull requests write.
@@ -328,7 +328,7 @@ fn doppler_config() -> Job {
         .add_step(steps::checkout_action(false, false).fetch_depth(2))
         // Before the dev shell: its LD_LIBRARY_PATH points the runner's
         // git-remote-https at Nix's glibc, which aborts `git fetch`.
-        .add_step(compute_changed_files())
+        .add_step(compute_changed_files().add_env(("GH_TOKEN", github().token())))
         .add_step(steps::mount_cache_volume())
         .add_step(steps::reuse_cargo_target())
         .add_step(steps::setup_nix_with_seed())
@@ -625,7 +625,8 @@ const FILTERS: &str = indoc::indoc! {r#"
 /// PRs whose merge commit sits on another branch get their history deepened
 /// until it reaches the base branch. If no merge-base turns up, we leave the
 /// list empty, which makes downstream steps fall back to "everything": run all
-/// tests, validate no Doppler bins.
+/// tests, validate no Doppler bins. A pull request's run fetches the base
+/// branch, which needs `GH_TOKEN`.
 fn compute_changed_files() -> Step<Run> {
     Step::new("compute changed files")
         .run(include_str!("scripts/compute_changed_files.sh"))

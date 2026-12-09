@@ -10,7 +10,7 @@ spec:
   project: default
   source:
     path: ./infra/k8s/observability/cluster/manifests/prod/loki
-    repoURL: https://github.com/macro-inc/macro.git
+    repoURL: git@github.com:macro-inc/macro-internal.git
     targetRevision: main
   syncPolicy:
     automated:

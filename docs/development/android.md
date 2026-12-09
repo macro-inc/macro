@@ -418,28 +418,28 @@ attribute.repository_id=assertion.repository_id
 
 Use issuer `https://token.actions.githubusercontent.com`. Restrict the provider's
 attribute condition to the numeric repository and owner IDs (available from
-`gh api repos/macro-inc/macro --jq '{repository: .id, owner: .owner.id}'`)
+`gh api repos/macro-inc/macro-internal --jq '{repository: .id, owner: .owner.id}'`)
 and to the three workflows that run `main`'s copy, each for the events it
 runs on: the manual publisher, the watcher, and `Android Play Publish`
 (`workflow_run` workflows always run from the default branch, so their token
 carries `main`'s ref and subject). Save it as `play-condition.cel`:
 
 ```text
-assertion.repository_id == '1092407718' &&
+assertion.repository_id == '1488978957' &&
 assertion.repository_owner_id == '65687018' &&
 assertion.ref == 'refs/heads/main' &&
-assertion.sub == 'repo:macro-inc/macro:ref:refs/heads/main' &&
+assertion.sub == 'repo:macro-inc/macro-internal:ref:refs/heads/main' &&
 (
   (
-    assertion.workflow_ref == 'macro-inc/macro/.github/workflows/publish-android-play.yml@refs/heads/main' &&
+    assertion.workflow_ref == 'macro-inc/macro-internal/.github/workflows/publish-android-play.yml@refs/heads/main' &&
     assertion.event_name == 'workflow_dispatch'
   ) ||
   (
-    assertion.workflow_ref == 'macro-inc/macro/.github/workflows/android-release-watch.yml@refs/heads/main' &&
+    assertion.workflow_ref == 'macro-inc/macro-internal/.github/workflows/android-release-watch.yml@refs/heads/main' &&
     assertion.event_name in ['schedule', 'workflow_dispatch']
   ) ||
   (
-    assertion.workflow_ref == 'macro-inc/macro/.github/workflows/android-play-publish.yml@refs/heads/main' &&
+    assertion.workflow_ref == 'macro-inc/macro-internal/.github/workflows/android-play-publish.yml@refs/heads/main' &&
     assertion.event_name == 'workflow_run'
   )
 )
@@ -454,7 +454,7 @@ Play; never add a `pull_request` alternative.
 On the publishing service account, grant `roles/iam.workloadIdentityUser` to:
 
 ```text
-principalSet://iam.googleapis.com/projects/1024168288732/locations/global/workloadIdentityPools/github-play/attribute.repository_id/1092407718
+principalSet://iam.googleapis.com/projects/1024168288732/locations/global/workloadIdentityPools/github-play/attribute.repository_id/1488978957
 ```
 
 In GitHub → Settings → Secrets and variables → Actions → Variables, add these
@@ -489,15 +489,15 @@ gcloud iam workload-identity-pools providers create-oidc macro \
 gcloud iam service-accounts add-iam-policy-binding \
   google-play-publisher@macro-435922.iam.gserviceaccount.com \
   --project=macro-435922 --role=roles/iam.workloadIdentityUser \
-  --member='principalSet://iam.googleapis.com/projects/1024168288732/locations/global/workloadIdentityPools/github-play/attribute.repository_id/1092407718'
+  --member='principalSet://iam.googleapis.com/projects/1024168288732/locations/global/workloadIdentityPools/github-play/attribute.repository_id/1488978957'
 ```
 
 After those succeed, configure the repository variables:
 
 ```sh
-gh variable set GOOGLE_PLAY_WORKLOAD_IDENTITY_PROVIDER --repo macro-inc/macro \
+gh variable set GOOGLE_PLAY_WORKLOAD_IDENTITY_PROVIDER --repo macro-inc/macro-internal \
   --body projects/1024168288732/locations/global/workloadIdentityPools/github-play/providers/macro
-gh variable set GOOGLE_PLAY_SERVICE_ACCOUNT --repo macro-inc/macro \
+gh variable set GOOGLE_PLAY_SERVICE_ACCOUNT --repo macro-inc/macro-internal \
   --body google-play-publisher@macro-435922.iam.gserviceaccount.com
 ```
 

@@ -63,7 +63,7 @@ follow-up PR with the bump.
 Verify:
 
 ```sh
-gh run list --repo macro-inc/macro --workflow release-sdk.yml --branch main \
+gh run list --repo macro-inc/macro-internal --workflow release-sdk.yml --branch main \
   --json databaseId,headSha,status,conclusion,url
 npm view "@macro-inc/sdk@<version>" version dist.tarball --json --registry=https://registry.npmjs.org
 npm view @macro-inc/sdk dist-tags --json --registry=https://registry.npmjs.org
@@ -82,7 +82,7 @@ secrets. A package maintainer must register the publisher once, on npmjs.com:
 | --- | --- |
 | Provider | GitHub Actions |
 | Organization | `macro-inc` |
-| Repository | `macro` |
+| Repository | `macro-internal` |
 | Workflow filename | `release-sdk.yml` |
 | Environment | Leave blank; the job declares no environment |
 | Allowed actions | Allow direct publishing with `npm publish` |

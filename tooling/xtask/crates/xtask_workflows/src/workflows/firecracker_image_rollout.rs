@@ -212,7 +212,7 @@ fn validate() -> Job {
                     RESOLVE.outputs.image_version.read(),
                 ))
                 .add_env(Env::new("SOURCE_SHA", RESOLVE.outputs.source_sha.read()))
-                // To read the dispatcher's role for a prod rollout.
+                // To fetch main's history, and to read the dispatcher's role for a prod rollout.
                 .add_env(Env::new("GH_TOKEN", github().token())),
         )
 }

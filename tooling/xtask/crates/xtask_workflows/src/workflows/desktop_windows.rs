@@ -55,7 +55,7 @@ const APP_ID: &str = "com.macro.app.prod";
 const TOAST_ACTIVATOR_CLSID: &str = "{C7ABC977-B71E-4CDD-A731-C11732A64F4C}";
 
 /// The GitHub environment whose OIDC subject the signing identity trusts:
-/// `repo:macro-inc/macro:environment:desktop-windows-signing`.
+/// `repo:macro-inc/macro-internal:environment:desktop-windows-signing`.
 const SIGNING_ENVIRONMENT: &str = "desktop-windows-signing";
 
 /// Builds the frontend the Windows job bundles.

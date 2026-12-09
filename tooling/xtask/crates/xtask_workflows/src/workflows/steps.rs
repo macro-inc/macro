@@ -20,7 +20,7 @@ use crate::workflows::actions::{
 use crate::workflows::{runners, vars};
 
 #[cfg(test)]
-mod test;
+pub(crate) mod test;
 
 /// Namespace's sccache setup mints a short-lived workspace credential. GitHub
 /// withholds repository secrets from fork PRs, but this runner-minted token is

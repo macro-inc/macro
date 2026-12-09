@@ -112,6 +112,7 @@ mod runners;
 mod sdk_check;
 pub mod semantic_diff;
 mod steps;
+mod sync_public_releases;
 mod teammate_runtime_release;
 mod test_macro_box_vm;
 mod test_macrod_update;
@@ -249,6 +250,11 @@ pub(crate) const WORKFLOWS: &[WorkflowFile] = &[
         slug: "desktop_release_watch",
         file_name: "desktop-release-watch.yml",
         render_yaml: || render_gh_workflow(desktop_release_watch::desktop_release_watch)(),
+    },
+    WorkflowFile {
+        slug: "sync_public_releases",
+        file_name: "sync-public-releases.yml",
+        render_yaml: || render_gh_workflow(sync_public_releases::sync_public_releases)(),
     },
     WorkflowFile {
         slug: "build_desktop_on_tag",

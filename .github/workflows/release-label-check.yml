@@ -11,6 +11,8 @@ jobs:
     name: Announce the release the label started
     runs-on: namespace-profile-linux-tiny-no-cache
     permissions:
+      actions: read
+      contents: read
       pull-requests: write
     env:
       GH_TOKEN: ${{ github.token }}

@@ -88,7 +88,7 @@ fn test_job_reads_no_cache_a_pull_request_writes() {
     );
     assert_eq!(
         tag,
-        "cache-tag=${{ inputs.main_caches == 'true' && 'main-tests' || 'sccache-ci' }}"
+        "cache-tag=${{ inputs.main_caches == 'true' && 'main-tests-rust' || 'rust-ci' }}"
     );
     for id in ["path-check", "test"] {
         let job = serde_yaml::to_string(&workflow["jobs"][id]).expect("job");

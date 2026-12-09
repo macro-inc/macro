@@ -19,6 +19,10 @@ let
   # Grafana's Google OAuth client, from the cluster secret bundle. Argo CD
   # fills `$<secret>:<key>` in dex.config from Secrets labelled part-of argocd.
   googleSecret = "argocd-google";
+  # The repository Secret Argo CD clones the private monorepo with: a
+  # read-only deploy key, from the cluster secret bundle.
+  repositorySecret = "argocd-repo-macro-internal";
+  deployKey = "argocd_repo_ssh_key";
   googleKey = key: "\$${googleSecret}:${key}";
 in
 {
@@ -74,14 +78,6 @@ in
           };
           # Every signed-in account; nothing grants more.
           rbac."policy.default" = "role:readonly";
-          # The monorepo is public, so no credentials. A depth-1 fetch keeps
-          # the repo server's clone small; the whole history is several GB.
-          repositories.macro = {
-            name = "macro";
-            type = "git";
-            url = repository;
-            depth = "1";
-          };
         };
       };
     };
@@ -122,6 +118,47 @@ in
                 "google_client_id"
                 "google_client_secret"
               ];
+        };
+      })
+      (builtins.toJSON {
+        apiVersion = "external-secrets.io/v1";
+        kind = "ExternalSecret";
+        metadata = {
+          name = repositorySecret;
+          annotations."argocd.argoproj.io/sync-options" = "SkipDryRunOnMissingResource=true";
+        };
+        spec = {
+          refreshInterval = "1h";
+          secretStoreRef = {
+            kind = "ClusterSecretStore";
+            name = cluster.secretStore;
+          };
+          target = {
+            name = repositorySecret;
+            creationPolicy = "Owner";
+            template = {
+              engineVersion = "v2";
+              metadata.labels."argocd.argoproj.io/secret-type" = "repository";
+              data = {
+                name = "macro";
+                type = "git";
+                url = repository;
+                # A depth-1 fetch keeps the repo server's clone small; the
+                # whole history is several GB.
+                depth = "1";
+                sshPrivateKey = "{{ .${deployKey} }}";
+              };
+            };
+          };
+          data = [
+            {
+              secretKey = deployKey;
+              remoteRef = {
+                key = cluster.secretsManagerSecret;
+                property = deployKey;
+              };
+            }
+          ];
         };
       })
     ];

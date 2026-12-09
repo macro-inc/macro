@@ -98,9 +98,10 @@ The local `admin` account is off (`admin.enabled = false`), so the install's
 `argocd-initial-admin-secret` is useless; delete it after the bootstrap
 (`kubectl --context observability -n argocd delete secret argocd-initial-admin-secret`).
 
-The repository is public, so Argo CD clones it over HTTPS without a deploy key
-(shallow, `depth: 1`). If it ever goes private, add a read-only deploy key to
-`observability/prod` and an ExternalSecret for the repository Secret.
+The repository is private, so Argo CD clones it over SSH (shallow, `depth: 1`)
+with a read-only deploy key: `argocd_repo_ssh_key` in `observability/prod`,
+through the ExternalSecret `argocd-repo-macro-internal`
+(`modules/platform/argocd.nix`).
 
 ## Argo CD
 
@@ -630,6 +631,7 @@ before the switch.
 | `otlp_token` | `alloy-ingest` (bearer token), `edge` (basic-auth password of user `metrics`), `grafana` and `query-gateway` (state history's basic auth, user `state-history`) | none of them starts: no ingest and no Grafana |
 | `google_client_id`, `google_client_secret`, `grafana_secret_key` | `grafana` | Grafana doesn't start |
 | `goalert_grafana_integration_key`, `goalert_grafana_notify_integration_key` | `grafana` contact points | they fail once unmuted |
+| `argocd_repo_ssh_key` | Argo CD's repository Secret | Argo CD can't read the repository; the cluster stays on the last synced state |
 | `goalert_cluster_heartbeat_id` | the watchdog | it pings a URL that doesn't exist, and GoAlert never pages for it |
 
 The database secret is the RDS-managed one (`macro.grafana.database.secret`);

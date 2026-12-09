@@ -5,7 +5,7 @@ on:
   workflow_call: {}
 jobs:
   dependency-check:
-    runs-on: namespace-profile-linux-rust-ci;overrides.cache-tag=sccache-ci
+    runs-on: namespace-profile-linux-rust-ci;overrides.cache-tag=rust-ci
     timeout-minutes: 15
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] cargo metadata fetches git dependencies
@@ -668,7 +668,7 @@ jobs:
           await seal();
           NODE_SCRIPT
   hakari-and-dep-closures:
-    runs-on: namespace-profile-linux-rust-ci;overrides.cache-tag=sccache-ci
+    runs-on: namespace-profile-linux-rust-ci;overrides.cache-tag=rust-ci
     timeout-minutes: 15
     steps:
       - name: Checkout Repo # zizmor: ignore[artipacked] cargo metadata fetches git dependencies

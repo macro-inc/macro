@@ -1,7 +1,7 @@
 # The observability EKS cluster in Ohio. Argo CD syncs main from this path.
 {
   nixidy.target = {
-    repository = "https://github.com/macro-inc/macro.git";
+    repository = "git@github.com:macro-inc/macro-internal.git";
     branch = "main";
     rootPath = "./infra/k8s/observability/cluster/manifests/prod";
   };

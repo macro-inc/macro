@@ -869,7 +869,7 @@ holds no signing secret: the job's GitHub OIDC token, for the
 `desktop-windows-signing` environment, signs in as an Entra app. Setting it up
 takes an Artifact Signing account with a validated organization identity, a
 Public Trust certificate profile, and an Entra app with a federated credential
-for `repo:macro-inc/macro:environment:desktop-windows-signing` and the
+for `repo:macro-inc/macro-internal:environment:desktop-windows-signing` and the
 Artifact Signing Certificate Profile Signer role on the profile. Then set the
 repository variables `WINDOWS_SIGNING_AZURE_TENANT_ID`,
 `WINDOWS_SIGNING_AZURE_CLIENT_ID`, `WINDOWS_SIGNING_ENDPOINT`,
@@ -1149,6 +1149,21 @@ manifest. Each installer is replaced only by a release that lists its platform
 in the feed; one without it leaves the previous copy, which installs and then
 updates itself. Both download pages offer Intel only while the manifest has
 `/download/mac-intel`.
+
+Releases are made in the private repository, whose release files can't be
+downloaded without signing in, while installed apps and the download links read
+the public repository's. `Sync Public Releases` copies each release published
+since the `PUBLIC_RELEASES_SYNC_SINCE` repository variable, and `desktop-stable`,
+to the public repository: when a release is published, when a workflow that
+attaches release files ends, and every 10 minutes. It copies titles and files,
+never descriptions, onto tags at the head of the public default branch, points
+each feed's URLs at the public repository, and replaces a feed only once every
+file it names is there. It copies nothing while Actions is on in the public
+repository, where a new release would start the release and deploy workflows,
+and leaves `desktop-stable` alone while the public feed is the later version.
+Its `PUBLIC_RELEASES_TOKEN` secret needs write access to the public
+repository's contents and read access to its administration settings. It is
+removed once installed apps read updates from somewhere else.
 
 Failed releases post to the Macro Alerts channel. `Alert native build failures`
 posts when any job of `Build Desktop on Tag` fails or times out, or when a tag's

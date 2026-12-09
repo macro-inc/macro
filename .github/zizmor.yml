@@ -41,6 +41,10 @@ rules:
       # pull_request_target on `labeled`: announces the release a label starts,
       # with a pull-requests: write token; checks out nothing.
       - release-label-check.yml
+      # workflow_run after the workflows that attach release files: copies
+      # published releases through the API; checks out nothing and reads
+      # nothing from the run.
+      - sync-public-releases.yml
   excessive-permissions:
     ignore:
       # No `permissions:` block, so jobs get the repository's default token.

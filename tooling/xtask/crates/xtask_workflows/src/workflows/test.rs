@@ -123,6 +123,7 @@ const PRIORITIZED: &[&str] = &[
     "ios-app-store-publish.yml",
     "release-production.yml",
     "reusable_deploy_service.yml",
+    "sync-public-releases.yml",
 ];
 
 #[test]

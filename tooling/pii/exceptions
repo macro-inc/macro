@@ -10,3 +10,6 @@
 # Prefer placeholders (customer@example.com) over exceptions.
 
 # Preserve the pinned upstream API specification verbatim.
+
+# The SSH address of a GitHub repository; `git` is the fixed user, not a person.
+git@github.com

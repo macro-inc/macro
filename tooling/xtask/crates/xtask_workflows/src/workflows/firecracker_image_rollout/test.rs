@@ -800,3 +800,25 @@ fn the_rollout_cli_is_built_with_the_operator_commands() {
     assert_eq!(build["env"]["CLI_DEFAULT_FEATURES"].as_str(), Some("false"));
     assert_eq!(build["env"]["CLI_FEATURE"].as_str(), Some("operator"));
 }
+
+/// A private repository refuses a fetch without a credential, and the
+/// checkout keeps none: `validate` sends the job's token when it fetches
+/// main's history.
+#[test]
+fn validate_fetches_main_with_the_job_token() {
+    let program = format!(
+        "git init -q\ngit remote add origin \"$TEST_URL\"\n{}",
+        include_str!("../scripts/firecracker_image_rollout_validate.sh")
+    );
+    assert_eq!(
+        crate::workflows::steps::test::authorization_sent(
+            &program,
+            &[
+                ("ENVIRONMENT", "dev"),
+                ("IMAGE_VERSION", "macro-box/2026-11-24a"),
+                ("SOURCE_SHA", "aee4f581307959e81aa25037175675219f3c9ab6"),
+            ],
+        ),
+        [crate::workflows::steps::test::TEST_TOKEN_AUTHORIZATION]
+    );
+}

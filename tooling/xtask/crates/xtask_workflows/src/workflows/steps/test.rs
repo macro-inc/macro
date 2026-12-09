@@ -1,5 +1,72 @@
 use super::*;
 
+/// Runs `program` with bash in an empty directory, with a local endpoint in
+/// place of `https://github.com/` (also `$TEST_URL`) and `GH_TOKEN` set to
+/// `test-token`, and returns the `Authorization` headers of the first request
+/// Git sends there. The endpoint records the request, then rejects it:
+/// repository objects are irrelevant to this transport test.
+pub(crate) fn authorization_sent(program: &str, env: &[(&str, &str)]) -> Vec<String> {
+    use std::io::{BufRead, BufReader, Write};
+    use std::net::TcpListener;
+    use std::process::Command;
+
+    let repo = tempfile::tempdir().expect("temporary checkout");
+    let listener = TcpListener::bind("127.0.0.1:0").expect("local HTTP endpoint");
+    let url = format!(
+        "http://{}/",
+        listener.local_addr().expect("endpoint address")
+    );
+    let (sender, receiver) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        let (mut socket, _) = listener.accept().expect("Git HTTP request");
+        socket
+            .set_read_timeout(Some(std::time::Duration::from_secs(10)))
+            .expect("request timeout");
+        let mut headers = Vec::new();
+        for line in BufReader::new(&socket).lines() {
+            let line = line.expect("HTTP request line");
+            if line.is_empty() {
+                break;
+            }
+            if line.to_ascii_lowercase().starts_with("authorization:") {
+                headers.push(line);
+            }
+        }
+        socket
+            .write_all(
+                b"HTTP/1.1 400 Bad Request\r\nContent-Length: 0\r\nConnection: close\r\n\r\n",
+            )
+            .expect("reject request after capturing headers");
+        sender.send(headers).expect("send captured headers");
+    });
+    let output = Command::new("bash")
+        .arg("-c")
+        .arg(program.replace("https://github.com/", &url))
+        .current_dir(repo.path())
+        .env_remove("BASH_ENV")
+        .env("TEST_URL", &url)
+        .env("GH_TOKEN", "test-token")
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_NOSYSTEM", "1")
+        .env("NO_PROXY", "127.0.0.1")
+        .envs(env.iter().copied())
+        .output()
+        .expect("run the fetch");
+    assert!(!output.status.success(), "fixture rejects the fetch");
+    receiver
+        .recv_timeout(std::time::Duration::from_secs(10))
+        .unwrap_or_else(|error| {
+            panic!(
+                "Git must send an HTTP request: {error}; stderr: {}",
+                String::from_utf8_lossy(&output.stderr)
+            )
+        })
+}
+
+/// What Git sends for `GH_TOKEN=test-token`.
+pub(crate) const TEST_TOKEN_AUTHORIZATION: &str =
+    "AUTHORIZATION: basic eC1hY2Nlc3MtdG9rZW46dGVzdC10b2tlbg==";
+
 #[test]
 fn namespace_sccache_masks_credentials_before_exporting_them() {
     let step = configure_namespace_sccache("test-cache");

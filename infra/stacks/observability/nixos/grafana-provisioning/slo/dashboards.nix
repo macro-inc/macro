@@ -768,7 +768,7 @@ let
             (prop "links" [
               {
                 title = "Workflow run";
-                url = "https://github.com/macro-inc/macro/actions/runs/\${__value.raw}";
+                url = "https://github.com/macro-inc/macro-internal/actions/runs/\${__value.raw}";
                 targetBlank = true;
               }
             ])

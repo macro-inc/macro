@@ -56,6 +56,9 @@ pub fn check_tauri_lockfiles() -> Workflow {
     Workflow::new("check tauri lockfiles")
         .permissions(Permissions {
             contents: Some(Level::Read),
+            // The path filter lists the pull request's files, which a private
+            // repository answers only with this.
+            pull_requests: Some(Level::Read),
             ..Default::default()
         })
         .on(Event::default().workflow_call(WorkflowCall::default()))

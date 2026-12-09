@@ -4,6 +4,16 @@ set -euo pipefail
 # turns a rename into a delete+add pair so the old path is attributed to its
 # package (otherwise git reports only the new name).
 
+# The checkout keeps no credential, and a private repository refuses a fetch
+# without one.
+fetch() {
+  local auth
+  auth=$(printf 'x-access-token:%s' "$GH_TOKEN" | base64 | tr -d '\n')
+  git -c "http.https://github.com/.extraheader=" \
+    -c "http.https://github.com/.extraheader=AUTHORIZATION: basic ${auth}" \
+    fetch --no-tags "$@"
+}
+
 # Main tests set MAIN_TESTS_BASE to the commit `main` last passed at, with
 # its history fetched; empty, there is none, and every test runs.
 if [ -n "${MAIN_TESTS_BASE+set}" ]; then
@@ -16,7 +26,7 @@ if [ -n "${MAIN_TESTS_BASE+set}" ]; then
 elif [ -z "${GITHUB_BASE_REF:-}" ]; then
   compare_rev="$(git rev-parse HEAD~1)"
 else
-  git fetch --no-tags origin "$GITHUB_BASE_REF:refs/remotes/origin/$GITHUB_BASE_REF"
+  fetch origin "$GITHUB_BASE_REF:refs/remotes/origin/$GITHUB_BASE_REF"
 
   # The checkout holds only the PR merge commit and its two parents. Normally
   # the first parent is on the base branch, so the merge-base is immediate.
@@ -27,7 +37,7 @@ else
   for deepen in 0 200 2000; do
     if [ "$deepen" -gt 0 ]; then
       echo "No merge-base with origin/${GITHUB_BASE_REF} yet; deepening PR history by ${deepen}"
-      git fetch --no-tags --deepen="$deepen" origin "$GITHUB_SHA" || break
+      fetch --deepen="$deepen" origin "$GITHUB_SHA" || break
     fi
     if compare_rev="$(git merge-base "origin/${GITHUB_BASE_REF}" HEAD)"; then
       break
