@@ -355,6 +355,7 @@ async fn uploaded_company_logo_validation_checks_stored_raster_bytes() {
     ));
 }
 
+#[cfg(feature = "logo_images")]
 #[tokio::test]
 async fn logo_file_lookup_retries_transient_404_and_accepts_unconfirmed_metadata() {
     use crate::company_logo_images::StaticCompanyLogoImages;
