@@ -135,6 +135,7 @@ impl SoupRepo for EmptySoupRepo {
         &self,
         _: &'a [Uuid],
         _: &'a [Uuid],
+        _: &'a [properties_types::EntityType],
         _: bool,
     ) -> Result<Vec<CrmPropertyEdge>, Self::Err> {
         Ok(Vec::new())
@@ -322,6 +323,7 @@ fn test_company(index: usize, name: &str, hidden: bool) -> CrmCompanyForSoup {
         name: Some(name.to_owned()),
         description: None,
         icon_url: None,
+        custom_logo_file_id: None,
         viewed_at: None,
     }
 }
