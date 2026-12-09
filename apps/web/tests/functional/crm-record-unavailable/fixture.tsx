@@ -13,12 +13,10 @@ import {
   type RecordBackHandle,
 } from '@app/features/crm/crm-record-block';
 import { useCompanyQuery } from '@app/features/crm/queries/companies';
-import {
-  useContactQuery,
-  withReadyGate,
-} from '@app/features/crm/queries/contacts';
+import { useContactQuery } from '@app/features/crm/queries/contacts';
 import type { CrmRecordDependencies } from '@app/features/crm/queries/dependencies';
 import { crmKeys } from '@app/features/crm/queries/keys';
+import { withReadyGate } from '@app/features/crm/queries/record-ready-gate';
 import { Company } from '@app/features/crm/views/company-detail';
 import { Contact } from '@app/features/crm/views/contact-detail';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
@@ -29,6 +27,7 @@ import {
 } from '@core/component/ParamsProvider';
 import { UserContextProvider } from '@core/context/user';
 import { fireAndForget } from '@core/util/fireAndForget';
+import type { BaseFetchErrorCode } from '@core/util/safeFetch';
 import type { storageServiceClient } from '@service-storage/client';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
@@ -41,7 +40,7 @@ import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 type RecordKind = 'company' | 'contact';
-type FetchBehavior = 'hold' | 'error' | 'ok';
+type FetchBehavior = 'hold' | 'ok' | BaseFetchErrorCode;
 
 const SAMPLE_COMPANY: CrmCompanyResponse = {
   id: 'company-1',
@@ -103,7 +102,7 @@ function CrmRecordUnavailableFixture() {
     queryParams.get('record') === 'contact' ? 'contact' : 'company';
   const initialHistory = queryParams.get('history') === '1';
   const initialBehavior: FetchBehavior =
-    queryParams.get('phase') === 'error' ? 'error' : 'hold';
+    queryParams.get('phase') === 'error' ? 'UNAUTHORIZED' : 'hold';
 
   const [record] = createSignal<RecordKind>(initialRecord);
   const [section, setSection] = createSignal<CompanySection | ContactSection>(
@@ -115,33 +114,34 @@ function CrmRecordUnavailableFixture() {
   const [backLog, setBackLog] = createSignal<string[]>([]);
 
   let nextBehavior: FetchBehavior = initialBehavior;
-  const heldResolvers: Array<(behavior: 'ok' | 'error') => void> = [];
+  const heldResolvers: Array<(behavior: 'ok' | BaseFetchErrorCode) => void> =
+    [];
 
   const readRecord = async <T,>(value: T) => {
     setReadCount((count) => count + 1);
     const current = nextBehavior;
     const decision =
       current === 'hold'
-        ? await new Promise<'ok' | 'error'>((resolve) => {
+        ? await new Promise<'ok' | BaseFetchErrorCode>((resolve) => {
             heldResolvers.push(resolve);
           })
         : current;
     return decision === 'ok'
       ? ok(value)
-      : err([{ code: 'UNAUTHORIZED' as const, message: 'Forbidden' }]);
+      : err([{ code: decision, message: decision }]);
   };
 
   const failInitialRead = () => {
-    nextBehavior = 'error';
-    while (heldResolvers.length > 0) heldResolvers.shift()?.('error');
+    nextBehavior = 'UNAUTHORIZED';
+    while (heldResolvers.length > 0) heldResolvers.shift()?.('UNAUTHORIZED');
   };
 
   const allowRetryRecovery = () => {
     nextBehavior = 'ok';
   };
 
-  const failBackgroundRefetch = async () => {
-    nextBehavior = 'error';
+  const failBackgroundRefetch = async (code: BaseFetchErrorCode) => {
+    nextBehavior = code;
     const queryKey =
       initialRecord === 'company'
         ? crmKeys.company(SAMPLE_COMPANY.id).queryKey
@@ -341,10 +341,21 @@ function CrmRecordUnavailableFixture() {
                     <button
                       type="button"
                       onClick={() =>
-                        fireAndForget(failBackgroundRefetch(), 'crm')
+                        fireAndForget(
+                          failBackgroundRefetch('SERVER_ERROR'),
+                          'crm'
+                        )
                       }
                     >
-                      Fail refetch
+                      Fail transient refetch
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        fireAndForget(failBackgroundRefetch('NOT_FOUND'), 'crm')
+                      }
+                    >
+                      Fail not-found refetch
                     </button>
                     <button type="button" onClick={() => setSection('tasks')}>
                       Switch to tasks

@@ -101,14 +101,20 @@ for (const {
       loadedName
     );
 
-    // A background refetch error through the real query accessor must keep the
-    // already-loaded record on screen (FE-48).
-    await page.getByRole('button', { name: 'Fail refetch' }).click();
+    // A transient background refetch error keeps the already-loaded record on
+    // screen (FE-48), while a not-found/forbidden refetch switches to the
+    // unavailable state.
+    await page.getByRole('button', { name: 'Fail transient refetch' }).click();
     await expect(page.getByTestId('refetch-settled')).toHaveText('1');
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: titleLabel })).toHaveValue(
       loadedName
     );
+
+    await page.getByRole('button', { name: 'Fail not-found refetch' }).click();
+    await expect(page.getByTestId('refetch-settled')).toHaveText('2');
+    await expect(alert).toBeVisible();
+    await expect(alert).toContainText(message);
   });
 
   test(`phone ${record} unavailable state uses Go back when split history exists`, async ({

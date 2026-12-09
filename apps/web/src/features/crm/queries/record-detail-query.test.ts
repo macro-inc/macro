@@ -1,3 +1,4 @@
+import type { BaseFetchErrorCode } from '@core/util/safeFetch';
 import type { storageServiceClient } from '@service-storage/client';
 import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
 import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
@@ -6,8 +7,9 @@ import { err, ok } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { useCompanyQuery } from './companies';
-import { useContactQuery, withReadyGate } from './contacts';
+import { useContactQuery } from './contacts';
 import type { CrmRecordDependencies } from './dependencies';
+import { withReadyGate } from './record-ready-gate';
 
 const COMPANY_RESPONSE: CrmCompanyResponse = {
   id: 'company-1',
@@ -40,6 +42,19 @@ const CONTACT_RESPONSE: CrmContactDetailResponse = {
   lastInteraction: '2026-12-08T12:00:00Z',
 };
 
+const TRANSIENT_CODES: readonly BaseFetchErrorCode[] = [
+  'NETWORK_ERROR',
+  'SERVER_ERROR',
+  'HTTP_ERROR',
+];
+
+const UNAVAILABLE_CODES: readonly BaseFetchErrorCode[] = [
+  'NOT_FOUND',
+  'FORBIDDEN',
+  'UNAUTHORIZED',
+  'GONE',
+];
+
 let client: QueryClient;
 const disposers: (() => void)[] = [];
 
@@ -70,13 +85,13 @@ function createDeps(
 }
 
 describe('CRM record detail query accessors', () => {
-  it('exposes no company on initial error and retains loaded company across background refetch errors', async () => {
-    let outcome: 'fail' | 'ok' = 'fail';
+  it('retains a loaded company on transient refetch errors and drops it on not-found/forbidden refetch errors', async () => {
+    let outcome: 'ok' | BaseFetchErrorCode = 'NOT_FOUND';
     const deps = createDeps({
       getCompany: async () =>
         outcome === 'ok'
           ? ok(COMPANY_RESPONSE)
-          : err([{ code: 'UNAUTHORIZED' as const, message: 'Forbidden' }]),
+          : err([{ code: outcome, message: outcome }]),
     });
 
     const source = createRoot((dispose) => {
@@ -93,20 +108,40 @@ describe('CRM record detail query accessors', () => {
     expect(source.query.isSuccess).toBe(true);
     expect(source.company()?.name).toBe('Example Co');
 
-    outcome = 'fail';
+    for (const code of TRANSIENT_CODES) {
+      outcome = code;
+      await source.query.refetch();
+      expect(source.query.isError).toBe(true);
+      expect(source.query.isSuccess).toBe(false);
+      expect(source.company()?.name).toBe('Example Co');
+    }
+
+    for (const code of UNAVAILABLE_CODES) {
+      outcome = 'ok';
+      await source.query.refetch();
+      expect(source.company()?.name).toBe('Example Co');
+
+      outcome = code;
+      await source.query.refetch();
+      expect(source.query.isError).toBe(true);
+      expect(source.query.isSuccess).toBe(false);
+      expect(source.company()).toBeUndefined();
+    }
+
+    // Recovering after a terminal refetch error shows the company again.
+    outcome = 'ok';
     await source.query.refetch();
-    expect(source.query.isError).toBe(true);
-    expect(source.query.isSuccess).toBe(false);
+    expect(source.query.isError).toBe(false);
     expect(source.company()?.name).toBe('Example Co');
   });
 
-  it('exposes no contact on initial error and retains loaded contact across background refetch errors', async () => {
-    let outcome: 'fail' | 'ok' = 'fail';
+  it('retains a loaded contact on transient refetch errors and drops it on not-found/forbidden refetch errors', async () => {
+    let outcome: 'ok' | BaseFetchErrorCode = 'NOT_FOUND';
     const deps = createDeps({
       getContact: async () =>
         outcome === 'ok'
           ? ok(CONTACT_RESPONSE)
-          : err([{ code: 'UNAUTHORIZED' as const, message: 'Forbidden' }]),
+          : err([{ code: outcome, message: outcome }]),
     });
 
     const source = createRoot((dispose) => {
@@ -123,10 +158,30 @@ describe('CRM record detail query accessors', () => {
     expect(source.isSuccess).toBe(true);
     expect(source.data?.name).toBe('Example Contact');
 
-    outcome = 'fail';
+    for (const code of TRANSIENT_CODES) {
+      outcome = code;
+      await source.refetch();
+      expect(source.isError).toBe(true);
+      expect(source.isSuccess).toBe(false);
+      expect(source.data?.name).toBe('Example Contact');
+    }
+
+    for (const code of UNAVAILABLE_CODES) {
+      outcome = 'ok';
+      await source.refetch();
+      expect(source.data?.name).toBe('Example Contact');
+
+      outcome = code;
+      await source.refetch();
+      expect(source.isError).toBe(true);
+      expect(source.isSuccess).toBe(false);
+      expect(source.data).toBeUndefined();
+    }
+
+    // Recovering after a terminal refetch error shows the contact again.
+    outcome = 'ok';
     await source.refetch();
-    expect(source.isError).toBe(true);
-    expect(source.isSuccess).toBe(false);
+    expect(source.isError).toBe(false);
     expect(source.data?.name).toBe('Example Contact');
   });
 });

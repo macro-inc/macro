@@ -5,7 +5,6 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import type { CrmCompanyEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
-import { queryReadyGate } from '@queries/gate';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
 import { invalidateCachedCrmContacts } from '@service-storage/crm-contacts';
@@ -46,6 +45,7 @@ import type {
 } from './dependencies';
 import { crmKeys } from './keys';
 import { inputCanIncludeCrm, inputCanIncludeCrmContacts } from './list-refresh';
+import { hasRecordData } from './record-ready-gate';
 import {
   updateVisibilityDetails,
   visibilityDetailsFilter,
@@ -108,7 +108,7 @@ export function useCompanyQuery(
   );
 
   const company = createMemo<CrmCompanyEntity | undefined>(() => {
-    if (!queryReadyGate(query)) return undefined;
+    if (!hasRecordData(query)) return undefined;
     return responseToEntity(query.data);
   });
 

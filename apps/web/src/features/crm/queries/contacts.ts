@@ -3,7 +3,6 @@ import { startUiOperation } from '@app/observability/ui-operation';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { throwOnErr } from '@core/util/result';
 import { Telemetry } from '@macro-inc/observability';
-import { queryReadyGate } from '@queries/gate';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
 import { invalidateCachedCrmContacts } from '@service-storage/crm-contacts';
@@ -23,7 +22,6 @@ import {
   createKeyedSerializer,
   type KeyedSerializer,
 } from '../../database/core/keyed-serializer';
-import type { CrmQuery } from '../context/crm-sources';
 import { contactEmails } from '../core/contact';
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
@@ -131,32 +129,6 @@ export function useContactQuery(
     () => contactQueryOptions(deps, contactId()),
     () => deps.client
   );
-}
-
-/**
- * A query contract whose `data` reads as `undefined` until the query is ready
- * (and keeps retained data across background refetch errors), so views can
- * read it eagerly without suspending or wiping a loaded record.
- */
-export function withReadyGate<T>(query: CrmQuery<T>): CrmQuery<T> {
-  return {
-    get data() {
-      return queryReadyGate(query) ? query.data : undefined;
-    },
-    get isPending() {
-      return query.isPending;
-    },
-    get isSuccess() {
-      return query.isSuccess;
-    },
-    get isLoading() {
-      return query.isLoading;
-    },
-    get isError() {
-      return query.isError;
-    },
-    refetch: () => query.refetch(),
-  };
 }
 
 /**

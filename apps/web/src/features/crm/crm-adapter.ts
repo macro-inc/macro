@@ -105,7 +105,6 @@ import {
   useSetContactLinkedinMutation,
   useSetContactNameMutation,
   useSetContactPhonesMutation,
-  withReadyGate,
 } from './queries/contacts';
 import { createEmailPolicySource } from './queries/email-policy';
 import { createEmailPrivacySource } from './queries/email-privacy';
@@ -122,6 +121,7 @@ import {
   useRecordFilesQuery,
   useRecordReferencesQuery,
 } from './queries/record-items';
+import { withReadyGate } from './queries/record-ready-gate';
 import { usePersonalCrmViews, useTeamCrmViews } from './queries/saved-views';
 import { usePatchTeamCrmSettingsMutation } from './queries/settings-commands';
 import {
