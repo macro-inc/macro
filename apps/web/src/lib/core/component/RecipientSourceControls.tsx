@@ -2,7 +2,6 @@ import { t } from '@app/lib/i18n';
 import type { CombinedRecipientKind } from '@core/user/combinedRecipient';
 import type { RecipientSource } from '@core/user/recipient-source';
 import { fireAndForget } from '@core/util/fireAndForget';
-import { useComboboxContext } from '@kobalte/core/combobox';
 import { Button } from '@ui';
 import { createEffect, Show } from 'solid-js';
 
@@ -13,28 +12,12 @@ export function RecipientSourceControls(props: {
   resetScroll: () => void;
   empty: boolean;
 }) {
-  const combobox = useComboboxContext();
   let previousWindow: string | undefined;
   createEffect(() => {
     const key = props.source.windowKey();
     if (!key || key === previousWindow) return;
     const reset = previousWindow !== undefined;
     previousWindow = key;
-    const state = combobox.listState();
-    const focused = state.selectionManager().focusedKey();
-    if (
-      reset ||
-      focused === undefined ||
-      !state.collection().getItem(focused)
-    ) {
-      const manager = state.selectionManager();
-      let first = state.collection().getFirstKey();
-      // Disabled rows, such as recipients already added, can't be picked.
-      while (first !== undefined && manager.isDisabled(first)) {
-        first = state.collection().getKeyAfter(first);
-      }
-      manager.setFocusedKey(first);
-    }
     if (reset) props.resetScroll();
   });
   const keepFocus = (event: Event) => event.preventDefault();
