@@ -8,9 +8,8 @@ module map. SQL grammar is `crates/databases/database_sql/database_sql_engine`; 
 
 ## Checks
 
-- `cargo test -p databases_core -p databases_inbound -p databases_outbound -p databases_cli --features
-  postgres,inbound,ai_tools,gateway,entity_mutation` (`SQLX_OFFLINE` unset;
-  migrated local MacroDB).
+- `cargo test -p databases_core -p databases_inbound -p databases_outbound -p databases_cli --all-features`
+  (`SQLX_OFFLINE` unset; migrated local MacroDB).
 
 ## Gotchas
 

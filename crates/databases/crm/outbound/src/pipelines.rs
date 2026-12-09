@@ -430,13 +430,17 @@ where
         if records.is_empty() {
             return Ok(Vec::new());
         }
+        let mut tx = self.pool.begin().await?;
+        sqlx::query!("SET LOCAL statement_timeout = '5s'")
+            .execute(&mut *tx)
+            .await?;
         // The visibility of `companies_repo/previews.rs` without its CRM
         // access flag: membership of the record's team, owner-only private
         // records, and no hidden record for a member. Each id is read by
         // primary key behind an `OFFSET 0` fence before the team is checked,
         // as the previews read does.
-        match record_type {
-            PipelineRecordType::Company => Ok(sqlx::query!(
+        let named = match record_type {
+            PipelineRecordType::Company => sqlx::query!(
                 r#"
                 SELECT
                     requested.id AS "id!",
@@ -489,7 +493,7 @@ where
                 viewer,
                 records,
             )
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *tx)
             .await?
             .into_iter()
             .map(|row| PipelineRecord {
@@ -497,8 +501,8 @@ where
                 name: row.name.or_else(|| row.domain.clone()),
                 detail: row.domain,
             })
-            .collect()),
-            PipelineRecordType::Contact => Ok(sqlx::query!(
+            .collect(),
+            PipelineRecordType::Contact => sqlx::query!(
                 r#"
                 SELECT
                     requested.id AS "id!",
@@ -541,7 +545,7 @@ where
                 viewer,
                 records,
             )
-            .fetch_all(&self.pool)
+            .fetch_all(&mut *tx)
             .await?
             .into_iter()
             .map(|row| {
@@ -555,8 +559,10 @@ where
                     detail: email,
                 }
             })
-            .collect()),
-        }
+            .collect(),
+        };
+        tx.commit().await?;
+        Ok(named)
     }
 
     #[tracing::instrument(name = "crm.pipeline.record_sort_ranks", skip_all, err, fields(record_type = record_type.as_str(), records = span_count(records.len())))]
@@ -570,13 +576,34 @@ where
             return Ok(std::collections::HashMap::new());
         }
         let mut tx = self.pool.begin().await?;
+        let ranks = self
+            .record_sort_ranks_in(&mut tx, record_type, viewer, records)
+            .await?;
+        tx.commit().await?;
+        Ok(ranks)
+    }
+
+    #[tracing::instrument(name = "crm.pipeline.record_sort_ranks_in", skip_all, err, fields(record_type = record_type.as_str(), records = span_count(records.len())))]
+    async fn record_sort_ranks_in(
+        &self,
+        guard: &mut Self::Guard,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, u64>, Self::Error> {
+        let records = &records[..records
+            .len()
+            .min(crm_core::pipelines::MAX_SORT_RANK_RECORDS)];
+        if records.is_empty() {
+            return Ok(std::collections::HashMap::new());
+        }
         sqlx::query!("SET LOCAL statement_timeout = '5s'")
-            .execute(&mut *tx)
+            .execute(&mut **guard)
             .await?;
         let ranks = match record_type {
             PipelineRecordType::Company => {
                 sqlx::query_file!("src/pipelines/company_sort_ranks.sql", viewer, records)
-                    .fetch_all(&mut *tx)
+                    .fetch_all(&mut **guard)
                     .await?
                     .into_iter()
                     .map(|row| (row.id, u64::try_from(row.rank).unwrap_or(1)))
@@ -584,14 +611,13 @@ where
             }
             PipelineRecordType::Contact => {
                 sqlx::query_file!("src/pipelines/contact_sort_ranks.sql", viewer, records)
-                    .fetch_all(&mut *tx)
+                    .fetch_all(&mut **guard)
                     .await?
                     .into_iter()
                     .map(|row| (row.id, u64::try_from(row.rank).unwrap_or(1)))
                     .collect()
             }
         };
-        tx.commit().await?;
         Ok(ranks)
     }
 

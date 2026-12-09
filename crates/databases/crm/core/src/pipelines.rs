@@ -413,6 +413,9 @@ impl PipelineError {
     }
 }
 
+/// Most distinct records ranked in one pipeline record-column sort query.
+pub const MAX_SORT_RANK_RECORDS: usize = super::pipeline_workflows::MAX_SCANNED_ROWS;
+
 /// Persistence contract. Transactions and grant writes belong to the adapter.
 pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
     /// Adapter error.
@@ -532,6 +535,18 @@ pub trait PipelineRepo: Send + Sync + 'static + super::auth::CrmMemberAccess {
         viewer: &str,
         records: &[Uuid],
     ) -> impl Future<Output = Result<HashMap<Uuid, u64>, Self::Error>> + Send;
+    /// [`Self::record_sort_ranks`] executed inside `guard`'s live-pipeline
+    /// transaction so `query_rows` never checks out a second pool connection
+    /// while holding `guard`.
+    fn record_sort_ranks_in(
+        &self,
+        _guard: &mut Self::Guard,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, u64>, Self::Error>> + Send {
+        self.record_sort_ranks(record_type, viewer, records)
+    }
     /// The user's current team and whether they may use its CRM, in one
     /// read; `None` when they are in no team.
     fn current_member_access(
@@ -793,6 +808,16 @@ pub trait PipelineService: Send + Sync + 'static {
         receipt: EntityAccessReceipt<ViewAccessLevel>,
         rows: &[&StorageRow],
     ) -> impl Future<Output = Result<Vec<PipelineRecord>, PipelineError>> + Send;
+    /// Ascending 1-based display-name ranks for readable named records among
+    /// `records` (at most [`MAX_SORT_RANK_RECORDS`]), using
+    /// [`Self::record_previews`]'s visibility and ICU case-insensitive collation.
+    fn record_sort_ranks(
+        &self,
+        _receipt: EntityAccessReceipt<ViewAccessLevel>,
+        _records: &[Uuid],
+    ) -> impl Future<Output = Result<HashMap<Uuid, u64>, PipelineError>> + Send {
+        std::future::ready(Ok(HashMap::new()))
+    }
     /// The companies or contacts `entries` track, named as
     /// [`Self::record_previews`] names them. [`Self::entries`] already read
     /// the references and the viewer's grant on each pipeline holding them.
@@ -2033,7 +2058,7 @@ where
         let pipeline = self
             .with_activity_column(self.pipeline(&receipt).await?)
             .await;
-        let _guard = self
+        let guard = self
             .repo
             .lock_live(pipeline.id)
             .await
@@ -2048,7 +2073,8 @@ where
             pipeline
         };
         let viewer = actor(&receipt)?;
-        let projection = activity::CompanyActivity::new(&self.repo, &pipeline, viewer.as_ref());
+        let projection =
+            activity::CompanyActivity::with_guard(&self.repo, guard, &pipeline, viewer.as_ref());
         Ok(self
             .databases
             .storage_rows_projected(pipeline.database_id, pipeline.table_id, query, &projection)
@@ -2199,6 +2225,26 @@ where
         let named = self.named_records(&receipt, record_type, &records).await?;
         tracing::Span::current().record("named", span_count(named.len()));
         Ok(named)
+    }
+
+    async fn record_sort_ranks(
+        &self,
+        receipt: EntityAccessReceipt<ViewAccessLevel>,
+        records: &[Uuid],
+    ) -> Result<HashMap<Uuid, u64>, PipelineError> {
+        let pipeline = self.live_pipeline(&receipt).await?;
+        let Some(record_type) = pipeline.record_type else {
+            return Ok(HashMap::new());
+        };
+        if records.is_empty() {
+            return Ok(HashMap::new());
+        }
+        let viewer = actor(&receipt)?;
+        let capped = &records[..records.len().min(MAX_SORT_RANK_RECORDS)];
+        self.repo
+            .record_sort_ranks(record_type, viewer.as_ref(), capped)
+            .await
+            .map_err(storage)
     }
 
     async fn apply_ops(

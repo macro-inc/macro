@@ -46,10 +46,61 @@ pub(super) fn row(row: &RowRef, cells: &HashMap<uuid::Uuid, PropertyValue>) -> R
     }
 }
 
+pub(super) fn filter(
+    entry: &StorageTable,
+    rows: Vec<Row>,
+    request: &StorageRowsQuery,
+) -> Result<Vec<Row>, DatabaseError> {
+    if request.row_ids.is_some() || request.query.filter.is_none() || rows.is_empty() {
+        return Ok(rows);
+    }
+    let catalog = Catalog {
+        scope: None,
+        tables: vec![engine_table(entry, "")],
+    };
+    let now = chrono::Utc::now();
+    let view = DatabaseView {
+        id: ViewId::generate(),
+        database_id: entry.table.database_id,
+        table_id: entry.table.id,
+        name: String::new(),
+        position: entry.table.position.clone(),
+        query: databases_types::views::ViewQuery {
+            filter: request.query.filter.clone(),
+            sort: vec![],
+        },
+        layout: ViewLayout::Table { columns: vec![] },
+        created_at: now,
+        updated_at: now,
+    };
+    let select = database_sql_engine::compile_view(&view, &catalog).map_err(|error| {
+        DatabaseError::InvalidOp(crate::models::OpRefusal {
+            op: 0,
+            row: None,
+            column: None,
+            taken: None,
+            reason: error.to_string(),
+        })
+    })?;
+    let predicate = select.where_.clone();
+    let mut plan = database_sql_engine::split(&catalog, select);
+    plan.residual = predicate;
+    let keep: std::collections::HashSet<RowId> =
+        database_sql_engine::fold_relations(&catalog, &plan, vec![rows.clone()])
+            .1
+            .into_iter()
+            .collect();
+    Ok(rows
+        .into_iter()
+        .filter(|row| keep.contains(&row.id))
+        .collect())
+}
+
 pub(super) fn rows(
     entry: &StorageTable,
     mut rows: Vec<Row>,
     request: &StorageRowsQuery,
+    already_filtered: bool,
     sorted_columns: &[databases_types::ColumnId],
     sort_ranks: &HashMap<(databases_types::ColumnId, RowId), u64>,
 ) -> Result<Vec<RowId>, DatabaseError> {
@@ -57,7 +108,11 @@ pub(super) fn rows(
     let mut query = if request.row_ids.is_some() {
         Default::default()
     } else {
-        request.query.clone()
+        let mut query = request.query.clone();
+        if already_filtered {
+            query.filter = None;
+        }
+        query
     };
     for &column in sorted_columns {
         let synthetic_placement = databases_types::ColumnId::generate();

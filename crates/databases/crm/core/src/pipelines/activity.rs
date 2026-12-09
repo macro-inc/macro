@@ -175,34 +175,63 @@ impl Drop for ProjectionBudget {
 }
 
 /// Shared by every pipeline represented in one record's Pipelines card.
-pub(super) struct CompanyActivityRequest<'a, R> {
+pub(super) struct CompanyActivityRequest<'a, R: PipelineRepo> {
     repo: &'a R,
     viewer: &'a str,
     budget: ProjectionBudget,
+    guard: Option<Mutex<R::Guard>>,
     // Cache denied and missing records too; repeated deals never repeat lookups.
     values: Mutex<HashMap<Uuid, Option<DateTime<Utc>>>>,
 }
 
-impl<'a, R> CompanyActivityRequest<'a, R> {
+impl<'a, R: PipelineRepo> CompanyActivityRequest<'a, R> {
     pub fn new(repo: &'a R, viewer: &'a str, pipeline: Option<Uuid>) -> Self {
         Self {
             repo,
             viewer,
             budget: ProjectionBudget::new(pipeline, Duration::from_secs(15)),
+            guard: None,
+            values: Mutex::new(HashMap::new()),
+        }
+    }
+
+    fn with_guard(repo: &'a R, guard: R::Guard, viewer: &'a str, pipeline: Uuid) -> Self {
+        Self {
+            repo,
+            viewer,
+            budget: ProjectionBudget::new(Some(pipeline), Duration::from_secs(15)),
+            guard: Some(Mutex::new(guard)),
             values: Mutex::new(HashMap::new()),
         }
     }
 }
 
-pub(super) struct CompanyActivity<'a, R> {
+pub(super) struct CompanyActivity<'a, R: PipelineRepo> {
     request: Arc<CompanyActivityRequest<'a, R>>,
     pipeline: &'a Pipeline,
 }
 
-impl<'a, R> CompanyActivity<'a, R> {
+impl<'a, R: PipelineRepo> CompanyActivity<'a, R> {
     pub fn new(repo: &'a R, pipeline: &'a Pipeline, viewer: &'a str) -> Self {
         Self::for_pipeline(
             Arc::new(CompanyActivityRequest::new(repo, viewer, Some(pipeline.id))),
+            pipeline,
+        )
+    }
+
+    pub fn with_guard(
+        repo: &'a R,
+        guard: R::Guard,
+        pipeline: &'a Pipeline,
+        viewer: &'a str,
+    ) -> Self {
+        Self::for_pipeline(
+            Arc::new(CompanyActivityRequest::with_guard(
+                repo,
+                guard,
+                viewer,
+                pipeline.id,
+            )),
             pipeline,
         )
     }
@@ -259,23 +288,43 @@ impl<R: PipelineRepo> StorageRowProjection for CompanyActivity<'_, R> {
         if referenced.is_empty() {
             return Ok(HashMap::new());
         }
-        let distinct: Vec<Uuid> = referenced
-            .iter()
-            .map(|(_, id)| *id)
-            .collect::<std::collections::BTreeSet<_>>()
-            .into_iter()
-            .collect();
+        let mut seen = std::collections::HashSet::with_capacity(referenced.len());
+        let mut distinct = Vec::new();
+        for &(_, id) in &referenced {
+            if seen.insert(id) {
+                distinct.push(id);
+                if distinct.len() >= super::MAX_SORT_RANK_RECORDS {
+                    break;
+                }
+            }
+        }
         let by_record = self
             .request
             .budget
             .run(distinct.len(), async {
-                self.request
-                    .repo
-                    .record_sort_ranks(record_type, self.request.viewer, &distinct)
-                    .await
-                    .map_err(|error| {
-                        DatabaseError::Repo(rootcause::Report::new(error).into_dynamic())
-                    })
+                let result = match &self.request.guard {
+                    Some(guard) => {
+                        let mut guard = guard.lock().await;
+                        self.request
+                            .repo
+                            .record_sort_ranks_in(
+                                &mut *guard,
+                                record_type,
+                                self.request.viewer,
+                                &distinct,
+                            )
+                            .await
+                    }
+                    None => {
+                        self.request
+                            .repo
+                            .record_sort_ranks(record_type, self.request.viewer, &distinct)
+                            .await
+                    }
+                };
+                result.map_err(|error| {
+                    DatabaseError::Repo(rootcause::Report::new(error).into_dynamic())
+                })
             })
             .await?;
         self.request.budget.check()?;

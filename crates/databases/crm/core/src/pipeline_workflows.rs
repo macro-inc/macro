@@ -1082,21 +1082,8 @@ where
             .as_ref()
             .map(|(name, descending)| Ok::<_, WorkflowError>((overview.field(name)?, *descending)))
             .transpose()?;
-        let record_sort = sort
-            .filter(|(field, _)| field.is_record())
-            .map(|(field, descending)| {
-                vec![databases_types::views::SortKey {
-                    column: field.id,
-                    direction: if descending {
-                        databases_types::views::SortDirection::Descending
-                    } else {
-                        databases_types::views::SortDirection::Ascending
-                    },
-                }]
-            })
-            .unwrap_or_default();
 
-        let (rows, complete) = self.scan(&receipt, record_sort).await?;
+        let (rows, complete) = self.scan(&receipt).await?;
         let record_field = overview.record_field().map(|field| field.id);
         let wanted_records: HashSet<Uuid> = self
             .current_records(&query.records)
@@ -1137,17 +1124,59 @@ where
             .collect();
         let counts = option_counts(&overview, &entries);
         let totals = totals(&overview, &entries);
-        if let Some((field, descending)) = sort
-            && !field.is_record()
-        {
-            entries.sort_by(|left, right| {
-                fields::compare(
-                    field,
-                    value_of(left, &field.name),
-                    value_of(right, &field.name),
-                    descending,
-                )
-            });
+        if let Some((field, descending)) = sort {
+            if field.is_record() {
+                let distinct: Vec<Uuid> = entries
+                    .iter()
+                    .filter_map(|entry| {
+                        entry
+                            .record
+                            .as_ref()
+                            .filter(|record| record.name.is_some())
+                            .map(|record| record.id)
+                    })
+                    .collect::<std::collections::BTreeSet<_>>()
+                    .into_iter()
+                    .collect();
+                let ranks = if distinct.len() <= 1 {
+                    HashMap::new()
+                } else {
+                    self.pipelines
+                        .record_sort_ranks(receipt.clone(), &distinct)
+                        .await?
+                };
+                entries.sort_by(|left, right| {
+                    let rank_of = |entry: &PipelineEntryView| {
+                        let record = entry.record.as_ref().filter(|r| r.name.is_some())?;
+                        if distinct.len() <= 1 {
+                            Some(1)
+                        } else {
+                            ranks.get(&record.id).copied()
+                        }
+                    };
+                    match (rank_of(left), rank_of(right)) {
+                        (Some(l), Some(r)) => {
+                            if descending {
+                                r.cmp(&l)
+                            } else {
+                                l.cmp(&r)
+                            }
+                        }
+                        (Some(_), None) => std::cmp::Ordering::Less,
+                        (None, Some(_)) => std::cmp::Ordering::Greater,
+                        (None, None) => std::cmp::Ordering::Equal,
+                    }
+                });
+            } else {
+                entries.sort_by(|left, right| {
+                    fields::compare(
+                        field,
+                        value_of(left, &field.name),
+                        value_of(right, &field.name),
+                        descending,
+                    )
+                });
+            }
         }
         let matched = entries.len();
         entries.truncate(query.limit);
@@ -1779,7 +1808,6 @@ where
     async fn scan(
         &self,
         receipt: &EntityAccessReceipt<ViewAccessLevel>,
-        sort: Vec<databases_types::views::SortKey>,
     ) -> Result<(Vec<StorageRow>, bool), WorkflowError> {
         let mut rows = Vec::new();
         let mut after = None;
@@ -1790,11 +1818,7 @@ where
                     receipt.clone(),
                     StorageRowsQuery {
                         after,
-                        query: databases_types::views::ViewQuery {
-                            filter: None,
-                            sort: sort.clone(),
-                        },
-                        row_ids: None,
+                        ..Default::default()
                     },
                 )
                 .await?;

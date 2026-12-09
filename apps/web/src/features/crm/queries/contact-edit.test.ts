@@ -275,7 +275,13 @@ it('invalidates pipeline rows and the edited contact preview after an email chan
   client.setQueryData(ownPreview, { id: before.id, name: before.email });
   client.setQueryData(otherPreview, { id: 'contact-2', name: 'Other' });
 
-  const deps = { client, storage: {} } as unknown as CrmRecordDependencies;
+  const deps = {
+    client,
+    storage: {
+      getCompany: vi.fn(),
+      getContact: vi.fn(async () => ok(after)),
+    },
+  };
   await editContact(deps, before, 'email', async () => ok(after));
 
   expect(client.getQueryState(pipelineRows)?.isInvalidated).toBe(true);

@@ -281,7 +281,11 @@ where
                 values.insert(row.id, cells);
             }
         }
-        let sort_ranks = if sorted_columns.is_empty() {
+        let already_filtered = !sorted_columns.is_empty() && request.query.filter.is_some();
+        if already_filtered {
+            source = query::filter(&entry, source, &request)?;
+        }
+        let sort_ranks = if sorted_columns.is_empty() || source.len() <= 1 {
             HashMap::new()
         } else {
             let empty = HashMap::new();
@@ -302,7 +306,14 @@ where
             projection.check_budget()?;
             ranks
         };
-        let ordered = query::rows(&entry, source, &request, &sorted_columns, &sort_ranks)?;
+        let ordered = query::rows(
+            &entry,
+            source,
+            &request,
+            already_filtered,
+            &sorted_columns,
+            &sort_ranks,
+        )?;
         let start = match request.after {
             Some(after) => {
                 ordered

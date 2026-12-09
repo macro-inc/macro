@@ -4,9 +4,8 @@ CRM records and pipelines. Use the narrowest `lookup`, `search` or `email_discov
 
 ## Checks
 
-- `cargo test -p 'crm_*'`; member-access changes also
-  `cargo test -p 'crm_*' --all-features member_access`.
-- After query changes: `just prepare_db` from `crates/databases/crm` inside Nix.
+- `cargo test -p 'crm_*' --all-features` (filter `member_access` for access edits).
+- Query changes: `just sqlx::prepare_db "$DATABASE_URL"` from repo root in Nix.
 
 ## Gotchas
 
@@ -37,11 +36,11 @@ CRM records and pipelines. Use the narrowest `lookup`, `search` or `email_discov
 - Pipeline `edit` refuses `sharing` from a scoped agent session
   (`refuse_sharing`); new sharing fields join it.
 - Phone rollout and rollback floor: [guide](../../../docs/agent-guide/crm.md#phone-rollout).
-- Sales migrations are forward-only. `team_crm_settings.default_stages` is
-  template-only. Cleanup retries the copy, then deletes complete ledger/Stage-label
-  matches in 100-company pages; any unproved field retains the whole deal.
-  Restore copies archived deals transactionally. Keep definitions/options,
-  ledger, retirement ids and pipeline pointers while archived values need them.
+- Sales migrations are forward-only; `team_crm_settings.default_stages` is
+  template-only. Cleanup retries copy, then deletes complete ledger/Stage-label
+  matches in 100-company pages; any unproved field retains the deal. Restore copies
+  archived deals transactionally. Keep definitions/options, ledger, retirement ids
+  and pipeline pointers while archived values need them.
 - Keep duplicate SQL identical: `SoupItem::name` and pipeline record sort keys, the search
   predicate in both company list files, the company-domain contact expression.
 ## Related
