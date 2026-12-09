@@ -1,3 +1,4 @@
+import { RailElbow } from '@ui';
 import { threadConnectorStyle } from './utils/thread-rail-geometry';
 
 export function ThreadReplyRailDecorations() {
@@ -5,8 +6,8 @@ export function ThreadReplyRailDecorations() {
     <>
       {/* Branch elbow: continues the root message's rail segment and stops
           short of the first reply's avatar by the shared rail clearance. */}
-      <div
-        class="pointer-events-none absolute top-0 -z-1 channel-rail-left channel-rail-bottom border-thread-rail rounded-bl-[14px]"
+      <RailElbow
+        class="top-0"
         style={{
           left: threadConnectorStyle.left,
           width: threadConnectorStyle.width,

@@ -8,7 +8,7 @@ import { MessageReadVisibilityProvider } from '@notifications/components/Message
 import { queryReadyGate } from '@queries/gate';
 import { useThreadRepliesQuery } from '@queries/messages/thread-replies';
 import type { Message as EntityMessage } from '@service-storage/messages';
-import { Skeleton } from '@ui';
+import { RailElbow, Skeleton } from '@ui';
 import {
   createEffect,
   createSignal,
@@ -511,8 +511,8 @@ export function ChannelThread(props: ThreadProps) {
                           center. Once replies exist, it instead joins the
                           composer at its vertical center. */}
                       <Show when={!props.hideRail && !props.monorail}>
-                        <div
-                          class="pointer-events-none absolute top-0 -z-1 channel-rail-left channel-rail-bottom border-thread-rail rounded-bl-[14px]"
+                        <RailElbow
+                          class="top-0"
                           style={{
                             left: 'calc(var(--user-icon-width) / 2 + var(--message-padding-x) - var(--thread-shift) - var(--channel-rail-width) / 2)',
                             width:

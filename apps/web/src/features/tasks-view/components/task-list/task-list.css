@@ -8,6 +8,13 @@
   --task-col-initiative: 8rem;
 }
 
+/* Tree layout: one level's indent, the caret's width plus the gap after it,
+   so a subtask's caret sits under its parent's Priority. */
+.task-grid-row,
+.task-tree-content-hits {
+  --task-tree-step: 1.5rem;
+}
+
 /* Include spacing inside visible tracks so hidden columns leave no grid gaps. */
 .task-grid-row.task-grid-icon-creator {
   --task-col-assignees: 9.5rem;
@@ -38,10 +45,16 @@
     visibility 160ms;
 }
 
-/* Tree layout: one step is the caret's width plus the gap after it, so a
-   subtask's caret sits under its parent's Priority. */
 .task-grid-row .task-tree-lead {
-  padding-inline-start: calc(var(--task-tree-depth, 0) * 1.5rem);
+  padding-inline-start: calc(var(--task-tree-depth, 0) * var(--task-tree-step));
+}
+
+/* Tree layout: a row's search matches start one level in from its caret, so
+   the thread lines pass on their left. */
+.task-tree-content-hits {
+  padding-inline-start: calc(
+    (var(--task-tree-depth, 0) + 1) * var(--task-tree-step)
+  );
 }
 
 /* Other grid hosts hide Created By in medium containers. */

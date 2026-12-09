@@ -1,3 +1,4 @@
+import { RailLine } from '@ui';
 import { type ParentProps, Show } from 'solid-js';
 import {
   ChannelCreatedIndicator,
@@ -50,8 +51,8 @@ export function ThreadRow(props: ThreadRowProps) {
               avatar's center on the run's header, edge-to-edge on grouped
               rows. */}
           <Show when={props.listMeta?.threadRailBelow}>
-            <div
-              class="pointer-events-none absolute -z-1 channel-rail-left border-thread-rail left-(--left-of-channel-rail) bottom-0"
+            <RailLine
+              class="left-(--left-of-channel-rail) bottom-0"
               style={{
                 top: props.listMeta?.isGroupedWithPrevious
                   ? '0'

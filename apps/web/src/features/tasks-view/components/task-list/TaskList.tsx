@@ -77,6 +77,7 @@ import { TaskListHeader } from './TaskListHeader';
 import { TASK_LIST_COLUMNS } from './task-grid-template';
 import './task-list.css';
 import { ProjectAssignmentDialog } from '@app/features/projects/projects';
+import { treeRowRails } from '@app/util/tree';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { TaskRowsSkeleton } from '../../tasks-skeleton';
 
@@ -175,6 +176,15 @@ export function TaskList(props: TaskListProps) {
   };
   /** A task row's place in the tree layout; none in the other layouts. */
   const treeMeta = (rowId: string) => source.treeMeta?.(rowId);
+  /** In the tree layout, the thread lines of each task row that shows, by row ID. */
+  const treeRailsByRowId = createMemo(() => {
+    const taskRows = source.items().flatMap((row) => {
+      const meta = treeMeta(row.id);
+      return meta ? [{ id: row.id, depth: meta.depth }] : [];
+    });
+    const rails = treeRowRails(taskRows);
+    return new Map(taskRows.map((row, index) => [row.id, rails[index]]));
+  });
   // A subtask whose parent is not a row of its group names the parent instead.
   const detachedParentReferenceIds = createMemo(() => {
     const ids = props.referencePropertyIds ?? [];
@@ -758,6 +768,9 @@ export function TaskList(props: TaskListProps) {
                                     : detachedParentReferenceIds()
                                 }
                                 treeDepth={treeMeta(entityRow().id)?.depth}
+                                treeRails={treeRailsByRowId().get(
+                                  entityRow().id
+                                )}
                                 treeExpanded={
                                   treeMeta(entityRow().id)?.childCount
                                     ? isTaskExpanded(entityRow().entity.id)

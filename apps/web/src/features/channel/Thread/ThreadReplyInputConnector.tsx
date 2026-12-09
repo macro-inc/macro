@@ -1,3 +1,5 @@
+import { RailElbow } from '@ui';
+
 /**
  * Connector from either the reply's inner rail or the parent thread spine to
  * the reply input area. Border-drawn so it shares the straight rail segments'
@@ -12,8 +14,8 @@ export function ThreadReplyInputConnector(props: {
   const isThreadRail = () => props.rail === 'thread';
 
   return (
-    <div
-      class="pointer-events-none absolute top-0 -z-1 channel-rail-left channel-rail-bottom border-thread-rail rounded-bl-[14px]"
+    <RailElbow
+      class="top-0"
       style={{
         left: isThreadRail()
           ? 'calc(var(--user-icon-width) / 2 - var(--thread-shift) - var(--channel-rail-width) / 2)'

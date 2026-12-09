@@ -3,5 +3,6 @@
 // the caller gives, so a caller keeps its own items and finds them by id.
 
 export { ancestorIds } from './ancestors';
+export { type TreeRowRails, treeRowRails } from './rails';
 export { type TreeRow, treeRows } from './rows';
 export { visibleTreeRows } from './visible';

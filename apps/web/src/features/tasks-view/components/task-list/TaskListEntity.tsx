@@ -1,4 +1,5 @@
 import '@entity/composed/ListEntity.css';
+import type { TreeRowRails } from '@app/util/tree';
 import {
   SwipableRow,
   SwipableRowContext,
@@ -61,6 +62,8 @@ type TaskListEntityProps = Omit<BaseListEntityProps, 'entity'> & {
   /** Whether the row's subtasks show; none for a row without subtasks. */
   treeExpanded?: boolean;
   onTreeToggle?: () => void;
+  /** The thread lines the row draws in the tree layout. */
+  treeRails?: TreeRowRails;
   /** Called when "filter by tag" is clicked on an entity row tag. */
   onFilterByTag?: (optionId: string) => void;
   /** Called when "Filter by" is clicked in an assignee's hover card. */
@@ -206,6 +209,7 @@ export function TaskListEntity(props: TaskListEntityProps) {
               treeDepth={props.treeDepth}
               treeExpanded={props.treeExpanded}
               onTreeToggle={props.onTreeToggle}
+              treeRails={props.treeRails}
             />
           </MaybeEntityRow>
         </Match>
@@ -234,7 +238,11 @@ export function TaskListEntity(props: TaskListEntityProps) {
       <Show when={showContentHits()}>
         <div class="flex gap-2 w-full h-full items-center text-sm px-2 pb-1 -mt-2 min-w-0">
           <div
-            class={cn('min-w-0 flex-1 overflow-hidden ml-4 @lg/entity:ml-6')}
+            class={cn(
+              'min-w-0 flex-1 overflow-hidden ml-4 @lg/entity:ml-6',
+              props.treeDepth !== undefined && 'task-tree-content-hits'
+            )}
+            style={{ '--task-tree-depth': props.treeDepth }}
           >
             <Entity.Search.ContentHits
               entity={props.entity}

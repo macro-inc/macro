@@ -261,6 +261,11 @@ export type {
 export { Toolbar } from './components/Toolbar';
 export type { TooltipClassOptions } from './components/Tooltip';
 export { Tooltip, tooltipClasses } from './components/Tooltip';
+export type {
+  TreeRailGeometry,
+  TreeRailsProps,
+} from './components/TreeRails';
+export { RailElbow, RailLine, TreeRails } from './components/TreeRails';
 export { UserMessageBubble } from './components/UserMessageBubble';
 export { RowActionFade } from './RowActionFade';
 export { copyFromMenu } from './utils/announce-copied';

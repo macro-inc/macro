@@ -5,6 +5,7 @@ import {
 } from '@app/components/priority-collapse/PriorityCollapseOverflowSensor';
 import { TaskTimerCount } from '@app/features/time-tracking/task-timer-count';
 import { t } from '@app/lib/i18n';
+import type { TreeRowRails } from '@app/util/tree';
 import {
   Entity,
   isProjectContainedEntity,
@@ -42,6 +43,7 @@ import { formatStartDueCompact, startDueOf } from '@property/utils/start-due';
 import { useBulkSaveEntityPropertiesMutation } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { SoupProperty } from '@service-storage/generated/schemas/soupProperty';
+import { type TreeRailGeometry, TreeRails } from '@ui';
 import { cn } from '@ui/utils/classname';
 import {
   type Accessor,
@@ -105,7 +107,50 @@ type TaskGridLayoutProps = Omit<LayoutProps, 'entity'> & {
   /** Whether the row's subtasks show; none for a row without subtasks. */
   treeExpanded?: boolean;
   onTreeToggle?: () => void;
+  /** The thread lines the row draws in the tree layout. */
+  treeRails?: TreeRowRails;
 };
+
+/**
+ * Where a tree row's thread lines sit, from the start of the tree lead and
+ * the top of the row. A rail runs down from the centre of a caret, which is
+ * a 1rem box centred in the row's 2.5rem first line, 0.125rem below the
+ * row's top. Lines stop 0.25rem short of what they point at.
+ */
+function taskTreeRailGeometry(hasCaret: boolean): TreeRailGeometry {
+  return {
+    left: 'calc(0.5rem - var(--channel-rail-width) / 2)',
+    step: 'var(--task-tree-step)',
+    // To the row's caret. A row without one leaves the caret's box empty,
+    // so the elbow crosses the box and the gap after it, to Priority.
+    elbowWidth: hasCaret
+      ? 'calc(var(--task-tree-step) - 0.75rem)'
+      : 'calc(var(--task-tree-step) + 0.75rem)',
+    elbowHeight: '1.375rem',
+    startTop: '2.125rem',
+  };
+}
+
+/**
+ * The tree layout's thread lines for one row, from its parents' carets to
+ * its own. The box has no `left`, so it starts where the row's content
+ * starts, at the tree lead, yet spans the whole row's height: lines of rows
+ * that touch join. It sits outside the content's overflow clip.
+ */
+function TaskTreeRails(props: { rails: TreeRowRails; hasCaret: boolean }) {
+  return (
+    <div
+      class="pointer-events-none absolute inset-y-0 isolate w-0"
+      aria-hidden="true"
+    >
+      <TreeRails
+        ancestorRails={props.rails.ancestorRails}
+        startsRail={props.rails.startsRail}
+        geometry={taskTreeRailGeometry(props.hasCaret)}
+      />
+    </div>
+  );
+}
 
 /**
  * The tree layout's start of a row: the indent for its depth, then the caret
@@ -318,6 +363,14 @@ export function TaskGridLayout(props: TaskGridLayoutProps) {
                 !props.hideCheckbox && 'ms-2'
               )}
             >
+              <Show when={props.treeRails}>
+                {(rails) => (
+                  <TaskTreeRails
+                    rails={rails()}
+                    hasCaret={props.treeExpanded !== undefined}
+                  />
+                )}
+              </Show>
               <PriorityCollapseOverflowSensor
                 controller={collapseController}
                 truncateAsLastResort

@@ -1,3 +1,4 @@
+import { RailLine } from '@ui';
 import { Show } from 'solid-js';
 
 type ThreadRootRailProps = {
@@ -12,8 +13,8 @@ type ThreadRootRailProps = {
 export function ThreadRootRail(props: ThreadRootRailProps) {
   return (
     <Show when={props.visible}>
-      <div
-        class="pointer-events-none absolute channel-rail-left border-thread-rail -z-1 left-(--left-of-channel-rail) bottom-0"
+      <RailLine
+        class="left-(--left-of-channel-rail) bottom-0"
         style={{
           top: props.grouped
             ? '0'
