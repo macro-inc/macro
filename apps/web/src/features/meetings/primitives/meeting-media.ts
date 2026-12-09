@@ -4,6 +4,7 @@ import {
 } from '@channel/Call/call-media-telemetry';
 import type { BackgroundEffect } from '@core/media/background-effect';
 import { fireAndForget } from '@core/util/fireAndForget';
+import { isMacDesktopPlatform } from '@core/util/platform';
 import { type Span, Telemetry } from '@macro-inc/observability';
 import { createSignal, onCleanup } from 'solid-js';
 import type {
@@ -49,7 +50,9 @@ function mediaErrorMessage(device: 'microphone' | 'camera', error: unknown) {
     case 'SecurityError':
       return {
         permission: true,
-        text: `${label} access is blocked. Allow it in your browser (and system) settings, ${retry}`,
+        text: isMacDesktopPlatform()
+          ? `${label} access is blocked. Allow Macro to use it in your system privacy settings, ${retry}`
+          : `${label} access is blocked. Allow it in your browser (and system) settings, ${retry}`,
       };
     case 'NotReadableError':
     case 'AbortError':

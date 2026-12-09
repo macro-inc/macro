@@ -44,6 +44,8 @@ mod diagnostics;
 mod linux_notification;
 mod logging;
 #[cfg(target_os = "macos")]
+mod macos_media_access;
+#[cfg(target_os = "macos")]
 mod macos_notification_permission;
 mod notification_activation;
 #[cfg(feature = "cef")]
@@ -462,6 +464,8 @@ pub fn run_with(builder: tauri::Builder<AppRuntime>, configure_window: Configure
             linux_notification::send_linux_notification,
             #[cfg(target_os = "linux")]
             linux_notification::close_linux_notification,
+            #[cfg(target_os = "macos")]
+            macos_media_access::request_macos_media_access,
             #[cfg(target_os = "macos")]
             macos_notification_permission::get_macos_notification_permission,
             #[cfg(target_os = "macos")]

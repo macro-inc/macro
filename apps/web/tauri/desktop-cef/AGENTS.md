@@ -25,6 +25,10 @@ from `../Cargo.toml` on wry.
   `on_desktop_capture_request` and `../src-tauri/src/screen_capture.rs`.
 - Keep `crash_reporter.cfg` free of `ServerURL` (dumps stay local) and keep
   `SecretStorage::Mock` so macOS never prompts for the Keychain at launch.
+- Chromium here has no code that checks or asks macOS (TCC) for camera or
+  microphone access (Chrome's lives in its own layer). The frontend gates `getUserMedia()` on
+  `request_macos_media_access` (`../src-tauri/src/macos_media_access.rs`);
+  capture that bypasses `navigator.mediaDevices` needs the same check.
 - Keep `entitlements.plist` (JIT, camera, microphone), and keep
   `tauri.conf.json` aligned with `../src-tauri/tauri.conf.json`.
 

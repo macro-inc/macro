@@ -36,6 +36,7 @@ import {
   useDesktopBundleAutoApply,
 } from './bundle-auto-apply';
 import { useDesktopBundleUpdateChecks } from './bundle-update-checks';
+import { installMacosMediaAccess } from './macos-media-access';
 import {
   createNativeUpdates,
   type NativeUpdateStatus,
@@ -118,6 +119,7 @@ function TauriProvider(props: { children: JSX.Element }) {
   const nativeUpdates = createNativeUpdates(queryPersistence.flush);
   useAndroidWindowInsets();
   useAndroidBack();
+  installMacosMediaAccess();
   const [bundleUpdateStatus, setBundleUpdateStatus] =
     createSignal<BundleUpdateStatus>({ status: 'Idle' });
   const waitingForWifiPrompt = createWaitingForWifiPrompt(bundleUpdateStatus);

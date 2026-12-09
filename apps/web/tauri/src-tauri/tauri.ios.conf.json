@@ -1,9 +1,9 @@
 {
   "productName": "macro",
-  "version": "2.0.22",
+  "version": "2.0.23",
   "bundle": {
     "iOS": {
-      "bundleVersion": "205"
+      "bundleVersion": "206"
     }
   }
 }

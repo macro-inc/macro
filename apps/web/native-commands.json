@@ -134,6 +134,7 @@
     "read_desktop_diagnostics",
     "read_shared_file_text",
     "record_frontend_diagnostic",
+    "request_macos_media_access",
     "request_macos_notification_permission",
     "request_screen_capture_access",
     "restart_native_update",
