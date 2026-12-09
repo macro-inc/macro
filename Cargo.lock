@@ -11533,6 +11533,7 @@ dependencies = [
  "channels_core",
  "channels_outbound",
  "chrono",
+ "clap",
  "cloudfront_sign",
  "connection_gateway_client",
  "contacts_core",

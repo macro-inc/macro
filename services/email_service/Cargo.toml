@@ -11,7 +11,7 @@ path = "src/main.rs"
 
 [[bin]]
 name = "backfill_contacts"
-path = "src/bin/backfill_contacts/backfill_contacts.rs"
+path = "src/bin/backfill_contacts/main.rs"
 
 [[bin]]
 name = "backfill_calendar_flags"
@@ -118,6 +118,7 @@ axum-extra = { workspace = true }
 base64 = { workspace = true }
 bytes = { workspace = true }
 chrono = { workspace = true }
+clap = { workspace = true }
 cloudfront_sign = { workspace = true }
 connection_gateway_client = { workspace = true }
 strum = { workspace = true }
@@ -196,6 +197,7 @@ tower-http = { workspace = true, features = [
   "compression-gzip",
 ] }
 tracing = { workspace = true }
+tracing-subscriber = { workspace = true }
 unicode-segmentation = { workspace = true }
 upstream_error = { workspace = true, features = ["axum"] }
 url = { workspace = true }
@@ -247,7 +249,6 @@ macro_kms = { workspace = true, features = ["fake"] }
 opentelemetry = { workspace = true, features = ["trace"] }
 opentelemetry_sdk = { workspace = true, features = ["trace", "testing"] }
 tracing-opentelemetry = { workspace = true }
-tracing-subscriber = { workspace = true }
 macro_auth = { workspace = true, features = ["testing"] }
 macro_db_migrator = { workspace = true }
 wiremock = { workspace = true }
