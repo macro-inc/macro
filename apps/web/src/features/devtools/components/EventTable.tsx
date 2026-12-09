@@ -48,6 +48,8 @@ function EventRow(props: {
   columns: EventColumn[];
   open: boolean;
   onToggle: () => void;
+  marked: boolean;
+  onSelect?: (event: DevtoolsEvent) => void;
 }) {
   const hasData = () => props.event.data !== undefined;
 
@@ -55,14 +57,18 @@ function EventRow(props: {
     <div
       role="listitem"
       data-testid="devtools-event-row"
-      class="border-b border-edge-muted"
+      data-marked={props.marked ? '' : undefined}
+      class={cn('border-b border-edge-muted', props.marked && 'bg-accent/10')}
     >
       <button
         type="button"
         class="flex w-full items-center gap-2 px-2 py-0.5 text-left not-disabled:hover:bg-button-tertiary-hover"
         aria-expanded={hasData() ? props.open : undefined}
-        disabled={!hasData()}
-        onClick={props.onToggle}
+        disabled={!hasData() && !props.onSelect}
+        onClick={() => {
+          props.onSelect?.(props.event);
+          props.onToggle();
+        }}
       >
         <CaretDownIcon
           class={cn(
@@ -112,6 +118,10 @@ export function EventTable(props: {
   client: DevtoolsClient;
   source: string;
   columns?: EventColumn[];
+  /** Called with the event of a clicked row. The click also shows its `data`. */
+  onSelect?: (event: DevtoolsEvent) => void;
+  /** The rows to mark, such as the events that a replay has passed. */
+  marked?: (event: DevtoolsEvent) => boolean;
 }) {
   const [events, setEvents] = createSignal<DevtoolsEvent[]>([]);
   const [view, setView] = createStore({
@@ -253,6 +263,8 @@ export function EventTable(props: {
                 columns={props.columns ?? []}
                 open={view.open[event.seq] ?? false}
                 onToggle={() => setView('open', event.seq, (open) => !open)}
+                marked={props.marked?.(event) ?? false}
+                onSelect={props.onSelect}
               />
             )}
           </Virtualizer>

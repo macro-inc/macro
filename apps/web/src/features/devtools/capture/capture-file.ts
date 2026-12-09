@@ -2,7 +2,7 @@ import type { DevtoolsClient, Json } from '@app/lib/devtools';
 import { getPlatform } from '@core/util/platform';
 import { redactLinkTokens } from '@core/util/telemetryUrl';
 import { Telemetry } from '@macro-inc/observability';
-import { ResultAsync } from 'neverthrow';
+import { err, ok, Result, ResultAsync } from 'neverthrow';
 import { z } from 'zod';
 
 /** A value read from JSON text is `Json` already, so only its presence is checked. */
@@ -44,6 +44,23 @@ export const captureFileSchema = z.object({
 });
 
 export type CaptureFile = z.infer<typeof captureFileSchema>;
+
+const parseJson = Result.fromThrowable(
+  (text: string): unknown => JSON.parse(text),
+  () => 'The file is not JSON.'
+);
+
+/** Reads the text of a saved capture. The error says what is wrong with the file. */
+export function parseCapture(text: string): Result<CaptureFile, string> {
+  return parseJson(text).andThen((value) => {
+    const parsed = captureFileSchema.safeParse(value);
+    if (parsed.success) return ok(parsed.data);
+
+    const [issue] = parsed.error.issues;
+    const where = issue.path.length > 0 ? ` at "${issue.path.join('.')}"` : '';
+    return err(`The file is not a capture: ${issue.message}${where}.`);
+  });
+}
 
 /** A capture of every source `client` lists, with `rrwebEvents` as its recording. */
 export async function buildCapture(
