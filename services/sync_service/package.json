@@ -4,7 +4,7 @@
     "bebop-tools": "^3.1.3",
     "loro-crdt-1-16-3": "npm:loro-crdt@1.16.3",
     "miniflare": "^4.20260617.0",
-    "vitest": "5.0.1"
+    "vitest": "5.1.2"
   },
   "dependencies": {
     "bebop": "^3.1.3",
