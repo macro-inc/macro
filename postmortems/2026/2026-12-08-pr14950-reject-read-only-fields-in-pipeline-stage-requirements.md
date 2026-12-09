@@ -13,6 +13,7 @@ paths:
   - "crates/testing/backend_integration_tests/tests/crm/pipelines/activity.rs"
   - "docs/agent-guide/crm.md"
   - "packages/sdk/src/entities/crm/pipeline.ts"
+  - "postmortems/2026/2026-12-08-pr14950-reject-read-only-fields-in-pipeline-stage-requirements.md"
 severity: user-facing
 source: written
 ---
