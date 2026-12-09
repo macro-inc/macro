@@ -167,7 +167,8 @@ const META_STANDARD_EVENTS: Set<string> = new Set(META_STANDARD_EVENT_NAMES);
 const POSTHOG_RECORDER_SCRIPT_NAME = 'posthog-recorder.js';
 const POSTHOG_RECORDER_PROXY_SCRIPT_NAME = 'runtime.js';
 
-function isPrivateCallPage() {
+/** Whether the page's URL holds a call or invite token: nothing may record it. */
+export function isPrivateCallPage() {
   const path = window.location.pathname + window.location.hash;
   return redactPrivatePageTokens(path) !== path;
 }
