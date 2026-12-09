@@ -69,6 +69,24 @@ function _uniqueByKeySorted<T>(
   );
 }
 
+// Dates, Maps and Sets keep their values out of their own keys.
+const hasHiddenValue = (value: unknown) =>
+  value instanceof Date || value instanceof Map || value instanceof Set;
+
+function hiddenValuesEqual(a: unknown, b: unknown): boolean {
+  if (a instanceof Date && b instanceof Date) {
+    return a.getTime() === b.getTime();
+  }
+  if (a instanceof Set && b instanceof Set) return setEquals(a, b);
+  if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) {
+    return false;
+  }
+  for (const [key, value] of a) {
+    if (!b.has(key) || !deepEqual(value, b.get(key))) return false;
+  }
+  return true;
+}
+
 /**
  * Deep equality check for two values.
  * Handles primitives, dates, maps, sets, arrays, objects, null, and undefined.
@@ -85,26 +103,8 @@ export function deepEqual(a: unknown, b: unknown): boolean {
   // Different types
   if (typeof a !== typeof b) return false;
 
-  // Dates have no enumerable keys, so compare the instants they hold.
-  if (a instanceof Date || b instanceof Date) {
-    return (
-      a instanceof Date && b instanceof Date && a.getTime() === b.getTime()
-    );
-  }
-
-  // Maps and Sets keep their contents out of their keys: compare entries.
-  if (a instanceof Map || b instanceof Map) {
-    if (!(a instanceof Map && b instanceof Map) || a.size !== b.size) {
-      return false;
-    }
-    for (const [key, value] of a) {
-      if (!b.has(key) || !deepEqual(value, b.get(key))) return false;
-    }
-    return true;
-  }
-  if (a instanceof Set || b instanceof Set) {
-    return a instanceof Set && b instanceof Set && setEquals(a, b);
-  }
+  // Compare the instants dates hold, and map and set contents.
+  if (hasHiddenValue(a) || hasHiddenValue(b)) return hiddenValuesEqual(a, b);
 
   // Arrays
   if (Array.isArray(a) && Array.isArray(b)) {
