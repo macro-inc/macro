@@ -26,14 +26,17 @@ use gh_workflow::{
     WorkflowInput,
 };
 
-use crate::workflows::actions::ActionsDownloadArtifact;
+use crate::workflows::actions::{ActionsDownloadArtifact, ActionsUploadArtifact};
 use crate::workflows::build_dmg_on_tag::MacArch;
+use crate::workflows::releases_s3::Product;
 use crate::workflows::{
     build_appimage_on_tag, build_dmg_on_tag, desktop_qa_macos, desktop_windows, steps, vars,
 };
 
 #[cfg(test)]
 mod test;
+
+const PUBLISH_RELEASE: JobHandle<()> = JobHandle::new("publish-release", ());
 
 /// The ref `resolve-ref` resolved, so every build job checks out the same commit.
 struct ResolveRefOutputs {
@@ -227,7 +230,8 @@ pub fn build_desktop_on_tag() -> Workflow {
                 .add_needs(RESOLVE_REF)
                 .add_needs(build_dmg_on_tag::BUILD_DMG),
         )
-        .add_job("publish-release", publish_desktop_job())
+        .add_job(PUBLISH_RELEASE, publish_desktop_job())
+        .add_job("publish-s3", publish_s3_job())
 }
 
 /// Attaches `platform`'s installer to the versioned release. Its default
@@ -333,10 +337,53 @@ fn publish_desktop_job() -> Job {
             .add_env(("GH_TOKEN", github().token()))
             .add_env(("RELEASE_REPOSITORY", github().repository())),
     )
+    .add_step(
+        ActionsUploadArtifact::new("Upload signed desktop artifacts", "release-artifacts/")
+            .name(signed_artifact_name())
+            .retention_days(1)
+            .if_no_files_found("error")
+            .step()
+            .if_condition(publish_s3_condition()),
+    )
     // No Teardown Nix here. This job runs on a hosted runner with no /nix cache
     // volume to unmount, where the teardown's `fuser -km /nix` kills the runner
     // process itself — the job dies with "lost communication with the server"
     // and its logs are never uploaded.
+}
+
+fn publish_s3_condition() -> Expr<Bool> {
+    Product::Desktop
+        .condition()
+        .and(resolved_ref().eq(github().git_ref()))
+}
+
+fn signed_artifact_name() -> String {
+    format!(
+        "desktop-signed-release-artifacts-{}",
+        steps::ARTIFACT_METADATA.outputs.safe_tag.read()
+    )
+}
+
+fn publish_s3_job() -> Job {
+    let product = Product::Desktop;
+    let job = product
+        .job()
+        .add_needs(RESOLVE_REF)
+        .add_needs(PUBLISH_RELEASE)
+        .cond(publish_s3_condition())
+        .add_step(steps::checkout_ref(resolved_ref()))
+        .add_step(steps::derive_artifact_metadata(resolved_ref()))
+        .add_step(
+            ActionsDownloadArtifact::new("Download signed desktop artifacts")
+                .name(signed_artifact_name())
+                .path("release-artifacts")
+                .step(),
+        );
+    product.publish(
+        job,
+        steps::ARTIFACT_METADATA.outputs.tag.read(),
+        "release-artifacts",
+    )
 }
 
 fn desktop_events() -> Event {

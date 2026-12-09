@@ -269,3 +269,16 @@ pub fn concurrency(prefix: &str) -> Concurrency {
         .then_else(github().run_id(), github().git_ref());
     Concurrency::new(format!("{prefix}-{run_or_ref}")).cancel_in_progress(true)
 }
+
+/// Explicit opt-in after the release publisher environments and IAM roles exist.
+pub const RELEASES_S3_PUBLISH_ENABLED: Var = Var("RELEASES_S3_PUBLISH_ENABLED");
+/// The CloudFront distribution serving public release artifacts.
+pub const RELEASES_CLOUDFRONT_DISTRIBUTION_ID: Var = Var("RELEASES_CLOUDFRONT_DISTRIBUTION_ID");
+pub const RELEASES_PUBLISH_ROLE: &str =
+    "arn:aws:iam::569036502058:role/releases/releases-publish-prod";
+pub const RELEASES_CEF_PUBLISH_ROLE: &str =
+    "arn:aws:iam::569036502058:role/releases/releases-cef-publish-prod";
+pub const RELEASES_BUCKET: &str = "macro-releases-prod";
+pub const RELEASES_BASE_URL: &str = "https://releases.macro.com";
+pub const RELEASES_REGION: &str = "us-east-1";
+pub const RELEASES_REPOSITORY: &str = "macro-inc/macro-internal";

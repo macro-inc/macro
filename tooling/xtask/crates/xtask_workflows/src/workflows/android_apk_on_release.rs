@@ -28,7 +28,11 @@ use gh_workflow::{
 
 use crate::workflows::actions::{ActionsDownloadArtifact, ActionsUploadArtifact};
 use crate::workflows::android_build::{self, Artifact};
+use crate::workflows::releases_s3::Product;
 use crate::workflows::{runners, steps, vars};
+
+#[cfg(test)]
+mod test;
 
 /// Workflow artifact handing the verified APK from the build job to the
 /// publish job.
@@ -49,6 +53,7 @@ pub fn android_apk_on_release() -> Workflow {
         )))
         .add_job(BUILD, build_job())
         .add_job("publish", publish_job())
+        .add_job("publish-s3", publish_s3_job())
 }
 
 fn build_job() -> Job {
@@ -84,6 +89,17 @@ fn publish_job() -> Job {
         .add_env(("RELEASE_TAG", github().ref_name()))
         .add_step(download_workflow_artifact())
         .add_step(upload_release_assets())
+}
+
+fn publish_s3_job() -> Job {
+    let product = Product::Android;
+    let job = product
+        .job()
+        .add_needs(BUILD)
+        .cond(product.condition())
+        .add_step(steps::checkout_ref(github().git_ref()))
+        .add_step(download_workflow_artifact());
+    product.publish(job, github().ref_name(), "android-artifacts")
 }
 
 /// A dispatch can run from any ref; only a published, non-prerelease

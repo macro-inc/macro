@@ -24,6 +24,13 @@ cef_version=$(jq -er .cefVersion "$manifest")
 cef_commit=$(jq -er .cefCommit "$manifest")
 chromium_branch=$(jq -er .chromiumBranch "$manifest")
 release_tag=$(jq -er .releaseTag "$manifest")
+if [[ ! "$release_tag" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
+  echo "Invalid CEF release tag: $release_tag" >&2
+  exit 1
+fi
+if [ -n "${GITHUB_OUTPUT:-}" ]; then
+  printf 'release_tag=%s\nbuilt=false\n' "$release_tag" >> "$GITHUB_OUTPUT"
+fi
 # An architecture without an entry has no codec build yet.
 listed=$(jq -r --arg arch "$CEF_ARCH" '.assets | has($arch)' "$manifest")
 if [ "$listed" != true ]; then
@@ -31,6 +38,13 @@ if [ "$listed" != true ]; then
   exit 0
 fi
 asset=$(jq -er --arg arch "$CEF_ARCH" '.assets[$arch].asset' "$manifest")
+if [[ ! "$asset" =~ ^cef_binary_[a-zA-Z0-9._+-]+\.tar\.bz2$ ]]; then
+  echo "Invalid CEF archive name: $asset" >&2
+  exit 1
+fi
+pinned_sha256() {
+  jq -er --arg arch "$CEF_ARCH" '.assets[$arch].sha256 | select(test("^[a-f0-9]{64}$"))' "$manifest"
+}
 # Every architecture publishes to one release, so a shared name would find the
 # other architecture's asset below and never build this one.
 shared=$(jq -r '[.assets[].asset] | group_by(.) | map(select(length > 1)[0]) | .[]' "$manifest")
@@ -46,6 +60,25 @@ fi
 published=$(gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' 2>/dev/null || true)
 if grep -qxF "$asset" <<< "$published"; then
   echo "$release_tag already has $asset; nothing to build."
+  # PRs can publish the GitHub asset before the pin reaches main. Stage those
+  # same bytes on the gated main dispatch so they can reach S3 as well.
+  if [ "${STAGE_RELEASE_ASSET:-false}" = true ]; then
+    if ! expected=$(pinned_sha256); then
+      echo "No pinned SHA-256 for $asset in $manifest" >&2
+      exit 1
+    fi
+    mkdir -p "$RUNNER_TEMP/out"
+    gh release download "$release_tag" --repo "$GITHUB_REPOSITORY" \
+      --pattern "$asset" --dir "$RUNNER_TEMP/out" --clobber
+    actual=$(shasum -a 256 "$RUNNER_TEMP/out/$asset" | awk '{print $1}')
+    if [ "$actual" != "$expected" ]; then
+      echo "SHA-256 mismatch for $asset" >&2
+      exit 1
+    fi
+    if [ -n "${GITHUB_OUTPUT:-}" ]; then
+      echo "built=true" >> "$GITHUB_OUTPUT"
+    fi
+  fi
   exit 0
 fi
 
@@ -136,3 +169,11 @@ gh release upload "$release_tag" "$RUNNER_TEMP/out/$asset" --repo "$GITHUB_REPOS
   echo
   echo "Set \`assets.$CEF_ARCH.sha256\` in \`$manifest\` to this value."
 } >> "$GITHUB_STEP_SUMMARY"
+
+# A new GitHub asset may be needed to establish the pin. Only publish to the
+# immutable S3 key after the manifest identifies the exact bytes to serve.
+if [ "${STAGE_RELEASE_ASSET:-false}" = true ] && [ "$sha256" != "$(pinned_sha256 || true)" ]; then
+  echo "Pin SHA-256 for $asset in $manifest before publishing it to S3."
+elif [ -n "${GITHUB_OUTPUT:-}" ]; then
+  echo "built=true" >> "$GITHUB_OUTPUT"
+fi

@@ -10,6 +10,7 @@ check	agent-runtime-rollout.yml	roll-out	Activate on the selected teammate
 check	alert-native-build-failures.yml	alert	alert
 check	android-apk-on-release.yml	build	Build signed Android APK
 check	android-apk-on-release.yml	publish	Attach the APK to the release
+check	android-apk-on-release.yml	publish-s3	Publish android to S3
 check	android-play-publish.yml	check	Check the release request
 check	android-play-publish.yml	publish	Android Play Publish
 check	android-play-release.yml	release	Android Play Release
@@ -26,9 +27,11 @@ check	build_agent_daemon_on_tag.yml	build-daemon-macos-x86-64	Build daemon (maco
 check	build_agent_daemon_on_tag.yml	build-daemon-windows-x86-64	Build daemon (windows-x86_64)
 check	build_agent_daemon_on_tag.yml	daemon-installers	Attach daemon installers
 check	build_agent_daemon_on_tag.yml	publish-daemon	Upload Release Artifacts
+check	build_agent_daemon_on_tag.yml	publish-daemon-s3	Publish macrod to S3
 check	build_appimage_on_tag.yml	build-appimage	Build AppImage
 check	build_cef_codecs.yml	build-cef	Build CEF with proprietary codecs (macOS arm64)
 check	build_cef_codecs.yml	build-cef-x86_64	Build CEF with proprietary codecs (macOS x86_64)
+check	build_cef_codecs.yml	publish-cef-s3	Publish cef-codecs to S3
 check	build_desktop_on_tag.yml	resolve-ref	Resolve build ref
 check	build_desktop_on_tag.yml	build-appimage	Build AppImage
 check	build_desktop_on_tag.yml	build-dmg	Build macOS DMG
@@ -42,6 +45,7 @@ check	build_desktop_on_tag.yml	publish-macos-x86_64	Publish macOS installer (Int
 check	build_desktop_on_tag.yml	publish-windows	Publish Windows installer
 check	build_desktop_on_tag.yml	qa-macos	QA macOS release app
 check	build_desktop_on_tag.yml	publish-release	Sign and publish desktop updates
+check	build_desktop_on_tag.yml	publish-s3	Publish desktop to S3
 check	build_dmg_on_tag.yml	build-dmg	Build macOS DMG
 check	build_web_app.yml	build	Build
 check	cancel_stuck_cloud_storage_deploys.yml	cancel-stuck	Cancel runs stuck queued or in_progress past threshold

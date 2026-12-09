@@ -67,6 +67,16 @@ fn run_script_in(
     arch: &str,
     published: &str,
 ) -> (std::process::Output, String) {
+    let (output, calls, _) = run_script_with_stage(root, arch, published, None);
+    (output, calls)
+}
+
+fn run_script_with_stage(
+    root: &std::path::Path,
+    arch: &str,
+    published: &str,
+    contents: Option<&str>,
+) -> (std::process::Output, String, String) {
     use std::os::unix::fs::PermissionsExt;
     let temp = tempfile::tempdir().expect("script fixture directory");
     let bin = temp.path().join("bin");
@@ -74,7 +84,24 @@ fn run_script_in(
     let gh = bin.join("gh");
     std::fs::write(
         &gh,
-        "#!/usr/bin/env bash\nprintf '%s\\n' \"$*\" >> \"$STUB_GH_LOG\"\n[[ \"$1 $2\" == 'release view' ]] && printf '%s\\n' \"$STUB_PUBLISHED\"\n",
+        indoc::indoc! {r#"
+            #!/usr/bin/env bash
+            printf '%s\n' "$*" >> "$STUB_GH_LOG"
+            case "$1 $2" in
+              'release view') printf '%s\n' "$STUB_PUBLISHED" ;;
+              'release download')
+                while [ "$#" -gt 0 ]; do
+                  case "$1" in
+                    --pattern) name=$2; shift ;;
+                    --dir) dir=$2; shift ;;
+                  esac
+                  shift
+                done
+                printf '%s' "$STUB_CEF_BYTES" > "$dir/$name"
+                ;;
+              *) exit 1 ;;
+            esac
+        "#},
     )
     .expect("mock gh");
     std::fs::set_permissions(&gh, std::fs::Permissions::from_mode(0o755)).expect("executable gh");
@@ -93,12 +120,19 @@ fn run_script_in(
         .env("STUB_GH_LOG", temp.path().join("gh.log"))
         .env("STUB_PUBLISHED", published)
         .env("CEF_ARCH", arch)
+        .env("GITHUB_OUTPUT", temp.path().join("output"))
+        .env(
+            "STAGE_RELEASE_ASSET",
+            if contents.is_some() { "true" } else { "false" },
+        )
+        .env("STUB_CEF_BYTES", contents.unwrap_or_default())
         .env("GITHUB_REPOSITORY", "macro-inc/macro")
         .env("RUNNER_TEMP", temp.path())
         .output()
         .expect("run the CEF build script");
     let calls = std::fs::read_to_string(temp.path().join("gh.log")).unwrap_or_default();
-    (output, calls)
+    let outputs = std::fs::read_to_string(temp.path().join("output")).unwrap_or_default();
+    (output, calls, outputs)
 }
 
 #[test]
@@ -172,4 +206,64 @@ fn architectures_sharing_an_asset_name_fail() {
         "{output:?}"
     );
     assert_eq!(calls, "", "nothing may reach GitHub: {calls}");
+}
+
+#[test]
+fn the_s3_job_only_runs_for_main_with_an_available_archive() {
+    let workflow = crate::workflows::releases_s3::test::assert_publish_job(
+        &rendered(),
+        "publish-cef-s3",
+        "cef-codecs",
+        "releases-s3-cef",
+    );
+    let job = &workflow["jobs"]["publish-cef-s3"];
+    let condition = job["if"].as_str().expect("CEF publish condition");
+    let steps = job["steps"].as_sequence().expect("CEF publish steps");
+
+    for (build, arch) in [("build-cef", "aarch64"), ("build-cef-x86_64", "x86_64")] {
+        let succeeded = format!("needs.{build}.result == 'success'");
+        let built = format!("needs.{build}.outputs.built == 'true'");
+        assert!(condition.contains(&succeeded), "{condition}");
+        assert!(condition.contains(&built), "{condition}");
+        assert!(
+            steps.iter().any(|step| {
+                let gate = step["if"].as_str().unwrap_or_default();
+                step["with"]["name"].as_str() == Some(format!("cef-codecs-{arch}").as_str())
+                    && gate.contains(&succeeded)
+                    && gate.contains(&built)
+            }),
+            "{build} must download only its available artifact"
+        );
+    }
+}
+
+#[test]
+fn an_existing_cef_asset_is_staged_only_if_it_matches_the_main_pin() {
+    let root = tempfile::tempdir().expect("manifest fixture directory");
+    let dir = root.path().join("apps/web/tauri/desktop-cef");
+    std::fs::create_dir_all(&dir).expect("manifest directory");
+    let mut manifest = codecs_manifest();
+    let asset = "cef_binary_test_macosarm64_minimal.tar.bz2";
+    manifest["assets"]["aarch64"] = serde_json::json!({
+        "asset": asset,
+        "sha256": "8bbc8ddda3b20496605bf23cf8bdba307e3e33d458dad6baab46fa52de800723",
+    });
+    std::fs::write(
+        dir.join("cef-codecs.json"),
+        serde_json::to_string(&manifest).expect("manifest JSON"),
+    )
+    .expect("manifest");
+
+    let (output, calls, outputs) =
+        run_script_with_stage(root.path(), "aarch64", asset, Some("test CEF archive"));
+    assert!(output.status.success(), "{output:?}");
+    assert!(calls.contains("release download "), "{calls}");
+    assert!(outputs.contains("release_tag=cef-codecs-"), "{outputs}");
+    assert_eq!(outputs.lines().last(), Some("built=true"));
+
+    let (output, _, outputs) =
+        run_script_with_stage(root.path(), "aarch64", asset, Some("different bytes"));
+    assert!(!output.status.success(), "{output:?}");
+    assert!(String::from_utf8_lossy(&output.stderr).contains("SHA-256 mismatch"));
+    assert_eq!(outputs.lines().last(), Some("built=false"));
 }

@@ -1,0 +1,25 @@
+{
+  "name": "@macro-inc/release-publisher",
+  "private": true,
+  "type": "module",
+  "packageManager": "bun@1.3.5",
+  "scripts": {
+    "publish": "bun run src/cli.ts",
+    "test": "bun test",
+    "typecheck": "tsc --noEmit",
+    "check": "bun run typecheck && bun test"
+  },
+  "dependencies": {
+    "@aws-sdk/client-cloudfront": "3.1188.0",
+    "@aws-sdk/client-s3": "3.1188.0",
+    "semver": "7.8.6",
+    "ts-pattern": "5.9.0",
+    "zod": "4.4.3"
+  },
+  "devDependencies": {
+    "@types/bun": "1.3.5",
+    "@types/node": "24.19.4",
+    "@types/semver": "7.8.0",
+    "typescript": "5.9.3"
+  }
+}

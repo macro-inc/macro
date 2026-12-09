@@ -20,6 +20,8 @@ use gh_workflow::{
     Concurrency, Event, Job, Push, Run, Step, Workflow, WorkflowDispatch, WorkflowInput,
 };
 
+use crate::workflows::actions::ActionsDownloadArtifact;
+use crate::workflows::releases_s3::Product;
 use crate::workflows::{build_appimage_on_tag, runners, steps, vars};
 
 #[cfg(test)]
@@ -150,7 +152,46 @@ pub fn build_agent_daemon_on_tag() -> Workflow {
     // reaching the release.
     publish = publish.cond(publish_when_any_build_succeeded());
 
-    workflow.add_job("publish-daemon", publish)
+    workflow
+        .add_job("publish-daemon", publish)
+        .add_job("publish-daemon-s3", publish_s3_job())
+}
+
+fn publish_s3_job() -> Job {
+    let product = Product::Macrod;
+    let mut job = product
+        .job()
+        .add_needs(RESOLVE_REF)
+        .add_needs(INSTALLERS_JOB)
+        .cond(
+            publish_when_any_build_succeeded()
+                .and(product.condition())
+                .and(resolved_ref().eq(github().git_ref())),
+        )
+        .add_step(steps::checkout_ref(resolved_ref()))
+        .add_step(steps::derive_artifact_metadata(resolved_ref()));
+    for target in all_targets() {
+        let build = job_id(target);
+        job = job.add_needs(&build).add_step(
+            ActionsDownloadArtifact::new(&format!("Download {}", target.slug))
+                .name(artifact_name(target))
+                .path("release-artifacts")
+                .step()
+                .if_condition(needs(&build).result().eq("success")),
+        );
+    }
+    job = job.add_step(
+        ActionsDownloadArtifact::new("Download daemon installers")
+            .name("macrod-installers")
+            .path("release-artifacts")
+            .step()
+            .if_condition(needs(INSTALLERS_JOB).result().eq("success")),
+    );
+    product.publish(
+        job,
+        steps::ARTIFACT_METADATA.outputs.tag.read(),
+        "release-artifacts",
+    )
 }
 
 fn publish_when_any_build_succeeded() -> Expr<Bool> {
@@ -322,13 +363,17 @@ fn package_step(target: &DaemonTarget) -> Step<Run> {
         .add_env(("SMOKE_RUN", if target.smoke_run { "1" } else { "0" }))
 }
 
+fn artifact_name(target: &DaemonTarget) -> String {
+    format!(
+        "macrod-{}-{}",
+        target.slug,
+        steps::ARTIFACT_METADATA.outputs.safe_tag.read()
+    )
+}
+
 fn upload_step(target: &DaemonTarget) -> Step<gh_workflow::Use> {
     steps::upload_artifact(
-        &format!(
-            "macrod-{}-{}",
-            target.slug,
-            steps::ARTIFACT_METADATA.outputs.safe_tag.read()
-        ),
+        &artifact_name(target),
         xtask_paths::runtime_path!("artifacts/*"),
     )
 }

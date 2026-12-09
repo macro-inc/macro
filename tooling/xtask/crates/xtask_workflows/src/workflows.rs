@@ -106,6 +106,7 @@ mod push_local_stack_binaries;
 mod release_label_check;
 mod release_production;
 mod release_sdk;
+mod releases_s3;
 mod reusable_deploy_service;
 mod reusable_preview_service;
 mod runners;

@@ -168,5 +168,61 @@ jobs:
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
+  publish-s3:
+    needs:
+      - build
+    if: vars.RELEASES_S3_PUBLISH_ENABLED == 'true' && github.repository == 'macro-inc/macro-internal' && startsWith(github.ref, 'refs/tags/v')
+    name: Publish android to S3
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    environment:
+      name: releases-publish
+    concurrency:
+      group: releases-s3-android
+      cancel-in-progress: false
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ github.ref }}
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Download verified APK
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: android-apk
+          path: android-artifacts
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: tooling/releases/package.json
+          no-cache: 'true'
+      - name: Install release publisher dependencies
+        run: bun install --cwd tooling/releases --frozen-lockfile
+        shell: bash
+      - name: Assume release publisher role
+        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        with:
+          aws-region: us-east-1
+          role-to-assume: arn:aws:iam::569036502058:role/releases/releases-publish-prod
+          role-session-name: releases-android-${{ github.run_id }}
+          role-duration-seconds: '3600'
+      - name: Run release publisher
+        run: |-
+          bun tooling/releases/src/cli.ts android \
+            --tag "$RELEASE_TAG" --artifacts-dir "$ARTIFACTS_DIR" --bucket "$RELEASES_BUCKET" \
+            --base-url "$RELEASES_BASE_URL" --distribution-id "$RELEASES_DISTRIBUTION_ID"
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ github.ref_name }}
+          ARTIFACTS_DIR: android-artifacts
+          RELEASES_BUCKET: macro-releases-prod
+          RELEASES_BASE_URL: https://releases.macro.com
+          RELEASES_DISTRIBUTION_ID: ${{ vars.RELEASES_CLOUDFRONT_DISTRIBUTION_ID }}
 concurrency:
   group: android-apk-on-release-${{ github.ref_name }}

@@ -17,6 +17,9 @@ jobs:
     runs-on: nscloud-macos-sequoia-arm64-12x28
     permissions:
       contents: write
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+      release_tag: ${{ steps.build.outputs.release_tag }}
     timeout-minutes: 1440
     steps:
       - name: Checkout
@@ -27,7 +30,8 @@ jobs:
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
-      - name: Build and publish CEF
+      - id: build
+        name: Build and publish CEF
         run: |
           set -euo pipefail
 
@@ -55,6 +59,13 @@ jobs:
           cef_commit=$(jq -er .cefCommit "$manifest")
           chromium_branch=$(jq -er .chromiumBranch "$manifest")
           release_tag=$(jq -er .releaseTag "$manifest")
+          if [[ ! "$release_tag" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
+            echo "Invalid CEF release tag: $release_tag" >&2
+            exit 1
+          fi
+          if [ -n "${GITHUB_OUTPUT:-}" ]; then
+            printf 'release_tag=%s\nbuilt=false\n' "$release_tag" >> "$GITHUB_OUTPUT"
+          fi
           # An architecture without an entry has no codec build yet.
           listed=$(jq -r --arg arch "$CEF_ARCH" '.assets | has($arch)' "$manifest")
           if [ "$listed" != true ]; then
@@ -62,6 +73,13 @@ jobs:
             exit 0
           fi
           asset=$(jq -er --arg arch "$CEF_ARCH" '.assets[$arch].asset' "$manifest")
+          if [[ ! "$asset" =~ ^cef_binary_[a-zA-Z0-9._+-]+\.tar\.bz2$ ]]; then
+            echo "Invalid CEF archive name: $asset" >&2
+            exit 1
+          fi
+          pinned_sha256() {
+            jq -er --arg arch "$CEF_ARCH" '.assets[$arch].sha256 | select(test("^[a-f0-9]{64}$"))' "$manifest"
+          }
           # Every architecture publishes to one release, so a shared name would find the
           # other architecture's asset below and never build this one.
           shared=$(jq -r '[.assets[].asset] | group_by(.) | map(select(length > 1)[0]) | .[]' "$manifest")
@@ -77,6 +95,25 @@ jobs:
           published=$(gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' 2>/dev/null || true)
           if grep -qxF "$asset" <<< "$published"; then
             echo "$release_tag already has $asset; nothing to build."
+            # PRs can publish the GitHub asset before the pin reaches main. Stage those
+            # same bytes on the gated main dispatch so they can reach S3 as well.
+            if [ "${STAGE_RELEASE_ASSET:-false}" = true ]; then
+              if ! expected=$(pinned_sha256); then
+                echo "No pinned SHA-256 for $asset in $manifest" >&2
+                exit 1
+              fi
+              mkdir -p "$RUNNER_TEMP/out"
+              gh release download "$release_tag" --repo "$GITHUB_REPOSITORY" \
+                --pattern "$asset" --dir "$RUNNER_TEMP/out" --clobber
+              actual=$(shasum -a 256 "$RUNNER_TEMP/out/$asset" | awk '{print $1}')
+              if [ "$actual" != "$expected" ]; then
+                echo "SHA-256 mismatch for $asset" >&2
+                exit 1
+              fi
+              if [ -n "${GITHUB_OUTPUT:-}" ]; then
+                echo "built=true" >> "$GITHUB_OUTPUT"
+              fi
+            fi
             exit 0
           fi
 
@@ -167,17 +204,37 @@ jobs:
             echo
             echo "Set \`assets.$CEF_ARCH.sha256\` in \`$manifest\` to this value."
           } >> "$GITHUB_STEP_SUMMARY"
+
+          # A new GitHub asset may be needed to establish the pin. Only publish to the
+          # immutable S3 key after the manifest identifies the exact bytes to serve.
+          if [ "${STAGE_RELEASE_ASSET:-false}" = true ] && [ "$sha256" != "$(pinned_sha256 || true)" ]; then
+            echo "Pin SHA-256 for $asset in $manifest before publishing it to S3."
+          elif [ -n "${GITHUB_OUTPUT:-}" ]; then
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          fi
         shell: bash
         env:
+          STAGE_RELEASE_ASSET: ${{ vars.RELEASES_S3_PUBLISH_ENABLED == 'true' && github.repository == 'macro-inc/macro-internal' && github.ref == 'refs/heads/main' }}
           GH_TOKEN: ${{ github.token }}
           CEF_ARCH: aarch64
           TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Upload CEF archive
+        if: vars.RELEASES_S3_PUBLISH_ENABLED == 'true' && github.repository == 'macro-inc/macro-internal' && github.ref == 'refs/heads/main' && steps.build.outputs.built == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: ${{ runner.temp }}/out/
+          name: cef-codecs-aarch64
+          if-no-files-found: ignore
+          retention-days: '1'
   build-cef-x86_64:
     if: github.event_name != 'pull_request' || github.event.pull_request.head.repo.full_name == github.repository
     name: Build CEF with proprietary codecs (macOS x86_64)
     runs-on: nscloud-macos-sequoia-arm64-12x28
     permissions:
       contents: write
+    outputs:
+      built: ${{ steps.build.outputs.built }}
+      release_tag: ${{ steps.build.outputs.release_tag }}
     timeout-minutes: 1440
     steps:
       - name: Checkout
@@ -188,7 +245,8 @@ jobs:
         env:
           GIT_HTTP_LOW_SPEED_LIMIT: '10000'
           GIT_HTTP_LOW_SPEED_TIME: '60'
-      - name: Build and publish CEF
+      - id: build
+        name: Build and publish CEF
         run: |
           set -euo pipefail
 
@@ -216,6 +274,13 @@ jobs:
           cef_commit=$(jq -er .cefCommit "$manifest")
           chromium_branch=$(jq -er .chromiumBranch "$manifest")
           release_tag=$(jq -er .releaseTag "$manifest")
+          if [[ ! "$release_tag" =~ ^[a-zA-Z0-9][a-zA-Z0-9._-]*$ ]]; then
+            echo "Invalid CEF release tag: $release_tag" >&2
+            exit 1
+          fi
+          if [ -n "${GITHUB_OUTPUT:-}" ]; then
+            printf 'release_tag=%s\nbuilt=false\n' "$release_tag" >> "$GITHUB_OUTPUT"
+          fi
           # An architecture without an entry has no codec build yet.
           listed=$(jq -r --arg arch "$CEF_ARCH" '.assets | has($arch)' "$manifest")
           if [ "$listed" != true ]; then
@@ -223,6 +288,13 @@ jobs:
             exit 0
           fi
           asset=$(jq -er --arg arch "$CEF_ARCH" '.assets[$arch].asset' "$manifest")
+          if [[ ! "$asset" =~ ^cef_binary_[a-zA-Z0-9._+-]+\.tar\.bz2$ ]]; then
+            echo "Invalid CEF archive name: $asset" >&2
+            exit 1
+          fi
+          pinned_sha256() {
+            jq -er --arg arch "$CEF_ARCH" '.assets[$arch].sha256 | select(test("^[a-f0-9]{64}$"))' "$manifest"
+          }
           # Every architecture publishes to one release, so a shared name would find the
           # other architecture's asset below and never build this one.
           shared=$(jq -r '[.assets[].asset] | group_by(.) | map(select(length > 1)[0]) | .[]' "$manifest")
@@ -238,6 +310,25 @@ jobs:
           published=$(gh release view "$release_tag" --repo "$GITHUB_REPOSITORY" --json assets --jq '.assets[] | select(.state == "uploaded") | .name' 2>/dev/null || true)
           if grep -qxF "$asset" <<< "$published"; then
             echo "$release_tag already has $asset; nothing to build."
+            # PRs can publish the GitHub asset before the pin reaches main. Stage those
+            # same bytes on the gated main dispatch so they can reach S3 as well.
+            if [ "${STAGE_RELEASE_ASSET:-false}" = true ]; then
+              if ! expected=$(pinned_sha256); then
+                echo "No pinned SHA-256 for $asset in $manifest" >&2
+                exit 1
+              fi
+              mkdir -p "$RUNNER_TEMP/out"
+              gh release download "$release_tag" --repo "$GITHUB_REPOSITORY" \
+                --pattern "$asset" --dir "$RUNNER_TEMP/out" --clobber
+              actual=$(shasum -a 256 "$RUNNER_TEMP/out/$asset" | awk '{print $1}')
+              if [ "$actual" != "$expected" ]; then
+                echo "SHA-256 mismatch for $asset" >&2
+                exit 1
+              fi
+              if [ -n "${GITHUB_OUTPUT:-}" ]; then
+                echo "built=true" >> "$GITHUB_OUTPUT"
+              fi
+            fi
             exit 0
           fi
 
@@ -328,11 +419,89 @@ jobs:
             echo
             echo "Set \`assets.$CEF_ARCH.sha256\` in \`$manifest\` to this value."
           } >> "$GITHUB_STEP_SUMMARY"
+
+          # A new GitHub asset may be needed to establish the pin. Only publish to the
+          # immutable S3 key after the manifest identifies the exact bytes to serve.
+          if [ "${STAGE_RELEASE_ASSET:-false}" = true ] && [ "$sha256" != "$(pinned_sha256 || true)" ]; then
+            echo "Pin SHA-256 for $asset in $manifest before publishing it to S3."
+          elif [ -n "${GITHUB_OUTPUT:-}" ]; then
+            echo "built=true" >> "$GITHUB_OUTPUT"
+          fi
         shell: bash
         env:
+          STAGE_RELEASE_ASSET: ${{ vars.RELEASES_S3_PUBLISH_ENABLED == 'true' && github.repository == 'macro-inc/macro-internal' && github.ref == 'refs/heads/main' }}
           GH_TOKEN: ${{ github.token }}
           CEF_ARCH: x86_64
           TARGET_SHA: ${{ github.event.pull_request.head.sha || github.sha }}
+      - name: Upload CEF archive
+        if: vars.RELEASES_S3_PUBLISH_ENABLED == 'true' && github.repository == 'macro-inc/macro-internal' && github.ref == 'refs/heads/main' && steps.build.outputs.built == 'true'
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          path: ${{ runner.temp }}/out/
+          name: cef-codecs-x86_64
+          if-no-files-found: ignore
+          retention-days: '1'
+  publish-cef-s3:
+    needs:
+      - build-cef
+      - build-cef-x86_64
+    if: '!cancelled() && (vars.RELEASES_S3_PUBLISH_ENABLED == ''true'' && github.repository == ''macro-inc/macro-internal'' && github.ref == ''refs/heads/main'') && ((needs.build-cef.result == ''success'' && needs.build-cef.outputs.built == ''true'') || (needs.build-cef-x86_64.result == ''success'' && needs.build-cef-x86_64.outputs.built == ''true''))'
+    name: Publish cef-codecs to S3
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    environment:
+      name: releases-cef-publish
+    concurrency:
+      group: releases-s3-cef
+      cancel-in-progress: false
+    timeout-minutes: 30
+    steps:
+      - name: Checkout Repo
+        uses: actions/checkout@df4cb1c069e1874edd31b4311f1884172cec0e10
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: 'false'
+        env:
+          GIT_HTTP_LOW_SPEED_LIMIT: '10000'
+          GIT_HTTP_LOW_SPEED_TIME: '60'
+      - name: Download CEF aarch64 archive
+        if: needs.build-cef.result == 'success' && needs.build-cef.outputs.built == 'true'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: cef-codecs-aarch64
+          path: release-artifacts
+      - name: Download CEF x86_64 archive
+        if: needs.build-cef-x86_64.result == 'success' && needs.build-cef-x86_64.outputs.built == 'true'
+        uses: actions/download-artifact@634f93cb2916e3fdff6788551b99b062d0335ce0
+        with:
+          name: cef-codecs-x86_64
+          path: release-artifacts
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6
+        with:
+          bun-version-file: tooling/releases/package.json
+          no-cache: 'true'
+      - name: Install release publisher dependencies
+        run: bun install --cwd tooling/releases --frozen-lockfile
+        shell: bash
+      - name: Assume release publisher role
+        uses: aws-actions/configure-aws-credentials@e7f100cf4c008499ea8adda475de1042d6975c7b
+        with:
+          aws-region: us-east-1
+          role-to-assume: arn:aws:iam::569036502058:role/releases/releases-cef-publish-prod
+          role-session-name: releases-cef-codecs-${{ github.run_id }}
+          role-duration-seconds: '3600'
+      - name: Run release publisher
+        run: |-
+          bun tooling/releases/src/cli.ts cef-codecs \
+            --tag "$RELEASE_TAG" --artifacts-dir "$ARTIFACTS_DIR" --bucket "$RELEASES_BUCKET"
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ needs.build-cef.result == 'success' && needs.build-cef.outputs.built == 'true' && needs.build-cef.outputs.release_tag || needs.build-cef-x86_64.outputs.release_tag }}
+          ARTIFACTS_DIR: release-artifacts
+          RELEASES_BUCKET: macro-releases-prod
 concurrency:
   group: build-cef-codecs
   cancel-in-progress: false

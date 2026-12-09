@@ -1069,3 +1069,33 @@ fn download_links_leave_the_previous_intel_installer_without_an_intel_build() {
         "{assets:?}"
     );
 }
+
+#[test]
+fn the_s3_job_consumes_only_the_signed_release_artifact() {
+    let yaml = build_desktop_on_tag()
+        .to_string()
+        .expect("desktop workflow");
+    let workflow = crate::workflows::releases_s3::test::assert_publish_job(
+        &yaml,
+        "publish-s3",
+        "desktop",
+        "releases-s3-desktop",
+    );
+    let job = &workflow["jobs"]["publish-s3"];
+    assert_eq!(job["needs"][0].as_str(), Some("resolve-ref"));
+    assert_eq!(job["needs"][1].as_str(), Some("publish-release"));
+    assert!(
+        job["if"]
+            .as_str()
+            .expect("publisher gate")
+            .contains("needs.resolve-ref.outputs.ref == github.ref")
+    );
+    let download = &job["steps"][2];
+    let uploaded = workflow["jobs"]["publish-release"]["steps"]
+        .as_sequence()
+        .expect("signing job steps")
+        .last()
+        .expect("signed artifact upload");
+    assert_eq!(download["with"]["name"], uploaded["with"]["name"]);
+    assert_eq!(uploaded["with"]["retention-days"].as_str(), Some("1"));
+}
