@@ -663,6 +663,11 @@ export type BulkSaveEntityPropertiesInput = {
    * for the server. Without a cache it runs when the requests finish.
    */
   onAccepted?: () => void;
+  /**
+   * Shown when the save is rejected, in place of the general failure text.
+   * A rejection with a toast of its own, such as a blocked task, keeps it.
+   */
+  failureMessage?: string;
 };
 
 type GraphqlBulkMutationOptions<Context> = {

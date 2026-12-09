@@ -847,6 +847,19 @@ describe('useBulkSaveEntityPropertiesMutation dispositions', () => {
     expect(toastFailureMock).toHaveBeenCalledOnce();
   });
 
+  it("shows the caller's failure message as the only toast of a rejected save", async () => {
+    graphqlEntityPropertyMutationMock.mockResolvedValue({
+      kind: 'permanently-failed',
+      error: new Error('invalid property'),
+    });
+
+    await expect(
+      mutation.mutateAsync({ ...variables, failureMessage: 'Could not move' })
+    ).rejects.toThrow('invalid property');
+
+    expect(toastFailureMock.mock.calls).toEqual([['Could not move']]);
+  });
+
   // A saved property is the viewer's own touch: Recent moves the item now.
   it('stamps the viewer’s touch on a saved property, and not on a failed one', async () => {
     await mutation.mutateAsync(variables);
