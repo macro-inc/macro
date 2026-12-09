@@ -694,3 +694,141 @@ async fn gmail_mail_in_trash_or_spam_is_not_in_the_inbox(
     }
     Ok(())
 }
+
+/// One message from me@example.com to `recipient`, sent and in the inbox,
+/// recomputed. Gmail labels it INBOX and SENT (plus `folder`). With
+/// `mailbox_folders` it carries folder facts instead, as IMAP reads a Gmail
+/// inbox's mail sent to yourself: in INBOX, flagged \Sent.
+async fn sent_mail_in_inbox_state(
+    pool: &Pool<Postgres>,
+    recipient: &str,
+    folder: Option<&str>,
+    mailbox_folders: bool,
+) -> anyhow::Result<ThreadInboxState> {
+    let link_id = Uuid::parse_str("aaaaaaaa-aaaa-aaaa-aaaa-aaaaaaaaaaaa")?;
+    let (thread_id, message_id) = (Uuid::now_v7(), Uuid::now_v7());
+    let mut contacts = Vec::new();
+    for email in ["me@example.com", recipient] {
+        contacts.push(sqlx::query_scalar!(
+            "INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $2, $3)
+            ON CONFLICT (link_id, email_address) DO UPDATE SET email_address = EXCLUDED.email_address RETURNING id",
+            Uuid::now_v7(), link_id, email,
+        ).fetch_one(pool).await?);
+    }
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id, provider_id, inbox_visible) VALUES ($1, $2, $3, TRUE)",
+        thread_id,
+        link_id,
+        thread_id.to_string(),
+    )
+    .execute(pool)
+    .await?;
+    let mailbox_state = mailbox_folders.then(|| {
+        serde_json::json!({
+            "in_inbox": folder.is_none(), "in_trash": folder == Some("TRASH"), "in_junk": folder == Some("SPAM"),
+        })
+    });
+    sqlx::query!(
+        "INSERT INTO email_messages (id, thread_id, link_id, provider_id, from_contact_id, is_sent, mailbox_state, internal_date_ts)
+        VALUES ($1, $2, $3, $4, $5, TRUE, $6, '2025-01-01T10:00:00Z')",
+        message_id, thread_id, link_id, message_id.to_string(), contacts[0], mailbox_state,
+    ).execute(pool).await?;
+    sqlx::query!(
+        "INSERT INTO email_message_recipients (message_id, contact_id, recipient_type) VALUES ($1, $2, 'TO')",
+        message_id,
+        contacts[1],
+    )
+    .execute(pool)
+    .await?;
+    if !mailbox_folders {
+        for provider_label_id in ["INBOX", "SENT"].into_iter().chain(folder) {
+            let label_id = match sqlx::query_scalar!(
+                "SELECT id FROM email_labels WHERE link_id = $1 AND provider_label_id = $2",
+                link_id,
+                provider_label_id,
+            )
+            .fetch_optional(pool)
+            .await?
+            {
+                Some(id) => id,
+                None => {
+                    sqlx::query_scalar!(
+                        "INSERT INTO email_labels (id, link_id, provider_label_id, name, message_list_visibility, label_list_visibility, type, created_at)
+                        VALUES ($1, $2, $3, $4, 'Hide', 'LabelHide', 'System', NOW()) RETURNING id",
+                        Uuid::now_v7(), link_id, provider_label_id, provider_label_id,
+                    )
+                    .fetch_one(pool)
+                    .await?
+                }
+            };
+            sqlx::query!(
+                "INSERT INTO email_message_labels (message_id, label_id) VALUES ($1, $2)",
+                message_id,
+                label_id,
+            )
+            .execute(pool)
+            .await?;
+        }
+    }
+    update_thread_metadata(&mut *pool.acquire().await?, thread_id, link_id).await?;
+    fetch_inbox_state(pool, &thread_id.to_string()).await
+}
+
+// Mail sent to yourself arrives in your inbox. Gmail keeps it as the one
+// message, labelled both INBOX and SENT, and the address may differ in case.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../email/fixtures", scripts("email_thread_labels"))
+)]
+async fn mail_sent_to_yourself_stays_in_the_inbox(pool: Pool<Postgres>) -> anyhow::Result<()> {
+    for (recipient, mailbox_folders) in [
+        ("me@example.com", false),
+        ("Me@Example.com", false),
+        ("me@example.com", true),
+    ] {
+        let state = sent_mail_in_inbox_state(&pool, recipient, None, mailbox_folders).await?;
+        assert!(
+            state.inbox_visible,
+            "mail sent to {recipient} (folders: {mailbox_folders}) left the inbox"
+        );
+        assert!(state.latest_inbound_message_ts.is_some());
+    }
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../email/fixtures", scripts("email_thread_labels"))
+)]
+async fn sent_mail_to_someone_else_stays_out_of_the_inbox(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    for mailbox_folders in [false, true] {
+        let state =
+            sent_mail_in_inbox_state(&pool, "other@example.com", None, mailbox_folders).await?;
+        assert!(!state.inbox_visible, "folders: {mailbox_folders}");
+        assert!(state.latest_inbound_message_ts.is_none());
+    }
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../email/fixtures", scripts("email_thread_labels"))
+)]
+async fn mail_sent_to_yourself_in_trash_or_spam_is_not_in_the_inbox(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    for folder in ["TRASH", "SPAM"] {
+        for mailbox_folders in [false, true] {
+            let state =
+                sent_mail_in_inbox_state(&pool, "me@example.com", Some(folder), mailbox_folders)
+                    .await?;
+            assert!(
+                !state.inbox_visible,
+                "mail sent to yourself in {folder} (folders: {mailbox_folders}) is in the inbox"
+            );
+        }
+    }
+    Ok(())
+}
