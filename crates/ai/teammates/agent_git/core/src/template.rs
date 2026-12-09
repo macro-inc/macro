@@ -43,7 +43,9 @@ pub struct PersonaSeed {
     pub job_description: String,
     /// How the agent behaves and talks.
     pub personality: String,
-    /// The call voice chosen at invite; `None` keeps the template's default.
+    /// The call voice chosen at invite; `None` lets repo creation assign a
+    /// random voice from the catalog (or leave `config/voice.json` absent if
+    /// the catalog is unavailable).
     #[serde(default)]
     pub voice: Option<VoiceModel>,
 }

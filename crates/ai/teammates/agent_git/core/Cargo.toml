@@ -17,6 +17,7 @@ futures = { workspace = true }
 lazy-regex = { workspace = true }
 macro_user_id = { workspace = true }
 nom = { workspace = true }
+rand = { workspace = true }
 rootcause = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }

@@ -11,6 +11,7 @@ use std::process::Command;
 use std::sync::Arc;
 
 use agent_git_core::migrations::service::BrainMigrationService;
+use agent_git_core::ports::VoiceCatalog;
 use agent_git_core::template::WORKSPACE_TEMPLATE;
 use agent_git_outbound::bare_repo_store::BareRepoStore;
 use agent_git_outbound::pg_repo_repository::PgRepoRepository;
@@ -62,15 +63,17 @@ pub(crate) struct AgentGitSettings<'config> {
 
 /// The routes, nested under `/agent-git`. `git_tasks` tracks the running
 /// `git http-backend` processes; drain it after the HTTP server stops.
-pub(crate) async fn router<Auth>(
+pub(crate) async fn router<Auth, Voices>(
     settings: AgentGitSettings<'_>,
     pool: PgPool,
     authorization: MacroAuthorizationState<Auth>,
     git_tasks: TaskTracker,
     feature_flags: Option<feature_flags_outbound::posthog::PostHogFeatureFlags>,
+    voices: Voices,
 ) -> anyhow::Result<Router>
 where
     Auth: MacroAuthorizationService,
+    Voices: VoiceCatalog,
 {
     check_git(Path::new("git"))?;
     // Fail at startup, not on the first clone, when the volume is missing.
@@ -99,6 +102,7 @@ where
             backend: GitHttpBackend::new(directories, git_tasks, GIT_REQUEST_DEADLINE),
             creators: agent_credentials::rollout::PgAgentCreators::new(pool),
             flags: feature_flags,
+            voices,
         },
         RepoLimits {
             max_repo_size_bytes: settings.max_repo_size_bytes,

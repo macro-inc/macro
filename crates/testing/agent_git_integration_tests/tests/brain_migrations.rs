@@ -127,6 +127,7 @@ async fn start_server(pool: PgPool, storage_root: &Path) -> String {
             ),
             creators,
             flags: Some(Rollout),
+            voices: agent_git_core::ports::NoVoiceCatalog,
         },
         RepoLimits {
             max_repo_size_bytes: 1024 * 1024,

@@ -14,7 +14,7 @@ use crate::models::{
 };
 use crate::profile::ProfileChange;
 use crate::template::{PersonaSeed, RenderedFile};
-use crate::voice::VoiceConfig;
+use crate::voice::{VoiceConfig, VoiceModel};
 
 /// Repo rows (`agent_repos`).
 pub trait RepoRepository: Send + Sync + 'static {
@@ -209,6 +209,29 @@ pub trait GitBackend: Send + Sync + 'static {
         request: GitRequest,
         hold: GitHold,
     ) -> impl Future<Output = Result<GitResponse, Self::Err>> + Send;
+}
+
+/// The speech provider's Aura-2 voice catalog, used to assign a random call
+/// voice when a new repo's invite names none.
+pub trait VoiceCatalog: Send + Sync + 'static {
+    /// Adapter error.
+    type Err: std::error::Error + Send + Sync + 'static;
+
+    /// Every Aura-2 voice currently offered by the provider.
+    fn available_voices(&self) -> impl Future<Output = Result<Vec<VoiceModel>, Self::Err>> + Send;
+}
+
+/// A [`VoiceCatalog`] with no voices (for setups and tests without a speech
+/// provider): leaves `config/voice.json` absent when an invite names none.
+#[derive(Debug, Clone, Copy, Default)]
+pub struct NoVoiceCatalog;
+
+impl VoiceCatalog for NoVoiceCatalog {
+    type Err = std::convert::Infallible;
+
+    async fn available_voices(&self) -> Result<Vec<VoiceModel>, Self::Err> {
+        Ok(Vec::new())
+    }
 }
 
 /// The use cases inbound adapters drive.

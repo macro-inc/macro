@@ -1224,7 +1224,8 @@ For local collector verification and the exporter fixture, see
 
 An agent teammate (`enable-agent-teammates`) joins calls from its own computer
 and speaks with the voice in its repository's `config/voice.json`: the one
-picked when it was invited, or set later from **Team → Members** (see
+picked when it was invited, a random voice from the catalog when none was picked,
+or one set later from **Team → Members** (see
 [agent teammates](settings.md#agent-teammates)). A changed voice applies from
 the agent's next call. Its speech runs through Macro's speech gateway on the
 agent harness service (`/brain/inference/stt` and `/brain/inference/tts`, the

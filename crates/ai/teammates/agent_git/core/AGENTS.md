@@ -11,5 +11,5 @@ The domain: models, ports and services. No I/O. Family guide: [`agent_git`](../A
 - `profile`: A team admin's edit of what the agent is called or does, committed to the files its invite seeded: the name in…
 - `service`: The agent git domain service.
 - `template`: The workspace every new repo starts from.
-- `voice`: The agent's call voice, committed to its repo as `config/voice.json`.
+- `voice`: The agent's call voice, committed to its repo as `config/voice.json`, and random default selection from the provider catalog.
 - `api`: Wire contract of the internal API, shared by the router and the client.

@@ -25,6 +25,9 @@ const CATALOG_TTL: Duration = Duration::from_secs(24 * 60 * 60);
 const MAX_CACHED_SAMPLES: usize = 128;
 /// Longest one synthesis of the sample may take.
 const SAMPLE_TIMEOUT: Duration = Duration::from_secs(15);
+/// Longest wait for the voice catalog when assigning a default voice to a new
+/// repo, so an upstream outage never stalls agent invites.
+const DEFAULT_VOICE_CATALOG_TIMEOUT: Duration = Duration::from_secs(3);
 /// Every sample says this.
 const SAMPLE_LINE: &str =
     "Hi, I'm your teammate. You can call me when you want to talk something through.";
@@ -243,6 +246,18 @@ impl VoiceProvider for VoiceCatalog {
         }
         cached.insert(model.clone(), audio.clone());
         Ok(audio)
+    }
+}
+
+impl agent_git_core::ports::VoiceCatalog for VoiceCatalog {
+    type Err = TeamAgentError;
+
+    #[tracing::instrument(name = "speech_gateway.default_voice_catalog", skip_all, err)]
+    async fn available_voices(&self) -> Result<Vec<VoiceModel>, Self::Err> {
+        let voices = tokio::time::timeout(DEFAULT_VOICE_CATALOG_TIMEOUT, self.voices())
+            .await
+            .map_err(|_| unavailable_because("the voice catalog timed out"))??;
+        Ok(voices.into_iter().map(|voice| voice.model).collect())
     }
 }
 

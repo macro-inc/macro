@@ -90,5 +90,31 @@ impl VoiceConfig {
     }
 }
 
+/// Pick one voice from the provider's catalog when an invite names none.
+///
+/// Prefers English voices (`aura-2-*-en`), falling back to any catalog voice
+/// when none speak English, and `None` when the catalog is empty. `pick_index`
+/// receives a non-zero pool size and chooses an index within `0..len`.
+pub fn choose_default_voice(
+    catalog: &[VoiceModel],
+    pick_index: impl FnOnce(usize) -> usize,
+) -> Option<VoiceModel> {
+    let english: Vec<&VoiceModel> = catalog
+        .iter()
+        .filter(|voice| voice.language() == "en")
+        .collect();
+    let pool: Vec<&VoiceModel> = if english.is_empty() {
+        catalog.iter().collect()
+    } else {
+        english
+    };
+    if pool.is_empty() {
+        return None;
+    }
+
+    let index = pick_index(pool.len()) % pool.len();
+    Some(pool[index].clone())
+}
+
 #[cfg(test)]
 mod test;
