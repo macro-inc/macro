@@ -1,9 +1,11 @@
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import {
+  blockDropsOnTaskClose,
   type CalendarSessionBlock,
   nextPlannedSessionByTask,
   PLANNED_MARK_DAYS,
   plannedTaskIds,
+  sessionBoundaries,
 } from '@app/features/calendar/core/calendar-session';
 import {
   type SessionEditField,
@@ -33,7 +35,14 @@ import { t } from '@app/lib/i18n';
 import { toast } from '@core/component/Toast/Toast';
 import { fireAndForget } from '@core/util/fireAndForget';
 import { addDays, differenceInMinutes, startOfDay } from 'date-fns';
-import { createMemo, createSignal, onCleanup, Show } from 'solid-js';
+import {
+  createEffect,
+  createMemo,
+  createSignal,
+  onCleanup,
+  Show,
+  untrack,
+} from 'solid-js';
 import { SessionDetailsOverlay } from '../../session-details';
 
 /** Which of my tasks the Tasks list marks planned, and whether a row can be dropped or edited. */
@@ -62,25 +71,46 @@ export function PlannedTasks(props: {
   const taskActions = useCalendarTaskActions();
   const calendarView = useCalendarView();
 
-  const reads = createPlannedSessionsInRange(() => {
+  const windowRange = createMemo(() => {
     const start = startOfDay(today());
     return { start, end: addDays(start, PLANNED_MARK_DAYS) };
   });
+  const reads = createPlannedSessionsInRange(windowRange);
+  const allSpans = createMemo(() =>
+    reads.sessions().map((session) => ({
+      taskId: session.taskId,
+      start: new Date(session.startsAt),
+      end: new Date(session.endsAt),
+    }))
+  );
+  const now = createBoundaryNow(() => sessionBoundaries(allSpans()));
+  const activeSessions = createMemo(() => {
+    const currentNow = now();
+    return reads.sessions().filter((session) => {
+      const entity = sessionTaskEntity(session.task);
+      const task = entity ? calendarTaskOf(entity) : undefined;
+      if (
+        task &&
+        (task.completed || task.canceled) &&
+        blockDropsOnTaskClose({ start: new Date(session.startsAt) }, currentNow)
+      ) {
+        return false;
+      }
+      return true;
+    });
+  });
   const sessionsById = createMemo(
-    () => new Map(reads.sessions().map((session) => [session.id, session]))
+    () => new Map(activeSessions().map((session) => [session.id, session]))
   );
   const spans = createMemo(() =>
-    reads.sessions().map((session) => ({
+    activeSessions().map((session) => ({
       taskId: session.taskId,
       end: new Date(session.endsAt),
     }))
   );
-  const now = createBoundaryNow(() =>
-    spans().map((span) => span.end.getTime())
-  );
   const planned = createMemo(() => plannedTaskIds(spans(), now()));
   const nextByTask = createMemo(() =>
-    nextPlannedSessionByTask(reads.sessions(), now())
+    nextPlannedSessionByTask(activeSessions(), now())
   );
   const ids = createMemo(() => [...planned()]);
 
@@ -122,7 +152,14 @@ export function PlannedTasks(props: {
   const selectedSession = createMemo(() => {
     const current = selected();
     if (!current?.sessionId) return undefined;
-    return sessionsById().get(current.sessionId) ?? current.session;
+    const live = sessionsById().get(current.sessionId);
+    if (live) return live;
+    if (reads.pending()) return current.session;
+    const range = windowRange();
+    const start = new Date(current.session.startsAt);
+    const end = new Date(current.session.endsAt);
+    if (start >= range.end || end <= range.start) return current.session;
+    return undefined;
   });
 
   const selectedBlock = createMemo(
@@ -221,11 +258,23 @@ export function PlannedTasks(props: {
     );
   };
 
+  createEffect(() => {
+    const sessionId = selected()?.sessionId;
+    if (sessionId && !reads.pending() && !selectedBlock()) {
+      closeDetails();
+    }
+  });
+
   return (
     <Show when={selected()?.sessionId} keyed>
       {(_sessionId) => (
         <Show when={selectedBlock()}>
-          {(block) => {
+          {(initialBlock) => {
+            const block = createMemo(
+              (last: CalendarSessionBlock<CalendarTaskItem>) =>
+                selectedBlock() ?? last,
+              untrack(initialBlock)
+            );
             const session = () => selectedSession();
             const timesTask = () => timer.timer()?.taskId === block().taskId;
             return (
@@ -263,8 +312,11 @@ export function PlannedTasks(props: {
                   block().task ? taskActions.canComplete(block().task!) : false
                 }
                 onComplete={() => {
-                  const task = block().task;
-                  if (task) taskActions.complete(task, 'sidebar');
+                  const current = block();
+                  const task = current.task;
+                  if (!task) return;
+                  if (blockDropsOnTaskClose(current, now())) closeDetails();
+                  taskActions.complete(task, 'sidebar');
                 }}
                 onOpenTask={() => {
                   const task = block().task;

@@ -9,6 +9,7 @@ import {
   type CalendarSessionBlock,
   sessionBlockLayout,
   sessionStatusTone,
+  shouldShowSessionTime,
 } from '../../core/calendar-session';
 import type { CalendarTimeFormat } from '../../types';
 import {
@@ -19,6 +20,7 @@ import { TaskCheck } from '../tasks/TaskCheck';
 
 export interface SessionRenderProps {
   event: { start: Date | null; end: Date | null };
+  view?: { type: string };
   isMirror: boolean;
   isDragging: boolean;
   isResizing: boolean;
@@ -50,14 +52,24 @@ export function SessionBlockContent(props: {
     if (isLiveDrag() && start && end) return { start, end };
     return { start: props.block.start, end: props.block.end };
   };
+  const isMonthView = () => props.renderProps.view?.type === 'dayGridMonth';
   const layout = () => {
+    if (isMonthView()) return 'single-line';
     const { start, end } = activeSpan();
     return sessionBlockLayout(start, end);
   };
   const isSingleLine = () => layout() === 'single-line';
   const statusTone = () => sessionStatusTone(props.block.task);
   const timeText = () => {
-    if (props.isNarrow && !isLiveDrag()) return undefined;
+    if (
+      !shouldShowSessionTime({
+        isNarrow: props.isNarrow,
+        viewType: props.renderProps.view?.type,
+        isLiveDrag: isLiveDrag(),
+      })
+    ) {
+      return undefined;
+    }
     const { start, end } = activeSpan();
     if (isLiveDrag()) {
       const minutes = Math.max(1, differenceInMinutes(end, start));
@@ -105,7 +117,7 @@ export function SessionBlockContent(props: {
                     completed={task().completed}
                     canComplete={props.canComplete}
                     onComplete={props.onComplete}
-                    class="size-3.5"
+                    class="calendar-session-check size-3.5"
                   />
                 )}
               </Show>
@@ -138,7 +150,7 @@ export function SessionBlockContent(props: {
               completed={task().completed}
               canComplete={props.canComplete}
               onComplete={props.onComplete}
-              class="size-3.5"
+              class="calendar-session-check size-3.5"
             />
           )}
         </Show>

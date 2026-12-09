@@ -53,6 +53,7 @@ const DESIGN: RunningTimer = {
   id: 'timer-1',
   taskId: 'task-a',
   startedAt: '2026-11-23T09:00:00.000Z',
+  plannedSessionId: null,
   task: {
     __typename: 'GraphqlSoupDocument',
     id: 'task-a',
@@ -63,6 +64,7 @@ const WIREFRAMES: RunningTimer = {
   id: 'timer-2',
   taskId: 'task-b',
   startedAt: '2026-11-23T10:12:00.000Z',
+  plannedSessionId: null,
   task: { __typename: 'GraphqlSoupDocument', id: 'task-b', name: 'Wireframes' },
 };
 const SAVED: TimeEntryFieldsFragment = {

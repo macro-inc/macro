@@ -68,6 +68,7 @@ fragment TimeTrackingFields on GraphqlTimeTracking {
     id
     taskId
     startedAt
+    plannedSessionId
     task {
       __typename
       id

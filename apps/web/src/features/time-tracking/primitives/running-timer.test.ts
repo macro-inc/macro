@@ -11,6 +11,7 @@ const TIMER: RunningTimer = {
   id: 'timer-1',
   taskId: 'task-1',
   startedAt: STARTED,
+  plannedSessionId: null,
   task: { __typename: 'GraphqlSoupDocument', id: 'task-1', name: 'Wireframes' },
 };
 

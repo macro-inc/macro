@@ -16,6 +16,7 @@ const RUNNING: RunningTimer = {
   id: 'timer-1',
   taskId: 'task-1',
   startedAt: '2026-11-23T10:00:00.000Z',
+  plannedSessionId: null,
   task: { __typename: 'GraphqlSoupDocument', id: 'task-1', name: 'Wireframes' },
 };
 

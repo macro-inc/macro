@@ -5,16 +5,17 @@ import {
   pickMoment,
   type StartDue,
 } from '@property/utils/start-due';
-import { startOfDay } from 'date-fns';
+import { addDays, addMinutes, startOfDay } from 'date-fns';
 import { droppedSessionSpan, sessionClassNames } from './calendar-session';
+import { TIMED_DUE_MARKER_MINUTES } from './calendar-task';
 
 /** What a task dropped on a time sets: an hour of planned time, or its due date. */
 export type TaskDropChoice = 'plan' | 'due';
 
 /**
  * A task dropped on a time, waiting for a choice: the grid draws it where the
- * choice would put it, an hour block for planned time or a flag in the day's
- * all-day row for the due date. While its plan is out, the planned block
+ * choice would put it, an hour block for planned time or the due pin at the
+ * dropped time for the due date. While its plan is out, the planned block
  * being saved stands in for it.
  */
 export interface CalendarTaskDropPreview {
@@ -35,7 +36,7 @@ export interface CalendarTaskDrop {
 
 /** The block a waiting drop holds its slot with, which its choices sit beside. */
 export const TASK_DROP_SLOT_ID = 'task-drop:slot';
-/** The flag a waiting drop shows in the all-day row while Due date is chosen. */
+/** The due pin a waiting drop shows at its time while Due date is chosen. */
 export const TASK_DROP_DUE_ID = 'task-drop:due';
 
 export function isTaskDropPreviewId(id: string): boolean {
@@ -73,12 +74,22 @@ export function taskDropPreviewEvents(preview: CalendarTaskDropPreview) {
     {
       id: TASK_DROP_DUE_ID,
       title: preview.title,
-      start: startOfDay(preview.start),
-      allDay: true,
+      start: preview.start,
+      end: new Date(
+        Math.min(
+          addMinutes(preview.start, TIMED_DUE_MARKER_MINUTES).getTime(),
+          startOfDay(addDays(preview.start, 1)).getTime()
+        )
+      ),
+      allDay: false,
       editable: false,
       startEditable: false,
       durationEditable: false,
-      classNames: ['calendar-task-due', 'calendar-task-drop-due'],
+      classNames: [
+        'calendar-task-due',
+        'calendar-task-due-timed',
+        'calendar-task-drop-due',
+      ],
     },
   ];
 }

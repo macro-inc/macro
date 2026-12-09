@@ -2,10 +2,17 @@
  * @vitest-environment jsdom
  */
 
-import { render } from '@solidjs/testing-library';
-import { createSignal } from 'solid-js';
+import { cleanup, render } from '@solidjs/testing-library';
+import userEvent from '@testing-library/user-event';
+import { batch, createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { CalendarEvent } from '../types';
+import {
+  blockDropsOnTaskClose,
+  type CalendarSessionBlock,
+  calendarSessionBlocks,
+} from '../core/calendar-session';
+import type { CalendarTask } from '../core/calendar-task';
+import type { CalendarEvent, CalendarGridPeriodView } from '../types';
 import { CalendarGrid, type CalendarGridHandle } from './CalendarGrid';
 
 const WEEK_EVENT_COUNT = 10;
@@ -110,6 +117,7 @@ beforeEach(() => {
 });
 
 afterEach(() => {
+  cleanup();
   vi.unstubAllGlobals();
 });
 
@@ -172,5 +180,316 @@ describe('CalendarGrid chips', () => {
     expect(merged?.durationEditable).toBe(false);
     week.chips()[0]?.click();
     expect(onSelect).not.toHaveBeenCalled();
+  });
+
+  it('clears selection and removes a future planned block when its task is completed without breaking the grid', async () => {
+    const user = userEvent.setup();
+    const now = new Date(2026, 10, 2, 12, 0);
+    const futureSpan = {
+      id: 'session-future',
+      taskId: 'task-future',
+      start: new Date(2026, 10, 4, 14, 0),
+      end: new Date(2026, 10, 4, 15, 0),
+      task: {
+        id: 'task-future',
+        title: 'Draft release notes',
+        timed: false,
+        completed: false,
+        canceled: false,
+      },
+    };
+    const activeSpan = {
+      id: 'session-now',
+      taskId: 'task-now',
+      start: new Date(2026, 10, 2, 11, 0),
+      end: new Date(2026, 10, 2, 13, 0),
+      task: {
+        id: 'task-now',
+        title: 'Review pull request',
+        timed: false,
+        completed: false,
+        canceled: false,
+      },
+    };
+    const [planned, setPlanned] = createSignal([futureSpan, activeSpan]);
+    const [selectedBlockId, setSelectedBlockId] = createSignal<string>();
+    const blocks = () => calendarSessionBlocks(planned(), [], now);
+
+    const completeBlock = (blockId: string) => {
+      const current = blocks().find((block) => block.blockId === blockId);
+      if (!current?.task) return;
+      batch(() => {
+        if (
+          selectedBlockId() === blockId &&
+          blockDropsOnTaskClose(current, now)
+        ) {
+          setSelectedBlockId(undefined);
+        }
+        setPlanned((items) =>
+          items.map((item) =>
+            item.taskId === current.taskId
+              ? { ...item, task: { ...item.task, completed: true } }
+              : item
+          )
+        );
+      });
+    };
+
+    const { container } = render(() => (
+      <CalendarGrid
+        initialDate={new Date(2026, 10, 2)}
+        events={[]}
+        eventsById={new Map()}
+        settings={{
+          initialView: 'timeGridWeek',
+          showWeekends: true,
+          weekStartsOn: 1,
+          timeFormat: '12-hour',
+          useNarrowDayHeaders: false,
+          useNarrowEventContent: false,
+        }}
+        selection={{ color: 'blue' }}
+        taskSessions={{
+          get blocks() {
+            return blocks();
+          },
+          get selectedBlockId() {
+            return selectedBlockId();
+          },
+          canPlan: true,
+          canComplete: () => true,
+          complete: completeBlock,
+          timerSeconds: () => undefined,
+          select: (blockId) => setSelectedBlockId(blockId),
+          mounted: () => undefined,
+          change: () => undefined,
+        }}
+      />
+    ));
+
+    const futureChip = container.querySelector<HTMLElement>(
+      '[data-calendar-session="task-session:session-future"]'
+    );
+    expect(futureChip).not.toBeNull();
+    await user.click(futureChip!);
+    expect(selectedBlockId()).toBe('task-session:session-future');
+
+    // Completing a selected future block via its checkbox clears selection and removes it cleanly.
+    const futureCheck = futureChip!.querySelector<HTMLButtonElement>(
+      '[data-calendar-task-check]'
+    );
+    expect(futureCheck).not.toBeNull();
+    await user.click(futureCheck!);
+    expect(selectedBlockId()).toBeUndefined();
+    expect(
+      container.querySelector(
+        '[data-calendar-session="task-session:session-future"]'
+      )
+    ).toBeNull();
+
+    // Completing a block that already started keeps it on the grid and selected.
+    const activeChip = container.querySelector<HTMLElement>(
+      '[data-calendar-session="task-session:session-now"]'
+    );
+    expect(activeChip).not.toBeNull();
+    await user.click(activeChip!);
+    expect(selectedBlockId()).toBe('task-session:session-now');
+    const activeCheck = activeChip!.querySelector<HTMLButtonElement>(
+      '[data-calendar-task-check]'
+    );
+    expect(activeCheck).not.toBeNull();
+    await user.click(activeCheck!);
+    expect(selectedBlockId()).toBe('task-session:session-now');
+    expect(
+      container.querySelector(
+        '[data-calendar-session="task-session:session-now"][data-completed]'
+      )
+    ).not.toBeNull();
+
+    // Removing a still-selected block (e.g. completed from another surface) tears down cleanly without throwing.
+    setPlanned([]);
+    expect(
+      container.querySelector(
+        '[data-calendar-session="task-session:session-now"]'
+      )
+    ).toBeNull();
+  });
+
+  it('shows time ranges on narrow Day and 3-day views while hiding them on narrow Week view', () => {
+    const block: CalendarSessionBlock = {
+      id: 'session-1',
+      blockId: 'task-session:session-1',
+      taskId: 'task-1',
+      kind: 'planned',
+      movable: true,
+      start: new Date(2026, 10, 2, 14, 0),
+      end: new Date(2026, 10, 2, 15, 0),
+      task: {
+        id: 'task-1',
+        title: 'Write brief',
+        timed: false,
+        completed: false,
+      },
+    };
+
+    const renderView = (initialView: CalendarGridPeriodView) =>
+      render(() => (
+        <CalendarGrid
+          initialDate={new Date(2026, 10, 2)}
+          events={[]}
+          eventsById={new Map()}
+          settings={{
+            initialView,
+            showWeekends: true,
+            weekStartsOn: 1,
+            timeFormat: '12-hour',
+            useNarrowDayHeaders: true,
+            useNarrowEventContent: true,
+          }}
+          selection={{ color: 'blue' }}
+          taskSessions={{
+            blocks: [block],
+            canPlan: true,
+            canComplete: () => true,
+            complete: () => undefined,
+            timerSeconds: () => undefined,
+            select: () => undefined,
+            mounted: () => undefined,
+            change: () => undefined,
+          }}
+        />
+      ));
+
+    const day = renderView('timeGridDay');
+    expect(day.container.textContent).toContain('2 – 3pm');
+    cleanup();
+
+    const threeDay = renderView('timeGridThreeDay');
+    expect(threeDay.container.textContent).toContain('2 – 3pm');
+    cleanup();
+
+    const week = renderView('timeGridWeek');
+    expect(week.container.textContent).not.toContain('2 – 3pm');
+  });
+
+  it('keeps the timed due pin checkbox on non-touch and drops it on touch so taps open the task', async () => {
+    const user = userEvent.setup();
+    const timedTask: CalendarTask = {
+      id: 'task-timed',
+      title: 'Send invoice',
+      due: new Date(2026, 10, 2, 18, 0),
+      timed: true,
+      completed: false,
+    };
+
+    const renderPin = (showTimedDueCheck: boolean) => {
+      const open = vi.fn();
+      const complete = vi.fn();
+      const view = render(() => (
+        <CalendarGrid
+          initialDate={new Date(2026, 10, 2)}
+          events={[]}
+          eventsById={new Map()}
+          settings={{
+            initialView: 'timeGridDay',
+            showWeekends: true,
+            weekStartsOn: 1,
+            timeFormat: '12-hour',
+            useNarrowDayHeaders: !showTimedDueCheck,
+            useNarrowEventContent: !showTimedDueCheck,
+            showTimedDueCheck,
+          }}
+          selection={{ color: 'blue' }}
+          taskDues={{
+            tasks: [timedTask],
+            isOverdue: () => false,
+            canComplete: () => true,
+            complete,
+            open,
+          }}
+        />
+      ));
+      return { ...view, open, complete };
+    };
+
+    // Non-touch (desktop): inline checkbox completes the task, clicking the pin body opens it.
+    const desktop = renderPin(true);
+    const desktopPin =
+      desktop.container.querySelector<HTMLElement>('[data-timed-due]');
+    expect(desktopPin).not.toBeNull();
+    const desktopCheck = desktopPin!.querySelector<HTMLButtonElement>(
+      '[data-calendar-task-check]'
+    );
+    expect(desktopCheck).not.toBeNull();
+    await user.click(desktopCheck!);
+    expect(desktop.complete).toHaveBeenCalledWith('task-timed');
+    expect(desktop.open).not.toHaveBeenCalled();
+
+    await user.click(desktopPin!);
+    expect(desktop.open).toHaveBeenCalledWith('task-timed');
+    cleanup();
+
+    // Touch: no inline checkbox; tapping anywhere on the pin opens the task.
+    const touch = renderPin(false);
+    const touchPin =
+      touch.container.querySelector<HTMLElement>('[data-timed-due]');
+    expect(touchPin).not.toBeNull();
+    expect(touchPin!.querySelector('[data-calendar-task-check]')).toBeNull();
+
+    await user.click(touchPin!);
+    expect(touch.open).toHaveBeenCalledWith('task-timed');
+    expect(touch.complete).not.toHaveBeenCalled();
+  });
+
+  it('displays a running timer count on a block even at zero seconds', () => {
+    const block: CalendarSessionBlock = {
+      id: 'session-future',
+      blockId: 'task-session:session-future',
+      taskId: 'task-1',
+      kind: 'planned',
+      movable: true,
+      start: new Date(2026, 10, 4, 14, 0),
+      end: new Date(2026, 10, 4, 15, 0),
+      task: {
+        id: 'task-1',
+        title: 'Prepare demo',
+        timed: false,
+        completed: false,
+      },
+    };
+
+    const { container } = render(() => (
+      <CalendarGrid
+        initialDate={new Date(2026, 10, 2)}
+        events={[]}
+        eventsById={new Map()}
+        settings={{
+          initialView: 'timeGridWeek',
+          showWeekends: true,
+          weekStartsOn: 1,
+          timeFormat: '12-hour',
+          useNarrowDayHeaders: false,
+          useNarrowEventContent: false,
+        }}
+        selection={{ color: 'blue' }}
+        taskSessions={{
+          blocks: [block],
+          canPlan: true,
+          canComplete: () => true,
+          complete: () => undefined,
+          timerSeconds: (id) =>
+            id === 'task-session:session-future' ? 0 : undefined,
+          select: () => undefined,
+          mounted: () => undefined,
+          change: () => undefined,
+        }}
+      />
+    ));
+
+    const chip = container.querySelector<HTMLElement>(
+      '[data-calendar-session="task-session:session-future"][data-timing]'
+    );
+    expect(chip).not.toBeNull();
+    expect(chip!.textContent).toContain('0:00');
   });
 });

@@ -79,14 +79,12 @@ export function AgendaSessionRow(props: {
             </span>
           </span>
         </Button>
-        <Show when={props.timerSeconds}>
-          {(seconds) => (
-            <TimerCount
-              compact
-              seconds={seconds()}
-              class="text-xs text-failure"
-            />
-          )}
+        <Show when={props.timerSeconds !== undefined}>
+          <TimerCount
+            compact
+            seconds={props.timerSeconds ?? 0}
+            class="text-xs text-failure"
+          />
         </Show>
       </div>
     </div>

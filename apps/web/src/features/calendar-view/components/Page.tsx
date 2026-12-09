@@ -59,6 +59,7 @@ import { beginInteraction } from '@app/observability/flow';
 import { toast } from '@core/component/Toast/Toast';
 import { ScrollIndicators } from '@core/component/VerticalScrollIndicators';
 import { isMobile } from '@core/mobile/isMobile';
+import { isTouchDevice } from '@core/mobile/isTouchDevice';
 import { fireAndForget } from '@core/util/fireAndForget';
 import type { DateSelectArg } from '@fullcalendar/core';
 import type { DateClickArg } from '@fullcalendar/interaction';
@@ -568,6 +569,7 @@ export function Page(props: {
         initialView: pager.periodView(),
         showWeekends: calendarView.displaySettings.showWeekends,
         compactAllDaySlot: isMobile(),
+        showTimedDueCheck: !isTouchDevice(),
         weekStartsOn: calendarView.displaySettings.weekStartsOn,
         timeFormat: calendarView.displaySettings.timeFormat,
         useNarrowDayHeaders: useNarrowWeekdayHeaders(),

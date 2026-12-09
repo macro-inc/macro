@@ -1,6 +1,8 @@
 import { PROPERTY_OPTION_IDS } from '@property/identifiers';
 import { describe, expect, it } from 'vitest';
 import {
+  blockDropsOnTaskClose,
+  blockShowsRunningTimer,
   blockSpans,
   calendarSessionBlocks,
   draggedTaskOf,
@@ -11,6 +13,7 @@ import {
   sessionBlockLayout,
   sessionOfBlockId,
   sessionStatusTone,
+  shouldShowSessionTime,
   sidebarPlannedLabel,
   taskDragEventData,
 } from './calendar-session';
@@ -169,6 +172,128 @@ describe('blockSpans', () => {
     const block = { start: at(8, 11), end: at(8, 12) };
     expect(blockSpans(block, at(8, 11).getTime())).toBe(true);
     expect(blockSpans(block, at(8, 12).getTime())).toBe(false);
+  });
+});
+
+describe('blockDropsOnTaskClose', () => {
+  it('drops only non-logged sessions that have not started yet', () => {
+    expect(
+      blockDropsOnTaskClose({ kind: 'planned', start: at(8, 14) }, NOW)
+    ).toBe(true);
+    expect(
+      blockDropsOnTaskClose({ kind: 'planned', start: at(8, 12) }, NOW)
+    ).toBe(false);
+    expect(
+      blockDropsOnTaskClose({ kind: 'planned', start: at(8, 11) }, NOW)
+    ).toBe(false);
+    expect(
+      blockDropsOnTaskClose({ kind: 'missed', start: at(8, 9) }, NOW)
+    ).toBe(false);
+    expect(
+      blockDropsOnTaskClose({ kind: 'logged', start: at(8, 14) }, NOW)
+    ).toBe(false);
+  });
+});
+
+describe('shouldShowSessionTime', () => {
+  it('keeps time on wide calendars, live drags, and narrow Day/3-day/Month views, hiding only narrow Week', () => {
+    expect(
+      shouldShowSessionTime({ isNarrow: false, viewType: 'timeGridWeek' })
+    ).toBe(true);
+    expect(
+      shouldShowSessionTime({ isNarrow: true, viewType: 'timeGridDay' })
+    ).toBe(true);
+    expect(
+      shouldShowSessionTime({ isNarrow: true, viewType: 'timeGridThreeDay' })
+    ).toBe(true);
+    expect(
+      shouldShowSessionTime({ isNarrow: true, viewType: 'dayGridMonth' })
+    ).toBe(true);
+    expect(
+      shouldShowSessionTime({ isNarrow: true, viewType: 'timeGridWeek' })
+    ).toBe(false);
+    expect(
+      shouldShowSessionTime({
+        isNarrow: true,
+        viewType: 'timeGridWeek',
+        isLiveDrag: true,
+      })
+    ).toBe(true);
+  });
+});
+
+describe('blockShowsRunningTimer', () => {
+  const futureBlock = {
+    id: 'session-future',
+    taskId: 'task-1',
+    kind: 'planned' as const,
+    start: at(8, 14),
+    end: at(8, 15),
+  };
+  const currentBlock = {
+    id: 'session-now',
+    taskId: 'task-1',
+    kind: 'planned' as const,
+    start: at(8, 11),
+    end: at(8, 13),
+  };
+  const missedBlock = {
+    id: 'session-missed',
+    taskId: 'task-1',
+    kind: 'missed' as const,
+    start: at(8, 9),
+    end: at(8, 10),
+  };
+  const loggedBlock = {
+    id: 'entry-1',
+    taskId: 'task-1',
+    kind: 'logged' as const,
+    start: at(8, 11),
+    end: at(8, 13),
+  };
+
+  it('shows the count on the planned or missed block the timer was started from, even outside now', () => {
+    const timer = { taskId: 'task-1', plannedSessionId: 'session-future' };
+    expect(blockShowsRunningTimer(futureBlock, timer, NOW.getTime())).toBe(
+      true
+    );
+    expect(blockShowsRunningTimer(currentBlock, timer, NOW.getTime())).toBe(
+      false
+    );
+    expect(blockShowsRunningTimer(loggedBlock, timer, NOW.getTime())).toBe(
+      false
+    );
+
+    const missedTimer = {
+      taskId: 'task-1',
+      plannedSessionId: 'session-missed',
+    };
+    expect(
+      blockShowsRunningTimer(missedBlock, missedTimer, NOW.getTime())
+    ).toBe(true);
+  });
+
+  it('falls back to whichever non-logged block spans now when the timer has no planned session', () => {
+    const timer = { taskId: 'task-1', plannedSessionId: null };
+    expect(blockShowsRunningTimer(currentBlock, timer, NOW.getTime())).toBe(
+      true
+    );
+    expect(blockShowsRunningTimer(futureBlock, timer, NOW.getTime())).toBe(
+      false
+    );
+    expect(blockShowsRunningTimer(loggedBlock, timer, NOW.getTime())).toBe(
+      false
+    );
+    expect(
+      blockShowsRunningTimer(
+        currentBlock,
+        { taskId: 'other-task', plannedSessionId: null },
+        NOW.getTime()
+      )
+    ).toBe(false);
+    expect(blockShowsRunningTimer(currentBlock, undefined, NOW.getTime())).toBe(
+      false
+    );
   });
 });
 

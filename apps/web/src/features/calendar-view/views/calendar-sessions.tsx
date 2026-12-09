@@ -4,7 +4,8 @@ import type {
 } from '@app/features/calendar/components/CalendarGrid';
 import { useCalendarView } from '@app/features/calendar/components/CalendarViewContext';
 import {
-  blockSpans,
+  blockDropsOnTaskClose,
+  blockShowsRunningTimer,
   type CalendarSessionBlock,
   type CalendarSessionSpan,
   calendarSessionBlocks,
@@ -54,6 +55,7 @@ import {
   on,
   onCleanup,
   Show,
+  untrack,
 } from 'solid-js';
 import { SessionDetailsOverlay } from '../session-details';
 
@@ -212,14 +214,33 @@ export function CalendarSessions(props: {
       return task ? taskActions.canComplete(task) : false;
     },
     complete: (blockId) => {
-      const task = blocksById().get(blockId)?.task;
-      if (task && props.isActive()) taskActions.complete(task, props.surface);
+      const block = blocksById().get(blockId);
+      if (!block?.task || !props.isActive()) return;
+      const open = selectedBlock();
+      if (
+        open &&
+        open.taskId === block.taskId &&
+        blockDropsOnTaskClose(open, now())
+      ) {
+        closeDetails();
+      }
+      taskActions.complete(block.task, props.surface);
     },
     timerSeconds: (blockId) => {
       const block = blocksById().get(blockId);
-      if (!block || !timesTask(block)) return undefined;
-      const seconds = timer.seconds();
-      return blockSpans(block, timer.now()) ? seconds : undefined;
+      const running = timer.timer();
+      if (
+        !block ||
+        block.kind === 'logged' ||
+        !running ||
+        running.taskId !== block.taskId
+      ) {
+        return undefined;
+      }
+      const nowMs = running.plannedSessionId ? 0 : timer.now();
+      return blockShowsRunningTimer(block, running, nowMs)
+        ? timer.seconds()
+        : undefined;
     },
     select: (blockId, element) => {
       if (!props.isActive() || props.canSelect?.() === false) return;
@@ -320,50 +341,60 @@ export function CalendarSessions(props: {
     <Show when={selectedBlockId()} keyed>
       {(_blockId) => (
         <Show when={selectedBlock()}>
-          {(block) => (
-            <SessionDetailsOverlay
-              anchor={() => selected()?.anchor}
-              title={block().task?.title || t('calendar.untitledTask')}
-              onClose={closeDetails}
-              block={block()}
-              when={formatEventScheduleInEnglish(
-                {
-                  start: block().start.toISOString(),
-                  end: block().end.toISOString(),
-                  allDay: false,
-                },
-                props.timeFormat()
-              )}
-              timeFormat={props.timeFormat()}
-              weekStartsOn={calendarView.displaySettings.weekStartsOn}
-              timerSeconds={timesTask(block()) ? timer.seconds() : undefined}
-              timerDisabled={timer.busy() || timer.offline()}
-              startDisabled={timer.busy() || timer.offline() || timer.pending()}
-              logLabel={
-                block().kind === 'missed'
-                  ? t('calendar.logSession', {
-                      length: formatLength(
-                        differenceInMinutes(block().end, block().start)
-                      ),
-                    })
-                  : undefined
-              }
-              canComplete={
-                block().task ? taskActions.canComplete(block().task!) : false
-              }
-              onComplete={() => {
-                const task = block().task;
-                if (task && props.isActive())
+          {(initialBlock) => {
+            const block = createMemo(
+              (last: TaskBlock) => selectedBlock() ?? last,
+              untrack(initialBlock)
+            );
+            return (
+              <SessionDetailsOverlay
+                anchor={() => selected()?.anchor}
+                title={block().task?.title || t('calendar.untitledTask')}
+                onClose={closeDetails}
+                block={block()}
+                when={formatEventScheduleInEnglish(
+                  {
+                    start: block().start.toISOString(),
+                    end: block().end.toISOString(),
+                    allDay: false,
+                  },
+                  props.timeFormat()
+                )}
+                timeFormat={props.timeFormat()}
+                weekStartsOn={calendarView.displaySettings.weekStartsOn}
+                timerSeconds={timesTask(block()) ? timer.seconds() : undefined}
+                timerDisabled={timer.busy() || timer.offline()}
+                startDisabled={
+                  timer.busy() || timer.offline() || timer.pending()
+                }
+                logLabel={
+                  block().kind === 'missed'
+                    ? t('calendar.logSession', {
+                        length: formatLength(
+                          differenceInMinutes(block().end, block().start)
+                        ),
+                      })
+                    : undefined
+                }
+                canComplete={
+                  block().task ? taskActions.canComplete(block().task!) : false
+                }
+                onComplete={() => {
+                  const current = block();
+                  const task = current.task;
+                  if (!task || !props.isActive()) return;
+                  if (blockDropsOnTaskClose(current, now())) closeDetails();
                   taskActions.complete(task, props.surface);
-              }}
-              onOpenTask={() => openTask(block())}
-              onChangeTime={(next, field) => editTime(block(), next, field)}
-              onStartTimer={() => startTimer(block())}
-              onStopTimer={stopTimer}
-              onLog={() => log(block())}
-              onRemove={() => remove(block())}
-            />
-          )}
+                }}
+                onOpenTask={() => openTask(block())}
+                onChangeTime={(next, field) => editTime(block(), next, field)}
+                onStartTimer={() => startTimer(block())}
+                onStopTimer={stopTimer}
+                onLog={() => log(block())}
+                onRemove={() => remove(block())}
+              />
+            );
+          }}
         </Show>
       )}
     </Show>

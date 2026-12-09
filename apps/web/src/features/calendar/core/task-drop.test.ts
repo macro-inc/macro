@@ -189,7 +189,7 @@ describe('taskDropPreviewEvents', () => {
     ]);
   });
 
-  it("flags the drop's day and keeps its slot while Due date is chosen", () => {
+  it('pins the due time where it was dropped and keeps its slot while Due date is chosen', () => {
     const [slot, flag] = taskDropPreviewEvents({ ...preview, choice: 'due' });
     expect(slot).toMatchObject({
       id: TASK_DROP_SLOT_ID,
@@ -198,8 +198,9 @@ describe('taskDropPreviewEvents', () => {
     });
     expect(flag).toMatchObject({
       id: TASK_DROP_DUE_ID,
-      start: at(10),
-      allDay: true,
+      start: at(10, 14),
+      allDay: false,
+      classNames: expect.arrayContaining(['calendar-task-due-timed']),
     });
   });
 });

@@ -55,6 +55,7 @@ function timerData(
           id: 'timer-1',
           taskId: 'task-1',
           startedAt: new Date(STARTED_MS).toISOString(),
+          plannedSessionId: null,
           task: {
             __typename: 'GraphqlSoupDocument',
             id: 'task-1',

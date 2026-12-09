@@ -816,7 +816,7 @@ the calendar, or focuses the split already showing it; on touch it opens in plac
 included and canceled ones not, also shows on its local due day with a flag
 (red once overdue): whole-day due dates render as rounded chips in Day, 3-day
 and Week's all-day row, while timed due dates pin to their hour on the time grid
-(`TaskDueTimedMarker`, `calendar-task-due-timed`); Month, phone Month's day
+(`TaskDueTimedMarker`, `calendar-task-due-timed`); non-touch views keep the inline checkbox while touch drops it (`showTimedDueCheck: !isTouchDevice()`) so tapping a timed due pin always opens the task (completed pins swap the flag for a decorative check on touch), and container queries hide the pin's time below `5rem` so narrow phone Week columns don't overflow. Month, phone Month's day
 sheet and Agenda show them as well (Agenda prints the due time when timed). Chips sort after a day's events, so they are the first to fold
 into the all-day row's `+N more`; while that link hides one it carries the flag
 (`Includes tasks due`, or a red `Includes overdue tasks` if a hidden task is
@@ -852,10 +852,9 @@ With `enable-time-tracking` too (`useCalendarSessionsFlag`), every grid page
 reads the viewer's planned sessions and logged time on tasks through time
 tracking's shared windows (`createPlannedSessionsInRange`) and draws them as timed
 blocks (`calendar/core/calendar-session.ts`, ids `task-session:<id>` and
-`task-logged:<id>`): planned cards with a stepped surface, left status rail, and
-time text (two lines with a range at 30m+, one line with the start time at 15m;
-narrow calendars hide the time unless dragging or resizing), logged tinted, and a planned
-block that ended unlogged dashed (missed). Selected planned blocks highlight on
+`task-logged:<id>`): planned cards with an opaque filled surface (`color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-2))` in both light and dark themes), left status rail, and
+time text (`shouldShowSessionTime`: two lines with a range at 30m+, one line with the start time at 15m and Month; narrow Day and 3-day views keep time while narrow Week hides time unless dragging or resizing, and blocks narrower than `4.5rem` hide the checkbox and non-drag time via container queries), logged tinted, and a planned
+block that ended unlogged on a dimmer fill with a dashed border (missed). Selected planned blocks highlight on
 the grid and show resize handles; moving or resizing displays the live time
 range and duration on the mirror while ghosting the original slot. Dragging a desktop Tasks row (a FullCalendar
 `Draggable` over `data-calendar-task`) onto a timed slot opens the slot popover
@@ -863,7 +862,7 @@ beside it (`CalendarTaskDrops` / `TaskDropQuestion`). **Plan time** is selected
 on every drop: Enter or **Plan** adds an hour there, snapped to 30 minutes,
 including another session on an already planned task. Left/right arrows switch
 between **Plan time** and **Due date** and keep focus on the choices. Due date
-previews a faded flag in that day's all-day row and strikes through any previous
+previews the due pin at the dropped time on the grid and strikes through any previous
 due date in the popover; Enter or **Set due date** saves the dropped date and time.
 Escape, Cancel, Close or a press outside before saving discards the preview and
 changes nothing; an outside press on the grid does not also create an event.
@@ -887,7 +886,7 @@ A planned or missed block of
 an open task moves by drag (long press on touch), resizes by its edges, and
 Option-drag plans a copy; logged blocks and a closed task's blocks don't move. A
 block's circle completes its task, and a closed task's sessions that have not
-started are hidden. Clicking a block — or clicking a Tasks sidebar row's separate planned-time mark
+started are hidden (`blockDropsOnTaskClose`); completing a future block from its editor closes the overlay first, and non-keyed `<Show>`/`<Match>` retainers in `CalendarSessions`, `PlannedTasks`, and `CalendarChipContent` prevent stale reads during reactive teardown. Clicking a block — or clicking a Tasks sidebar row's separate planned-time mark
 (or pressing `B` on a planned row) — opens a popover (a bottom sheet on touch)
 with the task title (opens the task), inline Day (`WhenMonth`), Start/End
 (`DesktopCalendarTime` on desktop, `PhoneClockPill` + `PhoneClockWheels` on touch), and duration preset chips (`15m–2h` desktop, `30m–2h`
@@ -899,7 +898,7 @@ row shows its planned time mark (`[calendar-check] 12pm`/`Thu`) separately from
 its flagged due date (`[flag] Thu`/`Wed 4pm`) while one of its sessions in the
 next 28 days has not ended. Start timer on a
 planned or missed block starts the task's timer from that session
-(`plannedSessionId`): the entry Stop saves replaces it, and Stop's reply
+(`plannedSessionId`): `runningTimer.plannedSessionId` matches the live count to that block (`blockShowsRunningTimer`) even when it does not span now (timers started without a session still match whichever block spans now), the entry Stop saves replaces it, and Stop's reply
 (`replacedSessionId`, or `stoppedReplacedSession` when a start on another
 task stops it) turns the block logged at once, by editing the cached planned
 and logged windows (`cacheStoppedTimer`); the `plannedSessions` push still

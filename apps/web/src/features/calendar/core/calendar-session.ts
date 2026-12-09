@@ -29,6 +29,26 @@ export function sessionBlockLayout(start: Date, end: Date): SessionBlockLayout {
   return 'standard';
 }
 
+/**
+ * Whether a session block has room in its view to print its time range. Live
+ * drags always show the moving range; Day, 3-day and Month views keep time on
+ * narrow viewports (individual cramped blocks hide it via container queries),
+ * while narrow Week view drops time upfront.
+ */
+export function shouldShowSessionTime(options: {
+  isNarrow?: boolean;
+  viewType?: string;
+  isLiveDrag?: boolean;
+}): boolean {
+  if (options.isLiveDrag) return true;
+  if (!options.isNarrow) return true;
+  return (
+    options.viewType === 'timeGridDay' ||
+    options.viewType === 'timeGridThreeDay' ||
+    options.viewType === 'dayGridMonth'
+  );
+}
+
 /** Visual rail tone for a task's status on its planned block. */
 export type SessionStatusTone =
   | 'open'
@@ -149,6 +169,20 @@ const isClosed = (task: { completed: boolean; canceled: boolean }) =>
   task.completed || task.canceled;
 
 /**
+ * Whether closing a block's task removes this planned block from the grid:
+ * sessions that have not started yet are released by the server; ones that
+ * already started stay as a record of the work.
+ */
+export function blockDropsOnTaskClose(
+  block: Pick<CalendarSessionSpan<unknown>, 'start'> & {
+    kind?: CalendarSessionKind;
+  },
+  now: Date
+): boolean {
+  return block.kind !== 'logged' && block.start > now;
+}
+
+/**
  * The blocks a page draws. A planned session that ended is missed. Once its
  * task is closed, a session that has not started goes, as the server
  * releases it; one that started stays, as logged time does.
@@ -162,7 +196,11 @@ export function calendarSessionBlocks<
 ): CalendarSessionBlock<T>[] {
   return [
     ...planned.flatMap((session): CalendarSessionBlock<T>[] => {
-      if (session.task && isClosed(session.task) && session.start > now) {
+      if (
+        session.task &&
+        isClosed(session.task) &&
+        blockDropsOnTaskClose(session, now)
+      ) {
         return [];
       }
       return [
@@ -222,6 +260,26 @@ export function blockSpans(
   now: number
 ): boolean {
   return block.start.getTime() <= now && now < block.end.getTime();
+}
+
+/**
+ * Whether the viewer's running timer counts on this block. When the timer was
+ * started from a specific planned session, only that session shows the live
+ * count even if its slot does not cover now. Otherwise a running timer on the
+ * task counts on whichever non-logged block spans now.
+ */
+export function blockShowsRunningTimer(
+  block: Pick<CalendarSessionBlock, 'id' | 'taskId' | 'kind' | 'start' | 'end'>,
+  timer: { taskId: string; plannedSessionId?: string | null } | undefined,
+  now: number
+): boolean {
+  if (!timer || block.kind === 'logged' || timer.taskId !== block.taskId) {
+    return false;
+  }
+  if (timer.plannedSessionId) {
+    return block.id === timer.plannedSessionId;
+  }
+  return blockSpans(block, now);
 }
 
 /** Where a task dragged from the Tasks list keeps its id on the preview block. */

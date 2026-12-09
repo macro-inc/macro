@@ -102,6 +102,7 @@ import {
   TaskDueChip,
   TaskDueFlag,
   TaskDuePreviewChip,
+  TaskDuePreviewPin,
   TaskDueTimedMarker,
 } from './tasks/TaskDueChip';
 import '../calendar.css';
@@ -167,6 +168,7 @@ interface CalendarChipContentProps {
   selectedEventId?: string;
   timeFormat: CalendarTimeFormat;
   isNarrow: boolean;
+  showTimedDueCheck: boolean;
 }
 
 /**
@@ -174,6 +176,14 @@ interface CalendarChipContentProps {
  * a change to any event, so everything it shows is read reactively and an
  * unchanged event keeps its DOM.
  */
+/** Keep the last defined value while a non-keyed `<Show>`/`<Match>` tears down. */
+function retainDefined<T>(
+  source: Accessor<T | undefined>,
+  initial: Accessor<T>
+): Accessor<T> {
+  return createMemo((last: T) => source() ?? last, untrack(initial));
+}
+
 function CalendarChipContent(props: CalendarChipContentProps) {
   const taskId = createMemo(() => taskIdOfDueFlag(props.renderProps.event.id));
   const taskDue = createMemo(() => {
@@ -200,67 +210,97 @@ function CalendarChipContent(props: CalendarChipContentProps) {
     <Switch>
       <Match when={taskId() !== undefined}>
         <Show when={taskDue()}>
-          {(due) => (
-            <Show
-              when={
-                !props.renderProps.event.allDay &&
-                props.renderProps.view.type !== 'dayGridMonth' &&
-                due().task.due
-              }
-              fallback={
-                <TaskDueChip
-                  task={due().task}
-                  overdue={due().dues.isOverdue(due().id)}
-                  canComplete={due().dues.canComplete(due().id)}
-                  onComplete={() => due().dues.complete(due().id)}
-                  timeText={
-                    due().task.timed && due().task.due
-                      ? formatCompactCalendarTime(
-                          due().task.due!,
-                          props.timeFormat
-                        )
-                      : undefined
-                  }
-                />
-              }
-            >
-              {(dueAt) => (
-                <TaskDueTimedMarker
-                  task={due().task}
-                  timeText={formatCompactCalendarTime(
-                    dueAt(),
-                    props.timeFormat
-                  )}
-                  overdue={due().dues.isOverdue(due().id)}
-                  canComplete={due().dues.canComplete(due().id)}
-                  onComplete={() => due().dues.complete(due().id)}
-                />
-              )}
-            </Show>
-          )}
+          {(initialDue) => {
+            const due = retainDefined(taskDue, initialDue);
+            const dueDate = createMemo(() =>
+              !props.renderProps.event.allDay &&
+              props.renderProps.view.type !== 'dayGridMonth'
+                ? due().task.due
+                : undefined
+            );
+            return (
+              <Show
+                when={dueDate()}
+                fallback={
+                  <TaskDueChip
+                    task={due().task}
+                    overdue={due().dues.isOverdue(due().id)}
+                    canComplete={due().dues.canComplete(due().id)}
+                    onComplete={() => due().dues.complete(due().id)}
+                    timeText={
+                      due().task.timed && due().task.due
+                        ? formatCompactCalendarTime(
+                            due().task.due!,
+                            props.timeFormat
+                          )
+                        : undefined
+                    }
+                  />
+                }
+              >
+                {(initialDueAt) => {
+                  const dueAt = retainDefined(dueDate, initialDueAt);
+                  return (
+                    <TaskDueTimedMarker
+                      task={due().task}
+                      timeText={formatCompactCalendarTime(
+                        dueAt(),
+                        props.timeFormat
+                      )}
+                      overdue={due().dues.isOverdue(due().id)}
+                      showCheck={props.showTimedDueCheck}
+                      canComplete={due().dues.canComplete(due().id)}
+                      onComplete={() => due().dues.complete(due().id)}
+                    />
+                  );
+                }}
+              </Show>
+            );
+          }}
         </Show>
       </Match>
       <Match when={session()}>
-        {(session) => (
-          <SessionBlockContent
-            block={session().block}
-            renderProps={props.renderProps}
-            isSelected={
-              session().sessions.selectedBlockId === session().block.blockId
-            }
-            timeFormat={props.timeFormat}
-            isNarrow={props.isNarrow}
-            canComplete={session().sessions.canComplete(
-              session().block.blockId
-            )}
-            onComplete={() =>
-              session().sessions.complete(session().block.blockId)
-            }
-            timerSeconds={session().sessions.timerSeconds(
-              session().block.blockId
-            )}
-          />
-        )}
+        {(initialSession) => {
+          const current = retainDefined(session, initialSession);
+          return (
+            <SessionBlockContent
+              block={current().block}
+              renderProps={props.renderProps}
+              isSelected={
+                current().sessions.selectedBlockId === current().block.blockId
+              }
+              timeFormat={props.timeFormat}
+              isNarrow={props.isNarrow}
+              canComplete={current().sessions.canComplete(
+                current().block.blockId
+              )}
+              onComplete={() =>
+                current().sessions.complete(current().block.blockId)
+              }
+              timerSeconds={current().sessions.timerSeconds(
+                current().block.blockId
+              )}
+            />
+          );
+        }}
+      </Match>
+      <Match
+        when={
+          props.renderProps.event.id === TASK_DROP_DUE_ID &&
+          !props.renderProps.event.allDay
+        }
+      >
+        <TaskDuePreviewPin
+          title={props.renderProps.event.title}
+          timeText={
+            props.renderProps.event.start
+              ? formatCompactCalendarTime(
+                  props.renderProps.event.start,
+                  props.timeFormat
+                )
+              : undefined
+          }
+        />
       </Match>
       <Match
         when={
@@ -295,20 +335,23 @@ function CalendarChipContent(props: CalendarChipContentProps) {
         </div>
       </Match>
       <Match when={event()}>
-        {(event) => (
-          <EventContent
-            event={event()}
-            renderProps={props.renderProps}
-            isSelected={
-              props.selectedEventId !== undefined &&
-              calendarEventRenderIds(props.renderProps.event).includes(
-                props.selectedEventId
-              )
-            }
-            timeFormat={props.timeFormat}
-            isNarrow={props.isNarrow}
-          />
-        )}
+        {(initialEvent) => {
+          const current = retainDefined(event, initialEvent);
+          return (
+            <EventContent
+              event={current()}
+              renderProps={props.renderProps}
+              isSelected={
+                props.selectedEventId !== undefined &&
+                calendarEventRenderIds(props.renderProps.event).includes(
+                  props.selectedEventId
+                )
+              }
+              timeFormat={props.timeFormat}
+              isNarrow={props.isNarrow}
+            />
+          );
+        }}
       </Match>
     </Switch>
   );
@@ -328,6 +371,8 @@ export interface CalendarGridSettings {
   showAllDaySlot?: boolean;
   /** Hide the all-day axis label for the phone's external hour gutter. */
   compactAllDaySlot?: boolean;
+  /** Show the inline completion checkbox on timed due pins (off on touch so taps open the task). */
+  showTimedDueCheck?: boolean;
   showWeekends: boolean;
   weekStartsOn: CalendarWeekStart;
   timeFormat: CalendarTimeFormat;
@@ -937,6 +982,7 @@ export function CalendarGrid(props: CalendarGridProps) {
             selectedEventId={props.selection.eventId}
             timeFormat={props.settings.timeFormat}
             isNarrow={props.settings.useNarrowEventContent}
+            showTimedDueCheck={props.settings.showTimedDueCheck ?? true}
           />
         )}
       </FullCalendar.EventContent>

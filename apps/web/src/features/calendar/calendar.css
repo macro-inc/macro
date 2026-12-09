@@ -1133,7 +1133,7 @@ html[data-touch-device="true"] .calendar-view-content {
 	background: transparent;
 	box-shadow: var(--calendar-event-ring);
 	min-height: 22px;
-	overflow: visible;
+	overflow-x: clip;
 }
 
 .calendar-view .fc .fc-timegrid-event.calendar-task-due-timed:hover {
@@ -1151,6 +1151,7 @@ html[data-touch-device="true"] .calendar-view-content {
 .calendar-view .fc .fc-timegrid-event.calendar-task-due-timed .calendar-task-due-pin {
 	position: relative;
 	padding-top: 1px;
+	container-type: inline-size;
 }
 
 .calendar-view .fc .fc-timegrid-event.calendar-task-due-timed .calendar-task-due-pin::before {
@@ -1184,8 +1185,19 @@ html[data-touch-device="true"] .calendar-view-content {
 }
 
 .calendar-view .fc .fc-timegrid-event.calendar-task-due-timed:has([data-completed]) .calendar-task-due-pin-pill {
-	background: var(--color-surface-2);
+	background: color-mix(in oklab, var(--color-content-0) 5%, var(--color-surface-2));
 	color: var(--color-ink-muted);
+}
+
+@container (width < 5rem) {
+	.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed .calendar-task-due-pin-pill {
+		gap: 0.125rem;
+		padding: 1px 3px;
+	}
+
+	.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed .calendar-task-due-pin-time {
+		display: none;
+	}
 }
 
 @media (hover: hover) {
@@ -1194,13 +1206,14 @@ html[data-touch-device="true"] .calendar-view-content {
 	}
 }
 
-/* A task's time on the grid. Planned time sits on a stepped card with a left
-   status rail so it reads as a tangible task beside saturated events. Logged
-   time takes a quiet accent tint, and missed time fades to a dashed outline. */
+/* A task's time on the grid. Planned time sits on an opaque stepped card above
+   the grid surface, tinted with the accent, with a left status rail so it
+   reads as a tangible task in both light and dark themes. Logged time takes a quiet accent tint, and missed
+   time fades to a dashed outline. */
 .calendar-view .fc .fc-event.calendar-task-session,
 .calendar-agenda-session {
-	--fc-event-bg-color: var(--color-surface-3);
-	--fc-event-border-color: color-mix(in oklch, var(--color-content-0) 14%, transparent);
+	--fc-event-bg-color: color-mix(in srgb, var(--color-accent) 12%, var(--color-surface-2));
+	--fc-event-border-color: color-mix(in srgb, var(--color-accent) 32%, var(--color-surface-2));
 	--fc-event-text-color: var(--color-ink);
 	--calendar-session-rail: var(--color-ink-subtle);
 	border: 1px solid var(--fc-event-border-color);
@@ -1226,7 +1239,7 @@ html[data-touch-device="true"] .calendar-view-content {
 
 .calendar-view .fc .fc-event.calendar-task-session-logged,
 .calendar-agenda-session[data-session-kind="logged"] {
-	--fc-event-bg-color: color-mix(in oklch, var(--color-accent) 13%, var(--color-surface-1));
+	--fc-event-bg-color: color-mix(in srgb, var(--color-accent) 20%, var(--color-surface-2));
 	--fc-event-border-color: color-mix(in oklch, var(--color-accent) 28%, transparent);
 	--calendar-session-rail: color-mix(in oklch, var(--color-accent) 55%, transparent);
 	border-left-width: 1px;
@@ -1234,8 +1247,8 @@ html[data-touch-device="true"] .calendar-view-content {
 
 .calendar-view .fc .fc-event.calendar-task-session-missed,
 .calendar-agenda-session[data-session-kind="missed"] {
-	--fc-event-bg-color: transparent;
-	--fc-event-border-color: color-mix(in oklch, var(--color-content-0) 24%, transparent);
+	--fc-event-bg-color: color-mix(in srgb, var(--color-accent) 8%, var(--color-surface-2));
+	--fc-event-border-color: color-mix(in oklab, var(--color-content-0) 24%, transparent);
 	--fc-event-text-color: var(--color-ink-muted);
 	border-style: dashed;
 	border-left-width: 1px;
@@ -1243,8 +1256,8 @@ html[data-touch-device="true"] .calendar-view-content {
 
 .calendar-view .fc .fc-event.calendar-task-session:not(.calendar-task-session-logged):not(.calendar-task-session-missed):has([data-completed]),
 .calendar-agenda-session:not([data-session-kind="logged"]):not([data-session-kind="missed"])[data-completed] {
-	--fc-event-bg-color: var(--color-surface-2);
-	--fc-event-border-color: color-mix(in oklch, var(--color-content-0) 10%, transparent);
+	--fc-event-bg-color: color-mix(in oklab, var(--color-content-0) 4%, var(--color-surface-2));
+	--fc-event-border-color: color-mix(in oklab, var(--color-content-0) 11%, transparent);
 	--calendar-session-rail: color-mix(in oklch, var(--color-task-status-completed) 48%, var(--color-surface-2));
 }
 
@@ -1266,7 +1279,7 @@ html[data-touch-device="true"] .calendar-view-content {
 
 .calendar-view .fc .fc-event.calendar-task-session:has([data-session-selected]) {
 	z-index: 4;
-	--fc-event-bg-color: color-mix(in oklch, var(--color-accent) 14%, var(--color-surface-3));
+	--fc-event-bg-color: color-mix(in srgb, var(--color-accent) 24%, var(--color-surface-2));
 	--fc-event-border-color: var(--color-accent);
 	--calendar-session-rail: var(--color-accent);
 	--calendar-event-ring: 0 0 0 1px var(--color-accent);
@@ -1284,23 +1297,18 @@ html[data-touch-device="true"] .calendar-view-content {
 	.calendar-view .fc .fc-event.calendar-task-session:hover:not(.fc-event-dragging) .fc-event-resizer {
 		display: block;
 	}
-
-	.calendar-view .fc .fc-event.calendar-task-session:hover:not(.fc-event-mirror):not(:has([data-session-selected])) {
-		filter: none;
-		background-image: linear-gradient(var(--color-hover), var(--color-hover));
-	}
 }
 
 /* While dragging or resizing a planned block, keep a quiet ghost in its old
    slot and lift the moving/resizing mirror in the task card's accent state. */
-.calendar-view .fc .fc-event.calendar-task-session.fc-event-dragging {
+.calendar-view .fc .fc-event.calendar-task-session.fc-event-dragging:not(.fc-event-mirror) {
 	opacity: 0.4;
 	border-style: dashed;
 	border-left-width: 1px;
 }
 
 .calendar-view .fc .fc-event.calendar-task-session.fc-event-mirror {
-	--fc-event-bg-color: color-mix(in oklch, var(--color-accent) 18%, var(--color-surface-3));
+	--fc-event-bg-color: color-mix(in srgb, var(--color-accent) 28%, var(--color-surface-2));
 	--fc-event-border-color: var(--color-accent);
 	--fc-event-text-color: var(--color-ink);
 	--calendar-session-rail: var(--color-accent);
@@ -1316,6 +1324,27 @@ html[data-touch-device="true"] .calendar-view-content {
 	min-width: 0;
 	height: 100%;
 	color: var(--fc-event-text-color);
+}
+
+.calendar-view .fc .calendar-session-content {
+	container-type: inline-size;
+}
+
+/* When a block is too narrow for checkbox + title or a time range (phone Week
+   columns, side-by-side overlaps), drop the checkbox and time so the title
+   remains readable; live drags keep the moving range. */
+@container (width < 4.5rem) {
+	.calendar-view .fc .calendar-session-content .calendar-session-check {
+		display: none;
+	}
+
+	.calendar-view .fc .calendar-session-content .calendar-session-time {
+		padding-left: 0;
+	}
+
+	.calendar-view .fc .calendar-session-content:not([data-live-drag]) .calendar-session-time {
+		display: none;
+	}
 }
 
 .calendar-view .fc .calendar-session-layout-stacked {
@@ -1372,6 +1401,13 @@ html[data-touch-device="true"] .calendar-view-content {
 	width: 100%;
 	min-width: 0;
 	color: var(--fc-event-text-color);
+}
+
+/* A waiting due date with a time is the pin it would become, at full strength. */
+.calendar-view .fc .fc-timegrid-event.calendar-task-due-timed.calendar-task-drop-due {
+	border: 0;
+	background: transparent;
+	opacity: 1;
 }
 
 /* The flag a waiting due date would replace. */

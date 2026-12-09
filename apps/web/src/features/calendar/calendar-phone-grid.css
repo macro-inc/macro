@@ -82,6 +82,10 @@
   html[data-touch-device="true"] .calendar-view .fc .fc-timeGridWeek-view :is(.calendar-event-content-layout, .calendar-event-content-layout-single-line) {
     padding: 1px 4px;
   }
+
+  html[data-touch-device="true"] .calendar-view .fc .fc-timeGridWeek-view :is(.calendar-session-layout-stacked, .calendar-session-layout-compact, .calendar-session-layout-single-line) {
+    padding: 1px 3px;
+  }
   html[data-touch-device="true"] .calendar-view .fc-timeGridDay-view .fc-col-header-cell {
     text-align: left;
   }
