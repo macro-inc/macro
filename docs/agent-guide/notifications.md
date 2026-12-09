@@ -114,7 +114,7 @@ names, on a task, document, project in Tasks or customer record; otherwise the
 preview says **Content already open**.
 Shift-click or the
 alternate key opens a new split, a project's at that message, or moves a split
-already showing the project there. Hover a row and choose **Mark done**, or press `e`, to complete that row
+already showing the project there. Hover a row and choose **Mark done**, or press `e` on the focused row, to complete that row
 only: the channel thread stays when the channel's top-level row is done, and an
 open preview and the list's focus move to the next row, so `e` again completes
 that one and the arrows go on from it. `e`, Enter and the arrows act on the
