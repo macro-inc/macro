@@ -273,7 +273,7 @@ new aws.iam.RolePolicyAttachment('harness-connection-table', {
 // ── Connector client ─────────────────────────────────────────────────────────
 // Macro as an OAuth client of the connector service: its signing and grant
 // keys, and PrivateLink to its private API. Only where stack config
-// `connector_client` is set (dev); prod declares nothing until it is.
+// `connector_client` is set (dev and prod).
 const connectorClientSettings = parseConnectorClientSettings(
   config.getObject('connector_client')
 );

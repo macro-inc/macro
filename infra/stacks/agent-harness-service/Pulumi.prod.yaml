@@ -5,3 +5,8 @@ config:
   agent-harness-service:macro_api_token_private_secret_key: macro-api-token-private-key-prod
   doppler:dopplerToken:
     secure: AAABAE+SJLc8cwfMqCWUTW6PAeW0FEDyokY4tl+kAJgitMHNeynmYaem3R5ps4h6dXQY9qvy2bLrbRqbxgTG6DLNEuZ7c/idq3HRKpU11kxT
+  agent-harness-service:connector_client:
+    # The connector's prod private API (macro-inc/connect, its prod NLB).
+    endpointServiceName: com.amazonaws.vpce.us-east-1.vpce-svc-0795b007c4aa3cd03
+    # api.connect.macro.com is the service's verified private DNS name.
+    privateDns: true
