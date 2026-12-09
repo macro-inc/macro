@@ -477,12 +477,15 @@ impl<Runtime: McpRuntime> Connectors<Runtime> {
             Err(error) => return Err(error),
         };
 
+        let (nango, composio) =
+            futures::join!(self.nango_apps(rollout), self.composio_apps(rollout));
+
         Ok(Snapshot {
             flag,
             overlays,
             connector,
-            nango: self.nango_apps(rollout).await,
-            composio: self.composio_apps(rollout).await,
+            nango,
+            composio,
             connections,
         })
     }

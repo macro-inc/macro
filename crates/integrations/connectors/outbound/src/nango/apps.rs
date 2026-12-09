@@ -1,27 +1,35 @@
 //! The apps Nango serves: the providers of the environment's integrations,
 //! read from Nango through a short per-process cache. Creating an
 //! integration in Nango's dashboard turns its app on; deleting it turns the
-//! app off within [`APPS_TTL`].
+//! app off within [`APPS_TTL`](crate::hosted_apps::APPS_TTL).
 //!
-//! The app id is the provider's name with `-` as `_` (`microsoft-teams` is
-//! `microsoft_teams`). API calls go through Nango's proxy under the
-//! provider's `proxy.base_url`, read from Nango; a provider without a usable
-//! one (none, not https, or one that depends on the connection) is skipped.
+//! The app id is the provider's [`PROVIDER_APPS`] entry, or its name with
+//! `-` as `_` (`microsoft-teams` is `microsoft_teams`), or the one Macro app
+//! id that is the same without `_` and `-` ([`MacroAppIds`]). Nango is
+//! still called by the integration's key and the provider's name. API calls
+//! go through Nango's proxy under the provider's `proxy.base_url`, read from
+//! Nango; a provider without a usable one (none, not https, or one that
+//! depends on the connection) is skipped.
 //!
 //! One source per app (`SOURCE_PRECEDENCE`): an app a source above Nango
 //! serves (Macro's own GitHub link, the connector) is skipped, and logged
 //! naming the app and both sources ([`Above`]).
+//!
+//! The integrations read, and each provider read, are bounded by
+//! [`APPS_READ_TIMEOUT`](crate::hosted_apps::APPS_READ_TIMEOUT); a failed
+//! integrations read is no apps for
+//! [`APPS_RETRY_AFTER`](crate::hosted_apps::APPS_RETRY_AFTER)
+//! ([`AppsCache`]).
 
 use crate::app_directory::native::ShippedMetadata;
-use crate::hosted_apps::{APPS_TTL, Above, AppsAbove};
-use crate::nango::models::{Integration, NangoApp};
+use crate::hosted_apps::{Above, AppsAbove, AppsCache, CacheRead, MacroAppIds, Served, bounded};
+use crate::nango::models::{Integration, NangoApp, PROVIDER_APPS};
 use crate::nango::source::NangoVendor;
 use connectors_core::catalog::NangoApps;
 use connectors_core::models::ConnectorId;
 use connectors_core::ports::{HostedAppsReader, SourceKind};
 use std::collections::{BTreeMap, HashMap, HashSet};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
 use url::Url;
 
 #[cfg(test)]
@@ -33,55 +41,54 @@ pub(crate) type NangoAppMap = HashMap<ConnectorId, NangoApp>;
 /// The apps Nango serves, read from its integrations and cached.
 pub(crate) struct NangoAppCatalog {
     vendor: Arc<dyn NangoVendor>,
+    ids: Arc<MacroAppIds>,
     shipped: Arc<ShippedMetadata>,
     /// The app sources above Nango (the connector).
     above: Above,
-    cache: Mutex<Option<(Arc<NangoAppMap>, Instant)>>,
+    cache: AppsCache<NangoAppMap>,
     /// Each provider's proxy base, once read: a provider's never changes.
     bases: Mutex<HashMap<String, Option<Url>>>,
 }
 
 impl NangoAppCatalog {
-    /// The apps of `vendor`'s integrations, named from `shipped`, less those
-    /// a source `above` serves.
+    /// The apps of `vendor`'s integrations, named by `ids` and from
+    /// `shipped`, less those a source `above` serves.
     pub(crate) fn new(
         vendor: Arc<dyn NangoVendor>,
+        ids: Arc<MacroAppIds>,
         shipped: Arc<ShippedMetadata>,
         above: Above,
     ) -> Self {
         Self {
             vendor,
+            ids,
             shipped,
             above,
-            cache: Mutex::new(None),
+            cache: AppsCache::default(),
             bases: Mutex::default(),
         }
     }
 
-    /// The apps Nango serves now: cached for [`APPS_TTL`]. Nango unreadable
-    /// is no apps, logged and not cached, so the next ask tries again.
-    #[tracing::instrument(name = "nango.apps", skip_all, fields(cached = tracing::field::Empty, apps = tracing::field::Empty))]
+    /// The apps Nango serves now: cached for
+    /// [`APPS_TTL`](crate::hosted_apps::APPS_TTL). Nango unreadable is no
+    /// apps, logged and kept for
+    /// [`APPS_RETRY_AFTER`](crate::hosted_apps::APPS_RETRY_AFTER).
+    #[tracing::instrument(name = "nango.apps", skip_all, fields(cached = tracing::field::Empty, read_failed = tracing::field::Empty, apps = tracing::field::Empty))]
     pub(crate) async fn apps(&self) -> Arc<NangoAppMap> {
+        let (apps, outcome) = self
+            .cache
+            .get(async {
+                let (integrations, served) = futures::join!(
+                    bounded("nango.integrations", self.vendor.integrations()),
+                    self.above.read()
+                );
+                Some(self.build(integrations?, &served).await)
+            })
+            .await;
         let span = tracing::Span::current();
-        if let Some(apps) = self.fresh() {
-            span.record("cached", true);
-            span.record("apps", apps.len());
-            return apps;
-        }
-        span.record("cached", false);
-
-        let integrations = match self.vendor.integrations().await {
-            Ok(integrations) => integrations,
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not read Nango's integrations; Nango serves no apps until it can");
-                span.record("apps", 0);
-                return Arc::default();
-            }
-        };
-        let apps = Arc::new(self.build(integrations).await);
+        span.record("cached", outcome == CacheRead::Cached);
+        span.record("read_failed", outcome == CacheRead::Failed);
         span.record("apps", apps.len());
-        *self.cache.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some((Arc::clone(&apps), Instant::now()));
         apps
     }
 
@@ -90,22 +97,14 @@ impl NangoAppCatalog {
         self.apps().await.get(app).cloned()
     }
 
-    fn fresh(&self) -> Option<Arc<NangoAppMap>> {
-        self.cache
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .filter(|(_, read_at)| read_at.elapsed() < APPS_TTL)
-            .map(|(apps, _)| Arc::clone(apps))
-    }
-
     /// One app per provider with an integration, keeping the first
     /// integration by key where a provider has several, and skipping an app
     /// a source above Nango serves or whose provider has no usable base.
-    async fn build(&self, integrations: Vec<Integration>) -> NangoAppMap {
+    /// Providers are read together.
+    async fn build(&self, integrations: Vec<Integration>, served: &Served) -> NangoAppMap {
         let mut by_app: BTreeMap<ConnectorId, Integration> = BTreeMap::new();
         for integration in integrations {
-            let Ok(app) = ConnectorId::parse(&integration.provider.replace('-', "_")) else {
+            let Some(app) = self.ids.app_for(&integration.provider, PROVIDER_APPS) else {
                 tracing::warn!(
                     provider = integration.provider,
                     "skipping a Nango provider that is not an app id"
@@ -122,13 +121,19 @@ impl NangoAppCatalog {
             }
         }
 
-        let served = self.above.read().await;
+        let kept: Vec<(ConnectorId, Integration)> = by_app
+            .into_iter()
+            .filter(|(app, _)| served.keeps(app, SourceKind::Nango))
+            .collect();
+        let bases = futures::future::join_all(
+            kept.iter()
+                .map(|(_, integration)| self.base(&integration.provider)),
+        )
+        .await;
+
         let mut apps = NangoAppMap::new();
-        for (app, integration) in by_app {
-            if !served.keeps(&app, SourceKind::Nango) {
-                continue;
-            }
-            let Some(api_base) = self.base(&integration.provider).await else {
+        for ((app, integration), api_base) in kept.into_iter().zip(bases) {
+            let Some(api_base) = api_base else {
                 tracing::warn!(app = %app, "skipping a Nango app whose provider has no usable API base");
                 continue;
             };
@@ -146,8 +151,8 @@ impl NangoAppCatalog {
         apps
     }
 
-    /// `provider`'s proxy base, read once and kept; a failed read is not
-    /// kept, so the next refresh asks again.
+    /// `provider`'s proxy base, read once and kept; a failed or timed-out
+    /// read is not kept, so the next refresh asks again.
     async fn base(&self, provider: &str) -> Option<Url> {
         if let Some(base) = self
             .bases
@@ -157,19 +162,12 @@ impl NangoAppCatalog {
         {
             return base.clone();
         }
-        match self.vendor.provider_base(provider).await {
-            Ok(base) => {
-                self.bases
-                    .lock()
-                    .unwrap_or_else(PoisonError::into_inner)
-                    .insert(provider.to_owned(), base.clone());
-                base
-            }
-            Err(error) => {
-                tracing::warn!(error = ?error, provider, "could not read a Nango provider");
-                None
-            }
-        }
+        let base = bounded("nango.provider", self.vendor.provider_base(provider)).await?;
+        self.bases
+            .lock()
+            .unwrap_or_else(PoisonError::into_inner)
+            .insert(provider.to_owned(), base.clone());
+        base
     }
 }
 
@@ -188,5 +186,12 @@ impl HostedAppsReader for SharedNangoApps {
 impl AppsAbove for NangoAppCatalog {
     async fn apps(&self) -> HashSet<ConnectorId> {
         NangoAppCatalog::apps(self).await.keys().cloned().collect()
+    }
+
+    async fn apps_if_read(&self) -> HashSet<ConnectorId> {
+        self.cache
+            .peek()
+            .map(|apps| apps.keys().cloned().collect())
+            .unwrap_or_default()
     }
 }

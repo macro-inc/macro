@@ -154,6 +154,7 @@ impl NangoVendor for FakeNango {
 fn source(pool: PgPool, vendor: Arc<FakeNango>) -> NangoSource {
     let apps = Arc::new(NangoAppCatalog::new(
         vendor.clone(),
+        Arc::new(crate::hosted_apps::MacroAppIds::load().unwrap()),
         Arc::new(crate::app_directory::native::ShippedMetadata::load().unwrap()),
         crate::hosted_apps::Above::new(),
     ));

@@ -13,9 +13,12 @@ Composio is off until a process has `COMPOSIO_API_KEY`. Its apps are not
 configured in Macro: they are the toolkits of the project's enabled auth
 configs, read from Composio (`GET /api/v3.1/auth_configs`) and cached for a
 minute per process. Creating an auth config in the Composio dashboard turns
-its app on; deleting or disabling it turns the app off within a minute. If
-Composio can't be read, Composio serves no apps until it can (logged:
-`could not read Composio's auth configs`).
+its app on; deleting or disabling it turns the app off within a minute. The
+read is cut off after 3 seconds (`APPS_READ_TIMEOUT`); if Composio can't be
+read in time, Composio serves no apps for 15 seconds (`APPS_RETRY_AFTER`),
+then is asked again (logged: `could not read a hosted source's apps` or
+`reading a hosted source's apps timed out`, `what =
+composio.auth_configs`).
 
 With the key set, Composio acts for a user only when both PostHog flags are
 on for them: `connect-v2` and `composio`. With either off, the flags
@@ -38,13 +41,17 @@ lives; Nango follows it too ([Nango runbook](nango.md)):
 3. Nango;
 4. Composio.
 
-An auth config for an app a source above Composio serves is skipped when
-Composio's apps are read, and logged (`an app two sources serve: keeping the
-higher one`, with the app and both sources). The rules
-(`resolve::counted_source`) apply the same order per user, so a duplicate
-the read could not see (the connector's catalog unreadable then) still never
-counts. Tests: `outbound/src/composio/apps/test.rs` and
-`core/src/resolve/test/composio.rs`.
+An auth config for an app a flag-independent source above Composio serves
+(Macro's own, the connector) is skipped when Composio's apps are read, and
+logged (`an app two sources serve: keeping the higher one`, with the app and
+both sources). Nango has its own flag, so an app Nango serves too stays in
+Composio's list (logged once per read: `Nango serves these Composio apps
+too`): the rules (`resolve::counted_source`) pick per user, Nango for a user
+on `nango`, Composio for a user on `composio` alone. The rules apply the
+whole order per user, so a duplicate the read could not see (the
+connector's catalog unreadable then) still never counts. Tests:
+`outbound/src/composio/apps/test.rs`, `core/src/resolve/test/composio.rs`
+and `outbound/src/fake/service_test/composio.rs`.
 
 ## The `composio` flag
 
@@ -57,7 +64,8 @@ cohort, then a percentage of users who already have `connect-v2`. Turning it
 off for a user takes effect within a minute and gives their apps back to the
 connector (or Nango).
 
-The flag exists in PostHog (boolean, off).
+Create the flag in PostHog (boolean, off) before rolling out, if it is not
+there yet: a missing flag reads as off for everyone.
 
 Local stacks: `COMPOSIO_LOCAL_ROLLOUT=true` puts every user on it, PostHog
 unread; the local connector run sets it beside `CONNECT_V2_LOCAL_ROLLOUT`.
@@ -89,10 +97,15 @@ dev's: connected accounts are made for the Composio user id
 lists, or deletes, hosted dev's accounts.
 
 - On: create an auth config on the app's toolkit with Composio-managed auth
-  (dashboard, Auth Configs), enabled. The toolkit slug is the app id Macro
-  knows it by (a toolkit whose slug is not a Macro app id is skipped and
-  logged). Within a minute it lists for users on the flags, unless a source
-  above Composio serves it.
+  (dashboard, Auth Configs), enabled. The app is Macro's id for the toolkit:
+  its entry in `TOOLKIT_APPS` (`outbound/src/composio/models.rs`), else the
+  slug when Macro knows it, else the one shipped Macro app id that is the
+  same without `_` and `-` (`googledrive` is `google_drive`), else the slug
+  itself, as an app Macro ships no name or icon for (add one to
+  `TOOLKIT_APPS` if it should be an existing app). A slug that can't be an
+  app id is skipped and logged. Composio is still called by the toolkit's
+  own slug. Within a minute it lists for users on the flags, unless the
+  connector serves it.
 - Off: delete or disable the auth config. Within a minute the app stops
   counting; existing connections stay stored and count again if it comes
   back.
@@ -106,23 +119,33 @@ app's scopes cover what Macro uses.
 
 - Connect: `POST /api/v3.1/connected_accounts/link` for the user's Composio
   id and the app's auth config; the app opens the returned page in a tab
-  (`ConnectStep::OpenUrl`, no web change) and polls `complete`, which lists
-  the user's `ACTIVE` accounts under that auth config and keeps the newest.
-  Nothing the browser reports is trusted.
+  (`ConnectStep::OpenUrl`, no web change) and polls `complete`. The account
+  Composio made for the link (`connected_account_id` in its answer) is kept
+  in Redis for an hour as the user's latest link for the app
+  (`connectors:composio_link:*`); `complete` lists the user's `ACTIVE`
+  accounts under that auth config and keeps only that one (or, if Composio
+  named none, the newest made since the link was asked for). An older active
+  account never completes the connect; with no link started, `complete` is
+  not found. Nothing the browser reports is trusted.
 - Status: a stored account's grant follows its Composio status, read once a
-  minute per user (`GET /api/v3.1/connected_accounts?user_ids=...`): `ACTIVE`
+  minute per user (`GET /api/v3.1/connected_accounts?user_ids=...`, every
+  page up to 20 of 100): `ACTIVE`
   (or still connecting) is connected; `FAILED`, `EXPIRED`, `INACTIVE`,
   `REVOKED` or gone is needs-reauth. If Composio can't be read, connections
   list as connected.
 - API: `POST /api/v3.1/tools/execute/proxy` with the full URL (https, no
   credentials), its query and headers as `parameters`; Composio refuses a
-  host other than the toolkit's own. Composio's own 4xx is needs-reauth when
+  host other than the toolkit's own. An answer over 16 MiB
+  (`API_BODY_LIMIT`, shared with Nango) is an error, read no further.
+  Composio's own 4xx is needs-reauth when
   the account is no longer `ACTIVE`; its 5xx or 429 is an error. File
   downloads are not offered.
 - MCP: `POST /api/v3.1/tool_router/session` limited to the toolkit and the
   one account, with search, workbench, multi-execute and connection
   management off and the toolkit's tools preloaded. The session's MCP URL
-  takes the API key as `x-api-key`; the egress proxy stamps it server-side.
+  takes the API key as `x-api-key`, sent only when the URL is https on
+  `composio.dev` (or a subdomain) or on the configured API host; the egress
+  proxy stamps it server-side.
   Sessions are cached per process, dropped when a dial or egress call fails.
 - Disconnect: deletes the account at Composio
   (`DELETE /api/v3.1/connected_accounts/{id}`), ends its cached session,
@@ -133,7 +156,7 @@ app's scopes cover what Macro uses.
 
 | What | Where |
 | --- | --- |
-| Which apps Composio serves | Span `composio.apps` (`cached`, `apps`) and `composio.auth_configs` (`pages`, `enabled`); logs for skipped duplicates and an unreadable list |
+| Which apps Composio serves | Span `composio.apps` (`cached`, `read_failed`, `apps`) and `composio.auth_configs` (`pages`, `enabled`); logs for skipped duplicates and an unreadable list |
 | Connect, list, statuses, delete, sessions, proxy | Spans `composio.connect_link`, `composio.list_accounts`, `composio.account_statuses`, `composio.delete_account`, `composio.tool_session`, `composio.proxy`, by `app` / `toolkit` and `status` |
 | A user's connections | Span `composio.connections`: `rows`, `statuses_read` |
 | Sessions dropped after a failure | Logs: `a Composio tool router session failed to open; dropped it`, `Composio refused a cached tool router session; minting another` |

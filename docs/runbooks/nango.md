@@ -13,20 +13,29 @@ configured in Macro: they are the providers of the environment's
 integrations, read from Nango (`GET /integrations`, each provider's
 `proxy.base_url` from `GET /providers/{provider}`) and cached for a minute
 per process. Creating an integration in the Nango dashboard turns its app on;
-deleting it turns the app off within a minute. The app id is the provider's
-name with `-` as `_` (`microsoft-teams` is `microsoft_teams`); a provider
-that is not an app id, or has no usable proxy base (none, not https, or one
-that depends on the connection, like a subdomain), is skipped and logged. If
-Nango can't be read, Nango serves no apps until it can (logged: `could not
-read Nango's integrations`).
+deleting it turns the app off within a minute. The app id is Macro's id for
+the provider: its entry in `PROVIDER_APPS` (`outbound/src/nango/models.rs`;
+`google-mail` is `gmail`, `google-sheet` is `google_sheets`), else its name
+with `-` as `_` (`microsoft-teams` is `microsoft_teams`), else the one
+shipped Macro app id that is the same without `_` and `-`; Nango is still
+called by the integration's key and the provider's name. A provider that is
+not an app id, or has no usable proxy base (none, not https, or one that
+depends on the connection, like a subdomain), is skipped and logged. Each
+read (the integrations, each provider) is cut off after 3 seconds
+(`APPS_READ_TIMEOUT`), providers read together. If Nango can't be read in
+time, Nango serves no apps for 15 seconds (`APPS_RETRY_AFTER`), then is
+asked again (logged: `could not read a hosted source's apps` or `reading a
+hosted source's apps timed out`, `what = nango.integrations`).
 
 No app is served by two sources: Nango follows the shared order
 `SOURCE_PRECEDENCE` (`crates/integrations/connectors/core/src/catalog.rs`):
 Macro's own (the GitHub link), then the connector service (Macro Connect),
 then Nango, then Composio. An integration for an app the connector serves
 (Slack, for example) is skipped and logged (`an app two sources serve:
-keeping the higher one`, with the app and both sources), and Composio skips
-any app Nango serves.
+keeping the higher one`, with the app and both sources). Nango has its own
+flag, so Composio keeps an app Nango serves too (logged once per read);
+per user, Nango counts for it when the user is on `nango`, Composio
+otherwise.
 
 With the key set, Nango acts for a user only when both PostHog flags are on for them: `connect-v2`
 and `nango`. With either off, the flags unreadable (counted as off), or
@@ -116,7 +125,7 @@ deleting its integration, with no code change.
 
 | What | Where |
 | --- | --- |
-| Which apps Nango serves | Span `nango.apps` (`cached`, `apps`), `nango.integrations` (`listed`) and `nango.provider`; logs for skipped duplicates, unusable providers and an unreadable list |
+| Which apps Nango serves | Span `nango.apps` (`cached`, `read_failed`, `apps`), `nango.integrations` (`listed`) and `nango.provider`; logs for skipped duplicates, unusable providers and an unreadable list |
 | Connect, list, delete, sessions, proxy | Spans `nango.connect_session`, `nango.list_connections`, `nango.delete_connection`, `nango.agent_session`, `nango.proxy`, by `app` / `integration` and `status` |
 | Sessions degraded to meta tools | Logs: `pinned tools refused; degraded to meta tools` |
 | Agent sessions dropped after a failure | Logs: `a Nango agent session failed to open; dropped it` (5xx, transport), `Nango refused a cached agent session; minting another` (401/403), or, for a sandbox call through the egress proxy, `a call through a cached upstream failed; telling its source`; the next request mints a fresh session |

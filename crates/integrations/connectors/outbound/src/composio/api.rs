@@ -11,6 +11,7 @@ use crate::composio::models::{
     AccountStatus, AuthConfig, ComposioApp, ComposioId, ComposioUserId, ConnectLink, ListedAccount,
     ToolSession,
 };
+use crate::hosted_apps::API_BODY_LIMIT;
 use chrono::{DateTime, Utc};
 use connectors_core::models::{ApiRequest, ApiResponse, ConnectorId, ConnectorKey};
 use connectors_core::ports::SourceRefusal;
@@ -36,8 +37,14 @@ mod test;
 const API_VERSION: &str = "v3.1";
 /// The header carrying the project's API key.
 pub(crate) const API_KEY_HEADER: &str = "x-api-key";
-/// The most accounts one listing asks for: a user holds a handful.
+/// The most accounts one page of a listing asks for.
 const LIST_LIMIT: &str = "100";
+/// The most pages of accounts read: every connect link leaves an account
+/// behind, so a user can hold more than one page.
+const ACCOUNT_PAGES: usize = 20;
+/// The host (and its subdomains) a tool router session's MCP server may be
+/// on for the project's API key to go with it.
+const MCP_HOST: &str = "composio.dev";
 /// The most auth configs one page asks for.
 const AUTH_CONFIG_PAGE: &str = "100";
 /// The most pages of auth configs read: a project holds tens.
@@ -119,14 +126,39 @@ impl ComposioClient {
         ComposioUserId::new(self.environment, user)
     }
 
-    /// The headers a tool router session's MCP server takes: the API key.
-    pub(crate) fn mcp_headers(&self) -> Result<HeaderMap, Report> {
+    /// The headers a tool router session's MCP server at `mcp_url` takes:
+    /// the API key. Refused unless `mcp_url` is https on Composio's own
+    /// host ([`MCP_HOST`] or a subdomain) or on the configured API host (a
+    /// local or test double) over its scheme, so the key never goes
+    /// wherever an answer points it, nor in cleartext to Composio.
+    pub(crate) fn mcp_headers(&self, mcp_url: &Url) -> Result<HeaderMap, Report> {
+        if !self.trusts_mcp_url(mcp_url) {
+            return Err(rootcause::report!(
+                "Composio named an MCP server off its own host; not sending the API key"
+            ));
+        }
         let mut value = HeaderValue::from_str(&self.config.api_key)
             .map_err(|_| rootcause::report!("the Composio API key is not a header value"))?;
         value.set_sensitive(true);
         let mut headers = HeaderMap::new();
         headers.insert(HeaderName::from_static(API_KEY_HEADER), value);
         Ok(headers)
+    }
+
+    /// Whether `url` is Composio's to receive the API key.
+    fn trusts_mcp_url(&self, url: &Url) -> bool {
+        let composio = url.scheme() == "https"
+            && url.host_str().is_some_and(|host| {
+                host == MCP_HOST
+                    || host
+                        .strip_suffix(MCP_HOST)
+                        .is_some_and(|sub| sub.ends_with('.'))
+            });
+        let configured = &self.config.api_url;
+        composio
+            || (url.host().is_some()
+                && url.host() == configured.host()
+                && url.scheme() == configured.scheme())
     }
 
     /// The API URL at `segments` under `/api/v3.1`, each one escaped.
@@ -234,6 +266,9 @@ impl ComposioClient {
         Ok(ConnectLink {
             redirect_url: created.redirect_url,
             expires_at: created.expires_at,
+            connected_account_id: created
+                .connected_account_id
+                .and_then(|id| ComposioId::parse(&id).ok()),
         })
     }
 
@@ -264,7 +299,8 @@ impl ComposioClient {
         Ok(accounts)
     }
 
-    /// The status of every account Composio holds for `user`, by id.
+    /// The status of every account Composio holds for `user`, by id, every
+    /// page of them up to [`ACCOUNT_PAGES`].
     #[tracing::instrument(name = "composio.account_statuses", skip_all, fields(status = tracing::field::Empty, listed = tracing::field::Empty), err)]
     pub(crate) async fn account_statuses(
         &self,
@@ -280,34 +316,46 @@ impl ComposioClient {
             .collect())
     }
 
-    /// One page of connected accounts matching `filters`, newest first.
+    /// The connected accounts matching `filters`, newest first, every page
+    /// of them up to [`ACCOUNT_PAGES`].
     async fn accounts(&self, filters: &[(&str, &str)]) -> Result<Vec<ListedAccount>, Report> {
-        let mut query: Vec<(&str, &str)> = filters.to_vec();
-        query.extend([
-            ("order_by", "created_at"),
-            ("order_direction", "desc"),
-            ("limit", LIST_LIMIT),
-        ]);
-        let response = self
-            .send(
-                self.http
-                    .get(self.endpoint(&["connected_accounts"])?)
-                    .query(&query),
-                "listing Composio connected accounts",
-            )
-            .await?;
-        let listed: AccountsWire = success(response).await?;
-
-        Ok(listed
-            .items
-            .into_iter()
-            .map(|account| ListedAccount {
+        let mut accounts = Vec::new();
+        let mut cursor: Option<String> = None;
+        for _ in 0..ACCOUNT_PAGES {
+            let mut query: Vec<(&str, &str)> = filters.to_vec();
+            query.extend([
+                ("order_by", "created_at"),
+                ("order_direction", "desc"),
+                ("limit", LIST_LIMIT),
+            ]);
+            if let Some(cursor) = &cursor {
+                query.push(("cursor", cursor.as_str()));
+            }
+            let response = self
+                .send(
+                    self.http
+                        .get(self.endpoint(&["connected_accounts"])?)
+                        .query(&query),
+                    "listing Composio connected accounts",
+                )
+                .await?;
+            let listed: AccountsWire = success(response).await?;
+            accounts.extend(listed.items.into_iter().map(|account| ListedAccount {
                 id: account.id,
                 auth_config_id: account.auth_config.id,
                 status: account.status,
                 created_at: account.created_at,
-            })
-            .collect())
+            }));
+            cursor = listed.next_cursor.filter(|next| !next.is_empty());
+            if cursor.is_none() {
+                return Ok(accounts);
+            }
+        }
+        tracing::warn!(
+            pages = ACCOUNT_PAGES,
+            "Composio listed more connected accounts than are read"
+        );
+        Ok(accounts)
     }
 
     /// One account's status, or `None` when Composio no longer knows it.
@@ -408,7 +456,7 @@ impl ComposioClient {
     #[tracing::instrument(name = "composio.dial", skip_all, err)]
     pub(crate) async fn dial(&self, session: &ToolSession) -> Result<McpServer, Report> {
         let headers = self
-            .mcp_headers()?
+            .mcp_headers(&session.mcp_url)?
             .into_iter()
             .filter_map(|(name, value)| Some((name?, value)))
             .collect();
@@ -429,7 +477,8 @@ impl ComposioClient {
     /// app is a response, not an error. Composio's own refusal (a 4xx from
     /// the proxy endpoint) is [`SourceRefusal::NeedsReauth`] when the account
     /// is no longer active, and an error otherwise; its 5xx or 429 is an
-    /// error without asking about the account.
+    /// error without asking about the account. An answer over
+    /// [`API_BODY_LIMIT`] is an error, read no further.
     #[tracing::instrument(name = "composio.proxy", skip_all, fields(app = %target.app, method = %request.method, status = tracing::field::Empty, vendor_status = tracing::field::Empty, bytes = tracing::field::Empty), err)]
     pub(crate) async fn proxy(
         &self,
@@ -506,7 +555,9 @@ impl ComposioClient {
                 Err(error) => error,
             });
         }
-        let answer: ProxyAnswerWire = success(response).await?;
+        let answer: ProxyAnswerWire = serde_json::from_slice(&capped_body(response).await?)
+            // A fixed message only: the decoder's can quote the answer.
+            .map_err(|_| rootcause::report!("Composio's answer had an unexpected shape"))?;
 
         let status = StatusCode::from_u16(answer.status)
             .map_err(|_| rootcause::report!("Composio's proxy answered no HTTP status"))?;
@@ -585,6 +636,31 @@ async fn success<T: serde::de::DeserializeOwned>(response: reqwest::Response) ->
         .map_err(|_| rootcause::report!("Composio's answer had an unexpected shape"))
 }
 
+/// A successful answer's body, up to [`API_BODY_LIMIT`]: one that says or
+/// turns out to be longer is an error, read no further.
+async fn capped_body(mut response: reqwest::Response) -> Result<Vec<u8>, Report> {
+    let over = || rootcause::report!("the app's answer is over {API_BODY_LIMIT} bytes");
+    if response
+        .content_length()
+        .is_some_and(|length| length > API_BODY_LIMIT)
+    {
+        return Err(over());
+    }
+    let limit = usize::try_from(API_BODY_LIMIT).unwrap_or(usize::MAX);
+    let mut body = Vec::new();
+    while let Some(chunk) = response
+        .chunk()
+        .await
+        .map_err(|error| rootcause::report!("reading Composio's answer: {}", error.without_url()))?
+    {
+        if body.len().saturating_add(chunk.len()) > limit {
+            return Err(over());
+        }
+        body.extend_from_slice(&chunk);
+    }
+    Ok(body)
+}
+
 /// A body-less answer's outcome.
 async fn failure(response: reqwest::Response) -> Result<(), Report> {
     let status = response.status();
@@ -619,11 +695,15 @@ struct ToolkitWire {
 struct ConnectLinkWire {
     redirect_url: Url,
     expires_at: String,
+    #[serde(default)]
+    connected_account_id: Option<String>,
 }
 
 #[derive(Deserialize)]
 struct AccountsWire {
     items: Vec<AccountWire>,
+    #[serde(default)]
+    next_cursor: Option<String>,
 }
 
 #[derive(Deserialize)]

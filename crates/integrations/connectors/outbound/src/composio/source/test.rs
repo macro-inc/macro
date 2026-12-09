@@ -1,5 +1,6 @@
 use super::*;
 use crate::app_directory::native::ShippedMetadata;
+use crate::hosted_apps::MacroAppIds;
 use chrono::{TimeDelta, Utc};
 use connectors_core::ports::McpConnection;
 use macro_db_migrator::MACRO_DB_MIGRATIONS;
@@ -30,6 +31,8 @@ fn listed(id: &str, minutes_ago: i64) -> ListedAccount {
 /// statuses, and what was deleted, minted and ended through it.
 #[derive(Default)]
 struct FakeComposio {
+    /// The account a connect link names as the one it makes.
+    link_account: Option<&'static str>,
     listed: Vec<ListedAccount>,
     /// Each account's status; `None` reads as Composio being down.
     statuses: Option<HashMap<String, AccountStatus>>,
@@ -68,6 +71,9 @@ impl ComposioVendor for FakeComposio {
             ))
             .unwrap(),
             expires_at: "2026-12-09T12:30:00Z".to_owned(),
+            connected_account_id: self
+                .link_account
+                .map(|account| ComposioId::parse(account).unwrap()),
         })
     }
 
@@ -138,7 +144,7 @@ impl ComposioVendor for FakeComposio {
         Err(rootcause::report!("the session's server did not answer"))
     }
 
-    fn mcp_headers(&self) -> Result<HeaderMap, Report> {
+    fn mcp_headers(&self, _mcp_url: &Url) -> Result<HeaderMap, Report> {
         let mut headers = HeaderMap::new();
         headers.insert("x-api-key", http::HeaderValue::from_static("key"));
         Ok(headers)
@@ -153,13 +159,68 @@ impl ComposioVendor for FakeComposio {
     }
 }
 
+/// Started links, in memory.
+#[derive(Default)]
+struct MemoryLinks(Mutex<HashMap<(String, ConnectorId), StartedLink>>);
+
+#[async_trait::async_trait]
+impl ComposioLinks for MemoryLinks {
+    async fn save(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &ConnectorId,
+        link: &StartedLink,
+    ) -> Result<(), Report> {
+        self.0
+            .lock()
+            .unwrap()
+            .insert((user.as_ref().to_owned(), app.clone()), link.clone());
+        Ok(())
+    }
+
+    async fn latest(
+        &self,
+        user: &MacroUserIdStr<'static>,
+        app: &ConnectorId,
+    ) -> Result<Option<StartedLink>, Report> {
+        Ok(self
+            .0
+            .lock()
+            .unwrap()
+            .get(&(user.as_ref().to_owned(), app.clone()))
+            .cloned())
+    }
+}
+
 fn source(pool: PgPool, vendor: Arc<FakeComposio>) -> ComposioSource {
     let apps = Arc::new(ComposioAppCatalog::new(
         vendor.clone(),
+        Arc::new(MacroAppIds::load().unwrap()),
         Arc::new(ShippedMetadata::load().unwrap()),
         crate::hosted_apps::Above::new(),
+        None,
     ));
-    ComposioSource::new(vendor, ComposioRepo::new(pool), apps)
+    ComposioSource::new(
+        vendor,
+        ComposioRepo::new(pool),
+        apps,
+        Arc::new(MemoryLinks::default()),
+    )
+}
+
+/// Start connecting Notion, as the app does before it polls.
+async fn start_notion(composio: &ComposioSource) {
+    composio
+        .start_connect(&user(), &ConnectorKey::App(app("notion")))
+        .await
+        .unwrap();
+}
+
+fn is_not_found(error: &Report) -> bool {
+    matches!(
+        error.downcast_current_context::<SourceRefusal>(),
+        Some(SourceRefusal::NotFound(_))
+    )
 }
 
 async fn hold(pool: &PgPool, slug: &str, account: &str) {
@@ -208,19 +269,26 @@ async fn connecting_opens_composios_link_for_an_app_it_serves_only(pool: PgPool)
     ));
 }
 
-/// The newest active account Composio lists is stored; every other one, and
-/// the one the row held before, is deleted at Composio.
+/// The account the user's link made is stored, even with a newer one
+/// listed; every other active one, and the one the row held before, is
+/// deleted at Composio.
 #[sqlx::test(
     migrator = "MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../fixtures", scripts("users"))
 )]
-async fn completing_stores_the_newest_account_and_deletes_the_rest(pool: PgPool) {
+async fn completing_stores_the_links_account_and_deletes_the_rest(pool: PgPool) {
     hold(&pool, "notion", "ca_old").await;
     let vendor = Arc::new(FakeComposio {
-        listed: vec![listed("ca_older", 10), listed("ca_newest", 1)],
+        link_account: Some("ca_linked"),
+        listed: vec![
+            listed("ca_older", 10),
+            listed("ca_linked", 1),
+            listed("ca_other_tab", 0),
+        ],
         ..FakeComposio::default()
     });
     let composio = source(pool.clone(), vendor.clone());
+    start_notion(&composio).await;
 
     let connection = composio
         .complete_connect(&user(), &app("notion"))
@@ -235,30 +303,127 @@ async fn completing_stores_the_newest_account_and_deletes_the_rest(pool: PgPool)
             .api
             .as_ref()
             .and_then(|api| api.credential_identity()),
-        Some("ca_newest")
+        Some("ca_linked")
     );
     let rows = ComposioRepo::new(pool).list(&user()).await.unwrap();
     assert_eq!(rows.len(), 1);
-    assert_eq!(rows[0].connected_account_id, "ca_newest");
+    assert_eq!(rows[0].connected_account_id, "ca_linked");
     assert_eq!(rows[0].server_name, "notion", "the user's name is kept");
     let mut deleted = vendor.deleted();
     deleted.sort();
-    assert_eq!(deleted, ["ca_old", "ca_older"]);
+    assert_eq!(deleted, ["ca_old", "ca_older", "ca_other_tab"]);
+
+    // A repeated poll completes the same way: the link stays until it
+    // expires.
+    let again = composio
+        .complete_connect(&user(), &app("notion"))
+        .await
+        .unwrap();
+    assert_eq!(
+        again.api.as_ref().and_then(|api| api.credential_identity()),
+        Some("ca_linked")
+    );
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn completing_before_composio_lists_an_account_is_not_found(pool: PgPool) {
     let composio = source(pool, Arc::default());
+    start_notion(&composio).await;
 
     let error = composio
         .complete_connect(&user(), &app("notion"))
         .await
         .unwrap_err();
 
-    assert!(matches!(
-        error.downcast_current_context::<SourceRefusal>(),
-        Some(SourceRefusal::NotFound(_))
-    ));
+    assert!(is_not_found(&error));
+}
+
+/// An older active account (one a failed remove left, or another tab's)
+/// never completes the connect at once: the poll waits for the link's own,
+/// and nothing is stored or deleted meanwhile.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn an_older_active_account_does_not_complete_the_connect(pool: PgPool) {
+    let vendor = Arc::new(FakeComposio {
+        link_account: Some("ca_linked"),
+        listed: vec![listed("ca_left_behind", 30)],
+        ..FakeComposio::default()
+    });
+    let composio = source(pool.clone(), vendor.clone());
+    start_notion(&composio).await;
+
+    let error = composio
+        .complete_connect(&user(), &app("notion"))
+        .await
+        .unwrap_err();
+
+    assert!(is_not_found(&error));
+    assert!(
+        ComposioRepo::new(pool)
+            .list(&user())
+            .await
+            .unwrap()
+            .is_empty()
+    );
+    assert!(vendor.deleted().is_empty());
+}
+
+/// When Composio names no account for the link, only one made since the
+/// link was asked for completes it.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../fixtures", scripts("users"))
+)]
+async fn without_a_named_account_only_one_made_since_the_link_completes(pool: PgPool) {
+    let before = Arc::new(FakeComposio {
+        listed: vec![listed("ca_left_behind", 30)],
+        ..FakeComposio::default()
+    });
+    let composio = source(pool.clone(), before);
+    start_notion(&composio).await;
+    let error = composio
+        .complete_connect(&user(), &app("notion"))
+        .await
+        .unwrap_err();
+    assert!(is_not_found(&error));
+
+    let after = Arc::new(FakeComposio {
+        listed: vec![listed("ca_left_behind", 30), listed("ca_made", -1)],
+        ..FakeComposio::default()
+    });
+    let composio = source(pool.clone(), after);
+    start_notion(&composio).await;
+    let connection = composio
+        .complete_connect(&user(), &app("notion"))
+        .await
+        .unwrap();
+    assert_eq!(
+        connection
+            .api
+            .as_ref()
+            .and_then(|api| api.credential_identity()),
+        Some("ca_made")
+    );
+}
+
+/// Completing with no link started (or one expired) is not found, whatever
+/// Composio lists.
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn completing_without_a_started_link_is_not_found(pool: PgPool) {
+    let vendor = Arc::new(FakeComposio {
+        listed: vec![listed("ca_1", -1)],
+        ..FakeComposio::default()
+    });
+    let composio = source(pool, vendor);
+
+    let error = composio
+        .complete_connect(&user(), &app("notion"))
+        .await
+        .unwrap_err();
+
+    assert!(is_not_found(&error));
 }
 
 #[sqlx::test(

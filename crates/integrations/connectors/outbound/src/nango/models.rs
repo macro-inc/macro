@@ -159,3 +159,10 @@ impl std::fmt::Debug for AgentSession {
             .finish_non_exhaustive()
     }
 }
+
+/// Nango providers whose name is not Macro's app id, with the app id
+/// (provider, Macro id). A provider missing here is its name with `-` as
+/// `_`, or the one Macro id that squashes alike
+/// ([`MacroAppIds`](crate::hosted_apps::MacroAppIds)).
+pub(crate) const PROVIDER_APPS: &[(&str, &str)] =
+    &[("google-mail", "gmail"), ("google-sheet", "google_sheets")];

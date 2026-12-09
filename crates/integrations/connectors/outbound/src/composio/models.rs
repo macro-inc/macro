@@ -142,6 +142,8 @@ pub(crate) struct ConnectLink {
     pub(crate) redirect_url: Url,
     /// RFC 3339 expiry.
     pub(crate) expires_at: String,
+    /// The account the link connects, as Composio made it for the link.
+    pub(crate) connected_account_id: Option<ComposioId>,
 }
 
 impl std::fmt::Debug for ConnectLink {
@@ -150,6 +152,7 @@ impl std::fmt::Debug for ConnectLink {
             .debug_struct("ConnectLink")
             .field("redirect_url", &"<redacted>")
             .field("expires_at", &self.expires_at)
+            .field("connected_account_id", &self.connected_account_id)
             .finish()
     }
 }
@@ -176,3 +179,14 @@ pub(crate) struct ToolSession {
     /// Its MCP server (Streamable HTTP).
     pub(crate) mcp_url: Url,
 }
+
+/// Composio toolkits whose slug is not Macro's app id, with the app id
+/// (vendor slug, Macro id). A slug missing here that squashes to one Macro
+/// id is matched anyway ([`MacroAppIds`](crate::hosted_apps::MacroAppIds)).
+pub(crate) const TOOLKIT_APPS: &[(&str, &str)] = &[
+    ("googledrive", "google_drive"),
+    ("googlecalendar", "google_calendar"),
+    ("googlesheets", "google_sheets"),
+    ("googledocs", "google_docs"),
+    ("googlemeet", "google_meet"),
+];

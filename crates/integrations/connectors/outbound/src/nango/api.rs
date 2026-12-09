@@ -8,6 +8,7 @@
 //! or a body; transport errors are recorded without their URL.
 
 use crate::connector::VendorRedirects;
+use crate::hosted_apps::API_BODY_LIMIT;
 use crate::nango::models::{
     AgentSession, ConnectSession, Integration, IntegrationKey, ListedConnection, NangoApp,
     NangoConnectionId,
@@ -46,8 +47,6 @@ pub(crate) const TAG_APP: &str = "macro_app";
 pub(crate) const TAG_ENVIRONMENT: &str = "macro_env";
 /// How long an agent session lives.
 const SESSION_TTL: &str = "1d";
-/// The most of a proxied answer [`NangoClient::proxy`] reads.
-const API_BODY_LIMIT: u64 = 16 * 1024 * 1024;
 /// The header prefix Nango's proxy strips to find a header for the vendor.
 const PROXY_HEADER_PREFIX: &str = "nango-proxy-";
 /// Nango's error codes that mean the connection's grant no longer works.

@@ -1,7 +1,8 @@
 //! The services with Composio configured: it counts only for users on
 //! `connect-v2` and `composio`, and only for an app no source above it
-//! serves (Notion, Asana; never Slack, which the connector and Nango serve);
-//! with either flag off its rows are never read.
+//! serves for that user (Notion, Asana; never Slack, which the connector
+//! serves; Microsoft Teams unless the user is on `nango` too); with either
+//! flag off its rows are never read.
 
 use super::*;
 
@@ -220,12 +221,79 @@ async fn nango_and_composio_each_follow_their_own_flag() {
             &app_key("microsoft_teams"),
             ConnectingFor::Themselves,
         )
-        .await;
-    assert!(teams.is_err(), "Nango does not act with its flag off");
+        .await
+        .unwrap();
+    assert_eq!(
+        opened(teams),
+        "source=Composio&key=microsoft_teams",
+        "Nango does not act with its flag off; Composio serves Teams too"
+    );
     let asana = composio_only
         .connectors()
         .start_connect(&user(), &app_key("asana"), ConnectingFor::Themselves)
         .await
         .unwrap();
     assert_eq!(opened(asana), "source=Composio&key=asana");
+}
+
+/// Microsoft Teams is served by Nango and Composio, not the connector. A
+/// user on `composio` alone connects it through Composio; a user on both
+/// through Nango. Holding both rows with both flags, only Nango's counts.
+#[tokio::test]
+async fn an_app_nango_and_composio_serve_goes_to_the_users_highest_flagged_source() {
+    let composio_only = World::new().composio_flagged(&user());
+    let both = World::new().all_flagged(&user());
+
+    let step = composio_only
+        .connectors()
+        .start_connect(
+            &user(),
+            &app_key("microsoft_teams"),
+            ConnectingFor::Themselves,
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened(step), "source=Composio&key=microsoft_teams");
+
+    let step = both
+        .connectors()
+        .start_connect(
+            &user(),
+            &app_key("microsoft_teams"),
+            ConnectingFor::Themselves,
+        )
+        .await
+        .unwrap();
+    assert_eq!(opened(step), "source=Nango&key=microsoft_teams");
+
+    // Composio's row is dead and Nango's works: whichever counts shows.
+    let holding_both = |world: World| {
+        let mut dead = row(SourceKind::Composio, app_key("microsoft_teams"));
+        dead.grant = GrantState::Dead;
+        world
+            .holding(row(SourceKind::Nango, app_key("microsoft_teams")))
+            .holding(dead)
+    };
+    let listing = holding_both(World::new())
+        .all_flagged(&user())
+        .connectors()
+        .list(&user())
+        .await
+        .unwrap();
+    assert_eq!(
+        status_in(&listing, &app_key("microsoft_teams")),
+        Some(Status::Connected),
+        "with both flags, Nango's row counts"
+    );
+    let listing = holding_both(World::new())
+        .composio_flagged(&user())
+        .connectors()
+        .list(&user())
+        .await
+        .unwrap();
+    assert_eq!(
+        status_in(&listing, &app_key("microsoft_teams")),
+        Some(Status::NeedsReauth),
+        "on composio alone, Composio's row counts"
+    );
 }

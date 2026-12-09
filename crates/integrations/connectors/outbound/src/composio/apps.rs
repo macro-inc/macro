@@ -1,22 +1,31 @@
 //! The apps Composio serves: the toolkits of the project's enabled auth
 //! configs, read from Composio through a short per-process cache. Creating an
 //! auth config in Composio's dashboard turns its app on; deleting or
-//! disabling it turns the app off within [`APPS_TTL`].
+//! disabling it turns the app off within [`APPS_TTL`](crate::hosted_apps::APPS_TTL).
 //!
-//! One source per app (`SOURCE_PRECEDENCE`): a toolkit an app source above
-//! Composio serves (Macro's own GitHub link, the connector, Nango) is
-//! skipped, and logged naming the app and both sources ([`Above`]).
+//! A toolkit's slug is not always Macro's app id (`googledrive` is
+//! `google_drive`): [`TOOLKIT_APPS`] and [`MacroAppIds`] name it. Composio
+//! is still called by the toolkit's own slug.
+//!
+//! One source per app (`SOURCE_PRECEDENCE`): a toolkit a flag-independent
+//! source above Composio serves (Macro's own GitHub link, the connector) is
+//! skipped, and logged naming the app and both sources ([`Above`]). Nango
+//! has its own flag, so a toolkit Nango also serves stays listed (logged
+//! once per read): per user, `counted_source` picks Nango only for users on
+//! `nango`.
+//!
+//! A read that fails or takes longer than [`APPS_READ_TIMEOUT`](crate::hosted_apps::APPS_READ_TIMEOUT) is no apps
+//! for [`APPS_RETRY_AFTER`](crate::hosted_apps::APPS_RETRY_AFTER) ([`AppsCache`]).
 
 use crate::app_directory::native::ShippedMetadata;
-use crate::composio::models::{AuthConfig, ComposioApp};
+use crate::composio::models::{AuthConfig, ComposioApp, TOOLKIT_APPS};
 use crate::composio::source::ComposioVendor;
-use crate::hosted_apps::{APPS_TTL, Above, AppsAbove};
+use crate::hosted_apps::{Above, AppsAbove, AppsCache, CacheRead, MacroAppIds, Served, bounded};
 use connectors_core::catalog::ComposioApps;
 use connectors_core::models::ConnectorId;
 use connectors_core::ports::{HostedAppsReader, SourceKind};
 use std::collections::{BTreeMap, HashMap, HashSet};
-use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Instant;
+use std::sync::Arc;
 
 #[cfg(test)]
 mod test;
@@ -27,53 +36,54 @@ pub(crate) type ComposioAppMap = HashMap<ConnectorId, ComposioApp>;
 /// The apps Composio serves, read from its auth configs and cached.
 pub(crate) struct ComposioAppCatalog {
     vendor: Arc<dyn ComposioVendor>,
+    ids: Arc<MacroAppIds>,
     shipped: Arc<ShippedMetadata>,
-    /// The app sources above Composio (the connector, Nango).
+    /// The flag-independent app sources above Composio (the connector).
     above: Above,
-    cache: Mutex<Option<(Arc<ComposioAppMap>, Instant)>>,
+    /// Nango's apps, when Nango is configured: only logged as overlapping.
+    nango: Option<Arc<dyn AppsAbove>>,
+    cache: AppsCache<ComposioAppMap>,
 }
 
 impl ComposioAppCatalog {
-    /// The apps of `vendor`'s auth configs, named from `shipped`, less those
-    /// a source `above` serves.
+    /// The apps of `vendor`'s auth configs, named by `ids` and from
+    /// `shipped`, less those a source `above` serves. An app `nango` also
+    /// serves is kept, and logged.
     pub(crate) fn new(
         vendor: Arc<dyn ComposioVendor>,
+        ids: Arc<MacroAppIds>,
         shipped: Arc<ShippedMetadata>,
         above: Above,
+        nango: Option<Arc<dyn AppsAbove>>,
     ) -> Self {
         Self {
             vendor,
+            ids,
             shipped,
             above,
-            cache: Mutex::new(None),
+            nango,
+            cache: AppsCache::default(),
         }
     }
 
-    /// The apps Composio serves now: cached for [`APPS_TTL`]. Composio
-    /// unreadable is no apps, logged and not cached, so the next ask tries
-    /// again.
-    #[tracing::instrument(name = "composio.apps", skip_all, fields(cached = tracing::field::Empty, apps = tracing::field::Empty))]
+    /// The apps Composio serves now: cached for [`APPS_TTL`](crate::hosted_apps::APPS_TTL). Composio
+    /// unreadable is no apps, logged and kept for [`APPS_RETRY_AFTER`](crate::hosted_apps::APPS_RETRY_AFTER).
+    #[tracing::instrument(name = "composio.apps", skip_all, fields(cached = tracing::field::Empty, read_failed = tracing::field::Empty, apps = tracing::field::Empty))]
     pub(crate) async fn apps(&self) -> Arc<ComposioAppMap> {
+        let (apps, outcome) = self
+            .cache
+            .get(async {
+                let (configs, served) = futures::join!(
+                    bounded("composio.auth_configs", self.vendor.auth_configs()),
+                    self.above.read()
+                );
+                Some(self.build(configs?, &served).await)
+            })
+            .await;
         let span = tracing::Span::current();
-        if let Some(apps) = self.fresh() {
-            span.record("cached", true);
-            span.record("apps", apps.len());
-            return apps;
-        }
-        span.record("cached", false);
-
-        let configs = match self.vendor.auth_configs().await {
-            Ok(configs) => configs,
-            Err(error) => {
-                tracing::warn!(error = ?error, "could not read Composio's auth configs; Composio serves no apps until it can");
-                span.record("apps", 0);
-                return Arc::default();
-            }
-        };
-        let apps = Arc::new(self.build(configs).await);
+        span.record("cached", outcome == CacheRead::Cached);
+        span.record("read_failed", outcome == CacheRead::Failed);
         span.record("apps", apps.len());
-        *self.cache.lock().unwrap_or_else(PoisonError::into_inner) =
-            Some((Arc::clone(&apps), Instant::now()));
         apps
     }
 
@@ -82,19 +92,11 @@ impl ComposioAppCatalog {
         self.apps().await.get(app).cloned()
     }
 
-    fn fresh(&self) -> Option<Arc<ComposioAppMap>> {
-        self.cache
-            .lock()
-            .unwrap_or_else(PoisonError::into_inner)
-            .as_ref()
-            .filter(|(_, read_at)| read_at.elapsed() < APPS_TTL)
-            .map(|(apps, _)| Arc::clone(apps))
-    }
-
     /// One app per toolkit with an enabled auth config, keeping the first
-    /// config by id where a toolkit has several, and skipping a toolkit an
-    /// app source above Composio serves.
-    async fn build(&self, configs: Vec<AuthConfig>) -> ComposioAppMap {
+    /// config by id where a toolkit has several (and the first toolkit where
+    /// two name one app), and skipping a toolkit a flag-independent source
+    /// above Composio serves.
+    async fn build(&self, configs: Vec<AuthConfig>, served: &Served) -> ComposioAppMap {
         let mut by_toolkit: BTreeMap<String, AuthConfig> = BTreeMap::new();
         for config in configs {
             let toolkit = config.toolkit.as_str().to_owned();
@@ -111,16 +113,19 @@ impl ComposioAppCatalog {
             }
         }
 
-        let served = self.above.read().await;
         let mut apps = ComposioAppMap::new();
         for config in by_toolkit.into_values() {
-            let Ok(app) = ConnectorId::parse(config.toolkit.as_str()) else {
+            let Some(app) = self.ids.app_for(config.toolkit.as_str(), TOOLKIT_APPS) else {
                 tracing::warn!(
                     toolkit = config.toolkit.as_str(),
                     "skipping a Composio toolkit that is not an app id"
                 );
                 continue;
             };
+            if apps.contains_key(&app) {
+                tracing::warn!(app = %app, toolkit = config.toolkit.as_str(), "two Composio toolkits name one app; using the first");
+                continue;
+            }
             if !served.keeps(&app, SourceKind::Composio) {
                 continue;
             }
@@ -135,7 +140,31 @@ impl ComposioAppCatalog {
                 },
             );
         }
+        self.log_nango_overlap(&apps).await;
         apps
+    }
+
+    /// Log, once per read, the apps Nango serves too, as Nango last read
+    /// them (never waiting on Nango): they stay here, and Nango counts for
+    /// them for users on `nango`.
+    async fn log_nango_overlap(&self, apps: &ComposioAppMap) {
+        let Some(nango) = &self.nango else {
+            return;
+        };
+        let nango = nango.apps_if_read().await;
+        let mut overlap: Vec<&str> = apps
+            .keys()
+            .filter(|app| nango.contains(*app))
+            .map(ConnectorId::as_str)
+            .collect();
+        if overlap.is_empty() {
+            return;
+        }
+        overlap.sort_unstable();
+        tracing::info!(
+            apps = ?overlap,
+            "Nango serves these Composio apps too; Nango counts for users on nango, Composio for the rest"
+        );
     }
 }
 

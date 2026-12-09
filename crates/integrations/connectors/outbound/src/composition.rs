@@ -19,6 +19,7 @@ use crate::app_directory::offline::OfflineAppDirectory;
 use crate::app_directory::switched::SwitchedAppDirectory;
 use crate::composio::api::ComposioClient;
 use crate::composio::apps::{ComposioAppCatalog, SharedComposioApps};
+use crate::composio::links::RedisLinks;
 use crate::composio::repo::ComposioRepo;
 use crate::composio::source::{ComposioSource, ComposioVendor};
 use crate::connect_v2_flag::CachedRolloutFlags;
@@ -30,7 +31,7 @@ use crate::connector_connections::ConnectionsRepo;
 use crate::github_link::GithubLinkSource;
 use crate::github_link::auth_service::AuthServiceGithubLink;
 use crate::guarded_http::{AddressPolicy, McpHttp};
-use crate::hosted_apps::{Above, AppsAbove, ConnectorApps};
+use crate::hosted_apps::{Above, AppsAbove, ConnectorApps, MacroAppIds};
 use crate::hosted_connections::{HostedRepo, Provider};
 use crate::mcp_runtime::RmcpRuntime;
 use crate::nango::api::NangoClient;
@@ -290,6 +291,8 @@ pub fn compose(
     let connector_login_check = connector.clone().map(ConnectorLoginCheck::new);
 
     let shipped = Arc::new(ShippedMetadata::load()?);
+    // The app ids a hosted source's vendor slug is matched against.
+    let app_ids = Arc::new(MacroAppIds::load()?);
 
     // The connector's catalog, which both hosted sources are below.
     let connector_apps = connector.clone().map(|access| {
@@ -314,6 +317,7 @@ pub fn compose(
             )?);
             let apps = Arc::new(NangoAppCatalog::new(
                 Arc::clone(&vendor),
+                Arc::clone(&app_ids),
                 Arc::clone(&shipped),
                 above_connector(),
             ));
@@ -324,24 +328,29 @@ pub fn compose(
     let nango_apps = nango.as_ref().map(|(_, apps)| Arc::clone(apps));
 
     // Composio: its apps are its project's enabled auth configs, read from
-    // Composio, less any app the connector or Nango serves.
+    // Composio, less any app the connector serves. Nango has its own flag,
+    // so an app it serves too stays (logged): per user, the rules pick
+    // Nango only for users on `nango`.
     let composio = config
         .composio
         .map(|settings| {
             let vendor: Arc<dyn ComposioVendor> =
                 Arc::new(ComposioClient::new(settings.client, config.environment)?);
-            let above = match &nango_apps {
-                Some(nango) => above_connector()
-                    .with(SourceKind::Nango, Arc::clone(nango) as Arc<dyn AppsAbove>),
-                None => above_connector(),
-            };
             let apps = Arc::new(ComposioAppCatalog::new(
                 Arc::clone(&vendor),
+                Arc::clone(&app_ids),
                 Arc::clone(&shipped),
-                above,
+                above_connector(),
+                nango_apps
+                    .as_ref()
+                    .map(|nango| Arc::clone(nango) as Arc<dyn AppsAbove>),
             ));
-            let source =
-                ComposioSource::new(vendor, ComposioRepo::new(pool.clone()), Arc::clone(&apps));
+            let source = ComposioSource::new(
+                vendor,
+                ComposioRepo::new(pool.clone()),
+                Arc::clone(&apps),
+                Arc::new(RedisLinks::new(redis.clone())),
+            );
             Ok::<_, Report>((Arc::new(source), apps))
         })
         .transpose()?;

@@ -1,6 +1,7 @@
 //! The services with Nango configured: it counts only for users on
-//! `connect-v2` and `nango`, over the connector for Slack and alone for
-//! Microsoft Teams; with either flag off its rows are never read.
+//! `connect-v2` and `nango`, never for Slack (the connector, above it,
+//! serves it) and over Composio for Microsoft Teams; with either flag off
+//! its rows are never read.
 
 use super::*;
 

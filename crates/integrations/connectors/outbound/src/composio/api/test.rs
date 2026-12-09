@@ -96,6 +96,10 @@ async fn a_connect_link_is_for_the_users_environment_id_and_the_apps_auth_config
         "https://connect.composio.dev/link/lk_1"
     );
     assert_eq!(link.expires_at, "2026-12-09T12:30:00Z");
+    assert_eq!(
+        link.connected_account_id.as_ref().map(ComposioId::as_str),
+        Some("ca_new")
+    );
 }
 
 #[tokio::test]
@@ -157,6 +161,37 @@ async fn statuses_are_every_account_of_the_user() {
 
     assert_eq!(statuses.get("ca_1"), Some(&AccountStatus::Active));
     assert_eq!(statuses.get("ca_2"), Some(&AccountStatus::Expired));
+}
+
+/// A user with more accounts than one page (abandoned connect links leave
+/// some behind) still has the active one on a later page read.
+#[tokio::test]
+async fn statuses_are_read_across_every_page() {
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .and(path("/api/v3.1/connected_accounts"))
+        .and(query_param("cursor", "page-2"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "items": [account("ca_real", "ac_notion", "ACTIVE", "2026-12-01T10:00:00Z")],
+            "next_cursor": null,
+        })))
+        .mount(&server)
+        .await;
+    Mock::given(method("GET"))
+        .and(path("/api/v3.1/connected_accounts"))
+        .and(query_param("user_ids", COMPOSIO_USER))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "items": [account("ca_abandoned", "ac_notion", "EXPIRED", "2026-12-09T10:00:00Z")],
+            "next_cursor": "page-2",
+        })))
+        .with_priority(10)
+        .mount(&server)
+        .await;
+
+    let statuses = client(&server).account_statuses(&user()).await.unwrap();
+
+    assert_eq!(statuses.get("ca_abandoned"), Some(&AccountStatus::Expired));
+    assert_eq!(statuses.get("ca_real"), Some(&AccountStatus::Active));
 }
 
 #[tokio::test]
@@ -242,11 +277,44 @@ async fn a_tool_session_serves_one_toolkit_through_one_account_with_no_meta_tool
 #[tokio::test]
 async fn the_mcp_headers_carry_the_api_key_marked_sensitive() {
     let server = MockServer::start().await;
-    let headers = client(&server).mcp_headers().unwrap();
+    let headers = client(&server)
+        .mcp_headers(&Url::parse("https://backend.composio.dev/tool_router/trs_1/mcp").unwrap())
+        .unwrap();
 
     let value = headers.get(API_KEY_HEADER).unwrap();
     assert_eq!(value, KEY);
     assert!(value.is_sensitive());
+}
+
+/// The API key goes only to an https server on Composio's host (or the
+/// configured API host, a double): never to wherever an answer points.
+#[tokio::test]
+async fn the_api_key_goes_only_to_composios_own_mcp_host() {
+    let server = MockServer::start().await;
+    let client = client(&server);
+    let trusted = |url: &str| client.mcp_headers(&Url::parse(url).unwrap()).is_ok();
+
+    assert!(trusted(
+        "https://backend.composio.dev/tool_router/trs_1/mcp"
+    ));
+    assert!(trusted("https://composio.dev/mcp"));
+    assert!(trusted(&format!("{}/mcp", server.uri())));
+    assert!(!trusted("http://backend.composio.dev/mcp"));
+    assert!(!trusted("https://evil.example/mcp"));
+    assert!(!trusted("https://notcomposio.dev/mcp"));
+    assert!(!trusted("https://backend.composio.dev.evil.example/mcp"));
+
+    // On Composio's real API host the fallback still takes only https.
+    let hosted = ComposioClient::new(
+        ComposioConfig {
+            api_key: KEY.to_owned(),
+            api_url: Url::parse("https://backend.composio.dev").unwrap(),
+        },
+        Environment::Develop,
+    )
+    .unwrap();
+    let url = Url::parse("http://backend.composio.dev/mcp").unwrap();
+    assert!(hosted.mcp_headers(&url).is_err());
 }
 
 #[tokio::test]
@@ -550,4 +618,38 @@ async fn an_unreadable_auth_config_list_is_an_error() {
         .await;
 
     assert!(client(&server).list_auth_configs().await.is_err());
+}
+
+fn proxied(server: &MockServer, data: String) -> impl std::future::Future<Output = ()> + '_ {
+    Mock::given(method("POST"))
+        .and(path("/api/v3.1/tools/execute/proxy"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(json!({
+            "data": data,
+            "status": 200,
+            "headers": {},
+        })))
+        .mount(server)
+}
+
+/// An answer over the shared limit is an error, as Nango's is; one under
+/// it still parses.
+#[tokio::test]
+async fn a_proxied_answer_over_the_limit_is_an_error() {
+    let limit = usize::try_from(API_BODY_LIMIT).unwrap();
+    let over = MockServer::start().await;
+    proxied(&over, "x".repeat(limit)).await;
+    let under = MockServer::start().await;
+    proxied(&under, "x".repeat(limit - 64)).await;
+    let asked = || request(http::Method::GET, "https://api.notion.com/v1/users");
+
+    let error = client(&over).proxy(&target(), asked()).await.unwrap_err();
+    assert!(
+        error
+            .to_string()
+            .contains(&format!("over {API_BODY_LIMIT} bytes")),
+        "{error}"
+    );
+
+    let response = client(&under).proxy(&target(), asked()).await.unwrap();
+    assert_eq!(response.body.len(), limit - 64);
 }

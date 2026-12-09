@@ -16,7 +16,7 @@ The outbound adapters behind the core's ports: storage, queues, external clients
 - `hosted_connections`: The table hosted sources keep their connections in.
 - `mcp_runtime`: The rmcp client connectors dial, and a user's MCP tools.
 - `nango`: Nango Cloud as a source; apps from its integrations (`docs/runbooks/nango.md`): its own `nango_connections` rows, API through Nango's proxy under each provider's base, MCP through agent sessions cached per process, dropped when a call fails (`Upstream::reporting_failures_to`).
-- `hosted_apps`: Nango's and Composio's shared app-list cache and one-source-per-app rule.
+- `hosted_apps`: Nango's and Composio's app ids, app-list cache and one-source-per-app rule.
 - `native`: MCP servers users connect to by URL.
 - `overlays`: The overlay table, for the domain's catalog.
 - `pipedream`: Pipedream as a source. A 5xx, 429 or unanswered call (token fetch too) gets an `upstream_error::UpstreamError` (kept by `reported`), answered 503 (`ConnectorsError::Upstream`) named for the app where the route knows it (`connectors_inbound::outage`), never Pipedream; `FakeConnectors::with_pipedream_down` stands one in.

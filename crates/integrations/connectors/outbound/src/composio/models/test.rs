@@ -39,6 +39,7 @@ fn a_connect_link_never_prints_its_url() {
     let link = ConnectLink {
         redirect_url: Url::parse("https://connect.composio.dev/link/lk_secret").unwrap(),
         expires_at: "2026-12-09T12:00:00Z".to_owned(),
+        connected_account_id: None,
     };
 
     assert!(!format!("{link:?}").contains("lk_secret"));

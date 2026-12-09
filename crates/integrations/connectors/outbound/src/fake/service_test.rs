@@ -172,7 +172,7 @@ impl World {
                 .into_iter()
                 .map(|slug| (app(slug), Surfaces::new(true, true)))
                 .collect(),
-            SourceKind::Composio => ["notion", "asana", "slack"]
+            SourceKind::Composio => ["notion", "asana", "slack", "microsoft_teams"]
                 .into_iter()
                 .map(|slug| (app(slug), Surfaces::new(true, true)))
                 .collect(),
@@ -235,7 +235,12 @@ impl World {
     }
 
     fn composio() -> ComposioApps {
-        ComposioApps::new([app("notion"), app("asana"), app("slack")])
+        ComposioApps::new([
+            app("notion"),
+            app("asana"),
+            app("slack"),
+            app("microsoft_teams"),
+        ])
     }
 
     fn nango() -> NangoApps {

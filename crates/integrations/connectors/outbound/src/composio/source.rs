@@ -4,6 +4,7 @@
 
 use crate::composio::api::{ComposioClient, ProxyTarget, SessionRefused};
 use crate::composio::apps::{ComposioAppCatalog, ComposioAppMap};
+use crate::composio::links::{ComposioLinks, StartedLink};
 use crate::composio::models::{
     AccountStatus, AuthConfig, ComposioApp, ComposioId, ComposioRow, ConnectLink, ListedAccount,
     ToolSession,
@@ -78,8 +79,9 @@ pub(crate) trait ComposioVendor: Send + Sync {
     /// Open an MCP session on a tool router session's server.
     async fn dial(&self, session: &ToolSession) -> Result<McpServer, Report>;
 
-    /// The headers a tool router session's server takes.
-    fn mcp_headers(&self) -> Result<HeaderMap, Report>;
+    /// The headers the tool router session server at `mcp_url` takes;
+    /// refused for a server off Composio's host.
+    fn mcp_headers(&self, mcp_url: &url::Url) -> Result<HeaderMap, Report>;
 
     /// Call the app's API through Composio's proxy.
     async fn proxy(&self, target: &ProxyTarget, request: ApiRequest)
@@ -136,8 +138,8 @@ impl ComposioVendor for ComposioClient {
         ComposioClient::dial(self, session).await
     }
 
-    fn mcp_headers(&self) -> Result<HeaderMap, Report> {
-        ComposioClient::mcp_headers(self)
+    fn mcp_headers(&self, mcp_url: &url::Url) -> Result<HeaderMap, Report> {
+        ComposioClient::mcp_headers(self, mcp_url)
     }
 
     async fn proxy(
@@ -261,23 +263,26 @@ pub(crate) struct ComposioSource {
     vendor: Arc<dyn ComposioVendor>,
     repo: ComposioRepo,
     apps: Arc<ComposioAppCatalog>,
+    links: Arc<dyn ComposioLinks>,
     sessions: Arc<SessionCache>,
     statuses: StatusCache,
 }
 
 impl ComposioSource {
     /// A source over `vendor` and `repo`, serving the apps of Composio's
-    /// enabled auth configs (`apps`). Built once per process: the session and
-    /// status caches live here.
+    /// enabled auth configs (`apps`), keeping started links in `links`.
+    /// Built once per process: the session and status caches live here.
     pub(crate) fn new(
         vendor: Arc<dyn ComposioVendor>,
         repo: ComposioRepo,
         apps: Arc<ComposioAppCatalog>,
+        links: Arc<dyn ComposioLinks>,
     ) -> Self {
         Self {
             vendor,
             repo,
             apps,
+            links,
             sessions: Arc::default(),
             statuses: StatusCache::default(),
         }
@@ -451,39 +456,65 @@ impl Source<McpServer> for ComposioSource {
     }
 
     /// Composio's hosted connect page, for the app's auth config. The app
-    /// opens it in a tab and polls `complete_connect`.
-    #[tracing::instrument(name = "composio.start_connect", skip(self, user), fields(key = %key), err)]
+    /// opens it in a tab and polls `complete_connect`, which accepts only
+    /// the account this link makes: the link is kept as the user's latest
+    /// for the app.
+    #[tracing::instrument(name = "composio.start_connect", skip(self, user), fields(key = %key, account_named = tracing::field::Empty), err)]
     async fn start_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         key: &ConnectorKey,
     ) -> Result<ConnectStep, Report> {
         let app = self.app(app_of(key)?).await?;
+        let started_at = chrono::Utc::now();
         let link = self.vendor.connect_link(user, &app).await?;
+        tracing::Span::current().record("account_named", link.connected_account_id.is_some());
+        self.links
+            .save(
+                user,
+                &app.app,
+                &StartedLink {
+                    account: link
+                        .connected_account_id
+                        .as_ref()
+                        .map(|id| id.as_str().to_owned()),
+                    started_at,
+                },
+            )
+            .await?;
 
         Ok(ConnectStep::OpenUrl(link.redirect_url))
     }
 
-    /// Record the account Composio holds for the user to `app`.
+    /// Record the account the user's latest connect link for `app` made.
     ///
     /// Nothing the browser reports is trusted: Composio lists the active
-    /// accounts of this user under the app's auth config, and the newest is
-    /// stored and turned on. Every other one listed, and the one the row held
-    /// before, is deleted at Composio (best effort): none is used.
+    /// accounts of this user under the app's auth config, and only the one
+    /// the link made (or, when Composio named none, the newest made since
+    /// the link was asked for) is stored and turned on. An older account,
+    /// left by a remove that couldn't delete it or by another tab, never
+    /// completes the connect: until the link's account is active, this is
+    /// not found. Every other active account listed, and the one the row
+    /// held before, is deleted at Composio (best effort): none is used.
     #[tracing::instrument(name = "composio.complete_connect", skip(self, user), fields(app = %app), err)]
     async fn complete_connect(
         &self,
         user: &MacroUserIdStr<'static>,
         app: &ConnectorId,
     ) -> Result<SourceConnection<McpServer>, Report> {
+        let not_found =
+            || Report::new(SourceRefusal::NotFound(ConnectorKey::App(app.clone()))).into_dynamic();
         let configured = self.app(app).await?;
+        let link = self.links.latest(user, app).await?.ok_or_else(|| {
+            tracing::warn!("completing a Composio connect with no started link");
+            not_found()
+        })?;
         let listed = self.vendor.accounts(user, &configured).await?;
         let newest = listed
             .iter()
+            .filter(|account| link.made(account))
             .max_by_key(|account| account.created_at)
-            .ok_or_else(|| {
-                Report::new(SourceRefusal::NotFound(ConnectorKey::App(app.clone()))).into_dynamic()
-            })?;
+            .ok_or_else(not_found)?;
         ComposioId::parse(&newest.id)?;
 
         let row = ComposioRow {
@@ -515,6 +546,9 @@ impl Source<McpServer> for ComposioSource {
                 .await
                 .inspect_err(|error| tracing::warn!(error = ?error, "could not delete a replaced Composio account"));
         }
+
+        // The link stays until it expires, so a repeated poll completes the
+        // same way, and a newer link is never cleared by an older one.
 
         let stored = self
             .held(user, app)
@@ -663,7 +697,7 @@ impl McpConnection<McpServer> for ComposioAppConnection {
     /// as a failed [`dial`](Self::dial) does.
     async fn upstream(&self) -> Result<Upstream, Report> {
         let session = self.session().await?;
-        let headers = self.vendor.mcp_headers()?;
+        let headers = self.vendor.mcp_headers(&session.mcp_url)?;
         let sessions = Arc::clone(&self.sessions);
         let account = self.target.account.clone();
         let failed = session.clone();

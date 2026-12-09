@@ -1,6 +1,6 @@
 use super::*;
 use crate::app_directory::connector::{ConnectorAppCatalog, ConnectorCatalogApp};
-use crate::hosted_apps::ConnectorApps;
+use crate::hosted_apps::{APPS_READ_TIMEOUT, APPS_RETRY_AFTER, ConnectorApps};
 use crate::nango::api::ProxyTarget;
 use crate::nango::models::{
     AgentSession, ConnectSession, IntegrationKey, ListedConnection, NangoConnectionId,
@@ -23,12 +23,14 @@ fn integration(key: &str, provider: &str) -> Integration {
 }
 
 /// Nango with a fixed list of integrations, counting reads; `down` fails
-/// them. Every provider's base is `https://api.<provider>.example`, except
-/// `templated`, whose base depends on the connection.
+/// them and `slow` answers them after a minute. Every provider's base is
+/// `https://api.<provider>.example`, except `templated`, whose base depends
+/// on the connection, and `hanging`, which never answers in time.
 #[derive(Default)]
 struct Integrations {
     integrations: Vec<Integration>,
     down: AtomicBool,
+    slow: AtomicBool,
     reads: AtomicUsize,
     provider_reads: AtomicUsize,
 }
@@ -37,6 +39,9 @@ struct Integrations {
 impl NangoVendor for Integrations {
     async fn integrations(&self) -> Result<Vec<Integration>, Report> {
         self.reads.fetch_add(1, Ordering::SeqCst);
+        if self.slow.load(Ordering::SeqCst) {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+        }
         if self.down.load(Ordering::SeqCst) {
             return Err(rootcause::report!("Nango unavailable"));
         }
@@ -47,6 +52,9 @@ impl NangoVendor for Integrations {
         self.provider_reads.fetch_add(1, Ordering::SeqCst);
         if provider == "templated" {
             return Ok(None);
+        }
+        if provider == "hanging" {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
         }
         Ok(Some(
             Url::parse(&format!("https://api.{provider}.example")).unwrap(),
@@ -138,7 +146,12 @@ fn catalog(vendor: Arc<Integrations>, connector: Option<Connector>) -> NangoAppC
         ),
         None => Above::new(),
     };
-    NangoAppCatalog::new(vendor, Arc::new(ShippedMetadata::load().unwrap()), above)
+    NangoAppCatalog::new(
+        vendor,
+        Arc::new(MacroAppIds::load().unwrap()),
+        Arc::new(ShippedMetadata::load().unwrap()),
+        above,
+    )
 }
 
 fn slugs(apps: &NangoAppMap) -> Vec<String> {
@@ -201,10 +214,10 @@ async fn the_apps_are_read_once_within_the_cache_window() {
     assert_eq!(vendor.provider_reads.load(Ordering::SeqCst), 1);
 }
 
-/// Nango unreadable is no apps, and not cached: the next ask reads again
-/// and gets them back.
-#[tokio::test]
-async fn an_outage_is_no_apps_and_is_not_cached() {
+/// Nango unreadable is no apps, kept for the retry window: asks within it
+/// don't read Nango again, and the first after it gets the apps back.
+#[tokio::test(start_paused = true)]
+async fn an_outage_is_no_apps_until_the_retry_window_passes() {
     let vendor = Arc::new(Integrations {
         integrations: vec![integration("hubspot", "hubspot")],
         ..Integrations::default()
@@ -222,9 +235,83 @@ async fn an_outage_is_no_apps_and_is_not_cached() {
             .is_none()
     );
 
+    assert_eq!(vendor.reads.load(Ordering::SeqCst), 1);
+
     vendor.down.store(false, Ordering::SeqCst);
+    assert!(catalog.apps().await.is_empty(), "still within the window");
+    assert_eq!(vendor.reads.load(Ordering::SeqCst), 1);
+
+    tokio::time::advance(APPS_RETRY_AFTER).await;
     let apps = catalog.apps().await;
     assert_eq!(slugs(&apps), ["hubspot"]);
+    assert_eq!(vendor.reads.load(Ordering::SeqCst), 2);
+}
+
+/// A Nango that hangs is no apps after the read timeout; asks within the
+/// retry window, and callers arriving together, don't read it again.
+#[tokio::test(start_paused = true)]
+async fn a_slow_nango_is_no_apps_within_the_read_timeout() {
+    let vendor = Arc::new(Integrations {
+        integrations: vec![integration("hubspot", "hubspot")],
+        ..Integrations::default()
+    });
+    vendor.slow.store(true, Ordering::SeqCst);
+    let catalog = catalog(vendor.clone(), None);
+
+    let started = tokio::time::Instant::now();
+    let (first, second) = futures::join!(catalog.apps(), catalog.apps());
+    assert!(first.is_empty() && second.is_empty());
+    assert!(started.elapsed() <= APPS_READ_TIMEOUT + std::time::Duration::from_millis(100));
+    assert_eq!(vendor.reads.load(Ordering::SeqCst), 1);
+
+    assert!(catalog.apps().await.is_empty());
+    assert_eq!(vendor.reads.load(Ordering::SeqCst), 1);
+
+    vendor.slow.store(false, Ordering::SeqCst);
+    tokio::time::advance(APPS_RETRY_AFTER).await;
+    assert_eq!(slugs(&*catalog.apps().await), ["hubspot"]);
+    assert_eq!(vendor.reads.load(Ordering::SeqCst), 2);
+}
+
+/// A provider read that hangs skips that app after the read timeout, read
+/// alongside the others; the rest are served.
+#[tokio::test(start_paused = true)]
+async fn a_hanging_provider_read_skips_only_its_app() {
+    let vendor = Arc::new(Integrations {
+        integrations: vec![
+            integration("hanging", "hanging"),
+            integration("hubspot", "hubspot"),
+        ],
+        ..Integrations::default()
+    });
+    let catalog = catalog(vendor, None);
+
+    let started = tokio::time::Instant::now();
+    let apps = catalog.apps().await;
+
+    assert_eq!(slugs(&apps), ["hubspot"]);
+    assert!(started.elapsed() <= APPS_READ_TIMEOUT + std::time::Duration::from_millis(100));
+}
+
+/// A provider is listed under Macro's app id (`google-mail` is `gmail`),
+/// and Nango is still called by the integration's key and provider.
+#[tokio::test]
+async fn a_provider_is_listed_under_macros_app_id() {
+    let vendor = Arc::new(Integrations {
+        integrations: vec![
+            integration("gmail-prod", "google-mail"),
+            integration("sheets", "google-sheet"),
+            integration("drive", "google-drive"),
+        ],
+        ..Integrations::default()
+    });
+    let apps = catalog(vendor, None).apps().await;
+
+    assert_eq!(slugs(&apps), ["gmail", "google_drive", "google_sheets"]);
+    let gmail = &apps[&app("gmail")];
+    assert_eq!(gmail.integration_key.as_str(), "gmail-prod");
+    assert_eq!(gmail.api_base.as_str(), "https://api.google-mail.example/");
+    assert_eq!(gmail.name, "Gmail");
 }
 
 /// The sources above Nango keep their apps: Macro's own GitHub link and the
@@ -257,4 +344,56 @@ async fn a_provider_without_a_usable_base_or_app_id_is_skipped() {
     let apps = catalog(vendor, None).apps().await;
 
     assert_eq!(slugs(&apps), ["hubspot"]);
+}
+
+/// Nango's apps as Composio's overlap log sees them: what was last read,
+/// never a read of Nango.
+#[tokio::test]
+async fn the_overlap_view_never_reads_nango() {
+    let vendor = Arc::new(Integrations {
+        integrations: vec![integration("hubspot", "hubspot")],
+        ..Integrations::default()
+    });
+    let catalog = catalog(vendor.clone(), None);
+
+    assert!(AppsAbove::apps_if_read(&catalog).await.is_empty());
+    assert_eq!(vendor.reads.load(Ordering::SeqCst), 0);
+
+    catalog.apps().await;
+    assert_eq!(
+        AppsAbove::apps_if_read(&catalog).await,
+        HashSet::from([app("hubspot")])
+    );
+    assert_eq!(vendor.reads.load(Ordering::SeqCst), 1);
+}
+
+/// A connector catalog that hangs costs Nango's read the read timeout, not
+/// the connector's: its duplicates are left to the rules.
+#[tokio::test(start_paused = true)]
+async fn a_hanging_connector_catalog_is_bounded() {
+    struct Hanging;
+    #[async_trait::async_trait]
+    impl ConnectorAppCatalog for Hanging {
+        async fn apps(&self) -> Result<Vec<ConnectorCatalogApp>, Report> {
+            tokio::time::sleep(std::time::Duration::from_secs(60)).await;
+            Ok(Vec::new())
+        }
+    }
+    let vendor = Arc::new(Integrations {
+        integrations: vec![integration("hubspot", "hubspot")],
+        ..Integrations::default()
+    });
+    let catalog = NangoAppCatalog::new(
+        vendor,
+        Arc::new(MacroAppIds::load().unwrap()),
+        Arc::new(ShippedMetadata::load().unwrap()),
+        Above::new().with(
+            SourceKind::ConnectV2,
+            Arc::new(ConnectorApps(Arc::new(Hanging))),
+        ),
+    );
+
+    let started = tokio::time::Instant::now();
+    assert_eq!(slugs(&*catalog.apps().await), ["hubspot"]);
+    assert!(started.elapsed() <= APPS_READ_TIMEOUT + std::time::Duration::from_millis(100));
 }
