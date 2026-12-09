@@ -80,7 +80,12 @@ describe('contactCardDestinations', () => {
     expect(contactCardDestinations(contact, true)).toEqual([
       { kind: 'contact', id: 'person' },
       { kind: 'linkedin', url: contact.linkedinUrl },
-      { kind: 'phone', url: 'tel:+12025550143', formatted: '+1 202-555-0143' },
+      {
+        kind: 'phone',
+        phone: '+12025550143',
+        url: 'tel:+12025550143',
+        formatted: '+1 202-555-0143',
+      },
     ]);
     expect(contactCardDestinations(contact, false)).toEqual([]);
     expect(contactCardDestinations(undefined, true)).toEqual([]);

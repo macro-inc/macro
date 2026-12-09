@@ -22,6 +22,7 @@ import {
   applyPhoneInput,
   caretPositionAfterFormat,
   defaultPhoneCountry,
+  formatPhoneForDisplay,
   getPhoneCountries,
   type PhoneCountryCode,
   parseExistingPhone,
@@ -54,7 +55,9 @@ export function ContactPhoneChip(props: { phone: CrmPhone }) {
       }}
     >
       <PhoneIcon class="size-3 shrink-0" />
-      {t('crm.callPhone', { number: props.phone.formatted })}
+      {t('crm.callPhone', {
+        number: formatPhoneForDisplay(props.phone.phone, props.phone.formatted),
+      })}
     </a>
   );
 }
@@ -264,7 +267,9 @@ export function ContactPhonesList(props: {
                     }}
                   >
                     <PhoneIcon class="size-3 shrink-0" />
-                    <span class="min-w-0 break-all">{phone.formatted}</span>
+                    <span class="min-w-0 wrap-break-word">
+                      {formatPhoneForDisplay(phone.phone, phone.formatted)}
+                    </span>
                   </a>
                   <div class="ml-auto flex shrink-0 items-center gap-0.5 overflow-hidden pr-0.5 not-touch:w-0 not-touch:pr-0 not-touch:group-hover/value:w-auto not-touch:group-hover/value:pr-0.5 not-touch:group-focus-within/value:w-auto not-touch:group-focus-within/value:pr-0.5">
                     <Button

@@ -4,15 +4,47 @@ import { t } from '@app/lib/i18n';
 import { useSplitLayout } from '@components/app/split-layout/layout';
 import type { UserCardAction } from '@core/component/userCardActions';
 import { enableCrmPhoneNumbers } from '@core/constant/featureFlags';
+import { fireAndForget } from '@core/util/fireAndForget';
 import { openExternalUrl } from '@core/util/url';
 import WideContact from '@icon/system/regular/address-book.svg';
 import OpenExternal from '@icon/system/regular/arrow-square-out.svg';
 import PhoneIcon from '@icon/system/regular/phone.svg';
 import { useCurrentTeamQuery } from '@queries/team/teams';
 import { crmAccessAllowed } from '@service-storage/crm-access-authority';
-import type { Accessor } from 'solid-js';
+import {
+  type Accessor,
+  createEffect,
+  createSignal,
+  on,
+  onCleanup,
+} from 'solid-js';
 import { match } from 'ts-pattern';
 import { contactCardDestinations } from './core/contact';
+
+type PhoneDisplayFormatter = (phone: string, fallback?: string) => string;
+
+let cachedPhoneFormatter: PhoneDisplayFormatter | undefined;
+let pendingPhoneFormatter: Promise<PhoneDisplayFormatter> | undefined;
+
+async function importPhoneDisplayFormatter(): Promise<PhoneDisplayFormatter> {
+  try {
+    const mod = await import('./core/phone');
+    cachedPhoneFormatter = mod.formatPhoneForDisplay;
+    return mod.formatPhoneForDisplay;
+  } finally {
+    pendingPhoneFormatter = undefined;
+  }
+}
+
+/**
+ * Loads the phone formatter lazily so `libphonenumber-js/min` stays out of
+ * startup chunks that mount person-card triggers.
+ */
+function loadPhoneDisplayFormatter(): Promise<PhoneDisplayFormatter> {
+  if (cachedPhoneFormatter) return Promise.resolve(cachedPhoneFormatter);
+  pendingPhoneFormatter ??= importPhoneDisplayFormatter();
+  return pendingPhoneFormatter;
+}
 
 /** CRM contact, profile, and calling actions; all require current CRM access. */
 export function createCrmUserCardActions(
@@ -36,6 +68,30 @@ export function createCrmUserCardActions(
   const crmContact = () =>
     crmEnabled() && contactQuery.isSuccess ? contactQuery.data : undefined;
 
+  const [formatPhone, setFormatPhone] = createSignal<
+    PhoneDisplayFormatter | undefined
+  >(cachedPhoneFormatter);
+  let disposed = false;
+  onCleanup(() => {
+    disposed = true;
+  });
+
+  const loadFormatter = async () => {
+    const formatter = await loadPhoneDisplayFormatter();
+    if (!disposed) setFormatPhone(() => formatter);
+  };
+
+  const needsPhoneFormatter = () =>
+    !formatPhone() &&
+    phoneNumbers().enabled &&
+    (crmContact()?.phones?.length ?? 0) > 0;
+
+  createEffect(
+    on(needsPhoneFormatter, (needed) => {
+      if (needed) fireAndForget(loadFormatter(), 'crm');
+    })
+  );
+
   const openContact = (event: MouseEvent, contactId: string) => {
     event.preventDefault();
     event.stopPropagation();
@@ -57,10 +113,17 @@ export function createCrmUserCardActions(
               ? `call-${index}`
               : `open-${destination.kind}`,
           ...match(destination)
-            .with({ kind: 'phone' }, (phone) => ({
-              label: t('crm.callPhone', { number: phone.formatted }),
-              icon: PhoneIcon,
-            }))
+            .with({ kind: 'phone' }, (phone) => {
+              const format = formatPhone();
+              return {
+                label: t('crm.callPhone', {
+                  number: format
+                    ? format(phone.phone, phone.formatted)
+                    : phone.formatted,
+                }),
+                icon: PhoneIcon,
+              };
+            })
             .with({ kind: 'linkedin' }, () => ({
               label: 'Open LinkedIn',
               icon: OpenExternal,

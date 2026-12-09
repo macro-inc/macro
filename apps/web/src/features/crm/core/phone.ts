@@ -287,6 +287,27 @@ function formatEditableNational(
 }
 
 /**
+ * Formats a saved E.164 phone number for read-only display in international
+ * form (e.g. `+1 415 555 0199`). Falls back to `fallback` (or the trimmed
+ * input) when `phone` does not match a recognized calling code or when
+ * parsing would rewrite stored digits (such as a stray trunk prefix).
+ */
+export function formatPhoneForDisplay(
+  phone: string,
+  fallback?: string
+): string {
+  const trimmed = phone.trim();
+  if (!trimmed) return fallback ?? '';
+
+  const parsed = parsePhoneNumberFromString(trimmed);
+  if (parsed && !parsed.ext && parsed.number === trimmed) {
+    return parsed.formatInternational();
+  }
+
+  return fallback || trimmed;
+}
+
+/**
  * Splits a saved E.164 phone number into its picker country and formatted
  * national input for editing.
  */
