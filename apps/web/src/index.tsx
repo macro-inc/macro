@@ -21,12 +21,21 @@ import { initializeGraphqlSoupCache } from '@service-storage/graphql-soup';
 import { initMonochromeIcons } from '@ui/utils/monochromeIcons';
 import { ErrorBoundary, render } from 'solid-js/web';
 import { FatalError } from './components/app/FatalError';
+import { devtoolsLatched, setDevtoolsActive } from './lib/devtools';
+import { installConsoleTap } from './lib/devtools/console-tap';
 import { interfaceLanguageReady } from './lib/i18n';
 import { prepareNotificationLaunch } from './lib/tauri/notification-launch';
 import { perfMark } from './observability/perf-marks';
 import { Root } from './routes/Root';
 
 perfMark('boot.entry-evaluated');
+
+// Devtools was on at the last visit, so record from the first log, before
+// the app knows the user. Devtools turns recording off if it denies them.
+if (devtoolsLatched()) {
+  setDevtoolsActive(true);
+  installConsoleTap();
+}
 
 installPlatformFetch();
 

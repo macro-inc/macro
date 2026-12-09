@@ -120,6 +120,27 @@ describe('devtoolsEvent', () => {
     expect(shrunk.map((event) => event.name)).toEqual(['g', 'h']);
   });
 
+  it('empties one source’s buffer and goes on buffering', async () => {
+    devtools.registerDevtoolsSource({
+      id: 'logs',
+      title: 'Logs',
+      bufferSize: 2,
+    });
+    devtools.setDevtoolsActive(true);
+    // Three events in a buffer of two: the buffer has wrapped.
+    for (const name of ['a', 'b', 'c']) devtools.devtoolsEvent('logs', name);
+    devtools.devtoolsEvent('cache', 'read');
+    const client = devtools.createLocalClient();
+
+    devtools.clearDevtoolsEvents('logs');
+    expect(await client.events('logs')).toEqual([]);
+    expect(await client.events('cache')).toHaveLength(1);
+
+    for (const name of ['d', 'e', 'f']) devtools.devtoolsEvent('logs', name);
+    const events = await client.events('logs');
+    expect(events.map((event) => event.name)).toEqual(['e', 'f']);
+  });
+
   it('buffers but does not announce an event a listener causes for its own source', async () => {
     const client = devtools.createLocalClient();
     const heard: string[] = [];

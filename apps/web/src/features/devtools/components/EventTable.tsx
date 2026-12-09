@@ -5,6 +5,7 @@ import { throttle } from '@solid-primitives/scheduled';
 import { Button, cn, Input } from '@ui';
 import { format } from 'date-fns';
 import {
+  type Accessor,
   createMemo,
   createSignal,
   For,
@@ -22,6 +23,14 @@ export type EventColumn = {
   header: string;
   cell: (event: DevtoolsEvent) => JSX.Element;
   /** Places the column, such as its width. Default `w-16`. */
+  class?: string;
+};
+
+/** How a table shows the name column, such as `Kind` at a fixed width. */
+type NameColumn = {
+  /** Default `Name`. */
+  header?: string;
+  /** Places the column. Default: the width the other columns leave. */
   class?: string;
 };
 
@@ -45,6 +54,7 @@ function searchText(event: DevtoolsEvent): string {
 
 function EventRow(props: {
   event: DevtoolsEvent;
+  name?: NameColumn;
   columns: EventColumn[];
   open: boolean;
   onToggle: () => void;
@@ -93,7 +103,9 @@ function EventRow(props: {
         >
           {props.event.level}
         </span>
-        <span class="min-w-0 flex-1 truncate">{props.event.name}</span>
+        <span class={cn('min-w-0 flex-1 truncate', props.name?.class)}>
+          {props.event.name}
+        </span>
         <For each={props.columns}>
           {(column) => (
             <span class={cn('w-16 shrink-0 truncate', column.class)}>
@@ -112,11 +124,13 @@ function EventRow(props: {
 /**
  * The events of one source, newest first: the buffered ones, then each new
  * one as it is reported. Pause holds the view; the events that arrive
- * meanwhile show on Resume. Clear empties the view, not the source's buffer.
+ * meanwhile show on Resume. Clear empties the view, not the source's buffer:
+ * a tab whose source can empty its buffer does that in `onClear`.
  */
 export function EventTable(props: {
   client: DevtoolsClient;
   source: string;
+  name?: NameColumn;
   columns?: EventColumn[];
   /** Called with the event of a clicked row. The click also shows its `data`. */
   onSelect?: (event: DevtoolsEvent) => void;
@@ -124,6 +138,12 @@ export function EventTable(props: {
   marked?: (event: DevtoolsEvent) => boolean;
   /** With it, only the events that it accepts show. */
   filter?: (event: DevtoolsEvent) => boolean;
+  /**
+   * More controls for the toolbar. `rows` is what the filters let through,
+   * newest first.
+   */
+  toolbar?: (rows: Accessor<DevtoolsEvent[]>) => JSX.Element;
+  onClear?: () => void;
 }) {
   const [events, setEvents] = createSignal<DevtoolsEvent[]>([]);
   const [view, setView] = createStore({
@@ -186,6 +206,7 @@ export function EventTable(props: {
     setEvents([]);
     setView('open', reconcile({}));
     setScrolled(false);
+    props.onClear?.();
   };
 
   return (
@@ -231,11 +252,14 @@ export function EventTable(props: {
         <Button variant="ghost" size="xs" onClick={clear}>
           Clear
         </Button>
+        {props.toolbar?.(rows)}
       </div>
       <div class="flex shrink-0 gap-2 border-b border-edge-muted px-2 py-0.5 pl-7 text-ink-muted">
         <span class="w-24 shrink-0">Time</span>
         <span class="w-10 shrink-0">Level</span>
-        <span class="min-w-0 flex-1">Name</span>
+        <span class={cn('min-w-0 flex-1', props.name?.class)}>
+          {props.name?.header ?? 'Name'}
+        </span>
         <For each={props.columns}>
           {(column) => (
             <span class={cn('w-16 shrink-0 truncate', column.class)}>
@@ -263,6 +287,7 @@ export function EventTable(props: {
             {(event) => (
               <EventRow
                 event={event}
+                name={props.name}
                 columns={props.columns ?? []}
                 open={view.open[event.seq] ?? false}
                 onToggle={() => setView('open', event.seq, (open) => !open)}
