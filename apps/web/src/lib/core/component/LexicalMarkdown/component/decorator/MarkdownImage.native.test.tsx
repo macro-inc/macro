@@ -2,7 +2,7 @@
  * @vitest-environment jsdom
  */
 
-import { render, waitFor } from '@solidjs/testing-library';
+import { render, waitFor, within } from '@solidjs/testing-library';
 import { createSignal } from 'solid-js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
@@ -212,6 +212,23 @@ describe('markdown images among text and in links', () => {
     const blockBox = loaded(block.container, 1600, 400);
     expect(blockBox.style.width).toBe('100%');
     expect(blockBox.style.maxWidth).toBe('1600px');
+  });
+
+  it('is an image to assistive tech, named by its alt text when it has one', () => {
+    const named = render(() => (
+      <MarkdownImage {...unsetMedia} key="a" url={GIF} alt="Harbour map" />
+    ));
+    loaded(named.container, 400, 200);
+    expect(
+      within(named.container).getByRole('img', { name: 'Harbour map' })
+    ).toBeTruthy();
+
+    // An uploaded picture has no alt text: it is content, not decoration.
+    const upload = render(() => (
+      <MarkdownImage {...unsetMedia} key="b" url={GIF} alt="" />
+    ));
+    loaded(upload.container, 400, 200);
+    expect(within(upload.container).getByRole('img')).toBeTruthy();
   });
 
   it('takes at most the width it is capped to, as in a table cell', () => {

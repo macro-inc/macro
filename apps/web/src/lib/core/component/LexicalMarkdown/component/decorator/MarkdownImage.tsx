@@ -430,7 +430,9 @@ export function MarkdownImage(
             }
           }}
           ref={imageRef}
-          alt={props.alt}
+          // Uploaded pictures have no alt text, and an empty alt would mark
+          // them decorative, hidden from screen readers.
+          alt={props.alt || undefined}
           src={shownUrl()}
           style={{
             width: effectiveDims()[0] ? '100%' : 'auto',
