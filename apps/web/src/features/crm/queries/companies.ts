@@ -45,6 +45,7 @@ import type {
 } from './dependencies';
 import { crmKeys } from './keys';
 import { inputCanIncludeCrm, inputCanIncludeCrmContacts } from './list-refresh';
+import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
 import {
   updateVisibilityDetails,
   visibilityDetailsFilter,
@@ -296,7 +297,7 @@ export function useSetCompanyNameMutation(deps: CrmCreateDependencies) {
       },
       onSuccess: (_data, { companyId }) =>
         refreshContactDetailsOfCompany(deps.client, companyId),
-      onSettled: async (outcome, _err, { companyId }, context) => {
+      onSettled: async (outcome, err, { companyId }, context) => {
         if (!context?.canCache()) return;
         await invalidateCachedCrmContacts();
         return Promise.all([
@@ -304,6 +305,12 @@ export function useSetCompanyNameMutation(deps: CrmCreateDependencies) {
             queryKey: crmKeys.company(companyId).queryKey,
           }),
           deps.client.invalidateQueries({ queryKey: soupKeys._def }),
+          !err &&
+            invalidatePipelineRecordQueries(
+              deps.client,
+              [companyId],
+              context.canCache
+            ),
           outcome && refreshCrmCompanyEditLists(deps.hasLiveCache(), outcome),
         ]);
       },
@@ -388,6 +395,7 @@ async function editCompanyDomain(
           queryKey: crmKeys.companyContacts(companyId).queryKey,
         }),
         deps.client.invalidateQueries({ queryKey: soupKeys._def }),
+        invalidatePipelineRecordQueries(deps.client, [companyId], canCache),
         refreshCrmCompanyEditLists(deps.hasLiveCache(), outcome),
       ])
     );

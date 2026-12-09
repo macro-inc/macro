@@ -233,3 +233,54 @@ it.each(['email', 'company'] as const)(
     client.clear();
   }
 );
+
+it('invalidates pipeline rows and the edited contact preview after an email change without touching schemas or unrelated previews', async () => {
+  const client = new QueryClient({
+    defaultOptions: { queries: { staleTime: Infinity } },
+  });
+  const after = {
+    ...before,
+    email: 'aardvark@example.com',
+    updatedAt: '2026-10-02',
+  };
+  const pipelineRows = [
+    'crm',
+    'pipeline',
+    'pipe-1',
+    'database-editor',
+    'table-1',
+    'rows',
+    { filter: null, sort: [{ column: 'col-1', direction: 'ascending' }] },
+  ] as const;
+  const pipelineSchema = [
+    'crm',
+    'pipeline',
+    'pipe-1',
+    'database-editor',
+    'table-1',
+    'schema',
+  ] as const;
+  const ownPreview = crmKeys.pipelineRecordPreview(
+    'pipe-1',
+    before.id
+  ).queryKey;
+  const otherPreview = crmKeys.pipelineRecordPreview(
+    'pipe-1',
+    'contact-2'
+  ).queryKey;
+
+  client.setQueryData(crmKeys.contact(before.id).queryKey, before);
+  client.setQueryData(pipelineRows, { rows: [], version: 1 });
+  client.setQueryData(pipelineSchema, { id: 'table-1' });
+  client.setQueryData(ownPreview, { id: before.id, name: before.email });
+  client.setQueryData(otherPreview, { id: 'contact-2', name: 'Other' });
+
+  const deps = { client, storage: {} } as unknown as CrmRecordDependencies;
+  await editContact(deps, before, 'email', async () => ok(after));
+
+  expect(client.getQueryState(pipelineRows)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(ownPreview)?.isInvalidated).toBe(true);
+  expect(client.getQueryState(pipelineSchema)?.isInvalidated).toBe(false);
+  expect(client.getQueryState(otherPreview)?.isInvalidated).toBe(false);
+  client.clear();
+});

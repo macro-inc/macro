@@ -18,6 +18,7 @@ import {
 import type { CrmRecordDependencies } from './dependencies';
 import { crmKeys } from './keys';
 import { inputCanIncludeCrmContacts } from './list-refresh';
+import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
 import { visibilityQueryFilter } from './visibility-refresh';
 
 export async function editContact(
@@ -88,6 +89,12 @@ export async function editContact(
               refetchType: 'active',
               predicate: details,
             }),
+            field === 'email' &&
+              invalidatePipelineRecordQueries(
+                deps.client,
+                [contact.id],
+                cache.isCurrent
+              ),
           ])
         );
         if (!authoritative || !cache.isCurrent()) return;

@@ -8,6 +8,7 @@ import {
   patchCompanyContacts,
 } from './company-contacts';
 import { crmKeys } from './keys';
+import { invalidatePipelineRecordQueries } from './pipeline-record-previews';
 
 export type CrmVisibilityChange = {
   kind: 'company' | 'contact';
@@ -103,6 +104,7 @@ export async function updateVisibilityDetails(
   client.setQueriesData({ predicate: visibilityQueryFilter(change) }, (data) =>
     patchVisibilitySnapshot(data, change)
   );
+  const affectedRecordIds = new Set<string>([change.id]);
   const patchContact = (contact: CrmContactDetailResponse | undefined) => {
     if (!contact) return contact;
     if (
@@ -111,6 +113,7 @@ export async function updateVisibilityDetails(
         : contact.companyId !== change.id
     )
       return contact;
+    affectedRecordIds.add(contact.id);
     // The detail's company summary carries the company's own flag.
     if (change.kind === 'company' && contact.company?.id === change.id)
       return {
@@ -136,13 +139,16 @@ export async function updateVisibilityDetails(
       const contacts = company.contacts.map(
         (contact) => patchContact(contact)!
       );
-      if (change.kind === 'company' && company.id === change.id)
+      if (change.kind === 'company' && company.id === change.id) {
+        for (const contact of company.contacts)
+          affectedRecordIds.add(contact.id);
         return {
           ...company,
           contacts,
           hidden: change.hidden,
           emailSync: change.hidden ? false : company.emailSync,
         };
+      }
       return contacts.some(
         (contact, index) => contact !== company.contacts[index]
       )
@@ -150,6 +156,8 @@ export async function updateVisibilityDetails(
         : company;
     }
   );
+  await invalidatePipelineRecordQueries(client, affectedRecordIds, isCurrent);
+  if (!isCurrent()) return;
   if (change.kind === 'company' && !change.hidden) {
     const keys: (readonly unknown[])[] = [
       propertiesKeys.entity({ entityType: 'COMPANY', entityId: change.id })

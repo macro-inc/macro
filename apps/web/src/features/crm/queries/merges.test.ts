@@ -496,3 +496,41 @@ it('commits people merged with the companies, and reads them again after', async
   );
   expect(client.getQueryState(merged)).toBeUndefined();
 });
+
+it('invalidates pipeline rows and record previews for both merged source and survivor after a merge', async () => {
+  effects.commit.mockResolvedValue(committed('kept', ['old']));
+  const pipelineRows = [
+    'crm',
+    'pipeline',
+    'pipe-1',
+    'database-editor',
+    'table-1',
+    'rows',
+    { filter: null, sort: [{ column: 'col-1', direction: 'ascending' }] },
+  ] as const;
+  const survivorPreview = crmKeys.pipelineRecordPreview(
+    'pipe-1',
+    'kept'
+  ).queryKey;
+  const retiredPreview = crmKeys.pipelineRecordPreview(
+    'pipe-1',
+    'old'
+  ).queryKey;
+  client.setQueryData(pipelineRows, { rows: [], version: 1 });
+  client.setQueryData(survivorPreview, { id: 'kept', name: 'Before' });
+  client.setQueryData(retiredPreview, { id: 'old', name: 'Old' });
+
+  await commandsWith({}).commit({
+    survivorId: 'kept',
+    sourceIds: ['old'],
+    revision: 'r',
+    requestKey: 'key',
+    sharingRules: 'keep',
+  });
+
+  await vi.waitFor(() => {
+    expect(client.getQueryState(pipelineRows)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(survivorPreview)?.isInvalidated).toBe(true);
+    expect(client.getQueryState(retiredPreview)?.isInvalidated).toBe(true);
+  });
+});
