@@ -518,8 +518,10 @@ the shimmer.
   (**New agent** until named) and "Not added yet". Add replaces the creator
   with the agent's DM in the same pane, and the row then opens that DM until
   the teammate's own row has it. The draft is UI state only, never saved:
-  leaving the creator without Add ends it and its row, so does the row's X
-  (**Dismiss <name>**), and a reload shows the Agents view without it.
+  leaving the creator without Add ends it and its row, so do the creator's
+  **Close** (`X`), **Cancel**, Escape, clicking outside its card, or the
+  sidebar row's X (**Dismiss <name>**), and view restoration never captures an
+  unsaved draft URL.
   Opening the creator closes a teammate's screen split left open beside the
   last DM. The section's count leaves out agents not added yet. On a
   phone the section heads the Agents list and its rows and `+` open the DM,

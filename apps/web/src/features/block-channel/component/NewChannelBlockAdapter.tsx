@@ -430,7 +430,13 @@ function AgentDraftBlock(props: { draftId: string }) {
   // A temporary id this tab didn't open (a reload, a restored layout) has no
   // creator behind it.
   if (!agentDraft(props.draftId)) {
-    onMount(() => panel.handle.close());
+    onMount(() => {
+      if (panel.handle.canGoBack()) {
+        panel.handle.goBack();
+      } else {
+        panel.handle.close();
+      }
+    });
     return null;
   }
 

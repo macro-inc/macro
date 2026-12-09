@@ -16,6 +16,10 @@ export function CreatorFooter(props: {
   onBack: () => void;
   /** Back is off while adding, and once the agent was added. */
   canGoBack: boolean;
+  /** Dismisses the creator from the first step. */
+  onCancel?: () => void;
+  /** False only while an Add request is in flight. */
+  canDismiss?: boolean;
   /** Says which step this is; off where the header already says it. */
   showStep: boolean;
 }) {
@@ -39,7 +43,23 @@ export function CreatorFooter(props: {
         </Show>
       </div>
       <div class="flex shrink-0 items-center gap-2">
-        <Show when={stepNumber(props.step) > 1}>
+        <Show
+          when={stepNumber(props.step) > 1}
+          fallback={
+            <Show when={props.onCancel}>
+              {(cancel) => (
+                <Button
+                  type="button"
+                  variant="ghost"
+                  disabled={props.canDismiss === false}
+                  onClick={() => cancel()()}
+                >
+                  {t('agentCreator.cancel')}
+                </Button>
+              )}
+            </Show>
+          }
+        >
           <Button
             type="button"
             variant="ghost"

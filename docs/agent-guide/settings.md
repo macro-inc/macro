@@ -314,13 +314,16 @@ people invite dialog. **Invite Agent** and **Invite agents** open the agent
 creator (`features/agent-creator`) as a DM with the agent being invited, in
 the Agents view in the pane they were pressed in: a channel under a
 temporary `agent-draft-` id kept only in that tab's memory while the creator
-is open (leaving it without Add, the row's X, or a reload ends it). The DM's header shows the agent's face and name as they
+is open (dismissing it via **Close** (`X`), **Cancel**, Escape, clicking
+outside its card, the sidebar row's X, leaving without Add, or a reload ends
+it). The DM's header shows the agent's face and name as they
 are typed (**New agent** until named), the Agents sidebar shows the same row
 at the top of its **Agents** section, and the teammate sidebar sits beside it from the start with the face, role
 and "Not added yet". Where the conversation will be, the agent's face and
 name sit over one compact card: a step list (**Name**, **Face**, **Role**,
-**Personality**, **Confirm**), the current step, and "Pay as it works",
-"Step n of 5", **Back**, **Next** / **Add agent**. The card is as tall as
+**Personality**, **Confirm**) with a **Close** (`X`) button, the current step,
+and "Pay as it works", "Step n of 5", **Cancel** / **Back**, **Next** / **Add
+agent**. The card is as tall as
 its tallest step on every step, so the footer stays put; shorter steps sit at
 the top.
 

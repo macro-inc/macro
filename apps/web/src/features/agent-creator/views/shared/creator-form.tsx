@@ -35,6 +35,8 @@ export function CreatorForm(props: {
   model: AgentCreatorModel;
   /** The footer says the step (desktop); a phone's header says it instead. */
   footerShowsStep: boolean;
+  onCancel?: () => void;
+  canDismiss?: boolean;
   layout: (parts: { body: JSX.Element; footer: JSX.Element }) => JSX.Element;
 }) {
   const creator = () => props.model.creator;
@@ -128,6 +130,8 @@ export function CreatorForm(props: {
       busy={creator().busy()}
       onBack={creator().back}
       canGoBack={creator().canGoBack()}
+      onCancel={props.onCancel}
+      canDismiss={props.canDismiss}
       showStep={props.footerShowsStep}
     />
   );

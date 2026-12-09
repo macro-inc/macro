@@ -18,3 +18,11 @@ export type AddState =
   | { kind: 'no_computer' }
   | { kind: 'added'; agent: TeamAgent }
   | { kind: 'refused'; reason: AddRefusal };
+
+/**
+ * Whether the creator can be dismissed right now: blocked only while an Add
+ * request is in flight, so errors or post-add failures never strand the user.
+ */
+export function canDismissAgentCreator(addState: AddState): boolean {
+  return addState.kind !== 'adding';
+}

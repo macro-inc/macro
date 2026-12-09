@@ -52,6 +52,7 @@ export function DesktopTeammateSidebar(props: {
             class="absolute inset-0 z-split-panel-chrome flex justify-end"
             onKeyDown={(event) => {
               if (event.key !== 'Escape' || event.defaultPrevented) return;
+              event.preventDefault();
               event.stopPropagation();
               sidebar.setOpen(false);
             }}
