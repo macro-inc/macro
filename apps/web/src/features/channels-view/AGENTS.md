@@ -37,6 +37,8 @@ projections, and routed conversation detail.
   it only when already joined).
 - Give `rail/next/` section rows a scroll root only once `section-rows-scroll.ts`
   reads their start (the virtualizer holds their height): a guessed start mounts rows it drops.
+- Cache writes re-emit equal copies: keep rail values stable with memo `equals`, `keepEqualItems` and
+  `keepUnchangedRows`/`Sections`; rows read narrow memos, never maps that change with every message.
 
 ## Checks
 
