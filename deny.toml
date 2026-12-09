@@ -262,6 +262,7 @@ deny = [
     "graphql_email",             # Unavailable-thread warning field and span tests only
     "graphql_entity_mutation",   # Batch failure span field tests only
     "graphql_initiative",        # DataLoader batch span parenting tests only (dev-dependency)
+    "hosted_runtimes_cli",       # Image upgrades emit only CLI diagnostics to stderr
     "harnessd",                  # stdout is the harnessd protocol channel and the computer has no OTLP agent; standalone stderr logging, like macrod
     "imap_engine_core",          # Span tests in the engine fakes it shares with imap_engine_outbound (test-utils only)
     "imap_engine_outbound",      # SMTP outcome/attempt span tests only (dev-dependency)
