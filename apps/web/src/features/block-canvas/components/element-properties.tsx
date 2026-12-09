@@ -2,7 +2,7 @@ import CopyIcon from '@icon/system/regular/copy.svg';
 import TextT from '@icon/system/regular/text-t.svg';
 import TrashIcon from '@icon/system/regular/trash.svg';
 import { Button, Input } from '@ui';
-import { For, type JSX, Show } from 'solid-js';
+import { For, Show } from 'solid-js';
 import {
   type PickedElement,
   type SourceElement,
@@ -495,28 +495,5 @@ export function ElementProperties(props: ElementPropertiesProps) {
         </InspectorSection>
       </Show>
     </div>
-  );
-}
-
-/** The whole source, to edit by hand. */
-export function ArtifactSourceField(props: {
-  label: string;
-  html: string;
-  maxLength: number;
-  onChange: (html: string) => void;
-}): JSX.Element {
-  return (
-    <InspectorSection title="Advanced">
-      <InspectorField label={props.label}>
-        <textarea
-          class="h-48 w-full resize-y rounded border border-edge-muted bg-panel px-2 py-1 font-mono text-[10px] text-ink outline-none focus:border-edge-focus"
-          aria-label={props.label}
-          spellcheck={false}
-          maxLength={props.maxLength}
-          value={props.html}
-          onChange={(event) => props.onChange(event.currentTarget.value)}
-        />
-      </InspectorField>
-    </InspectorSection>
   );
 }

@@ -16,10 +16,7 @@ import Shapes from '@icon/system/regular/shapes.svg';
 import SidebarSimple from '@icon/system/regular/sidebar-simple.svg';
 import TableIcon from '@icon/system/regular/table.svg';
 import TextT from '@icon/system/regular/text-t.svg';
-import {
-  ARTIFACT_HTML_MAX_LENGTH,
-  type GraphicsEditor,
-} from '@macro-inc/graphics';
+import type { GraphicsEditor } from '@macro-inc/graphics';
 import { Button, ButtonGroup, Dropdown } from '@ui';
 import {
   createMemo,
@@ -34,10 +31,7 @@ import {
   type CanvasMode,
   CanvasModeTabs,
 } from '../components/canvas-mode-tabs';
-import {
-  ArtifactSourceField,
-  ElementProperties,
-} from '../components/element-properties';
+import { ElementProperties } from '../components/element-properties';
 import { InspectorColorField } from '../components/inspector-color-field';
 import { InspectorField } from '../components/inspector-field';
 import { InspectorSection } from '../components/inspector-section';
@@ -630,16 +624,6 @@ export function SlidesView(props: {
                     />
                   );
                 }}
-              </Show>
-              <Show when={slides.current()}>
-                {(item) => (
-                  <ArtifactSourceField
-                    label="Slide HTML"
-                    html={item().geometry.html}
-                    maxLength={ARTIFACT_HTML_MAX_LENGTH}
-                    onChange={editing.replaceSource}
-                  />
-                )}
               </Show>
             </aside>
           </Show>

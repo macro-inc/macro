@@ -206,11 +206,6 @@ export function CanvasNextEditor(props: {
       value={{
         library: artifactLibrary,
         // Read when used, so a change of access while open takes effect.
-        get edit() {
-          return backend && props.canEdit && !props.isEmbedded
-            ? backend.artifactLibrary.edit
-            : undefined;
-        },
         get editWith() {
           if (!backend || !props.canEdit || props.isEmbedded) return undefined;
           return (

@@ -31,21 +31,6 @@ test('runs an artifact, passes input only while interacting', async ({
   await expect(frame).toHaveCSS('pointer-events', 'none');
 });
 
-test('edits an artifact from the inspector', async ({ page }) => {
-  await page.goto('/artifact.html?edit');
-  await frameFor(page, 'First').waitFor();
-  await page.mouse.click(200, 150);
-
-  const html = page.getByLabel('Artifact HTML');
-  await expect(html).toBeVisible();
-  await html.fill('<p id="edited">Edited</p>');
-  await html.blur();
-
-  await expect(
-    frameFor(page, 'First').contentFrame().locator('#edited')
-  ).toHaveText('Edited');
-});
-
 test('presents artifacts in order, with keys working from inside a frame', async ({
   page,
 }) => {
@@ -124,7 +109,7 @@ test('double-clicking a selected artifact starts interacting', async ({
   const frame = frameFor(page, 'First');
   await frame.waitFor();
   await page.mouse.click(200, 150);
-  await expect(page.getByLabel('Artifact HTML')).toBeVisible();
+  await expect(page.getByRole('region', { name: 'Artifact' })).toBeVisible();
 
   await page.mouse.dblclick(200, 150);
   await expect(frame).toHaveCSS('pointer-events', 'auto');

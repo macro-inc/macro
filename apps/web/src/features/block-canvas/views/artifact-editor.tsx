@@ -5,17 +5,13 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import Undo from '@icon/system/regular/arrow-u-up-left.svg';
 import Redo from '@icon/system/regular/arrow-u-up-right.svg';
 import {
-  ARTIFACT_HTML_MAX_LENGTH,
   type ArtifactContent,
   type GraphicsEditor,
   setArtifactCommand,
 } from '@macro-inc/graphics';
 import { Button } from '@ui';
 import { createMemo, createSignal, onCleanup, onMount, Show } from 'solid-js';
-import {
-  ArtifactSourceField,
-  ElementProperties,
-} from '../components/element-properties';
+import { ElementProperties } from '../components/element-properties';
 import { useArtifactLibrary } from '../context/artifact-library';
 import { staticImageReference } from '../core/artifact-document';
 import {
@@ -263,12 +259,6 @@ export function ArtifactEditor(props: {
                   );
                 }}
               </Show>
-              <ArtifactSourceField
-                label="HTML"
-                html={current().geometry.html}
-                maxLength={ARTIFACT_HTML_MAX_LENGTH}
-                onChange={editing.replaceSource}
-              />
             </aside>
           </div>
         </div>

@@ -18,11 +18,9 @@ export interface ArtifactImageStore extends ArtifactImages {
 
 export const ArtifactLibraryContext = createContext<{
   library: Accessor<ArtifactLibrary>;
-  /** Absent for viewers and for canvases that are not shared. */
-  edit?: (edit: ArtifactLibraryEdit) => void;
   /**
    * Makes a change to the scene with these library edits in the same step of
-   * history. Absent where `edit` is.
+   * history. Absent for viewers and for canvases that are not shared.
    */
   editWith?: (
     edits: readonly ArtifactLibraryEdit[],

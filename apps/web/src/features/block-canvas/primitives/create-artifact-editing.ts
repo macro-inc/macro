@@ -463,11 +463,6 @@ export function createArtifactEditing(options: {
         styles: {},
       });
     },
-    /** The whole source, as the person wrote it. */
-    replaceSource(html: string) {
-      const item = options.item();
-      if (item) write(item, html, false);
-    },
     /** Bold, italic and the like, on the text being typed. */
     format: (command: string, value?: string) =>
       send({ format: command, value }),
