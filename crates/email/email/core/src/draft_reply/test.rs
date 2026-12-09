@@ -764,3 +764,70 @@ async fn rewrite_requires_rollout_and_thread_ownership_and_rejects_oversized_inp
         assert!(h.writer.requests.lock().unwrap().is_empty());
     }
 }
+
+#[tokio::test]
+async fn an_additional_inbox_thread_replies_from_its_inbox_using_the_callers_settings() {
+    let additional_link = Uuid::from_u128(42);
+    let additional_thread = ReplyThread {
+        thread_id: Uuid::from_u128(1),
+        link_id: additional_link,
+        owner_email: "support@example.com".to_owned(),
+        subject: Some("Order status".to_owned()),
+        has_unsent_draft: false,
+        messages: vec![ReplyThreadMessage {
+            id: Uuid::from_u128(11),
+            from_owner: false,
+            from: Some(address("customer@example.com", Some("Customer"))),
+            to: vec![
+                address("support@example.com", None),
+                address("teammate@example.com", Some("Teammate")),
+            ],
+            cc: vec![address("ops@example.com", None)],
+            written_at: at(30),
+            text: "Any update?".to_owned(),
+        }],
+    };
+    let store = Store {
+        thread: Some(additional_thread),
+        settings: DraftReplySettings {
+            click_model: model(MODEL),
+            ahead_enabled: false,
+            ahead_model: None,
+        },
+        ..Store::default()
+    };
+    let h = harness(store, Writer::default(), Saver::default(), true);
+
+    let outcome = h
+        .service
+        .draft(
+            user(),
+            Uuid::from_u128(1),
+            DraftReplyTrigger::Click,
+            at(30),
+            DraftReplyInput {
+                instruction: Some("Say it ships tomorrow".to_owned()),
+                current_draft: None,
+            },
+        )
+        .await
+        .unwrap();
+
+    assert!(matches!(outcome, DraftReplyOutcome::Created(_)));
+    let saved = h.saver.saved.lock().unwrap();
+    assert_eq!(saved[0].link_id, additional_link);
+    assert_eq!(
+        saved[0].to,
+        [address("customer@example.com", Some("Customer"))]
+    );
+    assert_eq!(
+        saved[0].cc,
+        [
+            address("teammate@example.com", Some("Teammate")),
+            address("ops@example.com", None),
+        ],
+        "the additional inbox's own address is omitted from Cc"
+    );
+    assert_eq!(h.store.lock().unwrap().claims[0].link_id, additional_link);
+    assert_eq!(h.writer.requests.lock().unwrap()[0].model, model(MODEL));
+}
