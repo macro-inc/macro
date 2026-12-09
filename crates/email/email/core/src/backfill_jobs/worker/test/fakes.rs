@@ -29,6 +29,9 @@ pub(super) struct State {
     pub faults: HashSet<&'static str>,
     pub job: Option<BackfillJob>,
     pub link: Option<Link>,
+    pub owner_links: Option<Vec<Uuid>>,
+    pub orphaned_shared_links: Vec<(Uuid, i64)>,
+    pub depopulated_links: Vec<Uuid>,
     pub team: Option<Uuid>,
     pub consent: bool,
     pub policy_page: Option<EmailPolicyHistoryPage>,
@@ -56,6 +59,9 @@ impl Default for State {
             faults: HashSet::new(),
             job: Some(job()),
             link: Some(link()),
+            owner_links: None,
+            orphaned_shared_links: vec![],
+            depopulated_links: vec![],
             team: Some(TEAM),
             consent: true,
             policy_page: None,
@@ -278,6 +284,19 @@ impl BackfillRepository for Fake {
         assert_eq!(email, "owner@example.com");
         self.call("link_by_email")?;
         Ok(self.0.lock().unwrap().link.clone())
+    }
+    async fn link_ids_for_owner(&self, owner: &str, email: &str) -> Result<Vec<Uuid>, Error> {
+        let owner_links = self.0.lock().unwrap().owner_links.clone();
+        if let Some(ids) = owner_links {
+            assert_eq!(owner, "macro|owner@example.com");
+            self.call("link_ids_for_owner")?;
+            return Ok(ids);
+        }
+        Ok(self
+            .link_by_email(owner, email)
+            .await?
+            .map(|l| vec![l.id])
+            .unwrap_or_default())
     }
     async fn attachment_document(&self, id: Uuid, _: Uuid) -> Result<Option<String>, Error> {
         assert_eq!(id, LINK);
@@ -650,7 +669,33 @@ impl BackfillCrm for Fake {
     }
     async fn depopulate_link_in_team(&self, team: &Uuid, link: &Uuid) -> Result<(), CrmError> {
         assert_eq!(*team, TEAM);
-        assert_eq!(*link, LINK);
+        if self.0.lock().unwrap().owner_links.is_none()
+            && self.0.lock().unwrap().orphaned_shared_links.is_empty()
+        {
+            assert_eq!(*link, LINK);
+        }
+        self.0.lock().unwrap().depopulated_links.push(*link);
+        self.crm_call("depopulate_link")
+    }
+    async fn revoke_orphaned_shared_inboxes_in_team(
+        &self,
+        team: &Uuid,
+    ) -> Result<Vec<(Uuid, i64)>, CrmError> {
+        assert_eq!(*team, TEAM);
+        let links = self.0.lock().unwrap().orphaned_shared_links.clone();
+        if !links.is_empty() {
+            self.crm_call("revoke_orphaned_shared")?;
+        }
+        Ok(links)
+    }
+    async fn depopulate_orphaned_link_in_team(
+        &self,
+        team: &Uuid,
+        link: &Uuid,
+        _token: i64,
+    ) -> Result<(), CrmError> {
+        assert_eq!(*team, TEAM);
+        self.0.lock().unwrap().depopulated_links.push(*link);
         self.crm_call("depopulate_link")
     }
 }

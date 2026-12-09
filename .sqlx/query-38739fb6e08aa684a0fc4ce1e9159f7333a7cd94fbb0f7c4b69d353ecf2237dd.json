@@ -1,0 +1,41 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT link_id, user_id, owner_kind, policy_version\n                           FROM crm_email_consent\n                           WHERE team_id = $1 AND link_id = $2\n                           FOR NO KEY UPDATE",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "owner_kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "policy_version",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "38739fb6e08aa684a0fc4ce1e9159f7333a7cd94fbb0f7c4b69d353ecf2237dd"
+}

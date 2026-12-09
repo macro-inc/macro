@@ -638,6 +638,30 @@ pub trait CompaniesRepository:
         macro_id: &str,
     ) -> impl Future<Output = Result<Option<uuid::Uuid>, CrmError>> + Send;
 
+    /// Revokes any enrolled promoted shared inbox in `team_id` that no longer
+    /// has a connected team delegate (`macro_user_links` + `team_user`) and
+    /// returns every `(link_id, token)` queued in `crm_email_teardown_queue`
+    /// (including promoted former-secondary member links) for fenced teardown.
+    fn revoke_orphaned_shared_inboxes_in_team(
+        &self,
+        _team_id: &uuid::Uuid,
+    ) -> impl Future<Output = Result<Vec<(uuid::Uuid, i64)>, CrmError>> + Send {
+        async { Ok(Vec::new()) }
+    }
+
+    /// Guarded orphan-teardown entry point: verifies under `email_links FOR NO KEY UPDATE`
+    /// that `(team_id, link_id)` still matches `token` in `crm_email_teardown_queue`
+    /// and has no active consent before deleting CRM records/sources, clearing
+    /// `WHERE token = $3` atomically on completion. Stale tokens no-op.
+    fn depopulate_orphaned_link_in_team(
+        &self,
+        team_id: &uuid::Uuid,
+        link_id: &uuid::Uuid,
+        _token: i64,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send {
+        self.depopulate_link_in_team(team_id, link_id)
+    }
+
     /// Legacy company exclusion switch. False blocks email ingestion and CRM
     /// email access for all company domains, preserving company/contact rows.
     /// True clears exact team exclusions and schedules consenting mailboxes

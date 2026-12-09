@@ -29,6 +29,7 @@ fn mailbox(owner: &str, sharing: bool) -> SharedMailbox {
         email: "member@example.com".into(),
         user_id: owner.into(),
         sharing,
+        is_shared_inbox: false,
     }
 }
 

@@ -3,6 +3,7 @@
 use super::{
     auth::CrmTeamReceipt,
     email_policy::{EmailPolicyAudit, EmailPolicyTransaction},
+    email_privacy::{EmailConsentOwnerKind, EmailMailboxTarget},
     email_rules::{EmailContributionMode, EmailInclusionRule, EmailPolicyActorKind, EmailRuleSet},
     model::CrmError,
 };
@@ -40,11 +41,52 @@ pub enum EmailPolicyToken {
     },
 }
 
+/// Resolved mailbox scope for policy inspection, authoring, history and previews.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct EmailMailboxScope {
+    /// Consent owner stored in `crm_email_consent.user_id` (`member` user_id or `shared` macro_id).
+    pub owner_id: String,
+    /// Member mailbox vs promoted shared inbox.
+    pub owner_kind: EmailConsentOwnerKind,
+    /// Exact mailbox (`email_links.id`), or `None` for default primary lookup (member only).
+    pub link_id: Option<Uuid>,
+    /// Authenticated team member acting on this mailbox (recorded in audit & used for delegate checks).
+    pub actor_user_id: String,
+    /// Whether the actor holds a team admin or owner role.
+    pub actor_is_admin: bool,
+}
+
+impl EmailMailboxScope {
+    /// Default member primary scope when no `link_id` was specified.
+    pub fn member_primary(user: &str) -> Self {
+        Self {
+            owner_id: user.to_owned(),
+            owner_kind: EmailConsentOwnerKind::Member,
+            link_id: None,
+            actor_user_id: user.to_owned(),
+            actor_is_admin: false,
+        }
+    }
+
+    /// Construct a scope from a domain-resolved mailbox target and acting caller.
+    pub fn from_target(target: &EmailMailboxTarget, caller: &str, actor_is_admin: bool) -> Self {
+        Self {
+            owner_id: target.owner_id.clone(),
+            owner_kind: target.owner_kind,
+            link_id: Some(target.link_id),
+            actor_user_id: caller.to_owned(),
+            actor_is_admin,
+        }
+    }
+}
+
 /// Storage facts read in one snapshot, including a token for legacy state.
 #[derive(Debug, Clone)]
 pub struct EmailPolicyObservation {
     /// Exact consent mailbox, or the connected primary before first consent.
     pub link_id: Option<Uuid>,
+    /// Member mailbox vs promoted shared inbox.
+    pub owner_kind: EmailConsentOwnerKind,
     /// Own mailbox address for contribution controls, never another mailbox.
     pub mailbox_email: Option<String>,
     /// Current stored mode, including a withdrawn selected definition.
@@ -72,7 +114,9 @@ pub struct EmailPolicyView {
     pub authoring_available: bool,
     /// Exact mailbox represented by the consent or prospective first grant.
     pub link_id: Option<Uuid>,
-    /// The caller's mailbox address.
+    /// Member mailbox vs promoted shared inbox.
+    pub owner_kind: EmailConsentOwnerKind,
+    /// The mailbox address.
     pub mailbox_email: Option<String>,
     /// Current scope of contribution.
     pub mode: EmailContributionMode,
@@ -82,7 +126,7 @@ pub struct EmailPolicyView {
     pub token: Option<EmailPolicyToken>,
     /// Active immutable definition revision.
     pub revision: Option<i64>,
-    /// The member's own definition; references continue to resolve live.
+    /// The definition; references continue to resolve live.
     pub rules: Option<EmailRuleSet>,
     /// Explain whole-thread sharing, live targets and overriding exclusions.
     pub effect: String,
@@ -162,6 +206,9 @@ pub struct EmailPolicyCommand {
     pub if_policy: EmailPolicyToken,
     /// One UUID per intended operation, reused only for its retries.
     pub request_id: Uuid,
+    /// Optional mailbox target; omit to target the caller's primary mailbox.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub link_id: Option<Uuid>,
     /// The explicit sharing operation.
     pub change: EmailPolicyChange,
 }
@@ -274,30 +321,67 @@ pub trait EmailPolicyAuthoringTransaction: EmailPolicyTransaction {
 pub trait EmailPolicyAuthoringRepository: Clone + Send + Sync + 'static {
     /// Consent and mutation metadata share one transaction.
     type Authoring: EmailPolicyAuthoringTransaction;
-    /// One read-only snapshot; absent membership is refused.
+    /// One read-only snapshot for the resolved mailbox scope; absent membership is refused.
+    fn inspect_email_policy_scoped(
+        &self,
+        team: Uuid,
+        scope: &EmailMailboxScope,
+    ) -> impl Future<Output = Result<EmailPolicyObservation, CrmError>> + Send;
+    /// Convenience wrapper for the member's default primary mailbox.
     fn inspect_email_policy(
         &self,
         team: Uuid,
         user: &str,
-    ) -> impl Future<Output = Result<EmailPolicyObservation, CrmError>> + Send;
+    ) -> impl Future<Output = Result<EmailPolicyObservation, CrmError>> + Send {
+        let scope = EmailMailboxScope::member_primary(user);
+        async move { self.inspect_email_policy_scoped(team, &scope).await }
+    }
     /// A legacy token initializes only when it still matches; a modern row may
     /// open for a legacy retry, but only a recorded idempotency result may succeed.
+    fn open_email_policy_authoring_scoped(
+        &self,
+        team: Uuid,
+        scope: &EmailMailboxScope,
+        token: &EmailPolicyToken,
+        initialize_legacy: bool,
+    ) -> impl Future<Output = Result<Option<Self::Authoring>, CrmError>> + Send;
+    /// Convenience wrapper for the member's default primary mailbox.
     fn open_email_policy_authoring(
         &self,
         team: Uuid,
         user: &str,
         token: &EmailPolicyToken,
         initialize_legacy: bool,
-    ) -> impl Future<Output = Result<Option<Self::Authoring>, CrmError>> + Send;
-    /// Side-effect-free bounded validation against the exact owner mailbox.
+    ) -> impl Future<Output = Result<Option<Self::Authoring>, CrmError>> + Send {
+        let scope = EmailMailboxScope::member_primary(user);
+        async move {
+            self.open_email_policy_authoring_scoped(team, &scope, token, initialize_legacy)
+                .await
+        }
+    }
+    /// Side-effect-free bounded validation against the exact target mailbox.
+    fn email_rule_targets_scoped(
+        &self,
+        team: Uuid,
+        scope: &EmailMailboxScope,
+        link: Uuid,
+        rules: &[EmailInclusionRule],
+    ) -> impl Future<Output = Result<EmailRuleTargetFacts, CrmError>> + Send;
+    /// Convenience wrapper for the member's own mailbox.
     fn email_rule_targets(
         &self,
         team: Uuid,
         user: &str,
         link: Uuid,
         rules: &[EmailInclusionRule],
-    ) -> impl Future<Output = Result<EmailRuleTargetFacts, CrmError>> + Send;
-    /// Read-only resource admission, replacing this member in the team's scope.
+    ) -> impl Future<Output = Result<EmailRuleTargetFacts, CrmError>> + Send {
+        let scope = EmailMailboxScope::member_primary(user);
+        async move {
+            self.email_rule_targets_scoped(team, &scope, link, rules)
+                .await
+        }
+    }
+    /// Read-only resource admission, replacing this mailbox in the team's scope.
     /// Validation is not a reservation; mutation repeats it under the team lock.
     fn admit_email_rule_resources(
         &self,
@@ -306,33 +390,58 @@ pub trait EmailPolicyAuthoringRepository: Clone + Send + Sync + 'static {
         link: Uuid,
         rules: &[EmailInclusionRule],
     ) -> impl Future<Output = Result<(), CrmError>> + Send;
-    /// Fetch one owner definition by its full primary key.
+    /// Fetch one definition by its owner and revision, optionally filtered to a mailbox.
+    fn email_rule_revision_scoped(
+        &self,
+        team: Uuid,
+        scope: &EmailMailboxScope,
+        revision: i64,
+    ) -> impl Future<Output = Result<Option<EmailPolicyRevision>, CrmError>> + Send;
+    /// Convenience wrapper for the member's own revision.
     fn email_rule_revision(
         &self,
         team: Uuid,
         user: &str,
         revision: i64,
-    ) -> impl Future<Output = Result<Option<EmailPolicyRevision>, CrmError>> + Send;
+    ) -> impl Future<Output = Result<Option<EmailPolicyRevision>, CrmError>> + Send {
+        let scope = EmailMailboxScope::member_primary(user);
+        async move {
+            self.email_rule_revision_scoped(team, &scope, revision)
+                .await
+        }
+    }
     /// Read history without initializing consent identity.
+    fn email_policy_audit_scoped(
+        &self,
+        team: Uuid,
+        scope: &EmailMailboxScope,
+        before: Option<Uuid>,
+    ) -> impl Future<Output = Result<Vec<EmailPolicyAudit>, CrmError>> + Send;
+    /// Convenience wrapper for the member's own audit history.
     fn email_policy_audit(
         &self,
         team: Uuid,
         user: &str,
         before: Option<Uuid>,
-    ) -> impl Future<Output = Result<Vec<EmailPolicyAudit>, CrmError>> + Send;
+    ) -> impl Future<Output = Result<Vec<EmailPolicyAudit>, CrmError>> + Send {
+        let scope = EmailMailboxScope::member_primary(user);
+        async move { self.email_policy_audit_scoped(team, &scope, before).await }
+    }
 }
 
-/// Own-member operations remain available independently of CRM viewing access.
+/// Own-member and admin shared-inbox operations remain available independently of CRM viewing access.
 pub trait EmailPolicyService: Clone + Send + Sync + 'static {
     /// Read current state; never initialize or migrate on inspection.
     fn email_policy(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
+        link_id: Option<Uuid>,
     ) -> impl Future<Output = Result<EmailPolicyView, CrmError>> + Send;
     /// Authorize and canonicalize without changing sharing.
     fn validate_email_rules(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
+        link_id: Option<Uuid>,
         rules: EmailRuleSet,
     ) -> impl Future<Output = Result<EmailRuleValidation, CrmError>> + Send;
     /// Commit one direct member/agent command atomically with audit and work.
@@ -346,12 +455,14 @@ pub trait EmailPolicyService: Clone + Send + Sync + 'static {
     fn email_policy_revision(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
+        link_id: Option<Uuid>,
         revision: i64,
     ) -> impl Future<Output = Result<Option<EmailPolicyRevision>, CrmError>> + Send;
-    /// Read only this member's history, including records before initialization.
+    /// Read history for this mailbox (or the acting member's own history when `link_id` is omitted).
     fn email_policy_history(
         &self,
         access: &CrmTeamReceipt<MemberTeamRole>,
+        link_id: Option<Uuid>,
         before: Option<Uuid>,
     ) -> impl Future<Output = Result<EmailPolicyHistory, CrmError>> + Send;
 }

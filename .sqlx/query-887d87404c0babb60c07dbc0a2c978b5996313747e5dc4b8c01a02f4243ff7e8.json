@@ -1,0 +1,15 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "DELETE FROM crm_email_teardown_queue q\n                   WHERE q.team_id = $1 AND q.link_id = $2\n                     AND NOT EXISTS (\n                         SELECT 1 FROM crm_email_consent c\n                         WHERE c.team_id = $1\n                           AND c.link_id = $2\n                           AND (c.enabled OR c.selected_enabled)\n                     )",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "887d87404c0babb60c07dbc0a2c978b5996313747e5dc4b8c01a02f4243ff7e8"
+}

@@ -9,4 +9,5 @@ mod email_policy;
 mod email_privacy;
 #[cfg(feature = "ai_tools")]
 mod member_access;
+mod multi_inbox;
 mod previews;

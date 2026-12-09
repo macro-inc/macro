@@ -295,3 +295,252 @@ async fn a_member_lists_the_copy_of_a_conversation_they_may_open(
     );
     Ok(())
 }
+
+/// Carbon #2: An untracked address on a hidden company's domain (or subdomain)
+/// still vetoes teammate threads for plain members across every TeamRead stream
+/// and the general query builder, while admins and owners still list it.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../fixtures", scripts("email_crm_hidden_contacts"))
+)]
+async fn a_member_lists_no_teammate_thread_copying_an_untracked_address_of_a_hidden_company_domain(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let olga_link = Uuid::parse_str(OLGA_LINK)?;
+    let untracked_contact = Uuid::now_v7();
+    let thread_id = Uuid::now_v7();
+    let msg_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $2, 'untracked@eu.hidco.example.com')",
+        untracked_contact,
+        olga_link,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO email_threads (id, provider_id, link_id, inbox_visible, latest_inbound_message_ts, latest_non_spam_message_ts)
+           VALUES ($1, 'kappa:untracked_hidco_domain', $2, TRUE, '2026-01-09'::timestamptz, '2026-01-09'::timestamptz)"#,
+        thread_id,
+        olga_link,
+    )
+    .execute(&pool)
+    .await?;
+    let carol_ec: Uuid = sqlx::query_scalar!(
+        "SELECT id FROM email_contacts WHERE link_id = $1 AND email_address = 'carol@acme.example.com'",
+        olga_link,
+    )
+    .fetch_one(&pool)
+    .await?;
+    let olga_ec: Uuid = sqlx::query_scalar!(
+        "SELECT id FROM email_contacts WHERE link_id = $1 AND email_address = 'olga@kappa.example.com'",
+        olga_link,
+    )
+    .fetch_one(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO email_messages (id, thread_id, link_id, provider_id, from_contact_id, subject, is_sent, is_draft, internal_date_ts, global_id)
+           VALUES ($1, $2, $3, 'kappa-m:untracked_hidco_domain', $4, 'untracked hidco', FALSE, FALSE, '2026-01-09'::timestamptz, '<untracked_hidco@acme.example.com>')"#,
+        msg_id,
+        thread_id,
+        olga_link,
+        carol_ec,
+    )
+    .execute(&pool)
+    .await?;
+    for (cid, rtype) in [(olga_ec, "TO"), (untracked_contact, "CC")] {
+        sqlx::query(
+            "INSERT INTO email_message_recipients (message_id, contact_id, recipient_type) VALUES ($1, $2, $3::email_recipient_type)",
+        )
+        .bind(msg_id)
+        .bind(cid)
+        .bind(rtype)
+        .execute(&pool)
+        .await?;
+    }
+
+    assert_eq!(
+        who_lists(&pool, "untracked_hidco_domain").await?,
+        OWNER_AND_ADMIN
+    );
+    Ok(())
+}
+
+/// Carbon #2: A promoted shared inbox in `selected` mode targeting a hidden
+/// company shares that hidden company's threads with admins/owners only while a
+/// live admin/owner delegate remains attached, and never with plain members.
+#[sqlx::test(
+    migrator = "MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../fixtures", scripts("email_crm_hidden_contacts"))
+)]
+async fn a_shared_inbox_selected_hidden_company_rule_requires_a_live_admin_delegate(
+    pool: Pool<Postgres>,
+) -> anyhow::Result<()> {
+    let team = Uuid::parse_str(TEAM_KAPPA_ID)?;
+    let hidco = Uuid::parse_str("00000000-0000-4000-8000-000000000242")?;
+    let shared_macro = "macro|deals@kappa.example.com";
+    let shared_uuid = Uuid::now_v7();
+    let shared_link = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, 'deals@kappa.example.com', 'kappa-deals')",
+        shared_uuid,
+        shared_macro,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'deals@kappa.example.com', $2)"#,
+        shared_macro,
+        shared_uuid,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO promoted_shared_mailboxes (macro_id) VALUES ($1)",
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider, is_sync_active) VALUES ($1, $2, 'kappa-deals', 'deals@kappa.example.com', 'GMAIL', TRUE)",
+        shared_link,
+        shared_macro,
+    )
+    .execute(&pool)
+    .await?;
+    // Attach Ari (admin) and Otto (plain member); Olga, Ari, and Mia read as non-delegates (except Ari while attached, so test Olga + Mia!).
+    for delegate in [
+        "macro|ari@kappa.example.com",
+        "macro|otto@kappa.example.com",
+    ] {
+        sqlx::query!(
+            "INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id) VALUES ($1, $2, $3)",
+            delegate,
+            shared_macro,
+            shared_link,
+        )
+        .execute(&pool)
+        .await?;
+    }
+    sqlx::query!(
+        "INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled) VALUES ($1, $2, 'shared', $3, FALSE)",
+        team,
+        shared_macro,
+        shared_link,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO crm_email_rule_revisions (team_id, user_id, owner_kind, revision, link_id, schema_version, definition)
+           VALUES ($1, $2, 'shared', 1, $3, 1, '{"schema_version":1,"include":[]}'::jsonb)"#,
+        team,
+        shared_macro,
+        shared_link,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_email_rule_companies (team_id, user_id, revision, company_id) VALUES ($1, $2, 1, $3)",
+        team,
+        shared_macro,
+        hidco,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_email_consent SET consent_incarnation = $3 WHERE team_id = $1 AND link_id = $2",
+        team,
+        shared_link,
+        Uuid::now_v7(),
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_email_consent SET mode = 'selected', selected_enabled = TRUE, active_rule_revision = 1 WHERE team_id = $1 AND link_id = $2",
+        team,
+        shared_link,
+    )
+    .execute(&pool)
+    .await?;
+
+    let ceo_ec = Uuid::now_v7();
+    let deals_ec = Uuid::now_v7();
+    let thread_id = Uuid::now_v7();
+    let msg_id = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $3, 'ceo@hidco.example.com'), ($2, $3, 'deals@kappa.example.com')",
+        ceo_ec,
+        deals_ec,
+        shared_link,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO email_threads (id, provider_id, link_id, inbox_visible, latest_inbound_message_ts, latest_non_spam_message_ts)
+           VALUES ($1, 'kappa:shared_hidco', $2, TRUE, '2026-01-10'::timestamptz, '2026-01-10'::timestamptz)"#,
+        thread_id,
+        shared_link,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO email_messages (id, thread_id, link_id, provider_id, from_contact_id, subject, is_sent, is_draft, internal_date_ts, global_id)
+           VALUES ($1, $2, $3, 'kappa-m:shared_hidco', $4, 'shared hidco', FALSE, FALSE, '2026-01-10'::timestamptz, '<shared_hidco@hidco.example.com>')"#,
+        msg_id,
+        thread_id,
+        shared_link,
+        ceo_ec,
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO email_message_recipients (message_id, contact_id, recipient_type) VALUES ($1, $2, 'TO')",
+        msg_id,
+        deals_ec,
+    )
+    .execute(&pool)
+    .await?;
+
+    let hidco_filter = company(&["hidco.example.com"]);
+    // While admin Ari is a delegate: non-delegate owner Olga lists `shared_hidco`
+    // alongside the fixture's existing Hidco threads, while plain member Mia lists none!
+    assert_eq!(
+        listed(
+            &pool,
+            OLGA_LINK,
+            "macro|olga@kappa.example.com",
+            &hidco_filter
+        )
+        .await?,
+        vec!["company", "outlook_company", "shared_hidco"]
+    );
+    assert!(
+        listed(
+            &pool,
+            MIA_LINK,
+            "macro|mia@kappa.example.com",
+            &hidco_filter
+        )
+        .await?
+        .is_empty()
+    );
+
+    // Detach Ari leaving only plain member Otto attached: shared_link loses admin
+    // target visibility, so even owner Olga no longer lists `shared_hidco`.
+    sqlx::query!(
+        "DELETE FROM macro_user_links WHERE link_id = $1 AND primary_macro_id = 'macro|ari@kappa.example.com'",
+        shared_link,
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        listed(
+            &pool,
+            OLGA_LINK,
+            "macro|olga@kappa.example.com",
+            &hidco_filter
+        )
+        .await?,
+        vec!["company", "outlook_company"]
+    );
+    Ok(())
+}

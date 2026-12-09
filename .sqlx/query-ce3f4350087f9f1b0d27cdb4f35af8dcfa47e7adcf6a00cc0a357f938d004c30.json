@@ -1,0 +1,138 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH shared AS MATERIALIZED (\n               SELECT macro_id FROM promoted_shared_mailboxes WHERE macro_id = $2\n           ), consent AS MATERIALIZED (\n               SELECT link_id,enabled,selected_enabled,mode,active_rule_revision,policy_version,\n                      consent_incarnation,xmin::text AS identity\n               FROM crm_email_consent\n               WHERE team_id=$1 AND link_id=$3 AND user_id=$2 AND owner_kind='shared'\n           ), mailbox AS MATERIALIZED (\n               SELECT id,email_address,macro_id,is_primary,deleting_at,disconnect_requested_at,\n                      needs_reauth,grant_id,grant_generation,fusionauth_user_id,provider::text AS provider\n               FROM email_links\n               WHERE id=$3 AND macro_id=$2\n           )\n           SELECT consent.identity AS consent_identity,\n                  consent.consent_incarnation,consent.policy_version,\n                  consent.enabled,consent.selected_enabled,consent.mode,consent.active_rule_revision,\n                  mailbox.id AS link_id,mailbox.email_address,mailbox.macro_id,mailbox.is_primary,\n                  mailbox.deleting_at,mailbox.disconnect_requested_at,mailbox.needs_reauth,\n                  mailbox.grant_id,mailbox.grant_generation,mailbox.fusionauth_user_id,mailbox.provider,\n                  EXISTS (\n                      SELECT 1\n                      FROM (\n                          SELECT primary_macro_id\n                          FROM macro_user_links\n                          WHERE link_id=$3 AND child_macro_id=$2\n                          OFFSET 0\n                      ) mul\n                      JOIN LATERAL (\n                          SELECT 1\n                          FROM team_user tu\n                          WHERE tu.user_id=mul.primary_macro_id AND tu.team_id=$1\n                          OFFSET 0\n                      ) tu ON TRUE\n                  ) AS \"has_team_delegate!\",\n                  revision.definition\n           FROM shared\n           LEFT JOIN consent ON TRUE\n           LEFT JOIN mailbox ON TRUE\n           LEFT JOIN LATERAL (\n               SELECT definition,link_id FROM crm_email_rule_revisions\n               WHERE consent.active_rule_revision IS NOT NULL\n                   AND (team_id,user_id,revision) BETWEEN\n                       ($1,$2,consent.active_rule_revision)\n                       AND ($1,$2,consent.active_rule_revision)\n               ORDER BY team_id,user_id,revision LIMIT 1 OFFSET 0\n           ) revision ON revision.link_id=mailbox.id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "consent_identity",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 1,
+        "name": "consent_incarnation",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "policy_version",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 3,
+        "name": "enabled",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "selected_enabled",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 5,
+        "name": "mode",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 6,
+        "name": "active_rule_revision",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 7,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 8,
+        "name": "email_address",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 9,
+        "name": "macro_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 10,
+        "name": "is_primary",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 11,
+        "name": "deleting_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 12,
+        "name": "disconnect_requested_at",
+        "type_info": "Timestamptz"
+      },
+      {
+        "ordinal": 13,
+        "name": "needs_reauth",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 14,
+        "name": "grant_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 15,
+        "name": "grant_generation",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 16,
+        "name": "fusionauth_user_id",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 17,
+        "name": "provider",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 18,
+        "name": "has_team_delegate!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 19,
+        "name": "definition",
+        "type_info": "Jsonb"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      true,
+      null,
+      true
+    ]
+  },
+  "hash": "ce3f4350087f9f1b0d27cdb4f35af8dcfa47e7adcf6a00cc0a357f938d004c30"
+}

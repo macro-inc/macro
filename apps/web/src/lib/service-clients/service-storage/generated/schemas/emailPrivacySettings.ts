@@ -4,11 +4,14 @@
  * document_storage_service
  * OpenAPI spec version: 0.1.0
  */
+
+import type { EmailPrivacyMailbox } from './emailPrivacyMailbox';
 import type { EmailPrivacySettingsArchivedTeamDomains } from './emailPrivacySettingsArchivedTeamDomains';
 import type { EmailPrivacySettingsMailboxEmail } from './emailPrivacySettingsMailboxEmail';
 import type { EmailPrivacySettingsMailboxLinkId } from './emailPrivacySettingsMailboxLinkId';
 import type { EmailPrivacySettingsPersonalDomainWarnings } from './emailPrivacySettingsPersonalDomainWarnings';
 import type { EmailPrivacySettingsTeamDomainWarnings } from './emailPrivacySettingsTeamDomainWarnings';
+import type { SharedInboxPrivacy } from './sharedInboxPrivacy';
 
 /**
  * Current consent and exclusions, readable by any team member.
@@ -26,10 +29,16 @@ members, who can't see archived companies. */
   mailbox_email?: EmailPrivacySettingsMailboxEmail;
   /** Exact current primary connection; clients bind opt-in to this identifier. */
   mailbox_link_id?: EmailPrivacySettingsMailboxLinkId;
+  /** All of the caller's connected mailboxes with their individual CRM sharing state. */
+  mailboxes: EmailPrivacyMailbox[];
+  /** Whether opting in secondary and promoted shared inboxes is enabled for the caller. */
+  multi_inbox_available: boolean;
   /** Existing personal exclusions that cover the caller's whole mailbox. */
   personal_domain_warnings: EmailPrivacySettingsPersonalDomainWarnings;
   /** Domains excluded only for the caller's contributions. */
   personal_domains: string[];
+  /** Promoted shared inboxes enrolled for the team or enrollable by the caller. */
+  shared_inboxes: SharedInboxPrivacy[];
   /** Existing team exclusions that cover a connected member's whole mailbox. */
   team_domain_warnings: EmailPrivacySettingsTeamDomainWarnings;
   /** Domains excluded across the team, including legacy company exclusions. */

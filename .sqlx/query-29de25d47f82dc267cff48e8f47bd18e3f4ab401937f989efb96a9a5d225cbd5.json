@@ -1,0 +1,16 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_email_consent SET enabled = TRUE, updated_at = now()\n                                   WHERE team_id = $1 AND link_id = $2 AND user_id = $3 AND owner_kind = 'member'",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "29de25d47f82dc267cff48e8f47bd18e3f4ab401937f989efb96a9a5d225cbd5"
+}

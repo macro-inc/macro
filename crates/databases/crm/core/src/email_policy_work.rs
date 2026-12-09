@@ -84,6 +84,8 @@ pub struct EmailPolicyInteraction {
 pub struct EmailPolicySourceCandidate {
     /// Member and definition referenced by the event.
     pub reference: EmailPolicySourceReference,
+    /// Exact mailbox carrying that active definition.
+    pub link_id: Uuid,
     /// Current lifetime/version, rechecked under the member transaction.
     pub generation: EmailPolicyGeneration,
 }

@@ -6,6 +6,6 @@
  */
 
 /**
- * Exact current primary mailbox connection.
+ * Exact current primary (or requested) mailbox connection.
  */
 export type EmailContributionConsentMailboxLinkId = string | null;

@@ -1,0 +1,45 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT revision,link_id,definition,created_at FROM crm_email_rule_revisions\n               WHERE team_id=$1 AND user_id=$2 AND owner_kind=$5 AND revision=$3\n                 AND ($4::uuid IS NULL OR link_id=$4)\n                 AND (\n                     ($5 = 'member' AND EXISTS(SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$2))\n                     OR ($5 = 'shared' AND EXISTS(\n                         SELECT 1 FROM team_user WHERE team_id=$1 AND user_id=$6 AND team_role IN ('admin','owner')\n                     ))\n                 )",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "revision",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 1,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 2,
+        "name": "definition",
+        "type_info": "Jsonb"
+      },
+      {
+        "ordinal": 3,
+        "name": "created_at",
+        "type_info": "Timestamptz"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Int8",
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      false,
+      false
+    ]
+  },
+  "hash": "965d04b9cb656e087a4dcd2d1de7089077e650d4640b9ef0438b6d78e0d02043"
+}

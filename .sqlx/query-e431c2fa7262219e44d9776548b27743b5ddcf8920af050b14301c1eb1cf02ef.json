@@ -1,0 +1,29 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id AS link_id, l.email_address FROM (\n                   SELECT team_id,user_id,link_id,enabled,mode,consent_incarnation\n                   FROM crm_email_consent\n                   WHERE team_id=$1 AND owner_kind='member' AND member_user_id=$2 AND user_id=$2\n                   OFFSET 0\n               ) c\n               JOIN email_links l ON l.id = c.link_id AND l.macro_id = c.user_id AND l.is_primary AND l.deleting_at IS NULL\n               JOIN team_user tu ON tu.team_id = c.team_id AND tu.user_id = c.user_id\n               WHERE c.enabled AND c.mode = 'all' AND c.consent_incarnation IS NULL\n               ORDER BY (l.disconnect_requested_at IS NULL AND NOT l.needs_reauth) DESC, l.updated_at DESC, l.id DESC\n               LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "email_address",
+        "type_info": "Varchar"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false,
+      false
+    ]
+  },
+  "hash": "e431c2fa7262219e44d9776548b27743b5ddcf8920af050b14301c1eb1cf02ef"
+}

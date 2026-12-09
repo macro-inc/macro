@@ -465,69 +465,94 @@ and checked for completeness before its scoped address index is built. This
 schema deployment changes no service reads. Private-mail readers switch to the
 team-scoped lookup only after the backfill has deployed and been verified.
 
-### Multi-inbox and shared-inbox schema foundation
+### Multi-inbox and shared-inbox support
 
-Per-mailbox and promoted shared-inbox consent storage is prepared across four
-additive migrations with no behavior change. Existing primary keys (`(team_id,
-user_id)`) and deployed `ON CONFLICT (team_id, user_id)` writers remain intact:
+Per-mailbox and promoted shared-inbox consent storage is keyed by
+`(team_id, link_id)` (`(team_id, mailbox_link_id)` on `crm_email_backfill_outbox`),
+with `owner_kind` (`member` | `shared`) and stored generated columns
+`member_user_id` and `shared_macro_id` enforcing discriminated `ON DELETE CASCADE`
+foreign keys to `team(id)`, `team_user(user_id, team_id)`, and
+`promoted_shared_mailboxes(macro_id)`. `crm_email_policy_audit` records the
+acting admin in `actor_user_id`, and `crm_email_policy_source_events` pages
+team-level events in `(user_id, link_id)` key order via `crm_email_consent_team_user_link_idx`
+(keeping `after_user_id` cursor-compatible with Step 2a workers during the
+flag-off rolling deploy). Rollback floor: once `enable-crm-multi-inbox` has
+allowed secondary consent rows to be created, rolling back requires a
+mailbox-aware binary (disabling the flag blocks new multi-inbox writes without
+deleting existing secondary rows, which Step 2a's scalar `(team_id, user_id)`
+observer subquery cannot read).
 
-- `crm_email_consent`, `crm_email_policy_work`, and `crm_email_policy_previews`
-  gain unique indexes on `(team_id, link_id)` (their future primary keys).
-  `crm_email_backfill_outbox` gains `mailbox_link_id NOT NULL` (with a unique
-  index on `(team_id, mailbox_link_id)`, an `email_links(id)` `ON DELETE CASCADE`
-  foreign key, and a per-mailbox due index) while keeping `link_id` nullable for
-  legacy rows and `crm_email_backfill_generation`. A `BEFORE INSERT OR UPDATE`
-  trigger (`crm_email_backfill_outbox_06_mailbox_link`) derives `mailbox_link_id`
-  when deployed legacy writers omit `link_id`.
-- `crm_email_consent`, `crm_email_backfill_outbox`, `crm_email_policy_work`,
-  `crm_email_policy_previews`, `crm_email_rule_revisions`,
-  `crm_email_policy_audit`, `crm_email_policy_idempotency`, and
-  `crm_email_thread_exclusions` gain `owner_kind` (`member` | `shared`, default
-  `member`) and stored generated columns `member_user_id` and `shared_macro_id`
-  derived from `(owner_kind, user_id)`. Discriminated `ON DELETE CASCADE` foreign
-  keys to `team(id)`, `team_user(user_id, team_id)`, and
-  `promoted_shared_mailboxes(macro_id)` (each backed by a cascade index) replace
-  the unconditional `team_user` foreign key, preserving exact member membership
-  enforcement and cascades while allowing future enrollment of promoted shared
-  mailboxes without permitting delegated human accounts.
-- `crm_email_policy_audit` gains nullable `actor_user_id` and a
-  `(team_id, link_id, event_id DESC)` index; `crm_email_policy_source_events`
-  gains nullable `after_link_id` (constrained to `source_kind = 'team'`).
+Enrollment and policy authoring for secondary mailboxes and promoted shared
+inboxes sit behind the default-off `enable-crm-multi-inbox` feature flag:
 
-Rollout proceeds in stages:
-1. Deploy the additive schema foundation and owner foreign keys (`#14780`).
-2. Deploy the writer/claim cutover to `(team_id, link_id)` /
-   `(team_id, mailbox_link_id)` (`#14801`).
-3. Swap the four primary keys (`crm_email_backfill_outbox`, `crm_email_consent`,
-   `crm_email_policy_work`, `crm_email_policy_previews`) in single-table
-   metadata-only migrations with bounded `lock_timeout`, harden the legacy outbox
-   compatibility triggers, add `crm_contact_sources.team_id` with batched
-   backfill and `(team_id, link_id)` / `(link_id, team_id)` concurrent indexes,
-   and keep strict single-row-per-`(team_id, user_id)` primary parity while
-   multi-inbox enrollment is absent so coexisting or rolled-back Step 2a pods
-   remain compatible.
-4. Ship secondary-mailbox and promoted shared-inbox opt-in, CRM reads/access,
-   delegate lifecycle, and fenced orphan teardown behind `enable-crm-multi-inbox`,
-   followed by UI/SDK/docs and legacy outbox trigger cleanup.
+- **Primary mailboxes:** Unchanged regardless of `enable-crm-multi-inbox`. With
+  the flag off, `SetConsent(true)` and `initialize_policy_identity` enforce
+  single-primary slot parity per `(team_id, user_id)`.
+- **Secondary member mailboxes:** Opting in (`set_consent` or policy authoring)
+  and previewing require `enable-crm-multi-inbox`. Opting in initializes
+  `consent_incarnation` so history always runs via per-link policy work rather
+  than the legacy per-user primary backfill payload. Inspecting and stopping or
+  withdrawing an existing grant remain available even if the flag is turned off.
+  If a secondary mailbox is later promoted to a shared inbox, its existing
+  `'member'` consent is revoked immediately, the member retains self-service
+  removal authority over records contributed under their `'member'` slot until
+  an admin re-enrolls the link as `'shared'`, and `BEFORE DELETE ON team_user`
+  enqueues token-fenced teardown before membership cascade deletes the consent row.
+- **Promoted shared inboxes:** Enrolling and editing selective rules require a
+  team admin or owner who is also connected to the mailbox via
+  `macro_user_links` while `enable-crm-multi-inbox` is enabled. Any team admin
+  or owner (whether connected or not, and even with the flag off) can inspect
+  and stop an enrolled shared inbox. Unconnected non-admin members see no
+  enrolled shared inboxes in settings or scoped consent checks. Selected-rule
+  target visibility on a shared inbox requires at least one live `owner` or
+  `admin` team delegate before hidden/archived targets are evaluated.
+- **Own-address and own-domain isolation:** Population admission, write-time
+  authority checks, and CRM thread-access grants require at least one thread
+  participant external to both the requester's non-personal domain and the
+  contributing mailbox's own non-personal domain(s). Primary mailbox domains
+  remain excluded even while a primary link needs reauthentication. Team domain
+  blocking refuses domains of member primaries, actively-sharing secondaries,
+  and actively-sharing promoted shared inboxes while they share.
+- **Reads, thread access, and orphan teardown:** `crm_email_thread_allowed`,
+  team-scoped email queries (`resolve.rs`, `query.rs`, `team_scope.rs`), and
+  `entity_access` (`thread_access`, `threads_crm_granted`, `explain_thread_crm`)
+  admit member primaries/secondaries with active `'member'` consent and promoted
+  shared inboxes with active `'shared'` consent and at least one live
+  `macro_user_links` delegate in the team, vetoing domains of `email_sync = false`
+  companies (all roles) and `hidden` companies (plain `member` readers).
+  When the last team delegate leaves the team, the `AFTER DELETE ON team_user`
+  trigger serializes on `email_links FOR NO KEY UPDATE`, atomically revokes the
+  orphaned team's `'shared'` consent, records a system `withdrawn` audit event
+  on active-to-disabled transition, and upserts a monotonic per-revocation token
+  into `crm_email_teardown_queue(team_id, link_id, token)`. `crm_user_delete`
+  drains queued `(link_id, token)` entries via `depopulate_orphaned_link_in_team`,
+  which verifies the token and inactive consent under `email_links FOR NO KEY UPDATE`
+  (so re-enrollment before teardown makes stale tokens a no-op and newer
+  revocations are never cleared by older runs). Note on enqueue failure:
+  `team_service` logs a failed `crm_user_delete` enqueue without automatic
+  re-dispatch; consent revocation still commits atomically with `DELETE FROM team_user`,
+  while queued record teardown remains in `crm_email_teardown_queue` until
+  another `crm_user_delete` job runs for that team or a team admin removes the
+  mailbox's records manually. Detaching a delegate connection while staying on
+  the team revokes orphaned `'shared'` consent without enqueuing record teardown,
+  leaving previously added records removable by team admins under Shared mailboxes.
 
 #### Canonical mailbox lock order
 
-Every transaction that locks mailbox lifecycle, membership, or CRM email consent
-rows follows one global hierarchy:
+Every path across detach (`PgMailboxSync::remove`), team departure triggers,
+re-enrollment, population, `SetConsent`, `stop_sharing`, `mailbox_removal::remove`,
+and orphan teardown acquires locks in one global order:
 
 `[lock_email_privacy(team)]` -> `team_user` -> `email_links` (ordered by `id`) ->
-`crm_email_consent` -> (`crm_email_backfill_outbox` -> `crm_email_policy_work` ->
+`crm_email_consent` / `crm_email_teardown_queue` ->
+(`crm_email_backfill_outbox` -> `crm_email_policy_work` ->
 `crm_email_policy_previews` -> `crm_email_policy_audit`).
 
-In particular, consent withdrawal paths (`SetConsent(false)` and admin
-`stop_sharing`) lock `email_links FOR KEY SHARE` before locking
-`crm_email_consent FOR NO KEY UPDATE`, so inserting into
-`crm_email_policy_audit` (`link_id` foreign key -> `email_links`) never inverts
-lock order against `PgMailboxSync::remove` (`email_links FOR UPDATE` ->
-`crm_email_consent`). Policy authoring, initialization, preview start, and
-`SetConsent(true)` acquire `team_user` and `email_links` in separate sequential
-statements rather than a single joined `FOR SHARE` query so planner join order
-cannot invert `email_links` ahead of `team_user`.
+Record teardown (`depopulate_orphaned_link_in_team` and `depopulate_link_in_team`)
+acquires `email_links(link) FOR NO KEY UPDATE` and verifies queued token +
+inactive consent in a fresh snapshot without holding a row lock on
+`crm_email_consent` across `crm_companies FOR UPDATE`, preventing lock cycles
+with `record_merge` (`crm_companies FOR UPDATE` -> `crm_email_consent FOR UPDATE`).
 
 The initial rollout is internal only. It depends on the full cache retirement and
 generation contract, including a store build for native clients. Older installed

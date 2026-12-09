@@ -81,6 +81,21 @@ pub trait BackfillRepository:
         owner: &str,
         email: &str,
     ) -> impl Future<Output = Result<Option<Link>, Self::Err>> + Send;
+    /// Read every link owned by `owner` (primary and secondary) for team teardown.
+    fn link_ids_for_owner(
+        &self,
+        owner: &str,
+        primary_email: &str,
+    ) -> impl Future<Output = Result<Vec<Uuid>, Self::Err>> + Send {
+        async move {
+            Ok(self
+                .link_by_email(owner, primary_email)
+                .await?
+                .into_iter()
+                .map(|link| link.id)
+                .collect())
+        }
+    }
     /// Read the attachment's existing document mapping.
     fn attachment_document(
         &self,
@@ -266,8 +281,8 @@ pub trait BackfillCrm: Send + Sync + 'static {
         &self,
         user: &str,
     ) -> impl Future<Output = Result<Option<Uuid>, CrmError>> + Send;
-    /// Every team associated with `link` (member team, plus consent/source
-    /// teams when `active_only` is false).
+    /// Every team associated with `link` (member team, enrolled shared-inbox teams,
+    /// and when `active_only` is false also teams with source rows from `link`).
     fn get_team_ids_for_link(
         &self,
         _link: &Uuid,
@@ -281,6 +296,23 @@ pub trait BackfillCrm: Send + Sync + 'static {
                 .into_iter()
                 .collect())
         }
+    }
+    /// Revoke any enrolled promoted shared inbox in `team` left without a live delegate
+    /// and return every `(link_id, token)` queued in `crm_email_teardown_queue`.
+    fn revoke_orphaned_shared_inboxes_in_team(
+        &self,
+        _team: &Uuid,
+    ) -> impl Future<Output = Result<Vec<(Uuid, i64)>, CrmError>> + Send {
+        async { Ok(Vec::new()) }
+    }
+    /// Fenced orphan teardown for `(team, link)` matching `token`.
+    fn depopulate_orphaned_link_in_team(
+        &self,
+        team: &Uuid,
+        link: &Uuid,
+        _token: i64,
+    ) -> impl Future<Output = Result<(), CrmError>> + Send {
+        self.depopulate_link_in_team(team, link)
     }
     /// The legacy, uninitialized all-mail consented mailbox, if any.
     fn contribution_mailbox(

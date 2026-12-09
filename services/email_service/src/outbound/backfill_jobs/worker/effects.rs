@@ -189,6 +189,22 @@ impl BackfillCrm for BackfillWorkerCrm {
     ) -> Result<Vec<Uuid>, CrmError> {
         self.0.get_team_ids_for_link(link, owner, active_only).await
     }
+    async fn revoke_orphaned_shared_inboxes_in_team(
+        &self,
+        team: &Uuid,
+    ) -> Result<Vec<(Uuid, i64)>, CrmError> {
+        self.0.revoke_orphaned_shared_inboxes_in_team(team).await
+    }
+    async fn depopulate_orphaned_link_in_team(
+        &self,
+        team: &Uuid,
+        link: &Uuid,
+        token: i64,
+    ) -> Result<(), CrmError> {
+        self.0
+            .depopulate_orphaned_link_in_team(team, link, token)
+            .await
+    }
     async fn contribution_mailbox(
         &self,
         team: Uuid,

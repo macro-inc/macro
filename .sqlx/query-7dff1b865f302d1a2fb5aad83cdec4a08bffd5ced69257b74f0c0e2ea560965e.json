@@ -1,0 +1,23 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id FROM email_links l\n                       JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id\n                       WHERE l.id = $2 AND l.macro_id = $1\n                       FOR SHARE OF l, p",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "id",
+        "type_info": "Uuid"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "7dff1b865f302d1a2fb5aad83cdec4a08bffd5ced69257b74f0c0e2ea560965e"
+}

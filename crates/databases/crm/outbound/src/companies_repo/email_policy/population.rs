@@ -8,11 +8,13 @@ impl EmailHistoryPopulationRepository for CompaniesRepositoryImpl {
     ) -> Result<Option<EmailContributionMailbox>, CrmError> {
         // Scope before grant filters: a mostly-disabled population must not
         // choose an unscoped walk of the enabled-link partial index.
+        // Secondary and shared inboxes always initialize consent_incarnation,
+        // so legacy uninitialized history applies strictly to legacy primary rows.
         sqlx::query_as!(EmailContributionMailbox,
             r#"SELECT l.id AS link_id, l.email_address FROM (
                    SELECT team_id,user_id,link_id,enabled,mode,consent_incarnation
                    FROM crm_email_consent
-                   WHERE team_id=$1 AND member_user_id=$2 AND user_id=$2
+                   WHERE team_id=$1 AND owner_kind='member' AND member_user_id=$2 AND user_id=$2
                    OFFSET 0
                ) c
                JOIN email_links l ON l.id = c.link_id AND l.macro_id = c.user_id AND l.is_primary AND l.deleting_at IS NULL

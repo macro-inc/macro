@@ -355,7 +355,16 @@ fn gamma_link(i: u128) -> Uuid {
 /// and how many there are. Every inbox of the fixture is offered, so the
 /// `contributing` CTE's own mailbox conditions decide.
 async fn verdicts(pool: &sqlx::PgPool, team: Uuid) -> anyhow::Result<(i64, i64, i64)> {
-    let links: Vec<Uuid> = (0..=10).map(gamma_link).collect();
+    verdicts_with_extra_links(pool, team, &[]).await
+}
+
+async fn verdicts_with_extra_links(
+    pool: &sqlx::PgPool,
+    team: Uuid,
+    extra: &[Uuid],
+) -> anyhow::Result<(i64, i64, i64)> {
+    let mut links: Vec<Uuid> = (0..=10).map(gamma_link).collect();
+    links.extend_from_slice(extra);
     let view = all_mail();
     let filter = any_direction("dense.test");
     let mut params = params(SimpleSortMethod::UpdatedAt);
@@ -400,11 +409,11 @@ async fn resolved_inboxes(
 }
 
 /// The inboxes a team read takes are the ones `crm_email_thread_allowed`
-/// lets contribute. In Gamma each of these misses one of its mailbox
-/// conditions: u5's primary inbox (link 6) has no consent of its own, since
-/// u5's consent names u5's non-primary link 7; u6's inbox (link 8) is being
-/// deleted; u7's (link 9) has consent off; and u3's (link 3) is named only by
-/// u8's consent. Delta's u9 consents on link 10, which only Delta reads.
+/// lets contribute. In Gamma u5's primary inbox (link 6) has no consent of its
+/// own while u5's opted-in secondary inbox (link 7) does contribute; u6's
+/// inbox (link 8) is being deleted; u7's (link 9) has consent off; and u3's
+/// (link 3) is named only by u8's consent. Delta's u9 consents on link 10,
+/// which only Delta reads.
 #[sqlx::test(
     migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS",
     fixtures(path = "../../../../../../fixtures", scripts("email_crm_team_read"))
@@ -413,7 +422,7 @@ async fn contributing_inboxes_restate_the_privacy_function(
     pool: sqlx::PgPool,
 ) -> anyhow::Result<()> {
     let cases: [(&str, u128, Vec<u128>, Vec<u128>); 2] = [
-        (GAMMA, 0, vec![0, 1, 2], vec![0, 1, 2, 3, 6, 8, 9]),
+        (GAMMA, 0, vec![0, 1, 2, 7], vec![0, 1, 2, 3, 6, 7, 8, 9]),
         (DELTA, 10, vec![10], vec![10]),
     ];
     for (team, caller, contributing_links, member_links) in cases {
@@ -489,7 +498,7 @@ async fn another_teams_consent_and_lists_never_apply(pool: sqlx::PgPool) -> anyh
     assert_eq!(contributing, [3, 10].map(gamma_link));
 
     let (contributing, _) = resolved_inboxes(&pool, gamma, gamma_link(0)).await?;
-    assert_eq!(contributing, [0, 1, 2].map(gamma_link));
+    assert_eq!(contributing, [0, 1, 2, 7].map(gamma_link));
     for team in [gamma, delta] {
         let (_, differ, total) = verdicts(&pool, team).await?;
         assert_eq!(
@@ -851,5 +860,228 @@ async fn sender_probe_caps_message_rows(pool: sqlx::PgPool) -> anyhow::Result<()
             "page at cap {cap}"
         );
     }
+    Ok(())
+}
+
+#[sqlx::test(
+    migrator = "macro_db_migrator::MACRO_DB_MIGRATIONS",
+    fixtures(path = "../../../../../../fixtures", scripts("email_crm_team_read"))
+)]
+async fn promoted_shared_inbox_appears_dedupes_preferring_own_copy_and_stops_when_orphaned(
+    pool: sqlx::PgPool,
+) -> anyhow::Result<()> {
+    let gamma = Uuid::parse_str(GAMMA)?;
+    let caller_own = gamma_link(0);
+    let shared_macro = "macro|sales@gamma-shared.test";
+    let shared_link = Uuid::from_u128(0xf000_0000_0000_0000_0000_0000_0000_00aa);
+
+    let shared_uid = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO macro_user (id, username, email, stripe_customer_id) VALUES ($1, $2, $2, $2)",
+        shared_uid,
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, $1, $2)"#,
+        shared_macro,
+        shared_uid
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO promoted_shared_mailboxes (macro_id) VALUES ($1)",
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, $2, 'sales@gamma-shared.test', 'GMAIL')"#,
+        shared_link,
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    // Connect u1 (NOT caller u0) as the team delegate for the shared inbox.
+    sqlx::query!(
+        r#"INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
+           VALUES ('macro|u1@gamma.test', $1, $2)"#,
+        shared_macro,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled)
+           VALUES ($1, $2, 'shared', $3, TRUE)"#,
+        gamma,
+        shared_macro,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+
+    // Seed two threads in the shared inbox touching a dedicated partner domain:
+    //  - shared_only: exists ONLY in the shared inbox
+    //  - dup_shared + dup_own: share global_id; caller's own copy must win dedupe even when slightly older.
+    let shared_contact = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $2, 'buyer@sharedonly.test')",
+        shared_contact,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    let own_contact = Uuid::now_v7();
+    sqlx::query!(
+        "INSERT INTO email_contacts (id, link_id, email_address) VALUES ($1, $2, 'buyer@sharedonly.test')",
+        own_contact,
+        caller_own
+    )
+    .execute(&pool)
+    .await?;
+
+    let shared_only_thread = Uuid::now_v7();
+    let dup_shared_thread = Uuid::now_v7();
+    let dup_own_thread = Uuid::now_v7();
+    let shared_global_id = "<shared-dedupe-conversation@sharedonly.test>";
+    for (tid, link, contact, gid, ts_offset) in [
+        (
+            shared_only_thread,
+            shared_link,
+            shared_contact,
+            "<shared-unique@sharedonly.test>",
+            30i64,
+        ),
+        (
+            dup_shared_thread,
+            shared_link,
+            shared_contact,
+            shared_global_id,
+            20i64,
+        ),
+        (
+            dup_own_thread,
+            caller_own,
+            own_contact,
+            shared_global_id,
+            10i64,
+        ),
+    ] {
+        let ts = chrono::DateTime::from_timestamp(1_700_100_000 + ts_offset, 0).unwrap();
+        sqlx::query!(
+            r#"INSERT INTO email_threads
+               (id, link_id, provider_id, inbox_visible, is_read,
+                latest_inbound_message_ts, latest_non_spam_message_ts, created_at, updated_at)
+               VALUES ($1, $2, $3, TRUE, FALSE, $4, $4, $4, $4)"#,
+            tid,
+            link,
+            tid.to_string(),
+            ts
+        )
+        .execute(&pool)
+        .await?;
+        let msg_id = Uuid::now_v7();
+        sqlx::query!(
+            r#"INSERT INTO email_messages
+               (id, thread_id, link_id, provider_id, from_contact_id,
+                subject, snippet, internal_date_ts, global_id,
+                is_draft, is_sent, is_starred, is_read, mailbox_state, created_at, updated_at)
+               VALUES ($1, $2, $3, $4, $5, 'Subj', 'Snippet', $6, $7,
+                       FALSE, FALSE, FALSE, FALSE, '{}'::jsonb, $6, $6)"#,
+            msg_id,
+            tid,
+            link,
+            msg_id.to_string(),
+            contact,
+            ts,
+            gid
+        )
+        .execute(&pool)
+        .await?;
+    }
+
+    let filter = Expr::Literal(EmailLiteral::Sender(Email::Complete(
+        macro_user_id::email::EmailStr::try_from("buyer@sharedonly.test".to_string()).unwrap(),
+    )));
+    let view = all_mail();
+    let make_params = |resolved| QueryParams {
+        link_ids: vec![caller_own],
+        query_limit: 10,
+        user_id: GAMMA_CALLER.to_owned(),
+        team_id: Some(gamma),
+        resolved,
+        ..params(SimpleSortMethod::UpdatedAt)
+    };
+    let resolved = resolve_filters(&pool, &[caller_own], Some(gamma), &filter).await?;
+    assert!(
+        resolved
+            .contributing_link_ids()
+            .unwrap()
+            .contains(&shared_link),
+        "enrolled promoted shared inbox must be resolved as contributing"
+    );
+
+    // Both optimized TeamRead and general build_query return 2 deduped conversations:
+    // shared_only_thread (from shared inbox) and dup_own_thread (caller's own copy beats dup_shared_thread).
+    for tuning in [
+        None,
+        Some(TeamReadTuning {
+            superset_limit: 50,
+            window_per_row: 4,
+        }),
+    ] {
+        let rows = super::super::read_team_page(
+            &pool,
+            &view,
+            &filter,
+            make_params(resolved.clone()),
+            tuning,
+            Some(&crm_outbound::email_rule_discovery::PgEmailRuleDiscovery),
+        )
+        .await?;
+        let ids: Vec<Uuid> = rows.iter().map(|r| r.id).collect();
+        assert_eq!(
+            ids,
+            vec![shared_only_thread, dup_own_thread],
+            "tuning={tuning:?} must include shared-only thread and prefer caller's own copy on global_id collision"
+        );
+    }
+
+    // Inline privacy rule still agrees with crm_email_thread_allowed on every thread in Gamma.
+    let (_, differ, total) = verdicts_with_extra_links(&pool, gamma, &[shared_link]).await?;
+    assert_eq!(differ, 0, "{differ} of {total} threads differed");
+
+    // Detaching the last team delegate immediately drops shared_link from resolution and reads.
+    sqlx::query!(
+        "DELETE FROM macro_user_links WHERE link_id = $1",
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    let resolved_after = resolve_filters(&pool, &[caller_own], Some(gamma), &filter).await?;
+    assert!(
+        !resolved_after
+            .contributing_link_ids()
+            .unwrap()
+            .contains(&shared_link)
+    );
+    let rows_after = super::super::read_team_page(
+        &pool,
+        &view,
+        &filter,
+        make_params(resolved_after),
+        Some(TeamReadTuning {
+            superset_limit: 50,
+            window_per_row: 4,
+        }),
+        Some(&crm_outbound::email_rule_discovery::PgEmailRuleDiscovery),
+    )
+    .await?;
+    let ids_after: Vec<Uuid> = rows_after.iter().map(|r| r.id).collect();
+    assert_eq!(ids_after, vec![dup_own_thread]);
+
     Ok(())
 }

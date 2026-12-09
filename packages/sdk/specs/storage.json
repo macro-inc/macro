@@ -11514,6 +11514,16 @@
             "schema": {
               "type": "boolean"
             }
+          },
+          {
+            "name": "link_id",
+            "in": "query",
+            "description": "Optional mailbox identifier to inspect when `consent_only=true`.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
           }
         ],
         "responses": {
@@ -11562,6 +11572,18 @@
         "tags": ["crm::inbound::axum_router::email_policy"],
         "summary": "Read sharing state without initializing consent or scheduling work.",
         "operationId": "get_crm_email_policy",
+        "parameters": [
+          {
+            "name": "link_id",
+            "in": "query",
+            "description": "Target mailbox (`email_links.id`); omit for the caller's primary mailbox.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -11579,6 +11601,18 @@
         "tags": ["crm::inbound::axum_router::email_policy"],
         "summary": "Direct member/agent activation with CAS, idempotency and verified audit.",
         "operationId": "update_crm_email_policy",
+        "parameters": [
+          {
+            "name": "link_id",
+            "in": "query",
+            "description": "Target mailbox (`email_links.id`); omit for the caller's primary mailbox.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -11609,13 +11643,23 @@
     "/crm/email-privacy/policy/history": {
       "get": {
         "tags": ["crm::inbound::axum_router::email_policy"],
-        "summary": "Read only the acting member's audit history.",
+        "summary": "Read only the acting member's (or targeted shared inbox's) audit history.",
         "operationId": "list_crm_email_policy_history",
         "parameters": [
           {
             "name": "before",
             "in": "query",
             "description": "Exclusive audit event cursor; pages contain at most fifty events.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "link_id",
+            "in": "query",
+            "description": "Target mailbox (`email_links.id`); omit for the acting member's own history.",
             "required": false,
             "schema": {
               "type": ["string", "null"],
@@ -11640,8 +11684,20 @@
     "/crm/email-privacy/policy/preview": {
       "get": {
         "tags": ["crm::inbound::axum_router::email_policy"],
-        "summary": "Inspect the owner's current count preview; no email content is returned.",
+        "summary": "Inspect the current count preview; no email content is returned.",
         "operationId": "get_crm_email_rule_preview",
+        "parameters": [
+          {
+            "name": "link_id",
+            "in": "query",
+            "description": "Target mailbox (`email_links.id`); omit for the caller's primary mailbox.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
+          }
+        ],
         "responses": {
           "200": {
             "description": "",
@@ -11666,6 +11722,18 @@
         "tags": ["crm::inbound::axum_router::email_policy"],
         "summary": "Start optional count-only work; this never initializes or activates consent.",
         "operationId": "preview_crm_email_rules",
+        "parameters": [
+          {
+            "name": "link_id",
+            "in": "query",
+            "description": "Target mailbox (`email_links.id`); omit for the caller's primary mailbox.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -11693,7 +11761,7 @@
     "/crm/email-privacy/policy/preview/{preview_id}": {
       "delete": {
         "tags": ["crm::inbound::axum_router::email_policy"],
-        "summary": "Cancel the owner's current named preview, including while rollout is off.",
+        "summary": "Cancel the current named preview, including while rollout is off.",
         "operationId": "cancel_crm_email_rule_preview",
         "parameters": [
           {
@@ -11702,6 +11770,16 @@
             "required": true,
             "schema": {
               "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "link_id",
+            "in": "query",
+            "description": "Target mailbox (`email_links.id`); omit for the caller's primary mailbox.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
               "format": "uuid"
             }
           }
@@ -11726,6 +11804,16 @@
             "schema": {
               "type": "integer",
               "format": "int64"
+            }
+          },
+          {
+            "name": "link_id",
+            "in": "query",
+            "description": "Target mailbox (`email_links.id`); omit for the caller's primary mailbox.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
             }
           }
         ],
@@ -11755,6 +11843,18 @@
         "tags": ["crm::inbound::axum_router::email_policy"],
         "summary": "Canonicalize and authorize a definition without sharing mail.",
         "operationId": "validate_crm_email_rules",
+        "parameters": [
+          {
+            "name": "link_id",
+            "in": "query",
+            "description": "Target mailbox (`email_links.id`); omit for the caller's primary mailbox.",
+            "required": false,
+            "schema": {
+              "type": ["string", "null"],
+              "format": "uuid"
+            }
+          }
+        ],
         "requestBody": {
           "content": {
             "application/json": {
@@ -53055,10 +53155,15 @@
         "description": "The audience affected by a domain exclusion.",
         "enum": ["team", "personal"]
       },
+      "EmailConsentOwnerKind": {
+        "type": "string",
+        "description": "Whether a CRM email consent row belongs to a team member's mailbox or a promoted shared inbox.",
+        "enum": ["member", "shared"]
+      },
       "EmailContributionConsent": {
         "type": "object",
         "description": "Current mailbox consent without loading domain exclusion lists.",
-        "required": ["enabled"],
+        "required": ["enabled", "shared_link_ids"],
         "properties": {
           "enabled": {
             "type": "boolean",
@@ -53066,12 +53171,20 @@
           },
           "mailbox_email": {
             "type": ["string", "null"],
-            "description": "The primary mailbox that would contribute, if connected."
+            "description": "The primary (or requested) mailbox that would contribute, if connected."
           },
           "mailbox_link_id": {
             "type": ["string", "null"],
             "format": "uuid",
-            "description": "Exact current primary mailbox connection."
+            "description": "Exact current primary (or requested) mailbox connection."
+          },
+          "shared_link_ids": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "format": "uuid"
+            },
+            "description": "Every mailbox accessible to the caller (own or connected shared inbox) currently sharing with the team's CRM."
           }
         },
         "additionalProperties": false
@@ -53771,6 +53884,10 @@
         "description": "An audit record may predate incarnation-aware writers.",
         "required": ["entry", "link_id", "policy_version", "created_at"],
         "properties": {
+          "actor_user_id": {
+            "type": ["string", "null"],
+            "description": "Authenticated team member who performed the action, when distinct or tracked."
+          },
           "consent_incarnation": {
             "type": ["string", "null"],
             "format": "uuid",
@@ -53867,6 +53984,11 @@
           "if_policy": {
             "$ref": "#/components/schemas/EmailPolicyToken",
             "description": "State returned by inspection; stale tokens produce a conflict."
+          },
+          "link_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Optional mailbox target; omit to target the caller's primary mailbox."
           },
           "request_id": {
             "type": "string",
@@ -54081,7 +54203,13 @@
       "EmailPolicyView": {
         "type": "object",
         "description": "Owner-only view. GET never initializes identity or transfers historical work.",
-        "required": ["authoring_available", "mode", "enabled", "effect"],
+        "required": [
+          "authoring_available",
+          "owner_kind",
+          "mode",
+          "enabled",
+          "effect"
+        ],
         "properties": {
           "authoring_available": {
             "type": "boolean",
@@ -54102,11 +54230,15 @@
           },
           "mailbox_email": {
             "type": ["string", "null"],
-            "description": "The caller's mailbox address."
+            "description": "The mailbox address."
           },
           "mode": {
             "$ref": "#/components/schemas/EmailContributionMode",
             "description": "Current scope of contribution."
+          },
+          "owner_kind": {
+            "$ref": "#/components/schemas/EmailConsentOwnerKind",
+            "description": "Member mailbox vs promoted shared inbox."
           },
           "revision": {
             "type": ["integer", "null"],
@@ -54120,7 +54252,7 @@
               },
               {
                 "$ref": "#/components/schemas/EmailRuleSet",
-                "description": "The member's own definition; references continue to resolve live."
+                "description": "The definition; references continue to resolve live."
               }
             ]
           },
@@ -54150,6 +54282,11 @@
             "type": ["string", "null"],
             "format": "uuid",
             "description": "Current preview ID from inspection, or null before the first preview."
+          },
+          "link_id": {
+            "type": ["string", "null"],
+            "format": "uuid",
+            "description": "Optional mailbox target; omit to preview the caller's primary mailbox."
           },
           "rules": {
             "$ref": "#/components/schemas/EmailRuleSet",
@@ -54294,6 +54431,45 @@
         ],
         "description": "One explicit privacy change, avoiding lost updates to whole blocklists."
       },
+      "EmailPrivacyMailbox": {
+        "type": "object",
+        "description": "One connected mailbox owned by the caller, with its CRM sharing state.",
+        "required": [
+          "link_id",
+          "email_address",
+          "is_primary",
+          "enabled",
+          "mode",
+          "can_enable"
+        ],
+        "properties": {
+          "can_enable": {
+            "type": "boolean",
+            "description": "Whether the caller may enable sharing for this mailbox right now."
+          },
+          "email_address": {
+            "type": "string",
+            "description": "Mailbox address."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether this mailbox currently shares with the team's CRM."
+          },
+          "is_primary": {
+            "type": "boolean",
+            "description": "True when this is the member's primary sign-in mailbox."
+          },
+          "link_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Exact connection identifier (`email_links.id`)."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/EmailContributionMode",
+            "description": "Current contribution scope (`all` or `selected`)."
+          }
+        }
+      },
       "EmailPrivacyResponse": {
         "oneOf": [
           {
@@ -54317,7 +54493,10 @@
           "team_domain_warnings",
           "personal_domain_warnings",
           "archived_team_domains",
-          "can_remove_team_domains"
+          "can_remove_team_domains",
+          "multi_inbox_available",
+          "mailboxes",
+          "shared_inboxes"
         ],
         "properties": {
           "archived_team_domains": {
@@ -54348,6 +54527,17 @@
             "format": "uuid",
             "description": "Exact current primary connection; clients bind opt-in to this identifier."
           },
+          "mailboxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/EmailPrivacyMailbox"
+            },
+            "description": "All of the caller's connected mailboxes with their individual CRM sharing state."
+          },
+          "multi_inbox_available": {
+            "type": "boolean",
+            "description": "Whether opting in secondary and promoted shared inboxes is enabled for the caller."
+          },
           "personal_domain_warnings": {
             "type": "object",
             "description": "Existing personal exclusions that cover the caller's whole mailbox.",
@@ -54364,6 +54554,13 @@
               "type": "string"
             },
             "description": "Domains excluded only for the caller's contributions."
+          },
+          "shared_inboxes": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/SharedInboxPrivacy"
+            },
+            "description": "Promoted shared inboxes enrolled for the team or enrollable by the caller."
           },
           "team_domain_warnings": {
             "type": "object",
@@ -74413,14 +74610,62 @@
           }
         }
       },
+      "SharedInboxPrivacy": {
+        "type": "object",
+        "description": "One promoted shared inbox visible in the team's CRM settings.",
+        "required": [
+          "link_id",
+          "email_address",
+          "enabled",
+          "mode",
+          "is_connected",
+          "can_manage",
+          "can_stop"
+        ],
+        "properties": {
+          "can_manage": {
+            "type": "boolean",
+            "description": "Whether the caller may enroll this shared inbox or edit its rules."
+          },
+          "can_stop": {
+            "type": "boolean",
+            "description": "Whether the caller may stop this shared inbox from sharing."
+          },
+          "email_address": {
+            "type": "string",
+            "description": "Shared mailbox address."
+          },
+          "enabled": {
+            "type": "boolean",
+            "description": "Whether this shared inbox currently shares with the team's CRM."
+          },
+          "is_connected": {
+            "type": "boolean",
+            "description": "Whether the caller holds a live `macro_user_links` delegate edge to this inbox."
+          },
+          "link_id": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Exact connection identifier (`email_links.id`)."
+          },
+          "mode": {
+            "$ref": "#/components/schemas/EmailContributionMode",
+            "description": "Current contribution scope (`all` or `selected`)."
+          }
+        }
+      },
       "SharedMailbox": {
         "type": "object",
-        "description": "A mailbox that shares, or has shared, a member's email with the team's CRM.",
+        "description": "A mailbox that shares, or has shared, email with the team's CRM.",
         "required": ["linkId", "email", "userId", "sharing"],
         "properties": {
           "email": {
             "type": "string",
             "description": "Its address."
+          },
+          "isSharedInbox": {
+            "type": "boolean",
+            "description": "True when this row represents a promoted shared inbox rather than a member's mailbox."
           },
           "linkId": {
             "type": "string",
@@ -74433,7 +74678,7 @@
           },
           "userId": {
             "type": "string",
-            "description": "The member it belongs to."
+            "description": "The member it belongs to, or the promoted shared inbox owner id."
           }
         }
       },

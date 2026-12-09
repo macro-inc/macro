@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                           SELECT 1 FROM macro_user_links mul\n                           WHERE mul.link_id = $1 AND mul.child_macro_id = $2\n                             AND mul.primary_macro_id = $3\n                       ) AS \"delegate_attached!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "delegate_attached!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "3c4dbb3f0432cacddb7eb691700cd945cef2825f8e7be4349bb2046b25fa1637"
+}

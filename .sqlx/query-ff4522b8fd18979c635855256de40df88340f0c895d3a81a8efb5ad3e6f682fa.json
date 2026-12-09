@@ -1,0 +1,46 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "WITH RECURSIVE team_source_links(link_id) AS (\n               (\n                   SELECT s.link_id\n                   FROM crm_contact_sources s\n                   WHERE (s.team_id, s.link_id) >= ($1, '00000000-0000-0000-0000-000000000000'::uuid)\n                     AND (s.team_id, s.link_id) <= ($1, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)\n                   ORDER BY s.team_id, s.link_id\n                   LIMIT 1\n               )\n               UNION ALL\n               SELECT next_link.link_id\n               FROM team_source_links cur\n               CROSS JOIN LATERAL (\n                   SELECT s.link_id\n                   FROM crm_contact_sources s\n                   WHERE (s.team_id, s.link_id) > ($1, cur.link_id)\n                     AND (s.team_id, s.link_id) <= ($1, 'ffffffff-ffff-ffff-ffff-ffffffffffff'::uuid)\n                   ORDER BY s.team_id, s.link_id\n                   LIMIT 1\n               ) next_link\n           ),\n           source_links AS MATERIALIZED (\n               SELECT link_id FROM team_source_links\n           ),\n           team_members AS MATERIALIZED (\n               SELECT user_id FROM team_user\n               WHERE team_id = $1\n               OFFSET 0\n           ),\n           shared_candidates AS MATERIALIZED (\n               SELECT c.link_id\n               FROM (\n                   SELECT link_id\n                   FROM crm_email_consent\n                   WHERE team_id = $1 AND owner_kind = 'shared'\n                     AND (enabled OR selected_enabled)\n                   OFFSET 0\n               ) c\n               UNION\n               SELECT sl.link_id\n               FROM source_links sl\n               CROSS JOIN LATERAL (\n                   SELECT l.id\n                   FROM email_links l\n                   JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id\n                   WHERE l.id = sl.link_id\n                   OFFSET 0\n               ) l\n           )\n           SELECT link_id AS \"link_id!\", email AS \"email!\", user_id AS \"user_id!\",\n                  sharing AS \"sharing!\", is_shared_inbox AS \"is_shared_inbox!\"\n           FROM (\n               SELECT l.id AS link_id, l.email_address AS email, l.macro_id AS user_id,\n                      COALESCE(c.enabled OR c.selected_enabled, FALSE) AS sharing,\n                      FALSE AS is_shared_inbox\n               FROM team_members tm\n               CROSS JOIN LATERAL (\n                   SELECT id, email_address, macro_id\n                   FROM email_links\n                   WHERE macro_id = tm.user_id\n                   OFFSET 0\n               ) l\n               LEFT JOIN crm_email_consent c\n                 ON c.team_id = $1 AND c.link_id = l.id\n                AND c.user_id = tm.user_id AND c.owner_kind = 'member'\n               WHERE (c.enabled OR c.selected_enabled)\n                  OR l.id IN (SELECT link_id FROM source_links)\n               UNION ALL\n               SELECT l.id AS link_id, l.email_address AS email,\n                      CASE WHEN c.owner_kind = 'member' THEN c.user_id ELSE l.macro_id END AS user_id,\n                      COALESCE(\n                          c.owner_kind = 'shared'\n                          AND (c.enabled OR c.selected_enabled)\n                          AND EXISTS (\n                              SELECT 1\n                              FROM (\n                                  SELECT primary_macro_id\n                                  FROM macro_user_links\n                                  WHERE link_id = l.id AND child_macro_id = l.macro_id\n                                  OFFSET 0\n                              ) mul\n                              JOIN LATERAL (\n                                  SELECT 1\n                                  FROM team_user tu\n                                  WHERE tu.user_id = mul.primary_macro_id\n                                    AND tu.team_id = $1\n                                  OFFSET 0\n                              ) tu ON TRUE\n                          ),\n                          FALSE\n                      ) AS sharing,\n                      (COALESCE(c.owner_kind, 'shared') <> 'member') AS is_shared_inbox\n               FROM shared_candidates sc\n               CROSS JOIN LATERAL (\n                   SELECT l.id, l.email_address, l.macro_id\n                   FROM email_links l\n                   JOIN promoted_shared_mailboxes p ON p.macro_id = l.macro_id\n                   WHERE l.id = sc.link_id\n                   OFFSET 0\n               ) l\n               LEFT JOIN crm_email_consent c\n                 ON c.team_id = $1 AND c.link_id = l.id\n               WHERE (\n                   c.owner_kind = 'shared'\n                   AND (c.enabled OR c.selected_enabled)\n                   AND EXISTS (\n                       SELECT 1\n                       FROM (\n                           SELECT primary_macro_id\n                           FROM macro_user_links\n                           WHERE link_id = l.id AND child_macro_id = l.macro_id\n                           OFFSET 0\n                       ) mul\n                       JOIN LATERAL (\n                           SELECT 1\n                           FROM team_user tu\n                           WHERE tu.user_id = mul.primary_macro_id\n                             AND tu.team_id = $1\n                           OFFSET 0\n                       ) tu ON TRUE\n                   )\n               )\n                  OR sc.link_id IN (SELECT link_id FROM source_links)\n           ) all_mailboxes\n           ORDER BY lower(email), link_id",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "email!",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "sharing!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "is_shared_inbox!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      null,
+      null,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "ff4522b8fd18979c635855256de40df88340f0c895d3a81a8efb5ad3e6f682fa"
+}

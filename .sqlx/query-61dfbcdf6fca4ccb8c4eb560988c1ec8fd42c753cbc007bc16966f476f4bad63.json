@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT EXISTS (\n                       SELECT 1\n                       FROM crm_email_teardown_queue q\n                       WHERE q.team_id = $1\n                         AND q.link_id = $2\n                         AND q.token = $3\n                         AND NOT EXISTS (\n                             SELECT 1 FROM crm_email_consent c\n                             WHERE c.team_id = $1\n                               AND c.link_id = $2\n                               AND (c.enabled OR c.selected_enabled)\n                         )\n                   ) AS \"pending!\"",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "pending!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Int8"
+      ]
+    },
+    "nullable": [
+      null
+    ]
+  },
+  "hash": "61dfbcdf6fca4ccb8c4eb560988c1ec8fd42c753cbc007bc16966f476f4bad63"
+}

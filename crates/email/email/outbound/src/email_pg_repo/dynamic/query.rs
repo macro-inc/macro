@@ -193,12 +193,74 @@ fn push_source_scope(
                 builder.push(
                     r#"t.link_id IN (
                         SELECT el.id
-                        FROM email_links el
-                        JOIN team_user tu ON tu.user_id = el.macro_id
-                        WHERE tu.team_id = "#,
+                        FROM (
+                            SELECT user_id
+                            FROM team_user
+                            WHERE team_id = "#,
                 );
                 builder.push_bind(team_id);
-                builder.push(" AND el.is_primary)");
+                builder.push(
+                    r#"
+                            OFFSET 0
+                        ) tu
+                        CROSS JOIN LATERAL (
+                            SELECT id, macro_id, is_primary
+                            FROM email_links
+                            WHERE macro_id = tu.user_id
+                            OFFSET 0
+                        ) el
+                        LEFT JOIN LATERAL (
+                            SELECT enabled, selected_enabled
+                            FROM crm_email_consent
+                            WHERE team_id = "#,
+                );
+                builder.push_bind(team_id);
+                builder.push(
+                    r#" AND link_id = el.id
+                              AND user_id = el.macro_id AND owner_kind = 'member'
+                            OFFSET 0
+                        ) c ON TRUE
+                        WHERE el.is_primary OR COALESCE(c.enabled OR c.selected_enabled, FALSE)
+                        UNION
+                        SELECT c.link_id
+                        FROM (
+                            SELECT link_id, user_id
+                            FROM crm_email_consent
+                            WHERE team_id = "#,
+                );
+                builder.push_bind(team_id);
+                builder.push(
+                    r#" AND owner_kind = 'shared'
+                              AND (enabled OR selected_enabled)
+                            OFFSET 0
+                        ) c
+                        CROSS JOIN LATERAL (
+                            SELECT el.id, el.macro_id
+                            FROM email_links el
+                            JOIN promoted_shared_mailboxes p ON p.macro_id = el.macro_id
+                            WHERE el.id = c.link_id AND el.macro_id = c.user_id
+                            OFFSET 0
+                        ) el
+                        WHERE EXISTS (
+                            SELECT 1
+                            FROM (
+                                SELECT primary_macro_id
+                                FROM macro_user_links
+                                WHERE link_id = el.id AND child_macro_id = el.macro_id
+                                OFFSET 0
+                            ) mul
+                            JOIN LATERAL (
+                                SELECT 1
+                                FROM team_user tu
+                                WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = "#,
+                );
+                builder.push_bind(team_id);
+                builder.push(
+                    r#" OFFSET 0
+                            ) tu ON TRUE
+                        )
+                    )"#,
+                );
             }
         },
         ThreadCandidateSource::Shared => {
@@ -999,7 +1061,12 @@ fn build_query(
         builder.push_bind(team_id);
         builder.push(", unchecked_candidates.id)\n");
         // The reader's veto (`hidden_veto`), as `TeamRead` applies it.
-        hidden_veto::push_passes(&mut builder, "unchecked_candidates", &params.link_ids);
+        hidden_veto::push_passes(
+            &mut builder,
+            "unchecked_candidates",
+            &params.link_ids,
+            &params.user_id,
+        );
         builder.push(
             r#"
                 ) AS candidate_threads

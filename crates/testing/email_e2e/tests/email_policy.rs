@@ -75,6 +75,7 @@ async fn replaced_policy_history_is_generation_bound(provider: Provider) -> Resu
                 team,
                 member.macro_id(),
                 OpenEmailPolicy::Existing {
+                    link_id: inbox.link_id(),
                     consent_incarnation: incarnation,
                 },
             )

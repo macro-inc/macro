@@ -1,0 +1,47 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT l.id AS \"link_id!\", l.email_address AS \"email!\",\n                      CASE WHEN c.owner_kind = 'member' THEN c.user_id ELSE l.macro_id END AS \"user_id!\",\n                      CASE\n                          WHEN p.macro_id IS NOT NULL THEN\n                              COALESCE(\n                                  c.owner_kind = 'shared'\n                                  AND (c.enabled OR c.selected_enabled)\n                                  AND EXISTS (\n                                      SELECT 1\n                                      FROM (\n                                          SELECT primary_macro_id\n                                          FROM macro_user_links\n                                          WHERE link_id = l.id AND child_macro_id = l.macro_id\n                                          OFFSET 0\n                                      ) mul\n                                      JOIN LATERAL (\n                                          SELECT 1\n                                          FROM team_user tu\n                                          WHERE tu.user_id = mul.primary_macro_id\n                                            AND tu.team_id = $1\n                                          OFFSET 0\n                                      ) tu ON TRUE\n                                  ),\n                                  FALSE\n                              )\n                          ELSE\n                              COALESCE(\n                                  c.owner_kind = 'member'\n                                  AND (c.enabled OR c.selected_enabled),\n                                  FALSE\n                              )\n                      END AS \"sharing!\",\n                      (p.macro_id IS NOT NULL AND COALESCE(c.owner_kind, 'shared') <> 'member') AS \"is_shared_inbox!\"\n               FROM email_links l\n               LEFT JOIN team_user tu\n                 ON tu.team_id = $1 AND tu.user_id = l.macro_id\n               LEFT JOIN promoted_shared_mailboxes p\n                 ON p.macro_id = l.macro_id\n               LEFT JOIN crm_email_consent c\n                 ON c.team_id = $1 AND c.link_id = l.id\n               WHERE l.id = $2\n                 AND (tu.user_id IS NOT NULL OR p.macro_id IS NOT NULL)\n                 AND (\n                     (\n                         p.macro_id IS NULL\n                         AND c.owner_kind = 'member'\n                         AND (c.enabled OR c.selected_enabled)\n                     )\n                     OR (\n                         p.macro_id IS NOT NULL\n                         AND c.owner_kind = 'shared'\n                         AND (c.enabled OR c.selected_enabled)\n                         AND EXISTS (\n                             SELECT 1\n                             FROM (\n                                 SELECT primary_macro_id\n                                 FROM macro_user_links\n                                 WHERE link_id = l.id AND child_macro_id = l.macro_id\n                                 OFFSET 0\n                             ) mul\n                             JOIN LATERAL (\n                                 SELECT 1\n                                 FROM team_user tu2\n                                 WHERE tu2.user_id = mul.primary_macro_id\n                                   AND tu2.team_id = $1\n                                 OFFSET 0\n                             ) tu2 ON TRUE\n                         )\n                     )\n                     OR EXISTS (\n                         SELECT 1\n                         FROM crm_contact_sources s\n                         WHERE s.team_id = $1 AND s.link_id = $2\n                     )\n                 )",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id!",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "email!",
+        "type_info": "Varchar"
+      },
+      {
+        "ordinal": 2,
+        "name": "user_id!",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 3,
+        "name": "sharing!",
+        "type_info": "Bool"
+      },
+      {
+        "ordinal": 4,
+        "name": "is_shared_inbox!",
+        "type_info": "Bool"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      null,
+      null,
+      null
+    ]
+  },
+  "hash": "2ac17166baa5f4cab1fea5c34848f50c6fce5c5f9a900aacdff73f85cb016f30"
+}

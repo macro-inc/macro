@@ -1,0 +1,54 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "UPDATE crm_email_consent SET enabled = FALSE, selected_enabled = FALSE\n               WHERE team_id = $1 AND link_id = $3 AND user_id = $2 AND (enabled OR selected_enabled)\n               RETURNING link_id, owner_kind, consent_incarnation, policy_version, mode, active_rule_revision",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "link_id",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 1,
+        "name": "owner_kind",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 2,
+        "name": "consent_incarnation",
+        "type_info": "Uuid"
+      },
+      {
+        "ordinal": 3,
+        "name": "policy_version",
+        "type_info": "Int8"
+      },
+      {
+        "ordinal": 4,
+        "name": "mode",
+        "type_info": "Text"
+      },
+      {
+        "ordinal": 5,
+        "name": "active_rule_revision",
+        "type_info": "Int8"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid"
+      ]
+    },
+    "nullable": [
+      false,
+      false,
+      true,
+      false,
+      false,
+      true
+    ]
+  },
+  "hash": "6053c330d109c03fc22b1353c67e53ed9d227c26b80ba4c4c019a5f7279f9b3e"
+}

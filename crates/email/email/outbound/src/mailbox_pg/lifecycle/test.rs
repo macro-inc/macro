@@ -1247,6 +1247,261 @@ async fn an_imap_resync_reports_and_preserves_the_provider_pause(db: PgPool) {
 }
 
 #[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn detaching_last_team_delegate_revokes_shared_crm_consent_only_for_orphaned_team(
+    db: PgPool,
+) {
+    let (repo, link, _) = shared(&db).await;
+    let team_a = Uuid::now_v7();
+    let team_b = Uuid::now_v7();
+    let shared_macro = "macro|shared@example.com";
+    let leaving_macro = "macro|leaving@example.com";
+    let remaining_macro = "macro|remaining@example.com";
+
+    // Team A has only `leaving`; Team B has `remaining`.
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Team A', $3), ($2, 'Team B', $4)",
+        team_a,
+        team_b,
+        leaving_macro,
+        remaining_macro
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $3, 'owner'), ($2, $4, 'owner')",
+        team_a,
+        team_b,
+        leaving_macro,
+        remaining_macro
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    // Enroll the promoted shared inbox in BOTH Team A and Team B with pending work + outbox.
+    for team in [team_a, team_b] {
+        let inc = Uuid::now_v7();
+        let work_id = Uuid::now_v7();
+        sqlx::query!(
+            r#"INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled, consent_incarnation)
+               VALUES ($1, $2, 'shared', $3, FALSE, $4)"#,
+            team,
+            shared_macro,
+            link,
+            inc
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query!(
+            "UPDATE crm_email_consent SET enabled = TRUE WHERE team_id = $1 AND link_id = $2",
+            team,
+            link
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query!(
+            r#"INSERT INTO crm_email_policy_work
+               (team_id, user_id, owner_kind, link_id, consent_incarnation, policy_version, work_id)
+               VALUES ($1, $2, 'shared', $3, $4, 1, $5)"#,
+            team,
+            shared_macro,
+            link,
+            inc,
+            work_id
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query!(
+            r#"INSERT INTO crm_email_backfill_outbox
+               (team_id, user_id, owner_kind, mailbox_link_id, link_id, consent_incarnation, policy_version, work_id)
+               VALUES ($1, $2, 'shared', $3, $3, $4, 1, $5)"#,
+            team,
+            shared_macro,
+            link,
+            inc,
+            work_id
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    // `leaving` detaches from the shared mailbox (leaving Team A with zero delegates,
+    // while `remaining` keeps Team B delegated).
+    let service = InboxLifecycleService::new(repo.clone(), Effects);
+    service.remove(&actor("leaving"), link).await.unwrap();
+
+    let team_a_enabled = sqlx::query_scalar!(
+        "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
+        team_a,
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let team_b_enabled = sqlx::query_scalar!(
+        "SELECT enabled FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
+        team_b,
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(!team_a_enabled, "orphaned Team A consent must be revoked");
+    assert!(
+        team_b_enabled,
+        "Team B still has a delegate and must stay enabled"
+    );
+
+    // An audit entry records the system withdrawal with exact identities for Team A
+    // without touching Team B or locking outbox/work rows across SQS publishes.
+    let audit = sqlx::query!(
+        r#"SELECT actor_kind, actor_user_id, user_id
+           FROM crm_email_policy_audit
+           WHERE team_id = $1 AND link_id = $2 AND action = 'withdrawn'"#,
+        team_a,
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(audit.actor_kind, "system");
+    assert_eq!(audit.actor_user_id.as_deref(), Some(leaving_macro));
+    assert_eq!(audit.user_id, shared_macro);
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM crm_email_policy_audit WHERE team_id = $1 AND link_id = $2",
+            team_b,
+            link
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap(),
+        Some(0)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn detaching_last_team_delegate_revokes_selected_mode_shared_crm_consent_only_for_orphaned_team(
+    db: PgPool,
+) {
+    let (repo, link, _) = shared(&db).await;
+    let team_a = Uuid::now_v7();
+    let team_b = Uuid::now_v7();
+    let shared_macro = "macro|shared@example.com";
+    let leaving_macro = "macro|leaving@example.com";
+    let remaining_macro = "macro|remaining@example.com";
+
+    sqlx::query!(
+        "INSERT INTO team (id, name, owner_id) VALUES ($1, 'Team A', $3), ($2, 'Team B', $4)",
+        team_a,
+        team_b,
+        leaving_macro,
+        remaining_macro
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $3, 'owner'), ($2, $4, 'owner')",
+        team_a,
+        team_b,
+        leaving_macro,
+        remaining_macro
+    )
+    .execute(&db)
+    .await
+    .unwrap();
+
+    for team in [team_a, team_b] {
+        let inc = Uuid::now_v7();
+        sqlx::query!(
+            r#"INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled, consent_incarnation)
+               VALUES ($1, $2, 'shared', $3, FALSE, $4)"#,
+            team,
+            shared_macro,
+            link,
+            inc
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query!(
+            r#"INSERT INTO crm_email_rule_revisions
+               (team_id, user_id, owner_kind, revision, link_id, schema_version, definition)
+               VALUES ($1, $2, 'shared', 1, $3, 1, '{"schema_version":1,"include":[]}'::jsonb)"#,
+            team,
+            shared_macro,
+            link
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+        sqlx::query!(
+            r#"UPDATE crm_email_consent
+               SET mode = 'selected', selected_enabled = TRUE, active_rule_revision = 1
+               WHERE team_id = $1 AND link_id = $2"#,
+            team,
+            link
+        )
+        .execute(&db)
+        .await
+        .unwrap();
+    }
+
+    let service = InboxLifecycleService::new(repo.clone(), Effects);
+    service.remove(&actor("leaving"), link).await.unwrap();
+
+    let team_a_row = sqlx::query!(
+        "SELECT enabled, selected_enabled FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
+        team_a,
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    let team_b_row = sqlx::query!(
+        "SELECT enabled, selected_enabled FROM crm_email_consent WHERE team_id = $1 AND link_id = $2",
+        team_b,
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert!(!team_a_row.enabled && !team_a_row.selected_enabled);
+    assert!(!team_b_row.enabled && team_b_row.selected_enabled);
+
+    let audit = sqlx::query!(
+        r#"SELECT actor_kind, actor_user_id, user_id
+           FROM crm_email_policy_audit
+           WHERE team_id = $1 AND link_id = $2 AND action = 'withdrawn'"#,
+        team_a,
+        link
+    )
+    .fetch_one(&db)
+    .await
+    .unwrap();
+    assert_eq!(audit.actor_kind, "system");
+    assert_eq!(audit.actor_user_id.as_deref(), Some(leaving_macro));
+    assert_eq!(audit.user_id, shared_macro);
+    assert_eq!(
+        sqlx::query_scalar!(
+            "SELECT COUNT(*) FROM crm_email_policy_audit WHERE team_id = $1 AND link_id = $2",
+            team_b,
+            link
+        )
+        .fetch_one(&db)
+        .await
+        .unwrap(),
+        Some(0)
+    );
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
 async fn disconnect_imap_blocks_mailbox_delete_while_non_blocking_effects_do_not(db: PgPool) {
     let (repo, link) =
         super::super::test::fixture_for_provider(&db, email_core::models::UserProvider::Imap).await;

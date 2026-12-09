@@ -37,7 +37,7 @@ pub const TRASH_LIST_LIMIT: i64 = 100;
 /// Restore all still restores every record.
 pub const TRASH_DETAIL_LIMIT: i64 = 500;
 
-/// A mailbox that shares, or has shared, a member's email with the team's CRM.
+/// A mailbox that shares, or has shared, email with the team's CRM.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize, ToSchema)]
 #[serde(rename_all = "camelCase")]
 pub struct SharedMailbox {
@@ -45,10 +45,13 @@ pub struct SharedMailbox {
     pub link_id: Uuid,
     /// Its address.
     pub email: String,
-    /// The member it belongs to.
+    /// The member it belongs to, or the promoted shared inbox owner id.
     pub user_id: String,
     /// Whether it shares with the team now.
     pub sharing: bool,
+    /// True when this row represents a promoted shared inbox rather than a member's mailbox.
+    #[serde(default)]
+    pub is_shared_inbox: bool,
 }
 
 /// What only one mailbox added, as the removal would find it.

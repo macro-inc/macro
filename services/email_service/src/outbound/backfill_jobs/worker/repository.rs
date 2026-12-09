@@ -25,6 +25,19 @@ impl BackfillRepository for PgBackfillWorker {
         .await
         .map_err(Into::into)
     }
+    async fn link_ids_for_owner(
+        &self,
+        owner: &str,
+        _primary_email: &str,
+    ) -> Result<Vec<Uuid>, Self::Err> {
+        sqlx::query_scalar!(
+            "SELECT id FROM email_links WHERE macro_id = $1 ORDER BY id",
+            owner
+        )
+        .fetch_all(&self.jobs.0)
+        .await
+        .map_err(|e| anyhow::Error::from(e).into())
+    }
     async fn attachment_document(
         &self,
         link: Uuid,

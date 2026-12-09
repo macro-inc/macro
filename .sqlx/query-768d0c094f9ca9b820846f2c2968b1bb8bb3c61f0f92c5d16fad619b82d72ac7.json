@@ -1,0 +1,12 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SAVEPOINT crm_pop_delegate",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": []
+    },
+    "nullable": []
+  },
+  "hash": "768d0c094f9ca9b820846f2c2968b1bb8bb3c61f0f92c5d16fad619b82d72ac7"
+}

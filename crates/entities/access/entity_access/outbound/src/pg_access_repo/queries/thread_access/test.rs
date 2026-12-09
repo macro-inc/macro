@@ -1564,3 +1564,554 @@ async fn relationship_access_never_counts_a_public_link(pool: PgPool) -> anyhow:
     );
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn secondary_and_promoted_shared_inboxes_grant_crm_thread_access_when_consented(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team_id = Uuid::new_v4();
+    let shared_macro = "macro|sales@shared.test";
+    insert_user(&pool, OWNER, "owner@corp.test").await;
+    insert_user(&pool, REQUESTER, "requester@corp.test").await;
+    insert_user(&pool, shared_macro, "sales@shared.test").await;
+    insert_team(&pool, team_id, OWNER, true).await;
+    add_team_user(&pool, team_id, OWNER, "owner").await;
+    add_team_member(&pool, team_id, REQUESTER).await;
+    let company = insert_crm_company(&pool, team_id, true, false).await;
+    insert_crm_contact(&pool, company, "pat@client.test", false).await;
+
+    // 1. Secondary mailbox of OWNER: denied until opted in, Comment once opted in.
+    let secondary_link = Uuid::new_v4();
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, $2, 'side@second.test', 'GMAIL')"#,
+        secondary_link,
+        OWNER
+    )
+    .execute(&pool)
+    .await?;
+    let secondary_thread = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        secondary_thread,
+        secondary_link
+    )
+    .execute(&pool)
+    .await?;
+    add_message(
+        &pool,
+        secondary_link,
+        secondary_thread,
+        "side@second.test",
+        &[("pat@client.test", "TO")],
+    )
+    .await;
+
+    let requester = user(REQUESTER);
+    assert_eq!(access_as_requester(&pool, &secondary_thread).await, None);
+    assert!(
+        threads_crm_granted(&pool, &[secondary_thread], &requester)
+            .await?
+            .is_empty()
+    );
+
+    sqlx::query!(
+        "INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled) VALUES ($1, $2, 'member', $3, TRUE)",
+        team_id,
+        OWNER,
+        secondary_link
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        access_as_requester(&pool, &secondary_thread).await,
+        Some(AccessLevel::Comment)
+    );
+    assert!(
+        threads_crm_granted(&pool, &[secondary_thread], &requester)
+            .await?
+            .contains(&secondary_thread)
+    );
+
+    // 2. Promoted shared inbox connected to OWNER (NOT REQUESTER):
+    //    denied until enrolled as 'shared', Comment while enrolled + delegate present,
+    //    denied immediately when last delegate detaches.
+    sqlx::query!(
+        "INSERT INTO promoted_shared_mailboxes (macro_id) VALUES ($1)",
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    let shared_link = Uuid::new_v4();
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, $2, 'sales@shared.test', 'GMAIL')"#,
+        shared_link,
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO macro_user_links (primary_macro_id, child_macro_id, link_id)
+           VALUES ($1, $2, $3)"#,
+        OWNER,
+        shared_macro,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    let shared_thread = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        shared_thread,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    add_message(
+        &pool,
+        shared_link,
+        shared_thread,
+        "sales@shared.test",
+        &[("pat@client.test", "TO")],
+    )
+    .await;
+
+    assert_eq!(access_as_requester(&pool, &shared_thread).await, None);
+    assert_eq!(
+        threads_crm_granted(&pool, &[shared_thread, secondary_thread], &requester).await?,
+        vec![secondary_thread]
+    );
+
+    sqlx::query!(
+        "INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled) VALUES ($1, $2, 'shared', $3, TRUE)",
+        team_id,
+        shared_macro,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        access_as_requester(&pool, &shared_thread).await,
+        Some(AccessLevel::Comment)
+    );
+    assert!(
+        threads_crm_granted(&pool, &[shared_thread], &requester)
+            .await?
+            .contains(&shared_thread)
+    );
+    #[cfg(feature = "explain_binary")]
+    {
+        let explained = explain_thread_crm(&pool, &shared_thread, &requester).await?;
+        assert!(
+            !explained.is_empty(),
+            "explain_thread_crm must report the enrolled promoted shared inbox grant"
+        );
+    }
+
+    // Detaching the last team delegate immediately revokes access even before consent row is flipped.
+    sqlx::query!(
+        "DELETE FROM macro_user_links WHERE link_id = $1 AND primary_macro_id = $2",
+        shared_link,
+        OWNER
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(access_as_requester(&pool, &shared_thread).await, None);
+    assert_eq!(
+        threads_crm_granted(&pool, &[shared_thread, secondary_thread], &requester).await?,
+        vec![secondary_thread]
+    );
+
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn purely_internal_shared_and_secondary_corporate_threads_deny_crm_access(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team_id = Uuid::new_v4();
+    let admin = "macro|admin@org.example";
+    let member = "macro|member@org.example";
+    let guest = "macro|guest@ext.example";
+    let shared_macro = "macro|shared@org.example";
+    insert_user(&pool, admin, "admin@org.example").await;
+    insert_user(&pool, member, "member@org.example").await;
+    insert_user(&pool, guest, "guest@ext.example").await;
+    insert_user(&pool, shared_macro, "shared@org.example").await;
+    insert_team(&pool, team_id, admin, true).await;
+    add_team_user(&pool, team_id, admin, "admin").await;
+    add_team_member(&pool, team_id, member).await;
+    add_team_member(&pool, team_id, guest).await;
+    let _admin_primary = create_primary_link(&pool, admin).await;
+
+    // 1. Enrolled promoted shared inbox `shared@org.example`: purely internal
+    //    `exec@org.example <-> shared@org.example` must NOT grant Comment access
+    //    even to contractor teammate `guest@ext.example` on a different login domain.
+    sqlx::query!(
+        "INSERT INTO promoted_shared_mailboxes (macro_id) VALUES ($1)",
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    let shared_link = Uuid::new_v4();
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, $2, 'shared@org.example', 'GMAIL')"#,
+        shared_link,
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    insert_delegation(&pool, admin, shared_macro, shared_link).await;
+    sqlx::query!(
+        "INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled) VALUES ($1, $2, 'shared', $3, TRUE)",
+        team_id,
+        shared_macro,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+
+    let internal_shared = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        internal_shared,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    add_message(
+        &pool,
+        shared_link,
+        internal_shared,
+        "exec@org.example",
+        &[("shared@org.example", "TO")],
+    )
+    .await;
+
+    // 2. Opted-in secondary corporate mailbox `admin@sub.example`:
+    //    - `legal@sub.example <-> admin@sub.example` must deny `@org.example` teammates;
+    //    - `coworker@org.example <-> admin@sub.example` must deny `guest@ext.example` too
+    //      (even while admin's primary `admin@org.example` needs reauthentication).
+    sqlx::query!(
+        "UPDATE email_links SET needs_reauth = TRUE WHERE macro_id = $1 AND is_primary",
+        admin
+    )
+    .execute(&pool)
+    .await?;
+    let sec_corp_link = Uuid::new_v4();
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, $2, 'admin@sub.example', 'GMAIL')"#,
+        sec_corp_link,
+        admin
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled) VALUES ($1, $2, 'member', $3, TRUE)",
+        team_id,
+        admin,
+        sec_corp_link
+    )
+    .execute(&pool)
+    .await?;
+
+    let internal_sec = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        internal_sec,
+        sec_corp_link
+    )
+    .execute(&pool)
+    .await?;
+    add_message(
+        &pool,
+        sec_corp_link,
+        internal_sec,
+        "legal@sub.example",
+        &[("admin@sub.example", "TO")],
+    )
+    .await;
+
+    let cross_corp_internal = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        cross_corp_internal,
+        sec_corp_link
+    )
+    .execute(&pool)
+    .await?;
+    add_message(
+        &pool,
+        sec_corp_link,
+        cross_corp_internal,
+        "coworker@org.example",
+        &[("admin@sub.example", "TO")],
+    )
+    .await;
+
+    for viewer_id in [member, guest] {
+        let viewer = user(viewer_id);
+        let sources = SourceIds(vec![viewer_id.to_string()]);
+        for tid in [internal_shared, internal_sec, cross_corp_internal] {
+            assert_eq!(
+                get_thread_access(&pool, &tid, &sources, Some(&*viewer)).await?,
+                None,
+                "{viewer_id} must not get CRM access to internal thread {tid}"
+            );
+            #[cfg(feature = "explain_binary")]
+            assert!(
+                explain_thread_crm(&pool, &tid, &viewer).await?.is_empty(),
+                "explain_thread_crm must be empty for {viewer_id} on {tid}"
+            );
+        }
+        assert!(
+            threads_crm_granted(
+                &pool,
+                &[internal_shared, internal_sec, cross_corp_internal],
+                &viewer
+            )
+            .await?
+            .is_empty()
+        );
+    }
+
+    // Adding a genuinely external participant immediately grants Comment access.
+    add_message(
+        &pool,
+        sec_corp_link,
+        internal_sec,
+        "admin@sub.example",
+        &[("customer@client.example", "TO")],
+    )
+    .await;
+    let member_u = user(member);
+    assert_eq!(
+        get_thread_access(
+            &pool,
+            &internal_sec,
+            &SourceIds(vec![member.to_string()]),
+            Some(&*member_u)
+        )
+        .await?,
+        Some(AccessLevel::Comment)
+    );
+
+    // 3. Opted-in secondary on a consumer free-mail domain still grants access
+    //    when conversing with another person on that consumer provider.
+    let consumer_domain = ["gmail", "com"].join(".");
+    let sec_personal_addr = format!("admin.side@{consumer_domain}");
+    let customer_personal_addr = format!("buyer.person@{consumer_domain}");
+    let sec_personal_link = Uuid::new_v4();
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, $2, $3, 'GMAIL')"#,
+        sec_personal_link,
+        admin,
+        sec_personal_addr
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled) VALUES ($1, $2, 'member', $3, TRUE)",
+        team_id,
+        admin,
+        sec_personal_link
+    )
+    .execute(&pool)
+    .await?;
+    let personal_customer_thread = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        personal_customer_thread,
+        sec_personal_link
+    )
+    .execute(&pool)
+    .await?;
+    add_message(
+        &pool,
+        sec_personal_link,
+        personal_customer_thread,
+        &customer_personal_addr,
+        &[(&sec_personal_addr, "TO")],
+    )
+    .await;
+    assert_eq!(
+        get_thread_access(
+            &pool,
+            &personal_customer_thread,
+            &SourceIds(vec![member.to_string()]),
+            Some(&*member_u)
+        )
+        .await?,
+        Some(AccessLevel::Comment)
+    );
+    Ok(())
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn shared_inbox_selected_hidden_company_and_untracked_domain_veto_plain_members(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let team_id = Uuid::new_v4();
+    let delegate_admin = "macro|del-admin@org.example";
+    let delegate_member = "macro|del-member@org.example";
+    let reader_admin = "macro|reader-admin@org.example";
+    let reader_member = "macro|reader-member@org.example";
+    let shared_macro = "macro|deals@org.example";
+    for (uid, email, role) in [
+        (delegate_admin, "del-admin@org.example", "admin"),
+        (delegate_member, "del-member@org.example", "member"),
+        (reader_admin, "reader-admin@org.example", "admin"),
+        (reader_member, "reader-member@org.example", "member"),
+    ] {
+        insert_user(&pool, uid, email).await;
+        if uid == delegate_admin {
+            insert_team(&pool, team_id, delegate_admin, true).await;
+        }
+        add_team_user(&pool, team_id, uid, role).await;
+    }
+    insert_user(&pool, shared_macro, "deals@org.example").await;
+    sqlx::query!(
+        "INSERT INTO promoted_shared_mailboxes (macro_id) VALUES ($1)",
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    let shared_link = Uuid::new_v4();
+    sqlx::query!(
+        r#"INSERT INTO email_links (id, macro_id, fusionauth_user_id, email_address, provider)
+           VALUES ($1, $2, $2, 'deals@org.example', 'GMAIL')"#,
+        shared_link,
+        shared_macro
+    )
+    .execute(&pool)
+    .await?;
+    insert_delegation(&pool, delegate_admin, shared_macro, shared_link).await;
+    insert_delegation(&pool, delegate_member, shared_macro, shared_link).await;
+
+    // Hidden company `target.example` with NO crm_contact_emails rows yet.
+    let hidden_co = insert_crm_company(&pool, team_id, true, true).await;
+    sqlx::query!(
+        "INSERT INTO crm_domains (company_id, team_id, domain) VALUES ($1, $2, 'target.example')",
+        hidden_co,
+        team_id
+    )
+    .execute(&pool)
+    .await?;
+
+    // Enroll shared_link in mode = 'selected' targeting hidden_co.
+    sqlx::query!(
+        "INSERT INTO crm_email_consent (team_id, user_id, owner_kind, link_id, enabled) VALUES ($1, $2, 'shared', $3, FALSE)",
+        team_id,
+        shared_macro,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO crm_email_rule_revisions (team_id, user_id, owner_kind, revision, link_id, schema_version, definition)
+           VALUES ($1, $2, 'shared', 1, $3, 1, '{"schema_version":1,"include":[]}'::jsonb)"#,
+        team_id,
+        shared_macro,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO crm_email_rule_companies (team_id, user_id, revision, company_id) VALUES ($1, $2, 1, $3)",
+        team_id,
+        shared_macro,
+        hidden_co
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_email_consent SET consent_incarnation = $3 WHERE team_id = $1 AND link_id = $2",
+        team_id,
+        shared_link,
+        Uuid::new_v4()
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "UPDATE crm_email_consent SET mode = 'selected', selected_enabled = TRUE, active_rule_revision = 1 WHERE team_id = $1 AND link_id = $2",
+        team_id,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+
+    // Thread from an untracked subdomain sender at hidden company domain `eu.target.example`.
+    let thread_id = Uuid::new_v4();
+    sqlx::query!(
+        "INSERT INTO email_threads (id, link_id) VALUES ($1, $2)",
+        thread_id,
+        shared_link
+    )
+    .execute(&pool)
+    .await?;
+    add_message(
+        &pool,
+        shared_link,
+        thread_id,
+        "ceo@eu.target.example",
+        &[("deals@org.example", "TO")],
+    )
+    .await;
+
+    let admin_u = user(reader_admin);
+    let member_u = user(reader_member);
+
+    // While delegate_admin is attached: non-delegate admin gets Comment, plain member is vetoed!
+    assert_eq!(
+        get_thread_access(
+            &pool,
+            &thread_id,
+            &SourceIds(vec![reader_admin.to_string()]),
+            Some(&*admin_u)
+        )
+        .await?,
+        Some(AccessLevel::Comment)
+    );
+    assert_eq!(
+        get_thread_access(
+            &pool,
+            &thread_id,
+            &SourceIds(vec![reader_member.to_string()]),
+            Some(&*member_u)
+        )
+        .await?,
+        None,
+        "plain member must be vetoed by hidden company domain even for untracked sender"
+    );
+    assert!(
+        threads_crm_granted(&pool, &[thread_id], &member_u)
+            .await?
+            .is_empty()
+    );
+
+    // Once delegate_admin detaches leaving only plain delegate_member, the shared
+    // inbox loses admin rule-target visibility altogether.
+    sqlx::query!(
+        "DELETE FROM macro_user_links WHERE link_id = $1 AND primary_macro_id = $2",
+        shared_link,
+        delegate_admin
+    )
+    .execute(&pool)
+    .await?;
+    assert_eq!(
+        get_thread_access(
+            &pool,
+            &thread_id,
+            &SourceIds(vec![reader_admin.to_string()]),
+            Some(&*admin_u)
+        )
+        .await?,
+        None,
+        "with 0 admin delegates remaining, shared inbox cannot share hidden company target"
+    );
+    Ok(())
+}

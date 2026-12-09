@@ -140,6 +140,168 @@ impl CompaniesRepositoryImpl {
         self
     }
 
+    async fn depopulate_link_in_team_inner(
+        &self,
+        team_id: &uuid::Uuid,
+        link_id: &uuid::Uuid,
+        required_token: Option<i64>,
+    ) -> Result<(), CrmError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        if let Some(token) = required_token {
+            // Fence against concurrent re-enrollment (which holds email_links FOR SHARE
+            // before deleting crm_email_teardown_queue) without holding any row lock on
+            // crm_email_consent across crm_companies FOR UPDATE.
+            sqlx::query!(
+                "SELECT id FROM email_links WHERE id = $1 FOR NO KEY UPDATE",
+                link_id,
+            )
+            .fetch_optional(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+            let still_pending = sqlx::query_scalar!(
+                r#"SELECT EXISTS (
+                       SELECT 1
+                       FROM crm_email_teardown_queue q
+                       WHERE q.team_id = $1
+                         AND q.link_id = $2
+                         AND q.token = $3
+                         AND NOT EXISTS (
+                             SELECT 1 FROM crm_email_consent c
+                             WHERE c.team_id = $1
+                               AND c.link_id = $2
+                               AND (c.enabled OR c.selected_enabled)
+                         )
+                   ) AS "pending!""#,
+                team_id,
+                link_id,
+                token,
+            )
+            .fetch_one(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+            if !still_pending {
+                return Ok(());
+            }
+        }
+
+        // Match explicit edits' company-before-contact order. Lock before the
+        // check so a company cannot be deleted from a stale snapshot after a
+        // contact has just been linked to it.
+        sqlx::query!(
+            "SELECT id FROM crm_companies WHERE team_id = $1 ORDER BY id FOR UPDATE",
+            team_id,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        // 1. What only this link added and nobody worked on, by the rule a
+        //    removal uses. Archived companies stay with their people, as
+        //    companies with email sync off always have.
+        let found = Self::qualify_in(&mut tx, *team_id, *link_id, false, None)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        let contacts_referenced = Self::has_contact_rule_references(&mut tx, *team_id).await?;
+        #[cfg(any(test, feature = "test-utils"))]
+        if let Some(gate) = &self.before_teardown_locks_people {
+            gate.entered.notify_one();
+            gate.resume.notified().await;
+        }
+
+        // 2. Lock those people and read the set again, so a person renamed
+        //    since stays; a rule activated before the lock is reconciled below.
+        let found = Self::lock_qualified_people(&mut tx, *team_id, *link_id, found).await?;
+        let span = tracing::Span::current();
+        span.record("companies", found.companies.len());
+        span.record("contacts", found.contacts.len());
+
+        // 3. Delete those people (their sources cascade), then those
+        //    companies (crm_domains cascades).
+        let mut unreferenced_deleted = false;
+        if contacts_referenced {
+            Self::delete_referenced_contacts(&mut tx, *team_id, &found.contacts).await?;
+        } else {
+            unreferenced_deleted |= sqlx::query!(
+                "DELETE FROM crm_contacts WHERE id = ANY($1)",
+                &found.contacts,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .rows_affected()
+                > 0;
+        }
+        if Self::has_company_rule_references(&mut tx, *team_id).await? {
+            Self::delete_referenced_companies(&mut tx, *team_id, &found.companies).await?;
+        } else {
+            unreferenced_deleted |= sqlx::query!(
+                "DELETE FROM crm_companies WHERE id = ANY($1)",
+                &found.companies,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?
+            .rows_affected()
+                > 0;
+        }
+
+        // 4. Everyone else the link found stays, without its source.
+        sqlx::query!(
+            "DELETE FROM crm_contact_sources WHERE team_id = $1 AND link_id = $2",
+            team_id,
+            link_id,
+        )
+        .execute(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        if unreferenced_deleted {
+            Self::reconcile_new_teardown_references(&mut tx, *team_id).await?;
+        }
+
+        if let Some(token) = required_token {
+            sqlx::query!(
+                "DELETE FROM crm_email_teardown_queue WHERE team_id = $1 AND link_id = $2 AND token = $3",
+                team_id,
+                link_id,
+                token,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        }
+
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        if required_token.is_none() {
+            sqlx::query!(
+                r#"DELETE FROM crm_email_teardown_queue q
+                   WHERE q.team_id = $1 AND q.link_id = $2
+                     AND NOT EXISTS (
+                         SELECT 1 FROM crm_email_consent c
+                         WHERE c.team_id = $1
+                           AND c.link_id = $2
+                           AND (c.enabled OR c.selected_enabled)
+                     )"#,
+                team_id,
+                link_id,
+            )
+            .execute(&self.pool)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        }
+
+        Ok(())
+    }
+
     /// The transaction behind `populate_contact`, after its no-op precheck.
     async fn populate_company_contact(
         &self,
@@ -925,7 +1087,7 @@ impl CompaniesRepositoryImpl {
         }
 
         if !blocked {
-            Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
+            Self::schedule_contribution_history(&mut tx, *team_id, None, None).await?;
         }
 
         Self::invalidate_email_previews(&mut tx, *team_id).await?;
@@ -1971,98 +2133,23 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         team_id: &uuid::Uuid,
         link_id: &uuid::Uuid,
     ) -> Result<(), CrmError> {
-        let mut tx = self
-            .pool
-            .begin()
+        self.depopulate_link_in_team_inner(team_id, link_id, None)
             .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+    }
 
-        // Match explicit edits' company-before-contact order. Lock before the
-        // check so a company cannot be deleted from a stale snapshot after a
-        // contact has just been linked to it.
-        sqlx::query!(
-            "SELECT id FROM crm_companies WHERE team_id = $1 ORDER BY id FOR UPDATE",
-            team_id,
-        )
-        .fetch_all(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
-        // 1. What only this link added and nobody worked on, by the rule a
-        //    removal uses. Archived companies stay with their people, as
-        //    companies with email sync off always have.
-        let found = Self::qualify_in(&mut tx, *team_id, *link_id, false, None)
+    #[tracing::instrument(
+        skip(self),
+        fields(team_id = %team_id, link_id = %link_id, token, companies = tracing::field::Empty, contacts = tracing::field::Empty),
+        err
+    )]
+    async fn depopulate_orphaned_link_in_team(
+        &self,
+        team_id: &uuid::Uuid,
+        link_id: &uuid::Uuid,
+        token: i64,
+    ) -> Result<(), CrmError> {
+        self.depopulate_link_in_team_inner(team_id, link_id, Some(token))
             .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-        let contacts_referenced = Self::has_contact_rule_references(&mut tx, *team_id).await?;
-        #[cfg(any(test, feature = "test-utils"))]
-        if let Some(gate) = &self.before_teardown_locks_people {
-            gate.entered.notify_one();
-            gate.resume.notified().await;
-        }
-
-        // 2. Lock those people and read the set again, so a person renamed
-        //    since stays; a rule activated before the lock is reconciled below.
-        let found = Self::lock_qualified_people(&mut tx, *team_id, *link_id, found).await?;
-        let span = tracing::Span::current();
-        span.record("companies", found.companies.len());
-        span.record("contacts", found.contacts.len());
-
-        // 3. Delete those people (their sources cascade), then those
-        //    companies (crm_domains cascades).
-        let mut unreferenced_deleted = false;
-        if contacts_referenced {
-            Self::delete_referenced_contacts(&mut tx, *team_id, &found.contacts).await?;
-        } else {
-            unreferenced_deleted |= sqlx::query!(
-                "DELETE FROM crm_contacts WHERE id = ANY($1)",
-                &found.contacts,
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?
-            .rows_affected()
-                > 0;
-        }
-        if Self::has_company_rule_references(&mut tx, *team_id).await? {
-            Self::delete_referenced_companies(&mut tx, *team_id, &found.companies).await?;
-        } else {
-            unreferenced_deleted |= sqlx::query!(
-                "DELETE FROM crm_companies WHERE id = ANY($1)",
-                &found.companies,
-            )
-            .execute(&mut *tx)
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?
-            .rows_affected()
-                > 0;
-        }
-
-        // 4. Everyone else the link found stays, without its source.
-        sqlx::query!(
-            r#"
-            DELETE FROM crm_contact_sources cs
-            USING crm_contacts ct
-            WHERE cs.contact_id = ct.id
-              AND ct.team_id = $1
-              AND cs.link_id = $2
-            "#,
-            team_id,
-            link_id,
-        )
-        .execute(&mut *tx)
-        .await
-        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
-        if unreferenced_deleted {
-            Self::reconcile_new_teardown_references(&mut tx, *team_id).await?;
-        }
-
-        tx.commit()
-            .await
-            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
-
-        Ok(())
     }
 
     // The domain stays out of the span: it can come from an imported record.
@@ -2379,7 +2466,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
                    AND EXISTS (SELECT 1 FROM crm_domains d WHERE d.company_id = $2 AND lower(d.domain) = b.domain)"#,
                 team_id, company_id
             ).execute(&mut *tx).await.map_err(|e| CrmError::StorageLayerError(e.into()))?;
-            Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
+            Self::schedule_contribution_history(&mut tx, *team_id, None, None).await?;
         }
 
         Self::invalidate_email_previews(&mut tx, *team_id).await?;
@@ -2554,7 +2641,7 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .map_err(|e| CrmError::StorageLayerError(e.into()))?;
             let changed = updated.matching_changed;
             if updated.email_sync && updated.restore_history {
-                Self::schedule_contribution_history(&mut tx, *team_id, None).await?;
+                Self::schedule_contribution_history(&mut tx, *team_id, None, None).await?;
             }
             if changed {
                 Self::record_company_matching_change(&mut tx, *team_id, *company_id).await?;
@@ -2833,11 +2920,17 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
         if active_only {
             sqlx::query_scalar!(
                 r#"
-                SELECT team_id
-                FROM team_user
-                WHERE user_id = $1
+                SELECT team_id AS "team_id!" FROM (
+                    SELECT team_id FROM team_user WHERE user_id = $2
+                    UNION
+                    SELECT c.team_id
+                    FROM crm_email_consent c
+                    WHERE c.link_id = $1 AND c.user_id = $2 AND c.owner_kind = 'shared'
+                      AND (c.enabled OR c.selected_enabled)
+                ) teams
                 ORDER BY team_id
                 "#,
+                link_id,
                 owner_macro_id,
             )
             .fetch_all(&self.pool)
@@ -2885,6 +2978,161 @@ impl CompaniesRepository for CompaniesRepositoryImpl {
             .await
             .map_err(|e| CrmError::StorageLayerError(e.into()))
         }
+    }
+
+    #[tracing::instrument(skip_all, fields(team_id = %team_id), err)]
+    async fn revoke_orphaned_shared_inboxes_in_team(
+        &self,
+        team_id: &uuid::Uuid,
+    ) -> Result<Vec<(uuid::Uuid, i64)>, CrmError> {
+        let mut tx = self
+            .pool
+            .begin()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL lock_timeout = '5s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!("SET LOCAL statement_timeout = '15s'")
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Self::lock_email_privacy(&mut tx, *team_id, true).await?;
+
+        let candidates = sqlx::query_scalar!(
+            r#"SELECT link_id
+               FROM crm_email_consent
+               WHERE team_id = $1
+                 AND owner_kind = 'shared'
+                 AND (enabled OR selected_enabled)
+               ORDER BY link_id"#,
+            team_id,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        if !candidates.is_empty() {
+            // Preserve canonical email_links (ORDER BY id) -> crm_email_consent lock
+            // order so inserting into crm_email_policy_audit (FK -> email_links) and
+            // crm_email_teardown_queue cannot 40P01-deadlock with PgMailboxSync::remove.
+            sqlx::query!(
+                "SELECT id FROM email_links WHERE id = ANY($1) ORDER BY id FOR NO KEY UPDATE",
+                &candidates,
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+            let revoked = sqlx::query!(
+                r#"UPDATE crm_email_consent c
+                   SET enabled = FALSE,
+                       selected_enabled = FALSE,
+                       updated_at = now()
+                   WHERE c.team_id = $1
+                     AND c.link_id = ANY($2)
+                     AND c.owner_kind = 'shared'
+                     AND (c.enabled OR c.selected_enabled)
+                     AND NOT EXISTS (
+                         SELECT 1
+                         FROM (
+                             SELECT primary_macro_id
+                             FROM macro_user_links
+                             WHERE link_id = c.link_id AND child_macro_id = c.user_id
+                             OFFSET 0
+                         ) mul
+                         JOIN LATERAL (
+                             SELECT 1
+                             FROM team_user tu
+                             WHERE tu.user_id = mul.primary_macro_id AND tu.team_id = $1
+                             OFFSET 0
+                         ) tu ON TRUE
+                     )
+                   RETURNING c.user_id, c.link_id, c.consent_incarnation, c.policy_version,
+                             c.mode, c.active_rule_revision"#,
+                team_id,
+                &candidates,
+            )
+            .fetch_all(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+            if !revoked.is_empty() {
+                let revoked_links: Vec<Uuid> = revoked.iter().map(|r| r.link_id).collect();
+                sqlx::query!(
+                    r#"INSERT INTO crm_email_teardown_queue (team_id, link_id, token)
+                       SELECT $1,
+                              u.link_id,
+                              nextval(pg_get_serial_sequence('public.crm_email_teardown_queue', 'token'))
+                         FROM unnest($2::uuid[]) AS u(link_id)
+                       ON CONFLICT (team_id, link_id) DO UPDATE
+                           SET token = EXCLUDED.token,
+                               created_at = now()"#,
+                    team_id,
+                    &revoked_links,
+                )
+                .execute(&mut *tx)
+                .await
+                .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+                let action =
+                    serde_json::to_value(crm_core::email_rules::EmailPolicyAuditAction::Withdrawn)
+                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                let actor_kind =
+                    serde_json::to_value(crm_core::email_rules::EmailPolicyActorKind::System)
+                        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                for row in &revoked {
+                    sqlx::query!(
+                        r#"INSERT INTO crm_email_policy_audit
+                           (team_id, user_id, owner_kind, event_id, link_id, consent_incarnation,
+                            policy_version, action, actor_kind, previous_revision, next_revision, details)
+                           VALUES ($1, $2, 'shared', $3, $4, $5, $6, $7::jsonb #>> '{}', $8::jsonb #>> '{}', $9, $9, $10)"#,
+                        team_id,
+                        row.user_id,
+                        Uuid::now_v7(),
+                        row.link_id,
+                        row.consent_incarnation,
+                        row.policy_version,
+                        action,
+                        actor_kind,
+                        row.active_rule_revision,
+                        serde_json::json!({ "mode": row.mode, "enabled": false, "reason": "no_team_delegates" }),
+                    )
+                    .execute(&mut *tx)
+                    .await
+                    .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+                }
+            }
+        }
+
+        let pending = sqlx::query!(
+            r#"SELECT link_id, token
+               FROM crm_email_teardown_queue
+               WHERE team_id = $1
+               ORDER BY link_id"#,
+            team_id,
+        )
+        .fetch_all(&mut *tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+
+        if !pending.is_empty() {
+            let pending_links: Vec<Uuid> = pending.iter().map(|r| r.link_id).collect();
+            Self::invalidate_email_previews(&mut tx, *team_id).await?;
+            sqlx::query!(
+                "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = ANY($2)",
+                team_id,
+                &pending_links,
+            )
+            .execute(&mut *tx)
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        }
+        tx.commit()
+            .await
+            .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(pending.into_iter().map(|r| (r.link_id, r.token)).collect())
     }
 
     #[tracing::instrument(skip(self), err)]

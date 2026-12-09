@@ -18,8 +18,9 @@
 use sqlx::{Postgres, QueryBuilder};
 use uuid::Uuid;
 
-/// `hidden_veto_addresses`, the lowercased addresses that veto a teammate's
-/// thread for `user_id`, for a `WITH` list (no leading comma).
+/// `hidden_veto_addresses` and `hidden_veto_domains`, the lowercased addresses
+/// and company domain suffixes that veto a teammate's thread for `user_id`, for
+/// a `WITH` list (no leading comma).
 pub(super) fn push_ctes(
     builder: &mut QueryBuilder<'static, Postgres>,
     team_id: Uuid,
@@ -31,24 +32,33 @@ pub(super) fn push_ctes(
     builder.push_bind(team_id);
     builder.push(" AND reader.user_id = ");
     builder.push_bind(user_id.to_owned());
+    builder.push("\n        ),\n        hidden_veto_domains AS MATERIALIZED (\n");
+    builder.push(include_str!("hidden_veto/domains.sql").trim_end());
+    builder.push("\n              AND reader.team_id = ");
+    builder.push_bind(team_id);
+    builder.push(" AND reader.user_id = ");
+    builder.push_bind(user_id.to_owned());
     builder.push("\n        )");
 }
 
 /// `AND` whether the thread aliased `thread` (its `id` and `link_id`) passes
 /// the reader's veto: it is in one of `own_links`, or no message names a
-/// vetoed address.
+/// vetoed address or domain suffix outside the reader's login domain.
 pub(super) fn push_passes(
     builder: &mut QueryBuilder<'static, Postgres>,
     thread: &str,
     own_links: &[Uuid],
+    user_id: &str,
 ) {
+    let reader_domain = user_id
+        .split_once('@')
+        .map_or_else(String::new, |(_, domain)| domain.to_ascii_lowercase());
     builder.push(format!(
         "\n                  AND (\n                      {thread}.link_id = ANY("
     ));
     builder.push_bind(own_links.to_vec());
-    builder.push(
-        include_str!("hidden_veto/passes.sql")
-            .trim_end()
-            .replace("{thread}", thread),
-    );
+    builder.push(include_str!("hidden_veto/passes.sql").replace("{thread}", thread));
+    builder.push_bind(reader_domain);
+    builder.push("\n");
+    builder.push(include_str!("hidden_veto/passes_tail.sql").trim_end());
 }

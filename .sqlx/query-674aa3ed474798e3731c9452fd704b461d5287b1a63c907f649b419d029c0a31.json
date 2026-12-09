@@ -1,0 +1,24 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "SELECT tu.user_id\n                       FROM (\n                           SELECT primary_macro_id\n                           FROM macro_user_links\n                           WHERE link_id = $2 AND child_macro_id = $3\n                           OFFSET 0\n                       ) mul\n                       JOIN LATERAL (\n                           SELECT user_id\n                           FROM team_user\n                           WHERE user_id = mul.primary_macro_id AND team_id = $1\n                           OFFSET 0\n                       ) tu ON TRUE\n                       ORDER BY tu.user_id\n                       LIMIT 1",
+  "describe": {
+    "columns": [
+      {
+        "ordinal": 0,
+        "name": "user_id",
+        "type_info": "Text"
+      }
+    ],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Uuid",
+        "Text"
+      ]
+    },
+    "nullable": [
+      false
+    ]
+  },
+  "hash": "674aa3ed474798e3731c9452fd704b461d5287b1a63c907f649b419d029c0a31"
+}

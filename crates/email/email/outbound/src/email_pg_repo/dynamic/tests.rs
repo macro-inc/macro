@@ -1589,7 +1589,7 @@ fn test_full_query_team_scoped_uses_resolved_team_links() {
         "candidate WHERE must probe the resolved link set: {sql}"
     );
     assert!(
-        sql.contains("JOIN team_user tu"),
+        sql.contains("FROM team_user") && sql.contains("WHERE macro_id = tu.user_id"),
         "live membership revalidation subquery missing: {sql}"
     );
     assert!(
@@ -1609,7 +1609,7 @@ fn test_full_query_team_scoped_without_resolved_links_falls_back_to_subquery() {
     let sql = super::query::debug_build_query_sql_team_scoped(&view, &expr);
 
     assert!(
-        sql.contains("JOIN team_user tu"),
+        sql.contains("FROM team_user") && sql.contains("WHERE macro_id = tu.user_id"),
         "fallback subquery missing: {sql}"
     );
     assert!(

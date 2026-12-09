@@ -5,6 +5,7 @@
 //! idempotency. A storage transaction keeps that consent's identity stable.
 
 use super::{
+    email_privacy::EmailConsentOwnerKind,
     email_rules::{
         EmailContributionMode, EmailPolicyActorKind, EmailPolicyAuditAction, EmailRuleSet,
     },
@@ -36,6 +37,8 @@ pub enum OpenEmailPolicy {
     /// A delayed mutation cannot initialize or recreate consent. Version CAS
     /// follows idempotency lookup, so a committed retry can report its outcome.
     Existing {
+        /// Exact mailbox slot to lock by primary key `(team_id, link_id)`.
+        link_id: Uuid,
         /// Previously issued consent identity.
         consent_incarnation: Uuid,
     },
@@ -46,6 +49,8 @@ pub enum OpenEmailPolicy {
 pub struct EmailPolicyState {
     /// Exact mailbox retained by consent, including after disconnection.
     pub link_id: Uuid,
+    /// Member mailbox vs promoted shared inbox.
+    pub owner_kind: EmailConsentOwnerKind,
     /// Lifetime and policy version used by every modern envelope.
     pub generation: EmailPolicyGeneration,
     /// Stored mode, including a withdrawn selected policy.
@@ -118,6 +123,9 @@ pub struct EmailPolicyAudit {
     pub consent_incarnation: Option<Uuid>,
     /// Committed policy version within the recorded lifetime.
     pub policy_version: i64,
+    /// Authenticated team member who performed the action, when distinct or tracked.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub actor_user_id: Option<String>,
     /// Database commit transaction's creation time.
     pub created_at: DateTime<Utc>,
 }
@@ -230,6 +238,8 @@ pub struct EmailPolicySourceReference {
     pub user_id: String,
     /// Saved definition revision; the worker must recheck whether it is active.
     pub revision: i64,
+    /// Exact mailbox cursor for `EmailPolicySourceKind::Team` paging (`crm_email_consent_pkey`).
+    pub link_id: Option<Uuid>,
 }
 
 /// Durable source change; processing it must never scan a mailbox inline.

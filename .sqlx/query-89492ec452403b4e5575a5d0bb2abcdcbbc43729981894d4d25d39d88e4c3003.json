@@ -1,0 +1,18 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_email_consent(team_id,user_id,owner_kind,link_id,consent_incarnation)\n               VALUES($1,$2,$3,$4,$5) ON CONFLICT DO NOTHING",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Text",
+        "Uuid",
+        "Uuid"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "89492ec452403b4e5575a5d0bb2abcdcbbc43729981894d4d25d39d88e4c3003"
+}

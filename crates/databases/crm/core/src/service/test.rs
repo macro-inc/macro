@@ -39,6 +39,7 @@ impl EmailPrivacyRepository for StubRepo {
         &self,
         _: uuid::Uuid,
         _: &str,
+        _: Option<uuid::Uuid>,
     ) -> Result<crate::email_privacy::EmailContributionConsent, CrmError> {
         panic!("unexpected email_consent call")
     }
@@ -85,6 +86,9 @@ impl EmailPrivacyRepository for StubRepo {
             personal_domain_warnings: Default::default(),
             archived_team_domains: [("archived.example.com".to_owned(), uuid::Uuid::nil())].into(),
             can_remove_team_domains: false,
+            multi_inbox_available: false,
+            mailboxes: vec![],
+            shared_inboxes: vec![],
         })
     }
 
