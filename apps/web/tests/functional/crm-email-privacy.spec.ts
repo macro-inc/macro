@@ -188,6 +188,7 @@ test.describe('phone sheet', () => {
   }) => {
     for (const mode of ['all', 'rules', 'off'] as const) {
       await page.goto(`${fixture}?mode=${mode}&sheet=1`);
+      expect(await page.evaluate(() => window.innerWidth)).toBe(390);
       await expect(page.locator('html')).toHaveAttribute(
         'data-touch-device',
         'true'
