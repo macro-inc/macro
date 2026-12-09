@@ -1,26 +1,20 @@
-use notification_core::models::android::FCMMessage;
-use notification_core::models::apple::APNSPushNotification;
-use notification_core::models::mobile::MessageAttributes;
-use notification_core::ports::NotificationSender;
+//! Interactive (mock) and real AWS SNS mobile push sender adapters.
+
+use notification_core::{
+    models::{android::FCMMessage, apple::APNSPushNotification, mobile::MessageAttributes},
+    ports::NotificationSender,
+};
 use notification_outbound::mobile::MobilePushAdapter;
 use rootcause::Report;
 use serde::Serialize;
-use tokio::sync::mpsc;
+use tokio::sync::{mpsc, oneshot};
+use uuid::Uuid;
 
-/// A prompt request sent from the background egress task to the foreground.
-pub struct PushPromptRequest {
-    /// The endpoint ARN being pushed to.
-    pub endpoint_arn: String,
-    /// The mock SNS message ID that will be used if the push "succeeds".
-    pub message_id: String,
-    /// Channel to send back whether the push "succeeded".
-    pub reply: tokio::sync::oneshot::Sender<bool>,
-}
+use crate::core::ports::PushPromptRequest;
 
 /// Mobile push sender that delegates interactive prompts to the foreground via a channel.
-pub struct InteractiveMobileSender {
-    /// Sender half — sends prompt requests to the foreground loop.
-    pub prompt_tx: mpsc::UnboundedSender<PushPromptRequest>,
+pub(crate) struct InteractiveMobileSender {
+    pub(crate) prompt_tx: mpsc::UnboundedSender<PushPromptRequest>,
 }
 
 impl NotificationSender for InteractiveMobileSender {
@@ -30,11 +24,11 @@ impl NotificationSender for InteractiveMobileSender {
         _notification: &APNSPushNotification<T>,
         _attributes: &MessageAttributes,
     ) -> Result<String, Report> {
-        let msg_id = format!("mock-msg-{}", uuid::Uuid::new_v4());
-        let (reply_tx, reply_rx) = tokio::sync::oneshot::channel();
+        let msg_id = format!("mock-msg-{}", Uuid::now_v7());
+        let (reply_tx, reply_rx) = oneshot::channel();
         self.prompt_tx
             .send(PushPromptRequest {
-                endpoint_arn: endpoint_arn.to_string(),
+                endpoint_arn: endpoint_arn.to_owned(),
                 message_id: msg_id.clone(),
                 reply: reply_tx,
             })
@@ -57,16 +51,13 @@ impl NotificationSender for InteractiveMobileSender {
         _notification: &FCMMessage<T>,
         _attributes: &MessageAttributes,
     ) -> Result<String, Report> {
-        let msg_id = format!("mock-msg-{}", uuid::Uuid::new_v4());
-        Ok(msg_id)
+        Ok(format!("mock-msg-{}", Uuid::now_v7()))
     }
 }
 
-/// Dispatches between interactive (mock) and real SNS mobile push.
-pub enum SandboxMobileSender {
-    /// Interactive mode: prompts user for success/failure.
+/// Dispatches between interactive (mock) and real AWS SNS mobile push.
+pub(crate) enum SandboxMobileSender {
     Interactive(InteractiveMobileSender),
-    /// Real mode: sends via AWS SNS.
     Real(MobilePushAdapter<aws_sdk_sns::Client>),
 }
 
@@ -78,12 +69,12 @@ impl NotificationSender for SandboxMobileSender {
         attributes: &MessageAttributes,
     ) -> Result<String, Report> {
         match self {
-            Self::Interactive(m) => {
-                m.send_ios_push_notification(endpoint_arn, notification, attributes)
+            Self::Interactive(mock) => {
+                mock.send_ios_push_notification(endpoint_arn, notification, attributes)
                     .await
             }
-            Self::Real(r) => {
-                r.send_ios_push_notification(endpoint_arn, notification, attributes)
+            Self::Real(real) => {
+                real.send_ios_push_notification(endpoint_arn, notification, attributes)
                     .await
             }
         }
@@ -96,12 +87,12 @@ impl NotificationSender for SandboxMobileSender {
         attributes: &MessageAttributes,
     ) -> Result<String, Report> {
         match self {
-            Self::Interactive(m) => {
-                m.send_android_push_notification(endpoint_arn, notification, attributes)
+            Self::Interactive(mock) => {
+                mock.send_android_push_notification(endpoint_arn, notification, attributes)
                     .await
             }
-            Self::Real(r) => {
-                r.send_android_push_notification(endpoint_arn, notification, attributes)
+            Self::Real(real) => {
+                real.send_android_push_notification(endpoint_arn, notification, attributes)
                     .await
             }
         }

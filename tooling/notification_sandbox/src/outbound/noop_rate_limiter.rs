@@ -1,11 +1,10 @@
-use rootcause::Report;
-use {
-    rate_limit_core::RateLimitCheckResult, rate_limit_core::RateLimitConfig,
-    rate_limit_core::RateLimitKey, rate_limit_core::RateLimitPort,
-};
+//! Rate limiter adapter that always allows requests in the local sandbox.
 
-/// Rate limit port that always allows (no-op for sandbox).
-pub struct NoOpRateLimitPort;
+use rate_limit_core::{RateLimitCheckResult, RateLimitConfig, RateLimitKey, RateLimitPort};
+use rootcause::Report;
+
+/// Rate limit port that always allows (no-op for local sandbox).
+pub(crate) struct NoOpRateLimitPort;
 
 impl RateLimitPort for NoOpRateLimitPort {
     async fn check(

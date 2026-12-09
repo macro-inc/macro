@@ -1,28 +1,24 @@
+//! In-process notification queue backed by a tokio mpsc channel.
+
 use std::sync::Arc;
 
-use notification_core::ports::NotificationQueue;
+use notification_core::{
+    models::queue_message::{QueueMessage, RawQueueMessage},
+    ports::NotificationQueue,
+};
 use rootcause::Report;
 use serde::Serialize;
-use tokio::sync::Mutex;
-use tokio::sync::mpsc;
-use {
-    notification_core::models::queue_message::QueueMessage,
-    notification_core::models::queue_message::RawQueueMessage,
-};
+use tokio::sync::{Mutex, mpsc};
+use uuid::Uuid;
 
-/// In-process notification queue backed by a tokio mpsc channel.
-///
-/// Both the ingress (publish) and egress (receive) sides share the same channel.
-/// Messages are serialized to JSON on publish and deserialized on receive,
-/// matching the behavior of the SQS/FileQueue adapters.
-pub struct MpscQueue {
+/// In-process notification queue shared by ingress (publish) and egress (receive).
+pub(crate) struct MpscQueue {
     tx: mpsc::UnboundedSender<RawQueueMessage>,
     rx: Arc<Mutex<mpsc::UnboundedReceiver<RawQueueMessage>>>,
 }
 
 impl MpscQueue {
-    /// Create a new mpsc-backed queue.
-    pub fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let (tx, rx) = mpsc::unbounded_channel();
         Self {
             tx,
@@ -50,7 +46,7 @@ impl NotificationQueue for MpscQueue {
             let body = serde_json::from_value(json)?;
             let raw = RawQueueMessage {
                 body,
-                receipt_handle: uuid::Uuid::new_v4().to_string(),
+                receipt_handle: Uuid::now_v7().to_string(),
             };
             self.tx.send(raw)?;
         }
@@ -72,7 +68,6 @@ impl NotificationQueue for MpscQueue {
     }
 
     async fn delete_message(&self, _receipt_handle: &str) -> Result<(), Report> {
-        // No-op: messages are consumed from the channel on receive.
         Ok(())
     }
 }

@@ -284,7 +284,7 @@ deny = [
     "native_app_server",         # Dev tooling only
     "notification_core",              # Active-notification-id span tests only
     "notification_outbound",     # Call-push trace propagation and baggage-redaction tests only
-    "notification_sandbox",      # This is not production code its just tooling
+    "notification_sandbox",      # Local sandbox CLI filters dependency logs and writes diagnostics to stderr
     "opentelemetry-appender-tracing", # OpenTelemetry tracing-to-OTLP log bridge requires tracing-subscriber
     "folder_inbound",            # Dev logging only
     "passwords_core",                 # Provider credential-redaction tests only (dev-dependency)

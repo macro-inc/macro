@@ -501,7 +501,6 @@ BASELINE: dict[str, int] = {
     "services/static_file_service/src/api.rs": 1,
     "services/upload_extractor_lambda_trigger_service/justfile": 1,
     "services/upload_extractor_service/event.json": 1,
-    "tooling/notification_sandbox/src/main.rs": 1,
     "tooling/pii/test_scan.py": 1,
     "tooling/xtask/crates/xtask_local/src/local/kickstart.rs": 1,
 }

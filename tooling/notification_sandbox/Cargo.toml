@@ -7,16 +7,20 @@ version = "0.1.0"
 [dependencies]
 aws-sdk-sesv2 = { workspace = true }
 aws-sdk-sns = { workspace = true }
+clap = { workspace = true, features = ["derive"] }
 email_formatting = { workspace = true }
+entity_kind = { workspace = true }
 hmac = { workspace = true }
 inquire = { workspace = true }
 macro_aws_config = { workspace = true }
 macro_env = { workspace = true }
+macro_env_var = { workspace = true }
 macro_user_id = { workspace = true }
-entity_kind = { workspace = true }
 model_notifications = { workspace = true }
-pagination_types = { workspace = true }
+notification_core = { workspace = true, default-features = false }
 notification_outbound = { workspace = true, default-features = true }
+pagination_types = { workspace = true }
+rate_limit_core = { workspace = true, features = ["testing"], default-features = false }
 redis = { workspace = true, features = [
   "aio",
   "tokio-comp",
@@ -27,14 +31,18 @@ serde = { workspace = true }
 serde_json = { workspace = true }
 sha2 = { workspace = true }
 sqlx = { workspace = true }
+thiserror = { workspace = true }
 tokio = { workspace = true, features = [
   "macros",
   "rt-multi-thread",
   "signal",
   "sync",
+  "time",
 ] }
-tracing-subscriber = { workspace = true, features = ["fmt"] }
+tokio-util = { workspace = true, features = ["rt"] }
+tracing = { workspace = true }
+tracing-subscriber = { workspace = true, features = ["env-filter", "fmt"] }
+url = { workspace = true }
+urlencoding = { workspace = true }
 uuid = { workspace = true }
 workspace-hack = { version = "0.1", path = "../../crates/workspace_hack" }
-notification_core = {workspace = true, default-features = false}
-rate_limit_core = {workspace = true, features = ["testing"], default-features = false}
