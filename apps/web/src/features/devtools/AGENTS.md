@@ -24,7 +24,8 @@ sources report. The core that app code reports to is `src/lib/devtools/`.
 1. Write `tabs/<id>/definition.ts` with `export default { id, title, order,
    component } satisfies DevtoolsTab` (`core/tab.ts`). `id` is the source id;
    `component` comes from `lazy()` in `@core/util/lazy`.
-2. Add `apps/web/tests/ui/devtools/<id>/fixture.ts` (a `DevtoolsFixture`) and
+2. Show events with `components/EventTable.tsx`, JSON with `JsonTree.tsx`.
+3. Add `apps/web/tests/ui/devtools/<id>/fixture.ts` (a `DevtoolsFixture`) and
    `<id>/<id>.browser.e2e.ts`.
 
 ## Rules

@@ -40,7 +40,14 @@ declare global {
 const live = createFakeClient(FIXTURES);
 const shell = createDevtoolsShell(live);
 const capture = createFakeClient(
-  [{ id: 'captured', title: 'Captured source', snapshot: { from: 'capture' } }],
+  [
+    {
+      id: 'captured',
+      title: 'Captured source',
+      snapshot: { from: 'capture' },
+      actions: { reset: () => null },
+    },
+  ],
   'file'
 );
 
