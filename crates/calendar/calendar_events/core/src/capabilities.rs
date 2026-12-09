@@ -199,6 +199,30 @@ impl ViewerCapabilities {
         }
     }
 
+    /// Re-resolve [`Self::rsvp`] for one occurrence whose effective status and
+    /// `is_self`-marked attendee list come from an instance exception.
+    ///
+    /// Series capabilities are resolved once against the series event; an
+    /// exception may cancel the instance, add a guest to an otherwise solo
+    /// Google series, or remove the last other guest from a single instance.
+    pub fn for_occurrence_attendees(
+        self,
+        status: EventStatus,
+        attendees: &[CalendarAttendee],
+    ) -> Self {
+        if status == EventStatus::Cancelled {
+            return Self::NONE;
+        }
+        let has_self = attendees.iter().any(|attendee| attendee.is_self);
+        let rsvp = if self.organize {
+            self.set_guest_policy && has_self && attendees.iter().any(|attendee| !attendee.is_self)
+        } else {
+            self.rsvp && has_self
+        };
+
+        Self { rsvp, ..self }
+    }
+
     fn for_guest(provider: CalendarProvider, policy: GuestPolicy) -> Self {
         match provider {
             CalendarProvider::Google => Self {

@@ -140,6 +140,45 @@ fn an_organizer_listed_alone_cannot_answer() {
 }
 
 #[test]
+fn an_occurrence_exception_re_resolves_rsvp_against_effective_attendees() {
+    let solo_series = ViewerCapabilities {
+        rsvp: false,
+        ..EVERYTHING
+    };
+    let mut own = attendee(ORGANIZER, true);
+    own.is_self = true;
+
+    assert_eq!(
+        solo_series.for_occurrence_attendees(
+            EventStatus::Confirmed,
+            &[own.clone(), attendee(GUEST, false)],
+        ),
+        EVERYTHING
+    );
+    assert_eq!(
+        EVERYTHING.for_occurrence_attendees(EventStatus::Confirmed, &[own.clone()]),
+        solo_series
+    );
+    assert!(
+        !ViewerCapabilities {
+            set_guest_policy: false,
+            rsvp: false,
+            ..EVERYTHING
+        }
+        .for_occurrence_attendees(
+            EventStatus::Confirmed,
+            &[own.clone(), attendee(GUEST, false)],
+        )
+        .rsvp
+    );
+    assert!(
+        EVERYTHING
+            .for_occurrence_attendees(EventStatus::Cancelled, &[own, attendee(GUEST, false)])
+            .is_none()
+    );
+}
+
+#[test]
 fn a_writable_event_without_attendees_is_the_actors_own() {
     let event = event(Vec::new(), LOCKED_DOWN);
 

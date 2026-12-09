@@ -9,8 +9,11 @@ crates:
 paths:
   - "apps/web/src/features/calendar/types.test.ts"
   - "apps/web/src/features/calendar/utils/event-interaction.ts"
+  - "apps/web/src/lib/queries/calendar/graphql/map.ts"
+  - "apps/web/src/lib/queries/calendar/graphql/tests/map.test.ts"
   - "crates/calendar/calendar_events/core/src/capabilities.rs"
   - "crates/calendar/calendar_events/core/src/capabilities/test.rs"
+  - "crates/calendar/calendar_events/core/src/models.rs"
   - "docs/agent-guide/calendar.md"
   - "postmortems/2026/2026-12-09-pr14980-hide-organizer-rsvp-when-no-other-guests-are-invited.md"
 severity: user-facing
