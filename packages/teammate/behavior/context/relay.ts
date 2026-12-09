@@ -67,6 +67,35 @@ const isUpgrade = (request: Request): boolean =>
   request.headers.has('upgrade') ||
   (request.headers.get('connection') ?? '').toLowerCase().includes('upgrade');
 
+const decodedSegment = (segment: string): string | undefined => {
+  try {
+    return decodeURIComponent(segment);
+  } catch {
+    return undefined;
+  }
+};
+
+/**
+ * Whether a request targets the one-time account-manager token claim endpoint
+ * (`POST .../account-managers/<id>/token`). Shared by the main relay and the
+ * managed-account proxy so scripts can never retrieve a raw `mak_` token directly.
+ */
+export const isAccountManagerTokenClaim = (
+  method: string,
+  serviceSegments: readonly string[]
+): boolean => {
+  if (method.toUpperCase() !== 'POST') return false;
+  const decoded = serviceSegments
+    .filter((segment) => segment !== '')
+    .map(decodedSegment);
+  if (decoded.some((segment) => segment === undefined)) return true;
+  const lower = decoded.map((segment) => (segment ?? '').toLowerCase());
+  for (let index = 0; index + 2 < lower.length; index += 1)
+    if (lower[index] === 'account-managers' && lower[index + 2] === 'token')
+      return true;
+  return false;
+};
+
 /** The real URL for a relayed path, or undefined if it names no service or leaves its own. */
 const target = (
   targets: Hosts,
@@ -329,6 +358,19 @@ export const relayHandler =
         ? refuse(404, 'this agent serves nothing there')
         : route(request);
     }
+    if (
+      isAccountManagerTokenClaim(
+        request.method,
+        url.pathname
+          .split('/')
+          .filter((segment) => segment !== '')
+          .slice(1)
+      )
+    )
+      return refuse(
+        403,
+        'scripts cannot claim an account manager token directly; use the account-manager capability'
+      );
     const found = target(targets, new URL(request.url));
     if (found === undefined)
       return refuse(404, 'the relay has no address for that path');

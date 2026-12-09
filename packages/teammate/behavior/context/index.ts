@@ -4,7 +4,7 @@
  * be run against a fake disk, clock, shell or Macro.
  */
 
-import { readFileSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import {
   appendFile,
   mkdir,
@@ -34,6 +34,7 @@ import {
 import { guards } from '../agent/guards/index.ts';
 import { roles, rolesOverrideFile } from '../agent/roles.ts';
 import type { Trace } from '../agent/trace.ts';
+import { owner as accountManagerOwner } from '../capabilities/account-manager/config.ts';
 import {
   ledgerDirectory,
   limits as mcpLimits,
@@ -63,8 +64,8 @@ import {
 import {
   type Addresses,
   addresses as addressesFrom,
+  allServices,
   type Hosts,
-  type ServiceName,
 } from './addresses.ts';
 import {
   anthropicKeys,
@@ -174,6 +175,8 @@ export type AgentSide = {
   ) => void;
   /** The harness's brain routes (`Addresses.brain`), which take the agent's Macro key. */
   readonly brain: () => Promise<string>;
+  /** Each Macro service's real upstream host (`Addresses.hosts`). */
+  readonly hosts: () => Promise<Hosts>;
 };
 
 /** A relay's address and the capability it takes. */
@@ -352,24 +355,6 @@ const logOwner = 'agent';
 /** How long the harness has to name a connected server for the relay's gate. */
 const serverNameTimeoutMs = 10_000;
 
-/** Every service the SDK knows, so a script's client sends none of them past the relay. */
-const allServices: readonly ServiceName[] = [
-  'agent-harness',
-  'storage',
-  'auth',
-  'email',
-  'calendar',
-  'cognition',
-  'notification',
-  'properties',
-  'search',
-  'scheduled-action',
-  'static-files',
-  'connection',
-  'contacts',
-  'unfurl',
-];
-
 const relayHosts = (url: string): Hosts =>
   Object.fromEntries(allServices.map((name) => [name, `${url}/${name}`]));
 
@@ -514,6 +499,9 @@ export const base = (
   const found = source(startup);
   if (found.kind === 'invalid') return found;
   const { credentials, addresses, relay: given } = found.value;
+  // Ensure the host mountpoints exist before any sandboxed child runs `hiding()`.
+  if (given === undefined && startup.sandbox.length > 0)
+    mkdirSync(state.run(accountManagerOwner), { recursive: true });
   let macro: Promise<Macro> | undefined;
   let relay: Promise<Relayed> | undefined;
   // The sessions of this process's runs in flight, which scripts record their side effects in.
@@ -781,6 +769,7 @@ export const base = (
                 served.set(name, handler);
               },
               brain: async () => (await addresses()).brain,
+              hosts: async () => (await addresses()).hosts,
             }
           : { kind: 'script' },
     },

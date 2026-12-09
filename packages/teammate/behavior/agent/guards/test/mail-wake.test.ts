@@ -81,6 +81,70 @@ test.each<[string, ToolCall, RegExp]>([
     /no secret/,
   ],
   [
+    'requesting managed account access',
+    from('account-manager', 'requestAccountAccess'),
+    /managed Macro account/,
+  ],
+  [
+    'approving managed account access',
+    from('account-manager', 'approveAccountAccess'),
+    /managed Macro account/,
+  ],
+  [
+    'using a managed Macro client',
+    from('account-manager', 'managedMacro'),
+    /managed Macro account/,
+  ],
+  [
+    'reaching raw accountManager port',
+    script(
+      'export const main = async ({ context }: Script) => context.accountManager.list();'
+    ),
+    /raw ports/,
+  ],
+  [
+    'calling macro.accountManagers.askToManage via SDK',
+    script(
+      "export const main = async ({ context }: Script) => { const m = await context.macro(); return m.accountManagers.askToManage(m.users.byId('macro|owner@example.com')); };"
+    ),
+    /raw ports|only reads Macro/,
+  ],
+  [
+    'calling macro.accountManagers.byId().approve via SDK',
+    script(
+      "export const main = async ({ context }: Script) => { const m = await context.macro(); return m.accountManagers.byId('g1').approve(); };"
+    ),
+    /raw ports|only reads Macro/,
+  ],
+  [
+    'calling macro.accountManagers.byId().claimToken via SDK',
+    script(
+      "export const main = async ({ context }: Script) => { const m = await context.macro(); return m.accountManagers.byId('g1').claimToken(); };"
+    ),
+    /raw ports|only reads Macro/,
+  ],
+  [
+    'calling approve on a handle via SDK',
+    script(
+      "export const main = async ({ context }: Script) => { const m = await context.macro(); return m.harnesses.byId('h1').approve(); };"
+    ),
+    /only reads Macro/,
+  ],
+  [
+    'calling claimToken on a handle via SDK',
+    script(
+      "export const main = async ({ context }: Script) => { const m = await context.macro(); return m.harnesses.byId('h1').claimToken(); };"
+    ),
+    /only reads Macro/,
+  ],
+  [
+    'destructuring accountManagers from SDK',
+    script(
+      "export const main = async ({ context }: Script) => { const { accountManagers } = await context.macro(); return accountManagers.between({ id: 'macro|owner@example.com' }); };"
+    ),
+    /raw ports/,
+  ],
+  [
     'changing a schedule',
     from('schedules', 'setSchedule'),
     /changes no schedule/,

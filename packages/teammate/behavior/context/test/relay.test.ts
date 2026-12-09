@@ -101,6 +101,20 @@ describe('relayHandler: the gate', () => {
     expect(response.status).toBe(401);
     expect(response.headers.get(relayRefusalHeader)).toBe('1');
   });
+
+  test('refuses direct account-manager token claims from scripts', async () => {
+    const macro = upstream();
+    const relay = handler(macro.fetch);
+    const response = await relay(
+      new Request('http://127.0.0.1:1/storage/account-managers/grant-1/token', {
+        method: 'POST',
+        headers: { 'x-macro-user-api-key': capability },
+      })
+    );
+    expect(response.status).toBe(403);
+    expect(response.headers.get(relayRefusalHeader)).toBe('1');
+    expect(macro.seen).toHaveLength(0);
+  });
 });
 
 describe('relayHandler: Anthropic', () => {

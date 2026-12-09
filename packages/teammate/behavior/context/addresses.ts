@@ -4,6 +4,24 @@ import type { Configured } from './startup.ts';
 /** A service the SDK talks to. */
 export type ServiceName = keyof NonNullable<MacroOpts['hosts']>;
 
+/** Every service the SDK knows, so a relayed client sends none of them past the relay. */
+export const allServices: readonly ServiceName[] = [
+  'agent-harness',
+  'storage',
+  'auth',
+  'email',
+  'calendar',
+  'cognition',
+  'notification',
+  'properties',
+  'search',
+  'scheduled-action',
+  'static-files',
+  'connection',
+  'contacts',
+  'unfurl',
+];
+
 export type Hosts = Partial<Record<ServiceName, string>>;
 
 /** Where the agent reaches Macro: each service's host, and the socket its presence is kept on. */

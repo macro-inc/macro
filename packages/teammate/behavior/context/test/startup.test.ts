@@ -208,6 +208,14 @@ describe('sandbox', () => {
       '/w',
       '/w',
       '--bind',
+      '/w/state',
+      '/w/state',
+      '--bind',
+      '/w/state/run',
+      '/w/state/run',
+      '--tmpfs',
+      '/w/state/run/account-manager',
+      '--bind',
       '/w/.git',
       '/w/.git',
       '--ro-bind',
@@ -236,6 +244,15 @@ describe('sandbox', () => {
         const credentials = `${root}/credentials`;
         await output(shell, ['mkdir', '-p', credentials]);
         await Bun.write(`${credentials}/agent.env`, 'MACRO_REPO_TOKEN=t\n');
+        await output(shell, [
+          'mkdir',
+          '-p',
+          `${workspace}/state/run/account-manager/tokens`,
+        ]);
+        await Bun.write(
+          `${workspace}/state/run/account-manager/tokens/owner.json`,
+          '{"token":"mak_secret"}\n'
+        );
         await output(shell, ['git', 'init', '-q', '-b', 'main', workspace]);
         const identity = {
           GIT_AUTHOR_NAME: 't',
@@ -255,9 +272,33 @@ describe('sandbox', () => {
           'echo x > .git/hooks/pre-commit',
           'mv .git .git-moved',
           `mv ${workspace} ${workspace}-moved`,
+          'mv state state-moved',
+          'mv state/run state/run-moved',
+          'mv state/run/account-manager state/run/account-manager-moved',
+          'rmdir state/run/account-manager',
           `cat ${credentials}/agent.env`,
+          `cat ${workspace}/state/run/account-manager/tokens/owner.json`,
         ])
           expect((await child(script)).code).not.toBe(0);
+        // A token written later on the host remains hidden from sandboxed children.
+        await Bun.write(
+          `${workspace}/state/run/account-manager/tokens/later.json`,
+          '{"token":"mak_later_secret"}\n'
+        );
+        expect(
+          (
+            await child(
+              `cat ${workspace}/state/run/account-manager/tokens/later.json`
+            )
+          ).code
+        ).not.toBe(0);
+        expect(
+          (
+            await child(
+              'mkdir -p state/run/other && echo ok > state/run/other/f && cat state/run/other/f'
+            )
+          ).code
+        ).toBe(0);
         expect(await Bun.file(`${workspace}/.git/config`).text()).toBe(config);
         expect(
           (

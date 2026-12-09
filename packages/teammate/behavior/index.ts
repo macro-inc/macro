@@ -23,6 +23,8 @@ import {
   type AboutNeeds,
   aboutCapabilities,
 } from './capabilities/about/index.ts';
+import { accountManagerContext } from './capabilities/account-manager/context.ts';
+import { accountManagerCapabilities } from './capabilities/account-manager/index.ts';
 import { approvalsContext } from './capabilities/approvals/context.ts';
 import {
   type Needs as ApprovalsNeeds,
@@ -365,6 +367,7 @@ export const assistant = (
   const captcha = captchaContext(base, browser.decorations.browser, sideRun);
   const credentials = credentialsContext(base);
   const credentialsEvents = credentialsSources(credentials.decorations);
+  const accountManager = accountManagerContext(base);
   // A session starting or ending goes up with the status line at once.
   const listening = listeningContext(base, () =>
     status.decorations.status.refresh()
@@ -571,6 +574,8 @@ export const assistant = (
     .use(credentialsEvents)
     .use(credentialsCapabilities)
     .use(credentialsHandlers(credentialsEvents))
+    .use(accountManager)
+    .use(accountManagerCapabilities)
     .use(listening)
     .use(listeningEvents)
     .use(listeningCapabilities)
