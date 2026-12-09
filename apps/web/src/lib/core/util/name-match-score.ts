@@ -74,6 +74,8 @@ const queryParts = rememberText((query) => wordsIn(normalizedQuery(query)));
 export type NameQuery = {
   readonly term: string;
   readonly parts: readonly string[];
+  /** The text split at spaces, as `nameMatchQuality` matches it. */
+  readonly tokens: readonly string[];
 };
 
 /** Prepares a query for a ranking pass. Rows given the result skip
@@ -82,11 +84,16 @@ export type NameQuery = {
 export function nameQuery(query: string): NameQuery {
   const term = normalizedQuery(query);
   let parts: readonly string[] | undefined;
+  let tokens: readonly string[] | undefined;
   return {
     term,
     get parts() {
       parts ??= wordsIn(term);
       return parts;
+    },
+    get tokens() {
+      tokens ??= term.split(' ');
+      return tokens;
     },
   };
 }
@@ -107,11 +114,11 @@ export function startsWordsOf(
 
 function span(
   text: string,
-  query: string
+  tokens: readonly string[]
 ): { start: number; length: number } | undefined {
   let first = Infinity;
   let last = 0;
-  for (const token of query.split(' ')) {
+  for (const token of tokens) {
     const contiguous = text.indexOf(token);
     if (contiguous >= 0) {
       first = Math.min(first, contiguous);
@@ -150,12 +157,14 @@ export function nameMatchQuality(
 ): number | undefined {
   const term = termOf(query);
   if (!term) return 1;
-  const textSpan = span(normalizeNameText(text), term);
+  // A ranking pass splits its query once; each row would otherwise split it.
+  const tokens = typeof query === 'string' ? term.split(' ') : query.tokens;
+  const textSpan = span(normalizeNameText(text), tokens);
   if (!textSpan) return undefined;
   const match =
     label === text
       ? textSpan
-      : (span(normalizeNameText(label), term) ?? textSpan);
+      : (span(normalizeNameText(label), tokens) ?? textSpan);
   const ratio = Math.min(1, term.length / Math.max(1, match.length));
   return (
     (1 - (1 - ratio) * Math.max(0, Math.min(1, gapWeight))) /
