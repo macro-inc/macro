@@ -171,7 +171,7 @@ export function CompanyRecordActions(props: { companyId: string }) {
 export function ContactRecordActions(props: { contactId: string }) {
   const crm = useCrmContext();
   const query = useContactQuery(() => props.contactId);
-  const contact = () => (query.isSuccess ? query.data : undefined);
+  const contact = () => query.data;
   const name = () => contact()?.name || contact()?.email || '';
 
   return (

@@ -46,6 +46,7 @@ for (const {
     page,
   }) => {
     await page.goto(`${fixture}?record=${record}&phase=pending&history=0`);
+    expect(await page.evaluate(() => window.innerWidth)).toBe(390);
 
     await expect(
       page.getByRole('status', { name: skeletonLabel, exact: true })
@@ -85,16 +86,25 @@ for (const {
       `replace:companies:${listTab}:true`
     );
 
+    const beforeRetry = Number(
+      await page.getByTestId('read-count').textContent()
+    );
     await page.getByRole('button', { name: 'Allow retry recovery' }).click();
     await alert.getByRole('button', { name: 'Try again' }).click();
-    await expect(page.getByTestId('refetch-count')).toHaveText('1');
+    await expect
+      .poll(async () =>
+        Number(await page.getByTestId('read-count').textContent())
+      )
+      .toBeGreaterThan(beforeRetry);
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: titleLabel })).toHaveValue(
       loadedName
     );
 
-    // A background refetch error must keep the already-loaded record on screen (FE-48).
+    // A background refetch error through the real query accessor must keep the
+    // already-loaded record on screen (FE-48).
     await page.getByRole('button', { name: 'Fail refetch' }).click();
+    await expect(page.getByTestId('refetch-settled')).toHaveText('1');
     await expect(page.getByRole('alert')).toHaveCount(0);
     await expect(page.getByRole('textbox', { name: titleLabel })).toHaveValue(
       loadedName
@@ -105,6 +115,7 @@ for (const {
     page,
   }) => {
     await page.goto(`${fixture}?record=${record}&phase=error&history=1`);
+    expect(await page.evaluate(() => window.innerWidth)).toBe(390);
 
     const alert = page.getByRole('alert');
     await expect(alert).toBeVisible();

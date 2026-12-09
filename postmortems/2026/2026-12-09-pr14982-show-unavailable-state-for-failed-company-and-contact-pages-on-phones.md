@@ -9,11 +9,16 @@ paths:
   - "apps/web/src/features/block-contact/component/ContactBlockAdapter.tsx"
   - "apps/web/src/features/crm/README.md"
   - "apps/web/src/features/crm/components/record-error.tsx"
+  - "apps/web/src/features/crm/crm-adapter.ts"
   - "apps/web/src/features/crm/crm-hosted-content.ts"
   - "apps/web/src/features/crm/crm-record-block.test.ts"
   - "apps/web/src/features/crm/crm-record-block.ts"
+  - "apps/web/src/features/crm/queries/companies.ts"
+  - "apps/web/src/features/crm/queries/contacts.ts"
+  - "apps/web/src/features/crm/queries/record-detail-query.test.ts"
   - "apps/web/src/features/crm/views/company-detail.tsx"
   - "apps/web/src/features/crm/views/contact-detail.tsx"
+  - "apps/web/src/features/crm/views/record-actions.tsx"
   - "apps/web/src/features/crm/views/record-detail.tsx"
   - "apps/web/src/lib/i18n/locales/en/crm-record.ts"
   - "apps/web/tests/functional/crm-record-unavailable.spec.ts"
@@ -39,7 +44,7 @@ Opening a company or contact link that the viewer cannot load (for example an ar
 ## Fix
 
 - Extracted a shared `RecordDetailError` component (`apps/web/src/features/crm/components/record-error.tsx`) with `role="alert"`, mobile top and bottom content inset padding, responsive action wrapping, and English i18n keys in `apps/web/src/lib/i18n/locales/en/crm-record.ts`.
-- Replaced `CrmRecordDetail`'s private `DetailError` with `RecordDetailError`, and added `ErrorBoundary` plus load-error gates (`!(query.isError && !company())` and `!(contactQuery.isError && !contact())`) to `CompanyContent` and `ContactContent` so initial load failures unmount `RecordLayout` while transient background refetch errors keep already-loaded records visible.
+- Replaced `CrmRecordDetail`'s private `DetailError` with `RecordDetailError`, updated `useCompanyQuery` (`queries/companies.ts`) to read through `queryReadyGate` (matching `withReadyGate` on contacts), and added `ErrorBoundary` plus no-data load-error gates (`!(query.isError && !company())`, `!(contactQuery.isError && !contact())`, and matching `RecordContent` gating) so initial load failures unmount `RecordLayout` while transient background refetch errors keep already-loaded records visible.
 - Added `crmListContent` (`crm-hosted-content.ts`) and `createRecordBackAction` (`crm-record-block.ts`), wired into `CompanyBlockAdapter` and `ContactBlockAdapter` so Back steps back in split history (`Go back`) when available and replaces cold deep links with Companies (`Back to Companies`) or People (`Back to People`).
 
 ## How it was found
@@ -48,8 +53,8 @@ Observed at a 390x844 touch viewport while verifying plain-member access to an a
 
 ## Prevention
 
-- Added pure unit tests in `apps/web/src/features/crm/crm-record-block.test.ts` covering `createRecordBackAction` for companies and contacts with and without split history and reactive history changes.
-- Added a CI-wired Playwright functional suite (`apps/web/tests/functional/crm-record-unavailable.spec.ts`) exercising both `<Company>` and `<Contact>` at a 390x844 touch viewport across pending skeletons, settled read failures, section switches while unavailable, cold-link vs history back navigation, retry recovery, and background refetch errors on loaded records.
+- Added pure unit tests in `apps/web/src/features/crm/crm-record-block.test.ts` covering `createRecordBackAction` for companies and contacts with and without split history and reactive history changes, and in `apps/web/src/features/crm/queries/record-detail-query.test.ts` verifying through the real `useCompanyQuery` and `withReadyGate(useContactQuery(...))` accessors that initial errors expose no record while background refetch errors preserve loaded records.
+- Added a CI-wired Playwright functional suite (`apps/web/tests/functional/crm-record-unavailable.spec.ts`) exercising both `<Company>` and `<Contact>` at a 390x844 touch viewport (with the app's viewport meta tag and CSS width assertion) through the real query accessors across pending skeletons, settled read failures, section switches while unavailable, cold-link vs history back navigation, retry recovery, and background refetch errors on loaded records.
 
 ## Prior art
 

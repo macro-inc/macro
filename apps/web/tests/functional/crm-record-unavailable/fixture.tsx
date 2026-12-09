@@ -3,7 +3,6 @@ import {
   type CrmContext,
   CrmProvider,
 } from '@app/features/crm/context/crm-context';
-import type { CrmCompany } from '@app/features/crm/core/company';
 import type { CrmContact } from '@app/features/crm/core/contact';
 import type {
   CompanySection,
@@ -13,6 +12,13 @@ import {
   createRecordBackAction,
   type RecordBackHandle,
 } from '@app/features/crm/crm-record-block';
+import { useCompanyQuery } from '@app/features/crm/queries/companies';
+import {
+  useContactQuery,
+  withReadyGate,
+} from '@app/features/crm/queries/contacts';
+import type { CrmRecordDependencies } from '@app/features/crm/queries/dependencies';
+import { crmKeys } from '@app/features/crm/queries/keys';
 import { Company } from '@app/features/crm/views/company-detail';
 import { Contact } from '@app/features/crm/views/contact-detail';
 import { AnalyticsContextProvider } from '@app/lib/analytics/analytics-context';
@@ -22,28 +28,41 @@ import {
   ParamsProvider,
 } from '@core/component/ParamsProvider';
 import { UserContextProvider } from '@core/context/user';
+import { fireAndForget } from '@core/util/fireAndForget';
+import type { storageServiceClient } from '@service-storage/client';
+import type { CrmCompanyResponse } from '@service-storage/generated/schemas/crmCompanyResponse';
+import type { CrmContactDetailResponse } from '@service-storage/generated/schemas/crmContactDetailResponse';
 import { MemoryRouter, Route } from '@solidjs/router';
 import { QueryClient, QueryClientProvider } from '@tanstack/solid-query';
 import { DEFAULT_THEMES } from '@theme/constants';
 import { applyTheme } from '@theme/utils/themeUtils';
+import { err, ok } from 'neverthrow';
 import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 type RecordKind = 'company' | 'contact';
-type QueryPhase = 'pending' | 'error' | 'loaded' | 'refetch-error';
+type FetchBehavior = 'hold' | 'error' | 'ok';
 
-const SAMPLE_COMPANY: CrmCompany = {
+const SAMPLE_COMPANY: CrmCompanyResponse = {
   id: 'company-1',
-  type: 'crm_company',
-  name: 'Example Co',
-  ownerId: 'user-1',
   teamId: 'team-1',
+  name: 'Example Co',
   hidden: false,
-  domains: [{ id: 'domain-1', companyId: 'company-1', domain: 'example.test' }],
+  emailSync: true,
+  domains: [
+    {
+      id: 'domain-1',
+      companyId: 'company-1',
+      domain: 'example.test',
+      createdAt: '2026-12-08T12:00:00Z',
+    },
+  ],
+  createdAt: '2026-12-08T12:00:00Z',
   updatedAt: '2026-12-08T12:00:00Z',
+  contacts: [],
 };
 
-const SAMPLE_CONTACT: CrmContact = {
+const SAMPLE_CONTACT: CrmContactDetailResponse = {
   id: 'contact-1',
   companyId: 'company-1',
   name: 'Example Contact',
@@ -83,18 +102,72 @@ function CrmRecordUnavailableFixture() {
   const initialRecord: RecordKind =
     queryParams.get('record') === 'contact' ? 'contact' : 'company';
   const initialHistory = queryParams.get('history') === '1';
-  const initialPhase: QueryPhase =
-    queryParams.get('phase') === 'error' ? 'error' : 'pending';
+  const initialBehavior: FetchBehavior =
+    queryParams.get('phase') === 'error' ? 'error' : 'hold';
 
   const [record] = createSignal<RecordKind>(initialRecord);
-  const [phase, setPhase] = createSignal<QueryPhase>(initialPhase);
   const [section, setSection] = createSignal<CompanySection | ContactSection>(
     'overview'
   );
   const [hasHistory] = createSignal(initialHistory);
-  const [refetchCount, setRefetchCount] = createSignal(0);
-  const [recoverOnRetry, setRecoverOnRetry] = createSignal(false);
+  const [readCount, setReadCount] = createSignal(0);
+  const [refetchSettledCount, setRefetchSettledCount] = createSignal(0);
   const [backLog, setBackLog] = createSignal<string[]>([]);
+
+  let nextBehavior: FetchBehavior = initialBehavior;
+  const heldResolvers: Array<(behavior: 'ok' | 'error') => void> = [];
+
+  const readRecord = async <T,>(value: T) => {
+    setReadCount((count) => count + 1);
+    const current = nextBehavior;
+    const decision =
+      current === 'hold'
+        ? await new Promise<'ok' | 'error'>((resolve) => {
+            heldResolvers.push(resolve);
+          })
+        : current;
+    return decision === 'ok'
+      ? ok(value)
+      : err([{ code: 'UNAUTHORIZED' as const, message: 'Forbidden' }]);
+  };
+
+  const failInitialRead = () => {
+    nextBehavior = 'error';
+    while (heldResolvers.length > 0) heldResolvers.shift()?.('error');
+  };
+
+  const allowRetryRecovery = () => {
+    nextBehavior = 'ok';
+  };
+
+  const failBackgroundRefetch = async () => {
+    nextBehavior = 'error';
+    const queryKey =
+      initialRecord === 'company'
+        ? crmKeys.company(SAMPLE_COMPANY.id).queryKey
+        : crmKeys.contact(SAMPLE_CONTACT.id).queryKey;
+    await queryClient.refetchQueries({ queryKey });
+    setRefetchSettledCount((count) => count + 1);
+  };
+
+  const storage = new Proxy<Partial<typeof storageServiceClient>>(
+    {
+      getCompany: () => readRecord(SAMPLE_COMPANY),
+      getContact: () => readRecord(SAMPLE_CONTACT),
+    },
+    {
+      get(target, prop, receiver) {
+        if (Reflect.has(target, prop))
+          return Reflect.get(target, prop, receiver);
+        throw new Error(`Unexpected storage access: ${String(prop)}`);
+      },
+    }
+  ) as typeof storageServiceClient;
+
+  const queryDeps: CrmRecordDependencies = {
+    storage,
+    client: queryClient,
+  };
 
   const backHandle: RecordBackHandle = {
     canGoBack: () => hasHistory(),
@@ -125,11 +198,6 @@ function CrmRecordUnavailableFixture() {
 
   const back = createRecordBackAction(backHandle, initialRecord);
 
-  const refetch = async () => {
-    setRefetchCount((count) => count + 1);
-    if (recoverOnRetry()) setPhase('loaded');
-  };
-
   const baseContext: Partial<CrmContext> = {
     canAccess: () => true,
     phoneNumbers: () => ({ enabled: false, loading: false }),
@@ -152,52 +220,8 @@ function CrmRecordUnavailableFixture() {
       canMoveClosedDeals: () => false,
       canDeleteRecords: () => false,
     }),
-    createCompanySource: () => ({
-      company: () =>
-        phase() === 'loaded' || phase() === 'refetch-error'
-          ? SAMPLE_COMPANY
-          : undefined,
-      query: {
-        get data() {
-          return phase() === 'loaded' || phase() === 'refetch-error'
-            ? SAMPLE_COMPANY
-            : undefined;
-        },
-        get isPending() {
-          return phase() === 'pending';
-        },
-        get isSuccess() {
-          return phase() === 'loaded';
-        },
-        get isLoading() {
-          return phase() === 'pending';
-        },
-        get isError() {
-          return phase() === 'error' || phase() === 'refetch-error';
-        },
-        refetch,
-      },
-    }),
-    createContactSource: () => ({
-      get data() {
-        return phase() === 'loaded' || phase() === 'refetch-error'
-          ? SAMPLE_CONTACT
-          : undefined;
-      },
-      get isPending() {
-        return phase() === 'pending';
-      },
-      get isSuccess() {
-        return phase() === 'loaded';
-      },
-      get isLoading() {
-        return phase() === 'pending';
-      },
-      get isError() {
-        return phase() === 'error' || phase() === 'refetch-error';
-      },
-      refetch,
-    }),
+    createCompanySource: (id) => useCompanyQuery(queryDeps, id),
+    createContactSource: (id) => withReadyGate(useContactQuery(queryDeps, id)),
     createCompanyContactsSource: () => ({
       contacts: [],
       loadedSearch: '',
@@ -262,22 +286,22 @@ function CrmRecordUnavailableFixture() {
     editContactEmail: () => ({
       isPending: false,
       mutate: () => undefined,
-      mutateAsync: async () => SAMPLE_CONTACT,
+      mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
     }),
     editContactCompany: () => ({
       isPending: false,
       mutate: () => undefined,
-      mutateAsync: async () => SAMPLE_CONTACT,
+      mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
     }),
     editContactPhones: () => ({
       isPending: false,
       mutate: () => undefined,
-      mutateAsync: async () => SAMPLE_CONTACT,
+      mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
     }),
     editContactLinkedin: () => ({
       isPending: false,
       mutate: () => undefined,
-      mutateAsync: async () => SAMPLE_CONTACT,
+      mutateAsync: async () => SAMPLE_CONTACT as CrmContact,
     }),
     editCompanyDomain: () => noopMutation,
     hideCompany: () => noopMutation,
@@ -307,19 +331,18 @@ function CrmRecordUnavailableFixture() {
                     '--mobile-content-inset-bottom': '64px',
                   }}
                 >
-                  <div class="fixed inset-x-0 top-0 z-50 flex gap-1 p-1 text-xs">
-                    <button type="button" onClick={() => setPhase('error')}>
+                  <div class="fixed inset-x-0 top-0 z-50 flex flex-wrap gap-1 p-1 text-xs">
+                    <button type="button" onClick={failInitialRead}>
                       Fail read
                     </button>
-                    <button
-                      type="button"
-                      onClick={() => setRecoverOnRetry(true)}
-                    >
+                    <button type="button" onClick={allowRetryRecovery}>
                       Allow retry recovery
                     </button>
                     <button
                       type="button"
-                      onClick={() => setPhase('refetch-error')}
+                      onClick={() =>
+                        fireAndForget(failBackgroundRefetch(), 'crm')
+                      }
                     >
                       Fail refetch
                     </button>
@@ -333,8 +356,11 @@ function CrmRecordUnavailableFixture() {
                       Switch to overview
                     </button>
                   </div>
-                  <output data-testid="refetch-count" class="sr-only">
-                    {refetchCount()}
+                  <output data-testid="read-count" class="sr-only">
+                    {readCount()}
+                  </output>
+                  <output data-testid="refetch-settled" class="sr-only">
+                    {refetchSettledCount()}
                   </output>
                   <output data-testid="back-log" class="sr-only">
                     {backLog().join('|')}

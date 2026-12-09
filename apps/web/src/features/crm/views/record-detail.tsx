@@ -55,7 +55,7 @@ export function createRecordName(record: CrmRecordRef): () => string {
   }
   const query = useContactQuery(() => record.id);
   return () => {
-    const contact = query.isSuccess ? query.data : undefined;
+    const contact = query.data;
     return contact?.name ?? contact?.email ?? fallback;
   };
 }
@@ -298,10 +298,22 @@ function RecordContent(props: {
   onBack: () => void;
   children: JSX.Element;
 }) {
-  const query =
+  const source =
     props.record.type === 'company'
-      ? useCompanyQuery(() => props.record.id).query
-      : useContactQuery(() => props.record.id);
+      ? (() => {
+          const company = useCompanyQuery(() => props.record.id);
+          return {
+            query: company.query,
+            hasData: () => Boolean(company.company()),
+          };
+        })()
+      : (() => {
+          const contact = useContactQuery(() => props.record.id);
+          return {
+            query: contact,
+            hasData: () => contact.data !== undefined,
+          };
+        })();
   // The Discussion reads its linked message from these params; each request,
   // a new `seek`, scrolls to it again.
   const params = createParamsState();
@@ -337,8 +349,8 @@ function RecordContent(props: {
       }}
     >
       <Show
-        when={!query.isError}
-        fallback={error(() => fireAndForget(query.refetch(), 'crm'))}
+        when={!(source.query.isError && !source.hasData())}
+        fallback={error(() => fireAndForget(source.query.refetch(), 'crm'))}
       >
         <Suspense
           fallback={

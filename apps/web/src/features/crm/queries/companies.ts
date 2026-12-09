@@ -5,6 +5,7 @@ import { fireAndForget } from '@core/util/fireAndForget';
 import { thrownResultErrorHasCode, throwOnErr } from '@core/util/result';
 import type { CrmCompanyEntity } from '@entity';
 import { Telemetry } from '@macro-inc/observability';
+import { queryReadyGate } from '@queries/gate';
 import { refreshActiveGraphqlSoupQueries } from '@queries/soup/graphql/active-queries';
 import { soupKeys } from '@queries/soup/keys';
 import { invalidateCachedCrmContacts } from '@service-storage/crm-contacts';
@@ -107,9 +108,8 @@ export function useCompanyQuery(
   );
 
   const company = createMemo<CrmCompanyEntity | undefined>(() => {
-    const data = query.isSuccess ? query.data : undefined;
-    if (!data) return undefined;
-    return responseToEntity(data);
+    if (!queryReadyGate(query)) return undefined;
+    return responseToEntity(query.data);
   });
 
   return { query, company };
