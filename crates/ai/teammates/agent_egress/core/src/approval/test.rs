@@ -500,13 +500,18 @@ fn only_public_lookups_on_macro_skip_the_owner() {
 
 #[test]
 fn only_drives_writes_wait_for_the_owner_in_their_own_turn() {
+    // Every tool on Google's Drive MCP server that changes a user's data or
+    // reaches someone on their behalf.
     for write in [
+        "add_comment_reply",
         "copy_file",
         "create_file",
-        "edit_google_doc",
-        "restore_file",
+        "request_access",
+        "resolve_comment_thread",
+        "share_file",
         "trash_file",
         "update_file",
+        "upload_file_revision",
     ] {
         assert!(owner_confirms("google_drive", write), "{write}");
     }
@@ -514,7 +519,8 @@ fn only_drives_writes_wait_for_the_owner_in_their_own_turn() {
         "download_file_content",
         "get_file_metadata",
         "get_file_permissions",
-        "list_files",
+        "get_shared_drive_metadata",
+        "list_file_revisions",
         "list_recent_files",
         "list_shared_drives",
         "read_file_content",
@@ -522,6 +528,10 @@ fn only_drives_writes_wait_for_the_owner_in_their_own_turn() {
     ] {
         assert!(!owner_confirms("google_drive", read), "{read}");
     }
+    assert!(
+        owner_confirms("google_drive", "delete_everything"),
+        "a Drive tool not known to only read waits"
+    );
     assert!(
         !owner_confirms("linear", "create_file"),
         "another app's tool of the same name is not Drive's"

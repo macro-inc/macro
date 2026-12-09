@@ -76,27 +76,33 @@ pub fn spends_owner_access(server_slug: &str, tool: &str) -> bool {
 }
 
 /// Connected apps whose tools that change the owner's data wait for the
-/// owner even in a turn they prompted themselves, by tool name: Macro
-/// Connect's Google Drive, whose users confirm every change to their Drive.
-const OWNER_CONFIRMED_WRITES: [(&str, &[&str]); 1] = [(
+/// owner even in a turn they prompted themselves, by the tools known only to
+/// read: Google Drive (Google's own Drive MCP server), whose users confirm
+/// every change to their Drive. Every other tool on such an app waits, so a
+/// tool the vendor adds is confirmed until it is known to only read.
+const OWNER_CONFIRMED_APPS: [(&str, &[&str]); 1] = [(
     "google_drive",
     &[
-        "copy_file",
-        "create_file",
-        "edit_google_doc",
-        "restore_file",
-        "trash_file",
-        "update_file",
+        "download_file_content",
+        "get_file_metadata",
+        "get_file_permissions",
+        "get_shared_drive_metadata",
+        "list_file_revisions",
+        "list_recent_files",
+        "list_shared_drives",
+        "read_file_content",
+        "search_files",
     ],
 )];
 
 /// Whether calling `tool` on `server_slug` waits for the owner's approval
-/// even in their own turn: it changes their data in an app that asks first.
+/// even in their own turn: it may change their data in an app that asks
+/// first.
 #[must_use]
 pub fn owner_confirms(server_slug: &str, tool: &str) -> bool {
-    OWNER_CONFIRMED_WRITES
+    OWNER_CONFIRMED_APPS
         .iter()
-        .any(|(slug, tools)| *slug == server_slug && tools.contains(&tool))
+        .any(|(slug, reads)| *slug == server_slug && !reads.contains(&tool))
 }
 
 /// Sends an approved call upstream. Built by the proxy over its own
