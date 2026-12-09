@@ -1851,13 +1851,14 @@ where
             .await
             .map_err(storage)?
             .into_guard()?;
-        let table = self
-            .databases
-            .storage_tables(pipeline.database_id)
-            .await?
-            .into_iter()
-            .find(|table| table.table.id == pipeline.table_id)
+        let pipeline = self
+            .repo
+            .get_many(&[pipeline.id])
+            .await
+            .map_err(storage)?
+            .pop()
             .ok_or(PipelineError::NotFound)?;
+        let table = self.pipeline_table(&pipeline).await?;
         requirements::validate_rule(&table, &rule)?;
         self.repo
             .set_stage_requirement(pipeline.id, &rule)

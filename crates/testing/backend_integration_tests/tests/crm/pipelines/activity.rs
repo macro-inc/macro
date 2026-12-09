@@ -1,5 +1,6 @@
 //! Activity stays viewer-authorized through paging and legacy-schema upgrades.
 use super::*;
+use crm_core::pipelines::requirements::StageRequirement;
 use databases_core::storage::{StorageRows, StorageRowsQuery};
 use properties_types::service::property_value::PropertyValue;
 
@@ -548,4 +549,303 @@ async fn stored_replay_reads_do_not_depend_on_company_activity(pool: PgPool) {
             .contains_key(&pipeline.last_activity_column_id.unwrap())
     );
     assert!(service.read_rows(receipt, &[row]).await.is_err());
+}
+
+struct UpgradeBeforeLockRepo<R> {
+    inner: R,
+    pool: PgPool,
+    pipeline_id: Uuid,
+    activity_column_id: ColumnId,
+}
+
+impl<R: crm_core::auth::CrmMemberAccess> crm_core::auth::CrmMemberAccess
+    for UpgradeBeforeLockRepo<R>
+{
+    async fn member_has_crm_access(&self, team: Uuid, user: &str) -> Result<bool, CrmError> {
+        self.inner.member_has_crm_access(team, user).await
+    }
+}
+
+impl<R: PipelineRepo> PipelineRepo for UpgradeBeforeLockRepo<R> {
+    type Error = R::Error;
+    type Guard = R::Guard;
+
+    async fn lock_live(&self, id: Uuid) -> Result<Option<Self::Guard>, Self::Error> {
+        self.inner.lock_live(id).await
+    }
+    async fn lock_live_for_import(
+        &self,
+        id: Uuid,
+    ) -> Result<crm_core::pipelines::PipelineLock<Self::Guard>, Self::Error> {
+        self.inner.lock_live_for_import(id).await
+    }
+    async fn lock_live_many(
+        &self,
+        ids: &[Uuid],
+    ) -> Result<(Self::Guard, Vec<Pipeline>), Self::Error> {
+        self.inner.lock_live_many(ids).await
+    }
+    async fn lock_import_write(
+        &self,
+        id: Uuid,
+        team: Uuid,
+    ) -> Result<ImportWriteLock<Self::Guard>, Self::Error> {
+        self.inner.lock_import_write(id, team).await
+    }
+    async fn lock_write(
+        &self,
+        id: Uuid,
+    ) -> Result<crm_core::pipelines::PipelineLock<Self::Guard>, Self::Error> {
+        if id == self.pipeline_id {
+            sqlx::query!(
+                "UPDATE crm_pipeline_entities SET last_activity_column_id = $2 WHERE id = $1",
+                self.pipeline_id,
+                self.activity_column_id.into_uuid(),
+            )
+            .execute(&self.pool)
+            .await
+            .unwrap();
+        }
+        self.inner.lock_write(id).await
+    }
+    async fn set_activity_column(
+        &self,
+        guard: &mut Self::Guard,
+        id: Uuid,
+        column: ColumnId,
+    ) -> Result<(), Self::Error> {
+        self.inner.set_activity_column(guard, id, column).await
+    }
+    async fn company_activity(
+        &self,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> Result<std::collections::HashMap<Uuid, chrono::DateTime<chrono::Utc>>, Self::Error> {
+        self.inner.company_activity(viewer, records).await
+    }
+    async fn stage_requirements(&self, id: Uuid) -> Result<Vec<StageRequirement>, Self::Error> {
+        self.inner.stage_requirements(id).await
+    }
+    async fn set_stage_requirement(
+        &self,
+        id: Uuid,
+        rule: &StageRequirement,
+    ) -> Result<(), Self::Error> {
+        self.inner.set_stage_requirement(id, rule).await
+    }
+    async fn rename(&self, id: Uuid, name: &str) -> Result<(), Self::Error> {
+        self.inner.rename(id, name).await
+    }
+    async fn set_trashed(&self, id: Uuid, trashed: bool) -> Result<(), Self::Error> {
+        self.inner.set_trashed(id, trashed).await
+    }
+    async fn crm_enabled(&self, team: Uuid) -> Result<bool, Self::Error> {
+        self.inner.crm_enabled(team).await
+    }
+    async fn get_many(&self, ids: &[Uuid]) -> Result<Vec<Pipeline>, Self::Error> {
+        self.inner.get_many(ids).await
+    }
+    async fn referencing_rows(
+        &self,
+        record_type: PipelineRecordType,
+        records: &[Uuid],
+        pipeline: Option<Uuid>,
+    ) -> Result<Vec<PipelineReference>, Self::Error> {
+        self.inner
+            .referencing_rows(record_type, records, pipeline)
+            .await
+    }
+    async fn rows_referencing(
+        &self,
+        kind: EntityKind,
+        entity_ids: &[String],
+        limit: u16,
+    ) -> Result<Vec<PipelineRowMatch>, Self::Error> {
+        self.inner.rows_referencing(kind, entity_ids, limit).await
+    }
+    async fn record_names(
+        &self,
+        record_type: PipelineRecordType,
+        viewer: &str,
+        records: &[Uuid],
+    ) -> Result<Vec<crm_core::pipelines::records::PipelineRecord>, Self::Error> {
+        self.inner.record_names(record_type, viewer, records).await
+    }
+    async fn current_member_access(&self, user_id: &str) -> Result<Option<(Uuid, bool)>, CrmError> {
+        self.inner.current_member_access(user_id).await
+    }
+    async fn create(&self, blueprint: &PipelineBlueprint) -> Result<PipelineCreated, Self::Error> {
+        self.inner.create(blueprint).await
+    }
+    async fn reserve_import_request(
+        &self,
+        request: &crm_core::import_requests::ImportRequest,
+        kind: crm_core::import_requests::ImportRecordKind,
+    ) -> Result<Reservation, Self::Error> {
+        self.inner.reserve_import_request(request, kind).await
+    }
+    async fn read_import_request(
+        &self,
+        request: &crm_core::import_requests::ImportRequest,
+    ) -> Result<Option<crm_core::import_requests::ImportReceipt>, Self::Error> {
+        self.inner.read_import_request(request).await
+    }
+    async fn lock_import_request_in(
+        &self,
+        guard: &mut Self::Guard,
+        request: &crm_core::import_requests::ImportRequest,
+    ) -> Result<LockedImportRequest, Self::Error> {
+        self.inner.lock_import_request_in(guard, request).await
+    }
+    async fn lock_member_in(
+        &self,
+        guard: &mut Self::Guard,
+        user_id: &str,
+    ) -> Result<LockedMember, Self::Error> {
+        self.inner.lock_member_in(guard, user_id).await
+    }
+    async fn mark_import_in(
+        &self,
+        guard: &mut Self::Guard,
+        mark: &crm_core::import_requests::ImportMark,
+    ) -> Result<bool, Self::Error> {
+        self.inner.mark_import_in(guard, mark).await
+    }
+    async fn commit_write(&self, guard: Self::Guard) -> Result<(), Self::Error> {
+        self.inner.commit_write(guard).await
+    }
+    async fn share(
+        &self,
+        pipeline: &Pipeline,
+        sharing: PipelineSharing,
+    ) -> Result<(), Self::Error> {
+        self.inner.share(pipeline, sharing).await
+    }
+    async fn channel_grants(
+        &self,
+        id: Uuid,
+    ) -> Result<
+        Vec<permissions_types::share_permission::channel_share_permission::ChannelSharePermission>,
+        Self::Error,
+    > {
+        self.inner.channel_grants(id).await
+    }
+    async fn update_channel_grants(
+        &self,
+        id: Uuid,
+        grants: &[permissions_types::share_permission::channel_share_permission::UpdateChannelSharePermission],
+    ) -> Result<bool, Self::Error> {
+        self.inner.update_channel_grants(id, grants).await
+    }
+}
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn read_only_last_interaction_cannot_be_required_even_across_concurrent_upgrade(
+    pool: PgPool,
+) {
+    let (s, db, a, team, company) = fixture(&pool).await;
+    let p = create(&s, team, PipelineRecordType::Company).await;
+    let detail = s
+        .table(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
+        .await
+        .unwrap();
+    let stage = detail.columns[1].column.id;
+    let won = OptionId::from_uuid(detail.columns[1].definition.property_options[1].id);
+    let last_interaction = p
+        .last_activity_column_id
+        .expect("company pipeline has Last Interaction");
+    assert!(
+        !detail
+            .columns
+            .iter()
+            .find(|c| c.column.id == last_interaction)
+            .unwrap()
+            .writable
+    );
+
+    let rule = StageRequirement {
+        stage_column_id: stage,
+        stage_id: won,
+        required_column_ids: vec![last_interaction],
+    };
+    let error = s
+        .set_stage_requirement(
+            access(&a, p.id, EntityType::CrmPipeline, OWNER).await,
+            rule.clone(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            error,
+            PipelineError::Invalid(
+                "Choose each editable required field once, excluding the stage field"
+            )
+        ),
+        "{error:?}"
+    );
+    assert!(
+        s.stage_requirements(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    // Also verify lock-then-reread: if the pre-lock pipeline read observed
+    // `last_activity_column_id = NULL` while a concurrent upgrade recorded the
+    // column before `lock_write` acquired the row lock, `set_stage_requirement`
+    // must re-read under the lock and reject the read-only column.
+    sqlx::query!(
+        "UPDATE crm_pipeline_entities SET last_activity_column_id = NULL WHERE id = $1",
+        p.id
+    )
+    .execute(&pool)
+    .await
+    .unwrap();
+    let racing_service = PipelineServiceImpl::new(
+        UpgradeBeforeLockRepo {
+            inner: PgPipelineRepo::new(
+                pool.clone(),
+                PgCellStore::new(pool.clone(), PropertiesPgRepo::new(pool.clone())),
+            ),
+            pool: pool.clone(),
+            pipeline_id: p.id,
+            activity_column_id: last_interaction,
+        },
+        db,
+        a.clone(),
+        Stages,
+    );
+    let race_error = racing_service
+        .set_stage_requirement(access(&a, p.id, EntityType::CrmPipeline, OWNER).await, rule)
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            race_error,
+            PipelineError::Invalid(
+                "Choose each editable required field once, excluding the stage field"
+            )
+        ),
+        "{race_error:?}"
+    );
+    assert!(
+        s.stage_requirements(access(&a, p.id, EntityType::CrmPipeline, OWNER).await)
+            .await
+            .unwrap()
+            .is_empty()
+    );
+
+    let mut addition = insert(&p, company);
+    if let DatabaseOp::Rows {
+        change: RowsChange::Insert { rows, ids: None },
+        ..
+    } = &mut addition
+    {
+        rows[0].push(CellWrite {
+            column: stage,
+            value: CellValue::Options(vec![OptionRef::Id(won)]),
+        });
+    }
+    write(&s, &a, &p, vec![addition]).await.unwrap();
 }

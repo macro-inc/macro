@@ -863,7 +863,8 @@ Focusing the suggestion reveals its full name; Enter accepts it without submitti
 the form, and closes the tooltip without a browser error.
 **Add deal** stays disabled until a record is chosen, and Command-Enter submits.
 Use **Stage requirements** in the toolbar to choose a single-select stage field,
-a stage, and the fields required to enter it. Save one stage at a time; unchecking
+a stage, and the editable fields required to enter it (excluding the stage field,
+formulas, relations, and read-only fields such as **Last Interaction**). Save one stage at a time; unchecking
 all fields removes that rule. Renaming a field or stage keeps the rule. Deleting
 one removes its corresponding requirements. Remove requirements before changing
 a referenced field's type or deleting options from a required field. Existing
