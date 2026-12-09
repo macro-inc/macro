@@ -861,4 +861,54 @@ describe('automated address suggestions in user selectors', () => {
     });
     expect(await screen.findByText('No Reply')).toBeTruthy();
   });
+
+  it('preserves recipient-mode ranking order with an exact-name match ahead of a contains-only match', async () => {
+    sources.people.push(
+      { id: 'macro|jo@example.com', name: 'Jo', email: 'jo@example.com' },
+      {
+        id: 'macro|noreply-jo@example.com',
+        name: 'Jo',
+        email: 'noreply-jo@example.com',
+      },
+      {
+        id: 'macro|banjo@example.com',
+        name: 'Banjo',
+        email: 'banjo@example.com',
+      }
+    );
+    render(() => (
+      <PropertyEntitySelector
+        config={{
+          isMultiSelect: true,
+          specificEntityType: 'USER',
+          placeholder: 'Add guests',
+          allowCustomEmail: true,
+          hideAutomatedAddresses: true,
+        }}
+        selectedOptions={() => new Set()}
+        setSelectedOptions={() => {}}
+      />
+    ));
+
+    fireEvent.input(screen.getByPlaceholderText('Add guests'), {
+      target: { value: 'jo' },
+    });
+    const rows = await waitFor(() => {
+      const elements = [
+        ...document.querySelectorAll<HTMLElement>('[data-entity-index]'),
+      ];
+      expect(elements.length).toBeGreaterThanOrEqual(2);
+      return elements;
+    });
+    const text = rows.map((row) => row.textContent ?? '');
+    const joIndex = text.findIndex((value) => value.includes('jo@example.com'));
+    const banjoIndex = text.findIndex((value) =>
+      value.includes('banjo@example.com')
+    );
+    expect(joIndex).toBeGreaterThanOrEqual(0);
+    expect(banjoIndex).toBeGreaterThan(joIndex);
+    expect(text.some((value) => value.includes('noreply-jo@example.com'))).toBe(
+      false
+    );
+  });
 });

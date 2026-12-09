@@ -754,6 +754,87 @@ it('hides automated contacts in recipient mode until their full address is typed
   client.clear();
 });
 
+it('ranks an exact-name match above a contains-only match in recipient mode while hiding automated matches', async () => {
+  vi.useFakeTimers();
+  const viewer = 'macro|viewer@example.com';
+  const contacts = [
+    {
+      __typename: 'GraphqlContact' as const,
+      id: 'contact-banjo',
+      userId: 'macro|banjo@example.com',
+      email: 'banjo@example.com',
+      name: 'Banjo',
+    },
+    {
+      __typename: 'GraphqlContact' as const,
+      id: 'contact-noreply-jo',
+      userId: 'macro|noreply-jo@example.com',
+      email: 'noreply-jo@example.com',
+      name: 'Jo',
+    },
+    {
+      __typename: 'GraphqlContact' as const,
+      id: 'contact-john',
+      userId: 'macro|john@example.com',
+      email: 'john@example.com',
+      name: 'John',
+    },
+    {
+      __typename: 'GraphqlContact' as const,
+      id: 'contact-jo',
+      userId: 'macro|jo@example.com',
+      email: 'jo@example.com',
+      name: 'Jo',
+    },
+  ];
+  vi.mocked(fetchContactDirectoryPage).mockResolvedValue({
+    user: {
+      id: viewer,
+      contacts: { nodes: contacts, nextCursor: null },
+    },
+  });
+  vi.mocked(fetchContactReferencePage).mockResolvedValue({
+    user: { id: viewer, contacts: { nodes: [], nextCursor: null } },
+  });
+  vi.mocked(fetchContactDirectoryByIds).mockResolvedValue({
+    user: { id: viewer, contactsByUserIds: [] },
+  });
+
+  const client = new QueryClient();
+  let list: ReturnType<typeof createPersonList> | undefined;
+  function Harness() {
+    list = createPersonList({
+      scope: () => ({ userId: viewer }),
+      search: () => 'jo',
+      enabled: () => true,
+      policy: () => ({ mode: 'recipient', excluded: [] }),
+      activity: () => new Map(),
+      conversation: () => undefined,
+      excluded: () => false,
+    });
+    return null;
+  }
+  const mounted = render(() => (
+    <QueryClientProvider client={client}>
+      <Harness />
+    </QueryClientProvider>
+  ));
+  try {
+    await vi.advanceTimersByTimeAsync(200);
+    // Exact name (Jo) ranks before word-prefix (John), then contains-only (Banjo);
+    // the automated mailbox named Jo stays hidden.
+    expect(list?.items().map((item) => item.data.email)).toEqual([
+      'jo@example.com',
+      'john@example.com',
+      'banjo@example.com',
+    ]);
+  } finally {
+    mounted.unmount();
+    await vi.runOnlyPendingTimersAsync();
+    client.clear();
+  }
+});
+
 it.each([200, 400])(
   'keeps recipient-mode person window bounded and ignores unrelated cache writes at %i contacts',
   async (totalContacts) => {
