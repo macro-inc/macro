@@ -355,10 +355,19 @@ export function directMessagePeer(
   return bot ? `${BOT_PRINCIPAL_PREFIX}${bot.botId}` : undefined;
 }
 
+const MAX_SMALL_DM_PARTICIPANTS = 8;
+
+function latestDmMessageAt(channel: DirectoryChannel): string | undefined {
+  const msg = channel.latestMessage;
+  if (!msg || msg.deletedAt != null) return undefined;
+  return msg.createdAt;
+}
+
 /**
  * Get a reactive map of userId -> Date for the most recent DM
- * activity with that user. Useful for ranking/sorting users by recency of
- * interaction.
+ * activity with that user. Counts only small DMs (`<= 8` participants) that
+ * have a live message, crediting every participant from the latest message's
+ * timestamp.
  */
 export function useDmActivityByUserId(): Accessor<Map<string, DateValue>> {
   const { channels } = useChannelDirectory();
@@ -369,10 +378,30 @@ export function useDmActivityByUserId(): Accessor<Map<string, DateValue>> {
     if (!currentUser) return new Map();
 
     const map = new Map<string, DateValue>();
+    const bestMs = new Map<string, number>();
+    const record = (peer: string, at: string) => {
+      const ms = Date.parse(at);
+      const prevMs = bestMs.get(peer);
+      if (prevMs === undefined || ms > prevMs) {
+        map.set(peer, at);
+        if (!Number.isNaN(ms)) bestMs.set(peer, ms);
+      }
+    };
     for (const channel of channels()) {
       if (channel.channelType !== 'direct_message') continue;
-      const peer = directMessagePeer(channel, currentUser);
-      if (peer) map.set(peer, channel.updatedAt);
+      const latestAt = latestDmMessageAt(channel);
+      if (!latestAt) continue;
+      if (channel.participants.length > MAX_SMALL_DM_PARTICIPANTS) continue;
+      let creditedPerson = false;
+      for (const { userId } of channel.participants) {
+        if (userId === currentUser) continue;
+        creditedPerson = true;
+        record(userId, latestAt);
+      }
+      if (!creditedPerson) {
+        const bot = channel.botParticipants[0];
+        if (bot) record(`${BOT_PRINCIPAL_PREFIX}${bot.botId}`, latestAt);
+      }
     }
     return map;
   });
