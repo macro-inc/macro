@@ -1,2 +1,3 @@
 config:
   aws:region: us-east-1
+  internal-pki:signingPrincipalArn: arn:aws:iam::569036502058:user/wolf
