@@ -9,7 +9,13 @@ export function useApplyCrmView() {
       view.queryFilters.replace((filters as Query | undefined) ?? null),
     replacePredicates: view.soup.predicates.set,
     setSearchText: view.setSearchText,
-    setSort: (ids) =>
-      view.soup.sort.setAll(ids as Parameters<typeof view.soup.sort.setAll>[0]),
+    setSort: (entries) => {
+      view.soup.sort.setAll(
+        entries as Parameters<typeof view.soup.sort.setAll>[0]
+      );
+      if (view.soup.sort.active().length === 0) {
+        view.soup.sort.setAll(['updated_at']);
+      }
+    },
   });
 }

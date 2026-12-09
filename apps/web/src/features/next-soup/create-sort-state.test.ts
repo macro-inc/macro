@@ -217,6 +217,69 @@ describe('createSortState', () => {
         dispose();
       });
     });
+
+    it('should serialize and restore reversed direction alongside legacy ids-only entries', () => {
+      createRoot((dispose) => {
+        const sort = createSortState(sortConfigs, ['name']);
+        expect(sort.serialize()).toEqual(['name']);
+
+        sort.flip('name');
+        const saved = sort.serialize();
+        expect(saved).toEqual([{ id: 'name', reversed: true }]);
+
+        // Restore into a fresh state from the saved entries.
+        const restored = createSortState(sortConfigs);
+        restored.setAll(saved);
+        expect(restored.active()[0].id).toBe('name');
+        expect(restored.active()[0].reversed).toBe(true);
+
+        const items: Item[] = [
+          { name: 'Alice', date: 1, priority: 3 },
+          { name: 'Charlie', date: 3, priority: 1 },
+          { name: 'Bob', date: 2, priority: 2 },
+        ];
+        expect(
+          [...items].sort(restored.active()[0].fn).map((i) => i.name)
+        ).toEqual(['Charlie', 'Bob', 'Alice']);
+
+        // Legacy ids-only entries still restore in natural order.
+        restored.setAll(['name']);
+        expect(restored.active()[0].id).toBe('name');
+        expect(restored.active()[0].reversed).toBeUndefined();
+        expect(
+          [...items].sort(restored.active()[0].fn).map((i) => i.name)
+        ).toEqual(['Alice', 'Bob', 'Charlie']);
+
+        // Explicit reversed: false restores natural order; initialSort accepts objects too.
+        const fromInitial = createSortState(sortConfigs, [
+          { id: 'name', reversed: true },
+          { id: 'priority', reversed: false },
+        ]);
+        expect(
+          fromInitial.active().map(({ id, reversed }) => ({
+            id,
+            reversed: reversed === true,
+          }))
+        ).toEqual([
+          { id: 'name', reversed: true },
+          { id: 'priority', reversed: false },
+        ]);
+        expect(fromInitial.serialize()).toEqual([
+          { id: 'name', reversed: true },
+          'priority',
+        ]);
+
+        // Prototype keys and duplicate IDs are ignored safely.
+        // @ts-expect-error - testing untrusted storage input
+        restored.setAll(['toString', { id: 'constructor', reversed: true }]);
+        expect(restored.active()).toEqual([]);
+
+        restored.setAll(['name', { id: 'name', reversed: true }]);
+        expect(restored.serialize()).toEqual(['name']);
+
+        dispose();
+      });
+    });
   });
 
   describe('clear', () => {

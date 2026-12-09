@@ -1,18 +1,26 @@
 import { createRoot, createSignal } from 'solid-js';
 import { describe, expect, it } from 'vitest';
+import type { SavedSortEntry } from '../next-soup/create-sort-state';
 import { createSoupState } from '../next-soup/create-soup-state';
 import { createQueryStore } from '../next-soup/filters/filter-store/query-store';
 import { getViewPreset } from '../next-soup/sidebar/soup-filter-presets';
 import type { CrmRoute } from './context/workspace-context';
 import { pipelineTab } from './core/navigation';
 import type { CrmRecordRef } from './core/record';
+import type { CrmViewConfig } from './core/saved-view';
 import { createApplyCrmView } from './primitives/apply-view';
 import {
   type CrmWorkspaceSoupContext,
   createCrmWorkspaceWithDeps,
 } from './workspace-adapter';
 
-function createWorkspaceHarness(initialTab = 'active') {
+function createWorkspaceHarness(
+  initialTab = 'active',
+  options: {
+    initialSortPref?: SavedSortEntry[];
+    sharedView?: CrmViewConfig;
+  } = {}
+) {
   const [tab, setTabSignal] = createSignal(initialTab);
   const [records, setRecords] = createSignal<readonly CrmRecordRef[]>([]);
   const tabHistory: Array<{ tab: string; replace?: boolean }> = [];
@@ -40,10 +48,14 @@ function createWorkspaceHarness(initialTab = 'active') {
 
   let dispose!: () => void;
   let underlyingContext!: CrmWorkspaceSoupContext;
+  let readSortPref!: () => SavedSortEntry[];
   const result = createRoot((d) => {
     dispose = d;
     const soup = createSoupState();
-    const [sortPref, setSortPref] = createSignal<string[]>([]);
+    const [sortPref, setSortPref] = createSignal<SavedSortEntry[]>(
+      options.initialSortPref ?? []
+    );
+    readSortPref = sortPref;
     const workspace = createCrmWorkspaceWithDeps(
       {
         userId: () => 'user-1',
@@ -64,7 +76,7 @@ function createWorkspaceHarness(initialTab = 'active') {
         }),
       },
       route,
-      undefined,
+      options.sharedView,
       {
         soup,
         panel: {
@@ -125,6 +137,7 @@ function createWorkspaceHarness(initialTab = 'active') {
     route,
     setTabSignal,
     tabHistory,
+    sortPref: readSortPref,
     dispose,
   };
 }
@@ -249,6 +262,96 @@ describe('createCrmWorkspace tab switching', () => {
       expect(tabHistory).toEqual([]);
     } finally {
       dispose();
+    }
+  });
+});
+
+describe('createCrmWorkspace sort persistence', () => {
+  it('saves and restores reversed sort direction across reloads', () => {
+    const first = createWorkspaceHarness('active');
+    let savedPref: SavedSortEntry[];
+    try {
+      first.workspace.context.soup.sort.setAll(['name']);
+      first.workspace.context.soup.sort.flip('name');
+      savedPref = first.sortPref();
+      expect(savedPref).toEqual([{ id: 'name', reversed: true }]);
+    } finally {
+      first.dispose();
+    }
+
+    const reloaded = createWorkspaceHarness('active', {
+      initialSortPref: savedPref,
+    });
+    try {
+      expect(
+        reloaded.workspace.context.soup.sort
+          .active()
+          .map(({ id, reversed }) => ({ id, reversed: reversed === true }))
+      ).toEqual([{ id: 'name', reversed: true }]);
+    } finally {
+      reloaded.dispose();
+    }
+  });
+
+  it('restores legacy ids-only sort preferences in natural order', () => {
+    const legacy = createWorkspaceHarness('active', {
+      initialSortPref: ['name'],
+    });
+    try {
+      expect(
+        legacy.workspace.context.soup.sort
+          .active()
+          .map(({ id, reversed }) => ({ id, reversed: reversed === true }))
+      ).toEqual([{ id: 'name', reversed: false }]);
+    } finally {
+      legacy.dispose();
+    }
+
+    const unknown = createWorkspaceHarness('active', {
+      initialSortPref: ['obsolete'],
+    });
+    try {
+      expect(
+        unknown.workspace.context.soup.sort
+          .active()
+          .map(({ id, reversed }) => ({ id, reversed: reversed === true }))
+      ).toEqual([{ id: 'updated_at', reversed: false }]);
+    } finally {
+      unknown.dispose();
+    }
+  });
+
+  it('restores sort direction from a shared view, including legacy ids-only views', () => {
+    const reversedShared = createWorkspaceHarness('active', {
+      sharedView: {
+        kind: 'crm',
+        sort: [{ id: 'name', reversed: true }],
+      },
+    });
+    try {
+      expect(
+        reversedShared.workspace.context.soup.sort
+          .active()
+          .map(({ id, reversed }) => ({ id, reversed: reversed === true }))
+      ).toEqual([{ id: 'name', reversed: true }]);
+    } finally {
+      reversedShared.dispose();
+    }
+
+    const legacyShared = createWorkspaceHarness('active', {
+      sharedView: {
+        kind: 'crm',
+        sort: ['name'],
+      },
+    });
+    try {
+      expect(
+        legacyShared.workspace.context.soup.sort
+          .active()
+          .map(({ id, reversed }) => ({ id, reversed: reversed === true }))
+      ).toEqual([{ id: 'name', reversed: false }]);
+    } finally {
+      legacyShared.dispose();
     }
   });
 });

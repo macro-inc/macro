@@ -130,12 +130,14 @@ company-domain and personal-provider explanations remain distinct.
 Company selection snapshots and deduplicates the company's domains, waits for
 every domain request, and retains failed domains for retry after the company
 disappears from suggestions. Keep successful blocks when another domain fails.
-Companies and People sort from their column headers (`views/list-sort-header.tsx`)
-and, on touch, from the filter drawer's Sort section (`CRM_COMPANY_SORT_OPTIONS`,
-`CRM_PEOPLE_SORT_OPTIONS`). The `name` sort asks Soup for `sort_method=name` in the
-chosen direction; loaded rows reorder with the same comparator (`compareSoupNames`,
-unnamed rows last, ties newest first). Timestamp reversals still reorder only the
-loaded rows. The Soup list registers Enter on the whole split and leaves it to
+Companies and People sort from their column headers (`views/list-sort-header.tsx`),
+the header's `SoupViewContextSort` menu, and, on touch, from the filter drawer's
+Sort section (`CRM_COMPANY_SORT_OPTIONS`, `CRM_PEOPLE_SORT_OPTIONS`). The `name`
+sort asks Soup for `sort_method=name` in the chosen direction; loaded rows reorder
+with the same comparator (`compareSoupNames`, unnamed rows last, ties newest first).
+Timestamp reversals still reorder only the loaded rows. Sort preferences and saved
+views serialize direction via `soup.sort.serialize()` and still accept legacy
+ids-only arrays. The Soup list registers Enter on the whole split and leaves it to
 any focused button or link outside its rows, so a column header, the sidebar,
 the header's menus and search, Sort, Close settings, Retry,
 the opt-in banner and the selection toolbar answer Enter themselves. After a

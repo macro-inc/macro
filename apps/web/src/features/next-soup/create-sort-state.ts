@@ -13,6 +13,14 @@ export type SortConfig<T, TId extends string = string> = {
   reversedFn?: (a: T, b: T) => number;
 };
 
+/**
+ * A sort entry as stored in preferences or saved views. Plain ID strings from
+ * earlier versions load in their natural order; objects preserve direction.
+ */
+export type SavedSortEntry<TId extends string = string> =
+  | TId
+  | { id: TId; reversed?: boolean };
+
 /** Sort state return type with strongly typed IDs */
 type SortState<T, TId extends string = string> = {
   /** Currently active sort configs (ordered by priority) */
@@ -20,8 +28,10 @@ type SortState<T, TId extends string = string> = {
   isActive: (id: TId) => boolean;
   /** Toggle a sort on/off */
   toggle: (id: TId, value?: boolean) => void;
-  /** Set multiple sorts by IDs (in priority order); resets reversed state */
-  setAll: (ids: TId[]) => void;
+  /** Set multiple sorts (in priority order); plain IDs reset reversed state, objects preserve direction. */
+  setAll: (entries: readonly SavedSortEntry<TId>[]) => void;
+  /** Snapshot active sorts for preferences and saved views, keeping reversed direction. */
+  serialize: () => SavedSortEntry<TId>[];
   /** Negate the comparator for an active sort. No-op if not active. */
   flip: (id: TId) => void;
   clear: () => void;
@@ -36,17 +46,44 @@ export const createSortState = <
   TConfigs extends Record<string, SortConfig<never>>,
 >(
   configs: TConfigs & Record<keyof TConfigs, SortConfig<SortItem<TConfigs>>>,
-  initialSortIds?: (keyof TConfigs & string)[]
+  initialSort?: readonly SavedSortEntry<keyof TConfigs & string>[]
 ): SortState<SortItem<TConfigs>, keyof TConfigs & string> => {
   type T = SortItem<TConfigs>;
   type TId = keyof TConfigs & string;
   type Entry = { id: TId; reversed: boolean };
 
-  const initialEntries: Entry[] = (initialSortIds ?? [])
-    .filter((id) => configs[id] !== undefined)
-    .map((id) => ({ id, reversed: false }));
+  const hasConfig = (id: string): id is TId => Object.hasOwn(configs, id);
 
-  const [entries, setEntries] = createSignal<Entry[]>(initialEntries);
+  const parseEntries = (
+    input: readonly SavedSortEntry<TId>[] | undefined
+  ): Entry[] => {
+    if (!Array.isArray(input)) return [];
+    const parsed: Entry[] = [];
+    const seen = new Set<TId>();
+    for (const item of input) {
+      let id: string | undefined;
+      let reversed = false;
+      if (typeof item === 'string') {
+        id = item;
+      } else if (
+        typeof item === 'object' &&
+        item !== null &&
+        typeof item.id === 'string'
+      ) {
+        id = item.id;
+        reversed = item.reversed === true;
+      }
+      if (id !== undefined && hasConfig(id) && !seen.has(id)) {
+        seen.add(id);
+        parsed.push({ id, reversed });
+      }
+    }
+    return parsed;
+  };
+
+  const [entries, setEntries] = createSignal<Entry[]>(
+    parseEntries(initialSort)
+  );
 
   const buildConfig = (entry: Entry): SortConfig<T, TId> => {
     const base = configs[entry.id];
@@ -63,12 +100,12 @@ export const createSortState = <
   const isActive = (id: TId): boolean => entries().some((e) => e.id === id);
 
   const add = (id: TId) => {
-    if (!configs[id] || isActive(id)) return;
+    if (!hasConfig(id) || isActive(id)) return;
     setEntries((prev) => [...prev, { id, reversed: false }]);
   };
 
   const remove = (id: TId) => {
-    if (!configs[id] || !isActive(id)) return;
+    if (!hasConfig(id) || !isActive(id)) return;
     setEntries((prev) => prev.filter((e) => e.id !== id));
   };
 
@@ -84,12 +121,22 @@ export const createSortState = <
     }
   };
 
-  const setAll = (ids: TId[]) => {
-    const newEntries = ids
-      .filter((id) => configs[id] !== undefined)
-      .map((id) => ({ id, reversed: false }));
-    setEntries(newEntries);
+  const setAll = (next: readonly SavedSortEntry<TId>[]) => {
+    const parsed = parseEntries(next);
+    setEntries((prev) =>
+      prev.length === parsed.length &&
+      prev.every(
+        (entry, index) =>
+          entry.id === parsed[index].id &&
+          entry.reversed === parsed[index].reversed
+      )
+        ? prev
+        : parsed
+    );
   };
+
+  const serialize = (): SavedSortEntry<TId>[] =>
+    entries().map((e) => (e.reversed ? { id: e.id, reversed: true } : e.id));
 
   const flip = (id: TId) => {
     setEntries((prev) =>
@@ -104,6 +151,7 @@ export const createSortState = <
     isActive,
     toggle,
     setAll,
+    serialize,
     flip,
     clear,
     available: configs,

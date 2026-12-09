@@ -99,7 +99,7 @@ export type CrmWorkspace = {
       SoupState['predicates'],
       'set' | 'isActive' | 'toggle' | 'andIds' | 'orIds'
     >;
-    sort: Pick<SoupState['sort'], 'setAll' | 'active' | 'flip'>;
+    sort: Pick<SoupState['sort'], 'setAll' | 'active' | 'flip' | 'serialize'>;
   };
   source: {
     error: Accessor<Error | undefined | null>;
