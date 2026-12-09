@@ -43,6 +43,8 @@ in
         {
           name = "rds.force_ssl";
           value = "1";
+          # What RDS reports back for it; anything else is a diff on every plan.
+          apply_method = "pending-reboot";
         }
       ];
     };

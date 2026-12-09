@@ -304,14 +304,14 @@ with AWS access to the observability account:
    the runner; a new secret needs it again):
    ```sh
    aws secretsmanager get-secret-value --region us-east-2 --secret-id forgejo/runner-secret \
-     --query SecretString --output text |
+     --query SecretString --output text | tr -d '\n' |
      kubectl --context observability -n forgejo exec -i deploy/forgejo -c forgejo -- \
        forgejo forgejo-cli actions register --secret-stdin --scope macro --name cluster
    ```
    The runner declares its labels when it starts; none are needed here.
-3. **KEDA's token**: as an owner of `macro` (the break-glass admin), create
-   an access token with only `read:organization`, and put it in
-   `forgejo/keda-token`. The org endpoint needs an owner's token; KEDA only
+3. **KEDA's token**: as an owner of `macro` (the break-glass admin, through
+   the CLI: "Forgejo"), create an access token with only `read:organization`,
+   and put it in `forgejo/keda-token`. The org endpoint needs an owner's token; KEDA only
    reads the job queue with it.
 4. Within an hour the ExternalSecrets pick both up (or `kubectl annotate
    externalsecret ... force-sync=$(date +%s) --overwrite` in `keda` and
@@ -968,9 +968,9 @@ with the cluster's index, which the host's Loki and Tempo may not list.
 `modules/forgejo.nix`; the runners and KEDA are separate applications.
 
 ```
-ALB ── git.macro-internal.com, obs-k8s-forgejo ──▶ forgejo-http:3000 ──▶ forgejo ─┬─ RDS observability-forgejo (TLS, verify-full)
-                                                                                  ├─ S3 macro-forgejo (Pod Identity)
-runners (forgejo-runners), KEDA (keda) ──────────▶ forgejo-http:3000              └─ /data: 50 GiB gp3 (repositories, queue, indexes)
+ALB ── git.macro-internal.com, obs-k8s-forgejo ──────────▶ forgejo-http:3000 ──▶ forgejo ─┬─ RDS observability-forgejo (TLS, verify-full)
+NLB ── ssh.git.macro-internal.com:22, obs-k8s-forgejo-ssh ▶ forgejo-ssh:22 → 2222 ─┘       ├─ S3 macro-forgejo (Pod Identity)
+runners (forgejo-runners), KEDA (keda) ──────────────────▶ forgejo-http:3000              └─ /data: 50 GiB gp3 (repositories, host keys, queue, indexes)
 ```
 
 - **Synced by hand**: the `forgejo` application has auto-sync off whatever
@@ -994,16 +994,27 @@ runners (forgejo-runners), KEDA (keda) ──────────▶ forgejo
   claim `hd = macro.com`), and an account is made at its first sign-in
   (username: the email's local part). Its OAuth client is `forgejo/google-oauth`;
   its authorized redirect URI is
-  `https://git.macro-internal.com/user/oauth2/Google/callback`. Password
-  sign-in is off in the web UI (`ENABLE_INTERNAL_SIGNIN = false`); there is no
-  SSH: clone over HTTPS with an access token.
+  `https://git.macro-internal.com/user/oauth2/Google/callback`. Passwords
+  work nowhere: password sign-in is off in the web UI
+  (`ENABLE_INTERNAL_SIGNIN = false`) and as HTTP basic auth
+  (`ENABLE_BASIC_AUTHENTICATION = false`). Git and the API take access
+  tokens and SSH keys ("Using Forgejo" below).
+- **Git over SSH** goes through its own internet-facing Network Load
+  Balancer (`../aws/` `modules/forgejo-ssh.nix`), since the ALB speaks only
+  HTTP(S): `ssh.git.macro-internal.com:22` to Forgejo's built-in SSH server
+  on 2222 (the TargetGroupBinding `forgejo-ssh`). Keys only, the ones users
+  add in their settings; open to any address, like the web UI. The host key
+  (RSA, `/data/ssh/gitea.rsa`) is generated once on the volume and survives
+  restarts. The pod sees the load balancer's address, not the client's.
 - **Break-glass admin** `forgejo-admin`, password `forgejo/admin-password`,
-  reset to that at every start. It can't sign in to the web UI; use the API
-  with basic auth (`curl -u forgejo-admin:<password>
-  https://git.macro-internal.com/api/v1/...`) or the CLI in the pod
-  (`kubectl --context observability -n forgejo exec deploy/forgejo -c forgejo
-  -- forgejo admin user list`), e.g. to make a Google account admin
-  (`PATCH /api/v1/admin/users/<name>` with `{"admin": true}`).
+  reset to that at every start. The password signs in nowhere; use the CLI
+  in the pod (`kubectl --context observability -n forgejo exec deploy/forgejo
+  -c forgejo -- forgejo admin user list`), and for the API a token it makes
+  (`forgejo admin user generate-access-token --username forgejo-admin
+  --token-name <name> --scopes <scopes> --raw`; delete it in the user's
+  tokens when done), e.g. to make a Google account admin
+  (`PATCH /api/v1/admin/users/<name>` with `{"admin": true}`) or with
+  `forgejo admin user create --admin`.
 - **Secrets** (Secrets Manager, filled by hand; `../aws/` creates them
   empty). `secret-key`, `internal-token`, `jwt-secret` and `lfs-jwt-secret`
   are written into `app.ini` on the volume at the first start and kept from
@@ -1020,7 +1031,8 @@ runners (forgejo-runners), KEDA (keda) ──────────▶ forgejo
   | `forgejo/metrics-token` | a random token (`openssl rand -hex 32`) |
   | `forgejo/runner-secret`, `forgejo/keda-token` | the runners' (see their module) |
 - **Network.** Forgejo takes port 3000 from the ALB's subnets, the
-  `forgejo-runners` namespace, KEDA's operator and the node Alloy, nothing
+  `forgejo-runners` namespace, KEDA's operator and the node Alloy, and SSH
+  (2222) from the ALB's subnets, where the SSH load balancer is too; nothing
   else; it reaches its database, HTTPS anywhere (Google, S3, mirrors,
   webhooks) and the Pod Identity agent. Pod Security `restricted`.
 - **Monitoring.** The node Alloy scrapes `/metrics` with the metrics token
@@ -1067,6 +1079,42 @@ runners (forgejo-runners), KEDA (keda) ──────────▶ forgejo
    `macro` organization's pending Actions jobs (the scope the runners'
    module names), put it in `forgejo/keda-token`, and KEDA picks it up at
    the ExternalSecret's next refresh.
+
+### Using Forgejo
+
+Sign in at https://git.macro-internal.com with Google first: that makes the
+account. Then, under **Settings**:
+
+- **SSH keys** (Settings > SSH / GPG keys > Add key): paste a public key. In
+  `~/.ssh/config`:
+  ```
+  Host ssh.git.macro-internal.com
+    User git
+    IdentityFile ~/.ssh/<your key>
+    IdentitiesOnly yes
+  ```
+  The SSH user is always `git` (set above). `ssh -T
+  ssh.git.macro-internal.com` answers "successfully authenticated"; clone
+  with `git clone ssh.git.macro-internal.com:<owner>/<repo>.git`, or the
+  `ssh://` URL the repository page shows, which is the same.
+- **Access tokens** (Settings > Applications > Generate new token): pick
+  only the scopes the tool needs: `read:repository` to clone,
+  `write:repository` to push; creating a repository also needs
+  `write:user` (your own) or `write:organization` (an organization's). A
+  token with too little scope gets 403.
+  - **Git over HTTPS**: the token is the password (any username), e.g. a
+    credential helper, or once `git -c credential.helper=store clone
+    https://git.macro-internal.com/<owner>/<repo>.git`.
+  - **API**: `curl -H "Authorization: token $FORGEJO_TOKEN"` (or
+    `Authorization: Bearer`) `https://git.macro-internal.com/api/v1/...`;
+    reference at https://git.macro-internal.com/api/swagger. Gitea-compatible
+    SDKs and CLIs work too: `fj` (`fj -H git.macro-internal.com auth
+    add-token`, then paste the token) and `tea` (`tea login add --name macro
+    --url https://git.macro-internal.com --token $FORGEJO_TOKEN`).
+- **OAuth2 applications** (Settings > Applications > Manage OAuth2
+  applications): for an SDK or tool that signs users in instead of using a
+  personal token. Forgejo is the provider; `/login/oauth/authorize` and
+  `/login/oauth/access_token`, with PKCE for public clients.
 
 ## Why it's built this way
 

@@ -335,7 +335,22 @@ rec {
     healthPath = "/api/healthz";
     # False until Forgejo runs and its target is healthy (README "Forgejo"):
     # until then its "no healthy target" alarm would page from the first apply.
-    serving = false;
+    serving = true;
+
+    # Git over SSH (modules/forgejo-ssh.nix): Forgejo's built-in SSH server
+    # (key auth only) behind its own internet-facing Network Load Balancer,
+    # since the ALB speaks only HTTP(S). Its own hostname, as `hostname`
+    # points at the ALB: clone URLs read `git@<ssh.hostname>:<owner>/<repo>.git`.
+    ssh = {
+      hostname = "ssh.git.macro-internal.com";
+      name = "obs-k8s-forgejo-ssh";
+      targetGroup = "obs-k8s-forgejo-ssh";
+      # The container's SSH_LISTEN_PORT (rootless image: not root, so not 22).
+      port = 2222;
+      # Open to the internet like the ALB: people clone from anywhere, and
+      # the server takes only keys registered in Forgejo.
+      sourceCidrs = [ "0.0.0.0/0" ];
+    };
 
     db = {
       identifier = "observability-forgejo";

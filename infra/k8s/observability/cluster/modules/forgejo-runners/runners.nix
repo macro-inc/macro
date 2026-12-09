@@ -264,25 +264,24 @@ in
                     # runner, and the Job completes when the runner exits.
                     restartPolicy = "Always";
                     # `dockerd` first: the entrypoint then adds no default
-                    # listeners (0.0.0.0:2375 or :2376).
+                    # listeners (0.0.0.0:2375 or :2376) and generates no TLS
+                    # certificates, whatever DOCKER_TLS_CERTDIR says.
                     args = [
                       "dockerd"
                       "--host=${dockerHost}"
                       "--tls=false"
                     ];
-                    env = [
-                      {
-                        name = "DOCKER_TLS_CERTDIR";
-                        value = "";
-                      }
-                    ];
                     securityContext.privileged = true;
+                    # Run in the pod: a tcpSocket probe's `host` is dialled
+                    # from the node, whose 127.0.0.1 isn't the pod's.
                     startupProbe = {
-                      tcpSocket = {
-                        host = "127.0.0.1";
-                        port = 2375;
-                      };
+                      exec.command = [
+                        "docker"
+                        "--host=${dockerHost}"
+                        "version"
+                      ];
                       periodSeconds = 2;
+                      timeoutSeconds = 2;
                       failureThreshold = 60;
                     };
                     resources = {

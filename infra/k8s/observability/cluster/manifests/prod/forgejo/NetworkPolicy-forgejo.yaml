@@ -45,6 +45,14 @@ spec:
       ports:
         - port: 3000
           protocol: TCP
+    - from:
+        - ipBlock:
+            cidr: 10.88.0.0/24
+        - ipBlock:
+            cidr: 10.88.1.0/24
+      ports:
+        - port: 2222
+          protocol: TCP
   podSelector:
     matchLabels:
       app.kubernetes.io/instance: forgejo

@@ -107,6 +107,10 @@
   macro.forgejo = {
     hostname = "git.macro-internal.com";
     targetGroup = "obs-k8s-forgejo";
+    ssh = {
+      hostname = "ssh.git.macro-internal.com";
+      targetGroup = "obs-k8s-forgejo-ssh";
+    };
     # ../aws outputs forgejo_db_address and forgejo_db_secret_arn
     # (`nix run .#tofu -- main output`), as `{ host; secretArn; }`. Forgejo
     # runs 0 replicas, with nothing that needs AWS, while null.
