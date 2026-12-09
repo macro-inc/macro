@@ -12,17 +12,39 @@ pub(super) async fn observe(
     let row = sqlx::query!(
         r#"WITH member AS MATERIALIZED (
                SELECT team_role::text AS role,crm_access FROM team_user WHERE team_id=$1 AND user_id=$2
+           ), default_link AS MATERIALIZED (
+               SELECT id FROM (
+                   SELECT c.link_id AS id, 0 AS prio, c.updated_at AS ts
+                   FROM crm_email_consent c
+                   JOIN email_links l ON l.id = c.link_id
+                   WHERE c.team_id = $1 AND c.member_user_id = $2 AND c.user_id = $2
+                     AND l.macro_id = $2 AND l.is_primary
+                     AND l.deleting_at IS NULL AND l.disconnect_requested_at IS NULL AND NOT l.needs_reauth
+                   UNION ALL
+                   SELECT id, 1 AS prio, updated_at AS ts
+                   FROM email_links
+                   WHERE macro_id = $2 AND is_primary
+                     AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth
+                   UNION ALL
+                   SELECT c.link_id AS id, 2 AS prio, c.updated_at AS ts
+                   FROM crm_email_consent c
+                   JOIN email_links l ON l.id = c.link_id
+                   WHERE c.team_id = $1 AND c.member_user_id = $2 AND c.user_id = $2
+                     AND l.macro_id = $2
+               ) cand
+               ORDER BY prio ASC, ts DESC, id DESC
+               LIMIT 1
            ), consent AS MATERIALIZED (
                SELECT link_id,enabled,selected_enabled,mode,active_rule_revision,policy_version,
                       consent_incarnation,xmin::text AS identity
-               FROM crm_email_consent WHERE team_id=$1 AND user_id=$2
+               FROM crm_email_consent
+               WHERE team_id=$1 AND link_id=(SELECT id FROM default_link)
+                 AND user_id=$2 AND owner_kind='member'
            ), mailbox AS MATERIALIZED (
-               SELECT id,email_address,macro_id,is_primary,deleting_at,disconnect_requested_at,needs_reauth,grant_id,grant_generation,fusionauth_user_id,provider::text AS provider FROM email_links
-               WHERE id=(SELECT link_id FROM consent) AND macro_id=$2
-               UNION ALL
-               SELECT id,email_address,macro_id,is_primary,deleting_at,disconnect_requested_at,needs_reauth,grant_id,grant_generation,fusionauth_user_id,provider::text AS provider FROM email_links
-               WHERE NOT EXISTS(SELECT 1 FROM consent) AND macro_id=$2 AND is_primary
-                   AND deleting_at IS NULL AND disconnect_requested_at IS NULL AND NOT needs_reauth
+               SELECT id,email_address,macro_id,is_primary,deleting_at,disconnect_requested_at,
+                      needs_reauth,grant_id,grant_generation,fusionauth_user_id,provider::text AS provider
+               FROM email_links
+               WHERE id=(SELECT id FROM default_link) AND macro_id=$2
            )
            SELECT member.role,member.crm_access,consent.identity AS consent_identity,
                   consent.consent_incarnation,consent.policy_version,
@@ -118,7 +140,7 @@ impl CompaniesRepositoryImpl {
         user: &str,
     ) -> Result<(), CrmError> {
         sqlx::query!(
-            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND user_id <> $3",
+            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND link_id = $2 AND (user_id <> $3 OR owner_kind <> 'member')",
             team,
             link,
             user
@@ -127,7 +149,7 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
-            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2 AND user_id <> $3",
+            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2 AND (user_id <> $3 OR owner_kind <> 'member')",
             team,
             link,
             user
@@ -136,7 +158,7 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
-            "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2 AND user_id <> $3",
+            "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND link_id = $2 AND (user_id <> $3 OR owner_kind <> 'member')",
             team,
             link,
             user
@@ -145,10 +167,78 @@ impl CompaniesRepositoryImpl {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
-            "DELETE FROM crm_email_consent WHERE team_id = $1 AND link_id = $2 AND user_id <> $3 AND NOT enabled AND NOT selected_enabled",
+            "DELETE FROM crm_email_consent WHERE team_id = $1 AND link_id = $2 AND (user_id <> $3 OR owner_kind <> 'member') AND NOT enabled AND NOT selected_enabled",
             team,
             link,
             user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        Ok(())
+    }
+
+    /// Clears superseded single-primary slot state left behind by a member's
+    /// previous disconnected or withdrawn mailbox before activating or
+    /// initializing `link`, keeping each mailbox's consent incarnation and
+    /// audit history bound to its own link.
+    pub(in crate::companies_repo) async fn clear_superseded_member_primary_state(
+        conn: &mut PgConnection,
+        team: Uuid,
+        link: Uuid,
+        user: &str,
+    ) -> Result<(), CrmError> {
+        let active_other = sqlx::query_scalar!(
+            r#"SELECT EXISTS (
+                   SELECT 1 FROM crm_email_consent
+                   WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2
+                     AND link_id <> $3 AND (enabled OR selected_enabled)
+               ) AS "exists!""#,
+            team,
+            user,
+            link
+        )
+        .fetch_one(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        if active_other {
+            return Err(CrmError::InvalidRequest(
+                "stop sharing your current primary mailbox before enabling another connection"
+                    .into(),
+            ));
+        }
+        sqlx::query!(
+            "DELETE FROM crm_email_policy_previews WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND link_id <> $3",
+            team,
+            user,
+            link
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND mailbox_link_id <> $3",
+            team,
+            user,
+            link
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            "DELETE FROM crm_email_policy_work WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND link_id <> $3",
+            team,
+            user,
+            link
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            "DELETE FROM crm_email_consent WHERE team_id = $1 AND member_user_id = $2 AND user_id = $2 AND link_id <> $3 AND NOT enabled AND NOT selected_enabled",
+            team,
+            user,
+            link
         )
         .execute(&mut *conn)
         .await
@@ -163,6 +253,7 @@ impl CompaniesRepositoryImpl {
         link: Uuid,
     ) -> Result<(), CrmError> {
         Self::clear_superseded_link_state(&mut *conn, team, link, user).await?;
+        Self::clear_superseded_member_primary_state(&mut *conn, team, link, user).await?;
         sqlx::query!(
             r#"INSERT INTO crm_email_consent(team_id,user_id,link_id,consent_incarnation)
                VALUES($1,$2,$3,$4) ON CONFLICT DO NOTHING"#,

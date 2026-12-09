@@ -46,8 +46,9 @@ impl CompaniesRepositoryImpl {
         user: Option<&str>,
     ) -> Result<(), CrmError> {
         // Rolling-deploy bridge while (team_id, user_id) PKs still exist on
-        // work/outbox: remove superseded different-link slot rows in separate
-        // statements so the deletes are visible before schedule.sql upserts.
+        // work/outbox, plus superseded different-owner cleanup on (team_id, link_id):
+        // remove superseded slot rows in separate index-backed statements so the
+        // deletes are visible before schedule.sql upserts.
         sqlx::query!(
             r#"WITH c AS MATERIALIZED (
                    SELECT team_id, member_user_id, user_id, link_id
@@ -68,6 +69,23 @@ impl CompaniesRepositoryImpl {
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
             r#"WITH c AS MATERIALIZED (
+                   SELECT team_id, user_id, owner_kind, link_id
+                   FROM crm_email_consent
+                   WHERE team_id = $1 AND ($2::text IS NULL OR user_id = $2)
+                     AND (enabled OR selected_enabled) AND consent_incarnation IS NOT NULL
+               )
+               DELETE FROM crm_email_policy_work w
+               USING c
+               WHERE w.team_id = c.team_id AND w.link_id = c.link_id
+                 AND (w.user_id <> c.user_id OR w.owner_kind <> c.owner_kind)"#,
+            team,
+            user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            r#"WITH c AS MATERIALIZED (
                    SELECT team_id, member_user_id, user_id, link_id
                    FROM crm_email_consent
                    WHERE team_id = $1 AND member_user_id IS NOT NULL
@@ -78,6 +96,23 @@ impl CompaniesRepositoryImpl {
                USING c
                WHERE o.team_id = c.team_id AND o.member_user_id = c.member_user_id
                  AND o.user_id = c.user_id AND o.mailbox_link_id <> c.link_id"#,
+            team,
+            user
+        )
+        .execute(&mut *conn)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
+            r#"WITH c AS MATERIALIZED (
+                   SELECT team_id, user_id, owner_kind, link_id
+                   FROM crm_email_consent
+                   WHERE team_id = $1 AND ($2::text IS NULL OR user_id = $2)
+                     AND (enabled OR selected_enabled)
+               )
+               DELETE FROM crm_email_backfill_outbox o
+               USING c
+               WHERE o.team_id = c.team_id AND o.mailbox_link_id = c.link_id
+                 AND (o.user_id <> c.user_id OR o.owner_kind <> c.owner_kind)"#,
             team,
             user
         )
@@ -115,10 +150,21 @@ impl PgEmailPolicyTransaction {
         .await
         .map_err(|e| CrmError::StorageLayerError(e.into()))?;
         sqlx::query!(
+            "DELETE FROM crm_email_backfill_outbox WHERE team_id = $1 AND mailbox_link_id = $2 AND (user_id <> $3 OR owner_kind <> 'member')",
+            self.team,
+            self.state.link_id,
+            self.user
+        )
+        .execute(&mut *self.tx)
+        .await
+        .map_err(|e| CrmError::StorageLayerError(e.into()))?;
+        sqlx::query!(
             r#"INSERT INTO crm_email_backfill_outbox
-               (team_id, user_id, mailbox_link_id, link_id, consent_incarnation, policy_version, work_id, traceparent)
-               VALUES ($1, $2, $3, $3, $4, $5, $6, $7)
-               ON CONFLICT (team_id, mailbox_link_id) DO UPDATE SET link_id = EXCLUDED.link_id,
+               (team_id, user_id, owner_kind, mailbox_link_id, link_id, consent_incarnation, policy_version, work_id, traceparent)
+               VALUES ($1, $2, 'member', $3, $3, $4, $5, $6, $7)
+               ON CONFLICT (team_id, mailbox_link_id) DO UPDATE SET
+                   user_id = EXCLUDED.user_id, owner_kind = EXCLUDED.owner_kind,
+                   link_id = EXCLUDED.link_id,
                    consent_incarnation = EXCLUDED.consent_incarnation, policy_version = EXCLUDED.policy_version,
                    work_id = EXCLUDED.work_id, traceparent = EXCLUDED.traceparent, requested_at = now()"#,
             self.team, self.user, self.state.link_id, self.state.generation.consent_incarnation,

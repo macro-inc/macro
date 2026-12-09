@@ -326,3 +326,73 @@ async fn all_mail_preview_matches_current_eligibility_and_live_target_edits_inva
     );
     Ok(())
 }
+
+#[sqlx::test(migrator = "MACRO_DB_MIGRATIONS")]
+async fn rehomed_mailbox_preview_succeeds_over_http_for_new_owner(
+    pool: PgPool,
+) -> anyhow::Result<()> {
+    let (team, link, repo) = setup(&pool).await?;
+    let rehomed_user = Uuid::now_v7();
+    sqlx::query!(
+        r#"INSERT INTO macro_user (id, username, email, stripe_customer_id)
+           VALUES ($1, 'rehomed@example.com', 'rehomed@example.com', 'cus-rehomed-http')"#,
+        rehomed_user
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        r#"INSERT INTO "User" (id, email, macro_user_id) VALUES ($1, 'rehomed@example.com', $2)"#,
+        REHOMED,
+        rehomed_user
+    )
+    .execute(&pool)
+    .await?;
+    sqlx::query!(
+        "INSERT INTO team_user (team_id, user_id, team_role) VALUES ($1, $2, 'member'::team_role)",
+        team,
+        REHOMED
+    )
+    .execute(&pool)
+    .await?;
+
+    insert_interaction(&pool, link, "prospect@acme.example.com", Utc::now(), true).await?;
+    let app = app(&pool, Arc::new(AtomicBool::new(true)));
+    let service = CrmServiceImpl::new(repo, NoOpCompanyMetadataResolver);
+
+    let (status, first) = start(
+        &app,
+        json!([{"kind": "domain", "domain": "acme.example.com"}]),
+        None,
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{first}");
+
+    // Move mailbox to REHOMED; REHOMED previews rules before saving any policy.
+    sqlx::query!(
+        "UPDATE email_links SET macro_id = $2, email_address = 'rehomed@example.com' WHERE id = $1",
+        link,
+        REHOMED
+    )
+    .execute(&pool)
+    .await?;
+
+    let token = request(&app, "rehomed", "/policy", None).await.1["token"].clone();
+    let (status, started) = request(
+        &app,
+        "rehomed",
+        "/preview",
+        Some(json!({
+            "if_policy": token,
+            "if_preview_id": null,
+            "rules": {"schema_version": 1, "include": [{"kind": "domain", "domain": "acme.example.com"}]}
+        })),
+    )
+    .await;
+    assert_eq!(status, StatusCode::OK, "{started}");
+    assert!(service.process_email_preview().await?);
+    let (status, completed) = request(&app, "rehomed", "/preview", None).await;
+    assert_eq!(status, StatusCode::OK, "{completed}");
+    assert_eq!(completed["status"], "complete");
+    assert_eq!(completed["counts"]["proposed"], 1);
+    Ok(())
+}

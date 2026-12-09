@@ -1,0 +1,20 @@
+{
+  "db_name": "PostgreSQL",
+  "query": "INSERT INTO crm_email_policy_work\n               (team_id, user_id, owner_kind, work_id, link_id, consent_incarnation, policy_version, traceparent)\n               VALUES ($1, $2, 'member', $3, $4, $5, $6, $7)\n               ON CONFLICT (team_id, link_id) DO UPDATE SET\n                   user_id = EXCLUDED.user_id, owner_kind = EXCLUDED.owner_kind,\n                   work_id = EXCLUDED.work_id,\n                   consent_incarnation = EXCLUDED.consent_incarnation,\n                   policy_version = EXCLUDED.policy_version, after_thread_id = NULL, after_contact_address = NULL, received_pass = FALSE,\n                   requested_at = now(), traceparent = EXCLUDED.traceparent\n               WHERE (crm_email_policy_work.user_id, crm_email_policy_work.owner_kind,\n                      crm_email_policy_work.work_id, crm_email_policy_work.consent_incarnation,\n                      crm_email_policy_work.policy_version)\n                   IS DISTINCT FROM (EXCLUDED.user_id, EXCLUDED.owner_kind,\n                                     EXCLUDED.work_id, EXCLUDED.consent_incarnation, EXCLUDED.policy_version)",
+  "describe": {
+    "columns": [],
+    "parameters": {
+      "Left": [
+        "Uuid",
+        "Text",
+        "Uuid",
+        "Uuid",
+        "Uuid",
+        "Int8",
+        "Text"
+      ]
+    },
+    "nullable": []
+  },
+  "hash": "2b8a29e0baf0e3a3952782a7775d321dc8b58be88a38b2c17e7e4921900026fa"
+}
