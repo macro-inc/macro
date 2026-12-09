@@ -1,33 +1,23 @@
 import { removeValue } from '@app/lib/signals/store-array-updaters';
 import { fireAndForget } from '@core/util/fireAndForget';
 import {
+  type CreateEntityDropTarget,
+  createEntityDropTargets,
   draggedSelectionClearer,
-  isEntityDragData,
+  type EntityDropTarget,
   type TaskEntityWithProperties,
 } from '@entity';
-import { createDroppable, useDragDropContext } from '@thisbeyond/solid-dnd';
+import { useDragDropContext } from '@thisbeyond/solid-dnd';
 import {
   type Accessor,
   createContext,
   createMemo,
-  createUniqueId,
-  onCleanup,
   type ParentProps,
   useContext,
 } from 'solid-js';
 import { tasksToReparent } from '../../core/task-reparent';
 import { createTaskReparent } from '../../primitives/create-task-reparent';
 import { useTasksView } from '../../tasks-view-context';
-
-type TaskParentDropTarget = {
-  ref: (element: HTMLElement) => void;
-  /** A drag that the task can take as subtasks is over the row. */
-  isOver: Accessor<boolean>;
-};
-
-type CreateTaskParentDropTarget = (
-  taskId: Accessor<string>
-) => TaskParentDropTarget;
 
 /**
  * Drop handling for one task list: a task dropped on a task row becomes its
@@ -36,14 +26,14 @@ type CreateTaskParentDropTarget = (
  * undefined outside the app's DragDropProvider, where there is nothing to
  * drag.
  */
-function createTaskParentDropTargets(): CreateTaskParentDropTarget | undefined {
+function createTaskParentDropTargets():
+  | CreateEntityDropTarget<string>
+  | undefined {
   const context = useDragDropContext();
   if (!context) return undefined;
-  const [dragState, { onDragEnd }] = context;
 
   const { source, setState } = useTasksView();
   const { reparent } = createTaskReparent();
-  const targets = new Map<string | number, Accessor<string>>();
 
   // Every loaded task, so the rule sees an ancestor that is in a collapsed
   // group or under a collapsed task. `items` holds only the rows on show;
@@ -57,54 +47,28 @@ function createTaskParentDropTargets(): CreateTaskParentDropTarget | undefined {
     return tasks;
   });
 
-  /** The dragged tasks that a drop on `targetId` makes its subtasks. */
-  const tasksToDrop = (
-    data: unknown,
-    targetId: string
-  ): TaskEntityWithProperties[] => {
-    if (!isEntityDragData(data)) return [];
-    // An Alt drag is a copy, and a task has one parent.
-    if (data.operation() !== 'move') return [];
-    const dragged = data.selection?.entities() ?? [data];
-    return tasksToReparent(dragged, targetId, loadedTasks());
-  };
-
-  onDragEnd(({ draggable, droppable }) => {
-    const data = draggable.data;
-    if (!droppable || !isEntityDragData(data)) return;
-    const targetId = targets.get(droppable.id)?.();
-    if (targetId === undefined) return;
-    const tasks = tasksToDrop(data, targetId);
-    if (tasks.length === 0) return;
-
-    // The rows move under the target before the server answers, so its
-    // subtasks show at once. The selection waits for the answer.
-    setState('collapsedTaskIds', removeValue(targetId));
-    const clearSelection = draggedSelectionClearer(data);
-    const save = async () => {
-      if (await reparent(tasks, targetId)) clearSelection();
-    };
-    fireAndForget(save(), 'task-parent-drop');
+  return createEntityDropTargets(context, 'task-parent-drop', {
+    /** The dragged tasks that a drop on `targetId` makes its subtasks. */
+    accepted: (data, targetId: string) => {
+      // An Alt drag is a copy, and a task has one parent.
+      if (data.operation() !== 'move') return [];
+      const dragged = data.selection?.entities() ?? [data];
+      return tasksToReparent(dragged, targetId, loadedTasks());
+    },
+    onDrop: (tasks, targetId, data) => {
+      // The rows move under the target before the server answers, so its
+      // subtasks show at once. The selection waits for the answer.
+      setState('collapsedTaskIds', removeValue(targetId));
+      const clearSelection = draggedSelectionClearer(data);
+      const save = async () => {
+        if (await reparent(tasks, targetId)) clearSelection();
+      };
+      fireAndForget(save(), 'task-parent-drop');
+    },
   });
-
-  return (taskId) => {
-    const takesDrag = () =>
-      tasksToDrop(dragState.active.draggable?.data, taskId()).length > 0;
-    const droppableId = `task-parent-drop:${createUniqueId()}`;
-    const droppable = createDroppable(droppableId, {
-      isDropTargetDisabled: () => !takesDrag(),
-    });
-    targets.set(droppableId, taskId);
-    onCleanup(() => targets.delete(droppableId));
-
-    return {
-      ref: droppable.ref,
-      isOver: () => droppable.isActiveDroppable && takesDrag(),
-    };
-  };
 }
 
-const TaskParentDropTargets = createContext<CreateTaskParentDropTarget>();
+const TaskParentDropTargets = createContext<CreateEntityDropTarget<string>>();
 
 /** Lets the task rows inside it take dropped tasks as their subtasks. */
 export function TaskParentDropProvider(props: ParentProps) {
@@ -121,6 +85,6 @@ export function TaskParentDropProvider(props: ParentProps) {
  */
 export function createTaskParentDropTarget(
   taskId: Accessor<string>
-): TaskParentDropTarget | undefined {
+): EntityDropTarget | undefined {
   return useContext(TaskParentDropTargets)?.(taskId);
 }

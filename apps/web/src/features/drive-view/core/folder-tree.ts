@@ -1,3 +1,4 @@
+import { ancestorIds } from '@app/util/tree';
 import { isOptimisticFolderId } from './drive-optimistic-folders';
 import type { DriveFolder, DriveFolderNode } from './types';
 
@@ -72,20 +73,26 @@ export function folderAncestors(
   return ancestry(new Map(folders.map((folder) => [folder.id, folder])), id);
 }
 
+/** The ids of the folders above `id`, nearest first; cycle-safe. */
+function folderAncestorIds(
+  byId: ReadonlyMap<string, DriveFolder>,
+  id: string
+): string[] {
+  return ancestorIds(id, (current) => {
+    const parentId = byId.get(current)?.parentId;
+    return parentId && byId.has(parentId) ? parentId : undefined;
+  });
+}
+
 /** The folder and the folders above it, outermost first; cycle-safe. */
 function ancestry<T extends DriveFolder>(
   byId: ReadonlyMap<string, T>,
   id: string
 ): T[] {
-  const result: T[] = [];
-  const seen = new Set<string>();
-  let current = byId.get(id);
-  while (current && !seen.has(current.id)) {
-    seen.add(current.id);
-    result.unshift(current);
-    current = current.parentId ? byId.get(current.parentId) : undefined;
-  }
-  return result;
+  if (!byId.has(id)) return [];
+  return [id, ...folderAncestorIds(byId, id)]
+    .map((folderId) => byId.get(folderId)!)
+    .reverse();
 }
 
 export type FlatFolderResult<T extends DriveFolder> = {
@@ -135,14 +142,7 @@ export function isDescendantFolder(
   if (!candidateId) return false;
   if (candidateId === ancestorId) return true;
   const byId = new Map(folders.map((folder) => [folder.id, folder]));
-  const seen = new Set<string>();
-  let current = byId.get(candidateId);
-  while (current && !seen.has(current.id)) {
-    if (current.id === ancestorId) return true;
-    seen.add(current.id);
-    current = current.parentId ? byId.get(current.parentId) : undefined;
-  }
-  return false;
+  return folderAncestorIds(byId, candidateId).includes(ancestorId);
 }
 
 /** Hides project-backed folders when `enable-project-folders` is disabled. */

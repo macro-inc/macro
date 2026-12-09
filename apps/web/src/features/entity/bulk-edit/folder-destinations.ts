@@ -1,4 +1,5 @@
 import type { EntityAppearance } from '@app/features/entity-appearance/core/appearance';
+import { ancestorIds } from '@app/util/tree';
 import { compareDateDesc } from '@core/util/date';
 import { createFreshSearch, NAME_MATCH_RANKING } from '@core/util/freshSort';
 import type { FolderRow } from '@queries/storage/folder-list';
@@ -44,15 +45,12 @@ function folderAncestry(
   folders: ReadonlyMap<string, FolderRow>,
   folderId: string
 ): FolderRow[] {
-  const ancestry: FolderRow[] = [];
-  const seen = new Set<string>();
-  let current = folders.get(folderId);
-  while (current && !seen.has(current.id)) {
-    seen.add(current.id);
-    ancestry.push(current);
-    current = current.parentId ? folders.get(current.parentId) : undefined;
-  }
-  return ancestry;
+  if (!folders.has(folderId)) return [];
+  const parentIds = ancestorIds(folderId, (id) => {
+    const parentId = folders.get(id)?.parentId;
+    return parentId && folders.has(parentId) ? parentId : undefined;
+  });
+  return [folderId, ...parentIds].map((id) => folders.get(id)!);
 }
 
 export const indexFolders = (

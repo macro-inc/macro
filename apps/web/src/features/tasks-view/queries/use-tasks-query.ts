@@ -14,6 +14,7 @@ import {
 } from '@app/features/soup';
 import { withEntityNotifications } from '@app/features/soup/entity-notifications';
 import { usePending } from '@app/observability/flow';
+import { visibleTreeRows } from '@app/util/tree';
 import { useGlobalNotificationSource } from '@components/app/GlobalAppState';
 import {
   type EntityData,
@@ -43,11 +44,7 @@ import {
   taskStartDatePredicate,
 } from '../core/task-due-date';
 import { isProjectTab } from '../core/task-navigation';
-import {
-  buildTaskTree,
-  type TaskTreeEntry,
-  visibleTaskTree,
-} from '../core/task-tree';
+import { buildTaskTree, type TaskTreeEntry } from '../core/task-tree';
 import type { TaskFacetContext } from '../filters/task-facets';
 import {
   type TaskViewContext,
@@ -619,7 +616,7 @@ export function useTasksDataSource(
     if (!treeEntries) return inExpandedGroups;
 
     const shown = new Set(
-      visibleTaskTree(
+      visibleTreeRows(
         [...treeEntries.values()],
         options.isTaskCollapsed ?? (() => false)
       )

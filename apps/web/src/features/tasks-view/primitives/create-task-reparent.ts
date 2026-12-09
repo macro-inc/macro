@@ -2,6 +2,7 @@ import { t } from '@app/lib/i18n';
 import { beginInteraction } from '@app/observability/flow';
 import { soupPropertyToProperty } from '@entity/extractors-property/property-helpers';
 import type { TaskEntityWithProperties } from '@entity/types/entity';
+import { getTaskPropertyByDefinitionId } from '@entity/utils/task-entity-references';
 import { SYSTEM_PROPERTY_IDS } from '@property/identifiers';
 import type { Property } from '@property/types';
 import {
@@ -10,6 +11,7 @@ import {
 } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import { ResultAsync } from 'neverthrow';
+import { parentTaskValue } from '../core/task-tree';
 
 const EPOCH = new Date(0).toISOString();
 
@@ -19,11 +21,8 @@ const EPOCH = new Date(0).toISOString();
  * by task and definition, so the placeholder's id is never sent.
  */
 function parentTaskProperty(task: TaskEntityWithProperties): Property {
-  const stored = task.properties?.find(
-    (property) => property.definition.id === SYSTEM_PROPERTY_IDS.PARENT_TASK
-  );
   return soupPropertyToProperty(
-    stored ?? {
+    getTaskPropertyByDefinitionId(task, SYSTEM_PROPERTY_IDS.PARENT_TASK) ?? {
       id: `pending:${SYSTEM_PROPERTY_IDS.PARENT_TASK}`,
       definition: {
         id: SYSTEM_PROPERTY_IDS.PARENT_TASK,
@@ -70,10 +69,7 @@ export function createTaskReparent(
       entityId: task.id,
       entityType: EntityType.TASK,
       property: parentTaskProperty(task),
-      apiValues: {
-        valueType: 'ENTITY' as const,
-        refs: [{ entity_id: parentId, entity_type: EntityType.TASK }],
-      },
+      apiValues: parentTaskValue(parentId),
     }));
     const interaction = beginInteraction('task.reparent', {
       attributes: {

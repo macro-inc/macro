@@ -2,15 +2,10 @@ import { createTaskWithProperties } from '@app/features/block-md/util/taskCompos
 import type { useSplitLayout } from '@components/app/split-layout/layout';
 import { toast } from '@core/component/Toast/Toast';
 import { SYSTEM_PROPERTY_IDS } from '@property/constants';
-import type { PropertyApiValues } from '@property/types';
 import { fetchEntityProperties } from '@queries/properties/entity';
 import { EntityType } from '@service-properties/generated/schemas/entityType';
 import type { TaskComposerContext } from '../task-composer/core/context';
-
-const parentTaskValue = (parentId: string): PropertyApiValues => ({
-  valueType: 'ENTITY',
-  refs: [{ entity_id: parentId, entity_type: EntityType.TASK }],
-});
+import { parentTaskValue } from './core/task-tree';
 
 /**
  * The composer preset for a new subtask of `parentId` in a host that creates

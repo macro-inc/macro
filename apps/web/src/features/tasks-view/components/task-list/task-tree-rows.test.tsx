@@ -11,6 +11,7 @@ import { SplitRouterProvider } from '@app/lib/split-router/solid/context';
 import { PaneScope } from '@app/lib/split-router/solid/pane-scope';
 import { taskDetailRoute, tasksSplitRoute } from '@app/routes/routes';
 import { setGlobalSplitManager } from '@app/signal/splitLayout';
+import { visibleTreeRows } from '@app/util/tree';
 import { GlobalAppStateProvider } from '@components/app/GlobalAppState';
 import { ItemDndProvider } from '@components/app/ItemDragAndDrop';
 import {
@@ -45,7 +46,7 @@ import { fireEvent, render, screen, waitFor } from '@solidjs/testing-library';
 import { QueryClientProvider } from '@tanstack/solid-query';
 import { createMemo, createRoot } from 'solid-js';
 import { afterAll, afterEach, expect, it, vi } from 'vitest';
-import { buildTaskTree, visibleTaskTree } from '../../core/task-tree';
+import { buildTaskTree } from '../../core/task-tree';
 import type {
   TasksDataSource,
   TasksDataSourceItem,
@@ -234,7 +235,7 @@ function groupSource(
     if (!options.isGroupExpanded(GROUP)) return [header, ...collapsedGroup];
     const tree = entries();
     const shown = tree
-      ? visibleTaskTree(tree, options.isTaskCollapsed ?? (() => false)).map(
+      ? visibleTreeRows(tree, options.isTaskCollapsed ?? (() => false)).map(
           (entry) => entry.task
         )
       : tasks;

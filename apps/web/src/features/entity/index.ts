@@ -61,6 +61,11 @@ export {
   createEntityDraggable,
   EntityDragSelectionContext,
 } from './utils/draggable';
+export {
+  type CreateEntityDropTarget,
+  createEntityDropTargets,
+  type EntityDropTarget,
+} from './utils/drop-targets';
 export { unreadFilterFn } from './utils/filter';
 export type { KnownFolder } from './utils/folder-path';
 export {
