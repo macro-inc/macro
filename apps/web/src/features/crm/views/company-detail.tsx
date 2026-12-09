@@ -149,7 +149,7 @@ function CompanyContent(props: CompanyProps) {
       }}
     >
       <Show
-        when={!query.isError}
+        when={!(query.isError && !company())}
         fallback={renderError(() => fireAndForget(query.refetch(), 'crm'))}
       >
         <RecordLayout headerToggle={props.headerToggle}>

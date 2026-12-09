@@ -92,6 +92,13 @@ for (const {
     await expect(page.getByRole('textbox', { name: titleLabel })).toHaveValue(
       loadedName
     );
+
+    // A background refetch error must keep the already-loaded record on screen (FE-48).
+    await page.getByRole('button', { name: 'Fail refetch' }).click();
+    await expect(page.getByRole('alert')).toHaveCount(0);
+    await expect(page.getByRole('textbox', { name: titleLabel })).toHaveValue(
+      loadedName
+    );
   });
 
   test(`phone ${record} unavailable state uses Go back when split history exists`, async ({

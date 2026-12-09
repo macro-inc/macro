@@ -63,7 +63,7 @@ crm/
   crm-search.ts / crm-tool-renderers.tsx
   crm-route.ts  Route params, record and item trails, and legacy pipeline link decoding
   route-views.tsx  Authenticated route and shared-view decoding
-  crm-hosted-content.ts  Split content that opens Customers on a pipeline or record
+  crm-hosted-content.ts  Split content that opens Customers on a list, pipeline, or record
   *-adapter.*   Production sources, navigation, persistence, download, collection wiring
 ```
 

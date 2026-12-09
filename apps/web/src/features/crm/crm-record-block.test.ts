@@ -1,5 +1,4 @@
 import { describe, expect, it, vi } from 'vitest';
-import { crmListContent } from './crm-hosted-content';
 import {
   createRecordBackAction,
   type RecordBackHandle,
@@ -48,7 +47,19 @@ describe('createRecordBackAction', () => {
 
     expect(stub.goBack).not.toHaveBeenCalled();
     expect(stub.replace).toHaveBeenCalledExactlyOnceWith({
-      next: crmListContent('company'),
+      next: {
+        type: 'component',
+        id: 'companies',
+        entryMetadata: {
+          route: {
+            matches: [
+              { id: 'app', params: {} },
+              { id: 'view-companies', params: {} },
+            ],
+          },
+          search: {},
+        },
+      },
       mergeHistory: true,
     });
   });
@@ -62,7 +73,19 @@ describe('createRecordBackAction', () => {
 
     expect(stub.goBack).not.toHaveBeenCalled();
     expect(stub.replace).toHaveBeenCalledExactlyOnceWith({
-      next: crmListContent('contact'),
+      next: {
+        type: 'component',
+        id: 'companies',
+        entryMetadata: {
+          route: {
+            matches: [
+              { id: 'app', params: {} },
+              { id: 'view-companies', params: {} },
+            ],
+          },
+          search: { crm: { tab: ['people'] } },
+        },
+      },
       mergeHistory: true,
     });
   });

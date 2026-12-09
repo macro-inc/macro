@@ -1,3 +1,4 @@
+import { t } from '@app/lib/i18n';
 import { createSearchParams } from '@app/lib/split-router';
 import { useEntryState } from '@components/app/split-layout/entry-state';
 import type {
@@ -150,10 +151,12 @@ export function createRecordBackAction(
   handle: RecordBackHandle,
   record: CrmMergeSurvivor['type']
 ) {
-  const fallbackLabel =
-    record === 'company' ? 'Back to Companies' : 'Back to People';
+  const fallbackKey =
+    record === 'company'
+      ? 'crmRecord.backToCompanies'
+      : 'crmRecord.backToPeople';
   return {
-    label: () => (handle.canGoBack() ? 'Go back' : fallbackLabel),
+    label: () => (handle.canGoBack() ? t('crmRecord.goBack') : t(fallbackKey)),
     goBack: () => {
       if (handle.canGoBack()) {
         handle.goBack();

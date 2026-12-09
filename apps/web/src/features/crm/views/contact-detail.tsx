@@ -147,7 +147,7 @@ function ContactContent(props: ContactProps) {
       }}
     >
       <Show
-        when={!contactQuery.isError}
+        when={!(contactQuery.isError && !contact())}
         fallback={renderError(() =>
           fireAndForget(contactQuery.refetch(), 'crm')
         )}

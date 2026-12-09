@@ -28,4 +28,10 @@ export default {
   viewAll: 'View all',
   noContactsToEmail: 'Add a person to email the team',
   noEmailAddress: 'Add an email address first',
+  companyLoadFailed: 'This company couldn’t be loaded.',
+  contactLoadFailed: 'This contact couldn’t be loaded.',
+  goBack: 'Go back',
+  backToView: 'Back to view',
+  backToCompanies: 'Back to Companies',
+  backToPeople: 'Back to People',
 };

@@ -1,4 +1,5 @@
 import { ViewBreadcrumbs } from '@app/components/view-shell';
+import { t } from '@app/lib/i18n';
 import { SidePanel } from '@components/app/side-panel';
 import { CrmRecordIcon } from '@core/component/CrmRecordIcon';
 import {
@@ -240,7 +241,9 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                         headerToggle={false}
                         onBack={back}
                         backLabel={
-                          trail().length > 1 ? 'Go back' : 'Back to view'
+                          trail().length > 1
+                            ? t('crmRecord.goBack')
+                            : t('crmRecord.backToView')
                         }
                         onOpenPipeline={props.onOpenPipeline}
                         onShowEmails={() => props.onSectionChange('emails')}
@@ -263,7 +266,9 @@ export function CrmRecordDetail(props: CrmRecordDetailProps) {
                       headerToggle={false}
                       onBack={back}
                       backLabel={
-                        trail().length > 1 ? 'Go back' : 'Back to view'
+                        trail().length > 1
+                          ? t('crmRecord.goBack')
+                          : t('crmRecord.backToView')
                       }
                       onOpenPipeline={props.onOpenPipeline}
                       onShowEmails={() => props.onSectionChange('emails')}
@@ -319,7 +324,9 @@ function RecordContent(props: {
       record={props.record.type}
       onRetry={onRetry}
       onBack={props.onBack}
-      backLabel={props.nested ? 'Go back' : 'Back to view'}
+      backLabel={
+        props.nested ? t('crmRecord.goBack') : t('crmRecord.backToView')
+      }
     />
   );
   return (

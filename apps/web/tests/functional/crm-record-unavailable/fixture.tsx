@@ -30,7 +30,7 @@ import { createSignal, Show } from 'solid-js';
 import { render } from 'solid-js/web';
 
 type RecordKind = 'company' | 'contact';
-type QueryPhase = 'pending' | 'error' | 'loaded';
+type QueryPhase = 'pending' | 'error' | 'loaded' | 'refetch-error';
 
 const SAMPLE_COMPANY: CrmCompany = {
   id: 'company-1',
@@ -153,10 +153,15 @@ function CrmRecordUnavailableFixture() {
       canDeleteRecords: () => false,
     }),
     createCompanySource: () => ({
-      company: () => (phase() === 'loaded' ? SAMPLE_COMPANY : undefined),
+      company: () =>
+        phase() === 'loaded' || phase() === 'refetch-error'
+          ? SAMPLE_COMPANY
+          : undefined,
       query: {
         get data() {
-          return phase() === 'loaded' ? SAMPLE_COMPANY : undefined;
+          return phase() === 'loaded' || phase() === 'refetch-error'
+            ? SAMPLE_COMPANY
+            : undefined;
         },
         get isPending() {
           return phase() === 'pending';
@@ -168,14 +173,16 @@ function CrmRecordUnavailableFixture() {
           return phase() === 'pending';
         },
         get isError() {
-          return phase() === 'error';
+          return phase() === 'error' || phase() === 'refetch-error';
         },
         refetch,
       },
     }),
     createContactSource: () => ({
       get data() {
-        return phase() === 'loaded' ? SAMPLE_CONTACT : undefined;
+        return phase() === 'loaded' || phase() === 'refetch-error'
+          ? SAMPLE_CONTACT
+          : undefined;
       },
       get isPending() {
         return phase() === 'pending';
@@ -187,7 +194,7 @@ function CrmRecordUnavailableFixture() {
         return phase() === 'pending';
       },
       get isError() {
-        return phase() === 'error';
+        return phase() === 'error' || phase() === 'refetch-error';
       },
       refetch,
     }),
@@ -309,6 +316,12 @@ function CrmRecordUnavailableFixture() {
                       onClick={() => setRecoverOnRetry(true)}
                     >
                       Allow retry recovery
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setPhase('refetch-error')}
+                    >
+                      Fail refetch
                     </button>
                     <button type="button" onClick={() => setSection('tasks')}>
                       Switch to tasks
