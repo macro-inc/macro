@@ -1517,6 +1517,42 @@ it('opens search over mounted section rows', async () => {
   expect(screen.queryByRole('button', { name: 'One' })).toBeNull();
 });
 
+it('keeps its rows when a source re-emits equal records, and replaces only a changed one', () => {
+  const other: ChannelEntity = { ...channel, id: 'two', name: 'Two' };
+  // Every cache write re-emits the list with new copies of its records.
+  const [items, setItems] = createSignal<ChannelEntity[]>([channel, other]);
+  render(() => (
+    <ChannelsRail
+      localChannels={() => mocks.pool}
+      sources={{
+        ...sources,
+        channels: { ...source, items },
+        direct_messages: { ...source, items: () => [] },
+        recents: { ...source, items: () => [] },
+        search: { ...source, items: () => [] },
+        threads: { ...source, items: () => [] },
+      }}
+      searchQuery=""
+      onSearchQueryChange={() => {}}
+      searchOpen={false}
+      onSearchOpenChange={() => {}}
+    />
+  ));
+  const rows = mocks.actualRows();
+  const rowFor = (list: readonly ChannelRailRow[], id: string) =>
+    list.find((row) => row.kind === 'conversation' && row.channel.id === id);
+  expect(rowFor(rows, 'one')).toBeDefined();
+
+  setItems([structuredClone(channel), structuredClone(other)]);
+  expect(mocks.actualRows()).toBe(rows);
+
+  setItems([{ ...channel, name: 'One renamed' }, structuredClone(other)]);
+  const next = mocks.actualRows();
+  expect(next).not.toBe(rows);
+  expect(rowFor(next, 'two')).toBe(rowFor(rows, 'two'));
+  expect(rowFor(next, 'one')).not.toBe(rowFor(rows, 'one'));
+});
+
 it('keeps a legacy rail row mounted and focused when its channel object changes', async () => {
   mocks.realRenderer = true;
   mocks.sectionsEnabled = false;

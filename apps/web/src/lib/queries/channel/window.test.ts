@@ -493,6 +493,50 @@ describe('useChannelWindow', () => {
     }
   });
 
+  it('keeps its records, lists and sets while a lookup re-emits equal records', () => {
+    const { dispose, result, setEntities } = createRoot((dispose) => {
+      const [entities, setEntities] = createSignal(
+        ids(2).map(channelEntity)
+      );
+      useSoupItemsQuery.mockImplementation(() => ({
+        isEnabled: true,
+        isPending: false,
+        isLoading: false,
+        isFetching: false,
+        hasPageData: true,
+        hasNextPage: false,
+        get data() {
+          return { entities: entities() };
+        },
+      }));
+      return {
+        dispose,
+        result: useChannelWindow(
+          () => channelIdWindow([{ key: 's', ids: ids(3) }]),
+          () => true
+        ),
+        setEntities,
+      };
+    });
+    try {
+      const channels = result.channels();
+      const unavailable = result.unavailableIds();
+      expect([...unavailable]).toEqual(['ch-0002']);
+      // A cache write re-emits the chunk with new copies of the same records.
+      setEntities(ids(2).map(channelEntity));
+      expect(result.channels()).toBe(channels);
+      expect(result.unavailableIds()).toBe(unavailable);
+
+      const renamed = { ...channelEntity('ch-0001'), name: 'renamed' };
+      setEntities([channelEntity('ch-0000'), renamed]);
+      expect(result.channels()).not.toBe(channels);
+      expect(result.channels()[0]).toBe(channels[0]);
+      expect(result.channels()[1]).toBe(renamed);
+    } finally {
+      dispose();
+    }
+  });
+
   it('keeps rows through a refresh without reading pending data', () => {
     const resolved = [channelEntity('ch-0000'), channelEntity('ch-0001')];
     const { dispose, result, setPending, setEntities, setWindow } = createRoot(
