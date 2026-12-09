@@ -54,6 +54,7 @@ interface ImportMetaEnv {
   readonly VITE_CONNECT_V2?: string;
   readonly VITE_ENABLE_ASANA_IMPORT?: string;
   readonly VITE_ENABLE_IOS_APP_REVIEW_PROMPT?: string;
+  readonly VITE_ENABLE_DEVTOOLS?: string;
 }
 
 interface ImportMeta {

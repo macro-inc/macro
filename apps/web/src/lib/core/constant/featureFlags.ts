@@ -1258,3 +1258,16 @@ export const connectV2 = defineFlag({
   key: 'connect-v2',
   env: 'CONNECT_V2',
 });
+
+/**
+ * Devtools for Macro staff: flag overrides, logs, the cache, engines, native
+ * calls and captures. Read it through `useDevtoolsAllowed`: when PostHog
+ * turns the flag on, the user also needs the admin panel permission. Dev mode
+ * and VITE_ENABLE_DEVTOOLS=true (for a preview build) turn devtools on for
+ * every user of that build.
+ */
+export const enableDevtools = defineFlag({
+  key: 'enable-devtools',
+  env: 'ENABLE_DEVTOOLS',
+  default: onInDev,
+});

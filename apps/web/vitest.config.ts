@@ -113,6 +113,7 @@ const APP_INCLUDE = [
   'src/features/**/*.{test,spec}.{ts,tsx}',
   'src/lib/analytics/**/*.{test,spec}.{ts,tsx}',
   'src/lib/constants/**/*.{test,spec}.{ts,tsx}',
+  'src/lib/devtools/**/*.{test,spec}.{ts,tsx}',
   'src/lib/fullcalendar-solid/**/*.{test,spec}.{ts,tsx}',
   'src/lib/i18n/**/*.{test,spec}.{ts,tsx}',
   'src/lib/persistence/**/*.{test,spec}.{ts,tsx}',
