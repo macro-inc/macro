@@ -175,7 +175,12 @@ export function MessageEntityCard(props: { route: MessageCardRoute }) {
         </Match>
         <Match when={props.route.kind === 'task' ? props.route : undefined}>
           {(route) => (
-            <ReferenceCard type="document" id={route().taskId} fileType="md" />
+            <ReferenceCard
+              type="document"
+              id={route().taskId}
+              fileType="md"
+              subType="task"
+            />
           )}
         </Match>
         <Match

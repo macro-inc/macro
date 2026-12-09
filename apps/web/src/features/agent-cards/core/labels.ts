@@ -1,3 +1,4 @@
+import type { NamedSubType } from '@entity';
 import type { CardItemType } from './types';
 
 const DOCUMENT_KINDS: Record<string, string> = {
@@ -41,7 +42,39 @@ const ITEM_KINDS: Record<Exclude<CardItemType, 'document'>, string> = {
   initiative: 'Project',
 };
 
+// A document with a subtype is that thing, whatever its file type.
+const SUB_TYPE_KINDS: Record<NamedSubType, string> = {
+  task: 'Task',
+  snippet: 'Snippet',
+  skill: 'Skill',
+};
+
+/** What is known of an item beyond its type, from the agent or the item. */
+export type ItemKindDetail = {
+  /** A document's file type: `md`, `pdf`, `canvas`. */
+  fileType?: string | null;
+  /** A document's subtype: a task, snippet or skill. */
+  subType?: NamedSubType | null;
+  /** A channel's type: a DM reads as one. */
+  channelType?: string | null;
+};
+
 /** What kind of item a card shows, as a reader would name it. */
-export function itemKind(type: CardItemType, fileType?: string | null): string {
-  return type === 'document' ? documentKind(fileType) : ITEM_KINDS[type];
+export function itemKind(
+  type: CardItemType,
+  detail: ItemKindDetail = {}
+): string {
+  if (type === 'document') {
+    return detail.subType
+      ? SUB_TYPE_KINDS[detail.subType]
+      : documentKind(detail.fileType);
+  }
+  if (type === 'channel' && isDirectMessage(detail.channelType)) {
+    return 'Direct message';
+  }
+  return ITEM_KINDS[type];
+}
+
+function isDirectMessage(channelType: string | null | undefined): boolean {
+  return channelType === 'directMessage' || channelType === 'direct_message';
 }

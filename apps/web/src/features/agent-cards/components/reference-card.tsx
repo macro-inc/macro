@@ -4,6 +4,7 @@ import {
 } from '@core/component/EntityIcon';
 import { useItemPreviewData } from '@core/component/ItemPreview';
 import { formatDate } from '@core/util/date';
+import type { NamedSubType } from '@entity';
 import ArrowUpRight from '@icon/system/regular/arrow-up-right.svg';
 import { isAccessiblePreviewItem } from '@queries/preview/types';
 import type { ItemType } from '@service-storage/client';
@@ -37,13 +38,16 @@ const FALLBACK_ICONS: Record<Exclude<LoadableType, 'document'>, string> = {
   initiative: 'initiative',
 };
 
-/** The icon an item gets before it loads: what the agent said it was. */
+/**
+ * The icon an item gets before it loads: what the agent said it was. A
+ * document's `kind` is its file type, or `task` for a task.
+ */
 export function fallbackIcon(
   type: LoadableType,
-  fileType?: string | null
+  kind?: string | null
 ): EntityIconSelector {
   if (type === 'document') {
-    return (fileType?.toLowerCase() || 'md') as EntityIconSelector;
+    return (kind?.toLowerCase() || 'md') as EntityIconSelector;
   }
   return FALLBACK_ICONS[type] as EntityIconSelector;
 }
@@ -104,7 +108,13 @@ export function ReferenceCardView(props: {
  * never what is inside.
  */
 export function useReferenceItem(
-  props: () => { type: LoadableType; id: string; fileType?: string | null }
+  props: () => {
+    type: LoadableType;
+    id: string;
+    fileType?: string | null;
+    /** A document's subtype, when known before it loads. */
+    subType?: NamedSubType;
+  }
 ) {
   const data = useItemPreviewData(() => ({
     id: props().id,
@@ -121,7 +131,13 @@ export function useReferenceItem(
   };
   const fileType = () =>
     accessible()?.fileType ?? props().fileType ?? undefined;
-  const kind = () => itemKind(props().type, fileType());
+  // The item's own subtype wins: a task posted as a document reads as a task.
+  const kind = () =>
+    itemKind(props().type, {
+      fileType: fileType(),
+      subType: accessible() ? accessible()?.subType?.type : props().subType,
+      channelType: accessible()?.channelType,
+    });
   const title = () => (accessible() ? data.name() : undefined) || kind();
   const meta = () => {
     if (missing() === 'no_access') return `${kind()} · You don't have access`;
@@ -152,7 +168,10 @@ export function useReferenceItem(
   const icon = (): EntityIconSelector =>
     accessible()
       ? data.targetType()
-      : fallbackIcon(props().type, props().fileType);
+      : fallbackIcon(
+          props().type,
+          props().subType === 'task' ? 'task' : props().fileType
+        );
   return {
     title,
     meta,
@@ -169,6 +188,7 @@ export function ReferenceCard(props: {
   type: LoadableType;
   id: string;
   fileType?: string | null;
+  subType?: NamedSubType;
 }) {
   const item = useReferenceItem(() => props);
   return (
