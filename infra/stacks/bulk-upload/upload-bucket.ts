@@ -3,8 +3,6 @@ import * as pulumi from '@pulumi/pulumi';
 import { createBucketV2 } from '../../packages/resources/src/resources/bucket';
 import { stack } from '../../packages/shared';
 
-const isLocal = stack === 'local';
-
 interface BulkUploadBucketArgs {
   cloudStorageServiceRoleArn?: pulumi.Output<string> | string;
   tags: { [key: string]: string };
@@ -20,6 +18,7 @@ export class BulkUploadBucket extends pulumi.ComponentResource {
   ) {
     super('my:components:BulkUploadBucket', name, {}, opts);
     const { cloudStorageServiceRoleArn, tags } = args;
+    const isLocal = stack === 'local';
 
     if (!isLocal && cloudStorageServiceRoleArn === undefined) {
       throw new Error(
@@ -61,33 +60,46 @@ export class BulkUploadBucket extends pulumi.ComponentResource {
       { parent: this }
     );
 
+    // Every stack's bucket is private, the local one included.
     new aws.s3.BucketPublicAccessBlock(
       'bulk-upload-bucket-public-access-block',
       {
         bucket: this.bucket.id,
-        blockPublicAcls: !isLocal,
-        blockPublicPolicy: !isLocal,
-        ignorePublicAcls: !isLocal,
-        restrictPublicBuckets: !isLocal,
+        blockPublicAcls: true,
+        blockPublicPolicy: true,
+        ignorePublicAcls: true,
+        restrictPublicBuckets: true,
       },
       { parent: this }
     );
 
+    // The service role is the only principal the policy grants. The local
+    // stack has none and gets no grant: callers there use their own IAM
+    // permissions.
+    const serviceRoleAccess =
+      cloudStorageServiceRoleArn === undefined
+        ? []
+        : [
+            {
+              Effect: 'Allow',
+              Principal: { AWS: cloudStorageServiceRoleArn },
+              Action: [
+                's3:GetObject',
+                's3:PutObject',
+                's3:GetObjectAttributes',
+                's3:ListBucket',
+              ],
+              Resource: [
+                this.bucket.arn,
+                pulumi.interpolate`${this.bucket.arn}/*`,
+              ],
+            },
+          ];
+
     const bucketPolicy = pulumi.jsonStringify({
       Version: '2012-10-17',
       Statement: [
-        {
-          // Preserve existing bulk-upload access, including the local stack.
-          Effect: 'Allow',
-          Principal: { AWS: cloudStorageServiceRoleArn ?? '*' },
-          Action: [
-            's3:GetObject',
-            's3:PutObject',
-            's3:GetObjectAttributes',
-            's3:ListBucket',
-          ],
-          Resource: [this.bucket.arn, pulumi.interpolate`${this.bucket.arn}/*`],
-        },
+        ...serviceRoleAccess,
         {
           Sid: 'RequireImmutableSlackImports',
           Effect: 'Deny',
