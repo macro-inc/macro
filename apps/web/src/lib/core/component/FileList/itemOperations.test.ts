@@ -1,4 +1,4 @@
-import { errAsync, ok, okAsync } from 'neverthrow';
+import { err, errAsync, ok, okAsync } from 'neverthrow';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => ({
@@ -10,6 +10,8 @@ const mocks = vi.hoisted(() => ({
   resources: vi.fn(),
   removeDeleted: vi.fn(),
   duplicateDatabase: vi.fn(),
+  deleteRecords: vi.fn(),
+  host: undefined as { deleteRecords: () => Promise<unknown> } | undefined,
   accountSession: 0,
 }));
 vi.mock('@app/lib/analytics', () => ({ analytics: { track: vi.fn() } }));
@@ -36,8 +38,9 @@ vi.mock('@service-storage/util/refetchResources', () => ({
 }));
 vi.mock('@service-storage/graphql-soup', () => ({
   getEntityGraphqlClient: () => ({ mutation: mocks.mutation }),
-  // No live cache: entity writes read lists after they commit.
-  getGraphqlCacheHost: () => undefined,
+  // No live cache unless a test sets one: entity writes read lists after
+  // they commit.
+  getGraphqlCacheHost: () => mocks.host,
 }));
 vi.mock('@service-storage/client', () => ({
   storageServiceClient: {
@@ -54,6 +57,8 @@ vi.mock('@service-cognition/client', () => ({
   },
 }));
 
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
+import { trashEntity } from '@queries/storage/entity-mutations';
 import { getOperationAST } from 'graphql';
 import {
   canDuplicateItemType,
@@ -66,6 +71,7 @@ import {
 beforeEach(() => {
   vi.resetAllMocks();
   mocks.accountSession = 0;
+  mocks.host = undefined;
   mocks.metadata.mockResolvedValue(ok({ userAccessLevel: 'owner' }));
   mocks.edit.mockResolvedValue(ok(undefined));
   mocks.removeHistory.mockResolvedValue(true);
@@ -113,6 +119,161 @@ describe('entity callers', () => {
     expect(await deleteItem({ itemType: 'document', id: 'shared' })).toBe(true);
     expect(mocks.removeHistory).toHaveBeenCalledWith('document', 'shared');
     expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+
+  it('drops the cached copy of a document the server no longer has', async () => {
+    mocks.metadata.mockResolvedValue(
+      err([{ code: 'NOT_FOUND', message: 'Resource not found' }])
+    );
+    mocks.deleteRecords.mockResolvedValue({ affected: [] });
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    const acknowledgements: Promise<boolean>[] = [];
+    const deleted = await deleteItem(
+      { itemType: 'document', id: 'gone' },
+      {
+        onDispatched: vi.fn(),
+        onAcknowledged: (ready) => acknowledgements.push(ready),
+      }
+    );
+    expect(deleted).toBe(true);
+    expect(mocks.deleteRecords).toHaveBeenCalledWith([
+      'GraphqlSoupDocument:gone',
+    ]);
+    expect(await Promise.all(acknowledgements)).toEqual([true]);
+    // The lists the cache does not maintain read again.
+    expect(mocks.refresh).toHaveBeenCalledWith({ unmaintainedOnly: true });
+    expect(mocks.removeHistory).not.toHaveBeenCalled();
+    expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+
+  it('reads every list again for a missing document when there is no live cache', async () => {
+    mocks.metadata.mockResolvedValue(
+      err([{ code: 'NOT_FOUND', message: 'Resource not found' }])
+    );
+    const acknowledgements: Promise<boolean>[] = [];
+    const deleted = await deleteItem(
+      { itemType: 'document', id: 'gone' },
+      {
+        onDispatched: vi.fn(),
+        onAcknowledged: (ready) => acknowledgements.push(ready),
+      }
+    );
+    expect(deleted).toBe(true);
+    expect(await Promise.all(acknowledgements)).toEqual([true]);
+    expect(mocks.refresh).toHaveBeenCalledWith({
+      unmaintainedOnly: false,
+      throwOnError: true,
+    });
+    expect(mocks.removeHistory).not.toHaveBeenCalled();
+    expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+
+  it('drops nothing when the cache is replaced during the access read', async () => {
+    const missing = err([{ code: 'NOT_FOUND', message: 'Resource not found' }]);
+    const access = Promise.withResolvers<typeof missing>();
+    mocks.metadata.mockReturnValue(access.promise);
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    const deleting = deleteItem({ itemType: 'document', id: 'gone' });
+    await cacheSessionGeneration.transition(async () => {});
+    access.resolve(missing);
+    await expect(deleting).resolves.toBe(false);
+    expect(mocks.deleteRecords).not.toHaveBeenCalled();
+  });
+
+  it('fails the delete when the cache will not drop a missing document', async () => {
+    mocks.metadata.mockResolvedValue(
+      err([{ code: 'GONE', message: 'Resource deleted' }])
+    );
+    mocks.deleteRecords.mockRejectedValue(new Error('engine closed'));
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    expect(await deleteItem({ itemType: 'document', id: 'gone' })).toBe(false);
+    expect(mocks.removeHistory).not.toHaveBeenCalled();
+  });
+
+  it('fails the delete when the access read fails for another reason', async () => {
+    mocks.metadata.mockResolvedValue(
+      err([{ code: 'SERVER_ERROR', message: 'Internal server error' }])
+    );
+    expect(await deleteItem({ itemType: 'document', id: 'mine' })).toBe(false);
+    expect(mocks.removeHistory).not.toHaveBeenCalled();
+    expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+
+  it('removes a refused document from history and drops its stale copy', async () => {
+    mocks.metadata.mockResolvedValue(
+      err([{ code: 'FORBIDDEN', message: 'Forbidden' }])
+    );
+    mocks.deleteRecords.mockResolvedValue({ affected: [] });
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    expect(await deleteItem({ itemType: 'document', id: 'lost' })).toBe(true);
+    expect(mocks.removeHistory).toHaveBeenCalledWith('document', 'lost');
+    expect(mocks.deleteRecords).toHaveBeenCalledWith([
+      'GraphqlSoupDocument:lost',
+    ]);
+    expect(mocks.mutation).not.toHaveBeenCalled();
+  });
+
+  it('keeps the cached copy of a refused document when history removal fails', async () => {
+    mocks.metadata.mockResolvedValue(
+      err([{ code: 'UNAUTHORIZED', message: 'Unauthorized access' }])
+    );
+    mocks.removeHistory.mockResolvedValue(false);
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    expect(await deleteItem({ itemType: 'document', id: 'lost' })).toBe(false);
+    expect(mocks.deleteRecords).not.toHaveBeenCalled();
+  });
+
+  it('treats a trash refused for a document the server no longer has as done', async () => {
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          trashEntities: {
+            results: [
+              {
+                __typename: 'GraphqlMutationError',
+                errorCode: 'FORBIDDEN',
+                message: 'Forbidden',
+              },
+            ],
+          },
+        },
+      }),
+    });
+    mocks.metadata.mockResolvedValue(
+      err([{ code: 'NOT_FOUND', message: 'Resource not found' }])
+    );
+    mocks.deleteRecords.mockResolvedValue({ affected: [] });
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    await expect(
+      trashEntity({ type: 'DOCUMENT', id: 'gone' })
+    ).resolves.toBeUndefined();
+    expect(mocks.deleteRecords).toHaveBeenCalledWith([
+      'GraphqlSoupDocument:gone',
+    ]);
+  });
+
+  it('still fails a trash refused for a document the server has', async () => {
+    mocks.mutation.mockReturnValue({
+      toPromise: async () => ({
+        data: {
+          trashEntities: {
+            results: [
+              {
+                __typename: 'GraphqlMutationError',
+                errorCode: 'FORBIDDEN',
+                message: 'Forbidden',
+              },
+            ],
+          },
+        },
+      }),
+    });
+    mocks.metadata.mockResolvedValue(ok({ userAccessLevel: 'view' }));
+    mocks.host = { deleteRecords: mocks.deleteRecords };
+    await expect(
+      trashEntity({ type: 'DOCUMENT', id: 'shared' })
+    ).rejects.toThrow();
+    expect(mocks.deleteRecords).not.toHaveBeenCalled();
   });
 
   it('does not send a delete after a login changes during the access lookup', async () => {

@@ -1,9 +1,11 @@
 import { fireAndForget } from '@core/util/fireAndForget';
 import { isTransientRequestError } from '@core/util/request-error';
-import { catchToResult } from '@core/util/result';
+import { catchToResult, thrownResultErrorHasCode } from '@core/util/result';
+import { recordExternalWrite } from '@graphql-cache/exchange/external-writes';
 import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { Telemetry, type TraceContext } from '@macro-inc/observability';
 import { queryAccountSession } from '@queries/auth/account-scope';
+import { storageServiceClient } from '@service-storage/client';
 import type { AccessLevel } from '@service-storage/generated/schemas/accessLevel';
 import type { UpdateSharePermissionRequestV2 } from '@service-storage/generated/schemas/updateSharePermissionRequestV2';
 import type {
@@ -226,13 +228,121 @@ export async function moveEntities(
   return result.results;
 }
 
-/** `trace` parents the list reads that follow the write. */
-export function trashEntity(
+/** `trace` parents the list reads that follow the write. A document the
+ * server no longer has refuses the trash; then this device's stale copy is
+ * dropped instead, and the trash counts as done. */
+export async function trashEntity(
   entity: EntityRefInput,
   onDeletion?: OnSoupDeletion,
   trace?: TraceContext
 ) {
-  return deleteEntity(entity, trashGraphqlEntity, onDeletion, trace);
+  const session = queryAccountSession();
+  const generation = cacheSessionGeneration.capture();
+  const isCurrent = () =>
+    session === queryAccountSession() &&
+    cacheSessionGeneration.isCurrent(generation);
+  try {
+    await deleteEntity(entity, trashGraphqlEntity, onDeletion, trace);
+  } catch (error) {
+    if (
+      !(await forgetRefusedMissingDocument(entity, error, onDeletion, {
+        isCurrent,
+        generation,
+      }))
+    )
+      throw error;
+  }
+}
+
+/** Only for the account and cache that sent the trash: a sign-out or account
+ * switch while it ran leaves the refusal for the caller. */
+async function forgetRefusedMissingDocument(
+  entity: EntityRefInput,
+  error: unknown,
+  onDeletion: OnSoupDeletion | undefined,
+  {
+    isCurrent,
+    generation,
+  }: { isCurrent: () => boolean; generation: CacheGeneration }
+): Promise<boolean> {
+  if (entity.type !== 'DOCUMENT' || !isCurrent()) return false;
+  const refused = [...MISSING_DOCUMENT_CODES, ...REFUSED_DOCUMENT_CODES].some(
+    (code) => thrownResultErrorHasCode(error, code)
+  );
+  if (!refused) return false;
+  const access = await readDocumentDeleteAccess(String(entity.id));
+  if (access.kind !== 'missing' || !isCurrent()) return false;
+  return forgetMissingEntity(entity, onDeletion, generation);
+}
+
+const MISSING_DOCUMENT_CODES = new Set(['NOT_FOUND', 'GONE']);
+const REFUSED_DOCUMENT_CODES = new Set(['FORBIDDEN', 'UNAUTHORIZED']);
+
+export type DocumentDeleteAccess =
+  | { kind: 'level'; level: AccessLevel }
+  /** The server no longer has it (404, 410). */
+  | { kind: 'missing' }
+  /** The caller may not open it (401, 403). */
+  | { kind: 'refused' }
+  /** The read failed for another reason (offline, a server error), which
+   * says nothing about ownership. */
+  | { kind: 'unknown' };
+
+/** A document's access as a delete needs it. */
+export async function readDocumentDeleteAccess(
+  id: string
+): Promise<DocumentDeleteAccess> {
+  const metadata = await storageServiceClient.getDocumentMetadata({
+    documentId: id,
+  });
+  if (metadata.isOk())
+    return { kind: 'level', level: metadata.value.userAccessLevel };
+  const codes = metadata.error.map((error) => error.code);
+  if (codes.some((code) => MISSING_DOCUMENT_CODES.has(code)))
+    return { kind: 'missing' };
+  if (codes.some((code) => REFUSED_DOCUMENT_CODES.has(code)))
+    return { kind: 'refused' };
+  return { kind: 'unknown' };
+}
+
+type CacheGeneration = ReturnType<typeof cacheSessionGeneration.capture>;
+
+/** Drops this device's copy of an entity the server no longer has, which no
+ * delete can reach: a device that missed its trashing, or a permanent delete,
+ * keeps listing it. The lists the cache does not keep current (all of them
+ * without a live cache) read again, and the server leaves the entity out.
+ * `generation` is the cache the caller's reads answered for; when it has been
+ * replaced since, nothing is dropped. False when the cache refused to drop it
+ * or the cache changed meanwhile. */
+export async function forgetMissingEntity(
+  entity: EntityRefInput,
+  onDeletion?: OnSoupDeletion,
+  generation: CacheGeneration = cacheSessionGeneration.capture()
+): Promise<boolean> {
+  const key = soupEntityKey(entity);
+  if (!key) return true;
+  if (!cacheSessionGeneration.isCurrent(generation)) return false;
+  const host = getGraphqlCacheHost();
+  onDeletion?.onDispatched(soupOperationTime());
+  if (!host) {
+    const unread = { effectsResolved: false, listsReadAgain: false };
+    if (onDeletion)
+      onDeletion.onAcknowledged(refreshAfterWrite(unread, undefined, true));
+    else refreshAfterWrite(unread);
+    return true;
+  }
+  // Fence reads already in flight, so a response read before the drop cannot
+  // write the record back.
+  recordExternalWrite(host, [key.slice(0, key.indexOf(':'))]);
+  const forgotten = await catchToResult(() => host.deleteRecords([key]));
+  if (forgotten.isErr() || !cacheSessionGeneration.isCurrent(generation)) {
+    onDeletion?.onAcknowledged(Promise.resolve(false));
+    return false;
+  }
+  // Dropping the record updates the lists the cache maintains; read the rest.
+  refreshAfterWrite({ effectsResolved: true, listsReadAgain: false });
+  onDeletion?.onAcknowledged(Promise.resolve(true));
+  return true;
 }
 
 /** A restore can also update the enclosing folder. Only the target and its

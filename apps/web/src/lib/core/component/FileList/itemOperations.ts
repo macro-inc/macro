@@ -1,13 +1,17 @@
 import { analytics } from '@app/lib/analytics';
 import { catchToResult } from '@core/util/result';
+import { cacheSessionGeneration } from '@graphql-cache/session-generation';
 import { queryAccountSession } from '@queries/auth/account-scope';
 import { removeHistoryItem } from '@queries/history/history';
 import { duplicateDatabase } from '@queries/storage/databases';
 import { getDeletedTree } from '@queries/storage/deleted';
 import {
+  type DocumentDeleteAccess,
   duplicateEntity,
+  forgetMissingEntity,
   type OnSoupDeletion,
   permanentlyDeleteEntity,
+  readDocumentDeleteAccess,
   restoreEntity,
   trashEntity,
 } from '@queries/storage/entity-mutations';
@@ -94,6 +98,19 @@ export async function setFileType(args: {
   return true;
 }
 
+/** Documents read their access with `readDocumentDeleteAccess`, which tells a
+ * missing or refused document from a failed read; other kinds keep
+ * `getItemAccessLevel`'s answer, where a failed read is a non-owner. */
+async function deleteAccess(
+  itemType: ItemType,
+  id: string
+): Promise<
+  DocumentDeleteAccess | { kind: 'level'; level: string | undefined }
+> {
+  if (itemType === 'document') return readDocumentDeleteAccess(id);
+  return { kind: 'level', level: await getItemAccessLevel({ itemType, id }) };
+}
+
 export async function deleteItem(
   args: { itemType: ItemType; id: string },
   onGraphqlDeletion?: OnSoupDeletion
@@ -101,8 +118,28 @@ export async function deleteItem(
   const { itemType, id } = args;
 
   const session = queryAccountSession();
-  const accessLevel = await getItemAccessLevel({ itemType, id });
+  // The cache the access read answers for: a drop applies to it only.
+  const generation = cacheSessionGeneration.capture();
+  const access = await deleteAccess(itemType, id);
   if (session !== queryAccountSession()) return false;
+  if (access.kind === 'unknown') return false;
+  if (access.kind === 'missing' || access.kind === 'refused') {
+    // A document the caller can no longer open belongs in none of their
+    // lists; any copy left is stale on this device, and a history removal
+    // alone would report success and leave it listed. Removing the history
+    // row first also proves the session is still signed in.
+    if (access.kind === 'refused' && !(await removeHistoryItem(itemType, id)))
+      return false;
+    if (session !== queryAccountSession()) return false;
+    const forgotten = await forgetMissingEntity(
+      { type: 'DOCUMENT', id },
+      onGraphqlDeletion,
+      generation
+    );
+    if (forgotten) refetchResources();
+    return forgotten;
+  }
+  const accessLevel = access.level;
 
   if (accessLevel === 'owner') {
     if (
