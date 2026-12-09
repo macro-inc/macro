@@ -787,6 +787,19 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     create: () => ({ toastType: ToastType.SUCCESS, message: 'Send cancelled' }),
   },
   {
+    name: 'Email send cancelled, draft not reopened',
+    category: 'Send cancellation',
+    source: 'features/email-compose/undo-send.ts',
+    trigger:
+      'The server confirms the cancellation, but the draft cannot be reopened on this device.',
+    behavior: '4.5 seconds',
+    create: () => ({
+      toastType: ToastType.SUCCESS,
+      message: 'Send cancelled',
+      subtext: 'Your draft is in Drafts',
+    }),
+  },
+  {
     name: 'Email cancellation pending',
     category: 'Send cancellation',
     source: 'features/email-compose/undo-send.ts',
@@ -814,7 +827,8 @@ export const TOAST_INVENTORY: ToastInventoryEntry[] = [
     name: 'Email cancellation failed',
     category: 'Send cancellation',
     source: 'features/email-compose/undo-send.ts',
-    trigger: 'Undo send fails without a pending or too-late result.',
+    trigger:
+      'Undo send fails before the server cancels, without a pending or too-late result.',
     behavior: '4.5 seconds',
     create: () => ({
       toastType: ToastType.FAILURE,

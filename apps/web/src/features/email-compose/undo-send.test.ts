@@ -2,12 +2,14 @@ import {
   EmailSendCancellationPending,
   EmailSendCancellationTooLate,
   EmailSendDeliveryUnconfirmed,
+  EmailSendDraftNotRestored,
   type EmailSendIntent,
 } from '@queries/email/send-queue';
+import { ok } from 'neverthrow';
 import { createRoot } from 'solid-js';
 import { beforeEach, expect, it, vi } from 'vitest';
 import { endUndoSend } from './primitives/undo-send-claim';
-import { runQueuedUndoSend } from './undo-send';
+import { runQueuedUndoSend, runUndoSend } from './undo-send';
 
 const mocks = vi.hoisted(() => ({
   read: vi.fn(),
@@ -17,11 +19,21 @@ const mocks = vi.hoisted(() => ({
   failure: vi.fn(),
   alert: vi.fn(),
   error: vi.fn(),
+  setAttr: vi.fn(),
+  span: vi.fn(
+    async (_name: string, run: (span: unknown) => Promise<unknown>) =>
+      await run({ setAttr: mocks.setAttr, error: vi.fn() })
+  ),
+  unschedule: vi.fn(),
 }));
 vi.mock('@core/component/Toast/Toast', () => ({ toast: mocks }));
 vi.mock('@macro-inc/observability', () => ({ Telemetry: mocks }));
-vi.mock('@queries/client', () => ({ queryClient: {} }));
-vi.mock('@queries/email/integration', () => ({}));
+vi.mock('@queries/client', () => ({
+  queryClient: { invalidateQueries: vi.fn() },
+}));
+vi.mock('@queries/email/integration', () => ({
+  unscheduleEmailMessage: mocks.unschedule,
+}));
 vi.mock('@queries/soup/cache', () => ({}));
 vi.mock('./primitives/prepare-email-body', () => ({}));
 vi.mock('@queries/email/send-queue', () => ({
@@ -36,6 +48,7 @@ vi.mock('@queries/email/send-queue', () => ({
       );
     }
   },
+  EmailSendDraftNotRestored: class extends Error {},
 }));
 
 const intent: EmailSendIntent = {
@@ -78,6 +91,7 @@ beforeEach(() => {
   endUndoSend(options.draftId);
   mocks.read.mockResolvedValue([intent]);
   mocks.confirm.mockResolvedValue(undefined);
+  mocks.unschedule.mockResolvedValue(ok(undefined));
 });
 
 it('restores the persisted cancellation and reopens the draft after navigation disposes the composer', async () => {
@@ -114,7 +128,6 @@ it.each([
     { subtext: 'Delivery has already started' },
   ],
   [new Error('storage unavailable'), 'Failed to undo send', undefined],
-  [new Error('restore failed'), 'Failed to undo send', undefined],
   [
     new EmailSendDeliveryUnconfirmed(),
     'Delivery unconfirmed; check your sent mail. We will not resend automatically.',
@@ -130,10 +143,53 @@ it.each([
     } else {
       expect(mocks.failure).toHaveBeenCalledWith(message);
     }
-    expect(mocks.error).toHaveBeenCalledWith(error);
+    expect(mocks.error).toHaveBeenCalledWith(error, {
+      'email_send.undo.step': 'cancel',
+      'email_send.undo.thrown': 'Error',
+    });
     expect(mocks.success).not.toHaveBeenCalled();
     expect(onUndone).not.toHaveBeenCalled();
     await runQueuedUndoSend(options);
     expect(onUndone).toHaveBeenCalledOnce();
   }
 );
+
+const cancelledWithoutDraft = [
+  'Send cancelled',
+  { subtext: 'Your draft is in Drafts' },
+] as const;
+
+it('says the send was cancelled when the service cancelled it but the draft was not restored here', async () => {
+  const restore = new Error('This draft session is no longer active');
+  mocks.confirm.mockRejectedValueOnce(new EmailSendDraftNotRestored(restore));
+  await runQueuedUndoSend(options);
+  expect(mocks.failure).not.toHaveBeenCalled();
+  expect(mocks.success).toHaveBeenCalledWith(...cancelledWithoutDraft);
+  expect(mocks.setAttr).toHaveBeenCalledWith('email_send.undo.step', 'restore');
+  // Nothing was restored, so no composer opens on a draft it cannot load.
+  expect(onUndone).not.toHaveBeenCalled();
+  // The send stays cancelled: a late click does not cancel it again.
+  await runQueuedUndoSend(options);
+  expect(mocks.confirm).toHaveBeenCalledOnce();
+});
+
+it('says the send was cancelled when reopening the draft throws a non-Error after the cancellation', async () => {
+  // What Solid throws when a closed composer's <Show> accessor is read.
+  onUndone.mockRejectedValueOnce('Stale read from <Show>.');
+  await runQueuedUndoSend(options);
+  expect(mocks.failure).not.toHaveBeenCalled();
+  expect(mocks.success).toHaveBeenCalledWith(...cancelledWithoutDraft);
+  expect(mocks.error).toHaveBeenCalledWith(
+    new Error('Undo send failed at reopen: string thrown'),
+    { 'email_send.undo.step': 'reopen', 'email_send.undo.thrown': 'string' }
+  );
+});
+
+it('says an unscheduled legacy send was cancelled when reopening its draft fails', async () => {
+  const legacy = { draftId: 'draft', linkId: undefined, onUndone };
+  onUndone.mockRejectedValueOnce(new Error('composer unavailable'));
+  await runUndoSend(legacy);
+  expect(mocks.unschedule).toHaveBeenCalledOnce();
+  expect(mocks.failure).not.toHaveBeenCalled();
+  expect(mocks.success).toHaveBeenCalledWith(...cancelledWithoutDraft);
+});

@@ -184,6 +184,16 @@ export class EmailSendDeliveryUnconfirmed extends Error {
   }
 }
 
+/** The service cancelled the send; only putting its draft back on this device failed. */
+export class EmailSendDraftNotRestored extends Error {
+  constructor(cause: unknown) {
+    super('The send was cancelled, but its draft was not restored here', {
+      cause,
+    });
+    this.name = 'EmailSendDraftNotRestored';
+  }
+}
+
 /** Returns persisted state independently of any mounted queue observer. */
 export async function cancelEmailSendQueued(
   intent: EmailSendIntent
@@ -211,7 +221,11 @@ export async function cancelEmailSendAndConfirm(
       status === 'CANCELLED' ||
       (current.locallyCancelled && !current.metadata.requiresServerConfirmation)
     ) {
-      await restoreCancelledEmailSend(current);
+      try {
+        await restoreCancelledEmailSend(current);
+      } catch (error) {
+        throw new EmailSendDraftNotRestored(error);
+      }
       return;
     }
     if (status === 'SENT' || status === 'SENDING')
@@ -220,29 +234,50 @@ export async function cancelEmailSendAndConfirm(
       throw new EmailSendDeliveryUnconfirmed();
     if (Date.now() >= deadline) throw new EmailSendCancellationPending();
     await new Promise<void>((resolve) => setTimeout(resolve, 250));
-    const latest = (await readEmailSendIntents()).find(
-      (row) => row.uuid === intent.uuid
-    );
-    if (latest) current = latest;
-    else {
-      // Recovery may finish before this poll. Its receipt confirms the same
-      // attempt without another request to the service.
-      try {
-        const session = await emailStorageSession();
-        if (await localDraftStore.takeCancellationReceipt(session, intent.uuid))
-          return;
-      } catch {
-        // The service can still confirm when local storage is unavailable.
-      }
-      // The row can also disappear after delivery or in an older tab.
-      const attempt = await fetchEmailSendStatus(
-        current.metadata.payload.input.attempt
+    // The cancellation request is saved and goes out regardless, so a read
+    // that fails here says nothing of its outcome: poll again.
+    let latest: EmailSendIntent | undefined;
+    try {
+      latest = (await readEmailSendIntents()).find(
+        (row) => row.uuid === intent.uuid
       );
-      if (attempt?.status === 'CANCELLED') return;
-      if (attempt?.status === 'SENT' || attempt?.status === 'SENDING')
-        throw new EmailSendCancellationTooLate();
+    } catch {
+      continue;
     }
+    if (latest) {
+      current = latest;
+      continue;
+    }
+    const outcome = await settleMissingSend(current);
+    if (outcome === 'cancelled') return;
+    if (outcome === 'too-late') throw new EmailSendCancellationTooLate();
   }
+}
+
+/** What settled a send whose row left the journal, as far as can be told yet. */
+async function settleMissingSend(
+  intent: EmailSendIntent
+): Promise<'cancelled' | 'too-late' | 'unknown'> {
+  // Recovery may finish before this poll. Its receipt confirms the same
+  // attempt without another request to the service.
+  try {
+    const session = await emailStorageSession();
+    if (await localDraftStore.takeCancellationReceipt(session, intent.uuid))
+      return 'cancelled';
+  } catch {
+    // The service can still confirm when local storage is unavailable.
+  }
+  // The row can also disappear after delivery or in an older tab.
+  let attempt: Awaited<ReturnType<typeof fetchEmailSendStatus>>;
+  try {
+    attempt = await fetchEmailSendStatus(intent.metadata.payload.input.attempt);
+  } catch {
+    return 'unknown';
+  }
+  if (attempt?.status === 'CANCELLED') return 'cancelled';
+  if (attempt?.status === 'SENT' || attempt?.status === 'SENDING')
+    return 'too-late';
+  return 'unknown';
 }
 
 /** A status check never resubmits a message. */

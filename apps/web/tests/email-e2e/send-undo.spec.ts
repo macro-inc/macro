@@ -1,4 +1,6 @@
-import { expect, test } from './harness/fixtures';
+import type { Page } from '@playwright/test';
+import { loadAppSteadily } from './harness/drafts';
+import { expect, type Mailbox, test } from './harness/fixtures';
 import {
   notice,
   replyEditor,
@@ -7,6 +9,9 @@ import {
   threadMessages,
 } from './harness/send';
 import type { Provider } from './harness/stack';
+import { backfilled } from './harness/states-send2';
+import { openSendAttempts } from './harness/ways-send-more';
+import { phone } from './harness/ways-thread';
 import { confirmed, did, saw } from './ledger/record';
 
 const UNDO_WINDOW_SECS = 8;
@@ -100,4 +105,118 @@ for (const provider of PROVIDERS) {
       expect((await drafts()).length).toBe(1);
     });
   });
+}
+
+test.describe('undoing a reply sent from the phone composer, Gmail inbox', () => {
+  test.use({
+    ...phone,
+    provider: 'GMAIL',
+    stackEnv: { SENT_UNDO_DELAY_SECS: String(UNDO_WINDOW_SECS) },
+  });
+  // A phone shows one notice at a time: "Inbox synced" would take the
+  // place of the send's notice and its Undo.
+  test.beforeEach(async ({ page, mailbox }) => {
+    await backfilled(mailbox);
+    await loadAppSteadily(page);
+  });
+
+  // Replies from the dock once the service holds the reply as a draft: only
+  // a saved reply leaves the snapshot that Undo reopens by the reply's target.
+  async function sendSavedReply(page: Page, mailbox: Mailbox, text: string) {
+    await mailbox.deliver({
+      from: 'Grace <grace@example.com>',
+      subject: 'Lunch?',
+      text: 'Noon at the usual place?',
+    });
+    const thread = await mailbox.synced('Lunch?');
+    await mailbox.open(`/app/email/${thread.id}`);
+    expect(await page.evaluate(() => window.innerWidth)).toBe(
+      phone.viewport.width
+    );
+    await page
+      .locator('[data-mobile-dock-island]')
+      .getByRole('button', { name: 'Reply', exact: true })
+      .tap();
+    const composer = page.getByRole('dialog', { name: 'Reply composer' });
+    const editor = composer.getByRole('textbox', { name: /reference files/ });
+    await editor.tap();
+    await editor.pressSequentially(text);
+    await expect
+      .poll(() => serverDrafts(mailbox, thread.id), { timeout: 30_000 })
+      .toEqual([expect.stringContaining(text)]);
+    await composer.getByRole('button', { name: 'Send email' }).tap();
+    await expect(composer).toHaveCount(0);
+    return { thread, composer, editor, sendPressed: Date.now() };
+  }
+
+  // Once the service holds the send, Undo waits for it to confirm the
+  // cancellation, and the draft comes back after Send closed the composer.
+  async function undoOnceHeld(page: Page, mailbox: Mailbox) {
+    await expect.poll(() => openSendAttempts(mailbox)).toBe(1);
+    await notice(page, 'Sending…').getByRole('button', { name: 'Undo' }).tap();
+    did('AC-059');
+    await expect(
+      page.getByRole('status', { name: 'Send cancelled' })
+    ).toBeVisible();
+    saw('STC-028');
+    await expect(notice(page, 'Failed to undo send')).toHaveCount(0);
+  }
+
+  async function nothingSent(mailbox: Mailbox, sendPressed: number) {
+    await expect
+      .poll(() => Date.now() - sendPressed, { timeout: 30_000 })
+      .toBeGreaterThan((UNDO_WINDOW_SECS + 2) * 1000);
+    await mailbox.stack.runScheduledSweep();
+    expect(await sentMessages(mailbox)).toEqual([]);
+  }
+
+  // When this fails, Undo on a phone says it failed although the service
+  // cancelled the send (Undo read the closed composer's reply target before
+  // the draft reopened it), or the composer comes back without what was typed.
+  test('says the send was cancelled and reopens the reply as written', async ({
+    page,
+    mailbox,
+  }) => {
+    const { composer, editor, sendPressed } = await sendSavedReply(
+      page,
+      mailbox,
+      'hello'
+    );
+    await undoOnceHeld(page, mailbox);
+    await expect(composer).toBeVisible();
+    await expect(editor).toHaveText('hello');
+    saw('STC-970');
+    // The reply is back in its composer, so nothing points to Drafts.
+    await expect(notice(page, 'Your draft is in Drafts')).toHaveCount(0);
+    await nothingSent(mailbox, sendPressed);
+    confirmed('F-134');
+  });
+
+  // When this fails, Undo pressed from the inbox after replying on a phone
+  // says it failed although the service cancelled the send (the thread's
+  // composer is gone, and Undo read its reply target), or the reply is lost.
+  test('from the inbox, says the send was cancelled and keeps the reply as a draft', async ({
+    page,
+    mailbox,
+  }) => {
+    const { thread, sendPressed } = await sendSavedReply(
+      page,
+      mailbox,
+      'See you there'
+    );
+    await page.getByRole('button', { name: 'Email', exact: true }).tap();
+    await expect(page).not.toHaveURL(new RegExp(thread.id));
+    await undoOnceHeld(page, mailbox);
+    await expect
+      .poll(() => serverDrafts(mailbox, thread.id))
+      .toEqual([expect.stringContaining('See you there')]);
+    await nothingSent(mailbox, sendPressed);
+  });
+});
+
+// A draft keeps its body as HTML only (its body_text is empty).
+async function serverDrafts(mailbox: Mailbox, threadId: string) {
+  return (await threadMessages(mailbox, threadId))
+    .filter((message) => message.is_draft)
+    .map((message) => message.body_html_sanitized ?? '');
 }

@@ -3,6 +3,8 @@ import type { GraphqlSaveEmailDraftArgs } from './graphql/draft';
 import {
   cancelEmailSendAndConfirm,
   cancelEmailSendQueued,
+  EmailSendCancellationPending,
+  EmailSendDraftNotRestored,
   type EmailSendIntent,
   emailSendLocked,
   readEmailSendIntents,
@@ -341,21 +343,98 @@ it('confirms Undo from the receipt after recovery removes the send', async () =>
   }
 });
 
-it('checks the service when a missing send has no cancellation receipt', async () => {
+it('keeps checking the service when a missing send has no cancellation receipt', async () => {
   vi.useFakeTimers();
   try {
     await sendEmailQueued(args());
     const row = { ...persisted(), submissionStarted: true };
-    mocks.status.mockRejectedValueOnce(new Error('Status unavailable'));
-    const refused = expect(cancelEmailSendAndConfirm(row)).rejects.toThrow(
-      'Status unavailable'
-    );
-    await vi.advanceTimersByTimeAsync(250);
-    await refused;
-    expect(mocks.status).toHaveBeenCalledOnce();
+    mocks.status
+      .mockRejectedValueOnce(new Error('Status unavailable'))
+      .mockResolvedValueOnce({ status: 'CANCELLED' });
+    const confirmed = expect(
+      cancelEmailSendAndConfirm(row)
+    ).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(500);
+    await confirmed;
+    expect(mocks.status).toHaveBeenCalledTimes(2);
   } finally {
     vi.useRealTimers();
   }
+});
+
+it('waits out an unreadable journal once the cancellation is requested, then says it is pending', async () => {
+  vi.useFakeTimers();
+  try {
+    await sendEmailQueued(args());
+    const row = { ...persisted(), submissionStarted: true };
+    mocks.read.mockRejectedValue(new Error('Journal unavailable'));
+    const pending = expect(
+      cancelEmailSendAndConfirm(row)
+    ).rejects.toBeInstanceOf(EmailSendCancellationPending);
+    await vi.advanceTimersByTimeAsync(16_000);
+    await pending;
+    expect(mocks.claim).not.toHaveBeenCalled();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('restores the draft once a failed journal read is followed by the confirmed cancellation', async () => {
+  vi.useFakeTimers();
+  try {
+    await sendEmailQueued(args());
+    const row = { ...persisted(), submissionStarted: true };
+    row.metadata.requiresServerConfirmation = true;
+    mocks.read
+      .mockRejectedValueOnce(new Error('Journal unavailable'))
+      .mockResolvedValue([
+        {
+          ...row,
+          response: {
+            cancelEmailSend: {
+              attempt: {
+                attemptId: row.uuid,
+                status: 'CANCELLED',
+                message: null,
+                threadId: null,
+                sendTime: null,
+              },
+            },
+          },
+        },
+      ]);
+    const confirmed = expect(
+      cancelEmailSendAndConfirm(row)
+    ).resolves.toBeUndefined();
+    await vi.advanceTimersByTimeAsync(500);
+    await confirmed;
+    expect(mocks.claim).toHaveBeenCalledOnce();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+it('tells a failed draft restore apart from a failed cancellation', async () => {
+  await sendEmailQueued(args());
+  const row = {
+    ...persisted(),
+    response: {
+      cancelEmailSend: {
+        attempt: {
+          attemptId: persisted().uuid,
+          status: 'CANCELLED' as const,
+          message: null,
+          threadId: null,
+          sendTime: null,
+        },
+      },
+    },
+  };
+  const restore = new Error('This draft session is no longer active');
+  mocks.claim.mockRejectedValueOnce(restore);
+  const refused = cancelEmailSendAndConfirm(row);
+  await expect(refused).rejects.toBeInstanceOf(EmailSendDraftNotRestored);
+  await expect(refused).rejects.toMatchObject({ cause: restore });
 });
 
 it('can confirm with the service when local storage cannot consume a receipt', async () => {

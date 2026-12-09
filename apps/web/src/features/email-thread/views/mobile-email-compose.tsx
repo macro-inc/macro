@@ -25,9 +25,16 @@ export function MobileEmailCompose(props: {
     };
   });
 
+  // Undo reads the reply's target after Send closed this composer, when the
+  // <Show>'s own accessor would throw a stale read.
+  const replyingTo = () => replyInfo()?.replyingTo;
+
   const setComposerOpen = (open: boolean) => {
     if (open) {
-      context.mobileReplyComposer.setOpen(true);
+      // A composer Send closed has no message left to open on; opening
+      // without one would only hide the reply bar.
+      if (context.mobileReplyComposer.messageId())
+        context.mobileReplyComposer.setOpen(true);
       return;
     }
 
@@ -39,7 +46,7 @@ export function MobileEmailCompose(props: {
 
   return (
     <Show when={replyInfo()}>
-      {(info) => (
+      {(_info) => (
         <Dialog
           fullscreen
           open={context.mobileReplyComposer.open()}
@@ -60,8 +67,8 @@ export function MobileEmailCompose(props: {
               loadingText="Loading messages"
             />
             <ThreadReplyInput
-              replyingTo={() => info().replyingTo}
-              draft={info().draft}
+              replyingTo={replyingTo}
+              draft={replyInfo()?.draft}
               rewriteInitially={context.mobileReplyComposer.rewrite()}
               setShowReply={(value) => {
                 const next =

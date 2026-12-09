@@ -1961,7 +1961,11 @@ The send toast's **Undo** works after navigation closes the composer. It shows
 **Cancelling send…** until the server confirms, then **Send cancelled**, and
 restores the draft only after that confirmation. Once recovery has restored a
 confirmed send, a failed status read still leaves Undo able to confirm the
-cancellation. The open conversation reads the
+cancellation, and a journal or status read that fails during the wait is
+polled again until the deadline. Once the server confirms, Undo never says it
+failed: if the draft cannot be restored or reopened on this device, it shows
+**Send cancelled** with "Your draft is in Drafts", and a second click does
+nothing. The open conversation reads the
 thread again, so the cancelled message never stays visible as sent beside the
 restored draft. If another reply to the same message is already open and edited,
 its editor stays open when the cancelled card disappears. Undo shows a notice
