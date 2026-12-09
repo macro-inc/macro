@@ -1,3 +1,6 @@
+/** Sort entry saved in a CRM view (legacy ids-only strings still load). */
+export type CrmViewSortEntry = string | { id: string; reversed?: boolean };
+
 /** Snapshot of the Customers view state. Fields are all optional so old
  * links/views keep working as the shape evolves; fields older views still
  * carry (`groupBy`, `stageFilter`, `ownerFilter`) are ignored. */
@@ -8,8 +11,8 @@ export type CrmViewConfig = {
   /** Client predicate ids ({ and, or }). */
   clientFilters?: { and?: string[]; or?: string[] };
   searchText?: string;
-  /** Sort ids (soup sort state). */
-  sort?: string[];
+  /** Sort entries (soup sort state, with optional reversed direction). */
+  sort?: CrmViewSortEntry[];
   activeTab?: string;
   /** Personal views only: applied by default when opening the Customers view. */
   isDefault?: boolean;
@@ -20,6 +23,13 @@ const record = (value: unknown): value is Record<string, unknown> =>
 const optionalStrings = (value: unknown): boolean =>
   value === undefined ||
   (Array.isArray(value) && value.every((item) => typeof item === 'string'));
+const isSortEntry = (item: unknown): boolean =>
+  typeof item === 'string' ||
+  (record(item) &&
+    typeof item.id === 'string' &&
+    (item.reversed === undefined || typeof item.reversed === 'boolean'));
+const optionalSort = (value: unknown): boolean =>
+  value === undefined || (Array.isArray(value) && value.every(isSortEntry));
 /** Accept older snapshots and future fields, but never install malformed known state. */
 export function isCrmViewConfig(value: unknown): value is CrmViewConfig {
   if (!record(value) || value.kind !== 'crm') return false;
@@ -42,5 +52,5 @@ export function isCrmViewConfig(value: unknown): value is CrmViewConfig {
     return false;
   if (value.isDefault !== undefined && typeof value.isDefault !== 'boolean')
     return false;
-  return optionalStrings(value.sort);
+  return optionalSort(value.sort);
 }

@@ -1,6 +1,7 @@
 import type { EntityData } from '@entity';
 import { createRoot } from 'solid-js';
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { SavedSortEntry } from '../../next-soup/create-sort-state';
 import { createSortState } from '../../next-soup/create-sort-state';
 import {
   type FilterContext,
@@ -9,6 +10,10 @@ import {
 import { createPredicatesStore } from '../../next-soup/filters/filter-store/predicates-store';
 import type { CrmViewCommands } from '../context/view-commands';
 import { isCrmViewConfig } from '../core/saved-view';
+import {
+  decodeCrmViewParam,
+  encodeCrmViewParam,
+} from '../queries/saved-view-codec';
 import { createApplyCrmView } from './apply-view';
 
 let dispose: (() => void) | undefined;
@@ -36,7 +41,8 @@ function setup() {
       replaceFilters: vi.fn(),
       replacePredicates: predicates.set,
       setSearchText: vi.fn(),
-      setSort: (ids) => sort.setAll(ids as ('name' | 'updated_at')[]),
+      setSort: (entries) =>
+        sort.setAll(entries as SavedSortEntry<'name' | 'updated_at'>[]),
     };
     const current = () =>
       sort.active().map(({ id, reversed }) => ({ id, reversed: !!reversed }));
@@ -67,6 +73,30 @@ describe('applying a CRM view', () => {
 
     apply({ kind: 'crm' });
     expect(current()).toEqual([{ id: 'updated_at', reversed: false }]);
+  });
+
+  it('restores reversed sort direction from saved views and share links, and rejects malformed sort entries', () => {
+    const { apply, current } = setup();
+    apply({ kind: 'crm', sort: ['updated_at'] });
+    expect(current()).toEqual([{ id: 'updated_at', reversed: false }]);
+
+    const encoded = encodeCrmViewParam({
+      kind: 'crm',
+      sort: [{ id: 'name', reversed: true }],
+    });
+    const decoded = decodeCrmViewParam(encoded);
+    if (!decoded) throw new Error('reversed saved view rejected');
+    apply(decoded);
+    expect(current()).toEqual([{ id: 'name', reversed: true }]);
+
+    expect(isCrmViewConfig({ kind: 'crm', sort: ['name'] })).toBe(true);
+    expect(
+      isCrmViewConfig({ kind: 'crm', sort: [{ id: 'name', reversed: true }] })
+    ).toBe(true);
+    expect(
+      isCrmViewConfig({ kind: 'crm', sort: [{ id: 'name', reversed: 'yes' }] })
+    ).toBe(false);
+    expect(isCrmViewConfig({ kind: 'crm', sort: [123] })).toBe(false);
   });
 
   it('opens a view saved with the Stage and Owner filters, without them', () => {

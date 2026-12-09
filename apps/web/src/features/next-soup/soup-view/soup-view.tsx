@@ -14,6 +14,7 @@ import {
 } from '@app/features/next-soup/actions';
 import { rootsOfRepeatedNames } from '@app/features/next-soup/core/repeated-name-roots';
 import type { SearchOperatorBinding } from '@app/features/next-soup/core/search-operators';
+import type { SavedSortEntry } from '@app/features/next-soup/create-sort-state';
 import type {
   GroupHeaderProps,
   SoupRow,
@@ -247,7 +248,7 @@ interface SoupViewProps {
    * server's (e.g. Recent's touched-by-me order) so rows render as paged —
    * an explicit user sort still wins once chosen.
    */
-  initialClientSort?: string[];
+  initialClientSort?: SavedSortEntry[];
   /**
    * Client-side entities to merge into the soup results. Useful for entity
    * types (e.g. routine) that don't come back from the soup API.
@@ -300,7 +301,7 @@ export const SoupView = (props: SoupViewProps) => {
     | string[]
     | undefined;
 
-  const [sortPref, setSortPref] = usePreference<string[]>(
+  const [sortPref, setSortPref] = usePreference<SavedSortEntry[]>(
     `macro:pref:soup:${contentId}:sort`,
     { default: [] }
   );
@@ -339,9 +340,15 @@ export const SoupView = (props: SoupViewProps) => {
       // notified order they serve (see `clientSort`). Ignore any sort
       // persisted back when the control was reachable: honoring it would pin
       // the list to an order the user can no longer change.
-      let initialSortIds = contentId === 'home' ? ['updated_at'] : sortPref();
-      if (initialSortIds.length === 0) {
-        initialSortIds = props.initialClientSort ?? ['updated_at'];
+      const storedSort = sortPref();
+      const defaultSort: SavedSortEntry[] = props.initialClientSort ?? [
+        'updated_at',
+      ];
+      let initialSort: SavedSortEntry[] = defaultSort;
+      if (contentId === 'home') {
+        initialSort = ['updated_at'];
+      } else if (Array.isArray(storedSort) && storedSort.length > 0) {
+        initialSort = storedSort;
       }
 
       const persistedViewActiveTab = isListViewID(contentId)
@@ -356,9 +363,10 @@ export const SoupView = (props: SoupViewProps) => {
       soup.grouping.setActiveGroupId(initialGroupBy);
       soup.grouping.collapseAll(persistedCollapsedGroups ?? []);
 
-      soup.sort.setAll(
-        initialSortIds as Parameters<typeof soup.sort.setAll>[0]
-      );
+      soup.sort.setAll(initialSort as Parameters<typeof soup.sort.setAll>[0]);
+      if (initialSort.length > 0 && soup.sort.active().length === 0) {
+        soup.sort.setAll(defaultSort as Parameters<typeof soup.sort.setAll>[0]);
+      }
 
       soupView.setActiveTab(initialActiveTab);
     });
@@ -372,8 +380,8 @@ export const SoupView = (props: SoupViewProps) => {
   // initial run on mount, so we only write when the user actually changes it.
   createEffect(
     on(
-      () => soup.sort.active().map((s) => s.id),
-      (ids) => setSortPref(ids),
+      () => soup.sort.serialize(),
+      (entries) => setSortPref(entries),
       { defer: true }
     )
   );

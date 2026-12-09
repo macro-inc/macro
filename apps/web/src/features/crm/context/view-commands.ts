@@ -4,5 +4,5 @@ export type CrmViewCommands = {
   replaceFilters(value: CrmViewConfig['filters']): void;
   replacePredicates(value: NonNullable<CrmViewConfig['clientFilters']>): void;
   setSearchText(value: string): void;
-  setSort(value: string[]): void;
+  setSort(value: NonNullable<CrmViewConfig['sort']>): void;
 };

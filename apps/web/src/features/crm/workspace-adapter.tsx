@@ -12,6 +12,7 @@ import {
   on,
   untrack,
 } from 'solid-js';
+import type { SavedSortEntry } from '../next-soup/create-sort-state';
 import type { SoupRow, SoupState } from '../next-soup/create-soup-state';
 import type { Query } from '../next-soup/filters/filter-store';
 import type { SetPredicatesInput } from '../next-soup/filters/filter-store/predicates-store';
@@ -68,7 +69,10 @@ type CrmWorkspaceDeps<TContext extends CrmWorkspaceSoupContext> = {
       filterContext: () => { crmRemovedPeopleTeamId: string | undefined };
     };
   }) => { context: TContext; rows: Accessor<SoupRow[]> };
-  sortPref: readonly [Accessor<string[]>, (ids: string[]) => void];
+  sortPref: readonly [
+    Accessor<SavedSortEntry[]>,
+    (entries: SavedSortEntry[]) => void,
+  ];
   openTeamSettings: () => void;
   openCompany: (entity: EntityData, newSplit: boolean) => void;
 };
@@ -189,12 +193,15 @@ export function createCrmWorkspaceWithDeps<
         include.crmCompanySearch ?? legacy.crmCompanySearch;
       if (restoredSearch) companySearch.restore(restoredSearch);
 
-      const sortIds = initialCrmView?.sort ?? sortPref();
-      const initialSortIds = sortIds.length > 0 ? sortIds : ['updated_at'];
+      const storedSort = sortPref();
+      const sortEntries =
+        initialCrmView?.sort ?? (Array.isArray(storedSort) ? storedSort : []);
+      const initialSort = sortEntries.length > 0 ? sortEntries : ['updated_at'];
 
-      soup.sort.setAll(
-        initialSortIds as Parameters<typeof soup.sort.setAll>[0]
-      );
+      soup.sort.setAll(initialSort as Parameters<typeof soup.sort.setAll>[0]);
+      if (soup.sort.active().length === 0) {
+        soup.sort.setAll(['updated_at']);
+      }
 
       setSoupActiveTab(initialActiveTab);
       if (initialActiveTab !== untrack(route.tab)) {
@@ -234,8 +241,8 @@ export function createCrmWorkspaceWithDeps<
   // initial run on mount, so we only write when the user actually changes it.
   createEffect(
     on(
-      () => soup.sort.active().map((s) => s.id),
-      (ids) => setSortPref(ids),
+      () => soup.sort.serialize(),
+      (entries) => setSortPref(entries),
       { defer: true }
     )
   );
@@ -326,9 +333,12 @@ export function createCrmWorkspace(
   const soup = useSoup();
   const panel = useSplitPanelOrThrow();
   const [persistFilters] = useSoupFilterPersistence();
-  const sortPref = usePreference<string[]>('macro:pref:soup:companies:sort', {
-    default: [],
-  });
+  const sortPref = usePreference<SavedSortEntry[]>(
+    'macro:pref:soup:companies:sort',
+    {
+      default: [],
+    }
+  );
   const { openSettings } = useSettingsState();
   return createCrmWorkspaceWithDeps(crm, route, sharedView, {
     soup,
