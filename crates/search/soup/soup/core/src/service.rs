@@ -2136,9 +2136,36 @@ where
                     })
                 };
                 let mut seen_email_ids = HashSet::new();
-                let merged_email_soup = email_soup
+                let mut merged_email_soup: Vec<SoupCandidate> = email_soup
                     .chain(associated_email_soup)
-                    .filter(move |candidate| seen_email_ids.insert(candidate.id()));
+                    .filter(|candidate| seen_email_ids.insert(candidate.id()))
+                    .collect();
+                // Merge the two email legs in the same `(sort_val, id)` order
+                // their keyset cursor uses so equal timestamps break by thread
+                // id before `Paginator`'s stable sort on `last_val`.
+                let mut email_sort_key = SoupCandidate::sort_on(sort_method);
+                match sort_direction {
+                    SoupSortDirection::Asc => {
+                        merged_email_soup.sort_by_cached_key(|candidate| {
+                            let id = candidate.id();
+                            (
+                                email_sort_key(candidate).last_val,
+                                Uuid::parse_str(&id).ok(),
+                                id,
+                            )
+                        });
+                    }
+                    SoupSortDirection::Desc => {
+                        merged_email_soup.sort_by_cached_key(|candidate| {
+                            let id = candidate.id();
+                            std::cmp::Reverse((
+                                email_sort_key(candidate).last_val,
+                                Uuid::parse_str(&id).ok(),
+                                id,
+                            ))
+                        });
+                    }
+                }
                 let entity_filter_for_cursor = entity_filter.clone();
                 let paginator = main_soup?
                     .chain(merged_email_soup)

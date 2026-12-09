@@ -2429,3 +2429,70 @@ fn crm_scope_helpers_recognize_and_strip_balanced_or_trees() {
         serde_json::to_value(&excluded).unwrap()
     );
 }
+
+#[test]
+fn without_crm_scope_removes_only_one_scope_conjunct_preserving_identical_caller_predicate() {
+    use crate::ast::email::{EmailLiteral, expand_crm_scope, without_crm_scope};
+
+    let (scope_tree, scope) = expand_crm_scope(vec!["acme.example.com".to_string()], Vec::new())
+        .unwrap()
+        .unwrap();
+
+    // Caller supplies an identical domain predicate alongside the CRM scope tree.
+    let caller_plus_scope = Expr::and(scope_tree.clone(), scope_tree.clone());
+    let stripped = without_crm_scope(Some(&caller_plus_scope), &scope)
+        .unwrap()
+        .expect("caller's own identical domain predicate must survive");
+    assert_eq!(
+        serde_json::to_value(stripped.as_ref()).unwrap(),
+        serde_json::to_value(&scope_tree).unwrap()
+    );
+
+    // Nested caller tree `(Importance(true) AND caller_domain_tree) AND crm_scope_tree`.
+    let nested_caller = Expr::and(
+        Expr::val(EmailLiteral::Importance(true)),
+        scope_tree.clone(),
+    );
+    let nested_plus_scope = Expr::and(nested_caller.clone(), scope_tree);
+    let nested_stripped = without_crm_scope(Some(&nested_plus_scope), &scope)
+        .unwrap()
+        .expect("nested caller tree with identical domain predicate must survive");
+    assert_eq!(
+        serde_json::to_value(nested_stripped.as_ref()).unwrap(),
+        serde_json::to_value(&nested_caller).unwrap()
+    );
+}
+
+#[test]
+fn extract_wanted_thread_ids_preserves_every_id_above_ten_thousand_including_lowest_uuid() {
+    use crate::ast::email::{EmailLiteral, extract_wanted_thread_ids};
+
+    fn balanced_ids(ids: &[Uuid]) -> Expr<EmailLiteral> {
+        match ids {
+            [only] => Expr::Literal(EmailLiteral::ThreadId(*only)),
+            _ => {
+                let (left, right) = ids.split_at(ids.len() / 2);
+                Expr::or(balanced_ids(left), balanced_ids(right))
+            }
+        }
+    }
+
+    let ids: Vec<Uuid> = (1..=10_005).map(Uuid::from_u128).collect();
+    let expr = Expr::and(
+        balanced_ids(&ids),
+        Expr::val(EmailLiteral::Shared(crate::SharedEmailFilter::Include)),
+    );
+    let (extracted, rest) =
+        extract_wanted_thread_ids(&expr).expect("extracts top-level ThreadId set");
+
+    assert_eq!(
+        extracted.len(),
+        10_005,
+        "must not silently drop thread ids when a record has > 10,000 linked threads"
+    );
+    assert!(
+        extracted.contains(&Uuid::from_u128(1)),
+        "lowest UUID (which may be the newest thread by timestamp) must not be dropped"
+    );
+    assert!(rest.is_some());
+}

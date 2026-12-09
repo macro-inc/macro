@@ -12,7 +12,7 @@ use email_core::models::{PreviewView, PreviewViewStandardLabel};
 use entity_access_core::ports::UserSourceIds;
 use filter_ast::Expr;
 use item_filters::SharedEmailFilter;
-use item_filters::ast::email::EmailLiteral;
+use item_filters::ast::email::{EmailLiteral, extract_wanted_thread_ids};
 use macro_user_id::user_id::MacroUserIdStr;
 use owned_scope::OwnedRead;
 pub(crate) use owned_scope::{OwnedReadStats, OwnedReadTuning};
@@ -55,10 +55,6 @@ struct QueryParams {
     /// filter AST carries a (non-negated) `ProjectId` literal.
     project_scope: Option<ProjectScope>,
 }
-
-/// Cap on an explicit `ThreadId` whitelist bound into `unnest($ids::uuid[])`,
-/// keeping worst-case primary-key probes bounded on a single page read.
-const MAX_WANTED_THREAD_IDS: usize = 10_000;
 
 /// See [`QueryParams::project_scope`].
 struct ProjectScope {
@@ -978,73 +974,6 @@ fn push_wanted_threads_candidate_select(
             builder.push("))");
         }
     }
-}
-
-/// Top-level `ThreadId` disjunctions that pin a query to an explicit id set,
-/// paired with the remaining filter expression after stripping those conjuncts.
-fn extract_wanted_thread_ids(
-    ast: &Expr<EmailLiteral>,
-) -> Option<(Vec<Uuid>, Option<Expr<EmailLiteral>>)> {
-    fn collect_disjunction(expr: &Expr<EmailLiteral>) -> Option<Vec<Uuid>> {
-        let mut stack = vec![expr];
-        let mut ids = Vec::new();
-        while let Some(node) = stack.pop() {
-            match node {
-                Expr::Literal(EmailLiteral::ThreadId(id)) => {
-                    if !id.is_nil() {
-                        ids.push(*id);
-                    }
-                }
-                Expr::Or(left, right) => {
-                    stack.push(right);
-                    stack.push(left);
-                }
-                _ => return None,
-            }
-        }
-        let mut seen = HashSet::with_capacity(ids.len());
-        let mut deduped: Vec<Uuid> = ids.into_iter().filter(|id| seen.insert(*id)).collect();
-        if deduped.len() > MAX_WANTED_THREAD_IDS {
-            // Keep the tail of chronologically ordered BTreeSet whitelists
-            // (newest UUIDv7 ids) when capping pathological edge counts.
-            let drop_prefix = deduped.len() - MAX_WANTED_THREAD_IDS;
-            deduped.drain(..drop_prefix);
-        }
-        Some(deduped)
-    }
-
-    fn split(expr: &Expr<EmailLiteral>) -> (Option<Vec<Uuid>>, Option<Expr<EmailLiteral>>) {
-        if let Some(ids) = collect_disjunction(expr) {
-            return (Some(ids), None);
-        }
-        if let Expr::And(left, right) = expr {
-            let (left_ids, left_rest) = split(left);
-            let (right_ids, right_rest) = split(right);
-            let ids = match (left_ids, right_ids) {
-                (Some(left_ids), Some(right_ids)) => {
-                    let right_set: HashSet<Uuid> = right_ids.into_iter().collect();
-                    Some(
-                        left_ids
-                            .into_iter()
-                            .filter(|id| right_set.contains(id))
-                            .collect(),
-                    )
-                }
-                (Some(ids), None) | (None, Some(ids)) => Some(ids),
-                (None, None) => None,
-            };
-            let rest = match (left_rest, right_rest) {
-                (Some(l), Some(r)) => Some(Expr::and(l, r)),
-                (Some(r), None) | (None, Some(r)) => Some(r),
-                (None, None) => None,
-            };
-            return (ids, rest);
-        }
-        (None, Some(expr.clone()))
-    }
-
-    let (ids, rest) = split(ast);
-    ids.map(|ids| (ids, rest))
 }
 
 /// Builds a dynamic email thread query with filters applied.

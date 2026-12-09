@@ -2166,3 +2166,37 @@ fn test_build_query_negated_or_mixed_thread_id_keeps_general_candidate_scan() {
     let mixed_sql = super::query::debug_build_query_sql(&all, &mixed);
     assert!(!mixed_sql.contains("AS wanted(id)"));
 }
+
+#[test]
+fn test_extract_wanted_thread_ids_preserves_every_id_above_ten_thousand_including_lowest_uuid() {
+    fn balanced_ids(ids: &[Uuid]) -> Expr<EmailLiteral> {
+        match ids {
+            [only] => Expr::Literal(EmailLiteral::ThreadId(*only)),
+            _ => {
+                let (left, right) = ids.split_at(ids.len() / 2);
+                Expr::or(balanced_ids(left), balanced_ids(right))
+            }
+        }
+    }
+
+    let ids: Vec<Uuid> = (1..=10_005).map(Uuid::from_u128).collect();
+    let expr = Expr::and(
+        balanced_ids(&ids),
+        Expr::Literal(EmailLiteral::Shared(
+            item_filters::SharedEmailFilter::Include,
+        )),
+    );
+    let (extracted, rest) = item_filters::ast::email::extract_wanted_thread_ids(&expr)
+        .expect("extracts top-level ThreadId set");
+
+    assert_eq!(
+        extracted.len(),
+        10_005,
+        "must not silently drop thread ids when a record has > 10,000 linked threads"
+    );
+    assert!(
+        extracted.contains(&Uuid::from_u128(1)),
+        "lowest UUID (which may be the newest thread by timestamp) must not be dropped"
+    );
+    assert!(rest.is_some());
+}

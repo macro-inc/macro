@@ -420,8 +420,9 @@ pub fn require_crm_scope(
     })))
 }
 
-/// `tree` with top-level conjuncts matching `scope`'s expanded participant
-/// tree removed, leaving caller predicates such as `Importance` or `Owner`.
+/// `tree` with one top-level conjunct matching `scope`'s expanded participant
+/// tree removed, leaving caller predicates (including any identical caller
+/// domain or address predicate).
 pub fn without_crm_scope(
     tree: Option<&Expr<EmailLiteral>>,
     scope: &crate::ast::CrmScope,
@@ -436,19 +437,30 @@ pub fn without_crm_scope(
     let Some((scope_tree, _)) = expand_crm_scope(domains, addresses)? else {
         return Ok(Some(std::sync::Arc::new(tree.clone())));
     };
-    Ok(strip_conjunct(tree, &scope_tree).map(std::sync::Arc::new))
+    let mut removed = false;
+    Ok(strip_one_conjunct(tree, &scope_tree, &mut removed).map(std::sync::Arc::new))
 }
 
-fn strip_conjunct(
+fn strip_one_conjunct(
     tree: &Expr<EmailLiteral>,
     needle: &Expr<EmailLiteral>,
+    removed: &mut bool,
 ) -> Option<Expr<EmailLiteral>> {
+    if *removed {
+        return Some(tree.clone());
+    }
     if same_scope_tree(tree, needle) {
+        *removed = true;
         return None;
     }
     match tree {
         Expr::And(left, right) => {
-            match (strip_conjunct(left, needle), strip_conjunct(right, needle)) {
+            // CRM scope expansion (`crmScopedEmail`, `axum_router`, and
+            // `require_crm_scope`) appends the scope conjunct on the right, so
+            // visit `right` first and preserve any left-hand caller conjuncts.
+            let right_out = strip_one_conjunct(right, needle, removed);
+            let left_out = strip_one_conjunct(left, needle, removed);
+            match (left_out, right_out) {
                 (Some(l), Some(r)) => Some(Expr::and(l, r)),
                 (Some(only), None) | (None, Some(only)) => Some(only),
                 (None, None) => None,
@@ -503,4 +515,70 @@ fn same_scope_tree(a: &Expr<EmailLiteral>, b: &Expr<EmailLiteral>) -> bool {
             .into_iter()
             .zip(b_leaves)
             .all(|(x, y)| same_scope_literal(x, y))
+}
+
+/// Top-level `ThreadId` disjunctions that pin a query to an explicit id set,
+/// paired with the remaining filter expression after stripping those conjuncts.
+///
+/// Preserves every deduplicated non-nil thread id so SQL orders all candidate
+/// rows by `(effective_ts, id)` without silently dropping older or lower UUIDs
+/// whose latest message may be the newest match.
+pub fn extract_wanted_thread_ids(
+    ast: &Expr<EmailLiteral>,
+) -> Option<(Vec<Uuid>, Option<Expr<EmailLiteral>>)> {
+    fn collect_disjunction(expr: &Expr<EmailLiteral>) -> Option<Vec<Uuid>> {
+        let mut stack = vec![expr];
+        let mut ids = Vec::new();
+        while let Some(node) = stack.pop() {
+            match node {
+                Expr::Literal(EmailLiteral::ThreadId(id)) => {
+                    if !id.is_nil() {
+                        ids.push(*id);
+                    }
+                }
+                Expr::Or(left, right) => {
+                    stack.push(right);
+                    stack.push(left);
+                }
+                _ => return None,
+            }
+        }
+        let mut seen = std::collections::HashSet::with_capacity(ids.len());
+        let deduped: Vec<Uuid> = ids.into_iter().filter(|id| seen.insert(*id)).collect();
+        Some(deduped)
+    }
+
+    fn split(expr: &Expr<EmailLiteral>) -> (Option<Vec<Uuid>>, Option<Expr<EmailLiteral>>) {
+        if let Some(ids) = collect_disjunction(expr) {
+            return (Some(ids), None);
+        }
+        if let Expr::And(left, right) = expr {
+            let (left_ids, left_rest) = split(left);
+            let (right_ids, right_rest) = split(right);
+            let ids = match (left_ids, right_ids) {
+                (Some(left_ids), Some(right_ids)) => {
+                    let right_set: std::collections::HashSet<Uuid> =
+                        right_ids.into_iter().collect();
+                    Some(
+                        left_ids
+                            .into_iter()
+                            .filter(|id| right_set.contains(id))
+                            .collect(),
+                    )
+                }
+                (Some(ids), None) | (None, Some(ids)) => Some(ids),
+                (None, None) => None,
+            };
+            let rest = match (left_rest, right_rest) {
+                (Some(l), Some(r)) => Some(Expr::and(l, r)),
+                (Some(r), None) | (None, Some(r)) => Some(r),
+                (None, None) => None,
+            };
+            return (ids, rest);
+        }
+        (None, Some(expr.clone()))
+    }
+
+    let (ids, rest) = split(ast);
+    ids.map(|ids| (ids, rest))
 }
