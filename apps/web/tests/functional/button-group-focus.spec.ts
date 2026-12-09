@@ -171,3 +171,137 @@ test('outer ButtonGroup segments inherit group radius for keyboard focus outline
   });
   expect((await radii(copyLink)).outlineStyle).toBe('solid');
 });
+
+test('standalone Button and badge triggers gate focus outlines on keyboard modality', async ({
+  page,
+}) => {
+  await page.routeWebSocket('**', (socket) => socket.close());
+  await page.route('https://**', (route) => route.abort());
+  await page.goto(fixture);
+
+  const readFocusVisuals = (locator: Locator) =>
+    locator.evaluate((el) => {
+      const cs = getComputedStyle(el);
+      return {
+        fv: el.matches(':focus-visible'),
+        outlineStyle: cs.outlineStyle,
+        outlineWidth: cs.outlineWidth,
+        outlineOffset: cs.outlineOffset,
+        boxShadow: cs.boxShadow,
+        color: cs.color,
+      };
+    });
+
+  // Record unfocused baselines for secondary button (muted text) and badge triggers
+  const secondary = page.getByRole('button', { name: 'Standalone secondary' });
+  const pill = page.getByRole('button', { name: 'Property pill trigger' });
+  const violetPill = page.getByRole('button', { name: 'Violet badge trigger' });
+  const baselineSecondaryColor = (await readFocusVisuals(secondary)).color;
+  const baselinePillShadow = (await readFocusVisuals(pill)).boxShadow;
+  const baselineVioletShadow = (await readFocusVisuals(violetPill)).boxShadow;
+
+  // Focus standalone primary with keyboard -> outline shows on keyboard, hides on mouse/touch
+  const primary = page.getByRole('button', { name: 'Standalone primary' });
+  await primary.focus();
+  await page.keyboard.press('Shift+Tab');
+  await page.keyboard.press('Tab');
+  await expect(primary).toBeFocused();
+
+  const kbPrimary = await readFocusVisuals(primary);
+  expect(kbPrimary.fv).toBe(true);
+  expect(kbPrimary.outlineStyle).toBe('solid');
+  expect(kbPrimary.outlineWidth).toBe('2px');
+  expect(kbPrimary.outlineOffset).toBe('-2px');
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'mouse';
+  });
+  expect((await readFocusVisuals(primary)).outlineStyle).toBe('none');
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'touch';
+  });
+  expect((await readFocusVisuals(primary)).outlineStyle).toBe('none');
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'keyboard';
+  });
+  expect((await readFocusVisuals(primary)).outlineStyle).toBe('solid');
+
+  // Check secondary, ghost, outline, danger, and value variants
+  for (const name of [
+    'Standalone secondary',
+    'Standalone ghost',
+    'Standalone outline',
+    'Standalone danger',
+    'Standalone value',
+  ]) {
+    const btn = page.getByRole('button', { name });
+    await page.keyboard.press('Tab');
+    await expect(btn).toBeFocused();
+    expect((await readFocusVisuals(btn)).outlineStyle).toBe('solid');
+
+    await page.evaluate(() => {
+      document.documentElement.dataset.modality = 'mouse';
+    });
+    const mouseState = await readFocusVisuals(btn);
+    expect(mouseState.fv).toBe(true);
+    expect(mouseState.outlineStyle).toBe('none');
+    if (name === 'Standalone secondary') {
+      expect(mouseState.color).toBe(baselineSecondaryColor);
+    }
+
+    await page.evaluate(() => {
+      document.documentElement.dataset.modality = 'keyboard';
+    });
+    expect((await readFocusVisuals(btn)).outlineStyle).toBe('solid');
+  }
+
+  // Row button that explicitly opts out via keyboard:focus-visible:outline-none stays unoutlined
+  const rowNoOutline = page.getByRole('button', {
+    name: 'Row without outline',
+  });
+  await page.keyboard.press('Tab');
+  await expect(rowNoOutline).toBeFocused();
+  expect((await readFocusVisuals(rowNoOutline)).outlineStyle).toBe('none');
+
+  // PropertyPill / badgeTriggerClasses: both inset outline and accent ring gate on keyboard
+  await page.keyboard.press('Tab');
+  await expect(pill).toBeFocused();
+  const kbPill = await readFocusVisuals(pill);
+  expect(kbPill.outlineStyle).toBe('solid');
+  expect(kbPill.boxShadow).not.toBe(baselinePillShadow);
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'mouse';
+  });
+  const mousePill = await readFocusVisuals(pill);
+  expect(mousePill.fv).toBe(true);
+  expect(mousePill.outlineStyle).toBe('none');
+  expect(mousePill.boxShadow).toBe(baselinePillShadow);
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'touch';
+  });
+  const touchPill = await readFocusVisuals(pill);
+  expect(touchPill.outlineStyle).toBe('none');
+  expect(touchPill.boxShadow).toBe(baselinePillShadow);
+
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'keyboard';
+  });
+  expect((await readFocusVisuals(pill)).outlineStyle).toBe('solid');
+
+  // Violet badge trigger gates its ring on keyboard modality too
+  await page.keyboard.press('Tab');
+  await expect(violetPill).toBeFocused();
+  expect((await readFocusVisuals(violetPill)).boxShadow).not.toBe(
+    baselineVioletShadow
+  );
+  await page.evaluate(() => {
+    document.documentElement.dataset.modality = 'mouse';
+  });
+  expect((await readFocusVisuals(violetPill)).boxShadow).toBe(
+    baselineVioletShadow
+  );
+});

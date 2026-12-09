@@ -71,7 +71,7 @@ export function badgeTriggerClasses(options: BadgeClassOptions = {}): string {
   if (variant === 'violet')
     return cn(
       badgeClasses({ variant, size, class: className }),
-      'outline-none focus-visible:ring-2 focus-visible:ring-accent/20'
+      'outline-none keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20'
     );
   return cn(
     buttonClasses({
@@ -79,7 +79,7 @@ export function badgeTriggerClasses(options: BadgeClassOptions = {}): string {
       size: size ?? 'md',
       class: className,
     }),
-    'focus-visible:ring-2 focus-visible:ring-accent/20',
+    'keyboard:focus-visible:ring-2 keyboard:focus-visible:ring-accent/20',
     'rounded-full'
   );
 }

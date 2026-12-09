@@ -34,7 +34,7 @@ export function ComposerSummary(props: {
       size="md"
       // A one- or two-line summary; the row's fill marks keyboard focus.
       class={composerSelectTriggerClasses(
-        'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left focus-visible:outline-none'
+        'h-auto min-h-9 flex-col items-start justify-center gap-0 whitespace-normal py-1 text-left keyboard:focus-visible:outline-none'
       )}
       fullWidth
       disabled={props.disabled}
@@ -70,7 +70,7 @@ export function ComposerPlaceholder(props: {
       variant="row"
       size="md"
       class={composerSelectTriggerClasses(
-        'h-9 justify-start gap-2 focus-visible:outline-none'
+        'h-9 justify-start gap-2 keyboard:focus-visible:outline-none'
       )}
       fullWidth
       aria-label={props.value ? undefined : props.label}
